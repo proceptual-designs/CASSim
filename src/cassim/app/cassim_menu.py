@@ -25,6 +25,10 @@ if TYPE_CHECKING:
 
 Mark = Literal["", "check", "radio"]
 MARKS = {"check": "✓", "radio": "●"}  # drawn before the label when the item is on
+# The bundled Noto Sans Symbols 2, which has both marks, as each app registers it ("Symbols" in
+# Home, Nspire and Pseudocode, "CASSim Symbols" in Scientific). Left to Flutter's own font
+# fallback, ✓ drew as an empty box on Android (Pixel 6, 2026-11-29).
+MARK_FONTS = ["Symbols", "CASSim Symbols"]
 NOT_ON_A_PHONE = "Not on a phone"
 OFFLINE_LABELS = {
     "checking": "Offline: preparing",
@@ -209,7 +213,9 @@ def _menu_bar_item(
     leading = None
     if marked:
         glyph = MARKS[item.mark] if item.mark and item.on else ""
-        leading = ft.Container(ft.Text(glyph, size=13), width=16)
+        leading = ft.Container(
+            ft.Text(glyph, size=13, style=ft.TextStyle(font_family_fallback=MARK_FONTS)), width=16
+        )
     trailing = ft.Text(item.shortcut, size=12, color=theme.menu_hint) if item.shortcut else None
     action = item.action
     return ft.MenuItemButton(

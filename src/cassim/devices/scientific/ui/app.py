@@ -1181,6 +1181,8 @@ class ScientificApp:
                     key=item.id,
                     text=("✓ " if item.key in self.completed else "")
                     + f"{item.category}: {item.title}",
+                    # the bundled symbols font draws ✓ (Android's own fallback drew a box)
+                    style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=FALLBACK)),
                 )
                 for item in lessons
             ],

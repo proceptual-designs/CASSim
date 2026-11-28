@@ -2,12 +2,13 @@
 
 Evidence for NFR-PORT-001: every release is tested on the primary targets (Chromebooks, Chrome, Safari on macOS, iOS and iPadOS); Edge and Firefox are smoke-tested. Update this table whenever a run is made. A blank means not run.
 
-Last updated 2026-11-17.
+Last updated 2026-11-29.
 
 ## Matrix
 
 | Target | Priority | Last run | What was run | Result |
 |---|---|---|---|---|
+| Chrome 158, Android 17, Pixel 6 | Primary | 2026-11-29 | Corpus in the phone's Pyodide, the browser flows by hardware-keyboard events, start-up times, rotation, installed app full screen and Avoid cutout (`pixel-6-results.md`) | Corpus: same results as the PC on all 363 cases, 1.8 × slower. Start-up 14 to 19 s first visit, 9.5 s return. 5 of 7 flows pass; the spreadsheet flows fail (Tab moves Flutter's focus, P2). ✓ in menus drew as a box (fixed). Fullscreen in a tab not run. |
 | Firefox and Playwright WebKit, headless, Windows | Secondary (Firefox); engine check only (WebKit) | 2026-11-17 | Built site: spreadsheet right-click and physical Ctrl+right-click | The normal click selected C1 and cancelled the browser event; Ctrl+right-click left A1 selected and did not cancel the event. A fallback font returned 404 in both runs. Playwright WebKit is not a Safari device run. |
 | Chrome 157, headless, Windows | Primary (engine) | 2026-11-16 | Deployed stable and testing sites; Cloudflare-style redirect; legacy-to-fixed local upgrade | Both deployed sites had complete caches but failed offline navigation with `ERR_FAILED`. The local legacy build upgraded to the fixed worker, preserved local storage and calculated offline. Browser contexts, not OS-installed windows. |
 | Chrome 157, Android 17, Pixel 6 | Primary | 2026-11-16 | Wireless DevTools inspection of the testing site and a fixed local build in a browser tab and a separately installed test app | The testing site's cached index carried a redirect. The fixed build cached the redirected index and calculated `2+3 = 5` offline in the tab. The separately installed test WebAPK was closed and relaunched via its Android launcher activity with its local server and tunnel stopped; it loaded from its 93-entry cache. A subsequent reload with DevTools network emulation offline also loaded in app mode and calculated `2+3 = 5`. The phone's Wi-Fi remained on for debugging. Neither the existing installation nor the stable deployment was updated. |

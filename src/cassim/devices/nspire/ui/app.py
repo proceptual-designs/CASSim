@@ -133,6 +133,7 @@ SYSTEM_KEY = "system"
 # The document is saved this long after the last change, not on every key (decision 0031): saving
 # writes the whole document, and with sheet data that is too slow to do per key.
 AUTOSAVE_DELAY = 0.5  # seconds
+SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
 
 
@@ -198,6 +199,7 @@ class App:
 
     draining = False  # running the keys typed while the engine worked
     landscape: bool | None = None  # the window's shape at the last resize
+    settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
         page = shell.page
@@ -219,7 +221,9 @@ class App:
             None  # what the layout is built from
         )
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
-        self.resizing = False  # a splitter redraw is queued: further drag steps only add up
+        # a splitter redraw (`resizing`) or a graph redraw (`plot_queued`) is queued: further drag
+        # or pinch steps only add up
+        self.resizing = self.plot_queued = self.settling = False
         self.first_visit = False  # nothing saved yet: the window size picks the mode
         self.use_cutout = True
         self.starting = False  # loading the autosave through a remote engine
@@ -917,8 +921,57 @@ class App:
             self.page.run_task(self.run_statistics_eval, arg)
             return
         self.state.run_action(action, arg)
+        if action == "graphs_gesture" and self.state.graphs is not None:
+            self.rough_for_now()
+            self.redraw_plot_soon()
+            return
         self.refresh()
         self.offer_keyboard(action)
+
+    def redraw_plot_soon(self) -> None:
+        """Queue one redraw of the graph after a pinch, drag or wheel step. The steps come every
+        16 ms; a full refresh for each (the entry line, keypad and whole page) fell far behind
+        the fingers on a phone. Steps that arrive while a redraw is queued or running only move
+        the window, and the redraw draws the plot alone."""
+        if self.plot_queued:
+            return
+        self.plot_queued = True
+        self.page.run_task(self.redraw_plot)
+
+    def rough_for_now(self) -> None:
+        """Draw graphs from a coarse mesh while steps keep coming (a pinch, drag or resize), and
+        once in full SETTLE_DELAY after the last one."""
+        if self.state.graphs is None:
+            return  # only graphs draw differently
+        self.view.graphs_view.rough = True
+        self.settle_at = time.monotonic() + SETTLE_DELAY
+        if not self.settling:
+            self.settling = True
+            self.page.run_task(self.settle)
+
+    async def settle(self) -> None:
+        while (wait := self.settle_at - time.monotonic()) > 0:
+            await asyncio.sleep(wait)
+        self.settling = False
+        self.view.graphs_view.rough = False
+        if self.state.graphs is not None:
+            self.redraw_plot_soon()
+
+    async def redraw_plot(self) -> None:
+        await asyncio.sleep(0)  # the steps already waiting are taken in first
+        try:
+            graphs = self.state.graphs
+            if graphs is None:  # the page changed meanwhile: a full refresh draws it
+                self.refresh()
+                return
+            self.view.graphs_view.draw_plot(graphs)
+            self.autosave()  # the window is part of the document
+            try:
+                self.view.graphs_view.plot.update()
+            except RuntimeError:  # not on a page yet
+                self.page.update()
+        finally:
+            self.plot_queued = False
 
     async def run_statistics_eval(self, expression: str) -> None:
         statistics = self.state.statistics
@@ -961,6 +1014,7 @@ class App:
         mode = self.state.mode.value
         if repick_view(e.width, e.height, mode, chosen=not self.first_visit, turned=turned):
             self.state.mode = starting_mode(e.width, e.height)
+        self.rough_for_now()
         self.arrange()
         self.refresh()
 
@@ -1833,6 +1887,7 @@ class App:
             COMPUTER_MIN_SIDEBAR, min(COMPUTER_MAX_SIDEBAR, system.computer_sidebar_width)
         )
         system.computer_keypad_width = max(240.0, min(500.0, system.computer_keypad_width))
+        self.rough_for_now()
         self._size_computer_panels()
 
     def _size_computer_panels(self) -> None:
@@ -1971,6 +2026,7 @@ class App:
         since the screen is limited by the window's other side), and nothing else. The document
         has not changed, so there is no autosave, toolbar or sidebar work."""
         before = self.state.scale
+        self.rough_for_now()
         self.arrange()
         if self.state.scale != before:
             self.view.refresh()

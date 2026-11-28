@@ -113,22 +113,45 @@ def tick_values(minimum: float, maximum: float) -> tuple[float, ...]:
     return tuple(index * step for index in range(first, last + 1))
 
 
+@dataclass(frozen=True, slots=True)
+class Mesh:
+    """How finely a curve is sampled: a base point every `step_pixels` across, and midpoints
+    added, up to `max_depth` deep, where the curve bends by more than `tolerance_pixels`."""
+
+    step_pixels: float = 1.0
+    max_depth: int = 8
+    tolerance_pixels: float = 0.75
+
+
+FINE = Mesh()
+# While a pinch, drag or resize is going: about a fifth of the work to work out and to draw. A
+# fine drawing follows when it stops.
+ROUGH = Mesh(step_pixels=4.0, max_depth=2)
+
+
 def sample_function(
     function: Callable[[float], float],
     viewport: Viewport,
     *,
     stroke: Stroke = _DEFAULT_STROKE,
-    tolerance_pixels: float = 0.75,
-    max_depth: int = 8,
+    mesh: Mesh = FINE,
 ) -> tuple[Polyline, ...]:
     """Adaptively sample a function, splitting undefined points and unresolved jumps.
 
-    The base grid is one point per horizontal pixel. Midpoints are added where the curve is
-    nonlinear at screen resolution; an interval that remains unresolved at `max_depth` is broken
-    rather than drawn as a false connecting line.
+    The base grid is one point per `mesh.step_pixels` across (FINE: every pixel). Midpoints are
+    added where the curve is nonlinear at screen resolution; an interval that remains unresolved
+    at `mesh.max_depth` is broken rather than drawn as a false connecting line.
     """
+    tolerance_pixels, max_depth, step_pixels = (
+        mesh.tolerance_pixels,
+        mesh.max_depth,
+        mesh.step_pixels,
+    )
     if not math.isfinite(tolerance_pixels) or tolerance_pixels <= 0:
         msg = "sampling tolerance must be finite and positive"
+        raise ValueError(msg)
+    if not math.isfinite(step_pixels) or step_pixels <= 0:
+        msg = "sampling step must be finite and positive"
         raise ValueError(msg)
     if not 1 <= max_depth <= _MAX_ADAPTIVE_DEPTH:
         msg = f"max_depth must be between 1 and {_MAX_ADAPTIVE_DEPTH}"
@@ -170,7 +193,7 @@ def sample_function(
         right = refine(midpoint, ym, x1, y1, depth + 1)
         return [*left, *right[1:]]
 
-    pixel_columns = max(1, math.ceil(width))
+    pixel_columns = max(1, math.ceil(width / step_pixels))
     x_values = [
         window.x_min + index * (window.x_max - window.x_min) / pixel_columns
         for index in range(pixel_columns + 1)

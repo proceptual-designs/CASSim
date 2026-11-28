@@ -1,0 +1,114 @@
+# Pixel 6 run, 2026-11-29
+
+A Pixel 6 (Android 17, Chrome 158) driven from Windows over wireless adb, after the v0.2.2 release.
+It covered the corpus in the phone's own Pyodide, the browser flows, start-up times, rotation,
+and the installed app's full screen and cutout. Summary row in `browsers.md`.
+
+## How it was run
+
+- **Device:** reached with `adb connect` over wireless debugging. Chrome's DevTools socket was
+  forwarded to the PC (`adb forward tcp:9222 localabstract:chrome_devtools_remote`), and a local
+  build was served to the phone with `adb reverse tcp:8765 tcp:8765`.
+- **Driving Chrome:** Playwright's `connect_over_cdp` hung while attaching to the phone's frozen
+  background tabs. A small DevTools client drove a single tab instead, which it opened with
+  `am start`. Chrome refuses `/json/new` while an installed web app is in front.
+- **Keys:** sent with `Input.dispatchKeyEvent`, as a hardware keyboard sends them. Each key's down
+  and up went in one batch, so link latency could not make a key look held.
+- **Corpus:** a page in the local build booted Pyodide, unpacked `cassim.zip` as the engine worker
+  does, and ran `tools/replay.py` over `corpus/seed` one case at a time.
+- **Screen checks:** real taps (`adb shell input tap`), with screenshots taken every 0.5 s by
+  `adb exec-out screencap`.
+- **Afterwards:** every setting that was changed was put back (rotation, Avoid cutout).
+
+## Results
+
+| Check | Result |
+|---|---|
+| Corpus, 363 cases, in the phone's Pyodide | 337 pass, 0 crash: the same outcome as CPython on the PC for every case. The 26 that fail are all `xfail` or `pending`. 238 s in all (PC 135 s). |
+| Start-up, local build in a tab | First visit (storage cleared): 14 to 19 s until Enter works, and 9 to 11 s until Python is running. Return visit: 9.5 s until Enter works. |
+| Calculator flows, 5 (`corpus/flows/exam.yaml`) | All pass. |
+| Spreadsheet flows, 2 (`corpus/flows/data-pages.yaml`) | Both fail (P2, P3). |
+| Installed app (testing site), portrait | Draws to the top edge and keeps the middle of the title bar clear of the camera. |
+| Rotation, installed app | The new layout is drawn about 0.6 s after the turn, in both directions. |
+| Avoid cutout | On: portrait moves below the camera, and the layout settles in about 1 s after a turn, with one half-drawn frame at about 0.6 s (P5). Landscape keeps the camera side clear either way. |
+| Menu ticks | An empty box in place of ✓ (P1). |
+| Fullscreen in a Chrome tab | Not run. |
+
+## Issues
+
+**P1. ✓ drew as an empty box (fixed on `fix/pixel-findings`).** This affected the CASSim menu's
+Keypad and Avoid cutout items. The tick was left to Flutter's own font fallback, which found no
+glyph on the phone. The Nspire menus, the shared menu bar and the Scientific tutorial list now
+draw ✓ in the bundled Noto Sans Symbols 2. Desktop Chromium did not show the problem, so check it
+on the phone again.
+
+**P2. Tab moves Flutter's keyboard focus as well as acting as the calculator's Tab key (open,
+needs a decision).** It also happens in desktop Chromium at 411 × 784, in Handheld view.
+
+- **Repro:** on a Data & Statistics page, Tab opens Choose X List and Enter does nothing. The
+  on-screen enter key works.
+- **First cause:** Tab puts the focus in the hidden text box (`sink`). That box is only meant to
+  open the on-screen keyboard in Computer view on a touch screen, but it is in the toolbar in
+  every view. `on_key` then ignores Enter, leaving it to the box, and the box never submits.
+- **Second cause:** with the box out of the toolbar, Tab focuses the first keypad key (sorter ▲)
+  instead. Enter then reaches the app and also presses that key, so Choose X List takes the
+  list and the page sorter opens.
+- **Why it focuses:** keypad keys are Containers with `ink=True`, which Flutter makes focusable,
+  and Flet gives no way to keep a control out of the Tab order.
+- **Computer view:** the flows pass there because Tab lands on a sidebar control first, which
+  is luck, not design.
+
+Options:
+- `ink=False` on keypad keys, as the column arrows already do. This loses the tap ripple, which
+  is the only press feedback on a touch screen.
+- Give press feedback another way (for example, `on_tap_down` sets a pressed colour), then use
+  `ink=False`.
+- Accept it: Tab with a hardware keyboard in Handheld view is rare.
+
+Whatever is chosen, the box should only be in the toolbar when `soft_keyboard` is true, and
+`on_key` should drop keys for the box only then.
+
+**P3. The live-plot flow's formula landed in column B's name cell on the phone (open).** In
+`general-sheet-and-live-plot`, the keys `Right Up Up Up Up` from A4 ended one row too high, and
+`=a[]*2` was rightly refused there ("Cannot accept change: Invalid input").
+
+- **Logs:** they showed B4 and then no SHEET line for any of the four Ups.
+- **Not reproduced:** the same keys sent alone, slowly or 60 ms apart, ended at B= every time
+  (3 runs), and desktop Chromium at the phone's size gets past this step.
+- **Likely cause:** timing, related to the typeahead fix in PR #5. It needs the flow re-run on
+  the phone once P2 is settled.
+
+**P4. Two corpus cases are very slow on the phone (open).** The rest are under 5 s; these may
+need a time limit, or a faster method.
+
+| Case | Phone | PC |
+|---|---|---|
+| `papers.mm2021e2.p6-1.fmin-periodic` | 188 s | 105 s |
+| `papers.mm2021e2.p4-1.solve-quotient-of-exponentials` | 25 s | 18 s |
+
+**P5. One half-drawn frame after rotation with Avoid cutout on (minor, open).** About 0.6 s after
+turning to portrait, the screen had its new size but the keypad was not yet drawn. It was
+complete by 0.95 s.
+
+**P7. Pinch and zoom on a graph were very slow on the phone (Simon; fixed on
+`fix/pixel-findings`, check on the phone).**
+
+- **Cause:** every gesture step, one every 16 ms, ran a full refresh. That rebuilt the entry line
+  with its typeset maths, the keypad, a new plot stack and canvases, and typeset each curve label
+  again.
+- **Fix:** a step now only moves the window. One redraw is queued at a time, as the splitter drag
+  does, and it draws the plot alone. The canvases and labels are kept, so a step sends new
+  points and label positions only.
+- **Measured:** 40 wheel-zoom steps on a 411 × 784 page with the CPU slowed 4×, in headless
+  Chromium, now get through in about 4 s (8 s before).
+
+**P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
+CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard
+are unaffected. Use Playwright, or keys sent over DevTools, for typing checks.
+
+## Not covered
+
+- CASSim ▸ Fullscreen in a Chrome tab, and leaving it.
+- The on-screen keypad by touch beyond menu taps.
+- Pseudocode & Python and Scientific on the phone.
+- The `corpus/pseudocode` cases in the phone's Pyodide.
