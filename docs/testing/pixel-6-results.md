@@ -90,6 +90,18 @@ need a time limit, or a faster method.
 turning to portrait, the screen had its new size but the keypad was not yet drawn. It was
 complete by 0.95 s.
 
+**P7. Pinch and zoom on a graph were very slow on the phone (Simon; fixed on
+`fix/pixel-findings`, check on the phone).**
+
+- **Cause:** every gesture step, one every 16 ms, ran a full refresh. That rebuilt the entry line
+  with its typeset maths, the keypad, a new plot stack and canvases, and typeset each curve label
+  again.
+- **Fix:** a step now only moves the window. One redraw is queued at a time, as the splitter drag
+  does, and it draws the plot alone. The canvases and labels are kept, so a step sends new
+  points and label positions only.
+- **Measured:** 40 wheel-zoom steps on a 411 × 784 page with the CPU slowed 4×, in headless
+  Chromium, now get through in about 4 s (8 s before).
+
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard
 are unaffected. Use Playwright, or keys sent over DevTools, for typing checks.
