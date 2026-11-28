@@ -30,10 +30,14 @@ def test_many_pinch_steps_make_one_plot_redraw() -> None:
         app.act("graphs_gesture", "0,0,0.5,0,0")  # zoom in about the top left
     assert len(page.tasks) == 1  # the later steps only moved the window
     assert graphs.window.x_max - graphs.window.x_min == 20 * 0.5**5
-    plot_before = app.view.graphs_view.plot.content
+    view = app.view.graphs_view
+    curves = view._drawing.controls[1]
+    shapes_before = list(curves.shapes)
+    stack_before = view.plot.content
     page.run_queued()
-    assert app.view.graphs_view.plot.content is not plot_before  # the plot was redrawn
-    assert app.view.graphs_view.functions.controls == entry_row  # and the entry line was not
+    assert curves.shapes != shapes_before  # the curves were redrawn
+    assert view.plot.content is stack_before  # in the same stack and canvases
+    assert view.functions.controls == entry_row  # and the entry line was not
     assert not refreshes  # no full refresh
     app.act("graphs_gesture", "4,0,1,0,0")  # the next step is not locked out
     assert len(page.tasks) == 1
@@ -50,3 +54,17 @@ def test_other_graph_actions_still_refresh_everything() -> None:
     assert not page.tasks or all("redraw_plot" not in t.__qualname__ for t in page.tasks)
     for task in page.tasks:
         task.close()
+
+
+def test_a_zoom_moves_the_typeset_labels_it_already_has() -> None:
+    """A curve's label is typeset once and then only moved: a new one each step was slow."""
+    app, page, graphs = graphs_app()
+    graphs.submit(1, "x")
+    app.refresh()
+    view = app.view.graphs_view
+    before = {name: label for name, (_, label) in view._labels.items()}
+    assert before
+    app.act("graphs_gesture", "0,0,0.5,0,0")
+    page.run_queued()
+    after = {name: label for name, (_, label) in view._labels.items()}
+    assert all(after[name] is label for name, label in before.items())
