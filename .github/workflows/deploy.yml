@@ -1,18 +1,21 @@
 name: Deploy
 # Cloudflare Pages projects (PLAN.md sections 14 and 15):
 #   cassim-calc  testing: a push to main (one per batch merge) that changes the app, or a manual run
-#   cassim-app   stable: a published GitHub release, or a manual run with target "stable"
+#   cassim-app   stable: a push to the release branch (`git push origin main:release`), or a
+#                manual run with target "stable"
 #   cassim-tin   the Nspire alone (bundle tin), stable only: with cassim-app (decision 0032)
 #   cassim-pseudo  Pseudocode & Python alone (bundle pseudo), stable only: with cassim-app
 #   cassim-sci   the Scientific calculator alone (bundle sci), stable only: with cassim-app
 #   cassim-wiki  help pages: a push to main that changes docs/wiki or its tool, or a manual run
+# A push to release must be a commit already on main whose version (pyproject.toml) has no tag
+# yet. Once the stable sites are deployed, the workflow tags it v<version> and publishes a GitHub
+# release with generated notes. A manual stable run with `ref` (a tag such as v0.2.2) redeploys
+# an older release to roll back; it makes no tag.
 # Needs the repository secrets CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit) and
 # CLOUDFLARE_ACCOUNT_ID.
 on:
   push:
-    branches: [main]
-  release:
-    types: [published]
+    branches: [main, release]
   workflow_dispatch:
     inputs:
       target:
@@ -20,6 +23,10 @@ on:
         type: choice
         options: [testing, stable]
         default: testing
+      ref:
+        description: Tag or commit to deploy (blank for the branch the run starts on)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,7 +38,7 @@ env:
 
 jobs:
   changes:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       site: ${{ steps.filter.outputs.site }}
@@ -55,13 +62,45 @@ jobs:
           echo "$changed" | grep -qE '^(docs/wiki/|tools/wiki_site\.py)' && wiki=true
           echo "site=$site" >> "$GITHUB_OUTPUT"; echo "wiki=$wiki" >> "$GITHUB_OUTPUT"
 
-  site:
-    needs: changes
-    if: >-
-      always() && (github.event_name != 'push' || needs.changes.outputs.site == 'true')
+  release-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: check
+        name: Check the release is on main and its version is new
+        run: |
+          git fetch --tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::release must be a commit already on main: git push origin main:release"
+            exit 1
+          fi
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if tagged=$(git rev-list -n 1 "v$version" 2>/dev/null) && [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::v$version is already released from another commit: bump version in pyproject.toml on main first"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  site:
+    needs: [changes, release-check]
+    if: >-
+      always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (github.event_name != 'push' || github.ref == 'refs/heads/release'
+      || needs.changes.outputs.site == 'true')
+    runs-on: ubuntu-24.04
+    env:
+      STABLE: >-
+        ${{ (github.event_name == 'push' && github.ref == 'refs/heads/release')
+        || inputs.target == 'stable' }}
     concurrency:
-      group: site-${{ (github.event_name == 'release' || inputs.target == 'stable') && 'stable' || 'testing' }}
+      group: >-
+        site-${{ ((github.event_name == 'push' && github.ref == 'refs/heads/release')
+        || inputs.target == 'stable') && 'stable' || 'testing' }}
       cancel-in-progress: true
     steps:
       - name: Check the Cloudflare secrets
@@ -73,7 +112,7 @@ jobs:
       - id: target
         name: Choose the project
         run: |
-          if [ "${{ github.event_name }}" = release ] || [ "${{ inputs.target }}" = stable ]; then
+          if [ "$STABLE" = true ]; then
             echo "project=cassim-app" >> "$GITHUB_OUTPUT"
             echo "source=CASSim-app" >> "$GITHUB_OUTPUT"
           else
@@ -81,6 +120,10 @@ jobs:
             echo "source=CASSim-calc" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.14"
@@ -91,32 +134,50 @@ jobs:
       - run: uv run python -m tools.publish --bundle all --source ${{ steps.target.outputs.source }}
       - run: >-
           $WRANGLER pages deploy build/web --project-name ${{ steps.target.outputs.project }}
-          --branch main --commit-hash ${{ github.sha }}
+          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
       # Single-device sites are stable only (PLAN.md section 15.1).
       - if: steps.target.outputs.project == 'cassim-app'
         run: uv run python -m tools.publish --bundle tin --source CASSim-TIN --dist build/tin
       - if: steps.target.outputs.project == 'cassim-app'
         run: >-
           $WRANGLER pages deploy build/tin --project-name cassim-tin
-          --branch main --commit-hash ${{ github.sha }}
+          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
       - if: steps.target.outputs.project == 'cassim-app'
         run: uv run python -m tools.publish --bundle pseudo --source CASSim-pseudo --dist build/pseudo
       - if: steps.target.outputs.project == 'cassim-app'
         run: >-
           $WRANGLER pages deploy build/pseudo --project-name cassim-pseudo
-          --branch main --commit-hash ${{ github.sha }}
+          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
       - if: steps.target.outputs.project == 'cassim-app'
         run: uv run python -m tools.publish --bundle sci --source CASSim-Sci --dist build/sci
       - if: steps.target.outputs.project == 'cassim-app'
         run: >-
           $WRANGLER pages deploy build/sci --project-name cassim-sci
-          --branch main --commit-hash ${{ github.sha }}
+          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
+
+  tag:
+    needs: [release-check, site]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the release and publish its notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release-check.outputs.version }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$TAG is already released"; exit 0
+          fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --generate-notes
 
   wiki:
     needs: changes
     if: >-
-      always() && github.event_name != 'release'
-      && (github.event_name != 'push' || needs.changes.outputs.wiki == 'true')
+      always() && ((github.event_name == 'workflow_dispatch' && inputs.ref == '')
+      || (github.ref == 'refs/heads/main' && needs.changes.outputs.wiki == 'true'))
     runs-on: ubuntu-24.04
     concurrency:
       group: wiki

@@ -486,7 +486,7 @@ The site moved from GitHub Pages to Cloudflare Pages, and the repository is priv
 
 | Project | Address | Deployed on |
 |---|---|---|
-| `cassim-app` (stable) | <https://cassim-app.pages.dev/> | a published GitHub release, or a manual run with target `stable` |
+| `cassim-app` (stable) | <https://cassim-app.pages.dev/> | a push to the `release` branch, or a manual run with target `stable` |
 | `cassim-calc` (testing) | <https://cassim-calc.pages.dev/> | every push to `main` |
 | `cassim-wiki` (help) | <https://cassim-wiki.pages.dev/> | every push to `main`; `docs/wiki/` built by `python -m tools.wiki_site` |
 
@@ -495,7 +495,7 @@ Notes:
 1. **Built at the root.** `tools.publish` now defaults to `--base-url ''`; `tests/e2e/test_pwa.py` still boots the site under `/CASSim/` so a sub-path build stays tested.
 2. **Secrets.** The workflow needs `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
 3. **Moving users.** Share links, installed apps and autosaved documents belong to an origin, so they do not carry over from the GitHub Pages address or between the stable and testing sites: save a document to a file and open it on the new site.
-4. **Releasing.** `gh release create vX.Y.Z --generate-notes` deploys the current `main` to the stable site. The steps are in the README (Publishing).
+4. **Releasing.** `main` is the testing channel and `release` the stable one (2026-11-29, as in Kinemat): bump the version on `main`, then `git push origin main:release`; the Deploy workflow deploys the stable sites and tags and publishes the release. The steps are in the README (Publishing).
 5. **Verified.** The workflow deployed the testing site and the help pages from GitHub Actions on 2026-11-13.
 
 ## 15. Pluggable devices and separate bundles (decided 2026-11-13)
