@@ -1887,7 +1887,6 @@ class App:
             COMPUTER_MIN_SIDEBAR, min(COMPUTER_MAX_SIDEBAR, system.computer_sidebar_width)
         )
         system.computer_keypad_width = max(240.0, min(500.0, system.computer_keypad_width))
-        self.rough_for_now()
         self._size_computer_panels()
 
     def _size_computer_panels(self) -> None:

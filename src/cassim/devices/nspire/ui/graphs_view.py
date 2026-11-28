@@ -224,6 +224,7 @@ class GraphsView:
 
     def _curve_labels(self, graphs: Graphs, colours: dict[str, str]) -> list[ft.Control]:
         labels: list[ft.Control] = []
+        drawn: set[str] = set()
         for entry in graphs.functions:
             if not entry.visible or entry.compiled is None or not entry.latex:
                 continue
@@ -252,6 +253,9 @@ class GraphsView:
             )
             label.top = max(_LABEL_MARGIN, min(y - 22 * self.scale(), self._plot_height - 24))
             labels.append(label)
+            drawn.add(entry.name)
+        for name in set(self._labels) - drawn:  # hidden, deleted or another page's functions
+            del self._labels[name]
         return labels
 
     def _label_point(

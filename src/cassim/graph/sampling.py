@@ -116,17 +116,21 @@ def tick_values(minimum: float, maximum: float) -> tuple[float, ...]:
 @dataclass(frozen=True, slots=True)
 class Mesh:
     """How finely a curve is sampled: a base point every `step_pixels` across, and midpoints
-    added, up to `max_depth` deep, where the curve bends by more than `tolerance_pixels`."""
+    added, up to `max_depth` deep, where the curve bends by more than `tolerance_pixels`. An
+    interval still bending at `max_depth` is broken, or with `join_bends` drawn through its
+    midpoint (a rough mesh would otherwise leave most of a wavy curve out); either way it is broken
+    where a value is undefined or the curve jumps more than the screen's height."""
 
     step_pixels: float = 1.0
     max_depth: int = 8
     tolerance_pixels: float = 0.75
+    join_bends: bool = False
 
 
 FINE = Mesh()
 # While a pinch, drag or resize is going: about a fifth of the work to work out and to draw. A
 # fine drawing follows when it stops.
-ROUGH = Mesh(step_pixels=4.0, max_depth=2)
+ROUGH = Mesh(step_pixels=4.0, max_depth=2, join_bends=True)
 
 
 def sample_function(
@@ -188,6 +192,14 @@ def sample_function(
         if not unresolved:
             return [(x0, y0), (x1, y1)]
         if depth == max_depth:
+            if (
+                mesh.join_bends
+                and y0 is not None
+                and ym is not None
+                and y1 is not None
+                and abs(y1 - y0) / y_span <= 1
+            ):
+                return [(x0, y0), (midpoint, ym), (x1, y1)]
             return [(x0, y0), (midpoint, None), (x1, y1)]
         left = refine(x0, y0, midpoint, ym, depth + 1)
         right = refine(midpoint, ym, x1, y1, depth + 1)
