@@ -193,6 +193,23 @@ def test_a_menu_bar_has_dividers_marks_and_greyed_items() -> None:
     assert cast("ft.Text", help_item.trailing).value == "F1"
 
 
+def test_menu_marks_use_the_bundled_symbols_font() -> None:
+    """On a Pixel 6 Flutter's own font fallback drew ✓ as an empty box: the marks name the
+    bundled Noto Sans Symbols 2, as each app registers it."""
+    controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
+    for item in (c for c in controls if isinstance(c, ft.MenuItemButton) and c.leading):
+        glyph = cast("Any", item.leading).content
+        assert glyph.style.font_family_fallback == ["Symbols", "CASSim Symbols"]
+
+
+def test_nspire_menu_marks_use_the_bundled_symbols_font() -> None:
+    from cassim.devices.nspire.ui.views import SYMBOL_FONT, label_text  # noqa: PLC0415
+
+    span = cast("list[ft.TextSpan]", label_text("✓").spans)[0]
+    assert span.text == "✓"
+    assert cast("ft.TextStyle", span.style).font_family == SYMBOL_FONT
+
+
 def test_the_cassim_button_shows_the_attention_dot() -> None:
     quiet = cassim_button_content(BrowserOffers(), DARK)
     assert isinstance(quiet, ft.Text)

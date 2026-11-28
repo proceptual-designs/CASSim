@@ -44,7 +44,7 @@ from cassim.devices.nspire.ui.template_icons import WIDTH as ICON_W
 # Google server, which the offline build cannot reach (FR-PWA-002). They are set in a vendored font.
 SYMBOL_FONT = "Symbols"
 SYMBOL_FONT_FILE = "fonts/NotoSansSymbols2-Regular.ttf"
-SYMBOLS = frozenset("◀▶▲▼␣●⏎▸□▮▦")
+SYMBOLS = frozenset("◀▶▲▼␣●⏎▸□▮▦✓")  # ✓ too: Android's own fallback drew it as a box
 
 
 MULTI_CLICK = 0.45  # seconds between the clicks of a double or triple click
