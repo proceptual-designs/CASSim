@@ -181,6 +181,12 @@ class GraphsView:
         self.functions.controls = controls
         self.functions.spacing = _CONTROL_SPACING * scale
         self._plot_height = max(self._height - controls_height, 100)
+        self.draw_plot(graphs)
+
+    def draw_plot(self, graphs: Graphs) -> None:
+        """Draw the plot alone, at the size the last refresh gave it. A pinch or wheel zoom
+        changes only the window, so it redraws just this (not the entry line above it)."""
+        self._graphs = graphs
         self._origin = graphs.window.to_screen(0, 0, self._width, self._plot_height)
         scene = graphs.scene(self._width, self._plot_height)
         colours = graph_colours(self.theme)

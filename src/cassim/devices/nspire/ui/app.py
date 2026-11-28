@@ -219,7 +219,9 @@ class App:
             None  # what the layout is built from
         )
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
-        self.resizing = False  # a splitter redraw is queued: further drag steps only add up
+        # a splitter redraw (`resizing`) or a graph redraw (`plot_queued`) is queued: further drag
+        # or pinch steps only add up
+        self.resizing = self.plot_queued = False
         self.first_visit = False  # nothing saved yet: the window size picks the mode
         self.use_cutout = True
         self.starting = False  # loading the autosave through a remote engine
@@ -917,8 +919,37 @@ class App:
             self.page.run_task(self.run_statistics_eval, arg)
             return
         self.state.run_action(action, arg)
+        if action == "graphs_gesture" and self.state.graphs is not None:
+            self.redraw_plot_soon()
+            return
         self.refresh()
         self.offer_keyboard(action)
+
+    def redraw_plot_soon(self) -> None:
+        """Queue one redraw of the graph after a pinch, drag or wheel step. The steps come every
+        16 ms; a full refresh for each (the entry line, keypad and whole page) fell far behind
+        the fingers on a phone. Steps that arrive while a redraw is queued or running only move
+        the window, and the redraw draws the plot alone."""
+        if self.plot_queued:
+            return
+        self.plot_queued = True
+        self.page.run_task(self.redraw_plot)
+
+    async def redraw_plot(self) -> None:
+        await asyncio.sleep(0)  # the steps already waiting are taken in first
+        try:
+            graphs = self.state.graphs
+            if graphs is None:  # the page changed meanwhile: a full refresh draws it
+                self.refresh()
+                return
+            self.view.graphs_view.draw_plot(graphs)
+            self.autosave()  # the window is part of the document
+            try:
+                self.view.graphs_view.plot.update()
+            except RuntimeError:  # not on a page yet
+                self.page.update()
+        finally:
+            self.plot_queued = False
 
     async def run_statistics_eval(self, expression: str) -> None:
         statistics = self.state.statistics
