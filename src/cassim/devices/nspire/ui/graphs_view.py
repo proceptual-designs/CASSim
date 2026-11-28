@@ -75,6 +75,7 @@ class GraphsView:
         self._stack = ft.Stack()
         self._drawing: ft.Stack | None = None
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
+        self.rough = False  # a gesture or resize is going: draw the curves from a coarse mesh
         self._context_region = context_menu_region()
         self._plot_gestures = ft.GestureDetector(
             content=self.plot,
@@ -195,7 +196,7 @@ class GraphsView:
         changes only the window, so it redraws just this (not the entry line above it)."""
         self._graphs = graphs
         self._origin = graphs.window.to_screen(0, 0, self._width, self._plot_height)
-        scene = graphs.scene(self._width, self._plot_height)
+        scene = graphs.scene(self._width, self._plot_height, rough=self.rough)
         colours = graph_colours(self.theme)
         drawing = self._keep_drawing(canvas(scene, colours))
         labels = self._curve_labels(graphs, colours)

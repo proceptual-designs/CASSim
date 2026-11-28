@@ -12,6 +12,7 @@ from cassim.core.values import Expr
 from cassim.graph.sampling import (
     CompiledFunction,
     GraphCompileError,
+    Mesh,
     Viewport,
     Window,
     automatic_tick_step,
@@ -244,8 +245,24 @@ def test_invalid_plot_dimensions_and_sampling_limits_are_rejected() -> None:
     with pytest.raises(ValueError, match="dimensions"):
         Viewport(Window(), 0, 10)
     with pytest.raises(ValueError, match="max_depth"):
-        sample_function(lambda x: x, Viewport(Window(), 10, 10), max_depth=0)
+        sample_function(lambda x: x, Viewport(Window(), 10, 10), mesh=Mesh(max_depth=0))
 
 
 def test_a_function_that_is_undefined_everywhere_produces_no_curve() -> None:
     assert sample_function(lambda x: math.nan, Viewport(Window(), 10, 10)) == ()
+
+
+def test_a_rough_mesh_samples_far_fewer_points_along_the_same_curve() -> None:
+    """While a pinch or resize is going, curves come from a coarse mesh (a point every 4 px)."""
+    from cassim.graph.sampling import FINE, ROUGH  # noqa: PLC0415
+
+    viewport = Viewport(Window(-10, 10, -10, 10), 400, 300)
+    fine = sample_function(math.sin, viewport, mesh=FINE)
+    rough = sample_function(math.sin, viewport, mesh=ROUGH)
+    fine_points = sum(len(c.points) for c in fine)
+    rough_points = sum(len(c.points) for c in rough)
+    assert rough_points * 3 < fine_points
+    assert rough[0].points[0] == fine[0].points[0]  # the same ends
+    assert rough[-1].points[-1] == fine[-1].points[-1]
+    with pytest.raises(ValueError, match="step"):
+        sample_function(math.sin, viewport, mesh=Mesh(step_pixels=0))
