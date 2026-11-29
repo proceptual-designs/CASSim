@@ -266,3 +266,20 @@ def test_a_rough_mesh_samples_far_fewer_points_along_the_same_curve() -> None:
     assert rough[-1].points[-1] == fine[-1].points[-1]
     with pytest.raises(ValueError, match="step"):
         sample_function(math.sin, viewport, mesh=Mesh(step_pixels=0))
+
+
+def test_a_rough_mesh_joins_a_wavy_curve_but_still_breaks_at_a_jump() -> None:
+    """The review of PR 6: at 4 px and depth 2, sin(x) over -100..100 was drawn as 63 pieces
+    covering 82 px of 400. A rough mesh joins a bend it cannot resolve; a real jump still breaks."""
+    from cassim.graph.sampling import ROUGH  # noqa: PLC0415
+
+    wavy = sample_function(math.sin, Viewport(Window(-100, 100, -2, 2), 400, 300), mesh=ROUGH)
+    assert len(wavy) == 1
+    assert wavy[0].points[0][0] == 0
+    assert wavy[0].points[-1][0] == 400
+    fast = sample_function(
+        lambda x: math.sin(10 * x), Viewport(Window(-10, 10, -1.5, 1.5), 400, 300), mesh=ROUGH
+    )
+    assert len(fast) == 1
+    tangent = sample_function(math.tan, Viewport(Window(-3, 3, -5, 5), 400, 300), mesh=ROUGH)
+    assert len(tangent) >= 2  # broken at the asymptotes

@@ -67,7 +67,7 @@ def test_a_zoom_moves_the_typeset_labels_it_already_has() -> None:
     view = app.view.graphs_view
     before = {name: label for name, (_, label) in view._labels.items()}
     assert before
-    app.act("graphs_gesture", "0,0,0.5,0,0")
+    app.act("graphs_gesture", "3,0,1,0,0")  # a small pan: both labels stay on the screen
     page.run_queued()
     after = {name: label for name, (_, label) in view._labels.items()}
     assert all(after[name] is label for name, label in before.items())
@@ -94,9 +94,17 @@ def test_a_gesture_draws_rough_then_once_in_full_when_it_stops() -> None:
 
 
 def test_no_rough_drawing_away_from_a_graph() -> None:
-    from tests.app.test_splitter_drag import handheld_app  # noqa: PLC0415
-
     app, page = handheld_app(411, 784)
     app.rough_for_now()
     assert not app.view.graphs_view.rough
     assert not page.tasks
+
+
+def test_labels_of_functions_no_longer_drawn_are_let_go() -> None:
+    app, _, graphs = graphs_app()
+    graphs.submit(1, "x")
+    app.refresh()
+    view = app.view.graphs_view
+    assert set(view._labels) == {"f1", "f2"}
+    app.act("graphs_toggle", "f2")  # hidden
+    assert set(view._labels) == {"f1"}

@@ -80,9 +80,18 @@ jobs:
             exit 1
           fi
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          if tagged=$(git rev-list -n 1 "v$version" 2>/dev/null) && [ "$tagged" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::v$version is already released from another commit: bump version in pyproject.toml on main first"
-            exit 1
+          if tagged=$(git rev-list -n 1 "v$version" 2>/dev/null); then
+            if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::v$version is already released from another commit: bump version in pyproject.toml on main first"
+              exit 1
+            fi
+          else
+            latest=$(git tag --list 'v*' | sed 's/^v//' | sort -V | tail -n 1)
+            newest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)
+            if [ -n "$latest" ] && [ "$newest" != "$version" ]; then
+              echo "::error::version $version is not newer than the last release, v$latest"
+              exit 1
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -101,7 +110,10 @@ jobs:
       group: >-
         site-${{ ((github.event_name == 'push' && github.ref == 'refs/heads/release')
         || inputs.target == 'stable') && 'stable' || 'testing' }}
-      cancel-in-progress: true
+      # a stable run (a release or a rollback) is never cancelled part way: the next one waits
+      cancel-in-progress: >-
+        ${{ !((github.event_name == 'push' && github.ref == 'refs/heads/release')
+        || inputs.target == 'stable') }}
     steps:
       - name: Check the Cloudflare secrets
         run: |
