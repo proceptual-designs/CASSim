@@ -973,7 +973,8 @@ class App:
                 w = graphs.window
                 print(
                     f"CASSIM: WINDOW {w.x_min:.6g} {w.x_max:.6g} {w.y_min:.6g} {w.y_max:.6g}"
-                    f" rough={self.view.graphs_view.rough}",
+                    f" rough={self.view.graphs_view.rough}"
+                    f" labels={sorted(graphs.label_places)}",
                     flush=True,
                 )
             self.autosave()  # the window is part of the document
