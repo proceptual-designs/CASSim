@@ -80,6 +80,7 @@ class Keypad:
             state.pending,
             state.caps,
             state.pad_scale,
+            state.system.touchpad_pointer,  # the centre key's picture
             self.on_cassim is not None,
             self.on_arrow_hold is not None,
             self.installable,
@@ -293,6 +294,14 @@ class Keypad:
         def down(event: ft.DragDownEvent) -> None:
             self._down = (event.local_position.x, event.local_position.y)
 
+        def start(event: ft.DragStartEvent) -> None:
+            if self.state.system.touchpad_pointer:
+                # A touchpad goes by the finger's travel. Flutter calls a drag a drag after
+                # about 36 px: counted from the press, the pointer's first move was that far
+                # times the gain, and no small move could be made.
+                self._down = (event.local_position.x, event.local_position.y)
+            on_stick("start", 0.0, 0.0)
+
         def move(event: ft.DragUpdateEvent) -> None:
             x, y = self._down
             here = event.local_position
@@ -302,7 +311,7 @@ class Keypad:
             box,
             on_tap=lambda _: on_stick("tap", 0.0, 0.0),
             on_pan_down=down,
-            on_pan_start=lambda _: on_stick("start", 0.0, 0.0),
+            on_pan_start=start,
             on_pan_update=move,
             on_pan_end=lambda _: on_stick("end", 0.0, 0.0),
             on_pan_cancel=lambda _: on_stick("end", 0.0, 0.0),

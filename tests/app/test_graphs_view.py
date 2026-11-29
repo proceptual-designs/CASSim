@@ -625,3 +625,17 @@ def test_a_finger_just_down_on_the_plot_counts_until_it_lifts_or_pans(
     )
     assert not view.touched  # the pan has it
     assert view.live
+
+
+def test_the_viewer_is_kept_while_an_axis_is_dragged() -> None:
+    """An axis's handle is inside the viewer: a new viewer would end the drag."""
+    view, graphs, _ = _drawn("x^2")
+    view.refresh(graphs, 400, 440)
+    viewer = view._viewer
+    view._moved = True
+    view._held = (("axis", "x+"), (300.0, 200.0), (0.0, 0.0))
+    view.draw_plot(graphs)
+    assert view._viewer is viewer
+    view._held = None
+    view.draw_plot(graphs)
+    assert view._viewer is not viewer
