@@ -33,6 +33,7 @@ from cassim.app.keyboard import (
     key_name,
     repeat_interval,
 )
+from cassim.app.repaint import repaint_boundary
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import is_landscape, page_is_phone, repick_view
@@ -1592,7 +1593,8 @@ class App:
             self.size_splitter(plan)
             return
         self.shape = shape
-        parts: list[ft.Control] = [view, self.keypad.control]
+        # each repaints alone: a key press does not repaint the screen, nor a graph the keys
+        parts: list[ft.Control] = [repaint_boundary(view), repaint_boundary(self.keypad.control)]
         if not phone:
             parts.insert(1, self.splitter(plan))
         if first:  # Tablet with the keypad moved left of the screen
