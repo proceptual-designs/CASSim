@@ -135,13 +135,36 @@ complete by 0.95 s.
   - *Pauses.* A drawing that arrived while a finger was down again replaced the viewer under
     it, which ended that drag and held the page up. The drawing now waits 0.12 s after a
     gesture, and for any finger that is down by then to lift.
-  - *By touch,* an axis is taken from 18 px either side (6 px by mouse), and the handles of
+  - *By touch,* an axis is taken from 18 px either side (6 px by mouse; 22 px since the fourth fix), and the handles of
     labels, text and kept points are at least 44 px. A plot's text is drawn 1.2 times larger
     on a touch screen and scales with the Handheld screen, on Graphs and on Data & Statistics.
   - *The entry line* hides after Enter or Esc, as on the device, and the plot takes its room.
     Tab, ctrl+G, Menu ▸ Graph entry/edit, typing, or the » mark at the plot's lower left
     bring it back.
-- **Not measured on the phone since the third fix.**
+- **Measured on the phone (2026-11-30),** with real swipes (`adb shell input swipe`), filmed
+  with `screenrecord`, and the y axis found in each frame; pinches by touch events sent over
+  the debugging link. The jump is gone: after a pan the axis is within 1 px of where the
+  glide left it, slow or flicked. Four more faults showed, fixed in the fourth fix.
+- **Fourth fix (2026-11-30).**
+  - *A pan that was not level did nothing.* The layer that scrolls an open menu by touch
+    covers the screen and takes up-and-down drags. A detector lets a touch through to what is
+    under it and still takes part in it, so with no menu open that layer took every drag with
+    18 px of up or down in it before the plot's pan began (at about 36 px): a pan straight up
+    or down, and a slanted one, did nothing. The layer now shows only with a menu.
+  - *The full drawing came late.* Flet looks through the page for changes after every event
+    handler, about 14 ms on the phone, and a drag reports 90 times a second: the report that
+    the fingers had lifted waited behind the rest, 0.5 s after a 0.3 s drag and 1.5 s after a
+    0.8 s one. The handlers of those reports now ask for no update. The drawing comes about
+    0.2 s after the fingers lift, whatever the drag's length.
+  - *A drag begun within half a second of the last one did nothing.* The drawing put a new
+    viewer under a finger that was down but had not yet moved far enough to pan. The page
+    tells at once of a finger coming down (as a possible long press), and the drawing waits
+    for it. Six drags 0.1 s apart all moved the plot.
+  - *A pan that began on an axis did nothing,* since the strip either side of an axis took
+    every drag. An axis now takes only a drag along it, and a drag across it pans; the strip
+    is 22 px either side by touch. Checked both ways on both axes.
+  - *Measured after it:* pans and pinches of 0.3 to 1.5 s with no frame gap over 45 ms while
+    the fingers are down; one gap of 80 to 120 ms when the full drawing arrives.
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard

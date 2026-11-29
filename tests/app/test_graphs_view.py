@@ -560,3 +560,68 @@ def test_a_hidden_entry_line_leaves_its_room_to_the_plot_and_a_mark_to_bring_it_
     graphs.functions[0].error = "Could not plot"  # an error still shows the line
     view.refresh(graphs, 400, 440)
     assert view.functions.controls
+
+
+def test_an_axis_takes_only_a_drag_along_it() -> None:
+    """The strip either side of an axis took every drag that began on it, so a pan that began
+    there did nothing (Pixel 6, 2026-11-30). An axis's handles are inside the viewer and take
+    a drag one way; the others are over the viewer and take any drag."""
+    view, graphs, _ = _drawn("x^2")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    handles = view._handle_controls
+    inside, over = view._layer.controls, view._stack.controls
+    for key in (("axis", "x-"), ("axis", "x+")):
+        handle = handles[key]
+        assert any(control is handle for control in inside)
+        assert not any(control is handle for control in over)
+        assert handle.on_horizontal_drag_start is not None
+        assert handle.on_pan_start is None
+        assert handle.on_vertical_drag_start is None
+    for key in (("axis", "y-"), ("axis", "y+")):
+        handle = handles[key]
+        assert any(control is handle for control in inside)
+        assert handle.on_vertical_drag_start is not None
+        assert handle.on_pan_start is None
+        assert handle.on_horizontal_drag_start is None
+    for key in (("drag_label", "f1"), ("drag_point", "0")):
+        handle = handles[key]
+        assert any(control is handle for control in over)
+        assert not any(control is handle for control in inside)
+        assert handle.on_pan_start is not None
+
+
+def test_a_finger_just_down_on_the_plot_counts_until_it_lifts_or_pans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Before a pan is a pan the page tells only of a possible long press."""
+    clock = [100.0]
+    monkeypatch.setattr("cassim.devices.nspire.ui.graphs_view.time.monotonic", lambda: clock[0])
+    view, _, _ = _drawn("x^2")
+    down = cast("ft.LongPressDownEvent", SimpleNamespace())
+    gestures = view._plot_gestures
+    assert gestures.on_long_press_down == view._finger_down
+    assert gestures.on_long_press_cancel == view._finger_off
+    assert not view.touched
+    view._finger_down(down)
+    assert view.touched
+    clock[0] += 1.0  # by now it would be a long press
+    assert not view.touched
+    view._finger_down(down)
+    view._finger_off()  # it moved 18 px, or lifted: a pan would start within the grace
+    assert view.touched
+    clock[0] += 0.5
+    assert not view.touched
+    view._finger_down(down)
+    view._tap(cast("ft.TapEvent", SimpleNamespace(local_position=None)))  # it lifted
+    assert not view.touched
+    view._finger_down(down)
+    view._live_start(
+        cast(
+            "ft.ScaleStartEvent",
+            SimpleNamespace(pointer_count=1, local_focal_point=ft.Offset(10, 10)),
+        )
+    )
+    assert not view.touched  # the pan has it
+    assert view.live

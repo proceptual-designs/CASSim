@@ -456,8 +456,13 @@ class CalculatorView:
         self._shown = 1  # lines the deepest open panel shows
         # the last click, for double and triple clicks
         self._tap_time, self._tap_count, self._tap_target = -1.0, 0, ""
-        menu_layer = ft.GestureDetector(
+        # Shown only with a menu. A detector lets a touch through to what is under it and
+        # still takes part in it, and this one covers the screen: with no menu open it took
+        # every drag with 18 px of up or down in it, so a pan of a graph that was not level
+        # did nothing (Pixel 6, 2026-11-30).
+        self.menu_layer = menu_layer = ft.GestureDetector(
             self.menu,
+            visible=False,
             on_vertical_drag_start=lambda _: self._drag.reset(),
             on_vertical_drag_update=self._drag_menu,
             on_vertical_drag_end=lambda _: self._drag.reset(),
@@ -1253,7 +1258,7 @@ class CalculatorView:
         on the handheld. Every row is clickable; a tap outside the panels closes the menu. The
         highlighted row's syntax shows at the foot of the deepest panel (beside every row in
         Computer mode, where there is room)."""
-        self.menu.visible = view is not None
+        self.menu.visible = self.menu_layer.visible = view is not None
         self._menu_view = view
         self._boxes = []
         if view is None:

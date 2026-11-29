@@ -136,6 +136,7 @@ SYSTEM_KEY = "system"
 AUTOSAVE_DELAY = 0.5  # seconds
 SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
+TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
 
 
@@ -973,7 +974,12 @@ class App:
                 # the first at once, and a pinch ends one finger at a time. A drawing that
                 # arrives while fingers are down stops their gesture and holds the page up, so
                 # it waits for them to lift (the end of that gesture asks for it again).
+                # A finger that has only just come down is not a gesture yet: the page
+                # tells of it at once, and a drag begun within half a second of the last one
+                # did nothing on a Pixel 6 when the drawing came under it (2026-11-30).
                 await asyncio.sleep(LIVE_PAUSE)
+                while plot.touched:
+                    await asyncio.sleep(TOUCH_POLL)
                 if plot.live:
                     return
             graphs = self.state.graphs

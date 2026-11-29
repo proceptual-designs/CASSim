@@ -177,3 +177,31 @@ def _end(viewer: ft.InteractiveViewer) -> ft.ScaleEndEvent:
     return ft.ScaleEndEvent(
         name="interaction_end", control=viewer, pointer_count=0, velocity=ft.Offset(0, 0)
     )
+
+
+def test_the_drawing_waits_for_a_finger_that_has_just_come_down() -> None:
+    """A drag begun within half a second of the last one did nothing on a Pixel 6: the drawing
+    put a new viewer under a finger that was down but had not yet moved far enough to pan."""
+    app, page, _ = graphs_app()
+    view = app.view.graphs_view
+    viewer = view._viewer
+    at = ft.Offset(80, 80)
+    view._live_start(_start(viewer, at))
+    view._live_update(_update(viewer, ft.Offset(120, 90)))
+    view._live_end(_end(viewer))
+    redraw = next(t for t in page.tasks if "redraw_plot" in t.__qualname__)
+    page.tasks.clear()
+
+    async def run() -> None:
+        task = asyncio.ensure_future(redraw)
+        view._finger_down(None)
+        await asyncio.sleep(0.3)
+        assert view._viewer is viewer  # the drawing waits
+        view._live_start(_start(viewer, at))  # the finger has moved: a pan
+        await asyncio.wait_for(task, 2)
+        assert view._viewer is viewer  # left to the end of this pan
+        view._live_end(_end(viewer))
+
+    asyncio.run(run())
+    page.run_queued()
+    assert view._viewer is not viewer

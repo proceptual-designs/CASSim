@@ -25,9 +25,9 @@ def test_function_entry_finishes_plotting_in_the_browser(
     app.type_text("-4")
     app.press("Enter")
 
-    expect(app.page.get_by_text("f1(x) =")).to_be_visible(timeout=30000)
-    expect(app.page.get_by_text("f2(x) =")).to_be_hidden(timeout=30000)
-    app.press("ArrowDown")
+    # the entry line hides after Enter, and Tab brings it back on the next empty function
+    expect(app.page.get_by_text("f1(x) =")).to_be_hidden(timeout=30000)
+    app.press("Tab")
     expect(app.page.get_by_text("f2(x) =")).to_be_visible(timeout=30000)
     expect(app.page.get_by_text("Plotting…")).to_be_hidden(timeout=30000)
     app.page.get_by_text("Graph function history", exact=True).evaluate(
