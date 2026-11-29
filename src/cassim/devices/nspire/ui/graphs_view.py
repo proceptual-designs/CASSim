@@ -11,6 +11,7 @@ import flet.canvas as cv
 
 from cassim.app.context_menu import context_menu_region
 from cassim.app.math_canvas import HIT, PAD, MathLine
+from cassim.app.repaint import repaint_boundary
 from cassim.app.scene_canvas import canvas, scene_colours
 from cassim.app.theme import Theme
 from cassim.core.results import latex_for_markdown
@@ -64,11 +65,9 @@ class GraphsView:
         self._width = 320.0
         self._height = 200.0
         self._plot_height = 100.0
-        self._gesture_scale = 1.0
         self._tool_active = False
         self._origin = (160.0, 50.0)  # the origin on the plot, in pixels
-        self._axis: str | None = None  # the axis a drag holds (R6-A1)
-        self._axis_at = (0.0, 0.0)
+        self._axis_at = (0.0, 0.0)  # where an axis drag was at its last step (R6-A1)
         self._graphs: Graphs | None = None
         # a drag that starts on an axis, a kept point, text or a curve label belongs to its
         # handle: which is held, where its anchor was on the plot, and where the pointer was
@@ -84,17 +83,18 @@ class GraphsView:
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
         self.rough = False  # a gesture or resize is going: draw the curves from a coarse mesh
         self._context_region = context_menu_region()
-        # PROTOTYPE: Flutter moves and scales the drawn plot itself while a pan or pinch goes
-        # (an InteractiveViewer round the drawing); Python only notes where the gesture is, and
-        # on release works out the window and draws once in full
+        # The page moves and scales the drawn plot itself while a pan or pinch goes (an
+        # InteractiveViewer round the drawing): a redraw from Python for each step could not
+        # keep up with the fingers on a phone, whatever it sent. Python only notes where the
+        # gesture is, and on release works out the window and draws once in full.
         self._layer = ft.Stack()
         # Two repaint boundaries (Flet's Screenshot control is one; nothing is captured). Round
         # the drawing, so a frame of the gesture moves the picture already painted instead of
         # painting it again; and round the viewer, so that frame repaints the plot and not the
         # whole screen with its keypad. Measured 2026-11-29: 60 pan moves, CPU slowed 4x, took
         # 4.7 s with neither, 3.9 s with the outer one and 3.2 s with both (2.2 s: nothing moves).
-        self._painted = ft.Screenshot(content=self._layer)
-        self._isolated = ft.Screenshot(content=ft.Container())
+        self._painted = repaint_boundary(self._layer)
+        self._isolated = repaint_boundary(ft.Container())
         self._viewer = self._new_viewer()
         self._live: list[float] | None = None  # start x, y; latest x, y; latest scale
         self._live_done = False

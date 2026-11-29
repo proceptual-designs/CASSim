@@ -101,6 +101,23 @@ complete by 0.95 s.
   points and label positions only.
 - **Measured:** 40 wheel-zoom steps on a 411 × 784 page with the CPU slowed 4×, in headless
   Chromium, now get through in about 4 s (8 s before).
+- **Still slow on the phone (Simon, the same day), and what was then found.** Timed with touch
+  events on a phone-sized page (GPU on, CPU slowed 4×), 60 pan moves took 4.6 s whatever each
+  redraw sent, even a transform alone: the cost was the trip to Python and back for every step,
+  and Flutter repainting the whole screen, keypad included, for each frame.
+- **Second fix.** Two changes, measured the same way:
+  - *Repaint boundaries* round the Handheld and Tablet screen and keypad (`cassim.app.repaint`),
+    so each repaints alone: typing 30 digits 2.8 s to 2.0 s, the pan 5.3 s to 4.0 s.
+  - *The page moves the plot itself during a pan or pinch* (an `InteractiveViewer` round the
+    drawing, in repaint boundaries of its own). Python makes no redraw while the fingers are
+    down; on release it works out the window from where the gesture started, its last focal
+    point and its scale, and draws once in full on a fresh viewer. The pan: 2.8 s at 44 to 51
+    frames a second, against about 10 redraws a second before (2.2 s with nothing moving). The
+    full drawing lands where the picture was. While a pinch goes the picture is a scaled copy,
+    so lines and labels look thick or thin until release.
+  - Axes, curve labels, text and kept points have transparent handles above the viewer, so a
+    drag that starts on one is still theirs. The wheel is the viewer's and zooms as before.
+- **Not measured on the phone yet.**
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard
