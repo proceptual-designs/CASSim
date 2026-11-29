@@ -11,7 +11,7 @@ from cassim.app.theme import DARK, THEMES, contrast
 from cassim.core.session import Session
 from cassim.device.editor import Kind
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages import graph_tools
+from cassim.devices.nspire.pages import graph_actions, graph_tools
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, Graphs
 from cassim.devices.nspire.ui.graphs_view import GraphsView, graph_colours
@@ -225,12 +225,36 @@ def test_a_gesture_that_goes_nowhere_sends_nothing() -> None:
 
 
 def test_wheel_zoom_uses_the_pointer_as_its_anchor() -> None:
-    """The viewer zooms a wheel notch itself and reports it as a gesture of one step."""
+    """A notch is taken from the detector round the plot, which gets every one (also over a
+    handle, where the viewer is not reached). The viewer shows the same notch itself, by the
+    same amount; its own report of it, which can be lost, is not counted as well."""
     actions: list[tuple[Action, str]] = []
     view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
-    assert view._viewer.scale_factor == 600  # a notch zooms as it always has
-    _live(view, (30, 25), [((30, 25), 1 / 1.25)])
-    assert actions == [("graphs_gesture", "0,0,1.25,30,25")]
+    assert view._viewer.scale_factor == 600  # the viewer shows a notch as the window takes it
+    viewer = view._viewer
+    point = ft.Offset(30, 25)
+    view._wheel(
+        ft.ScrollEvent(
+            name="scroll",
+            control=view._plot_gestures,
+            local_position=point,
+            global_position=point,
+            scroll_delta=ft.Offset(0, 120),
+        )
+    )
+    assert actions == [("graphs_gesture", "0,0,1.2214027581601699,30,25")]
+    assert view._viewer is not viewer  # the full drawing comes with no transform
+    assert view.take_live_done()
+    actions.clear()
+    _live(view, (30, 25), [((30, 25), 1 / 1.2214)], fingers=0)  # the viewer's report of a notch
+    assert actions == []
+
+
+def test_next_to_no_glide_after_a_flick() -> None:
+    """The full drawing goes where the fingers lifted, so the picture must not glide on. In
+    Flutter's friction formula a coefficient over 1 speeds the picture up; it has to be tiny."""
+    view = GraphsView(DARK, lambda _action, _argument: None, lambda: 1.0)
+    assert 0 < view._viewer.interaction_end_friction_coefficient < 1e-9
 
 
 def test_a_tap_on_the_plot_goes_to_the_active_tool_only() -> None:
@@ -370,3 +394,33 @@ def test_a_placed_label_is_drawn_there_and_goes_back_when_out_of_the_window() ->
     graphs.set_window(Window(0, 10, -10, 10))  # the place is now off the left edge
     view.refresh(graphs, 400, 440)
     assert cast("float", label.left) > 0
+
+
+def test_a_handle_cut_by_the_edge_still_holds_its_thing_where_it_is() -> None:
+    """A kept point 5 px from the left edge: its handle is cut to the plot, but a drag starts
+    from where the point is, so the point does not jump (the review of PR 7)."""
+    view, graphs, actions = _drawn("x^2")
+    x_at_5px = graphs.window.x_min + 5 * 20 / 400
+    graphs.objects.append(AnalysisObject("point", ("f1",), (x_at_5px,)))
+    graphs.set_window(Window(-10, 10, 0, 200))  # so the point is on the plot, near the left
+    view.refresh(graphs, 400, 440)
+    left, top, _, _ = (cast("float", v) for v in _box(view._handle_controls["drag_point", "0"]))
+    assert left == 0  # cut at the edge
+    _drag(view, (3, top + 4), (23, top + 4))  # 20 px right
+    what, (x, _) = _moved(actions)
+    assert what == "drag_point:0"
+    assert x == pytest.approx(25)
+
+
+def _box(handle: ft.GestureDetector) -> tuple[object, object, object, object]:
+    return handle.left, handle.top, handle.width, handle.height
+
+
+def test_a_text_handle_is_as_long_as_its_text() -> None:
+    view, graphs, _ = _drawn("x^2")
+    graphs.texts.append(graph_actions.TextObject(-8.0, 5.0, "maximum turning point of f1"))
+    graphs.texts.append(graph_actions.TextObject(-8.0, -5.0, "a"))
+    view.refresh(graphs, 400, 440)
+    long, short = (view._handle_controls["drag_text", key] for key in ("0", "1"))
+    assert cast("float", long.width) > 200
+    assert cast("float", short.width) == 64

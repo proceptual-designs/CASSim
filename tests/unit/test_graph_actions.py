@@ -59,6 +59,28 @@ def test_text_and_a_label_go_where_they_are_dropped_and_are_saved() -> None:
     assert (fresh.texts[0].x, fresh.texts[0].y) == (5.0, 5.0)
 
 
+def test_a_kept_point_stays_where_its_function_has_a_value() -> None:
+    """Dragged to where the function has no value, or off the plot, the point stays put and can
+    still be dragged; before, it vanished for good (the review of PR 7)."""
+    graphs = graphs_with("sqrt(x)")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (1.0,)))
+    graph_tools.perform(graphs, "drag_point:0,100,0")  # x = -5: no square root there
+    assert graphs.objects[0] == AnalysisObject("point", ("f1",), (1.0,))
+    assert graph_actions.kept_points(graphs)
+    graph_tools.perform(graphs, "drag_point:0,900,0")  # past the right edge: stops at it
+    assert graphs.objects[0] == AnalysisObject("point", ("f1",), (10.0,))
+
+
+def test_a_redefined_function_gets_its_label_back_beside_the_curve() -> None:
+    graphs = graphs_with("x^2", "x")
+    graph_tools.perform(graphs, "drag_label:f1,100,300")
+    graph_tools.perform(graphs, "drag_label:f2,100,100")
+    graphs.submit(0, "x^2")  # the same again: the label stays where it was put
+    assert set(graphs.label_places) == {"f1", "f2"}
+    graphs.submit(0, "x^3")
+    assert set(graphs.label_places) == {"f2"}
+
+
 def test_attributes_change_how_a_graph_is_drawn_and_are_saved() -> None:
     """R7-B8: thick and dashed; discrete as 25 points; the label in style 5, y=x+1."""
     graphs = graphs_with("x+1")

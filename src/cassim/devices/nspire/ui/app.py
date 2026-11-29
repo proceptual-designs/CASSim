@@ -917,6 +917,9 @@ class App:
 
     def act(self, action: Action, arg: str = "") -> None:
         if self.busy:
+            if action == "graphs_gesture" and self.view.graphs_view.take_live_done():
+                # the page moved the plot, but the window stays: draw it again as it is
+                self.redraw_plot_soon()
             return
         if action == "statistics_eval":
             self.page.run_task(self.run_statistics_eval, arg)

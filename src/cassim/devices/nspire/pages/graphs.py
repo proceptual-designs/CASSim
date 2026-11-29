@@ -261,6 +261,8 @@ class Graphs:
             # R7-B11); the text stays to be edited. CASSim's own wording.
             entry.error = GRAPH_ANS
             return
+        if entry.expression != expression:
+            self.label_places.pop(entry.name, None)  # where the old curve's label was put
         entry.expression = expression
         entry.latex = label_latex(editor.root, self.session.is_defined)
         entry.error = ""
