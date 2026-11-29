@@ -11,6 +11,7 @@ import flet.canvas as cv
 
 from cassim.app.context_menu import context_menu_region
 from cassim.app.math_canvas import HIT, PAD, MathLine
+from cassim.app.repaint import repaint_boundary
 from cassim.app.scene_canvas import canvas, scene_colours
 from cassim.app.theme import Theme
 from cassim.core.results import latex_for_markdown
@@ -19,10 +20,11 @@ from cassim.device.keys import Action
 from cassim.device.math_layout import lines
 from cassim.devices.nspire.pages import graph_actions
 from cassim.devices.nspire.pages.graphs import (
+    AXIS_ORIGIN_GAP,
+    AXIS_REACH,
     FUNCTION_COLOURS,
     Graphs,
     axis_drag_factor,
-    axis_grabbed,
     function_colour,
 )
 from cassim.graph.sampling import Window
@@ -33,6 +35,7 @@ _CONTROL_SPACING = 2
 _WHEEL_ZOOM_STEP = 600
 _LABEL_MARGIN = 6
 _LABEL_SIZE = 14
+_TEXT_SIZE = 13  # text objects on the plot, as the scene draws them
 
 
 def graph_colours(theme: Theme) -> dict[str, str]:
@@ -40,6 +43,11 @@ def graph_colours(theme: Theme) -> dict[str, str]:
     colours = {**scene_colours(theme), "paper": theme.screen}
     colours.update((name, getattr(theme, name)) for name in FUNCTION_COLOURS if name != "ink")
     return colours
+
+
+LIVE_MIN_SCALE, LIVE_MAX_SCALE = 0.05, 20.0  # how far one pinch can zoom
+LIVE_FRICTION = 1e-30  # a flick at 1000 px a second glides about 14 px, in a few milliseconds
+type _Box = tuple[float, float, float, float]  # left, top, width, height on the plot
 
 
 class GraphsView:
@@ -59,15 +67,16 @@ class GraphsView:
         self._width = 320.0
         self._height = 200.0
         self._plot_height = 100.0
-        self._gesture_scale = 1.0
         self._tool_active = False
         self._origin = (160.0, 50.0)  # the origin on the plot, in pixels
-        self._axis: str | None = None  # the axis a drag holds (R6-A1)
-        self._axis_at = (0.0, 0.0)
+        self._axis_at = (0.0, 0.0)  # where an axis drag was at its last step (R6-A1)
         self._graphs: Graphs | None = None
-        # a drag that starts on a curve moves the curve (emulator run 7, R7-B2): which, and how far
-        self._curve: int | None = None
-        self._curve_moved = (0.0, 0.0)
+        # a drag that starts on an axis, a kept point, text or a curve label belongs to its
+        # handle: which is held, where its anchor was on the plot, and where the pointer was
+        self._held: tuple[tuple[str, str], tuple[float, float], tuple[float, float]] | None = None
+        self._handle_controls: dict[tuple[str, str], ft.GestureDetector] = {}
+        self._anchors: dict[tuple[str, str], tuple[float, float]] = {}
+        self._label_boxes: dict[str, _Box] = {}
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
         # Kept between redraws, so a zoom step sends new points and label positions only: a new
@@ -77,12 +86,24 @@ class GraphsView:
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
         self.rough = False  # a gesture or resize is going: draw the curves from a coarse mesh
         self._context_region = context_menu_region()
+        # The page moves and scales the drawn plot itself while a pan or pinch goes (an
+        # InteractiveViewer round the drawing): a redraw from Python for each step could not
+        # keep up with the fingers on a phone, whatever it sent. Python only notes where the
+        # gesture is, and on release works out the window and draws once in full.
+        self._layer = ft.Stack()
+        # Two repaint boundaries (Flet's Screenshot control is one; nothing is captured). Round
+        # the drawing, so a frame of the gesture moves the picture already painted instead of
+        # painting it again; and round the viewer, so that frame repaints the plot and not the
+        # whole screen with its keypad. Measured 2026-11-29: 60 pan moves, CPU slowed 4x, took
+        # 4.7 s with neither, 3.9 s with the outer one and 3.2 s with both (2.2 s: nothing moves).
+        self._painted = repaint_boundary(self._layer)
+        self._isolated = repaint_boundary(ft.Container())
+        self._viewer = self._new_viewer()
+        self._live: list[float] | None = None  # start x, y; latest x, y; latest scale
+        self._live_done = False
         self._plot_gestures = ft.GestureDetector(
             content=self.plot,
-            on_scale_start=self._scale_start,
-            on_scale_update=self._scale_update,
-            on_scale_end=self._scale_end,
-            on_scroll=self._scroll,
+            on_scroll=self._wheel,
             on_tap_up=self._tap,
             on_secondary_tap_down=self._context,
             on_long_press_start=self._context,
@@ -205,9 +226,80 @@ class GraphsView:
         self._context_region.top = 0
         self._context_region.width = self._width
         self._context_region.height = self._plot_height
-        self._stack.controls = [drawing, *labels, self._context_region]
+        # the right-click region goes inside the viewer: on top of it, it took the gestures
+        self._layer.controls = [drawing, *labels, self._context_region]
+        self._layer.width, self._layer.height = self._width, self._plot_height
+        self._viewer.content = self._painted
+        self._viewer.width, self._viewer.height = self._width, self._plot_height
+        self._isolated.content = self._viewer
+        self._stack.controls = [self._isolated, *self._handles(graphs)]
         self._stack.width, self._stack.height = self._width, self._plot_height
         self.plot.content = self._stack
+
+    def _new_viewer(self) -> ft.InteractiveViewer:
+        """A viewer with no transform yet: one is made for each gesture, so that the full
+        drawing and the reset of the transform reach the page in the same update."""
+        return ft.InteractiveViewer(
+            content=ft.Container(),
+            min_scale=LIVE_MIN_SCALE,
+            max_scale=LIVE_MAX_SCALE,
+            boundary_margin=ft.Margin.all(float("inf")),
+            # often: the last one before the fingers lift is where the full drawing goes
+            interaction_update_interval=16,
+            # next to no glide after the fingers lift: the full drawing goes where they were
+            # (a coefficient over 1 would speed the picture up instead)
+            interaction_end_friction_coefficient=LIVE_FRICTION,
+            scale_factor=_WHEEL_ZOOM_STEP,  # a wheel notch zooms as it always has
+            on_interaction_start=self._live_start,
+            on_interaction_update=self._live_update,
+            on_interaction_end=self._live_end,
+        )
+
+    def _live_start(self, event: ft.ScaleStartEvent) -> None:
+        if event.pointer_count == 0:
+            self._live = None  # a wheel notch, which the viewer also shows: `_wheel` takes it
+            return
+        x, y = event.local_focal_point.x, event.local_focal_point.y
+        self._live = [x, y, x, y, 1.0]
+
+    def _wheel(self, event: ft.ScrollEvent) -> None:
+        """A wheel notch zooms about the pointer. The viewer shows it at once where the pointer
+        is over it (not over a handle), by the same amount; its own reports of a notch are
+        thinned out and can be lost, so the notch is taken here, where every one arrives."""
+        delta = event.scroll_delta.y
+        if delta == 0:
+            return
+        self._viewer = self._new_viewer()
+        self._live_done = True
+        factor = math.exp(delta / _WHEEL_ZOOM_STEP)
+        self._gesture(0, 0, factor, event.local_position.x, event.local_position.y)
+
+    def _live_update(self, event: ft.ScaleUpdateEvent) -> None:
+        if self._live is None:
+            return
+        self._live[2], self._live[3] = event.local_focal_point.x, event.local_focal_point.y
+        if math.isfinite(event.scale) and event.scale > 0:
+            self._live[4] = event.scale
+
+    def _live_end(self, _: ft.ScaleEndEvent) -> None:
+        live, self._live = self._live, None
+        if live is None:
+            return
+        x0, y0, x1, y1, scale = live
+        scale = max(LIVE_MIN_SCALE, min(LIVE_MAX_SCALE, scale))
+        if (x0, y0, scale) == (x1, y1, 1.0):
+            return
+        # The viewer kept the point under the fingers under them, and scaled about it: the
+        # same as a pan from the start point to the last one, then a zoom about the last one
+        self._viewer = self._new_viewer()
+        self._live_done = True
+        self._gesture(x1 - x0, y1 - y0, 1 / scale, x1, y1)
+
+    def take_live_done(self) -> bool:
+        """True once after a pan or pinch the page itself showed: the plot wants one full
+        drawing now, not rough ones."""
+        done, self._live_done = self._live_done, False
+        return done
 
     def _keep_drawing(self, fresh: ft.Stack) -> ft.Stack:
         """The layers' canvases from last time with the new shapes, or `fresh` the first time."""
@@ -252,11 +344,124 @@ class GraphsView:
                 _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - 50 * self.scale())
             )
             label.top = max(_LABEL_MARGIN, min(y - 22 * self.scale(), self._plot_height - 24))
+            placed = graphs.label_places.get(entry.name)
+            if placed is not None:  # dragged there; out of the window it goes back by its curve
+                px, py = graphs.window.to_screen(*placed, self._width, self._plot_height)
+                if 0 <= px <= self._width - _LABEL_MARGIN and 0 <= py <= self._plot_height - 12:
+                    label.left, label.top = px, py
+            size = _LABEL_SIZE * self.scale()
+            self._label_boxes[entry.name] = (
+                label.left,
+                label.top,
+                max(60 * self.scale(), 0.55 * size * (len(entry.expression) + 6)),
+                1.7 * size,
+            )
             labels.append(label)
             drawn.add(entry.name)
         for name in set(self._labels) - drawn:  # hidden, deleted or another page's functions
             del self._labels[name]
+            self._label_boxes.pop(name, None)
         return labels
+
+    # ---- handles ---------------------------------------------------------------------------
+    #
+    # The viewer takes every drag on the plot, to move the plane. What a drag moves instead (an
+    # axis, a kept point, a piece of text, a curve label) has a transparent handle over it,
+    # above the viewer, so a drag that starts there belongs to the handle.
+
+    def _handle_boxes(self, graphs: Graphs) -> dict[tuple[str, str], _Box]:
+        """Where each handle goes: (kind, which) to its box on the plot."""
+        if self._tool_active:
+            return {}  # a zoom tool or a trace has the plot: every drag moves the plane
+        boxes: dict[tuple[str, str], _Box] = {}
+        width, height = self._width, self._plot_height
+        ox, oy = self._origin
+        if graphs.show_axes:
+            reach, gap = AXIS_REACH, AXIS_ORIGIN_GAP
+            if 0 <= oy <= height:  # the x axis, either side of the origin
+                boxes["axis", "x-"] = (0, oy - reach, ox - gap, 2 * reach)
+                boxes["axis", "x+"] = (ox + gap, oy - reach, width - ox - gap, 2 * reach)
+            if 0 <= ox <= width:
+                boxes["axis", "y-"] = (ox - reach, 0, 2 * reach, oy - gap)
+                boxes["axis", "y+"] = (ox - reach, oy + gap, 2 * reach, height - oy - gap)
+        anchors: dict[tuple[str, str], tuple[float, float]] = {}
+        for name, box in self._label_boxes.items():
+            boxes["drag_label", name] = box
+            anchors["drag_label", name] = box[:2]  # the corner of the label
+        for index, item in enumerate(graphs.texts):
+            sx, sy = graphs.window.to_screen(item.x, item.y, width, height)
+            reach = graph_actions.NEAR_PIXELS
+            across = max(8 * reach, 0.6 * _TEXT_SIZE * len(item.text) + 2 * reach)
+            boxes["drag_text", str(index)] = (sx - reach, sy - reach, across, 4 * reach)
+            anchors["drag_text", str(index)] = (sx, sy)  # where the text starts
+        for index, sx, sy in graph_actions.kept_points(graphs):
+            reach = graph_actions.POINT_REACH  # last: a point on a label or an axis is taken
+            boxes["drag_point", str(index)] = (sx - reach, sy - reach, 2 * reach, 2 * reach)
+            anchors["drag_point", str(index)] = (sx, sy)
+        self._anchors = anchors
+        shown: dict[tuple[str, str], _Box] = {}
+        for key, (x, y, w, h) in boxes.items():  # the part of each that is on the plot
+            left, top = max(x, 0.0), max(y, 0.0)
+            right, bottom = min(x + w, width), min(y + h, height)
+            if right > left and bottom > top:
+                shown[key] = (left, top, right - left, bottom - top)
+        return shown
+
+    def _handles(self, graphs: Graphs) -> list[ft.Control]:
+        """The handles as they are now. One being dragged keeps its control, so the drag goes
+        on while the thing under it moves."""
+        boxes = self._handle_boxes(graphs)
+        for key in set(self._handle_controls) - set(boxes):
+            del self._handle_controls[key]
+        controls: list[ft.Control] = []
+        for key, (left, top, width, height) in boxes.items():
+            handle = self._handle_controls.get(key)
+            if handle is None:
+                handle = ft.GestureDetector(
+                    content=ft.Container(bgcolor=HIT),
+                    on_pan_start=lambda event, key=key: self._handle_start(key, event),
+                    on_pan_update=self._handle_update,
+                    on_pan_end=self._handle_end,
+                    drag_interval=16,
+                    mouse_cursor=ft.MouseCursor.CONTEXT_MENU,  # as the region under it
+                    exclude_from_semantics=True,
+                )
+                self._handle_controls[key] = handle
+            handle.left, handle.top, handle.width, handle.height = left, top, width, height
+            controls.append(handle)
+        return controls
+
+    def _handle_start(self, key: tuple[str, str], event: ft.DragStartEvent) -> None:
+        handle = self._handle_controls.get(key)
+        if handle is None:
+            return
+        at = (event.global_position.x, event.global_position.y)
+        if key[0] == "axis":  # where on the plot the pointer is
+            left, top = cast("float", handle.left), cast("float", handle.top)
+            here = (left + event.local_position.x, top + event.local_position.y)
+        elif key in self._anchors:
+            # where the thing itself is, not its box: at an edge the box is cut to the plot
+            here = self._anchors[key]
+        else:
+            return
+        self._held = (key, here, at)
+        self._axis_at = here
+
+    def _handle_update(self, event: ft.DragUpdateEvent) -> None:
+        if self._held is None:
+            return
+        (kind, which), (x0, y0), (gx, gy) = self._held
+        x = x0 + event.global_position.x - gx
+        y = y0 + event.global_position.y - gy
+        if kind == "axis":  # rescales both axes about the origin (R6-A1)
+            factor = axis_drag_factor(which[0], self._origin, self._axis_at, (x, y))
+            self._axis_at = (x, y)
+            self._gesture(0, 0, factor, *self._origin)
+        else:
+            self._act("graphs", f"{kind}:{which},{x:.17g},{y:.17g}")
+
+    def _handle_end(self, _: ft.DragEndEvent) -> None:
+        self._held = None
 
     def _label_point(
         self, function: Callable[[float], float], window: Window
@@ -277,57 +482,6 @@ class GraphsView:
 
     def _place(self, index: int, path: Sequence[tuple[int, int]], pos: int, extend: bool) -> None:
         self._act("extend" if extend else "place", f"{index}:{format_target(path, pos)}")
-
-    def _scale_start(self, event: ft.ScaleStartEvent) -> None:
-        self._gesture_scale = 1.0
-        start = (event.local_focal_point.x, event.local_focal_point.y)
-        one = event.pointer_count <= 1 and not self._tool_active
-        self._axis = axis_grabbed(self._origin, start) if one else None
-        self._axis_at = start
-        self._curve_moved = (0.0, 0.0)
-        self._curve = (
-            graph_actions.curve_at(self._graphs, *start)
-            if one and self._axis is None and self._graphs is not None
-            else None
-        )
-
-    def _scale_update(self, event: ft.ScaleUpdateEvent) -> None:
-        if self._curve is not None and event.pointer_count > 1:
-            self._curve = None  # a second finger: a pinch, so the curve does not move
-        if self._curve is not None:
-            delta = event.focal_point_delta
-            moved = self._curve_moved
-            self._curve_moved = (moved[0] + delta.x, moved[1] + delta.y)
-            return
-        if self._axis is not None and event.pointer_count <= 1:
-            # A drag on an axis rescales both axes about the origin (R6-A1)
-            at = (event.local_focal_point.x, event.local_focal_point.y)
-            factor = axis_drag_factor(self._axis, self._origin, self._axis_at, at)
-            self._axis_at = at
-            self._gesture(0, 0, factor, *self._origin)
-            return
-        if not math.isfinite(event.scale) or event.scale <= 0:
-            return
-        factor = self._gesture_scale / event.scale
-        self._gesture_scale = event.scale
-        delta = event.focal_point_delta
-        self._gesture(
-            delta.x, delta.y, factor, event.local_focal_point.x, event.local_focal_point.y
-        )
-
-    def _scale_end(self, _: ft.ScaleEndEvent) -> None:
-        """A curve that was dragged is moved by the whole drag, then redefined."""
-        index, self._curve = self._curve, None
-        dx, dy = self._curve_moved
-        if index is not None and (dx or dy):
-            self._act("graphs", f"drag_curve:{index},{dx:.17g},{dy:.17g}")
-
-    def _scroll(self, event: ft.ScrollEvent) -> None:
-        delta = max(-_WHEEL_ZOOM_STEP, min(_WHEEL_ZOOM_STEP, event.scroll_delta.y))
-        if delta == 0:
-            return
-        factor = math.exp(delta / _WHEEL_ZOOM_STEP)
-        self._gesture(0, 0, factor, event.local_position.x, event.local_position.y)
 
     def _tap(self, event: ft.TapEvent) -> None:
         """A tap on the plot is a zoom tool's point or a trace's x (touch first, FR-GRAPH-002)."""

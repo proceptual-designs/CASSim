@@ -101,7 +101,7 @@ def test_tablets_bar_resizes_and_its_arrows_swap_the_keypad_and_screen() -> None
     app.set_mode(Mode.TABLET)
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert row.controls[0] is app.view.control
+    assert cast("ft.Screenshot", row.controls[0]).content is app.view.control
     arrows = {
         c.tooltip: c
         for c in descendants(row)
@@ -114,7 +114,7 @@ def test_tablets_bar_resizes_and_its_arrows_swap_the_keypad_and_screen() -> None
     assert app.state.system.keypad_first
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert row.controls[-1] is app.view.control  # the keypad now on the left
+    assert cast("ft.Screenshot", row.controls[-1]).content is app.view.control  # keypad on the left
 
 
 def test_tablets_bar_fits_its_arrows_and_follows_the_keyboard_setting() -> None:
@@ -139,4 +139,17 @@ def test_a_phone_never_shows_the_keypad_moved_left() -> None:
     app.set_mode(Mode.TABLET)
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert row.controls[0] is app.view.control
+    assert cast("ft.Screenshot", row.controls[0]).content is app.view.control
+
+
+def test_the_screen_and_the_keypad_each_repaint_alone() -> None:
+    """In Handheld and Tablet the screen and the keypad are each in a repaint
+    boundary, so a key press does not repaint the screen's page, and a graph being moved does not
+    repaint sixty keys (typing 30 digits on a phone-sized page with the CPU slowed 4x took 2.0 s
+    with them and 2.8 s without, 2026-11-29)."""
+    for size in ((411, 784), (1200, 800)):
+        app, _ = handheld_app(*size)
+        parts = [c for c in cast("ft.Column | ft.Row", app.layout.content).controls]
+        boxed = [c.content for c in parts if isinstance(c, ft.Screenshot)]
+        assert app.view.control in boxed
+        assert app.keypad.control in boxed

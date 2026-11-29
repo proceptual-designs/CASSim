@@ -33,6 +33,7 @@ from cassim.app.keyboard import (
     key_name,
     repeat_interval,
 )
+from cassim.app.repaint import repaint_boundary
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import is_landscape, page_is_phone, repick_view
@@ -916,14 +917,21 @@ class App:
 
     def act(self, action: Action, arg: str = "") -> None:
         if self.busy:
+            if action == "graphs_gesture" and self.view.graphs_view.take_live_done():
+                # the page moved the plot, but the window stays: draw it again as it is
+                self.redraw_plot_soon()
             return
         if action == "statistics_eval":
             self.page.run_task(self.run_statistics_eval, arg)
             return
         self.state.run_action(action, arg)
         if action == "graphs_gesture" and self.state.graphs is not None:
-            self.rough_for_now()
+            if not self.view.graphs_view.take_live_done():
+                self.rough_for_now()
             self.redraw_plot_soon()
+            return
+        if action == "graphs" and arg.startswith("drag_") and self.state.graphs is not None:
+            self.redraw_plot_soon()  # a point, text or label being moved: only the plot changes
             return
         self.refresh()
         self.offer_keyboard(action)
@@ -965,6 +973,14 @@ class App:
                 self.refresh()
                 return
             self.view.graphs_view.draw_plot(graphs)
+            if self.debug:  # the browser tests read the window this way
+                w = graphs.window
+                print(
+                    f"CASSIM: WINDOW {w.x_min:.6g} {w.x_max:.6g} {w.y_min:.6g} {w.y_max:.6g}"
+                    f" rough={self.view.graphs_view.rough}"
+                    f" labels={sorted(graphs.label_places)}",
+                    flush=True,
+                )
             self.autosave()  # the window is part of the document
             try:
                 self.view.graphs_view.plot.update()
@@ -1589,7 +1605,8 @@ class App:
             self.size_splitter(plan)
             return
         self.shape = shape
-        parts: list[ft.Control] = [view, self.keypad.control]
+        # each repaints alone: a key press does not repaint the screen, nor a graph the keys
+        parts: list[ft.Control] = [repaint_boundary(view), repaint_boundary(self.keypad.control)]
         if not phone:
             parts.insert(1, self.splitter(plan))
         if first:  # Tablet with the keypad moved left of the screen

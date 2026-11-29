@@ -108,3 +108,19 @@ def test_labels_of_functions_no_longer_drawn_are_let_go() -> None:
     assert set(view._labels) == {"f1", "f2"}
     app.act("graphs_toggle", "f2")  # hidden
     assert set(view._labels) == {"f1"}
+
+
+def test_a_gesture_that_ends_while_the_engine_works_is_drawn_back() -> None:
+    """The page moved the plot, but a busy app takes no action: the window is drawn again as it
+    is, on a fresh viewer, so the picture does not stay shifted (the review of PR 7)."""
+    app, page, graphs = graphs_app()
+    view = app.view.graphs_view
+    window = graphs.window
+    app.sheet_file_busy = True  # the app is busy
+    view._live_done = True  # as a pan or pinch leaves it when the fingers lift
+    app.act("graphs_gesture", "40,0,1,100,100")
+    assert graphs.window == window
+    assert any("redraw_plot" in t.__qualname__ for t in page.tasks)
+    assert not view._live_done
+    app.sheet_file_busy = False
+    page.run_queued()

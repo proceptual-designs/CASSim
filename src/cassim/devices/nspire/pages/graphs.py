@@ -98,16 +98,16 @@ def label_latex(root: Row, is_defined: Callable[[str], bool]) -> str:
 
 
 AXIS_REACH = 6.0  # pixels from an axis at which a drag takes the axis, not the plane
-_AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
+AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
 
 
 def axis_grabbed(origin: tuple[float, float], start: tuple[float, float]) -> str | None:
     """Which axis a drag starting at `start` takes: "x" on the x axis, "y" on the y axis,
     None for the plane (a pan). Near the origin the distance to it means nothing, so a pan."""
     dx, dy = start[0] - origin[0], start[1] - origin[1]
-    if abs(dy) <= AXIS_REACH and abs(dx) > _AXIS_ORIGIN_GAP:
+    if abs(dy) <= AXIS_REACH and abs(dx) > AXIS_ORIGIN_GAP:
         return "x"
-    if abs(dx) <= AXIS_REACH and abs(dy) > _AXIS_ORIGIN_GAP:
+    if abs(dx) <= AXIS_REACH and abs(dy) > AXIS_ORIGIN_GAP:
         return "y"
     return None
 
@@ -186,6 +186,8 @@ class Graphs:
         # Actions (emulator run 7, R7-B8, R7-B10): each graph's attributes by name, and text
         self.attributes: dict[str, graph_actions.Attributes] = {}
         self.texts: list[graph_actions.TextObject] = []
+        # where a curve's label was dragged to, in graph units, by function name
+        self.label_places: dict[str, tuple[float, float]] = {}
 
     @property
     def viewport_size(self) -> tuple[float, float]:
@@ -259,6 +261,8 @@ class Graphs:
             # R7-B11); the text stays to be edited. CASSim's own wording.
             entry.error = GRAPH_ANS
             return
+        if entry.expression != expression:
+            self.label_places.pop(entry.name, None)  # where the old curve's label was put
         entry.expression = expression
         entry.latex = label_latex(editor.root, self.session.is_defined)
         entry.error = ""
@@ -628,6 +632,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "objects": [item.dump() for item in graphs.objects],
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
+        "label_places": {name: list(place) for name, place in graphs.label_places.items()},
         "active": graphs.active_index,
         "functions": [
             {
@@ -656,6 +661,26 @@ def _load_objects(graphs: Graphs, data: dict[str, Any]) -> None:
     if isinstance(texts, list):
         kept = (graph_actions.TextObject.load(item) for item in texts)
         graphs.texts = [item for item in kept if item is not None]
+    places = data.get("label_places")
+    if isinstance(places, dict):
+        graphs.label_places = {
+            str(name): (float(place[0]), float(place[1]))
+            for name, place in places.items()
+            if _is_place(place)
+        }
+
+
+def _is_place(place: object) -> bool:
+    """Two finite numbers, as a saved label place is."""
+    pair = 2
+    return (
+        isinstance(place, list)
+        and len(place) == pair
+        and all(
+            isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+            for v in place
+        )
+    )
 
 
 def _load_active(graphs: Graphs, data: dict[str, Any]) -> None:

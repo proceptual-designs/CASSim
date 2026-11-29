@@ -407,7 +407,7 @@ Results in `emulator-graphs7-results.md`.
 - **Now followed:**
   - `Ans` in a graph's entry line is refused on Enter (CASSim's own wording), and the text stays.
   - The var list types a function with both brackets and the cursor between them (`f9()`).
-- **New features, on their own branch:** Attributes, Equation Templates' empty forms, Text, Coordinates and Equations, Calculate, and dragging a curve to translate it.
+- **New features, on their own branch:** Attributes, Equation Templates' empty forms, Text, Coordinates and Equations, Calculate, and dragging a curve to translate it (removed 2026-11-29: a drag on a curve now moves the plane, and kept points, text and labels are what a drag moves).
 
 ### Check 6, run 7: Graphs Actions (2026-11-27)
 
