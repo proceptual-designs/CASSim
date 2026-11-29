@@ -23,6 +23,7 @@ Doc, Settings & status, **Handheld setup**. These belong to your device, not the
 - **Maths size:** how large the maths is drawn
 - **Zoom:** scales everything on screen
 - **Keypad letters:** ABC or QWERTY
+- **Centre key pointer:** Joystick or Touchpad: how the round key in the middle of the arrows moves the pointer ([[Keys and shortcuts]])
 - **Appearance:** choose Dark, Light or High contrast. The choice is shared by Home and every
   CASSim app, and **CASSim ▸ Appearance…** opens the same dialog. You see a theme as soon as
   you choose it; **Save** keeps it and **Cancel** goes back. Open **Customise colours** to

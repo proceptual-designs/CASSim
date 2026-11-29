@@ -204,6 +204,9 @@ class Keypad:
             )
         elif key.name == "menu" and pending == "ctrl":
             main = context_menu_icon(state.kpx(1.3), text)
+        elif key.name == STICK_KEY and self.on_stick is not None and state.system.touchpad_pointer:
+            # a touchpad, not the joystick's centre point (Settings > Centre key pointer)
+            main = ft.Icon(ft.Icons.TOUCH_APP_OUTLINED, size=size * 1.3, color=text)
         body: list[ft.Control] = [labels, main] if key.ctrl or key.shift else [main]
         stick = key.name == STICK_KEY and self.on_stick is not None
         outline = theme.shift_outline if key.name == "shift" else theme.key_outline

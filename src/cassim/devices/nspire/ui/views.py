@@ -215,7 +215,14 @@ MENU_STEP_Y = 6  # each submenu sits this far lower than its parent
 
 # The pointer's arrow in handheld pixels, tip at (0, 0): CASSim's own drawing
 POINTER_SHAPE = ((0, 0), (0, 13), (3.5, 10), (6, 15.5), (8, 14.6), (5.6, 9.4), (10, 9.4))
-POINTER_TICK = 1 / 30  # seconds between the pointer's moves
+# Seconds between the pointer's moves, and how long the page takes over each. The page takes
+# longer than the gap, so a move that arrives late (they do, on a phone) finds the arrow still
+# moving and it does not stop and start: at 1/30 s with the same time for both, the joystick
+# was jerky on a Pixel 6 (Simon, 2026-11-30).
+POINTER_TICK = 1 / 20
+POINTER_GLIDE = 1.5 * POINTER_TICK
+NO_POINTER = [ft.PointerDeviceType.INVERTED_STYLUS]  # a detector that is to hear nothing
+TOUCH_TEXT = 1.2  # a plot's text on a touch screen, against a mouse's
 
 
 # A hint that is a keyboard shortcut (Ctrl+N, Alt+Shift+H, F1, Esc): beside its menu item in
@@ -260,7 +267,7 @@ def pointer_mark(scale: float, theme: Theme) -> ft.Container:
         left=0,
         top=0,
         visible=False,
-        animate_position=ft.Animation(int(POINTER_TICK * 1000), ft.AnimationCurve.LINEAR),
+        animate_position=ft.Animation(int(POINTER_GLIDE * 1000), ft.AnimationCurve.LINEAR),
     )
 
 
@@ -388,6 +395,7 @@ class CalculatorView:
     """The screen: title bar, history, entry line and the error dialog."""
 
     _strips: dict[str, Strip]  # long lines scrolled sideways: "entry", "recall"
+    touch_screen = False  # fingers are used (the App says): plots get larger text and handles
 
     def __init__(
         self,
@@ -449,8 +457,15 @@ class CalculatorView:
         self._shown = 1  # lines the deepest open panel shows
         # the last click, for double and triple clicks
         self._tap_time, self._tap_count, self._tap_target = -1.0, 0, ""
-        menu_layer = ft.GestureDetector(
+        # This layer covers the screen, and a detector lets a touch through to what is under
+        # it while still taking part in it. With no menu open it took every drag with 18 px
+        # of up or down in it, so a pan of a graph that was not level did nothing (Pixel 6,
+        # 2026-11-30): until a menu opens it listens to no kind of pointer that is in use.
+        # It stays in the page, since the browser's accessibility tree counts on it: without
+        # it a click on the sheet arrived as a tap with no place.
+        self.menu_layer = menu_layer = ft.GestureDetector(
             self.menu,
+            allowed_devices=NO_POINTER,
             on_vertical_drag_start=lambda _: self._drag.reset(),
             on_vertical_drag_update=self._drag_menu,
             on_vertical_drag_end=lambda _: self._drag.reset(),
@@ -497,10 +512,10 @@ class CalculatorView:
             hold=self._hold,
         )
         self.sheet_view.shift = shift
-        self.graphs_view = GraphsView(
-            theme, on_action, lambda: state.scale, lambda: state.math_size, self._graph_extend
+        self.graphs_view = self._graphs_view(theme, on_action)
+        self.statistics_view = StatisticsView(
+            theme, on_action, lambda: state.scale, self.plot_text_scale
         )
-        self.statistics_view = StatisticsView(theme, on_action, lambda: state.scale)
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
         self.sheet_panes = ft.Stack([], expand=True)
@@ -638,7 +653,12 @@ class CalculatorView:
         self.split_statistics_views = self.split_statistics_views[: len(statistics)]
         while len(self.split_statistics_views) < len(statistics):
             self.split_statistics_views.append(
-                StatisticsView(self.theme, self._split_statistics_action, lambda: self.state.scale)
+                StatisticsView(
+                    self.theme,
+                    self._split_statistics_action,
+                    lambda: self.state.scale,
+                    self.plot_text_scale,
+                )
             )
         views = iter(self.split_statistics_views)
         colours = {
@@ -1056,6 +1076,23 @@ class CalculatorView:
         """Selected text dropped at a place in the entry line moves there (H3 k)."""
         self.on_action("drop", format_target(path, pos))
 
+    def _graphs_view(self, theme: Theme, on_action: Callable[[Action, str], None]) -> GraphsView:
+        state = self.state
+        view = GraphsView(
+            theme, on_action, lambda: state.scale, lambda: state.math_size, self._graph_extend
+        )
+        view.text_scale, view.touch = self.plot_text_scale, self.touch
+        return view
+
+    def plot_text_scale(self) -> float:
+        """How much larger than its scene's sizes a plot's text is drawn: with the screen in
+        Handheld and Tablet view, and larger again on a touch screen, where 10 px tick labels
+        and the fit's equation could not be read on a phone (Simon, Pixel 6, 2026-11-30)."""
+        return max(1.0, self.state.scale) * (TOUCH_TEXT if self.touch_screen else 1.0)
+
+    def touch(self) -> bool:
+        return self.touch_screen
+
     def _graph_extend(self) -> bool:
         extend = self.shift() or self.state.pending == "shift"
         if extend:
@@ -1225,6 +1262,7 @@ class CalculatorView:
         highlighted row's syntax shows at the foot of the deepest panel (beside every row in
         Computer mode, where there is room)."""
         self.menu.visible = view is not None
+        self.menu_layer.allowed_devices = None if view is not None else NO_POINTER
         self._menu_view = view
         self._boxes = []
         if view is None:
@@ -1658,6 +1696,15 @@ def system_settings_dialog(
         width=240,
         visible=bool(layouts),
     )
+    steer = ft.Dropdown(
+        label="Centre key pointer",
+        value="touchpad" if system.touchpad_pointer else "joystick",
+        options=[
+            ft.DropdownOption(key="joystick", text="Joystick"),
+            ft.DropdownOption(key="touchpad", text="Touchpad"),
+        ],
+        width=240,
+    )
     column_controls = ft.Checkbox(
         label="Show keyboard-accessible column controls",
         value=system.computer_column_controls,
@@ -1670,6 +1717,7 @@ def system_settings_dialog(
     def apply() -> None:
         system.start_mode = Mode(start.value or system.start_mode)
         system.letters = letters.value or system.letters
+        system.touchpad_pointer = steer.value == "touchpad"
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)
         system.zoom = round((zoom.value or 100) / 100, 2)
         system.computer_column_controls = bool(column_controls.value)
@@ -1685,6 +1733,7 @@ def system_settings_dialog(
                 size,
                 zoom_row,
                 letters,
+                steer,
                 column_controls,
                 column_headers,
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())
