@@ -135,6 +135,7 @@ SYSTEM_KEY = "system"
 # writes the whole document, and with sheet data that is too slow to do per key.
 AUTOSAVE_DELAY = 0.5  # seconds
 SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
+LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
 
 
@@ -234,10 +235,7 @@ class App:
         self.arrow_event: ft.KeyboardEvent | None = None
         self.pad_hold: str | None = None
         self.pad_hold_generation = 0
-        self.view = CalculatorView(
-            state, self.theme, self.act, lambda: self.shift, self.cycle_setting
-        )
-        self.view.body_size = self.body_size
+        self.view = self.new_view()
         self.pointer = Pointer()  # steered by the keypad's centre key
         self.ticking = False  # the pointer's timer is running
         self.keypad = Keypad(
@@ -739,6 +737,7 @@ class App:
                 self.refresh()
             return
         if event == "start":
+            pointer.touchpad = self.state.system.touchpad_pointer
             pointer.resize(*self.body_size())
             pointer.press()
             if self.view.measuring:
@@ -968,6 +967,15 @@ class App:
     async def redraw_plot(self) -> None:
         await asyncio.sleep(0)  # the steps already waiting are taken in first
         try:
+            plot = self.view.graphs_view
+            if plot.moved:
+                # The page moved the plot itself. Wait a moment: a second drag often follows
+                # the first at once, and a pinch ends one finger at a time. A drawing that
+                # arrives while fingers are down stops their gesture and holds the page up, so
+                # it waits for them to lift (the end of that gesture asks for it again).
+                await asyncio.sleep(LIVE_PAUSE)
+                if plot.live:
+                    return
             graphs = self.state.graphs
             if graphs is None:  # the page changed meanwhile: a full refresh draws it
                 self.refresh()
@@ -1054,8 +1062,18 @@ class App:
         self.arrange()
         self.refresh()
 
+    def new_view(self) -> CalculatorView:
+        """The screen, drawn with the present theme."""
+        view = CalculatorView(
+            self.state, self.theme, self.act, lambda: self.shift, self.cycle_setting
+        )
+        view.body_size = self.body_size
+        view.touch_screen = self.shell.offers.touch
+        return view
+
     def on_bridge(self) -> None:
         """The page reported a change in browser capabilities or offline/update status."""
+        self.view.touch_screen = self.shell.offers.touch
         if self.state.menu is not None and self.state.menu.root.label == about.product_name():
             root = self.cassim_menu()
             if self.state.menu.root != root:
@@ -1487,6 +1505,7 @@ class App:
         self.shell.notice(title, message)
 
     def on_system_change(self) -> None:
+        self.pointer.hide()  # the way the centre key steers it may have changed
         self.shell.write(SYSTEM_KEY, self.state.system.dumps())
         self.apply_theme()
         self.arrange()  # the letter layout changes the keypad's size
@@ -1522,10 +1541,7 @@ class App:
         if theme == self.theme:
             return
         self.theme = self.shell.theme = theme
-        self.view = CalculatorView(
-            self.state, theme, self.act, lambda: self.shift, self.cycle_setting
-        )
-        self.view.body_size = self.body_size
+        self.view = self.new_view()
         self.keypad = Keypad(
             self.state, self.press, theme, on_cassim=self.press_cassim, on_stick=self.on_stick
         )

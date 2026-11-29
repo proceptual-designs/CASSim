@@ -1,10 +1,12 @@
 """FR-GRAPH-002: Graphs pointer gestures and plot layout."""
 
+import math
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import cast
 
 import flet as ft
+import flet.canvas as cv
 import pytest
 
 from cassim.app.theme import DARK, THEMES, contrast
@@ -14,7 +16,13 @@ from cassim.device.keys import Action
 from cassim.devices.nspire.pages import graph_actions, graph_tools
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, Graphs
-from cassim.devices.nspire.ui.graphs_view import GraphsView, graph_colours
+from cassim.devices.nspire.ui.graphs_view import (
+    FINGER,
+    LIVE_FRICTION,
+    TOUCH_AXIS_REACH,
+    GraphsView,
+    graph_colours,
+)
 from cassim.graph.sampling import Window
 
 
@@ -162,6 +170,7 @@ def _live(
     start: tuple[float, float],
     steps: list[tuple[tuple[float, float], float]],
     fingers: int = 1,
+    velocity: tuple[float, float] = (0, 0),
 ) -> None:
     """A pan or pinch as the viewer reports it: where it starts, then each (focal point, scale
     since the start), then the end."""
@@ -196,7 +205,7 @@ def _live(
         before = point
     view._live_end(
         ft.ScaleEndEvent(
-            name="interaction_end", control=control, pointer_count=0, velocity=ft.Offset(0, 0)
+            name="interaction_end", control=control, pointer_count=0, velocity=ft.Offset(*velocity)
         )
     )
 
@@ -207,10 +216,9 @@ def test_a_pinch_is_shown_by_the_page_and_sent_once_when_the_fingers_lift() -> N
     last focal point, then a zoom about that point, drawn in full on a fresh viewer."""
     actions: list[tuple[Action, str]] = []
     view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
-    viewer = view._viewer
     _live(view, (30, 25), [((36, 30), 1.4), ((42, 45), 2.0)], fingers=2)
     assert actions == [("graphs_gesture", "12,20,0.5,42,45")]
-    assert view._viewer is not viewer  # the next drawing comes with no transform
+    assert view.moved  # the next drawing comes on a fresh viewer, with no transform
     assert view.take_live_done()  # it wants one full drawing, not rough ones
     assert not view.take_live_done()
 
@@ -243,7 +251,8 @@ def test_wheel_zoom_uses_the_pointer_as_its_anchor() -> None:
         )
     )
     assert actions == [("graphs_gesture", "0,0,1.2214027581601699,30,25")]
-    assert view._viewer is not viewer  # the full drawing comes with no transform
+    assert view._viewer is viewer
+    assert view.moved  # the full drawing comes on a fresh viewer, with no transform
     assert view.take_live_done()
     actions.clear()
     _live(view, (30, 25), [((30, 25), 1 / 1.2214)], fingers=0)  # the viewer's report of a notch
@@ -424,3 +433,130 @@ def test_a_text_handle_is_as_long_as_its_text() -> None:
     long, short = (view._handle_controls["drag_text", key] for key in ("0", "1"))
     assert cast("float", long.width) > 200
     assert cast("float", short.width) == 64
+
+
+def test_the_drawing_after_a_gesture_is_on_a_viewer_the_page_takes_as_new() -> None:
+    """Flet takes a control equal to the one it replaces, field for field, as no change: the
+    page kept its viewer and showed the new drawing moved as the old one was left (the axes
+    stopped short of the edges after a drag, and the plot jumped: Pixel 6, 2026-11-30)."""
+    view, graphs, _ = _drawn("x^2")
+    viewer = view._viewer
+    _live(view, (30, 25), [((60, 45), 1.0)])
+    view.draw_plot(graphs)
+    assert view._viewer is not viewer
+    assert view._viewer != viewer  # not equal either, or Flet would keep the old one
+    assert view._isolated.content is view._viewer
+    assert not view.moved
+
+
+def test_every_report_of_a_gesture_is_asked_for() -> None:
+    """Flet sends a report only when more than the interval has passed since the last, and
+    none later for those left out: the last ones of a drag were lost, and the drawing went
+    to where the finger had been a frame or two before it lifted."""
+    view = GraphsView(DARK, lambda _action, _argument: None, lambda: 1.0)
+    assert view._viewer.interaction_update_interval < 0
+
+
+def test_a_pan_let_go_while_moving_counts_the_viewers_glide() -> None:
+    """Flutter glides on by the speed over -ln(friction) once the finger lifts, when the speed
+    is 50 px a second or more; the drawing goes where the picture comes to rest."""
+    actions: list[tuple[Action, str]] = []
+    view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
+    speed = 10 * math.log(1 / LIVE_FRICTION)  # glides 10 px
+    _live(view, (30, 25), [((60, 25), 1.0)], velocity=(speed, 0))
+    dx, dy, factor, x, _ = (float(v) for v in actions[0][1].split(","))
+    assert (dx, dy, factor, x) == pytest.approx((40, 0, 1, 70))
+    actions.clear()
+    _live(view, (30, 25), [((60, 25), 1.0)], velocity=(40, 0))  # too slow to glide
+    assert actions == [("graphs_gesture", "30,0,1,60,25")]
+
+
+def test_a_drawing_does_not_replace_the_viewer_under_the_fingers() -> None:
+    """A second drag begun before the first one's drawing arrives keeps its viewer: a new one
+    would end the drag. When it ends, even where it began, the drawing is asked for again."""
+    view, graphs, actions = _drawn("x^2")
+    viewer = view._viewer
+    _live(view, (30, 25), [((60, 45), 1.0)])
+    at = ft.Offset(80, 80)
+    view._live_start(
+        ft.ScaleStartEvent(
+            name="interaction_start",
+            control=viewer,
+            local_focal_point=at,
+            global_focal_point=at,
+            pointer_count=1,
+        )
+    )
+    assert view.live
+    view.draw_plot(graphs)
+    assert view._viewer is viewer
+    assert view.moved
+    actions.clear()
+    view._live_end(
+        ft.ScaleEndEvent(
+            name="interaction_end", control=viewer, pointer_count=0, velocity=ft.Offset(0, 0)
+        )
+    )
+    assert actions == [("graphs_gesture", "0,0,1,80,80")]
+    view.draw_plot(graphs)
+    assert view._viewer is not viewer
+
+
+def test_handles_are_finger_sized_on_a_touch_screen() -> None:
+    """By touch the 12 px strip along an axis was missed more often than not (Pixel 6)."""
+    view, graphs, _ = _drawn("x^2")
+    graphs.texts.append(graph_actions.TextObject(-8.0, 5.0, "a"))
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    view.refresh(graphs, 400, 440)
+    by_mouse = {key: _box(handle) for key, handle in view._handle_controls.items()}
+    assert by_mouse["axis", "x+"][3] == 12
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    by_touch = {key: _box(handle) for key, handle in view._handle_controls.items()}
+    assert by_touch["axis", "x+"][3] == 2 * TOUCH_AXIS_REACH
+    assert by_touch["axis", "y+"][2] == 2 * TOUCH_AXIS_REACH
+    for key in (("drag_label", "f1"), ("drag_text", "0"), ("drag_point", "0")):
+        assert cast("float", by_touch[key][2]) >= FINGER
+        assert cast("float", by_touch[key][3]) >= FINGER
+        assert cast("float", by_mouse[key][3]) < FINGER
+
+
+def _text_sizes(view: GraphsView) -> set[float]:
+    assert view._drawing is not None
+    return {
+        cast("float", cast("ft.TextStyle", shape.style).size)
+        for layer in view._drawing.controls
+        for shape in cast("cv.Canvas", layer).shapes
+        if isinstance(shape, cv.Text)
+    }
+
+
+def test_the_plots_text_is_drawn_larger_when_asked() -> None:
+    """Tick labels are 10 px in the scene: too small to read on a phone."""
+    view, graphs, _ = _drawn("x^2")
+    assert min(_text_sizes(view)) == 10
+    view.text_scale = lambda: 1.5
+    view.refresh(graphs, 400, 440)
+    assert min(_text_sizes(view)) == 15
+    label = view._labels["f1"][1]
+    style = cast("ft.Markdown", label.content).latex_style
+    assert style is not None
+    assert style.size == 14 * 1.5
+
+
+def test_a_hidden_entry_line_leaves_its_room_to_the_plot_and_a_mark_to_bring_it_back() -> None:
+    view, graphs, actions = _drawn("x^2")
+    with_line = view._plot_height
+    assert view.functions.controls
+    graphs.entry_shown = False
+    view.refresh(graphs, 400, 440)
+    assert view.functions.controls == []
+    assert view._plot_height == 440 > with_line
+    opener = view._stack.controls[-1]
+    assert isinstance(opener, ft.Container)
+    assert opener.on_click is not None
+    cast("Callable[[object], None]", opener.on_click)(None)
+    assert actions == [("goto", "")]
+    graphs.functions[0].error = "Could not plot"  # an error still shows the line
+    view.refresh(graphs, 400, 440)
+    assert view.functions.controls

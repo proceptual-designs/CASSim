@@ -14,7 +14,7 @@ from cassim.app.shell import BrowserOffers, Shell
 from cassim.devices.nspire import DEVICE
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.ui.app import App
-from cassim.devices.nspire.ui.state import AppState, Mode
+from cassim.devices.nspire.ui.state import AppState, Mode, System
 from cassim.devices.nspire.ui.views import system_settings_dialog
 
 
@@ -260,12 +260,21 @@ def test_system_settings_enables_column_controls() -> None:
     checkbox = next(control for control in content.controls if isinstance(control, ft.Checkbox))
     assert not checkbox.value
     checkbox.value = True
+    steer = next(
+        control
+        for control in content.controls
+        if isinstance(control, ft.Dropdown) and control.label == "Centre key pointer"
+    )
+    assert steer.value == "joystick"
+    steer.value = "touchpad"
     ok = page.dialog.actions[-1]
     assert isinstance(ok, ft.TextButton)
     assert ok.on_click is not None
     handler = cast("Callable[[], object]", ok.on_click)
     handler()
     assert state.system.computer_column_controls
+    assert state.system.touchpad_pointer
+    assert System.loads(state.system.dumps()).touchpad_pointer  # kept with the settings
     assert changed == [True]
 
 

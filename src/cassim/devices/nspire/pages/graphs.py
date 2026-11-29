@@ -97,6 +97,7 @@ def label_latex(root: Row, is_defined: Callable[[str], bool]) -> str:
     return shown.replace(rf", & {EMPTY_SLOT}\end{{cases}}", r", & \mathrm{Else}\end{cases}")
 
 
+PLOTTING = "Plotting…"  # in place of an error while the engine compiles a function
 AXIS_REACH = 6.0  # pixels from an axis at which a drag takes the axis, not the plane
 AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
 
@@ -172,6 +173,10 @@ class Graphs:
         self.window = Window()
         self.show_axes = True
         self.show_end_values = True
+        # The entry line shows on a new page, and goes after Enter or Esc so the plot has the
+        # room, as on the device; Tab, ctrl+G, Menu > Graph entry/edit or typing bring it back
+        # (Simon, 2026-11-30)
+        self.entry_shown = True
         self.grid_style = GridStyle.NONE
         self._reserved_names = set(reserved)
         first = self._next_function_name(reserved)
@@ -227,6 +232,14 @@ class Graphs:
     def reserve_function_name(self, name: str) -> None:
         self._reserved_names.add(name)
 
+    @property
+    def entry_visible(self) -> bool:
+        """The entry line is on the screen: asked for, or it has an error to show."""
+        if self.entry_shown or not self.functions:
+            return self.entry_shown
+        error = self.functions[self.active_index].error
+        return bool(error) and error != PLOTTING
+
     def edit(self, binding: Binding) -> None:
         if self.functions:
             self.functions[self.active_index].editing.perform(binding)
@@ -270,7 +283,7 @@ class Graphs:
         entry.source = None
         if isinstance(self.session, RemoteSession):
             self.session.outbox.append(graph_compile_op(entry.name, graph_definition(expression)))
-            entry.error = "Plotting…"
+            entry.error = PLOTTING
         else:
             self._compile_local(self.session, entry)
         next_name = f"f{self._next_name}"
@@ -628,6 +641,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         ],
         "show_axes": graphs.show_axes,
         "show_end_values": graphs.show_end_values,
+        "entry_shown": graphs.entry_shown,
         "grid_style": graphs.grid_style.value,
         "objects": [item.dump() for item in graphs.objects],
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
@@ -701,6 +715,7 @@ def load_graphs(
     graphs = new_graphs(problem)
     graphs.show_axes = data.get("show_axes") is not False
     graphs.show_end_values = data.get("show_end_values") is not False
+    graphs.entry_shown = data.get("entry_shown") is not False
     grid_style = data.get("grid_style")
     if isinstance(grid_style, str) and grid_style in {style.value for style in GridStyle}:
         graphs.grid_style = GridStyle(grid_style)

@@ -302,3 +302,50 @@ def test_a_click_keeps_the_view_where_it_was_until_another_line_is_picked():
     assert (view._held, view._keep) == (0, 12.0)  # still the clicked line: still kept
     app.press("esc")  # nothing picked: let go
     assert (view._held, view._keep) == (None, None)
+
+
+def test_the_centre_key_shows_which_way_it_steers():
+    """A dot for the joystick's centre point, a finger for the touchpad."""
+    state = AppState()
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *_: None)
+
+    def icons(control: Any) -> list[Any]:
+        found = [control.icon] if isinstance(control, ft.Icon) else []
+        children = list(getattr(control, "controls", None) or [])
+        children.append(getattr(control, "content", None))
+        for child in children:
+            if child is not None:
+                found += icons(child)
+        return found
+
+    assert ft.Icons.TOUCH_APP_OUTLINED not in icons(find_stick(keypad))
+    state.system.touchpad_pointer = True
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *_: None)
+    assert ft.Icons.TOUCH_APP_OUTLINED in icons(find_stick(keypad))
+
+
+def test_as_a_touchpad_the_arrow_follows_the_finger_and_stays_for_the_tap(monkeypatch):
+    """Settings > Centre key pointer > Touchpad (Simon, 2026-11-30)."""
+    monkeypatch.setattr(app_module, "POINTER_TICK", 0.005)
+    app, page = handheld_app()
+    app.state.system.touchpad_pointer = True
+    mark = app.view.pointer
+    app.on_stick("start", 0, 0)
+    start = cast("float", mark.left)
+    app.on_stick("move", 0.5, 0)
+    steer = page.tasks.pop()
+
+    async def run() -> None:
+        task = asyncio.ensure_future(steer)
+        await asyncio.sleep(0.05)
+        moved = cast("float", mark.left)
+        assert moved == pytest.approx(start + 0.5 * pointer_module.GAIN * app.pointer.width)
+        await asyncio.sleep(0.05)
+        assert mark.left == moved  # the finger is still: so is the arrow
+        app.on_stick("end", 0, 0)
+        await asyncio.sleep(0.05)
+        assert mark.visible  # it waits for the tap that clicks
+        app.pointer.hide()
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(run())

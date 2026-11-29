@@ -47,7 +47,21 @@ def graph_colours(theme: Theme) -> dict[str, str]:
 
 LIVE_MIN_SCALE, LIVE_MAX_SCALE = 0.05, 20.0  # how far one pinch can zoom
 LIVE_FRICTION = 1e-30  # a flick at 1000 px a second glides about 14 px, in a few milliseconds
+LIVE_GLIDE = -1 / math.log(LIVE_FRICTION)  # seconds of a flick's speed the picture glides on by
+LIVE_FLING = 50.0  # px a second: under this Flutter does not glide at all (kMinFlingVelocity)
 type _Box = tuple[float, float, float, float]  # left, top, width, height on the plot
+# By touch an axis is taken from further off than by mouse (6 px either side was missed more
+# often than not on a phone: Simon, Pixel 6, 2026-11-30), and a handle is as tall as a fingertip
+TOUCH_AXIS_REACH = 18.0
+TOUCH_AXIS_GAP = 24.0  # round the origin a drag stays a pan
+FINGER = 44.0
+
+
+def _finger_sized(box: _Box) -> _Box:
+    """The box grown about its middle to a fingertip's height, and width if it is narrower."""
+    left, top, width, height = box
+    wide, tall = max(width, FINGER), max(height, FINGER)
+    return left - (wide - width) / 2, top - (tall - height) / 2, wide, tall
 
 
 class GraphsView:
@@ -64,6 +78,10 @@ class GraphsView:
         self.scale = scale
         self.math_size = math_size if math_size is not None else lambda: 20 * self.scale()
         self.extend_click = extend_click if extend_click is not None else lambda: False
+        # the plot's text against the sizes its scene gives, and whether fingers are used:
+        # handles are then as large as a fingertip
+        self.text_scale: Callable[[], float] = lambda: 1.0
+        self.touch: Callable[[], bool] = lambda: False
         self._width = 320.0
         self._height = 200.0
         self._plot_height = 100.0
@@ -98,9 +116,13 @@ class GraphsView:
         # 4.7 s with neither, 3.9 s with the outer one and 3.2 s with both (2.2 s: nothing moves).
         self._painted = repaint_boundary(self._layer)
         self._isolated = repaint_boundary(ft.Container())
+        self._viewers = 0
         self._viewer = self._new_viewer()
         self._live: list[float] | None = None  # start x, y; latest x, y; latest scale
         self._live_done = False
+        # the viewer holds a transform the window has already taken in: the next drawing goes
+        # on a fresh viewer. Not swapped while fingers are down, which would end their gesture.
+        self._moved = False
         self._plot_gestures = ft.GestureDetector(
             content=self.plot,
             on_scroll=self._wheel,
@@ -123,7 +145,7 @@ class GraphsView:
         scale = self.scale()
         controls: list[ft.Control] = []
         controls_height = 0.0
-        if graphs.functions:
+        if graphs.functions and graphs.entry_visible:
             index = graphs.active_index
             entry = graphs.functions[index]
             function_height = max(
@@ -219,7 +241,7 @@ class GraphsView:
         self._origin = graphs.window.to_screen(0, 0, self._width, self._plot_height)
         scene = graphs.scene(self._width, self._plot_height, rough=self.rough)
         colours = graph_colours(self.theme)
-        drawing = self._keep_drawing(canvas(scene, colours))
+        drawing = self._keep_drawing(canvas(scene, colours, self.text_scale()))
         labels = self._curve_labels(graphs, colours)
         self._context_region.visible = True
         self._context_region.left = 0
@@ -229,23 +251,61 @@ class GraphsView:
         # the right-click region goes inside the viewer: on top of it, it took the gestures
         self._layer.controls = [drawing, *labels, self._context_region]
         self._layer.width, self._layer.height = self._width, self._plot_height
+        if self._moved and self._live is None:
+            self._viewer = self._new_viewer()
+            self._moved = False
         self._viewer.content = self._painted
         self._viewer.width, self._viewer.height = self._width, self._plot_height
         self._isolated.content = self._viewer
-        self._stack.controls = [self._isolated, *self._handles(graphs)]
+        opener = [] if graphs.entry_visible or self._tool_active else [self._entry_opener()]
+        self._stack.controls = [self._isolated, *self._handles(graphs), *opener]
         self._stack.width, self._stack.height = self._width, self._plot_height
         self.plot.content = self._stack
+
+    def _entry_opener(self) -> ft.Control:
+        """The mark at the plot's lower left that brings the hidden entry line back (the
+        device has one there too), for a finger with no Tab key in reach."""
+        scale = self.scale()
+        side = max(26 * scale, FINGER if self.touch() else 0.0)
+        return ft.Container(
+            ft.Semantics(
+                content=ft.Icon(
+                    ft.Icons.KEYBOARD_DOUBLE_ARROW_RIGHT,
+                    color=self.theme.menu_accent,
+                    size=18 * scale,
+                ),
+                label="Show the entry line",
+                button=True,
+            ),
+            left=2,
+            top=self._plot_height - side - 2,
+            width=side,
+            height=side,
+            alignment=ft.Alignment.CENTER,
+            tooltip="Show the entry line (tab)",
+            on_click=lambda _: self._act("goto", ""),
+        )
 
     def _new_viewer(self) -> ft.InteractiveViewer:
         """A viewer with no transform yet: one is made for each gesture, so that the full
         drawing and the reset of the transform reach the page in the same update."""
+        # Numbered, so that it differs from the one it replaces. Flet takes a control that
+        # equals the old one, field for field, as no change: the page then kept its viewer,
+        # and the new drawing came out moved and scaled as the old one was left (the axes
+        # stopping short of the edges after a drag: Simon, Pixel 6, 2026-11-30).
+        self._viewers += 1
         return ft.InteractiveViewer(
+            data=self._viewers,
             content=ft.Container(),
             min_scale=LIVE_MIN_SCALE,
             max_scale=LIVE_MAX_SCALE,
             boundary_margin=ft.Margin.all(float("inf")),
-            # often: the last one before the fingers lift is where the full drawing goes
-            interaction_update_interval=16,
+            # Every report: the last one before the fingers lift is where the full drawing
+            # goes. Flet sends a report only when more than this many ms have passed since the
+            # last, and sends none later for those it left out: at 16, and even at 0 for the
+            # reports that arrive together in one frame, the last ones of a drag were lost and
+            # the drawing jumped back on release (Pixel 6, 2026-11-30).
+            interaction_update_interval=-1,
             # next to no glide after the fingers lift: the full drawing goes where they were
             # (a coefficient over 1 would speed the picture up instead)
             interaction_end_friction_coefficient=LIVE_FRICTION,
@@ -269,8 +329,7 @@ class GraphsView:
         delta = event.scroll_delta.y
         if delta == 0:
             return
-        self._viewer = self._new_viewer()
-        self._live_done = True
+        self._moved = self._live_done = True
         factor = math.exp(delta / _WHEEL_ZOOM_STEP)
         self._gesture(0, 0, factor, event.local_position.x, event.local_position.y)
 
@@ -281,19 +340,37 @@ class GraphsView:
         if math.isfinite(event.scale) and event.scale > 0:
             self._live[4] = event.scale
 
-    def _live_end(self, _: ft.ScaleEndEvent) -> None:
+    def _live_end(self, event: ft.ScaleEndEvent) -> None:
         live, self._live = self._live, None
         if live is None:
             return
         x0, y0, x1, y1, scale = live
         scale = max(LIVE_MIN_SCALE, min(LIVE_MAX_SCALE, scale))
-        if (x0, y0, scale) == (x1, y1, 1.0):
+        velocity = event.velocity
+        if scale == 1.0 and velocity is not None:
+            # a pan let go while moving: the viewer glides on a little, by this much
+            vx, vy = velocity.x, velocity.y
+            if math.isfinite(vx) and math.isfinite(vy) and math.hypot(vx, vy) >= LIVE_FLING:
+                x1, y1 = x1 + vx * LIVE_GLIDE, y1 + vy * LIVE_GLIDE
+        if (x0, y0, scale) == (x1, y1, 1.0) and not self._moved:
             return
         # The viewer kept the point under the fingers under them, and scaled about it: the
-        # same as a pan from the start point to the last one, then a zoom about the last one
-        self._viewer = self._new_viewer()
-        self._live_done = True
-        self._gesture(x1 - x0, y1 - y0, 1 / scale, x1, y1)
+        # same as a pan from the start point to the last one, then a zoom about the last one.
+        # Sent also when nothing moved but an earlier gesture's drawing is still to come (it
+        # waited for these fingers to lift).
+        self._moved = self._live_done = True
+        values = (x1 - x0, y1 - y0, 1 / scale, x1, y1)
+        self._act("graphs_gesture", ",".join(format(value, ".17g") for value in values))
+
+    @property
+    def live(self) -> bool:
+        """Fingers are down on the plot, and the page is moving it."""
+        return self._live is not None
+
+    @property
+    def moved(self) -> bool:
+        """The page shows the plot moved or scaled; the next drawing puts it straight."""
+        return self._moved
 
     def take_live_done(self) -> bool:
         """True once after a pan or pinch the page itself showed: the plot wants one full
@@ -326,7 +403,8 @@ class GraphsView:
             x, y = point
             colour = colours[function_colour(entry.name)]
             latex = rf"\mathbf{{{entry.name}}}(x)={entry.latex}"
-            key = (latex, colour, self.scale())
+            size = _LABEL_SIZE * max(self.scale(), self.text_scale())
+            key = (latex, colour, size)
             found = self._labels.get(entry.name)
             if found is not None and found[0] == key:
                 label = found[1]  # the same typeset label, moved
@@ -336,26 +414,21 @@ class GraphsView:
                         f"${latex_for_markdown(latex)}$",
                         extension_set=ft.MarkdownExtensionSet.GITHUB_WEB,
                         fit_content=True,
-                        latex_style=ft.TextStyle(size=_LABEL_SIZE * key[2], color=colour),
+                        latex_style=ft.TextStyle(size=size, color=colour),
                     )
                 )
                 self._labels[entry.name] = (key, label)
+            across = max(60 * self.scale(), 0.55 * size * (len(entry.expression) + 6))
             label.left = max(
-                _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - 50 * self.scale())
+                _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - across - _LABEL_MARGIN)
             )
-            label.top = max(_LABEL_MARGIN, min(y - 22 * self.scale(), self._plot_height - 24))
+            label.top = max(_LABEL_MARGIN, min(y - 1.6 * size, self._plot_height - 1.7 * size))
             placed = graphs.label_places.get(entry.name)
             if placed is not None:  # dragged there; out of the window it goes back by its curve
                 px, py = graphs.window.to_screen(*placed, self._width, self._plot_height)
                 if 0 <= px <= self._width - _LABEL_MARGIN and 0 <= py <= self._plot_height - 12:
                     label.left, label.top = px, py
-            size = _LABEL_SIZE * self.scale()
-            self._label_boxes[entry.name] = (
-                label.left,
-                label.top,
-                max(60 * self.scale(), 0.55 * size * (len(entry.expression) + 6)),
-                1.7 * size,
-            )
+            self._label_boxes[entry.name] = (label.left, label.top, across, 1.7 * size)
             labels.append(label)
             drawn.add(entry.name)
         for name in set(self._labels) - drawn:  # hidden, deleted or another page's functions
@@ -376,8 +449,11 @@ class GraphsView:
         boxes: dict[tuple[str, str], _Box] = {}
         width, height = self._width, self._plot_height
         ox, oy = self._origin
+        touch = self.touch()
         if graphs.show_axes:
             reach, gap = AXIS_REACH, AXIS_ORIGIN_GAP
+            if touch:
+                reach, gap = TOUCH_AXIS_REACH, TOUCH_AXIS_GAP
             if 0 <= oy <= height:  # the x axis, either side of the origin
                 boxes["axis", "x-"] = (0, oy - reach, ox - gap, 2 * reach)
                 boxes["axis", "x+"] = (ox + gap, oy - reach, width - ox - gap, 2 * reach)
@@ -386,16 +462,19 @@ class GraphsView:
                 boxes["axis", "y+"] = (ox - reach, oy + gap, 2 * reach, height - oy - gap)
         anchors: dict[tuple[str, str], tuple[float, float]] = {}
         for name, box in self._label_boxes.items():
-            boxes["drag_label", name] = box
+            boxes["drag_label", name] = _finger_sized(box) if touch else box
             anchors["drag_label", name] = box[:2]  # the corner of the label
+        text_size = _TEXT_SIZE * self.text_scale()
         for index, item in enumerate(graphs.texts):
             sx, sy = graphs.window.to_screen(item.x, item.y, width, height)
             reach = graph_actions.NEAR_PIXELS
-            across = max(8 * reach, 0.6 * _TEXT_SIZE * len(item.text) + 2 * reach)
-            boxes["drag_text", str(index)] = (sx - reach, sy - reach, across, 4 * reach)
+            across = max(8 * reach, 0.6 * text_size * len(item.text) + 2 * reach)
+            box = (sx - reach, sy - reach, across, max(4 * reach, 1.4 * text_size + 2 * reach))
+            boxes["drag_text", str(index)] = _finger_sized(box) if touch else box
             anchors["drag_text", str(index)] = (sx, sy)  # where the text starts
         for index, sx, sy in graph_actions.kept_points(graphs):
-            reach = graph_actions.POINT_REACH  # last: a point on a label or an axis is taken
+            # last: a point on a label or an axis is taken
+            reach = max(graph_actions.POINT_REACH, FINGER / 2 if touch else 0.0)
             boxes["drag_point", str(index)] = (sx - reach, sy - reach, 2 * reach, 2 * reach)
             anchors["drag_point", str(index)] = (sx, sy)
         self._anchors = anchors

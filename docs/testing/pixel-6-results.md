@@ -117,7 +117,31 @@ complete by 0.95 s.
     so lines and labels look thick or thin until release.
   - Axes, curve labels, text and kept points have transparent handles above the viewer, so a
     drag that starts on one is still theirs. The wheel is the viewer's and zooms as before.
-- **Not measured on the phone yet.**
+- **On the phone (Simon, 2026-11-30):** a flick stops quickly, but the plot often jumped on
+  release, the axes stopped short of the plot's edges after a drag or a resize, a drag still
+  paused now and then, an axis was missed more often than not, and the text was too small.
+- **Third fix (2026-11-30).**
+  - *The jump and the short axes were one fault.* The drawing after a gesture goes on a new
+    viewer, so that it comes with no transform. Flet takes a control that equals the one it
+    replaces, field for field, as no change, so the page kept the old viewer and showed the new
+    drawing moved and scaled as the old one had been left. Each viewer now has a number.
+    Checked in headless Chromium (phone size, touch): the axes are at the same pixel before
+    and after the finger lifts, and run to the edges.
+  - *Two smaller causes of a jump.* Flet sent a report of the gesture only when more than
+    16 ms had passed since the last, and none later for those it left out, so the last ones
+    before the finger lifted could be lost (on a 90 Hz screen, about every other one): every
+    report is asked for now. And the glide after a flick, small as it is, is counted: the
+    speed at release over -ln(friction), when that speed is 50 px a second or more.
+  - *Pauses.* A drawing that arrived while a finger was down again replaced the viewer under
+    it, which ended that drag and held the page up. The drawing now waits 0.12 s after a
+    gesture, and for any finger that is down by then to lift.
+  - *By touch,* an axis is taken from 18 px either side (6 px by mouse), and the handles of
+    labels, text and kept points are at least 44 px. A plot's text is drawn 1.2 times larger
+    on a touch screen and scales with the Handheld screen, on Graphs and on Data & Statistics.
+  - *The entry line* hides after Enter or Esc, as on the device, and the plot takes its room.
+    Tab, ctrl+G, Menu ▸ Graph entry/edit, typing, or the » mark at the plot's lower left
+    bring it back.
+- **Not measured on the phone since the third fix.**
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard
