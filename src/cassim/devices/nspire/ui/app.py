@@ -923,7 +923,8 @@ class App:
             return
         self.state.run_action(action, arg)
         if action == "graphs_gesture" and self.state.graphs is not None:
-            self.rough_for_now()
+            if not self.view.graphs_view.take_live_done():
+                self.rough_for_now()
             self.redraw_plot_soon()
             return
         if action == "graphs" and arg.startswith("drag_") and self.state.graphs is not None:
@@ -969,6 +970,14 @@ class App:
                 self.refresh()
                 return
             self.view.graphs_view.draw_plot(graphs)
+            if self.debug:  # the browser tests read the window this way
+                w = graphs.window
+                print(
+                    f"CASSIM: WINDOW {w.x_min:.6g} {w.x_max:.6g} {w.y_min:.6g} {w.y_max:.6g}"
+                    f" rough={self.view.graphs_view.rough}"
+                    f" labels={sorted(graphs.label_places)}",
+                    flush=True,
+                )
             self.autosave()  # the window is part of the document
             try:
                 self.view.graphs_view.plot.update()

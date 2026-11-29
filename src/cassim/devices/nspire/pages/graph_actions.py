@@ -32,6 +32,7 @@ LABEL_STYLES = 5  # f1; f1(x); f1(x)=x+1; y=f1(x); y=x+1
 DEFAULT_LABEL_STYLE = 3  # the device starts on 3/5
 DEFAULT_POINTS = 25
 NEAR_PIXELS = 8.0  # how close a tap must be to a curve or an object to take it
+POINT_REACH = 2 * NEAR_PIXELS  # and a drag to a kept point
 
 
 @dataclass
@@ -179,13 +180,14 @@ def _graph_point(graphs: Graphs, x: float, y: float) -> tuple[float, float]:
     )
 
 
-def point_at(graphs: Graphs, x: float, y: float) -> int | None:
-    """The kept point at one x (a traced point or a dy/dx) within reach of screen point (x, y),
-    as its index in `graphs.objects`. Points that are worked out (a zero, a maximum) do not
-    move, so they are not taken."""
+def kept_points(graphs: Graphs) -> list[tuple[int, float, float]]:
+    """The kept points at one x (a traced point or a dy/dx), which a drag can slide along their
+    curve: each one's index in `graphs.objects` and where it is on the screen. Points that are
+    worked out (a zero, a maximum) do not move, so they are left out."""
     from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
 
     viewport = _viewport(graphs)
+    found = []
     for index, item in enumerate(graphs.objects):
         if len(item.bounds) != 1:
             continue
@@ -193,7 +195,14 @@ def point_at(graphs: Graphs, x: float, y: float) -> int | None:
         if outcome is None or outcome.point is None:
             continue
         sx, sy = viewport.window.to_screen(*outcome.point, viewport.width, viewport.height)
-        if abs(sx - x) <= NEAR_PIXELS * 2 and abs(sy - y) <= NEAR_PIXELS * 2:
+        found.append((index, sx, sy))
+    return found
+
+
+def point_at(graphs: Graphs, x: float, y: float) -> int | None:
+    """The kept point that can be dragged within reach of screen point (x, y)."""
+    for index, sx, sy in kept_points(graphs):
+        if abs(sx - x) <= POINT_REACH and abs(sy - y) <= POINT_REACH:
             return index
     return None
 
