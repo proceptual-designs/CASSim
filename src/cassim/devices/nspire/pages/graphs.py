@@ -186,6 +186,8 @@ class Graphs:
         # Actions (emulator run 7, R7-B8, R7-B10): each graph's attributes by name, and text
         self.attributes: dict[str, graph_actions.Attributes] = {}
         self.texts: list[graph_actions.TextObject] = []
+        # where a curve's label was dragged to, in graph units, by function name
+        self.label_places: dict[str, tuple[float, float]] = {}
 
     @property
     def viewport_size(self) -> tuple[float, float]:
@@ -628,6 +630,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "objects": [item.dump() for item in graphs.objects],
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
+        "label_places": {name: list(place) for name, place in graphs.label_places.items()},
         "active": graphs.active_index,
         "functions": [
             {
@@ -656,6 +659,26 @@ def _load_objects(graphs: Graphs, data: dict[str, Any]) -> None:
     if isinstance(texts, list):
         kept = (graph_actions.TextObject.load(item) for item in texts)
         graphs.texts = [item for item in kept if item is not None]
+    places = data.get("label_places")
+    if isinstance(places, dict):
+        graphs.label_places = {
+            str(name): (float(place[0]), float(place[1]))
+            for name, place in places.items()
+            if _is_place(place)
+        }
+
+
+def _is_place(place: object) -> bool:
+    """Two finite numbers, as a saved label place is."""
+    pair = 2
+    return (
+        isinstance(place, list)
+        and len(place) == pair
+        and all(
+            isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+            for v in place
+        )
+    )
 
 
 def _load_active(graphs: Graphs, data: dict[str, Any]) -> None:

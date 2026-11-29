@@ -925,6 +925,9 @@ class App:
             self.rough_for_now()
             self.redraw_plot_soon()
             return
+        if action == "graphs" and arg.startswith("drag_") and self.state.graphs is not None:
+            self.redraw_plot_soon()  # a point, text or label being moved: only the plot changes
+            return
         self.refresh()
         self.offer_keyboard(action)
 

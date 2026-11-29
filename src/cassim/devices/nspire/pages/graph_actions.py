@@ -1,19 +1,19 @@
 """The Graphs page's Actions menu (FR-GRAPH-007), without Flet: Attributes, Text, Coordinates and
-Equations, Calculate, and dragging a curve to move it (emulator check 6, run 7: R7-B2, R7-B8 and
-R7-B10).
+Equations, Calculate, and dragging points, text and labels (emulator check 6, run 7: R7-B2, R7-B8
+and R7-B10).
 
 Attributes keep, for each function, the rows the device's attribute panel shows: line weight,
 line style, label style, continuous or discrete, and for a discrete graph its step and number of
 points. CASSim asks for them in a dialog rather than the device's panel of icons. Text,
 coordinate labels and Calculate results are text objects at a point in graph units, so they stay
-where they were put when the window moves. A curve dragged by the pointer is translated:
-`2·sin(x)` becomes `2·sin(x-0.91)-0.044`.
+where they were put when the window moves. A kept point, text or a curve's label can be dragged
+to move it; a drag on a curve moves the plane, not the curve (the device translates the
+function: R7-B2).
 """
 
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -161,50 +161,65 @@ def text_at(graphs: Graphs, x: float, y: float) -> int | None:
     return None
 
 
-# ---- dragging a curve -----------------------------------------------------------------------
-
-# x as a variable: not part of a name (max, x1), but after a digit (2x is 2·x)
-_X = re.compile(r"(?<![A-Za-z_.])x(?![A-Za-z0-9_(])")
-
-
-def _short(value: float) -> str:
-    """Two significant figures, as the device writes a dragged shift (x-0.91, -0.044)."""
-    text = f"{value:.2g}"
-    if "e" in text:
-        text = f"{value:.6f}".rstrip("0").rstrip(".")
-    return text
+# ---- dragging what is on the plot ------------------------------------------------------------
+#
+# A drag that starts on a kept point, a piece of text or a curve's label moves it; anywhere else
+# it moves the plane, also on a curve. The device translates a function whose curve is dragged
+# (R7-B2); CASSim does not (Simon, 2026-11-29): a pan that happened to start on a curve rewrote
+# the function.
 
 
-def translated(expression: str, dx: float, dy: float) -> str:
-    """`expression` moved right by dx and up by dy: x becomes (x-dx) and dy is added
-    (R7-B2: a drag turned `2·sin(x)` into `2·sin(x-0.91)-0.044`)."""
-    text = expression
-    if abs(dx) > 0:
-        shift = _short(abs(dx))
-        replacement = f"x-{shift}" if dx > 0 else f"x+{shift}"
-        bare = _X.fullmatch(text.strip()) is not None
-        text = _X.sub(replacement if bare else f"({replacement})", text)
-        text = re.sub(r"\((x[-+][0-9.]+)\)(?=\))", r"\1", text)  # sin((x-1)) is sin(x-1)
-    if abs(dy) > 0:
-        shift = _short(abs(dy))
-        text = f"{text}+{shift}" if dy > 0 else f"{text}-{shift}"
-    return text
-
-
-def drag_curve(graphs: Graphs, index: int, dx_pixels: float, dy_pixels: float) -> None:
-    """Move function `index` by a drag of (dx, dy) screen pixels, and redefine it."""
-    if not 0 <= index < len(graphs.functions):
-        return
-    entry = graphs.functions[index]
-    if not entry.expression:
-        return
+def _graph_point(graphs: Graphs, x: float, y: float) -> tuple[float, float]:
+    """Screen point (x, y) in graph units."""
     width, height = graphs.viewport_size
     window = graphs.window
-    dx = dx_pixels * (window.x_max - window.x_min) / width
-    dy = -dy_pixels * (window.y_max - window.y_min) / height
-    if abs(dx_pixels) < 1 and abs(dy_pixels) < 1:
+    return (
+        window.x_min + x * (window.x_max - window.x_min) / width,
+        window.y_max - y * (window.y_max - window.y_min) / height,
+    )
+
+
+def point_at(graphs: Graphs, x: float, y: float) -> int | None:
+    """The kept point at one x (a traced point or a dy/dx) within reach of screen point (x, y),
+    as its index in `graphs.objects`. Points that are worked out (a zero, a maximum) do not
+    move, so they are not taken."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    viewport = _viewport(graphs)
+    for index, item in enumerate(graphs.objects):
+        if len(item.bounds) != 1:
+            continue
+        outcome = graph_analyze.result(graphs, item)
+        if outcome is None or outcome.point is None:
+            continue
+        sx, sy = viewport.window.to_screen(*outcome.point, viewport.width, viewport.height)
+        if abs(sx - x) <= NEAR_PIXELS * 2 and abs(sy - y) <= NEAR_PIXELS * 2:
+            return index
+    return None
+
+
+def move_point(graphs: Graphs, index: int, x: float) -> None:
+    """Slide kept point `index` along its curve to screen x."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    if not 0 <= index < len(graphs.objects) or len(graphs.objects[index].bounds) != 1:
         return
-    graphs.submit(index, translated(entry.expression, dx, dy))
+    item = graphs.objects[index]
+    gx, _ = _graph_point(graphs, x, 0)
+    graphs.objects[index] = graph_analyze.AnalysisObject(item.kind, item.names, (gx,))
+
+
+def move_text(graphs: Graphs, index: int, x: float, y: float) -> None:
+    """Put text `index` at screen point (x, y)."""
+    if 0 <= index < len(graphs.texts):
+        graphs.texts[index].x, graphs.texts[index].y = _graph_point(graphs, x, y)
+
+
+def place_label(graphs: Graphs, name: str, x: float, y: float) -> None:
+    """Put the label of function `name` at screen point (x, y). It keeps that place in graph
+    units, so it moves with the plane; out of the window it goes back beside its curve."""
+    if any(entry.name == name for entry in graphs.functions):
+        graphs.label_places[name] = _graph_point(graphs, x, y)
 
 
 # ---- the tools ------------------------------------------------------------------------------
