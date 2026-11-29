@@ -35,6 +35,7 @@ _CONTROL_SPACING = 2
 _WHEEL_ZOOM_STEP = 600
 _LABEL_MARGIN = 6
 _LABEL_SIZE = 14
+_TEXT_SIZE = 13  # text objects on the plot, as the scene draws them
 
 
 def graph_colours(theme: Theme) -> dict[str, str]:
@@ -45,6 +46,7 @@ def graph_colours(theme: Theme) -> dict[str, str]:
 
 
 LIVE_MIN_SCALE, LIVE_MAX_SCALE = 0.05, 20.0  # how far one pinch can zoom
+LIVE_FRICTION = 1e-30  # a flick at 1000 px a second glides about 14 px, in a few milliseconds
 type _Box = tuple[float, float, float, float]  # left, top, width, height on the plot
 
 
@@ -73,6 +75,7 @@ class GraphsView:
         # handle: which is held, where its anchor was on the plot, and where the pointer was
         self._held: tuple[tuple[str, str], tuple[float, float], tuple[float, float]] | None = None
         self._handle_controls: dict[tuple[str, str], ft.GestureDetector] = {}
+        self._anchors: dict[tuple[str, str], tuple[float, float]] = {}
         self._label_boxes: dict[str, _Box] = {}
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
@@ -100,6 +103,7 @@ class GraphsView:
         self._live_done = False
         self._plot_gestures = ft.GestureDetector(
             content=self.plot,
+            on_scroll=self._wheel,
             on_tap_up=self._tap,
             on_secondary_tap_down=self._context,
             on_long_press_start=self._context,
@@ -242,7 +246,9 @@ class GraphsView:
             boundary_margin=ft.Margin.all(float("inf")),
             # often: the last one before the fingers lift is where the full drawing goes
             interaction_update_interval=16,
-            interaction_end_friction_coefficient=10.0,  # no glide after the fingers lift
+            # next to no glide after the fingers lift: the full drawing goes where they were
+            # (a coefficient over 1 would speed the picture up instead)
+            interaction_end_friction_coefficient=LIVE_FRICTION,
             scale_factor=_WHEEL_ZOOM_STEP,  # a wheel notch zooms as it always has
             on_interaction_start=self._live_start,
             on_interaction_update=self._live_update,
@@ -250,8 +256,23 @@ class GraphsView:
         )
 
     def _live_start(self, event: ft.ScaleStartEvent) -> None:
+        if event.pointer_count == 0:
+            self._live = None  # a wheel notch, which the viewer also shows: `_wheel` takes it
+            return
         x, y = event.local_focal_point.x, event.local_focal_point.y
         self._live = [x, y, x, y, 1.0]
+
+    def _wheel(self, event: ft.ScrollEvent) -> None:
+        """A wheel notch zooms about the pointer. The viewer shows it at once where the pointer
+        is over it (not over a handle), by the same amount; its own reports of a notch are
+        thinned out and can be lost, so the notch is taken here, where every one arrives."""
+        delta = event.scroll_delta.y
+        if delta == 0:
+            return
+        self._viewer = self._new_viewer()
+        self._live_done = True
+        factor = math.exp(delta / _WHEEL_ZOOM_STEP)
+        self._gesture(0, 0, factor, event.local_position.x, event.local_position.y)
 
     def _live_update(self, event: ft.ScaleUpdateEvent) -> None:
         if self._live is None:
@@ -363,15 +384,21 @@ class GraphsView:
             if 0 <= ox <= width:
                 boxes["axis", "y-"] = (ox - reach, 0, 2 * reach, oy - gap)
                 boxes["axis", "y+"] = (ox - reach, oy + gap, 2 * reach, height - oy - gap)
+        anchors: dict[tuple[str, str], tuple[float, float]] = {}
         for name, box in self._label_boxes.items():
             boxes["drag_label", name] = box
+            anchors["drag_label", name] = box[:2]  # the corner of the label
         for index, item in enumerate(graphs.texts):
             sx, sy = graphs.window.to_screen(item.x, item.y, width, height)
             reach = graph_actions.NEAR_PIXELS
-            boxes["drag_text", str(index)] = (sx - reach, sy - reach, 8 * reach, 4 * reach)
+            across = max(8 * reach, 0.6 * _TEXT_SIZE * len(item.text) + 2 * reach)
+            boxes["drag_text", str(index)] = (sx - reach, sy - reach, across, 4 * reach)
+            anchors["drag_text", str(index)] = (sx, sy)  # where the text starts
         for index, sx, sy in graph_actions.kept_points(graphs):
             reach = graph_actions.POINT_REACH  # last: a point on a label or an axis is taken
             boxes["drag_point", str(index)] = (sx - reach, sy - reach, 2 * reach, 2 * reach)
+            anchors["drag_point", str(index)] = (sx, sy)
+        self._anchors = anchors
         shown: dict[tuple[str, str], _Box] = {}
         for key, (x, y, w, h) in boxes.items():  # the part of each that is on the plot
             left, top = max(x, 0.0), max(y, 0.0)
@@ -405,19 +432,18 @@ class GraphsView:
         return controls
 
     def _handle_start(self, key: tuple[str, str], event: ft.DragStartEvent) -> None:
-        boxes = self._handle_boxes(self._graphs) if self._graphs is not None else {}
-        if key not in boxes:
+        handle = self._handle_controls.get(key)
+        if handle is None:
             return
-        left, top, _, _ = boxes[key]
         at = (event.global_position.x, event.global_position.y)
         if key[0] == "axis":  # where on the plot the pointer is
+            left, top = cast("float", handle.left), cast("float", handle.top)
             here = (left + event.local_position.x, top + event.local_position.y)
-        elif key[0] == "drag_label":
-            here = (left, top)  # the corner of the label
-        elif key[0] == "drag_point":
-            here = (left + graph_actions.POINT_REACH, top + graph_actions.POINT_REACH)
-        else:  # where the text starts
-            here = (left + graph_actions.NEAR_PIXELS, top + graph_actions.NEAR_PIXELS)
+        elif key in self._anchors:
+            # where the thing itself is, not its box: at an edge the box is cut to the plot
+            here = self._anchors[key]
+        else:
+            return
         self._held = (key, here, at)
         self._axis_at = here
 

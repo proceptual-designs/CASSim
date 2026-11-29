@@ -214,8 +214,13 @@ def move_point(graphs: Graphs, index: int, x: float) -> None:
     if not 0 <= index < len(graphs.objects) or len(graphs.objects[index].bounds) != 1:
         return
     item = graphs.objects[index]
-    gx, _ = _graph_point(graphs, x, 0)
-    graphs.objects[index] = graph_analyze.AnalysisObject(item.kind, item.names, (gx,))
+    width, _ = graphs.viewport_size
+    gx, _ = _graph_point(graphs, max(0.0, min(x, width)), 0)  # not off the plot
+    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,))
+    outcome = graph_analyze.result(graphs, moved)
+    if outcome is None or outcome.point is None or not math.isfinite(outcome.point[1]):
+        return  # no value there (root x left of 0): the point stays, and can still be dragged
+    graphs.objects[index] = moved
 
 
 def move_text(graphs: Graphs, index: int, x: float, y: float) -> None:
