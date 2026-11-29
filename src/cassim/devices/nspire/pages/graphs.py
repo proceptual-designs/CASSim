@@ -98,16 +98,16 @@ def label_latex(root: Row, is_defined: Callable[[str], bool]) -> str:
 
 
 AXIS_REACH = 6.0  # pixels from an axis at which a drag takes the axis, not the plane
-_AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
+AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
 
 
 def axis_grabbed(origin: tuple[float, float], start: tuple[float, float]) -> str | None:
     """Which axis a drag starting at `start` takes: "x" on the x axis, "y" on the y axis,
     None for the plane (a pan). Near the origin the distance to it means nothing, so a pan."""
     dx, dy = start[0] - origin[0], start[1] - origin[1]
-    if abs(dy) <= AXIS_REACH and abs(dx) > _AXIS_ORIGIN_GAP:
+    if abs(dy) <= AXIS_REACH and abs(dx) > AXIS_ORIGIN_GAP:
         return "x"
-    if abs(dx) <= AXIS_REACH and abs(dy) > _AXIS_ORIGIN_GAP:
+    if abs(dx) <= AXIS_REACH and abs(dy) > AXIS_ORIGIN_GAP:
         return "y"
     return None
 
