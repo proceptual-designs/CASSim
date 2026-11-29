@@ -18,7 +18,7 @@ Set via Window Settings: XMin 0, XMax 10, YMin -2, YMax 5 (R7-B2-window-set.png)
 2. Drag 50 px outward (right) from the axis at about x=8 (no curve there): the label "axes" shows and the window becomes XMin 0, XMax 8.9869565217391, YMin -1.7973913043478, YMax 4.4934782608696. Both axes shrank by the same factor 0.8987 about the origin (0,0): x 10 to 8.987, y -2 to -1.797 and 5 to 4.493. Shots: R7-B2-drag-out-view.png, R7-B2-drag-out-window.png.
 3. Drag 50 px inward (left), starting at the new axis end: XMax 9.9614457831326, YMin -1.9922891566265, YMax 4.9807228915663 (factors 1.1085 on both axes, about the origin). Shot: R7-B2-drag-in-window.png.
 4. A drag that starts on the axis line between tick marks (50 px right): XMax 8.9263157894737, YMin -1.7852631578947, YMax 4.4631578947369 (factor 0.8926 on both axes). Same behaviour as a tick start. Shot: R7-B2-drag-offtick-window.png.
-Differs from CASSim? No: both axes rescale about the origin wherever the window is, and an off-tick start behaves the same. Note the drag start must avoid curves.
+Differs from CASSim? The axis drags do not: both axes rescale about the origin wherever the window is, and an off-tick start behaves the same. The curve drag in step 1 does, by decision (Simon, 2026-11-29): in CASSim a drag that starts on a curve moves the plane and leaves the function alone, because on a phone a pan that happened to start on a curve rewrote it. Kept points, text and curve labels are what a drag moves.
 The y-axis drag and the Standard-window version of R7-B1 were not done.
 
 ## R7-B3 Graph Trace order (Standard window, Menu 5 1, x typed then Return)

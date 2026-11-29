@@ -65,9 +65,9 @@ class GraphsView:
         self._axis: str | None = None  # the axis a drag holds (R6-A1)
         self._axis_at = (0.0, 0.0)
         self._graphs: Graphs | None = None
-        # a drag that starts on a curve moves the curve (emulator run 7, R7-B2): which, and how far
-        self._curve: int | None = None
-        self._curve_moved = (0.0, 0.0)
+        # a drag that starts on a kept point, text or a curve's label moves it (`_grabbed`)
+        self._grab: tuple[str, str, float, float] | None = None
+        self._label_boxes: dict[str, tuple[float, float, float, float]] = {}
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
         # Kept between redraws, so a zoom step sends new points and label positions only: a new
@@ -252,11 +252,44 @@ class GraphsView:
                 _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - 50 * self.scale())
             )
             label.top = max(_LABEL_MARGIN, min(y - 22 * self.scale(), self._plot_height - 24))
+            placed = graphs.label_places.get(entry.name)
+            if placed is not None:  # dragged there; out of the window it goes back by its curve
+                px, py = graphs.window.to_screen(*placed, self._width, self._plot_height)
+                if 0 <= px <= self._width - _LABEL_MARGIN and 0 <= py <= self._plot_height - 12:
+                    label.left, label.top = px, py
+            size = _LABEL_SIZE * self.scale()
+            self._label_boxes[entry.name] = (
+                label.left,
+                label.top,
+                max(60 * self.scale(), 0.55 * size * (len(entry.expression) + 6)),
+                1.7 * size,
+            )
             labels.append(label)
             drawn.add(entry.name)
         for name in set(self._labels) - drawn:  # hidden, deleted or another page's functions
             del self._labels[name]
+            self._label_boxes.pop(name, None)
         return labels
+
+    def _grabbed(self, x: float, y: float) -> tuple[str, str, float, float] | None:
+        """What a drag starting at (x, y) moves: a kept point, a piece of text or a curve's
+        label, as the action that moves it, which one, and how far its corner is from the
+        pointer. None: the drag moves an axis or the plane (also when it starts on a curve)."""
+        graphs = self._graphs
+        if graphs is None:
+            return None
+        point = graph_actions.point_at(graphs, x, y)
+        if point is not None:
+            return ("drag_point", str(point), 0.0, 0.0)
+        for name, (left, top, width, height) in self._label_boxes.items():
+            if left <= x <= left + width and top <= y <= top + height:
+                return ("drag_label", name, left - x, top - y)
+        text = graph_actions.text_at(graphs, x, y)
+        if text is not None:
+            item = graphs.texts[text]
+            sx, sy = graphs.window.to_screen(item.x, item.y, self._width, self._plot_height)
+            return ("drag_text", str(text), sx - x, sy - y)
+        return None
 
     def _label_point(
         self, function: Callable[[float], float], window: Window
@@ -282,22 +315,17 @@ class GraphsView:
         self._gesture_scale = 1.0
         start = (event.local_focal_point.x, event.local_focal_point.y)
         one = event.pointer_count <= 1 and not self._tool_active
-        self._axis = axis_grabbed(self._origin, start) if one else None
+        self._grab = self._grabbed(*start) if one else None
+        self._axis = axis_grabbed(self._origin, start) if one and self._grab is None else None
         self._axis_at = start
-        self._curve_moved = (0.0, 0.0)
-        self._curve = (
-            graph_actions.curve_at(self._graphs, *start)
-            if one and self._axis is None and self._graphs is not None
-            else None
-        )
 
     def _scale_update(self, event: ft.ScaleUpdateEvent) -> None:
-        if self._curve is not None and event.pointer_count > 1:
-            self._curve = None  # a second finger: a pinch, so the curve does not move
-        if self._curve is not None:
-            delta = event.focal_point_delta
-            moved = self._curve_moved
-            self._curve_moved = (moved[0] + delta.x, moved[1] + delta.y)
+        if self._grab is not None and event.pointer_count > 1:
+            self._grab = None  # a second finger: a pinch, so nothing is being moved
+        if self._grab is not None:
+            action, which, dx, dy = self._grab
+            x, y = event.local_focal_point.x + dx, event.local_focal_point.y + dy
+            self._act("graphs", f"{action}:{which},{x:.17g},{y:.17g}")
             return
         if self._axis is not None and event.pointer_count <= 1:
             # A drag on an axis rescales both axes about the origin (R6-A1)
@@ -316,11 +344,7 @@ class GraphsView:
         )
 
     def _scale_end(self, _: ft.ScaleEndEvent) -> None:
-        """A curve that was dragged is moved by the whole drag, then redefined."""
-        index, self._curve = self._curve, None
-        dx, dy = self._curve_moved
-        if index is not None and (dx or dy):
-            self._act("graphs", f"drag_curve:{index},{dx:.17g},{dy:.17g}")
+        self._grab = None
 
     def _scroll(self, event: ft.ScrollEvent) -> None:
         delta = max(-_WHEEL_ZOOM_STEP, min(_WHEEL_ZOOM_STEP, event.scroll_delta.y))
