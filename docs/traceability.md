@@ -152,7 +152,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-004 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py` and 5 more |
 | FR-FIN-001 | Must | `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/app/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_page.py` |
-| FR-GRAPH-002 | Must | `tests/app/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_page.py` and 4 more |
+| FR-GRAPH-002 | Must | `tests/app/test_graph_gesture_redraw.py`, `tests/app/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py` and 5 more |
 | FR-GRAPH-003 | Must | `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_analysis.py`, `tests/unit/test_graph_analyze.py` |
 | FR-GRAPH-004 | Must | `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py`, `tests/unit/test_graph_sampling.py` |
 | FR-GRAPH-006 | Must | `tests/app/test_computer_columns.py`, `tests/device/test_sheet_scene.py`, `tests/unit/test_graph_page.py` and 2 more |

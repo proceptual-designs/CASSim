@@ -1181,6 +1181,8 @@ class ScientificApp:
                     key=item.id,
                     text=("✓ " if item.key in self.completed else "")
                     + f"{item.category}: {item.title}",
+                    # the bundled symbols font draws ✓ (Android's own fallback drew a box)
+                    style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=FALLBACK)),
                 )
                 for item in lessons
             ],
@@ -1188,7 +1190,7 @@ class ScientificApp:
             width=self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32,
             dense=True,
             disabled=self.session is not None,
-            text_style=ft.TextStyle(color=skin.panel_text, size=13),
+            text_style=ft.TextStyle(color=skin.panel_text, size=13, font_family_fallback=FALLBACK),
         )
         modes = ft.Row(
             [

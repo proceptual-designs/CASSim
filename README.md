@@ -135,10 +135,10 @@ The sites are Cloudflare Pages projects, deployed by `.github/workflows/deploy.y
 |---|---|---|
 | `cassim-calc` (testing) | `python -m tools.publish --bundle all` | every merge to `main` |
 | `cassim-wiki` (help) | `python -m tools.wiki_site`, from `docs/wiki/` | every merge to `main` |
-| `cassim-app` (stable) | `python -m tools.publish --bundle all` | a published GitHub release |
-| `cassim-tin` (the Nspire alone, stable) | `python -m tools.publish --bundle tin` | a published GitHub release |
-| `cassim-pseudo` (Pseudocode & Python alone, stable) | `python -m tools.publish --bundle pseudo` | a published GitHub release |
-| `cassim-sci` (the Scientific calculator alone, stable) | `python -m tools.publish --bundle sci` | a published GitHub release |
+| `cassim-app` (stable) | `python -m tools.publish --bundle all` | a push to the `release` branch |
+| `cassim-tin` (the Nspire alone, stable) | `python -m tools.publish --bundle tin` | a push to the `release` branch |
+| `cassim-pseudo` (Pseudocode & Python alone, stable) | `python -m tools.publish --bundle pseudo` | a push to the `release` branch |
+| `cassim-sci` (the Scientific calculator alone, stable) | `python -m tools.publish --bundle sci` | a push to the `release` branch |
 
 **Testing and help.** Merge a pull request into `main` (CI's `check` job must pass). The Deploy
 workflow then builds and publishes both. Edit the help pages in `docs/wiki/`; a `[[Page name]]` link
@@ -147,17 +147,23 @@ to a page that does not exist fails the build.
 **A stable release.**
 
 1. Check the testing site: <https://cassim-calc.pages.dev/> loads, evaluates, and reloads offline.
-2. Set `version` in `pyproject.toml` in a pull request and merge it. The About dialog shows this
-   version; the offline cache is renewed on every build whether or not the number changes.
-3. Publish a release whose tag matches: `gh release create v0.2.0 --generate-notes`. The Deploy
-   workflow builds that commit and publishes it to `cassim-app`.
+2. Set `version` in `pyproject.toml` (semver) in a pull request and merge it. The About dialog
+   shows this version; the offline cache is renewed on every build whether or not the number
+   changes.
+3. Move the `release` branch up to `main`: `git push origin main:release` (fast-forward only).
+   The Deploy workflow checks that the commit is on `main` and that its version has not been
+   released, deploys `cassim-app`, `cassim-tin`, `cassim-pseudo` and `cassim-sci`, then tags it
+   `v<version>` and publishes the GitHub release with generated notes.
 4. Open <https://cassim-app.pages.dev/>. An installed copy indicates an available update in the CASSim menu.
 
 **By hand.** Actions > Deploy > Run workflow, target `testing` or `stable`, or
-`gh workflow run deploy.yml -f target=stable`.
+`gh workflow run deploy.yml -f target=stable -f ref=v0.2.2` (`ref` blank deploys the branch the run
+starts on). A manual run makes no tag or release.
 
-**Rolling back.** In the Cloudflare dashboard, open the project's Deployments and choose
-"Rollback to this deployment" on an earlier one, or publish a new release from a fixed `main`.
+**Rolling back.** Redeploy an earlier release, `gh workflow run deploy.yml -f target=stable -f
+ref=v0.2.2`, or in the Cloudflare dashboard open each project's Deployments and choose "Rollback to
+this deployment". The `release` branch is never moved back (force pushes are refused); the next
+release moves it on from a fixed `main`.
 
 **Set-up (done once).** The workflow needs two repository secrets: `CLOUDFLARE_API_TOKEN` (a token
 with Account > Cloudflare Pages > Edit) and `CLOUDFLARE_ACCOUNT_ID`. A new Pages project is made

@@ -19,6 +19,8 @@ from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
 from cassim.doc.document import PageType
 from cassim.graph.sampling import (
+    FINE,
+    ROUGH,
     CompiledFunction,
     Viewport,
     Window,
@@ -400,7 +402,9 @@ class Graphs:
             window = Window(x_min, x_min + x_span, y_max - y_span, y_max)
         self.window = window
 
-    def scene(self, width: float, height: float) -> Scene:
+    def scene(self, width: float, height: float, *, rough: bool = False) -> Scene:
+        """The page drawn at `width` by `height`. `rough` samples the curves from a coarse mesh,
+        for the redraws while a pinch, drag or resize is still going (a full one follows)."""
         viewport = Viewport(self.window, max(width, 120), max(height, 100))
         self._viewport_width, self._viewport_height = viewport.width, viewport.height
         scene = Scene(
@@ -420,7 +424,7 @@ class Graphs:
                         shape
                         for entry in self.functions
                         if entry.visible and entry.compiled is not None
-                        for shape in self._curve_shapes(entry, viewport)
+                        for shape in self._curve_shapes(entry, viewport, rough=rough)
                     ),
                 ),
                 Layer("text", self._text_shapes(viewport)),
@@ -436,7 +440,9 @@ class Graphs:
         )
         return scene
 
-    def _curve_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
+    def _curve_shapes(
+        self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
+    ) -> tuple[Shape, ...]:
         """A graph drawn with its attributes: weight, style, discrete points, and its label once
         a label style has been chosen for it (emulator run 7, R7-B8)."""
         compiled = entry.compiled
@@ -444,8 +450,9 @@ class Graphs:
             return ()
         found = self.attributes.get(entry.name)
         colour = function_colour(entry.name)
+        mesh = ROUGH if rough else FINE
         if found is None:
-            return sample_function(compiled, viewport, stroke=Stroke(colour, 2))
+            return sample_function(compiled, viewport, stroke=Stroke(colour, 2), mesh=mesh)
         window = viewport.window
         shapes: list[Shape] = []
         if found.discrete:
@@ -467,7 +474,7 @@ class Graphs:
                 dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
                 dotted=found.style == 1,
             )
-            shapes.extend(sample_function(compiled, viewport, stroke=stroke))
+            shapes.extend(sample_function(compiled, viewport, stroke=stroke, mesh=mesh))
         label = self._label(entry, found, viewport)
         if label is not None:
             shapes.append(label)

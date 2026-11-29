@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
+from typing import cast
 
 import flet as ft
+import flet.canvas as cv
 
 from cassim.app.context_menu import context_menu_region
 from cassim.app.math_canvas import HIT, PAD, MathLine
@@ -68,6 +70,12 @@ class GraphsView:
         self._curve_moved = (0.0, 0.0)
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+        # Kept between redraws, so a zoom step sends new points and label positions only: a new
+        # stack, canvases and typeset labels each step kept a phone's browser busy (2026-11-29)
+        self._stack = ft.Stack()
+        self._drawing: ft.Stack | None = None
+        self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
+        self.rough = False  # a gesture or resize is going: draw the curves from a coarse mesh
         self._context_region = context_menu_region()
         self._plot_gestures = ft.GestureDetector(
             content=self.plot,
@@ -181,24 +189,42 @@ class GraphsView:
         self.functions.controls = controls
         self.functions.spacing = _CONTROL_SPACING * scale
         self._plot_height = max(self._height - controls_height, 100)
+        self.draw_plot(graphs)
+
+    def draw_plot(self, graphs: Graphs) -> None:
+        """Draw the plot alone, at the size the last refresh gave it. A pinch or wheel zoom
+        changes only the window, so it redraws just this (not the entry line above it)."""
+        self._graphs = graphs
         self._origin = graphs.window.to_screen(0, 0, self._width, self._plot_height)
-        scene = graphs.scene(self._width, self._plot_height)
+        scene = graphs.scene(self._width, self._plot_height, rough=self.rough)
         colours = graph_colours(self.theme)
-        drawing = canvas(scene, colours)
+        drawing = self._keep_drawing(canvas(scene, colours))
         labels = self._curve_labels(graphs, colours)
         self._context_region.visible = True
         self._context_region.left = 0
         self._context_region.top = 0
         self._context_region.width = self._width
         self._context_region.height = self._plot_height
-        self.plot.content = ft.Stack(
-            [drawing, *labels, self._context_region],
-            width=self._width,
-            height=self._plot_height,
-        )
+        self._stack.controls = [drawing, *labels, self._context_region]
+        self._stack.width, self._stack.height = self._width, self._plot_height
+        self.plot.content = self._stack
+
+    def _keep_drawing(self, fresh: ft.Stack) -> ft.Stack:
+        """The layers' canvases from last time with the new shapes, or `fresh` the first time."""
+        kept = self._drawing
+        if kept is None or len(kept.controls) != len(fresh.controls):
+            self._drawing = fresh
+            return fresh
+        for old, new in zip(kept.controls, fresh.controls, strict=True):
+            old_canvas, new_canvas = cast("cv.Canvas", old), cast("cv.Canvas", new)
+            old_canvas.shapes = new_canvas.shapes
+            old_canvas.width, old_canvas.height = new_canvas.width, new_canvas.height
+        kept.width, kept.height = fresh.width, fresh.height
+        return kept
 
     def _curve_labels(self, graphs: Graphs, colours: dict[str, str]) -> list[ft.Control]:
         labels: list[ft.Control] = []
+        drawn: set[str] = set()
         for entry in graphs.functions:
             if not entry.visible or entry.compiled is None or not entry.latex:
                 continue
@@ -208,24 +234,28 @@ class GraphsView:
             x, y = point
             colour = colours[function_colour(entry.name)]
             latex = rf"\mathbf{{{entry.name}}}(x)={entry.latex}"
-            labels.append(
-                ft.Container(
+            key = (latex, colour, self.scale())
+            found = self._labels.get(entry.name)
+            if found is not None and found[0] == key:
+                label = found[1]  # the same typeset label, moved
+            else:
+                label = ft.Container(
                     ft.Markdown(
                         f"${latex_for_markdown(latex)}$",
                         extension_set=ft.MarkdownExtensionSet.GITHUB_WEB,
                         fit_content=True,
-                        latex_style=ft.TextStyle(
-                            size=_LABEL_SIZE * self.scale(),
-                            color=colour,
-                        ),
-                    ),
-                    left=max(
-                        _LABEL_MARGIN,
-                        min(x + 5 * self.scale(), self._width - 50 * self.scale()),
-                    ),
-                    top=max(_LABEL_MARGIN, min(y - 22 * self.scale(), self._plot_height - 24)),
+                        latex_style=ft.TextStyle(size=_LABEL_SIZE * key[2], color=colour),
+                    )
                 )
+                self._labels[entry.name] = (key, label)
+            label.left = max(
+                _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - 50 * self.scale())
             )
+            label.top = max(_LABEL_MARGIN, min(y - 22 * self.scale(), self._plot_height - 24))
+            labels.append(label)
+            drawn.add(entry.name)
+        for name in set(self._labels) - drawn:  # hidden, deleted or another page's functions
+            del self._labels[name]
         return labels
 
     def _label_point(
