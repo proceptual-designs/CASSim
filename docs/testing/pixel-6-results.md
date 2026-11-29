@@ -150,7 +150,10 @@ complete by 0.95 s.
     covers the screen and takes up-and-down drags. A detector lets a touch through to what is
     under it and still takes part in it, so with no menu open that layer took every drag with
     18 px of up or down in it before the plot's pan began (at about 36 px): a pan straight up
-    or down, and a slanted one, did nothing. The layer now shows only with a menu.
+    or down, and a slanted one, did nothing. The layer now listens to no pointer until a menu opens. (It stays in the
+    page: without it, with the browser's accessibility tree on, a click on the sheet arrived
+    as a tap with no place.) Checked on the phone with the layer taken out while no menu was
+    open, and at phone size with touch in headless Chromium as it is now.
   - *The full drawing came late.* Flet looks through the page for changes after every event
     handler, about 14 ms on the phone, and a drag reports 90 times a second: the report that
     the fingers had lifted waited behind the rest, 0.5 s after a 0.3 s drag and 1.5 s after a

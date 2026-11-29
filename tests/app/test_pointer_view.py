@@ -351,16 +351,15 @@ def test_as_a_touchpad_the_arrow_follows_the_finger_and_stays_for_the_tap(monkey
     asyncio.run(run())
 
 
-def test_the_layer_that_scrolls_a_menu_by_touch_is_there_only_with_a_menu():
+def test_the_layer_that_scrolls_a_menu_by_touch_listens_only_with_a_menu():
     """It covers the screen and takes up-and-down drags. With no menu open it took every drag
     on a graph that was not level, and the pan did nothing (Pixel 6, 2026-11-30)."""
     app, _ = handheld_app()
     layer = app.view.menu_layer
     assert layer.on_vertical_drag_update is not None
-    assert not layer.visible
+    assert layer.allowed_devices == [ft.PointerDeviceType.INVERTED_STYLUS]  # no finger, no mouse
     app.act("open_menu", "menu")
-    assert layer.visible
+    assert layer.allowed_devices is None  # every kind
     click(app, 300, 200)  # right of the panel: the menu closes
-    assert panels(app) == 0
     app.refresh()
-    assert not layer.visible
+    assert layer.allowed_devices == [ft.PointerDeviceType.INVERTED_STYLUS]

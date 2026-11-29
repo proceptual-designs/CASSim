@@ -221,6 +221,7 @@ POINTER_SHAPE = ((0, 0), (0, 13), (3.5, 10), (6, 15.5), (8, 14.6), (5.6, 9.4), (
 # was jerky on a Pixel 6 (Simon, 2026-11-30).
 POINTER_TICK = 1 / 20
 POINTER_GLIDE = 1.5 * POINTER_TICK
+NO_POINTER = [ft.PointerDeviceType.INVERTED_STYLUS]  # a detector that is to hear nothing
 TOUCH_TEXT = 1.2  # a plot's text on a touch screen, against a mouse's
 
 
@@ -456,13 +457,15 @@ class CalculatorView:
         self._shown = 1  # lines the deepest open panel shows
         # the last click, for double and triple clicks
         self._tap_time, self._tap_count, self._tap_target = -1.0, 0, ""
-        # Shown only with a menu. A detector lets a touch through to what is under it and
-        # still takes part in it, and this one covers the screen: with no menu open it took
-        # every drag with 18 px of up or down in it, so a pan of a graph that was not level
-        # did nothing (Pixel 6, 2026-11-30).
+        # This layer covers the screen, and a detector lets a touch through to what is under
+        # it while still taking part in it. With no menu open it took every drag with 18 px
+        # of up or down in it, so a pan of a graph that was not level did nothing (Pixel 6,
+        # 2026-11-30): until a menu opens it listens to no kind of pointer that is in use.
+        # It stays in the page, since the browser's accessibility tree counts on it: without
+        # it a click on the sheet arrived as a tap with no place.
         self.menu_layer = menu_layer = ft.GestureDetector(
             self.menu,
-            visible=False,
+            allowed_devices=NO_POINTER,
             on_vertical_drag_start=lambda _: self._drag.reset(),
             on_vertical_drag_update=self._drag_menu,
             on_vertical_drag_end=lambda _: self._drag.reset(),
@@ -1258,7 +1261,8 @@ class CalculatorView:
         on the handheld. Every row is clickable; a tap outside the panels closes the menu. The
         highlighted row's syntax shows at the foot of the deepest panel (beside every row in
         Computer mode, where there is room)."""
-        self.menu.visible = self.menu_layer.visible = view is not None
+        self.menu.visible = view is not None
+        self.menu_layer.allowed_devices = None if view is not None else NO_POINTER
         self._menu_view = view
         self._boxes = []
         if view is None:
