@@ -42,6 +42,9 @@ def graph_colours(theme: Theme) -> dict[str, str]:
     return colours
 
 
+LIVE_MIN_SCALE, LIVE_MAX_SCALE = 0.05, 20.0  # how far one pinch can zoom
+
+
 class GraphsView:
     def __init__(
         self,
@@ -77,11 +80,22 @@ class GraphsView:
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
         self.rough = False  # a gesture or resize is going: draw the curves from a coarse mesh
         self._context_region = context_menu_region()
+        # PROTOTYPE: Flutter moves and scales the drawn plot itself while a pan or pinch goes
+        # (an InteractiveViewer round the drawing); Python only notes where the gesture is, and
+        # on release works out the window and draws once in full
+        self._layer = ft.Stack()
+        # Two repaint boundaries (Flet's Screenshot control is one; nothing is captured). Round
+        # the drawing, so a frame of the gesture moves the picture already painted instead of
+        # painting it again; and round the viewer, so that frame repaints the plot and not the
+        # whole screen with its keypad. Measured 2026-11-29: 60 pan moves, CPU slowed 4x, took
+        # 4.7 s with neither, 3.9 s with the outer one and 3.2 s with both (2.2 s: nothing moves).
+        self._painted = ft.Screenshot(content=self._layer)
+        self._isolated = ft.Screenshot(content=ft.Container())
+        self._viewer = self._new_viewer()
+        self._live: list[float] | None = None  # start x, y; latest x, y; latest scale
+        self._live_done = False
         self._plot_gestures = ft.GestureDetector(
             content=self.plot,
-            on_scale_start=self._scale_start,
-            on_scale_update=self._scale_update,
-            on_scale_end=self._scale_end,
             on_scroll=self._scroll,
             on_tap_up=self._tap,
             on_secondary_tap_down=self._context,
@@ -205,9 +219,62 @@ class GraphsView:
         self._context_region.top = 0
         self._context_region.width = self._width
         self._context_region.height = self._plot_height
-        self._stack.controls = [drawing, *labels, self._context_region]
+        # the right-click region goes inside the viewer: on top of it, it took the gestures
+        self._layer.controls = [drawing, *labels, self._context_region]
+        self._layer.width, self._layer.height = self._width, self._plot_height
+        self._viewer.content = self._painted
+        self._viewer.width, self._viewer.height = self._width, self._plot_height
+        self._isolated.content = self._viewer
+        self._stack.controls = [self._isolated]
         self._stack.width, self._stack.height = self._width, self._plot_height
         self.plot.content = self._stack
+
+    def _new_viewer(self) -> ft.InteractiveViewer:
+        """A viewer with no transform yet: one is made for each gesture, so that the full
+        drawing and the reset of the transform reach the page in the same update."""
+        return ft.InteractiveViewer(
+            content=ft.Container(),
+            min_scale=LIVE_MIN_SCALE,
+            max_scale=LIVE_MAX_SCALE,
+            boundary_margin=ft.Margin.all(float("inf")),
+            # often: the last one before the fingers lift is where the full drawing goes
+            interaction_update_interval=16,
+            interaction_end_friction_coefficient=10.0,  # no glide after the fingers lift
+            on_interaction_start=self._live_start,
+            on_interaction_update=self._live_update,
+            on_interaction_end=self._live_end,
+        )
+
+    def _live_start(self, event: ft.ScaleStartEvent) -> None:
+        x, y = event.local_focal_point.x, event.local_focal_point.y
+        self._live = [x, y, x, y, 1.0]
+
+    def _live_update(self, event: ft.ScaleUpdateEvent) -> None:
+        if self._live is None:
+            return
+        self._live[2], self._live[3] = event.local_focal_point.x, event.local_focal_point.y
+        if math.isfinite(event.scale) and event.scale > 0:
+            self._live[4] = event.scale
+
+    def _live_end(self, _: ft.ScaleEndEvent) -> None:
+        live, self._live = self._live, None
+        if live is None:
+            return
+        x0, y0, x1, y1, scale = live
+        scale = max(LIVE_MIN_SCALE, min(LIVE_MAX_SCALE, scale))
+        if (x0, y0, scale) == (x1, y1, 1.0):
+            return
+        # The viewer kept the point under the fingers under them, and scaled about it: the
+        # same as a pan from the start point to the last one, then a zoom about the last one
+        self._viewer = self._new_viewer()
+        self._live_done = True
+        self._gesture(x1 - x0, y1 - y0, 1 / scale, x1, y1)
+
+    def take_live_done(self) -> bool:
+        """True once after a pan or pinch the page itself showed: the plot wants one full
+        drawing now, not rough ones."""
+        done, self._live_done = self._live_done, False
+        return done
 
     def _keep_drawing(self, fresh: ft.Stack) -> ft.Stack:
         """The layers' canvases from last time with the new shapes, or `fresh` the first time."""
