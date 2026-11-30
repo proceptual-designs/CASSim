@@ -588,9 +588,18 @@ class Spreadsheet:
         return self.widths.get(column, DEFAULT_WIDTH)
 
     def set_window(self, rows: int, columns: int) -> None:
-        """The view's size in data rows and columns."""
+        """The view's size in data rows and columns. The cursor is kept on show if it was: a
+        sheet scrolled away from its cursor stays where it was scrolled to. (A finger dragged
+        across the sheet changes how many columns fit, by the part column at the edge, and the
+        sheet jumped back to its cursor: it could not be scrolled sideways by touch. Simon,
+        Pixel 6, 2026-11-30.)"""
+        column, row = self.cursor
+        on_show = self.left <= column < self.left + self.columns_shown and (
+            row < 1 or self.top <= row < self.top + self.rows_shown
+        )
         self.rows_shown, self.columns_shown = max(rows, 1), max(columns, 1)
-        self._follow()
+        if on_show:
+            self._follow()
 
     def selection(self) -> tuple[int, int, int, int] | None:
         """The selected block as (left, top, right, bottom), or None for a single cell."""

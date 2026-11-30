@@ -24,7 +24,7 @@ from cassim.app.theme import Theme
 from cassim.device.editor import format_target
 from cassim.device.keys import Action
 from cassim.device.math_layout import lines
-from cassim.devices.nspire.pages.spreadsheet import Dialog, Spreadsheet
+from cassim.devices.nspire.pages.spreadsheet import DEFAULT_WIDTH, Dialog, Spreadsheet
 from cassim.devices.nspire.sheet_scene import ROW, cell_at, context_regions, fit, sheet_scene
 from cassim.graph.scene import Layer
 
@@ -65,6 +65,7 @@ class SheetView:
         self.sheet: Spreadsheet | None = None
         self._layers: dict[str, tuple[Layer, cv.Canvas]] = {}
         self._drag = 0.0  # pixels dragged and not yet turned into rows
+        self._drag_across = 0.0  # and not yet turned into columns
         self._mouse = False  # the drag in progress is a mouse's: it selects
         self.grid = ft.Stack([], expand=True)
         self._context_regions = [context_menu_region(), context_menu_region()]
@@ -239,7 +240,7 @@ class SheetView:
             self.on_action("context_menu", "")
 
     def _pan_start(self, event: ft.DragStartEvent) -> None:
-        self._drag = 0.0
+        self._drag = self._drag_across = 0.0
         self._mouse = event.kind == ft.PointerDeviceType.MOUSE
         if self._mouse:
             self._pick(event.local_position, extend=self.shift())
@@ -250,16 +251,30 @@ class SheetView:
             return
         delta = event.local_delta
         if delta is not None:
-            self._scroll_by(-delta.y)
+            self._scroll_by(-delta.x, -delta.y)
 
     def _scroll(self, event: ft.ScrollEvent) -> None:
-        self._scroll_by(event.scroll_delta.y)
+        # a wheel tilted, a trackpad swiped across, or shift with the wheel
+        self._scroll_by(event.scroll_delta.x, event.scroll_delta.y)
 
-    def _scroll_by(self, pixels: float) -> None:
-        """Scroll whole rows: the pixels add up until they make a row."""
-        self._drag += pixels
+    def _scroll_by(self, across: float, down: float) -> None:
+        """Scroll whole rows and columns: the pixels add up until they make one. A finger
+        dragged across the sheet scrolled it up and down only (Simon, Pixel 6, 2026-11-30)."""
+        # The larger part of a move counts, and a scroll one way drops what had built up the
+        # other: a long scroll down with a little sideways drift must not shift the columns.
+        if abs(down) >= abs(across):
+            self._drag += down
+        else:
+            self._drag_across += across
         row = ROW * self.scale()
+        column = DEFAULT_WIDTH * self.scale()
         rows = int(self._drag / row)
+        columns = int(self._drag_across / column)
         if rows:
             self._drag -= rows * row
-            self.on_action("sheet_drag", f"0,{rows}")
+            self._drag_across = 0.0
+        if columns:
+            self._drag_across -= columns * column
+            self._drag = 0.0
+        if rows or columns:
+            self.on_action("sheet_drag", f"{columns},{rows}")

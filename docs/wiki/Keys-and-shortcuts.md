@@ -13,7 +13,9 @@
 | Ctrl+/ | Fraction template |
 | Ctrl+I | Add a page (choose its type) |
 | Ctrl+Alt+I | Add a Problem (choose its first page's type) |
-| Ctrl+Left, Ctrl+Right; Alt+Left, Alt+Right | Previous and next page |
+| Alt+Left, Alt+Right | Previous and next page |
+| Ctrl+Left, Ctrl+Right | Move by word while you are typing; with nothing typed, previous and next page |
+| Ctrl+Backspace, Ctrl+Delete | Delete the word to the left or right |
 | Ctrl+Up | Page sorter |
 | Ctrl+L | Variables menu |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, open, save document |
@@ -82,6 +84,8 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **menu**: context menu for the selected spreadsheet cell or cells (the blue menu-and-pointer icon)
 
 The round key in the middle of the arrows works like a joystick. Press it and slide your finger away from the centre: a pointer appears on the screen and moves that way, faster the further you slide. It hides about a second after it stops, or when you press another key. Tap the key while the pointer shows to click where it points: a menu item, a line of the history (click it again to copy it to the entry line), the entry line, or a spreadsheet cell. With the pointer hidden, a tap chooses the highlighted item. The real handheld's touchpad works differently (the pointer moves only while your finger moves, and stays on the screen); CASSim's joystick is its own design.
+
+If you prefer the handheld's way, open **CASSim ▸ Settings…** and set **Centre key pointer** to **Touchpad**. The key then shows a finger instead of a dot. Slide your finger on it, and on past its edge, and the pointer moves as far as your finger does, about three times over; it stops when you stop. It stays for about four seconds after you lift, so you can lift and tap the key to click. Set it to **Joystick** to go back. The choice is remembered.
 
 The **flag** key, at the end of the h to n row, adds accents: type a letter, then press it to change the letter to è, then é, ê, ë and so on, and back to the plain letter. It works on the entry line and while typing in a spreadsheet cell. The small ⏎ key in the bottom corner, beside a wider space bar, is return, which is not the same as **enter**: enter (with a green ring) evaluates the entry line. The green rings on x, y and z just make the usual variables easy to find.
 

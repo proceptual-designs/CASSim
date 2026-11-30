@@ -9,6 +9,13 @@ and the installed app's full screen and cutout. Summary row in `browsers.md`.
 - **Device:** reached with `adb connect` over wireless debugging. Chrome's DevTools socket was
   forwarded to the PC (`adb forward tcp:9222 localabstract:chrome_devtools_remote`), and a local
   build was served to the phone with `adb reverse tcp:8765 tcp:8765`.
+- **Chrome DevTools MCP (added 2026-11-30, not yet used on the phone):** `.mcp.json` has two
+  servers for Claude Code. `chrome-devtools` starts its own Chrome on the PC with a
+  throwaway profile; `chrome-devtools-phone` attaches to `http://127.0.0.1:9222`, which is
+  the phone's Chrome once the forward above is in place. They are for performance traces
+  and reading the console and network. Both run with no usage statistics and no lookups
+  of real-user data (NFR: no telemetry). CASSim is drawn on a canvas, so their tools
+  that find things by page element do not apply, and real touches still go through `adb`.
 - **Driving Chrome:** Playwright's `connect_over_cdp` hung while attaching to the phone's frozen
   background tabs. A small DevTools client drove a single tab instead, which it opened with
   `am start`. Chrome refuses `/json/new` while an installed web app is in front.
@@ -125,7 +132,88 @@ complete by 0.95 s.
     so lines and labels look thick or thin until release.
   - Axes, curve labels, text and kept points have transparent handles above the viewer, so a
     drag that starts on one is still theirs. The wheel is the viewer's and zooms as before.
-- **Not measured on the phone yet.**
+- **On the phone (Simon, 2026-11-30):** a flick stops quickly, but the plot often jumped on
+  release, the axes stopped short of the plot's edges after a drag or a resize, a drag still
+  paused now and then, an axis was missed more often than not, and the text was too small.
+- **Third fix (2026-11-30).**
+  - *The jump and the short axes were one fault.* The drawing after a gesture goes on a new
+    viewer, so that it comes with no transform. Flet takes a control that equals the one it
+    replaces, field for field, as no change, so the page kept the old viewer and showed the new
+    drawing moved and scaled as the old one had been left. Each viewer now has a number.
+    Checked in headless Chromium (phone size, touch): the axes are at the same pixel before
+    and after the finger lifts, and run to the edges.
+  - *Two smaller causes of a jump.* Flet sent a report of the gesture only when more than
+    16 ms had passed since the last, and none later for those it left out, so the last ones
+    before the finger lifted could be lost (on a 90 Hz screen, about every other one): every
+    report is asked for now. And the glide after a flick, small as it is, is counted: the
+    speed at release over -ln(friction), when that speed is 50 px a second or more.
+  - *Pauses.* A drawing that arrived while a finger was down again replaced the viewer under
+    it, which ended that drag and held the page up. The drawing now waits 0.12 s after a
+    gesture, and for any finger that is down by then to lift.
+  - *By touch,* an axis is taken from 18 px either side (6 px by mouse; 22 px since the fourth fix), and the handles of
+    labels, text and kept points are at least 44 px. A plot's text is drawn 1.2 times larger
+    on a touch screen and scales with the Handheld screen, on Graphs and on Data & Statistics.
+  - *The entry line* hides after Enter or Esc, as on the device, and the plot takes its room.
+    Tab, ctrl+G, Menu ▸ Graph entry/edit, typing, or the » mark at the plot's lower left
+    bring it back.
+- **Measured on the phone (2026-11-30),** with real swipes (`adb shell input swipe`), filmed
+  with `screenrecord`, and the y axis found in each frame; pinches by touch events sent over
+  the debugging link. The jump is gone: after a pan the axis is within 1 px of where the
+  glide left it, slow or flicked. Four more faults showed, fixed in the fourth fix.
+- **Fourth fix (2026-11-30).**
+  - *A pan that was not level did nothing.* The layer that scrolls an open menu by touch
+    covers the screen and takes up-and-down drags. A detector lets a touch through to what is
+    under it and still takes part in it, so with no menu open that layer took every drag with
+    18 px of up or down in it before the plot's pan began (at about 36 px): a pan straight up
+    or down, and a slanted one, did nothing. The layer now listens to no pointer until a menu opens. (It stays in the
+    page: without it, with the browser's accessibility tree on, a click on the sheet arrived
+    as a tap with no place.) Checked on the phone with the layer taken out while no menu was
+    open, and at phone size with touch in headless Chromium as it is now.
+  - *The full drawing came late.* Flet looks through the page for changes after every event
+    handler, about 14 ms on the phone, and a drag reports 90 times a second: the report that
+    the fingers had lifted waited behind the rest, 0.5 s after a 0.3 s drag and 1.5 s after a
+    0.8 s one. The handlers of those reports now ask for no update. The drawing comes about
+    0.2 s after the fingers lift, whatever the drag's length.
+  - *A drag begun within half a second of the last one did nothing.* The drawing put a new
+    viewer under a finger that was down but had not yet moved far enough to pan. The page
+    tells at once of a finger coming down (as a possible long press), and the drawing waits
+    for it. Six drags 0.1 s apart all moved the plot.
+  - *A pan that began on an axis did nothing,* since the strip either side of an axis took
+    every drag. An axis now takes only a drag along it, and a drag across it pans; the strip
+    is 22 px either side by touch. Checked both ways on both axes.
+  - *Measured after it:* pans and pinches of 0.3 to 1.5 s with no frame gap over 45 ms while
+    the fingers are down; one gap of 80 to 120 ms when the full drawing arrives.
+- **Fuzzing and the pointer (2026-11-30, over USB).**
+  - *Random real gestures,* about 240 rounds (`adb shell input`: pans any way, flicks, drags
+    straight along where the axes are, taps, long presses, quick pairs of pans, keypad keys;
+    pinches by touch events over the debugging link). After each the page had to be drawing
+    (no frame over 1 s) and the app answering (a small pan had to move the window within
+    4 s). No freeze. The worst frame was about 35 ms.
+  - *A small slow pinch opens the context menu:* the first finger counts as a long press
+    before the pinch is taken for one. With the menu open the plot takes no drag until Esc.
+    Not fixed: Flet does not say how many fingers are down at a long press.
+  - *A freeze of about 30 s (Simon, by hand) was most likely the curve's points.* Zoomed far
+    in on 1/x every piece of the curve is a long way off the plot, and each was worked out to
+    the last depth: 256 points for every pixel across, about 98,000, for each drawing (0.5 s
+    in CPython on the PC; many seconds in the browser on the phone). Pieces a whole window
+    off the plot are no longer worked out further (under 3,000 points), and one curve stops
+    at 12,000. Not measured on the phone before the fix.
+  - *The centre key's pointer,* filmed while the key was pushed to the right for 2.5 s, the
+    arrow found in each frame. Build of 2026-11-29: 13 to 21 moves a second, gaps up to
+    0.42 s, jumps of 33 to 51 px. Now: 85 to 90 moves a second, no gap over 23 ms, no jump
+    over 15 px. Joystick only; the touchpad way was not measured.
+  - *The freeze, measured.* With 1/x and x^2-3 plotted, pinching in on the origin: each full
+    drawing took 0.24 s at first and up to 1.7 s by x of about 0.01, with frames of up to
+    0.35 s. With the fix (in the engine's worker, where the points are worked out): 0.22 s
+    at every depth, no frame over 33 ms. About 220 more rounds of random gestures with the
+    two graphs: no freeze.
+  - *A held keypad arrow:* held for 2 s in a line of 30 digits, the cursor went 18 places.
+  - *The phone's own keyboard* opened in Handheld view and shrank the page: the hidden text
+    box that brings it up in Computer view was on the page there too. It is now on the page
+    only in Computer view by touch.
+  - *A sheet scrolled sideways by a finger* jumped back at once: the number of columns that
+    fit changed (the part column at the edge), and a change of size put the cursor back on
+    show. A sheet scrolled away from its cursor now stays. A swipe left then showed C to F.
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard

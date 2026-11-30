@@ -167,6 +167,19 @@ def _transpose(value: Value) -> Value:
     return MatrixValue(tuple(zip(*value.rows, strict=True)))
 
 
+def _takes(name: str, low: int, high: int | None) -> str:
+    """How many arguments a function takes, for the hint of an error about their number."""
+
+    def count(n: int) -> str:
+        return f"{n} argument" if n == 1 else f"{n} arguments"
+
+    if high is None:
+        return f"{name} takes at least {count(low)}"
+    if low == high:
+        return f"{name} takes {count(low)}"
+    return f"{name} takes {low} to {count(high)}"
+
+
 class Evaluator:
     """Evaluate one entry line under fixed settings."""
 
@@ -450,9 +463,9 @@ class Evaluator:
         if entry.cas and self._settings.cas_mode != CasMode.ON:
             raise TIError(errors.CAS_RESTRICTED)
         if len(node.args) < entry.low:
-            raise TIError(errors.TOO_FEW_ARGUMENTS)
+            raise TIError(errors.TOO_FEW_ARGUMENTS, hint=_takes(entry.name, entry.low, entry.high))
         if entry.high is not None and len(node.args) > entry.high:
-            raise TIError(errors.TOO_MANY_ARGUMENTS)
+            raise TIError(errors.TOO_MANY_ARGUMENTS, hint=_takes(entry.name, entry.low, entry.high))
         if isinstance(entry, catalog.LazyEntry):
             return entry.run(self, node.args)
         args = self._arguments(node)
@@ -472,10 +485,14 @@ class Evaluator:
 
     def _user_call(self, function: Function, node: ast.Call) -> Value:
         args = self._arguments(node)
-        if len(args) < len(function.params):
-            raise TIError(errors.TOO_FEW_ARGUMENTS)
-        if len(args) > len(function.params):
-            raise TIError(errors.TOO_MANY_ARGUMENTS)
+        if len(args) != len(function.params):
+            code = (
+                errors.TOO_FEW_ARGUMENTS
+                if len(args) < len(function.params)
+                else errors.TOO_MANY_ARGUMENTS
+            )
+            count = len(function.params)
+            raise TIError(code, hint=_takes(node.func, count, count))
         if self._calls >= _MAX_CALL_DEPTH:
             raise TIError(errors.RECURSION)
         # The body sees its parameters and the Problem's variables, not the caller's bindings.

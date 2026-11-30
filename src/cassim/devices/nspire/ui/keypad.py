@@ -81,6 +81,7 @@ class Keypad:
             state.pending,
             state.caps,
             state.pad_scale,
+            state.system.touchpad_pointer,  # the centre key's picture
             self.on_cassim is not None,
             self.on_arrow_hold is not None,
             self.installable,
@@ -205,8 +206,12 @@ class Keypad:
             )
         elif key.name == "menu" and pending == "ctrl":
             main = context_menu_icon(state.kpx(1.3), text)
+        elif key.name == STICK_KEY and self.on_stick is not None and state.system.touchpad_pointer:
+            # a touchpad, not the joystick's centre point (Settings > Centre key pointer)
+            main = ft.Icon(ft.Icons.TOUCH_APP_OUTLINED, size=size * 1.3, color=text)
         body: list[ft.Control] = [labels, main] if key.ctrl or key.shift else [main]
         stick = key.name == STICK_KEY and self.on_stick is not None
+        held_arrow = key.name in {"left", "right", "up", "down"} and bool(self.on_arrow_hold)
         outline = theme.shift_outline if key.name == "shift" else theme.key_outline
         box = ft.Container(
             ft.Column(
@@ -228,14 +233,26 @@ class Keypad:
             border_radius=key_corners(key, height / 2 if key.style == "pad" else state.kpx(7)),
             # Not ink: an ink key is focusable, so Tab from a hardware keyboard landed on the
             # keypad and Enter then pressed that key too (pixel-6-results P2). A press dims the
-            # key instead (pressable)
+            # key instead (cassim.app.press)
             ink=False,
-            tooltip=key_tip(key),
+            # No tip on a held arrow: by touch a tip shows on a long press, which took the
+            # press from the key after half a second, and the arrow stopped repeating
+            # (Simon, 2026-11-30).
+            tooltip=None if held_arrow else key_tip(key),
         )
-        if key.name in {"left", "right", "up", "down"} and self.on_arrow_hold is not None:
+        if held_arrow:
             return self._arrow_key(box, key.name)
         if stick:
             return self._stick(box, width)
+        return self._pressable_key(key, box, fill, row_height)
+
+    def _pressable_key(
+        self, key: Key, box: ft.Container, fill: str, row_height: float
+    ) -> ft.Control:
+        """A key that takes taps but never the keyboard focus (cassim.app.press); the upper
+        piece of the L-shaped return key carries a seam down to its foot."""
+        state = self.state
+        width, height = box.width or 0.0, box.height or 0.0
 
         def press(name: str = key.name) -> None:
             self.on_key(name)
@@ -297,10 +314,24 @@ class Keypad:
         change with the keypad's scale)."""
         on_stick = cast("Stick", self.on_stick)
 
+        # Flet looks through the page for changes after every handler, about 14 ms on a
+        # Pixel 6. The finger reports 60 times a second, so the pointer's own steps waited
+        # behind those checks and it crawled (Simon, 2026-11-30): these ask for none.
         def down(event: ft.DragDownEvent) -> None:
+            ft.context.disable_auto_update()
             self._down = (event.local_position.x, event.local_position.y)
 
+        def start(event: ft.DragStartEvent) -> None:
+            ft.context.disable_auto_update()
+            if self.state.system.touchpad_pointer:
+                # A touchpad goes by the finger's travel. Flutter calls a drag a drag after
+                # about 36 px: counted from the press, the pointer's first move was that far
+                # times the gain, and no small move could be made.
+                self._down = (event.local_position.x, event.local_position.y)
+            on_stick("start", 0.0, 0.0)
+
         def move(event: ft.DragUpdateEvent) -> None:
+            ft.context.disable_auto_update()
             x, y = self._down
             here = event.local_position
             on_stick("move", (here.x - x) / width, (here.y - y) / width)
@@ -309,7 +340,7 @@ class Keypad:
             box,
             on_tap=lambda _: on_stick("tap", 0.0, 0.0),
             on_pan_down=down,
-            on_pan_start=lambda _: on_stick("start", 0.0, 0.0),
+            on_pan_start=start,
             on_pan_update=move,
             on_pan_end=lambda _: on_stick("end", 0.0, 0.0),
             on_pan_cancel=lambda _: on_stick("end", 0.0, 0.0),

@@ -26,7 +26,8 @@ def test_error_history_uses_ascii_quotes() -> None:
     view = CalculatorView(state)
     view.refresh()
 
-    expected = f'"{state.screen().error}"'
+    # the history keeps the device's message; the dialog adds what in particular is wrong
+    expected = f'"{(state.screen().error or "").partition(": ")[0]}"'
     error_text = [
         control
         for control in walk(view.history)

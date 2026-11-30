@@ -11,13 +11,14 @@ import flet as ft
 import pytest
 from tests.app.test_splitter_drag import handheld_app
 
+from cassim.app.shell import BrowserOffers
 from cassim.device import pointer as pointer_module
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.sheet_scene import FORMULA, HEAD, ROW, ROW_LABELS
 from cassim.devices.nspire.ui import app as app_module
 from cassim.devices.nspire.ui.keypad import STICK_KEY, Keypad
 from cassim.devices.nspire.ui.layout import key_span
-from cassim.devices.nspire.ui.state import AppState
+from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import (
     HEADER_H,
     LIST_ROW_H,
@@ -302,3 +303,105 @@ def test_a_click_keeps_the_view_where_it_was_until_another_line_is_picked():
     assert (view._held, view._keep) == (0, 12.0)  # still the clicked line: still kept
     app.press("esc")  # nothing picked: let go
     assert (view._held, view._keep) == (None, None)
+
+
+def test_the_centre_key_shows_which_way_it_steers():
+    """A dot for the joystick's centre point, a finger for the touchpad."""
+    state = AppState()
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *_: None)
+
+    def icons(control: Any) -> list[Any]:
+        found = [control.icon] if isinstance(control, ft.Icon) else []
+        children = list(getattr(control, "controls", None) or [])
+        children.append(getattr(control, "content", None))
+        for child in children:
+            if child is not None:
+                found += icons(child)
+        return found
+
+    assert ft.Icons.TOUCH_APP_OUTLINED not in icons(find_stick(keypad))
+    state.system.touchpad_pointer = True
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *_: None)
+    assert ft.Icons.TOUCH_APP_OUTLINED in icons(find_stick(keypad))
+
+
+def test_as_a_touchpad_the_arrow_follows_the_finger_and_stays_for_the_tap(monkeypatch):
+    """Settings > Centre key pointer > Touchpad (Simon, 2026-11-30)."""
+    monkeypatch.setattr(app_module, "POINTER_TICK", 0.005)
+    app, page = handheld_app()
+    app.state.system.touchpad_pointer = True
+    mark = app.view.pointer
+    app.on_stick("start", 0, 0)
+    start = cast("float", mark.left)
+    app.on_stick("move", 0.5, 0)
+    steer = page.tasks.pop()
+
+    async def run() -> None:
+        task = asyncio.ensure_future(steer)
+        await asyncio.sleep(0.05)
+        moved = cast("float", mark.left)
+        assert moved == pytest.approx(start + 0.5 * pointer_module.GAIN * app.pointer.width)
+        await asyncio.sleep(0.05)
+        assert mark.left == moved  # the finger is still: so is the arrow
+        app.on_stick("end", 0, 0)
+        await asyncio.sleep(0.05)
+        assert mark.visible  # it waits for the tap that clicks
+        app.pointer.hide()
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(run())
+
+
+def test_the_layer_that_scrolls_a_menu_by_touch_listens_only_with_a_menu():
+    """It covers the screen and takes up-and-down drags. With no menu open it took every drag
+    on a graph that was not level, and the pan did nothing (Pixel 6, 2026-11-30)."""
+    app, _ = handheld_app()
+    layer = app.view.menu_layer
+    assert layer.on_vertical_drag_update is not None
+    assert layer.allowed_devices == [ft.PointerDeviceType.INVERTED_STYLUS]  # no finger, no mouse
+    app.act("open_menu", "menu")
+    assert layer.allowed_devices is None  # every kind
+    click(app, 300, 200)  # right of the panel: the menu closes
+    app.refresh()
+    assert layer.allowed_devices == [ft.PointerDeviceType.INVERTED_STYLUS]
+
+
+def test_as_a_touchpad_the_centre_key_counts_from_where_the_drag_began():
+    """Flutter calls a drag a drag after about 36 px. Counted from the press, the pointer's
+    first move was that far times the gain, and no small move could be made."""
+    state = AppState()
+    state.system.touchpad_pointer = True
+    heard: list[tuple[str, float, float]] = []
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *a: heard.append(a))
+    stick = find_stick(keypad)
+    width = keypad.state.kpx(key_span(1.0))
+    stick.on_pan_down(SimpleNamespace(local_position=ft.Offset(10, 10)))
+    stick.on_pan_start(SimpleNamespace(local_position=ft.Offset(46, 10)))
+    stick.on_pan_update(SimpleNamespace(local_position=ft.Offset(46 + width / 4, 10)))
+    assert heard[1][1] == pytest.approx(0.25)
+
+
+def test_the_centre_key_is_drawn_again_when_its_way_of_steering_changes():
+    state = AppState()
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *_: None)
+    before = keypad._look
+    state.system.touchpad_pointer = True
+    keypad.refresh()
+    assert keypad._look != before
+
+
+def test_the_hidden_text_box_is_on_the_page_only_in_computer_view_by_touch(monkeypatch):
+    """In Handheld view on a phone it could take the focus, and the phone's own keyboard then
+    opened over the keypad and shrank the view (Simon, 2026-11-30)."""
+    app, _ = handheld_app()
+    touch = [True]
+    monkeypatch.setattr(
+        type(app.shell), "offers", property(lambda _: BrowserOffers(touch=touch[0]))
+    )
+    app.refresh()
+    assert not any(control is app.sink_box for control in app.toolbar.controls)
+    app.set_mode(Mode.COMPUTER)
+    assert any(control is app.sink_box for control in app.toolbar.controls)
+    touch[0] = False  # a mouse and keyboard
+    app.refresh()
+    assert not any(control is app.sink_box for control in app.toolbar.controls)

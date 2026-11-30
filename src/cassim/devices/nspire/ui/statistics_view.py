@@ -35,13 +35,15 @@ class StatisticsView:
         theme: Theme,
         on_action: Callable[[Action, str], None],
         scale: Callable[[], float],
+        text_scale: Callable[[], float] = lambda: 1.0,
     ) -> None:
         self.theme = theme
         self.colours = statistics_colours(theme)
         self.on_action = on_action
         self.scale = scale
+        self.text_scale = text_scale  # the plot's text, against the sizes its scene gives
         self.statistics: Statistics | None = None
-        self._layers: dict[str, tuple[Layer, cv.Canvas]] = {}
+        self._layers: dict[str, tuple[tuple[Layer, float], cv.Canvas]] = {}
         self._width = 320.0
         self._height = 200.0
         self._chart_height = 180.0
@@ -117,17 +119,18 @@ class StatisticsView:
     def refresh(self, statistics: Statistics, width: float, height: float) -> None:
         self.statistics = statistics
         scale = self.scale()
+        text_scale = self.text_scale()
         self._width, self._height = max(width, 120), max(height, 100)
         self._chart_height = max(self._height - 18 * scale, 64 * scale)
         scene = statistics.scene(self._width, self._chart_height, axis_labels=False)
         controls: list[ft.Control] = []
         for layer in scene.layers:
             kept = self._layers.get(layer.name)
-            if kept is None or kept[0] != layer:
+            if kept is None or kept[0] != (layer, text_scale):
                 kept = (
-                    layer,
+                    (layer, text_scale),
                     cv.Canvas(
-                        layer_shapes(layer, self.colours),
+                        layer_shapes(layer, self.colours, text_scale),
                         width=self._width,
                         height=self._chart_height,
                     ),

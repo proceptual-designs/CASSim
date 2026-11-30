@@ -236,3 +236,28 @@ def test_letter_key_shows_its_effective_case(modifier: str, expected: str) -> No
     keypad = Keypad(state, lambda _: None)
     ((_, control),) = keys_named(keypad, "a")
     assert texts_of(control) == [expected]
+
+
+def test_a_held_arrow_has_no_tooltip() -> None:
+    """By touch a tooltip shows on a long press, which took the press from the key after half
+    a second: the arrow stopped repeating (Simon, 2026-11-30). Other keys keep theirs."""
+    import flet as ft  # noqa: PLC0415
+
+    from cassim.devices.nspire.ui.keypad import Keypad  # noqa: PLC0415
+    from cassim.devices.nspire.ui.state import AppState  # noqa: PLC0415
+
+    keypad = Keypad(AppState(), lambda _: None)
+    keypad.on_arrow_hold = lambda *_: None
+    keypad.refresh()
+    arrows = [
+        control
+        for key, control in drawn_keys(keypad)
+        if key.name in {"left", "right", "up", "down"}
+    ]
+    assert len(arrows) == 4
+    for detector in arrows:  # every key is a GestureDetector (cassim.app.press)
+        assert isinstance(detector, ft.GestureDetector)
+        assert isinstance(detector.content, ft.Container)
+        assert detector.content.tooltip is None  # an arrow that repeats while held
+    ((_, menu),) = keys_named(keypad, "menu")
+    assert menu.tooltip is not None  # other keys keep theirs

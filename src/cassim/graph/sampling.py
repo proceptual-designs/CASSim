@@ -130,7 +130,25 @@ class Mesh:
 FINE = Mesh()
 # While a pinch, drag or resize is going: about a fifth of the work to work out and to draw. A
 # fine drawing follows when it stops.
+MAX_EVALUATIONS = 12_000  # of one curve in one window: about 30 for each pixel across
 ROUGH = Mesh(step_pixels=4.0, max_depth=2, join_bends=True)
+
+
+def _check_mesh(mesh: Mesh) -> None:
+    tolerance_pixels, max_depth, step_pixels = (
+        mesh.tolerance_pixels,
+        mesh.max_depth,
+        mesh.step_pixels,
+    )
+    if not math.isfinite(tolerance_pixels) or tolerance_pixels <= 0:
+        msg = "sampling tolerance must be finite and positive"
+        raise ValueError(msg)
+    if not math.isfinite(step_pixels) or step_pixels <= 0:
+        msg = "sampling step must be finite and positive"
+        raise ValueError(msg)
+    if not 1 <= max_depth <= _MAX_ADAPTIVE_DEPTH:
+        msg = f"max_depth must be between 1 and {_MAX_ADAPTIVE_DEPTH}"
+        raise ValueError(msg)
 
 
 def sample_function(
@@ -151,21 +169,17 @@ def sample_function(
         mesh.max_depth,
         mesh.step_pixels,
     )
-    if not math.isfinite(tolerance_pixels) or tolerance_pixels <= 0:
-        msg = "sampling tolerance must be finite and positive"
-        raise ValueError(msg)
-    if not math.isfinite(step_pixels) or step_pixels <= 0:
-        msg = "sampling step must be finite and positive"
-        raise ValueError(msg)
-    if not 1 <= max_depth <= _MAX_ADAPTIVE_DEPTH:
-        msg = f"max_depth must be between 1 and {_MAX_ADAPTIVE_DEPTH}"
-        raise ValueError(msg)
+    _check_mesh(mesh)
 
     window = viewport.window
     width = viewport.width
     height = viewport.height
 
+    evaluations = 0
+
     def evaluate(x: float) -> float | None:
+        nonlocal evaluations
+        evaluations += 1
         try:
             value = float(function(x))
         except ArithmeticError, ValueError:
@@ -173,6 +187,12 @@ def sample_function(
         return value if math.isfinite(value) else None
 
     y_span = window.y_max - window.y_min
+
+    above, below = window.y_max + y_span, window.y_min - y_span
+
+    def out_of_sight(y0: float, ym: float, y1: float) -> bool:
+        """The piece is a whole window above or below the plot."""
+        return min(y0, ym, y1) > above or max(y0, ym, y1) < below
 
     def needs_refinement(y0: float, ym: float, y1: float) -> bool:
         chord_error = abs(ym - (y0 + y1) / 2) * height / y_span
@@ -188,10 +208,23 @@ def sample_function(
     ) -> list[tuple[float, float | None]]:
         midpoint = (x0 + x1) / 2
         ym = evaluate(midpoint)
+        if y0 is None and ym is None and y1 is None:
+            # Not defined at either end or in the middle: there is nothing here to find.
+            # Each such piece went to the last depth, so ln(x) spent most of its points
+            # left of the y axis.
+            return [(x0, None), (x1, None)]
+        if y0 is not None and ym is not None and y1 is not None and out_of_sight(y0, ym, y1):
+            # Not seen, so not worked out further, and not joined to its neighbours (the two
+            # sides of a pole are both far off the top). Zoomed far in on 1/x every piece
+            # is like this: each went to the last depth, about 98,000 points for a drawing,
+            # which held a phone for seconds (Simon, Pixel 6, 2026-11-30).
+            return [(x0, y0), (midpoint, None), (x1, y1)]
         unresolved = y0 is None or ym is None or y1 is None or needs_refinement(y0, ym, y1)
         if not unresolved:
             return [(x0, y0), (x1, y1)]
-        if depth == max_depth:
+        # Out of points too: a curve that wavers everywhere (sin(1/x) zoomed far in) would
+        # take every piece to the last depth
+        if depth == max_depth or evaluations > MAX_EVALUATIONS:
             if (
                 mesh.join_bends
                 and y0 is not None

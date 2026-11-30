@@ -135,6 +135,11 @@ SYSTEM_KEY = "system"
 # writes the whole document, and with sheet data that is too slow to do per key.
 AUTOSAVE_DELAY = 0.5  # seconds
 SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
+# Keys the hidden text box takes itself while it has the focus. ctrl with Backspace or Delete
+# is the box's too: run here as well, the word went and then one more character.
+_SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "delete_word_right"})
+LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
+TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
 
 
@@ -234,10 +239,7 @@ class App:
         self.arrow_event: ft.KeyboardEvent | None = None
         self.pad_hold: str | None = None
         self.pad_hold_generation = 0
-        self.view = CalculatorView(
-            state, self.theme, self.act, lambda: self.shift, self.cycle_setting
-        )
-        self.view.body_size = self.body_size
+        self.view = self.new_view()
         self.pointer = Pointer()  # steered by the keypad's centre key
         self.ticking = False  # the pointer's timer is running
         self.keypad = Keypad(
@@ -594,8 +596,10 @@ class App:
         if self.full:
             self.toolbar.controls = []
         else:
-            # the hidden box only where it opens the on-screen keyboard: elsewhere Tab could
-            # focus it, and Enter then went to the box (pixel-6-results P2)
+            # The hidden text box is on the page only where it is used (Computer view by
+            # touch). In the other views it could still take the focus (Flutter gives the
+            # focus to a text box when what had it goes away), and on a phone that opened the
+            # phone's own keyboard over the keypad and shrank the view (Simon, 2026-11-30).
             sink = [self.sink_box] if self.soft_keyboard else []
             self.toolbar.controls = [*self.toolbar_controls(), self.status, *sink]
         self.state.doc_title = self.doc_title()
@@ -742,6 +746,7 @@ class App:
                 self.refresh()
             return
         if event == "start":
+            pointer.touchpad = self.state.system.touchpad_pointer
             pointer.resize(*self.body_size())
             pointer.press()
             if self.view.measuring:
@@ -843,11 +848,7 @@ class App:
             return
         if binding.action == "escape":
             state.clear_pending()
-        if (
-            self.sink_focused
-            and self.soft_keyboard
-            and binding.action in ("insert", "backspace", "enter")
-        ):
+        if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
             return  # typed into the hidden box: on_sink turns it into keys
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":
@@ -975,6 +976,20 @@ class App:
     async def redraw_plot(self) -> None:
         await asyncio.sleep(0)  # the steps already waiting are taken in first
         try:
+            plot = self.view.graphs_view
+            if plot.moved:
+                # The page moved the plot itself. Wait a moment: a second drag often follows
+                # the first at once, and a pinch ends one finger at a time. A drawing that
+                # arrives while fingers are down stops their gesture and holds the page up, so
+                # it waits for them to lift (the end of that gesture asks for it again).
+                # A finger that has only just come down is not a gesture yet: the page
+                # tells of it at once, and a drag begun within half a second of the last one
+                # did nothing on a Pixel 6 when the drawing came under it (2026-11-30).
+                await asyncio.sleep(LIVE_PAUSE)
+                while plot.touched:
+                    await asyncio.sleep(TOUCH_POLL)
+                if plot.live:
+                    return
             graphs = self.state.graphs
             if graphs is None:  # the page changed meanwhile: a full refresh draws it
                 self.refresh()
@@ -1061,8 +1076,18 @@ class App:
         self.arrange()
         self.refresh()
 
+    def new_view(self) -> CalculatorView:
+        """The screen, drawn with the present theme."""
+        view = CalculatorView(
+            self.state, self.theme, self.act, lambda: self.shift, self.cycle_setting
+        )
+        view.body_size = self.body_size
+        view.touch_screen = self.shell.offers.touch
+        return view
+
     def on_bridge(self) -> None:
         """The page reported a change in browser capabilities or offline/update status."""
+        self.view.touch_screen = self.shell.offers.touch
         if self.state.menu is not None and self.state.menu.root.label == about.product_name():
             root = self.cassim_menu()
             if self.state.menu.root != root:
@@ -1494,6 +1519,7 @@ class App:
         self.shell.notice(title, message)
 
     def on_system_change(self) -> None:
+        self.pointer.hide()  # the way the centre key steers it may have changed
         self.shell.write(SYSTEM_KEY, self.state.system.dumps())
         self.apply_theme()
         self.arrange()  # the letter layout changes the keypad's size
@@ -1529,10 +1555,7 @@ class App:
         if theme == self.theme:
             return
         self.theme = self.shell.theme = theme
-        self.view = CalculatorView(
-            self.state, theme, self.act, lambda: self.shift, self.cycle_setting
-        )
-        self.view.body_size = self.body_size
+        self.view = self.new_view()
         self.keypad = Keypad(
             self.state, self.press, theme, on_cassim=self.press_cassim, on_stick=self.on_stick
         )

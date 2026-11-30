@@ -3,7 +3,7 @@
 
 import pytest
 
-from cassim.device.pointer import DEAD, HIDE, SPEED, Pointer
+from cassim.device.pointer import DEAD, GAIN, HIDE, SPEED, TOUCHPAD_HIDE, Pointer
 
 
 def armed(width: float = 320.0, height: float = 200.0) -> Pointer:
@@ -106,3 +106,38 @@ def test_it_comes_back_where_it_was_and_stays_on_a_smaller_screen():
     assert (pointer.x, pointer.y) == where
     pointer.resize(100, 80)
     assert (pointer.x, pointer.y) == (99, 79)
+
+
+def test_as_a_touchpad_it_moves_as_far_as_the_finger_and_stops_with_it():
+    """Settings > Centre key pointer: the other way to steer (Simon, 2026-11-30)."""
+    pointer = Pointer(320, 200, touchpad=True)
+    pointer.press()
+    pointer.drag(0.5, 0)  # half a key width to the right
+    assert pointer.step(0.05)
+    assert (pointer.x, pointer.y) == (160 + 0.5 * GAIN * 320, 100)
+    assert not pointer.step(1.0)  # the finger is still: so is the pointer
+    assert (pointer.x, pointer.y) == (160 + 0.5 * GAIN * 320, 100)
+    pointer.drag(0.5, -0.25)
+    assert pointer.step(0.05)
+    assert pointer.y == 100 - 0.25 * GAIN * 320
+    pointer.drag(50, 0)
+    assert pointer.x == 319  # stops at the edge
+    pointer.release()
+    place = (pointer.x, pointer.y)
+    pointer.press()  # a second stroke starts from where the pointer is
+    pointer.drag(-0.1, 0)
+    assert pointer.x == pytest.approx(place[0] - 0.1 * GAIN * 320)
+
+
+def test_as_a_touchpad_it_waits_longer_before_it_hides():
+    """The finger lifts between a move and the tap that clicks."""
+    pointer = Pointer(320, 200, touchpad=True)
+    pointer.press()
+    pointer.drag(0.2, 0)
+    pointer.step(0.05)
+    pointer.release()
+    assert not pointer.step(HIDE + 0.5)
+    assert pointer.click() is not None
+    assert not pointer.step(TOUCHPAD_HIDE - 0.1)  # the click started the wait again
+    assert pointer.step(0.2)
+    assert not pointer.visible

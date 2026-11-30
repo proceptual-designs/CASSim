@@ -1,5 +1,7 @@
 """FR-GRAPH-001, FR-GRAPH-002, FR-GRAPH-004, FR-GRAPH-006: initial function Graphs page."""
 
+import math
+
 import pytest
 
 from cassim.core.session import Session
@@ -7,6 +9,13 @@ from cassim.device.editor import Kind, Template, format_target
 from cassim.device.engine import EngineCore, EngineError, RemoteSession, graph_compile_op
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document, PageKind, loads
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_axis,
+    graph_context,
+)
+from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import (
     FUNCTION_COLOURS,
     GRAPH_ANS,
@@ -19,7 +28,7 @@ from cassim.devices.nspire.pages.graphs import (
 )
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
-from cassim.graph.sampling import Window
+from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Dots, Label, Polyline, Segments
 
 
@@ -368,6 +377,7 @@ def test_graph_save_restores_plotted_expression_and_a_separate_edited_draft() ->
     state.run_action("add_page", "graphs")
     state.run_action("insert", "x")
     state.run_action("enter")
+    state.run_action("graphs_select", "0")  # Enter hid the entry line: f1 again, to edit it
     state.run_action("insert", "+")
     state.run_action("insert", "3")
 
@@ -649,9 +659,10 @@ def test_tab_opens_the_first_empty_function() -> None:
     assert graphs.functions[graphs.active_index].name == "f3"
 
 
-def test_a_drag_on_an_axis_rescales_both_axes_about_the_origin() -> None:
+def test_a_drag_on_an_axis_rescales_about_the_origin() -> None:
     """R6-A1 (Handheld view): a drag starting on either axis is a rescale about the origin,
-    not a pan; away from the origin zooms in, toward it zooms out. Off the axes it pans."""
+    not a pan; away from the origin zooms in, toward it zooms out. Off the axes it pans.
+    CASSim rescales the dragged axis alone (Simon, 2026-11-30); a pinch does both."""
     origin = (159.0, 106.0)
     assert axis_grabbed(origin, (175.0, 108.0)) == "x"
     assert axis_grabbed(origin, (157.0, 80.0)) == "y"
@@ -666,6 +677,18 @@ def test_a_drag_on_an_axis_rescales_both_axes_about_the_origin() -> None:
     graphs.gesture(0, 0, 0.5, 159.0, 106.0)
     assert graphs.window.x_max == pytest.approx(before.x_max / 2)
     assert graphs.window.y_max == pytest.approx(before.y_max / 2)
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    page = state.graphs
+    assert page is not None
+    page.scene(318, 212)
+    before = page.window
+    state.run_action("graphs_gesture", "0,0,0.5,159,106,x")  # a drag along the x axis
+    assert page.window.x_max == pytest.approx(before.x_max / 2)
+    assert page.window.y_max == pytest.approx(before.y_max)
+    state.run_action("graphs_gesture", "0,0,0.5,159,106,y")
+    assert page.window.x_max == pytest.approx(before.x_max / 2)
+    assert page.window.y_max == pytest.approx(before.y_max / 2)
 
 
 def test_ans_is_refused_in_a_graph_and_var_types_a_function_with_its_brackets() -> None:
@@ -689,3 +712,340 @@ def test_ans_is_refused_in_a_graph_and_var_types_a_function_with_its_brackets() 
     state.run(Binding("insert_linear", item.arg))
     editor = graphs.functions[1].editing.editor
     assert editor.linear() == "f1()"
+
+
+def test_the_entry_line_hides_after_enter_or_esc_and_tab_brings_it_back() -> None:
+    """FR-GRAPH-002: the plot gets the entry line's room once a function is entered, as on the
+    device; Tab, ctrl+G, the menu or typing bring the line back (Simon, 2026-11-30)."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    assert graphs.entry_visible  # a new page shows it
+    state.key_event("x")
+    state.key_event("Enter")
+    assert graphs.functions[0].expression == "x"
+    assert not graphs.entry_visible
+    state.key_event("ArrowUp")  # nothing to move in
+    state.key_event("Backspace")
+    assert graphs.active_index == 0
+    assert not graphs.entry_visible
+    state.key_event("Tab")
+    assert graphs.entry_visible
+    assert graphs.active_index == 1  # on the first empty function
+    state.key_event("Escape")
+    assert not graphs.entry_visible
+    state.key_event("2")  # typing brings it back, and is typed
+    assert graphs.entry_visible
+    assert graphs.functions[1].editing.editor.linear() == "2"
+    state.key_event("Escape")
+    state.run_action("graphs_select", "0")  # chosen from the history menu
+    assert graphs.entry_visible
+    assert graphs.active_index == 0
+
+
+def test_an_entry_with_an_error_keeps_its_line() -> None:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    state.key_event("Enter")  # nothing typed: the line goes, with no error to keep it
+    assert not graphs.functions[0].error
+    assert not graphs.entry_visible
+    state.key_event("x")
+    state.key_event("Enter")
+    state.key_event("Tab")
+    assert graphs.active_index == 1
+    for key in "ans":
+        state.key_event(key)
+    state.key_event("Enter")
+    assert graphs.functions[1].error
+    assert graphs.entry_visible
+    state.key_event("Escape")
+    assert graphs.entry_visible  # the error is still to be read
+    state.key_event("ArrowUp")  # on to a function with no error: the line is in use, and stays
+    assert graphs.active_index == 0
+    assert graphs.entry_visible
+    state.key_event("Escape")
+    assert not graphs.entry_visible
+
+
+def test_undo_steps_the_hidden_entry_line_before_the_document() -> None:
+    """With the line hidden, the first ctrl+Z after a function was entered undid the page."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    state.key_event("x")
+    state.key_event("Enter")
+    assert not graphs.entry_visible
+    state.run_action("undo")
+    assert state.graphs is graphs  # the page is still there
+    assert graphs.entry_visible  # and the line shows what was stepped back
+
+
+def test_the_hidden_entry_line_is_saved() -> None:
+    """FR-DOC-003"""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    state.key_event("x")
+    state.key_event("Enter")
+    restored = graphs_of(loads(dumps(state.document)).current)
+    assert restored is not None
+    assert not restored.entry_shown
+
+
+def test_the_context_menu_is_for_what_was_clicked() -> None:
+    """FR-GRAPH-002. The device's lists, in its order and with its numbers (emulator runs
+    graphs2 and graphs4, D2): empty space, an axis, a graph, a graph's label."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.scene(318, 212)
+
+    def opened(target: str) -> list[tuple[str, str, bool]]:
+        state.menu = None
+        state.run_action("context_menu", f"graphs_context_{target}" if target else "")
+        assert state.menu is not None
+        return [(item.key, item.label, item.enabled) for item in state.menu.root.items]
+
+    assert [key + " " + label for key, label, _ in opened("")] == [  # from the keys
+        "1 Recent",
+        "2 Hide/show",
+        "3 Select",
+        "4 Window / zoom",
+        "5 Text",
+        "6 Delete all",
+        "7 Erase geometry trace",
+        "8 Pin",
+    ]
+    assert [label for _, label, enabled in opened("plot") if enabled] == ["Window / zoom", "Text"]
+    assert [key for key, _, _ in opened("axis")] == list("1234567")
+    assert [label for _, label, enabled in opened("axis") if enabled] == ["Window / zoom"]
+    graph = opened("graph:f1")
+    assert [key for key, _, _ in graph] == list("123456789ABC")
+    assert [label for _, label, enabled in graph if enabled] == [
+        "Attributes",
+        "Hide",
+        "Edit relation",
+        "Trace",
+        "Analyze graph",
+    ]
+    assert [label for _, label, _ in opened("label:f1")] == [
+        "Group",
+        "Delete",
+        "Pin",
+        "Color",
+        "Conditions…",
+    ]
+    assert graph_context.target_at(graphs, 159, 106) == "graph:f1"  # the vertex, mid plot
+    assert graph_context.target_at(graphs, 40, 180) == "plot"
+
+
+def test_a_graphs_context_menu_acts_on_its_graph_text_or_point() -> None:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.scene(318, 212)
+    asked: list[str] = []
+    state.show_wizard = lambda wizard: asked.append(wizard.title)
+    state.run_action("graphs", "attributes_of:f1")
+    state.prepare()  # a dialog the page wants opened is opened before it is drawn
+    assert asked == ["Attributes: graph f1"]
+    state.run_action("graphs_toggle", "f1")  # Hide
+    assert not graphs.functions[0].visible
+    graphs.texts.append(graph_actions.TextObject(1.0, 1.0, "a"))
+    graphs.objects.append(graph_analyze.AnalysisObject("point", ("f1",), (2.0,)))
+    state.run_action("context_menu", "graphs_context_text:0")
+    assert state.menu is not None
+    delete = state.menu.root.items[1]
+    assert (delete.label, delete.enabled) == ("Delete", True)
+    assert delete.action == "graphs"
+    state.menu = None  # picked: the menu closes, and its action runs
+    state.run_action("graphs", delete.arg)
+    assert graphs.texts == []
+    state.run_action("graphs", "delete_object:0")
+    assert graphs.objects == []
+
+
+def _axis_page() -> tuple[AppState, Graphs]:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x")
+    state.key_event("Escape")  # the entry line away: keys go to the page
+    graphs.scene(318, 212)
+    return state, graphs
+
+
+def _type(state: AppState, text: str) -> None:
+    for character in text:
+        state.key_event(character)
+
+
+def test_an_end_value_is_picked_then_opened_and_typed_over() -> None:
+    """FR-GRAPH-002 (Simon, 2026-11-30): a click picks an axis's end value, a click on the
+    picked one opens it, what is typed replaces it, and Enter sets that bound of the window."""
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    assert graphs.axis_edit is not None
+    assert not graphs.axis_edit.editing  # picked only
+    state.run_action("graphs", "axis_tap:xmax")
+    assert graphs.axis_edit.editing
+    assert graphs.axis_edit.text == "10"
+    _type(state, "25")  # the first key replaces the value
+    assert graphs.axis_edit.text == "25"
+    state.key_event("Backspace")
+    _type(state, "0")
+    state.key_event("Enter")
+    assert graphs.axis_edit is None
+    assert graphs.window.x_max == 20
+    assert graphs.window.x_min == -10
+
+
+def test_tab_goes_round_the_four_ends_clockwise() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.key_event("Enter")  # Enter opens the picked one too
+    _type(state, "8")
+    seen = []
+    for typed in ("-4", "-8", "4"):
+        state.key_event("Tab")
+        assert graphs.axis_edit is not None
+        seen.append(graphs.axis_edit.name)
+        _type(state, typed)
+    state.key_event("Tab")
+    assert graphs.axis_edit is not None
+    assert [*seen, graphs.axis_edit.name] == ["ymin", "xmin", "ymax", "xmax"]
+    state.key_event("Escape")
+    assert graphs.axis_edit is None
+    assert graphs.window == Window(-8, 8, -4, 4)
+
+
+def test_a_value_that_will_not_do_keeps_the_label_open() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmin")
+    state.run_action("graphs", "axis_tap:xmin")
+    _type(state, "50")  # past the other end
+    state.key_event("Enter")
+    assert graphs.axis_edit is not None
+    assert graphs.window.x_min == -10
+    state.key_event("Escape")  # Esc drops it
+    assert graphs.axis_edit is None
+    assert graphs.window.x_min == -10
+
+
+def test_the_first_ticks_value_sets_the_spacing_of_its_axis() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xscale")
+    state.run_action("graphs", "axis_tap:xscale")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == "1"  # the automatic spacing
+    _type(state, "2.5")
+    state.key_event("Tab")  # on to the other axis's
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.name == "yscale"
+    _type(state, "2")
+    state.key_event("Enter")
+    assert (graphs.x_scale, graphs.y_scale) == (2.5, 2)
+    assert graph_axis.ticks(graphs.x_scale, -10, 10) == (-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10)
+    labels = graph_axis.labels(Viewport(graphs.window, 318, 212), True, (2.5, 2))
+    assert (labels["xscale"].text, labels["yscale"].text) == ("2.5", "2")
+    # too many ticks to draw: automatic until the window suits it again
+    assert graph_axis.ticks(0.001, -10, 10) == graph_axis.ticks(None, -10, 10)
+    again = loads(dumps(state.document))  # kept with the page
+    reloaded = graphs_of(again.current)
+    assert reloaded is not None
+    assert (reloaded.x_scale, reloaded.y_scale) == (2.5, 2)
+
+
+def test_a_picked_label_is_framed_and_an_open_one_shows_what_is_typed() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:ymax")
+    scene = graphs.scene(318, 212)
+    tool = next(layer for layer in scene.layers if layer.name == "tool")
+    assert [type(shape).__name__ for shape in tool.shapes] == ["Segments"]
+    state.run_action("graphs", "axis_tap:ymax")
+    _type(state, "9")
+    scene = graphs.scene(318, 212)
+    tool = next(layer for layer in scene.layers if layer.name == "tool")
+    assert [shape.text for shape in tool.shapes if isinstance(shape, Label)] == ["9|"]
+    grid = next(layer for layer in scene.layers if layer.name == "grid")
+    assert "6.67" not in [shape.text for shape in grid.shapes if isinstance(shape, Label)]
+    state.run_action("graphs_gesture", "5,0,1,0,0")  # the plot is moved: the label is let go
+    assert graphs.axis_edit is None
+
+
+def test_ctrl_with_an_arrow_or_a_delete_key_acts_by_word_while_typing() -> None:
+    """The physical keyboard, as in any text box (Simon, 2026-11-30). With nothing typed
+    ctrl+Left and ctrl+Right change page, as they did."""
+    state = AppState()
+    calculator = calculator_of(state.document.current)
+    assert calculator is not None
+    assert state.binding_for("ArrowLeft", ctrl=True) == Binding("prev_page")
+    assert state.binding_for("Backspace", ctrl=True) is None
+    for character in "sin(x)+cos":
+        state.key_event(character)
+    state.key_event("ArrowLeft", ctrl=True)
+    state.key_event("y")
+    assert calculator.editor.linear() == "sin(x)+ycos"
+    state.key_event("Backspace", ctrl=True)  # the word to the left: y
+    assert calculator.editor.linear() == "sin(x)+cos"
+    state.key_event("Delete", ctrl=True)  # the word to the right
+    assert calculator.editor.linear() == "sin(x)+"
+    state.key_event("Delete", ctrl=True)  # nothing to the right: nothing goes
+    assert calculator.editor.linear() == "sin(x)+"
+
+
+def test_a_tick_spacing_too_wide_for_the_window_is_not_used() -> None:
+    """A spacing wider than half the window left an axis with no tick but 0, and so no tick
+    value to click to change it. Zoom Standard puts the spacings back to automatic."""
+    state, graphs = _axis_page()
+    graphs.x_scale = 100.0
+    assert graph_axis.ticks(graphs.x_scale, -10, 10) == graph_axis.ticks(None, -10, 10)
+    assert "xscale" in graph_axis.labels(Viewport(graphs.window, 318, 212), True, (100.0, None))
+    graphs.y_scale = 2.0
+    state.run_action("graphs_standard")
+    assert (graphs.x_scale, graphs.y_scale) == (None, None)
+
+
+def test_an_open_axis_value_lets_other_actions_through() -> None:
+    """With a value open, a click in the entry line or a menu's item did nothing."""
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    _type(state, "20")
+    state.run_action("graphs_view", "axes")  # Menu > View > Hide axes
+    assert graphs.axis_edit is None
+    assert not graphs.show_axes
+    assert graphs.window.x_max == 10  # what was typed is dropped
+    state.run_action("graphs_view", "axes")
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    _type(state, "20")
+    state.run_action("graphs", "axis_tap:")  # a click on empty plot: kept, and let go
+    assert graphs.axis_edit is None
+    assert graphs.window.x_max == 20
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("add_page", "calculator")  # the page is left
+    assert graphs.axis_edit is None
+
+
+def test_a_refused_axis_value_goes_back_to_what_it_was_and_pi_can_be_typed() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    _type(state, "-20")  # below the other end
+    state.key_event("Enter")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == "10"  # put back, still open
+    for typed in ("2", "·", "π"):
+        state.run_action("insert", typed)
+    state.key_event("Enter")
+    assert graphs.window.x_max == pytest.approx(2 * math.pi)

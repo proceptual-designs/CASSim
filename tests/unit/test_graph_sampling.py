@@ -283,3 +283,40 @@ def test_a_rough_mesh_joins_a_wavy_curve_but_still_breaks_at_a_jump() -> None:
     assert len(fast) == 1
     tangent = sample_function(math.tan, Viewport(Window(-3, 3, -5, 5), 400, 300), mesh=ROUGH)
     assert len(tangent) >= 2  # broken at the asymptotes
+
+
+def test_pieces_far_off_the_plot_are_not_worked_out_further() -> None:
+    """Zoomed far in on 1/x every piece is a long way off the plot. Each went to the last
+    depth, which took seconds on a phone: the page answered nothing for about 30 s (Simon,
+    Pixel 6, 2026-11-30)."""
+    calls = 0
+
+    def reciprocal(x: float) -> float:
+        nonlocal calls
+        calls += 1
+        return 1 / x
+
+    viewport = Viewport(Window(-0.001, 0.001, -0.0007, 0.0007), 383, 262)
+    sample_function(reciprocal, viewport)
+    assert calls < 3000  # it was about 98,000: 256 for each pixel across
+
+
+def test_a_curve_that_wavers_everywhere_stops_at_a_number_of_points() -> None:
+    calls = 0
+
+    def wavy(x: float) -> float:
+        nonlocal calls
+        calls += 1
+        return math.sin(1 / x)
+
+    viewport = Viewport(Window(-0.001, 0.001, -1.5, 1.5), 383, 262)
+    sample_function(wavy, viewport)
+    assert calls < 15_000
+
+
+def test_a_curve_that_comes_onto_the_plot_is_still_drawn_finely() -> None:
+    """x^2 zoomed out: the part near the origin is on the plot and keeps its points."""
+    viewport = Viewport(Window(-100, 100, -10, 10), 383, 262)
+    (curve,) = sample_function(lambda x: x * x, viewport)
+    on_plot = [point for point in curve.points if 0 <= point[1] <= 262]
+    assert len(on_plot) > 20

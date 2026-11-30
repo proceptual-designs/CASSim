@@ -17,6 +17,14 @@ class Result:
     error: str | None
     full: str = ""  # the text at 14 digits: what `Ans` stands for in a history line
     warnings: tuple[str, ...] = ()  # shown by the entry's warning triangle (FR-CALC-007)
+    hint: str = ""  # with an error: what in particular is wrong, in CASSim's words
+
+    @property
+    def explained(self) -> str | None:
+        """The error with its hint, as a dialog shows it."""
+        if self.error is None or not self.hint:
+            return self.error
+        return f"{self.error}: {self.hint}"
 
 
 @dataclass(frozen=True, slots=True)

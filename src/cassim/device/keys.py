@@ -27,7 +27,7 @@ type Action = Literal[
     "graphs", "graphs_gesture", "graphs_standard", "graphs_view", "statistics_eval",
     "statistics_point",
     "tab", "template", "undo", "undo_pages", "up",
-    "wizard", "word_left", "word_right",
+    "wizard", "word_left", "word_right", "delete_word_left", "delete_word_right",
 ]  # fmt: skip
 
 

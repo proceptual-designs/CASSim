@@ -86,6 +86,7 @@ class Runner:
                 found["error"],
                 found["full"],
                 tuple(found["warnings"]),
+                found["hint"],
             ),
             pending.text,
             pending.approximate,
