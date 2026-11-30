@@ -61,6 +61,9 @@ def test_sorter_switches_between_calculator_and_statistics(
     expect(add).to_have_count(1)
     add.click(force=True)
     app.page.get_by_role("button", name="time", exact=True).click(force=True)
+    # both axes chosen before the sorter is opened: a click sent while the list is still
+    # closing only closes it (it failed about one run in two, on main as well)
+    expect(add).to_have_count(0)
     app.page.get_by_role("button", name="Page manager", exact=True).click()
     close = app.page.get_by_role("button", name="Close the sorter (enter or esc)")
     expect(close).to_be_attached()
