@@ -57,9 +57,10 @@ class Session:
         """
         return self._evaluate(line, approximate=approximate, remember=True)
 
-    def preview(self, line: str) -> Result:
-        """Evaluate an expression without changing Ans; used for graph compilation."""
-        return self._evaluate(line, approximate=False, remember=False)
+    def preview(self, line: str, *, approximate: bool = False) -> Result:
+        """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
+        a Notes page's Math Box. `approximate` works it out as ctrl+Enter does."""
+        return self._evaluate(line, approximate=approximate, remember=False)
 
     def _evaluate(self, line: str, *, approximate: bool, remember: bool) -> Result:
         if approximate and not line.strip():

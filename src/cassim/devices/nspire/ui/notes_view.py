@@ -30,6 +30,7 @@ class NotesView:
         self.boxes: list[ft.TextField] = []
         self._shown: Notes | None = None
         self._ids: list[int] = []
+        self._scale = 0.0
 
     def _box(self, index: int, block: Block) -> ft.TextField:
         scale = self.scale()
@@ -50,8 +51,7 @@ class NotesView:
             on_selection_change=lambda event, i=index: self._selected(i, event),
             on_focus=lambda _, i=index: self.on_action("notes_focus", str(i)),
             on_blur=lambda _: self.on_action("notes_focus", "-1"),
-            on_submit=(lambda _: self.on_action("notes", "evaluate")) if block.math else None,
-        )
+        )  # Enter in a Math Box reaches the page as a key, so the box sends nothing itself
 
     def _selected(self, index: int, event: ft.TextSelectionChangeEvent) -> None:
         start, end = event.selection.start, event.selection.end
@@ -76,7 +76,7 @@ class NotesView:
         # A new page, a block added or taken away, or text the page changed itself: draw the
         # boxes again. A box's own typing is in it already, and writing it back would move its
         # cursor under the user.
-        if notes is self._shown and ids == self._ids and not notes.pushed:
+        if notes is self._shown and ids == self._ids and not notes.pushed and scale == self._scale:
             return
         self.boxes = [self._box(index, block) for index, block in enumerate(notes.blocks)]
         self.column.controls = [
@@ -88,4 +88,4 @@ class NotesView:
                 box.selection = ft.TextSelection(base_offset=notes.start, extent_offset=notes.end)
                 box.autofocus = notes.focused or block.math
         notes.pushed = False
-        self._shown, self._ids = notes, ids
+        self._shown, self._ids, self._scale = notes, ids, scale

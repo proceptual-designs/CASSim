@@ -15,6 +15,7 @@ Boxes, shapes, comments and sliders (their menu items are greyed).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import count
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -30,6 +31,9 @@ ARROW = "▶"  # between a Math Box and its result
 # A Math Box's reply from the engine carries its block's id from here up, so the Graphs page,
 # which shares the Problem's replies, leaves it alone (`Graphs.update`).
 REPLY_BASE = 1_000_000
+# Block ids are unique in the whole app, not just on a page: two Notes pages in a Problem share
+# its engine replies, and each takes only the answers to its own boxes.
+_IDS = count(1)
 
 
 @dataclass
@@ -58,15 +62,14 @@ class Notes:
     # view writes it back; a box's own typing is in it already, and writing it back would move
     # its cursor under the user.
     pushed: bool = False
-    _next_id: int = field(default=1, repr=False)
 
     def __post_init__(self) -> None:
         for block in self.blocks:
             block.id = self._take_id()
 
-    def _take_id(self) -> int:
-        self._next_id += 1
-        return self._next_id
+    @staticmethod
+    def _take_id() -> int:
+        return next(_IDS)
 
     @property
     def text(self) -> str:
@@ -138,9 +141,9 @@ class Notes:
         block = self.block
         if not block.math:
             return False
-        if replace:
-            block.replacing = True  # in the browser the answer comes back later
         if block.text.strip():
+            # in the browser the answer comes back later; an empty box has nothing to replace
+            block.replacing = replace
             self._work_out(block, approximate=approximate)
         if not replace:
             self.insert_math_box()
@@ -155,14 +158,15 @@ class Notes:
     def _work_out(self, block: Block, *, approximate: bool = False) -> None:
         from cassim.device.engine import RemoteSession, graph_calc_op  # noqa: PLC0415
 
-        line = f"approx({block.text})" if approximate else block.text
+        line = block.text
         session = self.session
         if session is None:
             return
         if isinstance(session, RemoteSession):
-            session.outbox.append(graph_calc_op(REPLY_BASE + block.id, line))
+            op = graph_calc_op(REPLY_BASE + block.id, line, approximate=approximate)
+            session.outbox.append(op)
             return
-        done = session.preview(line)
+        done = session.preview(line, approximate=approximate)
         self._placed(block, done.text if done.error is None else done.error)
 
     def recalculate(self) -> None:
@@ -180,14 +184,16 @@ class Notes:
         if not isinstance(session, RemoteSession):
             return
         inbox = session.graph_calc_inbox
-        mine = [reply for reply in inbox if reply["index"] >= REPLY_BASE]
+        boxes = {REPLY_BASE + block.id: block for block in self.blocks}
+        mine = [reply for reply in inbox if reply["index"] in boxes]
         if not mine:
             return
-        inbox[:] = [reply for reply in inbox if reply["index"] < REPLY_BASE]
+        inbox[:] = [reply for reply in inbox if reply["index"] not in boxes]
         for reply in mine:
-            box = next((b for b in self.blocks if b.id == reply["index"] - REPLY_BASE), None)
-            if box is not None:
-                self._placed(box, reply["text"] if reply["text"] is not None else "Error")
+            text = reply["text"]
+            self._placed(
+                boxes[reply["index"]], text if text is not None else reply.get("error", "Error")
+            )
 
     def escape(self) -> bool:
         """Esc on an empty Math Box takes it away (N2); the cursor goes to the block before."""
@@ -206,7 +212,8 @@ class Notes:
         if action in ("insert", "insert_linear"):
             self._replace(arg)
         elif action == "enter":
-            if not self.evaluate():
+            # a text box with the keyboard has put in its own new line
+            if not self.evaluate() and not self.focused:
                 self._replace("\n")
         elif action == "approximate":
             self.evaluate(approximate=True)
@@ -225,8 +232,8 @@ class Notes:
             self.start = self.end = at
             self._clamp()
             self.pushed = True
-        elif action == "clear":
-            self.blocks, self.current, self.start, self.end = [Block(id=self._take_id())], 0, 0, 0
+        elif action == "clear":  # the block with the cursor only, not the whole page
+            self.block.text, self.block.result, self.start, self.end = "", "", 0, 0
             self.pushed = True
         else:
             return False

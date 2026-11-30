@@ -5,6 +5,7 @@ from typing import Any, cast
 
 import flet as ft
 
+from cassim.device.engine import EngineCore, RemoteSession, graph_calc_op
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.notes import ARROW, MAX_LENGTH, Notes, notes_of
 from cassim.devices.nspire.ui.app import _NOTE_KEYS
@@ -187,3 +188,101 @@ def test_the_view_shows_a_box_per_block_and_writes_the_keypads_typing_back() -> 
     view.refresh()
     assert len(view.notes_view.boxes) == 3
     assert not view.notes_view.boxes[1].multiline
+
+
+# ---- review of batch 2026-12-01 ------------------------------------------------------------
+
+
+def _remote_notes() -> tuple[Notes, RemoteSession, EngineCore]:
+    remote = RemoteSession(0)
+    return Notes(remote), remote, EngineCore()
+
+
+def _answer(remote: RemoteSession, engine: EngineCore) -> None:
+    sent = remote.take()
+    remote.accept(sent, engine.apply(0, sent))
+
+
+def test_evaluate_and_replace_on_an_empty_box_leaves_the_next_enter_alone() -> None:
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    state.run_action("notes", "replace")  # empty: nothing to replace
+    state.run_action("notes_text", "1:2*3")
+    state.run_action("notes", "evaluate")
+    assert notes.blocks[1].math
+    assert notes.blocks[1].result == "6"
+
+
+def test_two_notes_pages_take_only_their_own_answers() -> None:
+    remote = RemoteSession(0)
+    engine = EngineCore()
+    first, second = Notes(remote), Notes(remote)
+    for notes, line in ((first, "1+1"), (second, "2+2")):
+        notes.insert_math_box()
+        notes.typed(f"1:{line}")
+        notes.evaluate()
+    assert first.blocks[1].id != second.blocks[1].id
+    _answer(remote, engine)
+    second.take_replies()  # the page shown takes its own answer only
+    assert second.blocks[1].result == "4"
+    assert first.blocks[1].result == ""
+    first.take_replies()
+    assert first.blocks[1].result == "2"
+
+
+def test_in_the_browser_a_box_approximates_and_shows_the_engines_error() -> None:
+    notes, remote, engine = _remote_notes()
+    notes.insert_math_box()
+    notes.typed("1:a:=1/4")
+    notes.evaluate(approximate=True)  # not approx(a:=1/4), which cannot be read
+    notes.typed("2:1/")
+    notes.evaluate()
+    _answer(remote, engine)
+    notes.take_replies()
+    assert notes.blocks[1].result == "0.25"
+    assert notes.blocks[2].result not in {"", "Error"}  # the desktop's message, not "Error"
+
+
+def test_a_math_box_assignment_survives_an_engine_reset() -> None:
+    """A Math Box can store a variable, so its op is kept in the journal that a Cancel
+    replays; a box that only reads stays out of it."""
+    notes, remote, engine = _remote_notes()
+    notes.insert_math_box()
+    notes.typed("1:b:=7")
+    notes.evaluate()
+    notes.typed("2:b+1")
+    notes.evaluate()
+    _answer(remote, engine)
+    assert [op["line"] for op in remote.journal if op["op"] == "graph_calc"] == ["b:=7"]
+    fresh = EngineCore()
+    fresh.reset({0: remote.journal})
+    reply = fresh.apply(0, [graph_calc_op(1, "b")])
+    assert reply["graph_calcs"][0]["text"] == "7"
+
+
+def test_keypad_clear_empties_the_current_block_only() -> None:
+    state, notes = _notes_page()
+    state.run_action("notes_text", "0:keep this")
+    state.run_action("notes", "math_box")
+    state.run_action("notes_text", "1:2+3")
+    state.run_action("clear")
+    assert notes.blocks[0].text == "keep this"
+    assert notes.blocks[1].text == ""
+
+
+def test_enter_in_a_focused_text_box_is_not_typed_twice() -> None:
+    state, notes = _notes_page()
+    state.run_action("notes_focus", "0")
+    state.run_action("notes_text", "0:a\n")  # the box put the new line in itself
+    state.run_action("enter")
+    assert notes.text == "a\n"
+
+
+def test_the_view_redraws_its_boxes_when_the_zoom_changes() -> None:
+    state, _ = _notes_page()
+    view = CalculatorView(state)
+    view.refresh()
+    before = view.notes_view.boxes[0].text_size
+    view.notes_view.scale = lambda: 1.5
+    view.refresh()
+    assert view.notes_view.boxes[0].text_size != before

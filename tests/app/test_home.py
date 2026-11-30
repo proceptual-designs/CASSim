@@ -325,3 +325,23 @@ def test_the_welcome_line_is_left_out_of_a_window_too_short_for_every_choice() -
     assert welcome_fits(1100, 760, 6)  # one line of welcome in a wide window: it just fits
     assert welcome_fits(1100, 700, 5)
     assert not welcome_fits(844, 390, 6)  # a phone on its side
+
+
+def test_opening_a_device_stops_home_redrawing_on_a_resize(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review 2026-12-01: Home's resize handler must not redraw Home while a device starts."""
+    shell = FakeShell()
+    mounted = FakeMounted()
+    device = SimpleNamespace(id="nspire", ui="cassim.devices.nspire.ui")
+    monkeypatch.setattr("cassim.app.main.devices.load", lambda item: device)
+    monkeypatch.setattr(
+        "cassim.app.main.import_module",
+        lambda name: SimpleNamespace(mount=lambda selected: mounted),
+    )
+    monkeypatch.setattr(shell, "select", lambda selected: None, raising=False)
+    app = Application(shell.page, options={}, shell=cast(Any, shell))
+    app.available = ("nspire",)
+    shell.page.on_resize = lambda _: pytest.fail("Home redrawn")
+    asyncio.run(app.open_device("nspire"))
+    assert shell.page.on_resize is None

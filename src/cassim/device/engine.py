@@ -75,6 +75,7 @@ class GraphCalcOp(TypedDict):
     op: Literal["graph_calc"]
     index: int
     line: str
+    approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
 
 
 type SheetAction = Literal[
@@ -285,6 +286,7 @@ class GraphCompileReply(TypedDict):
 class GraphCalcReply(TypedDict):
     index: int
     text: str | None  # None when the text does not work out
+    error: NotRequired[str]  # why it did not, as the desktop shows it
 
 
 class Reply(TypedDict):
@@ -366,7 +368,14 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     if not isinstance(index, int) or isinstance(index, bool) or index < 0:
         msg = "graph_calc needs a text object index"
         raise EngineError(msg)
-    return {"op": "graph_calc", "index": index, "line": _text(raw.get("line"), "the text")}
+    op: GraphCalcOp = {
+        "op": "graph_calc",
+        "index": index,
+        "line": _text(raw.get("line"), "the text"),
+    }
+    if raw.get("approximate") is True:
+        op["approximate"] = True
+    return op
 
 
 def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
@@ -473,14 +482,30 @@ def graph_compile_op(name: str, expression: str) -> GraphCompileOp:
     return {"op": "graph_compile", "name": name, "expression": expression}
 
 
-def graph_calc_op(index: int, line: str) -> GraphCalcOp:
-    return {"op": "graph_calc", "index": index, "line": line}
+def graph_calc_op(index: int, line: str, *, approximate: bool = False) -> GraphCalcOp:
+    op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
+    if approximate:
+        op["approximate"] = True
+    return op
 
 
-def graph_calc(session: Session, index: int, line: str) -> GraphCalcReply:
+def graph_calc(
+    session: Session, index: int, line: str, *, approximate: bool = False
+) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
-    done = session.preview(line)
-    return {"index": index, "text": done.text if done.error is None else None}
+    done = session.preview(line, approximate=approximate)
+    if done.error is None:
+        return {"index": index, "text": done.text}
+    return {"index": index, "text": None, "error": done.error}
+
+
+_ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b)")
+
+
+def _assigns(line: str) -> bool:
+    """Whether a line may store a variable (`a:=5`, `5→a`, `Define f(x)=...`). A Math Box can,
+    so such a line is kept in the journal; a false alarm only replays a harmless line."""
+    return _ASSIGNS.search(line) is not None
 
 
 def store_op(numbers: dict[str, float]) -> StoreOp:
@@ -592,7 +617,14 @@ class EngineCore:
                 case "graph_compile":
                     graph_compiles.append(_compile_graph(session, op["name"], op["expression"]))
                 case "graph_calc":
-                    graph_calcs.append(graph_calc(session, op["index"], op["line"]))
+                    graph_calcs.append(
+                        graph_calc(
+                            session,
+                            op["index"],
+                            op["line"],
+                            approximate=op.get("approximate", False),
+                        )
+                    )
                 case "sheet":
                     self._sheets_of(problem, session).run(op, sheet_replies)
             if problem in self.sheets:
@@ -827,4 +859,6 @@ class RemoteSession:
 
 def _is_view(op: Op) -> bool:
     """An op that changes nothing the engine keeps, so a replay leaves it out."""
-    return (op["op"] == "sheet" and op["action"] == "view") or op["op"] == "graph_calc"
+    if op["op"] == "graph_calc":
+        return not _assigns(op["line"])  # a Math Box's `a:=5` changes the Problem
+    return op["op"] == "sheet" and op["action"] == "view"

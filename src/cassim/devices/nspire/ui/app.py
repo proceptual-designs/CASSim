@@ -149,6 +149,7 @@ _NOTE_KEYS = frozenset(
         "copy", "cut", "paste", "undo", "redo", "select_cells",
     }
 )  # fmt: skip
+_NOTE_REPORTS = frozenset({"notes_text", "notes_caret", "notes_focus"})
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
@@ -942,7 +943,9 @@ class App:
         self.refresh()
 
     def act(self, action: Action, arg: str = "") -> None:
-        if self.busy:
+        # A Notes box's reports only record what the box already shows: dropping them while the
+        # engine works would lose typing when an answer comes back and the boxes are redrawn.
+        if self.busy and action not in _NOTE_REPORTS:
             if action == "graphs_gesture" and self.view.graphs_view.take_live_done():
                 # the page moved the plot, but the window stays: draw it again as it is
                 self.redraw_plot_soon()

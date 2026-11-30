@@ -123,6 +123,7 @@ class Application:
             self.active.unmount()
             self.active = None
         self.home = None
+        self.page.on_resize = None  # Home's: a resize while the device starts must not redraw it
         self.page.controls.clear()
         device = devices.load(device_id)
         self.shell.select(device)
