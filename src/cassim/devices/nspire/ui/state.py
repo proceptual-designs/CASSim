@@ -546,9 +546,17 @@ class AppState:
         """The keys that hide the entry line or bring it back, and those that do nothing while
         it is hidden. Returns whether the key was taken."""
         action = binding.action
+        if graphs.entry_visible and not graphs.entry_shown and action != "escape":
+            # The line is there only to show an error. A key in it means it is in use: it
+            # stays when the key moves to a function with no error.
+            graphs.entry_shown = True
         if action in ("enter", "approximate"):
             if graphs.functions and graphs.entry_visible:
-                graphs.submit_editor(graphs.active_index)
+                entry = graphs.functions[graphs.active_index]
+                if entry.expression or not entry.editing.editor.is_empty:
+                    graphs.submit_editor(graphs.active_index)
+                # Enter on a function with nothing in it only puts the line away: the error
+                # for that would keep the line there, and Esc leaves an error to be read.
                 graphs.entry_shown = False  # an error still shows the line (`entry_visible`)
             return True
         if graphs.entry_visible:
@@ -652,10 +660,13 @@ class AppState:
         graphs.gesture(dx, dy, factor, x, y)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
-        if graphs.functions and graphs.entry_visible:
+        if graphs.functions:
             editing = graphs.functions[graphs.active_index].editing
             can_step = editing.can_undo if binding.action == "undo" else editing.can_redo
             if can_step:
+                # The entry line's own steps come first, and it shows for them: with the line
+                # hidden, the first ctrl+Z after a function was entered undid the page.
+                graphs.entry_shown = True
                 graphs.edit(binding)
                 return
         self._page_undo(binding.action)

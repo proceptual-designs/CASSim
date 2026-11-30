@@ -363,3 +363,27 @@ def test_the_layer_that_scrolls_a_menu_by_touch_listens_only_with_a_menu():
     click(app, 300, 200)  # right of the panel: the menu closes
     app.refresh()
     assert layer.allowed_devices == [ft.PointerDeviceType.INVERTED_STYLUS]
+
+
+def test_as_a_touchpad_the_centre_key_counts_from_where_the_drag_began():
+    """Flutter calls a drag a drag after about 36 px. Counted from the press, the pointer's
+    first move was that far times the gain, and no small move could be made."""
+    state = AppState()
+    state.system.touchpad_pointer = True
+    heard: list[tuple[str, float, float]] = []
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *a: heard.append(a))
+    stick = find_stick(keypad)
+    width = keypad.state.kpx(key_span(1.0))
+    stick.on_pan_down(SimpleNamespace(local_position=ft.Offset(10, 10)))
+    stick.on_pan_start(SimpleNamespace(local_position=ft.Offset(46, 10)))
+    stick.on_pan_update(SimpleNamespace(local_position=ft.Offset(46 + width / 4, 10)))
+    assert heard[1][1] == pytest.approx(0.25)
+
+
+def test_the_centre_key_is_drawn_again_when_its_way_of_steering_changes():
+    state = AppState()
+    keypad = Keypad(state, lambda _: None, on_stick=lambda *_: None)
+    before = keypad._look
+    state.system.touchpad_pointer = True
+    keypad.refresh()
+    assert keypad._look != before
