@@ -366,12 +366,13 @@ def test_a_drag_on_a_label_or_a_kept_point_moves_it() -> None:
 
 
 def test_a_drag_on_an_axis_rescales_about_the_origin() -> None:
-    """R6-A1: a drag along an axis zooms both axes about the origin; the handles leave a gap
-    round the origin, where a drag moves the plane."""
+    """A drag along an axis rescales that axis about the origin, and only that one (Simon,
+    2026-11-30: a pinch or the menu zooms both); the handles leave a gap round the origin,
+    where a drag moves the plane."""
     view, _, actions = _drawn("x^2")
     ox, oy = view._origin
     _drag(view, (ox + 100, oy + 2), (ox + 50, oy + 2))  # halfway in along the x axis
-    assert actions == [("graphs_gesture", f"0,0,2,{ox:.17g},{oy:.17g}")]
+    assert actions == [("graphs_gesture", f"0,0,2,{ox:.17g},{oy:.17g},x")]
     assert _handle_at(view, ox + 4, oy) is None
 
 
@@ -639,3 +640,109 @@ def test_the_viewer_is_kept_while_an_axis_is_dragged() -> None:
     view._held = None
     view.draw_plot(graphs)
     assert view._viewer is not viewer
+
+
+def test_a_points_label_is_dragged_by_itself() -> None:
+    """A finger on a point's label took the point, which slid along its curve, and the label
+    could not be moved off what it covered (Simon, Pixel 6, 2026-11-30)."""
+    view, graphs, actions = _drawn("x^2")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    left, top, _, _ = (
+        cast("float", v) for v in _box(view._handle_controls["drag_pointlabel", "0"])
+    )
+    assert _handle_at(view, left + 6, top + 6) == ("drag_pointlabel", "0")  # over the point's
+    actions.clear()
+    _drag(view, (left + 6, top + 6), (left + 46, top - 24))
+    assert _moved(actions) == ("drag_pointlabel:0", pytest.approx((left + 40, top - 30)))
+    graph_tools.perform(graphs, f"drag_pointlabel:0,{left + 40},{top - 30}")
+    assert graphs.objects[0].bounds == (2.0,)  # the point has not moved
+    assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
+    assert AnalysisObject.load(graphs.objects[0].dump()) == graphs.objects[0]  # kept with the page
+    graph_actions.move_point(graphs, 0, 300.0)  # the point slides: its label goes with it
+    assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
+
+
+def test_a_dragged_curve_label_stays_on_the_plot() -> None:
+    """Dragged past an edge it jumped back beside its curve."""
+    _, graphs, _ = _drawn("x^2")
+    width, height = graphs.viewport_size
+    graph_actions.place_label(graphs, "f1", width + 50, -30)
+    x, y = graphs.window.to_screen(*graphs.label_places["f1"], width, height)
+    assert 0 <= x <= width - graph_actions.LABEL_EDGE[0]
+    assert y == pytest.approx(0)
+
+
+def test_a_right_click_or_long_press_names_what_is_under_it() -> None:
+    """FR-GRAPH-002: the context menu is for the thing clicked, as on the device."""
+    view, graphs, actions = _drawn("x^2")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    ox, oy = view._origin
+    actions.clear()
+    view._context(cast("ft.TapEvent", SimpleNamespace(local_position=ft.Offset(ox, oy))))
+    view._context(cast("ft.TapEvent", SimpleNamespace(local_position=ft.Offset(30, 30))))
+    for key in (
+        ("axis", "x+"),
+        ("drag_label", "f1"),
+        ("drag_point", "0"),
+        ("drag_pointlabel", "0"),
+    ):
+        handle = view._handle_controls[key]
+        assert handle.on_secondary_tap_down is not None
+        assert handle.on_long_press_start is not None
+        view._handle_context(key)
+    assert actions == [
+        ("context_menu", "graphs_context_graph:f1"),  # the curve passes through the origin
+        ("context_menu", "graphs_context_plot"),
+        ("context_menu", "graphs_context_axis"),
+        ("context_menu", "graphs_context_label:f1"),
+        ("context_menu", "graphs_context_point:0"),
+        ("context_menu", "graphs_context_point:0"),
+    ]
+
+
+def test_on_an_axis_a_graph_under_the_pointer_gets_the_menu() -> None:
+    """A curve that runs along an axis (sin x) is inside the axis's strip."""
+    view, graphs, actions = _drawn("sin(x)")
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    handle = view._handle_controls["axis", "x+"]
+    left, top = cast("float", handle.left), cast("float", handle.top)
+    x = left + 40
+    gx = graphs.window.x_min + x * (graphs.window.x_max - graphs.window.x_min) / view._width
+    _, on_curve = graphs.window.to_screen(gx, math.sin(gx), view._width, view._plot_height)
+    actions.clear()
+    view._handle_context(
+        ("axis", "x+"),
+        cast("ft.TapEvent", SimpleNamespace(local_position=ft.Offset(40, on_curve - top))),
+    )
+    view._handle_context(("axis", "y+"), None)
+    assert actions == [
+        ("context_menu", "graphs_context_graph:f1"),
+        ("context_menu", "graphs_context_axis"),
+    ]
+
+
+def test_the_axis_values_have_click_targets_inside_the_viewer() -> None:
+    """A click on an end value or a first tick's value picks it; a drag from it still pans."""
+    view, graphs, actions = _drawn("x^2")
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    for name in ("xmin", "xmax", "ymin", "ymax", "xscale", "yscale"):
+        handle = view._handle_controls["axis_label", name]
+        assert any(control is handle for control in view._layer.controls)
+        assert handle.on_pan_start is None
+        assert handle.on_horizontal_drag_start is None
+        assert cast("float", handle.height) >= FINGER or name in ("ymin", "ymax")  # cut at an edge
+    actions.clear()
+    tap = view._handle_controls["axis_label", "xmax"].on_tap
+    assert tap is not None
+    cast("Callable[[object], None]", tap)(None)
+    assert actions == [("graphs", "axis_tap:xmax")]
+    graphs.show_end_values = False
+    view.refresh(graphs, 400, 440)
+    assert ("axis_label", "xmax") not in view._handle_controls
+    assert ("axis_label", "xscale") in view._handle_controls

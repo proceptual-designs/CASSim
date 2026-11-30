@@ -9,6 +9,13 @@ and the installed app's full screen and cutout. Summary row in `browsers.md`.
 - **Device:** reached with `adb connect` over wireless debugging. Chrome's DevTools socket was
   forwarded to the PC (`adb forward tcp:9222 localabstract:chrome_devtools_remote`), and a local
   build was served to the phone with `adb reverse tcp:8765 tcp:8765`.
+- **Chrome DevTools MCP (added 2026-11-30, not yet used on the phone):** `.mcp.json` has two
+  servers for Claude Code. `chrome-devtools` starts its own Chrome on the PC with a
+  throwaway profile; `chrome-devtools-phone` attaches to `http://127.0.0.1:9222`, which is
+  the phone's Chrome once the forward above is in place. They are for performance traces
+  and reading the console and network. Both run with no usage statistics and no lookups
+  of real-user data (NFR: no telemetry). CASSim is drawn on a canvas, so their tools
+  that find things by page element do not apply, and real touches still go through `adb`.
 - **Driving Chrome:** Playwright's `connect_over_cdp` hung while attaching to the phone's frozen
   background tabs. A small DevTools client drove a single tab instead, which it opened with
   `am start`. Chrome refuses `/json/new` while an installed web app is in front.
@@ -168,6 +175,37 @@ complete by 0.95 s.
     is 22 px either side by touch. Checked both ways on both axes.
   - *Measured after it:* pans and pinches of 0.3 to 1.5 s with no frame gap over 45 ms while
     the fingers are down; one gap of 80 to 120 ms when the full drawing arrives.
+- **Fuzzing and the pointer (2026-11-30, over USB).**
+  - *Random real gestures,* about 240 rounds (`adb shell input`: pans any way, flicks, drags
+    straight along where the axes are, taps, long presses, quick pairs of pans, keypad keys;
+    pinches by touch events over the debugging link). After each the page had to be drawing
+    (no frame over 1 s) and the app answering (a small pan had to move the window within
+    4 s). No freeze. The worst frame was about 35 ms.
+  - *A small slow pinch opens the context menu:* the first finger counts as a long press
+    before the pinch is taken for one. With the menu open the plot takes no drag until Esc.
+    Not fixed: Flet does not say how many fingers are down at a long press.
+  - *A freeze of about 30 s (Simon, by hand) was most likely the curve's points.* Zoomed far
+    in on 1/x every piece of the curve is a long way off the plot, and each was worked out to
+    the last depth: 256 points for every pixel across, about 98,000, for each drawing (0.5 s
+    in CPython on the PC; many seconds in the browser on the phone). Pieces a whole window
+    off the plot are no longer worked out further (under 3,000 points), and one curve stops
+    at 12,000. Not measured on the phone before the fix.
+  - *The centre key's pointer,* filmed while the key was pushed to the right for 2.5 s, the
+    arrow found in each frame. Build of 2026-11-29: 13 to 21 moves a second, gaps up to
+    0.42 s, jumps of 33 to 51 px. Now: 85 to 90 moves a second, no gap over 23 ms, no jump
+    over 15 px. Joystick only; the touchpad way was not measured.
+  - *The freeze, measured.* With 1/x and x^2-3 plotted, pinching in on the origin: each full
+    drawing took 0.24 s at first and up to 1.7 s by x of about 0.01, with frames of up to
+    0.35 s. With the fix (in the engine's worker, where the points are worked out): 0.22 s
+    at every depth, no frame over 33 ms. About 220 more rounds of random gestures with the
+    two graphs: no freeze.
+  - *A held keypad arrow:* held for 2 s in a line of 30 digits, the cursor went 18 places.
+  - *The phone's own keyboard* opened in Handheld view and shrank the page: the hidden text
+    box that brings it up in Computer view was on the page there too. It is now on the page
+    only in Computer view by touch.
+  - *A sheet scrolled sideways by a finger* jumped back at once: the number of columns that
+    fit changed (the part column at the edge), and a change of size put the cursor back on
+    show. A sheet scrolled away from its cursor now stays. A swipe left then showed C to F.
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard

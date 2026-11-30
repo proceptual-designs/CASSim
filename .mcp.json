@@ -14,6 +14,31 @@
         "FLET_MCP_ENABLE_DOCS": "1",
         "FLET_MCP_ENABLE_CLI": "1"
       }
+    },
+    "chrome-devtools": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "chrome-devtools-mcp@1.14.0",
+        "--no-usage-statistics",
+        "--no-performance-crux",
+        "--isolated"
+      ]
+    },
+    "chrome-devtools-phone": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "chrome-devtools-mcp@1.14.0",
+        "--no-usage-statistics",
+        "--no-performance-crux",
+        "--browserUrl",
+        "http://127.0.0.1:9222"
+      ]
     }
   }
 }

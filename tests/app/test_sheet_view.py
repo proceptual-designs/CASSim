@@ -17,7 +17,7 @@ from cassim.app.shell import Shell
 from cassim.device.keys import Action, Binding
 from cassim.device.wizard import Field
 from cassim.devices.nspire import DEVICE
-from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, AreaPane, ShadePane
+from cassim.devices.nspire.pages.spreadsheet import DEFAULT_WIDTH, NAME_ROW, AreaPane, ShadePane
 from cassim.devices.nspire.sheet_scene import (
     FORMULA,
     HEAD,
@@ -306,6 +306,14 @@ def test_taps_long_presses_and_drags():
     assert state.sheet.top == 4
     sheet_view._scroll(event(scroll_delta=ft.Offset(0, -ROW * 2)))
     assert state.sheet.top == 2
+    # a finger dragged to the left brings the columns on the right into view, and back
+    sheet_view._pan_start(at(x, HEAD + FORMULA + 2))
+    sheet_view._pan(event(local_delta=ft.Offset(-DEFAULT_WIDTH * 2.5, 0), local_position=None))
+    assert (state.sheet.left, state.sheet.top) == (2, 2)
+    sheet_view._pan(event(local_delta=ft.Offset(DEFAULT_WIDTH * 1.6, 0), local_position=None))
+    assert state.sheet.left == 1
+    sheet_view._scroll(event(scroll_delta=ft.Offset(-DEFAULT_WIDTH, 0)))
+    assert state.sheet.left == 0
     sheet_view._tap(at(-50, -50))  # outside the grid: nothing
     assert ("sheet_tap", "-1,-1") not in recorder.done
 

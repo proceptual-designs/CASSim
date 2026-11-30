@@ -230,6 +230,7 @@ class ResultPayload(TypedDict):
     error: str | None
     full: str
     warnings: list[str]
+    hint: str
 
 
 class Row(TypedDict):
@@ -413,7 +414,7 @@ def check_reply(raw: object) -> Reply:
             msg = f"not a variable row: {row!r}"
             raise EngineError(msg)
     result = raw["result"]
-    if result is not None and set(result) != {"text", "latex", "error", "full", "warnings"}:
+    if result is not None and set(result) != set(ResultPayload.__annotations__):
         msg = f"not a result: {result!r}"
         raise EngineError(msg)
     checked: Reply = {
@@ -583,6 +584,7 @@ class EngineCore:
                         "error": done.error,
                         "full": done.full,
                         "warnings": list(done.warnings),
+                        "hint": done.hint,
                     }
                 case "graph_compile":
                     graph_compiles.append(_compile_graph(session, op["name"], op["expression"]))

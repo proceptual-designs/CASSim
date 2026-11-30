@@ -13,7 +13,9 @@
 | Ctrl+/ | Fraction template |
 | Ctrl+I | Add a page (choose its type) |
 | Ctrl+Alt+I | Add a Problem (choose its first page's type) |
-| Ctrl+Left, Ctrl+Right; Alt+Left, Alt+Right | Previous and next page |
+| Alt+Left, Alt+Right | Previous and next page |
+| Ctrl+Left, Ctrl+Right | Move by word while you are typing; with nothing typed, previous and next page |
+| Ctrl+Backspace, Ctrl+Delete | Delete the word to the left or right |
 | Ctrl+Up | Page sorter |
 | Ctrl+L | Variables menu |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, open, save document |

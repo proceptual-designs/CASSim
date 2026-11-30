@@ -89,11 +89,17 @@ CONSTRAINT_IGNORED = (
 
 
 class TIError(Exception):
-    """An error the calculator would report to the user."""
+    """An error the calculator would report to the user.
 
-    def __init__(self, code: int, message: str | None = None) -> None:
+    `message` is the device's (`Syntax error`). `hint` is CASSim's own: what in particular is
+    wrong, where that is known (`an equation is needed`). It is shown after the message and is
+    not part of it, so an error is still told by its message.
+    """
+
+    def __init__(self, code: int, message: str | None = None, *, hint: str = "") -> None:
         self.code = code
         self.message = message if message is not None else _MESSAGES[code]
+        self.hint = hint
         super().__init__(self.message)
 
 
@@ -119,6 +125,6 @@ def internal(error: Exception) -> TIError:
 class TISyntaxError(TIError):
     """The entry line could not be read. `pos` is a character offset into it."""
 
-    def __init__(self, code: int, pos: int, message: str | None = None) -> None:
-        super().__init__(code, message)
+    def __init__(self, code: int, pos: int, message: str | None = None, *, hint: str = "") -> None:
+        super().__init__(code, message, hint=hint)
         self.pos = pos

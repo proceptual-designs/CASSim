@@ -22,7 +22,13 @@ from cassim.devices.nspire import statistics_menus
 from cassim.devices.nspire.document import Document as NspireDocument
 from cassim.devices.nspire.document import PageKind
 from cassim.devices.nspire.menus import entry_context, history_context, todo
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_axis,
+    graph_context,
+    graph_tools,
+)
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of
 from cassim.devices.nspire.pages.spreadsheet import (
@@ -42,6 +48,14 @@ if TYPE_CHECKING:
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 _GRAPH_GESTURE_FIELDS = 5
+# The physical keyboard's ctrl with an arrow, Backspace or Delete acts by word while something
+# is being typed. With nothing typed the arrows change page, and the others do nothing.
+_WORD_KEYS: dict[str, Action | None] = {
+    "word_left": "prev_page",
+    "word_right": "next_page",
+    "delete_word_left": None,
+    "delete_word_right": None,
+}
 _GRAPH_EDITOR_ACTIONS = frozenset(
     {
         "accent", "backspace", "clear", "copy", "cut", "delete", "down", "end", "escape",
@@ -265,6 +279,7 @@ class AppState:
         self.show_dialog: Callable[[str], None] | None = None  # set by the GUI: named dialogs
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
+        self._graphs_context = "plot"  # what a Graphs context menu was last opened on
         self._catalog_at: list[int] = []  # the Catalog's tab and row, where it opens next time
         self._statistics_wizard: tuple[Statistics, str, Wizard] | None = None
         # The page sorter is open on the screen (ctrl+up). The page it highlights is the current
@@ -450,7 +465,23 @@ class AppState:
             and (self.menu is None or not self.menu.open)
         ):
             return Binding("sheet_ref_mode" if name == "F2" else "sheet_ref_fixed")
-        return None if name is None else self._cased(self.computer_keys.press(name))
+        binding = None if name is None else self._cased(self.computer_keys.press(name))
+        if binding is not None and binding.action in _WORD_KEYS and not self._typing():
+            instead = _WORD_KEYS[binding.action]
+            return None if instead is None else Binding(instead)
+        return binding
+
+    def _typing(self) -> bool:
+        """Something is being typed that a move or a delete by word would act on."""
+        sheet, graphs = self.sheet, self.graphs
+        if sheet is not None:
+            return sheet.editing is not None
+        if graphs is not None:
+            if not graphs.functions or not graphs.entry_visible:
+                return False
+            return not graphs.functions[graphs.active_index].editing.editor.is_empty
+        calculator = calculator_of(self.document.current)
+        return calculator is not None and not calculator.editor.is_empty
 
     def _cased(self, binding: Binding | None) -> Binding | None:
         """With caps lock on, a typed letter swaps case (so Shift still gives a small letter)."""
@@ -469,7 +500,16 @@ class AppState:
 
     def run(self, binding: Binding) -> None:
         """Do a binding: document actions here, everything else on the current page."""
+        if binding.action in ("delete_word_left", "delete_word_right"):
+            # ctrl with Backspace or Delete: the word is selected, then deleted
+            left = binding.action == "delete_word_left"
+            self.run(Binding("select_word_left" if left else "select_word_right"))
+            self.run(Binding("backspace" if left else "delete"))
+            return
+        left = self.graphs
         if self._shell_action(binding) or self._document_action(binding):
+            if left is not None and left is not self.graphs:
+                left.axis_edit = None  # an axis value left open on the page that was left
             return
         sheet = self.sheet
         if sheet is not None:
@@ -513,6 +553,8 @@ class AppState:
             self.retain_sheets()
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
+        if graph_axis.key(graphs, binding):
+            return  # an axis label is being typed over
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
@@ -534,7 +576,12 @@ class AppState:
         }:
             self._graphs_display_action(graphs, binding)
         elif binding.action == "context_menu":
-            self._open_menu("menu_graphs")
+            # by what was clicked; from the keys, the list for empty space
+            named = binding.arg.startswith(graph_context.PREFIX)
+            self._graphs_context = (
+                binding.arg.removeprefix(graph_context.PREFIX) if named else "plot"
+            )
+            self._open_menu(graph_context.PREFIX + self._graphs_context)
         elif binding.action in ("undo", "redo"):
             self._graphs_undo(graphs, binding)
         elif binding.action in _GRAPH_EDITOR_ACTIONS:
@@ -619,6 +666,8 @@ class AppState:
             if self.show_wizard is not None:
                 self.show_wizard(dialogs[argument](graphs))
             return
+        if graph_context.perform(graphs, argument) or graph_axis.perform(graphs, argument):
+            return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)
 
@@ -631,6 +680,7 @@ class AppState:
             self._graphs_gesture(graphs, binding.arg)
         elif binding.action == "graphs_standard":
             graphs.set_window(Window())
+            graphs.x_scale = graphs.y_scale = None  # the tick spacings go back to automatic
         else:
             graphs.set_view(binding.arg)
 
@@ -653,11 +703,12 @@ class AppState:
 
     def _graphs_gesture(self, graphs: Graphs, argument: str) -> None:
         values = argument.split(",")
-        if len(values) != _GRAPH_GESTURE_FIELDS:
-            msg = "a graph gesture needs five values"
+        axis = values.pop() if len(values) == _GRAPH_GESTURE_FIELDS + 1 else ""
+        if len(values) != _GRAPH_GESTURE_FIELDS or axis not in ("", "x", "y"):
+            msg = "a graph gesture needs five values, and may name an axis"
             raise ValueError(msg)
         dx, dy, factor, x, y = (float(value) for value in values)
-        graphs.gesture(dx, dy, factor, x, y)
+        graphs.gesture(dx, dy, factor, x, y, axis)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
         if graphs.functions:
@@ -785,6 +836,7 @@ class AppState:
                         }
                         or (name == "menu" and self.graphs is not None)
                         or name.startswith("sheet_")
+                        or name.startswith(graph_context.PREFIX)
                     )
                     and target.label == self.menu.root.label
                 )
@@ -860,6 +912,8 @@ class AppState:
             "menu_graphs": self._graphs_menu,
             "calculator_context": self._calculator_context,
         }.get(name)
+        if name.startswith(graph_context.PREFIX):
+            built = self._graphs_context_menu
         if built is not None:
             return built()
         root = self._variables_menu() if name == "variables" else self.profile.menus.get(name)
@@ -893,6 +947,11 @@ class AppState:
             for index, entry in enumerate(graphs.functions)
         )
         return MenuItem("Graph functions", items=items)
+
+    def _graphs_context_menu(self) -> MenuItem | None:
+        """The menu for what was last right-clicked or long-pressed on the plot."""
+        graphs = self.graphs
+        return None if graphs is None else graph_context.menu(graphs, self._graphs_context)
 
     def _graphs_menu(self) -> MenuItem | None:
         graphs = self.graphs

@@ -210,6 +210,7 @@ class Keypad:
             main = ft.Icon(ft.Icons.TOUCH_APP_OUTLINED, size=size * 1.3, color=text)
         body: list[ft.Control] = [labels, main] if key.ctrl or key.shift else [main]
         stick = key.name == STICK_KEY and self.on_stick is not None
+        held_arrow = key.name in {"left", "right", "up", "down"} and bool(self.on_arrow_hold)
         outline = theme.shift_outline if key.name == "shift" else theme.key_outline
         box = ft.Container(
             ft.Column(
@@ -230,10 +231,11 @@ class Keypad:
             else None,
             border_radius=key_corners(key, height / 2 if key.style == "pad" else state.kpx(7)),
             ink=not stick,
-            tooltip=key_tip(key),
-            on_click=None
-            if stick or (key.name in {"left", "right", "up", "down"} and self.on_arrow_hold)
-            else lambda _, name=key.name: self.on_key(name),
+            # No tip on a held arrow: by touch a tip shows on a long press, which took the
+            # press from the key after half a second, and the arrow stopped repeating
+            # (Simon, 2026-11-30).
+            tooltip=None if held_arrow else key_tip(key),
+            on_click=None if stick or held_arrow else lambda _, name=key.name: self.on_key(name),
         )
         if key.name in {"left", "right", "up", "down"} and self.on_arrow_hold is not None:
             return self._arrow_key(box, key.name)
@@ -291,10 +293,15 @@ class Keypad:
         change with the keypad's scale)."""
         on_stick = cast("Stick", self.on_stick)
 
+        # Flet looks through the page for changes after every handler, about 14 ms on a
+        # Pixel 6. The finger reports 60 times a second, so the pointer's own steps waited
+        # behind those checks and it crawled (Simon, 2026-11-30): these ask for none.
         def down(event: ft.DragDownEvent) -> None:
+            ft.context.disable_auto_update()
             self._down = (event.local_position.x, event.local_position.y)
 
         def start(event: ft.DragStartEvent) -> None:
+            ft.context.disable_auto_update()
             if self.state.system.touchpad_pointer:
                 # A touchpad goes by the finger's travel. Flutter calls a drag a drag after
                 # about 36 px: counted from the press, the pointer's first move was that far
@@ -303,6 +310,7 @@ class Keypad:
             on_stick("start", 0.0, 0.0)
 
         def move(event: ft.DragUpdateEvent) -> None:
+            ft.context.disable_auto_update()
             x, y = self._down
             here = event.local_position
             on_stick("move", (here.x - x) / width, (here.y - y) / width)
