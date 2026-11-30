@@ -271,6 +271,8 @@ Sizes are rough effort (S ≈ days, M ≈ 1–2 weeks, L ≈ several weeks). Eac
 
 **M2 — GUI shell: keyboard, pages, settings (L)**
 
+**Status (2026-11-30):** built and released; not closed. Version 0.2.2 is on the testing and stable sites under the MIT licence (decision 0042), with the shared CASSim interface (SDD-15) and Computer, Tablet and Handheld views in all three apps. Tablet mode, listed below as having no code, now exists. Chrome on a Pixel 6 has been driven by hand and by script (`docs/testing/pixel-6-results.md`). Still open: Safari (macOS, iPhone, iPad), a Chromebook and a headed Edge run have not been done (`docs/testing/browsers.md`); typed characters on keyboard layouts other than US; the Notes page is a stub.
+
 **Status (2026-11-12):** 2a to 2h, the 2d editor completion and the exam-style flows are merged. M2 is not closed, but nothing left can be done without a device or a decision.
 
 Done since the 2026-11-08 list:
@@ -308,6 +310,8 @@ Still open, each waiting on something:
 
 **M3 — Data pages: Lists & Spreadsheet, Data & Statistics, Finance (L)**
 
+**Status (2026-11-30):** met, with simulator checks outstanding. The sheet, Data & Statistics, the inference dialogs, Quick Graph, Summary Plot and CSV and XLSX import and export are built and covered by the Python suite (8,740 tests passing) and the browser suite. Since the status below: the run 6 follow-ups are done, and a sheet scrolls both ways by touch and stays where it was scrolled to when that is away from its cursor. Open: emulator run 8 (the Summary Plot greying, Insert Row, sort orders, the 2-Sample z Test rows; `emulator-check6-run8-brief.md` in the evidence repository); three browser tests are still marked flaky (section 12, A13); a page switch has not been timed on a phone. Greyed by choice: the movable line, Data Capture, Multiple Regression, ANOVA 2-Way and Custom Split.
+
 **Status (2026-11-18): Mostly met.** Slices 3a to 3b are done; 3c, 3d, and 3e are merged in PRs #149, #152, and #154, with the Statistics UI follow-up in #156. The combined Python suite previously passed 6,470 tests, configured coverage floors and required browser checks. General Maths spreadsheet and data-page workflows are in `corpus/flows/data-pages.yaml`; page-switch and recalculation measurements are recorded in decision 0031. FR-SHEET-004 to 007 now have focused navigation, range-selection and heading-selection tests; browser checks cover mouse drag, Shift+click and row/column headings. The shared spreadsheet editor is implemented in this work. The 3d/3e defaults and save/reload behavior are not TI-simulator verified; they are listed for the next Cowork capture. Automatic and Manual Data Capture remain deferred. The touch-first rule and shared-data design (decision 0031) still apply.
 
 **Editor follow-up:** physical and on-screen arrow holds now step once, repeat slowly, then
@@ -334,6 +338,13 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - Exit: General Maths spreadsheet and live-data workflows run headlessly and in the browser; timings are reported in decision 0031. These flows are hand-worked examples, not simulator captures or a claim that every cas-solver workflow has been reproduced.
 
 **M4 — Graphs and Tables (L)**
+
+**Status (2026-11-30):** function graphs are built and usable by touch; the other entry types, Table and Notes are not started.
+- Built: function entry (`f1` to `f99`) with an entry line that hides after Enter or Esc; Window / Zoom; Trace and Analyze Graph with kept results; Actions (Attributes, Text, Coordinates and equations, Calculate); context menus by what was clicked; drags of labels, kept points, their labels and text; the values at the ends of the axes typed over in place, and a tick spacing for each axis.
+- Touch (FR-GRAPH-007, the phone half): a pan or pinch is moved by the page and drawn once on release. On a Pixel 6 the full drawing follows about 0.2 s after the fingers lift, at any zoom, and about 400 rounds of random gestures gave no freeze (`docs/testing/pixel-6-results.md`). A Chromebook has not been timed.
+- Not built: 4d (scatter, parametric, relations, polar, sequence, differential equations), 4e (Table and sliders), 4f (Notes), Path Plot, Geometry Trace, Analyze Conics, full scene snapshots, and the corpus replay for Trace and Analyze.
+- CASSim differs from the device by choice: a drag along an axis rescales that axis alone (the device rescales both; Simon, 2026-11-30); touch pan, pinch and wheel zoom (decision 0034).
+- Follow-ups: section 12, A14 to A18; and section L of `simulator-todo.md` in the evidence repository.
 
 **Status (2026-11-18):** in progress. The headless function sampler and Trace/Analyze numerical algorithms are implemented independently of M3. The initial integrated Graphs page supports shared Problem functions, worker-side compilation, structured function entry, plotting, visibility, a standard window, zoom buttons, save/load, pointer panning, pinch zoom and wheel zoom anchored at the pointer. Gesture-rate tuning and performance checks, graph attributes and context menus, split Table, sliders and Notes remain. The M3 page-model and split-page foundations are available. Remaining Cowork captures are listed in `docs/testing/emulator-check6-run4-remaining.md`. Spikes C and D are done (decision 0031): curves are sampled in the UI worker at one point a pixel column and redrawn inside each pan, pinch or wheel event (6 to 7 ms a frame on a desktop); fills use fewer points; relations use marching squares in pure Python (6 to 8 ms at 4 px cells). This is the next user-facing implementation milestone.
 
@@ -364,6 +375,12 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - Exit: scene snapshot tests green; pan and zoom timed on a mid-range phone and a Chromebook and reported (FR-GRAPH-007).
 
 **M5 — Python and pseudocode: Code view, translation and trace tables (L), Should.** Starts after M4 and before M6. The Code view ships as the `pseudocode` device (section 15).
+- **Status (2026-11-30):** the Code view ships as the Pseudocode & Python app. The Python worker of 5a and the Nspire pages of 5f are not built.
+  - Built: the pseudocode language, replaying 135 corpus programs (`tests/runtime/test_pseudocode_corpus.py`); trace tables, vertical and horizontal, matching the author's bisection example, with stepping back as a cursor; translation both ways for the supported subset, with round-trip tests (5c); run, stop and step; a Console line in both languages; named Open, Save and Save as in the app's storage, `.py` and `.pseudo.txt` import and export, and share links; the typing aid.
+  - By decision 0040, Python is translated to pseudocode and interpreted, never run as Python: there is no trust prompt and no CPython worker.
+  - Not built: a language-neutral `Interpreter` interface and a real Python runtime (the sandbox spike comes first); the Syntax editor; the Regularise and Convert symbols buttons; unlimited undo per file; Python and Pseudocode pages in the Nspire app (stubs only); loop start and end markers.
+  - Exit not met: golden programs are checked in pseudocode only, not in both languages; no test that Stop takes effect within 1 s in the Code view; no offline test of the Pseudocode app or its bundle.
+  - Follow-up: section 12, A12. `docs/traceability-reasons.yaml` still names these gaps by the old numbers (M7c to M7f).
 - 5a `runtime/`: `Interpreter` interface; Python runtime in its own worker with cancel (within 1 s), streamed output and `input()`. Spike first on keeping user code off the network and the host page; until then programs are translated and interpreted, not run as Python (decision 0040).
 - 5b Pseudocode language: syntax-file-driven tokenizer, parser and tree interpreter for the dialect (`docs/pseudocode/dialect.md`, `syntax-default.yaml`); numeric tower (integer, rational, real, complex) and strings; Approx / Auto / Exact number modes and Radian / Degree; 6-digit display; `input` type inference; lists (1-based by default) and seeded random numbers (Should); function-valued parameters; pseudocode-level diagnostics; step limit. Replay `corpus/pseudocode/seed.yaml` (58 cases) from the start. **Built 2026-11-07 (PR #25; decisions 0020, 0021):** tokenizer, parser, interpreter, vertical and horizontal trace tables, the table-driven syntax file with presets and validation (FR-SYN-001 to 004, 008, 009), and the printer (FR-SYN-005, 007); 58 golden programs replay green. **Updated 2026-11-19:** the supported Python/Pseudocode program-tree converters, responsive standalone Code workspace, settings, typing aid, Run/Step/Start/End trace controls and trace-item selection are built. Direct CPython worker execution, named Code storage, the syntax/file editing features and Nspire page types remain.
 - 5c Translation: the shared program tree; pseudocode to Python and Python (subset) to pseudocode; differential and round-trip tests.
@@ -375,6 +392,20 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
   scope (FR-RUN, FR-EDT and FR-SYN).
 - 5f Page types: Python and Pseudocode pages in the Nspire profile (the bar starts from the document settings; pages are self-contained, and the variable bridge is deferred past M5), document schema bump with a migration (FR-DOC-004).
 - Exit: every golden program passes in both languages and the two agree; trace tables match the reference tables; cancel and trust-prompt E2E pass; the installed PWA works offline.
+
+**MS — CASSim Scientific (M), Could. Started 2026-11-24; almost complete (status 2026-11-30).** A natural-display scientific calculator of the class used in Australian schools (SDD-14, decision 0041, requirements FR-FX). It was built outside the numbered milestones; this entry records it. The label is MS so that M6 to M9 keep their numbers.
+- Built: four keypad layouts, each with its own menus (fx-82, the default; SX-II; EL-531; HP 10s series); COMP, STAT (all eight types) and VERIFY modes, and TABLE as an extra; SETUP, CLR and the annunciators; natural-display templates, S⇔D, ENG, DMS and FACT; Ans, nine variables, M+ and M−; one- and two-variable statistics with school quartiles and every regression; Guide me, Show me and Test me tutorials (12 lessons); autosave, named Open and Save, import and export, share links and examples; Computer, Tablet and Handheld views; its place in Home and its own bundle and site (`cassim-sci`), in the stable release since v0.2.1.
+- Tested: 164 tests in `tests/devices/scientific`. Every FR-FX requirement is cited by a test except the three that are not built (FR-FX-MOD-005, FR-FX-MEM-004, FR-FX-UI-006).
+- Checked: emulator check 1 (2026-11-26 and 27) on the makers' PC emulators, the fx-82AU PLUS II and SX-II in full and the HP 10s and EL-531 in part (`docs/testing/emulator-scientific-results.md`); decision 0041 holds what it settled.
+- Open, to close the milestone: emulator check 2, which starts by recording the emulators' licence terms (NFR-LEG-006; the brief is in the evidence repository), and the check 1 leftovers (`emulator-scientific-remaining.md` there); a browser test (there is none); the EL-531's M-CLR, CA and STAT VAR; a comparison with a physical calculator, which has not been made; the rest of the 64 catalogued tutorials (`docs/design/tutorials-catalog-fx.md`); the multi-statement `:`.
+- Exit: check 2 run and its differences settled; one browser flow on the built `sci` site; the open rows above done or moved to MS2 or section 12.
+
+**MS2 — Advanced scientific calculators (M), Could. Not started.** The models a step above the fx-82 class, which the Scientific app's keys and modes do not reach yet.
+- An fx-100 series layout (FR-FX-UI-006), and with it the CMPLX and VECTOR modes (FR-FX-MOD-005); both were deferred on 2026-11-25 (SDD-14 section 8).
+- PreAns as a key (FR-FX-MEM-004): it is held as a variable now, and none of the four calculators has the key.
+- What is on the present layouts' keys but not simulated: on the EL-531, base-n, logic, the ENG display mode and the STAT VAR list; on the 10s, CL and the Σx³ page (SDD-14 section 4.2).
+- Before it starts: choose the models and read their manuals; an emulator check for each, as check 1 was for the four built; requirements in the SRS (the FR-FX rows above are all there is).
+- Exit: as MS, for the added layouts and modes.
 
 **M6 — Programming and extensions (L), Could.**
 - TI-Basic interpreter + Program Editor; library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
