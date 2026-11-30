@@ -724,3 +724,25 @@ def test_on_an_axis_a_graph_under_the_pointer_gets_the_menu() -> None:
         ("context_menu", "graphs_context_graph:f1"),
         ("context_menu", "graphs_context_axis"),
     ]
+
+
+def test_the_axis_values_have_click_targets_inside_the_viewer() -> None:
+    """A click on an end value or a first tick's value picks it; a drag from it still pans."""
+    view, graphs, actions = _drawn("x^2")
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    for name in ("xmin", "xmax", "ymin", "ymax", "xscale", "yscale"):
+        handle = view._handle_controls["axis_label", name]
+        assert any(control is handle for control in view._layer.controls)
+        assert handle.on_pan_start is None
+        assert handle.on_horizontal_drag_start is None
+        assert cast("float", handle.height) >= FINGER or name in ("ymin", "ymax")  # cut at an edge
+    actions.clear()
+    tap = view._handle_controls["axis_label", "xmax"].on_tap
+    assert tap is not None
+    cast("Callable[[object], None]", tap)(None)
+    assert actions == [("graphs", "axis_tap:xmax")]
+    graphs.show_end_values = False
+    view.refresh(graphs, 400, 440)
+    assert ("axis_label", "xmax") not in view._handle_controls
+    assert ("axis_label", "xscale") in view._handle_controls

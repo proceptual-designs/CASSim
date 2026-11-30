@@ -16,7 +16,7 @@ from cassim.device.editor_ast import row_from_text
 from cassim.device.engine import RemoteSession, graph_compile_op
 from cassim.device.entry_session import EntrySession
 from cassim.device.keys import Binding
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
+from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_axis, graph_tools
 from cassim.doc.document import PageType
 from cassim.graph.sampling import (
     FINE,
@@ -25,7 +25,6 @@ from cassim.graph.sampling import (
     Viewport,
     Window,
     sample_function,
-    tick_values,
 )
 from cassim.graph.scene import Align, Dots, Label, Layer, Scene, Segments, Stroke
 
@@ -196,6 +195,11 @@ class Graphs:
         self.texts: list[graph_actions.TextObject] = []
         # where a curve's label was dragged to, in graph units, by function name
         self.label_places: dict[str, tuple[float, float]] = {}
+        # the spacing of each axis's ticks, once set (by typing over the first tick's value)
+        self.x_scale: float | None = None
+        self.y_scale: float | None = None
+        self.axis_edit: graph_axis.AxisEdit | None = None  # the axis label picked; not saved
+        self.text_scale = 1.0  # how much larger the view draws a plot's text
 
     @property
     def viewport_size(self) -> tuple[float, float]:
@@ -430,6 +434,9 @@ class Graphs:
         for the redraws while a pinch, drag or resize is still going (a full one follows)."""
         viewport = Viewport(self.window, max(width, 120), max(height, 100))
         self._viewport_width, self._viewport_height = viewport.width, viewport.height
+        scales = (self.x_scale, self.y_scale)
+        picked = self.axis_edit
+        typed = picked.name if picked is not None and picked.editing else ""
         scene = Scene(
             viewport.width,
             viewport.height,
@@ -437,8 +444,12 @@ class Graphs:
                 Layer(
                     "grid",
                     (
-                        *_grid_shapes(viewport, self.grid_style),
-                        *(_axis_shapes(viewport, self.show_end_values) if self.show_axes else ()),
+                        *_grid_shapes(viewport, self.grid_style, scales),
+                        *(
+                            graph_axis.axis_shapes(viewport, self.show_end_values, scales, typed)
+                            if self.show_axes
+                            else ()
+                        ),
                     ),
                 ),
                 Layer(
@@ -457,6 +468,7 @@ class Graphs:
                     (
                         *graph_tools.shapes(self, viewport, function_colour),
                         *graph_analyze.tool_shapes(self, viewport),
+                        *graph_axis.edit_shapes(self, viewport),
                     ),
                 ),
             ),
@@ -530,98 +542,25 @@ class Graphs:
         )
 
 
-def _grid_shapes(viewport: Viewport, style: GridStyle) -> list[Shape]:
+def _grid_shapes(
+    viewport: Viewport, style: GridStyle, scales: tuple[float | None, float | None] = (None, None)
+) -> list[Shape]:
     if style is GridStyle.NONE:
         return []
     window, width, height = viewport.window, viewport.width, viewport.height
     xs = [
         window.to_screen(value, 0, width, height)[0]
-        for value in tick_values(window.x_min, window.x_max)
+        for value in graph_axis.ticks(scales[0], window.x_min, window.x_max)
     ]
     ys = [
         window.to_screen(0, value, width, height)[1]
-        for value in tick_values(window.y_min, window.y_max)
+        for value in graph_axis.ticks(scales[1], window.y_min, window.y_max)
     ]
     if style is GridStyle.DOT:
         return [Dots(tuple((x, y) for x in xs for y in ys), "grid", 2)]
     points = [(point) for x in xs for point in ((x, 0), (x, height))]
     points.extend(point for y in ys for point in ((0, y), (width, y)))
     return [Segments(tuple(points), Stroke("grid", 0.6))]
-
-
-def _axis_shapes(viewport: Viewport, show_end_values: bool) -> list[Shape]:
-    window, width, height = viewport.window, viewport.width, viewport.height
-    origin_x, origin_y = window.to_screen(0, 0, width, height)
-    segments: list[tuple[float, float]] = []
-    labels: list[Shape] = []
-    tick_size = 3.0
-    if window.y_min <= 0 <= window.y_max:
-        segments.extend(((0, origin_y), (width, origin_y)))
-        segments.extend(((width - 5, origin_y - 4), (width, origin_y)))
-        segments.extend(((width - 5, origin_y + 4), (width, origin_y)))
-        ticks = tick_values(window.x_min, window.x_max)
-        for value in ticks:
-            x, _ = window.to_screen(value, 0, width, height)
-            segments.extend(((x, origin_y - tick_size), (x, origin_y + tick_size)))
-        label_y = min(max(origin_y + 4, 0), height - 12)
-        minimum, maximum = _format_end_values(window.x_min, window.x_max)
-        if show_end_values:
-            labels.extend(
-                (
-                    Label(2, label_y, minimum, 10, "axis"),
-                    Label(width - 2, label_y, maximum, 10, "axis", Align.RIGHT),
-                )
-            )
-        labels.append(Label(width - 4, max(origin_y - 15, 0), "x", 11, "axis", Align.RIGHT))
-        positive = (
-            next((value for value in ticks if 0 < value < window.x_max), None)
-            if window.x_min <= 0
-            else None
-        )
-        if positive is not None:
-            x, _ = window.to_screen(positive, 0, width, height)
-            labels.append(Label(x + 3, label_y, _format_tick(positive), 10, "axis"))
-    if window.x_min <= 0 <= window.x_max:
-        segments.extend(((origin_x, 0), (origin_x, height)))
-        segments.extend(((origin_x - 4, 5), (origin_x, 0)))
-        segments.extend(((origin_x + 4, 5), (origin_x, 0)))
-        ticks = tick_values(window.y_min, window.y_max)
-        for value in ticks:
-            _, y = window.to_screen(0, value, width, height)
-            segments.extend(((origin_x - tick_size, y), (origin_x + tick_size, y)))
-        label_x = max(origin_x - 6, 0)
-        minimum, maximum = _format_end_values(window.y_min, window.y_max)
-        if show_end_values:
-            labels.extend(
-                (
-                    Label(label_x, 1, maximum, 10, "axis", Align.RIGHT),
-                    Label(label_x, height - 12, minimum, 10, "axis", Align.RIGHT),
-                )
-            )
-        labels.append(Label(min(origin_x + 5, width - 11), 1, "y", 11, "axis"))
-        positive = (
-            next((value for value in ticks if 0 < value < window.y_max), None)
-            if window.y_min <= 0
-            else None
-        )
-        if positive is not None:
-            _, y = window.to_screen(0, positive, width, height)
-            labels.append(
-                Label(label_x, max(y - 12, 0), _format_tick(positive), 10, "axis", Align.RIGHT)
-            )
-    return [Segments(tuple(segments), Stroke("axis", 1.2)), *labels] if segments else []
-
-
-def _format_end_values(minimum: float, maximum: float) -> tuple[str, str]:
-    for precision in range(3, 18):
-        labels = (f"{minimum:.{precision}g}", f"{maximum:.{precision}g}")
-        if labels[0] != labels[1]:
-            return labels
-    return (repr(minimum), repr(maximum))
-
-
-def _format_tick(value: float) -> str:
-    return f"{value:.3g}" if math.isfinite(value) else ""
 
 
 def new_graphs(problem: Problem) -> Graphs:
@@ -649,6 +588,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "show_end_values": graphs.show_end_values,
         "entry_shown": graphs.entry_shown,
         "grid_style": graphs.grid_style.value,
+        "scales": [graphs.x_scale, graphs.y_scale],
         "objects": [item.dump() for item in graphs.objects],
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
@@ -713,6 +653,19 @@ def _load_active(graphs: Graphs, data: dict[str, Any]) -> None:
         graphs.active_index = active
 
 
+def _saved_scales(saved: object) -> tuple[float | None, float | None]:
+    """The tick spacings a document kept: a positive number, or None for automatic."""
+
+    def one(value: object) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        return float(value) if math.isfinite(value) and value > 0 else None
+
+    if not isinstance(saved, list) or len(saved) != 2:  # noqa: PLR2004
+        return None, None
+    return one(saved[0]), one(saved[1])
+
+
 def load_graphs(
     page_type: PageType, problem: Problem, data: dict[str, Any]
 ) -> Generator[Any, None, Graphs]:
@@ -722,6 +675,7 @@ def load_graphs(
     graphs.show_axes = data.get("show_axes") is not False
     graphs.show_end_values = data.get("show_end_values") is not False
     graphs.entry_shown = data.get("entry_shown") is not False
+    graphs.x_scale, graphs.y_scale = _saved_scales(data.get("scales"))
     grid_style = data.get("grid_style")
     if isinstance(grid_style, str) and grid_style in {style.value for style in GridStyle}:
         graphs.grid_style = GridStyle(grid_style)
