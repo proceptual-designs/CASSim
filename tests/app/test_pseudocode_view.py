@@ -1268,3 +1268,63 @@ def test_the_gutter_allows_for_the_gap_before_the_cursor() -> None:
     line = "a" * 46  # 460 px: 1 px more room than Flutter gives the text
     app.set_source(f"{line}\nprint 1")
     assert app.line_number_gutter.value == "1\n\n2"
+
+
+def test_every_palette_symbol_is_accepted_by_the_pseudocode() -> None:
+    """The √π palette offers only what the syntax page lists, and each one runs."""
+    from cassim.devices.pseudocode.ui.symbol_palette import SYMBOL_GROUPS  # noqa: PLC0415
+    from cassim.runtime.pseudocode.lexer import SUPERSCRIPT_RUN  # noqa: PLC0415
+
+    programs = {
+        "←": "x ← 2\nprint x",
+        "≠": "print 1 ≠ 2",
+        "≤": "print 1 ≤ 2",
+        "≥": "print 1 ≥ 2",
+        "×": "print 2 × 3",
+        "÷": "print 6 ÷ 3",
+        "√()": "print √(4)",
+        "||": "print |-2|",
+        "π": "print π",
+        "ⅇ": "print ⅇ",
+        "∞": "print ∞",
+        "ᴇ": "print 2ᴇ3",
+        "∧": "print true ∧ false",
+        "∨": "print true ∨ false",
+        "¬": "print ¬ true",
+    }
+    for _, symbols in SYMBOL_GROUPS:
+        for symbol in symbols:
+            if all(char in SUPERSCRIPT_RUN for char in symbol.text):
+                continue  # a superscript, read by the lexer's own table
+            result = run(programs[symbol.text], Settings())
+            assert result.error is None, symbol
+
+
+def test_the_palette_inserts_at_the_caret_of_the_field_used_last() -> None:
+    from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at  # noqa: PLC0415
+
+    assert insert_at("x  2", 2, 2, Symbol("←", "Assign")) == ("x ← 2", 3)
+    assert insert_at("y ← 4", 4, 5, Symbol("√()", "Square root", caret=1)) == ("y ← √()", 6)
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("x  2")
+    app.editor_selection = (2, 2)
+    app.insert_symbol(Symbol("←", "Assign"))
+    assert (app.source(), app.editor_selection) == ("x ← 2", (3, 3))
+    assert app.fallback_editor.selection is not None
+    assert app.fallback_editor.selection.extent_offset == 3
+
+    app.set_insert_target("console")
+    app.console_input.value = "1 2"
+    app.console_selection = (1, 2)
+    app.insert_symbol(Symbol("×", "Multiply"))
+    assert app.console_input.value == "1×2"
+    assert app.source() == "x ← 2"  # the code is left alone
+
+
+def test_the_palette_button_replaces_the_trace_toggle_on_the_toolbar() -> None:
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    assert app.symbol_button in app.toolbar.controls
+    assert app.trace_layout not in app.toolbar.controls
+    first_row = app.trace_controls.controls[0].controls  # ty: ignore[unresolved-attribute]
+    assert first_row.index(app.trace_layout) == first_row.index(app.run_button) - 1

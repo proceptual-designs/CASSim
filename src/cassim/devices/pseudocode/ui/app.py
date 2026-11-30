@@ -41,6 +41,7 @@ from cassim.devices.pseudocode.typing_aids import (
 )
 from cassim.devices.pseudocode.ui.call_window import CallWindow
 from cassim.devices.pseudocode.ui.panes import BoxedPane, PaneOptions
+from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at, palette
 from cassim.devices.pseudocode.ui.trace_grid import (
     CONDITION_COLUMN_WIDTH,
     LINE_COLUMN_WIDTH,
@@ -353,6 +354,10 @@ class CodeApp:
         self.typed_paste = False
         self.edit_generation = 0  # counts edits, so only the last one before a pause acts
         self.symbol_char_width = 0.0
+        # Where the √π palette inserts: the field used last, at its last selection.
+        self.insert_target = "code"
+        self.editor_selection = (len(EXAMPLE), len(EXAMPLE))
+        self.console_selection = (0, 0)
         # Other characters, each measured in its own hidden sample: ≠ and ≤ come from the
         # code font, ← and ⌊ from the fallback fonts, so one symbol width is not enough.
         self.char_widths: dict[str, float] = {}
@@ -373,6 +378,8 @@ class CodeApp:
             label_style=ft.TextStyle(size=1, color="transparent"),
             tooltip="Code editor",
             on_change=self.on_fallback_source,
+            on_focus=lambda _: self.set_insert_target("code"),
+            on_selection_change=self.on_editor_selection,
             expand=True,  # fill the pane: lines wrap only when the pane is too narrow
         )
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
@@ -494,6 +501,8 @@ class CodeApp:
             dense=True,
             width=180,
             on_submit=self.submit_console,
+            on_focus=lambda _: self.set_insert_target("console"),
+            on_selection_change=self.on_console_selection,
         )
         self.console_scroll = ft.Column(
             [
@@ -538,12 +547,18 @@ class CodeApp:
             self.trace,
             PaneOptions(height=420, minimum=240),
         )
+        self.symbol_button = ft.Button(
+            "√π",
+            on_click=self.open_symbols,
+            style=_control_style(),
+            tooltip="Symbols and templates",
+        )
         self.toolbar = ft.Row(
             [
                 self.app_menu,
                 self.number_button,
                 self.angle_button,
-                self.trace_layout,
+                self.symbol_button,
             ],
             scroll=ft.ScrollMode.AUTO,
             spacing=8,
@@ -642,6 +657,7 @@ class CodeApp:
             [
                 ft.Row(
                     [
+                        self.trace_layout,
                         self.run_button,
                         self.stop_button,
                         self.start_button,
@@ -822,11 +838,13 @@ class CodeApp:
             self.number_button,
             self.angle_button,
             self.language_switch,
+            self.symbol_button,
             self.trace_layout,
             self.run_button,
             self.stop_button,
-            self.step_button,
             self.start_button,
+            self.back_button,
+            self.step_button,
             self.end_button,
         ]
 
@@ -868,6 +886,61 @@ class CodeApp:
                 run_task(self.typing_aid_after_pause, self.edit_generation)
         self.refresh_line_numbers()
         self.mark_dirty()
+
+    def set_insert_target(self, target: str) -> None:
+        self.insert_target = target
+
+    def on_editor_selection(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
+        self.editor_selection = (event.selection.start, event.selection.end)
+
+    def on_console_selection(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
+        self.console_selection = (event.selection.start, event.selection.end)
+
+    def open_symbols(self, _: object = None) -> None:
+        """The √π palette: a symbol or template goes in at the caret of the code or the
+        console input, whichever was used last."""
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Symbols"),
+                content=ft.Container(
+                    palette(self.pick_symbol, CODE_FONT, [MATH_FONT, SYMBOL_FONT]),
+                    width=420,
+                ),
+                actions=[ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog())],
+            )
+        )
+
+    def pick_symbol(self, symbol: Symbol) -> None:
+        self.page.pop_dialog()
+        self.insert_symbol(symbol)
+
+    def insert_symbol(self, symbol: Symbol) -> None:
+        if self.insert_target == "console":
+            field = self.console_input
+            text, caret = insert_at(str(field.value or ""), *self.console_selection, symbol)
+            field.value = text
+            self.console_selection = (caret, caret)
+        elif self.cm is not None:
+            self.cm.replaceSelection(symbol.text)
+            if symbol.caret:
+                self.cm.execCommand("goCharLeft")  # into the template's brackets
+            self.cm.focus()
+            return
+        else:
+            field = self.fallback_editor
+            previous = self.current_source
+            text, caret = insert_at(previous, *self.editor_selection, symbol)
+            field.value = text
+            self.editor_selection = (caret, caret)
+            self.current_source = text
+            self.highlighted_line = 0  # the trace no longer matches the code
+            self.refresh_line_numbers()
+            self.mark_dirty()
+        field.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(field)
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is not None:
+            run_task(field.focus)
 
     def note_typed(self, previous: str, text: str) -> None:
         """Widen the region typed since the last conversion to cover this edit."""
@@ -1223,6 +1296,7 @@ class CodeApp:
         if self.cm is not None:
             self.cm.setValue(text)
         self.fallback_editor.value = text
+        self.editor_selection = (len(text), len(text))  # the caret goes to the end
         self.refresh_line_numbers()
         if hasattr(self.page, "update"):
             self.fallback_editor.update()
