@@ -1351,3 +1351,83 @@ def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -
         source = getattr(examples, name)
         assert "renamed" not in pseudocode_to_python(source), name
         assert not any(line.lstrip().startswith("#") for line in source.splitlines()), name
+
+
+def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None:
+    from cassim.devices.pseudocode.typing_aids import convert_region  # noqa: PLC0415
+    from cassim.devices.pseudocode.ui.symbol_palette import (  # noqa: PLC0415
+        SYMBOL_GROUPS,
+        TEMPLATE_WIDTH,
+        Symbol,
+        hint,
+        palette,
+        typed_forms,
+    )
+
+    assert hint(Symbol("←", "Assign")) == r"Assign (←): <-, \gets, \leftarrow"
+    assert hint(Symbol("√()", "Square root", caret=1)) == r"Square root √(): \sqrt"
+    assert hint(Symbol("||", "Absolute value", caret=1)) == "Absolute value ||"
+    for _, symbols in SYMBOL_GROUPS:
+        templates = [symbol.caret > 0 for symbol in symbols]
+        assert templates == sorted(templates), "templates go last in their group"
+        for symbol in symbols:
+            for typed in typed_forms(symbol):
+                if typed == "^(…)":
+                    continue
+                text = f"x{typed} "
+                assert (
+                    convert_region(text, 0, len(text))
+                    == f"x{symbol.text[:1] if symbol.caret else symbol.text} "
+                ), typed
+    buttons = [b for row in palette(lambda _: None, "f", []).controls[1::2] for b in row.controls]  # ty: ignore[unresolved-attribute]
+    assert {b.width for b in buttons if "□" in b.content.value} == {TEMPLATE_WIDTH}
+
+
+def test_a_line_number_hints_at_its_step_and_the_call_window_steps_back() -> None:
+    app = call_window_app()
+    table, columns, rows = app.update_vertical_trace()
+    app.draw_trace_table(columns, rows, app.call_rows(table))
+
+    def cell_hints(control: object) -> list[str]:
+        found = (
+            [control.tooltip]
+            if isinstance(control, ft.Container) and isinstance(control.tooltip, str)
+            else []
+        )
+        for name in ("content", "controls"):
+            child = getattr(control, name, None)
+            for item in child if isinstance(child, list) else [child]:
+                if isinstance(item, ft.Control):
+                    found.extend(cell_hints(item))
+        return found
+
+    assert [h for h in cell_hints(app.trace) if h.startswith("Step ")][:2] == ["Step 1", "Step 2"]
+
+    app.show_call(1)
+    window = app.call_windows[-1]
+    labels = [b.content for b in _buttons(window.frame)]
+    assert labels[:4] == ["First", "Back", "Step", "Last"]
+    back = next(b for b in _buttons(window.frame) if b.content == "Back")
+    cast("Callable[[object], object]", back.on_click)(None)
+    assert "3 / 4 steps" in texts(window.frame)
+
+
+def test_the_gutter_uses_each_lines_measured_rows_over_the_estimate() -> None:
+    """Flutter wraps each line's hidden copy as it wraps the editor; that height wins over
+    the estimate from character widths (Simon, 2026-12-01: a comment wrapped at `big²`
+    while the gutter's numbers did not)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width = 10.0
+    app.editor_width = EDITOR_SIDE_PADDING + 200
+    app.set_source("// sums of big and of big²\nprint 1")
+    assert app.line_number_gutter.value == "1\n\n2"  # estimated: 26 characters in 200 px
+    probes = app.line_probes.controls
+    assert [p.content.value for p in probes] == ["// sums of big and of big²", "print 1"]  # ty: ignore[unresolved-attribute]
+    assert {p.width for p in probes} == {200}  # ty: ignore[unresolved-attribute]
+
+    measured = probes[0].on_size_change  # ty: ignore[unresolved-attribute]
+    measured(SimpleNamespace(width=200, height=3 * ROW_HEIGHT))
+    assert app.line_number_gutter.value == "1\n\n\n2"
+    probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))
+    app.highlight_line(2)
+    assert app.line_band.top == EDITOR_TOP + 3 * ROW_HEIGHT

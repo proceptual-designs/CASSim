@@ -69,7 +69,10 @@ class TraceGrid:
         columns: list[Column],
         rows: list[list[str]],
         calls: dict[int, int] | None = None,
+        first_step: int = 1,
     ) -> ft.Control:
+        """`first_step` is the step the first row is: a Line cell's hint says which step its
+        row is (rows hidden above a long table shift it)."""
         for key, _, default in columns:
             if key not in self.resized:
                 self.widths[key] = default
@@ -84,7 +87,7 @@ class TraceGrid:
             cells = [
                 self._call_cell(key, value, calls[number])
                 if key == "__output__" and number in calls
-                else self._cell(key, value)
+                else self._cell(key, value, f"Step {first_step + number}")
                 for (key, _, _), value in zip(columns, row, strict=True)
             ]
             for (key, _, _), control in zip(columns, cells, strict=True):
@@ -152,7 +155,7 @@ class TraceGrid:
             alignment=ft.Alignment.CENTER_LEFT,
         )
 
-    def _cell(self, key: str, value: str) -> ft.Container:
+    def _cell(self, key: str, value: str, step: str = "") -> ft.Container:
         return ft.Container(
             ft.Text(
                 value,
@@ -166,6 +169,7 @@ class TraceGrid:
             padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             border=ft.Border.all(1),
             alignment=ft.Alignment.CENTER_LEFT,
+            tooltip=step if key == "__line__" and step else None,
         )
 
     def _call_cell(self, key: str, value: str, call: int) -> ft.Container:

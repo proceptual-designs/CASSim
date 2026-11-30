@@ -421,10 +421,16 @@ class CodeApp:
         # character and of a symbol, so the gutter knows where long lines wrap.
         self.code_sample = ft.Text("0" * PROBE_LENGTH, style=self.editor_text_style())
         self.symbol_sample = ft.Text("←" * PROBE_LENGTH, style=self.editor_text_style())
+        # One hidden copy of each code line, at the editor's text width: Flutter wraps it
+        # as it wraps the editor, so its height gives the line's rows (the estimate from
+        # character widths is only the fallback until it is measured).
+        self.line_probes = ft.Column([], spacing=0, tight=True)
+        self.measured_rows: dict[tuple[str, float], int] = {}
         self.sample_column = ft.Column(
             [
                 ft.Container(self.code_sample, on_size_change=self.measured_sample("code")),
                 ft.Container(self.symbol_sample, on_size_change=self.measured_sample("symbol")),
+                self.line_probes,
             ],
             spacing=0,
             tight=True,
@@ -762,6 +768,12 @@ class CodeApp:
         for sample in (self.code_sample, self.symbol_sample, *self.char_samples.values()):
             sample.style = self.editor_text_style()  # re-measured in the new font
             _safe_update(sample)
+        self.measured_rows.clear()
+        for probe in self.line_probes.controls:
+            text = cast("ft.Container", probe).content
+            if isinstance(text, ft.Text):
+                text.style = self.editor_text_style()
+        _safe_update(self.line_probes)
         self.refresh_line_numbers()  # the character width sets where lines wrap
         if self.cm is not None:
             family = (
@@ -1095,12 +1107,66 @@ class CodeApp:
 
         return measured
 
+    def rows_for(self, line: str) -> int:
+        """The rows the editor draws `line` on: as measured by its probe, else estimated."""
+        width = self.text_width()
+        measured = self.measured_rows.get((line, width))
+        return measured or wrapped_rows(line, width, self.char_width)
+
+    def probe_lines(self, source: str) -> None:
+        """Give each code line a hidden copy at the editor's text width to be measured."""
+        width = self.text_width()
+        if width <= 0:
+            return
+        lines = source.splitlines()
+        probes = self.line_probes.controls
+        changed = len(probes) != len(lines)
+        del probes[len(lines) :]
+        for index, line in enumerate(lines):
+            if index == len(probes):
+                text = ft.Text(line, style=self.editor_text_style())
+                probe = ft.Container(text, width=width)
+                probe.on_size_change = self.measured_line(probe, text)
+                probes.append(probe)
+                changed = True
+                continue
+            probe = cast("ft.Container", probes[index])
+            text = cast("ft.Text", probe.content)
+            if text.value != line or probe.width != width:
+                text.value, probe.width, changed = line, width, True
+        if changed:
+            _safe_update(self.line_probes)
+
+    def measured_line(
+        self, probe: ft.Container, text: ft.Text
+    ) -> Callable[[ft.LayoutSizeChangeEvent], None]:
+        def measured(event: ft.LayoutSizeChangeEvent) -> None:
+            key = (str(text.value or ""), float(probe.width or 0))
+            rows = max(1, round(event.height / ROW_HEIGHT))
+            if self.measured_rows.get(key) != rows:
+                self.measured_rows[key] = rows
+                self.draw_line_numbers()
+
+        return measured
+
+    def draw_line_numbers(self) -> None:
+        source = str(self.fallback_editor.value or "")
+        self.line_number_gutter.value = "\n".join(
+            "\n".join([str(number)] + [""] * (self.rows_for(line) - 1))
+            for number, line in enumerate(source.splitlines(), start=1)
+        )
+        _safe_update(self.line_number_gutter)
+        self.highlight_line(self.highlighted_line)  # wrapping may have moved it
+
     def refresh_line_numbers(self) -> None:
         source = str(self.fallback_editor.value or "")
         self.sample_characters(source)
+        self.probe_lines(source)
         self.line_number_gutter.value = self._line_numbers_for(
             source, self.text_width(), self.char_width
         )
+        if self.measured_rows:
+            self.draw_line_numbers()
         self.fallback_editor.min_lines = max(12, len(source.splitlines()) + 1)
         self.line_number_gutter.visible = self.line_numbers_visible
         _safe_update(self.line_number_gutter)
@@ -1115,12 +1181,9 @@ class CodeApp:
         if not 1 <= line <= len(lines):
             self.line_band.visible = False
         else:
-            width = self.text_width()
-            rows_before = sum(wrapped_rows(t, width, self.char_width) for t in lines[: line - 1])
+            rows_before = sum(self.rows_for(text) for text in lines[: line - 1])
             self.line_band.top = EDITOR_TOP + rows_before * ROW_HEIGHT
-            self.line_band.height = (
-                wrapped_rows(lines[line - 1], width, self.char_width) * ROW_HEIGHT
-            )
+            self.line_band.height = self.rows_for(lines[line - 1]) * ROW_HEIGHT
             self.line_band.visible = True
         _safe_update(self.line_band)
 
@@ -2162,10 +2225,14 @@ window.CASSimTypingAids = function(editor, change) {
 
         controls = ft.Row(
             [
+                # in the same order as the trace pane's
+                ft.Button("First", on_click=lambda _: go(0), style=_control_style(self.theme)),
+                ft.Button(
+                    "Back", on_click=lambda _: go(shown[0] - 1), style=_control_style(self.theme)
+                ),
                 ft.Button(
                     "Step", on_click=lambda _: go(shown[0] + 1), style=_control_style(self.theme)
                 ),
-                ft.Button("First", on_click=lambda _: go(0), style=_control_style(self.theme)),
                 ft.Button("Last", on_click=lambda _: go(total), style=_control_style(self.theme)),
                 counter,
             ],
@@ -2211,7 +2278,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.trace_note.value = (
             f"Rows 1 to {hidden} are hidden; drag the slider back to see them." if hidden else ""
         )
-        self.show_trace(self.trace_grid.build(columns, rows, calls))
+        self.show_trace(self.trace_grid.build(columns, rows, calls, first_step=hidden + 1))
 
     def show_trace(self, grid: ft.Control) -> None:
         self.trace_note.visible = bool(self.trace_note.value)
