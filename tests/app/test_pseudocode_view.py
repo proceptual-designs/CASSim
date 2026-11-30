@@ -1328,3 +1328,26 @@ def test_the_palette_button_replaces_the_trace_toggle_on_the_toolbar() -> None:
     assert app.trace_layout not in app.toolbar.controls
     first_row = app.trace_controls.controls[0].controls  # ty: ignore[unresolved-attribute]
     assert first_row.index(app.trace_layout) == first_row.index(app.run_button) - 1
+
+
+def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -> None:
+    """dialect.md section 14: the pseudocode and its Python use the same names, so none
+    may be a Python builtin the translator has to rename; comments are `//` (the syntax
+    page's recommended form)."""
+    from cassim.devices.pseudocode.ui import app as examples  # noqa: PLC0415
+    from cassim.runtime.pseudocode import pseudocode_to_python  # noqa: PLC0415
+
+    for name in (
+        "EXAMPLE",
+        "LINEAR",
+        "BISECTION",
+        "GCD_LCM",
+        "PRIME_SIEVE",
+        "DICE_MAX_STATS",
+        "D4_SAMPLE_SPACE",
+        "LEFT_RIEMANN",
+        "POLYNOMIAL_NEWTON",
+    ):
+        source = getattr(examples, name)
+        assert "renamed" not in pseudocode_to_python(source), name
+        assert not any(line.lstrip().startswith("#") for line in source.splitlines()), name
