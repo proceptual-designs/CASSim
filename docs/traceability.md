@@ -171,8 +171,8 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PWA-002 | Must | `tests/app/test_full_screen.py`, `tests/e2e/test_pwa.py`, `tests/unit/test_bundles.py` |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
 | FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/app/test_full_screen.py`, `tests/e2e/test_pwa.py` |
-| FR-PROF-001 | Could | `tests/device/test_devices.py` |
-| FR-PROF-002 | Must | `tests/device/test_devices.py` |
+| FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_dialect.py` |
+| FR-PROF-002 | Must | `tests/device/test_devices.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-006 | Should | `tests/device/test_serialize.py` |
 | FR-PROF-008 | Could | `tests/device/test_devices.py`, `tests/test_architecture.py`, `tests/unit/test_bundles.py` |
 | FR-PROF-009 | Could | `tests/device/test_serialize.py`, `tests/devices/scientific/test_scientific_files.py` |

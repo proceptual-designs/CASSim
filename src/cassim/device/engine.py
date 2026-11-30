@@ -23,6 +23,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
+from cassim.core.dialect import NSPIRE, Dialect
 from cassim.core.results import Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.values import Expr
@@ -486,7 +487,7 @@ def store_op(numbers: dict[str, float]) -> StoreOp:
     return {"op": "store", "numbers": numbers}
 
 
-def local_session(settings: Settings | None = None) -> Session:
+def local_session(settings: Settings | None = None, dialect: Dialect = NSPIRE) -> Session:
     """A `Session` that does its maths in this process.
 
     The import waits until one is wanted: it loads SymPy, which takes seconds in the browser, and
@@ -494,7 +495,7 @@ def local_session(settings: Settings | None = None) -> Session:
     """
     from cassim.core.session import Session  # noqa: PLC0415
 
-    return Session(settings)
+    return Session(settings, dialect=dialect)
 
 
 def _compile_graph(session: Session, name: str, expression: str) -> GraphCompileReply:
@@ -544,9 +545,11 @@ def _add_replies(
 
 
 class EngineCore:
-    """One Session per Problem id, driven by ops. Pure Python, no UI and no transport."""
+    """One Session per Problem id, driven by ops. Pure Python, no UI and no transport. Every
+    session reads and writes in `dialect`: the device's, which the worker is told by name."""
 
-    def __init__(self) -> None:
+    def __init__(self, dialect: Dialect = NSPIRE) -> None:
+        self.dialect = dialect
         self.sessions: dict[int, Session] = {}
         self.sheets: dict[int, ProblemSheets] = {}  # the Problems that have a sheet
         # Per Problem: the scope revision and settings of the last reply. A Problem with no entry
@@ -560,7 +563,7 @@ class EngineCore:
         checked = [check_op(op) for op in ops]  # all of them before any runs
         session = self.sessions.get(problem)
         if session is None:
-            session = self.sessions[problem] = local_session()
+            session = self.sessions[problem] = local_session(dialect=self.dialect)
         result: ResultPayload | None = None
         sheet_replies: dict[int, SheetReply] = {}
         graph_compiles: list[GraphCompileReply] = []

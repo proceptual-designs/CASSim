@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from cassim.core import errors
-from cassim.core import session as session_module
+from cassim.core import format as format_module
 from cassim.core.compat import sympy_adapter
 from cassim.core.session import Session
 from cassim.sheet.sheet import Sheet
@@ -44,7 +44,7 @@ def test_an_unexpected_exception_while_formatting_is_shown(monkeypatch):
     def to_text(*_args):
         raise KeyError("shape")
 
-    monkeypatch.setattr(session_module, "to_text", to_text)
+    monkeypatch.setattr(format_module, "to_text", to_text)  # what the Nspire's dialect writes with
     assert Session().eval("1+1").error == "Internal error: KeyError: 'shape'"
 
 
