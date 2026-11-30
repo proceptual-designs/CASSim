@@ -19,13 +19,15 @@ if TYPE_CHECKING:
     from cassim.app.theme import Theme
 
 WELCOME = "Hi! Choose a CAS Calculator or other tool to start"
-APP_CHOICES = ("nspire", "classpad", "prime", "pseudocode", "scientific")
+# The last is PLAN.md's MS2, a later app: listed so that it is seen to be coming.
+APP_CHOICES = ("nspire", "classpad", "prime", "pseudocode", "scientific", "scientific_advanced")
 APP_NAMES = {
     "nspire": "Nspire",
     "classpad": "Classpad",
     "prime": "Prime",
     "pseudocode": "Pseudocode & Python",
     "scientific": "Scientific",
+    "scientific_advanced": "Advanced scientific",
 }
 APP_HINTS = {
     "nspire": "Handheld graphing and CAS",
@@ -33,6 +35,7 @@ APP_HINTS = {
     "prime": "Prime calculator",
     "pseudocode": "Write and trace algorithms",
     "scientific": "Scientific calculator",
+    "scientific_advanced": "Complex numbers, vectors and solvers",
 }
 APP_GLYPHS = {
     "nspire": "ℕ",  # noqa: RUF001 - requested double-struck N
@@ -42,6 +45,7 @@ APP_GLYPHS = {
 APP_ICONS = {
     "pseudocode": ft.Icons.CODE,
     "scientific": ft.Icons.SCIENCE_OUTLINED,
+    "scientific_advanced": ft.Icons.FUNCTIONS,  # a sigma: the sums and calculus it adds
 }
 
 

@@ -251,7 +251,7 @@ The last table of this section holds the CASSim Scientific requirements (FR-FX, 
 | FR-PROF-009 | A document file and a share link carry the id of their profile. A bundle that holds that profile opens them; a bundle that does not names the site that does, links to it, and changes nothing. | C | T |
 | FR-PROF-010 | The `all` bundle has a shell-level **Home** screen which owns no calculator document and is drawn without importing a device's Flet UI or engine. | C | E/I |
 | FR-PROF-011 | Home displays an original CASSim icon and the exact message “Hi! Choose a CAS Calculator or other tool to start” | C | D/E |
-| FR-PROF-012 | Home presents the choices **Nspire**, **Classpad**, **Prime**, **Pseudocode & Python** and **Scientific**, in that order, whether or not they are implemented or included in the build. | C | E |
+| FR-PROF-012 | Home presents the choices **Nspire**, **Classpad**, **Prime**, **Pseudocode & Python**, **Scientific** and **Advanced scientific**, in that order, whether or not they are implemented or included in the build. | C | E |
 | FR-PROF-013 | Only an implemented profile included in the bundle is enabled. An unavailable Home choice is greyed out and marked coming soon; pointer, keyboard and programmatic activation cannot open it. | C | E |
 | FR-PROF-014 | Selecting an enabled choice mounts it. Every normal launch of the `all` bundle opens Home; no last-used device is remembered (revised 2026-11-21). | C | T/E |
 | FR-PROF-015 | A direct app route (`#/app/<id>`) or a share link opens its bundled device; a route naming a device that is not bundled shows Home. | C | T/E |

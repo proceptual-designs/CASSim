@@ -40,8 +40,9 @@ def test_home_lists_all_choices_and_only_enables_bundled_apps() -> None:
         "Prime",
         "Pseudocode & Python",
         "Scientific",
+        "Advanced scientific",
     ]
-    assert [choice.available for choice in choices] == [True, False, False, True, False]
+    assert [choice.available for choice in choices] == [True, False, False, True, False, False]
 
 
 def test_home_uses_the_published_app_icon() -> None:
