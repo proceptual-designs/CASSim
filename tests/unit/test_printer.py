@@ -11,10 +11,11 @@ from cassim.core import ast
 from cassim.core.ast import BINARY_PREC, COMPARE_OPS, POSTFIX_OPS
 from cassim.core.errors import TISyntaxError
 from cassim.core.format import to_ascii
-from cassim.core.lexer import WORD_OPERATORS
-from cassim.core.parser import COMMANDS, parse, parse_expression
+from cassim.core.parser import parse, parse_expression
+from cassim.devices.nspire.dialect.syntax import SYNTAX
 
-RESERVED = WORD_OPERATORS | set(COMMANDS) | {"define"}
+COMMANDS = SYNTAX.commands
+RESERVED = SYNTAX.word_operators | set(COMMANDS) | {"define"}
 
 names = st.one_of(
     st.from_regex(r"[a-z][a-z0-9_]{0,3}", fullmatch=True).filter(lambda s: s not in RESERVED),

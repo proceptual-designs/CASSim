@@ -15,8 +15,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from cassim.core.dialect import default_dialect
 from cassim.core.errors import MISSING_QUOTE, SYNTAX, TISyntaxError
-from cassim.core.syntax import NSPIRE, Syntax
+from cassim.core.syntax import Syntax
 
 
 class Kind(Enum):
@@ -34,10 +35,6 @@ class Token:
     text: str
     pos: int
     space_before: bool = False
-
-
-# The Nspire's word operators, for callers that do not read a line (the editor's highlighting).
-WORD_OPERATORS = NSPIRE.word_operators
 
 
 def _is_name_start(ch: str, syntax: Syntax) -> bool:
@@ -122,8 +119,10 @@ def _scan(src: str, i: int, space: bool, syntax: Syntax) -> tuple[Token, int]:
     raise TISyntaxError(SYNTAX, i)
 
 
-def tokenize(src: str, syntax: Syntax = NSPIRE) -> list[Token]:
-    """Split an entry line into tokens, ending with an EOF token."""
+def tokenize(src: str, syntax: Syntax | None = None) -> list[Token]:
+    """Split an entry line into tokens, ending with an EOF token. `syntax` is the default
+    dialect's unless named."""
+    syntax = syntax if syntax is not None else default_dialect().syntax
     tokens: list[Token] = []
     i = 0
     space = False

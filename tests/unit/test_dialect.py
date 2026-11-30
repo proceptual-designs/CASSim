@@ -12,17 +12,18 @@ from cassim.bundle import DEVICES
 from cassim.core import ast, catalog
 from cassim.core.catalog import Catalog
 from cassim.core.catalog.registry import eager
-from cassim.core.dialect import DIALECTS, NSPIRE, NspireDialect, dialect_named
+from cassim.core.dialect import DIALECTS, default_dialect, dialect_named
 from cassim.core.errors import TISyntaxError
 from cassim.core.lexer import tokenize
-from cassim.core.parser import COMMANDS, parse
+from cassim.core.parser import parse
 from cassim.core.session import Session
 from cassim.core.settings import Calc, Settings
-from cassim.core.syntax import NSPIRE as SYNTAX
 from cassim.core.syntax import Syntax
 from cassim.core.values import Str, Value
 from cassim.device.engine import EngineCore, local_session
 from cassim.devices import load
+from cassim.devices.nspire.dialect import NSPIRE, NspireDialect
+from cassim.devices.nspire.dialect.syntax import SYNTAX
 from cassim.doc.document import Document
 
 
@@ -192,4 +193,37 @@ def test_a_dialect_reads_lines_with_its_own_syntax() -> None:
     assert isinstance(statement, ast.Command)
     assert statement.name == "Shout"
     assert NSPIRE.syntax is SYNTAX
-    assert COMMANDS is SYNTAX.commands  # the module table is the Nspire's
+    assert default_dialect() is NSPIRE  # registered by the Nspire's package (tests/conftest)
+
+
+# ---- stage 3a: the Nspire's dialect is the device's, registered with core --------------------
+
+
+def test_with_no_dialect_registered_a_session_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SDD-16 3.1 stage 3 (decided 2026-12-01): core keeps a registry the device fills when
+    imported. With nothing registered, a session fails plainly; the editor, which an app
+    without a calculator also uses, knows no commands."""
+    from cassim.core import dialect as registry  # noqa: PLC0415
+    from cassim.device import editor  # noqa: PLC0415
+
+    monkeypatch.setattr(registry, "_default", [])
+    with pytest.raises(LookupError, match="no calculator dialect is registered"):
+        Session()
+    assert editor.catalog_spelling("sorta") is None
+    assert not editor.is_catalog_name("SortA")
+
+
+def test_the_worker_imports_its_devices_dialect() -> None:
+    source = worker_source("cassim.device.engine", "nspire")
+    assert "import cassim.devices.nspire.dialect" in source
+    assert 'dialect_named("nspire")' in source
+
+
+def test_core_holds_no_devices_tables() -> None:
+    """The Nspire's dialect and syntax are the device's; core keeps only the shapes."""
+    from cassim.core import dialect, syntax  # noqa: PLC0415
+
+    assert not hasattr(dialect, "NSPIRE")
+    assert not hasattr(dialect, "NspireDialect")
+    assert not hasattr(syntax, "NSPIRE")
+    assert dialect_named("nspire") is NSPIRE

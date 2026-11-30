@@ -151,7 +151,7 @@ class Catalog:
 
 
 # Every command CASSim has so far. The modules beside this one register into it on import; it is
-# the Nspire dialect's catalogue (`core.dialect.NspireDialect.catalog`).
+# the Nspire dialect's catalogue (`devices.nspire.dialect.NspireDialect.catalog`).
 SHARED = Catalog()
 
 

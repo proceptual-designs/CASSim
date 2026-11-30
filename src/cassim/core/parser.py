@@ -4,8 +4,6 @@ Precedence comes from the EOS table in the Reference Guide (see `Prec`). The gra
 guide does not settle are recorded in docs/decisions/0007-parser-grammar.md.
 """
 
-from collections.abc import Mapping
-
 from cassim.core.ast import (
     BINARY_PREC,
     COMPARE_OPS,
@@ -34,6 +32,7 @@ from cassim.core.ast import (
     String,
     Unary,
 )
+from cassim.core.dialect import default_dialect
 from cassim.core.errors import (
     MISSING_CLOSE_BRACE,
     MISSING_CLOSE_BRACKET,
@@ -43,7 +42,7 @@ from cassim.core.errors import (
     TISyntaxError,
 )
 from cassim.core.lexer import Kind, Token, tokenize
-from cassim.core.syntax import NSPIRE, Syntax
+from cassim.core.syntax import Syntax
 
 # A budget on how deep a tree may be, so that the parser and every later recursive walk stay well
 # inside Python's stack, including under Pyodide. Nesting costs more than one more term in a chain
@@ -52,9 +51,6 @@ from cassim.core.syntax import NSPIRE, Syntax
 MAX_DEPTH = 240
 _NESTING_COST = 3
 
-# Statements written without parentheses, in the Nspire's syntax (`core.syntax`), for callers
-# that do not read a line. Control flow (If, For, ...) belongs to cassim.basic.
-COMMANDS: Mapping[str, str] = NSPIRE.commands
 _DEFINE = "define"
 _VISIBILITY = {"libpub": "LibPub", "libpriv": "LibPriv"}
 _NEEDS_PARENS = frozenset("√∫∏∑")
@@ -76,7 +72,8 @@ def _infix_prec(op: str) -> int:
 
 
 class _Parser:
-    def __init__(self, text: str, *, display: bool = False, syntax: Syntax = NSPIRE) -> None:
+    def __init__(self, text: str, *, display: bool = False, syntax: Syntax | None = None) -> None:
+        syntax = syntax if syntax is not None else default_dialect().syntax
         self._commands = syntax.commands
         self._tokens = tokenize(text, syntax)
         self._i = 0
@@ -379,12 +376,12 @@ def _flatten_nested(matrix: Matrix) -> Matrix:
     return Matrix(tuple(inner))
 
 
-def parse(text: str, syntax: Syntax = NSPIRE) -> Line:
+def parse(text: str, syntax: Syntax | None = None) -> Line:
     """Parse one entry line in `syntax` (the Nspire's unless named). Raises TISyntaxError if it
     cannot be read."""
     return _Parser(text, syntax=syntax).line()
 
 
-def parse_expression(text: str, syntax: Syntax = NSPIRE) -> Expr:
+def parse_expression(text: str, syntax: Syntax | None = None) -> Expr:
     """Parse text that must be a single expression, such as a displayed result."""
     return _Parser(text, display=True, syntax=syntax).only_expression()

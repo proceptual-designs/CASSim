@@ -6,8 +6,7 @@ what differs is the vocabulary: which spellings fold to which symbols (`<=` to `
 them, and the statements written without parentheses. A `Syntax` holds those as data, and the
 lexer and parser read a line with one (`tokenize(src, syntax)`, `parse(line, syntax)`).
 
-`NSPIRE` is the TI-Nspire CX CAS's: the tables `core/` has always had. Stage 3 moves it into
-`devices/nspire/dialect/`.
+A device's syntax is its own data: the Nspire's is `devices/nspire/dialect/syntax.py`.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
 
 
 @dataclass(frozen=True)
@@ -59,55 +57,3 @@ class Syntax:
         """A compiled pattern: `operator`, `postfix_at`, `at_constant`, `at_name`, `number`,
         `dms`, `inverse_name`, `caret_inverse` or `arrow_name`."""
         return self._compiled[name]
-
-
-_NSPIRE_COMMANDS = """
-    ANOVA ANOVA2way ClearAZ ClrErr CopyVar CubicReg DelVar Disp DispAt ExpReg Fill
-    FiveNumSummary FTest_2Samp LinRegBx LinRegMx LinRegtIntervals LinRegtTest LnReg Local
-    Lock Logistic LogisticD LU MedMed MultReg MultRegIntervals MultRegTests OneVar PassErr
-    PowerReg QR QuadReg QuartReg RandSeed RefreshProbeVars Request RequestStr SinReg SortA
-    SortD Text tInterval tInterval_2Samp tTest tTest_2Samp TwoVar unLock Wait zInterval
-    zInterval_1Prop zInterval_2Prop zInterval_2Samp zTest zTest_1Prop zTest_2Prop
-    zTest_2Samp χ²2way χ²GOF
-"""
-_NSPIRE_ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑")
-
-NSPIRE = Syntax(
-    operators=MappingProxyType(
-        {
-            ":=": ":=",
-            "<=>": "⇔",
-            "=>": "⇒",
-            "<=": "≤",
-            ">=": "≥",
-            "/=": "≠",
-            "->": "→",
-            "@>": "▶",
-            "@<": "∠",
-            "►": "▶",  # the guide's glyph; ▶ is the one the handheld shows
-            "−": "-",
-            "·": "*",
-            "×": "*",
-            "∗": "*",
-            ".^": ".^",
-            ".*": ".*",
-            "./": "./",
-            ".+": ".+",
-            ".-": ".-",
-            **{ch: ch for ch in "+-*/^=<>≤≥≠(){}[],;:|!%°'&#∠→▶ᵀʳᵍ⇒⇔"},
-        }
-    ),
-    postfix_at=MappingProxyType({"t": "ᵀ", "r": "ʳ", "g": "ᵍ", "d": "°"}),
-    at_constants=MappingProxyType({"e": "ⅇ", "i": "ⅈ"}),
-    word_operators=frozenset({"and", "or", "not", "xor", "nor", "nand"}),
-    one_char_names=_NSPIRE_ONE_CHAR_NAMES,
-    not_name_chars=_NSPIRE_ONE_CHAR_NAMES | frozenset("ᵀʳᵍᴇ"),
-    commands=MappingProxyType({name.casefold(): name for name in _NSPIRE_COMMANDS.split()}),
-    number=r"0[bB][01]+|0[hH][0-9a-fA-F]+|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:(?:ᴇ|@E)[+-]?[0-9]+)?",
-    dms=r"""[0-9]+(?:\.[0-9]*)?(?:°|@d)[0-9]+(?:\.[0-9]*)?'(?:[0-9]+(?:\.[0-9]*)?")?""",
-    # TI displays inverse functions this way; arcsin is the typed form.
-    inverse_name=r"(?:sin|cos|tan|sec|csc|cot)h?⁻¹",
-    # Typed on the keyboard, `sin^-1(x)` is the inverse sine, not `1/sin`; `sin(x)^-1` is not.
-    caret_inverse=r"(sin|cos|tan|sec|csc|cot)(h?)\^(?:-1|\(-1\))(?=\()",
-    arrow_name=r"(freqTable|list|mat|exp|P|R)(?:▶|►|@>)(list|mat|Rx|Ry|Pr|Pθ|Ptheta)(?=\()",
-)

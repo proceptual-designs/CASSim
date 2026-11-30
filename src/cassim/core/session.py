@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from cassim.core import ast, errors
 from cassim.core.compat import sympy_adapter as cas
-from cassim.core.dialect import NSPIRE, Dialect
+from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
 from cassim.core.results import Result, VariableInfo
@@ -30,8 +30,8 @@ __all__ = ["Result", "Session", "VariableInfo"]  # the two rows are defined in `
 class Session:
     """One Problem's calculations, read and written in `dialect` (the Nspire's unless named)."""
 
-    def __init__(self, settings: Settings | None = None, *, dialect: Dialect = NSPIRE) -> None:
-        self.dialect = dialect
+    def __init__(self, settings: Settings | None = None, *, dialect: Dialect | None = None) -> None:
+        self.dialect = dialect = dialect if dialect is not None else default_dialect()
         self._settings = settings if settings is not None else dialect.default_settings()
         self._ans: Value | None = None
         self.scope = Scope()
