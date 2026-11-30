@@ -30,7 +30,7 @@ def find_stick(keypad: Keypad) -> Any:
     """The centre key's gesture detector."""
     for row in keypad.control.controls:
         for key in row.controls:  # ty: ignore[unresolved-attribute]
-            if isinstance(key, ft.GestureDetector):
+            if isinstance(key, ft.GestureDetector) and key.on_pan_down is not None:
                 return key
     raise AssertionError("no joystick key")
 

@@ -594,7 +594,10 @@ class App:
         if self.full:
             self.toolbar.controls = []
         else:
-            self.toolbar.controls = [*self.toolbar_controls(), self.status, self.sink_box]
+            # the hidden box only where it opens the on-screen keyboard: elsewhere Tab could
+            # focus it, and Enter then went to the box (pixel-6-results P2)
+            sink = [self.sink_box] if self.soft_keyboard else []
+            self.toolbar.controls = [*self.toolbar_controls(), self.status, *sink]
         self.state.doc_title = self.doc_title()
         self.view.set_doc_title(self.state.doc_title)
 
@@ -840,7 +843,11 @@ class App:
             return
         if binding.action == "escape":
             state.clear_pending()
-        if self.sink_focused and binding.action in ("insert", "backspace", "enter"):
+        if (
+            self.sink_focused
+            and self.soft_keyboard
+            and binding.action in ("insert", "backspace", "enter")
+        ):
             return  # typed into the hidden box: on_sink turns it into keys
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":

@@ -49,18 +49,22 @@ def test_clicking_the_red_error_message_dismisses_it() -> None:
     view = CalculatorView(state, DARK, on_action=act)
     view.refresh()
     assert state.screen().error is not None
-    error_card = next(
+    detector = next(
         control
         for control in walk(view.error)
-        if isinstance(control, ft.Container) and control.bgcolor == DARK.error
+        if isinstance(control, ft.GestureDetector)  # not focusable (cassim.app.press)
+        and isinstance(control.content, ft.Container)
+        and control.content.bgcolor == DARK.error
     )
-    assert error_card.on_click is not None
+    error_card = detector.content
+    assert error_card is not None
+    assert detector.on_tap is not None
     card_text = [
         control.value or "" for control in walk(error_card) if isinstance(control, ft.Text)
     ]
     assert any("click" in text for text in card_text)
 
-    handler: Callable[[object], object] = error_card.on_click  # ty: ignore[invalid-assignment]
+    handler: Callable[[object], object] = detector.on_tap  # ty: ignore[invalid-assignment]
     handler(None)
 
     assert state.screen().error is None

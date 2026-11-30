@@ -28,10 +28,12 @@ def test_page_number_opens_and_closes_sorter(mode: Mode, kind: str) -> None:
     buttons = [
         control
         for control in walk(view.control)
-        if isinstance(control, ft.Container) and control.content is view.title
+        if isinstance(control, ft.GestureDetector)  # not focusable (cassim.app.press)
+        and isinstance(control.content, ft.Container)
+        and control.content.content is view.title
     ]
     assert len(buttons) == 1
-    handler: Callable[[object], object] | None = buttons[0].on_click  # ty: ignore[invalid-assignment]
+    handler: Callable[[object], object] | None = buttons[0].on_tap  # ty: ignore[invalid-assignment]
     assert handler is not None
     handler(None)
     assert state.sorting

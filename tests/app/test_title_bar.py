@@ -20,8 +20,9 @@ def test_page_number_and_document_name_are_grouped_before_the_clear_centre() -> 
     assert isinstance(row, ft.Row)
     page_number, doc_box, spacer, status = row.controls
 
-    assert isinstance(page_number, ft.Container)
-    assert page_number.content is view.title
+    assert isinstance(page_number, ft.GestureDetector)  # not focusable (cassim.app.press)
+    assert isinstance(page_number.content, ft.Container)
+    assert page_number.content.content is view.title
     assert doc_box is view.doc_box
     assert view.doc_box.content is view.doc_name
     assert view.doc_name.value == "Week 1*"

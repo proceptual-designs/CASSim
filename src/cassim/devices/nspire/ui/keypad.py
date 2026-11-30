@@ -9,6 +9,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app import about
+from cassim.app.press import dim, pressable
 from cassim.app.theme import DARK, Theme, luminance
 from cassim.device.keys import Key
 from cassim.devices.nspire.ui.layout import KEY_GAP, KEY_H, key_span
@@ -134,17 +135,17 @@ class Keypad:
                 alignment=ft.MainAxisAlignment.CENTER,
             )
         )
-        return ft.Container(
+        box = ft.Container(
             ft.Column(labels, spacing=0, tight=True, alignment=ft.MainAxisAlignment.CENTER),
             width=self.state.kpx(key_span(cell.width)),
             height=self.state.kpx(key_span(cell.height, KEY_H)),
             alignment=ft.Alignment.CENTER,
             bgcolor=self.theme.title_bar,
             border_radius=self.state.kpx(7),
-            ink=True,
+            ink=False,  # not focusable, like the other keys (_key)
             tooltip=self.attention_tooltip if self.needs_attention else "CASSim menu",
-            on_click=lambda _: on_cassim(),
         )
+        return pressable(box, on_cassim)
 
     def _key(self, key: Key, row_height: float = 0.0) -> ft.Control:
         state, theme = self.state, self.theme
@@ -225,14 +226,20 @@ class Keypad:
             if theme.key_edge != theme.background
             else None,
             border_radius=key_corners(key, height / 2 if key.style == "pad" else state.kpx(7)),
-            ink=not stick,
+            # Not ink: an ink key is focusable, so Tab from a hardware keyboard landed on the
+            # keypad and Enter then pressed that key too (pixel-6-results P2). A press dims the
+            # key instead (pressable)
+            ink=False,
             tooltip=key_tip(key),
-            on_click=None
-            if stick or (key.name in {"left", "right", "up", "down"} and self.on_arrow_hold)
-            else lambda _, name=key.name: self.on_key(name),
         )
         if key.name in {"left", "right", "up", "down"} and self.on_arrow_hold is not None:
             return self._arrow_key(box, key.name)
+        if stick:
+            return self._stick(box, width)
+
+        def press(name: str = key.name) -> None:
+            self.on_key(name)
+
         if key.join == "down":  # fill the gap down to the lower piece, so the two read as one
             seam = ft.Container(
                 left=0, top=height - 1, width=width, height=state.kpx(KEY_GAP) + 2, bgcolor=fill
@@ -241,13 +248,14 @@ class Keypad:
             piece = ft.Stack(
                 [box, seam], width=width, height=height, clip_behavior=ft.ClipBehavior.NONE
             )
+            pressed = pressable(piece, press)
             if row_height <= height:
-                return piece
+                return pressed
             # a piece shorter than its row (return's tab) sits at the row's foot, by the gap
             return ft.Container(
-                piece, width=width, height=row_height, alignment=ft.Alignment.BOTTOM_CENTER
+                pressed, width=width, height=row_height, alignment=ft.Alignment.BOTTOM_CENTER
             )
-        return self._stick(box, width) if stick else box
+        return pressable(box, press)
 
     def _arrow_key(self, box: ft.Control, name: str) -> ft.Control:
         hold = self.on_arrow_hold
@@ -257,9 +265,11 @@ class Keypad:
         def start(_: ft.TapEvent) -> None:
             nonlocal down
             down = True
+            dim(box, on=True)
             hold(name, True)
 
         def stop(_: object) -> None:
+            dim(box, on=False)
             hold(name, False)
 
         def tap(_: ft.TapEvent) -> None:

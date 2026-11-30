@@ -14,14 +14,22 @@ from cassim.devices.nspire.ui.layout import KEY_GAP, KEY_H, key_span
 from cassim.devices.nspire.ui.state import AppState
 
 
-def keys_named(keypad: Keypad, name: str) -> list[Any]:
-    """The drawn controls of every key piece called `name`, in order."""
+def drawn_keys(keypad: Keypad) -> list[tuple[Any, Any]]:
+    """Every key piece and the control drawn for it, in order."""
     found = []
     for drawn_row, row in zip(keypad.control.controls, keypad.state.keypad, strict=True):
-        for control, key in zip(drawn_row.controls, row, strict=True):  # ty: ignore[unresolved-attribute]
-            if key.name == name:
-                found.append((key, control))
+        found.extend(zip(row, drawn_row.controls, strict=True))  # ty: ignore[unresolved-attribute]
     return found
+
+
+def unwrap(control: Any) -> Any:
+    """The key itself, inside the gesture detector that takes its taps."""
+    return control.content if isinstance(control, ft.GestureDetector) else control
+
+
+def keys_named(keypad: Keypad, name: str) -> list[Any]:
+    """The drawn controls of every key piece called `name`, in order."""
+    return [(key, unwrap(control)) for key, control in drawn_keys(keypad) if key.name == name]
 
 
 def texts_of(control: Any) -> list[str]:
@@ -67,7 +75,7 @@ def test_the_return_pieces_are_drawn_as_one_l_with_the_symbol_in_the_foot():
     row_height = state.kpx(key_span(keymap._LETTER_H, KEY_H))
     assert top.height == pytest.approx(row_height)
     assert top.alignment == ft.Alignment.BOTTOM_CENTER
-    stack = top.content
+    stack = unwrap(top.content)
     assert isinstance(stack, ft.Stack)  # the piece and the seam that fills the gap below it
     piece, seam = stack.controls
     assert piece.height == pytest.approx(state.kpx(key_span(keymap._RETURN_TAB, KEY_H)))
@@ -85,10 +93,44 @@ def test_the_return_pieces_are_drawn_as_one_l_with_the_symbol_in_the_foot():
 def test_both_pieces_press_return():
     pressed: list[str] = []
     keypad = Keypad(AppState(), pressed.append)
-    (_, top), (_, foot) = keys_named(keypad, "return")
-    top.content.controls[0].on_click(None)
-    foot.on_click(None)
+    (_, top), (_, foot) = [
+        (key, control) for key, control in drawn_keys(keypad) if key.name == "return"
+    ]
+    top.content.on_tap(None)
+    foot.on_tap(None)
     assert pressed == ["return", "return"]
+
+
+def test_no_key_can_take_the_keyboard_focus():
+    """Tab from a hardware keyboard must not land on a key, or Enter presses it as well
+    (pixel-6-results P2): an ink Container is focusable, a GestureDetector is not."""
+    pressed: list[str] = []
+    keypad = Keypad(AppState(), pressed.append, on_cassim=lambda: pressed.append("cassim"))
+    found = []
+    stack: list[Any] = [keypad.control]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, ft.Container):
+            assert not item.ink, "an ink key is focusable"
+            assert item.on_click is None
+        if isinstance(item, ft.GestureDetector):
+            found.append(item)
+        for name in ("content", "controls"):
+            inner = getattr(item, name, None)
+            stack.extend(inner if isinstance(inner, list) else [inner] if inner else [])
+    assert len(found) > 40
+
+
+def test_a_key_dims_while_it_is_pressed():
+    pressed: list[str] = []
+    keypad = Keypad(AppState(), pressed.append)
+    ((_, detector),) = [(k, c) for k, c in drawn_keys(keypad) if k.name == "7"]
+    detector.on_tap_down(None)
+    assert detector.content.opacity == pytest.approx(0.6)
+    detector.on_tap_up(None)
+    detector.on_tap(None)
+    assert detector.content.opacity == 1.0
+    assert pressed == ["7"]
 
 
 def test_the_accent_key_shows_a_letter_and_cycle_icon():

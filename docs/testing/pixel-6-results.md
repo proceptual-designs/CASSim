@@ -42,8 +42,16 @@ glyph on the phone. The Nspire menus, the shared menu bar and the Scientific tut
 draw ✓ in the bundled Noto Sans Symbols 2. Desktop Chromium did not show the problem, so check it
 on the phone again.
 
-**P2. Tab moves Flutter's keyboard focus as well as acting as the calculator's Tab key (open,
-needs a decision).** It also happens in desktop Chromium at 411 × 784, in Handheld view.
+**P2. Tab moves Flutter's keyboard focus as well as acting as the calculator's Tab key (fixed on
+`fix/tab-focus`, 2026-11-30; check on the phone).** It also happens in desktop Chromium at
+411 × 784, in Handheld view.
+
+- **Fix (Simon chose the second option below):**
+  - Keypad keys and the tappable parts of the handheld screen are wrapped in a GestureDetector, which is not focusable. That covers the page number, the status words, menu rows and cells, the error box and the sorter's buttons. They dim while pressed in place of the ink ripple (`cassim.app.press`).
+  - The hidden box is in the toolbar only when the on-screen keyboard is in use, and `on_key` leaves keys to it only then.
+  - Computer view's toolbar and sidebar keep their focusable buttons.
+- **Why not stop Tab itself:** Flet's page key handler always tells Flutter the key was not handled, and Python hears of the key only afterwards (`page.dart` in flet 1.0.5). Stopping Tab needs Dart: a Flutter extension and `flet build web` instead of `flet publish` (decision 0018).
+- **Test:** `tests/e2e/test_tab_focus_browser.py` taps 8, presses Tab, then types `+3` and Enter, then calculates again. Before the fix the 8 was lost, then Enter opened the page sorter.
 
 - **Repro:** on a Data & Statistics page, Tab opens Choose X List and Enter does nothing. The
   on-screen enter key works.
