@@ -8,7 +8,7 @@ Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own 
 
 ## Save and open
 
-**Doc ▸ New** starts a blank program. **Doc ▸ Save** keeps your program under a name in this browser, with its number mode and angle, and **Doc ▸ Open** lists the programs you have saved, as in the other CASSim apps. Saved programs live on this device and browser only. To keep a copy elsewhere, **Doc ▸ Export file…** downloads the program as a text file (`.pseudo.txt`, or `.py` for Python) and **Import file…** opens one. **Doc ▸ Share link…** makes a link that holds the program, so you can send it to a class; the link never sends anything to a server. New, Open, Import and an example ask first if your program has changes you have not saved. Nothing you open, import or follow a link to runs until you press Run.
+**Doc ▸ New** starts a blank program. **Doc ▸ Save** keeps your program under a name in this browser, with its number mode and angle, and **Doc ▸ Open…** lists the programs you have saved, as in the other CASSim apps. Saved programs live on this device and browser only. To keep a copy elsewhere, **Doc ▸ Export file…** downloads the program as a text file (`.pseudo.txt`, or `.py` for Python) and **Import file…** opens one. **Doc ▸ Share link…** makes a link that holds the program, so you can send it to a class; the link never sends anything to a server. New, Open, Import and an example ask first if your program has changes you have not saved. Nothing you open, import or follow a link to runs until you press Run.
 
 ## Write and run
 
@@ -44,7 +44,7 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 
 ## Views
 
-CASSim ▸ **Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has two columns with a bar between them to drag (on a narrow window they stack); Tablet has the two columns without the bar; Handheld stacks the panes one above the other. **CASSim ▸ Settings ▸ Start in** chooses the view CASSim opens in.
+**CASSim ▸ Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has two columns with a bar between them to drag (on a narrow window they stack); Tablet has the two columns without the bar; Handheld stacks the panes one above the other. **Start in**, in **CASSim ▸ Settings…**, chooses the view CASSim opens in.
 
 ## On a phone
 

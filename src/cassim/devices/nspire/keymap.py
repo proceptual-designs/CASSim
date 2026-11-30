@@ -50,6 +50,7 @@ HANDHELD: Keymap = {
     "trig": Binding("open_menu", "trig"),
     "templates": Binding("open_menu", "templates"),
     "ctrl+templates": Binding("insert", ":="),
+    "ctrl+t": Binding("graphs", "table"),  # the split-screen table on a Graphs page
     "catalog": Binding("open_menu", "catalog"),
     "ctrl+catalog": Binding("open_menu", "symbols"),
     "enter": Binding("enter"),
@@ -133,7 +134,11 @@ COMPUTER: Keymap = {
     "shift+Home": Binding("select_to_start"),
     "shift+End": Binding("select_to_end"),
     "ctrl+a": Binding("select_all"),
+    # The split-screen table on a Graphs page, as on the device. Most browsers keep ctrl+T for
+    # a new tab and never pass it on: Menu > 7 Table does the same.
+    "ctrl+t": Binding("graphs", "table"),
     "ctrl+i": Binding("add_page"),
+    "ctrl+m": Binding("notes", "math_box"),  # a Math Box on a Notes page
     "ctrl+alt+i": Binding("add_problem"),
     "ctrl+s": Binding("dialog", "save"),
     "ctrl+o": Binding("dialog", "open_document"),

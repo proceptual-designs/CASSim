@@ -18,42 +18,8 @@ from typing import Any
 import js  # ty: ignore[unresolved-import]
 from pyodide.ffi import create_proxy, to_js  # ty: ignore[unresolved-import]
 
+from cassim.app.worker_script import worker_source
 from cassim.device.engine import EngineError, Op, Reply, check_reply
-
-ENGINE_JS = """
-let py = null;
-self.onmessage = async (e) => {
-  const m = e.data;
-  try {
-    if (m.op === "boot") {
-      // cassim.zip holds the engine and SymPy as bytecode (tools/publish.py), so nothing is
-      // installed here; it downloads while Pyodide starts.
-      const zip = fetch(m.zipUrl).then((r) => r.arrayBuffer());
-      const mod = await import(m.pyodideUrl);
-      py = await mod.loadPyodide();
-      py.unpackArchive(await zip, "zip", {extractDir: "/cassim_lib"});
-      py.runPython(`
-import sys, json
-sys.path.insert(0, "/cassim_lib")
-from __ENGINE_MODULE__ import EngineCore
-core = EngineCore()
-def handle(message):
-    m = json.loads(message)
-    if m["op"] == "run":
-        return json.dumps(core.apply(int(m["problem"]), m["ops"]))
-    core.reset({int(k): v for k, v in m["journals"].items()})
-    return "{}"
-`);
-      postMessage({id: m.id, ok: true, value: "{}"});
-    } else {
-      postMessage({id: m.id, ok: true, value: py.globals.get("handle")(m.message)});
-    }
-  } catch (err) {
-    postMessage({id: m.id, ok: false, value: String(err)});
-  }
-};
-"""
-
 
 # At start-up the spare waits this long after the active engine is ready, so it does not compete
 # with replaying the autosaved document and the first keys on a phone. After a Cancel there is no
@@ -68,8 +34,8 @@ def _absolute(path: str) -> str:
 class _Worker:
     """One engine worker and the requests waiting on it."""
 
-    def __init__(self, module: str) -> None:
-        source = ENGINE_JS.replace("__ENGINE_MODULE__", module)
+    def __init__(self, module: str, dialect: str = "nspire") -> None:
+        source = worker_source(module, dialect)
         blob = js.Blob.new(
             [source], to_js({"type": "text/javascript"}, dict_converter=js.Object.fromEntries)
         )
@@ -127,9 +93,10 @@ class _Worker:
 class WorkerEngine:
     """The `Engine` for the browser: an active worker and, once that has booted, a spare."""
 
-    def __init__(self, module: str) -> None:
+    def __init__(self, module: str, dialect: str = "nspire") -> None:
         self._module = module  # the device's engine module: it exposes `EngineCore`
-        self._active = _Worker(module)
+        self._dialect = dialect  # the name of the CAS dialect its sessions use
+        self._active = _Worker(module, dialect)
         self._spare: _Worker | None = None
         self._spare_task: asyncio.Future[None]  # kept so the task is not collected
         self._spare_task = asyncio.ensure_future(self._start_spare(SPARE_DELAY))
@@ -143,7 +110,7 @@ class WorkerEngine:
         except asyncio.CancelledError, EngineError:
             return
         if self._active is active and self._spare is None:
-            self._spare = _Worker(self._module)
+            self._spare = _Worker(self._module, self._dialect)
 
     async def run(self, problem: int, ops: list[Op]) -> Reply:
         return check_reply(await self._active.send({"op": "run", "problem": problem, "ops": ops}))
@@ -155,7 +122,9 @@ class WorkerEngine:
     def cancel(self) -> bool:
         """End the busy worker at once and make the spare the active engine."""
         self._active.terminate()
-        self._active = self._spare if self._spare is not None else _Worker(self._module)
+        self._active = (
+            self._spare if self._spare is not None else _Worker(self._module, self._dialect)
+        )
         self._spare = None
         return True
 

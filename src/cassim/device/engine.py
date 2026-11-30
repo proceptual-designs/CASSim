@@ -23,6 +23,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
+from cassim.core.dialect import NSPIRE, Dialect
 from cassim.core.results import Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.values import Expr
@@ -74,6 +75,7 @@ class GraphCalcOp(TypedDict):
     op: Literal["graph_calc"]
     index: int
     line: str
+    approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
 
 
 type SheetAction = Literal[
@@ -284,6 +286,7 @@ class GraphCompileReply(TypedDict):
 class GraphCalcReply(TypedDict):
     index: int
     text: str | None  # None when the text does not work out
+    error: NotRequired[str]  # why it did not, as the desktop shows it
 
 
 class Reply(TypedDict):
@@ -365,7 +368,14 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     if not isinstance(index, int) or isinstance(index, bool) or index < 0:
         msg = "graph_calc needs a text object index"
         raise EngineError(msg)
-    return {"op": "graph_calc", "index": index, "line": _text(raw.get("line"), "the text")}
+    op: GraphCalcOp = {
+        "op": "graph_calc",
+        "index": index,
+        "line": _text(raw.get("line"), "the text"),
+    }
+    if raw.get("approximate") is True:
+        op["approximate"] = True
+    return op
 
 
 def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
@@ -472,21 +482,37 @@ def graph_compile_op(name: str, expression: str) -> GraphCompileOp:
     return {"op": "graph_compile", "name": name, "expression": expression}
 
 
-def graph_calc_op(index: int, line: str) -> GraphCalcOp:
-    return {"op": "graph_calc", "index": index, "line": line}
+def graph_calc_op(index: int, line: str, *, approximate: bool = False) -> GraphCalcOp:
+    op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
+    if approximate:
+        op["approximate"] = True
+    return op
 
 
-def graph_calc(session: Session, index: int, line: str) -> GraphCalcReply:
+def graph_calc(
+    session: Session, index: int, line: str, *, approximate: bool = False
+) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
-    done = session.preview(line)
-    return {"index": index, "text": done.text if done.error is None else None}
+    done = session.preview(line, approximate=approximate)
+    if done.error is None:
+        return {"index": index, "text": done.text}
+    return {"index": index, "text": None, "error": done.error}
+
+
+_ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b)")
+
+
+def _assigns(line: str) -> bool:
+    """Whether a line may store a variable (`a:=5`, `5→a`, `Define f(x)=...`). A Math Box can,
+    so such a line is kept in the journal; a false alarm only replays a harmless line."""
+    return _ASSIGNS.search(line) is not None
 
 
 def store_op(numbers: dict[str, float]) -> StoreOp:
     return {"op": "store", "numbers": numbers}
 
 
-def local_session(settings: Settings | None = None) -> Session:
+def local_session(settings: Settings | None = None, dialect: Dialect = NSPIRE) -> Session:
     """A `Session` that does its maths in this process.
 
     The import waits until one is wanted: it loads SymPy, which takes seconds in the browser, and
@@ -494,7 +520,7 @@ def local_session(settings: Settings | None = None) -> Session:
     """
     from cassim.core.session import Session  # noqa: PLC0415
 
-    return Session(settings)
+    return Session(settings, dialect=dialect)
 
 
 def _compile_graph(session: Session, name: str, expression: str) -> GraphCompileReply:
@@ -544,9 +570,11 @@ def _add_replies(
 
 
 class EngineCore:
-    """One Session per Problem id, driven by ops. Pure Python, no UI and no transport."""
+    """One Session per Problem id, driven by ops. Pure Python, no UI and no transport. Every
+    session reads and writes in `dialect`: the device's, which the worker is told by name."""
 
-    def __init__(self) -> None:
+    def __init__(self, dialect: Dialect = NSPIRE) -> None:
+        self.dialect = dialect
         self.sessions: dict[int, Session] = {}
         self.sheets: dict[int, ProblemSheets] = {}  # the Problems that have a sheet
         # Per Problem: the scope revision and settings of the last reply. A Problem with no entry
@@ -560,7 +588,7 @@ class EngineCore:
         checked = [check_op(op) for op in ops]  # all of them before any runs
         session = self.sessions.get(problem)
         if session is None:
-            session = self.sessions[problem] = local_session()
+            session = self.sessions[problem] = local_session(dialect=self.dialect)
         result: ResultPayload | None = None
         sheet_replies: dict[int, SheetReply] = {}
         graph_compiles: list[GraphCompileReply] = []
@@ -589,7 +617,14 @@ class EngineCore:
                 case "graph_compile":
                     graph_compiles.append(_compile_graph(session, op["name"], op["expression"]))
                 case "graph_calc":
-                    graph_calcs.append(graph_calc(session, op["index"], op["line"]))
+                    graph_calcs.append(
+                        graph_calc(
+                            session,
+                            op["index"],
+                            op["line"],
+                            approximate=op.get("approximate", False),
+                        )
+                    )
                 case "sheet":
                     self._sheets_of(problem, session).run(op, sheet_replies)
             if problem in self.sheets:
@@ -824,4 +859,6 @@ class RemoteSession:
 
 def _is_view(op: Op) -> bool:
     """An op that changes nothing the engine keeps, so a replay leaves it out."""
-    return (op["op"] == "sheet" and op["action"] == "view") or op["op"] == "graph_calc"
+    if op["op"] == "graph_calc":
+        return not _assigns(op["line"])  # a Math Box's `a:=5` changes the Problem
+    return op["op"] == "sheet" and op["action"] == "view"

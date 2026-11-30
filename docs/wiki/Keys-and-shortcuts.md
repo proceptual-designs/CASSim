@@ -1,5 +1,7 @@
 # Keys and shortcuts
 
+This page lists the Nspire app's keys: the computer keyboard first, then the on-screen keypad. The Scientific app's keys are on [[Scientific calculator]].
+
 ## On a computer keyboard
 
 | Key | What it does |
@@ -7,12 +9,14 @@
 | Enter | Calculate the entry |
 | Ctrl+Enter | Give the answer as a decimal (same as `approx(...)`) |
 | Esc | Cancel a calculation that is running, or close a menu |
+| F1 | Open these help pages |
 | F2 | Open the Menu |
 | F4 | Open the Doc menu |
 | Up and down arrows | Move through earlier entries and answers |
 | Ctrl+/ | Fraction template |
 | Ctrl+I | Add a page (choose its type) |
 | Ctrl+Alt+I | Add a Problem (choose its first page's type) |
+| Alt+Shift+C, Alt+Shift+T, Alt+Shift+H | Computer, Tablet or Handheld view |
 | Alt+Left, Alt+Right | Previous and next page |
 | Ctrl+Left, Ctrl+Right | Move by word while you are typing; with nothing typed, previous and next page |
 | Ctrl+Backspace, Ctrl+Delete | Delete the word to the left or right |
@@ -30,12 +34,22 @@
 | Ctrl+= | Insert ≠ |
 | Caps Lock | Capital letters |
 
-CASSim takes its own shortcuts before the browser can also use them. This includes Ctrl+N,
-Ctrl+O, Ctrl+S, Ctrl+L, Ctrl+G, Ctrl+R, Alt+Left/Right, F1 and Shift+F10. The Mac Command key
-is treated as Ctrl when the browser sends it to CASSim. A browser or operating system can still
-reserve a shortcut before a web page receives it; use the on-screen controls or Doc menu in that
-case. On some keyboard layouts, Ctrl+Alt also acts as AltGr, so Ctrl+Alt+I may conflict with
-typing.
+CASSim takes its own shortcuts before the browser can use them, for example Ctrl+O, Ctrl+S,
+Ctrl+L, Ctrl+G, Ctrl+R, Alt+Left, Alt+Right, F1 and Shift+F10. The Mac Command key is treated as
+Ctrl when the browser sends it to CASSim. A browser or operating system can still keep a shortcut
+for itself: most browsers keep Ctrl+N (new window) and Ctrl+T (new tab). Use the menus or the
+on-screen keypad in that case. On some keyboard layouts, Ctrl+Alt also acts as AltGr, so
+Ctrl+Alt+I may conflict with typing.
+
+### Graphs
+
+| Key | What it does |
+|---|---|
+| Ctrl+T | Show a table of the functions' values beside the graph, or put it away. If the browser opens a new tab instead, use **Menu ▸ Table ▸ Split-screen table** |
+| Up, Down | In the table, move through the rows; Up from the first row goes on to the rows before it |
+| Left, Right | In the table, move between columns; Right from the last column asks which function to add |
+
+Tap the graph to give it the keys again, or tap the table to give them back. With the table selected, **Menu** has the table's own menu, with **Edit table settings…** for the first value and the step.
 
 ### Lists & Spreadsheet
 
@@ -49,12 +63,20 @@ typing.
 | Alt+Shift+Left, Alt+Shift+Right | Extend the cell selection by a column |
 | Context Menu key, Shift+F10 | Open the selected cells' context menu |
 
-These are spreadsheet shortcuts. CASSim suppresses their competing browser defaults while they
-are in use.
-
 On the spreadsheet, right-click a cell or row number for its CASSim context menu. Hold the
 physical keyboard's Ctrl key while right-clicking to use the browser's menu instead. This is
 different from the on-screen keypad's ctrl key; browser or system gestures may vary by platform.
+
+### Notes
+
+| Key | What it does |
+|---|---|
+| Ctrl+M | Insert a Math Box |
+| Enter | In a Math Box, show its answer and open a new Math Box |
+| Ctrl+Enter | In a Math Box, show its answer as a decimal |
+| Esc | In an empty Math Box, remove it |
+
+While you type text on a Notes page, the usual text-editing keys work on the text. More in [[Nspire calculator|Nspire]].
 
 ## On the on-screen keypad
 
@@ -63,7 +85,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **doc**: add a page
 - shift then **doc**: add a Problem. The blue **+page** legend changes to orange **+problem**
   while shift is selected. Both shortcuts open a page-type picker.
-- ctrl then **esc**: undo
+- ctrl then **esc**: undo; shift then **esc**: redo
 - ctrl then **Z** or **Y**: undo or redo; ctrl then **C**, **X** or **V**: copy, cut or paste
 - ctrl then **▲**: Page sorter; ctrl then **◀** or **▶**: previous or next page
 - shift then **◀** or **▶**: select part of an entry; shift then **tab**: previous slot
@@ -79,7 +101,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **×**: insert paired quotes; shift then **divide**: insert `\`
 - ctrl then **(−)**: insert `Ans`; ctrl then **space**: insert `_`
 - ctrl then **catalog**: symbols; ctrl then **=**: relations (<, ≤, ≠ and so on)
-- ctrl then **shift**: Caps lock
+- ctrl then **shift**: caps lock
 - ctrl then **enter**: answer as a decimal
 - ctrl then **menu**: context menu for the selected spreadsheet cell or cells (the blue menu-and-pointer icon)
 

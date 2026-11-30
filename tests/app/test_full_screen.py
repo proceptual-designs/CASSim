@@ -221,7 +221,9 @@ def test_cassim_key_red_dot_tracks_browser_attention() -> None:
     app.keypad.refresh()
     row = app.keypad.control.controls[0]
     assert isinstance(row, ft.Row)
-    key = row.controls[-1]
+    detector = row.controls[-1]
+    assert isinstance(detector, ft.GestureDetector)  # not focusable (pixel-6-results P2)
+    key = detector.content
     assert isinstance(key, ft.Container)
     assert key.tooltip == "CASSim menu"
     assert key.bgcolor == app.theme.title_bar
@@ -230,7 +232,9 @@ def test_cassim_key_red_dot_tracks_browser_attention() -> None:
     app.keypad.refresh()
     row = app.keypad.control.controls[0]
     assert isinstance(row, ft.Row)
-    key = row.controls[-1]
+    detector = row.controls[-1]
+    assert isinstance(detector, ft.GestureDetector)  # not focusable (pixel-6-results P2)
+    key = detector.content
     assert isinstance(key, ft.Container)
     assert key.tooltip == "CASSim menu: update ready"
     column = key.content

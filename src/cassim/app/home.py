@@ -19,13 +19,15 @@ if TYPE_CHECKING:
     from cassim.app.theme import Theme
 
 WELCOME = "Hi! Choose a CAS Calculator or other tool to start"
-APP_CHOICES = ("nspire", "classpad", "prime", "pseudocode", "scientific")
+# The last is PLAN.md's MS2, a later app: listed so that it is seen to be coming.
+APP_CHOICES = ("nspire", "classpad", "prime", "pseudocode", "scientific", "scientific_advanced")
 APP_NAMES = {
     "nspire": "Nspire",
     "classpad": "Classpad",
     "prime": "Prime",
     "pseudocode": "Pseudocode & Python",
     "scientific": "Scientific",
+    "scientific_advanced": "Advanced scientific",
 }
 APP_HINTS = {
     "nspire": "Handheld graphing and CAS",
@@ -33,6 +35,7 @@ APP_HINTS = {
     "prime": "Prime calculator",
     "pseudocode": "Write and trace algorithms",
     "scientific": "Scientific calculator",
+    "scientific_advanced": "Complex numbers, vectors and solvers",
 }
 APP_GLYPHS = {
     "nspire": "ℕ",  # noqa: RUF001 - requested double-struck N
@@ -42,7 +45,26 @@ APP_GLYPHS = {
 APP_ICONS = {
     "pseudocode": ft.Icons.CODE,
     "scientific": ft.Icons.SCIENCE_OUTLINED,
+    "scientific_advanced": ft.Icons.FUNCTIONS,  # a sigma: the sums and calculus it adds
 }
+
+
+MARGIN = 42  # above and below Home's column; SHORT_MARGIN in a window too short for it all
+SHORT_MARGIN = 16
+_CARD, _CARD_GAP, _GAP, _MARK, _MENU_ROW, _LINE = 72, 8, 10, 66, 42, 31
+_WELCOME_WIDTH = 500
+
+
+def welcome_fits(width: float, height: float, count: int) -> bool:
+    """Whether Home has room for its welcome line above `count` choices without scrolling.
+    In a short window the line is left out, so that every choice shows (Simon, 2026-11-30):
+    the icon and the Choose an app row are enough."""
+    card_width = min(560, 740, max(320, width - 32))
+    # the line is about 490 px long at its size, and wraps on a phone
+    lines = 1 if card_width - 24 >= _WELCOME_WIDTH else 2
+    cards = count * _CARD + max(count - 1, 0) * _CARD_GAP
+    above = _MARK + _GAP + (lines * _LINE) + _GAP + 10 + _GAP + _MENU_ROW + _GAP
+    return height >= 2 * MARGIN + above + cards
 
 
 @dataclass(frozen=True)
@@ -74,6 +96,7 @@ class Home:
         self.symbol_font = "Symbols"
         self.control: ft.Control | None = None
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
+        self.roomy = True  # the welcome line shows: the window is tall enough for it
         shell.changed = self.on_bridge
 
     async def start(self) -> None:
@@ -171,26 +194,30 @@ class Home:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = None
-        page.on_resize = None
+        page.on_resize = self._resized
         page.on_app_lifecycle_state_change = None
 
         choices = home_choices(self.shell.available_devices)
+        self.roomy = welcome_fits(page_width, float(page.height or 800), len(choices))
+        welcome: list[ft.Control] = [
+            ft.Container(
+                ft.Text(
+                    WELCOME,
+                    size=22,
+                    weight=ft.FontWeight.W_500,
+                    color=self.theme.panel_text,
+                    text_align=ft.TextAlign.CENTER,
+                ),
+                width=self.card_width,
+                alignment=ft.Alignment.CENTER,
+                padding=ft.Padding.symmetric(horizontal=12),
+            ),
+            ft.Container(height=10),
+        ]
         content = ft.Column(
             [
                 self._mark(),
-                ft.Container(
-                    ft.Text(
-                        WELCOME,
-                        size=22,
-                        weight=ft.FontWeight.W_500,
-                        color=self.theme.panel_text,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-                    width=self.card_width,
-                    alignment=ft.Alignment.CENTER,
-                    padding=ft.Padding.symmetric(horizontal=12),
-                ),
-                ft.Container(height=10),
+                *(welcome if self.roomy else []),
                 ft.Container(
                     ft.Row(
                         [
@@ -215,10 +242,21 @@ class Home:
             scroll=ft.ScrollMode.AUTO,
             expand=True,
         )
-        self.control = ft.Container(content, padding=ft.Padding.symmetric(vertical=42), expand=True)
+        margin = MARGIN if self.roomy else SHORT_MARGIN
+        self.control = ft.Container(
+            content, padding=ft.Padding.symmetric(vertical=margin), expand=True
+        )
         page.controls.clear()
         page.add(self.control)
         page.update()
+
+    def _resized(self, _: object = None) -> None:
+        """Draw Home again when the window's new size changes what fits."""
+        page = self.page
+        width, height = float(page.width or 800), float(page.height or 800)
+        fits = welcome_fits(width, height, len(home_choices(self.shell.available_devices)))
+        if fits != self.roomy or min(740, max(320, width - 32)) != self.content_width:
+            self.draw()
 
     @property
     def offers(self) -> BrowserOffers:

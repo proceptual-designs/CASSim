@@ -5,10 +5,9 @@ from dataclasses import replace
 
 from cassim.core import ast, catalog, errors
 from cassim.core.compat import sympy_adapter as cas
+from cassim.core.dialect import NSPIRE, Dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
-from cassim.core.format import to_ascii, to_latex, to_text
-from cassim.core.parser import parse
 from cassim.core.results import Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
@@ -29,8 +28,11 @@ __all__ = ["Result", "Session", "VariableInfo"]  # the two rows are defined in `
 
 
 class Session:
-    def __init__(self, settings: Settings | None = None) -> None:
-        self._settings = settings if settings is not None else Settings()
+    """One Problem's calculations, read and written in `dialect` (the Nspire's unless named)."""
+
+    def __init__(self, settings: Settings | None = None, *, dialect: Dialect = NSPIRE) -> None:
+        self.dialect = dialect
+        self._settings = settings if settings is not None else dialect.default_settings()
         self._ans: Value | None = None
         self.scope = Scope()
         # The Problem's last `c` and `n` numbers (emulator run 6, R6-B3)
@@ -55,9 +57,10 @@ class Session:
         """
         return self._evaluate(line, approximate=approximate, remember=True)
 
-    def preview(self, line: str) -> Result:
-        """Evaluate an expression without changing Ans; used for graph compilation."""
-        return self._evaluate(line, approximate=False, remember=False)
+    def preview(self, line: str, *, approximate: bool = False) -> Result:
+        """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
+        a Notes page's Math Box. `approximate` works it out as ctrl+Enter does."""
+        return self._evaluate(line, approximate=approximate, remember=False)
 
     def _evaluate(self, line: str, *, approximate: bool, remember: bool) -> Result:
         if approximate and not line.strip():
@@ -66,7 +69,7 @@ class Session:
             line = "ans"
         counters = replace(self._arbitrary)
         try:
-            tree: ast.Line = parse(line)
+            tree: ast.Line = self.dialect.parse(line)
             evaluator = Evaluator(self.settings, self._ans, self.scope)
             with cas.arbitrary_constants(counters):
                 value = evaluator.line(tree)
@@ -74,16 +77,17 @@ class Session:
                 return Result("", "", None, None)
             if approximate:
                 value = _approximated(value, self.settings)
-            text = to_text(value, self.settings)
+            dialect = self.dialect
+            text = dialect.text(value, self.settings)
             if self.settings.ascii is Ascii.ON:
-                text = to_ascii(text)
-            latex = to_latex(
+                text = dialect.ascii(text)
+            latex = dialect.latex(
                 value, self.settings, logic_symbols=self.settings.logic is Logic.SYMBOLS
             )
             full = text
             if self.settings.digits != "float14":
-                full = to_text(value, replace(self.settings, digits="float14"))
-                full = to_ascii(full) if self.settings.ascii is Ascii.ON else full
+                full = dialect.text(value, replace(self.settings, digits="float14"))
+                full = dialect.ascii(full) if self.settings.ascii is Ascii.ON else full
         except TIError as error:
             return Result(error.message, "", None, error.message, hint=error.hint)
         except RecursionError:
@@ -129,6 +133,7 @@ class Session:
         """The variable-list rows of `names` (already folded), sorted; names not defined are left
         out. Only these are formatted, which is most of the cost (decision 0031, spike B)."""
         rows: list[VariableInfo] = []
+        text, latex = self.dialect.text, self.dialect.latex
         for name in sorted(names):
             item = self.scope.get(name)
             if isinstance(item, Function):
@@ -145,25 +150,25 @@ class Session:
             elif item is not None:
                 items = None
                 if isinstance(item, ListValue):
-                    items = tuple(to_text(value, self.settings) for value in item.items)
+                    items = tuple(text(value, self.settings) for value in item.items)
                 elif isinstance(item, MatrixValue):
                     if len(item.rows) == 1:
-                        items = tuple(to_text(cell, self.settings) for cell in item.rows[0])
+                        items = tuple(text(cell, self.settings) for cell in item.rows[0])
                     else:
                         items = tuple(
-                            to_text(row[0], self.settings)
+                            text(row[0], self.settings)
                             if len(row) == 1
-                            else to_text(MatrixValue((row,)), self.settings)
+                            else text(MatrixValue((row,)), self.settings)
                             for row in item.rows
                         )
                 rows.append(
                     VariableInfo(
                         name,
-                        to_text(item, self.settings),
-                        to_latex(item, self.settings),
+                        text(item, self.settings),
+                        latex(item, self.settings),
                         False,
                         items,
-                        f"{name}:={to_text(item, replace(self.settings, digits='float14'))}",
+                        f"{name}:={text(item, replace(self.settings, digits='float14'))}",
                     )
                 )
         return rows

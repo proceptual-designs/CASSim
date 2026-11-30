@@ -24,6 +24,7 @@ class Engine:
 
     module: str
     packages: tuple[str, ...] = ()
+    dialect: str = "nspire"  # the name of its CAS dialect (`cassim.core.dialect`)
 
 
 @dataclass(frozen=True)

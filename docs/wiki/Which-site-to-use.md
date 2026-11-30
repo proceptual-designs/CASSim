@@ -2,13 +2,15 @@
 
 Every CASSim site runs the same apps; they differ in what opens first and in what they hold.
 
-| Site | Opens to | Use it when |
-|---|---|---|
-| <https://cassim-app.pages.dev/> | The Home screen, with all three apps | You use more than one app, or want them all in one place |
-| <https://cassim-tin.pages.dev/> | The Nspire app | You only need the Nspire simulator |
-| <https://cassim-pseudo.pages.dev/> | The Pseudocode & Python app | A class only needs pseudocode and Python |
-| <https://cassim-sci.pages.dev/> | The Scientific app | Younger students, or a class that only needs a scientific calculator |
-| <https://cassim-calc.pages.dev/> | The Home screen, with the newest changes | You want to try something before it is released. It may break. |
+| Site | Address | Opens to | Use it when |
+|---|---|---|---|
+| CASSim | <https://cassim-app.pages.dev/> | The Home screen, with all three apps | You use more than one app, or want them all in one place |
+| CASSim Nspire | <https://cassim-tin.pages.dev/> | The Nspire app | You only need the Nspire simulator |
+| CASSim Pseudocode & Python | <https://cassim-pseudo.pages.dev/> | The Pseudocode & Python app | A class only needs pseudocode and Python |
+| CASSim Scientific | <https://cassim-sci.pages.dev/> | The Scientific app | Younger students, or a class that only needs a scientific calculator |
+| CASSim testing | <https://cassim-calc.pages.dev/> | The Home screen, with the newest changes | You want to try something before it is released. It may break. |
+
+The help pages you are reading are at <https://cassim-wiki.pages.dev/>.
 
 A single-app site has no Home screen and no way to open the other apps, which keeps it simple for students. Its download is a little smaller than the all-in-one site's.
 

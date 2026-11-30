@@ -40,11 +40,12 @@ class Harness:
     def click(self, word: str) -> None:
         for control in walk(self.view.status):
             if (
-                isinstance(control, ft.Container)
-                and isinstance(control.content, ft.Text)
-                and control.content.value == word
+                isinstance(control, ft.GestureDetector)  # not focusable (cassim.app.press)
+                and isinstance(control.content, ft.Container)
+                and isinstance(control.content.content, ft.Text)
+                and control.content.content.value == word
             ):
-                handler: Callable[[object], object] | None = control.on_click  # ty: ignore[invalid-assignment]
+                handler: Callable[[object], object] | None = control.on_tap  # ty: ignore[invalid-assignment]
                 assert handler is not None
                 handler(None)
                 return
@@ -60,7 +61,7 @@ class Harness:
 def test_status_shows_each_setting_as_its_own_clickable_field() -> None:
     h = Harness()
     assert h.words() == ["RAD", "AUTO", "REAL"]
-    clickable = [c for c in walk(h.view.status) if isinstance(c, ft.Container) and c.on_click]
+    clickable = [c for c in walk(h.view.status) if isinstance(c, ft.GestureDetector) and c.on_tap]
     assert len(clickable) == len(STATUS_FIELDS) == 3
 
 
@@ -106,5 +107,5 @@ def test_extra_status_words_are_not_clickable() -> None:
     caps = h.view.status.controls[0]
     assert isinstance(caps, ft.Text)
     assert caps.size == pytest.approx(h.state.px(12) * 0.65)
-    clickable = [c for c in walk(h.view.status) if isinstance(c, ft.Container) and c.on_click]
+    clickable = [c for c in walk(h.view.status) if isinstance(c, ft.GestureDetector) and c.on_tap]
     assert len(clickable) == 3
