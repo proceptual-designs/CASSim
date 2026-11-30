@@ -190,13 +190,11 @@ def sample_function(
 
     above, below = window.y_max + y_span, window.y_min - y_span
 
+    def out_of_sight(y0: float, ym: float, y1: float) -> bool:
+        """The piece is a whole window above or below the plot."""
+        return min(y0, ym, y1) > above or max(y0, ym, y1) < below
+
     def needs_refinement(y0: float, ym: float, y1: float) -> bool:
-        # A piece that is a whole window above or below the plot is not seen: it needs no
-        # more points. Zoomed far in on 1/x (or far out on x^2) every piece is, and working
-        # each one out to the last depth took seconds on a phone, during which the page
-        # answered nothing (Simon, Pixel 6, 2026-11-30: about 30 s).
-        if min(y0, ym, y1) > above or max(y0, ym, y1) < below:
-            return False
         chord_error = abs(ym - (y0 + y1) / 2) * height / y_span
         chord_height = abs(y1 - y0) * height / y_span
         return chord_error > tolerance_pixels or chord_height > height
@@ -210,6 +208,17 @@ def sample_function(
     ) -> list[tuple[float, float | None]]:
         midpoint = (x0 + x1) / 2
         ym = evaluate(midpoint)
+        if y0 is None and ym is None and y1 is None:
+            # Not defined at either end or in the middle: there is nothing here to find.
+            # Each such piece went to the last depth, so ln(x) spent most of its points
+            # left of the y axis.
+            return [(x0, None), (x1, None)]
+        if y0 is not None and ym is not None and y1 is not None and out_of_sight(y0, ym, y1):
+            # Not seen, so not worked out further, and not joined to its neighbours (the two
+            # sides of a pole are both far off the top). Zoomed far in on 1/x every piece
+            # is like this: each went to the last depth, about 98,000 points for a drawing,
+            # which held a phone for seconds (Simon, Pixel 6, 2026-11-30).
+            return [(x0, y0), (midpoint, None), (x1, y1)]
         unresolved = y0 is None or ym is None or y1 is None or needs_refinement(y0, ym, y1)
         if not unresolved:
             return [(x0, y0), (x1, y1)]

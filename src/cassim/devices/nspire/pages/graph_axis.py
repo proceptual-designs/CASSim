@@ -24,7 +24,8 @@ if TYPE_CHECKING:
 ENDS = ("xmax", "ymin", "xmin", "ymax")  # clockwise, from the right
 SCALES = ("xscale", "yscale")
 MAX_TICKS = 60  # a spacing that would draw more ticks than this is not used: automatic instead
-_TYPED = frozenset("0123456789.-−ᴇ")
+MIN_TICKS = 2  # nor one that would draw fewer
+_TYPED = frozenset("0123456789.-−ᴇπ·*/pi")  # what `parse_window_value` reads
 _TICK = 3.0
 
 
@@ -40,7 +41,9 @@ class AxisEdit:
 
 def step(scale: float | None, minimum: float, maximum: float) -> float:
     """The spacing of an axis's ticks: the one set for it, or the automatic one."""
-    if scale is not None and 0 < (maximum - minimum) / scale <= MAX_TICKS:
+    # Not one that would draw too many ticks, or too few: a spacing wider than half the
+    # window left an axis with no tick but 0, and so no tick value to click to change it.
+    if scale is not None and MIN_TICKS <= (maximum - minimum) / scale <= MAX_TICKS:
         return scale
     return automatic_tick_step(minimum, maximum)
 
@@ -200,9 +203,10 @@ def _open(graphs: Graphs, name: str) -> None:
 
 def tap(graphs: Graphs, name: str) -> None:
     """A click on label `name`: it is picked, and a click on the picked one opens it. A click
-    anywhere else (an empty name) lets go."""
+    anywhere else (an empty name) lets go, keeping what was typed if it will do."""
     edit = graphs.axis_edit
     if name not in _drawn(graphs):
+        _commit(graphs)
         graphs.axis_edit = None
     elif edit is None or edit.name != name:
         if edit is not None and edit.editing:
@@ -270,25 +274,42 @@ def key(graphs: Graphs, binding: Binding) -> bool:
             return True
         graphs.axis_edit = None
         return action == "escape"
-    if action in ("insert", "insert_linear") and all(c in _TYPED for c in binding.arg):
-        typed = binding.arg.replace("−", "-")
-        edit.text = typed if edit.fresh else edit.text + typed
-        edit.fresh = False
+    if action in ("insert", "insert_linear"):
+        if all(c in _TYPED for c in binding.arg):  # anything else typed is left out
+            typed = binding.arg.replace("−", "-")
+            edit.text = typed if edit.fresh else edit.text + typed
+            edit.fresh = False
     elif action == "backspace":
         edit.text = "" if edit.fresh else edit.text[:-1]
         edit.fresh = False
     elif action in ("enter", "approximate"):
-        if _commit(graphs):
-            graphs.axis_edit = None
+        _keep(graphs, None)
     elif action == "tab":
-        if _commit(graphs):
-            _open(graphs, _next(graphs, edit.name))
+        _keep(graphs, _next(graphs, edit.name))
     elif action == "escape":
         graphs.axis_edit = None
-    elif action in ("graphs", "graphs_gesture", "context_menu", "open_menu"):
-        graphs.axis_edit = None  # the plot was clicked or moved: what was typed is dropped
+    elif action not in _STAY:
+        # Anything else is for the page (a click in the entry line, a menu's item, a pan):
+        # what was typed is dropped, and the action goes through.
+        graphs.axis_edit = None
         return False
     return True
+
+
+_STAY = frozenset({"left", "right", "up", "down", "delete", "home", "end"})  # do nothing here
+
+
+def _keep(graphs: Graphs, then: str | None) -> None:
+    """Enter or Tab: keep what was typed and close the label, or open `then`. A value that
+    will not do is put back as it was, still open, so it is seen to have been refused."""
+    edit = graphs.axis_edit
+    assert edit is not None
+    if not _commit(graphs):
+        _open(graphs, edit.name)
+    elif then is None:
+        graphs.axis_edit = None
+    else:
+        _open(graphs, then)
 
 
 def perform(graphs: Graphs, argument: str) -> bool:

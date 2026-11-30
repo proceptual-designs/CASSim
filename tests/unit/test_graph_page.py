@@ -1,5 +1,7 @@
 """FR-GRAPH-001, FR-GRAPH-002, FR-GRAPH-004, FR-GRAPH-006: initial function Graphs page."""
 
+import math
+
 import pytest
 
 from cassim.core.session import Session
@@ -998,3 +1000,52 @@ def test_ctrl_with_an_arrow_or_a_delete_key_acts_by_word_while_typing() -> None:
     assert calculator.editor.linear() == "sin(x)+"
     state.key_event("Delete", ctrl=True)  # nothing to the right: nothing goes
     assert calculator.editor.linear() == "sin(x)+"
+
+
+def test_a_tick_spacing_too_wide_for_the_window_is_not_used() -> None:
+    """A spacing wider than half the window left an axis with no tick but 0, and so no tick
+    value to click to change it. Zoom Standard puts the spacings back to automatic."""
+    state, graphs = _axis_page()
+    graphs.x_scale = 100.0
+    assert graph_axis.ticks(graphs.x_scale, -10, 10) == graph_axis.ticks(None, -10, 10)
+    assert "xscale" in graph_axis.labels(Viewport(graphs.window, 318, 212), True, (100.0, None))
+    graphs.y_scale = 2.0
+    state.run_action("graphs_standard")
+    assert (graphs.x_scale, graphs.y_scale) == (None, None)
+
+
+def test_an_open_axis_value_lets_other_actions_through() -> None:
+    """With a value open, a click in the entry line or a menu's item did nothing."""
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    _type(state, "20")
+    state.run_action("graphs_view", "axes")  # Menu > View > Hide axes
+    assert graphs.axis_edit is None
+    assert not graphs.show_axes
+    assert graphs.window.x_max == 10  # what was typed is dropped
+    state.run_action("graphs_view", "axes")
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    _type(state, "20")
+    state.run_action("graphs", "axis_tap:")  # a click on empty plot: kept, and let go
+    assert graphs.axis_edit is None
+    assert graphs.window.x_max == 20
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("add_page", "calculator")  # the page is left
+    assert graphs.axis_edit is None
+
+
+def test_a_refused_axis_value_goes_back_to_what_it_was_and_pi_can_be_typed() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    _type(state, "-20")  # below the other end
+    state.key_event("Enter")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == "10"  # put back, still open
+    for typed in ("2", "·", "π"):
+        state.run_action("insert", typed)
+    state.key_event("Enter")
+    assert graphs.window.x_max == pytest.approx(2 * math.pi)
