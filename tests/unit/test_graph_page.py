@@ -727,11 +727,39 @@ def test_an_entry_with_an_error_keeps_its_line() -> None:
     state.run_action("add_page", "graphs")
     graphs = state.graphs
     assert graphs is not None
-    state.key_event("Enter")  # nothing typed
-    assert graphs.functions[0].error
+    state.key_event("Enter")  # nothing typed: the line goes, with no error to keep it
+    assert not graphs.functions[0].error
+    assert not graphs.entry_visible
+    state.key_event("x")
+    state.key_event("Enter")
+    state.key_event("Tab")
+    assert graphs.active_index == 1
+    for key in "ans":
+        state.key_event(key)
+    state.key_event("Enter")
+    assert graphs.functions[1].error
     assert graphs.entry_visible
     state.key_event("Escape")
     assert graphs.entry_visible  # the error is still to be read
+    state.key_event("ArrowUp")  # on to a function with no error: the line is in use, and stays
+    assert graphs.active_index == 0
+    assert graphs.entry_visible
+    state.key_event("Escape")
+    assert not graphs.entry_visible
+
+
+def test_undo_steps_the_hidden_entry_line_before_the_document() -> None:
+    """With the line hidden, the first ctrl+Z after a function was entered undid the page."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    state.key_event("x")
+    state.key_event("Enter")
+    assert not graphs.entry_visible
+    state.run_action("undo")
+    assert state.graphs is graphs  # the page is still there
+    assert graphs.entry_visible  # and the line shows what was stepped back
 
 
 def test_the_hidden_entry_line_is_saved() -> None:

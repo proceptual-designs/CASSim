@@ -262,7 +262,8 @@ class GraphsView:
         inner, outer = self._handles(graphs)
         self._layer.controls = [drawing, *labels, self._context_region, *inner]
         self._layer.width, self._layer.height = self._width, self._plot_height
-        if self._moved and self._live is None:
+        # not while an axis is dragged either: its handle is inside the viewer
+        if self._moved and self._live is None and self._held is None:
             self._viewer = self._new_viewer()
             self._moved = False
         self._viewer.content = self._painted
