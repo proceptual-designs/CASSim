@@ -52,6 +52,7 @@ APP_ICONS = {
 MARGIN = 42  # above and below Home's column; SHORT_MARGIN in a window too short for it all
 SHORT_MARGIN = 16
 _CARD, _CARD_GAP, _GAP, _MARK, _MENU_ROW, _LINE = 72, 8, 10, 66, 42, 31
+_WELCOME_WIDTH = 500
 
 
 def welcome_fits(width: float, height: float, count: int) -> bool:
@@ -59,7 +60,8 @@ def welcome_fits(width: float, height: float, count: int) -> bool:
     In a short window the line is left out, so that every choice shows (Simon, 2026-11-30):
     the icon and the Choose an app row are enough."""
     card_width = min(560, 740, max(320, width - 32))
-    lines = 1 if card_width - 24 >= 0.5 * 22 * len(WELCOME) else 2  # the line wraps on a phone
+    # the line is about 490 px long at its size, and wraps on a phone
+    lines = 1 if card_width - 24 >= _WELCOME_WIDTH else 2
     cards = count * _CARD + max(count - 1, 0) * _CARD_GAP
     above = _MARK + _GAP + (lines * _LINE) + _GAP + 10 + _GAP + _MENU_ROW + _GAP
     return height >= 2 * MARGIN + above + cards

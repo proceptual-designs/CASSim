@@ -322,5 +322,6 @@ def test_the_welcome_line_is_left_out_of_a_window_too_short_for_every_choice() -
     assert welcome_fits(411, 784, 6)  # a phone, upright: two lines of welcome, and all six
     assert not welcome_fits(1100, 700, 6)  # a laptop's browser window
     assert welcome_fits(1100, 800, 6)
+    assert welcome_fits(1100, 760, 6)  # one line of welcome in a wide window: it just fits
     assert welcome_fits(1100, 700, 5)
     assert not welcome_fits(844, 390, 6)  # a phone on its side
