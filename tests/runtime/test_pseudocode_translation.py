@@ -440,3 +440,16 @@ end for
 print a, b
 """
     )
+
+
+def test_random_built_ins_are_imported_in_the_python() -> None:
+    """The Python Translate writes runs as it is: randint, seed and rand (random) are imported
+    from `random`, and a program's own function of the same name is left alone."""
+    python = pseudocode_to_python("seed(1)\nx ← randint(1, 6) + rand()\nprint x")
+    assert python.splitlines()[0] == "from random import randint, random, seed"
+    assert "x = randint(1, 6) + random()" in python
+    own = pseudocode_to_python("define seed(n)\n  return n\nend\nprint seed(2)")
+    assert "import" not in own
+    back = python_to_pseudocode(python)
+    assert "rand()" in back
+    assert "import" not in back

@@ -172,6 +172,8 @@ class _Translator:
                 return self.expression(inner)
         if not isinstance(node.func, ast.Name):
             raise self.fail(node, "non-name call")
+        if node.func.id == "random" and not node.args:  # from random import random
+            return Call("rand", (), node.lineno)
         return Call(
             self.name(node.func.id),
             tuple(self.expression(a) for a in node.args),
@@ -258,6 +260,8 @@ class _Translator:
             raise self.fail(node, "pass")
         if isinstance(node, ast.ClassDef):
             raise self.fail(node, "class definition")
+        if isinstance(node, ast.ImportFrom) and node.module in {"math", "random"}:
+            return []  # the names Translate imports are the pseudocode's own built-ins
         if isinstance(node, ast.Import | ast.ImportFrom):
             raise self.fail(node, "import")
         if isinstance(node, ast.Try):

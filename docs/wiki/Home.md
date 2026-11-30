@@ -33,7 +33,7 @@ The **all-in-one site** opens to a Home screen where you choose an app. Each app
 
 **Nspire:** [[Nspire calculator|Nspire]], [[The views|The two views]], [[Keys and shortcuts]], [[Menus]], [[Settings]], [[Documents and sharing]], [[Text interface]]
 
-**Pseudocode & Python:** [[Pseudocode & Python|Pseudocode]], [[Pseudocode syntax]]
+**Pseudocode & Python:** [[Pseudocode & Python|Pseudocode]], [[Pseudocode syntax]], [[Pseudocode algorithms]]
 
 **Scientific:** [[Scientific calculator]], [[Choosing your calculator]]
 

@@ -45,6 +45,7 @@ h1, h2, h3 { line-height: 1.25; }
 code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
 pre { background: var(--code); padding: 12px; overflow-x: auto; border-radius: 6px; }
 pre code { padding: 0; }
+td code { white-space: pre; }  /* the indents in a pseudocode | Python table */
 table { border-collapse: collapse; display: block; overflow-x: auto; }
 th, td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; }
 blockquote { margin: 0; padding: 4px 16px; border-left: 4px solid var(--accent);
@@ -69,6 +70,9 @@ PAGE = """<!doctype html>
 </body>
 </html>
 """
+
+
+COMMENT = re.compile(r"<!--.*?-->\n?", re.DOTALL)
 
 
 def file_name(page: str) -> str:
@@ -113,7 +117,8 @@ def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
     (dist / "style.css").write_text(CSS.lstrip(), encoding="utf-8", newline="\n")
     written = []
     for page in pages:
-        text = page.read_text(encoding="utf-8")
+        # HTML is off, so a comment (a generator's marker) is dropped rather than shown.
+        text = COMMENT.sub("", page.read_text(encoding="utf-8"))
         name = file_name(page.stem)
         nav = md.render(nav_md).replace(f'href="{name}"', f'href="{name}" aria-current="page"')
         out = dist / name

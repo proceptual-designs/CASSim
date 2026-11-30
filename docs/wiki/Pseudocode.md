@@ -5,6 +5,7 @@ The Pseudocode & Python app runs VCE Maths pseudocode in your browser, shows eac
 Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own site, <https://cassim-pseudo.pages.dev/>, which opens straight into it.
 
 - [[Pseudocode syntax]]: everything the app accepts, with the Python for each
+- [[Pseudocode algorithms]]: the examples explained beside their Python, and exercises to write
 
 ## Save and open
 

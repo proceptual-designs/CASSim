@@ -20,6 +20,7 @@
 
 - [[Pseudocode & Python|Pseudocode]]
 - [[Pseudocode syntax]]
+- [[Pseudocode algorithms]]
 
 **Scientific**
 

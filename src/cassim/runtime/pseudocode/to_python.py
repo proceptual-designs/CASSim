@@ -67,6 +67,8 @@ class _Translator:
     needs_input: bool = False
     needs_inclusive_range: bool = False
     math_names: set[str] = field(default_factory=set)
+    random_names: set[str] = field(default_factory=set)
+    defined: set[str] = field(default_factory=set)  # the program's own functions
     # Loop variables translated 0-based: the pseudocode's `i` is the Python `i + 1`.
     shifted: set[str] = field(default_factory=set)
     # The program's or the current function's body, to see where else a name is used.
@@ -112,6 +114,10 @@ class _Translator:
         }
         if name in math_names:
             self.math_names.add(name)
+        if expr.name in _RANDOM_CALLS and expr.name not in self.defined:
+            # rand() is Python's random(); randominteger is randint, both ends included.
+            name = {"rand": "random", "randominteger": "randint"}.get(name, name)
+            self.random_names.add(name)
         if self.settings.angle == "degree" and name in {"sin", "cos", "tan"} and len(args) == 1:
             self.math_names.update({"radians"})
             args = [ast.Call(ast.Name("radians"), args, [])]
@@ -610,6 +616,9 @@ def _renames(program: Program) -> dict[str, str]:
     return names
 
 
+_RANDOM_CALLS = {"rand", "randint", "randominteger", "seed"}  # the interpreter's built-ins
+
+
 def pseudocode_to_python(
     source: str | Program,
     settings: Settings | None = None,
@@ -618,6 +627,7 @@ def pseudocode_to_python(
     """Translate pseudocode (or its program tree) to a safe, readable Python subset."""
     program = parse(source, syntax) if isinstance(source, str) else source
     translator = _Translator(settings or Settings(), _renames(program))
+    translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     found = comments.pseudocode_comments(program.lines, syntax.comments)
     translator.comments_before, texts, trailing = comments.anchor(
         found, comments.statement_lines(program.body)
@@ -632,6 +642,8 @@ def pseudocode_to_python(
         header.append("from fractions import Fraction")
     if translator.math_names:
         header.append(f"from math import {', '.join(sorted(translator.math_names))}")
+    if translator.random_names:
+        header.append(f"from random import {', '.join(sorted(translator.random_names))}")
     if translator.needs_inclusive_range:
         header.extend(
             [
