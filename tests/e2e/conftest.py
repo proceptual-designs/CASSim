@@ -9,11 +9,12 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 from urllib.parse import urlparse
 
 import pytest
-from playwright.sync_api import Browser, Error, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Error, Page, sync_playwright
 from tools import publish, webharness
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,11 +39,44 @@ def _session_browser() -> Iterator[Browser]:
     pytest.skip("no Chromium-family browser available")
 
 
+# Any Flet slider adds an empty, full-window node to Flutter's accessibility tree that takes
+# pointer events (a bare Flet page with a button and a slider shows it; without the slider it
+# is gone). A person's click still reaches the app, but Playwright's actionability check sees
+# the node "intercept" every click. Every test page gets this rule, which lets such nodes pass
+# clicks through: real controls always carry a role, a label or a tap handler, so it leaves
+# them alone. Found 2026-12-01 with the Pseudocode trace slider; see docs/accessibility.md.
+PASS_THROUGH_EMPTY_SEMANTICS = """
+document.addEventListener("DOMContentLoaded", () => {
+  const style = document.createElement("style");
+  style.textContent = "flt-semantics:empty:not([role]):not([aria-label]):not([flt-tappable])"
+    + " { pointer-events: none !important; }";
+  document.head.appendChild(style);
+});
+"""
+
+
 @pytest.fixture
 def browser(_session_browser: Browser) -> Iterator[Browser]:
-    """Close each test's contexts, including those created by browser.new_page()."""
+    """Close each test's contexts, including those created by browser.new_page(); every page
+    gets `PASS_THROUGH_EMPTY_SEMANTICS`."""
+    new_context, new_page = _session_browser.new_context, _session_browser.new_page
+
+    def context_with_rule(*args: Any, **kwargs: Any) -> BrowserContext:
+        context = new_context(*args, **kwargs)
+        context.add_init_script(PASS_THROUGH_EMPTY_SEMANTICS)
+        return context
+
+    def page_with_rule(*args: Any, **kwargs: Any) -> Page:
+        page = new_page(*args, **kwargs)
+        page.add_init_script(PASS_THROUGH_EMPTY_SEMANTICS)
+        return page
+
     try:
-        yield _session_browser
+        with (
+            patch.object(_session_browser, "new_context", context_with_rule),
+            patch.object(_session_browser, "new_page", page_with_rule),
+        ):
+            yield _session_browser
     finally:
         with ExitStack() as stack:
             for context in _session_browser.contexts:

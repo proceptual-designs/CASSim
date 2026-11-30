@@ -26,6 +26,8 @@ NFR-USE-002 (Should) asks for keyboard-only operation in Computer mode and visib
 | **Reduced motion** | Not checked; the app has few animations. | Review when the graph pages arrive. |
 | **Reading order and headings** | Not applicable to a canvas; follows from the semantics work above. | As above. |
 | **The help site** | Plain HTML built from `docs/wiki/` (`tools.wiki_site`): headings, lists, tables, a labelled navigation, light and dark colours. Contrast has not been measured. | Measure contrast with the app's themes. |
+| **Sliders (Flet/Flutter web)** | Any Flet slider (the Pseudocode trace scrubber) adds an empty, full-window node to Flutter's accessibility tree that takes pointer events (found 2026-12-01; a bare Flet page with a button and a slider shows it). A mouse or touch click still reaches the app; a screen reader's tap may not. The browser tests let such nodes pass clicks through (`tests/e2e/conftest.py`). | Check with a screen reader; report it to Flet if it holds, or replace the slider with a control of our own. |
+| **Icon buttons' names** | In Flet's web build a bare icon button's tooltip does not name it in the accessibility tree; in its own semantics container it does. The Pseudocode panes' expand and collapse buttons are wrapped ("Expand Symbols"); other icon buttons are not yet. | Wrap the other icon buttons the same way, or give them a label. |
 
 ## Rule for new work
 
