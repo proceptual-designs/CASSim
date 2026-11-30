@@ -202,9 +202,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-XLT-004 | Should | `tests/runtime/test_pseudocode_translation.py` |
 | FR-XLT-005 | Should | `tests/runtime/test_pseudocode_translation.py` |
 | FR-XLT-006 | Should | `tests/runtime/test_pseudocode_translation.py` |
-| FR-TRC-001 | Should | `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py`, `tests/runtime/test_pseudocode_corpus.py` |
+| FR-TRC-001 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` and 1 more |
 | FR-TRC-002 | Should | `tests/runtime/test_pseudocode.py` |
-| FR-TRC-003 | Should | `tests/runtime/test_pseudocode_corpus.py` |
+| FR-TRC-003 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py`, `tests/runtime/test_pseudocode_corpus.py` |
 | FR-TRC-004 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-TRC-005 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-TRC-008 | Should | `tests/runtime/test_pseudocode.py` |

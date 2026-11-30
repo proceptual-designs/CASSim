@@ -72,3 +72,13 @@ def test_headings_are_anchors_and_pages_link_to_their_neighbours(tmp_path: Path)
 def test_a_description_is_the_first_paragraph_in_plain_text() -> None:
     text = "# Title\n\nSee [[the views|The two views]] and `ctrl+T` for **more**.\n\n## Next"
     assert wiki_site.description_of(text) == "See the views and ctrl+T for more."
+
+
+def test_pseudocode_python_tables_fit_the_page(tmp_path: Path) -> None:
+    """The Algorithms page's tables split 55:45 and wrap long lines, with no sideways scroll."""
+    wiki_site.build(tmp_path)
+    page = (tmp_path / "Pseudocode-algorithms.html").read_text(encoding="utf-8")
+    assert page.count('<table class="code-pair">') >= 9
+    assert "table.code-pair th:first-child { width: 55%; }" in (tmp_path / "style.css").read_text(
+        encoding="utf-8"
+    )

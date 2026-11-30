@@ -64,11 +64,15 @@ class _Translator:
     settings: Settings
     names: dict[str, str]
     needs_fraction: bool = False
-    needs_input: bool = False
     needs_inclusive_range: bool = False
     math_names: set[str] = field(default_factory=set)
+    random_names: set[str] = field(default_factory=set)
+    defined: set[str] = field(default_factory=set)  # the program's own functions
     # Loop variables translated 0-based: the pseudocode's `i` is the Python `i + 1`.
     shifted: set[str] = field(default_factory=set)
+    # `// index from 1` in the program: loops keep counting the numbers the positions stand
+    # for, and an index reads `a[i - 1]`, instead of the loop being rebased to count from 0.
+    index_from_1: bool = False
     # The program's or the current function's body, to see where else a name is used.
     scopes: list[list[Stmt]] = field(default_factory=list)
     # Comments to write before a statement: its line -> placeholder numbers.
@@ -112,6 +116,10 @@ class _Translator:
         }
         if name in math_names:
             self.math_names.add(name)
+        if expr.name in _RANDOM_CALLS and expr.name not in self.defined:
+            # rand() is Python's random(); randominteger is randint, both ends included.
+            name = {"rand": "random", "randominteger": "randint"}.get(name, name)
+            self.random_names.add(name)
         if self.settings.angle == "degree" and name in {"sin", "cos", "tan"} and len(args) == 1:
             self.math_names.update({"radians"})
             args = [ast.Call(ast.Name("radians"), args, [])]
@@ -235,11 +243,15 @@ class _Translator:
                     )
                 ]
             case Input():
-                self.needs_input = True
+                # A maths class reads numbers: float(input()), with the name as the prompt
+                # (Simon, 2026-12-01). The app's own `input` also takes fractions and text.
+                target = self.target(stmt.target)
+                prompt = ast.Constant(f"{ast.unparse(target)} = ")
+                read = ast.Call(ast.Name("input"), [prompt], [])
                 return [
                     ast.Assign(
-                        [self.target(stmt.target)],
-                        ast.Call(ast.Name("read_value"), [], []),
+                        [target],
+                        ast.Call(ast.Name("float"), [read], []),
                         type_comment=None,
                     )
                 ]
@@ -321,7 +333,8 @@ class _Translator:
         """A counting loop whose variable indexes a list, is not set inside the loop and is
         not used anywhere else in its function (after the loop Python's `i` is one less)."""
         return (
-            stmt.step is None
+            not self.index_from_1
+            and stmt.step is None
             and stmt.var not in self.shifted
             and _indexes_with(stmt.body, stmt.var)
             and stmt.var not in _bound_names(stmt.body)
@@ -610,6 +623,10 @@ def _renames(program: Program) -> dict[str, str]:
     return names
 
 
+INDEX_FROM_1 = "index from 1"  # a comment that keeps a program's loops counting from 1
+_RANDOM_CALLS = {"rand", "randint", "randominteger", "seed"}  # the interpreter's built-ins
+
+
 def pseudocode_to_python(
     source: str | Program,
     settings: Settings | None = None,
@@ -618,7 +635,11 @@ def pseudocode_to_python(
     """Translate pseudocode (or its program tree) to a safe, readable Python subset."""
     program = parse(source, syntax) if isinstance(source, str) else source
     translator = _Translator(settings or Settings(), _renames(program))
+    translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     found = comments.pseudocode_comments(program.lines, syntax.comments)
+    translator.index_from_1 = any(
+        text is not None and text.strip().lower().startswith(INDEX_FROM_1) for _, text in found
+    )
     translator.comments_before, texts, trailing = comments.anchor(
         found, comments.statement_lines(program.body)
     )
@@ -632,6 +653,8 @@ def pseudocode_to_python(
         header.append("from fractions import Fraction")
     if translator.math_names:
         header.append(f"from math import {', '.join(sorted(translator.math_names))}")
+    if translator.random_names:
+        header.append(f"from random import {', '.join(sorted(translator.random_names))}")
     if translator.needs_inclusive_range:
         header.extend(
             [
@@ -643,26 +666,6 @@ def pseudocode_to_python(
                 "    count = max(0, floor(quotient) + 1)",
                 "    for offset in range(count):",
                 "        yield start + offset * step",
-            ]
-        )
-    if translator.needs_input:
-        if not translator.needs_fraction:
-            header.append("from fractions import Fraction")
-        if (settings or Settings()).number == "exact":
-            converter = "return Fraction(value)"
-        elif (settings or Settings()).number == "auto":
-            converter = "return float(value) if any(c in value for c in '.eE') else Fraction(value)"
-        else:
-            converter = "return float(Fraction(value))"
-        header.extend(
-            [
-                "",
-                "def read_value():",
-                "    value = input().strip()",
-                "    try:",
-                f"        {converter}",
-                "    except (ValueError, ZeroDivisionError):",
-                "        return value",
             ]
         )
     for original, renamed in translator.names.items():

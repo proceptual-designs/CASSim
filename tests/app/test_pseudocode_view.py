@@ -15,7 +15,6 @@ from cassim.app.sizes import starting_view
 from cassim.app.theme import DARK, HIGH_CONTRAST
 from cassim.devices.pseudocode.ui.app import (
     BISECTION,
-    CONDITION_COLUMN_WIDTH,
     D4_SAMPLE_SPACE,
     DICE_MAX_STATS,
     EDITOR_SETTINGS_KEY,
@@ -30,11 +29,14 @@ from cassim.devices.pseudocode.ui.app import (
     POLYNOMIAL_NEWTON,
     PRIME_SIEVE,
     ROW_HEIGHT,
+    TRACE_PASS_WINDOW,
+    TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
+from cassim.devices.pseudocode.ui.trace_grid import CONDITION_COLUMN_WIDTH, fit_width
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
 
@@ -121,7 +123,21 @@ def test_typing_aid_off_in_settings_leaves_typing_alone() -> None:
 
 
 def test_bisection_example_starts_with_expression_function() -> None:
-    assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n")
+    # a blank line after each function block (Simon, 2026-11-30)
+    assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n\n")
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    for example in (
+        BISECTION,
+        GCD_LCM,
+        LEFT_RIEMANN,
+        POLYNOMIAL_NEWTON,
+        examples.NEWTON_CUBIC,
+        examples.FALSE_POSITION,
+        examples.FIXED_POINT,
+    ):
+        lines = example.splitlines()
+        assert all(lines[n + 1] == "" for n, line in enumerate(lines) if line == "end")
     assert "precision ← 0.001" in BISECTION
     assert "while b-a > precision" in BISECTION
     assert run(BISECTION, Settings()).output == ["1.41504"]
@@ -501,7 +517,7 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
     shown = texts(window.frame)
     assert shown[0] == "f(1): n = 1"  # the title bar
     assert {"define f(n)", "  return f(m)", "end"} <= set(shown)  # the function's code
-    assert {"4 / 4 steps", "Calcs / Output", "f(2)"} <= set(shown)  # its trace
+    assert {"4 / 4 steps", "Calcs / Output", "f(2) → 8"} <= set(shown)  # its trace
     tooltips = _tooltips(window.frame)
     assert [tip for tip in tooltips if tip.startswith("Expand ")] == ["Expand f(2)"]
     assert {"Resize m column", "Move window", "Resize window", "Close"} <= set(tooltips)
@@ -542,10 +558,10 @@ def test_a_call_window_steps_through_the_call_and_follows_it_in_the_code() -> No
     after_step = press("Step")
     assert "1 / 4 steps" in after_step
     assert "m = 1×2 = 2" in after_step
-    assert "f(2)" not in after_step
+    assert "f(2) → 8" not in after_step
     assert highlighted(window) == ["2", "  m ← n*2"]
     assert "4 / 4 steps" in press("Last")
-    assert "f(2)" in texts(window.frame)
+    assert "f(2) → 8" in texts(window.frame)
 
 
 def test_a_call_window_moves_and_resizes_within_the_page() -> None:
@@ -622,7 +638,8 @@ def test_newton_example_uses_short_names_and_sits_with_numerical_methods() -> No
         for group in app.build_examples_menu().controls
         if isinstance(group, ft.SubmenuButton)
     }
-    assert groups["Numerical methods"] == ["Left Riemann sum", "Polynomial + Newton"]
+    assert groups["Numerical methods"] == ["Bisection", "Polynomial + Newton", "Left Riemann sum"]
+    assert "Finance" not in groups  # the wiki-only samples are not in the menu
     assert groups["Number theory"] == ["GCD and LCM", "Prime sieve (1 to 100)"]
 
 
@@ -1165,3 +1182,316 @@ def test_tablet_stacks_the_columns_where_two_cannot_fit() -> None:
     app = sized_app(500, 900)
     app.set_view("tablet")
     assert isinstance(body_of(app), ft.Column)
+
+
+def test_symbols_start_collapsed_and_stay_collapsed_after_a_run() -> None:
+    """The Symbols pane is only needed to change the trace's columns (Simon, 2026-11-30)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    assert app.items_pane.collapsed is True
+
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+
+    assert app.items_pane.collapsed is True
+    assert app.busy.visible is False  # it spins only while the run holds Python up
+
+
+def test_back_and_the_slider_move_through_the_trace() -> None:
+    """FR-TRC-001: step backwards as well as forwards, or drag to any step."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    stops = app.step_stops()
+    assert app.back_button in _buttons(app.trace_controls)
+    assert (app.scrubber.max, app.scrubber.value, app.scrubber.disabled) == (len(stops), 0, False)
+
+    app.step_forward(None)
+    app.step_forward(None)
+    app.step_back(None)
+    assert app.cursor == stops[0]
+    assert app.scrubber.value == 1
+
+    drag = SimpleNamespace(control=SimpleNamespace(value=5.4))
+    app.scrubbing(drag)  # ty: ignore[invalid-argument-type]
+    assert app.status.value == f"5 / {len(stops)} steps"
+    assert app.cursor == stops[0]  # the table waits for the drag to end
+    app.scrubbed(drag)  # ty: ignore[invalid-argument-type]
+    assert app.cursor == stops[4]
+
+
+def test_a_long_trace_draws_only_the_rows_up_to_the_cursor() -> None:
+    """Flet sends every cell, so a long run draws a window of rows ending at the cursor."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 300\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+
+    app.to_end(None)
+
+    grid = app.trace.controls[-1]
+    body = grid.controls[0].content.controls[1]  # ty: ignore[unresolved-attribute]
+    assert len(body.controls) == TRACE_ROW_WINDOW
+    assert app.trace_note.visible is True
+    assert "hidden" in str(app.trace_note.value)
+    app.to_start(None)
+    assert app.trace_note.visible is False
+
+
+def test_horizontal_columns_fit_their_text_and_long_runs_show_recent_passes() -> None:
+    """FR-TRC-003: no wasted width or needless wrapping; later passes scroll sideways."""
+    assert fit_width("Loop 1", ["x ← 1"]) < VARIABLE_COLUMN_WIDTH
+    assert fit_width("Loop 1", ["(−5/4 − −3/2)/2 > 0.2 ✘"]) > 150
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 100\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.change_trace_layout("horizontal")
+
+    rows = app.update_horizontal_trace()
+    assert rows is not None
+    assert len(rows[0]) == 1 + 1 + TRACE_PASS_WINDOW  # Code, Init, the first passes
+
+    app.to_end(None)
+    titles = [key for key in app.trace_grid.active_columns if key.startswith("pass:")]
+    assert titles[0] == "pass:Init"
+    assert titles[-1] == "pass:Loop 100"
+    assert len(titles) == 1 + TRACE_PASS_WINDOW
+
+
+def test_a_symbol_measured_on_its_own_sets_where_its_line_wraps() -> None:
+    """≠ is drawn in the code font, narrower than ←; each is measured in its own sample."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width, app.symbol_char_width = 8.4, 11.12
+    app.set_source("while b ≠ 0 do")
+    assert "≠" in app.char_samples
+    app.char_widths["≠"] = 8.4
+    assert app.char_width("≠") == 8.4
+    assert app.char_width("←") == 11.12  # not measured on its own yet
+    # 14 characters of 8.4 px: they fit in 117.6 px, though the old symbol width did not
+    app.editor_width = EDITOR_SIDE_PADDING + 14 * 8.4
+    assert wrapped_rows("while b ≠ 0 do", app.text_width(), app.char_width) == 1
+
+
+def test_the_gutter_allows_for_the_gap_before_the_cursor() -> None:
+    """A line within 1 px of the edge wraps in Flutter (the caret takes 2 px and a 1 px gap),
+    so its wrapped row gets a blank number too."""
+    assert EDITOR_SIDE_PADDING == 8 + 8 + 2 + 1
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width = 10.0
+    app.editor_width = 478.0
+    line = "a" * 46  # 460 px: 1 px more room than Flutter gives the text
+    app.set_source(f"{line}\nprint 1")
+    assert app.line_number_gutter.value == "1\n\n2"
+
+
+def test_every_palette_symbol_is_accepted_by_the_pseudocode() -> None:
+    """The √π palette offers only what the syntax page lists, and each one runs."""
+    from cassim.devices.pseudocode.ui.symbol_palette import SYMBOL_GROUPS  # noqa: PLC0415
+    from cassim.runtime.pseudocode.lexer import SUPERSCRIPT_RUN  # noqa: PLC0415
+
+    programs = {
+        "←": "x ← 2\nprint x",
+        "≠": "print 1 ≠ 2",
+        "≤": "print 1 ≤ 2",
+        "≥": "print 1 ≥ 2",
+        "×": "print 2 × 3",
+        "÷": "print 6 ÷ 3",
+        "√()": "print √(4)",
+        "||": "print |-2|",
+        "π": "print π",
+        "ⅇ": "print ⅇ",
+        "∞": "print ∞",
+        "ᴇ": "print 2ᴇ3",
+        "∧": "print true ∧ false",
+        "∨": "print true ∨ false",
+        "¬": "print ¬ true",
+    }
+    for _, symbols in SYMBOL_GROUPS:
+        for symbol in symbols:
+            if all(char in SUPERSCRIPT_RUN for char in symbol.text):
+                continue  # a superscript, read by the lexer's own table
+            result = run(programs[symbol.text], Settings())
+            assert result.error is None, symbol
+
+
+def test_the_palette_inserts_at_the_caret_of_the_field_used_last() -> None:
+    from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at  # noqa: PLC0415
+
+    assert insert_at("x  2", 2, 2, Symbol("←", "Assign")) == ("x ← 2", 3)
+    assert insert_at("y ← 4", 4, 5, Symbol("√()", "Square root", caret=1)) == ("y ← √()", 6)
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("x  2")
+    app.editor_selection = (2, 2)
+    app.insert_symbol(Symbol("←", "Assign"))
+    assert (app.source(), app.editor_selection) == ("x ← 2", (3, 3))
+    assert app.fallback_editor.selection is not None
+    assert app.fallback_editor.selection.extent_offset == 3
+
+    app.set_insert_target("console")
+    app.console_input.value = "1 2"
+    app.console_selection = (1, 2)
+    app.insert_symbol(Symbol("×", "Multiply"))
+    assert app.console_input.value == "1×2"
+    assert app.source() == "x ← 2"  # the code is left alone
+
+
+def test_the_palette_button_replaces_the_trace_toggle_on_the_toolbar() -> None:
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    assert app.symbol_button in app.toolbar.controls
+    assert app.trace_layout not in app.toolbar.controls
+    first_row = app.trace_controls.controls[0].controls  # ty: ignore[unresolved-attribute]
+    assert first_row[0] is app.run_button  # Run, then First | Back | Step | Last
+    assert app.trace_layout not in first_row
+    # the layout button is in the Trace Table pane's title (Simon, 2026-12-01)
+    assert app.trace_layout in _controls_in(app.trace_pane.container)
+
+
+def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -> None:
+    """dialect.md section 14: the pseudocode and its Python use the same names, so none
+    may be a Python builtin the translator has to rename; comments are `//` (the syntax
+    page's recommended form)."""
+    from cassim.devices.pseudocode import wiki_samples  # noqa: PLC0415
+    from cassim.devices.pseudocode.ui import app as examples  # noqa: PLC0415
+    from cassim.runtime.pseudocode import pseudocode_to_python  # noqa: PLC0415
+
+    for name in (
+        "EXAMPLE",
+        "LINEAR",
+        "BISECTION",
+        "GCD_LCM",
+        "PRIME_SIEVE",
+        "DICE_MAX_STATS",
+        "D4_SAMPLE_SPACE",
+        "LEFT_RIEMANN",
+        "POLYNOMIAL_NEWTON",
+        "NEWTON_CUBIC",
+        "FALSE_POSITION",
+        "FIXED_POINT",
+        "MONTE_CARLO",
+        "COMPOUND_INTEREST",
+        "DEPRECIATION",
+    ):
+        source = getattr(examples, name, None) or getattr(wiki_samples, name)
+        assert "renamed" not in pseudocode_to_python(source), name
+        assert not any(line.lstrip().startswith("#") for line in source.splitlines()), name
+
+
+def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None:
+    from cassim.devices.pseudocode.typing_aids import convert_region  # noqa: PLC0415
+    from cassim.devices.pseudocode.ui.symbol_palette import (  # noqa: PLC0415
+        SYMBOL_GROUPS,
+        TEMPLATE_WIDTH,
+        Symbol,
+        hint,
+        palette,
+        typed_forms,
+    )
+
+    assert hint(Symbol("←", "Assign")) == r"Assign (←): <-, \gets, \leftarrow"
+    assert hint(Symbol("√()", "Square root", caret=1)) == r"Square root √(): \sqrt"
+    assert hint(Symbol("||", "Absolute value", caret=1)) == "Absolute value ||"
+    for _, symbols in SYMBOL_GROUPS:
+        templates = [symbol.caret > 0 for symbol in symbols]
+        assert templates == sorted(templates), "templates go last in their group"
+        for symbol in symbols:
+            for typed in typed_forms(symbol):
+                if typed == "^(…)":
+                    continue
+                text = f"x{typed} "
+                assert (
+                    convert_region(text, 0, len(text))
+                    == f"x{symbol.text[:1] if symbol.caret else symbol.text} "
+                ), typed
+    buttons = [b for row in palette(lambda _: None, "f", []).controls[1::2] for b in row.controls]  # ty: ignore[unresolved-attribute]
+    templates = sum(1 for _, group in SYMBOL_GROUPS for symbol in group if symbol.caret)
+    assert sum(1 for b in buttons if b.width == TEMPLATE_WIDTH) == templates
+    powers = [b.content.value for b in buttons[8:24]]
+    assert all(label.startswith("□") for label in powers)  # on a box: readable on a phone
+
+
+def test_a_line_number_hints_at_its_step_and_the_call_window_steps_back() -> None:
+    app = call_window_app()
+    table, columns, rows = app.update_vertical_trace()
+    app.draw_trace_table(columns, rows, app.call_rows(table))
+
+    def cell_hints(control: object) -> list[str]:
+        found = (
+            [control.tooltip]
+            if isinstance(control, ft.Container) and isinstance(control.tooltip, str)
+            else []
+        )
+        for name in ("content", "controls"):
+            child = getattr(control, name, None)
+            for item in child if isinstance(child, list) else [child]:
+                if isinstance(item, ft.Control):
+                    found.extend(cell_hints(item))
+        return found
+
+    assert [h for h in cell_hints(app.trace) if h.startswith("Step ")][:2] == ["Step 1", "Step 2"]
+
+    app.show_call(1)
+    window = app.call_windows[-1]
+    labels = [b.content for b in _buttons(window.frame)]
+    assert labels[:4] == ["First", "Back", "Step", "Last"]
+    back = next(b for b in _buttons(window.frame) if b.content == "Back")
+    cast("Callable[[object], object]", back.on_click)(None)
+    assert "3 / 4 steps" in texts(window.frame)
+
+
+def test_the_gutter_uses_each_lines_measured_rows_over_the_estimate() -> None:
+    """Flutter wraps each line's hidden copy as it wraps the editor; that height wins over
+    the estimate from character widths (Simon, 2026-12-01: a comment wrapped at `big²`
+    while the gutter's numbers did not)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width = 10.0
+    app.editor_width = EDITOR_SIDE_PADDING + 200
+    app.set_source("// sums of big and of big²\nprint 1")
+    assert app.line_number_gutter.value == "1\n\n2"  # estimated: 26 characters in 200 px
+    probes = app.line_probes.controls
+    assert [p.content.value for p in probes] == ["// sums of big and of big²", "print 1"]  # ty: ignore[unresolved-attribute]
+    assert {p.width for p in probes} == {200}  # ty: ignore[unresolved-attribute]
+
+    measured = probes[0].on_size_change  # ty: ignore[unresolved-attribute]
+    measured(SimpleNamespace(width=200, height=3 * ROW_HEIGHT))
+    assert app.line_number_gutter.value == "1\n\n\n2"
+    probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))
+    app.highlight_line(2)
+    assert app.line_band.top == EDITOR_TOP + 3 * ROW_HEIGHT
+
+
+def test_the_root_finding_and_monte_carlo_examples_find_their_answers() -> None:
+    """The numerical methods examples (Simon, 2026-12-01): false position and Newton reach
+    the cubic's zero 2.09455, fixed point x = cos x, Monte Carlo about π/4."""
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    cubic = run(examples.NEWTON_CUBIC, Settings(), ["1", "0", "-2", "-5", "2"])
+    assert cubic.output[-1] == "2.09455"
+    assert run(examples.FALSE_POSITION, Settings()).output[-1] == "2.09452"
+    assert run(examples.FIXED_POINT, Settings()).output == ["0.739086", "34"]
+    assert run(examples.COMPOUND_INTEREST, Settings()).output[-1] == "3 5772.76"
+    assert run(examples.DEPRECIATION, Settings()).output[-1] == "6 12000 11314"
+    area = float(run(examples.MONTE_CARLO, Settings()).output[0])
+    assert abs(area - 0.785398) < 0.05
+
+
+def test_a_program_waiting_for_input_asks_for_it_in_the_console() -> None:
+    """`input` with no value yet is a prompt, not an error; each value typed reruns it."""
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(examples.NEWTON_CUBIC)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert app.console.value == "Type a value for a in the box above and press Enter"
+
+    for value in ("1", "0", "-2", "-5", "2"):
+        event = SimpleNamespace(control=SimpleNamespace(value=value, update=lambda: None))
+        app.submit_console(event)  # ty: ignore[invalid-argument-type]
+    assert str(app.console.value).endswith("2.09455")
+    assert "Type a value" not in str(app.console.value).splitlines()[-1]
+
+
+def _controls_in(control: object) -> list[object]:
+    found: list[object] = [control]
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child]:
+            if isinstance(item, ft.Control):
+                found.extend(_controls_in(item))
+    return found

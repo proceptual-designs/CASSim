@@ -1,0 +1,108 @@
+"""Sample programs for the Pseudocode algorithms help page that are not in the app's
+Examples menu (Simon, 2026-12-01: these are for the wiki). `tools/wiki_algorithms.py` makes
+their pseudocode | Python tables, and the tests run them."""
+
+NEWTON_CUBIC = (
+    "define f(x)\n"
+    "  return a×x³ + b×x² + c×x + d\n"
+    "end\n"
+    "\n"
+    "define df(x)\n"
+    "  return 3a×x² + 2b×x + c\n"
+    "end\n"
+    "\n"
+    "// a, b, c, d: the cubic's coefficients; x: the first guess\n"
+    "// type each value in the Console's box and press Enter\n"
+    "input a\n"
+    "input b\n"
+    "input c\n"
+    "input d\n"
+    "input x\n"
+    "for i from 1 to 6\n"
+    "  x ← x - f(x)/df(x)\n"
+    "  print x\n"
+    "end for"
+)
+
+FALSE_POSITION = (
+    "define f(x)\n"
+    "  return x³ - 2x - 5\n"
+    "end\n"
+    "\n"
+    "// f(a) and f(b) have opposite signs, so a zero lies between them\n"
+    "// c: where the chord from (a, f(a)) to (b, f(b)) crosses the x-axis\n"
+    "a ← 2\n"
+    "b ← 3\n"
+    "for i from 1 to 8\n"
+    "  c ← b - f(b)×(b - a)/(f(b) - f(a))\n"
+    "  if f(a)×f(c) < 0 then\n"
+    "    b ← c\n"
+    "  else\n"
+    "    a ← c\n"
+    "  end if\n"
+    "  print c\n"
+    "end for"
+)
+
+FIXED_POINT = (
+    "define g(x)\n"
+    "  return cos(x)\n"
+    "end\n"
+    "\n"
+    "// solve x = g(x): put each answer back in until it settles\n"
+    "// tol: how close two answers must be; n: the steps taken\n"
+    "tol ← 10⁻⁶\n"
+    "x ← 1\n"
+    "n ← 0\n"
+    "repeat\n"
+    "  x_old ← x\n"
+    "  x ← g(x)\n"
+    "  n ← n + 1\n"
+    "until abs(x - x_old) < tol\n"
+    "print x\n"
+    "print n"
+)
+
+MONTE_CARLO = (
+    "seed(1)\n"
+    "// n random points in the unit square; hits: those inside the quarter circle\n"
+    "n ← 200\n"
+    "hits ← 0\n"
+    "for i from 1 to n\n"
+    "  x ← rand()\n"
+    "  y ← rand()\n"
+    "  if x² + y² ≤ 1 then\n"
+    "    hits ← hits + 1\n"
+    "  end if\n"
+    "end for\n"
+    "// the square's area is 1, so the quarter circle's is about hits/n\n"
+    "area ← hits/n\n"
+    "print area\n"
+    "print 4×area"
+)
+
+COMPOUND_INTEREST = (
+    "// $5000 invested at 4.8% p.a., compounding monthly, for 3 years\n"
+    "// v: the balance; r: the interest rate per month\n"
+    "v ← 5000\n"
+    "r ← 4.8/100/12\n"
+    "for month from 1 to 36\n"
+    "  v ← v × (1 + r)\n"
+    "  if month mod 12 = 0 then\n"
+    "    print month div 12, round(v, 2)\n"
+    "  end if\n"
+    "end for"
+)
+
+DEPRECIATION = (
+    "// a $30 000 car: flat rate loses $3000 a year,\n"
+    "// reducing balance loses 15% of its value a year\n"
+    "flat ← 30000\n"
+    "reducing ← 30000\n"
+    "print 0, flat, reducing\n"
+    "for year from 1 to 6\n"
+    "  flat ← flat - 3000\n"
+    "  reducing ← reducing × 0.85\n"
+    "  print year, flat, round(reducing)\n"
+    "end for"
+)
