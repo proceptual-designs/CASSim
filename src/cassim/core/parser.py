@@ -4,6 +4,8 @@ Precedence comes from the EOS table in the Reference Guide (see `Prec`). The gra
 guide does not settle are recorded in docs/decisions/0007-parser-grammar.md.
 """
 
+from collections.abc import Mapping
+
 from cassim.core.ast import (
     BINARY_PREC,
     COMPARE_OPS,
@@ -41,6 +43,7 @@ from cassim.core.errors import (
     TISyntaxError,
 )
 from cassim.core.lexer import Kind, Token, tokenize
+from cassim.core.syntax import NSPIRE, Syntax
 
 # A budget on how deep a tree may be, so that the parser and every later recursive walk stay well
 # inside Python's stack, including under Pyodide. Nesting costs more than one more term in a chain
@@ -49,17 +52,9 @@ from cassim.core.lexer import Kind, Token, tokenize
 MAX_DEPTH = 240
 _NESTING_COST = 3
 
-# Statements written without parentheses. Control flow (If, For, ...) belongs to cassim.basic.
-_COMMAND_NAMES = """
-    ANOVA ANOVA2way ClearAZ ClrErr CopyVar CubicReg DelVar Disp DispAt ExpReg Fill
-    FiveNumSummary FTest_2Samp LinRegBx LinRegMx LinRegtIntervals LinRegtTest LnReg Local
-    Lock Logistic LogisticD LU MedMed MultReg MultRegIntervals MultRegTests OneVar PassErr
-    PowerReg QR QuadReg QuartReg RandSeed RefreshProbeVars Request RequestStr SinReg SortA
-    SortD Text tInterval tInterval_2Samp tTest tTest_2Samp TwoVar unLock Wait zInterval
-    zInterval_1Prop zInterval_2Prop zInterval_2Samp zTest zTest_1Prop zTest_2Prop
-    zTest_2Samp χ²2way χ²GOF
-"""
-COMMANDS: dict[str, str] = {name.casefold(): name for name in _COMMAND_NAMES.split()}
+# Statements written without parentheses, in the Nspire's syntax (`core.syntax`), for callers
+# that do not read a line. Control flow (If, For, ...) belongs to cassim.basic.
+COMMANDS: Mapping[str, str] = NSPIRE.commands
 _DEFINE = "define"
 _VISIBILITY = {"libpub": "LibPub", "libpriv": "LibPriv"}
 _NEEDS_PARENS = frozenset("√∫∏∑")
@@ -81,8 +76,9 @@ def _infix_prec(op: str) -> int:
 
 
 class _Parser:
-    def __init__(self, text: str, *, display: bool = False) -> None:
-        self._tokens = tokenize(text)
+    def __init__(self, text: str, *, display: bool = False, syntax: Syntax = NSPIRE) -> None:
+        self._commands = syntax.commands
+        self._tokens = tokenize(text, syntax)
         self._i = 0
         self._depth = 0
         # A displayed result separates matrix elements with spaces (`[√(2) ∠π/4 1]`); a typed
@@ -152,7 +148,7 @@ class _Parser:
             word = token.text.casefold()
             if word == _DEFINE:
                 return self._define()
-            if word in COMMANDS:
+            if word in self._commands:
                 return self._command()
         expr = self._expr(0)
         if self._accept(":="):
@@ -183,7 +179,7 @@ class _Parser:
         return Define(target, self._expr(0), visibility)
 
     def _command(self) -> Command:
-        name = COMMANDS[self._advance().text.casefold()]
+        name = self._commands[self._advance().text.casefold()]
         args: list[Expr] = []
         if self._tok.kind is not Kind.EOF and not self._at(":"):
             args.append(self._expr(0))
@@ -309,7 +305,7 @@ class _Parser:
 
     def _name(self, token: Token) -> Expr:
         word = token.text.casefold()
-        if word in COMMANDS or word == _DEFINE:
+        if word in self._commands or word == _DEFINE:
             raise TISyntaxError(SYNTAX, token.pos)
         call_allowed = not (self._in_row and self._tok.space_before)
         if call_allowed and self._accept("("):
@@ -383,11 +379,12 @@ def _flatten_nested(matrix: Matrix) -> Matrix:
     return Matrix(tuple(inner))
 
 
-def parse(text: str) -> Line:
-    """Parse one entry line. Raises TISyntaxError if it cannot be read."""
-    return _Parser(text).line()
+def parse(text: str, syntax: Syntax = NSPIRE) -> Line:
+    """Parse one entry line in `syntax` (the Nspire's unless named). Raises TISyntaxError if it
+    cannot be read."""
+    return _Parser(text, syntax=syntax).line()
 
 
-def parse_expression(text: str) -> Expr:
+def parse_expression(text: str, syntax: Syntax = NSPIRE) -> Expr:
     """Parse text that must be a single expression, such as a displayed result."""
-    return _Parser(text, display=True).only_expression()
+    return _Parser(text, display=True, syntax=syntax).only_expression()

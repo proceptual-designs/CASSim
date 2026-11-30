@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.core.settings import Settings
+from cassim.core.syntax import NSPIRE as NSPIRE_SYNTAX
+from cassim.core.syntax import Syntax
 
 if TYPE_CHECKING:
     from cassim.core.ast import Line
@@ -32,6 +34,11 @@ class Dialect(Protocol):
     @property
     def name(self) -> str:
         """The device's id (`nspire`), which also names the dialect in the engine's worker."""
+        ...
+
+    @property
+    def syntax(self) -> Syntax:
+        """The spellings its lines are read with (stage 2b)."""
         ...
 
     def parse(self, line: str) -> Line:
@@ -69,10 +76,14 @@ class NspireDialect:
 
     name: str = "nspire"
 
+    @property
+    def syntax(self) -> Syntax:
+        return NSPIRE_SYNTAX
+
     def parse(self, line: str) -> Line:
         from cassim.core.parser import parse  # noqa: PLC0415
 
-        return parse(line)
+        return parse(line, self.syntax)
 
     def default_settings(self) -> Settings:
         return Settings()

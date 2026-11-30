@@ -3,7 +3,7 @@
 document are built with a dialect. The Nspire's is the only one, and it is the default, so
 everything that names none behaves exactly as before."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 
@@ -13,8 +13,13 @@ from cassim.core import ast, catalog
 from cassim.core.catalog import Catalog
 from cassim.core.catalog.registry import eager
 from cassim.core.dialect import DIALECTS, NSPIRE, NspireDialect, dialect_named
+from cassim.core.errors import TISyntaxError
+from cassim.core.lexer import tokenize
+from cassim.core.parser import COMMANDS, parse
 from cassim.core.session import Session
 from cassim.core.settings import Calc, Settings
+from cassim.core.syntax import NSPIRE as SYNTAX
+from cassim.core.syntax import Syntax
 from cassim.core.values import Str, Value
 from cassim.device.engine import EngineCore, local_session
 from cassim.devices import load
@@ -152,3 +157,39 @@ def test_the_nspire_dialects_catalogue_is_the_shared_one() -> None:
     assert catalog.SHARED.lookup("abs") is catalog.lookup("abs")
     assert catalog.SHARED.lookup_command("SortA") is not None
     assert "Decimal" in catalog.SHARED.conversion_names()
+
+
+# ---- stage 2b: the lexer and parser read with the dialect's syntax ---------------------------
+
+
+@dataclass(frozen=True)
+class Spelled(NspireDialect):
+    """The Nspire's dialect with `<>` for `≠` and one more statement written without
+    parentheses."""
+
+    name: str = "spelled"
+
+    @property
+    def syntax(self) -> Syntax:
+        return OTHER_SYNTAX
+
+
+OTHER_SYNTAX = replace(
+    SYNTAX,
+    operators={**SYNTAX.operators, "<>": "≠"},
+    commands={**SYNTAX.commands, "shout": "Shout"},
+)
+
+
+def test_a_dialect_reads_lines_with_its_own_syntax() -> None:
+    """SDD-16 3.1 stage 2b: the spellings are the dialect's data; the grammar is shared."""
+    assert [t.text for t in tokenize("a<>b", OTHER_SYNTAX)][:3] == ["a", "≠", "b"]
+    with pytest.raises(TISyntaxError):
+        parse("a<>b")  # the Nspire has no `<>`
+    session = Session(dialect=Spelled())
+    assert session.eval("3<>4").text == "true"
+    (statement,) = Spelled().parse("Shout x").statements
+    assert isinstance(statement, ast.Command)
+    assert statement.name == "Shout"
+    assert NSPIRE.syntax is SYNTAX
+    assert COMMANDS is SYNTAX.commands  # the module table is the Nspire's

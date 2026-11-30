@@ -40,6 +40,7 @@ cassim/
   src/cassim/
     core/                   PURE PYTHON, no Flet
       lexer.py parser.py ast.py     TI grammar -> AST (Pratt parser), pretty-printer
+      syntax.py                     a dialect's spellings for the lexer and parser (stage 2b; the Nspire's)
       values.py                     typed Value union: Number, Expr, List, Matrix, Str, Bool, Eq, Void, Unit
       settings.py                   angle, calc mode (Auto/Exact/Approx), Real/Rect/Polar, float digits, base
       dialect.py                    a device's CAS dialect (SDD-16 3.1): how lines are read and answers written;
@@ -423,7 +424,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 **M8 — Device profiles and Casio ClassPad (L), Could.**
 - 8a (brought forward to M2x, before M3; section 15.4) ADR on the profile boundary, then move the Nspire onto the profile interface. Gate: every Nspire corpus case replays unchanged, coverage targets (NFR-MAINT-004) still met, render snapshots unchanged. No other 8x item starts until this is green.
 - 8b **Shell switcher complete for built devices.** Home and the Nspire/Pseudocode device boundary are live. Complete and verify per-profile storage namespaces (SRS Q20), then the lazy per-device asset/offline plan in section 15.3.
-- **Progress (2026-11-30):** the dialect split's stage 1 (slice 8a-1) is done: `core/dialect.py`, passed through the session, the engine and its worker, and the document; the Nspire's is the only dialect. Stage 2a (2026-12-01): the catalogue is the dialect's (`core.catalog.Catalog`, `Dialect.catalog`). Stage 2b (lexer and parser tables) and stages 3 and 4 are next.
+- **Progress (2026-11-30):** the dialect split's stage 1 (slice 8a-1) is done: `core/dialect.py`, passed through the session, the engine and its worker, and the document; the Nspire's is the only dialect. Stage 2a (2026-12-01): the catalogue is the dialect's (`core.catalog.Catalog`, `Dialect.catalog`). Stage 2b (2026-12-01): the lexer and parser read with the dialect's `core.syntax.Syntax` (spellings, `@` forms, word operators, one-character names, arrow names, commands); precedence stays shared. Stages 3 and 4 are next.
 - **Plan: `docs/design/SDD-16-classpad.md` (agreed 2026-11-30).** The model is the fx-CP400 on the current OS. Interaction is touch-first (SRS Q19). The CAS is a second dialect after the `core/` dialect split, and the first release is Main plus Graph & Table. The slices there replace 8c to 8f below where they differ.
 - 8c Model decided (fx-CP400). The first corpus in `corpus/classpad/` comes from the user's guide and from generic cases shaped on the ClassPad activity books, with provenance `manual` or `inferred`, before code is written. The emulator check comes later: record its licence terms first (NFR-LEG-006), then upgrade cases to `simulator`. Nothing is assumed to behave like the Nspire.
 - 8d Dialect, settings presets and display conventions from the corpus; Tier 1 catalogue (VCE core) first, tiers as in M1d.
