@@ -111,15 +111,22 @@ class _Parser:
 
     def _expect(self, op: str, code: int = SYNTAX) -> None:
         if not self._accept(op):
-            raise TISyntaxError(code, self._tok.pos)
+            hint = f"{op} is expected; {self._where()}" if code == SYNTAX else ""
+            raise TISyntaxError(code, self._tok.pos, hint=hint)
 
     def _syntax_error(self) -> TISyntaxError:
-        return TISyntaxError(SYNTAX, self._tok.pos)
+        return TISyntaxError(SYNTAX, self._tok.pos, hint=self._where())
+
+    def _where(self) -> str:
+        """What the parser stopped at, for an error's hint."""
+        if self._tok.kind is Kind.EOF:
+            return "something is missing at the end"
+        return f"{self._tok.text} is not expected here"
 
     def _trailing_error(self) -> TISyntaxError:
         """Report text left over after a complete statement."""
         code = MISSING_OPEN_PAREN if self._at(")") else SYNTAX
-        return TISyntaxError(code, self._tok.pos)
+        return TISyntaxError(code, self._tok.pos, hint="" if code != SYNTAX else self._where())
 
     # Statements
 
@@ -160,7 +167,9 @@ class _Parser:
 
     def _check_target(self, target: Expr, token: Token) -> None:
         if not isinstance(target, _ASSIGNABLE):
-            raise TISyntaxError(SYNTAX, token.pos)
+            raise TISyntaxError(
+                SYNTAX, token.pos, hint="a value is stored to a name, such as a or f(x)"
+            )
 
     def _define(self) -> Define:
         self._advance()

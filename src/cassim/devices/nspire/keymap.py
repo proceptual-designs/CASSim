@@ -124,8 +124,12 @@ COMPUTER: Keymap = {
     "alt+shift+ArrowRight": Binding("select_cells", "col:1"),
     "ctrl+shift+ArrowLeft": Binding("select_word_left"),
     "ctrl+shift+ArrowRight": Binding("select_word_right"),
-    "ctrl+ArrowLeft": Binding("prev_page"),
-    "ctrl+ArrowRight": Binding("next_page"),
+    # by word while something is being typed, as in any text box (Simon, 2026-11-30); with
+    # nothing typed they change page, as the keypad's ctrl with an arrow does (`binding_for`)
+    "ctrl+ArrowLeft": Binding("word_left"),
+    "ctrl+ArrowRight": Binding("word_right"),
+    "ctrl+Backspace": Binding("delete_word_left"),
+    "ctrl+Delete": Binding("delete_word_right"),
     "shift+Home": Binding("select_to_start"),
     "shift+End": Binding("select_to_end"),
     "ctrl+a": Binding("select_all"),

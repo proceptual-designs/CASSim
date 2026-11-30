@@ -48,6 +48,14 @@ if TYPE_CHECKING:
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 _GRAPH_GESTURE_FIELDS = 5
+# The physical keyboard's ctrl with an arrow, Backspace or Delete acts by word while something
+# is being typed. With nothing typed the arrows change page, and the others do nothing.
+_WORD_KEYS: dict[str, Action | None] = {
+    "word_left": "prev_page",
+    "word_right": "next_page",
+    "delete_word_left": None,
+    "delete_word_right": None,
+}
 _GRAPH_EDITOR_ACTIONS = frozenset(
     {
         "accent", "backspace", "clear", "copy", "cut", "delete", "down", "end", "escape",
@@ -457,7 +465,23 @@ class AppState:
             and (self.menu is None or not self.menu.open)
         ):
             return Binding("sheet_ref_mode" if name == "F2" else "sheet_ref_fixed")
-        return None if name is None else self._cased(self.computer_keys.press(name))
+        binding = None if name is None else self._cased(self.computer_keys.press(name))
+        if binding is not None and binding.action in _WORD_KEYS and not self._typing():
+            instead = _WORD_KEYS[binding.action]
+            return None if instead is None else Binding(instead)
+        return binding
+
+    def _typing(self) -> bool:
+        """Something is being typed that a move or a delete by word would act on."""
+        sheet, graphs = self.sheet, self.graphs
+        if sheet is not None:
+            return sheet.editing is not None
+        if graphs is not None:
+            if not graphs.functions or not graphs.entry_visible:
+                return False
+            return not graphs.functions[graphs.active_index].editing.editor.is_empty
+        calculator = calculator_of(self.document.current)
+        return calculator is not None and not calculator.editor.is_empty
 
     def _cased(self, binding: Binding | None) -> Binding | None:
         """With caps lock on, a typed letter swaps case (so Shift still gives a small letter)."""
@@ -476,6 +500,12 @@ class AppState:
 
     def run(self, binding: Binding) -> None:
         """Do a binding: document actions here, everything else on the current page."""
+        if binding.action in ("delete_word_left", "delete_word_right"):
+            # ctrl with Backspace or Delete: the word is selected, then deleted
+            left = binding.action == "delete_word_left"
+            self.run(Binding("select_word_left" if left else "select_word_right"))
+            self.run(Binding("backspace" if left else "delete"))
+            return
         if self._shell_action(binding) or self._document_action(binding):
             return
         sheet = self.sheet

@@ -42,8 +42,10 @@ def test_key_name(key: str, mods: str, name: str | None) -> None:
 
 
 def test_arrow_repeat_accelerates_after_a_sustained_hold() -> None:
-    assert repeat_interval(1.49) == 0.15
-    assert repeat_interval(1.5) == 0.05
+    slow, fast = repeat_interval(0.5), repeat_interval(5)
+    assert fast < slow <= 0.08  # about a keyboard's rate from the start, then faster
+    assert repeat_interval(1.19) == slow
+    assert repeat_interval(1.2) == fast
 
 
 def test_arrow_repeat_stops_on_release(monkeypatch: pytest.MonkeyPatch) -> None:

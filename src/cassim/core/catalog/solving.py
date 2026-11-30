@@ -15,7 +15,7 @@ def _unknowns(host: Host, node: ast.Expr, *more: ast.Expr) -> list[str]:
     """The variable, `{x,y}` list or `x, y` named after the equation, as it was typed."""
     nodes = node.items if isinstance(node, ast.ListLit) else (node, *more)
     if not nodes or not all(isinstance(n, ast.Name) for n in nodes):
-        raise TIError(errors.SYNTAX)
+        raise TIError(errors.SYNTAX, hint="name the variable after the comma, such as x")
     names = [variable_key(host.settings, n.text) for n in nodes if isinstance(n, ast.Name)]
     if len(set(names)) != len(names):
         raise TIError(errors.TOO_MANY_ARGUMENTS)
@@ -62,7 +62,10 @@ def _elements(value: ListValue | MatrixValue) -> list[Raw]:
 
 def _require_relations(equations: list[Raw]) -> None:
     if not equations or not all(cas.is_boolean(equation) for equation in equations):
-        raise TIError(errors.SYNTAX)
+        raise TIError(
+            errors.SYNTAX,
+            hint="an equation or inequality is needed, such as x^2=4 (zeros takes an expression)",
+        )
 
 
 def _unevaluated(name: str, equations: list[Raw], symbols: list[Raw]) -> Value:
@@ -145,7 +148,7 @@ def lin_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 def _single_unknown(host: Host, node: ast.Expr) -> str:
     names = _unknowns(host, node)
     if len(names) != 1:
-        raise TIError(errors.SYNTAX)
+        raise TIError(errors.SYNTAX, hint="one variable is needed after the comma, such as x")
     return names[0]
 
 
@@ -154,7 +157,10 @@ def _zeros(host: Host, args: tuple[ast.Expr, ...], *, complex_roots: bool) -> Va
     name = _single_unknown(host, unknown_node)
     (expression,) = _equations(host, expression_node, [name])
     if cas.is_boolean(expression):
-        raise TIError(errors.SYNTAX)
+        raise TIError(
+            errors.SYNTAX,
+            hint="an expression is needed, not an equation (solve takes an equation)",
+        )
     symbol = cas.symbol(name)
     roots = cas.roots_of(expression, symbol, _radian_converter(host), complex_roots=complex_roots)
     if roots is None:

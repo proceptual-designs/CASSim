@@ -10,9 +10,11 @@ from __future__ import annotations
 
 ARROW_KEYS = frozenset(("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"))
 REPEAT_DELAY = 0.45
-REPEAT_SLOW_INTERVAL = 0.15
-REPEAT_FAST_INTERVAL = 0.05
-REPEAT_ACCELERATE_AFTER = 1.5
+# about what a keyboard does: 15 a second, then 25 (it was 7 a second for the first 1.5 s,
+# which felt stuck: Simon, 2026-11-30)
+REPEAT_SLOW_INTERVAL = 0.065
+REPEAT_FAST_INTERVAL = 0.04
+REPEAT_ACCELERATE_AFTER = 1.2
 
 
 def repeat_interval(elapsed: float) -> float:
