@@ -9,6 +9,13 @@ and the installed app's full screen and cutout. Summary row in `browsers.md`.
 - **Device:** reached with `adb connect` over wireless debugging. Chrome's DevTools socket was
   forwarded to the PC (`adb forward tcp:9222 localabstract:chrome_devtools_remote`), and a local
   build was served to the phone with `adb reverse tcp:8765 tcp:8765`.
+- **Chrome DevTools MCP (added 2026-11-30, not yet used on the phone):** `.mcp.json` has two
+  servers for Claude Code. `chrome-devtools` starts its own Chrome on the PC with a
+  throwaway profile; `chrome-devtools-phone` attaches to `http://127.0.0.1:9222`, which is
+  the phone's Chrome once the forward above is in place. They are for performance traces
+  and reading the console and network. Both run with no usage statistics and no lookups
+  of real-user data (NFR: no telemetry). CASSim is drawn on a canvas, so their tools
+  that find things by page element do not apply, and real touches still go through `adb`.
 - **Driving Chrome:** Playwright's `connect_over_cdp` hung while attaching to the phone's frozen
   background tabs. A small DevTools client drove a single tab instead, which it opened with
   `am start`. Chrome refuses `/json/new` while an installed web app is in front.
