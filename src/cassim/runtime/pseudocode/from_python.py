@@ -600,8 +600,10 @@ def _is_input(node: ast.expr) -> bool:
         if node.func.id == "read_value":
             return not node.args
         if node.func.id in {"input", "int", "float"} and len(node.args) <= 1:
-            if node.func.id == "input":
-                return not node.args
+            if node.func.id == "input":  # with or without a prompt, which is dropped
+                return not node.args or (
+                    isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+                )
             return bool(node.args) and _is_input(node.args[0])
     return False
 

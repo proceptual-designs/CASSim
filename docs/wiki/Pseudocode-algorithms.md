@@ -70,26 +70,27 @@ In plain English: start with every number from 1 to `n` marked "prime", then unm
 <!-- example: PRIME_SIEVE -->
 | Pseudocode | Python |
 |---|---|
+| `// index from 1: is_prime[k] says whether k is prime` | `# index from 1: is_prime[k] says whether k is prime` |
 | `n ← 100` | `n = 100` |
 | `is_prime ← []` | `is_prime = []` |
 | `for i from 1 to n` | `for i in range(1, n + 1):` |
 | `  append true to is_prime` | `    is_prime.append(True)` |
 | `end for` |  |
 | `is_prime[1] ← false` | `is_prime[0] = False` |
-| `for p from 2 to n` | `for p in range(1, n):` |
-| `  if is_prime[p] then` | `    if is_prime[p]:` |
+| `for p from 2 to n` | `for p in range(2, n + 1):` |
+| `  if is_prime[p] then` | `    if is_prime[p - 1]:` |
 | `// m: each multiple of p, from p² up` | `# m: each multiple of p, from p² up` |
-| `    m ← p*p` | `        m = (p + 1) * (p + 1)` |
+| `    m ← p*p` | `        m = p * p` |
 | `    while m ≤ n do` | `        while m <= n:` |
 | `      is_prime[m] ← false` | `            is_prime[m - 1] = False` |
-| `      m ← m + p` | `            m = m + p + 1` |
+| `      m ← m + p` | `            m = m + p` |
 | `    end while` |  |
 | `  end if` |  |
 | `end for` |  |
 | `primes ← []` | `primes = []` |
-| `for i from 2 to n` | `for i in range(1, n):` |
-| `  if is_prime[i] then` | `    if is_prime[i]:` |
-| `    append i to primes` | `        primes.append(i + 1)` |
+| `for i from 2 to n` | `for i in range(2, n + 1):` |
+| `  if is_prime[i] then` | `    if is_prime[i - 1]:` |
+| `    append i to primes` | `        primes.append(i)` |
 | `  end if` |  |
 | `end for` |  |
 | `print primes` | `print(primes)` |
@@ -324,13 +325,6 @@ In plain English: read a, b, c, d and a first guess x. Six times, replace x with
 <!-- example: NEWTON_CUBIC -->
 | Pseudocode | Python |
 |---|---|
-|  | `from fractions import Fraction` |
-|  | `def read_value():` |
-|  | `    value = input().strip()` |
-|  | `    try:` |
-|  | `        return float(Fraction(value))` |
-|  | `    except (ValueError, ZeroDivisionError):` |
-|  | `        return value` |
 | `define f(x)` | `def f(x):` |
 | `  return a×x³ + b×x² + c×x + d` | `    return a * x ** 3 + b * x ** 2 + c * x + d` |
 | `end` |  |
@@ -341,11 +335,11 @@ In plain English: read a, b, c, d and a first guess x. Six times, replace x with
 |  |  |
 | `// a, b, c, d: the cubic's coefficients; x: the first guess` | `# a, b, c, d: the cubic's coefficients; x: the first guess` |
 | `// type each value in the Console's box and press Enter` | `# type each value in the Console's box and press Enter` |
-| `input a` | `a = read_value()` |
-| `input b` | `b = read_value()` |
-| `input c` | `c = read_value()` |
-| `input d` | `d = read_value()` |
-| `input x` | `x = read_value()` |
+| `input a` | `a = float(input('a = '))` |
+| `input b` | `b = float(input('b = '))` |
+| `input c` | `c = float(input('c = '))` |
+| `input d` | `d = float(input('d = '))` |
+| `input x` | `x = float(input('x = '))` |
 | `for i from 1 to 6` | `for i in range(1, 7):` |
 | `  x ← x - f(x)/df(x)` | `    x = x - f(x) / df(x)` |
 | `  print x` | `    print(x)` |

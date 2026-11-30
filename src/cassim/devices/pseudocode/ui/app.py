@@ -121,6 +121,7 @@ GCD_LCM = (
     "print (a*b) div g"
 )
 PRIME_SIEVE = (
+    "// index from 1: is_prime[k] says whether k is prime\n"
     "n ← 100\n"
     "is_prime ← []\n"
     "for i from 1 to n\n"

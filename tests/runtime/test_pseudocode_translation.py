@@ -147,7 +147,7 @@ def test_translated_program_runs_with_pseudocode_output(
     source = "for i from 1 to 3\n  print i\nend for\ninput x\nprint x\n"
     translated = pseudocode_to_python(source)
     output = StringIO()
-    monkeypatch.setattr("builtins.input", lambda: "4")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "4")
     monkeypatch.setattr("sys.stdout", output)
     exec(translated, {})
     assert output.getvalue() == "1\n2\n3\n4.0\n"
@@ -453,3 +453,32 @@ def test_random_built_ins_are_imported_in_the_python() -> None:
     back = python_to_pseudocode(python)
     assert "rand()" in back
     assert "import" not in back
+
+
+def test_input_translates_to_float_input_with_the_name_as_prompt() -> None:
+    """FR-XLT-001: `input a` is `a = float(input('a = '))`, with no helper or Fraction import
+    (Simon, 2026-12-01); every Python spelling of input comes back as `input a`."""
+    python = pseudocode_to_python("input a\nprint a*2")
+    assert python.splitlines()[:2] == [
+        "# CASSim pseudocode translation",
+        "a = float(input('a = '))",
+    ]
+    assert "Fraction" not in python
+    assert "read_value" not in python
+    for line in ("a = float(input('a = '))", "a = input()", "a = int(input('Size? '))"):
+        assert python_to_pseudocode(f"{line}\nprint(a)").splitlines()[0] == "input a"
+
+
+def test_an_index_from_1_comment_keeps_the_loops_counting_from_1() -> None:
+    """A program whose positions are the numbers themselves (a sieve) says `// index from 1`:
+    its loops then count those numbers in Python too, and an index reads `a[p - 1]`."""
+    source = (
+        "// index from 1\nflags ← [true, true, true]\n"
+        "for p from 2 to 3\n  if flags[p] then\n    print p*p\n  end if\nend for"
+    )
+    python = pseudocode_to_python(source)
+    assert "for p in range(2, 4):" in python
+    assert "if flags[p - 1]:" in python
+    assert "print(p * p)" in python
+    rebased = pseudocode_to_python(source.removeprefix("// index from 1\n"))
+    assert "for p in range(1, 3):" in rebased

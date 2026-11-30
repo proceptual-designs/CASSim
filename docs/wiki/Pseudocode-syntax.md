@@ -13,7 +13,7 @@ This page lists what the Pseudocode & Python app accepts with its default settin
 |---|---|---|---|
 | Comment | `// a note` | `# a note` | `# a note` |
 | Assignment | `count ← 5` | `count <- 5`, `count := 5`; `count = 5` (warning, because `=` also means "is equal to") | `count = 5` |
-| Input | `input n` | `Input n` | `n = read_value()` (a short helper that turns typed numbers into numbers) |
+| Input | `input n` | `Input n` | `n = float(input("n = "))` (the app's own `input` also takes a fraction such as `2/3`, or text) |
 | Output | `print x, 5, x*x` | `print(x, 5, x*x)`, `output x`, `Output x`; `print "x is" x` without a comma (warning) | `print(x, 5, x*x)` |
 | Define a function | `define f(x)` … `end` | `function f(x)` … `end function`; `end define`; a colon after the header (`define f(x):`); no `end` at all, if the next line is back at the indent of `define` | `def f(x):` |
 | One-line function | `f(x) ← x² + 1` | | `def f(x):` / `return x ** 2 + 1` |
@@ -54,6 +54,8 @@ This page lists what the Pseudocode & Python app accepts with its default settin
 | Length, total | `len(data)`, `sum(data)` | `len(data)`, `sum(data)` |
 
 Square brackets always make a list. Use round brackets `( )` to group.
+
+In the Python, Translate makes a loop that only picks out list items count from 0, so `data[i]` reads the same in both. When positions stand for the numbers themselves, as in a prime sieve where `is_prime[k]` is about the number k, start the program with the comment `// index from 1`: the Python loops then count the same numbers as the pseudocode, and each index reads `is_prime[k - 1]`.
 
 ## Operators
 
