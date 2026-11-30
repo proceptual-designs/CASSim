@@ -40,3 +40,13 @@ def test_wiki_links_with_and_without_a_label() -> None:
 def test_a_link_to_a_missing_page_stops_the_build() -> None:
     with pytest.raises(ValueError, match="Nowhere"):
         wiki_site.link_wiki_pages("see [[Nowhere]]", {"index.html"})
+
+
+def test_pseudocode_python_tables_fit_the_page(tmp_path: Path) -> None:
+    """The Algorithms page's tables split 55:45 and wrap long lines, with no sideways scroll."""
+    wiki_site.build(tmp_path)
+    page = (tmp_path / "Pseudocode-algorithms.html").read_text(encoding="utf-8")
+    assert page.count('<table class="code-pair">') >= 9
+    assert "table.code-pair th:first-child { width: 55%; }" in (tmp_path / "style.css").read_text(
+        encoding="utf-8"
+    )

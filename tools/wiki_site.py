@@ -46,6 +46,10 @@ code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
 pre { background: var(--code); padding: 12px; overflow-x: auto; border-radius: 6px; }
 pre code { padding: 0; }
 td code { white-space: pre; }  /* the indents in a pseudocode | Python table */
+/* A pseudocode | Python table fits the page: 55:45, long lines (mostly comments) wrap. */
+table.code-pair { display: table; width: 100%; table-layout: fixed; }
+table.code-pair th:first-child { width: 55%; }
+table.code-pair td code { white-space: pre-wrap; overflow-wrap: anywhere; }
 table { border-collapse: collapse; display: block; overflow-x: auto; }
 th, td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; }
 blockquote { margin: 0; padding: 4px 16px; border-left: 4px solid var(--accent);
@@ -73,6 +77,14 @@ PAGE = """<!doctype html>
 
 
 COMMENT = re.compile(r"<!--.*?-->\n?", re.DOTALL)
+
+
+CODE_PAIR = "<table>\n<thead>\n<tr>\n<th>Pseudocode</th>\n<th>Python</th>\n"
+
+
+def mark_code_pairs(body: str) -> str:
+    """Give each pseudocode | Python table the class that sizes it to the page."""
+    return body.replace(CODE_PAIR, CODE_PAIR.replace("<table>", '<table class="code-pair">', 1))
 
 
 def file_name(page: str) -> str:
@@ -126,7 +138,7 @@ def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
             PAGE.format(
                 title=html.escape(title_of(text, page.stem.replace("-", " "))),
                 nav=nav,
-                body=md.render(link_wiki_pages(text, known)),
+                body=mark_code_pairs(md.render(link_wiki_pages(text, known))),
             ),
             encoding="utf-8",
             newline="\n",
