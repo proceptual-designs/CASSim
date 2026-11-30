@@ -44,7 +44,7 @@ In plain English: divide `a` by `b` and keep the remainder `r`. Replace `a` with
 |---|---|
 | `define gcd(a, b)` | `def gcd(a, b):` |
 | `  while b ≠ 0 do` | `    while b != 0:` |
-| `    // r: the remainder when a is divided by b` | `        # r: the remainder when a is divided by b` |
+| `// r: the remainder when a is divided by b` | `# r: the remainder when a is divided by b` |
 | `    r ← a mod b` | `        r = a % b` |
 | `    a ← b` | `        a = b` |
 | `    b ← r` | `        b = r` |
@@ -78,7 +78,7 @@ In plain English: start with every number from 1 to `n` marked "prime", then unm
 | `is_prime[1] ← false` | `is_prime[0] = False` |
 | `for p from 2 to n` | `for p in range(1, n):` |
 | `  if is_prime[p] then` | `    if is_prime[p]:` |
-| `    // m: each multiple of p, from p² up` | `        # m: each multiple of p, from p² up` |
+| `// m: each multiple of p, from p² up` | `# m: each multiple of p, from p² up` |
 | `    m ← p*p` | `        m = (p + 1) * (p + 1)` |
 | `    while m ≤ n do` | `        while m <= n:` |
 | `      is_prime[m] ← false` | `            is_prime[m - 1] = False` |

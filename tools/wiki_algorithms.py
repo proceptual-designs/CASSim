@@ -51,7 +51,10 @@ def aligned_rows(source: str) -> list[tuple[str, str]]:
 
 
 def _cell(code: str) -> str:
-    # The page's style keeps the spaces in a code cell (`td code { white-space: pre }`).
+    # The page's style keeps the spaces in a code cell (`td code { white-space: pre }`). A
+    # comment starts at the left, so it has less to wrap and reads more easily when it does.
+    if code.lstrip().startswith(("//", "#")):
+        code = code.lstrip()
     return f"`{code}`" if code else ""
 
 
