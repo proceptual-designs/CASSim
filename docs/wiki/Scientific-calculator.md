@@ -10,10 +10,9 @@ Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own 
 
 This page describes the fx-82 series keys. On the other calculators the keys and some sequences differ: [[Choosing your calculator]] lists the differences.
 
-
 Each key does what its face says. The small yellow label above a key is its **SHIFT** function and the red label is its **ALPHA** function: press SHIFT or ALPHA first, then the key. S or A lights at the top of the screen while one is waiting.
 
-**hyp** opens a list of the hyperbolic functions (sinh, cosh, tanh and their inverses). While the list shows, hyp lights up, `hyp` shows at the top of the screen and the sin, cos and tan keys read sinh, cosh and tanh: press one of them, or the number in the list. Press hyp again to cancel. The real calculator keeps its key names; CASSim renames them to help you learn, and **CASSim ▸ Settings** can turn this off.
+**hyp** opens a list of the hyperbolic functions (sinh, cosh, tanh and their inverses). While the list shows, hyp lights up, `hyp` shows at the top of the screen and the sin, cos and tan keys read sinh, cosh and tanh: press one of them, or the number in the list. Press hyp again to cancel. The real calculator keeps its key names; CASSim renames them to help you learn, and **CASSim ▸ Settings…** can turn this off.
 
 - **MODE** chooses 1 COMP (calculations), 2 STAT (statistics) or 3 VERIF (true or false). With the TABLE extra on (see below), 4 is TABLE (a table of values). **SHIFT MODE** opens SETUP.
 - **SHIFT 9** (CLR) resets the setup, clears the memories, or both. Press = to confirm or AC to cancel.
@@ -39,7 +38,7 @@ Quartiles use the method taught in Australian schools: Q1 and Q3 are the medians
 
 ## CASSim extras
 
-Some things the fx-82 and SX-II do not do are in CASSim as extras. They are off until you switch them on in **CASSim ▸ Settings ▸ CASSim extras**:
+Some things the fx-82 and SX-II do not do are in CASSim as extras. They are off until you switch them on under **CASSim extras** in **CASSim ▸ Settings…**:
 
 - **Exact surds and π**: in MathO, answers such as 3√2, √3/2 and π/2 stay exact, as on more advanced scientific calculators (the fx-8200 AU, for example). S⇔D gives the decimal.
 - **TABLE mode**: adds TABLE to the MODE menu as 4 (see Tables, below).
@@ -82,17 +81,17 @@ Your own calculation is put aside during a lesson and comes back when the lesson
 | < > | Relations, in VERIFY mode |
 | Ctrl+C | Copy the answer |
 
-Hover over a key to see its shortcut, or open **CASSim ▸ Keyboard shortcuts**.
+Hover over a key to see its shortcut, or open **CASSim ▸ Keyboard shortcuts…**.
 
 ## Saving and sharing
 
-Your calculator is saved in the browser as you go. **Doc ▸ New** clears the calculation (entries, memories, STAT data and the table) and keeps your settings; **Doc ▸ Reset all…** clears the settings too. **Doc ▸ Save** keeps the calculator under a name in this browser, and **Doc ▸ Open** lists what you have saved, as in the other CASSim apps. To move one to another computer, **Doc ▸ Export file…** downloads a `.cassim.json` file and **Import file…** opens one. **Doc ▸ Share link** makes a link that holds the settings, memories, STAT data and TABLE function, so a teacher can send a class a data set ready to analyse. The link never sends anything to a server. **Doc ▸ Examples** loads ready-made problems. New, Open, Import and an example ask first if the calculation has changes you have not saved.
+Your calculator is saved in the browser as you go. **Doc ▸ New** clears the calculation (entries, memories, STAT data and the table) and keeps your settings; **Doc ▸ Reset all…** clears the settings too. **Doc ▸ Save** keeps the calculator under a name in this browser, and **Doc ▸ Open…** lists what you have saved, as in the other CASSim apps. To move one to another computer, **Doc ▸ Export file…** downloads a `.cassim.json` file and **Import file…** opens one. **Doc ▸ Share link…** makes a link that holds the settings, memories, STAT data and TABLE function, so a teacher can send a class a data set ready to analyse. The link never sends anything to a server. **Doc ▸ Examples** loads ready-made problems. New, Open, Import and an example ask first if the calculation has changes you have not saved.
 
-The full-screen button at the right of the menu bar hides the bar for presenting; Esc or the button in the corner brings it back. **CASSim ▸ Appearance** offers a dark theme, a light theme and a high-contrast theme for projectors; the choice is shared with Home and the other CASSim apps. **CASSim ▸ Settings** sets the same choices as SETUP, including a decimal comma in answers, and the CASSim extras.
+The full-screen button at the right of the menu bar hides the bar for presenting; Esc or the button in the corner brings it back. **CASSim ▸ Appearance…** offers a dark theme, a light theme and a high-contrast theme for projectors; the choice is shared with Home and the other CASSim apps. **CASSim ▸ Settings…** sets the same choices as SETUP, including a decimal comma in answers, and the CASSim extras.
 
 ## Views
 
-CASSim ▸ **Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has the menu bar and chips, with the tutorials beside the calculator when there is room; Tablet always keeps the tutorials beside it; Handheld puts them below. **CASSim ▸ Settings ▸ Start in** chooses the view CASSim opens in.
+**CASSim ▸ Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has the menu bar and chips, with the tutorials beside the calculator when there is room; Tablet always keeps the tutorials beside it; Handheld puts them below. **Start in**, in **CASSim ▸ Settings…**, chooses the view CASSim opens in.
 
 ## On a phone
 

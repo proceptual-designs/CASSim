@@ -14,18 +14,7 @@ CASSim is still being built. See [[What works and what does not yet]] before you
 
 ## Where to find CASSim
 
-The **all-in-one site** opens to a Home screen where you choose an app. Each app also has **its own site**, which opens straight into that app and installs as its own icon.
-
-| Site | Address | What it is |
-|---|---|---|
-| CASSim | <https://cassim-app.pages.dev/> | All three apps. The released version. |
-| CASSim Nspire | <https://cassim-tin.pages.dev/> | The Nspire app alone |
-| CASSim Pseudocode & Python | <https://cassim-pseudo.pages.dev/> | The Pseudocode & Python app alone |
-| CASSim Scientific | <https://cassim-sci.pages.dev/> | The Scientific app alone |
-| CASSim testing | <https://cassim-calc.pages.dev/> | All three apps with the newest changes, for trying things early. It may break. |
-| Help | <https://cassim-wiki.pages.dev/> | These pages |
-
-[[Which site to use]] explains the difference, and how the icons tell the sites apart.
+Open <https://cassim-app.pages.dev/>. It opens to a Home screen where you choose an app. Each app also has its own site, which opens straight into that app and installs as its own icon, and a testing site has the newest changes. [[Which site to use]] lists them all. These help pages are at <https://cassim-wiki.pages.dev/>.
 
 ## Help pages
 
