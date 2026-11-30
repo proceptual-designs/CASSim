@@ -116,10 +116,13 @@ def axis_grabbed(origin: tuple[float, float], start: tuple[float, float]) -> str
 def axis_drag_factor(
     axis: str, origin: tuple[float, float], before: tuple[float, float], after: tuple[float, float]
 ) -> float:
-    """The zoom an axis drag makes about the origin, on both axes at once: the distance from the
-    origin before over the distance after. Dragging a tick away from the origin zooms in, toward
-    it zooms out (emulator run 6, R6-A1, Handheld view: x 50 px out took -10..10 to -4.18..4.18
-    and y with it). A drag across the origin does nothing."""
+    """The zoom an axis drag makes about the origin: the distance from the origin before over
+    the distance after. Dragging a tick away from the origin zooms in, toward it zooms out. A
+    drag across the origin does nothing.
+
+    CASSim applies it to the dragged axis alone (Simon, 2026-11-30): a pinch or the menu zooms
+    both. On the device a plain drag takes the other axis with it (emulator run 6, R6-A1,
+    Handheld view: x 50 px out took -10..10 to -4.18..4.18 and y with it)."""
     index = 0 if axis == "x" else 1
     old, new = before[index] - origin[index], after[index] - origin[index]
     if old == 0 or new == 0 or (old > 0) != (new > 0):
@@ -393,8 +396,11 @@ class Graphs:
         name = self.functions[state.trace_index].name
         self.objects.append(graph_analyze.AnalysisObject("point", (name,), (state.trace_x,)))
 
-    def gesture(self, dx: float, dy: float, factor: float, x: float, y: float) -> None:
-        """Pan in screen pixels and zoom around a screen-space focal point."""
+    def gesture(  # noqa: PLR0913, PLR0917
+        self, dx: float, dy: float, factor: float, x: float, y: float, axis: str = ""
+    ) -> None:
+        """Pan in screen pixels and zoom around a screen-space focal point. With `axis` "x" or
+        "y" the zoom changes that axis alone (a drag along it)."""
         values = (dx, dy, factor, x, y)
         if not all(math.isfinite(value) for value in values) or factor <= 0:
             msg = "graph gesture values must be finite and zoom must be positive"
@@ -412,8 +418,8 @@ class Graphs:
         if factor != 1:
             x_anchor = window.x_min + x * (window.x_max - window.x_min) / width
             y_anchor = window.y_max - y * (window.y_max - window.y_min) / height
-            x_span = (window.x_max - window.x_min) * factor
-            y_span = (window.y_max - window.y_min) * factor
+            x_span = (window.x_max - window.x_min) * (1 if axis == "y" else factor)
+            y_span = (window.y_max - window.y_min) * (1 if axis == "x" else factor)
             x_min = x_anchor - x * x_span / width
             y_max = y_anchor + y * y_span / height
             window = Window(x_min, x_min + x_span, y_max - y_span, y_max)

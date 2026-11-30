@@ -33,6 +33,8 @@ DEFAULT_LABEL_STYLE = 3  # the device starts on 3/5
 DEFAULT_POINTS = 25
 NEAR_PIXELS = 8.0  # how close a tap must be to a curve or an object to take it
 POINT_REACH = 2 * NEAR_PIXELS  # and a drag to a kept point
+# how near the right and lower edges of the plot a dragged label's corner may go
+LABEL_EDGE = (40.0, 20.0)
 
 
 @dataclass
@@ -130,8 +132,9 @@ def _viewport(graphs: Graphs) -> Viewport:
     return Viewport(graphs.window, width, height)
 
 
-def curve_at(graphs: Graphs, x: float, y: float) -> int | None:
-    """The plotted function whose curve passes within a few pixels of screen point (x, y)."""
+def curve_at(graphs: Graphs, x: float, y: float, near: float = NEAR_PIXELS) -> int | None:
+    """The plotted function whose curve passes within `near` pixels of screen point (x, y),
+    above or below it."""
     viewport = _viewport(graphs)
     window = viewport.window
     gx = window.x_min + x * (window.x_max - window.x_min) / viewport.width
@@ -147,7 +150,7 @@ def curve_at(graphs: Graphs, x: float, y: float) -> int | None:
             continue
         _, sy = viewport.window.to_screen(gx, value, viewport.width, viewport.height)
         distance = abs(sy - y)
-        if distance <= NEAR_PIXELS and (best is None or distance < best[0]):
+        if distance <= near and (best is None or distance < best[0]):
             best = (distance, index)
     return best[1] if best is not None else None
 
@@ -216,11 +219,27 @@ def move_point(graphs: Graphs, index: int, x: float) -> None:
     item = graphs.objects[index]
     width, _ = graphs.viewport_size
     gx, _ = _graph_point(graphs, max(0.0, min(x, width)), 0)  # not off the plot
-    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,))
+    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,), item.label)
     outcome = graph_analyze.result(graphs, moved)
     if outcome is None or outcome.point is None or not math.isfinite(outcome.point[1]):
         return  # no value there (root x left of 0): the point stays, and can still be dragged
     graphs.objects[index] = moved
+
+
+def move_point_label(graphs: Graphs, index: int, x: float, y: float) -> None:
+    """Put the label of kept point `index` with its corner at screen point (x, y). It keeps
+    that place from its point, in pixels, and stays on the plot."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    viewport = _viewport(graphs)
+    for found, (sx, sy), _, _ in graph_analyze.point_labels(graphs, viewport):
+        if found == index:
+            x = max(0.0, min(x, viewport.width - LABEL_EDGE[0]))
+            y = max(0.0, min(y, viewport.height - LABEL_EDGE[1]))
+            graphs.objects[index] = replace(graphs.objects[index], label=(x - sx, y - sy))
+            return
 
 
 def move_text(graphs: Graphs, index: int, x: float, y: float) -> None:
@@ -233,6 +252,10 @@ def place_label(graphs: Graphs, name: str, x: float, y: float) -> None:
     """Put the label of function `name` at screen point (x, y). It keeps that place in graph
     units, so it moves with the plane; out of the window it goes back beside its curve."""
     if any(entry.name == name for entry in graphs.functions):
+        # kept on the plot: dragged past an edge it jumped back beside its curve
+        width, height = graphs.viewport_size
+        x = max(0.0, min(x, width - LABEL_EDGE[0]))
+        y = max(0.0, min(y, height - LABEL_EDGE[1]))
         graphs.label_places[name] = _graph_point(graphs, x, y)
 
 

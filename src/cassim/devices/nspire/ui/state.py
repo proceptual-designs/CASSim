@@ -22,7 +22,12 @@ from cassim.devices.nspire import statistics_menus
 from cassim.devices.nspire.document import Document as NspireDocument
 from cassim.devices.nspire.document import PageKind
 from cassim.devices.nspire.menus import entry_context, history_context, todo
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_context,
+    graph_tools,
+)
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of
 from cassim.devices.nspire.pages.spreadsheet import (
@@ -265,6 +270,7 @@ class AppState:
         self.show_dialog: Callable[[str], None] | None = None  # set by the GUI: named dialogs
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
+        self._graphs_context = "plot"  # what a Graphs context menu was last opened on
         self._catalog_at: list[int] = []  # the Catalog's tab and row, where it opens next time
         self._statistics_wizard: tuple[Statistics, str, Wizard] | None = None
         # The page sorter is open on the screen (ctrl+up). The page it highlights is the current
@@ -534,7 +540,12 @@ class AppState:
         }:
             self._graphs_display_action(graphs, binding)
         elif binding.action == "context_menu":
-            self._open_menu("menu_graphs")
+            # by what was clicked; from the keys, the list for empty space
+            named = binding.arg.startswith(graph_context.PREFIX)
+            self._graphs_context = (
+                binding.arg.removeprefix(graph_context.PREFIX) if named else "plot"
+            )
+            self._open_menu(graph_context.PREFIX + self._graphs_context)
         elif binding.action in ("undo", "redo"):
             self._graphs_undo(graphs, binding)
         elif binding.action in _GRAPH_EDITOR_ACTIONS:
@@ -619,6 +630,8 @@ class AppState:
             if self.show_wizard is not None:
                 self.show_wizard(dialogs[argument](graphs))
             return
+        if graph_context.perform(graphs, argument):
+            return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)
 
@@ -653,11 +666,12 @@ class AppState:
 
     def _graphs_gesture(self, graphs: Graphs, argument: str) -> None:
         values = argument.split(",")
-        if len(values) != _GRAPH_GESTURE_FIELDS:
-            msg = "a graph gesture needs five values"
+        axis = values.pop() if len(values) == _GRAPH_GESTURE_FIELDS + 1 else ""
+        if len(values) != _GRAPH_GESTURE_FIELDS or axis not in ("", "x", "y"):
+            msg = "a graph gesture needs five values, and may name an axis"
             raise ValueError(msg)
         dx, dy, factor, x, y = (float(value) for value in values)
-        graphs.gesture(dx, dy, factor, x, y)
+        graphs.gesture(dx, dy, factor, x, y, axis)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
         if graphs.functions:
@@ -785,6 +799,7 @@ class AppState:
                         }
                         or (name == "menu" and self.graphs is not None)
                         or name.startswith("sheet_")
+                        or name.startswith(graph_context.PREFIX)
                     )
                     and target.label == self.menu.root.label
                 )
@@ -860,6 +875,8 @@ class AppState:
             "menu_graphs": self._graphs_menu,
             "calculator_context": self._calculator_context,
         }.get(name)
+        if name.startswith(graph_context.PREFIX):
+            built = self._graphs_context_menu
         if built is not None:
             return built()
         root = self._variables_menu() if name == "variables" else self.profile.menus.get(name)
@@ -893,6 +910,11 @@ class AppState:
             for index, entry in enumerate(graphs.functions)
         )
         return MenuItem("Graph functions", items=items)
+
+    def _graphs_context_menu(self) -> MenuItem | None:
+        """The menu for what was last right-clicked or long-pressed on the plot."""
+        graphs = self.graphs
+        return None if graphs is None else graph_context.menu(graphs, self._graphs_context)
 
     def _graphs_menu(self) -> MenuItem | None:
         graphs = self.graphs

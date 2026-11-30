@@ -7,6 +7,7 @@ from cassim.device.editor import Kind, Template, format_target
 from cassim.device.engine import EngineCore, EngineError, RemoteSession, graph_compile_op
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document, PageKind, loads
+from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_context
 from cassim.devices.nspire.pages.graphs import (
     FUNCTION_COLOURS,
     GRAPH_ANS,
@@ -650,9 +651,10 @@ def test_tab_opens_the_first_empty_function() -> None:
     assert graphs.functions[graphs.active_index].name == "f3"
 
 
-def test_a_drag_on_an_axis_rescales_both_axes_about_the_origin() -> None:
+def test_a_drag_on_an_axis_rescales_about_the_origin() -> None:
     """R6-A1 (Handheld view): a drag starting on either axis is a rescale about the origin,
-    not a pan; away from the origin zooms in, toward it zooms out. Off the axes it pans."""
+    not a pan; away from the origin zooms in, toward it zooms out. Off the axes it pans.
+    CASSim rescales the dragged axis alone (Simon, 2026-11-30); a pinch does both."""
     origin = (159.0, 106.0)
     assert axis_grabbed(origin, (175.0, 108.0)) == "x"
     assert axis_grabbed(origin, (157.0, 80.0)) == "y"
@@ -667,6 +669,18 @@ def test_a_drag_on_an_axis_rescales_both_axes_about_the_origin() -> None:
     graphs.gesture(0, 0, 0.5, 159.0, 106.0)
     assert graphs.window.x_max == pytest.approx(before.x_max / 2)
     assert graphs.window.y_max == pytest.approx(before.y_max / 2)
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    page = state.graphs
+    assert page is not None
+    page.scene(318, 212)
+    before = page.window
+    state.run_action("graphs_gesture", "0,0,0.5,159,106,x")  # a drag along the x axis
+    assert page.window.x_max == pytest.approx(before.x_max / 2)
+    assert page.window.y_max == pytest.approx(before.y_max)
+    state.run_action("graphs_gesture", "0,0,0.5,159,106,y")
+    assert page.window.x_max == pytest.approx(before.x_max / 2)
+    assert page.window.y_max == pytest.approx(before.y_max / 2)
 
 
 def test_ans_is_refused_in_a_graph_and_var_types_a_function_with_its_brackets() -> None:
@@ -771,3 +785,80 @@ def test_the_hidden_entry_line_is_saved() -> None:
     restored = graphs_of(loads(dumps(state.document)).current)
     assert restored is not None
     assert not restored.entry_shown
+
+
+def test_the_context_menu_is_for_what_was_clicked() -> None:
+    """FR-GRAPH-002. The device's lists, in its order and with its numbers (emulator runs
+    graphs2 and graphs4, D2): empty space, an axis, a graph, a graph's label."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.scene(318, 212)
+
+    def opened(target: str) -> list[tuple[str, str, bool]]:
+        state.menu = None
+        state.run_action("context_menu", f"graphs_context_{target}" if target else "")
+        assert state.menu is not None
+        return [(item.key, item.label, item.enabled) for item in state.menu.root.items]
+
+    assert [key + " " + label for key, label, _ in opened("")] == [  # from the keys
+        "1 Recent",
+        "2 Hide/show",
+        "3 Select",
+        "4 Window / zoom",
+        "5 Text",
+        "6 Delete all",
+        "7 Erase geometry trace",
+        "8 Pin",
+    ]
+    assert [label for _, label, enabled in opened("plot") if enabled] == ["Window / zoom", "Text"]
+    assert [key for key, _, _ in opened("axis")] == list("1234567")
+    assert [label for _, label, enabled in opened("axis") if enabled] == ["Window / zoom"]
+    graph = opened("graph:f1")
+    assert [key for key, _, _ in graph] == list("123456789ABC")
+    assert [label for _, label, enabled in graph if enabled] == [
+        "Attributes",
+        "Hide",
+        "Edit relation",
+        "Trace",
+        "Analyze graph",
+    ]
+    assert [label for _, label, _ in opened("label:f1")] == [
+        "Group",
+        "Delete",
+        "Pin",
+        "Color",
+        "Conditions…",
+    ]
+    assert graph_context.target_at(graphs, 159, 106) == "graph:f1"  # the vertex, mid plot
+    assert graph_context.target_at(graphs, 40, 180) == "plot"
+
+
+def test_a_graphs_context_menu_acts_on_its_graph_text_or_point() -> None:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.scene(318, 212)
+    asked: list[str] = []
+    state.show_wizard = lambda wizard: asked.append(wizard.title)
+    state.run_action("graphs", "attributes_of:f1")
+    state.prepare()  # a dialog the page wants opened is opened before it is drawn
+    assert asked == ["Attributes: graph f1"]
+    state.run_action("graphs_toggle", "f1")  # Hide
+    assert not graphs.functions[0].visible
+    graphs.texts.append(graph_actions.TextObject(1.0, 1.0, "a"))
+    graphs.objects.append(graph_analyze.AnalysisObject("point", ("f1",), (2.0,)))
+    state.run_action("context_menu", "graphs_context_text:0")
+    assert state.menu is not None
+    delete = state.menu.root.items[1]
+    assert (delete.label, delete.enabled) == ("Delete", True)
+    assert delete.action == "graphs"
+    state.menu = None  # picked: the menu closes, and its action runs
+    state.run_action("graphs", delete.arg)
+    assert graphs.texts == []
+    state.run_action("graphs", "delete_object:0")
+    assert graphs.objects == []

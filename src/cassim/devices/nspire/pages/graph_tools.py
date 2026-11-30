@@ -559,7 +559,7 @@ def set_trace_step(graphs: Graphs, argument: str) -> None:
 def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
     """What an Actions dialog or a drag sends back: `attributes:f1:{json}`, `text:x,y:words`,
     and a moved point, text or label: `drag_point:index,x,y`, `drag_text:index,x,y`,
-    `drag_label:f1,x,y` (where it now is, in screen pixels)."""
+    `drag_label:f1,x,y`, `drag_pointlabel:index,x,y` (where it now is, in screen pixels)."""
     import json  # noqa: PLC0415
 
     from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
@@ -578,6 +578,8 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
             graph_actions.move_point(graphs, int(which), float(x))
         elif verb == "drag_text":
             graph_actions.move_text(graphs, int(which), float(x), float(y))
+        elif verb == "drag_pointlabel":
+            graph_actions.move_point_label(graphs, int(which), float(x), float(y))
         else:
             graph_actions.place_label(graphs, which, float(x), float(y))
 
@@ -598,7 +600,14 @@ def perform(graphs: Graphs, argument: str) -> None:
         apply_window(graphs, rest)
     elif verb == "trace_step":
         set_trace_step(graphs, rest)
-    elif verb in ("attributes", "text", "drag_point", "drag_text", "drag_label"):
+    elif verb in (
+        "attributes",
+        "text",
+        "drag_point",
+        "drag_text",
+        "drag_label",
+        "drag_pointlabel",
+    ):
         _action_result(graphs, verb, rest)
     elif verb == "escape":
         leave(graphs)

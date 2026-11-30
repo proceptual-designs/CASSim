@@ -69,9 +69,14 @@ class AnalysisObject:
     kind: str
     names: tuple[str, ...]
     bounds: tuple[float, ...]
+    # where a point's label is, in pixels from the point: None until it is dragged
+    label: tuple[float, float] | None = None
 
     def dump(self) -> dict[str, Any]:
-        return {"kind": self.kind, "names": list(self.names), "bounds": list(self.bounds)}
+        data = {"kind": self.kind, "names": list(self.names), "bounds": list(self.bounds)}
+        if self.label is not None:
+            data["label"] = list(self.label)
+        return data
 
     @classmethod
     def load(cls, data: object) -> AnalysisObject | None:
@@ -88,7 +93,20 @@ class AnalysisObject:
             for value in bounds
         ):
             return None
-        return cls(kind, tuple(names), tuple(float(value) for value in bounds))
+        label = data.get("label")
+        offset = None
+        if (
+            isinstance(label, list)
+            and len(label) == 2  # noqa: PLR2004
+            and all(
+                isinstance(value, int | float)
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+                for value in label
+            )
+        ):
+            offset = (float(label[0]), float(label[1]))
+        return cls(kind, tuple(names), tuple(float(value) for value in bounds), offset)
 
 
 @dataclass(frozen=True)
@@ -365,21 +383,39 @@ def marked_points(graphs: Graphs) -> list[tuple[float, float]]:
     return found
 
 
+POINT_LABEL_OFFSET = (4.0, 2.0)  # a point's label from its point, until it is dragged
+POINT_LABEL_SIZE = 13
+
+
+def point_labels(
+    graphs: Graphs, viewport: Viewport
+) -> list[tuple[int, tuple[float, float], tuple[float, float], str]]:
+    """The kept points and their labels: each one's index in `graphs.objects`, where the point
+    and its label's corner are on the screen, and the label's text."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    found = []
+    for index, item in enumerate(graphs.objects):
+        outcome = result(graphs, item)
+        if outcome is None or outcome.point is None:
+            continue
+        x, y = window.to_screen(*outcome.point, width, height)
+        text = _point_label(outcome.point)
+        if outcome.value is not None:
+            text = f"dy/dx={coordinate_text(outcome.value)}"
+        dx, dy = item.label or POINT_LABEL_OFFSET
+        found.append((index, (x, y), (x + dx, y + dy), text))
+    return found
+
+
 def object_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     """The kept results, worked out from the functions as they are now."""
     window, width, height = viewport.window, viewport.width, viewport.height
     found: list[Shape] = []
+    for _, point, corner, text in point_labels(graphs, viewport):
+        found.extend((Dots((point,), "ink", 7), Label(*corner, text, POINT_LABEL_SIZE)))
     for item in graphs.objects:
         outcome = result(graphs, item)
-        if outcome is None:
-            continue
-        if outcome.point is not None:
-            x, y = window.to_screen(*outcome.point, width, height)
-            found.append(Dots(((x, y),), "ink", 7))
-            text = _point_label(outcome.point)
-            if outcome.value is not None:
-                text = f"dy/dx={coordinate_text(outcome.value)}"
-            found.append(Label(x + 4, y + 2, text, 13))
+        if outcome is None or outcome.point is not None:
             continue
         outline = _shade(graphs, viewport, item)
         if len(outline) > _MIN_FILL_POINTS:
