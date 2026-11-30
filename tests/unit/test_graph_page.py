@@ -650,9 +650,10 @@ def test_tab_opens_the_first_empty_function() -> None:
     assert graphs.functions[graphs.active_index].name == "f3"
 
 
-def test_a_drag_on_an_axis_rescales_both_axes_about_the_origin() -> None:
+def test_a_drag_on_an_axis_rescales_about_the_origin() -> None:
     """R6-A1 (Handheld view): a drag starting on either axis is a rescale about the origin,
-    not a pan; away from the origin zooms in, toward it zooms out. Off the axes it pans."""
+    not a pan; away from the origin zooms in, toward it zooms out. Off the axes it pans.
+    CASSim rescales the dragged axis alone (Simon, 2026-11-30); a pinch does both."""
     origin = (159.0, 106.0)
     assert axis_grabbed(origin, (175.0, 108.0)) == "x"
     assert axis_grabbed(origin, (157.0, 80.0)) == "y"
@@ -667,6 +668,18 @@ def test_a_drag_on_an_axis_rescales_both_axes_about_the_origin() -> None:
     graphs.gesture(0, 0, 0.5, 159.0, 106.0)
     assert graphs.window.x_max == pytest.approx(before.x_max / 2)
     assert graphs.window.y_max == pytest.approx(before.y_max / 2)
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    page = state.graphs
+    assert page is not None
+    page.scene(318, 212)
+    before = page.window
+    state.run_action("graphs_gesture", "0,0,0.5,159,106,x")  # a drag along the x axis
+    assert page.window.x_max == pytest.approx(before.x_max / 2)
+    assert page.window.y_max == pytest.approx(before.y_max)
+    state.run_action("graphs_gesture", "0,0,0.5,159,106,y")
+    assert page.window.x_max == pytest.approx(before.x_max / 2)
+    assert page.window.y_max == pytest.approx(before.y_max / 2)
 
 
 def test_ans_is_refused_in_a_graph_and_var_types_a_function_with_its_brackets() -> None:

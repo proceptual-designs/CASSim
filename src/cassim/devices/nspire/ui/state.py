@@ -653,11 +653,12 @@ class AppState:
 
     def _graphs_gesture(self, graphs: Graphs, argument: str) -> None:
         values = argument.split(",")
-        if len(values) != _GRAPH_GESTURE_FIELDS:
-            msg = "a graph gesture needs five values"
+        axis = values.pop() if len(values) == _GRAPH_GESTURE_FIELDS + 1 else ""
+        if len(values) != _GRAPH_GESTURE_FIELDS or axis not in ("", "x", "y"):
+            msg = "a graph gesture needs five values, and may name an axis"
             raise ValueError(msg)
         dx, dy, factor, x, y = (float(value) for value in values)
-        graphs.gesture(dx, dy, factor, x, y)
+        graphs.gesture(dx, dy, factor, x, y, axis)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
         if graphs.functions:

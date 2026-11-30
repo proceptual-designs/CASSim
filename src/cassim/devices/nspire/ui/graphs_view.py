@@ -19,7 +19,7 @@ from cassim.core.results import latex_for_markdown
 from cassim.device.editor import format_target
 from cassim.device.keys import Action
 from cassim.device.math_layout import lines
-from cassim.devices.nspire.pages import graph_actions
+from cassim.devices.nspire.pages import graph_actions, graph_analyze
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
@@ -28,7 +28,7 @@ from cassim.devices.nspire.pages.graphs import (
     axis_drag_factor,
     function_colour,
 )
-from cassim.graph.sampling import Window
+from cassim.graph.sampling import Viewport, Window
 
 _FUNCTION_HEIGHT = 52
 _ERROR_HEIGHT = 16
@@ -518,6 +518,14 @@ class GraphsView:
             reach = max(graph_actions.POINT_REACH, FINGER / 2 if touch else 0.0)
             boxes["drag_point", str(index)] = (sx - reach, sy - reach, 2 * reach, 2 * reach)
             anchors["drag_point", str(index)] = (sx, sy)
+        # A point's label, over its point's handle: a finger on the label took the point,
+        # which slid along its curve, and the label could not be moved off what it covered.
+        size = graph_analyze.POINT_LABEL_SIZE * self.text_scale()
+        for index, _, (lx, ly), text in graph_analyze.point_labels(
+            graphs, Viewport(graphs.window, width, height)
+        ):
+            boxes["drag_pointlabel", str(index)] = (lx, ly, 0.6 * size * len(text), 1.4 * size)
+            anchors["drag_pointlabel", str(index)] = (lx, ly)
         self._anchors = anchors
         shown: dict[tuple[str, str], _Box] = {}
         for key, (x, y, w, h) in boxes.items():  # the part of each that is on the plot
@@ -571,6 +579,7 @@ class GraphsView:
         return handle
 
     def _handle_start(self, key: tuple[str, str], event: ft.DragStartEvent) -> None:
+        ft.context.disable_auto_update()  # see `_live_update`
         handle = self._handle_controls.get(key)
         if handle is None:
             return
@@ -587,19 +596,21 @@ class GraphsView:
         self._axis_at = here
 
     def _handle_update(self, event: ft.DragUpdateEvent) -> None:
+        ft.context.disable_auto_update()  # see `_live_update`
         if self._held is None:
             return
         (kind, which), (x0, y0), (gx, gy) = self._held
         x = x0 + event.global_position.x - gx
         y = y0 + event.global_position.y - gy
-        if kind == "axis":  # rescales both axes about the origin (R6-A1)
+        if kind == "axis":  # rescales that axis about the origin
             factor = axis_drag_factor(which[0], self._origin, self._axis_at, (x, y))
             self._axis_at = (x, y)
-            self._gesture(0, 0, factor, *self._origin)
+            self._gesture(0, 0, factor, *self._origin, axis=which[0])
         else:
             self._act("graphs", f"{kind}:{which},{x:.17g},{y:.17g}")
 
     def _handle_end(self, _: ft.DragEndEvent) -> None:
+        ft.context.disable_auto_update()  # see `_live_update`
         self._held = None
 
     def _label_point(
@@ -633,12 +644,14 @@ class GraphsView:
         self._finger_until = 0.0  # a long press: no pan comes of it
         self._act("context_menu", "")
 
-    def _gesture(self, dx: float, dy: float, factor: float, x: float, y: float) -> None:
+    def _gesture(  # noqa: PLR0913
+        self, dx: float, dy: float, factor: float, x: float, y: float, *, axis: str = ""
+    ) -> None:
         if dx == 0 and dy == 0 and factor == 1:
             return
         values = (dx, dy, factor, x, y)
         argument = ",".join(format(value, ".17g") for value in values)
-        self._act("graphs_gesture", argument)
+        self._act("graphs_gesture", f"{argument},{axis}" if axis else argument)
 
     def _act(self, action: Action, argument: str) -> None:
         self.on_action(action, argument)
