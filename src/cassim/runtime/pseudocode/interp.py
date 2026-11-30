@@ -792,6 +792,7 @@ class Interpreter:
             if not _is_function(value)
         )
         self.record(call.line, "call", changes=bound, calc=f"{f.name}({shown})", function=f.name)
+        recorded = len(self.steps) - 1 if self.trace else -1
         self.depth += 1
         self.functions.append(f.name)
         saved_loops, self.loops = self.loops, []
@@ -800,6 +801,8 @@ class Interpreter:
             self.exec_block(f.body)
             return None
         except _Return as r:
+            if recorded >= 0 and r.value is not None:  # the call's row shows its value
+                self.steps[recorded] = replace(self.steps[recorded], returned=self.tfmt(r.value))
             return r.value
         finally:
             self.scope = caller

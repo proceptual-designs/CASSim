@@ -22,8 +22,10 @@ Switch the Code pane between **Pseudocode** and **Python** to see the translatio
 
 The trace table records every change to a variable, in order, as a desk check would.
 
-- **Step**, **First** and **Last** move through the run one row at a time, and the line reached is highlighted in the code.
-- Tick the variables you want to see. Drag the line between columns to resize them.
+- **Step** and **Back** move through the run one row at a time, **First** and **Last** jump to either end, and the slider below them goes to any step of a long run. The line reached is highlighted in the code.
+- The **Symbols** pane starts folded. Open it to tick the variables and conditions you want as columns. Drag the line between columns to resize them.
+- A long run shows its last 200 rows (or 40 loop passes) up to the step reached; move back with the slider to see earlier ones.
+- A call row shows the value it returned, as in `eval([3, 0, −2], 1) → 1`.
 - A `define` line has its own row, where the function is defined.
 - **Step steps over a call** to one of your own functions: the whole call runs in one step. Its row has an open button, which opens that call's own trace in a window beside the function's code, with its own Step, First and Last. The window can be moved and resized, and stacks the two parts on a narrow screen.
 - Lists show their value at each step.

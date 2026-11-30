@@ -30,11 +30,14 @@ from cassim.devices.pseudocode.ui.app import (
     POLYNOMIAL_NEWTON,
     PRIME_SIEVE,
     ROW_HEIGHT,
+    TRACE_PASS_WINDOW,
+    TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
+from cassim.devices.pseudocode.ui.trace_grid import fit_width
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
 
@@ -121,7 +124,11 @@ def test_typing_aid_off_in_settings_leaves_typing_alone() -> None:
 
 
 def test_bisection_example_starts_with_expression_function() -> None:
-    assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n")
+    # a blank line after each function block (Simon, 2026-11-30)
+    assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n\n")
+    for example in (BISECTION, GCD_LCM, LEFT_RIEMANN, POLYNOMIAL_NEWTON):
+        lines = example.splitlines()
+        assert all(lines[n + 1] == "" for n, line in enumerate(lines) if line == "end")
     assert "precision ← 0.001" in BISECTION
     assert "while b-a > precision" in BISECTION
     assert run(BISECTION, Settings()).output == ["1.41504"]
@@ -501,7 +508,7 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
     shown = texts(window.frame)
     assert shown[0] == "f(1): n = 1"  # the title bar
     assert {"define f(n)", "  return f(m)", "end"} <= set(shown)  # the function's code
-    assert {"4 / 4 steps", "Calcs / Output", "f(2)"} <= set(shown)  # its trace
+    assert {"4 / 4 steps", "Calcs / Output", "f(2) → 8"} <= set(shown)  # its trace
     tooltips = _tooltips(window.frame)
     assert [tip for tip in tooltips if tip.startswith("Expand ")] == ["Expand f(2)"]
     assert {"Resize m column", "Move window", "Resize window", "Close"} <= set(tooltips)
@@ -542,10 +549,10 @@ def test_a_call_window_steps_through_the_call_and_follows_it_in_the_code() -> No
     after_step = press("Step")
     assert "1 / 4 steps" in after_step
     assert "m = 1×2 = 2" in after_step
-    assert "f(2)" not in after_step
+    assert "f(2) → 8" not in after_step
     assert highlighted(window) == ["2", "  m ← n*2"]
     assert "4 / 4 steps" in press("Last")
-    assert "f(2)" in texts(window.frame)
+    assert "f(2) → 8" in texts(window.frame)
 
 
 def test_a_call_window_moves_and_resizes_within_the_page() -> None:
@@ -622,7 +629,7 @@ def test_newton_example_uses_short_names_and_sits_with_numerical_methods() -> No
         for group in app.build_examples_menu().controls
         if isinstance(group, ft.SubmenuButton)
     }
-    assert groups["Numerical methods"] == ["Left Riemann sum", "Polynomial + Newton"]
+    assert groups["Numerical methods"] == ["Bisection", "Polynomial + Newton", "Left Riemann sum"]
     assert groups["Number theory"] == ["GCD and LCM", "Prime sieve (1 to 100)"]
 
 
@@ -1165,3 +1172,99 @@ def test_tablet_stacks_the_columns_where_two_cannot_fit() -> None:
     app = sized_app(500, 900)
     app.set_view("tablet")
     assert isinstance(body_of(app), ft.Column)
+
+
+def test_symbols_start_collapsed_and_stay_collapsed_after_a_run() -> None:
+    """The Symbols pane is only needed to change the trace's columns (Simon, 2026-11-30)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    assert app.items_pane.collapsed is True
+
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+
+    assert app.items_pane.collapsed is True
+    assert app.busy.visible is False  # it spins only while the run holds Python up
+
+
+def test_back_and_the_slider_move_through_the_trace() -> None:
+    """FR-TRC-001: step backwards as well as forwards, or drag to any step."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    stops = app.step_stops()
+    assert app.back_button in _buttons(app.trace_controls)
+    assert (app.scrubber.max, app.scrubber.value, app.scrubber.disabled) == (len(stops), 0, False)
+
+    app.step_forward(None)
+    app.step_forward(None)
+    app.step_back(None)
+    assert app.cursor == stops[0]
+    assert app.scrubber.value == 1
+
+    drag = SimpleNamespace(control=SimpleNamespace(value=5.4))
+    app.scrubbing(drag)  # ty: ignore[invalid-argument-type]
+    assert app.status.value == f"5 / {len(stops)} steps"
+    assert app.cursor == stops[0]  # the table waits for the drag to end
+    app.scrubbed(drag)  # ty: ignore[invalid-argument-type]
+    assert app.cursor == stops[4]
+
+
+def test_a_long_trace_draws_only_the_rows_up_to_the_cursor() -> None:
+    """Flet sends every cell, so a long run draws a window of rows ending at the cursor."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 300\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+
+    app.to_end(None)
+
+    grid = app.trace.controls[-1]
+    body = grid.controls[0].content.controls[1]  # ty: ignore[unresolved-attribute]
+    assert len(body.controls) == TRACE_ROW_WINDOW
+    assert app.trace_note.visible is True
+    assert "hidden" in str(app.trace_note.value)
+    app.to_start(None)
+    assert app.trace_note.visible is False
+
+
+def test_horizontal_columns_fit_their_text_and_long_runs_show_recent_passes() -> None:
+    """FR-TRC-003: no wasted width or needless wrapping; later passes scroll sideways."""
+    assert fit_width("Loop 1", ["x ← 1"]) < VARIABLE_COLUMN_WIDTH
+    assert fit_width("Loop 1", ["(−5/4 − −3/2)/2 > 0.2 ✘"]) > 150
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 100\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.change_trace_layout("horizontal")
+
+    rows = app.update_horizontal_trace()
+    assert rows is not None
+    assert len(rows[0]) == 1 + 1 + TRACE_PASS_WINDOW  # Code, Init, the first passes
+
+    app.to_end(None)
+    titles = [key for key in app.trace_grid.active_columns if key.startswith("pass:")]
+    assert titles[0] == "pass:Init"
+    assert titles[-1] == "pass:Loop 100"
+    assert len(titles) == 1 + TRACE_PASS_WINDOW
+
+
+def test_a_symbol_measured_on_its_own_sets_where_its_line_wraps() -> None:
+    """≠ is drawn in the code font, narrower than ←; each is measured in its own sample."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width, app.symbol_char_width = 8.4, 11.12
+    app.set_source("while b ≠ 0 do")
+    assert "≠" in app.char_samples
+    app.char_widths["≠"] = 8.4
+    assert app.char_width("≠") == 8.4
+    assert app.char_width("←") == 11.12  # not measured on its own yet
+    # 14 characters of 8.4 px: they fit in 117.6 px, though the old symbol width did not
+    app.editor_width = EDITOR_SIDE_PADDING + 14 * 8.4
+    assert wrapped_rows("while b ≠ 0 do", app.text_width(), app.char_width) == 1
+
+
+def test_the_gutter_allows_for_the_gap_before_the_cursor() -> None:
+    """A line within 1 px of the edge wraps in Flutter (the caret takes 2 px and a 1 px gap),
+    so its wrapped row gets a blank number too."""
+    assert EDITOR_SIDE_PADDING == 8 + 8 + 2 + 1
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width = 10.0
+    app.editor_width = 478.0
+    line = "a" * 46  # 460 px: 1 px more room than Flutter gives the text
+    app.set_source(f"{line}\nprint 1")
+    assert app.line_number_gutter.value == "1\n\n2"

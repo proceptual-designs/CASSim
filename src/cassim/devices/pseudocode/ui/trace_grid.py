@@ -12,6 +12,13 @@ VARIABLE_COLUMN_WIDTH = 76
 CONDITION_COLUMN_WIDTH = 130
 OUTPUT_COLUMN_WIDTH = 140
 ROW_HEIGHT = 38
+# Fitting a column to its text (size 12): an average character, the cell's padding, and the
+# header's resize grip. Fitted columns stay between these widths; longer text wraps.
+CHAR_WIDTH = 7.2
+CELL_PADDING = 16
+GRIP_WIDTH = 16
+MIN_FITTED_WIDTH = 48
+MAX_FITTED_WIDTH = 300
 
 # (key, title, default width): `__line__` is the fixed Line column, `__output__` Calcs / Output.
 Column = tuple[str, str, float]
@@ -22,24 +29,37 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+def fit_width(title: str, values: list[str]) -> float:
+    """A column just wide enough for its title and its longest cell, so short values do not
+    leave space and longer ones do not wrap (up to MAX_FITTED_WIDTH)."""
+    longest = max((len(value) for value in values), default=0)
+    wanted = max(longest * CHAR_WIDTH, len(title) * CHAR_WIDTH + GRIP_WIDTH) + CELL_PADDING
+    return min(MAX_FITTED_WIDTH, max(MIN_FITTED_WIDTH, round(wanted)))
+
+
 class TraceGrid:
     """Draws a trace table whose columns resize by dragging the grip in their header.
 
     `widths` is kept between draws, so a resized column stays resized when the table is
-    redrawn. A row in `calls` (row number -> step) is a call to a function defined in the
+    redrawn; a column the user has not resized takes its default width again each draw. A
+    row in `calls` (row number -> step) is a call to a function defined in the
     code: its Calcs / Output cell has a button that calls `open_call` with the step."""
 
     def __init__(
         self,
         open_call: Callable[[int], None],
         widths: dict[str, float] | None = None,
+        fallback_fonts: list[str] | None = None,
     ) -> None:
         self.open_call = open_call
+        # Fonts for characters the default font lacks (✔, ✘, ←), as in the code and console.
+        self.fallback_fonts = fallback_fonts
         self.widths: dict[str, float] = (
             widths
             if widths is not None
             else {"__line__": LINE_COLUMN_WIDTH, "__output__": OUTPUT_COLUMN_WIDTH}
         )
+        self.resized: set[str] = set()  # columns the user has dragged to a width
         self.active_columns: list[str] = []
         self.resize_controls: dict[str, list[ft.Container]] = {}
         self.container: ft.Container | None = None
@@ -51,7 +71,8 @@ class TraceGrid:
         calls: dict[int, int] | None = None,
     ) -> ft.Control:
         for key, _, default in columns:
-            self.widths.setdefault(key, default)
+            if key not in self.resized:
+                self.widths[key] = default
         self.active_columns = [key for key, _, _ in columns]
         self.resize_controls = {key: [] for key in self.active_columns}
         headers = [self._header(key, title) for key, title, _ in columns]
@@ -82,6 +103,7 @@ class TraceGrid:
             return
         current = self.widths.get(key, VARIABLE_COLUMN_WIDTH)
         self.widths[key] = min(420, max(48, current + event.global_delta.x))
+        self.resized.add(key)
         for control in self.resize_controls.get(key, []):
             control.width = self.widths[key]
             _safe_update(control)
@@ -132,7 +154,13 @@ class TraceGrid:
 
     def _cell(self, key: str, value: str) -> ft.Container:
         return ft.Container(
-            ft.Text(value, size=12, selectable=True, no_wrap=key == "__line__"),
+            ft.Text(
+                value,
+                size=12,
+                selectable=True,
+                no_wrap=key == "__line__",
+                font_family_fallback=self.fallback_fonts,
+            ),
             width=self.widths.get(key, VARIABLE_COLUMN_WIDTH),
             height=ROW_HEIGHT,
             padding=ft.Padding.symmetric(horizontal=6, vertical=4),
@@ -152,10 +180,16 @@ class TraceGrid:
                         width=28,
                         height=28,
                         padding=0,
-                        tooltip=f"Expand {value}",
+                        tooltip=f"Expand {value.partition(' → ')[0]}",  # the call, not its value
                         on_click=lambda _: self.open_call(call),
                     ),
-                    ft.Text(value, size=12, selectable=True, expand=True),
+                    ft.Text(
+                        value,
+                        size=12,
+                        selectable=True,
+                        expand=True,
+                        font_family_fallback=self.fallback_fonts,
+                    ),
                 ],
                 spacing=2,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,

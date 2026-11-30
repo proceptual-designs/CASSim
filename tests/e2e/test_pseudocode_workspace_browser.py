@@ -147,6 +147,8 @@ def test_mouse_clicks_reach_the_editor_and_checkboxes(browser: Browser, site) ->
 def test_trace_controls_discover_and_toggle_constants(browser: Browser, site) -> None:
     with code_app(browser, site[1], 1100, 760) as page:
         page.get_by_role("button", name="Run", exact=True).click()
+        # Symbols starts collapsed and stays so after a run (Simon, 2026-11-30)
+        page.get_by_role("button", name="Expand Symbols", exact=True).click()
 
         terms = page.get_by_role("checkbox", name="terms = 10", exact=True)
         expect(terms).not_to_be_checked()
@@ -174,8 +176,9 @@ def test_trace_controls_discover_and_toggle_constants(browser: Browser, site) ->
 
 def test_boxed_panes_offer_grips_and_resize(browser: Browser, site) -> None:
     with code_app(browser, site[1], 1100, 760) as page:
-        for title in ("Code", "Symbols", "Trace Table"):
+        for title in ("Code", "Trace Table"):
             expect(page.get_by_text(f"Resize {title}", exact=True)).to_be_attached()
+        expect(page.get_by_role("button", name="Expand Symbols", exact=True)).to_be_attached()
 
         console_before = page.get_by_text("Console", exact=True).bounding_box()
         grip = page.get_by_text("Resize Code", exact=True).bounding_box()
@@ -295,6 +298,7 @@ def test_phone_opens_runs_and_traces_typed_pseudocode(browser: Browser, site) ->
         expect(page.get_by_text("0 / 10 steps", exact=False)).to_be_attached(timeout=15_000)
         page.get_by_role("button", name="Last", exact=True).tap()
         expect(page.get_by_text("10 / 10 steps", exact=False)).to_be_attached()
+        page.get_by_role("button", name="Expand Symbols", exact=True).tap()
         expect(page.get_by_role("checkbox", name="total", exact=True)).to_be_attached()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert failed == []

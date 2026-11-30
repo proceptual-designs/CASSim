@@ -33,6 +33,7 @@ class Step:
     output: str | None = None
     loop: tuple[int, int] | None = None
     function: str = ""  # the function whose body this line is in ("" at top level)
+    returned: str | None = None  # a call's value, once it has returned (None: no value)
 
 
 @dataclass(slots=True)

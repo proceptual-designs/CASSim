@@ -48,6 +48,7 @@ from cassim.devices.pseudocode.ui.trace_grid import (
     VARIABLE_COLUMN_WIDTH,
     Column,
     TraceGrid,
+    fit_width,
 )
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
@@ -86,6 +87,7 @@ BISECTION = (
     "define f(x)\n"
     "  return x*x - 2\n"
     "end\n"
+    "\n"
     "precision ← 0.001\n"
     "a ← 1\n"
     "b ← 2\n"
@@ -102,12 +104,14 @@ BISECTION = (
 GCD_LCM = (
     "define gcd(a, b)\n"
     "  while b ≠ 0 do\n"
-    "    remainder ← a mod b\n"
+    "    # r: the remainder when a is divided by b\n"
+    "    r ← a mod b\n"
     "    a ← b\n"
-    "    b ← remainder\n"
+    "    b ← r\n"
     "  end while\n"
     "  return a\n"
     "end\n"
+    "\n"
     "a ← 84\n"
     "b ← 30\n"
     "g ← gcd(a, b)\n"
@@ -123,10 +127,11 @@ PRIME_SIEVE = (
     "is_prime[1] ← false\n"
     "for p from 2 to n\n"
     "  if is_prime[p] then\n"
-    "    multiple ← p*p\n"
-    "    while multiple ≤ n do\n"
-    "      is_prime[multiple] ← false\n"
-    "      multiple ← multiple + p\n"
+    "    # m: each multiple of p, from p² up\n"
+    "    m ← p*p\n"
+    "    while m ≤ n do\n"
+    "      is_prime[m] ← false\n"
+    "      m ← m + p\n"
     "    end while\n"
     "  end if\n"
     "end for\n"
@@ -172,13 +177,15 @@ LEFT_RIEMANN = (
     "define f(x)\n"
     "  return e^x\n"
     "end\n"
-    "rectangles ← 10\n"
-    "left ← 0\n"
-    "right ← 1\n"
-    "width ← (right-left)/rectangles\n"
+    "\n"
+    "# n rectangles of width h, from a to b\n"
+    "n ← 10\n"
+    "a ← 0\n"
+    "b ← 1\n"
+    "h ← (b-a)/n\n"
     "total ← 0\n"
-    "for i from 0 to rectangles-1\n"
-    "  total ← total + f(left + i*width)*width\n"
+    "for i from 0 to n-1\n"
+    "  total ← total + f(a + i*h)*h\n"
     "end for\n"
     "print total"
 )
@@ -216,8 +223,9 @@ TYPING_AID_PAUSE = 0.5
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
 # Width the editor keeps from its text: content padding (8 each side) and Flutter's text
-# cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor.
-EDITOR_SIDE_PADDING = 18
+# cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
+# gap Flutter keeps before the cursor (RenderEditable's caret margin is the cursor width + 1).
+EDITOR_SIDE_PADDING = 19
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
@@ -262,6 +270,12 @@ EDITOR_SETTINGS_KEY = "editor"
 CODE_FONT = "CASSim Code"
 MATH_FONT = "CASSim Math"
 SYMBOL_FONT = "Symbols"
+TRACE_FONTS = [MATH_FONT, SYMBOL_FONT]  # for ✔, ✘ and ← in trace cells
+# Drawing every row of a long trace made each Step slow (Flet sends every cell): the table
+# draws the last rows and loop passes up to the cursor, and the slider reaches earlier ones.
+TRACE_ROW_WINDOW = 200
+TRACE_PASS_WINDOW = 40
+SCRUBBER_TICKS = 50  # a slider with more steps than this has no tick marks
 
 
 def _control_style(theme: Theme = DARK) -> ft.ButtonStyle:
@@ -339,6 +353,10 @@ class CodeApp:
         self.typed_paste = False
         self.edit_generation = 0  # counts edits, so only the last one before a pause acts
         self.symbol_char_width = 0.0
+        # Other characters, each measured in its own hidden sample: ≠ and ≤ come from the
+        # code font, ← and ⌊ from the fallback fonts, so one symbol width is not enough.
+        self.char_widths: dict[str, float] = {}
+        self.char_samples: dict[str, ft.Text] = {}
         self._init_workspace_state()
 
         self.fallback_editor = ft.TextField(
@@ -394,15 +412,16 @@ class CodeApp:
         # character and of a symbol, so the gutter knows where long lines wrap.
         self.code_sample = ft.Text("0" * PROBE_LENGTH, style=self.editor_text_style())
         self.symbol_sample = ft.Text("←" * PROBE_LENGTH, style=self.editor_text_style())
+        self.sample_column = ft.Column(
+            [
+                ft.Container(self.code_sample, on_size_change=self.measured_sample("code")),
+                ft.Container(self.symbol_sample, on_size_change=self.measured_sample("symbol")),
+            ],
+            spacing=0,
+            tight=True,
+        )
         samples = ft.Container(
-            ft.Column(
-                [
-                    ft.Container(self.code_sample, on_size_change=self.measured_sample("code")),
-                    ft.Container(self.symbol_sample, on_size_change=self.measured_sample("symbol")),
-                ],
-                spacing=0,
-                tight=True,
-            ),
+            self.sample_column,
             height=0,
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
@@ -511,7 +530,8 @@ class CodeApp:
         self.items_pane = BoxedPane(
             "Symbols",
             self.trace_items,
-            PaneOptions(height=180, minimum=120),
+            # Collapsed: it is only needed to change the columns the trace shows.
+            PaneOptions(height=180, minimum=120, collapsed=True),
         )
         self.trace_pane = BoxedPane(
             "Trace Table",
@@ -549,7 +569,7 @@ class CodeApp:
             controls=[
                 group(
                     "Intro",
-                    (("Linear", LINEAR), ("Loop", EXAMPLE), ("Bisection", BISECTION)),
+                    (("Linear", LINEAR), ("Loop", EXAMPLE)),
                 ),
                 group(
                     "Number theory",
@@ -565,8 +585,9 @@ class CodeApp:
                 group(
                     "Numerical methods",
                     (
-                        ("Left Riemann sum", LEFT_RIEMANN),
+                        ("Bisection", BISECTION),
                         ("Polynomial + Newton", POLYNOMIAL_NEWTON),
+                        ("Left Riemann sum", LEFT_RIEMANN),
                     ),
                 ),
             ],
@@ -578,39 +599,68 @@ class CodeApp:
         self.column_split = 0.5
         self.left_host: ft.Container | None = None
         self.trace_mode = "vertical"
-        self.trace_grid = TraceGrid(self.show_call)
+        self.trace_grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
+        self.trace_note = ft.Text("", size=12, italic=True, visible=False)
+        # (result, the whole horizontal table): column widths fit the whole run's text
+        self.horizontal_full: tuple[object, trace.HorizontalTable | None] | None = None
         self.call_windows: list[CallWindow] = []  # open call windows, newest last
         self.trace_widths = self.trace_grid.widths  # kept when the table is redrawn
         self.symbol_widths = [150.0, 150.0, 150.0]
         self.symbol_columns: list[ft.Container] = []
 
-    def _build_trace_controls(self) -> ft.Row:
+    def _build_trace_controls(self) -> ft.Column:
         self.status = ft.Text("")
+        # Spins on the page while Python is busy running or drawing: the animation needs
+        # nothing from Python, so it keeps moving when a long run holds Python up.
+        self.busy = ft.ProgressRing(width=16, height=16, stroke_width=2, visible=False)
         self.run_button = ft.Button("Run", on_click=self.run_code)
         self.stop_button = ft.Button("Stop", on_click=self.stop_code, visible=False)
-        self.step_button = ft.Button("Step", on_click=self.step_forward)
         self.start_button = ft.Button("First", on_click=self.to_start)
+        self.back_button = ft.Button("Back", on_click=self.step_back)
+        self.step_button = ft.Button("Step", on_click=self.step_forward)
         self.end_button = ft.Button("Last", on_click=self.to_end)
         for button in (
             self.run_button,
             self.stop_button,
-            self.step_button,
             self.start_button,
+            self.back_button,
+            self.step_button,
             self.end_button,
         ):
             button.style = _control_style()
-        return ft.Row(
+        # Drag to any step of a long run; the table is drawn when the drag ends.
+        self.scrubber = ft.Slider(
+            min=0,
+            max=1,
+            value=0,
+            disabled=True,
+            expand=True,
+            on_change=self.scrubbing,
+            on_change_end=self.scrubbed,
+        )
+        return ft.Column(
             [
-                self.run_button,
-                self.stop_button,
-                self.step_button,
-                self.start_button,
-                self.end_button,
-                self.status,
+                ft.Row(
+                    [
+                        self.run_button,
+                        self.stop_button,
+                        self.start_button,
+                        self.back_button,
+                        self.step_button,
+                        self.end_button,
+                    ],
+                    wrap=True,
+                    spacing=6,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                ft.Row(
+                    [self.scrubber, self.busy, self.status],
+                    spacing=6,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
             ],
-            wrap=True,
-            spacing=6,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=0,
+            tight=True,
         )
 
     async def start(self, **_options: object) -> None:
@@ -691,7 +741,7 @@ class CodeApp:
 
     def apply_code_style(self) -> None:
         self.fallback_editor.text_style = self.editor_text_style()
-        for sample in (self.code_sample, self.symbol_sample):
+        for sample in (self.code_sample, self.symbol_sample, *self.char_samples.values()):
             sample.style = self.editor_text_style()  # re-measured in the new font
             _safe_update(sample)
         self.refresh_line_numbers()  # the character width sets where lines wrap
@@ -923,8 +973,35 @@ class CodeApp:
     def char_width(self, char: str) -> float:
         """A character's drawn width in the editor: measured from the hidden samples, ASCII
         in the code font and other characters (arrows, π, ≤) in the fallback symbol fonts."""
-        measured = self.code_char_width if char.isascii() else self.symbol_char_width
+        if char.isascii():
+            measured = self.code_char_width
+        else:
+            measured = self.char_widths.get(char) or self.symbol_char_width
         return measured or CHAR_EM[self.code_style] * EDITOR_FONT_SIZE
+
+    def sample_characters(self, source: str) -> None:
+        """Add a hidden sample for each non-ASCII character not measured yet."""
+        added = False
+        for char in sorted({c for c in source if not c.isascii() and not c.isspace()}):
+            if char in self.char_samples:
+                continue
+            sample = ft.Text(char * PROBE_LENGTH, style=self.editor_text_style())
+            self.char_samples[char] = sample
+            self.sample_column.controls.append(
+                ft.Container(sample, on_size_change=self.measured_char(char))
+            )
+            added = True
+        if added:
+            _safe_update(self.sample_column)
+
+    def measured_char(self, char: str) -> Callable[[ft.LayoutSizeChangeEvent], None]:
+        def measured(event: ft.LayoutSizeChangeEvent) -> None:
+            width = event.width / PROBE_LENGTH
+            if width != self.char_widths.get(char):
+                self.char_widths[char] = width
+                self.refresh_line_numbers()
+
+        return measured
 
     def on_editor_size(self, event: ft.LayoutSizeChangeEvent[ft.LayoutControl]) -> None:
         if abs(event.width - self.editor_width) >= 1:
@@ -945,6 +1022,7 @@ class CodeApp:
 
     def refresh_line_numbers(self) -> None:
         source = str(self.fallback_editor.value or "")
+        self.sample_characters(source)
         self.line_number_gutter.value = self._line_numbers_for(
             source, self.text_width(), self.char_width
         )
@@ -1603,9 +1681,11 @@ window.CASSimTypingAids = function(editor, change) {
         self.console_inputs = []
         self.run_button.disabled = True
         self.stop_button.visible = True
+        self.busy.visible = True
         self.status.value = "Running..."
         _safe_update(self.status)
-        await asyncio.sleep(0)
+        _safe_update(self.busy)
+        await asyncio.sleep(0.02)  # let the page show it before the run holds Python up
         result = run(
             trace_source,
             self.settings(),
@@ -1613,6 +1693,8 @@ window.CASSimTypingAids = function(editor, change) {
             cancelled=lambda: self.cancelled,
         )
         self.running = False
+        self.busy.visible = False
+        _safe_update(self.busy)
         self.run_button.disabled = False
         self.stop_button.visible = False
         self.run_button.content = "Run"
@@ -1620,6 +1702,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.current_source = self.source()
         self.trace_source = trace_source
         self.result = result
+        self.horizontal_full = None
         self.choices = trace.vertical_choices(result, self.settings())
         constants = set(self.constant_names())
         self.selection = trace.VerticalSelection(
@@ -1667,6 +1750,18 @@ window.CASSimTypingAids = function(editor, change) {
     def step_forward(self, _: ft.Event[ft.Button] | None) -> None:
         stops = self.step_stops()
         self.cursor = next((stop for stop in stops if stop > self.cursor), self.cursor)
+        self.update_trace()
+
+    def scrubbing(self, event: ft.Event[ft.Slider]) -> None:
+        """While the slider is dragged only the count follows it: the table waits."""
+        stops = self.step_stops()
+        self.status.value = f"{round(event.control.value or 0)} / {len(stops)} steps"
+        _safe_update(self.status)
+
+    def scrubbed(self, event: ft.Event[ft.Slider]) -> None:
+        stops = self.step_stops()
+        reached = min(len(stops), max(0, round(event.control.value or 0)))
+        self.cursor = stops[reached - 1] if reached else 0
         self.update_trace()
 
     def variable_toggle(self, name: str) -> Callable[[ft.Event[ft.Checkbox]], None]:
@@ -1944,7 +2039,7 @@ window.CASSimTypingAids = function(editor, change) {
         result, settings, cursor = self.result, self.settings(), self.cursor
         reached = trace.call_table(result, settings, call, cursor=cursor)
         total = len(reached.rows)
-        grid = TraceGrid(self.show_call)
+        grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
         host = ft.Container(expand=True)
         counter = ft.Text(size=12)
         shown = [total]  # rows of the call shown: all it has reached when it opens
@@ -2032,7 +2127,19 @@ window.CASSimTypingAids = function(editor, change) {
         rows: list[list[str]],
         calls: dict[int, int] | None = None,
     ) -> None:
-        self.trace.controls = [self.trace_grid.build(columns, rows, calls)]
+        calls = calls or {}
+        hidden = max(0, len(rows) - TRACE_ROW_WINDOW)
+        if hidden:
+            rows = rows[hidden:]
+            calls = {number - hidden: step for number, step in calls.items() if number >= hidden}
+        self.trace_note.value = (
+            f"Rows 1 to {hidden} are hidden; drag the slider back to see them." if hidden else ""
+        )
+        self.show_trace(self.trace_grid.build(columns, rows, calls))
+
+    def show_trace(self, grid: ft.Control) -> None:
+        self.trace_note.visible = bool(self.trace_note.value)
+        self.trace.controls = [self.trace_note, grid]
         _safe_update(self.trace)
 
     def condition_name(self, line: int) -> str:
@@ -2110,15 +2217,43 @@ window.CASSimTypingAids = function(editor, change) {
         )
         if table is None:
             return None
-        columns: list[tuple[str, str, float]] = [
-            ("__code__", "Code", 220),
-            *((f"pass:{column}", column, VARIABLE_COLUMN_WIDTH) for column in table.columns),
+        # Widths fit the whole run's text, so a column does not change width while stepping.
+        if self.horizontal_full is None or self.horizontal_full[0] is not self.result:
+            whole = trace.horizontal(self.result, parse(self.trace_source), self.settings())
+            self.horizontal_full = (self.result, whole)
+        whole = self.horizontal_full[1] or table
+        widths = [
+            fit_width(title, [row.cells[index] for row in whole.rows])
+            for index, title in enumerate(whole.columns)
         ]
-        self.draw_trace_table(
-            columns,
-            [[row.code, *row.cells] for row in table.rows],
+        shown = self.horizontal_passes(table)
+        columns: list[tuple[str, str, float]] = [
+            ("__code__", "Code", fit_width("Code", [row.code for row in table.rows])),
+            *(
+                (f"pass:{table.columns[index]}", table.columns[index], widths[index])
+                for index in shown
+            ),
+        ]
+        rows = [[row.code, *(row.cells[index] for index in shown)] for row in table.rows]
+        hidden = len(table.columns) - len(shown)
+        self.trace_note.value = (
+            f"{hidden} loop passes are hidden; drag the slider to see them." if hidden else ""
         )
-        return [[row.code, *row.cells] for row in table.rows]
+        self.show_trace(self.trace_grid.build(columns, rows))
+        return rows
+
+    @staticmethod
+    def horizontal_passes(table: trace.HorizontalTable) -> list[int]:
+        """The columns drawn: Init, then up to TRACE_PASS_WINDOW passes ending at the last
+        one the cursor has reached (or the first ones before it reaches any)."""
+        filled = [
+            index
+            for index in range(1, len(table.columns))
+            if any(row.cells[index] for row in table.rows)
+        ]
+        last = max(filled[-1] if filled else 0, min(len(table.columns) - 1, TRACE_PASS_WINDOW))
+        first = max(1, last - TRACE_PASS_WINDOW + 1)
+        return [0, *range(first, last + 1)]
 
     def update_trace(self) -> None:
         if self.trace_mode == "none":
@@ -2143,10 +2278,14 @@ window.CASSimTypingAids = function(editor, change) {
             vertical, columns, rows = self.update_vertical_trace()
             self.draw_trace_table(columns, rows, self.call_rows(vertical))
         stops = self.step_stops()
-        self.status.value = (
-            f"{sum(1 for stop in stops if stop <= self.cursor)} / {len(stops)} steps"
-        )
+        reached = sum(1 for stop in stops if stop <= self.cursor)
+        self.status.value = f"{reached} / {len(stops)} steps"
         _safe_update(self.status)
+        self.scrubber.max = max(1, len(stops))
+        self.scrubber.value = reached
+        self.scrubber.divisions = len(stops) if 0 < len(stops) <= SCRUBBER_TICKS else None
+        self.scrubber.disabled = not stops
+        _safe_update(self.scrubber)
         reached = [
             step
             for step in (self.result.steps[: self.cursor] if self.result is not None else [])
