@@ -247,3 +247,19 @@ def test_the_nspire_uses_every_apps_open_and_save() -> None:
     dialog.actions[0].on_click(None)  # Cancel
     assert app.typing_dialog is None
     assert not page.dialogs
+
+
+def test_a_first_start_with_nothing_kept_opens_on_the_list_of_applications() -> None:
+    """Simon, 2026-11-30: the device opens a new document on the page list, not a Calculator.
+    The end-to-end tests (`#/debug`) still start in a Calculator."""
+    app, _, memory = library_app()
+    app.shell.read = memory.read
+    asyncio.run(app.recover())
+    menu = app.state.screen().menu
+    assert menu is not None
+    assert menu.title == "Add a page"
+    again, _, other = library_app()
+    again.shell.read = other.read
+    again.debug = True
+    asyncio.run(again.recover())
+    assert again.state.screen().menu is None

@@ -497,6 +497,10 @@ class App:
         self.state.doc_title = self.doc_title()
         text = await self.shell.read(AUTOSAVE_KEY)
         if text is None:
+            # nothing kept: a new document, which opens on the list of applications. Not for
+            # the end-to-end tests (`#/debug`), which start typing into a Calculator at once.
+            if not self.debug:
+                self.state.choose_first_page()
             return
         try:
             self.replace(await self.read(text))

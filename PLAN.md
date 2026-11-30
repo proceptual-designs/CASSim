@@ -278,6 +278,7 @@ Sizes are rough effort (S ≈ days, M ≈ 1–2 weeks, L ≈ several weeks). Eac
 **Status (2026-11-12):** 2a to 2h, the 2d editor completion and the exam-style flows are merged. M2 is not closed, but nothing left can be done without a device or a decision.
 
 Done since the 2026-11-08 list:
+- A new document opens on the list of applications, as the device does (Simon, 2026-11-30): Doc > New, and a first start with nothing kept. The choice becomes page 1.1; closing the list leaves a blank Calculator. The end-to-end tests (`#/debug`) still start in a Calculator.
 - The site was published on GitHub Pages and loaded (Simon); it moved to Cloudflare Pages on 2026-11-13 (section 14).
 - Installed on Simon's phone; save and load work (Simon, 2026-11-12). It is slow there: see section 12, A6, for a later session.
 - Stub pages (2026-11-12): Doc > Insert adds Graphs, Lists & Spreadsheet, Data & Statistics and Notes pages. At that point they had no model; Lists & Spreadsheet and Data & Statistics are now built in M3 slices 3b and 3d, and the initial function-plotting path for Graphs is in progress under M4. Notes remains a stub.

@@ -25,7 +25,7 @@ type Action = Literal[
     "sheet_ref_fixed", "sheet_ref_mode", "sheet_tap", "shift_tab", "sorter_go",
     "statistics", "graphs_select", "graphs_submit", "graphs_toggle", "graphs_zoom",
     "graphs", "graphs_gesture", "graphs_standard", "graphs_view", "statistics_eval",
-    "statistics_point", "notes_text", "notes_caret", "notes_focus",
+    "statistics_point", "notes_text", "notes_caret", "notes_focus", "first_page",
     "tab", "template", "undo", "undo_pages", "up",
     "wizard", "word_left", "word_right", "delete_word_left", "delete_word_right",
 ]  # fmt: skip

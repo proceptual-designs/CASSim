@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from cassim.core.settings import Angle
+from cassim.devices.nspire.document import PageKind
 from cassim.devices.nspire.menus import DOC
 from cassim.devices.nspire.pages.calculator import calculator_of, calculator_on
 from cassim.devices.nspire.screen import thumbnail
@@ -150,7 +151,31 @@ def test_new_document_and_replace_document() -> None:
     state.run_action("new_document")
     assert calculator_of(state.document.current) is not None
     assert calculator_on(state.document.current).history == []
+    # it opens on the list of applications, as the device does (Simon, 2026-11-30)
+    menu = state.screen().menu
+    assert menu is not None
+    assert menu.title == "Add a page"
+    state.key_event("Escape")  # closed: page 1.1 stays a blank Calculator
     assert state.screen().menu is None
+    assert calculator_of(state.document.current) is not None
+
+
+def test_a_new_documents_first_page_is_the_application_chosen() -> None:
+    state = AppState()
+    enter(state, "1+1")
+    state.run_action("new_document")
+    state.key_event("2")  # Add Graphs
+    assert state.screen().menu is None
+    assert state.document.sorter() == [(0, 0, PageKind.GRAPHS)]  # page 1.1 itself, not 1.2
+    assert state.screen().title == "1.1"
+    state.run_action("new_document")
+    state.key_event("6")  # Add Notes
+    assert state.document.sorter() == [(0, 0, PageKind.NOTES)]
+    state.run_action("first_page", "spreadsheet")  # once 1.1 is in use, a page is added
+    assert [kind for _, _, kind in state.document.sorter()] == [
+        PageKind.NOTES,
+        PageKind.SPREADSHEET,
+    ]
 
 
 def test_file_menu_new_by_keys() -> None:

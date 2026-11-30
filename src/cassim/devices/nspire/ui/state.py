@@ -416,8 +416,35 @@ class AppState:
         self.replace_document(
             NspireDocument(settings=self.document.settings, sessions=self.sessions)
         )
+        self.choose_first_page()
         if self.on_new_document is not None:
             self.on_new_document()
+
+    def choose_first_page(self) -> None:
+        """A new document opens on the list of applications, as the device does (Simon,
+        2026-11-30). Its page 1.1 is a blank Calculator until one is chosen, and stays one if
+        the list is closed."""
+        self._open_menu("first_page")
+
+    def _first_page(self, kind: PageKind) -> None:
+        """The application chosen for a new document's first page. Once the document has more
+        than its blank first page, it is added as a page instead."""
+        document = self.document
+        problem = document.problems[0]
+        calculator = calculator_of(problem.pages[0]) if problem.pages else None
+        blank = (
+            len(document.problems) == 1
+            and len(problem.pages) == 1
+            and calculator is not None
+            and not calculator.history
+            and calculator.editor.is_empty
+        )
+        if not blank:
+            if document.can_add_page():
+                document.add_page(kind)
+            return
+        problem.pages[0] = problem.new_page(kind)
+        document.problem = document.page = 0
 
     def screen(self) -> Screen:
         view = self.menu.view() if self.menu is not None and self.menu.open else None
@@ -1543,7 +1570,7 @@ class AppState:
         document = self.document
         kind = (
             PageKind(binding.arg or PageKind.CALCULATOR)
-            if binding.action.startswith("add")
+            if binding.action.startswith(("add", "first_page"))
             else None
         )
         steps = int(binding.arg or 1) if binding.action.startswith("move") else 0
@@ -1552,6 +1579,7 @@ class AppState:
                 document.can_add_page() and document.add_page(kind or PageKind.CALCULATOR)
             ),
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
+            "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
             "delete_page": document.delete_page,
             "next_page": document.next_page,
             "prev_page": lambda: document.next_page(-1),
