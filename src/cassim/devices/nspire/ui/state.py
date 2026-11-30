@@ -51,6 +51,11 @@ _GRAPH_EDITOR_ACTIONS = frozenset(
         "template", "up", "word_left", "word_right",
     }
 )  # fmt: skip
+# With a Graphs page's entry line hidden: what brings it back, and what then does nothing
+_GRAPH_ENTRY_OPENERS = frozenset(
+    {"goto", "tab", "graphs_select", "insert", "insert_linear", "template", "power", "paste"}
+)
+_GRAPH_ENTRY_ONLY = (_GRAPH_EDITOR_ACTIONS | {"up", "down", "place", "extend"}) - {"copy"}
 # Keys the page sorter passes on: they act on the document or open a menu, never on a page.
 _SORTER_PASSES = frozenset(
     {
@@ -92,6 +97,7 @@ class System:
     start_mode: Mode = Mode.COMPUTER
     math_size: int = 20  # LaTeX size in the entry and history
     computer_keypad: bool = False  # Computer mode shows the keypad beside the screen
+    touchpad_pointer: bool = False  # the centre key steers as a touchpad, not a joystick
     computer_column_order: list[str] = field(default_factory=lambda: list(COMPUTER_COLUMNS))
     computer_sidebar_width: float = COMPUTER_MIN_SIDEBAR
     computer_keypad_width: float = 320.0
@@ -116,6 +122,7 @@ class System:
             size = data["math_size"]
             system.math_size = size if size in MATH_SIZES.values() else system.math_size
             system.computer_keypad = data.get("computer_keypad") is True
+            system.touchpad_pointer = data.get("touchpad_pointer") is True
             system.computer_column_controls = data.get("computer_column_controls") is True
             system.computer_column_headers = data.get("computer_column_headers") is True
             system.keypad_first = data.get("keypad_first") is True
@@ -514,9 +521,8 @@ class AppState:
             self._graphs_submit(graphs, binding.arg)
         elif binding.action in ("place", "extend"):
             self._graphs_place(graphs, binding)
-        elif binding.action in ("enter", "approximate"):
-            if graphs.functions:
-                graphs.submit_editor(graphs.active_index)
+        elif self._graphs_entry_key(graphs, binding):
+            return
         elif binding.action in ("graphs_select", "up", "down", "goto", "tab"):
             self._graphs_navigation(graphs, binding)
         elif binding.action in {
@@ -535,6 +541,32 @@ class AppState:
             graphs.edit(binding)
             if binding.action in ("copy", "cut") and self.clipboard_out is not None:
                 self.clipboard_out(self.document.clipboard.text)
+
+    def _graphs_entry_key(self, graphs: Graphs, binding: Binding) -> bool:
+        """The keys that hide the entry line or bring it back, and those that do nothing while
+        it is hidden. Returns whether the key was taken."""
+        action = binding.action
+        if action in ("enter", "approximate"):
+            if graphs.functions and graphs.entry_visible:
+                graphs.submit_editor(graphs.active_index)
+                graphs.entry_shown = False  # an error still shows the line (`entry_visible`)
+            return True
+        if graphs.entry_visible:
+            if action == "escape":
+                graphs.entry_shown = False
+            return action == "escape"
+        if action in _GRAPH_ENTRY_OPENERS:
+            # the entry line comes back on the first empty fN, as Tab and ctrl+G bring it;
+            # something typed goes into it
+            graphs.entry_shown = True
+            if action == "graphs_select":
+                self._graphs_navigation(graphs, binding)
+            elif graphs.functions:
+                graphs.select_empty_function()
+                if action not in ("goto", "tab"):
+                    graphs.edit(binding)
+            return True
+        return action in _GRAPH_ENTRY_ONLY  # nothing to move in or edit
 
     def _graphs_request(self, graphs: Graphs) -> None:
         """An Actions tool's dialog: Attributes for the graph it took, or the text for Text."""
@@ -620,7 +652,7 @@ class AppState:
         graphs.gesture(dx, dy, factor, x, y)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
-        if graphs.functions:
+        if graphs.functions and graphs.entry_visible:
             editing = graphs.functions[graphs.active_index].editing
             can_step = editing.can_undo if binding.action == "undo" else editing.can_redo
             if can_step:

@@ -65,8 +65,9 @@ def _paint(stroke: Stroke, colours: Mapping[str, str]) -> ft.Paint:
     )
 
 
-def shape(item: Shape, colours: Mapping[str, str] = COLOURS) -> cv.Shape:
-    """One scene shape as one canvas shape."""
+def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float = 1.0) -> cv.Shape:
+    """One scene shape as one canvas shape. `text_scale` draws its text that much larger than
+    the scene gives it (a plot on a touch screen, or a zoomed handheld screen)."""
     match item:
         case Polyline(points, stroke):
             return cv.Points(list(points), cv.PointMode.POLYGON, _paint(stroke, colours))
@@ -93,7 +94,7 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS) -> cv.Shape:
         case Label(x, y, text, size, colour, align, line_height, width):
             alignment, text_align = _ALIGN[align]
             style = ft.TextStyle(
-                size=size,
+                size=size * text_scale,
                 color=_colour(colour, colours),
                 height=None if line_height is None else line_height / size,
             )
@@ -110,8 +111,10 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS) -> cv.Shape:
     raise TypeError(msg)
 
 
-def layer_shapes(layer: Layer, colours: Mapping[str, str] = COLOURS) -> list[cv.Shape]:
-    return [shape(item, colours) for item in layer.shapes if _drawable(item)]
+def layer_shapes(
+    layer: Layer, colours: Mapping[str, str] = COLOURS, text_scale: float = 1.0
+) -> list[cv.Shape]:
+    return [shape(item, colours, text_scale) for item in layer.shapes if _drawable(item)]
 
 
 def _drawable(item: Shape) -> bool:
@@ -121,10 +124,10 @@ def _drawable(item: Shape) -> bool:
     return True
 
 
-def canvas(scene: Scene, colours: Mapping[str, str] = COLOURS) -> ft.Stack:
+def canvas(scene: Scene, colours: Mapping[str, str] = COLOURS, text_scale: float = 1.0) -> ft.Stack:
     """The scene as a stack of canvases, one per layer, so a layer is redrawn on its own."""
     layers: list[ft.Control] = [
-        cv.Canvas(layer_shapes(layer, colours), width=scene.width, height=scene.height)
+        cv.Canvas(layer_shapes(layer, colours, text_scale), width=scene.width, height=scene.height)
         for layer in scene.layers
     ]
     return ft.Stack(layers, width=scene.width, height=scene.height)

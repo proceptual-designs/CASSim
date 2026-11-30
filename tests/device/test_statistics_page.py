@@ -4,6 +4,7 @@
 from types import SimpleNamespace
 from typing import Any, cast
 
+import flet.canvas as cv
 import pytest
 
 from cassim.app.theme import DARK
@@ -591,3 +592,30 @@ def test_a_new_page_shows_the_first_list_as_a_caption_plot() -> None:
     assert texts == ["Caption: cat", "a", "b", "c"]
     statistics.perform("x:xs")
     assert statistics.scene(300, 200).layer("caption") is None
+
+
+def test_a_plots_text_is_drawn_larger_when_asked() -> None:
+    """The tick labels and a fit's equation are 10 or 11 px in the scene: too small to read on a
+    phone (Simon, Pixel 6, 2026-11-30). The text is redrawn when the size changes."""
+    session = Session()
+    _eval(session, "time:={1,2,3}")
+    _eval(session, "distance:={2,4,6}")
+    statistics = Statistics(session)
+    statistics.perform("x:time")
+    statistics.perform("y:distance")
+    size = [1.0]
+    view = StatisticsView(DARK, lambda _action, _arg: None, lambda: 1, lambda: size[0])
+
+    def smallest() -> float:
+        return min(
+            cast("float", shape.style.size)
+            for _, canvas in view._layers.values()
+            for shape in canvas.shapes
+            if isinstance(shape, cv.Text) and shape.style is not None
+        )
+
+    view.refresh(statistics, 320, 220)
+    plain = smallest()
+    size[0] = 1.5
+    view.refresh(statistics, 320, 220)
+    assert smallest() == 1.5 * plain

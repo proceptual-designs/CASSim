@@ -368,6 +368,7 @@ def test_graph_save_restores_plotted_expression_and_a_separate_edited_draft() ->
     state.run_action("add_page", "graphs")
     state.run_action("insert", "x")
     state.run_action("enter")
+    state.run_action("graphs_select", "0")  # Enter hid the entry line: f1 again, to edit it
     state.run_action("insert", "+")
     state.run_action("insert", "3")
 
@@ -689,3 +690,56 @@ def test_ans_is_refused_in_a_graph_and_var_types_a_function_with_its_brackets() 
     state.run(Binding("insert_linear", item.arg))
     editor = graphs.functions[1].editing.editor
     assert editor.linear() == "f1()"
+
+
+def test_the_entry_line_hides_after_enter_or_esc_and_tab_brings_it_back() -> None:
+    """FR-GRAPH-002: the plot gets the entry line's room once a function is entered, as on the
+    device; Tab, ctrl+G, the menu or typing bring the line back (Simon, 2026-11-30)."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    assert graphs.entry_visible  # a new page shows it
+    state.key_event("x")
+    state.key_event("Enter")
+    assert graphs.functions[0].expression == "x"
+    assert not graphs.entry_visible
+    state.key_event("ArrowUp")  # nothing to move in
+    state.key_event("Backspace")
+    assert graphs.active_index == 0
+    assert not graphs.entry_visible
+    state.key_event("Tab")
+    assert graphs.entry_visible
+    assert graphs.active_index == 1  # on the first empty function
+    state.key_event("Escape")
+    assert not graphs.entry_visible
+    state.key_event("2")  # typing brings it back, and is typed
+    assert graphs.entry_visible
+    assert graphs.functions[1].editing.editor.linear() == "2"
+    state.key_event("Escape")
+    state.run_action("graphs_select", "0")  # chosen from the history menu
+    assert graphs.entry_visible
+    assert graphs.active_index == 0
+
+
+def test_an_entry_with_an_error_keeps_its_line() -> None:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    state.key_event("Enter")  # nothing typed
+    assert graphs.functions[0].error
+    assert graphs.entry_visible
+    state.key_event("Escape")
+    assert graphs.entry_visible  # the error is still to be read
+
+
+def test_the_hidden_entry_line_is_saved() -> None:
+    """FR-DOC-003"""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    state.key_event("x")
+    state.key_event("Enter")
+    restored = graphs_of(loads(dumps(state.document)).current)
+    assert restored is not None
+    assert not restored.entry_shown
