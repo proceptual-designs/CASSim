@@ -184,8 +184,16 @@ class Evaluator:
     """Evaluate one entry line under fixed settings."""
 
     def __init__(
-        self, settings: Settings, ans: Value | None = None, scope: Scope | None = None
+        self,
+        settings: Settings,
+        ans: Value | None = None,
+        scope: Scope | None = None,
+        *,
+        catalog: catalog.Catalog = catalog.SHARED,
     ) -> None:
+        """`catalog` is the dialect's built-in commands (`Dialect.catalog`); the shared one,
+        the Nspire's, unless named."""
+        self._catalog = catalog
         self._settings = settings
         self._ans = ans
         self._scope = scope if scope is not None else Scope()
@@ -301,7 +309,7 @@ class Evaluator:
         else:
             raise TIError(errors.SYNTAX)
         folded = text.casefold()
-        function = catalog.is_builtin(folded) or builtin_names.is_function_name(folded)
+        function = self._catalog.is_builtin(folded) or builtin_names.is_function_name(folded)
         if function and isinstance(node, ast.Name):
             # The handheld reads a function's name as the start of a call: `count:={5,3,1,1}`
             # gives "Missing (" (emulator check 6), for functions CASSim has not built too.
@@ -356,7 +364,7 @@ class Evaluator:
         if statement.name == "ClearAZ":
             self._scope.clear_az()
             return Void()
-        run = catalog.lookup_command(statement.name)
+        run = self._catalog.lookup_command(statement.name)
         if run is None:
             raise _unsupported(statement.name)
         return run(self, statement.args)
@@ -457,7 +465,7 @@ class Evaluator:
         if stored is not None:
             # `a:=5` then `a(2)` is not a product (emulator check 6, C5).
             raise TIError(errors.NOT_A_FUNCTION)
-        entry = catalog.lookup(node.func)
+        entry = self._catalog.lookup(node.func)
         if entry is None:
             return self._unresolved(name, node)
         if entry.cas and self._settings.cas_mode != CasMode.ON:
@@ -679,7 +687,7 @@ class Evaluator:
     def _convert(self, node: ast.Convert) -> Value:
         target = node.target
         name = target.text if isinstance(target, ast.Name) else target.func
-        run = catalog.lookup_conversion(name)
+        run = self._catalog.lookup_conversion(name)
         if run is None:
             raise _unsupported(f"▶{target}")
         args = [] if isinstance(target, ast.Name) else self._arguments(target)

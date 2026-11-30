@@ -5,6 +5,8 @@ the syntax tree, for `seq`, `when` and others that decide what to evaluate). A c
 statement written without parentheses, such as `SortA l`.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -76,91 +78,139 @@ class LazyEntry:
 type Entry = EagerEntry | LazyEntry
 
 
-_FUNCTIONS: dict[str, Entry] = {}
-_COMMANDS: dict[str, CommandRun] = {}
-_CONVERSIONS: dict[str, ConversionRun] = {}
-_CONVERSION_NAMES: list[str] = []
+class Catalog:
+    """A dialect's built-in functions, commands and `▶` conversions (SDD-16 3.1, stage 2).
+
+    A catalogue may extend a `base`: a name it does not have is looked up there. Commands that
+    two devices share and that work the same way are registered once, in `SHARED`; a device whose
+    version differs registers its own in a catalogue built on `SHARED`, which then wins.
+    """
+
+    def __init__(self, base: Catalog | None = None) -> None:
+        self.base = base
+        self._functions: dict[str, Entry] = {}
+        self._commands: dict[str, CommandRun] = {}
+        self._conversions: dict[str, ConversionRun] = {}
+        self._conversion_names: list[str] = []
+
+    # ---- registering ----------------------------------------------------------------------
+
+    def add_function(self, entry: Entry) -> None:
+        self._functions[entry.name.casefold()] = entry
+
+    def add_command(self, name: str, run: CommandRun) -> None:
+        self._commands[name.casefold()] = run
+
+    def add_conversion(self, name: str, run: ConversionRun) -> None:
+        self._conversions[name.casefold()] = run
+        if name not in self._conversion_names:
+            self._conversion_names.append(name)
+
+    # ---- looking up -----------------------------------------------------------------------
+
+    def _all_functions(self) -> dict[str, Entry]:
+        inherited = self.base._all_functions() if self.base is not None else {}
+        return inherited | self._functions
+
+    def lookup(self, name: str) -> Entry | None:
+        found = self._functions.get(canonical(name))
+        if found is None and self.base is not None:
+            return self.base.lookup(name)
+        return found
+
+    def lookup_command(self, name: str) -> CommandRun | None:
+        found = self._commands.get(name.casefold())
+        if found is None and self.base is not None:
+            return self.base.lookup_command(name)
+        return found
+
+    def lookup_conversion(self, name: str) -> ConversionRun | None:
+        found = self._conversions.get(name.casefold())
+        if found is None and self.base is not None:
+            return self.base.lookup_conversion(name)
+        return found
+
+    def is_builtin(self, name: str) -> bool:
+        return self.lookup(name) is not None
+
+    def function_names(self) -> list[str]:
+        """Every function, as spelled in the catalog, for completion."""
+        return sorted({e.name for e in self._all_functions().values()}, key=str.casefold)
+
+    def conversion_names(self) -> list[str]:
+        inherited = self.base.conversion_names() if self.base is not None else []
+        return sorted(set(inherited) | set(self._conversion_names), key=str.casefold)
+
+    def canonical_names(self) -> frozenset[str]:
+        """The key of every function, for `tools.builtin_names` and its test."""
+        return frozenset(self._all_functions())
+
+    def spellings(self) -> dict[str, str]:
+        """The catalog's spelling of every function, by its key, for `tools.builtin_names`."""
+        return {key: entry.name for key, entry in self._all_functions().items()}
+
+
+# Every command CASSim has so far. The modules beside this one register into it on import; it is
+# the Nspire dialect's catalogue (`core.dialect.NspireDialect.catalog`).
+SHARED = Catalog()
 
 
 def eager[F: Callable[..., Value]](
-    name: str, low: int, high: int | None = -1, *, cas: bool = False
+    name: str, low: int, high: int | None = -1, *, cas: bool = False, into: Catalog = SHARED
 ) -> Callable[[F], F]:
     """Register a function whose arguments are evaluated first. `high` defaults to `low`.
 
     `cas=True` marks a function that CAS Off and Exact Arithmetic refuse outright.
     """
-    return _register(name, low, low if high == -1 else high, False, cas)
+    top = low if high == -1 else high
+    return _register(into, lambda function: EagerEntry(name, function, low, top, cas))
 
 
 def lazy[F: Callable[..., Value]](
-    name: str, low: int, high: int | None = -1, *, cas: bool = False
+    name: str, low: int, high: int | None = -1, *, cas: bool = False, into: Catalog = SHARED
 ) -> Callable[[F], F]:
     """Register a function that receives its arguments unevaluated."""
-    return _register(name, low, low if high == -1 else high, True, cas)
+    top = low if high == -1 else high
+    return _register(into, lambda function: LazyEntry(name, function, low, top, cas))
 
 
 def _register[F: Callable[..., Value]](
-    name: str, low: int, high: int | None, is_lazy: bool, cas: bool
+    into: Catalog, make: Callable[[F], Entry]
 ) -> Callable[[F], F]:
     def decorate(function: F) -> F:
-        kind = LazyEntry if is_lazy else EagerEntry
-        _FUNCTIONS[name.casefold()] = kind(name, function, low, high, cas)
+        into.add_function(make(function))
         return function
 
     return decorate
 
 
-def command(name: str) -> Callable[[CommandRun], CommandRun]:
+def command(name: str, *, into: Catalog = SHARED) -> Callable[[CommandRun], CommandRun]:
     """Register a statement such as `SortA`. `name` is the spelling the parser knows."""
 
     def decorate(function: CommandRun) -> CommandRun:
-        _COMMANDS[name.casefold()] = function
+        into.add_command(name, function)
         return function
 
     return decorate
 
 
-def conversion(name: str) -> Callable[[ConversionRun], ConversionRun]:
+def conversion(name: str, *, into: Catalog = SHARED) -> Callable[[ConversionRun], ConversionRun]:
     """Register a `▶name` conversion. It gets the value and the evaluated target arguments."""
 
     def decorate(function: ConversionRun) -> ConversionRun:
-        _CONVERSIONS[name.casefold()] = function
-        _CONVERSION_NAMES.append(name)
+        into.add_conversion(name, function)
         return function
 
     return decorate
 
 
-def lookup_conversion(name: str) -> ConversionRun | None:
-    return _CONVERSIONS.get(name.casefold())
-
-
-def lookup(name: str) -> Entry | None:
-    return _FUNCTIONS.get(canonical(name))
-
-
-def lookup_command(name: str) -> CommandRun | None:
-    return _COMMANDS.get(name.casefold())
-
-
-def function_names() -> list[str]:
-    """Every function, as spelled in the catalog, for completion."""
-    return sorted({entry.name for entry in _FUNCTIONS.values()}, key=str.casefold)
-
-
-def conversion_names() -> list[str]:
-    return sorted(_CONVERSION_NAMES, key=str.casefold)
-
-
-def canonical_names() -> frozenset[str]:
-    """The key of every function, for `tools.builtin_names` and its test."""
-    return frozenset(_FUNCTIONS)
-
-
-def spellings() -> dict[str, str]:
-    """The catalog's spelling of every function, by its key, for `tools.builtin_names`."""
-    return {key: entry.name for key, entry in _FUNCTIONS.items()}
-
-
-def is_builtin(name: str) -> bool:
-    return canonical(name) in _FUNCTIONS
+# The shared catalogue's lookups, for callers that do not run a dialect (the REPL's completion,
+# `tools.builtin_names`). The evaluator asks its own dialect's catalogue instead.
+lookup_conversion = SHARED.lookup_conversion
+lookup = SHARED.lookup
+lookup_command = SHARED.lookup_command
+function_names = SHARED.function_names
+conversion_names = SHARED.conversion_names
+canonical_names = SHARED.canonical_names
+spellings = SHARED.spellings
+is_builtin = SHARED.is_builtin

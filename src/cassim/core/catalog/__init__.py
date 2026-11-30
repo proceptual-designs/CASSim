@@ -15,6 +15,8 @@ from cassim.core.catalog import (
     statistics,
 )
 from cassim.core.catalog.registry import (
+    SHARED,
+    Catalog,
     EagerEntry,
     Entry,
     Host,
@@ -28,6 +30,8 @@ from cassim.core.catalog.registry import (
 )
 
 __all__ = [
+    "SHARED",
+    "Catalog",
     "EagerEntry",
     "Entry",
     "Host",

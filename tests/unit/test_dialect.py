@@ -9,11 +9,13 @@ import pytest
 
 from cassim.app.worker_script import worker_source
 from cassim.bundle import DEVICES
-from cassim.core import ast
+from cassim.core import ast, catalog
+from cassim.core.catalog import Catalog
+from cassim.core.catalog.registry import eager
 from cassim.core.dialect import DIALECTS, NSPIRE, NspireDialect, dialect_named
 from cassim.core.session import Session
 from cassim.core.settings import Calc, Settings
-from cassim.core.values import Value
+from cassim.core.values import Str, Value
 from cassim.device.engine import EngineCore, local_session
 from cassim.devices import load
 from cassim.doc.document import Document
@@ -100,3 +102,53 @@ def test_a_document_takes_its_new_settings_from_its_dialect() -> None:
     assert Document(types).settings == Settings()
     document = Document(types, dialect=Recording())
     assert document.settings.calc is Calc.APPROXIMATE
+
+
+# ---- stage 2a: the catalogue is the dialect's ------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Shouting(NspireDialect):
+    """The Nspire's dialect with one command of its own and `abs` written differently."""
+
+    name: str = "shouting"
+    own: Catalog = field(default_factory=lambda: Catalog(base=catalog.SHARED))
+
+    @property
+    def catalog(self) -> Catalog:
+        return self.own
+
+
+def test_a_dialects_catalogue_extends_and_overrides_the_shared_one() -> None:
+    """SDD-16 3.1 stage 2: commands both devices share are registered once; a device that
+    differs registers its own in a catalogue built on the shared one, and only its sessions
+    see it."""
+    dialect = Shouting()
+
+    @eager("shout", 1, into=dialect.own)
+    def shout(_host: object, args: list[Value]) -> Value:
+        word = args[0]
+        return Str(f"{word.value}!" if isinstance(word, Str) else "?")
+
+    @eager("abs", 1, into=dialect.own)
+    def loud_abs(_host: object, _args: list[Value]) -> Value:
+        return Str("ABS")
+
+    session = Session(dialect=dialect)
+    assert session.eval('shout("hi")').text == session.eval('"hi!"').text
+    assert session.eval("abs(-2)").text == session.eval('"ABS"').text  # the dialect's own wins
+    assert session.eval("√(4)").text == "2"  # the shared catalogue is still there
+    assert session.is_function("shout")
+    nspire = Session()
+    assert nspire.eval("abs(-2)").text == "2"
+    assert not nspire.is_function("shout")
+    assert not catalog.is_builtin("shout")
+    assert "shout" in dialect.own.function_names()
+    assert "abs" in dialect.own.canonical_names()
+
+
+def test_the_nspire_dialects_catalogue_is_the_shared_one() -> None:
+    assert NSPIRE.catalog is catalog.SHARED
+    assert catalog.SHARED.lookup("abs") is catalog.lookup("abs")
+    assert catalog.SHARED.lookup_command("SortA") is not None
+    assert "Decimal" in catalog.SHARED.conversion_names()

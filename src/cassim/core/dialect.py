@@ -4,11 +4,13 @@ The CAS in `core/` is shared by every calculator device. What differs between th
 the catalogue, how answers and errors are written, the settings) is the dialect. A `Session` is
 built with one, and so are the engine and the document that make sessions.
 
-This is stage 1 of the split (SDD-16 section 3.1, PLAN.md M8 slice 8a-1): the dialect is passed
-through, and the Nspire is its only implementation. It still uses the module-level tables in
-`core/` (the parser, `core.format`, `core.settings`); stage 2 makes the catalogue and the parser
-tables dialect data, and stage 3 moves the Nspire's tables into `devices/nspire/dialect/`. Until
-then every caller that names no dialect gets the Nspire's, and behaves exactly as before.
+Stage 1 of the split (SDD-16 section 3.1, PLAN.md M8 slice 8a-1) passes the dialect through, and
+the Nspire is its only implementation. Stage 2a gives each dialect its catalogue (`catalog`, a
+`core.catalog.Catalog`; the Nspire's is the shared one). The Nspire still uses the module-level
+tables in `core/` (the parser, `core.format`, `core.settings`); stage 2b makes the lexer and
+parser tables dialect data, and stage 3 moves the Nspire's tables into
+`devices/nspire/dialect/`. Until then every caller that names no dialect gets the Nspire's, and
+behaves exactly as before.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from cassim.core.settings import Settings
 
 if TYPE_CHECKING:
     from cassim.core.ast import Line
+    from cassim.core.catalog.registry import Catalog
     from cassim.core.values import Value
 
 
@@ -37,6 +40,11 @@ class Dialect(Protocol):
 
     def default_settings(self) -> Settings:
         """The settings of a new document."""
+        ...
+
+    @property
+    def catalog(self) -> Catalog:
+        """The built-in functions, commands and `▶` conversions (stage 2)."""
         ...
 
     def text(self, value: Value, settings: Settings) -> str:
@@ -68,6 +76,13 @@ class NspireDialect:
 
     def default_settings(self) -> Settings:
         return Settings()
+
+    @property
+    def catalog(self) -> Catalog:
+        """Every command CASSim has so far, registered by the `core.catalog` modules on import."""
+        from cassim.core import catalog  # noqa: PLC0415
+
+        return catalog.SHARED
 
     def text(self, value: Value, settings: Settings) -> str:
         from cassim.core.format import to_text  # noqa: PLC0415

@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import replace
 
-from cassim.core import ast, catalog, errors
+from cassim.core import ast, errors
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import NSPIRE, Dialect
 from cassim.core.errors import TIError
@@ -69,7 +69,9 @@ class Session:
         counters = replace(self._arbitrary)
         try:
             tree: ast.Line = self.dialect.parse(line)
-            evaluator = Evaluator(self.settings, self._ans, self.scope)
+            evaluator = Evaluator(
+                self.settings, self._ans, self.scope, catalog=self.dialect.catalog
+            )
             with cas.arbitrary_constants(counters):
                 value = evaluator.line(tree)
             if value is None:
@@ -116,7 +118,7 @@ class Session:
 
     def is_function(self, name: str) -> bool:
         """Whether `name` is a built-in command or a user function defined in this Problem."""
-        return catalog.is_builtin(name.casefold()) or isinstance(
+        return self.dialect.catalog.is_builtin(name.casefold()) or isinstance(
             self.scope.get(variable_key(self.settings, name)), Function
         )
 
