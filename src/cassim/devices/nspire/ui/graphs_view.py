@@ -668,6 +668,8 @@ class GraphsView:
         self._finger_until = 0.0  # it lifted
         if self._tool_active and position is not None:
             self._act("graphs", f"tap:{position.x:.17g},{position.y:.17g}")
+        elif self._graphs is not None and self._graphs.axis_edit is not None:
+            self._act("graphs", "axis_tap:")  # a click off the picked axis value lets it go
 
     def _context(self, event: ft.TapEvent | ft.LongPressStartEvent, *, empty: str = "plot") -> None:
         """A right click or a long press on the plot that no handle took: the menu of the
@@ -687,6 +689,7 @@ class GraphsView:
         axis's strip a graph under the pointer comes first: a curve that runs along an axis
         (sin x) would otherwise never get its own menu."""
         kind, which = key
+        self._finger_until = 0.0  # a long press: no pan comes of it
         handle = self._handle_controls.get(key)
         position = None if event is None else event.local_position
         if kind == "axis" and handle is not None and position is not None:

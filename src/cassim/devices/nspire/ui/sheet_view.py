@@ -260,13 +260,21 @@ class SheetView:
     def _scroll_by(self, across: float, down: float) -> None:
         """Scroll whole rows and columns: the pixels add up until they make one. A finger
         dragged across the sheet scrolled it up and down only (Simon, Pixel 6, 2026-11-30)."""
-        self._drag += down
-        self._drag_across += across
+        # The larger part of a move counts, and a scroll one way drops what had built up the
+        # other: a long scroll down with a little sideways drift must not shift the columns.
+        if abs(down) >= abs(across):
+            self._drag += down
+        else:
+            self._drag_across += across
         row = ROW * self.scale()
         column = DEFAULT_WIDTH * self.scale()
         rows = int(self._drag / row)
         columns = int(self._drag_across / column)
-        if rows or columns:
+        if rows:
             self._drag -= rows * row
+            self._drag_across = 0.0
+        if columns:
             self._drag_across -= columns * column
+            self._drag = 0.0
+        if rows or columns:
             self.on_action("sheet_drag", f"{columns},{rows}")

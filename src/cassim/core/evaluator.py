@@ -462,11 +462,10 @@ class Evaluator:
             return self._unresolved(name, node)
         if entry.cas and self._settings.cas_mode != CasMode.ON:
             raise TIError(errors.CAS_RESTRICTED)
-        takes = _takes(entry.name, entry.low, entry.high)
         if len(node.args) < entry.low:
-            raise TIError(errors.TOO_FEW_ARGUMENTS, hint=takes)
+            raise TIError(errors.TOO_FEW_ARGUMENTS, hint=_takes(entry.name, entry.low, entry.high))
         if entry.high is not None and len(node.args) > entry.high:
-            raise TIError(errors.TOO_MANY_ARGUMENTS, hint=takes)
+            raise TIError(errors.TOO_MANY_ARGUMENTS, hint=_takes(entry.name, entry.low, entry.high))
         if isinstance(entry, catalog.LazyEntry):
             return entry.run(self, node.args)
         args = self._arguments(node)
@@ -486,11 +485,14 @@ class Evaluator:
 
     def _user_call(self, function: Function, node: ast.Call) -> Value:
         args = self._arguments(node)
-        takes = _takes(node.func, len(function.params), len(function.params))
-        if len(args) < len(function.params):
-            raise TIError(errors.TOO_FEW_ARGUMENTS, hint=takes)
-        if len(args) > len(function.params):
-            raise TIError(errors.TOO_MANY_ARGUMENTS, hint=takes)
+        if len(args) != len(function.params):
+            code = (
+                errors.TOO_FEW_ARGUMENTS
+                if len(args) < len(function.params)
+                else errors.TOO_MANY_ARGUMENTS
+            )
+            count = len(function.params)
+            raise TIError(code, hint=_takes(node.func, count, count))
         if self._calls >= _MAX_CALL_DEPTH:
             raise TIError(errors.RECURSION)
         # The body sees its parameters and the Problem's variables, not the caller's bindings.

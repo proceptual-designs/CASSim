@@ -411,11 +411,17 @@ def object_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     """The kept results, worked out from the functions as they are now."""
     window, width, height = viewport.window, viewport.width, viewport.height
     found: list[Shape] = []
-    for _, point, corner, text in point_labels(graphs, viewport):
-        found.extend((Dots((point,), "ink", 7), Label(*corner, text, POINT_LABEL_SIZE)))
-    for item in graphs.objects:
+    points = {
+        index: (point, corner, text)
+        for index, point, corner, text in point_labels(graphs, viewport)
+    }
+    for index, item in enumerate(graphs.objects):  # in their order: a later one is drawn over
+        if index in points:
+            point, corner, text = points[index]
+            found.extend((Dots((point,), "ink", 7), Label(*corner, text, POINT_LABEL_SIZE)))
+            continue
         outcome = result(graphs, item)
-        if outcome is None or outcome.point is not None:
+        if outcome is None:
             continue
         outline = _shade(graphs, viewport, item)
         if len(outline) > _MIN_FILL_POINTS:

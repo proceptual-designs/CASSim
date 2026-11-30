@@ -506,7 +506,10 @@ class AppState:
             self.run(Binding("select_word_left" if left else "select_word_right"))
             self.run(Binding("backspace" if left else "delete"))
             return
+        left = self.graphs
         if self._shell_action(binding) or self._document_action(binding):
+            if left is not None and left is not self.graphs:
+                left.axis_edit = None  # an axis value left open on the page that was left
             return
         sheet = self.sheet
         if sheet is not None:
@@ -677,6 +680,7 @@ class AppState:
             self._graphs_gesture(graphs, binding.arg)
         elif binding.action == "graphs_standard":
             graphs.set_window(Window())
+            graphs.x_scale = graphs.y_scale = None  # the tick spacings go back to automatic
         else:
             graphs.set_view(binding.arg)
 

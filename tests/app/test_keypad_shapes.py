@@ -194,3 +194,35 @@ def test_letter_key_shows_its_effective_case(modifier: str, expected: str) -> No
     keypad = Keypad(state, lambda _: None)
     ((_, control),) = keys_named(keypad, "a")
     assert texts_of(control) == [expected]
+
+
+def test_a_held_arrow_has_no_tooltip() -> None:
+    """By touch a tooltip shows on a long press, which took the press from the key after half
+    a second: the arrow stopped repeating (Simon, 2026-11-30). Other keys keep theirs."""
+    import flet as ft  # noqa: PLC0415
+
+    from cassim.devices.nspire.ui.keypad import Keypad  # noqa: PLC0415
+    from cassim.devices.nspire.ui.state import AppState  # noqa: PLC0415
+
+    keypad = Keypad(AppState(), lambda _: None)
+    keypad.on_arrow_hold = lambda *_: None
+    keypad.refresh()
+    tips: dict[bool, int] = {True: 0, False: 0}
+
+    def walk(control: object) -> None:
+        if isinstance(control, ft.GestureDetector) and control.on_tap_cancel is not None:
+            box = control.content
+            assert isinstance(box, ft.Container)
+            assert box.tooltip is None  # an arrow that repeats while held
+            tips[True] += 1
+        elif isinstance(control, ft.Container) and control.tooltip is not None:
+            tips[False] += 1
+        children = list(getattr(control, "controls", None) or [])
+        children.append(getattr(control, "content", None))
+        for child in children:
+            if child is not None:
+                walk(child)
+
+    walk(keypad.control)
+    assert tips[True] == 4
+    assert tips[False] > 0

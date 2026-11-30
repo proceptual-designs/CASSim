@@ -651,6 +651,25 @@ def test_taps_select_and_a_drag_scrolls():
     assert sheet.top == 11
 
 
+def test_a_sheet_scrolled_sideways_stays_there_when_its_size_changes():
+    """A finger dragged across the sheet changes how many columns fit (the part column at the
+    edge), and the sheet jumped back to its cursor: it could not be scrolled sideways by touch
+    (Simon, Pixel 6, 2026-11-30)."""
+    state = sheet_app()
+    sheet = sheet_of(state)
+    sheet.set_window(10, 4)
+    state.run(Binding("sheet_drag", "2,0"))
+    assert sheet.left == 2  # the cursor, in A1, is off the left
+    sheet.set_window(10, 5)
+    assert sheet.left == 2
+    state.run(Binding("sheet_drag", "-2,0"))  # back: the cursor is on show again
+    sheet.set_window(3, 2)
+    assert (sheet.left, sheet.top) == (0, 1)
+    state.run(Binding("sheet_tap", "1,5"))  # a cursor on show is kept on show
+    sheet.set_window(2, 1)
+    assert sheet.left == 1
+
+
 def test_a_tap_elsewhere_enters_what_was_typed():
     state = sheet_app()
     keys(state, "4")
