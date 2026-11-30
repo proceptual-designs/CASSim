@@ -37,6 +37,16 @@ reserve a shortcut before a web page receives it; use the on-screen controls or 
 case. On some keyboard layouts, Ctrl+Alt also acts as AltGr, so Ctrl+Alt+I may conflict with
 typing.
 
+### Graphs
+
+| Key | What it does |
+|---|---|
+| Ctrl+T | Show a table of the functions' values beside the graph, or put it away. Most browsers keep Ctrl+T for a new tab: use **Menu ▸ Table ▸ Split-screen table** there |
+| Up, Down | In the table, move through the rows; Up from the first row goes on to the rows before it |
+| Left, Right | In the table, move between columns; Right from the last column asks which function to add |
+
+Tap the graph to give it the keys again, or tap the table to give them back. With the table selected, **Menu** has the table's own menu, with **Edit table settings…** for the first value and the step.
+
 ### Lists & Spreadsheet
 
 | Key | What it does |
