@@ -74,7 +74,9 @@ def python_block(name: str) -> str:
     """The Python that Translate writes for a sample, as a code block."""
     translated = pseudocode_to_python(source_of(name)).splitlines()
     lines = [line for line in translated if line != TRANSLATION_MARKER]
-    return "```python\n" + "\n".join(lines).strip("\n") + "\n```\n"
+    # Exactly what Translate writes, so Ruff (which formats Markdown code blocks) leaves it.
+    code = "\n".join(lines).strip("\n")
+    return f"<!-- fmt: off -->\n```python\n{code}\n```\n<!-- fmt: on -->\n"
 
 
 def table(name: str) -> str:

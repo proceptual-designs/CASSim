@@ -427,6 +427,7 @@ The same method for any cubic ax³ + bx² + cx + d, with the coefficients and th
    2. Print x.
 
 <!-- python: NEWTON_CUBIC -->
+<!-- fmt: off -->
 ```python
 def f(x):
     return a * x ** 3 + b * x ** 2 + c * x + d
@@ -445,6 +446,7 @@ for i in range(1, 7):
     x = x - f(x) / df(x)
     print(x)
 ```
+<!-- fmt: on -->
 <!-- end python -->
 
 **Starter:**
@@ -652,6 +654,7 @@ A Monte Carlo method estimates an area by random sampling. The quarter of the un
 3. The area is about hits ÷ n; print it, and 4 × it as an estimate of π.
 
 <!-- python: MONTE_CARLO -->
+<!-- fmt: off -->
 ```python
 from random import random, seed
 seed(1)
@@ -668,6 +671,7 @@ area = hits / n
 print(area)
 print(4 * area)
 ```
+<!-- fmt: on -->
 <!-- end python -->
 
 **Starter:**
