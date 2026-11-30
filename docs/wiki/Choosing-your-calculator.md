@@ -1,6 +1,6 @@
 # Choosing your calculator
 
-**CASSim ▸ Appearance ▸ Calculator** shows the keys of the calculator you use, so you can find them in the same places: the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series or the HP 10s series. The title on the calculator says which, for example CASSim Scientific (SX-II). The key names, the labels above the keys and the arrangement follow that calculator, and so do the key sequences: the menus, clearing, entering statistics and getting the results work as they do on that calculator, so you can practise on your own model. The look is CASSim's own. The tutorials are written in that calculator's keys.
+**Calculator**, in **CASSim ▸ Appearance…**, shows the keys of the calculator you use, so you can find them in the same places: the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series or the HP 10s series. The title on the calculator says which, for example CASSim Scientific (SX-II). The key names, the labels above the keys and the arrangement follow that calculator, and so do the key sequences: the menus, clearing, entering statistics and getting the results work as they do on that calculator, so you can practise on your own model. The look is CASSim's own. The tutorials are written in that calculator's keys.
 
 ## How the calculators differ
 
@@ -33,7 +33,7 @@ Those calculators differ in what they can do and in the keys you press, and CASS
 
 ## Switching calculators
 
-- **CASSim ▸ Appearance ▸ Calculator** chooses from the list.
+- **Calculator**, in **CASSim ▸ Appearance…**, chooses from the list.
 - The **model chip** in the menu bar (between Doc and the mode) shows the current one; click it for the next. Clicking the title on the calculator does the same.
 - The mode chip uses the calculator's own names (SD and REG on the 10s, NORMAL on the EL-531), and its tooltip says how to get back to calculating.
 - Switching ends a lesson in progress, and puts SETUP back to the new calculator's defaults.

@@ -1,12 +1,16 @@
 # What works and what does not yet
 
-CASSim is a work in progress. This page is kept up to date as pages are added.
+CASSim is still being built. This page says what you can use now, what is not built yet, and how CASSim differs from the real calculators. It is kept up to date as features are added.
 
 ## Works now
 
-- The **Calculator** page: algebra, calculus, matrices, lists, probability and statistics commands, with 2D templates for fractions, powers, roots, logs, piecewise, systems, sums, products, limits, derivatives and integrals
+- The Nspire **Calculator** page: algebra, calculus, matrices, lists, probability, statistics and finance commands, with 2D templates for fractions, powers, roots, logs, piecewise, systems, sums, products, limits, derivatives and integrals
+- The Nspire **Graphs** page: functions, Window / zoom, Trace, Analyze graph and the split-screen table
+- The Nspire **Lists & Spreadsheet** and **Data & Statistics** pages: lists as columns, formulas, statistics calculations and tests, CSV and XLSX files; dot plots, box plots, histograms and scatter plots with regression lines, and the dot, bar and pie charts used in General Maths
+- The Nspire **Notes** page: text and Math Boxes
+- A new Nspire document opens on the list of applications, as the handheld does
 - Document settings, Problems and Pages, undo and redo
-- Handheld and Computer views, with touch, mouse and keyboard
+- Computer, Tablet and Handheld views, with touch, mouse and keyboard
 - Save and open files, share links, autosave, install and offline use
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls), and translate between pseudocode and Python (see [[Pseudocode]])
 - The **Scientific** app: natural display, statistics, tables and interactive tutorials, with the keys and key sequences of the fx-82, SX-II, EL-531 or 10s series (see [[Scientific calculator]] and [[Choosing your calculator]]). Not built there: complex numbers and vectors (they need an fx-100 series layout), and `:` between calculations. Its answers have been checked against the makers' emulators, not yet against a physical calculator
@@ -14,22 +18,18 @@ CASSim is a work in progress. This page is kept up to date as pages are added.
 
 ## Not built yet (Nspire)
 
-- Graphs, Lists & Spreadsheet, Data & Statistics and Notes pages (see below)
-- TI-Basic programs and the library functions (`mm_`, `sm_`, `gm_`)
-- Importing and exporting `.tns` files (not planned for now)
+Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
+
+- **Graphs:** scatter plots, relations and the equation templates (lines, parabolas, circles and other conics), parametric, polar and sequence graphs, differential equations, sliders, and a table from a spreadsheet
+- **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
+- TI-Basic programs (the Program Editor page) and the library functions (`mm_`, `sm_`, `gm_`)
 - Python and pseudocode pages inside an Nspire document (the separate Pseudocode & Python app works now)
-- Other calculators, the Casio ClassPad and the HP Prime (planned, later). Each will also get its own site
+- Geometry pages (not planned)
+- Importing and exporting `.tns` files (not planned for now)
 
-## Being built next (Nspire)
+## Other calculators
 
-You can already insert these pages, but each one only says it is not built yet.
-
-1. **Lists & Spreadsheet:** columns that are lists, formulas, and statistics calculations run from the sheet
-2. **Data & Statistics:** dot plots, box plots, histograms and scatter plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths
-3. **Graphs:** functions, scatter plots, trace, Analyze graph and the table
-4. **Notes:** text only at first
-
-As on the handheld, the pages of a Problem will share their data. A list typed on the Calculator page can be a spreadsheet column and a plot, and a change on one page shows on the others.
+The Casio ClassPad and the HP Prime are planned for later; neither can be used yet. Each will also get its own site.
 
 ## Differences from the real calculators
 

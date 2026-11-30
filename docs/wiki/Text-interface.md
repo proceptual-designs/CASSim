@@ -9,7 +9,7 @@ uv run cassim -c "solve(x^2=2,x)"
 uv run cassim run lesson.tib
 ```
 
-`uv run cassim` on its own opens the graphical app. `--view handheld` or `--view computer` chooses its view, and `--course` and `--set` set the Document settings.
+`uv run cassim` on its own opens the graphical app. `--view handheld`, `--view tablet` or `--view computer` chooses its view, and `--course` and `--set` set the Document settings.
 
 ## Plain keyboard spellings
 

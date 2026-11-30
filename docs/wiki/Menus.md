@@ -1,47 +1,58 @@
 # Menus
 
-Menus are numbered as on the handheld: press a number to choose that item, or use the arrow keys and Enter, or click. On a touch screen, drag a long menu up or down with one finger to scroll it (the mouse wheel does the same).
+The Nspire app has three menus: **Menu**, which belongs to the current page, **Doc**, for the document, and **CASSim**, which is the same in every CASSim app. This page lists what is in each.
+
+Menus are numbered as on the handheld: press a number to choose that item, or use the arrow keys and Enter, or click. On a touch screen, drag a long menu up or down with one finger to scroll it (the mouse wheel does the same). Greyed items are on the handheld but not built in CASSim yet; they stay in place so the numbers match.
 
 ## Menu (F2)
 
-Actions, Number, Algebra, Calculus, Probability, Statistics, Matrix & vector, Finance, Functions & programs. Pages that are not built yet have no Menu.
+Each kind of page has its own Menu, with the handheld's sections in the handheld's order.
 
-Some items open a small form instead of expecting you to type the command, for example the distributions, regressions, Create Matrix, systems of equations, polynomial roots and the Finance solver. Greyed-out items are on the handheld but not built yet in CASSim.
+| Page | Menu sections |
+|---|---|
+| Calculator | Actions, Number, Algebra, Calculus, Probability, Statistics, Matrix & vector, Finance, Functions & programs |
+| Graphs | Actions, View, Graph entry/edit, Window / zoom, Trace, Analyze graph, Table (Geometry and Settings are greyed) |
+| Graphs, with the table selected | Actions (greyed), Table: Remove table, Delete column, Choose…, Edit table settings… |
+| Lists & Spreadsheet | Actions, Insert, Data, Statistics (Table is greyed) |
+| Data & Statistics | Plot type, Plot properties, Actions, Analyze, Window/zoom |
+| Notes | Actions (Evaluate, Approximate, Evaluate & replace), Templates, Insert (Math box), Format; the templates, formatting, the other Insert items, Math box options and Calculations are greyed |
+
+Some items open a small form instead of expecting you to type the command, for example the distributions, regressions, creating a matrix, systems of equations, polynomial roots and the Finance solver.
+
+A page type CASSim has not built yet has no Menu.
 
 ## Doc (F4)
 
-- **File:** new document, open and save documents kept in this browser, import and export `.cassim.json` files, copy a share link
-- **Edit:** undo, redo, copy and paste
-- **View:** Page sorter and other views
-- **Insert:** add a Problem or a page (Calculator and Lists & Spreadsheet work so far)
-- **Page layout:** delete a page
-- **Settings & status:** Document settings and Handheld setup
-- **8 Login** and **9 Press-to-Test** are unavailable placeholders.
+| Section | What it has |
+|---|---|
+| File | New document, Open document and Save for documents kept in this browser; Save as; Import file… and Export file… for `.cassim.json` files; Copy share link |
+| Edit | Undo, redo, cut, copy, paste and delete; move a page or a Problem earlier or later |
+| View | Back and Forward (previous and next page), Page sorter |
+| Insert | A Problem, a page, or a page of a given type (Calculator, Graphs, Lists & Spreadsheet, Data & Statistics, Notes) |
+| Page layout | Delete page |
+| Settings & status | Document settings and Handheld setup ([[Settings]]) |
+
+Refresh libraries, Login and Press-to-Test are greyed. [[Documents and sharing]] explains the File items.
 
 ## CASSim
 
-The **CASSim** button is in the Computer toolbar and above **Doc** on the Handheld keypad.
-It is the same menu, in the same order, in every CASSim app and on Home:
+The **CASSim** button is in the Computer toolbar and above **doc** on the Handheld keypad. It is the same menu, in the same order, in every CASSim app and on Home:
 
 - **Home**, in the all-in-one app
-- the views (● marks the one you are in) and the panels you can show or hide (✓ when shown):
-  here **Computer view**, **Tablet view**, **Handheld view** and **Keypad**; then **Fullscreen** (on an installed
-  phone, **Avoid cutout**, ✓ while the calculator keeps clear of the camera cutout)
+- the views (● marks the one you are in) and the panels you can show or hide (✓ when shown): here **Computer view**, **Tablet view**, **Handheld view** and **Keypad**; then **Fullscreen** (on an installed phone, **Avoid cutout** instead, ✓ while the calculator keeps clear of the camera cutout)
 - **Settings…** and **Appearance…**
 - **Install CASSim…** or **Uninstall CASSim…**, **Check for updates** and the offline status
-- **Help (wiki)…** and **About CASSim…**
+- **Help (wiki)…** (F1) and **About CASSim…**
 
-Items you cannot use at the moment are greyed out rather than removed, so the numbers stay the
-same. On the Handheld keypad, ctrl then CASSim offers direct installation when the browser
-supports it.
+On the Handheld keypad, ctrl then **CASSim** offers direct installation when the browser supports it.
 
-A red dot on the button means an update is ready or offline setup failed; hover over it to see
-which. Choose the offline status for details, and **Retry** there if setup failed. **Reload for
-Update** asks first if your work has unsaved changes; updates are never applied automatically.
+A red dot on the button means an update is ready or offline setup failed; hover over it to see which. Choose the offline status for details, and **Retry** there if setup failed. **Reload to update** asks first if your work has unsaved changes; updates are never applied automatically.
 
 ## Other menus
 
-Templates opens the template grid; ctrl then Templates inserts `:=`. Ctrl then Catalog opens the
-symbols, and ctrl then = opens the relations (<, ≤, ≠ and so on). The Trig, Catalog and
-Punctuation keys open their own menus. In the π, Trig or Templates grid, press the same key again
-to highlight the next item (wrapping at the end), then press Enter to choose it.
+- **templates**: the template grid; ctrl then **templates** inserts `:=`.
+- **catalog**: the catalog; ctrl then **catalog** opens the symbols.
+- ctrl then **=**: the relations (<, ≤, ≠ and so on).
+- **trig** and the punctuation key open their own menus.
+
+In the π, trig or templates grid, press the same key again to highlight the next item (wrapping at the end), then press Enter to choose it.
