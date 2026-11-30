@@ -20,6 +20,9 @@ from cassim.runtime.pseudocode import TRANSLATION_MARKER, pseudocode_to_python
 
 PAGE = Path(__file__).resolve().parents[1] / "docs" / "wiki" / "Pseudocode-algorithms.md"
 BLOCK = re.compile(r"(<!-- example: (\w+) -->\n)(.*?)(<!-- end example -->)", re.DOTALL)
+# A translation exercise shows only the Python, between `<!-- python: NAME -->` and
+# `<!-- end python -->`: the student writes the pseudocode.
+PYTHON_BLOCK = re.compile(r"(<!-- python: (\w+) -->\n)(.*?)(<!-- end python -->)", re.DOTALL)
 # Lines in the pseudocode that close a block: Python has no line for them.
 CLOSERS = re.compile(r"^(end( \w+)?|next( \w+)?)$", re.IGNORECASE)
 
@@ -63,8 +66,19 @@ def _cell(code: str) -> str:
     return f"`{code}`" if code else ""
 
 
+def source_of(name: str) -> str:
+    return getattr(examples, name, None) or getattr(wiki_samples, name)
+
+
+def python_block(name: str) -> str:
+    """The Python that Translate writes for a sample, as a code block."""
+    translated = pseudocode_to_python(source_of(name)).splitlines()
+    lines = [line for line in translated if line != TRANSLATION_MARKER]
+    return "```python\n" + "\n".join(lines).strip("\n") + "\n```\n"
+
+
 def table(name: str) -> str:
-    rows = aligned_rows(getattr(examples, name, None) or getattr(wiki_samples, name))
+    rows = aligned_rows(source_of(name))
     lines = ["| Pseudocode | Python |", "|---|---|"]
     lines.extend(f"| {_cell(code)} | {_cell(python)} |" for code, python in rows)
     return "\n".join(lines) + "\n"
@@ -72,7 +86,8 @@ def table(name: str) -> str:
 
 def refresh(text: str) -> str:
     """The page with every example table made again from the app's examples."""
-    return BLOCK.sub(lambda m: m.group(1) + table(m.group(2)) + m.group(4), text)
+    text = BLOCK.sub(lambda m: m.group(1) + table(m.group(2)) + m.group(4), text)
+    return PYTHON_BLOCK.sub(lambda m: m.group(1) + python_block(m.group(2)) + m.group(4), text)
 
 
 def main() -> None:

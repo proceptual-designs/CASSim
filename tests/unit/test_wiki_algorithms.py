@@ -12,6 +12,7 @@ TEXT = wiki_algorithms.PAGE.read_text(encoding="utf-8")
 def test_sample_tables_are_the_app_examples_and_their_translation() -> None:
     """Rerun `uv run python -m tools.wiki_algorithms` when an example or Translate changes."""
     assert wiki_algorithms.BLOCK.findall(TEXT), "the page has no sample tables"
+    assert wiki_algorithms.PYTHON_BLOCK.findall(TEXT), "the page has no translation exercises"
     assert wiki_algorithms.refresh(TEXT) == TEXT
 
 
