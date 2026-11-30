@@ -12,7 +12,7 @@ import pytest
 from tests.app.test_splitter_drag import handheld_app
 
 from cassim.device.keys import Binding
-from cassim.devices.nspire.document import Document
+from cassim.devices.nspire.document import Document, PageKind
 from cassim.devices.nspire.ui import app as nspire_app
 from cassim.doc.library import (
     CURRENT_KEY,
@@ -263,3 +263,33 @@ def test_a_first_start_with_nothing_kept_opens_on_the_list_of_applications() -> 
     again.debug = True
     asyncio.run(again.recover())
     assert again.state.screen().menu is None
+
+
+def test_choosing_a_new_documents_first_page_leaves_it_saved() -> None:
+    """Review 2026-12-01: the application chosen for page 1.1 is not an unsaved change."""
+    app, page, _ = library_app()
+    app.state.run(Binding("insert", "1"))
+    app.save_now()
+    page.run_queued()
+    app.state._new_document()
+    app.state.key_event("2")  # Add Graphs, from the list a new document opens on
+    app.save_now()  # the autosave is what marks a change
+    page.run_queued()
+    assert app.state.document.current.kind is PageKind.GRAPHS
+    assert not app.dirty
+    assert not app.state.doc_title.startswith("*")
+
+
+def test_a_notes_boxs_reports_reach_the_page_while_the_engine_works() -> None:
+    """Review 2026-12-01: typing in a Notes box while an answer is on its way is kept."""
+    app, _, _ = library_app()
+    app.state.run_action("add_page", "notes")
+    app.sheet_file_busy = True  # busy, as while the engine works
+    app.act("notes_focus", "0")
+    app.act("notes_text", "0:typed while busy")
+    notes = app.state.notes
+    assert notes is not None
+    assert notes.text == "typed while busy"
+    assert notes.focused
+    app.act("insert", "x")  # other keys still wait for the engine
+    assert notes.text == "typed while busy"

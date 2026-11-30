@@ -453,6 +453,8 @@ class AppState:
             return
         problem.pages[0] = problem.new_page(kind)
         document.problem = document.page = 0
+        if self.on_new_document is not None:
+            self.on_new_document()  # still a new document: nothing to save yet
 
     def screen(self) -> Screen:
         view = self.menu.view() if self.menu is not None and self.menu.open else None
