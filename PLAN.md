@@ -400,12 +400,17 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - Open, to close the milestone: emulator check 2, which starts by recording the emulators' licence terms (NFR-LEG-006; the brief is in the evidence repository), and the check 1 leftovers (`emulator-scientific-remaining.md` there); a browser test (there is none); the EL-531's M-CLR, CA and STAT VAR; a comparison with a physical calculator, which has not been made; the rest of the 64 catalogued tutorials (`docs/design/tutorials-catalog-fx.md`); the multi-statement `:`.
 - Exit: check 2 run and its differences settled; one browser flow on the built `sci` site; the open rows above done or moved to MS2 or section 12.
 
-**MS2 — Advanced scientific calculators (M), Could. Not started.** The models a step above the fx-82 class, which the Scientific app's keys and modes do not reach yet.
-- An fx-100 series layout (FR-FX-UI-006), and with it the CMPLX and VECTOR modes (FR-FX-MOD-005); both were deferred on 2026-11-25 (SDD-14 section 8).
-- PreAns as a key (FR-FX-MEM-004): it is held as a variable now, and none of the four calculators has the key.
-- What is on the present layouts' keys but not simulated: on the EL-531, base-n, logic, the ENG display mode and the STAT VAR list; on the 10s, CL and the Σx³ page (SDD-14 section 4.2).
-- Before it starts: choose the models and read their manuals; an emulator check for each, as check 1 was for the four built; requirements in the SRS (the FR-FX rows above are all there is).
-- Exit: as MS, for the added layouts and modes.
+**MS2 — Advanced scientific calculators (M–L), Could. Not started.** The models a step above the fx-82 class. The list is Simon's, from a Cowork session (2026-11-30); the figures in it are as that session gave them and have not been checked against the makers' pages or manuals here.
+- The models, one family for each of the four the Scientific app has, and Texas Instruments':
+  - Casio fx-8200 family: the fx-8200 AU (July 2023) and the fx-8200 AU II (July 2026, over 300 functions). Both can be reached on an emulator.
+  - Sharp EL-W531 family: the EL-W531TH (422 functions, WriteView). A simulator can be downloaded.
+  - HP 300s+ (315 built-in functions; a history that scrolls and can be edited): the next step up from the 10s.
+  - TI-36X Pro.
+  - TI-30XS MultiView and TI-34 MultiView.
+- Earlier notes that this takes in or replaces: the fx-100 series layout with the CMPLX and VECTOR modes (FR-FX-UI-006, FR-FX-MOD-005; deferred 2026-11-25, SDD-14 section 8), to be decided against the fx-8200 once that is read; PreAns as a key (FR-FX-MEM-004); and what is on the EL-531's and the 10s's keys but not simulated (base-n, logic, the ENG display mode, the STAT VAR list; CL and the Σx³ page: SDD-14 section 4.2).
+- Texas Instruments is a new maker for the Scientific app: its keys, menus and MultiView display are a fifth dialect beside `casio`, `sx2`, `sharp` and `ms`.
+- Before it starts: record each emulator's or simulator's licence terms (NFR-LEG-006), as check 2 does for the four built; read the manuals; an emulator check for each model, as check 1 was; requirements in the SRS (the FR-FX rows are all there is); and the order to build them in.
+- Exit: as MS, for each model added.
 
 **M6 — Programming and extensions (L), Could.**
 - TI-Basic interpreter + Program Editor; library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
