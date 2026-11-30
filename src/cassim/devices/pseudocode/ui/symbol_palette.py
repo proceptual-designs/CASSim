@@ -49,18 +49,19 @@ SYMBOL_GROUPS: tuple[tuple[str, tuple[Symbol, ...]], ...] = (
     (
         "Powers",
         (
-            Symbol("²", "Squared"),
-            Symbol("³", "Cubed"),
-            Symbol("⁻¹", "Reciprocal"),
+            # Shown on a box: a superscript alone is too small to read or tap (Pixel 6).
+            Symbol("²", "Squared", label="□²"),
+            Symbol("³", "Cubed", label="□³"),
+            Symbol("⁻¹", "Reciprocal", label="□⁻¹"),
             *(
-                Symbol(char, f"Superscript {plain}")
+                Symbol(char, f"Superscript {plain}", label=f"□{char}")
                 for char, plain in zip("⁰¹⁴⁵⁶⁷⁸⁹", "01456789", strict=True)
             ),
-            Symbol("⁺", "Superscript plus"),
-            Symbol("⁻", "Superscript minus"),
-            Symbol("ˣ", "Superscript x"),
-            Symbol("ⁿ", "Superscript n"),
-            Symbol("⁽⁾", "Superscript brackets", caret=1, label="⁽□⁾"),
+            Symbol("⁺", "Superscript plus", label="□⁺"),
+            Symbol("⁻", "Superscript minus", label="□⁻"),
+            Symbol("ˣ", "Superscript x", label="□ˣ"),
+            Symbol("ⁿ", "Superscript n", label="□ⁿ"),
+            Symbol("⁽⁾", "Superscript brackets", caret=1, label="□⁽□⁾"),
         ),
     ),
     (

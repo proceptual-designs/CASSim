@@ -43,7 +43,6 @@ from cassim.devices.pseudocode.ui.call_window import CallWindow
 from cassim.devices.pseudocode.ui.panes import BoxedPane, PaneOptions
 from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at, palette
 from cassim.devices.pseudocode.ui.trace_grid import (
-    CONDITION_COLUMN_WIDTH,
     LINE_COLUMN_WIDTH,
     OUTPUT_COLUMN_WIDTH,
     VARIABLE_COLUMN_WIDTH,
@@ -635,6 +634,8 @@ class CodeApp:
         self.trace_mode = "vertical"
         self.trace_grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
         self.trace_note = ft.Text("", size=12, italic=True, visible=False)
+        # (run and columns, fitted widths) of the vertical table's columns
+        self.vertical_widths: tuple[object, list[float]] = (None, [])
         # (result, the whole horizontal table): column widths fit the whole run's text
         self.horizontal_full: tuple[object, trace.HorizontalTable | None] | None = None
         self.call_windows: list[CallWindow] = []  # open call windows, newest last
@@ -679,10 +680,18 @@ class CodeApp:
                         self.trace_layout,
                         self.run_button,
                         self.stop_button,
-                        self.start_button,
-                        self.back_button,
-                        self.step_button,
-                        self.end_button,
+                        # One block, so a phone wraps it whole below Trace and Run rather
+                        # than leaving Last alone on a row (Pixel 6, 2026-12-01).
+                        ft.Row(
+                            [
+                                self.start_button,
+                                self.back_button,
+                                self.step_button,
+                                self.end_button,
+                            ],
+                            spacing=6,
+                            tight=True,
+                        ),
                     ],
                     wrap=True,
                     spacing=6,
@@ -2332,29 +2341,53 @@ window.CASSimTypingAids = function(editor, change) {
         variable_names = [
             name for name in self.choices.variables if name in self.selection.variables
         ]
-        columns.extend((f"variable:{name}", name, VARIABLE_COLUMN_WIDTH) for name in variable_names)
+        rows = self.vertical_rows(table, variable_names, condition_names)
+        titles = [
+            *((f"variable:{name}", name) for name in variable_names),
+            *((f"condition:{name}", name) for name in condition_names),
+            ("__output__", "Calcs / Output"),
+        ]
+        # Widths fit the whole run's text (not just the rows reached), so a column keeps its
+        # width while stepping and a phone does not lose Calcs off the edge (Pixel 6).
+        key = (id(self.result), self.cursor_free_key(variable_names, condition_names))
+        if self.vertical_widths[0] != key:
+            whole = trace.selected_vertical(self.result, self.settings(), self.selection)
+            every = self.vertical_rows(whole, variable_names, condition_names)
+            widths = [
+                fit_width(title, [row[index + 1] for row in every])
+                for index, (_, title) in enumerate(titles)
+            ]
+            self.vertical_widths = (key, widths)
         columns.extend(
-            (f"condition:{name}", name, CONDITION_COLUMN_WIDTH) for name in condition_names
+            (column, title, width)
+            for (column, title), width in zip(titles, self.vertical_widths[1], strict=True)
         )
-        columns.append(("__output__", "Calcs / Output", OUTPUT_COLUMN_WIDTH))
-        for row in table.rows:
-            step_output = (
-                self.result.steps[row.step].output if row.step < len(self.result.steps) else None
-            )
-            rows.append(
-                [
-                    str(row.line),
-                    *(row.cells.get(name, "") for name in variable_names),
-                    *(
-                        next(iter(row.conditions.values()), "")
-                        if self.condition_name(row.line) == name
-                        else ""
-                        for name in condition_names
-                    ),
-                    row.calc or step_output or "",
-                ]
-            )
         return table, columns, rows
+
+    @staticmethod
+    def cursor_free_key(variables: list[str], conditions: list[str]) -> tuple[str, ...]:
+        return (*variables, "|", *conditions)
+
+    def vertical_rows(
+        self, table: trace.VerticalTable, variable_names: list[str], condition_names: list[str]
+    ) -> list[list[str]]:
+        """The cells of each row: line, the variables, the conditions, then Calcs / Output."""
+        assert self.result is not None
+        steps = self.result.steps
+        return [
+            [
+                str(row.line),
+                *(row.cells.get(name, "") for name in variable_names),
+                *(
+                    next(iter(row.conditions.values()), "")
+                    if self.condition_name(row.line) == name
+                    else ""
+                    for name in condition_names
+                ),
+                row.calc or (steps[row.step].output if row.step < len(steps) else None) or "",
+            ]
+            for row in table.rows
+        ]
 
     def update_horizontal_trace(self) -> list[list[str]] | None:
         if self.result is None:

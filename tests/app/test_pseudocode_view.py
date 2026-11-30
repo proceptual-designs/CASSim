@@ -15,7 +15,6 @@ from cassim.app.sizes import starting_view
 from cassim.app.theme import DARK, HIGH_CONTRAST
 from cassim.devices.pseudocode.ui.app import (
     BISECTION,
-    CONDITION_COLUMN_WIDTH,
     D4_SAMPLE_SPACE,
     DICE_MAX_STATS,
     EDITOR_SETTINGS_KEY,
@@ -37,7 +36,7 @@ from cassim.devices.pseudocode.ui.app import (
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
-from cassim.devices.pseudocode.ui.trace_grid import fit_width
+from cassim.devices.pseudocode.ui.trace_grid import CONDITION_COLUMN_WIDTH, fit_width
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
 
@@ -1398,7 +1397,10 @@ def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None
                     == f"x{symbol.text[:1] if symbol.caret else symbol.text} "
                 ), typed
     buttons = [b for row in palette(lambda _: None, "f", []).controls[1::2] for b in row.controls]  # ty: ignore[unresolved-attribute]
-    assert {b.width for b in buttons if "□" in b.content.value} == {TEMPLATE_WIDTH}
+    templates = sum(1 for _, group in SYMBOL_GROUPS for symbol in group if symbol.caret)
+    assert sum(1 for b in buttons if b.width == TEMPLATE_WIDTH) == templates
+    powers = [b.content.value for b in buttons[8:24]]
+    assert all(label.startswith("□") for label in powers)  # on a box: readable on a phone
 
 
 def test_a_line_number_hints_at_its_step_and_the_call_window_steps_back() -> None:
