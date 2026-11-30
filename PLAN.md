@@ -421,10 +421,11 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 **M8 — Device profiles and Casio ClassPad (L), Could.**
 - 8a (brought forward to M2x, before M3; section 15.4) ADR on the profile boundary, then move the Nspire onto the profile interface. Gate: every Nspire corpus case replays unchanged, coverage targets (NFR-MAINT-004) still met, render snapshots unchanged. No other 8x item starts until this is green.
 - 8b **Shell switcher complete for built devices.** Home and the Nspire/Pseudocode device boundary are live. Complete and verify per-profile storage namespaces (SRS Q20), then the lazy per-device asset/offline plan in section 15.3.
-- 8c Decide the model and oracle (SRS Q17), record the emulator's licence terms in `docs/decisions/`, and capture the first ~60 corpus cases in `corpus/classpad/` before writing code, as M0 did for the Nspire. Nothing is assumed to behave like the Nspire.
+- **Plan: `docs/design/SDD-16-classpad.md` (agreed 2026-11-30).** The model is the fx-CP400 on the current OS. Interaction is touch-first (SRS Q19). The CAS is a second dialect after the `core/` dialect split, and the first release is Main plus Graph & Table. The slices there replace 8c to 8f below where they differ.
+- 8c Model decided (fx-CP400). The first corpus in `corpus/classpad/` comes from the user's guide and from generic cases shaped on the ClassPad activity books, with provenance `manual` or `inferred`, before code is written. The emulator check comes later: record its licence terms first (NFR-LEG-006), then upgrade cases to `simulator`. Nothing is assumed to behave like the Nspire.
 - 8d Dialect, settings presets and display conventions from the corpus; Tier 1 catalogue (VCE core) first, tiers as in M1d.
-- 8e Apps/pages as the oracle shows them (calculation, graph and table, statistics, spreadsheet), reusing the M3/M4 engines through the profile. Geometry excluded.
-- 8f Device model, keymap and skin in our own artwork; decide touch-first vs key-driven interaction (SRS Q19).
+- 8e Apps as the device has them. Release 1 is Main and Graph & Table; release 2 adds Statistics, Spreadsheet, Sequence and Financial. They reuse the M3/M4 engines through the profile. Geometry is excluded.
+- 8f Device model, soft keyboards, Action and Interactive menus, and the skin, in our own artwork. Interaction is touch-first (SRS Q19, decided 2026-11-30).
 - 8g Python and Pseudocode pages if SRS Q22 says yes (the M5 runtime is reused).
 - Exit: Nspire corpus unchanged; Tier 1 ClassPad corpus passes (canonical); scripted exam-style flows for Methods and Specialist; profile switching E2E.
 

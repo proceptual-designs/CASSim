@@ -1,0 +1,179 @@
+# SDD-16. ClassPad device (CASSim-CP)
+
+Status: plan, agreed with Simon 2026-11-30 (engine, interaction, model and first scope). Nothing is built yet. Requirements: FR-CPD-001 to FR-CPD-005, FR-PROF-001 to FR-PROF-009, NFR-LEG-005, NFR-LEG-006, NFR-LEG-008. Milestone M8 (PLAN.md). The device as a whole is Could (SRS 4.12).
+Conventions: clean room (decision 0028). Behaviour, menu structure, names, syntax and key or tab layouts follow the device; prose, artwork, icons and fonts are CASSim's own.
+
+---
+
+## 1. Purpose and decisions
+
+The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (`cassim-cp`, bundle `cp`; PLAN.md section 15). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
+
+Decisions (Simon, 2026-11-30):
+
+| # | Decision | Answers |
+|---|---|---|
+| D1 | **Dialect split.** The CAS in `core/` takes a *dialect* (tokens and operators, catalogue, display rules, error table, settings). The Nspire becomes the first dialect, unchanged; the ClassPad is the second, over the same values, AST, evaluator and SymPy adapter. This is PLAN.md M8a and decision 0032 item 7, done in stages with the Nspire corpus as the gate. | PLAN.md 3.2 |
+| D2 | **Touch-first interaction.** Soft keyboard tabs, Action and Interactive menus, status-bar toggles, and history that is edited in place and recalculated below. The Computer view also takes typing from the physical keyboard. | SRS Q19 |
+| D3 | **Model: fx-CP400 (ClassPad II), current OS.** Behaviour is inferred first from the user's guide and from the shape of calculator use in the ClassPad activity books. Later it is checked against the current OS on an emulator, which may rename menu items or add apps. | SRS Q17 (oracle part open until the emulator is installed) |
+| D4 | **First release: Main plus Graph & Table** (Methods and Specialist). The second release adds Statistics, Spreadsheet, Sequence and Financial (General). Geometry is out of scope, as for the Nspire. | FR-CPD-003 |
+
+## 2. Sources and provenance
+
+The sources are the user's guide and six activity books. CASSim does not ship any of them. Notes made from them are kept in the evidence repository (decision 0039), under `docs/design/reference/classpad/`:
+
+- `cp-manual-digest.md`: a paraphrased behaviour digest of the fx-CP400 user's guide, with page references. It covers apps, keyboards, the Main menus, Basic Format, display rules, errors and the other apps.
+- `cp-activities-inventory.md`: which apps, menus and commands the six activity books use, counted by subject.
+- `cp-corpus-seed.yaml`: 127 candidate cases (106 on the Main screen, 21 in other apps) written with our own numbers and expressions, modelled on the *kinds* of entry the books use.
+
+Rules for the activity books. Only generic calculator usage is taken from them: which command, which argument order, which menu path, and what kind of result. Their questions, scenarios, wording and worked examples are not copied. A corpus case uses our own numbers and its expected output is computed independently (by hand or with SymPy and mpmath). It never comes from the book's screenshot.
+
+### 2.1 Provenance in the corpus
+
+The ClassPad corpus lives in `corpus/classpad/` (FR-CPD-002) and uses the existing schema with three additions:
+
+- a top-level `device: classpad` field (absent means `nspire`, as in `doc/serialize.py`);
+- ClassPad settings: `format` (standard or decimal), `angle`, `complex`, `number_format` (normal1, normal2, fixN or sciN), `assistant` and `descending`;
+- two new `provenance.source` values: `manual` (the form is stated or shown in the user's guide) and `inferred` (only the shape of the usage is known; the output form is our best reading).
+
+A case's `status` follows the usual rules: `pass`, `xfail(strict=True)` with a reason, or `pending`. Each case also records `confidence` (high, medium or low) in the expected *form*. The maths itself is always checked. The corpus report counts emulator-verified cases separately from manual and inferred ones. When the emulator check runs (section 9), each case it confirms becomes `simulator`, and a mismatch is fixed in the engine or the case, never silently.
+
+## 3. Architecture
+
+### 3.1 The dialect split (M8a)
+
+`core/` today has fixed module-level tables: the lexer and parser operators and `COMMANDS`, one global catalogue registry, the TI error codes, TI float formatting, the TI `Settings` and presets, and the generated `builtin_names`. The SymPy adapter also holds some Nspire output conventions. Outside `core/`, `device/editor.py`, `device/editor_ast.py`, `device/engine.py`, `device/profile.py`, `doc/document.py`, `sheet/` and `tools/replay.py` depend on these tables.
+
+Target layout:
+
+```
+core/                      shared CAS: values, AST, Pratt framework, evaluator, scope, session,
+  compat/sympy_adapter.py  the SymPy boundary (unchanged rule: SymPy only here)
+  dialect.py               Dialect protocol: lexer table, parser table, catalogue, formatter,
+                           error table, settings type and presets, builtin names
+devices/nspire/dialect/    today's TI tables, moved (grammar, catalogue, errors, format, settings)
+devices/classpad/dialect/  the ClassPad tables
+```
+
+A `Session` is built with a dialect, and the catalogue registry is per dialect instead of global. Commands that both devices have and that work the same way are written once in `core/catalog` and registered by both dialects; where the two differ, the device registers its own. Output conventions move out of the SymPy adapter into the dialect's formatter. The adapter returns neutral results (solution sets, conditions, constants), and the formatter writes `x=1 or x=2` for the Nspire and `{x=1,x=2}` for the ClassPad.
+
+Stages, each a branch merged on its own with `local_ci` green, and every Nspire corpus case, render snapshot and coverage floor unchanged:
+
+1. Introduce `Dialect` and pass it through `Session`, `device/engine` and `doc`. Its only implementation is the Nspire one, still in `core/`.
+2. Make the catalogue registry per dialect, and the lexer and parser tables dialect data.
+3. Move the TI tables, formatter, errors and settings to `devices/nspire/dialect/`. Update the `tests/test_architecture.py` rules and the PLAN.md section 3 map (core may not import `devices`, so a device passes its dialect in).
+4. Split the neutral result types out of the SymPy adapter's Nspire text.
+
+`sheet/` and the `device/editor*` modules take the dialect instead of importing the TI tables. This is needed before the ClassPad Spreadsheet (release 2).
+
+### 3.2 The device package
+
+```
+devices/classpad/
+  __init__.py      DEVICE = Device("classpad", ..., engine=Engine("cassim.device.engine", ("sympy","mpmath")),
+                   storage="classpad.")
+  dialect/         lexer and parser tables, catalogue registrations, formatter, errors, settings and presets
+  main.py          Main app model: history of entry and result pairs, edit in place and recalculate below, ans
+  menus.py         Action and Interactive trees, Interactive dialogs (data)
+  keyboards.py     soft keyboard sets (data): Math1-3, Trig, Var, abc, Catalog, Advance, Number
+  graph_table.py   y1.. editor sheets, View Window, table settings, G-Solve (over cassim.graph)
+  document.py      ClassPad document: apps' state; saved through cassim.app.saved
+  ui/              Flet views: work area, soft keyboard, menu bar and toolbar, status bar, dialogs, skin
+```
+
+It imports the shared layers and never another device. `bundle.DEVICES` gains `"classpad"` when release 1 is ready. Until then the Home choice stays greyed out (FR-PROF-013). `tools.publish` needs a ClassPad mark for the icon (`ICON_MARKS`).
+
+## 4. Main application (release 1)
+
+### 4.1 Syntax (dialect)
+
+Differences from the Nspire dialect that the parser and catalogue must handle (digest section 3):
+
+- **Single-letter variables.** Letters from the Var keyboard are separate variables, so `ab` is `a·b`. A multi-letter name is typed on the abc keyboard, and a variable directly before `(` is a function call (`ab(3+b)`). In the editor, each token carries whether it was a single key or a typed name. The Computer view's typing rule needs an emulator check (section 9); the proposal is that a typed run of letters that is not a known name splits into single letters.
+- Store: `expr⇒var`, and also `var:=expr` in Main. Define: `Define f(x)=…`.
+- `|` (with) has the lowest precedence. Only one relational operator per entry.
+- Matrices `[[1,2][3,4]]`; lists `{…}`; element access `a[2]`, `m[2,1]`.
+- The `ans` rule: an entry starting with `+ − × ÷ ^` uses ans.
+- Function spellings and argument orders follow the ClassPad, never the Nspire. Examples: `normCDf(lo,hi,σ,μ)`, `binomialCDf(lo,hi,n,p)`, `binomialPDf(x,n,p)`, `invNormCDf("L",p,σ,μ)`; `int` truncates and `intg` is the floor; `stdDev` and `variance` are the sample (n−1) forms; `diff(E,x,n,a)`, `∫(E,x,a,b)`, `lim(E,x,a,dir)`, `solve(E[,x])`, `solve({…},{…})`, `dSolve`, `rSolve`, `fMin` and `fMax`, `tExpand`, `tCollect`, `combine`, `rFactor`, `propFrac`, `toPol`, `compToPol`.
+
+### 4.2 Settings and display
+
+- Basic Format: Standard or Decimal, Algebra or Assistant, Real or Complex, Radian, Degree or Grad, Normal 1, Normal 2, Fix 0–9 or Sci 0–9, Descending Order, Variable is Real, Q1 and Q3 on data. Defaults are Standard, Algebra, Real, Radian and Normal 1. The status bar shows `Alg Standard Real Rad`, and tapping an item toggles it.
+- VCE presets (FR-CPD-005) for Methods, Specialist and General: [TBC] with Simon, which settings each course expects.
+- Normal 1 shows 10 significant digits, in exponent form below 10⁻² and from 10¹⁰ (`1.666666667ᴇ−3`, `2.5ᴇ+10`, with an explicit sign). Normal 2 changes form below 10⁻⁹. Fix and Sci as in the guide. The canonical symbols stay CASSim's (`ⅇ`, `ⅈ`, `ᴇ`, `π`, `∞`), and the ClassPad formatter decides where they appear.
+- Results: solutions as lists `{x=−2,x=3}`, `No Solution`, `Undefined`, `TRUE` and `FALSE`, `const(1)` and `constn(1)`. A mixed exact and decimal entry in Standard mode, and Decimal mode's `^0.5`, are open (section 9).
+- Errors: the guide's error list (digest section 5.1) becomes the dialect's error table, with CASSim's own message wording where the device's wording is more than a short label.
+
+### 4.3 Work area and menus
+
+- **History.** Entry and result pairs, with up to 30 pairs kept as on the device. Tapping an earlier entry edits it in place. EXE recalculates that entry and every entry below it, in order (FR-CPD-001; the recalculation runs on the engine worker and can be cancelled, NFR-PERF cancel within 1 s).
+- **Menu bar:** Edit, Action and Interactive, plus the settings menu (O) for Basic Format, Graph Format and Variable Manager. The CASSim and Doc menus follow SDD-15 and keep the device's own menus apart from CASSim's. **Action** inserts a command's text at the cursor. **Interactive** wraps the selected expression and opens a dialog for the other arguments: it reuses `device/wizard` dialogs, and the Interactive dialogs are data in `menus.py`. Menu order follows the guide until the emulator confirms or corrects it. The guide shows no item numbers, so none are shown.
+- **Soft keyboard:** the tabs and key layouts of digest section 2.4, drawn in CASSim's own style. The physical keypad (digits, x, y, z, ^, =, ( ), comma, (−), EXP, EXE, Keyboard, Shift, Backspace, Clear, cursor) is the handheld skin's lower part. The touch strip (Settings, Menu, Main, Resize, Swap, Rotate, Esc) becomes the frame around the screen.
+- **2D input:** the shared maths editor and renderer (decisions 0035 and 0038), with ClassPad templates for fraction, root, power, ∫, d/dx, lim, Σ, matrix and piecewise.
+- **Views** (SDD-15): Handheld shows the skin. Computer shows the work area wide, with the soft keyboard as a dockable panel. Tablet is like Handheld but larger. All of them work with touch.
+
+## 5. Graph & Table (release 1)
+
+The app is built over `cassim.graph` (scene, sampling and analysis), which imports only `core.values`. It provides:
+
+- the Graph Editor: `y1…` on five sheets of 20 entries, y=, r=, parametric and x= types, inequalities and shading, with drawing turned on and off per entry;
+- View Window (default x ±7.7, y ±4.6 on a half screen, from the guide; [TBC] with the emulator), Zoom (Box, In, Out, Auto, Standard, Trig), Trace, and the Table with its settings and summary table;
+- G-Solve: Root, Max, Min, fMax, fMin, y-Intercept, Intersection, y-Cal, x-Cal, Inflection and ∫dx. The coordinate labels are `xc=` and `yc=` ([TBC]);
+- two windows, with Graph & Table in one half and Main in the other. `y1(…)` can be used in Main (the activity books do this);
+- drag and drop of an expression from Main to the Graph Editor (Could within release 1).
+
+## 6. Release 2: General Maths apps
+
+- **Statistics:** the Stat Editor (lists), One-Variable and Two-Variable calculations, the regression list, stat graphs (histogram, box plot, scatter), and the Distribution dialogs. Everything uses `cassim.stats` with the school quartile rule (the ClassPad default matches it; "Q1, Q3 on Data" is a setting).
+- **Spreadsheet:** over `cassim.sheet` once it takes a dialect (section 3.1). Fill Range, formulas, CAS results in cells, charts.
+- **Sequence:** a(n+1), a(n+2) and explicit forms, the table, the graph and the cobweb, and `rSolve`.
+- **Financial:** the calculation pages (simple and compound interest, amortisation, and others) and the `cmpd…` functions; sign conventions [TBC].
+
+Later Coulds, not planned yet: Program (ClassPad Basic, as a separate dialect on the runtime interface), eActivity, Differential Equation Graph, Numeric Solver, Conics, Assistant mode, Verify, Probability and Python (SRS Q22, if the current OS has it). Geometry is out of scope.
+
+## 7. Milestone slices
+
+Each slice is one or more feature branches, held to the usual `local_ci` and batch rules. The sizes are rough, compared with `devices/scientific` (about 9,100 lines and 2,950 lines of tests).
+
+| Slice | Content | Gate | Size |
+|---|---|---|---|
+| 8a-1…4 | Dialect split (section 3.1) | Nspire corpus, snapshots and coverage unchanged | L |
+| 8c | `corpus/classpad/` from the seed: schema additions, loader and replay, provenance report. Q17 is recorded as decided, with the oracle pending | Corpus validates; every case is `pending` | S |
+| 8d | ClassPad dialect, Tier 1: syntax, catalogue (solve, diff, ∫, lim, Σ, factor, expand, simplify, approx, combine, propFrac, tExpand and tCollect, dSolve, matrices, vectors, complex, distributions), formatter, errors, settings | Tier 1 manual and inferred cases pass or are strict xfail | L |
+| 8e | Main UI: history with cascade, Action and Interactive menus and dialogs, soft keyboard, status bar, Basic Format, Save and Open (SDD-15), skin; Home choice enabled; `cp` bundle | E2E: Methods and Specialist exam-style flows (FR-CPD-005); profile switching | L |
+| 8f | Graph & Table (section 5) | Graph snapshots; G-Solve cases | M |
+| — | **Release 1**: Main plus Graph & Table on `cassim-calc` (testing), then `cassim-cp` on a release | Simon's check on the testing site | |
+| 8g | Emulator check, first pass (section 9) | Cases upgraded or fixed | M |
+| 8h | Statistics, Spreadsheet, Sequence, Financial (release 2) | General flows | L |
+
+## 8. Testing
+
+- Corpus replay for `corpus/classpad/` through the same strict-xfail rules (`tests/corpus/`), with a device-aware loader.
+- Unit tests for the dialect (lexer edge cases such as single-letter splitting, `|` precedence and the `ans` start rule) and for the formatter (Normal 1 and 2, Fix, Sci, solution lists).
+- Device tests for history cascade, Interactive dialogs, keyboard tabs and the status-bar toggles. E2E tests in Playwright for the exam-style flows and for Home → ClassPad → Home.
+- Architecture: `tests/test_architecture.py` keeps `classpad` free of other devices. Add "ClassPad" to the proper names in `tests/test_interface_rules.py`, and the skin's colours to its colour homes.
+- SRS IDs FR-CPD-* are cited in the tests, and `docs/traceability.md` lists each one until it is covered.
+
+## 9. Emulator check (later)
+
+When the ClassPad emulator software is installed, its licence terms are recorded first (NFR-LEG-006, decision record in the evidence repository). Then a capture brief runs the corpus cases by ordinary use, settling these questions first:
+
+1. The OS version, and any renamed or added apps and menu items (Python).
+2. The exact Action and Interactive menu order, and the Interactive dialog fields and defaults.
+3. How solutions display: their order, complex roots in Real mode, inequalities, identities, and `No Solution` against `{}`; the `constn(1)` form.
+4. Standard mode with decimal inputs, the forms of `dSolve`, `tExpand`, `tCollect`, `propFrac` and partial fractions, and `∫(1/x)` (`ln(|x|)` or `ln(x)`).
+5. The Normal 1, Normal 2, Fix and Sci thresholds, and how they behave inside symbolic results.
+6. Distribution tails (invTCDf and its relatives), invNormCDf's Center form, and the older three-argument `invNormCDf` the activity books use.
+7. When `1/0` gives `Undefined` and when it gives the Division by 0 error; error texts.
+8. Typing letters from a physical keyboard: whether `ab` is one variable or a product; which key inserts Euler's e.
+9. History after 30 pairs; how the recalculation cascade treats redefinitions.
+10. Graph defaults, G-Solve label forms, the One-Variable labels and order, and the Financial page fields and signs.
+
+Where the emulator disagrees with the guide, the emulator wins, and the case's provenance changes to `simulator` with its screenshot in the evidence repository.
+
+## 10. Risks
+
+- **The dialect split is the largest single step**, and it touches `device/`, `doc/`, `sheet/` and `tools/replay.py` as well as `core/`. Staging it with the Nspire corpus as the gate limits the risk, and release 1 needs only stages 1 to 3.
+- **The output form is guessed** until the emulator check: about 40% of the seed cases have medium or low confidence in their form. Exact text is never required before then (the comparison is canonical).
+- **Touch-first UI cost.** The history cascade, Interactive dialogs and soft keyboard are new UI work with no Nspire equivalent. The open touch and focus questions from the phone run (Tab focus, the hidden text box) apply here as well.
+- **The activity books use Geometry and eActivity heavily in Units 1&2.** Those parts of the books will not be reproducible in CASSim.
