@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from tools import wiki_site
 
+from cassim.app import about
+
 
 def test_every_wiki_page_builds_and_every_link_resolves(tmp_path: Path) -> None:
     written = wiki_site.build(tmp_path / "wiki")
@@ -40,3 +42,33 @@ def test_wiki_links_with_and_without_a_label() -> None:
 def test_a_link_to_a_missing_page_stops_the_build() -> None:
     with pytest.raises(ValueError, match="Nowhere"):
         wiki_site.link_wiki_pages("see [[Nowhere]]", {"index.html"})
+
+
+def test_every_page_carries_the_cassim_icon_and_links_back_to_the_app(tmp_path: Path) -> None:
+    wiki_site.build(tmp_path)
+    for icon in wiki_site.ICONS:
+        assert (tmp_path / icon).stat().st_size > 0
+    text = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert '<link rel="icon" href="favicon.ico"' in text
+    assert '<link rel="apple-touch-icon" href="apple-touch-icon.png">' in text
+    assert f'href="{about.STABLE_URL}"' in text  # Open CASSim
+    assert wiki_site.APP_URL == about.STABLE_URL
+    assert '<meta name="description" content="' in text
+
+
+def test_headings_are_anchors_and_pages_link_to_their_neighbours(tmp_path: Path) -> None:
+    body = wiki_site.anchor_headings(
+        "<h2>Keys &amp; menus</h2><h3>A <code>b</code></h3><h2>Keys &amp; menus</h2>"
+    )
+    assert '<h2 id="keys-menus">' in body
+    assert '<h3 id="a-b">' in body
+    assert '<h2 id="keys-menus-2">' in body
+    wiki_site.build(tmp_path)
+    home = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert 'class="next" href="Getting-started.html"' in home  # the sidebar's order
+    assert 'class="prev"' not in home
+
+
+def test_a_description_is_the_first_paragraph_in_plain_text() -> None:
+    text = "# Title\n\nSee [[the views|The two views]] and `ctrl+T` for **more**.\n\n## Next"
+    assert wiki_site.description_of(text) == "See the views and ctrl+T for more."

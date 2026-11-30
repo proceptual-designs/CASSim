@@ -16,6 +16,7 @@ from cassim.device.menu import MenuItem, MenuState, MenuView, item_keys
 from cassim.devices.nspire import keymap as nspire
 from cassim.devices.nspire import syntax as nspire_syntax
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_of, calculator_on
+from cassim.devices.nspire.pages.notes import Notes
 from cassim.devices.nspire.pages.spreadsheet import SHEET_ACTIONS, Spreadsheet
 from cassim.devices.nspire.ui.app import cassim_items, nspire_menu
 from cassim.devices.nspire.ui.state import AppState, Mode
@@ -332,6 +333,8 @@ def _enabled_leaves(item: MenuItem) -> list[MenuItem]:
 
 # Keys only a Graphs page has (ctrl+T, its split-screen table): checked on a Graphs page
 GRAPHS_ACTIONS = frozenset({"graphs"})
+# Keys only a Notes page has (ctrl+M, a Math Box): checked on a Notes page
+NOTES_ACTIONS = frozenset({"notes"})
 
 
 def _assert_action_dispatches(
@@ -340,13 +343,13 @@ def _assert_action_dispatches(
     sheet_page: bool,
     monkeypatch: pytest.MonkeyPatch,
     graphs_page: bool = False,
+    notes_page: bool = False,
 ) -> None:
     """Follow AppState's real routing, checking the actual page handler tables on arrival."""
     state = AppState()
-    if sheet_page:
-        state.run_action("add_page", "spreadsheet")
-    if graphs_page:
-        state.run_action("add_page", "graphs")
+    pages = {"spreadsheet": sheet_page, "graphs": graphs_page, "notes": notes_page}
+    for kind in (kind for kind, wanted in pages.items() if wanted):
+        state.run_action("add_page", kind)
     calculator = calculator_of(state.document.current)
     sheet = state.sheet
     handled: list[str] = []
@@ -368,6 +371,14 @@ def _assert_action_dispatches(
     with monkeypatch.context() as patch:
         patch.setattr(state, "_shell_action", shell)
         patch.setattr(state, "_document_action", document)
+        if notes_page:
+            notes_key = state._notes_key
+
+            def notes(page: Notes, candidate: Binding) -> None:
+                notes_key(page, candidate)
+                handled.append("notes")
+
+            patch.setattr(state, "_notes_key", notes)
         if state.graphs is not None:
             graphs_key = state._graphs_key
 
@@ -423,6 +434,7 @@ def test_profile_actions_reach_handlers(
             binding,
             sheet_page=binding.action in SHEET_ACTIONS,
             graphs_page=binding.action in GRAPHS_ACTIONS,
+            notes_page=binding.action in NOTES_ACTIONS,
             monkeypatch=monkeypatch,
         )
 
@@ -923,7 +935,8 @@ def test_ctrl_i_ctrl_doc_and_insert_problem_offer_the_applications():
     assert not view.rows[2].enabled  # Geometry is not in CASSim
     assert next(row for row in view.rows if row.label == "Add Graphs").hint == ""
     assert next(row for row in view.rows if row.label == "Add Data & Statistics").hint == ""
-    assert next(row for row in view.rows if row.label == "Add Notes").hint
+    assert next(row for row in view.rows if row.label == "Add Notes").hint == ""  # built
+    assert next(row for row in view.rows if row.label == "Add Program Editor").hint  # a stub
     state.key_event("Escape")
     assert state.screen().title == "1.1"  # nothing added
     state.press_keypad("ctrl")

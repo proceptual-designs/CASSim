@@ -1,5 +1,5 @@
 # Requirements traced here: FR-DOC-001, FR-DEV-007
-"""Graph and Notes page behavior (FR-DOC-001, FR-DEV-007)."""
+"""Pages not built yet, and the Graphs page that is (FR-DOC-001, FR-DEV-007)."""
 
 import pytest
 
@@ -13,13 +13,18 @@ from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import STUB_NOTICE, CalculatorView
 from cassim.doc.serialize import dumps
 
+# The Program Editor is still a stub (ctrl+I then 9); Notes was until 2026-11-30.
 STUBS = [
-    ("8", PageKind.NOTES, "Notes"),
+    ("program", PageKind.PROGRAM, "Program Editor"),
 ]
 
 
 def insert(state: AppState, key: str) -> None:
-    """Doc > Insert > the item numbered `key`, as on the handheld."""
+    """Doc > Insert > the item numbered `key`, as on the handheld; a page kind by name is added
+    as ctrl+I and its item do."""
+    if not key.isdigit():
+        state.run_action("add_page", key)
+        return
     state.key_event("F4")
     state.key_event("4")
     state.key_event(key)
@@ -79,7 +84,7 @@ def test_the_view_says_the_page_is_still_to_be_built(key: str, kind: PageKind, n
 
 def test_typing_on_a_stub_page_does_nothing_and_it_has_no_menu() -> None:
     state = AppState()
-    insert(state, "8")
+    insert(state, "program")
     for char in "2+3":
         state.key_event(char)
     state.key_event("Enter")
@@ -125,8 +130,9 @@ def test_graph_and_stub_pages_survive_save_and_load() -> None:
     state.key_event("Enter")
     insert(state, "4")
     insert(state, "8")
+    insert(state, "program")
     kinds = [kind for _, _, kind in loads(dumps(state.document)).sorter()]
-    assert kinds == [PageKind.CALCULATOR, PageKind.GRAPHS, PageKind.NOTES]
+    assert kinds == [PageKind.CALCULATOR, PageKind.GRAPHS, PageKind.NOTES, PageKind.PROGRAM]
 
 
 def test_undo_on_a_stub_page_takes_it_away_and_redo_brings_it_back() -> None:

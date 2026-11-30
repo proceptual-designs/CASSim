@@ -15,8 +15,8 @@ Issues are public. Do not put names, school details or assessment questions in t
 - What you typed or pressed (copy the entry or the program) and what CASSim showed
 - What the real calculator gives, if you know
 - The settings: the Nspire's Document settings (angle, calculation mode, real or complex, digits), or the Scientific calculator's SETUP
-- Which site you were using (see [[Home]]), and your device and browser
-- The version, from **CASSim ▸ About**
+- Which site you were using (see [[Which site to use]]), and your device and browser
+- The version, from **CASSim ▸ About CASSim…**
 
 A screenshot of CASSim helps. Please do not attach screenshots of the makers' own calculator software; describe what it shows instead.
 

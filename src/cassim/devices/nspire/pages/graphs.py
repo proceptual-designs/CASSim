@@ -22,6 +22,7 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_table,
     graph_tools,
+    notes,
 )
 from cassim.doc.document import PageType
 from cassim.graph.sampling import (
@@ -337,7 +338,10 @@ class Graphs:
     def update(self) -> None:
         if not isinstance(self.session, RemoteSession):
             return
-        calculated, self.session.graph_calc_inbox[:] = list(self.session.graph_calc_inbox), []
+        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`)
+        inbox = self.session.graph_calc_inbox
+        calculated = [reply for reply in inbox if reply["index"] < notes.REPLY_BASE]
+        inbox[:] = [reply for reply in inbox if reply["index"] >= notes.REPLY_BASE]
         for reply in calculated:
             graph_actions.place_calculation(self, reply["index"], reply["text"])
         for entry in self.functions:

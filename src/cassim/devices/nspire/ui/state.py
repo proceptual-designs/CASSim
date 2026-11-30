@@ -32,6 +32,7 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of
+from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
     SHEET_ACTIONS,
@@ -281,6 +282,7 @@ class AppState:
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
         self._graphs_context = "plot"  # what a Graphs context menu was last opened on
+        self._prepared: object = None  # the page the last drawing was prepared for
         self._catalog_at: list[int] = []  # the Catalog's tab and row, where it opens next time
         self._statistics_wizard: tuple[Statistics, str, Wizard] | None = None
         # The page sorter is open on the screen (ctrl+up). The page it highlights is the current
@@ -355,6 +357,11 @@ class AppState:
         """The current page's function graph model, if built."""
         return graphs_of(self.document.current)
 
+    @property
+    def notes(self) -> Notes | None:
+        """The current page's Notes, if it is one."""
+        return notes_of(self.document.current)
+
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
         it shows; a dialog it wants opened is opened."""
@@ -372,6 +379,12 @@ class AppState:
         graphs = self.graphs
         if graphs is not None:
             graphs.update()
+        notes = self.notes
+        if notes is not None:
+            if self._prepared is not self.document.current:
+                notes.recalculate()  # shown again: the Problem's variables may have changed
+            notes.take_replies()
+        self._prepared = self.document.current
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
@@ -411,8 +424,35 @@ class AppState:
         self.replace_document(
             NspireDocument(settings=self.document.settings, sessions=self.sessions)
         )
+        self.choose_first_page()
         if self.on_new_document is not None:
             self.on_new_document()
+
+    def choose_first_page(self) -> None:
+        """A new document opens on the list of applications, as the device does (Simon,
+        2026-11-30). Its page 1.1 is a blank Calculator until one is chosen, and stays one if
+        the list is closed."""
+        self._open_menu("first_page")
+
+    def _first_page(self, kind: PageKind) -> None:
+        """The application chosen for a new document's first page. Once the document has more
+        than its blank first page, it is added as a page instead."""
+        document = self.document
+        problem = document.problems[0]
+        calculator = calculator_of(problem.pages[0]) if problem.pages else None
+        blank = (
+            len(document.problems) == 1
+            and len(problem.pages) == 1
+            and calculator is not None
+            and not calculator.history
+            and calculator.editor.is_empty
+        )
+        if not blank:
+            if document.can_add_page():
+                document.add_page(kind)
+            return
+        problem.pages[0] = problem.new_page(kind)
+        document.problem = document.page = 0
 
     def screen(self) -> Screen:
         view = self.menu.view() if self.menu is not None and self.menu.open else None
@@ -521,8 +561,8 @@ class AppState:
         if graphs is not None:
             self._graphs_key(graphs, binding)
             return
-        if statistics is not None:
-            self._statistics_key(statistics, binding)
+        if statistics is not None or self.notes is not None:
+            self._other_page_key(statistics, binding)
             return
         calculator = calculator_of(self.document.current)
         if calculator is not None and binding.action == "context_menu":
@@ -589,6 +629,37 @@ class AppState:
             graphs.edit(binding)
             if binding.action in ("copy", "cut") and self.clipboard_out is not None:
                 self.clipboard_out(self.document.clipboard.text)
+
+    def _other_page_key(self, statistics: Statistics | None, binding: Binding) -> None:
+        """A Data & Statistics page's key, or a Notes page's."""
+        notes = self.notes
+        if statistics is not None:
+            self._statistics_key(statistics, binding)
+        elif notes is not None:
+            self._notes_key(notes, binding)
+
+    def _notes_key(self, notes: Notes, binding: Binding) -> None:
+        """A Notes page: its text box's reports, and the on-screen keypad's keys."""
+        action = binding.action
+        if action == "notes_text":
+            notes.typed(binding.arg)
+        elif action == "notes_caret":
+            notes.caret(binding.arg)
+        elif action == "notes_focus":
+            notes.focus(binding.arg)
+        elif action == "notes":
+            self._notes_action(notes, binding.arg)
+        elif action in ("undo", "redo"):
+            self._page_undo(action)
+        else:
+            notes.perform(binding)
+
+    def _notes_action(self, notes: Notes, argument: str) -> None:
+        """The Notes menu's actions: `math_box`, `evaluate`, `approximate`, `replace`."""
+        if argument == "math_box":
+            notes.insert_math_box()
+        elif argument in ("evaluate", "approximate", "replace"):
+            notes.evaluate(approximate=argument == "approximate", replace=argument == "replace")
 
     def _graph_table_key(self, graphs: Graphs, binding: Binding) -> bool:
         """A key for the split-screen table while it has the focus; Right past its last column
@@ -919,6 +990,8 @@ class AppState:
                 # with the table focused, the table's own menu (graphs3 D28)
                 table = self.graphs.table
                 name = graph_table.MENU if table is not None and table.focused else "menu_graphs"
+            elif self.notes is not None:
+                name = "menu_notes"
             elif calculator_of(self.document.current) is None:
                 return None  # a page CASSim has not built yet has no Menu
         if name == "cassim" and self.cassim_menu is not None:
@@ -928,6 +1001,7 @@ class AppState:
         built = {
             "graphs_history": self._graphs_history_menu,
             "menu_graphs": self._graphs_menu,
+            "menu_notes": self._notes_menu,
             "calculator_context": self._calculator_context,
         }.get(name)
         if name.startswith(graph_context.PREFIX):
@@ -957,6 +1031,78 @@ class AppState:
         variables = self._variables_menu()
         listed = variables.items if variables is not None else ()
         return entry_context(selection=bool(calculator.editor.selection()), variables=listed)
+
+    def _notes_menu(self) -> MenuItem | None:
+        """The Notes page's Menu (emulator notes N1, check 6 run 5): what CASSim has, in the
+        device's places; the rest greyed."""
+        notes = self.notes
+        if notes is None:
+            return None
+        in_box = notes.block.math
+
+        def grey(label: str, key: str) -> MenuItem:
+            return MenuItem(label, key=key, enabled=False)
+
+        return MenuItem(
+            "Menu",
+            items=(
+                MenuItem(
+                    "Actions",
+                    key="1",
+                    items=(
+                        MenuItem(
+                            "Evaluate", "notes", "evaluate", key="1", hint="Enter", enabled=in_box
+                        ),
+                        MenuItem(
+                            "Approximate",
+                            "notes",
+                            "approximate",
+                            key="2",
+                            hint="Ctrl+Enter",
+                            enabled=in_box,
+                        ),
+                        MenuItem("Evaluate & replace", "notes", "replace", key="3", enabled=in_box),
+                        grey("Deactivate", "4"),
+                        grey("Deactivate all", "5"),
+                        grey("Activate", "6"),
+                        grey("Activate all", "7"),
+                    ),
+                ),
+                MenuItem(
+                    "Templates",
+                    key="2",
+                    items=(
+                        grey("Q&A", "1"),
+                        grey("Proof", "2"),
+                        grey("Default", "3"),
+                        grey("Hide answer (Q&A)", "4"),
+                    ),
+                ),
+                MenuItem(
+                    "Insert",
+                    key="3",
+                    items=(
+                        MenuItem("Math box", "notes", "math_box", key="1", hint="Ctrl+M"),
+                        grey("Chem box", "2"),
+                        grey("Shape", "3"),
+                        grey("Comment", "4"),
+                        grey("Slider", "5"),
+                    ),
+                ),
+                MenuItem(
+                    "Format",
+                    key="4",
+                    items=(
+                        grey("Format text…", "1"),
+                        grey("Line color", "2"),
+                        grey("Fill color", "3"),
+                        grey("Text color", "4"),
+                    ),
+                ),
+                grey("Math box options", "5"),
+                grey("Calculations", "6"),
+            ),
+        )
 
     def _graphs_history_menu(self) -> MenuItem | None:
         graphs = self.graphs
@@ -1541,7 +1687,7 @@ class AppState:
         document = self.document
         kind = (
             PageKind(binding.arg or PageKind.CALCULATOR)
-            if binding.action.startswith("add")
+            if binding.action.startswith(("add", "first_page"))
             else None
         )
         steps = int(binding.arg or 1) if binding.action.startswith("move") else 0
@@ -1550,6 +1696,7 @@ class AppState:
                 document.can_add_page() and document.add_page(kind or PageKind.CALCULATOR)
             ),
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
+            "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
             "delete_page": document.delete_page,
             "next_page": document.next_page,
             "prev_page": lambda: document.next_page(-1),

@@ -881,7 +881,7 @@ DOC = MenuItem(
             todo("Geometry", "5"),
             MenuItem("Lists & Spreadsheet", "add_page", "spreadsheet", key="6"),
             MenuItem("Data & Statistics", "add_page", "statistics", key="7"),
-            MenuItem("Notes", "add_page", "notes", key="8", hint=STUB_PAGE),
+            MenuItem("Notes", "add_page", "notes", key="8"),
             todo("Vernier DataQuest™", "9"),
             todo("Widget", "A"),
             todo_sub("Program Editor", "B", "New…", "Open…", "Import…", "View…"),
@@ -1362,7 +1362,7 @@ def _app_picker(action: Action, title: str) -> MenuItem:
             todo("Add Geometry", "3"),
             add("Lists & Spreadsheet", "spreadsheet", "4"),
             add("Data & Statistics", "statistics", "5"),
-            add("Notes", "notes", "6", stub=True),
+            add("Notes", "notes", "6"),
             todo("Add Vernier DataQuest™", "7"),
             todo("Add widget", "8"),
             add("Program Editor", "program", "9", stub=True),
@@ -1372,6 +1372,9 @@ def _app_picker(action: Action, title: str) -> MenuItem:
 
 
 ADD_PAGE = _app_picker("add_page", "Add a page")
+# A new document's first page: the same list, which makes page 1.1 that application (Simon,
+# 2026-11-30: the device opens a new document on this list, not on a Calculator)
+FIRST_PAGE = _app_picker("first_page", "Add a page")
 ADD_PROBLEM = _app_picker("add_problem", "Add a Problem")
 
 MENUS = {
@@ -1380,6 +1383,7 @@ MENUS = {
     "menu_sheet": SHEET_MENU,
     "add_page": ADD_PAGE,
     "add_problem": ADD_PROBLEM,
+    "first_page": FIRST_PAGE,
     "sheet_cell": SHEET_CELL,
     "sheet_block": SHEET_BLOCK,
     "sheet_row": SHEET_ROW,
