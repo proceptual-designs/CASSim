@@ -11,13 +11,14 @@ import flet as ft
 import pytest
 from tests.app.test_splitter_drag import handheld_app
 
+from cassim.app.shell import BrowserOffers
 from cassim.device import pointer as pointer_module
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.sheet_scene import FORMULA, HEAD, ROW, ROW_LABELS
 from cassim.devices.nspire.ui import app as app_module
 from cassim.devices.nspire.ui.keypad import STICK_KEY, Keypad
 from cassim.devices.nspire.ui.layout import key_span
-from cassim.devices.nspire.ui.state import AppState
+from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import (
     HEADER_H,
     LIST_ROW_H,
@@ -387,3 +388,20 @@ def test_the_centre_key_is_drawn_again_when_its_way_of_steering_changes():
     state.system.touchpad_pointer = True
     keypad.refresh()
     assert keypad._look != before
+
+
+def test_the_hidden_text_box_is_on_the_page_only_in_computer_view_by_touch(monkeypatch):
+    """In Handheld view on a phone it could take the focus, and the phone's own keyboard then
+    opened over the keypad and shrank the view (Simon, 2026-11-30)."""
+    app, _ = handheld_app()
+    touch = [True]
+    monkeypatch.setattr(
+        type(app.shell), "offers", property(lambda _: BrowserOffers(touch=touch[0]))
+    )
+    app.refresh()
+    assert not any(control is app.sink_box for control in app.toolbar.controls)
+    app.set_mode(Mode.COMPUTER)
+    assert any(control is app.sink_box for control in app.toolbar.controls)
+    touch[0] = False  # a mouse and keyboard
+    app.refresh()
+    assert not any(control is app.sink_box for control in app.toolbar.controls)

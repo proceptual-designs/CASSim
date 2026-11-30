@@ -596,7 +596,12 @@ class App:
         if self.full:
             self.toolbar.controls = []
         else:
-            self.toolbar.controls = [*self.toolbar_controls(), self.status, self.sink_box]
+            # The hidden text box is on the page only where it is used (Computer view by
+            # touch). In the other views it could still take the focus (Flutter gives the
+            # focus to a text box when what had it goes away), and on a phone that opened the
+            # phone's own keyboard over the keypad and shrank the view (Simon, 2026-11-30).
+            sink = [self.sink_box] if self.soft_keyboard else []
+            self.toolbar.controls = [*self.toolbar_controls(), self.status, *sink]
         self.state.doc_title = self.doc_title()
         self.view.set_doc_title(self.state.doc_title)
 
