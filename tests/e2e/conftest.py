@@ -42,16 +42,28 @@ def _session_browser() -> Iterator[Browser]:
 # Any Flet slider adds an empty, full-window node to Flutter's accessibility tree that takes
 # pointer events (a bare Flet page with a button and a slider shows it; without the slider it
 # is gone). A person's click still reaches the app, but Playwright's actionability check sees
-# the node "intercept" every click. Every test page gets this rule, which lets such nodes pass
-# clicks through: real controls always carry a role, a label or a tap handler, so it leaves
-# them alone. Found 2026-12-01 with the Pseudocode trace slider; see docs/accessibility.md.
+# the node "intercept" every click. Every test page gets this script, which lets such a node
+# pass clicks through: only an empty node with no role, label or tap handler that covers the
+# whole window. A sheet's canvas is also an empty node, but it covers only its pane and takes
+# the right-clicks and long presses the sheet tests make, so a wider rule broke them.
+# Found 2026-12-01 with the Pseudocode trace slider; see docs/accessibility.md.
 PASS_THROUGH_EMPTY_SEMANTICS = """
-document.addEventListener("DOMContentLoaded", () => {
-  const style = document.createElement("style");
-  style.textContent = "flt-semantics:empty:not([role]):not([aria-label]):not([flt-tappable])"
-    + " { pointer-events: none !important; }";
-  document.head.appendChild(style);
-});
+(() => {
+  const passThrough = () => {
+    for (const node of document.querySelectorAll("flt-semantics")) {
+      if (node.childElementCount || node.textContent || node.hasAttribute("role")
+          || node.hasAttribute("aria-label") || node.hasAttribute("flt-tappable")) continue;
+      const box = node.getBoundingClientRect();
+      if (box.width < innerWidth - 1 || box.height < innerHeight - 1) continue;
+      if (node.style.getPropertyValue("pointer-events") !== "none") {
+        node.style.setProperty("pointer-events", "none", "important");
+      }
+    }
+  };
+  new MutationObserver(passThrough).observe(document, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["style"],
+  });
+})();
 """
 
 
