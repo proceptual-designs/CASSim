@@ -672,3 +672,33 @@ def test_a_dragged_curve_label_stays_on_the_plot() -> None:
     x, y = graphs.window.to_screen(*graphs.label_places["f1"], width, height)
     assert 0 <= x <= width - graph_actions.LABEL_EDGE[0]
     assert y == pytest.approx(0)
+
+
+def test_a_right_click_or_long_press_names_what_is_under_it() -> None:
+    """FR-GRAPH-002: the context menu is for the thing clicked, as on the device."""
+    view, graphs, actions = _drawn("x^2")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    ox, oy = view._origin
+    actions.clear()
+    view._context(cast("ft.TapEvent", SimpleNamespace(local_position=ft.Offset(ox, oy))))
+    view._context(cast("ft.TapEvent", SimpleNamespace(local_position=ft.Offset(30, 30))))
+    for key in (
+        ("axis", "x+"),
+        ("drag_label", "f1"),
+        ("drag_point", "0"),
+        ("drag_pointlabel", "0"),
+    ):
+        handle = view._handle_controls[key]
+        assert handle.on_secondary_tap_down is not None
+        assert handle.on_long_press_start is not None
+        view._handle_context(key)
+    assert actions == [
+        ("context_menu", "graphs_context_graph:f1"),  # the curve passes through the origin
+        ("context_menu", "graphs_context_plot"),
+        ("context_menu", "graphs_context_axis"),
+        ("context_menu", "graphs_context_label:f1"),
+        ("context_menu", "graphs_context_point:0"),
+        ("context_menu", "graphs_context_point:0"),
+    ]

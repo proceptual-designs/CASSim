@@ -19,7 +19,7 @@ from cassim.core.results import latex_for_markdown
 from cassim.device.editor import format_target
 from cassim.device.keys import Action
 from cassim.device.math_layout import lines
-from cassim.devices.nspire.pages import graph_actions, graph_analyze
+from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_context
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
@@ -564,6 +564,8 @@ class GraphsView:
         def start(event: ft.DragStartEvent) -> None:
             self._handle_start(key, event)
 
+        handle.on_secondary_tap_down = lambda _: self._handle_context(key)
+        handle.on_long_press_start = lambda _: self._handle_context(key)
         if key[0] != "axis":
             handle.on_pan_start = start
             handle.on_pan_update = self._handle_update
@@ -640,9 +642,26 @@ class GraphsView:
         if self._tool_active and position is not None:
             self._act("graphs", f"tap:{position.x:.17g},{position.y:.17g}")
 
-    def _context(self, _: ft.TapEvent | ft.LongPressStartEvent) -> None:
+    def _context(self, event: ft.TapEvent | ft.LongPressStartEvent) -> None:
+        """A right click or a long press on the plot that no handle took: the menu of the
+        graph under it, or of empty space."""
         self._finger_until = 0.0  # a long press: no pan comes of it
-        self._act("context_menu", "")
+        target, position = "plot", event.local_position
+        if self._graphs is not None and position is not None:
+            target = graph_context.target_at(self._graphs, position.x, position.y)
+        self._act("context_menu", graph_context.PREFIX + target)
+
+    def _handle_context(self, key: tuple[str, str]) -> None:
+        """A right click or a long press on a handle: the menu of what the handle moves."""
+        kind, which = key
+        target = {
+            "axis": "axis",
+            "drag_label": f"label:{which}",
+            "drag_text": f"text:{which}",
+            "drag_point": f"point:{which}",
+            "drag_pointlabel": f"point:{which}",
+        }[kind]
+        self._act("context_menu", graph_context.PREFIX + target)
 
     def _gesture(  # noqa: PLR0913
         self, dx: float, dy: float, factor: float, x: float, y: float, *, axis: str = ""
