@@ -53,6 +53,7 @@ def test_ctrl_t_opens_the_table_beside_the_graph_and_closes_it() -> None:
         ("1.", ["3.", "2."]),
         ("2.", ["0.", "3."]),
     ]
+    assert graph_table.expression(graphs, "f1") == "4-x^2"  # its column's header
     state.key_event("t", ctrl=True)
     assert graphs.table is None
     assert graphs.window == window  # the window is left as it was

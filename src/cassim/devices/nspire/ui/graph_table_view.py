@@ -42,12 +42,13 @@ class GraphTableView:
         if table is None:
             self.control.content = None
             return
-        table.rows_shown = self.rows_for(height)
         scale = self.scale()
+        edge = 2 * scale  # the pane's border, on every side
+        table.rows_shown = self.rows_for(height - 2 * edge)
         row_height = ROW * scale
         size = 11 * scale
         columns = len(table.columns) + 1
-        cell_width = width / max(columns, 2)
+        cell_width = (width - 2 * edge) / max(columns, 2)
         ink, grid = self.theme.screen_text, self.theme.sheet_grid
 
         def cell(text: str, row: int, column: int, *, head: bool = False) -> ft.Control:
@@ -110,7 +111,7 @@ class GraphTableView:
         self.control.width = width
         self.control.height = height
         # the focused pane is outlined, as on the device
-        self.control.border = ft.Border.all(2 * scale, self.theme.accent if table.focused else grid)
+        self.control.border = ft.Border.all(edge, self.theme.accent if table.focused else grid)
 
     def _drag_start(self, _: object = None) -> None:
         self._dragged = 0.0

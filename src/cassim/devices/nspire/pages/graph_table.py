@@ -17,6 +17,7 @@ Automatic; CASSim does too.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -119,9 +120,16 @@ def value(graphs: Graphs, name: str, x: float) -> float | None:
     return result if math.isfinite(result) else None
 
 
+_BRACKETED_POWER = re.compile(r"\^\(([\w.]+)\)")
+
+
 def expression(graphs: Graphs, name: str) -> str:
+    """A function's definition as its column's header shows it: `4-x^2`, not the `4-x^(2)` the
+    entry line keeps for a power typed with its template."""
     entry = next((item for item in graphs.functions if item.name == name), None)
-    return "" if entry is None else entry.expression
+    if entry is None:
+        return ""
+    return _BRACKETED_POWER.sub(r"^\1", entry.expression)
 
 
 def cells(graphs: Graphs) -> list[tuple[str, list[str]]]:
