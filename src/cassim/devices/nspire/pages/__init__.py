@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from cassim.device.editor import Node
 from cassim.device.keys import Binding
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
-from cassim.devices.nspire.pages import graphs, spreadsheet
+from cassim.devices.nspire.pages import graphs, notes, spreadsheet
 from cassim.devices.nspire.pages.calculator import Calculator
 from cassim.devices.nspire.pages.spreadsheet import Spreadsheet
 from cassim.devices.nspire.pages.statistics import (
@@ -145,7 +145,7 @@ PAGES = PageTypes(
             dump_statistics,
             _load_statistics,
         ),
-        PageType(PageKind.NOTES, "Notes"),
+        PageType(PageKind.NOTES, "Notes", notes.new_notes, notes.dump_notes, notes.load_notes),
         PageType(PageKind.PROGRAM, "Program Editor"),
         PageType(PageKind.PYTHON, "Python"),
         PageType(PageKind.PSEUDOCODE, "Pseudocode"),

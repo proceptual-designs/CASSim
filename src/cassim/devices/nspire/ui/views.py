@@ -34,6 +34,7 @@ from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H
+from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.sheet_view import SheetView
 from cassim.devices.nspire.ui.state import MATH_SIZES, SORTER, AppState, Mode
 from cassim.devices.nspire.ui.statistics_view import StatisticsView
@@ -512,8 +513,9 @@ class CalculatorView:
         )
         self.sheet_view.shift = shift
         self.graphs_view = self._graphs_view(theme, on_action)
-        self.statistics_view = StatisticsView(
-            theme, on_action, lambda: state.scale, self.plot_text_scale
+        self.statistics_view, self.notes_view = (
+            StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
+            NotesView(theme, on_action, lambda: state.scale),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
@@ -555,7 +557,9 @@ class CalculatorView:
             return
         if self._refresh_graphs(screen):
             return
-        if screen.sorter is None and self._refresh_statistics(screen):
+        if screen.sorter is None and (
+            self._refresh_statistics(screen) or self._refresh_notes(screen)
+        ):
             return
         self.body.controls = [self.history]
         if screen.sorter is not None:  # the page sorter, in place of the page
@@ -617,6 +621,18 @@ class CalculatorView:
         self._calculator_shown = False
         self.body.controls = [self.statistics_view.control]
         self.statistics_view.refresh(statistics, *self.body_size())
+        self._follow = False
+        self._error(screen)
+        self._menu(screen.menu)
+        return True
+
+    def _refresh_notes(self, screen: Screen) -> bool:
+        notes = self.state.notes
+        if notes is None:
+            return False
+        self._calculator_shown = False
+        self.body.controls = [self.notes_view.control]
+        self.notes_view.refresh(notes)
         self._follow = False
         self._error(screen)
         self._menu(screen.menu)

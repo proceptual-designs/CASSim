@@ -138,6 +138,17 @@ SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are
 # Keys the hidden text box takes itself while it has the focus. ctrl with Backspace or Delete
 # is the box's too: run here as well, the word went and then one more character.
 _SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "delete_word_right"})
+# Keys a Notes page's text box takes itself while it has the focus: typing, moving, selecting
+# and its own undo. Others (pages, menus, documents) are still the app's.
+_NOTE_KEYS = frozenset(
+    {
+        "insert", "insert_linear", "backspace", "delete", "enter", "approximate", "tab",
+        "shift_tab", "left", "right", "up", "down", "home", "home_key", "end", "select_left",
+        "select_right", "select_all", "select_to_start", "select_to_end", "select_word_left",
+        "select_word_right", "word_left", "word_right", "delete_word_left", "delete_word_right",
+        "copy", "cut", "paste", "undo", "redo", "select_cells", "escape",
+    }
+)  # fmt: skip
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
@@ -850,6 +861,9 @@ class App:
             state.clear_pending()
         if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
             return  # typed into the hidden box: on_sink turns it into keys
+        notes = state.notes
+        if notes is not None and notes.focused and binding.action in _NOTE_KEYS:
+            return  # typed into the Notes page's text box, which keeps it itself
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":
                 self.typeahead.clear()

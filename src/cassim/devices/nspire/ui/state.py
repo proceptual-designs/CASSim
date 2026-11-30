@@ -31,6 +31,7 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of
+from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
     SHEET_ACTIONS,
@@ -354,6 +355,11 @@ class AppState:
         """The current page's function graph model, if built."""
         return graphs_of(self.document.current)
 
+    @property
+    def notes(self) -> Notes | None:
+        """The current page's Notes, if it is one."""
+        return notes_of(self.document.current)
+
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
         it shows; a dialog it wants opened is opened."""
@@ -520,8 +526,8 @@ class AppState:
         if graphs is not None:
             self._graphs_key(graphs, binding)
             return
-        if statistics is not None:
-            self._statistics_key(statistics, binding)
+        if statistics is not None or self.notes is not None:
+            self._other_page_key(statistics, binding)
             return
         calculator = calculator_of(self.document.current)
         if calculator is not None and binding.action == "context_menu":
@@ -588,6 +594,27 @@ class AppState:
             graphs.edit(binding)
             if binding.action in ("copy", "cut") and self.clipboard_out is not None:
                 self.clipboard_out(self.document.clipboard.text)
+
+    def _other_page_key(self, statistics: Statistics | None, binding: Binding) -> None:
+        """A Data & Statistics page's key, or a Notes page's."""
+        notes = self.notes
+        if statistics is not None:
+            self._statistics_key(statistics, binding)
+        elif notes is not None:
+            self._notes_key(notes, binding)
+
+    def _notes_key(self, notes: Notes, binding: Binding) -> None:
+        """A Notes page: its text box's reports, and the on-screen keypad's keys."""
+        if binding.action == "notes_text":
+            notes.typed(binding.arg)
+        elif binding.action == "notes_caret":
+            notes.caret(binding.arg)
+        elif binding.action == "notes_focus":
+            notes.focused = binding.arg == "1"
+        elif binding.action in ("undo", "redo"):
+            self._page_undo(binding.action)
+        else:
+            notes.perform(binding)
 
     def _graphs_entry_key(self, graphs: Graphs, binding: Binding) -> bool:
         """The keys that hide the entry line or bring it back, and those that do nothing while
