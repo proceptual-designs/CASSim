@@ -16,8 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from cassim.core.format import to_ascii, to_latex, to_text
-from cassim.core.parser import parse
 from cassim.core.settings import Settings
 
 if TYPE_CHECKING:
@@ -56,23 +54,34 @@ class Dialect(Protocol):
 
 @dataclass(frozen=True)
 class NspireDialect:
-    """The TI-Nspire CX CAS: the tables `core/` has always had."""
+    """The TI-Nspire CX CAS: the tables `core/` has always had.
+
+    The parser and the formatter are imported when first used, not with this module: the UI
+    process names a dialect but never runs one, and must not load SymPy (decision 0027)."""
 
     name: str = "nspire"
 
     def parse(self, line: str) -> Line:
+        from cassim.core.parser import parse  # noqa: PLC0415
+
         return parse(line)
 
     def default_settings(self) -> Settings:
         return Settings()
 
     def text(self, value: Value, settings: Settings) -> str:
+        from cassim.core.format import to_text  # noqa: PLC0415
+
         return to_text(value, settings)
 
     def latex(self, value: Value, settings: Settings, *, logic_symbols: bool = False) -> str:
+        from cassim.core.format import to_latex  # noqa: PLC0415
+
         return to_latex(value, settings, logic_symbols=logic_symbols)
 
     def ascii(self, text: str) -> str:
+        from cassim.core.format import to_ascii  # noqa: PLC0415
+
         return to_ascii(text)
 
 
