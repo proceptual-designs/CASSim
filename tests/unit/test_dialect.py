@@ -1,0 +1,102 @@
+# Requirements traced here: FR-PROF-007, FR-CPD-004
+"""The dialect split, stage 1 (SDD-16 section 3.1): a session, the engine, the worker and the
+document are built with a dialect. The Nspire's is the only one, and it is the default, so
+everything that names none behaves exactly as before."""
+
+from dataclasses import dataclass, field
+
+import pytest
+
+from cassim.app.worker_script import worker_source
+from cassim.bundle import DEVICES
+from cassim.core import ast
+from cassim.core.dialect import DIALECTS, NSPIRE, NspireDialect, dialect_named
+from cassim.core.session import Session
+from cassim.core.settings import Calc, Settings
+from cassim.core.values import Value
+from cassim.device.engine import EngineCore, local_session
+from cassim.devices import load
+from cassim.doc.document import Document
+
+
+@dataclass(frozen=True)
+class Recording(NspireDialect):
+    """The Nspire's dialect, noting each line it reads and each answer it writes."""
+
+    name: str = "recording"
+    read: list[str] = field(default_factory=list)
+    written: list[str] = field(default_factory=list)
+
+    def parse(self, line: str) -> ast.Line:
+        self.read.append(line)
+        return super().parse(line)
+
+    def default_settings(self) -> Settings:
+        return Settings(calc=Calc.APPROXIMATE)
+
+    def text(self, value: Value, settings: Settings) -> str:
+        shown = super().text(value, settings)
+        self.written.append(shown)
+        return f"<{shown}>"
+
+
+def test_the_nspire_is_the_default_everywhere() -> None:
+    assert Session().dialect is NSPIRE
+    assert local_session().dialect is NSPIRE
+    assert EngineCore().dialect is NSPIRE
+    assert dialect_named("nspire") is NSPIRE
+    assert DIALECTS == {"nspire": NSPIRE}
+    assert NSPIRE.default_settings() == Settings()
+
+
+def test_a_session_reads_and_writes_in_its_dialect() -> None:
+    dialect = Recording()
+    session = Session(dialect=dialect)
+    assert session.settings.calc is Calc.APPROXIMATE  # the dialect's new-document settings
+    result = session.eval("1/4")
+    assert dialect.read == ["1/4"]
+    assert result.text == "<0.25>"
+    session.eval("a:=3")
+    (row,) = session.variables()
+    assert row.text == "<3.>"  # the variable list is written in the dialect too
+
+
+def test_the_nspire_dialect_writes_what_core_always_wrote() -> None:
+    session = Session()
+    assert session.eval("solve(x^2=4,x)").text == "x=-2 or x=2"
+    assert session.eval("2/4").latex == r"\frac{1}{2}"
+
+
+def test_an_unknown_dialect_is_refused_by_name() -> None:
+    with pytest.raises(ValueError, match="no dialect named 'classpad'"):
+        dialect_named("classpad")
+
+
+def test_the_engine_makes_every_problem_in_its_dialect() -> None:
+    dialect = Recording()
+    core = EngineCore(dialect)
+    reply = core.apply(1, [{"op": "eval", "line": "1/2", "approximate": False}])
+    assert core.sessions[1].dialect is dialect
+    assert reply["result"] is not None
+    assert reply["result"]["text"] == "<0.5>"
+
+
+def test_the_worker_is_told_its_devices_dialect() -> None:
+    source = worker_source("cassim.device.engine", "nspire")
+    assert "from cassim.device.engine import EngineCore" in source
+    assert 'core = EngineCore(dialect_named("nspire"))' in source
+    assert "__ENGINE" not in source
+    for device in map(load, DEVICES):
+        if device.engine is not None:
+            dialect_named(device.engine.dialect)  # every device's engine names a known one
+    nspire = load("nspire").engine
+    assert nspire is not None
+    assert nspire.dialect == "nspire"
+
+
+def test_a_document_takes_its_new_settings_from_its_dialect() -> None:
+    types = load("nspire").pages
+    assert Document(types).dialect is NSPIRE
+    assert Document(types).settings == Settings()
+    document = Document(types, dialect=Recording())
+    assert document.settings.calc is Calc.APPROXIMATE

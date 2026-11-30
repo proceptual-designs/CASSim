@@ -831,7 +831,7 @@ def vendor_fallback_fonts(dist: Path) -> None:
 def write_engine_zip(dist: Path, bundle: Bundle) -> None:
     """`cassim.zip`: everything the engine worker imports (it boots its own Pyodide): the `cassim`
     package without the UI, and SymPy with mpmath."""
-    lib = "/cassim_lib"  # where `ENGINE_JS` in cassim.app.web unpacks it
+    lib = "/cassim_lib"  # where `ENGINE_JS` in cassim.app.worker_script unpacks it
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copyfile(LICENCE, root / "LICENSE")

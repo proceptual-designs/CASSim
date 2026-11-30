@@ -506,4 +506,4 @@ class Shell:
             return None
         from cassim.app.web import WorkerEngine  # noqa: PLC0415
 
-        return WorkerEngine(spec.module)
+        return WorkerEngine(spec.module, spec.dialect)

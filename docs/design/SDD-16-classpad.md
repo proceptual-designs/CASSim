@@ -59,7 +59,7 @@ A `Session` is built with a dialect, and the catalogue registry is per dialect i
 
 Stages, each a branch merged on its own with `local_ci` green, and every Nspire corpus case, render snapshot and coverage floor unchanged:
 
-1. Introduce `Dialect` and pass it through `Session`, `device/engine` and `doc`. Its only implementation is the Nspire one, still in `core/`.
+1. Introduce `Dialect` and pass it through `Session`, `device/engine` and `doc`. Its only implementation is the Nspire one, still in `core/`. **Done 2026-11-30** (`core/dialect.py`): a device's `Engine` names its dialect, and the worker builds its `EngineCore` with it (`cassim.app.worker_script`).
 2. Make the catalogue registry per dialect, and the lexer and parser tables dialect data.
 3. Move the TI tables, formatter, errors and settings to `devices/nspire/dialect/`. Update the `tests/test_architecture.py` rules and the PLAN.md section 3 map (core may not import `devices`, so a device passes its dialect in).
 4. Split the neutral result types out of the SymPy adapter's Nspire text.

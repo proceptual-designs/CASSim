@@ -11,7 +11,7 @@ DEVICE = Device(
     profile=PROFILE,
     pages=PAGES,
     # The CAS engine is `core/` as it stands (decision 0032 item 7); SymPy needs mpmath.
-    engine=Engine("cassim.device.engine", ("sympy", "mpmath")),
+    engine=Engine("cassim.device.engine", ("sympy", "mpmath"), dialect="nspire"),
     ui="cassim.devices.nspire.ui",
     storage="cassim.",  # today's keys (`cassim.autosave`), so saved documents are kept
 )
