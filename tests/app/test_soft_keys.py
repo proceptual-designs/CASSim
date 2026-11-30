@@ -123,3 +123,24 @@ def test_physical_escape_cancels_pending_keypad_modifier_while_busy() -> None:
     assert app.state.pending == ""
     for task in page.tasks:
         task.close()
+
+
+def test_the_hidden_box_is_in_the_toolbar_only_for_the_on_screen_keyboard() -> None:
+    """Elsewhere Tab could focus it, and Enter then went to the box (pixel-6-results P2)."""
+    app, _ = touch_app(touch=True)
+    app.refresh()
+    assert app.sink_box in app.toolbar.controls
+    app, _ = touch_app(touch=False)
+    app.refresh()
+    assert app.sink_box not in app.toolbar.controls
+
+
+def test_keys_reach_the_calculator_when_the_box_is_not_in_use() -> None:
+    """A stale focus flag (the box left the toolbar while focused) must not swallow keys."""
+    app, _ = touch_app(touch=False)
+    app.sink_focused = True
+    event = SimpleNamespace(key="7", shift=False, ctrl=False, alt=False, meta=False)
+    import asyncio  # noqa: PLC0415
+
+    asyncio.run(app.on_key(event))
+    assert calculator_on(app.state.document.current).editor.linear() == "7"

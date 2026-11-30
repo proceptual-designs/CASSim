@@ -16,6 +16,7 @@ import flet.canvas as cv
 
 from cassim.app import scene_canvas
 from cassim.app.math_canvas import PAD, MathLine, draw
+from cassim.app.press import pressable
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
 from cassim.core.results import latex_for_markdown
@@ -483,11 +484,9 @@ class CalculatorView:
             self.doc_name,
             width=state.px(DOC_NAME_WIDTH),
         )
-        page_number = ft.Container(
-            self.title,
-            on_click=lambda _: self.on_action("dialog", SORTER),
-            ink=True,
-            tooltip="Page sorter",
+        page_number = pressable(
+            ft.Container(self.title, tooltip="Page sorter"),
+            lambda: self.on_action("dialog", SORTER),
         )
         title_bar = ft.Container(
             ft.Row(
@@ -760,7 +759,10 @@ class CalculatorView:
         return ft.Container(
             ft.Row(
                 [
-                    icon_chip(icon, tip, lambda a=a, g=g: act(a, g), theme, size=14 * unit)
+                    pressable(
+                        icon_chip_box(icon, tip, theme, size=14 * unit),
+                        lambda a=a, g=g: act(a, g),
+                    )
                     for icon, tip, a, g in buttons
                 ],
                 spacing=4 * unit,
@@ -1003,7 +1005,7 @@ class CalculatorView:
         if number >= len(STATUS_FIELDS):
             return text
         name = STATUS_FIELDS[number]
-        return ft.Container(text, on_click=lambda _: self.on_setting(name), ink=True, tooltip=name)
+        return pressable(ft.Container(text, tooltip=name), lambda: self.on_setting(name))
 
     def _entry(self, screen: Screen) -> ft.Control:
         """The entry line, drawn on a canvas from our own layout (decision 0038); a page without
@@ -1464,7 +1466,7 @@ class CalculatorView:
             theme.menu_disabled if not row.enabled else theme.accent_text if on else theme.key_text
         )
         icon = ICONS.get(row.icon)
-        return ft.Container(
+        cell = ft.Container(
             icon_canvas(icon, self.state.scale, colour)
             if icon
             else label_text(
@@ -1477,9 +1479,8 @@ class CalculatorView:
             bgcolor=(theme.accent if active and row.enabled else theme.key) if on else None,
             border_radius=px(3),
             tooltip=row.hint or None,
-            ink=True,
-            on_click=lambda _: self.on_action("menu_pick", f"{depth}:{index}"),
         )
+        return pressable(cell, lambda: self.on_action("menu_pick", f"{depth}:{index}"))
 
     def _menu_row(
         self, depth: int, panel: Panel, index: int, *, wide: bool, active: bool
@@ -1508,7 +1509,7 @@ class CalculatorView:
             parts.append(ft.Text(row.hint, size=px(11), color=hint_colour, no_wrap=True))
         if row.submenu:
             parts.append(label_text("▶", size=px(10), color=colour))
-        return ft.Container(
+        line = ft.Container(
             ft.Row(parts, spacing=px(4)),
             bgcolor=(theme.accent if active and row.enabled else theme.key) if on else None,
             padding=ft.Padding.symmetric(horizontal=px(4)),
@@ -1517,15 +1518,14 @@ class CalculatorView:
             border_radius=px(3),
             border=ft.Border(top=ft.BorderSide(1, theme.menu_disabled)) if row.rule else None,
             tooltip=row.hint or None,
-            ink=True,
-            on_click=lambda _: self.on_action("menu_pick", f"{depth}:{index}"),
         )
+        return pressable(line, lambda: self.on_action("menu_pick", f"{depth}:{index}"))
 
     def _error(self, screen: Screen) -> None:
         self.error.visible = screen.error is not None
         if screen.error is None:
             return
-        self.error.content = ft.Container(
+        box = ft.Container(
             ft.Column(
                 [
                     ft.Text(
@@ -1547,9 +1547,8 @@ class CalculatorView:
             bgcolor=self.theme.error,
             padding=12,
             border_radius=6,
-            ink=True,
-            on_click=lambda _: self.on_action("escape", ""),
         )
+        self.error.content = pressable(box, lambda: self.on_action("escape", ""))
 
 
 def stub_notice(name: str, theme: Theme, px: Callable[[float], float]) -> ft.Control:
@@ -1579,19 +1578,26 @@ def stub_notice(name: str, theme: Theme, px: Callable[[float], float]) -> ft.Con
     )
 
 
-def icon_chip(
-    icon: ft.IconData, tip: str, on_click: Callable[[], None], theme: Theme, *, size: float = 16
-) -> ft.Control:
-    """A small button with a standard icon, the same shape as a `chip`."""
+def icon_chip_box(icon: ft.IconData, tip: str, theme: Theme, *, size: float = 16) -> ft.Container:
+    """How an icon chip looks, with nothing to press: on the handheld's screen it goes in
+    `pressable`, so Tab cannot land on it (cassim.app.press)."""
     return ft.Container(
         ft.Icon(icon, size=size, color=theme.key_text),
         bgcolor=theme.key,
         padding=ft.Padding.symmetric(horizontal=size / 2, vertical=size / 4),
         border_radius=6,
-        ink=True,
         tooltip=tip,
-        on_click=lambda _: on_click(),
     )
+
+
+def icon_chip(
+    icon: ft.IconData, tip: str, on_click: Callable[[], None], theme: Theme, *, size: float = 16
+) -> ft.Control:
+    """A small button with a standard icon, the same shape as a `chip`."""
+    box = icon_chip_box(icon, tip, theme, size=size)
+    box.ink = True
+    box.on_click = lambda _: on_click()
+    return box
 
 
 def chip(text: str, on_click: Callable[[], None], theme: Theme, *, on: bool = False) -> ft.Control:

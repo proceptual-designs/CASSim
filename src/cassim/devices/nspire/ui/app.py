@@ -848,7 +848,7 @@ class App:
             return
         if binding.action == "escape":
             state.clear_pending()
-        if self.sink_focused and binding.action in _SINK_KEYS:
+        if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
             return  # typed into the hidden box: on_sink turns it into keys
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":
