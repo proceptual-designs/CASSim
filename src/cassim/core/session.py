@@ -85,7 +85,7 @@ class Session:
                 full = to_text(value, replace(self.settings, digits="float14"))
                 full = to_ascii(full) if self.settings.ascii is Ascii.ON else full
         except TIError as error:
-            return Result(error.message, "", None, error.message)
+            return Result(error.message, "", None, error.message, hint=error.hint)
         except RecursionError:
             # A result with thousands of terms nests deeper than Python's stack allows.
             message = TIError(errors.MEMORY).message

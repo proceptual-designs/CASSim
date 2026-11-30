@@ -428,7 +428,7 @@ class Calculator:
         self.pending = None
         if result.error is not None:
             # a dialog, and the entry stays in the history with the message as a quoted string
-            self.error = result.error
+            self.error = result.explained  # the dialog says what in particular is wrong
             result = Result(f'"{result.error}"', "", None, result.error)
         # undo goes back to the entry as typed, cursor at its end
         before = self.entry.snapshot()
