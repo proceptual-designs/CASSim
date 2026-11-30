@@ -18,7 +18,7 @@ Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own 
 3. A program with `input` asks for each value in the Console: "Type a value for a in the box above and press Enter". Type it in the Console's box and press Enter; the program runs again from the start with every value so far. A value that looks like a number (`3`, `-1.5`, `2/3`) is a number; anything else is text, and is never run as code.
 4. **Stop** ends a program that runs too long. Loops are also limited to 1,000 passes, so a mistake cannot run forever.
 
-The **√π** button on the toolbar lists the symbols the pseudocode accepts (`←`, `≠`, `≤`, `×`, `÷`, `π`, `ⅇ`, superscript powers and more) and templates such as `√□` and `|□|`. Tap one to put it at the cursor in the Code pane, or in the Console's input box if you used that last; a template puts the cursor inside its brackets. Hover over a button to see what you can type instead, such as `<-` for `←` or `\sqrt` for `√`: the typing aid turns it into the symbol. The **Trace** button, which picks the trace layout, sits before **Run**.
+The **√π** button on the toolbar lists the symbols the pseudocode accepts (`←`, `≠`, `≤`, `×`, `÷`, `π`, `ⅇ`, superscript powers and more) and templates such as `√□` and `|□|`. Tap one to put it at the cursor in the Code pane, or in the Console's input box if you used that last; a template puts the cursor inside its brackets. Hover over a button to see what you can type instead, such as `<-` for `←` or `\sqrt` for `√`: the typing aid turns it into the symbol. The **Trace** button in the Trace Table pane's title picks the trace layout.
 
 Switch the Code pane between **Pseudocode** and **Python** to see the translation. Comments on their own line are kept in both directions.
 

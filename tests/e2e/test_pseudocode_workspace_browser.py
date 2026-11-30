@@ -86,7 +86,7 @@ def test_code_workspace_is_responsive_in_both_themes(
             page.get_by_role("button", name="Doc", exact=True).bounding_box(),
             page.get_by_role("button", name="Approx", exact=True).bounding_box(),
             page.get_by_role("button", name="Radian", exact=True).bounding_box(),
-            page.get_by_role("button", name="Trace: Vertical", exact=True).bounding_box(),
+            page.get_by_role("button", name="√π", exact=True).bounding_box(),
         ]
         assert all(box is not None for box in top_controls)
         assert (

@@ -563,7 +563,9 @@ class CodeApp:
         self.trace_pane = BoxedPane(
             "Trace Table",
             self.trace,
-            PaneOptions(height=420, minimum=240),
+            # The layout button sets this pane's layout, so it sits in its title, as the
+            # Code pane's Pseudocode | Python does; the run controls then fit one phone row.
+            PaneOptions(height=420, minimum=240, title_controls=[self.trace_layout]),
         )
         self.symbol_button = ft.Button(
             "√π",
@@ -677,7 +679,6 @@ class CodeApp:
             [
                 ft.Row(
                     [
-                        self.trace_layout,
                         self.run_button,
                         self.stop_button,
                         # One block, so a phone wraps it whole below Trace and Run rather

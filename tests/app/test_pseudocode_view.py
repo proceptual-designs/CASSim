@@ -1337,7 +1337,10 @@ def test_the_palette_button_replaces_the_trace_toggle_on_the_toolbar() -> None:
     assert app.symbol_button in app.toolbar.controls
     assert app.trace_layout not in app.toolbar.controls
     first_row = app.trace_controls.controls[0].controls  # ty: ignore[unresolved-attribute]
-    assert first_row.index(app.trace_layout) == first_row.index(app.run_button) - 1
+    assert first_row[0] is app.run_button  # Run, then First | Back | Step | Last
+    assert app.trace_layout not in first_row
+    # the layout button is in the Trace Table pane's title (Simon, 2026-12-01)
+    assert app.trace_layout in _controls_in(app.trace_pane.container)
 
 
 def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -> None:
@@ -1482,3 +1485,13 @@ def test_a_program_waiting_for_input_asks_for_it_in_the_console() -> None:
         app.submit_console(event)  # ty: ignore[invalid-argument-type]
     assert str(app.console.value).endswith("2.09455")
     assert "Type a value" not in str(app.console.value).splitlines()[-1]
+
+
+def _controls_in(control: object) -> list[object]:
+    found: list[object] = [control]
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child]:
+            if isinstance(item, ft.Control):
+                found.extend(_controls_in(item))
+    return found
