@@ -175,6 +175,25 @@ complete by 0.95 s.
     is 22 px either side by touch. Checked both ways on both axes.
   - *Measured after it:* pans and pinches of 0.3 to 1.5 s with no frame gap over 45 ms while
     the fingers are down; one gap of 80 to 120 ms when the full drawing arrives.
+- **Fuzzing and the pointer (2026-11-30, over USB).**
+  - *Random real gestures,* about 240 rounds (`adb shell input`: pans any way, flicks, drags
+    straight along where the axes are, taps, long presses, quick pairs of pans, keypad keys;
+    pinches by touch events over the debugging link). After each the page had to be drawing
+    (no frame over 1 s) and the app answering (a small pan had to move the window within
+    4 s). No freeze. The worst frame was about 35 ms.
+  - *A small slow pinch opens the context menu:* the first finger counts as a long press
+    before the pinch is taken for one. With the menu open the plot takes no drag until Esc.
+    Not fixed: Flet does not say how many fingers are down at a long press.
+  - *A freeze of about 30 s (Simon, by hand) was most likely the curve's points.* Zoomed far
+    in on 1/x every piece of the curve is a long way off the plot, and each was worked out to
+    the last depth: 256 points for every pixel across, about 98,000, for each drawing (0.5 s
+    in CPython on the PC; many seconds in the browser on the phone). Pieces a whole window
+    off the plot are no longer worked out further (under 3,000 points), and one curve stops
+    at 12,000. Not measured on the phone before the fix.
+  - *The centre key's pointer,* filmed while the key was pushed to the right for 2.5 s, the
+    arrow found in each frame. Build of 2026-11-29: 13 to 21 moves a second, gaps up to
+    0.42 s, jumps of 33 to 51 px. Now: 85 to 90 moves a second, no gap over 23 ms, no jump
+    over 15 px. Joystick only; the touchpad way was not measured.
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard
