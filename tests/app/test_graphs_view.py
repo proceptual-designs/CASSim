@@ -702,3 +702,25 @@ def test_a_right_click_or_long_press_names_what_is_under_it() -> None:
         ("context_menu", "graphs_context_point:0"),
         ("context_menu", "graphs_context_point:0"),
     ]
+
+
+def test_on_an_axis_a_graph_under_the_pointer_gets_the_menu() -> None:
+    """A curve that runs along an axis (sin x) is inside the axis's strip."""
+    view, graphs, actions = _drawn("sin(x)")
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    handle = view._handle_controls["axis", "x+"]
+    left, top = cast("float", handle.left), cast("float", handle.top)
+    x = left + 40
+    gx = graphs.window.x_min + x * (graphs.window.x_max - graphs.window.x_min) / view._width
+    _, on_curve = graphs.window.to_screen(gx, math.sin(gx), view._width, view._plot_height)
+    actions.clear()
+    view._handle_context(
+        ("axis", "x+"),
+        cast("ft.TapEvent", SimpleNamespace(local_position=ft.Offset(40, on_curve - top))),
+    )
+    view._handle_context(("axis", "y+"), None)
+    assert actions == [
+        ("context_menu", "graphs_context_graph:f1"),
+        ("context_menu", "graphs_context_axis"),
+    ]

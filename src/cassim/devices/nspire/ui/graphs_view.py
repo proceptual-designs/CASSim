@@ -64,6 +64,13 @@ TOUCH_AXIS_GAP = 24.0  # round the origin a drag stays a pan
 FINGER = 44.0
 
 
+class _At:
+    """A place on the plot, where an event's is wanted."""
+
+    def __init__(self, local_position: ft.Offset) -> None:
+        self.local_position = local_position
+
+
 def _finger_sized(box: _Box) -> _Box:
     """The box grown about its middle to a fingertip's height, and width if it is narrower."""
     left, top, width, height = box
@@ -564,8 +571,8 @@ class GraphsView:
         def start(event: ft.DragStartEvent) -> None:
             self._handle_start(key, event)
 
-        handle.on_secondary_tap_down = lambda _: self._handle_context(key)
-        handle.on_long_press_start = lambda _: self._handle_context(key)
+        handle.on_secondary_tap_down = lambda event: self._handle_context(key, event)
+        handle.on_long_press_start = lambda event: self._handle_context(key, event)
         if key[0] != "axis":
             handle.on_pan_start = start
             handle.on_pan_update = self._handle_update
@@ -642,18 +649,40 @@ class GraphsView:
         if self._tool_active and position is not None:
             self._act("graphs", f"tap:{position.x:.17g},{position.y:.17g}")
 
-    def _context(self, event: ft.TapEvent | ft.LongPressStartEvent) -> None:
+    def _context(self, event: ft.TapEvent | ft.LongPressStartEvent, *, empty: str = "plot") -> None:
         """A right click or a long press on the plot that no handle took: the menu of the
-        graph under it, or of empty space."""
+        graph under it, or of empty space (`empty`)."""
         self._finger_until = 0.0  # a long press: no pan comes of it
-        target, position = "plot", event.local_position
+        target, position = empty, event.local_position
         if self._graphs is not None and position is not None:
-            target = graph_context.target_at(self._graphs, position.x, position.y)
+            near = FINGER / 2 if self.touch() else graph_actions.NEAR_PIXELS
+            found = graph_context.target_at(self._graphs, position.x, position.y, near)
+            target = empty if found == "plot" else found
         self._act("context_menu", graph_context.PREFIX + target)
 
-    def _handle_context(self, key: tuple[str, str]) -> None:
-        """A right click or a long press on a handle: the menu of what the handle moves."""
+    def _handle_context(
+        self, key: tuple[str, str], event: ft.TapEvent | ft.LongPressStartEvent | None = None
+    ) -> None:
+        """A right click or a long press on a handle: the menu of what the handle moves. On an
+        axis's strip a graph under the pointer comes first: a curve that runs along an axis
+        (sin x) would otherwise never get its own menu."""
         kind, which = key
+        handle = self._handle_controls.get(key)
+        position = None if event is None else event.local_position
+        if kind == "axis" and handle is not None and position is not None:
+            self._context(
+                cast(
+                    "ft.TapEvent",
+                    _At(
+                        ft.Offset(
+                            cast("float", handle.left) + position.x,
+                            cast("float", handle.top) + position.y,
+                        )
+                    ),
+                ),
+                empty="axis",
+            )
+            return
         target = {
             "axis": "axis",
             "drag_label": f"label:{which}",

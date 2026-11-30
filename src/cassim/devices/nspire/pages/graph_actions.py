@@ -132,8 +132,9 @@ def _viewport(graphs: Graphs) -> Viewport:
     return Viewport(graphs.window, width, height)
 
 
-def curve_at(graphs: Graphs, x: float, y: float) -> int | None:
-    """The plotted function whose curve passes within a few pixels of screen point (x, y)."""
+def curve_at(graphs: Graphs, x: float, y: float, near: float = NEAR_PIXELS) -> int | None:
+    """The plotted function whose curve passes within `near` pixels of screen point (x, y),
+    above or below it."""
     viewport = _viewport(graphs)
     window = viewport.window
     gx = window.x_min + x * (window.x_max - window.x_min) / viewport.width
@@ -149,7 +150,7 @@ def curve_at(graphs: Graphs, x: float, y: float) -> int | None:
             continue
         _, sy = viewport.window.to_screen(gx, value, viewport.width, viewport.height)
         distance = abs(sy - y)
-        if distance <= NEAR_PIXELS and (best is None or distance < best[0]):
+        if distance <= near and (best is None or distance < best[0]):
             best = (distance, index)
     return best[1] if best is not None else None
 

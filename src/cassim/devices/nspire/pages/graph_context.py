@@ -26,10 +26,10 @@ def _grey(label: str, key: str) -> MenuItem:
     return MenuItem(label, key=key, enabled=False)
 
 
-def target_at(graphs: Graphs, x: float, y: float) -> str:
-    """What is at screen point (x, y), for a click that no handle took: `graph:f1` on a curve,
-    `plot` on empty space."""
-    index = graph_actions.curve_at(graphs, x, y)
+def target_at(graphs: Graphs, x: float, y: float, near: float = graph_actions.NEAR_PIXELS) -> str:
+    """What is at screen point (x, y), for a click that no handle took: `graph:f1` on a curve
+    (within `near` pixels: a finger needs more than a mouse), `plot` on empty space."""
+    index = graph_actions.curve_at(graphs, x, y, near)
     if index is None:
         return "plot"
     return f"graph:{graphs.functions[index].name}"
