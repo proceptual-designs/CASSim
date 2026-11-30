@@ -19,7 +19,12 @@ from cassim.core.results import latex_for_markdown
 from cassim.device.editor import format_target
 from cassim.device.keys import Action
 from cassim.device.math_layout import lines
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_context
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_axis,
+    graph_context,
+)
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
@@ -255,6 +260,7 @@ class GraphsView:
         """Draw the plot alone, at the size the last refresh gave it. A pinch or wheel zoom
         changes only the window, so it redraws just this (not the entry line above it)."""
         self._graphs = graphs
+        graphs.text_scale = self.text_scale()
         self._origin = graphs.window.to_screen(0, 0, self._width, self._plot_height)
         scene = graphs.scene(self._width, self._plot_height, rough=self.rough)
         colours = graph_colours(self.theme)
@@ -508,6 +514,16 @@ class GraphsView:
             if 0 <= ox <= width:
                 boxes["axis", "y-"] = (ox - reach, 0, 2 * reach, oy - gap)
                 boxes["axis", "y+"] = (ox - reach, oy + gap, 2 * reach, height - oy - gap)
+            # The values at the ends of the axes and at their first ticks: a click picks
+            # one, and a click on the picked one opens it to be typed over (`graph_axis`).
+            named = graph_axis.labels(
+                Viewport(graphs.window, width, height),
+                graphs.show_end_values,
+                (graphs.x_scale, graphs.y_scale),
+            )
+            for name, label in named.items():
+                box = graph_axis.box(label, self.text_scale())
+                boxes["axis_label", name] = _finger_sized(box) if touch else box
         anchors: dict[tuple[str, str], tuple[float, float]] = {}
         for name, box in self._label_boxes.items():
             boxes["drag_label", name] = _finger_sized(box) if touch else box
@@ -557,7 +573,7 @@ class GraphsView:
                 handle = self._new_handle(key)
                 self._handle_controls[key] = handle
             handle.left, handle.top, handle.width, handle.height = left, top, width, height
-            (inner if key[0] == "axis" else outer).append(handle)
+            (inner if key[0] in ("axis", "axis_label") else outer).append(handle)
         return inner, outer
 
     def _new_handle(self, key: tuple[str, str]) -> ft.GestureDetector:
@@ -573,6 +589,10 @@ class GraphsView:
 
         handle.on_secondary_tap_down = lambda event: self._handle_context(key, event)
         handle.on_long_press_start = lambda event: self._handle_context(key, event)
+        if key[0] == "axis_label":
+            # Only a click: inside the viewer, so a drag that starts on it still pans
+            handle.on_tap = lambda _: self._act("graphs", f"axis_tap:{key[1]}")
+            return handle
         if key[0] != "axis":
             handle.on_pan_start = start
             handle.on_pan_update = self._handle_update
@@ -685,6 +705,7 @@ class GraphsView:
             return
         target = {
             "axis": "axis",
+            "axis_label": "axis",
             "drag_label": f"label:{which}",
             "drag_text": f"text:{which}",
             "drag_point": f"point:{which}",

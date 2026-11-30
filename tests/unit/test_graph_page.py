@@ -7,7 +7,12 @@ from cassim.device.editor import Kind, Template, format_target
 from cassim.device.engine import EngineCore, EngineError, RemoteSession, graph_compile_op
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document, PageKind, loads
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_context
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_axis,
+    graph_context,
+)
 from cassim.devices.nspire.pages.graphs import (
     FUNCTION_COLOURS,
     GRAPH_ANS,
@@ -20,7 +25,7 @@ from cassim.devices.nspire.pages.graphs import (
 )
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
-from cassim.graph.sampling import Window
+from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Dots, Label, Polyline, Segments
 
 
@@ -862,3 +867,112 @@ def test_a_graphs_context_menu_acts_on_its_graph_text_or_point() -> None:
     assert graphs.texts == []
     state.run_action("graphs", "delete_object:0")
     assert graphs.objects == []
+
+
+def _axis_page() -> tuple[AppState, Graphs]:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x")
+    state.key_event("Escape")  # the entry line away: keys go to the page
+    graphs.scene(318, 212)
+    return state, graphs
+
+
+def _type(state: AppState, text: str) -> None:
+    for character in text:
+        state.key_event(character)
+
+
+def test_an_end_value_is_picked_then_opened_and_typed_over() -> None:
+    """FR-GRAPH-002 (Simon, 2026-11-30): a click picks an axis's end value, a click on the
+    picked one opens it, what is typed replaces it, and Enter sets that bound of the window."""
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    assert graphs.axis_edit is not None
+    assert not graphs.axis_edit.editing  # picked only
+    state.run_action("graphs", "axis_tap:xmax")
+    assert graphs.axis_edit.editing
+    assert graphs.axis_edit.text == "10"
+    _type(state, "25")  # the first key replaces the value
+    assert graphs.axis_edit.text == "25"
+    state.key_event("Backspace")
+    _type(state, "0")
+    state.key_event("Enter")
+    assert graphs.axis_edit is None
+    assert graphs.window.x_max == 20
+    assert graphs.window.x_min == -10
+
+
+def test_tab_goes_round_the_four_ends_clockwise() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.key_event("Enter")  # Enter opens the picked one too
+    _type(state, "8")
+    seen = []
+    for typed in ("-4", "-8", "4"):
+        state.key_event("Tab")
+        assert graphs.axis_edit is not None
+        seen.append(graphs.axis_edit.name)
+        _type(state, typed)
+    state.key_event("Tab")
+    assert graphs.axis_edit is not None
+    assert [*seen, graphs.axis_edit.name] == ["ymin", "xmin", "ymax", "xmax"]
+    state.key_event("Escape")
+    assert graphs.axis_edit is None
+    assert graphs.window == Window(-8, 8, -4, 4)
+
+
+def test_a_value_that_will_not_do_keeps_the_label_open() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmin")
+    state.run_action("graphs", "axis_tap:xmin")
+    _type(state, "50")  # past the other end
+    state.key_event("Enter")
+    assert graphs.axis_edit is not None
+    assert graphs.window.x_min == -10
+    state.key_event("Escape")  # Esc drops it
+    assert graphs.axis_edit is None
+    assert graphs.window.x_min == -10
+
+
+def test_the_first_ticks_value_sets_the_spacing_of_its_axis() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xscale")
+    state.run_action("graphs", "axis_tap:xscale")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == "1"  # the automatic spacing
+    _type(state, "2.5")
+    state.key_event("Tab")  # on to the other axis's
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.name == "yscale"
+    _type(state, "2")
+    state.key_event("Enter")
+    assert (graphs.x_scale, graphs.y_scale) == (2.5, 2)
+    assert graph_axis.ticks(graphs.x_scale, -10, 10) == (-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10)
+    labels = graph_axis.labels(Viewport(graphs.window, 318, 212), True, (2.5, 2))
+    assert (labels["xscale"].text, labels["yscale"].text) == ("2.5", "2")
+    # too many ticks to draw: automatic until the window suits it again
+    assert graph_axis.ticks(0.001, -10, 10) == graph_axis.ticks(None, -10, 10)
+    again = loads(dumps(state.document))  # kept with the page
+    reloaded = graphs_of(again.current)
+    assert reloaded is not None
+    assert (reloaded.x_scale, reloaded.y_scale) == (2.5, 2)
+
+
+def test_a_picked_label_is_framed_and_an_open_one_shows_what_is_typed() -> None:
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:ymax")
+    scene = graphs.scene(318, 212)
+    tool = next(layer for layer in scene.layers if layer.name == "tool")
+    assert [type(shape).__name__ for shape in tool.shapes] == ["Segments"]
+    state.run_action("graphs", "axis_tap:ymax")
+    _type(state, "9")
+    scene = graphs.scene(318, 212)
+    tool = next(layer for layer in scene.layers if layer.name == "tool")
+    assert [shape.text for shape in tool.shapes if isinstance(shape, Label)] == ["9|"]
+    grid = next(layer for layer in scene.layers if layer.name == "grid")
+    assert "6.67" not in [shape.text for shape in grid.shapes if isinstance(shape, Label)]
+    state.run_action("graphs_gesture", "5,0,1,0,0")  # the plot is moved: the label is let go
+    assert graphs.axis_edit is None

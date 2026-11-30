@@ -25,6 +25,7 @@ from cassim.devices.nspire.menus import entry_context, history_context, todo
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
+    graph_axis,
     graph_context,
     graph_tools,
 )
@@ -519,6 +520,8 @@ class AppState:
             self.retain_sheets()
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
+        if graph_axis.key(graphs, binding):
+            return  # an axis label is being typed over
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
@@ -630,7 +633,7 @@ class AppState:
             if self.show_wizard is not None:
                 self.show_wizard(dialogs[argument](graphs))
             return
-        if graph_context.perform(graphs, argument):
+        if graph_context.perform(graphs, argument) or graph_axis.perform(graphs, argument):
             return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)

@@ -1,0 +1,326 @@
+"""The axes of a Graphs page: their ticks and labels, and editing a label in place.
+
+The values at the ends of the axes and the first tick's value on each can be picked and typed
+over (Simon, 2026-11-30, as on the device): a click picks a label, a second click or Enter
+opens it, what is typed replaces it, Enter keeps it and Esc drops it. Tab keeps it and goes on:
+round the four ends clockwise, or between the two tick values. An end sets that bound of the
+window; a tick value sets the spacing of that axis's ticks.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+from cassim.graph.sampling import Viewport, automatic_tick_step, tick_values
+from cassim.graph.scene import Align, Fill, Label, Segments, Shape, Stroke
+from cassim.graph.zoom import parse_window_value, window_text
+
+if TYPE_CHECKING:
+    from cassim.device.keys import Binding
+    from cassim.devices.nspire.pages.graphs import Graphs
+
+ENDS = ("xmax", "ymin", "xmin", "ymax")  # clockwise, from the right
+SCALES = ("xscale", "yscale")
+MAX_TICKS = 60  # a spacing that would draw more ticks than this is not used: automatic instead
+_TYPED = frozenset("0123456789.-−ᴇ")
+_TICK = 3.0
+
+
+@dataclass
+class AxisEdit:
+    """The axis label that is picked, and what is being typed into it."""
+
+    name: str
+    editing: bool = False
+    text: str = ""
+    fresh: bool = True  # nothing typed yet: the first key replaces the value
+
+
+def step(scale: float | None, minimum: float, maximum: float) -> float:
+    """The spacing of an axis's ticks: the one set for it, or the automatic one."""
+    if scale is not None and 0 < (maximum - minimum) / scale <= MAX_TICKS:
+        return scale
+    return automatic_tick_step(minimum, maximum)
+
+
+def ticks(scale: float | None, minimum: float, maximum: float) -> tuple[float, ...]:
+    if scale is None or step(scale, minimum, maximum) != scale:
+        return tick_values(minimum, maximum)
+    return tuple(
+        n * scale for n in range(math.ceil(minimum / scale), math.floor(maximum / scale) + 1)
+    )
+
+
+def _format_end_values(minimum: float, maximum: float) -> tuple[str, str]:
+    for precision in range(3, 18):
+        found = (f"{minimum:.{precision}g}", f"{maximum:.{precision}g}")
+        if found[0] != found[1]:
+            return found
+    return (repr(minimum), repr(maximum))
+
+
+def _format_tick(value: float) -> str:
+    return f"{value:.3g}" if math.isfinite(value) else ""
+
+
+def labels(
+    viewport: Viewport, show_end_values: bool, scales: tuple[float | None, float | None]
+) -> dict[str, Label]:
+    """The labels that can be edited, by name: the four ends and the two first ticks, those
+    that are drawn."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    origin_x, origin_y = window.to_screen(0, 0, width, height)
+    found: dict[str, Label] = {}
+    if window.y_min <= 0 <= window.y_max:
+        label_y = min(max(origin_y + 4, 0), height - 12)
+        minimum, maximum = _format_end_values(window.x_min, window.x_max)
+        if show_end_values:
+            found["xmin"] = Label(2, label_y, minimum, 10, "axis")
+            found["xmax"] = Label(width - 2, label_y, maximum, 10, "axis", Align.RIGHT)
+        marks = ticks(scales[0], window.x_min, window.x_max)
+        positive = (
+            next((value for value in marks if 0 < value < window.x_max), None)
+            if window.x_min <= 0
+            else None
+        )
+        if positive is not None:
+            x, _ = window.to_screen(positive, 0, width, height)
+            found["xscale"] = Label(x + 3, label_y, _format_tick(positive), 10, "axis")
+    if window.x_min <= 0 <= window.x_max:
+        label_x = max(origin_x - 6, 0)
+        minimum, maximum = _format_end_values(window.y_min, window.y_max)
+        if show_end_values:
+            found["ymax"] = Label(label_x, 1, maximum, 10, "axis", Align.RIGHT)
+            found["ymin"] = Label(label_x, height - 12, minimum, 10, "axis", Align.RIGHT)
+        marks = ticks(scales[1], window.y_min, window.y_max)
+        positive = (
+            next((value for value in marks if 0 < value < window.y_max), None)
+            if window.y_min <= 0
+            else None
+        )
+        if positive is not None:
+            _, y = window.to_screen(0, positive, width, height)
+            found["yscale"] = Label(
+                label_x, max(y - 12, 0), _format_tick(positive), 10, "axis", Align.RIGHT
+            )
+    return found
+
+
+def axis_shapes(
+    viewport: Viewport,
+    show_end_values: bool,
+    scales: tuple[float | None, float | None] = (None, None),
+    hidden: str = "",
+) -> list[Shape]:
+    """The axes with their ticks and labels. `hidden` names a label left out: the one being
+    typed over."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    origin_x, origin_y = window.to_screen(0, 0, width, height)
+    segments: list[tuple[float, float]] = []
+    named = {
+        name: label
+        for name, label in labels(viewport, show_end_values, scales).items()
+        if name != hidden
+    }
+    found: list[Shape] = []  # in the order they have always been drawn
+
+    def add(*names: str) -> None:
+        found.extend(named[name] for name in names if name in named)
+
+    if window.y_min <= 0 <= window.y_max:
+        segments.extend(((0, origin_y), (width, origin_y)))
+        segments.extend(((width - 5, origin_y - 4), (width, origin_y)))
+        segments.extend(((width - 5, origin_y + 4), (width, origin_y)))
+        for value in ticks(scales[0], window.x_min, window.x_max):
+            x, _ = window.to_screen(value, 0, width, height)
+            segments.extend(((x, origin_y - _TICK), (x, origin_y + _TICK)))
+        add("xmin", "xmax")
+        found.append(Label(width - 4, max(origin_y - 15, 0), "x", 11, "axis", Align.RIGHT))
+        add("xscale")
+    if window.x_min <= 0 <= window.x_max:
+        segments.extend(((origin_x, 0), (origin_x, height)))
+        segments.extend(((origin_x - 4, 5), (origin_x, 0)))
+        segments.extend(((origin_x + 4, 5), (origin_x, 0)))
+        for value in ticks(scales[1], window.y_min, window.y_max):
+            _, y = window.to_screen(0, value, width, height)
+            segments.extend(((origin_x - _TICK, y), (origin_x + _TICK, y)))
+        add("ymax", "ymin")
+        found.append(Label(min(origin_x + 5, width - 11), 1, "y", 11, "axis"))
+        add("yscale")
+    return [Segments(tuple(segments), Stroke("axis", 1.2)), *found] if segments else []
+
+
+def box(label: Label, text_scale: float = 1.0) -> tuple[float, float, float, float]:
+    """About where `label` is drawn: left, top, width, height."""
+    size = label.size * text_scale
+    width = 0.62 * size * max(len(label.text), 1) + 4
+    left = label.x - width if label.align is Align.RIGHT else label.x
+    return left, label.y, width, 1.35 * size
+
+
+# ---- picking and typing ---------------------------------------------------------------------
+
+
+def _scales(graphs: Graphs) -> tuple[float | None, float | None]:
+    return graphs.x_scale, graphs.y_scale
+
+
+def _viewport(graphs: Graphs) -> Viewport:
+    return Viewport(graphs.window, *graphs.viewport_size)
+
+
+def _drawn(graphs: Graphs) -> dict[str, Label]:
+    if not graphs.show_axes:
+        return {}
+    return labels(_viewport(graphs), graphs.show_end_values, _scales(graphs))
+
+
+def value_text(graphs: Graphs, name: str) -> str:
+    """The value a label stands for, in full, as typing starts from it."""
+    window = graphs.window
+    if name in ENDS:
+        return window_text(
+            {
+                "xmin": window.x_min,
+                "xmax": window.x_max,
+                "ymin": window.y_min,
+                "ymax": window.y_max,
+            }[name]
+        )
+    if name == "xscale":
+        return f"{step(graphs.x_scale, window.x_min, window.x_max):.12g}"
+    return f"{step(graphs.y_scale, window.y_min, window.y_max):.12g}"
+
+
+def _open(graphs: Graphs, name: str) -> None:
+    graphs.axis_edit = AxisEdit(name, editing=True, text=value_text(graphs, name))
+
+
+def tap(graphs: Graphs, name: str) -> None:
+    """A click on label `name`: it is picked, and a click on the picked one opens it. A click
+    anywhere else (an empty name) lets go."""
+    edit = graphs.axis_edit
+    if name not in _drawn(graphs):
+        graphs.axis_edit = None
+    elif edit is None or edit.name != name:
+        if edit is not None and edit.editing:
+            _commit(graphs)
+        graphs.axis_edit = AxisEdit(name)
+    elif not edit.editing:
+        _open(graphs, name)
+
+
+def _typed_value(edit: AxisEdit) -> float | None:
+    """The number typed, if it is one that will do for the label."""
+    try:
+        value = parse_window_value(edit.text)
+    except ValueError:
+        return None
+    if not math.isfinite(value) or (edit.name in SCALES and value <= 0):
+        return None
+    return value
+
+
+def _commit(graphs: Graphs) -> bool:
+    """Keep what was typed. False if it will not do (not a number, or a bound past the other):
+    the label stays open."""
+    edit = graphs.axis_edit
+    if edit is None or not edit.editing or edit.fresh:
+        return True  # nothing typed: nothing changes
+    value = _typed_value(edit)
+    if value is None:
+        return False
+    if edit.name == "xscale":
+        graphs.x_scale = value
+    elif edit.name == "yscale":
+        graphs.y_scale = value
+    else:
+        field = {"xmin": "x_min", "xmax": "x_max", "ymin": "y_min", "ymax": "y_max"}[edit.name]
+        try:
+            graphs.set_window(replace(graphs.window, **{field: value}))
+        except ValueError:
+            return False
+    return True
+
+
+def _next(graphs: Graphs, name: str) -> str:
+    order = ENDS if name in ENDS else SCALES
+    drawn = _drawn(graphs)
+    at = order.index(name)
+    for offset in range(1, len(order) + 1):
+        found = order[(at + offset) % len(order)]
+        if found in drawn:
+            return found
+    return name
+
+
+def key(graphs: Graphs, binding: Binding) -> bool:
+    """A key while a label is picked. False if the key is not for it (the label is let go)."""
+    edit = graphs.axis_edit
+    if edit is None:
+        return False
+    action = binding.action
+    if action == "graphs" and binding.arg.startswith("axis_tap:"):
+        return False  # a click on a label: `tap` has it
+    if not edit.editing:
+        if action in ("enter", "tab"):
+            _open(graphs, edit.name)
+            return True
+        graphs.axis_edit = None
+        return action == "escape"
+    if action in ("insert", "insert_linear") and all(c in _TYPED for c in binding.arg):
+        typed = binding.arg.replace("−", "-")
+        edit.text = typed if edit.fresh else edit.text + typed
+        edit.fresh = False
+    elif action == "backspace":
+        edit.text = "" if edit.fresh else edit.text[:-1]
+        edit.fresh = False
+    elif action in ("enter", "approximate"):
+        if _commit(graphs):
+            graphs.axis_edit = None
+    elif action == "tab":
+        if _commit(graphs):
+            _open(graphs, _next(graphs, edit.name))
+    elif action == "escape":
+        graphs.axis_edit = None
+    elif action in ("graphs", "graphs_gesture", "context_menu", "open_menu"):
+        graphs.axis_edit = None  # the plot was clicked or moved: what was typed is dropped
+        return False
+    return True
+
+
+def perform(graphs: Graphs, argument: str) -> bool:
+    """The `graphs` action of a click on a label: `axis_tap:xmax`. False if not that."""
+    verb, _, name = argument.partition(":")
+    if verb != "axis_tap":
+        return False
+    tap(graphs, name)
+    return True
+
+
+def edit_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
+    """The picked label's frame; while it is open, its box with what is typed and a cursor."""
+    edit = graphs.axis_edit
+    if edit is None or not graphs.show_axes:
+        return ()
+    label = labels(viewport, graphs.show_end_values, _scales(graphs)).get(edit.name)
+    if label is None:
+        return ()
+    if edit.editing:
+        label = replace(label, text=edit.text + "|", colour="ink")
+    left, top, width, height = box(label, graphs.text_scale)
+    left = max(0.0, min(left, viewport.width - width))
+    corners = (
+        (left - 2, top - 1),
+        (left + width, top - 1),
+        (left + width, top + height),
+        (left - 2, top + height),
+    )
+    outline = tuple(point for n in range(4) for point in (corners[n], corners[(n + 1) % 4]))
+    frame = Segments(outline, Stroke("cursor", 1.2))
+    if not edit.editing:
+        return (frame,)
+    typed = replace(label, x=left if label.align is Align.LEFT else left + width)
+    return (Fill(corners, "paper", 1.0), frame, typed)
