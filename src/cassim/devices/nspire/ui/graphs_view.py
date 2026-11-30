@@ -33,6 +33,7 @@ from cassim.devices.nspire.pages.graphs import (
     axis_drag_factor,
     function_colour,
 )
+from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.graph.sampling import Viewport, Window
 
 _FUNCTION_HEIGHT = 52
@@ -154,13 +155,18 @@ class GraphsView:
             drag_interval=16,
             expand=True,
         )
-        self.control = ft.Column(
-            [self.functions, self._plot_gestures],
-            spacing=0,
-            expand=True,
-        )
+        # ctrl+T splits the page: the plot on the left, the table on the right (4e)
+        self.table = GraphTableView(theme, on_action, scale)
+        self._left = ft.Column([self.functions, self._plot_gestures], spacing=0, expand=True)
+        self.control = ft.Row([self._left, self.table.control], spacing=0, expand=True)
 
     def refresh(self, graphs: Graphs, width: float, height: float) -> None:
+        if graphs.table is not None:  # the table takes the right half
+            table_width = width / 2
+            width -= table_width
+            self.table.refresh(graphs, table_width, height)
+        else:
+            self.table.refresh(graphs, 0, height)
         self._width, self._height = max(width, 120), max(height, 100)
         self._tool_active = graphs.tools.tool is not None
         self._graphs = graphs
@@ -666,6 +672,9 @@ class GraphsView:
         """A tap on the plot is a zoom tool's point or a trace's x (touch first, FR-GRAPH-002)."""
         position = event.local_position
         self._finger_until = 0.0  # it lifted
+        table = None if self._graphs is None else self._graphs.table
+        if table is not None and table.focused:
+            self._act("graphs", "table_focus:graph")  # a tap on the plot gives it the keys
         if self._tool_active and position is not None:
             self._act("graphs", f"tap:{position.x:.17g},{position.y:.17g}")
         elif self._graphs is not None and self._graphs.axis_edit is not None:

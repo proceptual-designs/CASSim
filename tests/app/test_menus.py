@@ -330,13 +330,23 @@ def _enabled_leaves(item: MenuItem) -> list[MenuItem]:
     return [leaf for child in item.items for leaf in _enabled_leaves(child)]
 
 
+# Keys only a Graphs page has (ctrl+T, its split-screen table): checked on a Graphs page
+GRAPHS_ACTIONS = frozenset({"graphs"})
+
+
 def _assert_action_dispatches(
-    binding: Binding, *, sheet_page: bool, monkeypatch: pytest.MonkeyPatch
+    binding: Binding,
+    *,
+    sheet_page: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    graphs_page: bool = False,
 ) -> None:
     """Follow AppState's real routing, checking the actual page handler tables on arrival."""
     state = AppState()
     if sheet_page:
         state.run_action("add_page", "spreadsheet")
+    if graphs_page:
+        state.run_action("add_page", "graphs")
     calculator = calculator_of(state.document.current)
     sheet = state.sheet
     handled: list[str] = []
@@ -358,6 +368,14 @@ def _assert_action_dispatches(
     with monkeypatch.context() as patch:
         patch.setattr(state, "_shell_action", shell)
         patch.setattr(state, "_document_action", document)
+        if state.graphs is not None:
+            graphs_key = state._graphs_key
+
+            def graphs_action(graphs: Any, candidate: Binding) -> None:
+                graphs_key(graphs, candidate)
+                handled.append("graphs")
+
+            patch.setattr(state, "_graphs_key", graphs_action)
         if calculator is not None:
 
             def calculator_action(candidate: Binding) -> None:
@@ -402,7 +420,10 @@ def test_profile_actions_reach_handlers(
     actions = {binding.action: binding for binding in keymap.values()}
     for binding in actions.values():
         _assert_action_dispatches(
-            binding, sheet_page=binding.action in SHEET_ACTIONS, monkeypatch=monkeypatch
+            binding,
+            sheet_page=binding.action in SHEET_ACTIONS,
+            graphs_page=binding.action in GRAPHS_ACTIONS,
+            monkeypatch=monkeypatch,
         )
 
 

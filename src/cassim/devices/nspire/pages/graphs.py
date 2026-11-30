@@ -16,7 +16,13 @@ from cassim.device.editor_ast import row_from_text
 from cassim.device.engine import RemoteSession, graph_compile_op
 from cassim.device.entry_session import EntrySession
 from cassim.device.keys import Binding
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_axis, graph_tools
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_axis,
+    graph_table,
+    graph_tools,
+)
 from cassim.doc.document import PageType
 from cassim.graph.sampling import (
     FINE,
@@ -199,6 +205,7 @@ class Graphs:
         self.x_scale: float | None = None
         self.y_scale: float | None = None
         self.axis_edit: graph_axis.AxisEdit | None = None  # the axis label picked; not saved
+        self.table: graph_table.GraphTable | None = None  # the split-screen table, if shown
         self.text_scale = 1.0  # how much larger the view draws a plot's text
 
     @property
@@ -593,6 +600,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
         "label_places": {name: list(place) for name, place in graphs.label_places.items()},
+        "table": None if graphs.table is None else graphs.table.dump(),
         "active": graphs.active_index,
         "functions": [
             {
@@ -724,6 +732,7 @@ def load_graphs(
                 entry.editing.forget_undo()
     _load_objects(graphs, data)
     _load_active(graphs, data)
+    graphs.table = graph_table.GraphTable.load(data.get("table"))
     yield from ()
     return graphs
 
