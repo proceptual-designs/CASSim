@@ -27,6 +27,7 @@ from cassim.devices.nspire.pages import (
     graph_analyze,
     graph_axis,
     graph_context,
+    graph_table,
     graph_tools,
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
@@ -593,8 +594,8 @@ class AppState:
             self.retain_sheets()
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
-        if graph_axis.key(graphs, binding):
-            return  # an axis label is being typed over
+        if graph_axis.key(graphs, binding) or self._graph_table_key(graphs, binding):
+            return  # an axis label is being typed over, or the table has the key
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
@@ -648,8 +649,6 @@ class AppState:
             notes.focus(binding.arg)
         elif action == "notes":
             self._notes_action(notes, binding.arg)
-        elif action == "open_menu" and binding.arg == "menu":
-            self._open_menu("menu_notes")
         elif action in ("undo", "redo"):
             self._page_undo(action)
         else:
@@ -661,6 +660,16 @@ class AppState:
             notes.insert_math_box()
         elif argument in ("evaluate", "approximate", "replace"):
             notes.evaluate(approximate=argument == "approximate", replace=argument == "replace")
+
+    def _graph_table_key(self, graphs: Graphs, binding: Binding) -> bool:
+        """A key for the split-screen table while it has the focus; Right past its last column
+        asks which function to add."""
+        if graph_table.key(graphs, binding):
+            return True
+        if binding.action == "right" and graph_table.wants_choice(graphs):
+            self._open_menu(graph_table.CHOOSE_MENU)
+            return True
+        return False
 
     def _graphs_entry_key(self, graphs: Graphs, binding: Binding) -> bool:
         """The keys that hide the entry line or bring it back, and those that do nothing while
@@ -734,12 +743,17 @@ class AppState:
         dialogs = {
             "dialog:window": graph_tools.window_wizard,
             "dialog:trace_step": graph_tools.trace_step_wizard,
+            "dialog:table": graph_table.settings_wizard,
         }
         if argument in dialogs:
             if self.show_wizard is not None:
                 self.show_wizard(dialogs[argument](graphs))
             return
-        if graph_context.perform(graphs, argument) or graph_axis.perform(graphs, argument):
+        if (
+            graph_context.perform(graphs, argument)
+            or graph_axis.perform(graphs, argument)
+            or graph_table.perform(graphs, argument)
+        ):
             return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)
@@ -973,7 +987,11 @@ class AppState:
             elif self.statistics is not None:
                 name = "menu_statistics"
             elif self.graphs is not None:
-                name = "menu_graphs"
+                # with the table focused, the table's own menu (graphs3 D28)
+                table = self.graphs.table
+                name = graph_table.MENU if table is not None and table.focused else "menu_graphs"
+            elif self.notes is not None:
+                name = "menu_notes"
             elif calculator_of(self.document.current) is None:
                 return None  # a page CASSim has not built yet has no Menu
         if name == "cassim" and self.cassim_menu is not None:
@@ -988,6 +1006,13 @@ class AppState:
         }.get(name)
         if name.startswith(graph_context.PREFIX):
             built = self._graphs_context_menu
+        if name in (graph_table.MENU, graph_table.CHOOSE_MENU) and self.graphs is not None:
+            graphs = self.graphs
+            built = (
+                (lambda: graph_table.menu(graphs))
+                if name == graph_table.MENU
+                else (lambda: graph_table.choose_menu(graphs))
+            )
         if built is not None:
             return built()
         root = self._variables_menu() if name == "variables" else self.profile.menus.get(name)
@@ -1153,7 +1178,7 @@ class AppState:
                 graph_tools.window_zoom_menu(),
                 graph_tools.trace_menu(),
                 graph_analyze.menu(),
-                MenuItem("Table", key="7", enabled=False),
+                graph_table.graphs_menu_item(graphs),
                 MenuItem("Geometry", key="8", enabled=False),
                 MenuItem("Settings…", key="9", enabled=False),
             ),

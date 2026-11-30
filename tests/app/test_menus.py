@@ -16,6 +16,7 @@ from cassim.device.menu import MenuItem, MenuState, MenuView, item_keys
 from cassim.devices.nspire import keymap as nspire
 from cassim.devices.nspire import syntax as nspire_syntax
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_of, calculator_on
+from cassim.devices.nspire.pages.notes import Notes
 from cassim.devices.nspire.pages.spreadsheet import SHEET_ACTIONS, Spreadsheet
 from cassim.devices.nspire.ui.app import cassim_items, nspire_menu
 from cassim.devices.nspire.ui.state import AppState, Mode
@@ -330,13 +331,25 @@ def _enabled_leaves(item: MenuItem) -> list[MenuItem]:
     return [leaf for child in item.items for leaf in _enabled_leaves(child)]
 
 
+# Keys only a Graphs page has (ctrl+T, its split-screen table): checked on a Graphs page
+GRAPHS_ACTIONS = frozenset({"graphs"})
+# Keys only a Notes page has (ctrl+M, a Math Box): checked on a Notes page
+NOTES_ACTIONS = frozenset({"notes"})
+
+
 def _assert_action_dispatches(
-    binding: Binding, *, sheet_page: bool, monkeypatch: pytest.MonkeyPatch
+    binding: Binding,
+    *,
+    sheet_page: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    graphs_page: bool = False,
+    notes_page: bool = False,
 ) -> None:
     """Follow AppState's real routing, checking the actual page handler tables on arrival."""
     state = AppState()
-    if sheet_page:
-        state.run_action("add_page", "spreadsheet")
+    pages = {"spreadsheet": sheet_page, "graphs": graphs_page, "notes": notes_page}
+    for kind in (kind for kind, wanted in pages.items() if wanted):
+        state.run_action("add_page", kind)
     calculator = calculator_of(state.document.current)
     sheet = state.sheet
     handled: list[str] = []
@@ -358,6 +371,22 @@ def _assert_action_dispatches(
     with monkeypatch.context() as patch:
         patch.setattr(state, "_shell_action", shell)
         patch.setattr(state, "_document_action", document)
+        if notes_page:
+            notes_key = state._notes_key
+
+            def notes(page: Notes, candidate: Binding) -> None:
+                notes_key(page, candidate)
+                handled.append("notes")
+
+            patch.setattr(state, "_notes_key", notes)
+        if state.graphs is not None:
+            graphs_key = state._graphs_key
+
+            def graphs_action(graphs: Any, candidate: Binding) -> None:
+                graphs_key(graphs, candidate)
+                handled.append("graphs")
+
+            patch.setattr(state, "_graphs_key", graphs_action)
         if calculator is not None:
 
             def calculator_action(candidate: Binding) -> None:
@@ -402,7 +431,11 @@ def test_profile_actions_reach_handlers(
     actions = {binding.action: binding for binding in keymap.values()}
     for binding in actions.values():
         _assert_action_dispatches(
-            binding, sheet_page=binding.action in SHEET_ACTIONS, monkeypatch=monkeypatch
+            binding,
+            sheet_page=binding.action in SHEET_ACTIONS,
+            graphs_page=binding.action in GRAPHS_ACTIONS,
+            notes_page=binding.action in NOTES_ACTIONS,
+            monkeypatch=monkeypatch,
         )
 
 
