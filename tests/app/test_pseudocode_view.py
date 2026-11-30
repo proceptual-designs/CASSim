@@ -126,7 +126,17 @@ def test_typing_aid_off_in_settings_leaves_typing_alone() -> None:
 def test_bisection_example_starts_with_expression_function() -> None:
     # a blank line after each function block (Simon, 2026-11-30)
     assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n\n")
-    for example in (BISECTION, GCD_LCM, LEFT_RIEMANN, POLYNOMIAL_NEWTON):
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    for example in (
+        BISECTION,
+        GCD_LCM,
+        LEFT_RIEMANN,
+        POLYNOMIAL_NEWTON,
+        examples.NEWTON_CUBIC,
+        examples.FALSE_POSITION,
+        examples.FIXED_POINT,
+    ):
         lines = example.splitlines()
         assert all(lines[n + 1] == "" for n, line in enumerate(lines) if line == "end")
     assert "precision ← 0.001" in BISECTION
@@ -630,6 +640,7 @@ def test_newton_example_uses_short_names_and_sits_with_numerical_methods() -> No
         if isinstance(group, ft.SubmenuButton)
     }
     assert groups["Numerical methods"] == ["Bisection", "Polynomial + Newton", "Left Riemann sum"]
+    assert "Finance" not in groups  # the wiki-only samples are not in the menu
     assert groups["Number theory"] == ["GCD and LCM", "Prime sieve (1 to 100)"]
 
 
@@ -1334,6 +1345,7 @@ def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -
     """dialect.md section 14: the pseudocode and its Python use the same names, so none
     may be a Python builtin the translator has to rename; comments are `//` (the syntax
     page's recommended form)."""
+    from cassim.devices.pseudocode import wiki_samples  # noqa: PLC0415
     from cassim.devices.pseudocode.ui import app as examples  # noqa: PLC0415
     from cassim.runtime.pseudocode import pseudocode_to_python  # noqa: PLC0415
 
@@ -1347,8 +1359,14 @@ def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -
         "D4_SAMPLE_SPACE",
         "LEFT_RIEMANN",
         "POLYNOMIAL_NEWTON",
+        "NEWTON_CUBIC",
+        "FALSE_POSITION",
+        "FIXED_POINT",
+        "MONTE_CARLO",
+        "COMPOUND_INTEREST",
+        "DEPRECIATION",
     ):
-        source = getattr(examples, name)
+        source = getattr(examples, name, None) or getattr(wiki_samples, name)
         assert "renamed" not in pseudocode_to_python(source), name
         assert not any(line.lstrip().startswith("#") for line in source.splitlines()), name
 
@@ -1431,3 +1449,34 @@ def test_the_gutter_uses_each_lines_measured_rows_over_the_estimate() -> None:
     probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))
     app.highlight_line(2)
     assert app.line_band.top == EDITOR_TOP + 3 * ROW_HEIGHT
+
+
+def test_the_root_finding_and_monte_carlo_examples_find_their_answers() -> None:
+    """The numerical methods examples (Simon, 2026-12-01): false position and Newton reach
+    the cubic's zero 2.09455, fixed point x = cos x, Monte Carlo about π/4."""
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    cubic = run(examples.NEWTON_CUBIC, Settings(), ["1", "0", "-2", "-5", "2"])
+    assert cubic.output[-1] == "2.09455"
+    assert run(examples.FALSE_POSITION, Settings()).output[-1] == "2.09452"
+    assert run(examples.FIXED_POINT, Settings()).output == ["0.739086", "34"]
+    assert run(examples.COMPOUND_INTEREST, Settings()).output[-1] == "3 5772.76"
+    assert run(examples.DEPRECIATION, Settings()).output[-1] == "6 12000 11314"
+    area = float(run(examples.MONTE_CARLO, Settings()).output[0])
+    assert abs(area - 0.785398) < 0.05
+
+
+def test_a_program_waiting_for_input_asks_for_it_in_the_console() -> None:
+    """`input` with no value yet is a prompt, not an error; each value typed reruns it."""
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(examples.NEWTON_CUBIC)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert app.console.value == "Type a value for a in the box above and press Enter"
+
+    for value in ("1", "0", "-2", "-5", "2"):
+        event = SimpleNamespace(control=SimpleNamespace(value=value, update=lambda: None))
+        app.submit_console(event)  # ty: ignore[invalid-argument-type]
+    assert str(app.console.value).endswith("2.09455")
+    assert "Type a value" not in str(app.console.value).splitlines()[-1]

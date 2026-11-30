@@ -65,6 +65,7 @@ from cassim.runtime.pseudocode import (
     run,
     trace,
 )
+from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
 from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
 
 if TYPE_CHECKING:
@@ -234,6 +235,15 @@ ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
+
+
+def console_error(error: str) -> str:
+    """How the Console shows a run's error. A program waiting for `input` is not an error:
+    it asks for the value, which the Console's box then supplies (each value reruns it)."""
+    if error.startswith(WAITING_FOR_INPUT):
+        name = error.removeprefix(WAITING_FOR_INPUT)
+        return f"Type a value for {name} in the box above and press Enter"
+    return f"Error: {error}"
 
 
 def _one(_char: str) -> float:
@@ -1405,7 +1415,7 @@ class CodeApp:
             self.cursor = len([step for step in result.steps if step.kind != "halt"])
             output = "\n".join(result.output)
             if result.error:
-                output = "\n".join(part for part in (output, f"Error: {result.error}") if part)
+                output = "\n".join(part for part in (output, console_error(result.error)) if part)
             self.console.value = self.console_entry(previous, text, output)
             _safe_update(self.console)
             self.scroll_console_end()
@@ -1423,7 +1433,7 @@ class CodeApp:
             result = run(console_source, self.settings(), trace=True)
             output = "\n".join(result.output[len(baseline.output) :])
             if result.error:
-                output = "\n".join(part for part in (output, f"Error: {result.error}") if part)
+                output = "\n".join(part for part in (output, console_error(result.error)) if part)
             self.console.value = self.console_entry(previous, text, output)
             _safe_update(self.console)
             self.scroll_console_end()
@@ -1484,7 +1494,7 @@ class CodeApp:
         result = run(now, settings)
         output = list(result.output[shown:])
         if result.error:
-            return "\n".join([*output, f"Error: {result.error}"])
+            return "\n".join([*output, console_error(result.error)])
         if not expression and not is_print:
             self.python_console_lines.append(stripped)  # a statement the next line can use
         return "\n".join(output)
@@ -1852,7 +1862,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.console.value = "\n".join(result.output)
         if result.error:
             self.console.value = "\n".join(
-                part for part in (self.console.value, f"Error: {result.error}") if part
+                part for part in (self.console.value, console_error(result.error)) if part
             )
         self.build_variables()
         self.update_trace()

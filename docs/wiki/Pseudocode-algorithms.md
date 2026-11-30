@@ -239,6 +239,36 @@ In plain English: take the midpoint `c` of `a` and `b`. If f(c) is negative, the
 | `print c` | `print(c)` |
 <!-- end example -->
 
+### False position (sample)
+
+*Not in the Examples menu: type it into the Code pane to run it.*
+
+False position (regula falsi) keeps bisection's safe bracket, but instead of the midpoint it uses where the chord joining (a, f(a)) and (b, f(b)) crosses the x-axis. When the graph is nearly straight there, that point is much closer to the zero than the midpoint.
+
+In plain English: work out c = b − f(b) × (b − a) ÷ (f(b) − f(a)). If f(a) and f(c) have opposite signs, the zero is between a and c, so move `b` to c; otherwise move `a` to c. Here f(x) = x³ − 2x − 5 on [2, 3]: the guesses 2.05882, 2.08126, … creep up on the zero 2.09455 from one side, because one end of the bracket never moves. Compare Newton's method below on the same cubic.
+
+<!-- example: FALSE_POSITION -->
+| Pseudocode | Python |
+|---|---|
+| `define f(x)` | `def f(x):` |
+| `  return x³ - 2x - 5` | `    return x ** 3 - 2 * x - 5` |
+| `end` |  |
+|  |  |
+| `// f(a) and f(b) have opposite signs, so a zero lies between them` | `# f(a) and f(b) have opposite signs, so a zero lies between them` |
+| `// c: where the chord from (a, f(a)) to (b, f(b)) crosses the x-axis` | `# c: where the chord from (a, f(a)) to (b, f(b)) crosses the x-axis` |
+| `a ← 2` | `a = 2` |
+| `b ← 3` | `b = 3` |
+| `for i from 1 to 8` | `for i in range(1, 9):` |
+| `  c ← b - f(b)×(b - a)/(f(b) - f(a))` | `    c = b - f(b) * (b - a) / (f(b) - f(a))` |
+| `  if f(a)×f(c) < 0 then` | `    if f(a) * f(c) < 0:` |
+| `    b ← c` | `        b = c` |
+| `  else` | `    else:` |
+| `    a ← c` | `        a = c` |
+| `  end if` |  |
+| `  print c` | `    print(c)` |
+| `end for` |  |
+<!-- end example -->
+
 ### Newton's method (sample)
 
 *Doc ▸ Examples ▸ Numerical methods ▸ Polynomial + Newton*
@@ -279,6 +309,49 @@ In plain English: from a guess x, the next guess is x − f(x) ÷ f′(x). This 
 | `end for` |  |
 <!-- end example -->
 
+### Newton's method for any cubic, with input (sample)
+
+*Not in the Examples menu: type it into the Code pane to run it.*
+
+The same method, for any cubic ax³ + bx² + cx + d, with the coefficients and the first guess typed in when the program runs. The derivative 3ax² + 2bx + c is written out by hand.
+
+In plain English: read a, b, c, d and a first guess x. Six times, replace x with x − f(x) ÷ f′(x) and print it.
+
+**How the input works:** press **Run**, and the Console asks "Type a value for a in the box above and press Enter". Type `1` in the Console's box and press Enter; it asks for b, and so on. Each value runs the program again from the start with all the values so far. A value that is a number (`3`, `-1.5`, `2/3`) is read as a number; anything else is kept as text and never run as code.
+
+**Test case:** a = 1, b = 0, c = −2, d = −5 (the cubic above) from x = 2 gives 2.1, 2.09457, 2.09455, which is correct to 6 figures after only three steps.
+
+<!-- example: NEWTON_CUBIC -->
+| Pseudocode | Python |
+|---|---|
+|  | `from fractions import Fraction` |
+|  | `def read_value():` |
+|  | `    value = input().strip()` |
+|  | `    try:` |
+|  | `        return float(Fraction(value))` |
+|  | `    except (ValueError, ZeroDivisionError):` |
+|  | `        return value` |
+| `define f(x)` | `def f(x):` |
+| `  return a×x³ + b×x² + c×x + d` | `    return a * x ** 3 + b * x ** 2 + c * x + d` |
+| `end` |  |
+|  |  |
+| `define df(x)` | `def df(x):` |
+| `  return 3a×x² + 2b×x + c` | `    return 3 * a * x ** 2 + 2 * b * x + c` |
+| `end` |  |
+|  |  |
+| `// a, b, c, d: the cubic's coefficients; x: the first guess` | `# a, b, c, d: the cubic's coefficients; x: the first guess` |
+| `// type each value in the Console's box and press Enter` | `# type each value in the Console's box and press Enter` |
+| `input a` | `a = read_value()` |
+| `input b` | `b = read_value()` |
+| `input c` | `c = read_value()` |
+| `input d` | `d = read_value()` |
+| `input x` | `x = read_value()` |
+| `for i from 1 to 6` | `for i in range(1, 7):` |
+| `  x ← x - f(x)/df(x)` | `    x = x - f(x) / df(x)` |
+| `  print x` | `    print(x)` |
+| `end for` |  |
+<!-- end example -->
+
 ### Secant method (exercise)
 
 The secant method is Newton's method without the derivative: it uses the line through the last two guesses in place of the tangent.
@@ -304,15 +377,38 @@ for k from 1 to 5
 end for
 ```
 
-### Fixed-point iteration (exercise)
+### Fixed-point iteration (sample)
+
+*Not in the Examples menu: type it into the Code pane to run it.*
 
 Some equations can be written as x = g(x). Then putting a guess into g, and the answer back in again, can settle on the solution, like pressing `cos` over and over on a calculator.
 
-In plain English: start with a guess x. Replace x with g(x) again and again until it stops changing. This works when the graph of g is not too steep near the solution.
+In plain English: start with a guess x. Replace x with g(x) again and again, counting the steps, until two answers in a row differ by less than the tolerance. Here g(x) = cos(x) in radians: from x = 1 it settles on 0.739086 after 34 steps.
 
-**Test case:** x = cos(x) (in radians), starting at 1, settles on 0.739085 after about 40 steps.
+**When does it converge?** Near the solution, each step multiplies the error by about g′(x). It settles when |g′(x)| < 1 there, and the smaller |g′(x)| is, the faster. For cos, |g′(0.739)| = sin(0.739) ≈ 0.67, so each step keeps about two thirds of the error, and the answers zigzag either side of the solution because g′ is negative. Try g(x) = (x + 2 ÷ x) ÷ 2 instead: it finds √2 in a few steps, because g′(√2) = 0.
 
-**Hint:** a `repeat … until` loop can stop when the change, `|x_new − x|`, is below 10⁻⁶.
+<!-- example: FIXED_POINT -->
+| Pseudocode | Python |
+|---|---|
+|  | `from math import cos` |
+| `define g(x)` | `def g(x):` |
+| `  return cos(x)` | `    return cos(x)` |
+| `end` |  |
+|  |  |
+| `// solve x = g(x): put each answer back in until it settles` | `# solve x = g(x): put each answer back in until it settles` |
+| `// tol: how close two answers must be; n: the steps taken` | `# tol: how close two answers must be; n: the steps taken` |
+| `tol ← 10⁻⁶` | `tol = 10 ** (-6)` |
+| `x ← 1` | `x = 1` |
+| `n ← 0` | `n = 0` |
+| `repeat` | `while True:` |
+| `  x_old ← x` | `    x_old = x` |
+| `  x ← g(x)` | `    x = g(x)` |
+| `  n ← n + 1` | `    n = n + 1` |
+| `until abs(x - x_old) < tol` | `    if abs(x - x_old) < tol:` |
+|  | `        break` |
+| `print x` | `print(x)` |
+| `print n` | `print(n)` |
+<!-- end example -->
 
 ## Integration (quadrature)
 
@@ -381,6 +477,35 @@ for k from 0 to n - 1
 end for
 print area
 ```
+
+### Monte Carlo area (sample)
+
+*Not in the Examples menu: type it into the Code pane to run it.*
+
+A Monte Carlo method estimates an area by random sampling. The quarter of the unit circle in the first quadrant sits inside the unit square, so the fraction of random points in the square that land inside the circle estimates its area, π ÷ 4 ≈ 0.785.
+
+In plain English: n times, pick a random point (x, y) with x and y between 0 and 1. Count it as a hit if x² + y² ≤ 1. The area is about hits ÷ n, and 4 × that is an estimate of π. With `seed(1)` and 200 points the area comes out at 0.795 and π at 3.18. Quadrupling the number of points roughly halves the typical error, so this is far slower to converge than the Riemann sums, but it works the same way for shapes that are hard to integrate.
+
+<!-- example: MONTE_CARLO -->
+| Pseudocode | Python |
+|---|---|
+|  | `from random import random, seed` |
+| `seed(1)` | `seed(1)` |
+| `// n random points in the unit square; hits: those inside the quarter circle` | `# n random points in the unit square; hits: those inside the quarter circle` |
+| `n ← 200` | `n = 200` |
+| `hits ← 0` | `hits = 0` |
+| `for i from 1 to n` | `for i in range(1, n + 1):` |
+| `  x ← rand()` | `    x = random()` |
+| `  y ← rand()` | `    y = random()` |
+| `  if x² + y² ≤ 1 then` | `    if x ** 2 + y ** 2 <= 1:` |
+| `    hits ← hits + 1` | `        hits = hits + 1` |
+| `  end if` |  |
+| `end for` |  |
+| `// the square's area is 1, so the quarter circle's is about hits/n` | `# the square's area is 1, so the quarter circle's is about hits/n` |
+| `area ← hits/n` | `area = hits / n` |
+| `print area` | `print(area)` |
+| `print 4×area` | `print(4 * area)` |
+<!-- end example -->
 
 ## Other numerical methods
 
@@ -480,6 +605,56 @@ In plain English: **selection sort** finds the smallest item and swaps it into p
 **Test case:** `[5, 2, 9, 1, 7]` sorts to `[1, 2, 5, 7, 9]`. Count the comparisons each method makes.
 
 **Hint:** swap two items through a spare variable: `t ← a[i]`, `a[i] ← a[i + 1]`, `a[i + 1] ← t`. A function gets its own copy of a list, so a sorting function must `return` the sorted list.
+
+## Finance (recurrence relations)
+
+A recurrence relation works out each value from the one before it, which is exactly what a loop does: one pass of the loop is one step of the recurrence.
+
+### Compound interest (sample)
+
+*Not in the Examples menu: type it into the Code pane to run it.*
+
+Compound interest adds the interest to the balance each period, so the next period earns interest on the interest too. As a recurrence, V₀ = 5000 and Vₙ₊₁ = R × Vₙ, where R = 1 + r and r is the interest rate per period.
+
+In plain English: the rate is 4.8% a year, so each month the balance is multiplied by 1 + 0.048 ÷ 12 = 1.004. Do that 36 times, and print the balance at the end of each year, to the cent. After 3 years it is $5772.76, the same as 5000 × 1.004³⁶.
+
+<!-- example: COMPOUND_INTEREST -->
+| Pseudocode | Python |
+|---|---|
+| `// $5000 invested at 4.8% p.a., compounding monthly, for 3 years` | `# $5000 invested at 4.8% p.a., compounding monthly, for 3 years` |
+| `// v: the balance; r: the interest rate per month` | `# v: the balance; r: the interest rate per month` |
+| `v ← 5000` | `v = 5000` |
+| `r ← 4.8/100/12` | `r = 4.8 / 100 / 12` |
+| `for month from 1 to 36` | `for month in range(1, 37):` |
+| `  v ← v × (1 + r)` | `    v = v * (1 + r)` |
+| `  if month mod 12 = 0 then` | `    if month % 12 == 0:` |
+| `    print month div 12, round(v, 2)` | `        print(month // 12, round(v, 2))` |
+| `  end if` |  |
+| `end for` |  |
+<!-- end example -->
+
+### Depreciation (sample)
+
+*Not in the Examples menu: type it into the Code pane to run it.*
+
+Depreciation is the loss of an asset's value over time. **Flat-rate** depreciation takes the same amount off each year, a linear recurrence Vₙ₊₁ = Vₙ − 3000. **Reducing-balance** depreciation takes the same percentage off each year, a geometric recurrence Vₙ₊₁ = 0.85 × Vₙ.
+
+In plain English: start both values at $30 000. Each year, take $3000 off the flat-rate value and multiply the reducing-balance value by 0.85, then print the year and both values, to the dollar. The flat-rate value falls by the same amount every year; the reducing-balance value falls fast at first and then more slowly, and never reaches zero.
+
+<!-- example: DEPRECIATION -->
+| Pseudocode | Python |
+|---|---|
+| `// a $30 000 car: flat rate loses $3000 a year,` | `# a $30 000 car: flat rate loses $3000 a year,` |
+| `// reducing balance loses 15% of its value a year` | `# reducing balance loses 15% of its value a year` |
+| `flat ← 30000` | `flat = 30000` |
+| `reducing ← 30000` | `reducing = 30000` |
+| `print 0, flat, reducing` | `print(0, flat, reducing)` |
+| `for year from 1 to 6` | `for year in range(1, 7):` |
+| `  flat ← flat - 3000` | `    flat = flat - 3000` |
+| `  reducing ← reducing × 0.85` | `    reducing = reducing * 0.85` |
+| `  print year, flat, round(reducing)` | `    print(year, flat, round(reducing))` |
+| `end for` |  |
+<!-- end example -->
 
 ## Chance and simulation
 

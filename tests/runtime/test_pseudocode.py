@@ -452,7 +452,7 @@ def test_input_infers_numbers_and_text() -> None:
     )
     assert result.output == ["3 3/4 hi"]
     assert result.variables["b"] == Fraction(3, 4)
-    assert run("input a", inputs=[]).error == "the program asked for input but none was given"
+    assert run("input a", inputs=[]).error == "waiting for a value for a"
 
 
 # ---------------------------------------------------------------------------------- the trace

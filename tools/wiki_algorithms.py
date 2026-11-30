@@ -1,6 +1,7 @@
 """The lined-up pseudocode | Python tables on the Algorithms help page.
 
-Each sample algorithm on `docs/wiki/Pseudocode-algorithms.md` is one of the app's Examples. Its
+Each sample algorithm on `docs/wiki/Pseudocode-algorithms.md` is one of the app's Examples
+or a wiki-only sample (`cassim.devices.pseudocode.wiki_samples`). Its
 table sits between `<!-- example: NAME -->` and `<!-- end example -->`, and is made from the
 example's pseudocode and the Python that Translate writes for it, one source line per row, so
 the page always shows what the app does. `tests/unit/test_wiki_algorithms.py` fails when a
@@ -13,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+from cassim.devices.pseudocode import wiki_samples
 from cassim.devices.pseudocode.ui import app as examples
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, pseudocode_to_python
 
@@ -45,6 +47,9 @@ def aligned_rows(source: str) -> list[tuple[str, str]]:
             raise ValueError(f"no Python line for {line!r}")
         rows.append((line, python[position]))
         position += 1
+        if line.strip().lower().startswith("until "):  # `if ...:` then `break` in Python
+            rows.append(("", python[position]))
+            position += 1
     if any(line.strip() for line in python[position:]):
         raise ValueError(f"Python left over: {python[position:]}")
     return rows
@@ -59,7 +64,7 @@ def _cell(code: str) -> str:
 
 
 def table(name: str) -> str:
-    rows = aligned_rows(getattr(examples, name))
+    rows = aligned_rows(getattr(examples, name, None) or getattr(wiki_samples, name))
     lines = ["| Pseudocode | Python |", "|---|---|"]
     lines.extend(f"| {_cell(code)} | {_cell(python)} |" for code, python in rows)
     return "\n".join(lines) + "\n"
