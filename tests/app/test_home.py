@@ -19,7 +19,7 @@ from tests.app.test_splitter_drag import handheld_app
 
 from cassim.app import main as app_main
 from cassim.app.appearance import Appearance
-from cassim.app.home import WELCOME, Home, HomeChoice, home_choices
+from cassim.app.home import WELCOME, Home, HomeChoice, home_choices, welcome_fits
 from cassim.app.main import Application, shared_device, startup_device
 from cassim.app.shell import BrowserOffers
 from cassim.app.theme import DARK, LIGHT
@@ -40,8 +40,9 @@ def test_home_lists_all_choices_and_only_enables_bundled_apps() -> None:
         "Prime",
         "Pseudocode & Python",
         "Scientific",
+        "Advanced scientific",
     ]
-    assert [choice.available for choice in choices] == [True, False, False, True, False]
+    assert [choice.available for choice in choices] == [True, False, False, True, False, False]
 
 
 def test_home_uses_the_published_app_icon() -> None:
@@ -313,3 +314,14 @@ def test_home_menu_offers_appearance_for_every_app() -> None:
         "Help (wiki)…",
         "About CASSim…",
     ]
+
+
+def test_the_welcome_line_is_left_out_of_a_window_too_short_for_every_choice() -> None:
+    """FR-PROF-011, FR-PROF-012: with six choices the last was cut off in a window 700 px
+    high. The icon and the Choose an app row stay (Simon, 2026-11-30)."""
+    assert welcome_fits(411, 784, 6)  # a phone, upright: two lines of welcome, and all six
+    assert not welcome_fits(1100, 700, 6)  # a laptop's browser window
+    assert welcome_fits(1100, 800, 6)
+    assert welcome_fits(1100, 760, 6)  # one line of welcome in a wide window: it just fits
+    assert welcome_fits(1100, 700, 5)
+    assert not welcome_fits(844, 390, 6)  # a phone on its side
