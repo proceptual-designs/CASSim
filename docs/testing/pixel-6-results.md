@@ -194,6 +194,18 @@ complete by 0.95 s.
     arrow found in each frame. Build of 2026-11-29: 13 to 21 moves a second, gaps up to
     0.42 s, jumps of 33 to 51 px. Now: 85 to 90 moves a second, no gap over 23 ms, no jump
     over 15 px. Joystick only; the touchpad way was not measured.
+  - *The freeze, measured.* With 1/x and x^2-3 plotted, pinching in on the origin: each full
+    drawing took 0.24 s at first and up to 1.7 s by x of about 0.01, with frames of up to
+    0.35 s. With the fix (in the engine's worker, where the points are worked out): 0.22 s
+    at every depth, no frame over 33 ms. About 220 more rounds of random gestures with the
+    two graphs: no freeze.
+  - *A held keypad arrow:* held for 2 s in a line of 30 digits, the cursor went 18 places.
+  - *The phone's own keyboard* opened in Handheld view and shrank the page: the hidden text
+    box that brings it up in Computer view was on the page there too. It is now on the page
+    only in Computer view by touch.
+  - *A sheet scrolled sideways by a finger* jumped back at once: the number of columns that
+    fit changed (the part column at the edge), and a change of size put the cursor back on
+    show. A sheet scrolled away from its cursor now stays. A swipe left then showed C to F.
 
 **P6. The Claude in Chrome extension cannot type shifted characters into the app (not a
 CASSim bug).** Brackets and `^` arrived as digits (`solve9x62`). Playwright and a real keyboard
