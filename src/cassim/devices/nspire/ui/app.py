@@ -142,11 +142,11 @@ _SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "del
 # and its own undo. Others (pages, menus, documents) are still the app's.
 _NOTE_KEYS = frozenset(
     {
-        "insert", "insert_linear", "backspace", "delete", "enter", "approximate", "tab",
+        "insert", "insert_linear", "backspace", "delete", "tab",
         "shift_tab", "left", "right", "up", "down", "home", "home_key", "end", "select_left",
         "select_right", "select_all", "select_to_start", "select_to_end", "select_word_left",
         "select_word_right", "word_left", "word_right", "delete_word_left", "delete_word_right",
-        "copy", "cut", "paste", "undo", "redo", "select_cells", "escape",
+        "copy", "cut", "paste", "undo", "redo", "select_cells",
     }
 )  # fmt: skip
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again

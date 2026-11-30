@@ -134,6 +134,7 @@ COMPUTER: Keymap = {
     "shift+End": Binding("select_to_end"),
     "ctrl+a": Binding("select_all"),
     "ctrl+i": Binding("add_page"),
+    "ctrl+m": Binding("notes", "math_box"),  # a Math Box on a Notes page
     "ctrl+alt+i": Binding("add_problem"),
     "ctrl+s": Binding("dialog", "save"),
     "ctrl+o": Binding("dialog", "open_document"),

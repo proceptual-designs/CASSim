@@ -1,60 +1,204 @@
-"""The Notes page, text only (PLAN.md M4 slice 4f, FR-NOTE-001).
+"""The Notes page: text, and Math Boxes worked out in the Problem (PLAN.md M4 slice 4f,
+FR-NOTE-001).
 
-A page of plain text, saved with the document. It is typed into a text box in the view, which
-reports what it holds and where its cursor is (`notes_text`, `notes_caret`); keys from the
-on-screen keypad come here instead, and go in at the cursor. The device's Notes has maths boxes,
-templates and formatting: maths boxes are a later Could, and the rest is not planned.
+As the emulator showed it (`docs/testing/emulator-notes-results.md`, check 6 run 5): a page of
+text with the cursor at the top; ctrl+M (Menu > 3 Insert > 1 Math Box) puts in a Math Box, and
+Enter in one shows `2+3 ▶ 5` and opens a new empty box below it; Esc on an empty box removes it.
+A box uses the Problem's variables, and shows their present values when the page is shown again.
+
+The page is a list of blocks, each typed in a text box of the view, which reports its text and
+cursor (`notes_text`, `notes_caret`); keys from the on-screen keypad come here instead, and go
+in at the cursor of the block that has it. Not built: text formatting, colours, templates, Chem
+Boxes, shapes, comments and sliders (their menu items are greyed).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from cassim.core.session import Session
+    from cassim.device.engine import RemoteSession
     from cassim.device.keys import Binding
     from cassim.doc.document import Page, PageType, Problem
 
 MAX_LENGTH = 100_000  # characters a note keeps: a guard against a pasted book, not a design
+ARROW = "▶"  # between a Math Box and its result
+# A Math Box's reply from the engine carries its block's id from here up, so the Graphs page,
+# which shares the Problem's replies, leaves it alone (`Graphs.update`).
+REPLY_BASE = 1_000_000
+
+
+@dataclass
+class Block:
+    """A run of text, or a Math Box with what it worked out to."""
+
+    text: str = ""
+    math: bool = False
+    result: str = ""  # a Math Box's answer, or its error
+    id: int = 0  # stable while the page is open: an engine reply finds its box by it
+    replacing: bool = False  # Evaluate & Replace is waiting for the engine's answer
+
+    def dump(self) -> dict[str, Any]:
+        return {"text": self.text, "math": True} if self.math else {"text": self.text}
 
 
 @dataclass
 class Notes:
-    text: str = ""
-    start: int = 0  # the cursor, or a selection from `start` to `end`
+    session: Session | RemoteSession | None = field(default=None, repr=False, compare=False)
+    blocks: list[Block] = field(default_factory=lambda: [Block()])
+    current: int = 0  # the block with the cursor
+    start: int = 0  # the cursor, or a selection from `start` to `end`, in that block
     end: int = 0
-    focused: bool = False  # the text box has the keyboard: it, not the app, takes typing
-    # Set when the keypad changed the text, so the view writes it back into its box; the box's
-    # own typing is already there, and writing it back would move its cursor under the user.
+    focused: bool = False  # a text box has the keyboard: it, not the app, takes typing
+    # Set when the page changed a block's text itself (the keypad, a Math Box's result), so the
+    # view writes it back; a box's own typing is in it already, and writing it back would move
+    # its cursor under the user.
     pushed: bool = False
+    _next_id: int = field(default=1, repr=False)
+
+    def __post_init__(self) -> None:
+        for block in self.blocks:
+            block.id = self._take_id()
+
+    def _take_id(self) -> int:
+        self._next_id += 1
+        return self._next_id
+
+    @property
+    def text(self) -> str:
+        """The page as plain text: each Math Box with its result."""
+        return "".join(
+            f"{block.text} {ARROW} {block.result}\n" if block.math else block.text
+            for block in self.blocks
+        )
+
+    @property
+    def block(self) -> Block:
+        self.current = min(max(self.current, 0), len(self.blocks) - 1)
+        return self.blocks[self.current]
 
     def _clamp(self) -> None:
-        self.start = min(max(self.start, 0), len(self.text))
-        self.end = min(max(self.end, self.start), len(self.text))
+        length = len(self.block.text)
+        self.start = min(max(self.start, 0), length)
+        self.end = min(max(self.end, self.start), length)
 
-    def typed(self, text: str) -> None:
-        """The text box's text, as the user typed it there."""
-        self.text = text[:MAX_LENGTH]
+    # ---- what the view's text boxes report ----------------------------------------------
+
+    def typed(self, argument: str) -> None:
+        """`index:text`: what block `index`'s box holds, as the user typed it there."""
+        index, _, text = argument.partition(":")
+        if not index.isdigit() or int(index) >= len(self.blocks):
+            return
+        self.current = int(index)
+        self.block.text = text[:MAX_LENGTH]
         self._clamp()
-        self.pushed = False
 
     def caret(self, argument: str) -> None:
-        """The text box's cursor or selection: `start,end`."""
-        start, _, end = argument.partition(",")
+        """`index:start,end`: block `index`'s cursor or selection."""
+        index, _, span = argument.partition(":")
+        start, _, end = span.partition(",")
         try:
+            self.current = int(index)
             self.start, self.end = sorted((int(start), int(end or start)))
         except ValueError:
             return
         self._clamp()
 
+    def focus(self, argument: str) -> None:
+        """`index` when block `index`'s box takes the keyboard, `-1` when it lets it go."""
+        if argument.lstrip("-").isdigit() and int(argument) >= 0:
+            self.current, self.focused = int(argument), True
+        else:
+            self.focused = False
+
+    # ---- the keypad and the menu ---------------------------------------------------------
+
     def _replace(self, new: str) -> None:
         """Put `new` in place of the selection, the cursor after it."""
         self._clamp()
-        self.text = (self.text[: self.start] + new + self.text[self.end :])[:MAX_LENGTH]
-        self.start = self.end = min(self.start + len(new), len(self.text))
+        block = self.block
+        block.text = (block.text[: self.start] + new + block.text[self.end :])[:MAX_LENGTH]
+        self.start = self.end = min(self.start + len(new), len(block.text))
         self.pushed = True
+
+    def insert_math_box(self) -> None:
+        """ctrl+M: a new empty Math Box after the block with the cursor, which then has it."""
+        box = Block(math=True, id=self._take_id())
+        self.blocks.insert(self.current + 1, box)
+        self.current, self.start, self.end, self.pushed = self.current + 1, 0, 0, True
+
+    def evaluate(self, *, approximate: bool = False, replace: bool = False) -> bool:
+        """Enter in a Math Box: its text worked out in the Problem, and a new empty box after
+        it (graphs N2). With `replace`, the answer takes the box's place as text. False if the
+        cursor is not in a Math Box."""
+        block = self.block
+        if not block.math:
+            return False
+        if replace:
+            block.replacing = True  # in the browser the answer comes back later
+        if block.text.strip():
+            self._work_out(block, approximate=approximate)
+        if not replace:
+            self.insert_math_box()
+        return True
+
+    def _placed(self, block: Block, result: str) -> None:
+        block.result = result
+        if block.replacing:  # Evaluate & Replace: the answer, as text, in the box's place
+            block.math, block.text, block.result, block.replacing = False, result, "", False
+        self.pushed = True
+
+    def _work_out(self, block: Block, *, approximate: bool = False) -> None:
+        from cassim.device.engine import RemoteSession, graph_calc_op  # noqa: PLC0415
+
+        line = f"approx({block.text})" if approximate else block.text
+        session = self.session
+        if session is None:
+            return
+        if isinstance(session, RemoteSession):
+            session.outbox.append(graph_calc_op(REPLY_BASE + block.id, line))
+            return
+        done = session.preview(line)
+        self._placed(block, done.text if done.error is None else done.error)
+
+    def recalculate(self) -> None:
+        """Every Math Box again: the page is shown, and the Problem's variables may have
+        changed meanwhile (N5: `xs` shows its new value)."""
+        for block in self.blocks:
+            if block.math and block.text.strip():
+                self._work_out(block)
+
+    def take_replies(self) -> None:
+        """Place the engine's answers to this page's Math Boxes."""
+        from cassim.device.engine import RemoteSession  # noqa: PLC0415
+
+        session = self.session
+        if not isinstance(session, RemoteSession):
+            return
+        inbox = session.graph_calc_inbox
+        mine = [reply for reply in inbox if reply["index"] >= REPLY_BASE]
+        if not mine:
+            return
+        inbox[:] = [reply for reply in inbox if reply["index"] < REPLY_BASE]
+        for reply in mine:
+            box = next((b for b in self.blocks if b.id == reply["index"] - REPLY_BASE), None)
+            if box is not None:
+                self._placed(box, reply["text"] if reply["text"] is not None else "Error")
+
+    def escape(self) -> bool:
+        """Esc on an empty Math Box takes it away (N2); the cursor goes to the block before."""
+        block = self.block
+        if not block.math or block.text or len(self.blocks) == 1:
+            return False
+        del self.blocks[self.current]
+        self.current = max(self.current - 1, 0)
+        self.start = self.end = len(self.block.text)
+        self.pushed = True
+        return True
 
     def perform(self, binding: Binding) -> bool:
         """A key from the on-screen keypad. False if the page has nothing to do with it."""
@@ -62,43 +206,62 @@ class Notes:
         if action in ("insert", "insert_linear"):
             self._replace(arg)
         elif action == "enter":
-            self._replace("\n")
-        elif action == "backspace":
-            if self.start == self.end and self.start > 0:
-                self.start -= 1
-            self._replace("")
-        elif action == "delete":
+            if not self.evaluate():
+                self._replace("\n")
+        elif action == "approximate":
+            self.evaluate(approximate=True)
+        elif action == "escape":
+            self.escape()
+        elif action in ("backspace", "delete"):
             if self.start == self.end:
-                self.end = min(self.end + 1, len(self.text))
+                if action == "backspace":
+                    self.start = max(self.start - 1, 0)
+                else:
+                    self.end = min(self.end + 1, len(self.block.text))
             self._replace("")
         elif action in ("left", "right"):
             step = -1 if action == "left" else 1
-            self.start = self.end = (self.start if step < 0 else self.end) + (
-                step if self.start == self.end else 0
-            )
+            at = (self.start if step < 0 else self.end) + (step if self.start == self.end else 0)
+            self.start = self.end = at
             self._clamp()
             self.pushed = True
         elif action == "clear":
-            self.text, self.start, self.end, self.pushed = "", 0, 0, True
+            self.blocks, self.current, self.start, self.end = [Block(id=self._take_id())], 0, 0, 0
+            self.pushed = True
         else:
             return False
         return True
 
 
-def new_notes(_problem: Problem) -> Notes:
-    return Notes()
+def new_notes(problem: Problem) -> Notes:
+    return Notes(problem.session)
 
 
 def dump_notes(notes: Notes) -> dict[str, Any]:
-    return {"text": notes.text}
+    return {"text": notes.text, "blocks": [block.dump() for block in notes.blocks]}
+
+
+def _saved_blocks(data: dict[str, Any]) -> list[Block]:
+    saved = data.get("blocks")
+    if isinstance(saved, list):
+        blocks = [
+            Block(str(item.get("text", ""))[:MAX_LENGTH], item.get("math") is True)
+            for item in saved
+            if isinstance(item, dict)
+        ]
+        if blocks:
+            return blocks
+    text = data.get("text")  # a page saved before Math Boxes: one run of text
+    return [Block(text[:MAX_LENGTH] if isinstance(text, str) else "")]
 
 
 def load_notes(
-    _page_type: PageType, _problem: Problem, data: dict[str, Any]
+    _page_type: PageType, problem: Problem, data: dict[str, Any]
 ) -> Generator[Notes, None, Notes]:
     yield from ()
-    text = data.get("text")
-    return Notes(text[:MAX_LENGTH] if isinstance(text, str) else "")
+    notes = Notes(problem.session, _saved_blocks(data))
+    notes.recalculate()
+    return notes
 
 
 def notes_of(page: Page | None) -> Notes | None:

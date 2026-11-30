@@ -281,6 +281,7 @@ class AppState:
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
         self._graphs_context = "plot"  # what a Graphs context menu was last opened on
+        self._prepared: object = None  # the page the last drawing was prepared for
         self._catalog_at: list[int] = []  # the Catalog's tab and row, where it opens next time
         self._statistics_wizard: tuple[Statistics, str, Wizard] | None = None
         # The page sorter is open on the screen (ctrl+up). The page it highlights is the current
@@ -377,6 +378,12 @@ class AppState:
         graphs = self.graphs
         if graphs is not None:
             graphs.update()
+        notes = self.notes
+        if notes is not None:
+            if self._prepared is not self.document.current:
+                notes.recalculate()  # shown again: the Problem's variables may have changed
+            notes.take_replies()
+        self._prepared = self.document.current
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
@@ -632,16 +639,28 @@ class AppState:
 
     def _notes_key(self, notes: Notes, binding: Binding) -> None:
         """A Notes page: its text box's reports, and the on-screen keypad's keys."""
-        if binding.action == "notes_text":
+        action = binding.action
+        if action == "notes_text":
             notes.typed(binding.arg)
-        elif binding.action == "notes_caret":
+        elif action == "notes_caret":
             notes.caret(binding.arg)
-        elif binding.action == "notes_focus":
-            notes.focused = binding.arg == "1"
-        elif binding.action in ("undo", "redo"):
-            self._page_undo(binding.action)
+        elif action == "notes_focus":
+            notes.focus(binding.arg)
+        elif action == "notes":
+            self._notes_action(notes, binding.arg)
+        elif action == "open_menu" and binding.arg == "menu":
+            self._open_menu("menu_notes")
+        elif action in ("undo", "redo"):
+            self._page_undo(action)
         else:
             notes.perform(binding)
+
+    def _notes_action(self, notes: Notes, argument: str) -> None:
+        """The Notes menu's actions: `math_box`, `evaluate`, `approximate`, `replace`."""
+        if argument == "math_box":
+            notes.insert_math_box()
+        elif argument in ("evaluate", "approximate", "replace"):
+            notes.evaluate(approximate=argument == "approximate", replace=argument == "replace")
 
     def _graphs_entry_key(self, graphs: Graphs, binding: Binding) -> bool:
         """The keys that hide the entry line or bring it back, and those that do nothing while
@@ -964,6 +983,7 @@ class AppState:
         built = {
             "graphs_history": self._graphs_history_menu,
             "menu_graphs": self._graphs_menu,
+            "menu_notes": self._notes_menu,
             "calculator_context": self._calculator_context,
         }.get(name)
         if name.startswith(graph_context.PREFIX):
@@ -986,6 +1006,78 @@ class AppState:
         variables = self._variables_menu()
         listed = variables.items if variables is not None else ()
         return entry_context(selection=bool(calculator.editor.selection()), variables=listed)
+
+    def _notes_menu(self) -> MenuItem | None:
+        """The Notes page's Menu (emulator notes N1, check 6 run 5): what CASSim has, in the
+        device's places; the rest greyed."""
+        notes = self.notes
+        if notes is None:
+            return None
+        in_box = notes.block.math
+
+        def grey(label: str, key: str) -> MenuItem:
+            return MenuItem(label, key=key, enabled=False)
+
+        return MenuItem(
+            "Menu",
+            items=(
+                MenuItem(
+                    "Actions",
+                    key="1",
+                    items=(
+                        MenuItem(
+                            "Evaluate", "notes", "evaluate", key="1", hint="Enter", enabled=in_box
+                        ),
+                        MenuItem(
+                            "Approximate",
+                            "notes",
+                            "approximate",
+                            key="2",
+                            hint="Ctrl+Enter",
+                            enabled=in_box,
+                        ),
+                        MenuItem("Evaluate & replace", "notes", "replace", key="3", enabled=in_box),
+                        grey("Deactivate", "4"),
+                        grey("Deactivate all", "5"),
+                        grey("Activate", "6"),
+                        grey("Activate all", "7"),
+                    ),
+                ),
+                MenuItem(
+                    "Templates",
+                    key="2",
+                    items=(
+                        grey("Q&A", "1"),
+                        grey("Proof", "2"),
+                        grey("Default", "3"),
+                        grey("Hide answer (Q&A)", "4"),
+                    ),
+                ),
+                MenuItem(
+                    "Insert",
+                    key="3",
+                    items=(
+                        MenuItem("Math box", "notes", "math_box", key="1", hint="Ctrl+M"),
+                        grey("Chem box", "2"),
+                        grey("Shape", "3"),
+                        grey("Comment", "4"),
+                        grey("Slider", "5"),
+                    ),
+                ),
+                MenuItem(
+                    "Format",
+                    key="4",
+                    items=(
+                        grey("Format text…", "1"),
+                        grey("Line color", "2"),
+                        grey("Fill color", "3"),
+                        grey("Text color", "4"),
+                    ),
+                ),
+                grey("Math box options", "5"),
+                grey("Calculations", "6"),
+            ),
+        )
 
     def _graphs_history_menu(self) -> MenuItem | None:
         graphs = self.graphs

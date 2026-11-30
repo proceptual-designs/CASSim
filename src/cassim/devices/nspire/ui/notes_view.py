@@ -1,8 +1,10 @@
-"""The Notes page's view: one text box that fills the screen (`pages/notes`, PLAN.md M4 4f).
+"""The Notes page's view: its blocks of text and its Math Boxes (`pages/notes`, PLAN.md M4 4f).
 
-The box keeps what is typed into it, and reports its text and its cursor to the page. While it
-has the focus the app leaves typing to it (`app._NOTE_KEYS`); keys from the on-screen keypad go
-to the page, which puts them in at the cursor and has the view write the text back.
+Each block is a text box that reports its text, its cursor and its focus to the page. While a
+box has the focus the app leaves typing to it (`app._NOTE_KEYS`); Enter in a Math Box, Esc and
+ctrl+Enter still reach the page. Keys from the on-screen keypad go to the page, which puts them
+in at the cursor and has the view write the text back. A Math Box shows its answer after `▶`,
+in green as on the device (N2).
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import flet as ft
 
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages.notes import Notes
+from cassim.devices.nspire.pages.notes import ARROW, Block, Notes
 
 
 class NotesView:
@@ -23,37 +25,67 @@ class NotesView:
         self.theme = theme
         self.on_action = on_action
         self.scale = scale
-        self.box = ft.TextField(
-            multiline=True,
-            min_lines=8,
-            expand=True,
-            border=ft.InputBorder.NONE,
-            hint_text="Type a note",
-            autocorrect=False,
-            on_change=lambda event: self.on_action("notes_text", event.control.value or ""),
-            on_selection_change=self._selected,
-            on_focus=lambda _: self.on_action("notes_focus", "1"),
-            on_blur=lambda _: self.on_action("notes_focus", "0"),
-        )
-        self.control = ft.Container(self.box, expand=True)
+        self.column = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.control = ft.Container(self.column, expand=True)
+        self.boxes: list[ft.TextField] = []
         self._shown: Notes | None = None
+        self._ids: list[int] = []
 
-    def _selected(self, event: ft.TextSelectionChangeEvent) -> None:
-        selection = event.selection
-        start, end = selection.start, selection.end
+    def _box(self, index: int, block: Block) -> ft.TextField:
+        scale = self.scale()
+        return ft.TextField(
+            multiline=not block.math,
+            min_lines=1,
+            border=ft.InputBorder.UNDERLINE if block.math else ft.InputBorder.NONE,
+            border_color=self.theme.graph_red,
+            hint_text="Math box" if block.math else ("Type a note" if index == 0 else None),
+            autocorrect=False,
+            text_size=14 * scale,
+            color=self.theme.graph_blue if block.math else self.theme.screen_text,
+            cursor_color=self.theme.accent,
+            dense=True,
+            on_change=lambda event, i=index: self.on_action(
+                "notes_text", f"{i}:{event.control.value or ''}"
+            ),
+            on_selection_change=lambda event, i=index: self._selected(i, event),
+            on_focus=lambda _, i=index: self.on_action("notes_focus", str(i)),
+            on_blur=lambda _: self.on_action("notes_focus", "-1"),
+            on_submit=(lambda _: self.on_action("notes", "evaluate")) if block.math else None,
+        )
+
+    def _selected(self, index: int, event: ft.TextSelectionChangeEvent) -> None:
+        start, end = event.selection.start, event.selection.end
         if start is not None and end is not None:
-            self.on_action("notes_caret", f"{start},{end}")
+            self.on_action("notes_caret", f"{index}:{start},{end}")
+
+    def _row(self, box: ft.TextField, block: Block) -> ft.Control:
+        if not block.math:
+            return box
+        answer = ft.Text(
+            f"{ARROW} {block.result}" if block.result else "",
+            size=14 * self.scale(),
+            color=self.theme.graph_green,
+            no_wrap=True,
+        )
+        return ft.Row([ft.Container(box, expand=True), answer], spacing=6 * self.scale())
 
     def refresh(self, notes: Notes) -> None:
         scale = self.scale()
-        self.box.text_size = 14 * scale
-        self.box.color = self.theme.screen_text
-        self.box.cursor_color = self.theme.accent
         self.control.padding = ft.Padding.symmetric(horizontal=8 * scale, vertical=4 * scale)
-        # A new page, or the keypad changed the text: write it into the box. The box's own
-        # typing is in it already, and writing it back would move its cursor.
-        if notes is not self._shown or notes.pushed:
-            self.box.value = notes.text
-            self.box.selection = ft.TextSelection(base_offset=notes.start, extent_offset=notes.end)
-            notes.pushed = False
-            self._shown = notes
+        ids = [block.id for block in notes.blocks]
+        # A new page, a block added or taken away, or text the page changed itself: draw the
+        # boxes again. A box's own typing is in it already, and writing it back would move its
+        # cursor under the user.
+        if notes is self._shown and ids == self._ids and not notes.pushed:
+            return
+        self.boxes = [self._box(index, block) for index, block in enumerate(notes.blocks)]
+        self.column.controls = [
+            self._row(box, block) for box, block in zip(self.boxes, notes.blocks, strict=True)
+        ]
+        for index, (box, block) in enumerate(zip(self.boxes, notes.blocks, strict=True)):
+            box.value = block.text
+            if index == notes.current:
+                box.selection = ft.TextSelection(base_offset=notes.start, extent_offset=notes.end)
+                box.autofocus = notes.focused or block.math
+        notes.pushed = False
+        self._shown, self._ids = notes, ids
