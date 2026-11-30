@@ -159,7 +159,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-008 | Should | `tests/unit/test_graph_actions.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/app/test_menus.py`, `tests/app/test_soft_keys.py` and 5 more |
 | FR-DEV-002 | Must | `tests/app/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
-| FR-DEV-004 | Must | `tests/app/test_full_screen.py`, `tests/app/test_history_cache.py`, `tests/app/test_layout.py` and 7 more |
+| FR-DEV-004 | Must | `tests/app/test_full_screen.py`, `tests/app/test_history_cache.py`, `tests/app/test_layout.py` and 8 more |
 | FR-DEV-005 | Should | `tests/app/test_history_cache.py`, `tests/app/test_keypad_refresh.py`, `tests/app/test_keypad_shapes.py` and 4 more |
 | FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/e2e/test_theme_browser.py`, `tests/test_interface_rules.py` |
 | FR-THEME-002 | Should | `tests/app/test_appearance.py`, `tests/e2e/test_theme_browser.py` |
