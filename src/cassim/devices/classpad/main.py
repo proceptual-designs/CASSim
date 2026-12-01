@@ -90,6 +90,11 @@ class Calculator:
         self.session.set_ans(entry)
         await self._send([])
 
+    async def clear_variables(self) -> None:
+        """Edit > Clear All Variables: the engine forgets every variable; the history stays."""
+        self.session.new_problem()
+        await self._send([])
+
     async def cancel(self) -> bool:
         """End the run in progress; False when there is none or the engine cannot stop it."""
         if self._task is None or not self.engine.cancel():

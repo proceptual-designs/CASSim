@@ -531,3 +531,73 @@ def test_interactive_runs_a_command_on_the_selection_or_at_the_caret() -> None:
     page.run_tasks()
     assert not page.dialogs
     assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("2+(diff(x^3-2x,x,1,2))", "12")
+
+
+def test_the_edit_and_settings_menus_are_the_emulators() -> None:
+    """classpad-shots B2 and B3 (ClassPad emulator check 1)."""
+    assert [choice.label for choice in menus.EDIT] == [
+        "Undo/Redo", "Cut", "Copy", "Paste", "Select All", "Delete",
+        "Clear All Variables", "Clear All",
+    ]  # fmt: skip
+    built = [choice.label for choice in menus.SETTINGS if choice.action]
+    assert built == ["Basic Format", "Default Setup", "Keyboard"]
+    assert [choice.label for choice in menus.SETTINGS][:3] == [
+        "Variable Manager",
+        "View Window",
+        "Basic Format",
+    ]
+    numbers = [label for _, label in basic_format.NUMBER_FORMATS]
+    assert numbers[:3] == ["Normal 1", "Normal 2", "Fix 0"]
+    assert numbers[-1] == "Sci 9"
+    assert len(numbers) == 22
+
+
+def test_basic_format_sets_what_the_status_bar_shows() -> None:
+    app = started()
+    page: Any = app.page
+    app.settings_action("basic_format")
+    dialog = page.dialogs[-1]
+    number, angle, complex_box, decimal_box = dialog.content.controls[:4]
+    assert (number.value, angle.value, complex_box.value) == ("normal1", "rad", False)
+    angle.value, decimal_box.value, number.value = "deg", True, "fix2"
+    dialog.actions[-1].on_click(None)  # Set
+    assert not page.dialogs
+    words = [app.status_words[item].value for item in ("assistant", "format", "domain", "angle")]
+    assert words == ["Alg", "Decimal", "Real", "Deg"]
+    type_entry(app, "1/3")
+    assert app.area.pairs[-1].text == "0.33"
+    app.settings_action("default_setup")
+    page.dialogs[-1].actions[-1].on_click(None)  # OK
+    assert app.status_words["format"].value == "Standard"
+
+
+def test_edit_works_on_the_entry_line_and_clears_with_a_question() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "3=>a")
+    app.entry.value = "a+12"
+    app.selection = (2, 4)
+    app.edit_action("cut")
+    assert (app.entry.value, app.shell.clipboard) == ("a+", "12")
+    app.edit_action("undo")
+    assert app.entry.value == "a+12"
+    app.edit_action("undo")  # Undo/Redo: the second press redoes
+    assert app.entry.value == "a+"
+    app.edit_action("select_all")
+    assert app.selection == (0, 2)
+    app.edit_action("delete")
+    assert app.entry.value == ""
+    app.edit_action("clear_variables")
+    assert page.dialogs[-1].title.value == "Clear All Variables"
+    page.dialogs[-1].actions[0].on_click(None)  # Cancel: nothing happens
+    type_entry(app, "a")
+    assert app.area.pairs[-1].text == "3"
+    app.edit_action("clear_variables")
+    page.dialogs[-1].actions[-1].on_click(None)  # OK
+    page.run_tasks()
+    type_entry(app, "a")
+    assert app.area.pairs[-1].text == "a"  # forgotten; the history stays
+    assert len(app.area.pairs) == 3
+    app.edit_action("clear_all")
+    page.dialogs[-1].actions[-1].on_click(None)
+    assert app.area.pairs == []

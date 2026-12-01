@@ -25,8 +25,11 @@ from cassim.device.wizard import Field, Wizard
 
 __all__ = [
     "ACTION",
+    "EDIT",
     "EXPRESSION_FIELD",
     "INTERACTIVE",
+    "SETTINGS",
+    "Choice",
     "Item",
     "applied",
     "built",
@@ -243,6 +246,48 @@ READY = frozenset(
 def enabled(item: Item) -> bool:
     """Whether the item can be chosen: a submenu always; a command when the dialect has it."""
     return bool(item.items) or item.command in WORDS or item.command in READY
+
+
+# ---- the Edit and Settings menus ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Choice:
+    """An item of the Edit or Settings menu: `action` names what the app does; an item with no
+    action is greyed (not built). `rule` draws a line above it, as the device groups them."""
+
+    label: str
+    action: str = ""
+    rule: bool = False
+
+
+# Main's Edit menu, seen on the emulator (classpad-shots/B2-edit-menu-nonempty.png) and in a
+# video (rvtpXN9m2R8 0:24).
+EDIT = (
+    Choice("Undo/Redo", "undo"),
+    Choice("Cut", "cut"),
+    Choice("Copy", "copy"),
+    Choice("Paste", "paste"),
+    Choice("Select All", "select_all"),
+    Choice("Delete", "delete"),
+    Choice("Clear All Variables", "clear_variables", rule=True),
+    Choice("Clear All", "clear_all"),
+)
+# The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). Only Basic
+# Format, Default Setup and Keyboard are built; the rest keep their places, greyed.
+SETTINGS = (
+    Choice("Variable Manager"),
+    Choice("View Window"),
+    Choice("Basic Format", "basic_format", rule=True),
+    Choice("Graph Format"),
+    Choice("Geometry Format"),
+    Choice("Advanced Format"),
+    Choice("Financial Format"),
+    Choice("Default Setup", "default_setup"),
+    Choice("Main", rule=True),
+    Choice("Keyboard", "keyboard", rule=True),
+    Choice("Close", rule=True),
+)
 
 
 # ---- Interactive dialogs ------------------------------------------------------------------------

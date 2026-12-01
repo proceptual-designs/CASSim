@@ -13,8 +13,11 @@ The Action menu inserts a command at the caret; the Interactive menu puts one in
 selected part of the entry line (or at the caret), asking for any other arguments in a dialog,
 and runs the line (`cassim.devices.classpad.menus`).
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Edit menu, Save and
-Open, the Computer, Tablet and Handheld views and the skin.
+The ⚙ menu opens Basic Format and Default Setup, and the Edit menu works on the entry line, with
+Clear All Variables and Clear All asking first (`menus.EDIT`, `menus.SETTINGS`).
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, Save and Open, the
+Computer, Tablet and Handheld views and the skin.
 """
 
 from __future__ import annotations
@@ -100,6 +103,15 @@ class ClassPadApp:
                 ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
             ],
         )
+        self.settings_menu = ft.SubmenuButton(
+            content=ft.Icon(ft.Icons.SETTINGS, size=18),
+            tooltip="Settings",
+            controls=self._choices(menus.SETTINGS, self.settings_action),
+        )
+        self.edit_menu = ft.SubmenuButton(
+            content="Edit", controls=self._choices(menus.EDIT, self.edit_action)
+        )
+        self.undo_text: str | None = None  # Undo/Redo swaps the entry line with this
         self.action_menu = ft.SubmenuButton(
             content="Action", controls=self._menu_controls(menus.ACTION, self.insert_command)
         )
@@ -156,6 +168,8 @@ class ClassPadApp:
                                 controls=[
                                     self.cassim_menu,
                                     self.doc_menu,
+                                    self.settings_menu,
+                                    self.edit_menu,
                                     self.action_menu,
                                     self.interactive_menu,
                                 ]
@@ -198,6 +212,24 @@ class ClassPadApp:
                     disabled=not ready,
                     tooltip=None if ready else "Not in CASSim's ClassPad yet",
                     on_click=lambda _, item=item: pick(item),
+                )
+            )
+        return controls
+
+    def _choices(
+        self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
+    ) -> list[ft.Control]:
+        """The Edit or Settings menu: the device's items in its order, unbuilt ones greyed."""
+        controls: list[ft.Control] = []
+        for choice in choices:
+            if choice.rule:
+                controls.append(ft.Divider(height=1, thickness=1))
+            controls.append(
+                ft.MenuItemButton(
+                    content=choice.label,
+                    disabled=not choice.action,
+                    tooltip=None if choice.action else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, action=choice.action: pick(action),
                 )
             )
         return controls
@@ -431,6 +463,7 @@ class ClassPadApp:
         if key.action == kb.PASTE:
             self.page.run_task(self._paste)
             return
+        self.undo_text = text  # Edit > Undo/Redo takes the line back to this
         if key.action == kb.BACKSPACE:
             self._set_entry(*kb.backspace(text, *self.selection))
         else:
@@ -450,6 +483,146 @@ class ClassPadApp:
         self.selection = (start, end)
         self.entry.selection = ft.TextSelection(base_offset=start, extent_offset=end)
         _safe_update(self.entry)
+
+    # ---- the Edit and Settings menus ---------------------------------------------------------
+
+    def edit_action(self, action: str) -> None:
+        """An Edit menu item, on the entry line (its selection) or the whole Main area."""
+        text = self.entry.value or ""
+        start, end = sorted(self.selection)
+        if action == "undo":
+            if self.undo_text is not None:
+                swapped, self.undo_text = self.undo_text, text
+                self._set_entry(swapped)
+        elif action in {"cut", "copy"}:
+            self.shell.copy(text[start:end] if start != end else text)
+            if action == "cut" and start != end:
+                self._change_entry(text[:start] + text[end:], start)
+        elif action == "paste":
+            self.page.run_task(self._paste)
+        elif action == "select_all":
+            self.selection = (0, len(text))
+            self.entry.selection = ft.TextSelection(base_offset=0, extent_offset=len(text))
+            _safe_update(self.entry)
+        elif action == "delete":
+            self._change_entry(*kb.backspace(text, start, end) if start == end else
+                               (text[:start] + text[end:], start))  # fmt: skip
+        elif action == "clear_variables":
+            self.confirm(
+                _label(menus.EDIT, action),
+                "Delete every variable and function? The history stays.",
+                lambda: self.page.run_task(self._clear_variables),
+            )
+        elif action == "clear_all":
+            self.confirm(
+                _label(menus.EDIT, action),
+                "Clear the history and the entry line?",
+                self.new_document,
+            )
+
+    def _change_entry(self, text: str, caret: int) -> None:
+        """Change the entry line, keeping what it was for Undo/Redo."""
+        self.undo_text = self.entry.value or ""
+        self._set_entry(text, caret)
+
+    async def _clear_variables(self) -> None:
+        if not self.busy:
+            await self.calculator.clear_variables()
+
+    def confirm(self, title: str, message: str, then: Callable[[], object]) -> ft.AlertDialog:
+        """A question with Cancel and OK, as Clear All and Clear All Variables ask."""
+
+        def ok(_: object) -> None:
+            self.page.pop_dialog()
+            then()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(title),
+            content=ft.Text(message),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=ok),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def settings_action(self, action: str) -> None:
+        if action == "basic_format":
+            self.open_basic_format()
+        elif action == "default_setup":
+            self.confirm(
+                _label(menus.SETTINGS, action),
+                "Put every setting back to the ClassPad's defaults?",
+                self._default_setup,
+            )
+        elif action == "keyboard":
+            self.toggle_keyboard()
+
+    def _default_setup(self) -> None:
+        self.calculator.settings = basic_format.default_settings()
+        self.refresh()
+
+    def open_basic_format(self) -> ft.AlertDialog:
+        """Basic Format, as the emulator shows it (classpad-shots/B3-basic-format-default.png).
+        Only Number Format, Angle, Complex Format and Decimal Calculation are built; the other
+        boxes show the device's defaults, greyed."""
+        values = basic_format.basic_format(self.calculator.settings)
+
+        def choice(label: str, value: str, options: tuple[tuple[str, str], ...]) -> ft.Dropdown:
+            return ft.Dropdown(
+                label=label,
+                value=value,
+                options=[ft.DropdownOption(key=key, text=text) for key, text in options],
+                dense=True,
+            )
+
+        labels = basic_format.LABELS
+        number = choice(
+            labels["number_format"], values["number_format"], basic_format.NUMBER_FORMATS
+        )
+        angle = choice(labels["angle"], values["angle"], basic_format.ANGLES)
+        complex_box = ft.Checkbox(label=labels["complex"], value=values["complex"] == "1")
+        decimal_box = ft.Checkbox(label=labels["decimal"], value=values["decimal"] == "1")
+        greyed = [
+            ft.Checkbox(label=label, value=on, disabled=True)
+            for label, on in basic_format.NOT_BUILT
+        ]
+
+        def reset(_: object) -> None:
+            defaults = basic_format.basic_format(basic_format.default_settings())
+            number.value, angle.value = defaults["number_format"], defaults["angle"]
+            complex_box.value = decimal_box.value = False
+            _safe_update(dialog)
+
+        def done(_: object) -> None:
+            self.page.pop_dialog()
+            chosen = {
+                "number_format": number.value or "normal1",
+                "angle": angle.value or "rad",
+                "complex": "1" if complex_box.value else "0",
+                "decimal": "1" if decimal_box.value else "0",
+            }
+            self.calculator.settings = basic_format.from_basic_format(
+                chosen, self.calculator.settings
+            )
+            self.refresh()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(basic_format.TITLE),
+            content=ft.Column(
+                [number, angle, complex_box, decimal_box, *greyed], tight=True, spacing=6
+            ),
+            actions=[
+                ft.TextButton("Default", on_click=reset),
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("Set", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
 
     def insert_command(self, item: menus.Item) -> None:
         """Action: the command's text goes in at the caret."""
@@ -585,6 +758,11 @@ class ClassPadApp:
         self.editing = None
         self._set_entry("")
         self.refresh()
+
+
+def _label(choices: tuple[menus.Choice, ...], action: str) -> str:
+    """The device's label for a menu action, which titles the dialog it opens."""
+    return next(choice.label for choice in choices if choice.action == action)
 
 
 def mount(shell: Shell) -> ClassPadApp:
