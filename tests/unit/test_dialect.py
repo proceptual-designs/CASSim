@@ -242,12 +242,23 @@ def test_a_result_shown_in_a_form_of_its_own_is_written_by_the_dialect() -> None
     assert shown.text.startswith("<")  # and so did the whole answer
 
 
-def test_core_holds_no_formatter_or_printer() -> None:
+def test_core_holds_the_writing_machinery_and_the_nspire_its_rules() -> None:
+    """The writer and the 2D printer are shared (`core.writer`, `core.pretty`); the Nspire's
+    number rules, ASCII spellings and conventions are its own."""
     import importlib.util  # noqa: PLC0415
 
-    assert importlib.util.find_spec("cassim.core.format") is None
-    assert importlib.util.find_spec("cassim.core.pretty") is None
-    assert importlib.util.find_spec("cassim.devices.nspire.dialect.format") is not None
+    from cassim.core import writer  # noqa: PLC0415
+    from cassim.devices.nspire.dialect import format as nspire  # noqa: PLC0415
+    from cassim.devices.nspire.dialect.conventions import CONVENTIONS  # noqa: PLC0415
+
+    assert importlib.util.find_spec("cassim.core.format") is None  # the Nspire's rules left core
+    assert importlib.util.find_spec("cassim.devices.nspire.dialect.pretty") is None
+    value = Session().eval("1/3+x").value
+    assert value is not None
+    settings = Settings()
+    assert nspire.to_text(value, settings) == writer.text(
+        value, settings, CONVENTIONS, nspire.numbers
+    )
 
 
 # ---- stage 3b-2: an error's wording is the dialect's -----------------------------------------

@@ -42,6 +42,7 @@ cassim/
       lexer.py parser.py ast.py     TI grammar -> AST (Pratt parser)
       syntax.py                     the shape of a dialect's spellings for the lexer and parser (stage 2b)
       conventions.py                the shape of a dialect's output habits, read by the adapter's printers (stage 4)
+      writer.py pretty.py           a value as linear text, a 2D drawing or LaTeX, with a dialect's conventions and numbers
       values.py                     typed Value union: Number, Expr, List, Matrix, Str, Bool, Eq, Void, Unit
       settings.py                   angle, calc mode (Auto/Exact/Approx), Real/Rect/Polar, float digits, base
       dialect.py                    a device's CAS dialect (SDD-16 3.1): how lines are read and answers written;
@@ -83,8 +84,8 @@ cassim/
   src/cassim/devices/        one plug-in package per calculator (decision 0032): the Device interface, the table of sites,
                             load(id). A device never imports another device, and imports without Flet
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
-                            the lexer's spellings, format.py (Value -> TI linear text and LaTeX) and pretty.py
-                            (the AST printer); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
+                            the lexer's spellings, its conventions, format.py (its number rules, ASCII spellings
+                            and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
