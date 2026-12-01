@@ -20,6 +20,8 @@ from cassim.core.settings import PRESETS, Settings, updated
 from cassim.core.values import Void
 
 SEED = Path(__file__).parents[1] / "corpus" / "seed"
+# Each device's corpus (SDD-16 2.1): the Nspire's is `seed`, the ClassPad's `classpad`.
+CORPORA = {"nspire": SEED, "classpad": Path(__file__).parents[1] / "corpus" / "classpad"}
 # Eight displayed digits, so a correct value can differ by half a unit in the last place.
 DEFAULT_TOLERANCE = 1.0e-7
 _NOT_COMPARED = {"ignore"}
@@ -38,9 +40,16 @@ class Outcome:
     texts: tuple[str, ...] = ()  # the text of every result reached, for the SymPy-text check
 
 
-def load_cases() -> Iterator[Case]:
-    for path in sorted(SEED.glob("*.yaml")):
+def load_cases(device: str = "nspire") -> Iterator[Case]:
+    """The calculator cases of a device's corpus (the Nspire's unless named)."""
+    for path in sorted(CORPORA[device].glob("*.yaml")):
         yield from yaml.safe_load(path.read_text(encoding="utf-8"))["cases"]
+
+
+def load_app_cases(device: str = "nspire") -> Iterator[Case]:
+    """The app cases (setup and checks) of a device's corpus."""
+    for path in sorted(CORPORA[device].glob("*.yaml")):
+        yield from yaml.safe_load(path.read_text(encoding="utf-8")).get("app_cases", [])
 
 
 def case_settings(case: Case) -> Settings:

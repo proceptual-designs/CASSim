@@ -138,7 +138,7 @@ Each slice is one or more feature branches, held to the usual `local_ci` and bat
 | Slice | Content | Gate | Size |
 |---|---|---|---|
 | 8a-1…4 | Dialect split (section 3.1) | Nspire corpus, snapshots and coverage unchanged | L |
-| 8c | `corpus/classpad/` from the seed: schema additions, loader and replay, provenance report. Q17 is recorded as decided, with the oracle pending | Corpus validates; every case is `pending` | S |
+| 8c | `corpus/classpad/` from the seed: schema additions, loader and replay, provenance report. Q17 is recorded as decided, with the oracle pending. **Done 2026-12-01**: `corpus/classpad/001_seed.yaml` (106 cases, 21 app cases, all `pending`, provenance `inferred`), `device`, `app`, `confidence`, `source_ref` and `classpad_settings` in `corpus/schema.json` (`validate.py` checks a case's settings against its device's kind), `tools.replay.load_cases(device)`, `tools.corpus_report` | Corpus validates; every case is `pending` | S |
 | 8d | ClassPad dialect, Tier 1: syntax, catalogue (solve, diff, ∫, lim, Σ, factor, expand, simplify, approx, combine, propFrac, tExpand and tCollect, dSolve, matrices, vectors, complex, distributions), formatter, errors, settings | Tier 1 manual and inferred cases pass or are strict xfail | L |
 | 8e | Main UI: history with cascade, Action and Interactive menus and dialogs, soft keyboard, status bar, Basic Format, Save and Open (SDD-15), skin; Home choice enabled; `cp` bundle | E2E: Methods and Specialist exam-style flows (FR-CPD-005); profile switching | L |
 | 8f | Graph & Table (section 5) | Graph snapshots; G-Solve cases | M |
