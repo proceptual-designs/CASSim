@@ -4,9 +4,9 @@ spreadsheet cells and linked columns with gaps (slice 3a)."""
 
 import pytest
 
-from cassim.core.format import to_latex
 from cassim.core.session import Session
 from cassim.core.values import Empty
+from cassim.devices.nspire.dialect.format import to_latex
 
 
 def run(*lines):

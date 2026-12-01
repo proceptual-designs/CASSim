@@ -44,6 +44,11 @@ class Host(Protocol):
         """Give the entry a warning triangle with this message (FR-CALC-007)."""
         ...
 
+    def text(self, value: Value) -> str:
+        """`value` as the dialect writes it, under the current settings: for a result shown
+        in a form of its own (`7/3▶propFrac` is `2+1/3`)."""
+        ...
+
     def lookup(self, name: str) -> Value | None:
         """The value a variable has now (a binding, then the Problem), if it has one."""
         ...

@@ -6,7 +6,6 @@ from cassim.core import angles, errors
 from cassim.core.catalog.registry import Host, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
-from cassim.core.format import to_text
 from cassim.core.settings import Angle
 from cassim.core.valueops import as_expr, map_value, raw_of
 from cassim.core.values import Bool, Expr, Raw, Shown, Value
@@ -60,7 +59,7 @@ def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
             result = _compute(name, raw, settings.angle)
             _note_non_real(host, raw, result)
             if _kept_as_typed(name, raw, result, settings.angle):
-                return Shown(Expr(result), f"{name}({to_text(Expr(raw), settings)})")
+                return Shown(Expr(result), f"{name}({host.text(Expr(raw))})")
             return Expr(result)
 
         return map_value(one, args[0])

@@ -6,9 +6,8 @@ from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, conversion, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
-from cassim.core.format import to_text
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, Settings
+from cassim.core.settings import Angle
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -27,8 +26,8 @@ _SECONDS_PRECISION = 6
 _SPACE_VECTOR_PARTS = 3
 
 
-def _show(raw: Raw, settings: Settings) -> str:
-    return to_text(Expr(cas.finish(raw, settings)), settings)
+def _show(host: Host, raw: Raw) -> str:
+    return host.text(Expr(cas.finish(raw, host.settings)))
 
 
 def _with_unit(text: str, unit: str) -> str:
@@ -92,7 +91,7 @@ def _angle(host: Host, value: Value, target: Angle, unit_text: str) -> Value:
 
     def convert(item: Value) -> Value:
         raw = angles.convert(raw_of(item), settings.angle, target)
-        return Shown(Expr(raw), _with_unit(_show(raw, settings), unit_text))
+        return Shown(Expr(raw), _with_unit(_show(host, raw), unit_text))
 
     return map_value(convert, value)
 
@@ -141,21 +140,23 @@ def to_degrees_minutes_seconds(host: Host, value: Value, args: list[Value]) -> V
 # ---- complex numbers and vectors -------------------------------------------------------------
 
 
-def _exponential_form(modulus: Raw, argument: Raw, settings: Settings) -> str:
+def _exponential_form(host: Host, modulus: Raw, argument: Raw) -> str:
     """`ⅇ^(ⅈ*θ)*r` as the device writes it: the modulus last, and left out when it is 1."""
-    angle = to_text(Expr(argument), settings)
+    angle = host.text(Expr(argument))
     if argument.is_Add:
         angle = f"({angle})"
     sign, angle = ("-", angle[1:]) if angle.startswith("-") else ("", angle)
     text = f"ⅇ^({sign}ⅈ*{angle})"
     if modulus == 1:
         return text
-    size = to_text(Expr(modulus), settings)
+    size = host.text(Expr(modulus))
     return f"{text}*({size})" if modulus.is_Add else f"{text}*{size}"
 
 
-def polar_form(value: Expr, settings: Settings) -> Value:
-    """A complex number written as `r*ⅇ^(ⅈ*θ)`, or `(r∠θ)` when the angle is not in radians."""
+def polar_form(value: Expr, host: Host) -> Value:
+    """A complex number written as `r*ⅇ^(ⅈ*θ)`, or `(r∠θ)` when the angle is not in radians,
+    with the host's settings."""
+    settings = host.settings
     number = cas.number_value(value.raw)
     if number is None or number.imag == 0:
         return value
@@ -163,18 +164,17 @@ def polar_form(value: Expr, settings: Settings) -> Value:
     if settings.angle is Angle.RADIAN:
         # Finish the two parts, but not their product, which would turn back into a+bⅈ.
         text = _exponential_form(
-            cas.finish(modulus, settings), cas.finish(argument, settings), settings
+            host, cas.finish(modulus, settings), cas.finish(argument, settings)
         )
     else:
         turned = angles.from_radians(argument, settings.angle)
-        text = f"({_show(modulus, settings)}∠{_show(turned, settings)})"
+        text = f"({_show(host, modulus)}∠{_show(host, turned)})"
     return Shown(value, text)
 
 
 @conversion("Polar")
 def to_polar(host: Host, value: Value, args: list[Value]) -> Value:
-    settings = host.settings
-    return map_value(lambda v: polar_form(Expr(raw_of(v)), settings), value)
+    return map_value(lambda v: polar_form(Expr(raw_of(v)), host), value)
 
 
 @conversion("Rect")
@@ -199,7 +199,7 @@ def to_cylindrical(host: Host, value: Value, args: list[Value]) -> Value:
     radius, azimuth = cas.cylindrical(x, y)
     settings = host.settings
     turned = angles.from_radians(azimuth, settings.angle)
-    shown = [_show(radius, settings), "∠" + _show(turned, settings), _show(z, settings)]
+    shown = [_show(host, radius), "∠" + _show(host, turned), _show(host, z)]
     return Shown(value, _vector_row(shown))
 
 
@@ -209,9 +209,9 @@ def to_spherical(host: Host, value: Value, args: list[Value]) -> Value:
     radius, azimuth, polar = cas.spherical(x, y, z)
     settings = host.settings
     shown = [
-        _show(radius, settings),
-        "∠" + _show(angles.from_radians(azimuth, settings.angle), settings),
-        "∠" + _show(angles.from_radians(polar, settings.angle), settings),
+        _show(host, radius),
+        "∠" + _show(host, angles.from_radians(azimuth, settings.angle)),
+        "∠" + _show(host, angles.from_radians(polar, settings.angle)),
     ]
     return Shown(value, _vector_row(shown))
 
@@ -221,7 +221,7 @@ def to_spherical(host: Host, value: Value, args: list[Value]) -> Value:
 
 @eager("string", 1)
 def string(host: Host, args: list[Value]) -> Value:
-    return Str(to_text(args[0], host.settings))
+    return Str(host.text(args[0]))
 
 
 @eager("expr", 1)

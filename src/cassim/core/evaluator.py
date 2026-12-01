@@ -9,6 +9,7 @@ from cassim.core import angles, ast, builtin_names, catalog, errors
 from cassim.core.catalog.conversions import polar_form
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.compat import sympy_adapter as cas
+from cassim.core.dialect import default_dialect
 from cassim.core.errors import TIError
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Angle, CasMode, Domain, Settings, variable_key
@@ -190,10 +191,13 @@ class Evaluator:
         scope: Scope | None = None,
         *,
         catalog: catalog.Catalog = catalog.SHARED,
+        writer: Callable[[Value, Settings], str] | None = None,
     ) -> None:
         """`catalog` is the dialect's built-in commands (`Dialect.catalog`); the shared one,
-        the Nspire's, unless named."""
+        the Nspire's, unless named. `writer` writes a value as the dialect does
+        (`Dialect.text`); the default dialect's unless named."""
         self._catalog = catalog
+        self._writer = writer if writer is not None else default_dialect().text
         self._settings = settings
         self._ans = ans
         self._scope = scope if scope is not None else Scope()
@@ -281,6 +285,9 @@ class Evaluator:
 
     def note_non_real(self) -> None:
         self._non_real = True
+
+    def text(self, value: Value) -> str:
+        return self._writer(value, self._settings)
 
     def warn(self, message: str) -> None:
         if message not in self.warnings:
@@ -390,7 +397,7 @@ class Evaluator:
             self.warnings.append(errors.NON_REAL_CALCULATION)
         # In Polar mode a complex number is written as r*ⅇ^(ⅈ*θ).
         if self._settings.domain == Domain.POLAR:
-            return polar_form(finished, self._settings)
+            return polar_form(finished, self)
         return finished
 
     def expr(self, node: ast.Expr) -> Value:

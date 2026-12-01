@@ -3,7 +3,7 @@
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from cassim.core import ast, pretty
+from cassim.core import ast
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.settings import Settings
 from cassim.core.values import (
@@ -17,6 +17,7 @@ from cassim.core.values import (
     Value,
     Void,
 )
+from cassim.devices.nspire.dialect import pretty
 
 # Fix mode keeps fixed form up to this size.
 _LARGEST_FIX = Decimal(10) ** 12

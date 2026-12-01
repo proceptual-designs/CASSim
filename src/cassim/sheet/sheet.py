@@ -25,7 +25,6 @@ from cassim.core.catalog.statistics import RESULT_COMMANDS
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
-from cassim.core.format import to_text
 from cassim.core.parser import parse
 from cassim.core.scope import Function
 from cassim.core.session import Session
@@ -202,7 +201,7 @@ class Sheet:
         if isinstance(content, Constant):
             # A value put there rather than typed reads as a formula of itself: `=7`,
             # `="Title"` (check 5 E8, E11; run 2 G3; run 4 S1)
-            return "=" + to_text(content.value, self._session.settings)
+            return "=" + self._session.dialect.text(content.value, self._session.settings)
         value = self._values.get((column, row))
         return "" if value is None or isinstance(value, Failed) else self._show(value).text
 
@@ -214,7 +213,7 @@ class Sheet:
             return "formula", content.text
         if isinstance(content, Constant):
             full = replace(self._session.settings, digits="float14")
-            return "entry", to_text(content.value, full)
+            return "entry", self._session.dialect.text(content.value, full)
         return "entry", content.text if isinstance(content, Entry) else ""
 
     def shown(self, column: int, row: int) -> Shown:
@@ -464,7 +463,13 @@ class Sheet:
 
     def _evaluator(self) -> Evaluator:
         session = self._session
-        return Evaluator(session.settings, None, session.scope, catalog=session.dialect.catalog)
+        return Evaluator(
+            session.settings,
+            None,
+            session.scope,
+            catalog=session.dialect.catalog,
+            writer=session.dialect.text,
+        )
 
     def check_formula(self, column: int, text: str, choose: dict[str, str]) -> str:
         """A column formula as it would be kept, or the SheetError it would raise (Conflict
@@ -889,7 +894,7 @@ class Sheet:
             return Shown(value.value)
         if isinstance(value, Expr) and cas.is_undefined(value.raw):
             return Shown("#UNDEF")
-        text = to_text(value, self._session.settings)
+        text = self._session.dialect.text(value, self._session.settings)
         return Shown(text, right=isinstance(value, Expr) and cas.to_fraction(value.raw) is not None)
 
 

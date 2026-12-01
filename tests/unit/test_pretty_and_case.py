@@ -1,9 +1,9 @@
 """Two display and naming options: two-dimensional output, and case-sensitive variable names."""
 
 from cassim.cli.repl import Output, respond
-from cassim.core.format import to_pretty
 from cassim.core.session import Session
 from cassim.core.settings import Case, Settings, updated
+from cassim.devices.nspire.dialect.format import to_pretty
 
 
 def drawn(session: Session, line: str, *, unicode: bool = True) -> str:

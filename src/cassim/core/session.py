@@ -71,7 +71,11 @@ class Session:
         try:
             tree: ast.Line = self.dialect.parse(line)
             evaluator = Evaluator(
-                self.settings, self._ans, self.scope, catalog=self.dialect.catalog
+                self.settings,
+                self._ans,
+                self.scope,
+                catalog=self.dialect.catalog,
+                writer=self.dialect.text,
             )
             with cas.arbitrary_constants(counters):
                 value = evaluator.line(tree)

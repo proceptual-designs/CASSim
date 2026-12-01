@@ -50,17 +50,17 @@ class NspireDialect:
         return catalog.SHARED
 
     def text(self, value: Value, settings: Settings) -> str:
-        from cassim.core.format import to_text  # noqa: PLC0415
+        from cassim.devices.nspire.dialect.format import to_text  # noqa: PLC0415
 
         return to_text(value, settings)
 
     def latex(self, value: Value, settings: Settings, *, logic_symbols: bool = False) -> str:
-        from cassim.core.format import to_latex  # noqa: PLC0415
+        from cassim.devices.nspire.dialect.format import to_latex  # noqa: PLC0415
 
         return to_latex(value, settings, logic_symbols=logic_symbols)
 
     def ascii(self, text: str) -> str:
-        from cassim.core.format import to_ascii  # noqa: PLC0415
+        from cassim.devices.nspire.dialect.format import to_ascii  # noqa: PLC0415
 
         return to_ascii(text)
 

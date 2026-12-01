@@ -45,7 +45,7 @@ The first visit chooses by window size; afterwards `System.start_mode` wins. `--
 
 ## Rendering maths
 
-Results and history are LaTeX drawn by `ft.Markdown` with a LaTeX style (decision 0014). The entry is not LaTeX, because the Flutter canvas gives Python no layout from which to map a click to a place in the tree; it is built from controls (above). `core.format.latex_for_markdown` adapts TI-style LaTeX to Flet's transport. One `Points` canvas shape per curve is the rule for graphs (decision 0004, M4).
+Results and history are LaTeX drawn by `ft.Markdown` with a LaTeX style (decision 0014). The entry is not LaTeX, because the Flutter canvas gives Python no layout from which to map a click to a place in the tree; it is built from controls (above). `devices.nspire.dialect.format.latex_for_markdown` adapts TI-style LaTeX to Flet's transport. One `Points` canvas shape per curve is the rule for graphs (decision 0004, M4).
 
 The active Calculator page reuses unchanged history-pair controls between redraws. A change to
 either line, selection, scale, maths size or theme rebuilds the affected pair; switching pages or

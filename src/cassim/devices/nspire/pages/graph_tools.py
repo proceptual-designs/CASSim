@@ -109,8 +109,9 @@ def coordinate_text(value: float | None) -> str:
 
 
 def _float_3(value: Decimal) -> str:
-    """Float 3 as the Calculator shows it (`core.format`), without the trailing point. Written
-    here because `core.format` loads SymPy, which the UI worker must not (decision 0027)."""
+    """Float 3 as the Calculator shows it (`devices.nspire.dialect.format`), without the
+    trailing point. Written here because that formatter loads SymPy, which the UI worker must
+    not (decision 0027)."""
 
     def trimmed(number: Decimal) -> str:
         text = format(number, "f")

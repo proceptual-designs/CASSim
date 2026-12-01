@@ -7,9 +7,9 @@ import logging
 import pytest
 
 from cassim.core import errors
-from cassim.core import format as format_module
 from cassim.core.compat import sympy_adapter
 from cassim.core.session import Session
+from cassim.devices.nspire.dialect import format as format_module
 from cassim.sheet.sheet import Sheet
 
 A = 0
