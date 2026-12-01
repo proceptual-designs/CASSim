@@ -7,7 +7,7 @@ device being built is not offered on Home).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
 from typing import Any
 
@@ -20,6 +20,7 @@ from cassim.app.home import home_choices
 from cassim.app.main import Application
 from cassim.device.engine import LocalEngine
 from cassim.devices import load
+from cassim.devices.classpad import keyboards
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
@@ -111,9 +112,8 @@ class FakePage(SimpleNamespace):
         self.tasks.append(handler(*args))
 
     def run_tasks(self) -> None:
-        tasks, self.tasks = self.tasks, []
-        for task in tasks:
-            asyncio.run(task)
+        while self.tasks:  # a task may queue another (Paste types, which focuses the entry)
+            asyncio.run(self.tasks.pop(0))
 
 
 class FakeShell:
@@ -131,6 +131,12 @@ class FakeShell:
 
     def notice(self, title: str, message: str) -> None:
         self.notices.append((title, message))
+
+    def copy(self, text: str) -> None:
+        self.clipboard = text
+
+    async def pasted(self) -> str:
+        return getattr(self, "clipboard", "")
 
 
 def started() -> ClassPadApp:
@@ -198,3 +204,145 @@ def test_each_status_word_changes_its_setting(item: str) -> None:
     before = basic_format.default_settings()
     after = basic_format.toggled(before, item)
     assert basic_format.status_words(after) != basic_format.status_words(before)
+
+
+# ---- the soft keyboard --------------------------------------------------------------------------
+
+
+def press(app: ClassPadApp, *labels: str) -> None:
+    """Press the keys with these labels on the keyboard showing, in order."""
+    for label in labels:
+        board = keyboards.keyboard(app.keyboard_name, capitals=app.capitals)
+        key = next(k for row in board.rows for k in row if k.label == label)
+        app.press(key)
+        page: Any = app.page
+        page.run_tasks()
+
+
+def test_the_math_keyboards_have_the_device_layout() -> None:
+    """Digest 2.4 and cp-video-notes.md: shared top and bottom rows, five keys wide."""
+    for name in ("Math1", "Math2", "Math3", "Trig"):
+        board = keyboards.keyboard(name)
+        assert [k.label for k in board.rows[0]] == ["Line", "■/■", "√■", "π", "⇒"]
+        assert [k.label for k in board.rows[-1]] == ["⌫", "Copy", "Paste", "ans", "EXE"]
+        assert all(len(row) <= 5 for row in board.rows)
+    math3 = [k.label for row in keyboards.MATH3.rows[1:4] for k in row]
+    assert math3 == ["Define", "f", "g", "i", "∞", "solve(", "dSlv", "'", '"', "|",
+                     "<", ">", "( )", "{ }", "[ ]"]  # fmt: skip
+    assert not keyboards.MATH1.rows[0][0].enabled  # Line: template input comes later
+    assert keyboards.keyboard("Var", capitals=True).rows[0][0].label == "A"
+    with pytest.raises(KeyError):
+        keyboards.keyboard("Catalog")
+
+
+def test_keys_type_at_the_caret_and_backspace_deletes() -> None:
+    sqrt = keyboards.Key("√■", "√(")
+    assert keyboards.typed("2+9", 2, 2, sqrt) == ("2+√(9", 4)
+    assert keyboards.typed("2+9", 2, 3, sqrt) == ("2+√(", 4)  # replaces the selection
+    assert keyboards.typed("", 0, 0, keyboards.Key("( )", "()", back=1)) == ("()", 1)
+    assert keyboards.backspace("abc", 3, 3) == ("ab", 2)
+    assert keyboards.backspace("abc", 0, 2) == ("c", 0)
+    assert keyboards.backspace("", 0, 0) == ("", 0)
+
+
+# Entries typed with keys only: (keyboard, keys) pairs, where a key not on the keyboard is typed as
+# itself (the physical keypad), and the result each gives.
+KEYED = [
+    ([("Math1", "√■"), "16)"], "4"),
+    (["2", ("Math1", "■^■"), "10"], "1024"),
+    ([("Math1", "e^■"), "0)"], "1"),
+    ([("Math1", "ln"), ("Math2", "e^■"), "2))"], "2"),
+    ([("Math1", "log■(■)"), "2,8)"], "3"),
+    ([("Math1", "ⁿ√■"), "27,3)"], "3"),
+    ([("Math1", "|■|"), "-3)"], "3"),
+    (["3", ("Math1", "x²")], "9"),
+    (["4", ("Math1", "x⁻¹")], "1/4"),
+    ([("Math1", "log₁₀(■)"), "1000)"], "3"),
+    ([("Math1", "solve("), "x^2=4,x)"], "{x=-2,x=2}"),
+    (
+        [("Math1", "solve("), ("Math1", "{■"), "x+y=3,x-y=1},{x,y})"],
+        "{x=2,y=1}",
+    ),
+    ([("Math1", "sin"), "30", ("Math1", "°"), ")"], "1/2"),
+    ([("Math1", "cos"), ("Math1", "π"), ")"], "-1"),
+    (["3", ("Math1", "⇒"), "a"], "3"),
+    ([("Math2", "i"), "^2"], "-1"),
+    ([("Math2", "d/d■"), "x^3,x)"], "3*x^2"),
+    ([("Math2", "d²/d■²"), "x^3,x,2)"], "6*x"),
+    ([("Math2", "∫■d■"), "x^2,x)"], "x^3/3"),
+    ([("Math2", "∫ₐᵇ"), "x^2,x,0,1)"], "1/3"),
+    ([("Math2", "lim"), "1/x,x,", ("Math2", "∞"), ")"], "0"),
+    ([("Math2", "Σ"), "k,k,1,4)"], "10"),
+    ([("Math2", "Π"), "k,k,1,4)"], "24"),
+    ([("Math3", "Define"), "f(x)=x^2"], "done"),
+    ([("Math3", "f"), "(3)"], "9"),
+    ([("Math3", "dSlv"), "y", ("Math3", "'"), "=y,x,y)"], "{y=const(1)*ⅇ^x}"),
+    (["x^2", ("Math3", "|"), "x=3"], "9"),
+    (["3", ("Math3", "<"), "4"], "TRUE"),
+    ([("Trig", "sin⁻¹"), "1)"], "π/2"),
+    ([("Trig", "tan⁻¹"), "1)"], "π/4"),
+    ([("Trig", "cosh"), "0)"], "1"),
+    ([("Trig", "sinh⁻¹"), "0)"], "0"),
+    (
+        [("Number", "2"), ("Number", "EXP"), ("Number", "3"), ("Number", "÷"), ("Number", "8")],
+        "250",
+    ),
+    ([("Number", "(−)"), ("Number", "3"), ("Number", "×"), ("Number", "4")], "-12"),
+]
+
+
+def spelled(keys: Sequence[str | tuple[str, str]]) -> str:
+    """The entry line after these keys, each typed at the caret the one before left."""
+    text, caret = "", 0
+    for part in keys:
+        if isinstance(part, str):
+            key = keyboards.Key(part, part)
+        else:
+            name, label = part
+            board = keyboards.keyboard(name)
+            key = next(k for row in board.rows for k in row if k.label == label)
+        text, caret = keyboards.typed(text, caret, caret, key)
+    return text
+
+
+def test_entries_typed_with_the_keys_give_their_results() -> None:
+    async def run() -> list[tuple[str, str]]:
+        calc = calculator()
+        return [
+            (entry, (await calc.evaluate(entry)).text)
+            for entry in map(spelled, [k for k, _ in KEYED])
+        ]
+
+    got = asyncio.run(run())
+    assert [text for _, text in got] == [want for _, want in KEYED], got
+
+
+def test_soft_keys_build_an_entry_and_exe_calculates_it() -> None:
+    app = started()
+    assert app.keyboard_name == "Math1"
+    press(app, "√■")
+    app.show_keyboard("Number")
+    press(app, "1", "6", ")", "×", "2", "⌫", "3")
+    assert app.entry.value == "√(16)×3"
+    app.selection = (0, 0)  # the caret moved to the start
+    app.show_keyboard("Number")
+    press(app, "(−)")
+    assert app.entry.value == "−√(16)×3"
+    press(app, "EXE")
+    page: Any = app.page
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "-12"
+    assert app.entry.value == ""
+    assert len(app.keyboard_keys.controls) == 6
+    app.toggle_keyboard()
+    assert not app.keyboard_panel.visible
+
+
+def test_caps_copy_and_paste() -> None:
+    app = started()
+    app.show_keyboard("Var")
+    press(app, "CAPS", "A")
+    assert app.entry.value == "A"
+    assert app.capitals
+    press(app, "Copy", "Paste")
+    assert app.entry.value == "AA"

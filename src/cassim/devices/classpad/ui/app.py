@@ -5,8 +5,12 @@ maths. Clicking an entry brings it into the entry line to edit; EXE then calcula
 entry below it again. The status bar shows the Basic Format, `Alg Standard Real Rad`, and
 tapping a word changes it. The CASSim and Doc menus are the shared ones (SDD-15).
 
-Still to come in slice 8e: the soft keyboard, 2D input, the Action and Interactive menus, Save and
-Open, the Computer, Tablet and Handheld views and the skin.
+The soft keyboard sits below the entry line, with its tabs down the left (Math1, Math2, Math3,
+Trig, Var, abc, Number) as on the device; each key types at the caret
+(`cassim.devices.classpad.keyboards`). The Keyboard button shows or hides it.
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Action and Interactive
+menus, Save and Open, the Computer, Tablet and Handheld views and the skin.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.devices.classpad import HELP_PAGE
+from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
@@ -62,6 +67,9 @@ class ClassPadApp:
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
         self.busy = False  # an entry is on the engine
+        self.selection = (0, 0)  # the entry line's selection, as its last event reported it
+        self.keyboard_name = "Math1"
+        self.capitals = False  # CAPS on the Var and abc keyboards
         self._build()
 
     @property
@@ -98,6 +106,7 @@ class ClassPadApp:
             dense=True,
             autofocus=True,
             on_submit=lambda _: self.execute(),
+            on_selection_change=self._selected,
         )
         self.editing_label = ft.Text("", size=12, visible=False)
         self.stop_editing_button = ft.TextButton(
@@ -107,6 +116,19 @@ class ClassPadApp:
         self.cancel_button = ft.OutlinedButton(
             "Cancel", visible=False, on_click=lambda _: self.cancel()
         )
+        self.keyboard_button = ft.OutlinedButton(
+            "Keyboard",
+            tooltip="Show or hide the soft keyboard",
+            on_click=lambda _: self.toggle_keyboard(),
+        )
+        self.keyboard_tabs = ft.Column(spacing=3, tight=True)
+        self.keyboard_keys = ft.Column(spacing=3, tight=True)
+        self.keyboard_panel = ft.Row(
+            [self.keyboard_tabs, self.keyboard_keys],
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            alignment=ft.MainAxisAlignment.CENTER,
+        )
         self.screen = ft.Container(self.history, expand=True, border_radius=6)
         self.root = ft.Container(
             ft.Column(
@@ -114,7 +136,11 @@ class ClassPadApp:
                     ft.Row([ft.MenuBar(controls=[self.cassim_menu, self.doc_menu])]),
                     self.screen,
                     ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
-                    ft.Row([self.entry, self.exe_button, self.cancel_button], spacing=8),
+                    ft.Row(
+                        [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
+                        spacing=8,
+                    ),
+                    self.keyboard_panel,
                     self.status_bar,
                 ],
                 spacing=6,
@@ -211,6 +237,7 @@ class ClassPadApp:
         self.history.controls = [
             self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)
         ]
+        self._draw_keyboard()
         busy = self.busy
         self.exe_button.disabled = busy
         self.cancel_button.visible = busy
@@ -250,7 +277,127 @@ class ClassPadApp:
             return ft.Text(pair.text, size=15, color=theme.screen_text, selectable=True)
         return ft.Container(draw(list(row), theme, MATHS_SIZE), tooltip=pair.text)
 
+    def _draw_keyboard(self) -> None:
+        theme = self.theme
+
+        def tab(name: str) -> ft.Control:
+            shown = name == self.keyboard_name
+            return self._key_box(
+                ft.Text(
+                    name,
+                    size=12,
+                    color=theme.ctrl_on_text if shown else theme.key_text,
+                    weight=ft.FontWeight.W_600,
+                ),
+                lambda _: self.show_keyboard(name),
+                size=(66, 30),
+                bgcolor=theme.ctrl_on if shown else theme.key,
+                tip=f"The {name} keyboard",
+            )
+
+        self.keyboard_tabs.controls = [tab(name) for name in kb.NAMES]
+        board = kb.keyboard(self.keyboard_name, capitals=self.capitals)
+        self.keyboard_keys.controls = [
+            ft.Row([self._key(key) for key in row], spacing=3, tight=True) for row in board.rows
+        ]
+
+    def _key(self, key: kb.Key) -> ft.Control:
+        theme = self.theme
+        on = key.action == kb.CAPS and self.capitals
+        label = ft.Text(
+            key.label,
+            size=14,
+            italic=key.italic,
+            color=theme.key_text if key.enabled else theme.menu_disabled,
+            no_wrap=True,
+        )
+        return self._key_box(
+            label,
+            (lambda _, key=key: self.press(key)) if key.enabled else None,
+            size=(58, 34),
+            bgcolor=theme.modifier_on if on else theme.key,
+            tip=key.tip or None,
+        )
+
+    def _key_box(
+        self,
+        content: ft.Control,
+        on_click: Callable[[ft.Event[ft.Container]], None] | None,
+        *,
+        size: tuple[int, int],
+        bgcolor: str,
+        tip: str | None,
+    ) -> ft.Control:
+        return ft.Container(
+            content,
+            width=size[0],
+            height=size[1],
+            alignment=ft.Alignment.CENTER,
+            bgcolor=bgcolor,
+            border=ft.Border.all(1, self.theme.key_edge),
+            border_radius=4,
+            on_click=on_click,
+            tooltip=tip,
+            ink=False,
+        )
+
     # ---- actions ------------------------------------------------------------------------------
+
+    def _selected(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
+        self.selection = (event.selection.start, event.selection.end)
+
+    def _set_entry(self, text: str, caret: int | None = None) -> None:
+        """Put `text` in the entry line with the caret at `caret` (the end by default)."""
+        caret = len(text) if caret is None else caret
+        self.entry.value = text
+        self.selection = (caret, caret)
+        self.entry.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(self.entry)
+
+    def show_keyboard(self, name: str) -> None:
+        self.keyboard_name = name
+        self.refresh()
+
+    def toggle_keyboard(self) -> None:
+        self.keyboard_panel.visible = not self.keyboard_panel.visible
+        _safe_update(self.root)
+
+    def press(self, key: kb.Key) -> None:
+        """A soft key: it types at the caret, or does its action."""
+        text = self.entry.value or ""
+        if key.action == kb.EXE:
+            self.execute()
+            return
+        if key.action == kb.CAPS:
+            self.capitals = not self.capitals
+            self.refresh()
+            return
+        if key.action == kb.COPY:
+            start, end = sorted(self.selection)
+            self.shell.copy(text[start:end] if start != end else text)
+            return
+        if key.action == kb.PASTE:
+            self.page.run_task(self._paste)
+            return
+        if key.action == kb.BACKSPACE:
+            self._set_entry(*kb.backspace(text, *self.selection))
+        else:
+            self._set_entry(*kb.typed(text, *self.selection, key))
+        self.page.run_task(self._focus)
+
+    async def _paste(self) -> None:
+        pasted = await self.shell.pasted()
+        self.press(kb.Key("Paste", " ".join(pasted.splitlines())))
+
+    async def _focus(self) -> None:
+        """Focus the entry line, keeping the caret where the key left it (focusing a field
+        selects all of its text in the browser)."""
+        start, end = self.selection
+        with contextlib.suppress(RuntimeError, AssertionError):
+            await self.entry.focus()
+        self.selection = (start, end)
+        self.entry.selection = ft.TextSelection(base_offset=start, extent_offset=end)
+        _safe_update(self.entry)
 
     def toggle(self, item: str) -> None:
         """A status bar word: the setting changes for the entries that follow."""
@@ -261,15 +408,13 @@ class ClassPadApp:
         if self.busy:
             return
         self.editing = index
-        self.entry.value = self.area.pairs[index].entry
         self.refresh()
-        _safe_update(self.entry)
+        self._set_entry(self.area.pairs[index].entry)
 
     def stop_editing(self) -> None:
         self.editing = None
-        self.entry.value = ""
         self.refresh()
-        _safe_update(self.entry)
+        self._set_entry("")
 
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it."""
@@ -286,7 +431,7 @@ class ClassPadApp:
                 await self.area.submit(text, self.calculator)
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
-            self.entry.value = ""
+            self._set_entry("")
             self.editing = None
         except asyncio.CancelledError:
             pass  # the entry stays in the entry line, as typed
@@ -310,7 +455,7 @@ class ClassPadApp:
             return
         self.area.clear()
         self.editing = None
-        self.entry.value = ""
+        self._set_entry("")
         self.refresh()
 
 
