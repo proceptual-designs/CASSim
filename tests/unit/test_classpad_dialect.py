@@ -37,6 +37,9 @@ def test_the_classpad_is_registered_beside_the_nspire_which_stays_the_default() 
         ("0.0016666", "fix3", "0.002"),
         ("16.666666666667", "sci3", "1.67ᴇ+1"),
         ("25000000000", "sci3", "2.50ᴇ+10"),
+        ("1" + "0" * 30, "fix2", "1.00ᴇ+30"),  # Fix from 10¹⁰: exponent form, not an error
+        ("9999999999.6", "normal1", "1ᴇ+10"),  # the form follows the rounded value
+        ("0.00999999999999", "normal1", "0.01"),
     ],
 )
 def test_numbers_follow_the_number_format(value: str, number_format: str, shown: str) -> None:
@@ -105,6 +108,8 @@ def test_the_classpads_spellings_and_argument_orders(line: str, shown: str) -> N
     ("line", "value"),
     [
         ("normCDf(40,60,10,50)", 0.6826894921),  # (lo,hi,σ,μ)
+        ("normCDf(-1,1,2)", 0.3829249225),  # σ=2 with μ left out: μ=0
+        ("normCDf(-1,1)", 0.6826894921),  # σ=1, μ=0
         ("invNormCDf(0.95,2,10)", 13.28970725),  # (p,σ,μ)
         ("invNormCDf(0.975)", 1.959963985),  # σ=1, μ=0
         ('invNormCDf("R",0.025)', 1.959963985),  # the right tail
@@ -208,3 +213,12 @@ def test_a_line_starting_with_an_operator_starts_with_ans() -> None:
 def test_with_is_the_weakest_operator() -> None:
     """Digest 3.3: `|` is below `and` and `or`."""
     assert classpad().eval("x+y|x=1 and y=2").text == "3"
+
+
+def test_the_classpad_reads_back_undefined_and_expr_reads_its_own_syntax() -> None:
+    session = classpad()
+    assert session.eval("Undefined").text == "Undefined"  # not U·d²·e²·f·i·n²
+    assert session.eval("Undefined+1").text == "Undefined"
+    assert session.eval('expr("√4")').text == "2"  # the ClassPad's √ without brackets
+    nspire = Session(dialect=NSPIRE)
+    assert nspire.eval("3→undefined").text == "3"  # still a variable name on the Nspire

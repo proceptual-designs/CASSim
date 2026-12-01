@@ -121,7 +121,7 @@ MATH2 = Keyboard(
         ),
         (
             Key("[■ ■]", "[[,]]", back=3, tip=_MATRIX_TIP),
-            Key("[■;■]", "[[][]]", back=3, tip=_MATRIX_TIP),
+            Key("[■;■]", "[[][]]", back=4, tip=_MATRIX_TIP),
             Key("[■■;■■]", "[[,][,]]", back=6, tip=_MATRIX_TIP),
             _key("Σ", "Σ(", "Sum: Σ(expression,variable,lower,upper)"),
             _key("Π", "Π(", "Product: Π(expression,variable,lower,upper)"),
@@ -146,7 +146,9 @@ MATH3 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
             _key("dSlv", "dSolve(", "dSolve(equation,x,y) or with conditions"),
             _key("'", tip="Prime: y'"),
-            _key('"', tip="Second derivative mark"),
+            # Seen as `"` in a video (V1VVfVvUAFI 0:50); the guide has the piecewise brace here.
+            # What it types is not known, so it is greyed (a key with no text).
+            Key('"', tip="Not confirmed: the guide shows the piecewise brace {■ here"),
             _key("|", tip="With: expression|condition"),
         ),
         (_key("<"), _key(">"), _pair("( )"), _pair("{ }"), _pair("[ ]")),

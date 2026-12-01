@@ -108,44 +108,66 @@ def _relation(host: Host, node: ast.Expr) -> bool:
     return isinstance(node, ast.Compare | ast.ListLit)
 
 
-def _reordered(name: str, target: str, order: Sequence[int], low: int, high: int) -> None:
+def _placed[T](args: Sequence[T], order: Sequence[int], missing: dict[int, T]) -> list[T]:
+    """The target's arguments: argument i is `args[order[i]]`. One the ClassPad leaves out is
+    `missing[...]` when a later one is given, and is left off the end otherwise."""
+    placed: list[T | None] = [
+        args[i] if i < len(args) else missing.get(i) if any(j < len(args) for j in order[at:])
+        else None
+        for at, i in enumerate(order)
+    ]  # fmt: skip
+    while placed and placed[-1] is None:
+        placed.pop()
+    if None in placed:
+        raise TIError(SYNTAX)
+    return [arg for arg in placed if arg is not None]
+
+
+def _reordered(
+    name: str, target: str, order: Sequence[int], arity: tuple[int, int], missing: int | None = None
+) -> None:
     """`name` is the shared `target` with its arguments in the ClassPad's order: argument i of
-    the target is argument `order[i]` of the ClassPad's (those not given are left out)."""
+    the target is argument `order[i]` of the ClassPad's. Those not given are left off the end;
+    `missing`, if given, is the default of the ClassPad's last argument when an argument the
+    target takes after it is given (`normCDf(lo,hi,σ)` has μ=0)."""
     shared = _shared(target)
     run = shared.run
+    gap = {} if missing is None else {len(order) - 1: missing}
 
     def call(host: Host, args: list[Value]) -> Value:
-        given = [args[i] for i in order if i < len(args)]
-        return run(host, given)  # ty: ignore[invalid-argument-type]
+        fill = {at: Expr(cas.integer(value)) for at, value in gap.items()}
+        return run(host, _placed(args, order, fill))  # ty: ignore[invalid-argument-type]
 
     def call_lazy(host: Host, args: tuple[ast.Expr, ...]) -> Value:
-        return run(host, tuple(args[i] for i in order if i < len(args)))  # ty: ignore
+        fill = {at: ast.Number(str(value)) for at, value in gap.items()}
+        return run(host, tuple(_placed(args, order, fill)))  # ty: ignore
 
     if isinstance(shared, LazyEntry):
-        CATALOG.add_function(LazyEntry(name, call_lazy, low, high, shared.cas))
+        CATALOG.add_function(LazyEntry(name, call_lazy, *arity, shared.cas))
     else:
-        CATALOG.add_function(EagerEntry(name, call, low, high, shared.cas))
+        CATALOG.add_function(EagerEntry(name, call, *arity, shared.cas))
 
 
-# name, the shared function, the order of its arguments, and the ClassPad's arity
-for _name, _target, _order, _low, _high in (
-    ("normCDf", "normCdf", (0, 1, 3, 2), 2, 4),  # (lo,hi,σ,μ) -> (lo,hi,μ,σ)
-    ("binomialPDf", "binomPdf", (1, 2, 0), 3, 3),  # (x,n,p) -> (n,p,x)
-    ("binomialCDf", "binomCdf", (2, 3, 0, 1), 4, 4),  # (lo,hi,n,p) -> (n,p,lo,hi)
-    ("stdDev", "stDevSamp", (0,), 1, 1),
-    ("variance", "varSamp", (0,), 1, 1),
-    ("int", "iPart", (0,), 1, 1),  # the ClassPad's int truncates: int(-2.5) is -2
-    ("intg", "floor", (0,), 1, 1),
-    ("tanLine", "tangentLine", (0, 1, 2), 3, 3),
-    ("re", "real", (0,), 1, 1),
-    ("im", "imag", (0,), 1, 1),
-    ("conjg", "conj", (0,), 1, 1),
-    ("combine", "comDenom", (0,), 1, 1),
-    ("cExpand", "expand", (0,), 1, 1),
-    ("arg", "angle", (0,), 1, 1),
-    ("toFrac", "exact", (0,), 1, 1),
+# name, the shared function, the order of its arguments, the ClassPad's arity, and the default
+# of its last argument when it is left out before a given one
+for _row in (
+    ("normCDf", "normCdf", (0, 1, 3, 2), (2, 4), 0),  # (lo,hi,σ,μ) -> (lo,hi,μ,σ); μ is 0
+    ("binomialPDf", "binomPdf", (1, 2, 0), (3, 3)),  # (x,n,p) -> (n,p,x)
+    ("binomialCDf", "binomCdf", (2, 3, 0, 1), (4, 4)),  # (lo,hi,n,p) -> (n,p,lo,hi)
+    ("stdDev", "stDevSamp", (0,), (1, 1)),
+    ("variance", "varSamp", (0,), (1, 1)),
+    ("int", "iPart", (0,), (1, 1)),  # the ClassPad's int truncates: int(-2.5) is -2
+    ("intg", "floor", (0,), (1, 1)),
+    ("tanLine", "tangentLine", (0, 1, 2), (3, 3)),
+    ("re", "real", (0,), (1, 1)),
+    ("im", "imag", (0,), (1, 1)),
+    ("conjg", "conj", (0,), (1, 1)),
+    ("combine", "comDenom", (0,), (1, 1)),
+    ("cExpand", "expand", (0,), (1, 1)),
+    ("arg", "angle", (0,), (1, 1)),
+    ("toFrac", "exact", (0,), (1, 1)),
 ):
-    _reordered(_name, _target, _order, _low, _high)
+    _reordered(*_row)
 
 
 @eager("log", 1, 2, into=CATALOG)
