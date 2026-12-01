@@ -33,6 +33,10 @@ class Syntax:
     caret_inverse: str  # `sin^-1(` typed for the inverse sine
     arrow_name: str  # catalogue names with an arrow inside: `list▶mat(`
     at_name: str = r"@[A-Za-z][0-9A-Za-z]*"
+    # `√3` without brackets: the root takes the next operand (the ClassPad's results read so)
+    prefix_roots: bool = False
+    # `[[1,2][3,4]]`: inside a matrix, `[` straight after `]` starts the next row (the ClassPad)
+    adjacent_matrix_rows: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )

@@ -36,6 +36,10 @@ class Conventions:
     # a sum led by a negative power of a variable is written `-(x-1)`
     negative_sum_out: bool = False
 
+    done_word: str = "Done"  # a command's result
+    true_word: str = "true"
+    false_word: str = "false"
+
     # ---- LaTeX (the 2D display) ----------------------------------------------------------------
     latex_constants: Mapping[str, str] = field(default_factory=dict)  # by the neutral keys
     latex_and: str = r"\ \mathbf{and}\ "

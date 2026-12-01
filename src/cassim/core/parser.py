@@ -75,6 +75,9 @@ class _Parser:
     def __init__(self, text: str, *, display: bool = False, syntax: Syntax | None = None) -> None:
         syntax = syntax if syntax is not None else default_dialect().syntax
         self._commands = syntax.commands
+        self._prefix_roots = syntax.prefix_roots
+        self._adjacent_rows = syntax.adjacent_matrix_rows
+        self._matrices = 0  # how many matrix literals the parser is inside
         self._tokens = tokenize(text, syntax)
         self._i = 0
         self._depth = 0
@@ -221,6 +224,8 @@ class _Parser:
         if token.kind is not Kind.OP:
             return False
         if token.text == "[":  # after a number, `[` starts a factor: `2[1,2]`
+            if self._next_row():
+                return False
             return self._tokens[self._i - 1].kind is not Kind.NUMBER
         return token.text in _OPERATORS
 
@@ -273,6 +278,8 @@ class _Parser:
     def _implicit_product(self, left: Expr, minimum: int) -> Expr | None:
         if minimum > Prec.MUL or not self._starts_factor(self._tok):
             return None
+        if self._at("[") and self._next_row():  # `[1,2][3,4]` inside a matrix: two rows
+            return None
         return Binary("*", left, self._expr(Prec.MUL + 1))
 
     def _starts_factor(self, token: Token) -> bool:
@@ -307,9 +314,22 @@ class _Parser:
         call_allowed = not (self._in_row and self._tok.space_before)
         if call_allowed and self._accept("("):
             return Call(token.text, self._items(")", MISSING_CLOSE_PAREN, gaps=True))
+        if token.text == "√" and self._prefix_roots:
+            # `√3`, `√2/2`: the root takes the next operand, its powers included (`√x^2`)
+            return Call("√", (self._expr(BINARY_PREC["^"]),))
         if token.text in _NEEDS_PARENS:
             raise TISyntaxError(MISSING_OPEN_PAREN, self._tok.pos)
         return Name(token.text)
+
+    def _next_row(self) -> bool:
+        """Inside a matrix, whether a `[` straight after `]` starts the next row: the ClassPad's
+        `[[1,2][3,4]]`, where the Nspire would read an index."""
+        return (
+            self._adjacent_rows
+            and self._matrices > 0
+            and self._tokens[self._i - 1].kind is Kind.OP
+            and self._tokens[self._i - 1].text == "]"
+        )
 
     def _bracketed(self, opener: str) -> Expr:
         if opener == "#":
@@ -349,6 +369,7 @@ class _Parser:
 
     def _matrix(self) -> Matrix:
         in_row, self._in_row = self._in_row, self._display
+        self._matrices += 1
         rows: list[tuple[Expr, ...]] = []
         row: list[Expr] = [self._expr(0)]
         while not self._accept("]"):
@@ -356,11 +377,13 @@ class _Parser:
                 rows.append(tuple(row))
                 row = [self._expr(0)]
                 continue
-            if not self._accept(",") and not self._starts_next_element(self._tok):
+            next_row = self._at("[") and self._next_row()
+            if not next_row and not self._accept(",") and not self._starts_next_element(self._tok):
                 raise TISyntaxError(MISSING_CLOSE_BRACKET, self._tok.pos)
             row.append(self._expr(0))
         rows.append(tuple(row))
         self._in_row = in_row
+        self._matrices -= 1
         return _flatten_nested(Matrix(tuple(rows)))
 
 

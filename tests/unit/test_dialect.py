@@ -53,7 +53,7 @@ def test_the_nspire_is_the_default_everywhere() -> None:
     assert local_session().dialect is NSPIRE
     assert EngineCore().dialect is NSPIRE
     assert dialect_named("nspire") is NSPIRE
-    assert DIALECTS == {"nspire": NSPIRE}
+    assert DIALECTS["nspire"] is NSPIRE  # the ClassPad's registers beside it, not as default
     assert NSPIRE.default_settings() == Settings()
 
 
@@ -76,8 +76,8 @@ def test_the_nspire_dialect_writes_what_core_always_wrote() -> None:
 
 
 def test_an_unknown_dialect_is_refused_by_name() -> None:
-    with pytest.raises(ValueError, match="no dialect named 'classpad'"):
-        dialect_named("classpad")
+    with pytest.raises(ValueError, match="no dialect named 'prime'"):
+        dialect_named("prime")
 
 
 def test_the_engine_makes_every_problem_in_its_dialect() -> None:
@@ -242,12 +242,23 @@ def test_a_result_shown_in_a_form_of_its_own_is_written_by_the_dialect() -> None
     assert shown.text.startswith("<")  # and so did the whole answer
 
 
-def test_core_holds_no_formatter_or_printer() -> None:
+def test_core_holds_the_writing_machinery_and_the_nspire_its_rules() -> None:
+    """The writer and the 2D printer are shared (`core.writer`, `core.pretty`); the Nspire's
+    number rules, ASCII spellings and conventions are its own."""
     import importlib.util  # noqa: PLC0415
 
-    assert importlib.util.find_spec("cassim.core.format") is None
-    assert importlib.util.find_spec("cassim.core.pretty") is None
-    assert importlib.util.find_spec("cassim.devices.nspire.dialect.format") is not None
+    from cassim.core import writer  # noqa: PLC0415
+    from cassim.devices.nspire.dialect import format as nspire  # noqa: PLC0415
+    from cassim.devices.nspire.dialect.conventions import CONVENTIONS  # noqa: PLC0415
+
+    assert importlib.util.find_spec("cassim.core.format") is None  # the Nspire's rules left core
+    assert importlib.util.find_spec("cassim.devices.nspire.dialect.pretty") is None
+    value = Session().eval("1/3+x").value
+    assert value is not None
+    settings = Settings()
+    assert nspire.to_text(value, settings) == writer.text(
+        value, settings, CONVENTIONS, nspire.numbers
+    )
 
 
 # ---- stage 3b-2: an error's wording is the dialect's -----------------------------------------

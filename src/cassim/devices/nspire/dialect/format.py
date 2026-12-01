@@ -1,23 +1,12 @@
-"""Value -> TI linear text AND a 2D layout tree (fraction, sqrt, power, matrix)."""
+"""The Nspire's own writing rules: its numbers (Float n, Fix n, scientific and engineering), its
+ASCII spellings for the REPL, and the shared writer (`core.writer`) with its conventions."""
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from cassim.core import ast
-from cassim.core.compat import sympy_adapter as cas
+from cassim.core import writer
 from cassim.core.settings import Settings
-from cassim.core.values import (
-    Bool,
-    Empty,
-    Expr,
-    ListValue,
-    Shown,
-    Str,
-    Unevaluated,
-    Value,
-    Void,
-)
-from cassim.devices.nspire.dialect import pretty
+from cassim.core.values import Value
 from cassim.devices.nspire.dialect.conventions import CONVENTIONS
 
 # Fix mode keeps fixed form up to this size.
@@ -127,73 +116,20 @@ def decimal_text(value: Decimal, digits: str, exp_format: str = "normal") -> str
     return _fix_text(value, places) if is_fix else _float_text(value, places)
 
 
-def _atom_node(value: Str | Bool | Void | Empty | Shown) -> ast.Expr:
-    if isinstance(value, Empty):
-        return ast.Name("_")
-    if isinstance(value, Shown):
-        return ast.Name(value.text)
-    if isinstance(value, Str):
-        return ast.String(value.value)
-    if isinstance(value, Bool):
-        return ast.Name("true" if value.value else "false")
-    return ast.Name("Done")
-
-
-def _node(value: Value, settings: Settings) -> ast.Expr:
-    if isinstance(value, Expr):
-        return cas.to_ast(
-            value.raw,
-            lambda d: decimal_text(d, settings.digits, settings.exp_format),
-            CONVENTIONS,
-        )
-    if isinstance(value, Str | Bool | Void | Empty | Shown):
-        return _atom_node(value)
-    if isinstance(value, Unevaluated):
-        return ast.Call(value.name, tuple(_node(arg, settings) for arg in value.args))
-    if isinstance(value, ListValue):
-        return ast.ListLit(tuple(_node(item, settings) for item in value.items))
-    return ast.Matrix(tuple(tuple(_node(cell, settings) for cell in row) for row in value.rows))
+def numbers(value: Decimal, settings: Settings) -> str:
+    """The Nspire's number writer, for `core.writer`."""
+    return decimal_text(value, settings.digits, settings.exp_format)
 
 
 def to_text(value: Value, settings: Settings) -> str:
     """Show a value as TI linear text in canonical Unicode."""
-    return str(_node(value, settings))
+    return writer.text(value, settings, CONVENTIONS, numbers)
 
 
 def to_pretty(value: Value, settings: Settings, *, unicode: bool = True) -> str:
     """Show a value in two dimensions, like SymPy's `pprint`; `unicode=False` draws in ASCII."""
-    return pretty.draw(_node(value, settings), unicode=unicode)
-
-
-def _atom_latex(value: Str | Bool | Void | Empty | Shown) -> str:
-    if isinstance(value, Empty):
-        return r"\_"
-    if isinstance(value, Shown):
-        return rf"\text{{{value.text}}}"
-    if isinstance(value, Str):
-        return rf"\text{{{value.value}}}"
-    if isinstance(value, Bool):
-        return rf"\text{{{str(value.value).lower()}}}"
-    return r"\text{Done}"
+    return writer.drawing(value, settings, CONVENTIONS, numbers, unicode=unicode)
 
 
 def to_latex(value: Value, settings: Settings | None = None, *, logic_symbols: bool = False) -> str:
-    def again(item: Value) -> str:
-        return to_latex(item, settings, logic_symbols=logic_symbols)
-
-    if isinstance(value, Expr):
-        decimal = (
-            None
-            if settings is None
-            else lambda number: decimal_text(number, settings.digits, settings.exp_format)
-        )
-        return cas.latex(value.raw, CONVENTIONS, decimal_text=decimal, logic_symbols=logic_symbols)
-    if isinstance(value, Str | Bool | Void | Empty | Shown):
-        return _atom_latex(value)
-    if isinstance(value, Unevaluated):
-        arguments = ",".join(again(arg) for arg in value.args)
-        return rf"\text{{{value.name}}}\left({arguments}\right)"
-    if isinstance(value, ListValue):
-        return r"\{" + ",".join(again(item) for item in value.items) + r"\}"
-    rows = r"\\".join("&".join(again(cell) for cell in row) for row in value.rows)
-    return rf"\begin{{bmatrix}}{rows}\end{{bmatrix}}"
+    return writer.latex(value, CONVENTIONS, settings, numbers, logic_symbols=logic_symbols)

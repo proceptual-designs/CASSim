@@ -1,8 +1,11 @@
 """Validate corpus YAML files against corpus/schema.json and check basic invariants.
 
-Usage:  uv run python corpus/validate.py [paths...]     (default: corpus/seed/*.yaml)
-Exit code 1 on any problem. No engine required. The schema is for the calculator corpus in
-corpus/seed/; corpus/pseudocode/ and corpus/flows/ have their own formats and loaders
+Usage:  uv run python corpus/validate.py [paths...]
+        (default: corpus/seed/*.yaml, the Nspire's, and corpus/classpad/*.yaml)
+Exit code 1 on any problem. No engine required. The schema is for the calculator corpora in
+corpus/seed/ and corpus/classpad/ (a case's `device` says which; absent means nspire), and a
+case's settings are checked against its own device's kind. corpus/pseudocode/ and corpus/flows/
+have their own formats and loaders
 (tests/runtime/test_pseudocode_corpus.py, tools/flows.py). Add --check-evidence to check that each
 evidence screenshot exists in the evidence repository (decision 0039), when that is present.
 """
@@ -20,6 +23,12 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parent
 SCHEMA = json.loads((ROOT / "schema.json").read_text(encoding="utf-8"))
+# Each device's settings kind: the schema lets a case's settings be either (both have `domain:
+# real`), and this checks the one its device uses.
+_SETTINGS = {
+    device: Draft202012Validator({**SCHEMA["$defs"][kind], "$defs": SCHEMA["$defs"]})
+    for device, kind in (("nspire", "settings"), ("classpad", "classpad_settings"))
+}
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
 
 
@@ -42,7 +51,23 @@ def validate_file(path: Path, seen_ids: set[str]) -> list[str]:
             )
         if case.get("status") == "xfail" and not case.get("xfail_reason"):
             problems.append(f"{path.name}: {cid}: xfail needs xfail_reason")
+        problems += [f"{path.name}: {cid}: {p}" for p in _device_settings_problems(case)]
     return problems
+
+
+def _device_settings_problems(case: dict) -> list[str]:
+    """A case's settings, and each step's `set`, must be its own device's kind."""
+    device = case.get("device", "nspire")
+    validator = _SETTINGS.get(device)
+    if validator is None:
+        return []
+    found = [case.get("settings")] + [step.get("set") for step in case.get("steps", [])]
+    return [
+        f"{device} settings: {error.message[:120]}"
+        for settings in found
+        if settings is not None
+        for error in validator.iter_errors(settings)
+    ]
 
 
 def missing_evidence(path: Path, evidence_corpus: Path) -> list[str]:
@@ -75,7 +100,10 @@ def evidence_corpus_dir() -> Path | None:
 def main(argv: list[str]) -> int:
     check_evidence = "--check-evidence" in argv
     argv = [a for a in argv if a != "--check-evidence"]
-    paths = [Path(a) for a in argv] or sorted((ROOT / "seed").glob("*.yaml"))
+    paths = [Path(a) for a in argv] or [
+        *sorted((ROOT / "seed").glob("*.yaml")),
+        *sorted((ROOT / "classpad").glob("*.yaml")),
+    ]
     seen: set[str] = set()
     problems: list[str] = []
     for p in paths:

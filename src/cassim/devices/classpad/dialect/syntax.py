@@ -1,0 +1,51 @@
+"""The ClassPad's spellings, read by the shared lexer and parser (SDD-16 4.1; digest 3.3).
+
+Typed spellings are CASSim's, as in the Nspire's: `@e`, `@i`, `pi`, `infinity`, `<=` and `>=`.
+The ClassPad's store key `⇒` (typed `=>`) stores, as `→` does: `x+1⇒a`. The Nspire reads the same
+spelling as "implies"; the ClassPad has no implication operator in Main.
+
+Still to come in slice 8d: single-letter variables (`ab` is `a·b`), `|` as the lowest
+precedence, the `ans` start rule and the ClassPad's statements.
+"""
+
+from types import MappingProxyType
+
+from cassim.core.syntax import Syntax
+
+_COMMANDS = "DelVar"  # statements written without parentheses; more as the corpus needs them
+_ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑")
+
+SYNTAX = Syntax(
+    operators=MappingProxyType(
+        {
+            ":=": ":=",
+            "=>": "→",  # the store key ⇒
+            "⇒": "→",
+            "<=": "≤",
+            ">=": "≥",
+            "/=": "≠",
+            "<>": "≠",
+            "->": "→",
+            "@<": "∠",
+            "−": "-",
+            "·": "*",
+            "×": "*",
+            "∗": "*",
+            "÷": "/",
+            **{ch: ch for ch in "+-*/^=<>≤≥≠(){}[],;:|!%°'&#∠→ᵀʳᵍ"},
+        }
+    ),
+    postfix_at=MappingProxyType({"t": "ᵀ", "r": "ʳ", "g": "ᵍ", "d": "°"}),
+    at_constants=MappingProxyType({"e": "ⅇ", "i": "ⅈ"}),
+    word_operators=frozenset({"and", "or", "not", "xor"}),
+    one_char_names=_ONE_CHAR_NAMES,
+    not_name_chars=_ONE_CHAR_NAMES | frozenset("ᵀʳᵍᴇ"),
+    commands=MappingProxyType({name.casefold(): name for name in _COMMANDS.split()}),
+    number=r"0[bB][01]+|0[hH][0-9a-fA-F]+|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:(?:ᴇ|@E)[+-]?[0-9]+)?",
+    dms=r"""[0-9]+(?:\.[0-9]*)?(?:°|@d)[0-9]+(?:\.[0-9]*)?'(?:[0-9]+(?:\.[0-9]*)?")?""",
+    inverse_name=r"(?:sin|cos|tan|sec|csc|cot)h?⁻¹",
+    caret_inverse=r"(sin|cos|tan|sec|csc|cot)(h?)\^(?:-1|\(-1\))(?=\()",
+    arrow_name=r"(?!)",  # the ClassPad has no names with an arrow inside
+    prefix_roots=True,  # `√3`, `√2/2` (digest 5)
+    adjacent_matrix_rows=True,  # `[[1,2][3,4]]` (digest 3.3)
+)
