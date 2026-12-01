@@ -19,6 +19,7 @@ from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
 from cassim.app.main import Application
 from cassim.device.engine import LocalEngine
+from cassim.device.wizard import Wizard
 from cassim.devices import load
 from cassim.devices.classpad import keyboards, menus
 from cassim.devices.classpad.dialect import CLASSPAD
@@ -365,13 +366,17 @@ def leaves(items: Sequence[menus.Item]) -> list[menus.Item]:
     return found
 
 
-def test_the_menus_follow_the_guide_and_grey_what_is_not_built() -> None:
+def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
+    """The How Do I book's screens (cp-howto-notes.md 1): the top levels, Interactive's own
+    Assistant ending with apply, and ∏ for the product."""
     shared = [
         "Transformation", "Advanced", "Calculation", "Complex", "List", "Matrix", "Vector",
-        "Equation/Inequality", "Assistant", "Distribution/Inv.Dist", "Financial",
+        "Equation/Inequality", "Assistant", "Distribution/Inv. Dist", "Financial",
     ]  # fmt: skip
     assert [item.label for item in menus.ACTION] == [*shared, "Command"]
-    assert [item.label for item in menus.INTERACTIVE] == [*shared, "Define", "apply"]
+    assert [item.label for item in menus.INTERACTIVE] == [*shared, "Define"]
+    assistant = next(item for item in menus.INTERACTIVE if item.label == "Assistant")
+    assert [item.label for item in assistant.items] == ["arrange", "replace", "invert", "apply"]
     catalog = CLASSPAD.catalog
     commands = {item.command for item in leaves([*menus.ACTION, *menus.INTERACTIVE])}
     known = {
@@ -381,8 +386,16 @@ def test_the_menus_follow_the_guide_and_grey_what_is_not_built() -> None:
     }
     assert known == menus.READY  # kept in step with the catalogue by hand
     calculation = next(item for item in menus.ACTION if item.label == "Calculation")
-    diff, apply = calculation.items[0], menus.INTERACTIVE[-1]
+    diff, apply = calculation.items[0], assistant.items[-1]
     assert (diff.label, diff.text, menus.enabled(diff)) == ("diff", "diff(", True)
+    assert [item.label for item in calculation.items[:6]] == [
+        "diff",
+        "impDiff",
+        "∫",
+        "lim",
+        "Σ",
+        "∏",
+    ]
     assert not menus.enabled(apply)  # needs 2D selection
     assert all(menus.enabled(menus.Item(name, command=name)) for name in menus.WORDS)
 
@@ -402,6 +415,17 @@ def test_the_menus_follow_the_guide_and_grey_what_is_not_built() -> None:
         ("fMax", {"expression": "-x^2"}, "fMax(-x^2,x)"),
         ("fMax", {"expression": "cos(x)", "lower": "0", "upper": "4π"}, "fMax(cos(x),x,0,4π)"),
         ("Define", {"expression": "x^2-1"}, "Define f(x)=x^2-1"),
+        ("solve", {"expression": "sin(2x)=1/2"}, "solve(sin(2x)=1/2,x)"),
+        (
+            "solve",
+            {"expression": "5x^2*@e^(-x)=2", "kind": "numeric"},
+            "solve(5x^2*@e^(-x)=2,x,0,-∞,∞)",
+        ),
+        ("expand", {"expression": "(x+1)^2"}, "expand((x+1)^2)"),
+        ("expand", {"expression": "1/(x^2-1)", "kind": "partial"}, "expand(1/(x^2-1),x)"),
+        ("lim", {"expression": "1/(x-2)", "point": "2", "direction": "-1"}, "lim(1/(x-2),x,2,-1)"),
+        ("lim", {"expression": "1/x", "point": "∞"}, "lim(1/x,x,∞)"),
+        ("invert", {"expression": "y=x^2"}, "invert(y=x^2,x,y)"),
         ("normCDf", {"lower": "-1", "upper": "1"}, "normCDf(-1,1,1,0)"),
         ("invNormCDf", {"area": "0.9", "tail": "C"}, 'invNormCDf("C",0.9,1,0)'),
         (
@@ -439,6 +463,13 @@ def test_a_dialog_will_not_close_without_what_it_needs() -> None:
     assert menus.built(asked, {"expression": "x^2-1"}) == "factor(x^2-1)"
 
 
+def opened(command: str, expression: str) -> Wizard:
+    """The dialog an Interactive item opens (one that has a dialog)."""
+    wizard = menus.dialog(command, expression)
+    assert wizard is not None
+    return wizard
+
+
 def menu_item(menu: ft.SubmenuButton, *path: str) -> Any:
     control: Any = menu
     for label in path:
@@ -459,13 +490,31 @@ def test_action_inserts_a_command_at_the_caret() -> None:
     assert menu_item(app.action_menu, "Advanced", "laplace").disabled  # not built yet
 
 
-def test_interactive_runs_a_command_on_the_entry_or_its_selection() -> None:
+def test_placed_replaces_the_selection_or_goes_in_at_the_caret() -> None:
+    assert menus.placed("2+x^2-1", 2, 7, "factor(x^2-1)") == "2+factor(x^2-1)"
+    assert menus.placed("1-", 2, 2, "binomialCDf(0,6,10,0.4)") == "1-binomialCDf(0,6,10,0.4)"
+
+
+def test_interactive_runs_a_command_on_the_selection_or_at_the_caret() -> None:
+    """Book pp. 18, 100: the command replaces the selection, or goes in at the caret when
+    nothing is selected, and the whole line runs."""
     app = started()
     page: Any = app.page
-    app.entry.value = "x^2-1"
+    app.entry.value = "2*(x^2-1)"
+    app.selection = (3, 8)
     menu_item(app.interactive_menu, "Transformation", "factor", "factor").on_click(None)
     page.run_tasks()
-    assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("factor(x^2-1)", "(x-1)*(x+1)")
+    assert app.area.pairs[-1].entry == "2*(factor(x^2-1))"
+    # Nothing selected: the dialog asks for everything, and the command goes in at the caret.
+    app.entry.value = "1-"
+    app.selection = (2, 2)
+    app.interact("binomialCDf")
+    for name, value in (("lower", "0"), ("upper", "6"), ("n", "10"), ("p", "0.4")):
+        app.dialog_values[name].value = value
+    app.finish_dialog(opened("binomialCDf", ""))
+    page.run_tasks()
+    assert app.area.pairs[-1].entry == "1-binomialCDf(0,6,10,0.4)"
+    assert app.area.pairs[-1].text.startswith("0.05476188")  # book p. 100: 0.0547618816
     # The diff dialog, as in the video (dVj8PseahqA 1:35): Derivative at value gives 10.
     app.entry.value = "2+(x^3-2x)"
     app.selection = (3, 9)
@@ -474,11 +523,11 @@ def test_interactive_runs_a_command_on_the_entry_or_its_selection() -> None:
     assert dialog.title.value == "diff"
     assert app.dialog_values["expression"].value == "x^3-2x"
     app.dialog_values["kind"].value = "value"
-    app.finish_dialog(menus.dialog("diff", "x"))  # ty: ignore[invalid-argument-type]
+    app.finish_dialog(opened("diff", "x"))
     assert page.dialogs  # Value is empty: the dialog stays, saying so
     assert "Value" in str(app.dialog_problems.value)
     app.dialog_values["value"].value = "2"
-    app.finish_dialog(menus.dialog("diff", "x"))  # ty: ignore[invalid-argument-type]
+    app.finish_dialog(opened("diff", "x"))
     page.run_tasks()
     assert not page.dialogs
-    assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("diff(x^3-2x,x,1,2)", "10")
+    assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("2+(diff(x^3-2x,x,1,2))", "12")

@@ -9,9 +9,9 @@ The soft keyboard sits below the entry line, with its tabs down the left (Math1,
 Trig, Var, abc, Number) as on the device; each key types at the caret
 (`cassim.devices.classpad.keyboards`). The Keyboard button shows or hides it.
 
-The Action menu inserts a command at the caret; the Interactive menu runs one on the selected
-part of the entry line (or all of it), asking for any other arguments in a dialog
-(`cassim.devices.classpad.menus`).
+The Action menu inserts a command at the caret; the Interactive menu puts one in place of the
+selected part of the entry line (or at the caret), asking for any other arguments in a dialog,
+and runs the line (`cassim.devices.classpad.menus`).
 
 Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Edit menu, Save and
 Open, the Computer, Tablet and Handheld views and the skin.
@@ -111,6 +111,7 @@ class ClassPadApp:
         )
         self.dialog_values: dict[str, ft.TextField | ft.Dropdown] = {}
         self.dialog_problems = ft.Text("", size=13)
+        self.interacting = ("", 0, 0)  # the entry line and selection an Interactive item acts on
         self.status_words: dict[str, ft.Text] = {}
         self.status_bar = ft.Row(
             [self._status_item(item) for item in _STATUS_ITEMS], spacing=4, tight=True
@@ -455,16 +456,18 @@ class ClassPadApp:
         self.press(kb.Key(item.label, item.text))
 
     def interact(self, command: str) -> None:
-        """Interactive: the command works on the selected part of the entry line, or on all of
-        it; a dialog asks for anything more, and the command then runs as a new entry."""
+        """Interactive: the command takes the place of the selected part of the entry line, or
+        goes in at the caret when nothing is selected (the dialog then asks for everything); a
+        dialog asks for anything more, and the whole line then runs."""
         if self.busy:
             return
         text = self.entry.value or ""
         start, end = sorted(self.selection)
-        expression = (text[start:end] if start != end else text).strip()
+        self.interacting = (text, start, end)
+        expression = text[start:end].strip()
         wizard = menus.dialog(command, expression)
         if wizard is None:
-            self.run_entry(menus.applied(command, expression))
+            self.run_entry(menus.placed(text, start, end, menus.applied(command, expression)))
             return
         values = wizard.defaults()
         if menus.EXPRESSION_FIELD in values:
@@ -514,10 +517,11 @@ class ClassPadApp:
             _safe_update(self.dialog_problems)
             return
         self.page.pop_dialog()
-        self.run_entry(menus.built(wizard, values))
+        text, start, end = self.interacting
+        self.run_entry(menus.placed(text, start, end, menus.built(wizard, values)))
 
     def run_entry(self, text: str) -> None:
-        """Calculate `text` as a new entry, as an Interactive command does."""
+        """Put `text` in the entry line and calculate it, as an Interactive command does."""
         if self.editing is not None:
             self.editing = None
         self._set_entry(text)

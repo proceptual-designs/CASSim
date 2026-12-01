@@ -1,14 +1,16 @@
 """The Main application's Action and Interactive menus, as data (SDD-16 section 4.3; slice 8e).
 
-**Action** inserts a command's text at the caret, such as `solve(`. **Interactive** works on an
-expression: the selected part of the entry line, or the whole entry when nothing is selected. A
-command that needs nothing more (`factor`) runs on it at once; one that needs more arguments opens
-a dialog for them, and OK runs the command, as the device does.
+**Action** inserts a command's text at the caret, such as `solve(`. **Interactive** puts the
+command in place of the selected part of the entry line, asking in a dialog for its other
+arguments, and runs the line at once. With nothing selected the dialog asks for everything and the
+command goes in at the caret (How Do I book pp. 18, 24, 34, 89, 100: cp-howto-notes.md 2 and 3).
+A command that needs nothing more (`factor`) runs on a selection without a dialog.
 
-The trees follow the user's guide's section order (digest 3.5 and 3.6). The guide has no picture
-of the menus, so the order is unconfirmed beyond Calculation ▸ diff. The diff dialog's choices and
-fields are as seen on the device (video notes, dVj8PseahqA 1:00). The other dialogs' fields are
-our reading of each command's arguments, not yet seen on the device.
+The menus' order and the dialogs' fields are as the How Do I book shows them where it does
+(cp-howto-notes.md 1 and 2): the top levels, most submenus, and the lim, solve, diff, ∫, expand,
+Define, invert and distribution dialogs. Advanced, List and Action's Assistant follow the user's
+guide's order (digest 3.5); the fMin, fMax, tanLine, normal, Σ, ∏, arcLen, taylor, impDiff and
+dSolve dialogs are our reading of their arguments, as the book shows none of them.
 
 An item whose command the ClassPad dialect does not know yet is greyed, keeping its place
 (SDD-15: unavailable items greyed, not hidden).
@@ -30,6 +32,7 @@ __all__ = [
     "built",
     "dialog",
     "enabled",
+    "placed",
 ]
 
 
@@ -44,8 +47,12 @@ class Item:
     items: tuple[Item, ...] = ()
 
 
+# Labels that differ from the command typed: the product is drawn ∏ (book p. 18)
+_LABELS = {"Π": "∏"}
+
+
 def _c(name: str, text: str = "") -> Item:
-    return Item(name, command=name, text=text or f"{name}(")
+    return Item(_LABELS.get(name, name), command=name, text=text or f"{name}(")
 
 
 def _commands(names: str) -> tuple[Item, ...]:
@@ -109,9 +116,12 @@ _EQUATION = _menu(
         _c("not"),
     ),
 )
-_ASSISTANT = _menu("Assistant", *_commands("arrange replace invert Clear_a_z"))
+_ASSISTANT = _menu("Assistant", *_commands("arrange replace invert Clear_a_z"))  # the guide's
+# Interactive's own Assistant ends with apply (book p. 51). apply works on part of a displayed
+# result, which needs 2D selection: it is greyed until then.
+_INTERACTIVE_ASSISTANT = _menu("Assistant", *_commands("arrange replace invert apply"))
 _DISTRIBUTION = _menu(
-    "Distribution/Inv.Dist",
+    "Distribution/Inv. Dist",
     _menu("Continuous", *_commands("normPDf normCDf tPDf tCDf chiPDf chiCDf fPDf fCDf")),
     _menu(
         "Discrete",
@@ -136,31 +146,21 @@ _FINANCIAL = _menu(
         "bondPriceDate bondPriceTerm bondYieldDate bondYieldTerm"
     ),
 )
-_SHARED = (
-    _TRANSFORMATION,
-    _ADVANCED,
-    _CALCULATION,
-    _COMPLEX,
-    _LIST,
-    _MATRIX,
-    _VECTOR,
-    _EQUATION,
-    _ASSISTANT,
-    _DISTRIBUTION,
-    _FINANCIAL,
-)
+_BEFORE = (_TRANSFORMATION, _ADVANCED, _CALCULATION, _COMPLEX, _LIST, _MATRIX, _VECTOR, _EQUATION)
+_AFTER = (_DISTRIBUTION, _FINANCIAL)
 
 ACTION = (
-    *_SHARED,
+    *_BEFORE,
+    _ASSISTANT,
+    *_AFTER,
     _menu(
         "Command",
         _c("Define", "Define "),
         *_commands("DispStat Clear_a_z DelVar"),
     ),
 )
-# Interactive has the same submenus, then Define (a dialog) and apply (digest 3.6). apply works
-# on a part of a displayed result, which needs 2D selection: it is greyed until then.
-INTERACTIVE = (*_SHARED, _c("Define"), Item("apply", command="apply"))
+# Interactive has the same submenus, its own Assistant, and Define (a dialog) last (book p. 24).
+INTERACTIVE = (*_BEFORE, _INTERACTIVE_ASSISTANT, *_AFTER, _c("Define"))
 
 # Commands the menus offer that are words of the language, not catalog functions.
 WORDS = frozenset({"and", "or", "xor", "not", "Define"})
@@ -298,6 +298,20 @@ def _diff_check(values: Mapping[str, str]) -> list[str]:
     return []
 
 
+def _solve(values: Mapping[str, str]) -> str:
+    equation, variable = values["expression"], values["variable"]
+    if values["kind"] == "numeric":  # book p. 133: solve(E,x,0,−∞,∞)
+        rest = f"{values['value']},{values['lower']},{values['upper']}"
+        return f"solve({equation},{variable},{rest})"
+    return f"solve({equation},{variable})"
+
+
+def _expand(values: Mapping[str, str]) -> str:
+    if values["kind"] == "partial":  # book p. 33: expand(E,x) gives partial fractions
+        return f"expand({values['expression']},{values['variable']})"
+    return f"expand({values['expression']})"
+
+
 def _integral(values: Mapping[str, str]) -> str:
     expression, variable = values["expression"], values["variable"]
     if values["kind"] == "definite":
@@ -327,8 +341,8 @@ _RELATION = (
     Field("dependent", "Dependent variable", "y"),
 )
 _SPREAD = (("sd", "σ", "1"), ("mean", "μ", "0"))
-_TRIALS = (("n", "Number of trials", ""), ("p", "Probability of success", ""))
-_TAIL = Field("tail", "Tail", "L", choices=(("L", "Left"), ("R", "Right"), ("C", "Central")))
+_TRIALS = (("n", "Numtrial", ""), ("p", "pos", ""))  # the device's labels (book p. 98)
+_TAIL = Field("tail", "Tail setting", "L", choices=(("L", "Left"), ("C", "Center"), ("R", "Right")))
 
 _DIALOGS: dict[str, Wizard] = {
     "diff": Wizard(
@@ -355,7 +369,8 @@ _DIALOGS: dict[str, Wizard] = {
                 "kind",
                 "Kind",
                 "indefinite",
-                choices=(("indefinite", "Indefinite"), ("definite", "Definite")),
+                # The device also offers Numeric (book p. 77); what it enters is not shown.
+                choices=(("indefinite", "Indefinite integral"), ("definite", "Definite")),
             ),
             _EXPRESSION,
             _VARIABLE,
@@ -365,8 +380,40 @@ _DIALOGS: dict[str, Wizard] = {
         build=_integral,
         check=_integral_check,
     ),
-    "solve": _wizard("solve", (_EXPRESSION, _VARIABLE)),
-    "lim": _wizard("lim", _POINT, required=("point",)),
+    "solve": Wizard(
+        "solve",
+        (
+            Field(
+                "kind",
+                "Kind",
+                "exact",
+                choices=(("exact", "Solve"), ("numeric", "Solve numerically")),
+            ),
+            Field("expression", "Equation"),
+            _VARIABLE,
+            Field("value", "Value", "0"),
+            Field("lower", "Lower", "-∞"),
+            Field("upper", "Upper", "∞"),
+        ),
+        build=_solve,
+    ),
+    "expand": Wizard(
+        "expand",
+        (
+            Field(
+                "kind",
+                "Kind",
+                "expression",
+                choices=(("expression", "Expression"), ("partial", "Partial Fraction")),
+            ),
+            _EXPRESSION,
+            _VARIABLE,
+        ),
+        build=_expand,
+    ),
+    "invert": _wizard("invert", (_EXPRESSION, _VARIABLE, Field("other", "Variable", "y"))),
+    # Direction: -1 from the left, 1 from the right, 0 or empty both (book p. 71)
+    "lim": _wizard("lim", (*_POINT, Field("direction", "Direction")), required=("point",)),
     "tanLine": _wizard("tanLine", _POINT, required=("point",)),
     "normal": _wizard("normal", _POINT, required=("point",)),
     "Σ": _wizard("Σ", _ends("Lower", "Upper"), required=("lower", "upper")),
@@ -399,7 +446,7 @@ _DIALOGS: dict[str, Wizard] = {
     ),
     "invNormCDf": _wizard(
         "invNormCDf",
-        (_TAIL, *_numbers(("area", "Area", ""), *_SPREAD)),
+        (_TAIL, *_numbers(("area", "prob", ""), *_SPREAD)),
         lambda values: (
             f'invNormCDf("{values["tail"]}",{values["area"]},{values["sd"]},{values["mean"]})'
         ),
@@ -430,8 +477,15 @@ def dialog(command: str, expression: str) -> Wizard | None:
 
 
 def applied(command: str, expression: str) -> str:
-    """The entry an Interactive command with no dialog makes of `expression`."""
+    """The command an Interactive item with no dialog makes of `expression`."""
     return f"{command}({expression.strip()})"
+
+
+def placed(line: str, start: int, end: int, command: str) -> str:
+    """The entry line with `command` in place of its selection `start:end`, or at the caret
+    when nothing is selected (book pp. 18, 100)."""
+    start, end = sorted((start, end))
+    return line[:start] + command + line[end:]
 
 
 def built(wizard: Wizard, values: Mapping[str, str]) -> str:
