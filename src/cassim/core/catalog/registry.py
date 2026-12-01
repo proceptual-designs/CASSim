@@ -16,6 +16,7 @@ from cassim.core import ast
 from cassim.core.builtin_names import canonical
 from cassim.core.scope import Scope
 from cassim.core.settings import Settings
+from cassim.core.syntax import Syntax
 from cassim.core.values import Raw, Value
 
 
@@ -27,6 +28,11 @@ class Host(Protocol):
 
     @property
     def scope(self) -> Scope: ...
+
+    @property
+    def syntax(self) -> Syntax:
+        """The dialect's syntax, for reading a string at run time, as `expr` does."""
+        ...
 
     @property
     def constraints(self) -> tuple[Raw, ...]:

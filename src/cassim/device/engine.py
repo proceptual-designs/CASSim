@@ -832,8 +832,13 @@ class RemoteSession:
         return list(self.outbox)
 
     def accept(self, sent: list[Op], reply: Reply) -> None:
-        """The engine applied `sent`: move them to the journal and take its changes."""
-        del self.outbox[: len(sent)]
+        """The engine applied `sent`: move them to the journal and take its changes. Only the
+        queued ops that went with it leave the outbox: `sent` also holds the entry's own op, and
+        an op queued while it ran (a setting changed meanwhile) waits for the next send."""
+        taken = 0
+        while taken < min(len(sent), len(self.outbox)) and sent[taken] is self.outbox[taken]:
+            taken += 1
+        del self.outbox[:taken]
         self.journal.extend(op for op in sent if not _is_view(op))  # a view changes nothing
         self.store.apply(reply)
         for sheet in reply.get("sheets", []):

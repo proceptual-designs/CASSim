@@ -18,6 +18,8 @@ from cassim import bundle
 from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
 from cassim.app.main import Application
+from cassim.device.editor import Template
+from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.devices import load
 from cassim.devices.classpad import keyboards
@@ -227,7 +229,7 @@ def test_the_math_keyboards_have_the_device_layout() -> None:
         assert [k.label for k in board.rows[-1]] == ["⌫", "Copy", "Paste", "ans", "EXE"]
         assert all(len(row) <= 5 for row in board.rows)
     math3 = [k.label for row in keyboards.MATH3.rows[1:4] for k in row]
-    assert math3 == ["Define", "f", "g", "i", "∞", "solve(", "dSlv", "'", '"', "|",
+    assert math3 == ["Define", "f", "g", "i", "∞", "solve(", "dSlv", "'", "{■■", "|",
                      "<", ">", "( )", "{ }", "[ ]"]  # fmt: skip
     assert not keyboards.MATH1.rows[0][0].enabled  # Line: template input comes later
     assert keyboards.keyboard("Var", capitals=True).rows[0][0].label == "A"
@@ -243,6 +245,10 @@ def test_keys_type_at_the_caret_and_backspace_deletes() -> None:
     assert keyboards.backspace("abc", 3, 3) == ("ab", 2)
     assert keyboards.backspace("abc", 0, 2) == ("c", 0)
     assert keyboards.backspace("", 0, 0) == ("", 0)
+    math2 = {key.label: key for row in keyboards.keyboard("Math2").rows for key in row}
+    assert keyboards.typed("", 0, 0, math2["[■;■]"]) == ("[[][]]", 2)  # in the first row
+    math3 = {key.label: key for row in keyboards.keyboard("Math3").rows for key in row}
+    assert not math3["{■■"].enabled  # the piecewise brace: a 2D template, greyed for now
 
 
 # Entries typed with keys only: (keyboard, keys) pairs, where a key not on the keyboard is typed as
@@ -269,8 +275,9 @@ KEYED = [
     ([("Math2", "i"), "^2"], "-1"),
     ([("Math2", "d/d■"), "x^3,x)"], "3*x^2"),
     ([("Math2", "d²/d■²"), "x^3,x,2)"], "6*x"),
-    ([("Math2", "∫■d■"), "x^2,x)"], "x^3/3"),
-    ([("Math2", "∫ₐᵇ"), "x^2,x,0,1)"], "1/3"),
+    ([("Math2", "∫"), "x^2,x)"], "x^3/3"),
+    ([("Math2", "∫"), "x^2,x,0,1)"], "1/3"),
+    ([("Math2", "|■|"), "-3)"], "3"),
     ([("Math2", "lim"), "1/x,x,", ("Math2", "∞"), ")"], "0"),
     ([("Math2", "Σ"), "k,k,1,4)"], "10"),
     ([("Math2", "Π"), "k,k,1,4)"], "24"),
@@ -346,3 +353,42 @@ def test_caps_copy_and_paste() -> None:
     assert app.capitals
     press(app, "Copy", "Paste")
     assert app.entry.value == "AA"
+
+
+def test_an_edit_starts_from_the_result_above_without_running_it_again() -> None:
+    """Review of batch 2026-12-01: `ans` was the entry above run again, so its stores repeated
+    and a leading operator read `ans` from the end of the history."""
+
+    async def run(lines: tuple[str, ...], index: int, entry: str) -> list[str]:
+        area, calc = MainArea(), calculator()
+        for line in lines:
+            await area.submit(line, calc)
+        await area.edit(index, entry, calc)
+        return [pair.text for pair in area.pairs]
+
+    assert asyncio.run(run(("2", "+3", "*10"), 2, "*2")) == ["2", "5", "10"]
+    assert asyncio.run(run(("5=>a", "a+1=>a", "a*2"), 2, "a*3")) == ["5", "6", "18"]
+    assert asyncio.run(run(("-2", "4"), 1, "*3")) == ["-2", "-6"]  # not ans-2
+
+
+def test_a_setting_changed_during_a_calculation_reaches_the_next_entry() -> None:
+    async def run() -> str:
+        calc = calculator()
+        running = asyncio.ensure_future(calc.evaluate("1+1"))
+        await asyncio.sleep(0)
+        calc.settings = basic_format.toggled(calc.settings, "angle")  # Deg, while it runs
+        await running
+        return (await calc.evaluate("sin(90)")).text
+
+    assert asyncio.run(run()) == "1"
+
+
+def test_results_are_read_in_the_classpads_syntax() -> None:
+    app = started()
+    type_entry(app, "[[1,3][2,4]]")
+    assert app.area.pairs[-1].text == "[[1,3][2,4]]"
+    row = result_row(app.area.pairs[-1].text, CLASSPAD.name)
+    assert row is not None
+    assert [(t.kind, len(t.slots)) for t in row if isinstance(t, Template)] == [("matrix", 4)]
+    assert isinstance(app._result(app.area.pairs[-1]), ft.Container)  # drawn as maths
+    assert result_row("x=2", "no such dialect") is None
