@@ -16,7 +16,12 @@ and runs the line (`cassim.devices.classpad.menus`).
 The ⚙ menu opens Basic Format and Default Setup, and the Edit menu works on the entry line, with
 Clear All Variables and Clear All asking first (`menus.EDIT`, `menus.SETTINGS`).
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, Save and Open, the
+The Doc menu is the shared one (SDD-15 section 9.4; decision 0033): Open, Save and Save as keep
+documents by name in the app's storage, Import and Export use `.cassim.json` files, and the work
+is kept through a reload. A document holds the Basic Format and the entries; opening one
+calculates them again (`cassim.devices.classpad.document`).
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, share links, the
 Computer, Tablet and Handheld views and the skin.
 """
 
@@ -32,14 +37,16 @@ from cassim.app import about
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import AppMenu, fill_cassim_menu
 from cassim.app.math_canvas import draw
+from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE, menus
+from cassim.devices.classpad import HELP_PAGE, document, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
+from cassim.doc.serialize import SUFFIX, DocumentFileError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,6 +55,7 @@ if TYPE_CHECKING:
     from cassim.app.theme import Theme
     from cassim.device.wizard import Wizard
 
+AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -78,6 +86,17 @@ class ClassPadApp:
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
         self.capitals = False  # CAPS on the Var and abc keyboards
+        self.doc_name = document.UNTITLED
+        self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
+        self.restored = False  # the document kept for a reload has been read back
+        self.saved = SavedDocuments(
+            self.page,
+            shell,
+            dump=self._dump,
+            load=self._load_saved,
+            changed=self._saved_changed,
+            said=lambda text: shell.notice("Saved", text),
+        )
         self._build()
 
     @property
@@ -89,17 +108,19 @@ class ClassPadApp:
     def _build(self) -> None:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
-        later = "Saving ClassPad documents comes in a later step"
+        later = "Share links for ClassPad documents come in a later step"
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
-            controls=[  # the shared sections (SDD-15 section 9.4); greyed until built
-                ft.MenuItemButton(content="New", on_click=lambda _: self.new_document()),
-                ft.MenuItemButton(content="Open…", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Save", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Save as…", disabled=True, tooltip=later),
+            controls=[  # the shared sections (SDD-15 section 9.4)
+                ft.MenuItemButton(content="New", on_click=lambda _: self.new_file()),
+                ft.MenuItemButton(content="Open…", on_click=lambda _: self.open_saved()),
+                ft.MenuItemButton(content="Save", on_click=lambda _: self.save()),
+                ft.MenuItemButton(content="Save as…", on_click=lambda _: self.save_as()),
                 ft.Divider(height=1, thickness=1),
-                ft.MenuItemButton(content="Import file…", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Export file…", disabled=True, tooltip=later),
+                ft.MenuItemButton(content="Import file…", on_click=lambda _: self.import_file()),
+                ft.MenuItemButton(
+                    content="Export file…", on_click=lambda _: self.page.run_task(self.export_file)
+                ),
                 ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
             ],
         )
@@ -158,6 +179,8 @@ class ClassPadApp:
             vertical_alignment=ft.CrossAxisAlignment.START,
             alignment=ft.MainAxisAlignment.CENTER,
         )
+        # The document's name, with * while it has changes not saved (FR-DOC-010)
+        self.doc_label = ft.Text("", size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
         self.screen = ft.Container(self.history, expand=True, border_radius=6)
         self.root = ft.Container(
             ft.Column(
@@ -173,8 +196,10 @@ class ClassPadApp:
                                     self.action_menu,
                                     self.interactive_menu,
                                 ]
-                            )
-                        ]
+                            ),
+                            self.doc_label,
+                        ],
+                        spacing=12,
                     ),
                     self.screen,
                     ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
@@ -259,6 +284,9 @@ class ClassPadApp:
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
+        self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        await self._restore()
+        self.refresh()
 
     def unmount(self) -> None:
         self.page.controls.clear()
@@ -331,7 +359,10 @@ class ClassPadApp:
             self.editing_label.value = (
                 f"Changing entry {(self.editing or 0) + 1}: EXE calculates it and those below"
             )
+        self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
+        self.doc_label.color = theme.panel_text
         _safe_update(self.root)
+        self._autosave()
 
     def _pair_row(self, index: int, pair: Pair) -> ft.Control:
         theme = self.theme
@@ -749,6 +780,113 @@ class ClassPadApp:
                 self.shell.notice("Cancel", "This calculation cannot be stopped here.")
 
         self.page.run_task(stop)
+
+    # ---- documents: Open, Save and Save as in the app's storage; Import and Export as files ----
+
+    def _dump(self, name: str) -> str:
+        return document.dumps(name, self.calculator.settings, self.area.entries(), compact=True)
+
+    def _autosave(self) -> None:
+        """Keep the open document for a reload, unless it is half calculated or unchanged, or
+        the one kept before has not been read back yet (that would write an empty one over it)."""
+        if self.busy or not self.restored:
+            return
+        text = self._dump(self.doc_name)
+        if text != self.autosaved:
+            self.autosaved = text
+            self.shell.write(AUTOSAVE_KEY, text)
+
+    async def _restore(self) -> None:
+        """The document open before a reload, calculated again; a first visit starts empty."""
+        await self.saved.start()
+        text = await self.shell.read(AUTOSAVE_KEY)
+        try:
+            kept = document.loads(text) if text else None
+        except DocumentFileError:
+            kept = None
+        if kept is not None:
+            await self._open(kept)
+            self.doc_name = self.saved.current.stored or kept.name
+        else:
+            self.saved.fresh()
+        self.restored = True
+
+    async def _open(self, kept: document.Saved) -> None:
+        """Replace the history and the variables with a document's, calculating each entry."""
+        self.busy = True
+        self.editing = None
+        self._set_entry("")
+        self.refresh()
+        try:
+            await self.calculator.restart(kept.settings)
+            await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+        finally:
+            self.busy = False
+            self.refresh()
+
+    async def _load_saved(self, text: str, name: str) -> None:
+        kept = document.loads(text)  # raises before anything is replaced
+        await self._open(kept)
+        self.doc_name = name
+
+    def _saved_changed(self) -> None:
+        self.doc_name = self.saved.name
+        self.refresh()
+
+    def open_saved(self) -> None:
+        if not self.busy:
+            self.saved.open()
+
+    def save(self) -> None:
+        if not self.busy:
+            self.saved.save()
+
+    def save_as(self) -> None:
+        if not self.busy:
+            self.saved.save_as()
+
+    def import_file(self) -> None:
+        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        if not self.busy:
+            self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
+
+    async def _import_file(self) -> None:
+        try:
+            text = await self.shell.pick_file(("json",), "Import a document")
+        except UnicodeDecodeError:
+            self.shell.notice("Import file", "That file is not a CASSim document.")
+            return
+        if text is None:
+            return
+        try:
+            kept = document.loads(text)
+        except DocumentFileError as error:
+            self.shell.notice("Import file", f"The file could not be opened: {error}.")
+            return
+        await self._open(kept)
+        self.saved.unsaved()  # not in this app's storage until it is saved
+        self.doc_name = kept.name
+        self.refresh()
+
+    async def export_file(self) -> None:
+        """Export file…: download the document as `.cassim.json`."""
+        await self.shell.save_file(
+            f"{self.doc_name}{SUFFIX}",
+            document.dumps(self.doc_name, self.calculator.settings, self.area.entries()),
+            "Export document",
+        )
+
+    def new_file(self) -> None:
+        """Doc > New: an empty document with no variables and the same settings, asking first
+        if work would be lost."""
+        if not self.busy:
+            self.saved.ask_discard(lambda: self.page.run_task(self._new_file))
+
+    async def _new_file(self) -> None:
+        await self._open(document.Saved(document.UNTITLED, self.calculator.settings, ()))
+        self.doc_name = document.UNTITLED
+        self.saved.fresh()
+        self.refresh()
 
     def new_document(self) -> None:
         """Doc > New: an empty history (the variables stay, as on the device's Clear All)."""
