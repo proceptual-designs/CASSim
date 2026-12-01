@@ -42,7 +42,7 @@ def solutions(value: Value) -> Value:
         each = tuple(cas.conjuncts(parts[0]))
         if all(cas.equation_sides(part) is not None for part in each):
             parts = each
-    return ListValue(tuple(Expr(part) for part in _in_order(parts)))
+    return ListValue(tuple(Expr(part) for part in cas.separate_families(_in_order(parts))))
 
 
 def _without_conditions(part: Raw) -> Raw:
@@ -260,9 +260,10 @@ def _extreme(name: str, label: str) -> Callable[[Host, tuple[ast.Expr, ...]], Va
         whole = host.expr(expression)
         if not isinstance(whole, Expr):
             return found
-        extreme = cas.substitute(whole.raw, sides[0], sides[1])
+        extreme = cas.integer_simplified(cas.substitute(whole.raw, sides[0], sides[1]))
+        found = Expr(cas.equation(sides[0], cas.integer_simplified(sides[1])))
         value = Expr(cas.equation(cas.symbol(label), extreme))
-        if len(args) >= 4:  # noqa: PLR2004
+        if len(args) >= 4 and not cas.has_arbitrary_integer(sides[1]):  # noqa: PLR2004
             ties = _every_point(host, expression, variable, extreme, (args[2], args[3]))
             if ties:
                 return ListValue((value, *ties))

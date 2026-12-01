@@ -126,7 +126,7 @@ def test_the_classpads_distributions_and_statistics(line: str, value: float) -> 
 @pytest.mark.parametrize(
     ("line", "shown"),
     [
-        ("solve(sin(x)=1/2,x)", "{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}"),  # digest 5
+        ("solve(sin(x)=1/2,x)", "{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}"),  # check 1
         ("dSolve(y''=-9y,x,y)", "{y=const(1)*cos(3*x)+const(2)*sin(3*x)}"),
         ("dSolve(y'=2y,x,y,x=0,y=3)", "{y=3*ⅇ^(2*x)}"),  # conditions in pairs
         ("dSolve(y''=-9y,x,y,x=0,y=1,x=0,y'=0)", "{y=cos(3*x)}"),  # a derivative's value
@@ -278,3 +278,20 @@ def test_factor_works_over_the_complex_numbers_in_complex_mode_and_there_is_no_c
     assert session.eval("factor(z^2+9)").text == "(z-3*ⅈ)*(z+3*ⅈ)"
     assert session.eval("factor(2x^2+5x-3)").text == "(x+3)*(2*x-1)"  # no monic factors
     assert Session(dialect=NSPIRE).eval("cFactor(z^2+9)").text != "cFactor(z^2+9)"
+
+
+def test_general_solutions_are_written_as_the_classpad_writes_them() -> None:
+    """ClassPad emulator check 1 (F1c, F2, F10, trig-general): each family has its own constant,
+    written after π, with its offset nearest zero; a condition on x picks the members."""
+    session = classpad()
+    assert session.eval("solve(2cos(x)=1,x)").text == "{x=2*π*constn(1)-π/3,x=2*π*constn(2)+π/3}"
+    assert session.eval("ans|-pi<=x<=pi").text == "{x=-π/3,x=π/3}"
+    session.new_problem()
+    assert session.eval("solve(sin(2x+pi/6)=1/2,x)").text == "{x=π*constn(1),x=π*constn(2)+π/3}"
+    session.new_problem()
+    assert session.eval("fMax(sin(x),x,-infinity,infinity)").text == (
+        "{MaxValue=1,x=2*π*constn(1)+π/2}"
+    )
+    session.new_problem()
+    session.eval("solve(sin(x)=1/2,x)")
+    assert session.eval("ans|10<x<11").text == "No Solution"

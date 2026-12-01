@@ -698,7 +698,25 @@ class Evaluator:
         # A variable a solving command solves for is its own: `solve(x^2=4,x)|x=2` is
         # `x=-2 or x=2` (emulator run 6, R6-B7).
         own = self._solved_for(node.left)
-        return _apply_bindings({k: v for k, v in bindings.items() if k not in own}, value)
+        value = _apply_bindings({k: v for k, v in bindings.items() if k not in own}, value)
+        if self._syntax.conditions_pick_families and relations:
+            return self._picked(value, relations)
+        return value
+
+    def _picked(self, value: Value, relations: list[Raw]) -> Value:
+        """A list of families `{x=2·π·constn(1)-π/3,…}` with only its members that meet the
+        conditions, `{x=-π/3,x=π/3}`; any other value unchanged."""
+        if not isinstance(value, ListValue):
+            return value
+        found: list[Value] = []
+        for item in value.items:
+            members = cas.family_values(item.raw, relations) if isinstance(item, Expr) else None
+            if members is None:
+                return value
+            found.extend(Expr(member) for member in members)
+        if not found and self._false_condition:
+            return Shown(Bool(value=False), self._false_condition)
+        return ListValue(tuple(found))
 
     def _solved_for(self, node: ast.Expr) -> set[str]:
         """The variables a call to a solving command names (its second argument)."""

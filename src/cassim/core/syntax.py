@@ -45,6 +45,9 @@ class Syntax:
     # What `expr|condition` gives when its values make a condition false: the ClassPad says
     # `No Solution` (`g(5)` outside a Define's domain). Empty: the condition is set aside.
     false_condition: str = ""
+    # `ans|-π≤x≤π` on a list of families `x=2·π·constn(1)+π/3` picks the members that meet it
+    # (the ClassPad); otherwise a condition on x leaves a family as it is
+    conditions_pick_families: bool = False
     # Above zero, a typed decimal is a fraction in Auto mode (the ClassPad's Standard), the
     # nearest one with a denominator up to this: `0.234` is `117/500`. Zero: a decimal is a float.
     decimal_fractions: int = 0

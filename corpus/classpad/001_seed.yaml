@@ -194,10 +194,9 @@ cases:
     angle: rad
   steps:
   - in: solve(sin(x)=1/2,x)
-    out: '{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}'
-    compare: family
-    note: ClassPad writes the integer constant as constn(1); order of the two families and the exact term
-      order are unverified.
+    out: '{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}'
+    compare: text
+    note: As the emulator wrote it, by Copy (each family its own constant, after π).
   confidence: high
   source_ref: methods-u12 p.86-87 (solve sin θ = k, unit circle)
   provenance:
