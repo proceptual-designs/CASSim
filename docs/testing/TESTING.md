@@ -15,8 +15,9 @@ affected boundary. Pre-commit runs Ruff and Ty only.
 Before a feature branch merges into local `main`, run the same checks CI runs:
 
 ```powershell
-uv run python -m tools.local_ci             # python and browser groups; records the pass
-uv run python -m tools.local_ci --full-e2e  # also the whole browser suite, for cross-cutting work
+uv run python -m tools.local_ci             # python group, then the browser tests the change needs
+                                            # (none, CI's list or the whole suite); records the pass
+uv run python -m tools.local_ci --full-e2e  # the whole browser suite, whatever changed
 uv run python -m tools.local_ci --status    # has HEAD's tree passed?
 ```
 
