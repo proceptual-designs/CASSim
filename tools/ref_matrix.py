@@ -24,7 +24,7 @@ from pathlib import Path
 import yaml
 
 from cassim.core import catalog
-from cassim.core.parser import COMMANDS
+from cassim.devices.nspire.dialect.syntax import SYNTAX
 from tools.evidence import evidence_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,7 +71,7 @@ _INVERSE_NAME = re.compile(r"^(sin|cos|tan|sec|csc|cot)(h?)⁻¹$")
 def engine_names() -> set[str]:
     """Every command the engine implements, in the form `norm` produces."""
     names = {norm(n) for n in catalog.function_names()}
-    names |= {norm(n) for n in COMMANDS.values() if catalog.lookup_command(n)}
+    names |= {norm(n) for n in SYNTAX.commands.values() if catalog.lookup_command(n)}
     names |= {norm(n) for n in catalog.conversion_names()}
     return names | _LANGUAGE
 
@@ -160,7 +160,9 @@ def corpus_cases() -> list[CorpusCase]:
             names |= set(re.findall(r"[►▶]\s*([A-Za-z0-9]+)", text))
             # Commands typed as statements, without parentheses: `LinRegBx lx,ly`, `RandSeed 1`.
             names |= {
-                word for line in inputs if (word := line.split(" ", 1)[0]).casefold() in COMMANDS
+                word
+                for line in inputs
+                if (word := line.split(" ", 1)[0]).casefold() in SYNTAX.commands
             }
             source = case.get("provenance", {}).get("source")
             cases.append(

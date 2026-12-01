@@ -6,7 +6,7 @@ the line (`(x-1)^2-1` came down as `(x-1)^(2-1)`).
 """
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from cassim.core import ast
@@ -119,6 +119,7 @@ _EXPRESSIONS = st.recursive(_LEAVES, _branches, max_leaves=12)
 
 @settings(max_examples=300, deadline=None)
 @given(_EXPRESSIONS)
+@example(ast.Binary("/", ast.Unary("-", ast.Unary("-", ast.Name("x"))), ast.Name("y")))
 def test_the_tree_reads_back_as_the_same_expression(node: ast.Expr) -> None:
     """Any expression, in the canonical form the parser gives, survives the trip unchanged."""
     expected = parse_expression(str(node))

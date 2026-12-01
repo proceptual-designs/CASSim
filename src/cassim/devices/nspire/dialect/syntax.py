@@ -1,0 +1,56 @@
+"""The TI-Nspire CX CAS's spellings, read by the shared lexer and parser (SDD-16 3.1)."""
+
+from types import MappingProxyType
+
+from cassim.core.syntax import Syntax
+
+_NSPIRE_COMMANDS = """
+    ANOVA ANOVA2way ClearAZ ClrErr CopyVar CubicReg DelVar Disp DispAt ExpReg Fill
+    FiveNumSummary FTest_2Samp LinRegBx LinRegMx LinRegtIntervals LinRegtTest LnReg Local
+    Lock Logistic LogisticD LU MedMed MultReg MultRegIntervals MultRegTests OneVar PassErr
+    PowerReg QR QuadReg QuartReg RandSeed RefreshProbeVars Request RequestStr SinReg SortA
+    SortD Text tInterval tInterval_2Samp tTest tTest_2Samp TwoVar unLock Wait zInterval
+    zInterval_1Prop zInterval_2Prop zInterval_2Samp zTest zTest_1Prop zTest_2Prop
+    zTest_2Samp χ²2way χ²GOF
+"""
+_NSPIRE_ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑")
+
+SYNTAX = Syntax(
+    operators=MappingProxyType(
+        {
+            ":=": ":=",
+            "<=>": "⇔",
+            "=>": "⇒",
+            "<=": "≤",
+            ">=": "≥",
+            "/=": "≠",
+            "->": "→",
+            "@>": "▶",
+            "@<": "∠",
+            "►": "▶",  # the guide's glyph; ▶ is the one the handheld shows
+            "−": "-",
+            "·": "*",
+            "×": "*",
+            "∗": "*",
+            ".^": ".^",
+            ".*": ".*",
+            "./": "./",
+            ".+": ".+",
+            ".-": ".-",
+            **{ch: ch for ch in "+-*/^=<>≤≥≠(){}[],;:|!%°'&#∠→▶ᵀʳᵍ⇒⇔"},
+        }
+    ),
+    postfix_at=MappingProxyType({"t": "ᵀ", "r": "ʳ", "g": "ᵍ", "d": "°"}),
+    at_constants=MappingProxyType({"e": "ⅇ", "i": "ⅈ"}),
+    word_operators=frozenset({"and", "or", "not", "xor", "nor", "nand"}),
+    one_char_names=_NSPIRE_ONE_CHAR_NAMES,
+    not_name_chars=_NSPIRE_ONE_CHAR_NAMES | frozenset("ᵀʳᵍᴇ"),
+    commands=MappingProxyType({name.casefold(): name for name in _NSPIRE_COMMANDS.split()}),
+    number=r"0[bB][01]+|0[hH][0-9a-fA-F]+|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:(?:ᴇ|@E)[+-]?[0-9]+)?",
+    dms=r"""[0-9]+(?:\.[0-9]*)?(?:°|@d)[0-9]+(?:\.[0-9]*)?'(?:[0-9]+(?:\.[0-9]*)?")?""",
+    # TI displays inverse functions this way; arcsin is the typed form.
+    inverse_name=r"(?:sin|cos|tan|sec|csc|cot)h?⁻¹",
+    # Typed on the keyboard, `sin^-1(x)` is the inverse sine, not `1/sin`; `sin(x)^-1` is not.
+    caret_inverse=r"(sin|cos|tan|sec|csc|cot)(h?)\^(?:-1|\(-1\))(?=\()",
+    arrow_name=r"(freqTable|list|mat|exp|P|R)(?:▶|►|@>)(list|mat|Rx|Ry|Pr|Pθ|Ptheta)(?=\()",
+)

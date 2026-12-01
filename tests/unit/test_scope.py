@@ -3,10 +3,10 @@
 
 import pytest
 
-from cassim.core.format import to_latex
 from cassim.core.session import Session, same_value
 from cassim.core.settings import Angle, Settings
 from cassim.core.values import Void
+from cassim.devices.nspire.dialect.format import to_latex
 
 
 def run(*lines, settings=None):

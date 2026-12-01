@@ -32,6 +32,7 @@ from cassim.core.ast import (
     String,
     Unary,
 )
+from cassim.core.dialect import default_dialect
 from cassim.core.errors import (
     MISSING_CLOSE_BRACE,
     MISSING_CLOSE_BRACKET,
@@ -41,6 +42,7 @@ from cassim.core.errors import (
     TISyntaxError,
 )
 from cassim.core.lexer import Kind, Token, tokenize
+from cassim.core.syntax import Syntax
 
 # A budget on how deep a tree may be, so that the parser and every later recursive walk stay well
 # inside Python's stack, including under Pyodide. Nesting costs more than one more term in a chain
@@ -49,17 +51,6 @@ from cassim.core.lexer import Kind, Token, tokenize
 MAX_DEPTH = 240
 _NESTING_COST = 3
 
-# Statements written without parentheses. Control flow (If, For, ...) belongs to cassim.basic.
-_COMMAND_NAMES = """
-    ANOVA ANOVA2way ClearAZ ClrErr CopyVar CubicReg DelVar Disp DispAt ExpReg Fill
-    FiveNumSummary FTest_2Samp LinRegBx LinRegMx LinRegtIntervals LinRegtTest LnReg Local
-    Lock Logistic LogisticD LU MedMed MultReg MultRegIntervals MultRegTests OneVar PassErr
-    PowerReg QR QuadReg QuartReg RandSeed RefreshProbeVars Request RequestStr SinReg SortA
-    SortD Text tInterval tInterval_2Samp tTest tTest_2Samp TwoVar unLock Wait zInterval
-    zInterval_1Prop zInterval_2Prop zInterval_2Samp zTest zTest_1Prop zTest_2Prop
-    zTest_2Samp χ²2way χ²GOF
-"""
-COMMANDS: dict[str, str] = {name.casefold(): name for name in _COMMAND_NAMES.split()}
 _DEFINE = "define"
 _VISIBILITY = {"libpub": "LibPub", "libpriv": "LibPriv"}
 _NEEDS_PARENS = frozenset("√∫∏∑")
@@ -81,8 +72,14 @@ def _infix_prec(op: str) -> int:
 
 
 class _Parser:
-    def __init__(self, text: str, *, display: bool = False) -> None:
-        self._tokens = tokenize(text)
+    def __init__(self, text: str, *, display: bool = False, syntax: Syntax | None = None) -> None:
+        syntax = syntax if syntax is not None else default_dialect().syntax
+        self._commands = syntax.commands
+        self._prefix_roots = syntax.prefix_roots
+        self._adjacent_rows = syntax.adjacent_matrix_rows
+        self._listed_conditions = syntax.listed_conditions
+        self._matrices = 0  # how many matrix literals the parser is inside
+        self._tokens = tokenize(text, syntax)
         self._i = 0
         self._depth = 0
         # A displayed result separates matrix elements with spaces (`[√(2) ∠π/4 1]`); a typed
@@ -152,7 +149,7 @@ class _Parser:
             word = token.text.casefold()
             if word == _DEFINE:
                 return self._define()
-            if word in COMMANDS:
+            if word in self._commands:
                 return self._command()
         expr = self._expr(0)
         if self._accept(":="):
@@ -183,7 +180,7 @@ class _Parser:
         return Define(target, self._expr(0), visibility)
 
     def _command(self) -> Command:
-        name = COMMANDS[self._advance().text.casefold()]
+        name = self._commands[self._advance().text.casefold()]
         args: list[Expr] = []
         if self._tok.kind is not Kind.EOF and not self._at(":"):
             args.append(self._expr(0))
@@ -228,6 +225,8 @@ class _Parser:
         if token.kind is not Kind.OP:
             return False
         if token.text == "[":  # after a number, `[` starts a factor: `2[1,2]`
+            if self._next_row():
+                return False
             return self._tokens[self._i - 1].kind is not Kind.NUMBER
         return token.text in _OPERATORS
 
@@ -247,7 +246,10 @@ class _Parser:
     def _binary(self, left: Expr) -> Binary:
         op = self._advance().text
         prec = BINARY_PREC[op]
-        return Binary(op, left, self._expr(prec if op in RIGHT_ASSOCIATIVE else prec + 1))
+        right = self._expr(prec if op in RIGHT_ASSOCIATIVE else prec + 1)
+        if op == "|" and self._listed_conditions and isinstance(right, ListLit):
+            right = _all_of(right) or right
+        return Binary(op, left, right)
 
     def _compare(self, first: Expr) -> Compare:
         rest: list[tuple[str, Expr]] = []
@@ -280,6 +282,8 @@ class _Parser:
     def _implicit_product(self, left: Expr, minimum: int) -> Expr | None:
         if minimum > Prec.MUL or not self._starts_factor(self._tok):
             return None
+        if self._at("[") and self._next_row():  # `[1,2][3,4]` inside a matrix: two rows
+            return None
         return Binary("*", left, self._expr(Prec.MUL + 1))
 
     def _starts_factor(self, token: Token) -> bool:
@@ -309,14 +313,27 @@ class _Parser:
 
     def _name(self, token: Token) -> Expr:
         word = token.text.casefold()
-        if word in COMMANDS or word == _DEFINE:
+        if word in self._commands or word == _DEFINE:
             raise TISyntaxError(SYNTAX, token.pos)
         call_allowed = not (self._in_row and self._tok.space_before)
         if call_allowed and self._accept("("):
             return Call(token.text, self._items(")", MISSING_CLOSE_PAREN, gaps=True))
+        if token.text == "√" and self._prefix_roots:
+            # `√3`, `√2/2`: the root takes the next operand, its powers included (`√x^2`)
+            return Call("√", (self._expr(BINARY_PREC["^"]),))
         if token.text in _NEEDS_PARENS:
             raise TISyntaxError(MISSING_OPEN_PAREN, self._tok.pos)
         return Name(token.text)
+
+    def _next_row(self) -> bool:
+        """Inside a matrix, whether a `[` straight after `]` starts the next row: the ClassPad's
+        `[[1,2][3,4]]`, where the Nspire would read an index."""
+        return (
+            self._adjacent_rows
+            and self._matrices > 0
+            and self._tokens[self._i - 1].kind is Kind.OP
+            and self._tokens[self._i - 1].text == "]"
+        )
 
     def _bracketed(self, opener: str) -> Expr:
         if opener == "#":
@@ -356,6 +373,7 @@ class _Parser:
 
     def _matrix(self) -> Matrix:
         in_row, self._in_row = self._in_row, self._display
+        self._matrices += 1
         rows: list[tuple[Expr, ...]] = []
         row: list[Expr] = [self._expr(0)]
         while not self._accept("]"):
@@ -363,11 +381,13 @@ class _Parser:
                 rows.append(tuple(row))
                 row = [self._expr(0)]
                 continue
-            if not self._accept(",") and not self._starts_next_element(self._tok):
+            next_row = self._at("[") and self._next_row()
+            if not next_row and not self._accept(",") and not self._starts_next_element(self._tok):
                 raise TISyntaxError(MISSING_CLOSE_BRACKET, self._tok.pos)
             row.append(self._expr(0))
         rows.append(tuple(row))
         self._in_row = in_row
+        self._matrices -= 1
         return _flatten_nested(Matrix(tuple(rows)))
 
 
@@ -383,11 +403,22 @@ def _flatten_nested(matrix: Matrix) -> Matrix:
     return Matrix(tuple(inner))
 
 
-def parse(text: str) -> Line:
-    """Parse one entry line. Raises TISyntaxError if it cannot be read."""
-    return _Parser(text).line()
+def parse(text: str, syntax: Syntax | None = None) -> Line:
+    """Parse one entry line in `syntax` (the Nspire's unless named). Raises TISyntaxError if it
+    cannot be read."""
+    return _Parser(text, syntax=syntax).line()
 
 
-def parse_expression(text: str) -> Expr:
+def parse_expression(text: str, syntax: Syntax | None = None) -> Expr:
     """Parse text that must be a single expression, such as a displayed result."""
-    return _Parser(text, display=True).only_expression()
+    return _Parser(text, display=True, syntax=syntax).only_expression()
+
+
+def _all_of(items: ListLit) -> Expr | None:
+    """`{a=2,b=5}` after `|` as `a=2 and b=5`, where every item is a condition."""
+    if not items.items or not all(isinstance(item, Compare) for item in items.items):
+        return None
+    joined = items.items[0]
+    for item in items.items[1:]:
+        joined = Binary("and", joined, item)
+    return joined

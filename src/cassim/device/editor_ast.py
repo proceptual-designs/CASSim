@@ -19,6 +19,7 @@ from typing import Any
 
 from cassim.core import ast
 from cassim.core.ast import RIGHT_ASSOCIATIVE, UNARY_OPERAND_PREC, Prec
+from cassim.core.dialect import dialect_named
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
 from cassim.device.editor import Editor, Row, Template, estimated_width, linear_text
@@ -93,10 +94,11 @@ def result_latex(text: str) -> str | None:
 
 
 @lru_cache(maxsize=1024)
-def result_row(text: str) -> tuple[str | Template, ...] | None:
-    """The tree a result is drawn from (`result_latex`'s rule), or None. It is shared by every
-    caller, so it is a tuple: copy it before editing."""
-    parsed = _parsed(text)
+def result_row(text: str, dialect: str = "") -> tuple[str | Template, ...] | None:
+    """The tree a result is drawn from (`result_latex`'s rule), or None. `dialect` names the
+    dialect whose syntax reads the text (the default dialect's when empty). It is shared by
+    every caller, so it is a tuple: copy it before editing."""
+    parsed = _parsed(text, dialect)
     if parsed is None:
         return None
     node, row = parsed
@@ -105,14 +107,16 @@ def result_row(text: str) -> tuple[str | Template, ...] | None:
     return tuple(row)
 
 
-def _parsed(text: str) -> tuple[ast.Expr, Row] | None:
-    """The text's AST and its tree, if it parses and the tree reads back as the same value."""
+def _parsed(text: str, dialect: str = "") -> tuple[ast.Expr, Row] | None:
+    """The text's AST and its tree, if it parses (in the named dialect's syntax) and the tree
+    reads back as the same value. None too when no dialect is registered to read it."""
     try:
-        node = parse_expression(text)
+        syntax = dialect_named(dialect).syntax if dialect else None
+        node = parse_expression(text, syntax)
         row = row_from_ast(node)
-        if normal_form(parse_expression(linear_text(row))) == normal_form(node):
+        if normal_form(parse_expression(linear_text(row), syntax)) == normal_form(node):
             return node, row
-    except TIError, RecursionError:
+    except TIError, RecursionError, LookupError, ValueError:
         pass
     return None
 
@@ -127,7 +131,8 @@ def normal_form(value: Any) -> Any:  # noqa: ANN401 (any AST field)
     node = replace(value, **{f.name: normal_form(getattr(value, f.name)) for f in fields(value)})
     match node:
         case ast.Binary(op="/", left=ast.Unary(op="-", operand=top), right=bottom):
-            return ast.Unary("-", ast.Binary("/", top, bottom))
+            # The new fraction can match again: `(--a)/b` is `-((-a)/b)`, which is `--(a/b)`.
+            return ast.Unary("-", normal_form(ast.Binary("/", top, bottom)))
     return node
 
 

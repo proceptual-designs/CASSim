@@ -23,7 +23,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
-from cassim.core.dialect import NSPIRE, Dialect
+from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.results import Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.values import Expr
@@ -512,7 +512,7 @@ def store_op(numbers: dict[str, float]) -> StoreOp:
     return {"op": "store", "numbers": numbers}
 
 
-def local_session(settings: Settings | None = None, dialect: Dialect = NSPIRE) -> Session:
+def local_session(settings: Settings | None = None, dialect: Dialect | None = None) -> Session:
     """A `Session` that does its maths in this process.
 
     The import waits until one is wanted: it loads SymPy, which takes seconds in the browser, and
@@ -573,7 +573,8 @@ class EngineCore:
     """One Session per Problem id, driven by ops. Pure Python, no UI and no transport. Every
     session reads and writes in `dialect`: the device's, which the worker is told by name."""
 
-    def __init__(self, dialect: Dialect = NSPIRE) -> None:
+    def __init__(self, dialect: Dialect | None = None) -> None:
+        dialect = dialect if dialect is not None else default_dialect()
         self.dialect = dialect
         self.sessions: dict[int, Session] = {}
         self.sheets: dict[int, ProblemSheets] = {}  # the Problems that have a sheet
@@ -690,8 +691,8 @@ class Engine(Protocol):
 class LocalEngine:
     """An `EngineCore` called in-process: nothing can interrupt it, so Cancel is refused."""
 
-    def __init__(self) -> None:
-        self.core = EngineCore()
+    def __init__(self, dialect: Dialect | None = None) -> None:
+        self.core = EngineCore(dialect)
 
     async def run(self, problem: int, ops: list[Op]) -> Reply:
         return self.core.apply(problem, ops)
@@ -831,8 +832,13 @@ class RemoteSession:
         return list(self.outbox)
 
     def accept(self, sent: list[Op], reply: Reply) -> None:
-        """The engine applied `sent`: move them to the journal and take its changes."""
-        del self.outbox[: len(sent)]
+        """The engine applied `sent`: move them to the journal and take its changes. Only the
+        queued ops that went with it leave the outbox: `sent` also holds the entry's own op, and
+        an op queued while it ran (a setting changed meanwhile) waits for the next send."""
+        taken = 0
+        while taken < min(len(sent), len(self.outbox)) and sent[taken] is self.outbox[taken]:
+            taken += 1
+        del self.outbox[:taken]
         self.journal.extend(op for op in sent if not _is_view(op))  # a view changes nothing
         self.store.apply(reply)
         for sheet in reply.get("sheets", []):

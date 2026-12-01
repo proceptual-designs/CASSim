@@ -17,10 +17,10 @@ from typing import TextIO
 
 from cassim import bundle
 from cassim.core import catalog
-from cassim.core.format import to_ascii, to_pretty
-from cassim.core.parser import COMMANDS
 from cassim.core.session import Session
 from cassim.core.settings import PRESETS, Ascii, Pretty, Settings, updated
+from cassim.devices.nspire.dialect.format import to_ascii, to_pretty
+from cassim.devices.nspire.dialect.syntax import SYNTAX
 
 PROMPT = "cassim> "
 # `:approx ENTRY` evaluates ENTRY as Ctrl+Enter does on the handheld; the prompt's Ctrl-Enter and
@@ -102,7 +102,7 @@ def complete(session: Session, line: str) -> list[str]:
     prefix = word.group().casefold()
     names = {
         *catalog.function_names(),
-        *COMMANDS.values(),
+        *SYNTAX.commands.values(),
         "Define",
         *_CONSTANTS,
         *session.scope.names(),
@@ -287,8 +287,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--app",
-        choices=bundle.DEVICES,
-        help="open directly to an app in the graphical interface",
+        choices=(*bundle.DEVICES, *getattr(bundle, "PREVIEW", ())),
+        help="open directly to an app in the graphical interface (classpad: a preview)",
     )
     parser.add_argument("--course", choices=sorted(PRESETS), help="start from a course preset")
     parser.add_argument(

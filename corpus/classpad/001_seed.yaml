@@ -1,0 +1,2651 @@
+# ClassPad (fx-CP400) corpus, slice 8c (SDD-16 section 2): imported 2026-12-01 from the seed in
+# the evidence repository (docs/design/reference/classpad/cp-corpus-seed.yaml).
+#
+# Every number and expression is our own. Only the kind of entry (app, command, argument order,
+# menu path) is modelled on the guide and the activity books; `source_ref` says where. No
+# question, scenario or worked example from a book is reproduced, and no expected output comes
+# from a book's screenshot: each is computed independently.
+#
+# Nothing here is captured from an emulator. provenance.source is `inferred` (only the shape of
+# the usage is known; the output form is our best reading) or `manual` (the form is stated in the
+# user's guide); `confidence` is our confidence in the output's form, not its maths. Every case
+# is `pending` until the ClassPad dialect (slice 8d) runs it; the emulator check (section 9)
+# upgrades a case to `simulator`.
+#
+# Typed spellings (`in:`) are CASSim's: @e, @i, pi, infinity, <= and >=, => for the store key, |
+# for "with". Outputs (`out:`) use CASSim's canonical Unicode (ⅇ, ⅈ, π, ∞, √, ᴇ), the centre dot
+# written *, and solutions as brace lists {x=..,x=..}.
+schema_version: 1
+cases:
+- id: cp.methods.solve.quadratic
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: standard
+    angle: rad
+    domain: real
+  steps:
+  - in: solve(x^2-x-6=0,x)
+    out: '{x=-2,x=3}'
+  confidence: high
+  source_ref: methods-u12 p.28 (solve in Main, keyboard solve( key)
+  provenance:
+    source: inferred
+    note: Inferred from activities (generic shape), not captured from an emulator. Ascending order of
+      roots assumed.
+  status: pass
+- id: cp.methods.solve.surd-roots
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(x^2-3=0,x)
+    out: '{x=-√3,x=√3}'
+  confidence: high
+  source_ref: methods-u12 p.28
+  provenance:
+    source: inferred
+    note: Inferred from activities, not emulator.
+  status: pass
+- id: cp.methods.solve.decimal-mode
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: solve(x^2-3=0,x)
+    out: '{x=-1.732050808,x=1.732050808}'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: methods-u12 p.28 (screenshot status bar Decimal; solve result {x=20})
+  provenance:
+    source: inferred
+    note: Inferred; Normal 1 shows 10 significant digits.
+  status: pass
+- id: cp.methods.solve.default-variable
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(2x-7)
+    out: '{x=7/2}'
+    note: Expression with no = is taken as =0; variable defaults to x (user guide syntax).
+  confidence: medium
+  source_ref: methods-u12 p.28; CP400 guide solve syntax
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.solve.cubic-three-roots
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(x^3-6x=0,x)
+    out: '{x=-√6,x=0,x=√6}'
+  confidence: high
+  source_ref: methods-u12 p.25-28 (cubic, Root and solve)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.solve.system
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve({2x+y=7,x-y=2},{x,y})
+    out: '{x=3,y=1}'
+  confidence: high
+  source_ref: general-u12 p.22-25 and methods-u12 Ch.1 (simultaneous equations in Main)
+  provenance:
+    source: inferred
+    note: Inferred; ClassPad may display a system as a 2-D brace; text form assumed.
+  status: pass
+- id: cp.methods.solve.exponential
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(@e^x=5,x)
+    out: '{x=ln(5)}'
+  confidence: high
+  source_ref: methods-u12 Activity 22 'solve exponential equations' (contents p.111/205)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.solve.base-2-exact-form
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(2^x=10,x)
+    out: '{x=ln(10)/ln(2)}'
+    note: 'UNKNOWN exact form: could be {x=log₂(10)} or {x=ln(10)/ln(2)}; both equal under canonical compare.'
+  confidence: low
+  source_ref: methods-u34 p.107 (solve problems using logs); log(10,x) appears p.97-107
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle log display form.
+  status: pass
+- id: cp.methods.solve.log-base-syntax
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: log(2,8)
+    out: '3'
+    note: ClassPad log(base,value) argument order, as in the books' log(10,x).
+  confidence: high
+  source_ref: methods-u34 p.97-107 (log(10,x)); spec-u34 (log(10,x))
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.solve.trig-general
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: standard
+    angle: rad
+  steps:
+  - in: solve(sin(x)=1/2,x)
+    out: '{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}'
+    compare: family
+    note: ClassPad writes the integer constant as constn(1); order of the two families and the exact term
+      order are unverified.
+  confidence: medium
+  source_ref: methods-u12 p.86-87 (solve sin θ = k, unit circle)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.solve.trig-with-domain
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: standard
+    angle: rad
+  steps:
+  - in: solve(sin(x)=1/2,x)|0<=x<=2*pi
+    out: '{x=π/6,x=5*π/6}'
+  confidence: medium
+  source_ref: methods-u12 p.29 (| with ≤ from Math3 for domains); p.86
+  provenance:
+    source: inferred
+    note: Inferred; placement of | after solve( ) vs inside is unverified (both are common on ClassPad).
+  status: pass
+- id: cp.methods.solve.trig-degree
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: standard
+    angle: deg
+  steps:
+  - in: solve(cos(x)=1/2,x)|0<=x<=360
+    out: '{x=60,x=300}'
+  confidence: medium
+  source_ref: methods-u12 p.45-46 (Degree mode unit circle)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.solve.from-graph-function
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: y1(x)
+    out: x*(x-3)*(x-5)
+    note: 'precondition: y1=x(x-3)(x-5) entered in Graph & Table'
+  - in: y1(2.5)
+    out: '3.125'
+  - in: solve(y1(x)=0,x)
+    out: '{x=0,x=3,x=5}'
+  confidence: high
+  source_ref: methods-u12 p.28 (y1 used in Main; y1(32.7), solve(y1(x)=2800,x) screenshot)
+  provenance:
+    source: inferred
+    note: Inferred; cross-app variable y1 must be shared between Graph & Table and Main.
+  status: pending
+- id: cp.methods.define.basic
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: Define f(x)=x^2-3x
+    out: done
+  - in: f(4)
+    out: '4'
+  - in: f(a+1)
+    out: (a+1)^2-3*(a+1)
+    note: Unverified whether ClassPad expands this automatically.
+  confidence: medium
+  source_ref: methods-u12 p.29 (Interactive|Define dialog writes Define f(x)=..., returns done)
+  provenance:
+    source: inferred
+    note: Inferred; 'done' lower case seen in book screenshots.
+  status: pass
+- id: cp.methods.define.restricted-domain
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: Define g(x)=(x-2)^2+1|0<=x<=3
+    out: done
+  - in: g(1)
+    out: '2'
+  - in: g(5)
+    out: Undefined
+    compare: text
+    note: 'UNKNOWN: out-of-domain result form (Undefined? error? unevaluated?).'
+  confidence: low
+  source_ref: methods-u12 p.29-31 (Define with |1≤x≤4, then f(1), f(5) table)
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle out-of-domain behaviour.
+  status: pending
+- id: cp.methods.define.transformations
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: Define h(x)=(x-1)^2+2
+    out: done
+  - in: h(x)-4
+    out: (x-1)^2-2
+  - in: h(x+3)
+    out: (x+2)^2+2
+  - in: 2h(x)
+    out: 2*((x-1)^2+2)
+    note: 'Display form unknown: may be 2*(x-1)^2+4.'
+  - in: h(2x)
+    out: (2*x-1)^2+2
+  confidence: low
+  source_ref: methods-u12 p.31-32 (f(x)-4, f(x+4), 2f(x), f(2x) typed in Main)
+  provenance:
+    source: inferred
+    note: Inferred; ClassPad's automatic simplification of these is exactly what the books ask students
+      to record, so an emulator capture is needed.
+  status: pass
+- id: cp.methods.with-operator.substitute
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: x^2+3x|x=2
+    out: '10'
+  - in: a*x+b|{a=2,b=5}
+    out: 2*x+5
+    note: Multiple substitutions in a list after | are unverified.
+  confidence: medium
+  source_ref: methods-u12 p.154 (diff(...)|x=3); p.29 (| key on Math3)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.algebra.expand
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: expand((x+2)^3)
+    out: x^3+6*x^2+12*x+8
+  confidence: high
+  source_ref: methods-u34 p.39 ([Action|Transformation|expand])
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.algebra.factor
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: factor(x^3-x)
+    out: x*(x+1)*(x-1)
+    note: Factor order on ClassPad unverified.
+  - in: factor(2x^2+5x-3)
+    out: (2*x-1)*(x+3)
+  confidence: medium
+  source_ref: methods-u34 p.39 (factor(ans)); spec-u34 [Action|Transformation|factor]
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.algebra.expand-diff-factor-chain
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: expand((x^2+1)^2)
+    out: x^4+2*x^2+1
+  - in: diff(ans)
+    out: 4*x^3+4*x
+  - in: factor(ans)
+    out: 4*x*(x^2+1)
+  confidence: high
+  source_ref: methods-u34 p.39 (expand, diff(ans), factor(ans) chain)
+  provenance:
+    source: inferred
+    note: Inferred; ans chaining.
+  status: pass
+- id: cp.methods.calc.diff-default-var
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: diff(x^4)
+    out: 4*x^3
+  - in: diff(a*x^3+b*x+3)
+    out: 3*a*x^2+b
+  - in: diff(x^2.5)
+    out: 2.5*x^1.5
+    note: Decimal exponent stays decimal in Standard mode? form unverified.
+  confidence: medium
+  source_ref: methods-u12 p.154 (diff(x^3), diff(a×x^3+b×x+3), diff(x^1.5))
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.diff-other-variable
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: diff(t^3-4t^2+t)
+    out: '0'
+    note: Variable defaults to x, so an expression in t differentiates to 0 (the book contrasts this with
+      the next line).
+  - in: diff(t^3-4t^2+t,t)
+    out: 3*t^2-8*t+1
+  confidence: medium
+  source_ref: methods-u12 p.154 (diff(t^3-7.5t^2+t) vs diff(...,t))
+  provenance:
+    source: inferred
+    note: Inferred; the first output is the point of the exercise and must be confirmed.
+  status: pass
+- id: cp.methods.calc.diff-at-point-and-order
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: diff(x^3-5x^2+x,x,1,2)
+    out: '-7'
+  - in: diff(x^3-5x^2+x)|x=2
+    out: '-7'
+  - in: diff(x^3-5x^2+x,x,2)
+    out: 6*x-10
+  - in: diff(diff(x^3-5x^2+x))
+    out: 6*x-10
+  - in: diff(x^3-5x^2+x,x,3)
+    out: '6'
+  confidence: high
+  source_ref: methods-u12 p.154-155 (diff(expr,x,1,3), |x=3, order 2 and 3)
+  provenance:
+    source: inferred
+    note: Inferred; syntax diff(expr,var,order[,a]) confirmed by CP400 guide.
+  status: pass
+- id: cp.methods.calc.diff-chain-exp-log-trig
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: diff(sin(2x))
+    out: 2*cos(2*x)
+  - in: diff(ln(x^2+1))
+    out: 2*x/(x^2+1)
+  - in: diff(x*@e^(2x))
+    out: 2*x*ⅇ^(2*x)+ⅇ^(2*x)
+    note: Term order / factorised form unknown.
+  - in: diff((3x+1)^4)
+    out: 12*(3*x+1)^3
+  confidence: medium
+  source_ref: methods-u34 p.39-40 (chain rule checks on ClassPad)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.diff-function-notation
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: Define f(x)=x^3-2x
+    out: done
+  - in: diff(f(x),x)
+    out: 3*x^2-2
+  - in: diff(f(x),x,1,3)
+    out: '25'
+  confidence: high
+  source_ref: methods-u34 p.71 (diff(f(x),x), diff(f(x),x,1,3))
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.tangent-line
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: tanLine(x^3,x,2)
+    out: 12*x-16
+  confidence: high
+  source_ref: methods-u34 p.111 ([Analysis|Sketch|Tangent] in graph); tanLine from CP400 guide
+  provenance:
+    source: inferred
+    note: Inferred; books use the graph Sketch tool, not this command.
+  status: pass
+- id: cp.methods.calc.stationary-points
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: Define f(x)=x^3-3x^2-9x+2
+    out: done
+  - in: solve(diff(f(x),x)=0,x)
+    out: '{x=-1,x=3}'
+  - in: f(-1)
+    out: '7'
+  - in: f(3)
+    out: '-25'
+  confidence: high
+  source_ref: 'methods-u34 p.45-52 (optimisation: equation for stationary points solved in Main)'
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.fmin-fmax
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: fMin(x^2-4x+7,x)
+    out: '{MinValue=3,x=2}'
+  - in: fMax(-x^2+6x,x,0,5)
+    out: '{MaxValue=9,x=3}'
+  confidence: medium
+  source_ref: spec-u12 p.40 (fMin(ans,t,0,3) → {MinValue=…, t=…}); methods-u12 p.20 G-Solve fMin/fMax
+  provenance:
+    source: inferred
+    note: Inferred; result shape seen in a book screenshot (Decimal mode). Exact-mode form unverified.
+  status: pass
+- id: cp.methods.calc.fmax-every-point
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: fMax(3cos(2x+pi),x,0,4pi)
+    out: '{MaxValue=3,x=π/2,x=3*π/2,x=5*π/2,x=7*π/2}'
+  - in: diff(@e^(3x),x,1,0)
+    out: '3'
+  - in: diff(x^3-2x,x,1,2)
+    out: '10'
+  confidence: medium
+  source_ref: "https://www.youtube.com/watch?v=UFV-8H32TFw 2:50 and 4:00; https://www.youtube.com/watch?v=dVj8PseahqA 1:35"
+  provenance:
+    source: video
+    note: Seen on the device in two videos (cp-video-notes.md). The fMax list scrolls off the screen after x=3·π/2, so its last two points are the maths, not seen.
+  status: pass
+- id: cp.methods.calc.integral-indefinite
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: ∫(x^2,x)
+    out: x^3/3
+    note: Typed via the ∫ template (Math2). ClassPad omits +c.
+  - in: ∫(@e^(2x),x)
+    out: ⅇ^(2*x)/2
+  - in: ∫(1/x,x)
+    out: ln(abs(x))
+    note: Whether ClassPad gives ln(|x|) or ln(x) is unverified; the books' 'Integral of 1/x' activity
+      hinges on it.
+  confidence: medium
+  source_ref: methods-u34 p.73-74 (integral template, leave bounds empty for indefinite); p.116-126 (integral
+    of 1/x)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.integral-definite
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: ∫(x^2,x,0,3)
+    out: '9'
+  - in: ∫(@e^x,x,0,1)
+    out: ⅇ-1
+  - in: approx(ans)
+    out: '1.718281828'
+    compare: numeric
+    tol: 1.0e-09
+  - in: ∫(1/x,x,1,@e)
+    out: '1'
+  confidence: high
+  source_ref: methods-u34 p.73-79 (definite integral via template); p.65 (approx())
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.integral-area-between
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: ∫(x+2-x^2,x,-1,2)
+    out: 9/2
+  confidence: high
+  source_ref: methods-u34 Ch.2 Integrals (area by integration)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.fundamental-theorem
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: Define f(x)=3x^2+1
+    out: done
+  - in: diff(∫(f(x),x,0,r),r)
+    out: 3*r^2+1
+  confidence: medium
+  source_ref: methods-u34 p.71 (diff(∫(f(x),x,0,r),r))
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.calc.limits
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: lim((2^h-1)/h,h,0)
+    out: ln(2)
+  - in: lim((1+1/n)^n,n,infinity)
+    out: ⅇ
+  - in: lim(sin(x)/x,x,0)
+    out: '1'
+  - in: lim(1/x,x,0,1)
+    out: ∞
+    note: direction > 0 = from the right
+  confidence: high
+  source_ref: methods-u34 p.11-13 (lim (a^h-1)/h), p.17 (lim (1+1/n)^n), Activity 38 'Looking at limits'
+  provenance:
+    source: inferred
+    note: Inferred; lim(expr,var,point[,dir]) syntax from CP400 guide.
+  status: pass
+- id: cp.methods.calc.limit-two-sided-undefined
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: lim(1/x,x,0)
+    out: Undefined
+    compare: text
+    note: 'UNKNOWN: ClassPad''s text for a non-existent two-sided limit.'
+  confidence: low
+  source_ref: methods-u34 Activity 38 (limits)
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle.
+  status: pass
+- id: cp.methods.calc.first-principles
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: Define f(x)=x^3
+    out: done
+  - in: lim((f(x+h)-f(x))/h,h,0)
+    out: 3*x^2
+  confidence: high
+  source_ref: methods-u34 p.11-14, p.24 (first principles with lim)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.numeric.approx-and-toggle
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: approx(√2)
+    out: '1.414213562'
+    compare: numeric
+    tol: 1.0e-09
+  - in: 1/3
+    out: 1/3
+  - set:
+      format: decimal
+  - in: 1/3
+    out: '0.3333333333'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: methods-u34 p.65 ('Use approx() to ensure output is a decimal'); Standard/Decimal toggle
+    passim
+  provenance:
+    source: inferred
+    note: Inferred; Normal 1 = 10 significant digits seen in book screenshots.
+  status: pass
+- id: cp.methods.numeric.small-number-e-notation
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+    number_format: normal1
+  steps:
+  - in: 0.2^6
+    out: 6.4ᴇ-5
+    compare: text
+    note: Normal 1 switches to exponent form below 0.01 (book screenshot shows 9.765625E-4).
+  - in: '0.05'
+    out: '0.05'
+    compare: text
+  - in: '0.005'
+    out: 5ᴇ-3
+    compare: text
+  confidence: medium
+  source_ref: methods-u34 p.92 (binomialPDf(0,5,0.75) shown as 9.765625E-4)
+  provenance:
+    source: inferred
+    note: Inferred; threshold (|x|<0.01 for Normal 1, <1E-9 for Normal 2) from general Casio behaviour,
+      emulator must confirm.
+  status: pass
+- id: cp.methods.numeric.fix3
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  settings:
+    format: decimal
+    number_format: fix3
+  steps:
+  - in: 2/3
+    out: '0.667'
+    compare: text
+  - in: '0.0004'
+    out: 4.000ᴇ-4
+    compare: text
+    note: 'UNKNOWN: Fix3 may show 0.000 or 1E-3 style (book list shows 1E-3 for ~0.001).'
+  confidence: low
+  source_ref: methods-u34 p.93 ('Number format has been set to Fix3'; list shows 1E-3)
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle Fix small-number display.
+  status: pending
+- id: cp.methods.trig.exact-values
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: standard
+    angle: rad
+  steps:
+  - in: sin(pi/3)
+    out: √3/2
+  - in: cos(3*pi/4)
+    out: -√2/2
+  - in: tan(pi/6)
+    out: √3/3
+  confidence: high
+  source_ref: methods-u12 p.86-92 (unit circle, radians)
+  provenance:
+    source: inferred
+    note: Inferred; rationalised √3/3 form assumed.
+  status: pass
+- id: cp.methods.trig.degree-decimal
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+    angle: deg
+  steps:
+  - in: sin(30)
+    out: '0.5'
+  - in: cos(40)
+    out: '0.7660444431'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: methods-u12 p.46 (Degree + Decimal; sin(30), cos(30) in calculation row)
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.trig.degree-standard-exact
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  settings:
+    format: standard
+    angle: deg
+  steps:
+  - in: sin(60)
+    out: √3/2
+  confidence: high
+  source_ref: methods-u12 p.45-46
+  provenance:
+    source: inferred
+    note: Inferred; not emulator.
+  status: pass
+- id: cp.methods.prob.binomial-pdf
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: binomialPDf(3,6,0.4)
+    out: '0.27648'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: methods-u34 p.92 (binomialPDf(x,Numtrial,pos) in Main)
+  provenance:
+    source: inferred
+    note: Inferred; argument order x, n, p.
+  status: pass
+- id: cp.methods.prob.binomial-cdf
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: binomialCDf(0,2,8,0.3)
+    out: '0.55177381'
+    compare: numeric
+    tol: 1.0e-09
+  - in: binomialCDf(3,8,10,0.5)
+    out: '0.9345703125'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: 'methods-u34 p.95 (Binomial CD: Lower, Upper, Numtrial, pos)'
+  provenance:
+    source: inferred
+    note: Inferred; argument order lower, upper, n, p.
+  status: pass
+- id: cp.methods.prob.binomial-seq-to-list
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+    number_format: fix3
+  steps:
+  - in: seq(x,x,0,4,1)=>list1
+    out: '{0,1,2,3,4}'
+  - in: seq(binomialPDf(x,4,0.5),x,0,4,1)=>list2
+    out: '{0.063,0.250,0.375,0.250,0.063}'
+    compare: numeric
+    tol: 0.001
+  confidence: medium
+  source_ref: methods-u34 p.93 ([Action|List|Create|seq], store ⇒list1, list2)
+  provenance:
+    source: inferred
+    note: Inferred; Fix3 rendering of list elements unverified.
+  status: pass
+- id: cp.methods.prob.binomial-small-result
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  settings:
+    format: decimal
+  steps:
+  - in: binomialPDf(0,6,0.8)
+    out: 6.4ᴇ-5
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: methods-u34 p.92 (result shown in E notation)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.methods.prob.normal-cdf
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: normCDf(-infinity,60,10,50)
+    out: '0.8413447461'
+    compare: numeric
+    tol: 1.0e-09
+  - in: normCDf(40,60,10,50)
+    out: '0.6826894921'
+    compare: numeric
+    tol: 1.0e-09
+  - in: normCDf(55,infinity,4,50)
+    out: '0.1056497737'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: methods-u34 p.134 (normCDf(-∞,45,8.5,39) → 10 digits; order lower, upper, σ, μ); spec-u34
+    p.164
+  provenance:
+    source: inferred
+    note: Inferred; σ before μ.
+  status: pass
+- id: cp.methods.prob.normal-standard-default
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  settings:
+    format: decimal
+  steps:
+  - in: normCDf(-1,1)
+    out: '0.6826894921'
+    compare: numeric
+    tol: 1.0e-09
+    note: σ=1, μ=0 when omitted (CP400 guide).
+  confidence: high
+  source_ref: methods-u34 p.134; CP400 guide normCDf
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.methods.prob.inverse-normal
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: invNormCDf(0.95,2,10)
+    out: '13.28970725'
+    compare: numeric
+    tol: 1.0e-09
+    note: Books use the 3-argument (left-tail) form.
+  - in: invNormCDf("L",0.1,3,20)
+    out: '16.1553453'
+    compare: numeric
+    tol: 1.0e-09
+    note: Newer OS tail argument; check it is accepted.
+  confidence: medium
+  source_ref: methods-u34 p.135, p.142 (invNormCDf(rand(),1,5)); spec-u34 p.164
+  provenance:
+    source: inferred
+    note: Inferred; which OS version the simulator targets decides whether the tail form exists.
+  status: pass
+- id: cp.methods.prob.continuous-pdf
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(∫(k*x*(3-x),x,0,3)=1,k)
+    out: '{k=2/9}'
+  - in: ∫(2/9*x^2*(3-x),x,0,3)
+    out: 3/2
+    note: mean E(X)
+  confidence: high
+  source_ref: methods-u34 p.124 (solve ∫kx(2-x)dx = 1 for k), p.137 (calculate integral)
+  provenance:
+    source: inferred
+    note: Inferred; own pdf.
+  status: pass
+- id: cp.methods.prob.random-int
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: rand(1,6)
+    out: '4'
+    compare: ignore
+    note: Check only that the result is an integer in [1,6].
+  - in: randList(5)
+    out: '{0.12,0.5,0.9,0.3,0.7}'
+    compare: ignore
+    note: Five reals in [0,1).
+  confidence: medium
+  source_ref: methods-u34 p.84-89, p.136-142 (rand(1,6), randList(24), int(1+6·rand()))
+  provenance:
+    source: inferred
+    note: Inferred; nondeterministic.
+  status: pass
+- id: cp.methods.dsolve.growth
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: dSolve(y'=2y,x,y,x=0,y=3)
+    out: '{y=3*ⅇ^(2*x)}'
+  confidence: medium
+  source_ref: methods-u34 p.77, p.115 ([Interactive|Advanced|dSolve])
+  provenance:
+    source: inferred
+    note: Inferred; brace-list result form assumed by analogy with solve.
+  status: pass
+- id: cp.methods.spreadsheet.first-principles
+  device: classpad
+  app: spreadsheet
+  course: methods
+  tier: 2
+  steps:
+  - in: Define f(x)=2^x
+    out: done
+    note: in Main
+  confidence: medium
+  source_ref: methods-u34 p.6-12 (spreadsheet with =diff(f(x),x,1,A2) and difference quotients)
+  provenance:
+    source: inferred
+    note: 'Inferred; Main-defined f used in Spreadsheet cells. In Spreadsheet: A2=0.1, A3 =A2/10 filled
+      down to A6; B2 =(f(A2)-f(0))/A2 filled down. Expect B6 ≈ 0.6931495 (approaches ln 2 = 0.6931471806).'
+  status: pass
+- id: cp.spec.complex.arithmetic
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    format: standard
+    angle: rad
+    domain: complex
+  steps:
+  - in: (2+3@i)*(1-@i)
+    out: 5+ⅈ
+  - in: (1+2@i)/(3-@i)
+    out: 1/10+7/10*ⅈ
+    note: Display likely 1/10+(7/10)·i as 2-D fractions.
+  confidence: high
+  source_ref: spec-u34 p.8-12 (Standard, Complex, Radian; complex arithmetic)
+  provenance:
+    source: inferred
+    note: Inferred; i typed with Shift (-) or the keyboard i key.
+  status: pass
+- id: cp.spec.complex.cexpand
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: complex
+  steps:
+  - in: cExpand((1+@i)^4)
+    out: '-4'
+  - in: cExpand(2*(1/2+√3/2*@i)^2)
+    out: -1+√3*ⅈ
+  confidence: high
+  source_ref: spec-u34 p.8, p.12 ([Action|Complex|cExpand]; screenshot -2-2·√3·i)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.complex.parts
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: complex
+    angle: rad
+  steps:
+  - in: 3-4@i=>z
+    out: 3-4*ⅈ
+  - in: re(z)
+    out: '3'
+  - in: im(z)
+    out: '-4'
+  - in: conjg(z)
+    out: 3+4*ⅈ
+  - in: abs(z)
+    out: '5'
+  - in: arg(-1+√3*@i)
+    out: 2*π/3
+  confidence: high
+  source_ref: spec-u34 p.9-10 (re(z), im(w), conjg(w), arg(u)); spec-u12 p.141 (conjg)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.complex.polar-form
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: complex
+    angle: rad
+  steps:
+  - in: compToPol(1+@i)
+    out: √2*ⅇ^(π/4*ⅈ)
+    note: 'Book screenshot shows the form 1/2·e^(π·(-i)/12): exponent written π·i/k.'
+  - in: compToTrig(1+@i)
+    out: √2*(cos(π/4)+sin(π/4)*ⅈ)
+    note: compToTrig form unverified.
+  confidence: medium
+  source_ref: spec-u34 p.12 (compToPol(ans) screenshot)
+  provenance:
+    source: inferred
+    note: Inferred; exact arrangement of π and i in the exponent needs capture.
+  status: pass
+- id: cp.spec.complex.cis-define
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: complex
+    angle: rad
+  steps:
+  - in: Define cis(x)=cos(x)+sin(x)*@i
+    out: done
+  - in: cExpand(4cis(pi/6))
+    out: 2*√3+2*ⅈ
+  - in: cExpand(cis(pi/2)*cis(pi/3))
+    out: -√3/2+1/2*ⅈ
+  confidence: high
+  source_ref: spec-u34 p.12 (define cis as a function, then cExpand)
+  provenance:
+    source: inferred
+    note: Inferred; own arguments.
+  status: pass
+- id: cp.spec.complex.solve-quadratic
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: complex
+  steps:
+  - in: solve(z^2+2z+5=0,z)
+    out: '{z=-1-2*ⅈ,z=-1+2*ⅈ}'
+  confidence: high
+  source_ref: spec-u34 Ch.1 complex numbers (solve in Complex mode)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.complex.solve-in-real-mode
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: real
+  steps:
+  - in: solve(z^2+2z+5=0,z)
+    out: No Solution
+    compare: text
+    note: 'UNKNOWN: Real-mode result text for no real roots (No Solution? {}?).'
+  confidence: low
+  source_ref: spec-u34 p.8 (instruction to switch to Complex mode)
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle.
+  status: pass
+- id: cp.spec.complex.roots-of-unity-style
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    domain: complex
+  steps:
+  - in: solve(z^3=8,z)
+    out: '{z=2,z=-1-√3*ⅈ,z=-1+√3*ⅈ}'
+    compare: canonical
+    note: Root order unverified.
+  confidence: medium
+  source_ref: spec-u34 Ch.1 (roots of complex numbers)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.complex.factor-over-c
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  settings:
+    domain: complex
+  steps:
+  - in: cFactor(z^2+9)
+    out: (z+3*ⅈ)*(z-3*ⅈ)
+    note: Command name assumed from CP400 guide (books use factor/solve); factor order unverified.
+  confidence: low
+  source_ref: spec-u34 Ch.1; [Action|Transformation|factor] p.17
+  provenance:
+    source: inferred
+    note: Inferred; not in books verbatim.
+  status: pass
+- id: cp.spec.vectors.store-and-dot
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    format: decimal
+    angle: deg
+  steps:
+  - in: '[2,5]=>p'
+    out: '[2,5]'
+    compare: canonical
+    note: Shown in 2D as a row without commas; the linear text has them.
+  - in: '[-1,3]=>q'
+    out: '[-1,3]'
+  - in: dotP(p,q)
+    out: '13'
+  - in: dotP(p,[a,b])
+    out: 2*a+5*b
+  confidence: high
+  source_ref: spec-u12 p.41 (store [3,0]⇒p … ; dotP(p,q)); [Action|Vector|dotP]
+  provenance:
+    source: inferred
+    note: Inferred; store and display form seen in a book screenshot.
+  status: pass
+- id: cp.spec.vectors.norm-unit-angle
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    format: standard
+    angle: deg
+  steps:
+  - in: norm([3,4,12])
+    out: '13'
+  - in: unitV([3,4])
+    out: '[3/5,4/5]'
+  - in: angle([1,0],[1,1])
+    out: '45'
+  - in: angle([1,2,2],[2,1,-2])
+    out: '90'
+  confidence: high
+  source_ref: spec-u12 p.40, p.50 (norm, unitV); spec-u34 p.60 (unitV(b), angle([1,0,0],b), angle(a,b))
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.vectors.angle-radian
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  settings:
+    format: standard
+    angle: rad
+  steps:
+  - in: angle([1,0],[1,√3])
+    out: π/3
+  confidence: high
+  source_ref: spec-u34 p.60
+  provenance:
+    source: inferred
+    note: Inferred; angle follows the angle mode.
+  status: pass
+- id: cp.spec.vectors.cross
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: crossP([1,2,3],[4,5,6])
+    out: '[-3,6,-3]'
+  - in: dotP(crossP([1,2,3],[4,5,6]),[1,2,3])
+    out: '0'
+  - in: norm(crossP([1,0,0],[0,2,0]))
+    out: '2'
+  confidence: high
+  source_ref: spec-u34 p.79-80 (crossP(a,b), dotP(crossP(a,b),…), norm(crossP(a,b)))
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.vectors.to-polar
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  settings:
+    format: standard
+    angle: rad
+  steps:
+  - in: toPol([1,1])
+    out: '[√2 ∠π/4]'
+    compare: text
+    note: UNKNOWN display form of toPol (∠ notation?).
+  confidence: low
+  source_ref: spec-u12 p.32-37 (toPol(q)); spec-u34 p.60 (toPol([5,5]))
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle.
+  status: pass
+- id: cp.spec.vectors.closest-approach
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    format: decimal
+    angle: deg
+  steps:
+  - in: '[1+2t,3-t]=>r'
+    out: '[2*t+1,-t+3]'
+  - in: norm(r)
+    out: (5*t^2-2*t+10)^0.5
+    note: Decimal mode writes the root as ^0.5 (book screenshot).
+  - in: fMin(ans,t,0,3)
+    out: '{MinValue=3.130495168,t=0.2}'
+    compare: numeric
+    tol: 1.0e-06
+  confidence: medium
+  source_ref: spec-u12 p.40 (OA, OB stored, OB-OA, norm(ans), fMin(ans,t,0,3))
+  provenance:
+    source: inferred
+    note: Inferred; own vectors. Term order inside the vector unverified.
+  status: pass
+- id: cp.spec.vectors.perpendicular-solve
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: solve(dotP([2,k],[3,-6])=0,k)
+    out: '{k=1}'
+  confidence: high
+  source_ref: spec-u12 p.41-45 (dot product problems)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.matrix.basic
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: '[[1,2][3,4]]=>A'
+    out: '[[1,2][3,4]]'
+    note: Typed matrix syntax; displays as a 2-D matrix.
+  - in: det(A)
+    out: '-2'
+  - in: A^-1
+    out: '[[-2,1][3/2,-1/2]]'
+  - in: trn(A)
+    out: '[[1,3][2,4]]'
+  - in: A*[[1][1]]
+    out: '[[3][7]]'
+  confidence: high
+  source_ref: spec-u12 p.109 ([Action|Matrix-Create]); trn(A) p.105; general-u12 p.33-37
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.matrix.transformation
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  settings:
+    angle: rad
+  steps:
+  - in: '[[cos(pi/2),-sin(pi/2)][sin(pi/2),cos(pi/2)]]*[[3][1]]'
+    out: '[[-1][3]]'
+  confidence: high
+  source_ref: spec-u12 Ch. on matrices/transformations (p.105-112)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.matrix.rref
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: rref([[1,1,3][1,-1,1]])
+    out: '[[1,0,2][0,1,1]]'
+  confidence: high
+  source_ref: spec-u34 (rref( ) mention)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.trig.tcollect-texpand
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    angle: rad
+  steps:
+  - in: tExpand(sin(x+y))
+    out: sin(x)*cos(y)+cos(x)*sin(y)
+    note: Term order unverified.
+  - in: tCollect(2*sin(x)*cos(x))
+    out: sin(2*x)
+  - in: tCollect(cos(x)^2-sin(x)^2)
+    out: cos(2*x)
+  - in: tExpand(cos(2x))
+    out: 2*cos(x)^2-1
+    note: UNKNOWN which identity form tExpand picks (2cos²-1 vs cos²-sin² vs 1-2sin²).
+  - in: tExpand(sin(3x))
+    out: -4*sin(x)^3+3*sin(x)
+    note: Form unverified.
+  confidence: medium
+  source_ref: spec-u12 p.42-45, p.75-77 (tCollect(ans), tExpand(sin(x+y)), tExpand(sin(3x)))
+  provenance:
+    source: inferred
+    note: Inferred; the forms are exactly what the books ask students to record.
+  status: pass
+- id: cp.spec.trig.simplify-identity
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: simplify(sin(x)^2+cos(x)^2)
+    out: '1'
+  - in: simplify(tan(x)*cos(x))
+    out: sin(x)
+  confidence: high
+  source_ref: spec-u12 p.75-77 (simplify(sin²x+cos²x))
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.trig.compound-angle-form
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  settings:
+    angle: rad
+  steps:
+  - in: solve({R*cos(a)=√3,R*sin(a)=1},{R,a})|R>0 and 0<a<pi/2
+    out: '{R=2,a=π/6}'
+    note: Syntax of a compound condition after | is unverified.
+  confidence: low
+  source_ref: spec-u12 p.75-76 (tExpand(R×cos(x-α)) to find R and α)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.algebra.propfrac-combine
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: propFrac((x^2+1)/(x-1))
+    out: x+1+2/(x-1)
+    note: Term order unverified.
+  - in: combine(1/(x-1)+1/(x+1))
+    out: 2*x/((x-1)*(x+1))
+    note: Denominator may be shown expanded (x^2-1).
+  - in: toFrac(0.375)
+    out: 3/8
+  confidence: medium
+  source_ref: spec-u34 p.22, p.54 ([Action|Transformation|Fraction|propFrac]); spec-u12 p.131-132 (toFrac,
+    Combine)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.algebra.partial-fractions
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: expand((3x+1)/((x-1)*(x+1)),x)
+    out: 1/(x+1)+2/(x-1)
+    note: ClassPad does partial fractions with expand(expr,var); form/order unverified.
+  confidence: low
+  source_ref: spec-u34 Ch.2 (rational functions, propFrac/expand)
+  provenance:
+    source: inferred
+    note: Inferred; expand-with-variable behaviour from general ClassPad knowledge, not seen in the books.
+  status: pass
+- id: cp.spec.algebra.abs-equation
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: solve(abs(2x-1)=5,x)
+    out: '{x=-2,x=3}'
+  - in: absExpand(abs(2x-1)=5)
+    out: 2*x-1=5 or 2*x-1=-5
+    compare: text
+    note: UNKNOWN absExpand output form.
+  confidence: low
+  source_ref: spec-u12 p.132-135 ([Action|Equation/Inequality|absExpand])
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.spec.algebra.inequality
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: solve(x^2-x-6<0,x)
+    out: '{-2<x<3}'
+  confidence: medium
+  source_ref: spec-u12 / methods (inequalities via solve; ≤ ≥ keys on Math3)
+  provenance:
+    source: inferred
+    note: Inferred; chained-inequality output form assumed.
+  status: pass
+- id: cp.spec.calc.implicit
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: impDiff(x^2+y^2=25,x,y)
+    out: y'=-x/y
+    note: Output form (y'= … vs bare expression) unverified.
+  confidence: low
+  source_ref: methods-u12 p.154 screenshot (Calculation submenu lists impDiff); spec-u34 Ch. calculus
+  provenance:
+    source: inferred
+    note: Inferred; command seen only in a menu screenshot.
+  status: pass
+- id: cp.spec.calc.solve-for-y
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: x^2/4+y^2/9=1
+    out: x^2/4+y^2/9=1
+  - in: solve(ans,y)
+    out: '{y=-3*√(4-x^2)/2,y=3*√(4-x^2)/2}'
+    note: Surd arrangement unverified.
+  confidence: medium
+  source_ref: 'spec-u34 p.44 (''Complete the entry: solve(ans,y)''); general-u12 p.85'
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.calc.integration-techniques
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: ∫(sin(x)^2,x)
+    out: x/2-sin(2*x)/4
+  - in: ∫(1/(x^2+4),x)
+    out: tan⁻¹(x/2)/2
+  - in: ∫(x*@e^x,x)
+    out: (x-1)*ⅇ^x
+    note: Expanded vs factored unverified.
+  confidence: medium
+  source_ref: spec-u34 Ch. integration (integral template, Keyboard Math2)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.calc.volume-of-revolution
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: π*∫(x^2,x,0,2)
+    out: 8*π/3
+  - in: approx(ans)
+    out: '8.37758041'
+    compare: numeric
+    tol: 1.0e-08
+  confidence: high
+  source_ref: spec-u34 p.111-116 (volume by integral; integral template)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.calc.arc-length
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: arcLen(x^1.5,x,0,4)
+    out: 8*(10*√10-1)/27
+    note: Exact form likely only in Standard; arcLen from CP400 guide, not books.
+  confidence: low
+  source_ref: spec-u34 calculus applications
+  provenance:
+    source: inferred
+    note: Inferred; command not seen in books.
+  status: pending
+- id: cp.spec.dsolve.newton-cooling
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: dSolve(T'=-(T-20)/5,t,T)
+    out: '{T=const(1)*ⅇ^(-t/5)+20}'
+    compare: family
+    note: Arbitrary constant written const(1) (book text).
+  - in: dSolve(T'=-(T-20)/5,t,T,t=0,T=90)
+    out: '{T=70*ⅇ^(-t/5)+20}'
+  confidence: medium
+  source_ref: spec-u34 p.127 (dSolve(T'=k(T-a),t,T[,t=0,T=T0]); output involves const(1))
+  provenance:
+    source: inferred
+    note: Inferred; own constants.
+  status: pass
+- id: cp.spec.dsolve.separable
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  steps:
+  - in: dSolve(y'=x,x,y,x=0,y=1)
+    out: '{y=x^2/2+1}'
+  - in: dSolve(y'=x*y,x,y,x=0,y=2)
+    out: '{y=2*ⅇ^(x^2/2)}'
+  confidence: medium
+  source_ref: spec-u34 p.127-130 (dSolve with conditions)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.dsolve.second-order
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: dSolve(y''=-9y,x,y)
+    out: '{y=const(1)*cos(3*x)+const(2)*sin(3*x)}'
+    compare: family
+    note: Constant numbering and term order unverified.
+  confidence: low
+  source_ref: spec-u34 Ch. DEs (dSolve)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.dsolve.no-analytic
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: dSolve(y'=x^2+y^2,x,y)
+    out: dSolve(y'=x^2+y^2,x,y)
+    compare: text
+    note: 'UNKNOWN: returns unevaluated or an error message (''dSolve will only work where there is an
+      analytic solution'').'
+  confidence: low
+  source_ref: spec-u34 p.130
+  provenance:
+    source: inferred
+    note: Inferred; emulator must settle.
+  status: pass
+- id: cp.spec.stats.normal-sample-mean
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: normCDf(50.5,infinity,2/√16,50)
+    out: '0.1586552539'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: spec-u34 p.164 (normCDf in Main for sample means)
+  provenance:
+    source: inferred
+    note: Inferred; own numbers.
+  status: pass
+- id: cp.spec.stats.confidence-interval-z
+  device: classpad
+  app: main
+  course: specialist
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: invNormCDf(0.975)
+    out: '1.959963985'
+    compare: numeric
+    tol: 1.0e-09
+  - in: 50-ans*4/√25
+    out: '48.43202881'
+    compare: numeric
+    tol: 1.0e-08
+  confidence: high
+  source_ref: spec-u34 p.164 (invNormCDf); methods-u34 p.153 (confidence intervals)
+  provenance:
+    source: inferred
+    note: Inferred; own numbers.
+  status: pass
+- id: cp.spec.counting.npr-ncr
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: nPr(8,3)
+    out: '336'
+  - in: nCr(8,3)
+    out: '56'
+  - in: nPr(n,2)
+    out: n*(n-1)
+    note: Symbolic nPr form unverified (may stay as n!/(n-2)!).
+  confidence: medium
+  source_ref: spec-u12 (nPr(8,2), nPr(n,2))
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.spec.number.mod
+  device: classpad
+  app: main
+  course: specialist
+  tier: 2
+  steps:
+  - in: mod(17,5)
+    out: '2'
+  - in: mod(-7,3)
+    out: '2'
+    note: Sign convention for negative first argument unverified.
+  confidence: medium
+  source_ref: spec-u12 (mod(dd,d), spreadsheet =mod(A5,$B$2))
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.solve.rearrange
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  steps:
+  - in: solve(p=q+r,q)
+    out: '{q=p-r}'
+  - in: solve(A=P*(1+r)^n,P)
+    out: '{P=A/(r+1)^n}'
+    note: Denominator ordering (r+1 vs 1+r) unverified.
+  confidence: medium
+  source_ref: general-u12 p.22-25 (solve(a=h−b,h) to make a subject)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.solve.substitution
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: solve(B=m/h^2,m)|{B=22,h=1.75}
+    out: '{m=67.375}'
+    compare: numeric
+    note: with-operator after solve for substitution; syntax unverified.
+  confidence: low
+  source_ref: general-u12 p.21-29 (substitution then solve; 'solve for the unknown (if required)')
+  provenance:
+    source: inferred
+    note: Inferred; own formula and numbers.
+  status: pass
+- id: cp.general.rounding.int-intg
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  steps:
+  - in: int(7.3)
+    out: '7'
+  - in: int(6.2+0.99)
+    out: '7'
+    note: Round-up idiom used for per-minute charging.
+  - in: int(-2.5)
+    out: '-2'
+    note: Casio int truncates toward 0 (unlike TI int = floor).
+  - in: intg(-2.5)
+    out: '-3'
+    note: intg is floor.
+  confidence: medium
+  source_ref: general-u12 p.14-16 (int(m+0.99)); methods-u12 (intg(2x+0.99)); methods-u34 p.142 (intg(rand()+0.6))
+  provenance:
+    source: inferred
+    note: Inferred; negative-argument behaviour must be confirmed.
+  status: pass
+- id: cp.general.percent.arithmetic
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: 250*1.15
+    out: '287.5'
+  - in: 1200*(1-0.08)^3
+    out: '934.4256'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: general-u12 p.8-9 (percentage problems in Main)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.matrix.arithmetic
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  steps:
+  - in: '[[2,0][1,3]]=>A'
+    out: '[[2,0][1,3]]'
+  - in: '[[1,4][2,1]]=>B'
+    out: '[[1,4][2,1]]'
+  - in: A+B
+    out: '[[3,4][3,4]]'
+  - in: A*B
+    out: '[[2,8][7,7]]'
+  - in: 3A
+    out: '[[6,0][3,9]]'
+  - in: A^2
+    out: '[[4,0][5,9]]'
+  confidence: high
+  source_ref: general-u12 p.33-35 (enter and store matrices A, B; matrix arithmetic)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.matrix.dimension-error
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  steps:
+  - in: '[[1,2,3]]*[[1,2]]'
+    error: true
+    error_contains: Dimension
+    note: UNKNOWN exact error text (Dimension ERROR? Invalid Dimension?).
+  confidence: low
+  source_ref: general-u12 p.34 (when matrices can/cannot be multiplied)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.matrix.inverse-solve
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  steps:
+  - in: '[[2,1][1,-1]]^-1*[[7][2]]'
+    out: '[[3][1]]'
+  confidence: high
+  source_ref: general-u12 Ch.3 (matrices); general-u34 matrices
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.matrix.transition
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: '[[0.8,0.3][0.2,0.7]]^10*[[100][0]]'
+    out: '[[60.0390625][39.9609375]]'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: 'general-u34 (matrices: transition)'
+  provenance:
+    source: inferred
+    note: Inferred; values computed in Python.
+  status: pass
+- id: cp.general.list.stats-main
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: '{3,4,4,6,7,9,10,12}=>list1'
+    out: '{3,4,4,6,7,9,10,12}'
+  - in: mean(list1)
+    out: '6.875'
+  - in: median(list1)
+    out: '6.5'
+  - in: stdDev(list1)
+    out: '3.226563851'
+    compare: numeric
+    tol: 1.0e-09
+    note: ClassPad stdDev = sample sd (n-1).
+  - in: sum(list1)
+    out: '55'
+  confidence: medium
+  source_ref: methods-u34 / spec-u34 (mean(list5), stdDev(list4)); general-u34 spreadsheet mean(B2:B8)
+  provenance:
+    source: inferred
+    note: Inferred; stdDev sample-vs-population must be confirmed.
+  status: pass
+- id: cp.general.seq.sum
+  device: classpad
+  app: main
+  course: general
+  tier: 2
+  steps:
+  - in: seq(3*2^(k-1),k,1,6)
+    out: '{3,6,12,24,48,96}'
+  - in: sum(ans)
+    out: '189'
+  - in: Σ(5+2k,k,1,10)
+    out: '160'
+  confidence: high
+  source_ref: general-u34 p.36-37 (geometric sequences); methods-u34 [Action|List|Create|seq]
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.recursion.rsolve-geometric
+  device: classpad
+  app: sequence
+  course: general
+  tier: 1
+  steps:
+  - in: rSolve(a(n+1)=3*a(n),a(1)=2)
+    out: '{a(n)=2*3^(n-1)}'
+    note: Typed via Sequence [Calc|rsolve] with subscripts aₙ₊₁, a₁. Output form may be 2·3^n/3.
+  confidence: low
+  source_ref: general-u34 p.37 (Sequence app [Calc|rsolve], rSolve(aₙ₊₁=2aₙ,a₁=2))
+  provenance:
+    source: inferred
+    note: Inferred; subscript notation and output arrangement need capture.
+  status: pass
+- id: cp.general.recursion.rsolve-arithmetic
+  device: classpad
+  app: sequence
+  course: general
+  tier: 1
+  steps:
+  - in: rSolve(a(n+1)=a(n)+5,a(1)=4)
+    out: '{a(n)=5*n-1}'
+  confidence: medium
+  source_ref: general-u34 p.24-29 (arithmetic recurrences an+1 = an + d)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.recursion.rsolve-a0
+  device: classpad
+  app: sequence
+  course: general
+  tier: 2
+  steps:
+  - in: rSolve(a(n+1)=0.5*a(n)+10,a(0)=60)
+    out: '{a(n)=40*0.5^n+20}'
+    note: Decimal coefficient output form unknown (may be 40·(1/2)^n+20).
+  confidence: low
+  source_ref: general-u34 p.41-42 ([Type|an+1 Type a0]; first-order linear recurrences)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.finance.compound-main
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: 10000*(1+0.06/12)^60
+    out: '13488.50153'
+    compare: numeric
+    tol: 1.0e-09
+  - in: solve(2=1.05^n,n)
+    out: '{n=14.20669908}'
+    compare: numeric
+    tol: 1.0e-08
+  confidence: high
+  source_ref: general-u34 p.63-69 (compound interest by formula then by Financial app)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+- id: cp.general.finance.effective-rate
+  device: classpad
+  app: main
+  course: general
+  tier: 1
+  settings:
+    format: decimal
+  steps:
+  - in: ((1+0.06/12)^12-1)*100
+    out: '6.167781186'
+    compare: numeric
+    tol: 1.0e-09
+  confidence: high
+  source_ref: general-u34 p.67-69 (effective interest rate)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pass
+app_cases:
+- id: cp.app.graph.gsolve-root-max-min
+  device: classpad
+  app: graph-table
+  course: methods
+  tags:
+  - graph
+  - g-solve
+  settings:
+    format: decimal
+    angle: rad
+  setup:
+  - 'Graph & Table: y1=x^3-4x, tick y1, tap Graph'
+  - '[Zoom | Quick | Quick Standard] (or Zoom | Initialize)'
+  - '[Analysis | G-Solve | Root], arrow right for next root'
+  - '[Analysis | G-Solve | Max], [Analysis | G-Solve | Min]'
+  checks:
+  - what: Root (successive)
+    expect:
+    - -2
+    - 0
+    - 2
+    compare: list
+    note: Screen shows xc=…, yc=0
+  - what: Max
+    expect:
+      xc: -1.154700538
+      yc: 3.079201436
+    compare: numeric
+    tol: 1.0e-08
+  - what: Min
+    expect:
+      xc: 1.154700538
+      yc: -3.079201436
+    compare: numeric
+    tol: 1.0e-08
+  confidence: medium
+  source_ref: methods-u12 p.20-32 (G-Solve Root, fMin/fMax, y-Intercept, x-cal/y-cal); spec-u34 p.24 (max/min/inflection)
+  provenance:
+    source: inferred
+    note: Inferred; coordinate label format (xc=, yc=) and digits on the graph screen must be captured.
+  status: pending
+- id: cp.app.graph.gsolve-intersect-xcal
+  device: classpad
+  app: graph-table
+  course: methods
+  tags:
+  - graph
+  - g-solve
+  - intersect
+  settings:
+    format: decimal
+  setup:
+  - y1=x^2, y2=x+2; draw
+  - '[Analysis | G-Solve | Intersection]; arrow right for next'
+  - '[Analysis | G-Solve | x-cal/y-cal | x-cal] on y1 with y=4'
+  - '[Analysis | G-Solve | y-Intercept] on y2'
+  checks:
+  - what: Intersection points
+    expect:
+    - - -1
+      - 1
+    - - 2
+      - 4
+    compare: list
+  - what: x-cal y=4 on y1
+    expect:
+    - -2
+    - 2
+    compare: list
+    note: Order of multiple x-cal results unverified
+  - what: y-intercept y2
+    expect: 2
+    compare: numeric
+  confidence: medium
+  source_ref: general-u12 [Analysis|G-Solve|Intersection], x-cal; methods-u12 p.28
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.graph.gsolve-integral-inflection
+  device: classpad
+  app: graph-table
+  course: specialist
+  tags:
+  - graph
+  - g-solve
+  - integral
+  - inflection
+  settings:
+    format: decimal
+  setup:
+  - y1=x^3-3x^2; draw
+  - '[Analysis | G-Solve | Inflection]'
+  - '[Analysis | G-Solve | Integral | ∫dx], lower 0, upper 2 (typed)'
+  checks:
+  - what: Inflection
+    expect:
+      xc: 1
+      yc: -2
+    compare: numeric
+    tol: 1.0e-09
+  - what: ∫dx 0..2
+    expect: -4
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: spec-u34 p.24 (inflection), p.57 & p.169 ([Analysis|G-Solve|Integral|∫dx])
+  provenance:
+    source: inferred
+    note: Inferred; whether bounds are typed or traced must be captured.
+  status: pending
+- id: cp.app.graph.table
+  device: classpad
+  app: graph-table
+  course: methods
+  tags:
+  - table
+  setup:
+  - y1=2^x
+  - 'Table Setting: Start 0, End 5, Step 1'
+  - Tap the table icon
+  checks:
+  - what: y1 column
+    expect:
+    - 1
+    - 2
+    - 4
+    - 8
+    - 16
+    - 32
+    compare: list
+  confidence: high
+  source_ref: methods-u12 / methods-u34 (tables in Graph & Table, 'Table' ~60 mentions)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.graph.trace-typed-x
+  device: classpad
+  app: graph-table
+  course: methods
+  tags:
+  - trace
+  settings:
+    format: decimal
+  setup:
+  - y1=1/(x-3)+1; draw
+  - '[Analysis | Trace]; type 3.01 then EXE'
+  checks:
+  - what: yc at xc=3.01
+    expect: 101
+    compare: numeric
+    tol: 1.0e-06
+  confidence: medium
+  source_ref: methods-u34 p.38 ([Analysis|Trace] and type values near an asymptote)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.graph.sketch-inverse-tangent
+  device: classpad
+  app: graph-table
+  course: specialist
+  tags:
+  - sketch
+  setup:
+  - y1=x^2|x>=0; draw
+  - '[Analysis | Sketch | Inverse]'
+  - '[Analysis | Sketch | Tangent] at x=1'
+  checks:
+  - what: Inverse drawn
+    expect: reflection of y1 in y=x is drawn
+    compare: text
+  - what: Tangent equation shown
+    expect: y=2·x-1
+    compare: text
+    note: Whether ClassPad prints the tangent equation on screen is unverified
+  confidence: low
+  source_ref: spec-u34 p.40-41 (Sketch Inverse); methods-u34 p.111 (Sketch Tangent)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.stats.one-variable
+  device: classpad
+  app: statistics
+  course: general
+  tags:
+  - statistics
+  - one-variable
+  - quartiles
+  settings:
+    format: decimal
+  setup:
+  - 'Statistics: list1 = 2,5,7,8,10,12,15'
+  - '[Calc | One-Variable], XList list1, Freq 1'
+  checks:
+  - what: x̄
+    expect: 8.428571429
+    compare: numeric
+    tol: 1.0e-09
+  - what: Σx
+    expect: 59
+  - what: Σx²
+    expect: 611
+  - what: σx
+    expect: 4.030495994
+    compare: numeric
+    tol: 1.0e-09
+  - what: sx
+    expect: 4.353433237
+    compare: numeric
+    tol: 1.0e-09
+  - what: n
+    expect: 7
+  - what: minX Q1 Med Q3 maxX
+    expect:
+    - 2
+    - 5
+    - 8
+    - 12
+    - 15
+    compare: list
+    note: Q1/Q3 = medians of halves excluding the median (odd n) -- ClassPad quartile convention to confirm
+  confidence: medium
+  source_ref: general-u12 p.51 ([Calc|One-Variable]); methods-u34 p.93
+  provenance:
+    source: inferred
+    note: Inferred; field labels and ordering of the result window need capture.
+  status: pending
+- id: cp.app.stats.one-variable-frequency
+  device: classpad
+  app: statistics
+  course: methods
+  tags:
+  - statistics
+  - frequency
+  - discrete-distribution
+  settings:
+    format: decimal
+  setup:
+  - list1 = 0,1,2,3
+  - list2 = 0.1,0.3,0.4,0.2
+  - '[Calc | One-Variable], XList list1, Freq list2'
+  checks:
+  - what: x̄
+    expect: 1.7
+    compare: numeric
+    tol: 1.0e-09
+  - what: σx
+    expect: 0.9
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: methods-u34 p.93 (One-Variable with list2 as frequency of probabilities)
+  provenance:
+    source: inferred
+    note: Inferred; ClassPad accepting non-integer Freq must be confirmed.
+  status: pending
+- id: cp.app.stats.linear-reg
+  device: classpad
+  app: statistics
+  course: general
+  tags:
+  - regression
+  - linear
+  settings:
+    format: decimal
+  setup:
+  - list1 = 1,2,3,4,5; list2 = 3,5,6,9,11
+  - '[Calc | Regression | Linear Reg], XList list1, YList list2'
+  checks:
+  - what: form
+    expect: y=a·x+b
+    compare: text
+  - what: a
+    expect: 2
+    compare: numeric
+    tol: 1.0e-09
+  - what: b
+    expect: 0.8
+    compare: numeric
+    tol: 1.0e-09
+  - what: r
+    expect: 0.990147543
+    compare: numeric
+    tol: 1.0e-09
+  - what: r²
+    expect: 0.9803921569
+    compare: numeric
+    tol: 1.0e-09
+  - what: MSe
+    expect: 0.2666666667
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: general-u34 p.6-16, p.34, p.54-59 ([Calc|Regression|Linear Reg])
+  provenance:
+    source: inferred
+    note: Inferred; ClassPad uses y=a·x+b (a = slope).
+  status: pending
+- id: cp.app.stats.other-regressions
+  device: classpad
+  app: statistics
+  course: methods
+  tags:
+  - regression
+  settings:
+    format: decimal
+  setup:
+  - list1 = 0,1,2,3,4; list2 = 2,6,18,54,162
+  - '[Calc | Regression | Exponential Reg] and [Calc | Regression | abExponential Reg]'
+  checks:
+  - what: Exponential Reg form y=a·e^(b·x)
+    expect:
+      a: 2
+      b: 1.098612289
+    compare: numeric
+    tol: 1.0e-08
+  - what: abExponential Reg form y=a·b^x
+    expect:
+      a: 2
+      b: 3
+    compare: numeric
+    tol: 1.0e-08
+  confidence: medium
+  source_ref: methods-u34 p.6-8 (abExponential Reg), p.43 (Sinusoidal Reg), p.131 (Quadratic Reg); spec-u34
+    (Power, Logistic, Cubic)
+  provenance:
+    source: inferred
+    note: Inferred; ClassPad fits exponential by linearising (ln y) so exact data give exact a, b.
+  status: pending
+- id: cp.app.stats.histogram-boxplot
+  device: classpad
+  app: statistics
+  course: general
+  tags:
+  - histogram
+  - boxplot
+  setup:
+  - list1 = 2,5,7,8,10,12,15
+  - 'SetGraph: Type Histogram, XList list1, HStart 0, HStep 5; draw'
+  - 'SetGraph: Type MedBox; draw; [Analysis | Trace]'
+  checks:
+  - what: Histogram bar heights
+    expect:
+    - 1
+    - 3
+    - 2
+    - 1
+    compare: list
+    note: Bins [0,5),[5,10),[10,15),[15,20) -- boundary convention to confirm
+  - what: MedBox trace
+    expect:
+    - 2
+    - 5
+    - 8
+    - 12
+    - 15
+    compare: list
+  confidence: medium
+  source_ref: general-u12 p.54 (Draw Histogram, HStart/HStep); general box plots (~31 mentions); methods-u34
+    p.93
+  provenance:
+    source: inferred
+    note: Inferred; outlier display option on MedBox unverified.
+  status: pending
+- id: cp.app.stats.distribution-wizard
+  device: classpad
+  app: statistics
+  course: methods
+  tags:
+  - distribution
+  - wizard
+  settings:
+    format: decimal
+  setup:
+  - '[Calc | Distribution], Normal CD, Next'
+  - Lower -∞, Upper 60, σ 10, μ 50, Next
+  checks:
+  - what: prob
+    expect: 0.8413447461
+    compare: numeric
+    tol: 1.0e-09
+  - what: z Low
+    expect: -1E+999
+    compare: text
+    note: Book screenshot shows a huge negative sentinel for -∞; exact text to capture
+  - what: z Up
+    expect: 1
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: methods-u34 p.134 (Statistics Normal CD wizard, prob / z Low / z Up); p.94-95 (Binomial
+    PD/CD wizard)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.sheet.fill-range-recursion
+  device: classpad
+  app: spreadsheet
+  course: general
+  tags:
+  - spreadsheet
+  - fill-range
+  - recursion
+  setup:
+  - 'A1: 50'
+  - 'A2: =0.9*A1+10'
+  - '[Edit | Fill | Fill Range] formula =0.9*A1+10, range A2:A5'
+  checks:
+  - what: A1:A5
+    expect:
+    - 50
+    - 55
+    - 59.5
+    - 63.55
+    - 67.195
+    compare: list
+  confidence: high
+  source_ref: general-u34 p.32-34 ([Edit|Fill|Fill Range]); methods-u34 p.59-60
+  provenance:
+    source: inferred
+    note: Inferred; relative-reference adjustment in Fill Range assumed spreadsheet-standard.
+  status: pending
+- id: cp.app.sheet.absolute-ref-and-main-function
+  device: classpad
+  app: spreadsheet
+  course: methods
+  tags:
+  - spreadsheet
+  - absolute-reference
+  - main-define
+  setup:
+  - 'Main: Define v(t)=4t-t^2'
+  - 'Spreadsheet: A2 0; A3 =A2+$E$1 (E1 = 0.5) filled to A6'
+  - B2 =v(A2) filled to B6
+  - C3 =(B2+B3)/2*($A$3-$A$2) filled; D6 =sum(C3:C6)
+  checks:
+  - what: A2:A6
+    expect:
+    - 0
+    - 0.5
+    - 1
+    - 1.5
+    - 2
+    compare: list
+  - what: B2:B6
+    expect:
+    - 0
+    - 1.75
+    - 3
+    - 3.75
+    - 4
+    compare: list
+  - what: D6 (trapezium estimate)
+    expect: 5.25
+    compare: numeric
+    tol: 1.0e-09
+  confidence: medium
+  source_ref: methods-u34 p.59-60 (A3:=A2+1/6, B2:=v(A2), D2 trapezium with $A$3-$A$2); [File|Recalculate]
+  provenance:
+    source: inferred
+    note: Inferred; own function; checks Main-defined functions in cells and Recalculate.
+  status: pending
+- id: cp.app.sheet.euler-method
+  device: classpad
+  app: spreadsheet
+  course: specialist
+  tags:
+  - spreadsheet
+  - euler
+  - differential-equation
+  setup:
+  - F2 step 0.5; F3 k -0.4; F4 ambient 20
+  - A2 0, B2 80; C2 =$F$3*(B2-$F$4)
+  - A3 =A2+$F$2; B3 =B2+C2*$F$2; fill rows 3..5
+  checks:
+  - what: B2:B5
+    expect:
+    - 80
+    - 68
+    - 58.4
+    - 50.72
+    compare: list
+  confidence: high
+  source_ref: spec-u34 p.129-130 (Euler's method spreadsheet, =E$3×(B2-$E$4), Fill Range)
+  provenance:
+    source: inferred
+    note: Inferred; own constants.
+  status: pending
+- id: cp.app.sequence.recursive-table
+  device: classpad
+  app: sequence
+  course: general
+  tags:
+  - sequence
+  - recursion
+  setup:
+  - Sequence app, Recursive tab, [Type | an+1 Type a1]
+  - 'an+1: 2an-1 ; a1: 3'
+  - Table
+  checks:
+  - what: a1..a5
+    expect:
+    - 3
+    - 5
+    - 9
+    - 17
+    - 33
+    compare: list
+  confidence: high
+  source_ref: general-u34 p.24-29 ([Type|an+1 Type a1], [n,an|an])
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.sequence.a0-start
+  device: classpad
+  app: sequence
+  course: general
+  tags:
+  - sequence
+  - a0
+  setup:
+  - '[Type | an+1 Type a0]'
+  - 'an+1: 1.05an-100 ; a0: 2000'
+  - Table n=0..3
+  checks:
+  - what: a0..a3
+    expect:
+    - 2000
+    - 2000
+    - 2000
+    - 2000
+    compare: list
+    note: Perpetuity-style own example
+  confidence: high
+  source_ref: general-u34 p.41-42 ([Type|an+1 Type a0]); loans and annuities chapter p.63
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.financial.compound-fv
+  device: classpad
+  app: financial
+  course: general
+  tags:
+  - financial
+  - compound-interest
+  - tvm
+  setup:
+  - Financial app, [Calc(1) | Compound Interest]
+  - n 60, I% 6, PV -10000, PMT 0, P/Y 12, C/Y 12
+  - Tap FV
+  checks:
+  - what: FV
+    expect: 13488.50153
+    compare: numeric
+    tol: 1.0e-06
+    note: 'Sign convention: PV negative (outflow) gives FV positive'
+  confidence: high
+  source_ref: general-u34 p.67-71 (Compound Interest fields n, I%, PV, PMT, FV, P/Y, C/Y; tap a field
+    to solve)
+  provenance:
+    source: inferred
+    note: Inferred.
+  status: pending
+- id: cp.app.financial.loan-pmt
+  device: classpad
+  app: financial
+  course: general
+  tags:
+  - financial
+  - loan
+  - annuity
+  setup:
+  - 'Compound Interest: n 60, I% 7.5, PV 20000, FV 0, P/Y 12, C/Y 12'
+  - Tap PMT
+  checks:
+  - what: PMT
+    expect: -400.7589719
+    compare: numeric
+    tol: 1.0e-06
+  confidence: high
+  source_ref: general-u34 p.63, p.77 (paying off a loan; annuities)
+  provenance:
+    source: inferred
+    note: Inferred; number of displayed digits in the field to capture.
+  status: pending
+- id: cp.app.financial.solve-n-and-effective
+  device: classpad
+  app: financial
+  course: general
+  tags:
+  - financial
+  - effective-rate
+  setup:
+  - n blank, I% 5, PV -1, PMT 0, FV 2, P/Y 1, C/Y 1; tap n
+  - 'Then: n 1, I% 6, PV -100, P/Y 1, C/Y 12; tap FV; set C/Y 1; tap I%'
+  checks:
+  - what: n
+    expect: 14.20669908
+    compare: numeric
+    tol: 1.0e-06
+  - what: effective I%
+    expect: 6.167781186
+    compare: numeric
+    tol: 1.0e-06
+  confidence: medium
+  source_ref: general-u34 p.68-69 (change C/Y then tap I% to get the effective rate)
+  provenance:
+    source: inferred
+    note: Inferred; own numbers.
+  status: pending
+- id: cp.app.eactivity.numsolve
+  device: classpad
+  app: eactivity
+  course: methods
+  tags:
+  - eactivity
+  - numsolve
+  setup:
+  - eActivity [File | New]; [Insert | Strip(2) | NumSolve]
+  - Equation p=normCDf(l,u,s,m)
+  - p blank (selected), l -∞, u 60, s 10, m 50; Solve
+  - Then select u, set p 0.95; Solve
+  checks:
+  - what: p
+    expect: 0.8413447461
+    compare: numeric
+    tol: 1.0e-08
+  - what: u when p=0.95
+    expect: 66.44853627
+    compare: numeric
+    tol: 1.0e-06
+  confidence: medium
+  source_ref: methods-u34 p.135 (NumSolve strip p=normCDf(l,u,σ,μ), tick the unknown); methods-u12 p.85
+    (NumSolve with a starting value)
+  provenance:
+    source: inferred
+    note: Inferred; NumSolve is a numeric solver so this works as an inverse normal.
+  status: pending

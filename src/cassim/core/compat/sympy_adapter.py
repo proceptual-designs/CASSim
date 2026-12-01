@@ -20,6 +20,7 @@ from sympy.printing.latex import LatexPrinter
 
 from cassim.core import ast
 from cassim.core.compat.math_source import check_math_source
+from cassim.core.conventions import Conventions
 from cassim.core.settings import CasMode, Settings
 from cassim.core.values import Raw
 
@@ -87,10 +88,17 @@ _RELATIONS: dict[str, Callable[[Raw, Raw], Raw]] = {
     ">": sp.Gt,
     "≥": sp.Ge,
 }
-_RELATION_TEXT = {"==": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥"}
-# `x>=a` read the other way round is `a<=x`; these give the symbol for that reading.
-_LOWER_BOUNDS = {">=": "≤", ">": "<"}
-_UPPER_BOUNDS = {"<=": "≤", "<": "<"}
+# `x>=a` read the other way round is `a<=x`: the relation for that reading, by SymPy's rel_op
+_LOWER_BOUNDS = {">=": "<=", ">": "<"}
+_UPPER_BOUNDS = {"<=": "<=", "<": "<"}
+# The constants a result can hold, by the neutral keys of `Conventions.constants`
+_CONSTANT_KEYS: dict[Raw, str] = {
+    sp.pi: "pi",
+    sp.E: "e",
+    sp.I: "i",
+    sp.oo: "infinity",
+    sp.nan: "undefined",
+}
 _CHAIN_LENGTH = 2
 _CONSTANTS: dict[str, Raw] = {
     "pi": sp.pi,
@@ -103,23 +111,6 @@ _CONSTANTS: dict[str, Raw] = {
 }
 # How TI prints a function SymPy calls something else. Every inverse is `sin⁻¹`, `sinh⁻¹`, ...;
 # `arcsin` is the same function typed on a plain keyboard (see `to_ascii`).
-_FUNCTION_NAMES = {
-    "log": "ln",
-    "Abs": "abs",
-    "asin": "sin⁻¹",
-    "acos": "cos⁻¹",
-    "atan": "tan⁻¹",
-    "asec": "sec⁻¹",
-    "acsc": "csc⁻¹",
-    "acot": "cot⁻¹",
-    "asinh": "sinh⁻¹",
-    "acosh": "cosh⁻¹",
-    "atanh": "tanh⁻¹",
-    "re": "real",
-    "im": "imag",
-    "arg": "angle",
-    "conjugate": "conj",
-}
 
 is_constant = _CONSTANTS.__contains__
 factorial = sp.factorial
@@ -632,11 +623,13 @@ def _close(left: Raw, right: Raw, tolerance: float | None) -> bool:
 
 
 class _TILatexPrinter(LatexPrinter):
-    """SymPy's LaTeX printer with TI's conventions: bold upright ⅇ, bold italic ⅈ, `ln`, `sin⁻¹`,
-    `undef`, and `and`/`or` between conditions (`∧`/`∨` when `symbols_for_logic`)."""
+    """SymPy's LaTeX printer with a dialect's conventions (`core.conventions`): the symbols for
+    ⅇ, ⅈ and undefined, `ln`, the inverse functions' style, and the words between conditions
+    (`∧`/`∨` when `symbols_for_logic`)."""
 
     symbols_for_logic = False
     decimal_text: Callable[[Decimal], str] | None = None
+    conventions: Conventions = Conventions()
 
     def _print_Float(self, expr: Raw) -> str:
         if self.decimal_text is None:
@@ -649,41 +642,47 @@ class _TILatexPrinter(LatexPrinter):
         return sign + text
 
     def _print(self, expr: Any, **kwargs: Any) -> str:  # noqa: ANN401
-        if expr is sp.E:
-            return r"\mathbf{e}"
-        if expr is sp.I:
-            return r"\boldsymbol{i}"
-        if expr is sp.nan:
-            return r"\text{undef}"  # SymPy would print NaN
-        if isinstance(expr, sp.exp):
-            return rf"\mathbf{{e}}^{{{self._print(expr.exp)}}}"
+        constants = self.conventions.latex_constants
+        if expr is sp.E and "e" in constants:
+            return constants["e"]
+        if expr is sp.I and "i" in constants:
+            return constants["i"]
+        if expr is sp.nan and "undefined" in constants:
+            return constants["undefined"]  # SymPy would print NaN
+        if isinstance(expr, sp.exp) and "e" in constants:
+            return rf"{constants['e']}^{{{self._print(expr.exp)}}}"
         return super()._print(expr, **kwargs)
 
-    def _joined(self, expr: Any, word: str, symbol: str, inner: type) -> str:  # noqa: ANN401
+    def _joined(self, expr: Any, words: str, symbol: str, inner: type) -> str:  # noqa: ANN401
         """The arguments of an `And` or `Or`; the other connective inside is bracketed."""
         parts = [
             rf"\left({self._print(arg)}\right)" if isinstance(arg, inner) else self._print(arg)
             for arg in expr.args
         ]
-        joint = rf" {symbol} " if self.symbols_for_logic else rf"\ \mathbf{{{word}}}\ "
+        joint = rf" {symbol} " if self.symbols_for_logic else words
         return joint.join(parts)
 
     def _print_And(self, e: Any) -> str:  # noqa: ANN401
-        return self._joined(e, "and", r"\wedge", sp.Or)
+        return self._joined(e, self.conventions.latex_and, r"\wedge", sp.Or)
 
     def _print_Or(self, e: Any) -> str:  # noqa: ANN401
-        return self._joined(e, "or", r"\vee", sp.And)
-
-
-_LATEX_SETTINGS = {"inv_trig_style": "power", "ln_notation": True}
+        return self._joined(e, self.conventions.latex_or, r"\vee", sp.And)
 
 
 def latex(
-    raw: Raw, *, decimal_text: Callable[[Decimal], str] | None = None, logic_symbols: bool = False
+    raw: Raw,
+    conventions: Conventions,
+    *,
+    decimal_text: Callable[[Decimal], str] | None = None,
+    logic_symbols: bool = False,
 ) -> str:
-    printer = _TILatexPrinter(_LATEX_SETTINGS)
+    """`raw` as LaTeX, with a dialect's `conventions`."""
+    printer = _TILatexPrinter(
+        {"inv_trig_style": conventions.latex_inverse_trig, "ln_notation": conventions.latex_ln}
+    )
     printer.decimal_text = decimal_text
     printer.symbols_for_logic = logic_symbols
+    printer.conventions = conventions
     return printer.doprint(raw)
 
 
@@ -753,10 +752,12 @@ def _integers_before_pi(factors: list[Raw]) -> list[Raw]:
 
 
 class _Printer:
-    """Build the AST of a result, so the parser's printer decides the parentheses."""
+    """Build the AST of a result, so the dialect's printer decides the parentheses. Names,
+    symbols and the order of terms and factors follow the dialect's `conventions`."""
 
-    def __init__(self, decimal_text: Callable[[Decimal], str]) -> None:
+    def __init__(self, decimal_text: Callable[[Decimal], str], conventions: Conventions) -> None:
         self._decimal_text = decimal_text
+        self._conventions = conventions
 
     def node(self, raw: Raw) -> ast.Expr:
         if raw is sp.true or raw is sp.false:
@@ -766,13 +767,23 @@ class _Printer:
         for kind, build in self._builders():
             if isinstance(raw, kind):
                 return build(raw)
+        if raw.is_Symbol and self._conventions.arbitrary_calls:
+            return self._arbitrary(raw.name)
         return ast.Name(str(raw))
+
+    def _arbitrary(self, name: str) -> ast.Expr:
+        """An arbitrary constant as the dialect writes it: `@n1` as `constn(1)` on the ClassPad."""
+        match = _ARBITRARY_NAME.fullmatch(name)
+        call = match and self._conventions.arbitrary_calls.get(match.group(1).lstrip("@"))
+        if not match or not call:
+            return ast.Name(name)
+        return ast.Call(call, (ast.Number(match.group(2)),))
 
     def _builders(self) -> tuple[tuple[type | tuple[type, ...], Callable[[Raw], ast.Expr]], ...]:
         return (
             (sp.Add, self._sum),
             (sp.Mul, self._product),
-            (sp.exp, lambda raw: ast.Binary("^", ast.Name("ⅇ"), self.node(raw.exp))),
+            (sp.exp, lambda raw: ast.Binary("^", self._constant(sp.E), self.node(raw.exp))),
             (sp.Pow, self._power),
             (sp.core.relational.Relational, self._relation),
             (sp.Piecewise, self._when),
@@ -793,14 +804,18 @@ class _Printer:
         if raw.is_Rational:
             quotient = ast.Binary("/", ast.Number(str(abs(raw.p))), ast.Number(str(raw.q)))
             return _negate(quotient) if raw < 0 else quotient
-        names = {sp.pi: "π", sp.E: "ⅇ", sp.I: "ⅈ", sp.oo: "∞", sp.nan: "undef"}
-        return _negate(ast.Name("∞")) if raw == -sp.oo else ast.Name(names[raw])
+        return _negate(self._constant(sp.oo)) if raw == -sp.oo else self._constant(raw)
+
+    def _constant(self, raw: Raw) -> ast.Expr:
+        key = _CONSTANT_KEYS[raw]
+        return ast.Name(self._conventions.constants.get(key, key))
 
     def _sum(self, raw: Raw) -> ast.Expr:
         # Highest degree first, as TI orders terms: `t^2+k`, `x^3+a*x+2`. A negative leading
         # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7).
         first, *rest = raw.as_ordered_terms(order="grlex")
-        if first.could_extract_minus_sign() and not first.is_number:
+        negative_out = self._conventions.negative_sum_out
+        if negative_out and first.could_extract_minus_sign() and not first.is_number:
             if not any(_bare_variables(term) for term in (first, *rest)):
                 # No term is a power of a variable: a positive term leads, `41-40·cos(3·t/2)`
                 # (emulator run 6, R6-B7), where `1-x` is `-(x-1)`.
@@ -822,8 +837,15 @@ class _Printer:
         if denominator != 1:
             return ast.Binary("/", self.node(numerator), self.node(denominator))
         # A surd after the variables: TI writes `h^3*√(3)` (emulator check 6, K4).
-        factors = _surds_after_variables(_integers_before_pi(raw.as_ordered_factors()))
-        exponential = any(isinstance(f, sp.exp) for f in factors)
+        conventions = self._conventions
+        factors = raw.as_ordered_factors()
+        if conventions.integers_before_pi:
+            factors = _integers_before_pi(factors)
+        if conventions.surds_after_variables:
+            factors = _surds_after_variables(factors)
+        exponential = conventions.positive_first_beside_exponential and any(
+            isinstance(f, sp.exp) for f in factors
+        )
         nodes = [
             self._sum_positive_first(f) if exponential and isinstance(f, sp.Add) else self.node(f)
             for f in factors
@@ -859,16 +881,24 @@ class _Printer:
     def _power(self, raw: Raw) -> ast.Expr:
         base, exponent = raw.as_base_exp()
         if exponent == sp.Rational(1, 2):
-            return ast.Call("√", (self.node(base),))
+            inside = self.node(base)
+            if self._conventions.bare_roots and isinstance(inside, ast.Number | ast.Name):
+                return ast.Name(f"{self._conventions.square_root}{inside}")
+            return ast.Call(self._conventions.square_root, (inside,))
         if exponent.is_negative:
             return ast.Binary("/", ast.Number("1"), self.node(1 / raw))
         return ast.Binary("^", self.node(base), self.node(exponent))
 
+    def _symbol(self, rel_op: str) -> str:
+        return self._conventions.relations.get(rel_op, rel_op)
+
     def _relation(self, raw: Raw) -> ast.Expr:
-        return ast.Compare(self.node(raw.lhs), ((_RELATION_TEXT[raw.rel_op], self.node(raw.rhs)),))
+        return ast.Compare(self.node(raw.lhs), ((self._symbol(raw.rel_op), self.node(raw.rhs)),))
 
     def _chain(self, raw: Raw) -> ast.Expr | None:
         """Show `x>=-3 and x<=1` as the chained relation `-3≤x≤1`, as TI does."""
+        if not self._conventions.chain_bounds:
+            return None
         parts = [
             r.canonical if isinstance(r, sp.core.relational.Relational) else r for r in raw.args
         ]
@@ -879,8 +909,8 @@ class _Printer:
         low, high = lows[0], highs[0]
         if low.lhs != high.lhs:
             return None
-        rest = ((_LOWER_BOUNDS[low.rel_op], self.node(low.lhs)),)
-        rest += ((_RELATION_TEXT[high.rel_op], self.node(high.rhs)),)
+        rest = ((self._symbol(_LOWER_BOUNDS[low.rel_op]), self.node(low.lhs)),)
+        rest += ((self._symbol(high.rel_op), self.node(high.rhs)),)
         return ast.Compare(self.node(low.rhs), rest)
 
     def _logic(self, op: str, raw: Raw) -> ast.Expr:
@@ -898,12 +928,12 @@ class _Printer:
             if condition is not sp.true:
                 args.append(self.node(condition))
             args.append(self.node(value))
-        return ast.Call("when", tuple(args))
+        return ast.Call(self._conventions.piecewise, tuple(args))
 
     def _call(self, raw: Raw) -> ast.Expr:
         name = str(raw.func)
         args = tuple(self.node(arg) for arg in raw.args)
-        return ast.Call(_FUNCTION_NAMES.get(name, name), args)
+        return ast.Call(self._conventions.function_names.get(name, name), args)
 
 
 def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
@@ -931,8 +961,9 @@ def _ordered(op: str, args: tuple[Raw, ...]) -> list[Raw]:
     return sorted(args, key=_root_key)
 
 
-def to_ast(raw: Raw, decimal_text: Callable[[Decimal], str]) -> ast.Expr:
-    return _Printer(decimal_text).node(raw)
+def to_ast(raw: Raw, decimal_text: Callable[[Decimal], str], conventions: Conventions) -> ast.Expr:
+    """`raw` as a syntax tree, with a dialect's `conventions`."""
+    return _Printer(decimal_text, conventions).node(raw)
 
 
 # Functions whose SymPy result is not the form TI shows
@@ -996,6 +1027,11 @@ def modulo(left: Raw, right: Raw) -> Raw:
 
 def exact(raw: Raw) -> Raw:
     return sp.nsimplify(raw, rational=True)
+
+
+def operation_count(raw: Raw) -> int:
+    """How many operations `raw` takes to write: a rough measure of how simple it is."""
+    return int(sp.count_ops(raw))
 
 
 def integer_value(raw: Raw) -> int | None:
@@ -1520,6 +1556,11 @@ def _within_parametric_bounds(condition: Raw, variable: Raw, bounds: list[Raw]) 
             parts += [sp.Gt(p, 0) for p in parameters]
         kept.append(sp.And(*parts))
     return sp.Or(*kept) if kept else sp.false
+
+
+def conjunction(left: Raw, right: Raw) -> Raw:
+    """`left and right`."""
+    return sp.And(left, right)
 
 
 def conjuncts(raw: Raw) -> list[Raw]:
@@ -2248,9 +2289,15 @@ def extremum(
                 if exact is not None
                 else _periodic_extremum(expression, variable, period, maximum=maximum)
             )
-    critical = sp.solveset(sp.diff(expression, variable), variable, domain)
+    # Decimals are made exact to find the critical points, then made decimals again: SymPy's
+    # solveset recurses without end on `((t-3)^2+(2*t+1)^2)^0.5` (a ClassPad Decimal-mode `ans`).
+    decimal = expression.has(sp.Float)
+    slope = sp.diff(sp.nsimplify(expression, rational=True) if decimal else expression, variable)
+    critical = sp.solveset(slope, variable, domain)
     if critical != sp.S.EmptySet and not isinstance(critical, sp.FiniteSet):
         return None
+    if decimal:
+        critical = [point.evalf() for point in critical]
     ends = _domain_ends(expression, variable, domain)
     if ends is None:
         return None
@@ -2301,12 +2348,11 @@ def solve_ode(conditions: Raw, variable: Raw, name: str) -> Raw | None:
     integration are named `c1`, `c2`, ... as TI names them.
     """
     parts = conditions.args if isinstance(conditions, sp.And) else (conditions,)
-    equations = [p for p in parts if isinstance(p, sp.Eq) and p.has(sp.Derivative)]
-    initial = {
-        p.lhs: p.rhs
-        for p in parts
-        if isinstance(p, sp.Eq) and isinstance(p.lhs, sp.core.function.AppliedUndef)
-    }
+    given = sp.core.function.AppliedUndef | sp.Subs  # y(a) and y'(a)
+    initial = {p.lhs: p.rhs for p in parts if isinstance(p, sp.Eq) and isinstance(p.lhs, given)}
+    equations = [
+        p for p in parts if isinstance(p, sp.Eq) and p.has(sp.Derivative) and p.lhs not in initial
+    ]
     if len(equations) != 1:
         return None
     try:
@@ -2315,7 +2361,11 @@ def solve_ode(conditions: Raw, variable: Raw, name: str) -> Raw | None:
             function_of(name, variable),
             ics=initial or None,
         )
-    except NotImplementedError, ValueError:
+    except (
+        NotImplementedError,
+        ValueError,
+        TypeError,
+    ):  # TypeError: SymPy's Riccati solver on y'=x²+y²
         return None
     if isinstance(solution, list):
         return None
@@ -2342,6 +2392,71 @@ def _renumbered(expression: Raw) -> Raw:
 
 def symbol_named(name: str) -> Raw:
     return symbol(name)
+
+
+def derivative_at(name: str, variable: Raw, order: int, point: Raw) -> Raw:
+    """The order-th derivative of the function `name` of `variable` at `point`, as an initial
+    condition for `solve_ode`: `y'(0)` (order 0 is `y(0)`)."""
+    function = function_of(name, variable)
+    if order == 0:
+        return function.subs(variable, point)
+    return sp.Subs(function.diff(variable, order), variable, point)
+
+
+def solve_recurrence(equation: Raw, initial: list[Raw]) -> Raw | None:
+    """`a(n)=…` from a recurrence such as `a(n+1)=3*a(n)` and its first terms `a(1)=2`, or None.
+    The sequence is the one undefined function in the equation; its variable is in its
+    arguments."""
+    if not isinstance(equation, sp.Eq):
+        return None
+    calls = list(equation.atoms(sp.core.function.AppliedUndef))
+    names = {call.func for call in calls}
+    variables = {s for call in calls for s in call.args[0].free_symbols}
+    if len(names) != 1 or len(variables) != 1:
+        return None
+    sequence, (variable,) = names.pop(), variables
+    values = {
+        part.lhs: part.rhs
+        for part in initial
+        if isinstance(part, sp.Eq) and isinstance(part.lhs, sp.core.function.AppliedUndef)
+    }
+    try:
+        found = sp.rsolve(equation.lhs - equation.rhs, sequence(variable), values or None)
+    except NotImplementedError, ValueError:
+        return None
+    if found is None:
+        return None
+    return sp.Eq(sequence(variable), sp.simplify(found), evaluate=False)
+
+
+def complex_order(items: list[Raw]) -> list[Raw] | None:
+    """Numbers in the ClassPad's order of solutions: the real ones first, then by real and
+    imaginary part [TBC]; None if any is not a number, or none is complex."""
+    values = [value for item in items if (value := number_value(item)) is not None]
+    if len(values) != len(items) or all(value.imag == 0 for value in values):
+        return None
+    keys = [(value.imag != 0, value.real, value.imag) for value in values]
+    return [item for _key, item in sorted(zip(keys, items, strict=True), key=lambda p: p[0])]
+
+
+def vector_angle(left: list[Raw], right: list[Raw]) -> Raw:
+    """The angle between two vectors, in radians, from 0 to π."""
+    cosine = dot_product(left, right) / (vector_norm(left) * vector_norm(right))
+    return sp.simplify(sp.acos(sp.nsimplify(cosine) if cosine.is_Float else cosine))
+
+
+def absolute_value_cases(relation: Raw) -> Raw | None:
+    """`|u|=v` written without the absolute value, `u=v or u=-v`; None if `relation` is not an
+    equation with `|u|` alone on one side."""
+    if not isinstance(relation, sp.Eq):
+        return None
+    left, right = relation.lhs, relation.rhs
+    if not isinstance(left, sp.Abs):
+        left, right = right, left
+    if not isinstance(left, sp.Abs):
+        return None
+    inside = left.args[0]
+    return sp.Or(sp.Eq(inside, right, evaluate=False), sp.Eq(inside, -right, evaluate=False))
 
 
 # Conversions and presentation
@@ -2375,6 +2490,35 @@ def cylindrical(x: Raw, y: Raw) -> tuple[Raw, Raw]:
 def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
     radius = sp.sqrt(x**2 + y**2 + z**2)
     return radius, sp.atan2(y, x), sp.acos(z / radius)
+
+
+def alternatives(raw: Raw) -> tuple[Raw, ...] | None:
+    """A result's alternatives, neutrally (SDD-16 3.1): the parts of an `or` (`x=-2 or x=3`), a
+    lone relation as one, none for `false`. None for anything else, which is not a set of
+    solutions. A dialect writes them its own way: the ClassPad as a list `{x=-2,x=3}`."""
+    if raw is sp.false:
+        return ()
+    if isinstance(raw, sp.Or):
+        return tuple(_ordered("or", raw.args))
+    if isinstance(raw, sp.core.relational.Relational | sp.And):
+        return (raw,)
+    return None
+
+
+def simplified(raw: Raw) -> Raw:
+    """`raw` simplified as far as SymPy goes, trigonometric identities included: the ClassPad's
+    `simplify` (`sin(x)^2+cos(x)^2` is 1)."""
+    return sp.simplify(raw)
+
+
+def equation_sides(raw: Raw) -> tuple[Raw, Raw] | None:
+    """An equation's two sides, or None if `raw` is not an equation."""
+    return (raw.lhs, raw.rhs) if isinstance(raw, sp.Eq) else None
+
+
+def equation(lhs: Raw, rhs: Raw) -> Raw:
+    """`lhs=rhs`, left as written."""
+    return sp.Eq(lhs, rhs, evaluate=False)
 
 
 def proper_fraction_text(raw: Raw) -> tuple[Raw, Raw]:

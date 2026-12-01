@@ -1,0 +1,237 @@
+# Requirements traced here: FR-CPD-002, FR-PROF-001
+"""The ClassPad's CAS dialect, slice 8d (SDD-16 sections 3 and 4): registered beside the
+Nspire's but not the default; its numbers, words, errors, store key and solution lists."""
+
+from decimal import Decimal
+
+import pytest
+
+from cassim.core.dialect import default_dialect, dialect_named
+from cassim.core.session import Session, same_value
+from cassim.core.settings import Angle, Calc, Domain
+from cassim.devices.classpad.dialect import CLASSPAD
+from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.dialect.format import decimal_text
+from cassim.devices.nspire.dialect import NSPIRE
+
+
+def classpad() -> Session:
+    return Session(dialect=CLASSPAD)
+
+
+def test_the_classpad_is_registered_beside_the_nspire_which_stays_the_default() -> None:
+    assert dialect_named("classpad") is CLASSPAD
+    assert default_dialect() is NSPIRE
+
+
+@pytest.mark.parametrize(
+    ("value", "number_format", "shown"),
+    [
+        ("0.09132454269", "normal1", "0.09132454269"),  # digest 3.2: 10 significant digits
+        ("16.666666666667", "normal1", "16.66666667"),
+        ("0.001666666666667", "normal1", "1.666666667ᴇ-3"),  # below 10⁻²: exponent form
+        ("0.001666666666667", "normal2", "0.001666666667"),  # Normal 2 waits until 10⁻⁹
+        ("25000000000", "normal1", "2.5ᴇ+10"),  # from 10¹⁰, with the sign
+        ("0.5", "normal1", "0.5"),  # no trailing point
+        ("16.666666666667", "fix3", "16.667"),
+        ("0.0016666", "fix3", "0.002"),
+        ("16.666666666667", "sci3", "1.67ᴇ+1"),
+        ("25000000000", "sci3", "2.50ᴇ+10"),
+        ("1" + "0" * 30, "fix2", "1.00ᴇ+30"),  # Fix from 10¹⁰: exponent form, not an error
+        ("9999999999.6", "normal1", "1ᴇ+10"),  # the form follows the rounded value
+        ("0.00999999999999", "normal1", "0.01"),
+    ],
+)
+def test_numbers_follow_the_number_format(value: str, number_format: str, shown: str) -> None:
+    assert decimal_text(Decimal(value), number_format) == shown
+
+
+def test_basic_format_maps_to_the_shared_settings() -> None:
+    standard = basic_format.default_settings()
+    assert (standard.calc, standard.angle, standard.domain) == (
+        Calc.AUTO,
+        Angle.RADIAN,
+        Domain.REAL,
+    )
+    assert standard.digits == "normal1"
+    decimal = basic_format.settings({"format": "decimal", "angle": "deg", "domain": "complex"})
+    assert (decimal.calc, decimal.angle, decimal.domain) == (
+        Calc.APPROXIMATE,
+        Angle.DEGREE,
+        Domain.RECTANGULAR,
+    )
+    changed = basic_format.settings({"number_format": "fix2"}, base=decimal)
+    assert (changed.digits, changed.angle) == ("fix2", Angle.DEGREE)  # the rest is kept
+
+
+def test_solutions_are_a_list_and_none_is_no_solution() -> None:
+    """Digest section 5: `{x=-2,x=3}`; `solve(abs(x)=-1,x)` is `No Solution`."""
+    session = classpad()
+    assert session.eval("solve(x^2-x-6=0,x)").text == "{x=-2,x=3}"
+    assert session.eval("solve(abs(x)=-1,x)").text == "No Solution"
+    assert Session().eval("solve(x^2-x-6=0,x)").text == "x=-2 or x=3"  # the Nspire's own
+
+
+def test_the_store_key_words_and_errors_are_the_classpads() -> None:
+    session = classpad()
+    assert session.eval("5=>a").text == "5"  # the store key ⇒, typed =>
+    assert session.eval("a+1").text == "6"
+    assert session.eval("3<2").text == "FALSE"
+    assert session.eval("1+").text == "Invalid Syntax"
+    assert session.eval("approx(1/600)").text == "1.666666667ᴇ-3"
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        ("log(2,8)", "3"),  # log(base,x)
+        ("diff(x^4)", "4*x^3"),  # x when no variable is given
+        ("diff(x^3-5x^2+x,x,1,2)", "-7"),  # the first derivative at x=2
+        ("diff(x^3-5x^2+x,x,2)", "6*x-10"),
+        ("int(-2.5)", "-2"),  # int truncates
+        ("intg(-2.5)", "-3"),  # intg is the floor
+        ("solve(2x-7)", "{x=7/2}"),
+        ("solve({2x+y=7,x-y=2},{x,y})", "{x=3,y=1}"),  # a system's solution
+        ("solve(x^2-x-6<0,x)", "{-2<x<3}"),  # an inequality's stays whole
+        ("fMin(x^2-4x+7,x)", "{MinValue=3,x=2}"),
+        ("fMax(-x^2+6x,x,0,5)", "{MaxValue=9,x=3}"),  # with bounds
+        ("re(3-4@i)", "3"),
+        ("simplify(sin(x)^2+cos(x)^2)", "1"),
+    ],
+)
+def test_the_classpads_spellings_and_argument_orders(line: str, shown: str) -> None:
+    """Digest 3.4: the ClassPad's names and argument orders, over the shared catalogue."""
+    assert classpad().eval(line).text == shown
+
+
+@pytest.mark.parametrize(
+    ("line", "value"),
+    [
+        ("normCDf(40,60,10,50)", 0.6826894921),  # (lo,hi,σ,μ)
+        ("normCDf(-1,1,2)", 0.3829249225),  # σ=2 with μ left out: μ=0
+        ("normCDf(-1,1)", 0.6826894921),  # σ=1, μ=0
+        ("invNormCDf(0.95,2,10)", 13.28970725),  # (p,σ,μ)
+        ("invNormCDf(0.975)", 1.959963985),  # σ=1, μ=0
+        ('invNormCDf("R",0.025)', 1.959963985),  # the right tail
+        ('invNormCDf("C",0.95)', 1.959963985),  # a central interval's upper bound
+        ("binomialPDf(3,6,0.4)", 0.27648),  # (x,n,p)
+        ("binomialCDf(0,2,8,0.3)", 0.55177381),  # (lo,hi,n,p)
+        ("stdDev({3,4,4,6,7,9,10,12})", 3.226563851),  # the sample form
+    ],
+)
+def test_the_classpads_distributions_and_statistics(line: str, value: float) -> None:
+    assert float(classpad().eval(f"approx({line})").text) == pytest.approx(value, rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        ("solve(sin(x)=1/2,x)", "{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}"),  # digest 5
+        ("dSolve(y''=-9y,x,y)", "{y=const(1)*cos(3*x)+const(2)*sin(3*x)}"),
+        ("dSolve(y'=2y,x,y,x=0,y=3)", "{y=3*ⅇ^(2*x)}"),  # conditions in pairs
+        ("dSolve(y''=-9y,x,y,x=0,y=1,x=0,y'=0)", "{y=cos(3*x)}"),  # a derivative's value
+        ("dSolve(y'=x^2+y^2,x,y)", "dSolve(y'=x^2+y^2,x,y)"),  # no solution: kept as typed
+        ("impDiff(x^2+y^2=25,x,y)", "y'=-x/y"),
+        ("rSolve(a(n+1)=a(n)+5,a(1)=4)", "{a(n)=5*n-1}"),
+        ("trn([[1,2][3,4]])", "[[1,3][2,4]]"),  # each row in its own brackets
+        ("[[1][1]]", "[[1][1]]"),
+        ("[2,5]", "[2,5]"),  # one row
+        ("angle([1,0],[1,√3])", "π/3"),
+        ("toPol([1,1])", "[√2 ∠π/4]"),
+        ("arg(-1+√3*@i)", "2*π/3"),
+        ("toFrac(0.375)", "3/8"),
+        ("a*x+b|{a=2,b=5}", "2*x+5"),  # a list of conditions after |
+        ("x^2/4+y^2/9=1", "x^2/4+y^2/9=1"),
+    ],
+)
+def test_more_of_the_classpads_catalogue_and_forms(line: str, shown: str) -> None:
+    """Slice 8d: the ClassPad's arbitrary constants, prime notation, matrices, vectors and
+    recurrences (digest 3.3, 3.4 and 5)."""
+    assert classpad().eval(line).text == shown
+
+
+def test_solve_reads_a_stored_equation_and_drops_where_a_root_is_real() -> None:
+    session = classpad()
+    session.eval("x^2/4+y^2/9=1")
+    found = session.eval("solve(ans,y)")
+    assert found.text.startswith("{y=")
+    assert "≥" not in found.text
+    wanted = session.eval("{y=-3*√(4-x^2)/2,y=3*√(4-x^2)/2}").value
+    assert found.value is not None
+    assert wanted is not None
+    assert same_value(found.value, wanted)
+
+
+def test_names_are_case_sensitive_on_the_classpad() -> None:
+    """Digest 3.7: `A` and `a` are two variables; the Nspire folds them."""
+    session = classpad()
+    session.eval("1=>A")
+    assert session.eval("a").text == "a"
+    assert Session().eval("1→A").text == "1"
+
+
+def test_complex_mode_solves_over_the_complex_numbers_real_roots_first() -> None:
+    session = Session(basic_format.settings({"domain": "complex"}), dialect=CLASSPAD)
+    assert session.eval("solve(z^3=8,z)").text == "{z=2,z=-1-√3*ⅈ,z=-1+√3*ⅈ}"
+    assert classpad().eval("solve(z^2+2z+5=0,z)").text == "No Solution"  # Real
+
+
+def test_fmin_of_a_stored_decimal_expression() -> None:
+    """`ans` in Decimal mode keeps `^0.5`, on which SymPy's solveset never ends."""
+    session = Session(basic_format.settings({"format": "decimal"}), dialect=CLASSPAD)
+    session.eval("((t-3)^2+(2*t+1)^2)^0.5")
+    assert session.eval("fMin(ans,t,0,3)").text == "{MinValue=3.130495168,t=0.2}"
+
+
+def test_an_unknown_run_of_letters_is_single_letter_variables() -> None:
+    """SDD-16 3.3 and digest 3.3: `ab` is `a·b` unless `ab` is stored or built in; a power or
+    `!` takes the last letter; `ab(3+b)` is a call. The Nspire keeps `ab` whole."""
+    session = classpad()
+    assert session.eval("2ab").text == "2*a*b"
+    assert session.eval("xy^2").text == "x*y^2"
+    session.eval("3=>a")
+    session.eval("4=>b")
+    assert session.eval("ab").text == "12"
+    session.eval("7=>abc")
+    assert session.eval("abc").text == "7"  # a stored name stays whole
+    assert session.eval("solve(xy=1,y)").text == "{y=1/x}"
+    assert session.eval("fMin(x^2,x)").text == "{MinValue=0,x=0}"  # a ClassPad word
+    assert session.eval("ab(3+b)").text == "ab(7)"
+    assert Session().eval("xy^2").text == "xy^2"
+
+
+def test_a_line_starting_with_an_operator_starts_with_ans() -> None:
+    """Digest 3.3: `+`, `×`, `÷` and `^` first insert ans; `-` is the (−) key."""
+    session = classpad()
+    session.eval("5")
+    assert session.eval("+2").text == "7"
+    assert session.eval("*3").text == "21"
+    assert session.eval("^2").text == "441"
+    assert session.eval("-1").text == "-1"
+
+
+def test_with_is_the_weakest_operator() -> None:
+    """Digest 3.3: `|` is below `and` and `or`."""
+    assert classpad().eval("x+y|x=1 and y=2").text == "3"
+
+
+def test_the_classpad_reads_back_undefined_and_expr_reads_its_own_syntax() -> None:
+    session = classpad()
+    assert session.eval("Undefined").text == "Undefined"  # not U·d²·e²·f·i·n²
+    assert session.eval("Undefined+1").text == "Undefined"
+    assert session.eval('expr("√4")').text == "2"  # the ClassPad's √ without brackets
+    nspire = Session(dialect=NSPIRE)
+    assert nspire.eval("3→undefined").text == "3"  # still a variable name on the Nspire
+
+
+def test_fmax_of_a_sum_of_sines_finishes_with_the_devices_value() -> None:
+    """2024 Methods B Q3 (Chajgm1wP-8 5:55): the device gives `{MaxValue=725.395632, x=22.…}`.
+    Looking for every tie hung on the radical maximum; now only a simple value is tied."""
+    session = classpad()
+    found = session.eval("fMax(-350*pi/3*sin(pi*x/6)-400*pi/3*sin(pi*x/3)+30,x,0,36)")
+    value, point = session.eval(f"approx({found.text})").text.strip("{}").split(",")
+    assert float(value.split("=")[1]) == pytest.approx(725.395632, rel=1e-8)
+    # The maxima repeat every 12 (10.24, 22.24, 34.24): the device's numeric search gave 22.2,
+    # CASSim's exact one gives the first. A known difference, not yet matched.
+    offset = (float(point.split("=")[1]) - 10.2437) % 12
+    assert min(offset, 12 - offset) == pytest.approx(0, abs=1e-3)

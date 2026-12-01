@@ -1,0 +1,474 @@
+"""The ClassPad's catalogue: the shared one, with its own versions where the ClassPad differs
+(SDD-16 3.1 and 4.1; digest 3.4 and 5).
+
+- Solutions are a list, `{x=-2,x=3}`, a system's `{x=3,y=1}`, and none is `No Solution`; `solve`
+  takes `x` when no variable is given.
+- Spellings and argument orders are the ClassPad's (digest 3.4 and 6.3): `diff(E[,x[,n[,a]]])`,
+  `log(base,x)`, `normCDf(lo,hi,σ,μ)`, `invNormCDf(["L"|"R"|"C",]p[,σ,μ])`, `binomialPDf(x,n,p)`,
+  `binomialCDf(lo,hi,n,p)`, `stdDev` and `variance` (the sample forms), `int` truncates and `intg`
+  is the floor, `tanLine`, `re`, `im`, `conjg`, `combine`, `simplify`, `cExpand`, `rand(a,b)`.
+- `fMin` and `fMax` give the value and where it is, `{MinValue=3,x=2}`, and take bounds.
+"""
+
+from collections.abc import Callable, Sequence
+
+from cassim.core import angles, ast
+from cassim.core.catalog import SHARED, Catalog
+from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eager, lazy
+from cassim.core.compat import sympy_adapter as cas
+from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, SYNTAX, TIError
+from cassim.core.settings import Angle, Domain, variable_key
+from cassim.core.valueops import raw_of, vector_parts
+from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
+
+CATALOG = Catalog(base=SHARED)
+NO_SOLUTION = "No Solution"
+X = ast.Name("x")  # the ClassPad's variable when none is given (digest 3.4)
+
+
+def solutions(value: Value) -> Value:
+    """A result of solve as the ClassPad shows it: a list of its alternatives."""
+    if isinstance(value, Bool) and not value.value:
+        return Shown(value, NO_SOLUTION)
+    if not isinstance(value, Expr):
+        return value
+    parts = cas.alternatives(value.raw)
+    if parts is None:
+        return value
+    if not parts:
+        return Shown(value, NO_SOLUTION)
+    parts = [_without_conditions(part) for part in parts]
+    if len(parts) == 1:  # one solution of a system, `{x=3,y=1}`; `{-2<x<3}` stays whole
+        each = tuple(cas.conjuncts(parts[0]))
+        if all(cas.equation_sides(part) is not None for part in each):
+            parts = each
+    return ListValue(tuple(Expr(part) for part in _in_order(parts)))
+
+
+def _without_conditions(part: Raw) -> Raw:
+    """`y=√(4-x^2) and 4-x^2≥0` as `y=√(4-x^2)`: the ClassPad does not show where a solution
+    is real [TBC]. A system's `x=3 and y=1` and an interval `-2<x<3` are kept."""
+    each = cas.conjuncts(part)
+    equations = [item for item in each if cas.equation_sides(item) is not None]
+    return equations[0] if len(each) > 1 and len(equations) == 1 else part
+
+
+def _in_order(parts: list[Raw] | tuple[Raw, ...]) -> list[Raw] | tuple[Raw, ...]:
+    """Solutions `x=…` for one variable with a complex one among them, real ones first."""
+    sides = [side for part in parts if (side := cas.equation_sides(part)) is not None]
+    names = {name for name, _value in sides}
+    if len(sides) != len(parts) or len(names) != 1:
+        return parts
+    ordered = cas.complex_order([value for _name, value in sides])
+    if ordered is None:
+        return parts
+    (name,) = names
+    return [cas.equation(name, value) for value in ordered]
+
+
+def _shared(name: str) -> Entry:
+    entry = SHARED.lookup(name)
+    assert entry is not None, name
+    return entry
+
+
+def _listed(name: str) -> None:
+    """Register the shared `name` again, its result written as a list of solutions, with `x`
+    as the variable when none is given."""
+    shared = _shared(name)
+    assert isinstance(shared, LazyEntry), name
+    complex_solve = _shared("cSolve")
+    assert isinstance(complex_solve, LazyEntry)
+    run, complex_run = shared.run, complex_solve.run
+
+    def listed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+        given = args if len(args) > 1 else (*args, X)
+        # `solve(E)` with no relation means E=0 (digest 3.4)
+        if not _relation(host, given[0]):
+            given = (ast.Compare(given[0], (("=", ast.Number("0")),)), *given[1:])
+        # In Complex, solve finds the complex solutions too (digest 3.2)
+        real = name != "solve" or host.settings.domain is Domain.REAL
+        return solutions((run if real else complex_run)(host, given))
+
+    CATALOG.add_function(LazyEntry(shared.name, listed, 1, shared.high, shared.cas))
+
+
+for _name in ("solve", "cSolve"):
+    _listed(_name)
+
+
+def _relation(host: Host, node: ast.Expr) -> bool:
+    """Whether an argument of solve is already a relation, or relations joined or listed: as
+    typed, or as stored (`solve(ans,y)` after an equation)."""
+    if isinstance(node, ast.Binary) and node.op in {"and", "or", "|"}:
+        return True
+    if isinstance(node, ast.Name):
+        value = host.expr(node)
+        return not isinstance(value, Expr) or cas.is_boolean(value.raw)
+    return isinstance(node, ast.Compare | ast.ListLit)
+
+
+def _placed[T](args: Sequence[T], order: Sequence[int], missing: dict[int, T]) -> list[T]:
+    """The target's arguments: argument i is `args[order[i]]`. One the ClassPad leaves out is
+    `missing[...]` when a later one is given, and is left off the end otherwise."""
+    placed: list[T | None] = [
+        args[i] if i < len(args) else missing.get(i) if any(j < len(args) for j in order[at:])
+        else None
+        for at, i in enumerate(order)
+    ]  # fmt: skip
+    while placed and placed[-1] is None:
+        placed.pop()
+    if None in placed:
+        raise TIError(SYNTAX)
+    return [arg for arg in placed if arg is not None]
+
+
+def _reordered(
+    name: str, target: str, order: Sequence[int], arity: tuple[int, int], missing: int | None = None
+) -> None:
+    """`name` is the shared `target` with its arguments in the ClassPad's order: argument i of
+    the target is argument `order[i]` of the ClassPad's. Those not given are left off the end;
+    `missing`, if given, is the default of the ClassPad's last argument when an argument the
+    target takes after it is given (`normCDf(lo,hi,σ)` has μ=0)."""
+    shared = _shared(target)
+    run = shared.run
+    gap = {} if missing is None else {len(order) - 1: missing}
+
+    def call(host: Host, args: list[Value]) -> Value:
+        fill = {at: Expr(cas.integer(value)) for at, value in gap.items()}
+        return run(host, _placed(args, order, fill))  # ty: ignore[invalid-argument-type]
+
+    def call_lazy(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+        fill = {at: ast.Number(str(value)) for at, value in gap.items()}
+        return run(host, tuple(_placed(args, order, fill)))  # ty: ignore
+
+    if isinstance(shared, LazyEntry):
+        CATALOG.add_function(LazyEntry(name, call_lazy, *arity, shared.cas))
+    else:
+        CATALOG.add_function(EagerEntry(name, call, *arity, shared.cas))
+
+
+# name, the shared function, the order of its arguments, the ClassPad's arity, and the default
+# of its last argument when it is left out before a given one
+for _row in (
+    ("normCDf", "normCdf", (0, 1, 3, 2), (2, 4), 0),  # (lo,hi,σ,μ) -> (lo,hi,μ,σ); μ is 0
+    ("binomialPDf", "binomPdf", (1, 2, 0), (3, 3)),  # (x,n,p) -> (n,p,x)
+    ("binomialCDf", "binomCdf", (2, 3, 0, 1), (4, 4)),  # (lo,hi,n,p) -> (n,p,lo,hi)
+    ("stdDev", "stDevSamp", (0,), (1, 1)),
+    ("variance", "varSamp", (0,), (1, 1)),
+    ("int", "iPart", (0,), (1, 1)),  # the ClassPad's int truncates: int(-2.5) is -2
+    ("intg", "floor", (0,), (1, 1)),
+    ("tanLine", "tangentLine", (0, 1, 2), (3, 3)),
+    ("re", "real", (0,), (1, 1)),
+    ("im", "imag", (0,), (1, 1)),
+    ("conjg", "conj", (0,), (1, 1)),
+    ("combine", "comDenom", (0,), (1, 1)),
+    ("cExpand", "expand", (0,), (1, 1)),
+    ("arg", "angle", (0,), (1, 1)),
+    ("toFrac", "exact", (0,), (1, 1)),
+):
+    _reordered(*_row)
+
+
+@eager("log", 1, 2, into=CATALOG)
+def _log(host: Host, args: list[Value]) -> Value:
+    """`log(x)` is the common logarithm; `log(base,x)` puts the base first (digest 3.4)."""
+    run = _shared("log").run
+    return run(host, args if len(args) == 1 else [args[1], args[0]])  # ty: ignore
+
+
+@eager("simplify", 1, into=CATALOG)
+def _simplify(_host: Host, args: list[Value]) -> Value:
+    """As far as it goes, trigonometric identities included (`sin(x)^2+cos(x)^2` is 1)."""
+    value = args[0]
+    return Expr(cas.simplified(value.raw)) if isinstance(value, Expr) else value
+
+
+@eager("rand", 0, 2, into=CATALOG)
+def _rand(host: Host, args: list[Value]) -> Value:
+    """`rand()` is a number in [0,1); `rand(a,b)` an integer from a to b (digest 3.4)."""
+    if len(args) == 2:  # noqa: PLR2004
+        return _shared("randInt").run(host, args)  # ty: ignore[invalid-argument-type]
+    return _shared("rand").run(host, args)  # ty: ignore[invalid-argument-type]
+
+
+# The left-tail area for each tail, as an expression of the given area `p`
+_LEFT_AREA = {
+    "L": ast.Name("p"),
+    "R": ast.Binary("-", ast.Number("1"), ast.Name("p")),
+    "C": ast.Binary("/", ast.Binary("+", ast.Number("1"), ast.Name("p")), ast.Number("2")),
+}
+
+
+@eager("invNormCDf", 1, 4, into=CATALOG)
+def _inverse_normal(host: Host, args: list[Value]) -> Value:
+    """`invNormCDf(["L"|"R"|"C",]p[,σ,μ])`: the bound with area p to its left (L, the default),
+    to its right (R), or the upper bound of a central interval of area p (C). σ is 1 and μ is 0
+    unless given."""
+    tail = "L"
+    if args and isinstance(args[0], Str):
+        tail, args = args[0].value.upper(), args[1:]
+    if tail not in _LEFT_AREA or not args or len(args) > 3:  # noqa: PLR2004
+        raise TIError(DATA_TYPE)
+    sigma = args[1] if len(args) > 1 else host.expr(ast.Number("1"))
+    mu = args[2] if len(args) > 2 else host.expr(ast.Number("0"))  # noqa: PLR2004
+    with host.bound({"p": args[0]}):
+        area = host.expr(_LEFT_AREA[tail])
+    return _shared("invNorm").run(host, [area, mu, sigma])  # ty: ignore[invalid-argument-type]
+
+
+def _value_at(host: Host, expression: ast.Expr, variable: ast.Expr, where: Value) -> Value:
+    """`expression` with `variable` given the value `where`."""
+    if not isinstance(variable, ast.Name):
+        raise TIError(DATA_TYPE)
+    with host.bound({variable.text: where}):
+        return host.expr(expression)
+
+
+@lazy("diff", 1, 4, into=CATALOG)
+def _diff(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`diff(E[,x[,n[,a]]])`: the n-th derivative of E in x (x if not given), at x=a if given."""
+    expression, variable = args[0], args[1] if len(args) > 1 else X
+    order = args[2:3]
+    derivative = ast.Call("derivative", (expression, variable, *order))
+    if len(args) < 4:  # noqa: PLR2004
+        return host.expr(derivative)
+    where = host.expr(args[3])
+    return _value_at(host, derivative, variable, where)
+
+
+def _extreme(name: str, label: str) -> Callable[[Host, tuple[ast.Expr, ...]], Value]:
+    def run(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+        """`fMin(E[,x[,a,b]])`: `{MinValue=…,x=…}`, between a and b if given (digest 3.4)."""
+        expression, variable = args[0], args[1] if len(args) > 1 else X
+        target: ast.Expr = ast.Call(name, (expression, variable))
+        if len(args) >= 4:  # noqa: PLR2004
+            bounds = ast.Compare(args[2], (("≤", variable), ("≤", args[3])))
+            target = ast.Binary("|", target, bounds)
+        found = host.expr(target)
+        sides = cas.equation_sides(found.raw) if isinstance(found, Expr) else None
+        if sides is None:
+            return found
+        # The expression's value there, substituted rather than evaluated again, so that a
+        # stored expression (`fMin(ans,t,0,3)`) gets the value too
+        whole = host.expr(expression)
+        if not isinstance(whole, Expr):
+            return found
+        extreme = cas.substitute(whole.raw, sides[0], sides[1])
+        value = Expr(cas.equation(cas.symbol(label), extreme))
+        if len(args) >= 4:  # noqa: PLR2004
+            ties = _every_point(host, expression, variable, extreme, (args[2], args[3]))
+            if ties:
+                return ListValue((value, *ties))
+        return ListValue((value, found))
+
+    return run
+
+
+_EXTREME = "extreme value"  # a name nothing can type (a space in it)
+# Ties are looked for only when the extreme value is this simple. Solving for where a sum of
+# sines equals a nest of radicals does not finish (2024 Methods B Q3: the device itself gives one
+# point there, a decimal found numerically: cp notes, Chajgm1wP-8 5:55).
+_SIMPLE_EXTREME = 6
+
+
+def _every_point(
+    host: Host,
+    expression: ast.Expr,
+    variable: ast.Expr,
+    extreme: Raw,
+    bounds: tuple[ast.Expr, ast.Expr],
+) -> list[Expr]:
+    """Every x between the bounds where `expression` takes the value `extreme`: with bounds the
+    ClassPad lists them all, `{MaxValue=3,x=π/2,x=3·π/2,…}` (cp-video-notes, UFV-8H32TFw 2:50).
+    Empty when solve does not give a list of equations, or the value is not simple enough to
+    solve for."""
+    if cas.operation_count(extreme) > _SIMPLE_EXTREME:
+        return []
+    equation = ast.Compare(expression, (("=", ast.Name(_EXTREME)),))
+    between = ast.Compare(bounds[0], (("≤", variable), ("≤", bounds[1])))
+    try:
+        with host.bound({_EXTREME: Expr(extreme)}):
+            found = host.expr(ast.Binary("|", ast.Call("solve", (equation, variable)), between))
+    except TIError:
+        return []
+    if not isinstance(found, ListValue):
+        return []
+    points = [p for p in found.items if isinstance(p, Expr) and cas.equation_sides(p.raw)]
+    return points if len(points) == len(found.items) else []
+
+
+for _name, _label in (("fMin", "MinValue"), ("fMax", "MaxValue")):
+    # The shared fMin under a name nothing can type (a space in it), so the ClassPad's own can
+    # call it with bounds as a `|` condition without calling itself.
+    _shared_entry = _shared(_name)
+    CATALOG.add_function(
+        LazyEntry(f"shared {_name}", _shared_entry.run, 2, 2, cas=True)  # ty: ignore
+    )
+    CATALOG.add_function(LazyEntry(_name, _extreme(f"shared {_name}", _label), 1, 4, cas=True))
+
+
+# ---- arbitrary constants ------------------------------------------------------------------------
+# `constn(1)` and `const(1)`, as the ClassPad writes them (conventions.py), read back as the
+# arbitrary integer `@n1` and the constant `c1`.
+
+
+def _arbitrary(prefix: str) -> Callable[[Host, list[Value]], Value]:
+    def run(_host: Host, args: list[Value]) -> Value:
+        number = cas.integer_value(raw_of(args[0]))
+        if number is None or number < 1:
+            raise TIError(DATA_TYPE)
+        return Expr(cas.symbol(f"{prefix}{number}"))
+
+    return run
+
+
+for _name, _prefix in (("constn", "@n"), ("const", "c")):
+    CATALOG.add_function(EagerEntry(_name, _arbitrary(_prefix), 1, 1, cas=True))
+
+
+# ---- matrices and vectors ---------------------------------------------------------------------
+
+
+@lazy("trn", 1, into=CATALOG)
+def _transpose(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`trn(A)`: the transpose, `Aᵀ` on the Nspire."""
+    return host.expr(ast.Postfix("ᵀ", args[0]))
+
+
+def _in_angle_unit(host: Host, radians: Raw) -> Expr:
+    if host.settings.angle is Angle.RADIAN:
+        return Expr(radians)
+    return Expr(angles.from_radians(radians, host.settings.angle))
+
+
+@eager("angle", 1, 2, into=CATALOG)
+def _angle(host: Host, args: list[Value]) -> Value:
+    """`angle(u,v)`: the angle between two vectors, in the angle mode (digest 3.4). With one
+    argument it is the argument of a complex number, as `arg`."""
+    if len(args) == 1:
+        return _shared("angle").run(host, args)  # ty: ignore[invalid-argument-type]
+    left, right = vector_parts(args[0]), vector_parts(args[1])
+    if len(left) != len(right):
+        raise TIError(DIMENSION_MISMATCH)
+    return _in_angle_unit(host, cas.vector_angle(left, right))
+
+
+@eager("toPol", 1, into=CATALOG)
+def _to_polar(host: Host, args: list[Value]) -> Value:
+    """`toPol([x,y])`: a 2D vector as its length and direction, `[√2 ∠π/4]` [TBC: the form]."""
+    parts = vector_parts(args[0])
+    if len(parts) != 2:  # noqa: PLR2004
+        raise TIError(DIMENSION_MISMATCH)
+    length, direction = cas.cylindrical(parts[0], parts[1])
+    shown = f"[{host.text(Expr(length))} ∠{host.text(_in_angle_unit(host, direction))}]"
+    return Shown(args[0], shown)
+
+
+# ---- complex numbers --------------------------------------------------------------------------
+
+
+@eager("compToPol", 1, into=CATALOG)
+def _complex_to_polar(host: Host, args: list[Value]) -> Value:
+    """`compToPol(z)`: z as `r*ⅇ^(θ*ⅈ)`, as the Nspire's ▶Polar writes it [TBC: the order]."""
+    polar = SHARED.lookup_conversion("Polar")
+    assert polar is not None
+    return polar(host, args[0], [])
+
+
+@eager("compToTrig", 1, into=CATALOG)
+def _complex_to_trig(host: Host, args: list[Value]) -> Value:
+    """`compToTrig(z)`: z as `r*(cos(θ)+sin(θ)*ⅈ)` [TBC: the form]."""
+    modulus, argument = cas.polar_parts(raw_of(args[0]))
+    turn = host.text(_in_angle_unit(host, argument))
+    factor = "" if modulus == 1 else f"{host.text(Expr(modulus))}*"
+    return Shown(args[0], f"{factor}(cos({turn})+sin({turn})*ⅈ)")
+
+
+# ---- calculus and equations -------------------------------------------------------------------
+
+
+def _name_of(host: Host, node: ast.Expr) -> str:
+    if not isinstance(node, ast.Name):
+        raise TIError(SYNTAX)
+    return variable_key(host.settings, node.text)
+
+
+@lazy("impDiff", 3, into=CATALOG)
+def _implicit_derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`impDiff(E,x,y)`: `y'=…` (digest 3.4) [TBC: the form]."""
+    found = _shared("impDif").run(host, args)  # ty: ignore[invalid-argument-type]
+    if not isinstance(found, Expr):
+        return found
+    return Expr(cas.equation(cas.symbol(_name_of(host, args[2]) + "'"), found.raw))
+
+
+@lazy("arcLen", 4, into=CATALOG)
+def _arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`arcLen(E,x,a,b)`: the length of the curve y=E from x=a to x=b."""
+    expression, variable, low, high = args
+    slope = ast.Call("derivative", (expression, variable))
+    square = ast.Binary("^", slope, ast.Number("2"))
+    length = ast.Call("√", (ast.Binary("+", ast.Number("1"), square),))
+    return host.expr(ast.Call("∫", (length, variable, low, high)))
+
+
+@eager("absExpand", 1, into=CATALOG)
+def _abs_expand(_host: Host, args: list[Value]) -> Value:
+    """`absExpand(|u|=v)`: `u=v or u=-v` [TBC: the form; equations only for now]."""
+    value = args[0]
+    expanded = cas.absolute_value_cases(value.raw) if isinstance(value, Expr) else None
+    return Expr(expanded) if expanded is not None else value
+
+
+_MAX_ORDER = 4  # up to the fourth derivative
+
+
+def _primes(name: str) -> list[str]:
+    return [name + "'" * order for order in range(1, _MAX_ORDER + 1)]
+
+
+@lazy("dSolve", 3, 3 + 2 * _MAX_ORDER, into=CATALOG)
+def _d_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`dSolve(E,x,y[,x=a,y=b[,x=c,y'=d]])`: the solution as a list, `{y=3*ⅇ^(2*x)}`. The
+    conditions come in pairs, a value of x and the value there of y or of a derivative (digest
+    3.4). Without a solution it is kept as typed [TBC]."""
+    x, y = _name_of(host, args[1]), _name_of(host, args[2])
+    if len(args) % 2 == 0:
+        raise TIError(DATA_TYPE)
+    variable = cas.symbol(x)
+    bindings: dict[str, Value] = {x: Expr(variable), y: Expr(cas.function_of(y, variable))}
+    for order, primed in enumerate(_primes(y), start=1):
+        bindings[primed] = Expr(cas.derivative_of_function(y, variable, order))
+    with host.bound(bindings):
+        conditions = raw_of(host.expr(args[0]))
+    for where, what in zip(args[3::2], args[4::2], strict=True):
+        conditions = cas.conjunction(conditions, _initial_value(host, (x, y), where, what))
+    solution = cas.solve_ode(conditions, variable, y)
+    if solution is None:
+        return Unevaluated("dSolve", tuple(host.expr(arg) for arg in args))
+    return ListValue((Expr(solution),))
+
+
+def _initial_value(host: Host, names: tuple[str, str], where: ast.Expr, what: ast.Expr) -> Raw:
+    """`x=a` and `y=b` (or `y'=b`) as the condition y(a)=b (or y'(a)=b)."""
+    x, y = names
+    if not (isinstance(where, ast.Compare) and isinstance(what, ast.Compare)):
+        raise TIError(DATA_TYPE)
+    if len(where.rest) != 1 or len(what.rest) != 1 or _name_of(host, where.first) != x:
+        raise TIError(DATA_TYPE)
+    named = _name_of(host, what.first)
+    order = len(named) - len(named.rstrip("'"))
+    if named.rstrip("'") != y:
+        raise TIError(DATA_TYPE)
+    point, value = raw_of(host.expr(where.rest[0][1])), raw_of(host.expr(what.rest[0][1]))
+    return cas.equation(cas.derivative_at(y, cas.symbol(x), order, point), value)
+
+
+@eager("rSolve", 1, 3, into=CATALOG)
+def _r_solve(_host: Host, args: list[Value]) -> Value:
+    """`rSolve(a(n+1)=…,a(1)=b)`: the n-th term as a list, `{a(n)=2*3^(n-1)}` (digest 3.4)."""
+    found = cas.solve_recurrence(raw_of(args[0]), [raw_of(arg) for arg in args[1:]])
+    if found is None:
+        return Unevaluated("rSolve", tuple(args))
+    return ListValue((Expr(found),))

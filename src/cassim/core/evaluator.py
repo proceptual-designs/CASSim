@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from functools import reduce
 from itertools import pairwise
 from typing import Any
 
@@ -9,9 +10,11 @@ from cassim.core import angles, ast, builtin_names, catalog, errors
 from cassim.core.catalog.conversions import polar_form
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.compat import sympy_adapter as cas
+from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Angle, CasMode, Domain, Settings, variable_key
+from cassim.core.syntax import Syntax
 from cassim.core.valueops import as_expr, cell_of, map_value, raw_of, raw_rows
 from cassim.core.values import (
     Bool,
@@ -184,8 +187,23 @@ class Evaluator:
     """Evaluate one entry line under fixed settings."""
 
     def __init__(
-        self, settings: Settings, ans: Value | None = None, scope: Scope | None = None
+        self,
+        settings: Settings,
+        ans: Value | None = None,
+        scope: Scope | None = None,
+        *,
+        dialect: Dialect | None = None,
     ) -> None:
+        """`dialect` gives the built-in commands (`Dialect.catalog`), the way a value is
+        written (`Dialect.text`) and the rule for unknown names
+        (`Syntax.single_letter_names`); the default dialect's unless named."""
+        dialect = dialect if dialect is not None else default_dialect()
+        self._catalog = dialect.catalog
+        syntax = dialect.syntax
+        self._split: Syntax | None = syntax if syntax.single_letter_names else None
+        self._constant_names = dict(syntax.constant_names)
+        self._syntax = syntax
+        self._writer = dialect.text
         self._settings = settings
         self._ans = ans
         self._scope = scope if scope is not None else Scope()
@@ -271,8 +289,15 @@ class Evaluator:
         self._non_real = False
         return map_value(self._finish, self.expr(node))
 
+    @property
+    def syntax(self) -> Syntax:
+        return self._syntax
+
     def note_non_real(self) -> None:
         self._non_real = True
+
+    def text(self, value: Value) -> str:
+        return self._writer(value, self._settings)
 
     def warn(self, message: str) -> None:
         if message not in self.warnings:
@@ -301,12 +326,12 @@ class Evaluator:
         else:
             raise TIError(errors.SYNTAX)
         folded = text.casefold()
-        function = catalog.is_builtin(folded) or builtin_names.is_function_name(folded)
+        function = self._catalog.is_builtin(folded) or builtin_names.is_function_name(folded)
         if function and isinstance(node, ast.Name):
             # The handheld reads a function's name as the start of a call: `count:={5,3,1,1}`
             # gives "Missing (" (emulator check 6), for functions CASSim has not built too.
             raise TIError(errors.MISSING_OPEN_PAREN)
-        if function or folded in _RESERVED or cas.is_constant(folded):
+        if function or folded in _RESERVED or self._constant(text) is not None:
             raise TIError(errors.RESERVED_NAME)
         return self._key(text)
 
@@ -356,7 +381,7 @@ class Evaluator:
         if statement.name == "ClearAZ":
             self._scope.clear_az()
             return Void()
-        run = catalog.lookup_command(statement.name)
+        run = self._catalog.lookup_command(statement.name)
         if run is None:
             raise _unsupported(statement.name)
         return run(self, statement.args)
@@ -382,7 +407,7 @@ class Evaluator:
             self.warnings.append(errors.NON_REAL_CALCULATION)
         # In Polar mode a complex number is written as r*ⅇ^(ⅈ*θ).
         if self._settings.domain == Domain.POLAR:
-            return polar_form(finished, self._settings)
+            return polar_form(finished, self)
         return finished
 
     def expr(self, node: ast.Expr) -> Value:
@@ -411,15 +436,50 @@ class Evaluator:
             return Bool(folded == "true")
         if folded in _EMPTY_NAMES:
             return Empty()
-        if cas.is_constant(folded):
-            return Expr(cas.constant(folded))
+        constant = self._constant(node.text)
+        if constant is not None:
+            return Expr(cas.constant(constant))
         name = self._key(node.text)
         bound = self.lookup(name)
         if bound is not None:
             return bound if self._in_frame(name) else self._substituted(bound)
         if folded == "ans" and self._ans is not None:
             return self._substituted(self._ans)
-        return Expr(cas.symbol(name))
+        return self._unknown(node.text, name)
+
+    def _unknown(self, text: str, name: str) -> Value:
+        """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
+        `a·b`."""
+        if self._split is None or not self._splits(text):
+            return Expr(cas.symbol(name))
+        factors = [self._name(ast.Name(letter)) for letter in text]
+        return reduce(lambda left, right: _combine("*", left, right), factors)
+
+    def _last_letter(self, node: ast.Expr) -> tuple[ast.Name, ast.Name] | None:
+        """A name that will be single-letter variables, as (its other letters, its last)."""
+        if self._split is None or not isinstance(node, ast.Name) or not self._splits(node.text):
+            return None
+        if self._constant(node.text) is not None or self.lookup(self._key(node.text)) is not None:
+            return None
+        return ast.Name(node.text[:-1]), ast.Name(node.text[-1])
+
+    def _constant(self, text: str) -> str | None:
+        """The shared constant `text` names (`pi`, `∞`, the ClassPad's `Undefined`), or None."""
+        folded = text.casefold()
+        return self._constant_names.get(text) or (folded if cas.is_constant(folded) else None)
+
+    def _splits(self, text: str) -> bool:
+        """Whether an unknown name is single-letter variables: two or more plain letters that
+        are not a built-in name, `ans` or one of the dialect's own words."""
+        assert self._split is not None
+        return (
+            len(text) > 1
+            and text.isascii()
+            and text.isalpha()
+            and text.casefold() != "ans"
+            and text not in self._split.whole_names
+            and not self._catalog.is_builtin(text)
+        )
 
     def _in_frame(self, name: str) -> bool:
         return any(name in frame for frame in self._frames)
@@ -457,7 +517,7 @@ class Evaluator:
         if stored is not None:
             # `a:=5` then `a(2)` is not a product (emulator check 6, C5).
             raise TIError(errors.NOT_A_FUNCTION)
-        entry = catalog.lookup(node.func)
+        entry = self._catalog.lookup(node.func)
         if entry is None:
             return self._unresolved(name, node)
         if entry.cas and self._settings.cas_mode != CasMode.ON:
@@ -584,6 +644,8 @@ class Evaluator:
     def _postfix(self, node: ast.Postfix) -> Value:
         if node.op == "'":
             return self._prime(node)
+        if (last := self._last_letter(node.operand)) is not None:  # `ab!` is `a·b!`
+            return self.expr(ast.Binary("*", last[0], ast.Postfix(node.op, last[1])))
         value = self.expr(node.operand)
         if node.op == "ᵀ":
             return _transpose(value)
@@ -642,6 +704,10 @@ class Evaluator:
     def _binary(self, node: ast.Binary) -> Value:
         if node.op == "|":
             return self._constrain(node)
+        if node.op == "^" and (last := self._last_letter(node.left)) is not None:
+            # `xy^2` is `x·y^2` where `xy` is single-letter variables
+            power = ast.Binary("^", last[1], node.right)
+            return self.expr(ast.Binary("*", last[0], power))
         left, right = self.expr(node.left), self.expr(node.right)
         op = _ELEMENTWISE.get(node.op, node.op)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
@@ -679,7 +745,7 @@ class Evaluator:
     def _convert(self, node: ast.Convert) -> Value:
         target = node.target
         name = target.text if isinstance(target, ast.Name) else target.func
-        run = catalog.lookup_conversion(name)
+        run = self._catalog.lookup_conversion(name)
         if run is None:
             raise _unsupported(f"▶{target}")
         args = [] if isinstance(target, ast.Name) else self._arguments(target)

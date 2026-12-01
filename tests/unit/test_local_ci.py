@@ -151,3 +151,16 @@ def test_memory_that_cannot_be_read_does_not_hold_a_run_up() -> None:
     assert local_ci.wait_for_memory(free=lambda: None, sleep=lambda _: pytest.fail("waited"))
     free = local_ci.free_memory()
     assert free is None or free > 0
+
+
+def test_a_draft_prs_check_passes_without_tests_and_a_ready_prs_requires_them() -> None:
+    """A failed `check` from a draft run stayed on the commit and blocked the merge even after
+    a later run passed (PR #11, 2026-12-01): a draft's `check` passes, and only a ready PR's
+    (or a manual run's) requires the test jobs."""
+    workflow = Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
+    check = workflow.read_text(encoding="utf-8").split("\n  check:\n", 1)[1]
+    draft = "if: github.event_name == 'pull_request' && github.event.pull_request.draft"
+    ready = "if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft"
+    assert draft in check
+    assert ready in check
+    assert check.index(ready) < check.index('[[ "$CHANGES_RESULT" == success')

@@ -1,0 +1,272 @@
+"""The ClassPad's soft keyboards, as data (SDD-16 sections 3 and 4.3; slice 8e).
+
+The tabs and key positions follow the device: digest section 2.4, checked against videos for
+Math1 and Math3 (`cp-video-notes.md` in the evidence repository). Each key puts its text into the
+entry line at the caret, in the spelling the ClassPad dialect reads: `ⅈ` for the i key, `ⅇ^(` for
+`e^■`, `abs(` for `|■|`. Templates (2D input) come later; until then the Line key is greyed and a
+template key types its line form.
+
+The math sets share a top row (Line, fraction, √, π, ⇒) and a bottom row (back, copy, paste, ans,
+EXE). Nothing here imports Flet.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+# What a key does when it does not type text.
+BACKSPACE, COPY, PASTE, EXE, CAPS, LINE = "backspace", "copy", "paste", "exe", "caps", "line"
+
+
+@dataclass(frozen=True)
+class Key:
+    """One key: its label, the text it types, and how far back the caret goes after it (into
+    brackets). `action` is set instead of `text` for the keys that do something else."""
+
+    label: str
+    text: str = ""
+    back: int = 0
+    action: str = ""
+    tip: str = ""
+    italic: bool = False  # a single-letter variable, drawn in italics as on the device
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.text or self.action) and self.action != LINE
+
+
+@dataclass(frozen=True)
+class Keyboard:
+    name: str
+    rows: tuple[tuple[Key, ...], ...]
+
+
+def _key(label: str, text: str | None = None, tip: str = "", back: int = 0) -> Key:
+    return Key(label, label if text is None else text, back, tip=tip)
+
+
+def _pair(label: str) -> Key:
+    """`( )`, `{ }` and `[ ]`: both brackets, with the caret between them."""
+    return Key(label, label.replace(" ", ""), back=1)
+
+
+def _letter(letter: str) -> Key:
+    return Key(letter, letter, italic=True, tip="A single-letter variable")
+
+
+_TOP = (
+    Key("Line", action=LINE, tip="Template (2D) input comes later: entries are typed in line form"),
+    _key("■/■", "/", "Fraction: typed as /"),
+    _key("√■", "√(", "Square root"),
+    _key("π"),
+    _key("⇒", tip="Store: value⇒name"),
+)
+_BOTTOM = (
+    Key("⌫", action=BACKSPACE, tip="Delete before the caret"),
+    Key("Copy", action=COPY, tip="Copy the entry line, or its selection"),
+    Key("Paste", action=PASTE, tip="Paste at the caret"),
+    _key("ans", tip="The last result"),
+    Key("EXE", action=EXE, tip="Calculate"),
+)
+_SIN_COS_TAN = (_key("sin", "sin("), _key("cos", "cos("), _key("tan", "tan("))
+
+MATH1 = Keyboard(
+    "Math1",
+    (
+        _TOP,
+        (
+            _key("■^■", "^", "Power"),
+            _key("e^■", "ⅇ^(", "e to a power"),
+            _key("ln", "ln("),
+            _key("log■(■)", "log(", "Logarithm to a base: log(base,value)"),
+            _key("ⁿ√■", "root(", "nth root: root(value,n)"),
+        ),
+        (
+            _key("|■|", "abs(", "Absolute value"),
+            _key("x²", "^2", "Square"),
+            _key("x⁻¹", "^(-1)", "Reciprocal"),
+            _key("log₁₀(■)", "log(", "Logarithm to base 10"),
+            _key("solve(", tip="solve(equation,variable)"),
+        ),
+        (
+            _key("■°■'■\"", "°", "Degrees (the minutes and seconds template comes later)"),
+            _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
+            _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
+            _pair("{ }"),
+            _pair("( )"),
+        ),
+        (*_SIN_COS_TAN, _key("°", tip="Degrees"), _key("ʳ", tip="Radians")),
+        _BOTTOM,
+    ),
+)
+
+_MATRIX_TIP = "Matrix (this key's place is unconfirmed)"
+MATH2 = Keyboard(
+    "Math2",
+    (
+        _TOP,
+        (
+            _key("■^■", "^", "Power"),
+            _key("e^■", "ⅇ^(", "e to a power"),
+            _key("ln", "ln("),
+            _key("i", "ⅈ", "The imaginary unit"),
+            _key("∞", tip="Infinity"),
+        ),
+        (  # seen on the device (2024 Methods video bqlWnVQFwHY 4:33; How Do I book p. 77)
+            _key("|■|", "abs(", "Absolute value"),
+            _key("d/d■", "diff(", "Derivative: diff(expression,variable)"),
+            _key("d²/d■²", "diff(", "Second derivative: diff(expression,variable,2)"),
+            # One ∫ template; its bounds are left empty for an indefinite integral
+            _key(
+                "∫", "∫(", "Integral: ∫(expression,variable) or ∫(expression,variable,lower,upper)"
+            ),
+            _key("lim", "lim(", "Limit: lim(expression,variable,point)"),
+        ),
+        (
+            Key("[■ ■]", "[[,]]", back=3, tip=_MATRIX_TIP),
+            Key("[■;■]", "[[][]]", back=4, tip=_MATRIX_TIP),
+            Key("[■■;■■]", "[[,][,]]", back=6, tip=_MATRIX_TIP),
+            _key("Σ", "Σ(", "Sum: Σ(expression,variable,lower,upper)"),
+            _key("Π", "Π(", "Product: Π(expression,variable,lower,upper)"),
+        ),
+        (*_SIN_COS_TAN, _letter("θ"), _letter("t")),
+        _BOTTOM,
+    ),
+)
+
+MATH3 = Keyboard(
+    "Math3",
+    (
+        _TOP,
+        (
+            _key("Define", "Define ", "Define f(x)=expression"),
+            _letter("f"),
+            _letter("g"),
+            _key("i", "ⅈ", "The imaginary unit"),
+            _key("∞", tip="Infinity"),
+        ),
+        (
+            _key("solve(", tip="solve(equation,variable)"),
+            _key("dSlv", "dSolve(", "dSolve(equation,x,y) or with conditions"),
+            _key("'", tip="Prime: y'"),
+            # The piecewise brace, a 2D template (How Do I book p. 53 and its screens; a video's
+            # blurred `"` was this key). Greyed until 2D input: its line form is not known.
+            Key("{■■", tip="Piecewise function: comes with 2D input"),
+            _key("|", tip="With: expression|condition"),
+        ),
+        (_key("<"), _key(">"), _pair("( )"), _pair("{ }"), _pair("[ ]")),
+        (_key("≤"), _key("≥"), _key("="), _key("≠"), _key("∠", tip="Angle (polar form)")),
+        _BOTTOM,
+    ),
+)
+
+TRIG = Keyboard(
+    "Trig",
+    (
+        _TOP,
+        (*_SIN_COS_TAN, _key("i", "ⅈ", "The imaginary unit"), _key("∞", tip="Infinity")),
+        (
+            _key("sin⁻¹", "sin⁻¹("),
+            _key("cos⁻¹", "cos⁻¹("),
+            _key("tan⁻¹", "tan⁻¹("),
+            _letter("θ"),
+            _letter("t"),
+        ),
+        (
+            _key("sinh", "sinh("),
+            _key("cosh", "cosh("),
+            _key("tanh", "tanh("),
+            _key("°", tip="Degrees"),
+            _key("ʳ", tip="Radians"),
+        ),
+        (
+            _key("sinh⁻¹", "sinh⁻¹("),
+            _key("cosh⁻¹", "cosh⁻¹("),
+            _key("tanh⁻¹", "tanh⁻¹("),
+            _key("■^■", "^", "Power"),
+        ),
+        _BOTTOM,
+    ),
+)
+
+_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
+
+
+def _var(capitals: bool) -> Keyboard:
+    letters = _ALPHABET.upper() if capitals else _ALPHABET
+    rows = [tuple(_letter(c) for c in letters[i : i + 7]) for i in range(0, 26, 7)]
+    caps = Key("CAPS", action=CAPS, tip="Capital letters")
+    rows[-1] = (*rows[-1], caps)
+    return Keyboard("Var", (*rows, _BOTTOM))
+
+
+def _abc(capitals: bool) -> Keyboard:
+    def row(keys: str) -> tuple[Key, ...]:
+        return tuple(_key(c.upper() if capitals else c) for c in keys)
+
+    caps = Key("CAPS", action=CAPS, tip="Capital letters")
+    return Keyboard(
+        "abc",
+        (
+            row("qwertyuiop"),
+            row("asdfghjkl"),
+            (caps, *row("zxcvbnm"), _key("␣", " ", "Space")),
+            _BOTTOM,
+        ),
+    )
+
+
+NUMBER = Keyboard(
+    "Number",
+    (
+        (_key("7"), _key("8"), _key("9"), _key("("), _key(")")),
+        (_key("4"), _key("5"), _key("6"), _key("×"), _key("÷")),
+        (_key("1"), _key("2"), _key("3"), _key("+"), _key("−")),
+        (
+            _key("0"),
+            _key("."),
+            _key("EXP", "ᴇ", "Times ten to the power"),
+            _key("(−)", "−"),
+            _key(","),
+        ),
+        (_letter("x"), _letter("y"), _letter("z"), _key("^"), _key("=")),
+        _BOTTOM,
+    ),
+)
+
+NAMES = ("Math1", "Math2", "Math3", "Trig", "Var", "abc", "Number")
+
+
+def keyboard(name: str, *, capitals: bool = False) -> Keyboard:
+    """The keyboard on tab `name`; Var and abc show capitals after CAPS."""
+    fixed = {"Math1": MATH1, "Math2": MATH2, "Math3": MATH3, "Trig": TRIG, "Number": NUMBER}
+    if name in fixed:
+        return fixed[name]
+    if name == "Var":
+        return _var(capitals)
+    if name == "abc":
+        return _abc(capitals)
+    msg = f"no ClassPad keyboard named {name!r}"
+    raise KeyError(msg)
+
+
+# ---- the entry line -----------------------------------------------------------------------------
+
+
+def _clamp(text: str, start: int, end: int) -> tuple[int, int]:
+    low, high = sorted((max(0, min(len(text), start)), max(0, min(len(text), end))))
+    return low, high
+
+
+def typed(text: str, start: int, end: int, key: Key) -> tuple[str, int]:
+    """`text` with the selection [start, end) replaced by the key's text, and the new caret."""
+    start, end = _clamp(text, start, end)
+    return text[:start] + key.text + text[end:], start + len(key.text) - key.back
+
+
+def backspace(text: str, start: int, end: int) -> tuple[str, int]:
+    """Delete the selection, or the character before the caret."""
+    start, end = _clamp(text, start, end)
+    if start == end:
+        start = max(0, start - 1)
+    return text[:start] + text[end:], start

@@ -9,6 +9,7 @@ from prompt_toolkit.input import PipeInput
 from prompt_toolkit.key_binding import KeyBindings, KeyPressEvent
 from prompt_toolkit.output import Output
 
+import cassim.devices.nspire.dialect  # noqa: F401  (registers the Nspire's dialect)
 from cassim.cli.repl import APPROX_PREFIX, complete, completion_length
 from cassim.core.session import Session
 

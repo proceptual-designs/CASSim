@@ -1,0 +1,139 @@
+"""The ClassPad's Main application, as a model (SDD-16 section 4.3; slice 8e).
+
+The work area is a history of entry and result pairs, at most 30 as on the device. Editing an
+earlier entry and pressing EXE calculates it again and then every entry below it, in order, so a
+stored variable or `ans` carries down the history as it did the first time.
+
+The maths runs on the engine (decisions 0005 and 0016): `Calculator` sends each entry with the
+settings changes queued before it, and owns Cancel, which ends the engine's run and rebuilds it
+from the journal of every op it accepted. Nothing here imports Flet.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from cassim.core.results import Result
+from cassim.device.engine import Engine, EngineError, RemoteSession, Reply, eval_op
+from cassim.devices.classpad.dialect import settings as basic_format
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from cassim.core.settings import Settings
+
+LIMIT = 30  # pairs kept, as on the device (SDD-16 section 4.3)
+
+
+@dataclass
+class Pair:
+    """One entry and its result: the result's text, LaTeX, and error message if it failed."""
+
+    entry: str
+    text: str = ""
+    latex: str = ""
+    error: str | None = None
+    full: str = ""  # the result at full precision: what `ans` stands for after it
+
+    def show(self, result: Result) -> None:
+        self.text, self.latex, self.error = result.text, result.latex, result.error
+        self.full = result.full or result.text
+
+
+class Calculator:
+    """One ClassPad session on an engine: entries run in order, with the settings before them."""
+
+    def __init__(self, engine: Engine, settings: Settings | None = None) -> None:
+        self.engine = engine
+        self.session = RemoteSession(0, settings or basic_format.default_settings())
+        self._task: asyncio.Future[Reply] | None = None
+
+    @property
+    def settings(self) -> Settings:
+        return self.session.settings
+
+    @settings.setter
+    def settings(self, settings: Settings) -> None:
+        self.session.settings = settings  # sent with the next entry
+
+    @property
+    def busy(self) -> bool:
+        return self._task is not None
+
+    async def _send(self, ops: list) -> Reply:
+        sent = [*self.session.take(), *ops]
+        self._task = asyncio.ensure_future(self.engine.run(self.session.id, sent))
+        try:
+            reply = await self._task
+        finally:
+            self._task = None
+        self.session.accept(sent, reply)
+        return reply
+
+    async def evaluate(self, entry: str) -> Result:
+        """`entry`'s result. Raises `asyncio.CancelledError` if Cancel ended it."""
+        try:
+            reply = await self._send([eval_op(entry, approximate=False)])
+        except EngineError as error:
+            return Result(str(error), "", None, str(error))
+        found = reply["result"]
+        if found is None:
+            msg = "the engine sent no result"
+            raise EngineError(msg)
+        return Result(
+            found["text"], found["latex"], None, found["error"], found["full"],
+            tuple(found["warnings"]), found["hint"],
+        )  # fmt: skip
+
+    async def set_ans(self, entry: str | None) -> None:
+        """Make `ans` the result of `entry` (None clears it), before a recalculation."""
+        self.session.set_ans(entry)
+        await self._send([])
+
+    async def cancel(self) -> bool:
+        """End the run in progress; False when there is none or the engine cannot stop it."""
+        if self._task is None or not self.engine.cancel():
+            return False
+        self._task.cancel()
+        await self.engine.reset({self.session.id: list(self.session.journal)})
+        return True
+
+
+@dataclass
+class MainArea:
+    """The history: pairs in order, newest last."""
+
+    pairs: list[Pair] = field(default_factory=list)
+
+    async def submit(self, entry: str, calculator: Calculator) -> Pair:
+        """Calculate a new entry at the end of the history."""
+        pair = Pair(entry)
+        pair.show(await calculator.evaluate(entry))
+        self.pairs.append(pair)
+        del self.pairs[:-LIMIT]
+        return pair
+
+    async def edit(
+        self,
+        index: int,
+        entry: str,
+        calculator: Calculator,
+        progress: Callable[[int], None] = lambda _index: None,
+    ) -> None:
+        """Change entry `index` and calculate it and every entry below it again, in order;
+        `progress` hears each index as its result arrives. `ans` starts as the result of the
+        entry above it: its stored result, not its entry run again (that would repeat its stores
+        and read a leading operator as `ans` from the end of the history)."""
+        self.pairs[index].entry = entry
+        above = [pair for pair in self.pairs[:index] if pair.error is None and pair.full]
+        # Bracketed, so a result such as `-2` is not taken as `ans-2` (the ans start rule).
+        await calculator.set_ans(f"({above[-1].full})" if above else None)
+        for at in range(index, len(self.pairs)):
+            pair = self.pairs[at]
+            pair.show(await calculator.evaluate(pair.entry))
+            progress(at)
+
+    def clear(self) -> None:
+        self.pairs.clear()

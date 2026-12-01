@@ -15,7 +15,7 @@ from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from cassim.core.dialect import NSPIRE, Dialect
+from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.settings import Settings
 from cassim.device.clipboard import Clipboard
 from cassim.device.engine import RemoteSession, local_session
@@ -123,11 +123,12 @@ class Document:
         name: str = "Untitled",
         settings: Settings | None = None,
         sessions: Callable[[Settings], Session | RemoteSession] = local_session,
-        dialect: Dialect = NSPIRE,
+        dialect: Dialect | None = None,
     ) -> None:
         self.types = types
         self.name = name
         self.sessions = sessions  # makes each Problem's session (a RemoteSession in the browser)
+        dialect = dialect if dialect is not None else default_dialect()
         self.dialect = dialect  # the CAS dialect of the device the document belongs to
         self.settings = settings if settings is not None else dialect.default_settings()
         self.clipboard = Clipboard()  # shared by every page, so copy works across them

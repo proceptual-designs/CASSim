@@ -1,6 +1,7 @@
 """The TI-Nspire CX CAS device (FR-PROF-002)."""
 
 from cassim.devices import Device, Engine
+from cassim.devices.nspire import dialect as dialect  # registers the Nspire's dialect
 from cassim.devices.nspire.keymap import PROFILE
 from cassim.devices.nspire.pages import DEVICE as ID
 from cassim.devices.nspire.pages import PAGES

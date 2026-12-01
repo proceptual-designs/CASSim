@@ -111,8 +111,15 @@
           "description": "Insert a new Problem before this step (variables cleared)"
         },
         "set": {
-          "$ref": "#/$defs/settings",
-          "description": "Change document settings before this step"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/settings"
+            },
+            {
+              "$ref": "#/$defs/classpad_settings"
+            }
+          ],
+          "description": "Change the settings before this step"
         },
         "note": {
           "type": "string"
@@ -167,7 +174,15 @@
           ]
         },
         "settings": {
-          "$ref": "#/$defs/settings"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/settings"
+            },
+            {
+              "$ref": "#/$defs/classpad_settings"
+            }
+          ],
+          "description": "The device's settings; corpus/validate.py checks the device's own kind"
         },
         "tags": {
           "type": "array",
@@ -209,8 +224,12 @@
                 "simulator",
                 "skill_notes",
                 "hand_computed",
-                "unverified_expectation"
-              ]
+                "unverified_expectation",
+                "manual",
+                "video",
+                "inferred"
+              ],
+              "description": "manual: the form is stated or shown in a user's guide; video: the result is seen in a public video, cited by URL and timestamp in source_ref; inferred: only the shape of the usage is known, and the output form is our best reading (SDD-16 2.1)"
             },
             "simulator_version": {
               "type": "string"
@@ -251,6 +270,38 @@
         },
         "xfail_reason": {
           "type": "string"
+        },
+        "device": {
+          "enum": [
+            "nspire",
+            "classpad"
+          ],
+          "default": "nspire",
+          "description": "The calculator the case is for; absent means nspire"
+        },
+        "app": {
+          "enum": [
+            "main",
+            "graph-table",
+            "statistics",
+            "spreadsheet",
+            "sequence",
+            "financial",
+            "eactivity"
+          ],
+          "description": "A ClassPad case's app (an Nspire case is always the Calculator)"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "description": "Confidence in the expected output's FORM (the maths is always checked)"
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "Where in a source the kind of entry comes from (guide page, activity book page)"
         }
       }
     },
@@ -273,9 +324,15 @@
         },
         "app": {
           "enum": [
-            "spreadsheet",
+            "data-statistics",
+            "eactivity",
+            "financial",
+            "graph-table",
             "graphs",
-            "data-statistics"
+            "main",
+            "sequence",
+            "spreadsheet",
+            "statistics"
           ]
         },
         "course": {
@@ -293,7 +350,15 @@
           }
         },
         "settings": {
-          "$ref": "#/$defs/settings"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/settings"
+            },
+            {
+              "$ref": "#/$defs/classpad_settings"
+            }
+          ],
+          "description": "The device's settings; corpus/validate.py checks the device's own kind"
         },
         "setup": {
           "type": "array",
@@ -346,8 +411,12 @@
                 "simulator",
                 "skill_notes",
                 "hand_computed",
-                "unverified_expectation"
-              ]
+                "unverified_expectation",
+                "manual",
+                "video",
+                "inferred"
+              ],
+              "description": "manual: the form is stated or shown in a user's guide; video: the result is seen in a public video, cited by URL and timestamp in source_ref; inferred: only the shape of the usage is known, and the output form is our best reading (SDD-16 2.1)"
             },
             "simulator_version": {
               "type": "string"
@@ -385,6 +454,62 @@
             "pending"
           ],
           "description": "pending = not yet runnable by the engine"
+        },
+        "device": {
+          "enum": [
+            "nspire",
+            "classpad"
+          ],
+          "default": "nspire",
+          "description": "The calculator the case is for; absent means nspire"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "description": "Confidence in the expected output's FORM (the maths is always checked)"
+        },
+        "source_ref": {
+          "type": "string",
+          "description": "Where in a source the kind of entry comes from (guide page, activity book page)"
+        }
+      }
+    },
+    "classpad_settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The ClassPad's Basic Format (SDD-16 4.2); defaults standard, rad, real, normal1",
+      "properties": {
+        "format": {
+          "enum": [
+            "standard",
+            "decimal"
+          ]
+        },
+        "angle": {
+          "enum": [
+            "rad",
+            "deg",
+            "grad"
+          ]
+        },
+        "domain": {
+          "enum": [
+            "real",
+            "complex"
+          ]
+        },
+        "number_format": {
+          "type": "string",
+          "pattern": "^(normal1|normal2|fix[0-9]|sci[0-9])$"
+        },
+        "assistant": {
+          "type": "boolean"
+        },
+        "descending": {
+          "type": "boolean"
         }
       }
     }
