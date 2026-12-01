@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from cassim.core.dialect import default_dialect, dialect_named
-from cassim.core.session import Session
+from cassim.core.session import Session, same_value
 from cassim.core.settings import Angle, Calc, Domain
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -116,3 +116,63 @@ def test_the_classpads_spellings_and_argument_orders(line: str, shown: str) -> N
 )
 def test_the_classpads_distributions_and_statistics(line: str, value: float) -> None:
     assert float(classpad().eval(f"approx({line})").text) == pytest.approx(value, rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        ("solve(sin(x)=1/2,x)", "{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}"),  # digest 5
+        ("dSolve(y''=-9y,x,y)", "{y=const(1)*cos(3*x)+const(2)*sin(3*x)}"),
+        ("dSolve(y'=2y,x,y,x=0,y=3)", "{y=3*ⅇ^(2*x)}"),  # conditions in pairs
+        ("dSolve(y''=-9y,x,y,x=0,y=1,x=0,y'=0)", "{y=cos(3*x)}"),  # a derivative's value
+        ("dSolve(y'=x^2+y^2,x,y)", "dSolve(y'=x^2+y^2,x,y)"),  # no solution: kept as typed
+        ("impDiff(x^2+y^2=25,x,y)", "y'=-x/y"),
+        ("rSolve(a(n+1)=a(n)+5,a(1)=4)", "{a(n)=5*n-1}"),
+        ("trn([[1,2][3,4]])", "[[1,3][2,4]]"),  # each row in its own brackets
+        ("[[1][1]]", "[[1][1]]"),
+        ("[2,5]", "[2,5]"),  # one row
+        ("angle([1,0],[1,√3])", "π/3"),
+        ("toPol([1,1])", "[√2 ∠π/4]"),
+        ("arg(-1+√3*@i)", "2*π/3"),
+        ("toFrac(0.375)", "3/8"),
+        ("a*x+b|{a=2,b=5}", "2*x+5"),  # a list of conditions after |
+        ("x^2/4+y^2/9=1", "x^2/4+y^2/9=1"),
+    ],
+)
+def test_more_of_the_classpads_catalogue_and_forms(line: str, shown: str) -> None:
+    """Slice 8d: the ClassPad's arbitrary constants, prime notation, matrices, vectors and
+    recurrences (digest 3.3, 3.4 and 5)."""
+    assert classpad().eval(line).text == shown
+
+
+def test_solve_reads_a_stored_equation_and_drops_where_a_root_is_real() -> None:
+    session = classpad()
+    session.eval("x^2/4+y^2/9=1")
+    found = session.eval("solve(ans,y)")
+    assert found.text.startswith("{y=")
+    assert "≥" not in found.text
+    wanted = session.eval("{y=-3*√(4-x^2)/2,y=3*√(4-x^2)/2}").value
+    assert found.value is not None
+    assert wanted is not None
+    assert same_value(found.value, wanted)
+
+
+def test_names_are_case_sensitive_on_the_classpad() -> None:
+    """Digest 3.7: `A` and `a` are two variables; the Nspire folds them."""
+    session = classpad()
+    session.eval("1=>A")
+    assert session.eval("a").text == "a"
+    assert Session().eval("1→A").text == "1"
+
+
+def test_complex_mode_solves_over_the_complex_numbers_real_roots_first() -> None:
+    session = Session(basic_format.settings({"domain": "complex"}), dialect=CLASSPAD)
+    assert session.eval("solve(z^3=8,z)").text == "{z=2,z=-1-√3*ⅈ,z=-1+√3*ⅈ}"
+    assert classpad().eval("solve(z^2+2z+5=0,z)").text == "No Solution"  # Real
+
+
+def test_fmin_of_a_stored_decimal_expression() -> None:
+    """`ans` in Decimal mode keeps `^0.5`, on which SymPy's solveset never ends."""
+    session = Session(basic_format.settings({"format": "decimal"}), dialect=CLASSPAD)
+    session.eval("((t-3)^2+(2*t+1)^2)^0.5")
+    assert session.eval("fMin(ans,t,0,3)").text == "{MinValue=3.130495168,t=0.2}"

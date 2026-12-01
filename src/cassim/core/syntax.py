@@ -37,6 +37,11 @@ class Syntax:
     prefix_roots: bool = False
     # `[[1,2][3,4]]`: inside a matrix, `[` straight after `]` starts the next row (the ClassPad)
     adjacent_matrix_rows: bool = False
+    # `y'` and `y''` are names, free unless a differential equation binds them (the ClassPad's
+    # dSolve and impDiff results read so); otherwise `'` is a postfix operator
+    primed_names: bool = False
+    # `expr|{a=2,b=5}`: a list of conditions after `|` means all of them (the ClassPad)
+    listed_conditions: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )

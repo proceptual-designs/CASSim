@@ -77,6 +77,7 @@ class _Parser:
         self._commands = syntax.commands
         self._prefix_roots = syntax.prefix_roots
         self._adjacent_rows = syntax.adjacent_matrix_rows
+        self._listed_conditions = syntax.listed_conditions
         self._matrices = 0  # how many matrix literals the parser is inside
         self._tokens = tokenize(text, syntax)
         self._i = 0
@@ -245,7 +246,10 @@ class _Parser:
     def _binary(self, left: Expr) -> Binary:
         op = self._advance().text
         prec = BINARY_PREC[op]
-        return Binary(op, left, self._expr(prec if op in RIGHT_ASSOCIATIVE else prec + 1))
+        right = self._expr(prec if op in RIGHT_ASSOCIATIVE else prec + 1)
+        if op == "|" and self._listed_conditions and isinstance(right, ListLit):
+            right = _all_of(right) or right
+        return Binary(op, left, right)
 
     def _compare(self, first: Expr) -> Compare:
         rest: list[tuple[str, Expr]] = []
@@ -408,3 +412,13 @@ def parse(text: str, syntax: Syntax | None = None) -> Line:
 def parse_expression(text: str, syntax: Syntax | None = None) -> Expr:
     """Parse text that must be a single expression, such as a displayed result."""
     return _Parser(text, display=True, syntax=syntax).only_expression()
+
+
+def _all_of(items: ListLit) -> Expr | None:
+    """`{a=2,b=5}` after `|` as `a=2 and b=5`, where every item is a condition."""
+    if not items.items or not all(isinstance(item, Compare) for item in items.items):
+        return None
+    joined = items.items[0]
+    for item in items.items[1:]:
+        joined = Binary("and", joined, item)
+    return joined

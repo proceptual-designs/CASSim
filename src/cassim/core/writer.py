@@ -58,7 +58,8 @@ def node(value: Value, settings: Settings, conventions: Conventions, numbers: Nu
         return ast.Call(value.name, tuple(again(arg) for arg in value.args))
     if isinstance(value, ListValue):
         return ast.ListLit(tuple(again(item) for item in value.items))
-    return ast.Matrix(tuple(tuple(again(cell) for cell in row) for row in value.rows))
+    rows = tuple(tuple(again(cell) for cell in row) for row in value.rows)
+    return ast.Matrix(rows, bracketed=conventions.bracketed_rows)
 
 
 def text(value: Value, settings: Settings, conventions: Conventions, numbers: Numbers) -> str:

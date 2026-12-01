@@ -24,6 +24,8 @@ class Conventions:
     # The relation symbols, by SymPy's rel_op: `==` -> `=`, `<=` -> `≤`.
     relations: Mapping[str, str] = field(default_factory=dict)
     square_root: str = "sqrt"  # x^(1/2) is written as a call to this
+    # the root of a number or a name written without brackets: `√2`, `√x`
+    bare_roots: bool = False
     piecewise: str = "piecewise"  # a piecewise result is written as a call to this
     # `x>=-3 and x<=1` written as the one relation `-3≤x≤1`
     chain_bounds: bool = False
@@ -35,6 +37,12 @@ class Conventions:
     positive_first_beside_exponential: bool = False
     # a sum led by a negative power of a variable is written `-(x-1)`
     negative_sum_out: bool = False
+    # a matrix written with each row in brackets, `[[1,2][3,4]]`, not `[1,2;3,4]`
+    bracketed_rows: bool = False
+    # Arbitrary constants written as a call, by kind: `{"n": "constn"}` writes the integer `@n1`
+    # as `constn(1)` and `{"c": "const"}` the constant `c1` as `const(1)`. Not given, the name is
+    # written as it is (`@n1`, shown `n1`; `c1`).
+    arbitrary_calls: Mapping[str, str] = field(default_factory=dict)
 
     done_word: str = "Done"  # a command's result
     true_word: str = "true"
