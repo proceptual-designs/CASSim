@@ -2452,6 +2452,12 @@ def vector_angle(left: list[Raw], right: list[Raw]) -> Raw:
 def absolute_value_cases(relation: Raw) -> Raw | None:
     """`|u|=v` written without the absolute value, `u=v or u=-v`; None if `relation` is not an
     equation with `|u|` alone on one side."""
+    cases = absolute_value_case_list(relation)
+    return None if cases is None else sp.Or(*cases)
+
+
+def absolute_value_case_list(relation: Raw) -> tuple[Raw, Raw] | None:
+    """The cases of `absolute_value_cases` in order, `u=v` then `u=-v`."""
     if not isinstance(relation, sp.Eq):
         return None
     left, right = relation.lhs, relation.rhs
@@ -2460,7 +2466,7 @@ def absolute_value_cases(relation: Raw) -> Raw | None:
     if not isinstance(left, sp.Abs):
         return None
     inside = left.args[0]
-    return sp.Or(sp.Eq(inside, right, evaluate=False), sp.Eq(inside, -right, evaluate=False))
+    return sp.Eq(inside, right, evaluate=False), sp.Eq(inside, -right, evaluate=False)
 
 
 # Conversions and presentation
@@ -2533,6 +2539,18 @@ def proper_fraction_text(raw: Raw) -> tuple[Raw, Raw]:
 
 def factor_over_gaussian_integers(raw: Raw) -> Raw:
     return sp.factor(raw, extension=sp.I)
+
+
+def factor_over_complex(raw: Raw) -> Raw:
+    """The ClassPad's `factor` in Complex mode: over the complex numbers only where that splits
+    more factors off, so `z^2+9` is `(z+3ⅈ)(z-3ⅈ)` and `2x^2+5x-3` stays `(x+3)(2x-1)`."""
+    real = sp.factor(raw)
+    complex_ = sp.factor(raw, extension=sp.I)
+
+    def count(factored: Raw) -> int:
+        return sum(not part.is_number for part in sp.Mul.make_args(factored))
+
+    return complex_ if count(complex_) > count(real) else real
 
 
 def expand_trig(raw: Raw) -> Raw:

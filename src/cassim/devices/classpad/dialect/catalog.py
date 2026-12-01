@@ -18,7 +18,7 @@ from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eag
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, SYNTAX, TIError
 from cassim.core.settings import Angle, Domain, variable_key
-from cassim.core.valueops import raw_of, vector_parts
+from cassim.core.valueops import map_value, raw_of, vector_parts
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
 
 CATALOG = Catalog(base=SHARED)
@@ -420,11 +420,15 @@ def _arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @eager("absExpand", 1, into=CATALOG)
-def _abs_expand(_host: Host, args: list[Value]) -> Value:
-    """`absExpand(|u|=v)`: `u=v or u=-v` [TBC: the form; equations only for now]."""
+def _abs_expand(host: Host, args: list[Value]) -> Value:
+    """`absExpand(|u|=v)`: `u=v or u=-v`, the positive case first (ClassPad emulator check 1,
+    abs-equation; equations only for now)."""
     value = args[0]
-    expanded = cas.absolute_value_cases(value.raw) if isinstance(value, Expr) else None
-    return Expr(expanded) if expanded is not None else value
+    cases = cas.absolute_value_case_list(value.raw) if isinstance(value, Expr) else None
+    if cases is None:
+        return value
+    text = " or ".join(host.text(Expr(case)) for case in cases)
+    return Shown(Expr(cas.absolute_value_cases(raw_of(value))), text)
 
 
 _MAX_ORDER = 4  # up to the fourth derivative
@@ -438,7 +442,8 @@ def _primes(name: str) -> list[str]:
 def _d_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`dSolve(E,x,y[,x=a,y=b[,x=c,y'=d]])`: the solution as a list, `{y=3*ⅇ^(2*x)}`. The
     conditions come in pairs, a value of x and the value there of y or of a derivative (digest
-    3.4). Without a solution it is kept as typed [TBC]."""
+    3.4). Without a solution the equation comes back in a list, `{y'=x^2+y^2}` (ClassPad emulator
+    check 1, dsolve.no-analytic; with initial values [TBC])."""
     x, y = _name_of(host, args[1]), _name_of(host, args[2])
     if len(args) % 2 == 0:
         raise TIError(DATA_TYPE)
@@ -452,7 +457,7 @@ def _d_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         conditions = cas.conjunction(conditions, _initial_value(host, (x, y), where, what))
     solution = cas.solve_ode(conditions, variable, y)
     if solution is None:
-        return Unevaluated("dSolve", tuple(host.expr(arg) for arg in args))
+        return ListValue((host.expr(args[0]),))
     return ListValue((Expr(solution),))
 
 
@@ -478,3 +483,19 @@ def _r_solve(_host: Host, args: list[Value]) -> Value:
     if found is None:
         return Unevaluated("rSolve", tuple(args))
     return ListValue((Expr(found),))
+
+
+def _factor_complex(host: Host, args: list[Value]) -> Value:
+    """`factor` factors over the complex numbers in Complex mode, and there is no `cFactor`:
+    the ClassPad keeps `cFactor(z^2+9)` as an unknown function (emulator check 1, factor-over-c)."""
+    real = _shared("factor")
+    assert isinstance(real, EagerEntry)
+    if host.settings.domain is Domain.REAL:
+        return real.run(host, args)
+    if len(args) > 1:
+        return real.run(host, args)
+    return map_value(lambda value: Expr(cas.factor_over_complex(raw_of(value))), args[0])
+
+
+CATALOG.add_function(EagerEntry("factor", _factor_complex, 1, 2, cas=False))
+CATALOG.hide("cFactor")

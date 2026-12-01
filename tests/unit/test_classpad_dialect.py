@@ -130,7 +130,7 @@ def test_the_classpads_distributions_and_statistics(line: str, value: float) -> 
         ("dSolve(y''=-9y,x,y)", "{y=const(1)*cos(3*x)+const(2)*sin(3*x)}"),
         ("dSolve(y'=2y,x,y,x=0,y=3)", "{y=3*ⅇ^(2*x)}"),  # conditions in pairs
         ("dSolve(y''=-9y,x,y,x=0,y=1,x=0,y'=0)", "{y=cos(3*x)}"),  # a derivative's value
-        ("dSolve(y'=x^2+y^2,x,y)", "dSolve(y'=x^2+y^2,x,y)"),  # no solution: kept as typed
+        ("dSolve(y'=x^2+y^2,x,y)", "{y'=x^2+y^2}"),  # no solution: the equation (check 1)
         ("impDiff(x^2+y^2=25,x,y)", "y'=-x/y"),
         ("rSolve(a(n+1)=a(n)+5,a(1)=4)", "{a(n)=5*n-1}"),
         ("trn([[1,2][3,4]])", "[[1,3][2,4]]"),  # each row in its own brackets
@@ -266,3 +266,15 @@ def test_standard_mode_turns_a_typed_decimal_into_a_fraction() -> None:
     session.settings = basic_format.settings({"format": "decimal"})
     assert session.eval("0.234+0.0716").text == "0.3056"
     assert Session(dialect=NSPIRE).eval("0.234+0.0716").text == "0.3056"
+
+
+def test_factor_works_over_the_complex_numbers_in_complex_mode_and_there_is_no_cfactor() -> None:
+    """ClassPad emulator check 1 (factor-over-c, abs-equation)."""
+    session = classpad()
+    assert session.eval("cFactor(z^2+9)").text == "cFactor(z^2+9)"  # an unknown function
+    assert session.eval("factor(z^2+9)").text == "z^2+9"
+    assert session.eval("absExpand(abs(2x-1)=5)").text == "2*x-1=5 or 2*x-1=-5"
+    session.settings = basic_format.settings({"domain": "complex"})
+    assert session.eval("factor(z^2+9)").text == "(z-3*ⅈ)*(z+3*ⅈ)"
+    assert session.eval("factor(2x^2+5x-3)").text == "(x+3)*(2*x-1)"  # no monic factors
+    assert Session(dialect=NSPIRE).eval("cFactor(z^2+9)").text != "cFactor(z^2+9)"
