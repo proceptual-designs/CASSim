@@ -241,6 +241,11 @@ def test_the_math_keyboards_have_the_device_layout() -> None:
                      "<", ">", "( )", "{ }", "[ ]"]  # fmt: skip
     assert not keyboards.MATH1.rows[0][0].enabled  # Line: template input comes later
     assert keyboards.keyboard("Var", capitals=True).rows[0][0].label == "A"
+    # ClassPad emulator check 1, D1: Var has six letters a row; Math1's mixed fraction is greyed
+    var = keyboards.keyboard("Var")
+    assert [k.label for k in var.rows[0]] == list("abcdef")
+    assert [k.label for k in var.rows[4]] == ["y", "z", "( )", ",", "⇒", "CAPS"]
+    assert not keyboards.MATH1.rows[3][0].enabled
     with pytest.raises(KeyError):
         keyboards.keyboard("Catalog")
 
