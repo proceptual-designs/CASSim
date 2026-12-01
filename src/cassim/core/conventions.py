@@ -1,0 +1,44 @@
+"""A dialect's output conventions: how the shared CAS writes a result (SDD-16 3.1, stage 4).
+
+The SymPy adapter builds a result's syntax tree and its LaTeX; it is the only module that may
+touch SymPy (AGENTS.md), so its printers stay there. What differs between devices is not the
+printing machinery but its habits: which symbols stand for ⅇ and ⅈ, the words between
+conditions, the order of factors, whether a pair of bounds is written as one chained relation.
+Those are data, held here and given to the printers by the dialect's formatter. The Nspire's
+are `devices/nspire/dialect/conventions.py`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Conventions:
+    # ---- the syntax tree (linear text) --------------------------------------------------------
+    # Names of the constants, by a neutral key: pi, e, i, infinity, undefined.
+    constants: Mapping[str, str] = field(default_factory=dict)
+    # A CAS function's name as the device writes it (`log` -> `ln`), where it differs.
+    function_names: Mapping[str, str] = field(default_factory=dict)
+    # The relation symbols, by SymPy's rel_op: `==` -> `=`, `<=` -> `≤`.
+    relations: Mapping[str, str] = field(default_factory=dict)
+    square_root: str = "sqrt"  # x^(1/2) is written as a call to this
+    piecewise: str = "piecewise"  # a piecewise result is written as a call to this
+    # `x>=-3 and x<=1` written as the one relation `-3≤x≤1`
+    chain_bounds: bool = False
+    # a surd after the factors with variables: `h^3*√(3)`
+    surds_after_variables: bool = False
+    # an arbitrary integer before π: `n2·π`
+    integers_before_pi: bool = False
+    # beside an exponential a sum starts with a positive term: `(1-x)·ⅇ^(-x)`
+    positive_first_beside_exponential: bool = False
+    # a sum led by a negative power of a variable is written `-(x-1)`
+    negative_sum_out: bool = False
+
+    # ---- LaTeX (the 2D display) ----------------------------------------------------------------
+    latex_constants: Mapping[str, str] = field(default_factory=dict)  # by the neutral keys
+    latex_and: str = r"\ \mathbf{and}\ "
+    latex_or: str = r"\ \mathbf{or}\ "
+    latex_inverse_trig: str = "abbreviated"  # SymPy's inv_trig_style
+    latex_ln: bool = False  # log written as ln

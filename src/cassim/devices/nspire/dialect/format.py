@@ -18,6 +18,7 @@ from cassim.core.values import (
     Void,
 )
 from cassim.devices.nspire.dialect import pretty
+from cassim.devices.nspire.dialect.conventions import CONVENTIONS
 
 # Fix mode keeps fixed form up to this size.
 _LARGEST_FIX = Decimal(10) ** 12
@@ -141,7 +142,9 @@ def _atom_node(value: Str | Bool | Void | Empty | Shown) -> ast.Expr:
 def _node(value: Value, settings: Settings) -> ast.Expr:
     if isinstance(value, Expr):
         return cas.to_ast(
-            value.raw, lambda d: decimal_text(d, settings.digits, settings.exp_format)
+            value.raw,
+            lambda d: decimal_text(d, settings.digits, settings.exp_format),
+            CONVENTIONS,
         )
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_node(value)
@@ -184,7 +187,7 @@ def to_latex(value: Value, settings: Settings | None = None, *, logic_symbols: b
             if settings is None
             else lambda number: decimal_text(number, settings.digits, settings.exp_format)
         )
-        return cas.latex(value.raw, decimal_text=decimal, logic_symbols=logic_symbols)
+        return cas.latex(value.raw, CONVENTIONS, decimal_text=decimal, logic_symbols=logic_symbols)
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_latex(value)
     if isinstance(value, Unevaluated):
