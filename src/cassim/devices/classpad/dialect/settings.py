@@ -39,3 +39,35 @@ def settings(basic_format: dict[str, object], base: Settings | None = None) -> S
         ascii=start.ascii,
         logic=start.logic,
     )
+
+
+# The status bar (SDD-16 section 4.2): `Alg Standard Real Rad`; tapping a word changes it
+_FORMAT_WORDS = {Calc.AUTO: "Standard", Calc.APPROXIMATE: "Decimal"}
+_DOMAIN_WORDS = {Domain.REAL: "Real", Domain.RECTANGULAR: "Cplx"}
+_ANGLE_WORDS = {Angle.RADIAN: "Rad", Angle.DEGREE: "Deg", Angle.GRADIAN: "Gra"}
+_NEXT_ANGLE = {Angle.RADIAN: "deg", Angle.DEGREE: "grad", Angle.GRADIAN: "rad"}
+
+
+def status_words(current: Settings) -> tuple[str, str, str, str]:
+    """The status bar's words: Alg (Assistant is not built), Standard or Decimal, Real or
+    Cplx, and Rad, Deg or Gra."""
+    return (
+        "Alg",
+        _FORMAT_WORDS.get(current.calc, "Standard"),
+        _DOMAIN_WORDS.get(current.domain, "Real"),
+        _ANGLE_WORDS.get(current.angle, "Rad"),
+    )
+
+
+def toggled(current: Settings, item: str) -> Settings:
+    """The settings after tapping a status bar item: `format`, `domain` or `angle` (Rad, Deg,
+    Gra in turn)."""
+    if item == "format":
+        change = "decimal" if current.calc is Calc.AUTO else "standard"
+    elif item == "domain":
+        change = "complex" if current.domain is Domain.REAL else "real"
+    elif item == "angle":
+        change = _NEXT_ANGLE.get(current.angle, "rad")
+    else:
+        return current
+    return settings({item: change}, base=current)
