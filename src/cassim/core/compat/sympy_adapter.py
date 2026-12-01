@@ -2395,6 +2395,19 @@ def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
     return radius, sp.atan2(y, x), sp.acos(z / radius)
 
 
+def alternatives(raw: Raw) -> tuple[Raw, ...] | None:
+    """A result's alternatives, neutrally (SDD-16 3.1): the parts of an `or` (`x=-2 or x=3`), a
+    lone relation as one, none for `false`. None for anything else, which is not a set of
+    solutions. A dialect writes them its own way: the ClassPad as a list `{x=-2,x=3}`."""
+    if raw is sp.false:
+        return ()
+    if isinstance(raw, sp.Or):
+        return tuple(_ordered("or", raw.args))
+    if isinstance(raw, sp.core.relational.Relational | sp.And):
+        return (raw,)
+    return None
+
+
 def proper_fraction_text(raw: Raw) -> tuple[Raw, Raw]:
     """Split a rational number into its integer part and fractional part, both of its sign."""
     whole = integer_part(raw)

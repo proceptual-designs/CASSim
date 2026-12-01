@@ -35,7 +35,7 @@ cases:
     source: inferred
     note: Inferred from activities (generic shape), not captured from an emulator. Ascending order of
       roots assumed.
-  status: pending
+  status: pass
 - id: cp.methods.solve.surd-roots
   device: classpad
   app: main
@@ -67,7 +67,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; Normal 1 shows 10 significant digits.
-  status: pending
+  status: pass
 - id: cp.methods.solve.default-variable
   device: classpad
   app: main
@@ -124,7 +124,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.base-2-exact-form
   device: classpad
   app: main
@@ -139,7 +139,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; emulator must settle log display form.
-  status: pending
+  status: pass
 - id: cp.methods.solve.log-base-syntax
   device: classpad
   app: main
@@ -191,7 +191,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; placement of | after solve( ) vs inside is unverified (both are common on ClassPad).
-  status: pending
+  status: pass
 - id: cp.methods.solve.trig-degree
   device: classpad
   app: main
@@ -208,7 +208,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.from-graph-function
   device: classpad
   app: main
@@ -248,7 +248,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; 'done' lower case seen in book screenshots.
-  status: pending
+  status: pass
 - id: cp.methods.define.restricted-domain
   device: classpad
   app: main
@@ -292,7 +292,7 @@ cases:
     source: inferred
     note: Inferred; ClassPad's automatic simplification of these is exactly what the books ask students
       to record, so an emulator capture is needed.
-  status: pending
+  status: pass
 - id: cp.methods.with-operator.substitute
   device: classpad
   app: main
@@ -323,7 +323,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.algebra.factor
   device: classpad
   app: main
@@ -340,7 +340,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.algebra.expand-diff-factor-chain
   device: classpad
   app: main
@@ -528,7 +528,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.integral-definite
   device: classpad
   app: main
@@ -550,7 +550,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.integral-area-between
   device: classpad
   app: main
@@ -564,7 +564,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.fundamental-theorem
   device: classpad
   app: main
@@ -601,7 +601,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; lim(expr,var,point[,dir]) syntax from CP400 guide.
-  status: pending
+  status: pass
 - id: cp.methods.calc.limit-two-sided-undefined
   device: classpad
   app: main
@@ -617,7 +617,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; emulator must settle.
-  status: pending
+  status: pass
 - id: cp.methods.calc.first-principles
   device: classpad
   app: main
@@ -633,7 +633,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.numeric.approx-and-toggle
   device: classpad
   app: main
@@ -684,7 +684,7 @@ cases:
     source: inferred
     note: Inferred; threshold (|x|<0.01 for Normal 1, <1E-9 for Normal 2) from general Casio behaviour,
       emulator must confirm.
-  status: pending
+  status: pass
 - id: cp.methods.numeric.fix3
   device: classpad
   app: main
@@ -748,7 +748,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.trig.degree-standard-exact
   device: classpad
   app: main
@@ -890,7 +890,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.methods.prob.inverse-normal
   device: classpad
   app: main
@@ -931,7 +931,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; own pdf.
-  status: pending
+  status: pass
 - id: cp.methods.prob.random-int
   device: classpad
   app: main
@@ -981,7 +981,7 @@ cases:
     source: inferred
     note: 'Inferred; Main-defined f used in Spreadsheet cells. In Spreadsheet: A2=0.1, A3 =A2/10 filled
       down to A6; B2 =(f(A2)-f(0))/A2 filled down. Expect B6 ≈ 0.6931495 (approaches ln 2 = 0.6931471806).'
-  status: pending
+  status: pass
 - id: cp.spec.complex.arithmetic
   device: classpad
   app: main
@@ -1002,7 +1002,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; i typed with Shift (-) or the keyboard i key.
-  status: pending
+  status: pass
 - id: cp.spec.complex.cexpand
   device: classpad
   app: main
@@ -1123,7 +1123,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; emulator must settle.
-  status: pending
+  status: pass
 - id: cp.spec.complex.roots-of-unity-style
   device: classpad
   app: main
@@ -1158,7 +1158,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not in books verbatim.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.store-and-dot
   device: classpad
   app: main
@@ -1298,7 +1298,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.matrix.basic
   device: classpad
   app: main
@@ -1378,7 +1378,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; the forms are exactly what the books ask students to record.
-  status: pending
+  status: pass
 - id: cp.spec.trig.simplify-identity
   device: classpad
   app: main
@@ -1447,7 +1447,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; expand-with-variable behaviour from general ClassPad knowledge, not seen in the books.
-  status: pending
+  status: pass
 - id: cp.spec.algebra.abs-equation
   device: classpad
   app: main
@@ -1479,7 +1479,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; chained-inequality output form assumed.
-  status: pending
+  status: pass
 - id: cp.spec.calc.implicit
   device: classpad
   app: main
@@ -1530,7 +1530,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.calc.volume-of-revolution
   device: classpad
   app: main
@@ -1548,7 +1548,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.calc.arc-length
   device: classpad
   app: main
@@ -1689,7 +1689,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.number.mod
   device: classpad
   app: main
@@ -1706,7 +1706,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.solve.rearrange
   device: classpad
   app: main
@@ -1723,7 +1723,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.solve.substitution
   device: classpad
   app: main
@@ -1783,7 +1783,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.matrix.arithmetic
   device: classpad
   app: main
@@ -1823,7 +1823,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.matrix.inverse-solve
   device: classpad
   app: main
@@ -1900,7 +1900,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.recursion.rsolve-geometric
   device: classpad
   app: sequence
@@ -1966,7 +1966,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.finance.effective-rate
   device: classpad
   app: main
@@ -1984,7 +1984,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 app_cases:
 - id: cp.app.graph.gsolve-root-max-min
   device: classpad

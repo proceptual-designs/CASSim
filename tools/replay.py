@@ -1,6 +1,7 @@
 """Replay the golden corpus against the engine.
 
-`python -m tools.replay` runs every case, whatever its status, and prints a summary. Only the
+`python -m tools.replay [--device classpad] [-v]` runs every case of a device's corpus (the
+Nspire's unless named), whatever its status, and prints a summary. Only the
 pytest module `tests/corpus/test_replay.py` enforces results.
 """
 
@@ -8,13 +9,14 @@ import io
 import sys
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 import cassim.devices.nspire.dialect  # noqa: F401  (registers the Nspire's dialect)
+from cassim.core.dialect import Dialect, dialect_named
 from cassim.core.session import Result, Session, same_value
 from cassim.core.settings import PRESETS, Settings, updated
 from cassim.core.values import Void
@@ -53,7 +55,29 @@ def load_app_cases(device: str = "nspire") -> Iterator[Case]:
 
 
 def case_settings(case: Case) -> Settings:
+    if case.get("device") == "classpad":
+        from cassim.devices.classpad.dialect import settings as basic_format
+
+        return basic_format.settings(case.get("settings", {}))
     return updated(PRESETS[case.get("course", "none")], case.get("settings", {}))
+
+
+def case_dialect(case: Case) -> Dialect:
+    """The dialect a case is read and written in: its device's (the Nspire's unless named)."""
+    device = case.get("device", "nspire")
+    if device == "classpad":
+        import cassim.devices.classpad.dialect  # noqa: F401  (registers it)
+    return dialect_named(device)
+
+
+def _changed(session: Session, changes: dict[str, Any]) -> None:
+    """A step's `set`, in the settings of the session's device."""
+    if session.dialect.name == "classpad":
+        from cassim.devices.classpad.dialect import settings as basic_format
+
+        session.settings = basic_format.settings(changes, base=session.settings)
+    else:
+        session.set(**changes)
 
 
 def _error_failure(step: Step, result: Result) -> str | None:
@@ -63,7 +87,7 @@ def _error_failure(step: Step, result: Result) -> str | None:
     return None if wanted in result.error else f"{step['in']}: wrong error: {result.error}"
 
 
-def _result_failure(step: Step, result: Result, settings: Settings) -> str | None:
+def _result_failure(step: Step, result: Result, settings: Settings, dialect: Dialect) -> str | None:
     if result.error is not None:
         return f"{step['in']}: {result.error}"
     compare = step.get("compare", "canonical")
@@ -74,15 +98,19 @@ def _result_failure(step: Step, result: Result, settings: Settings) -> str | Non
     if compare == "text":
         wanted_text = str(step["out"])
         return None if result.text == wanted_text else f"{step['in']}: got {result.text}"
-    return _value_failure(step, result, settings, compare)
+    return _value_failure(step, result, settings, compare, dialect)
 
 
-def _value_failure(step: Step, result: Result, settings: Settings, compare: str) -> str | None:
+def _value_failure(
+    step: Step, result: Result, settings: Settings, compare: str, dialect: Dialect
+) -> str | None:
     expected = str(step["out"])
-    if expected == "Done":
+    if expected in {"Done", "done"}:
         return None if isinstance(result.value, Void) else f"{step['in']}: got {result.text}"
-    # Expected text is read with CAS on and Auto, so it means what it shows.
-    reader = Session(Settings(angle=settings.angle))
+    # Expected text is read with CAS on and Auto (Standard on the ClassPad), so it means what it
+    # shows, in the same dialect as the case.
+    reader = Session(dialect=dialect)
+    reader.settings = replace(reader.settings, angle=settings.angle)
     wanted = reader.eval(expected)
     if wanted.value is None or result.value is None:
         return f"{step['in']}: cannot read expected {expected}: {wanted.error}"
@@ -96,19 +124,19 @@ def _run_step(session: Session, step: Step, texts: list[str]) -> str | None:
     if step.get("new_problem"):
         session.new_problem()
     elif "set" in step:
-        session.set(**step["set"])
+        _changed(session, step["set"])
     elif "in" in step:
         result = session.eval(step["in"])
         if result.error is None:
             texts.append(result.text)
         if step.get("error"):
             return _error_failure(step, result)
-        return _result_failure(step, result, session.settings)
+        return _result_failure(step, result, session.settings, session.dialect)
     return None
 
 
 def run_case(case: Case) -> Outcome:
-    session = Session(case_settings(case))
+    session = Session(case_settings(case), dialect=case_dialect(case))
     texts: list[str] = []
     try:
         for step in case["steps"]:
@@ -124,7 +152,8 @@ def main() -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     verbose = "-v" in sys.argv
-    outcomes = [run_case(case) for case in load_cases()]
+    device = sys.argv[sys.argv.index("--device") + 1] if "--device" in sys.argv else "nspire"
+    outcomes = [run_case(case) for case in load_cases(device)]
     for outcome in outcomes:
         if verbose or outcome.crashed:
             state = "pass" if outcome.passed else "FAIL"
