@@ -112,16 +112,19 @@ MATH2 = Keyboard(
             _key("i", "ⅈ", "The imaginary unit"),
             _key("∞", tip="Infinity"),
         ),
-        (
+        (  # seen on the device (2024 Methods video bqlWnVQFwHY 4:33; How Do I book p. 77)
+            _key("|■|", "abs(", "Absolute value"),
             _key("d/d■", "diff(", "Derivative: diff(expression,variable)"),
             _key("d²/d■²", "diff(", "Second derivative: diff(expression,variable,2)"),
-            _key("∫■d■", "∫(", "Integral: ∫(expression,variable)"),
-            _key("∫ₐᵇ", "∫(", "Definite integral: ∫(expression,variable,lower,upper)"),
+            # One ∫ template; its bounds are left empty for an indefinite integral
+            _key(
+                "∫", "∫(", "Integral: ∫(expression,variable) or ∫(expression,variable,lower,upper)"
+            ),
             _key("lim", "lim(", "Limit: lim(expression,variable,point)"),
         ),
         (
             Key("[■ ■]", "[[,]]", back=3, tip=_MATRIX_TIP),
-            Key("[■;■]", "[[][]]", back=3, tip=_MATRIX_TIP),
+            Key("[■;■]", "[[][]]", back=4, tip=_MATRIX_TIP),
             Key("[■■;■■]", "[[,][,]]", back=6, tip=_MATRIX_TIP),
             _key("Σ", "Σ(", "Sum: Σ(expression,variable,lower,upper)"),
             _key("Π", "Π(", "Product: Π(expression,variable,lower,upper)"),
@@ -146,7 +149,9 @@ MATH3 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
             _key("dSlv", "dSolve(", "dSolve(equation,x,y) or with conditions"),
             _key("'", tip="Prime: y'"),
-            _key('"', tip="Second derivative mark"),
+            # The piecewise brace, a 2D template (How Do I book p. 53 and its screens; a video's
+            # blurred `"` was this key). Greyed until 2D input: its line form is not known.
+            Key("{■■", tip="Piecewise function: comes with 2D input"),
             _key("|", tip="With: expression|condition"),
         ),
         (_key("<"), _key(">"), _pair("( )"), _pair("{ }"), _pair("[ ]")),
