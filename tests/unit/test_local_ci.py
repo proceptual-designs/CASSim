@@ -164,3 +164,58 @@ def test_a_draft_prs_check_passes_without_tests_and_a_ready_prs_requires_them() 
     assert draft in check
     assert ready in check
     assert check.index(ready) < check.index('[[ "$CHANGES_RESULT" == success')
+
+
+def test_the_quick_checks_run_before_pytest() -> None:
+    """A traceability slip failed a run after ten minutes of tests (2026-12-01)."""
+    steps = [" ".join(step) for step in local_ci.PYTHON_STEPS]
+    pytest_at = next(n for n, step in enumerate(steps) if step.startswith("uv run pytest"))
+    for quick in ("ruff format", "ruff check", "ty check", "tools.traceability"):
+        assert next(n for n, step in enumerate(steps) if quick in step) < pytest_at
+    assert next(n for n, step in enumerate(steps) if "coverage_check" in step) > pytest_at
+
+
+@pytest.mark.parametrize(
+    ("changed", "scope"),
+    [
+        (["docs/SRS.md", "corpus/classpad/001_seed.yaml"], "none"),
+        (["src/cassim/core/evaluator.py", "tests/unit/test_session.py"], "none"),
+        (["README.md", "LICENSE"], "none"),
+        (["src/cassim/devices/classpad/menus.py"], "ci"),
+        (["tools/ref_matrix.py"], "ci"),
+        (["docs/SRS.md", "src/cassim/device/engine.py"], "full"),
+        (["src/cassim/app/web.py"], "full"),
+        (["uv.lock"], "full"),
+        (["tests/e2e/test_pwa.py"], "full"),
+        ([], "none"),
+    ],
+)
+def test_the_browser_tests_follow_what_changed(changed: list[str], scope: str) -> None:
+    assert local_ci.browser_scope(changed)[0] == scope
+
+
+def test_a_branch_is_compared_with_main_and_main_with_origin(repo: Path) -> None:
+    _git(repo, "branch", "-M", "main")
+    assert local_ci.base() == "origin/main"
+    _git(repo, "switch", "-q", "-c", "feature")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "x.md").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "docs")
+    assert local_ci.base() == "main"
+    assert local_ci.changed_since("main") == ["docs/x.md"]
+    assert local_ci.changed_since("no-such-branch") is None
+
+
+def test_ci_asks_local_ci_whether_the_browser_tests_are_needed(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _git(repo, "branch", "-M", "main")
+    _git(repo, "switch", "-q", "-c", "feature")
+    (repo / "page.py").write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "code")
+    assert local_ci.main(["--browser-needed", "main"]) == 0
+    assert capsys.readouterr().out.strip() == "true"
+    workflow = Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
+    assert "tools.local_ci --browser-needed" in workflow.read_text(encoding="utf-8")
