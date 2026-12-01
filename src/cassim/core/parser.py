@@ -406,7 +406,22 @@ def _flatten_nested(matrix: Matrix) -> Matrix:
 def parse(text: str, syntax: Syntax | None = None) -> Line:
     """Parse one entry line in `syntax` (the Nspire's unless named). Raises TISyntaxError if it
     cannot be read."""
+    if syntax is not None and syntax.closes_brackets:
+        text = _closed(text, syntax)
     return _Parser(text, syntax=syntax).line()
+
+
+def _closed(text: str, syntax: Syntax) -> str:
+    """`text` with the round brackets it leaves open closed at the end: `(2` is `(2)`."""
+    try:
+        tokens = tokenize(text, syntax)
+    except TISyntaxError:
+        return text  # the parser reports it
+    depth = 0
+    for token in tokens:
+        if token.kind is Kind.OP and token.text in "()":
+            depth += 1 if token.text == "(" else -1
+    return text + ")" * depth if depth > 0 else text
 
 
 def parse_expression(text: str, syntax: Syntax | None = None) -> Expr:

@@ -10,7 +10,7 @@
 - `fMin` and `fMax` give the value and where it is, `{MinValue=3,x=2}`, and take bounds.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 from cassim.core import angles, ast
 from cassim.core.catalog import SHARED, Catalog
@@ -18,7 +18,7 @@ from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eag
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, SYNTAX, TIError
 from cassim.core.settings import Angle, Domain, variable_key
-from cassim.core.valueops import raw_of, vector_parts
+from cassim.core.valueops import map_value, raw_of, vector_parts
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
 
 CATALOG = Catalog(base=SHARED)
@@ -42,7 +42,7 @@ def solutions(value: Value) -> Value:
         each = tuple(cas.conjuncts(parts[0]))
         if all(cas.equation_sides(part) is not None for part in each):
             parts = each
-    return ListValue(tuple(Expr(part) for part in _in_order(parts)))
+    return ListValue(tuple(Expr(part) for part in cas.separate_families(_in_order(parts))))
 
 
 def _without_conditions(part: Raw) -> Raw:
@@ -83,14 +83,35 @@ def _listed(name: str) -> None:
 
     def listed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         given = args if len(args) > 1 else (*args, X)
+        # A condition inside, `solve(cos(2x)|0≤x≤2π,x)`, restricts the solutions as one after
+        # does (2024 Methods 4MbXL-xzfqA 3:50: `{x=π/4,x=3·π/4,x=5·π/4,x=7·π/4}`)
+        first = given[0]
+        if isinstance(first, ast.Binary) and first.op == "|":
+            inner = ast.Call(shared.name, (first.left, *given[1:]))
+            return host.expr(ast.Binary("|", inner, first.right))
         # `solve(E)` with no relation means E=0 (digest 3.4)
         if not _relation(host, given[0]):
             given = (ast.Compare(given[0], (("=", ast.Number("0")),)), *given[1:])
         # In Complex, solve finds the complex solutions too (digest 3.2)
         real = name != "solve" or host.settings.domain is Domain.REAL
-        return solutions((run if real else complex_run)(host, given))
+        return _in_listed_order(host, solutions((run if real else complex_run)(host, given)), given)
 
     CATALOG.add_function(LazyEntry(shared.name, listed, 1, shared.high, shared.cas))
+
+
+def _in_listed_order(host: Host, found: Value, given: Sequence[ast.Expr]) -> Value:
+    """A system's solution in the order its variables were listed: `solve({x+y=3,x-y=1},{y,x})`
+    is `{y=1,x=2}` (ClassPad emulator check 1, F4a)."""
+    if len(given) < 2 or not isinstance(given[1], ast.ListLit) or not isinstance(found, ListValue):  # noqa: PLR2004
+        return found
+    names = [item.text for item in given[1].items if isinstance(item, ast.Name)]
+
+    def place(item: Value) -> int:
+        sides = cas.equation_sides(item.raw) if isinstance(item, Expr) else None
+        name = host.text(Expr(sides[0])) if sides is not None else ""
+        return names.index(name) if name in names else len(names)
+
+    return ListValue(tuple(sorted(found.items, key=place)))
 
 
 for _name in ("solve", "cSolve"):
@@ -159,6 +180,7 @@ for _row in (
     ("int", "iPart", (0,), (1, 1)),  # the ClassPad's int truncates: int(-2.5) is -2
     ("intg", "floor", (0,), (1, 1)),
     ("tanLine", "tangentLine", (0, 1, 2), (3, 3)),
+    ("normal", "normalLine", (0, 1, 2), (3, 3)),  # right side only (check 1, F5)
     ("re", "real", (0,), (1, 1)),
     ("im", "imag", (0,), (1, 1)),
     ("conjg", "conj", (0,), (1, 1)),
@@ -254,9 +276,10 @@ def _extreme(name: str, label: str) -> Callable[[Host, tuple[ast.Expr, ...]], Va
         whole = host.expr(expression)
         if not isinstance(whole, Expr):
             return found
-        extreme = cas.substitute(whole.raw, sides[0], sides[1])
+        extreme = cas.integer_simplified(cas.substitute(whole.raw, sides[0], sides[1]))
+        found = Expr(cas.equation(sides[0], cas.integer_simplified(sides[1])))
         value = Expr(cas.equation(cas.symbol(label), extreme))
-        if len(args) >= 4:  # noqa: PLR2004
+        if len(args) >= 4 and not cas.has_arbitrary_integer(sides[1]):  # noqa: PLR2004
             ties = _every_point(host, expression, variable, extreme, (args[2], args[3]))
             if ties:
                 return ListValue((value, *ties))
@@ -305,7 +328,8 @@ for _name, _label in (("fMin", "MinValue"), ("fMax", "MaxValue")):
     CATALOG.add_function(
         LazyEntry(f"shared {_name}", _shared_entry.run, 2, 2, cas=True)  # ty: ignore
     )
-    CATALOG.add_function(LazyEntry(_name, _extreme(f"shared {_name}", _label), 1, 4, cas=True))
+    # A fifth argument, from the "numerically" dialog (check 1, C6), sets the search precision
+    CATALOG.add_function(LazyEntry(_name, _extreme(f"shared {_name}", _label), 1, 5, cas=True))
 
 
 # ---- arbitrary constants ------------------------------------------------------------------------
@@ -414,11 +438,15 @@ def _arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @eager("absExpand", 1, into=CATALOG)
-def _abs_expand(_host: Host, args: list[Value]) -> Value:
-    """`absExpand(|u|=v)`: `u=v or u=-v` [TBC: the form; equations only for now]."""
+def _abs_expand(host: Host, args: list[Value]) -> Value:
+    """`absExpand(|u|=v)`: `u=v or u=-v`, the positive case first (ClassPad emulator check 1,
+    abs-equation; equations only for now)."""
     value = args[0]
-    expanded = cas.absolute_value_cases(value.raw) if isinstance(value, Expr) else None
-    return Expr(expanded) if expanded is not None else value
+    cases = cas.absolute_value_case_list(value.raw) if isinstance(value, Expr) else None
+    if cases is None:
+        return value
+    text = " or ".join(host.text(Expr(case)) for case in cases)
+    return Shown(Expr(cas.absolute_value_cases(raw_of(value))), text)
 
 
 _MAX_ORDER = 4  # up to the fourth derivative
@@ -430,24 +458,55 @@ def _primes(name: str) -> list[str]:
 
 @lazy("dSolve", 3, 3 + 2 * _MAX_ORDER, into=CATALOG)
 def _d_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
-    """`dSolve(E,x,y[,x=a,y=b[,x=c,y'=d]])`: the solution as a list, `{y=3*ⅇ^(2*x)}`. The
-    conditions come in pairs, a value of x and the value there of y or of a derivative (digest
-    3.4). Without a solution it is kept as typed [TBC]."""
+    """`dSolve(E,x,y[,x=a,y=b[,x=c,y'=d]])`: the solution as a list, `{y=3*ⅇ^(2*x)}`. A
+    condition is a pair, a value of x and the value there of y or of a derivative (digest 3.4),
+    or one equation `y(0)=2`, as the Interactive dialog enters it (ClassPad emulator check 1,
+    C11). Without a solution the equation comes back in a list, `{y'=x^2+y^2}` (check 1,
+    dsolve.no-analytic; with initial values [TBC])."""
     x, y = _name_of(host, args[1]), _name_of(host, args[2])
-    if len(args) % 2 == 0:
-        raise TIError(DATA_TYPE)
     variable = cas.symbol(x)
     bindings: dict[str, Value] = {x: Expr(variable), y: Expr(cas.function_of(y, variable))}
     for order, primed in enumerate(_primes(y), start=1):
         bindings[primed] = Expr(cas.derivative_of_function(y, variable, order))
     with host.bound(bindings):
         conditions = raw_of(host.expr(args[0]))
-    for where, what in zip(args[3::2], args[4::2], strict=True):
-        conditions = cas.conjunction(conditions, _initial_value(host, (x, y), where, what))
+    for condition in _initial_values(host, (x, y), args[3:]):
+        conditions = cas.conjunction(conditions, condition)
     solution = cas.solve_ode(conditions, variable, y)
     if solution is None:
-        return Unevaluated("dSolve", tuple(host.expr(arg) for arg in args))
+        return ListValue((host.expr(args[0]),))
     return ListValue((Expr(solution),))
+
+
+def _initial_values(host: Host, names: tuple[str, str], args: Sequence[ast.Expr]) -> Iterator[Raw]:
+    """dSolve's conditions, each `y(a)=b` (or `y'(a)=b`) or a pair `x=a,y=b`."""
+    at = 0
+    while at < len(args):
+        written = _called_condition(host, names, args[at])
+        if written is not None:
+            yield written
+            at += 1
+        elif at + 1 < len(args):
+            yield _initial_value(host, names, args[at], args[at + 1])
+            at += 2
+        else:
+            raise TIError(DATA_TYPE)
+
+
+def _called_condition(host: Host, names: tuple[str, str], condition: ast.Expr) -> Raw | None:
+    """`y(a)=b` or `y'(a)=b` as the condition y(a)=b; None for anything else."""
+    x, y = names
+    if not (isinstance(condition, ast.Compare) and len(condition.rest) == 1):
+        return None
+    called = condition.first
+    if not (isinstance(called, ast.Call) and len(called.args) == 1):
+        return None
+    if called.func.rstrip("'") != y:
+        return None
+    order = len(called.func) - len(y)
+    point = raw_of(host.expr(called.args[0]))
+    value = raw_of(host.expr(condition.rest[0][1]))
+    return cas.equation(cas.derivative_at(y, cas.symbol(x), order, point), value)
 
 
 def _initial_value(host: Host, names: tuple[str, str], where: ast.Expr, what: ast.Expr) -> Raw:
@@ -472,3 +531,32 @@ def _r_solve(_host: Host, args: list[Value]) -> Value:
     if found is None:
         return Unevaluated("rSolve", tuple(args))
     return ListValue((Expr(found),))
+
+
+def _factor_complex(host: Host, args: list[Value]) -> Value:
+    """`factor` factors over the complex numbers in Complex mode, and there is no `cFactor`:
+    the ClassPad keeps `cFactor(z^2+9)` as an unknown function (emulator check 1, factor-over-c)."""
+    real = _shared("factor")
+    assert isinstance(real, EagerEntry)
+    if host.settings.domain is Domain.REAL:
+        return real.run(host, args)
+    if len(args) > 1:
+        return real.run(host, args)
+    return map_value(lambda value: Expr(cas.factor_over_complex(raw_of(value))), args[0])
+
+
+CATALOG.add_function(EagerEntry("factor", _factor_complex, 1, 2, cas=False))
+CATALOG.hide("cFactor")
+
+
+_SHARED_INTEGRAL = _shared("∫")
+
+
+@lazy("∫", 2, 5, into=CATALOG)
+def _integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`∫(E,x[,a,b[,tol]])`: with a tolerance, as the Numeric choice of the Interactive dialog
+    enters it (ClassPad emulator check 1, C2c), the definite integral as a decimal."""
+    found = _SHARED_INTEGRAL.run(host, args[:4])  # ty: ignore[invalid-argument-type]
+    if len(args) < 5:  # noqa: PLR2004
+        return found
+    return map_value(lambda value: Expr(cas.approximate(raw_of(value))), found)

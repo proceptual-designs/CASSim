@@ -92,6 +92,13 @@ class Calculator:
         self.session.set_ans(entry)
         await self._send([])
 
+    async def clear_variables(self) -> None:
+        """Edit > Clear All Variables: the engine forgets every variable but keeps the functions
+        made with Define (ClassPad emulator check 1, B2); the history stays."""
+        names = [row.name for row in self.session.variables() if not row.is_function]
+        if names:
+            await self._send([eval_op(f"DelVar {','.join(names)}", approximate=False)])
+
     async def cancel(self) -> bool:
         """End the run in progress; False when there is none or the engine cannot stop it."""
         if self._task is None or not self.engine.cancel():

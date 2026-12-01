@@ -9,8 +9,15 @@ The soft keyboard sits below the entry line, with its tabs down the left (Math1,
 Trig, Var, abc, Number) as on the device; each key types at the caret
 (`cassim.devices.classpad.keyboards`). The Keyboard button shows or hides it.
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Action and Interactive
-menus, Save and Open, the Computer, Tablet and Handheld views and the skin.
+The Action menu inserts a command at the caret; the Interactive menu puts one in place of the
+selected part of the entry line (or at the caret), asking for any other arguments in a dialog,
+and runs the line (`cassim.devices.classpad.menus`).
+
+The ⚙ menu opens Basic Format and Default Setup, and the Edit menu works on the entry line, with
+Clear All Variables and Clear All asking first (`menus.EDIT`, `menus.SETTINGS`).
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, Save and Open, the
+Computer, Tablet and Handheld views and the skin.
 """
 
 from __future__ import annotations
@@ -28,7 +35,7 @@ from cassim.app.math_canvas import draw
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE
+from cassim.devices.classpad import HELP_PAGE, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -39,6 +46,7 @@ if TYPE_CHECKING:
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
+    from cassim.device.wizard import Wizard
 
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
@@ -95,6 +103,27 @@ class ClassPadApp:
                 ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
             ],
         )
+        self.settings_menu = ft.SubmenuButton(
+            content=ft.Icon(ft.Icons.SETTINGS, size=18),
+            tooltip="Settings",
+            controls=self._choices(menus.SETTINGS, self.settings_action),
+        )
+        self.edit_menu = ft.SubmenuButton(
+            content="Edit", controls=self._choices(menus.EDIT, self.edit_action)
+        )
+        self.undo_text: str | None = None  # Undo/Redo swaps the entry line with this
+        self.action_menu = ft.SubmenuButton(
+            content="Action", controls=self._menu_controls(menus.ACTION, self.insert_command)
+        )
+        self.interactive_menu = ft.SubmenuButton(
+            content="Interactive",
+            controls=self._menu_controls(
+                menus.INTERACTIVE, lambda item: self.interact(item.command)
+            ),
+        )
+        self.dialog_values: dict[str, ft.TextField | ft.Dropdown] = {}
+        self.dialog_problems = ft.Text("", size=13)
+        self.interacting = ("", 0, 0)  # the entry line and selection an Interactive item acts on
         self.status_words: dict[str, ft.Text] = {}
         self.status_bar = ft.Row(
             [self._status_item(item) for item in _STATUS_ITEMS], spacing=4, tight=True
@@ -133,7 +162,20 @@ class ClassPadApp:
         self.root = ft.Container(
             ft.Column(
                 [
-                    ft.Row([ft.MenuBar(controls=[self.cassim_menu, self.doc_menu])]),
+                    ft.Row(
+                        [
+                            ft.MenuBar(
+                                controls=[
+                                    self.cassim_menu,
+                                    self.doc_menu,
+                                    self.settings_menu,
+                                    self.edit_menu,
+                                    self.action_menu,
+                                    self.interactive_menu,
+                                ]
+                            )
+                        ]
+                    ),
                     self.screen,
                     ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
                     ft.Row(
@@ -149,6 +191,48 @@ class ClassPadApp:
             padding=8,
             expand=True,
         )
+
+    def _menu_controls(
+        self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
+    ) -> list[ft.Control]:
+        """A device menu's items: submenus open, commands the dialect lacks are greyed."""
+        controls: list[ft.Control] = []
+        for item in items:
+            if item.items:
+                controls.append(
+                    ft.SubmenuButton(
+                        content=item.label, controls=self._menu_controls(item.items, pick)
+                    )
+                )
+                continue
+            ready = menus.enabled(item)
+            controls.append(
+                ft.MenuItemButton(
+                    content=item.label,
+                    disabled=not ready,
+                    tooltip=None if ready else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, item=item: pick(item),
+                )
+            )
+        return controls
+
+    def _choices(
+        self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
+    ) -> list[ft.Control]:
+        """The Edit or Settings menu: the device's items in its order, unbuilt ones greyed."""
+        controls: list[ft.Control] = []
+        for choice in choices:
+            if choice.rule:
+                controls.append(ft.Divider(height=1, thickness=1))
+            controls.append(
+                ft.MenuItemButton(
+                    content=choice.label,
+                    disabled=not choice.action,
+                    tooltip=None if choice.action else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, action=choice.action: pick(action),
+                )
+            )
+        return controls
 
     def _status_item(self, item: str) -> ft.Control:
         word = ft.Text("", size=13, weight=ft.FontWeight.W_600)
@@ -379,6 +463,7 @@ class ClassPadApp:
         if key.action == kb.PASTE:
             self.page.run_task(self._paste)
             return
+        self.undo_text = text  # Edit > Undo/Redo takes the line back to this
         if key.action == kb.BACKSPACE:
             self._set_entry(*kb.backspace(text, *self.selection))
         else:
@@ -398,6 +483,222 @@ class ClassPadApp:
         self.selection = (start, end)
         self.entry.selection = ft.TextSelection(base_offset=start, extent_offset=end)
         _safe_update(self.entry)
+
+    # ---- the Edit and Settings menus ---------------------------------------------------------
+
+    def edit_action(self, action: str) -> None:
+        """An Edit menu item, on the entry line (its selection) or the whole Main area."""
+        text = self.entry.value or ""
+        start, end = sorted(self.selection)
+        if action == "undo":
+            if self.undo_text is not None:
+                swapped, self.undo_text = self.undo_text, text
+                self._set_entry(swapped)
+        elif action in {"cut", "copy"}:
+            self.shell.copy(text[start:end] if start != end else text)
+            if action == "cut" and start != end:
+                self._change_entry(text[:start] + text[end:], start)
+        elif action == "paste":
+            self.page.run_task(self._paste)
+        elif action == "select_all":
+            self.selection = (0, len(text))
+            self.entry.selection = ft.TextSelection(base_offset=0, extent_offset=len(text))
+            _safe_update(self.entry)
+        elif action == "delete":
+            self._change_entry(*kb.backspace(text, start, end) if start == end else
+                               (text[:start] + text[end:], start))  # fmt: skip
+        elif action == "clear_variables":
+            self.confirm(
+                _label(menus.EDIT, action),
+                "Delete every variable and function? The history stays.",
+                lambda: self.page.run_task(self._clear_variables),
+            )
+        elif action == "clear_all":
+            self.confirm(
+                _label(menus.EDIT, action),
+                "Clear the history and the entry line?",
+                self.new_document,
+            )
+
+    def _change_entry(self, text: str, caret: int) -> None:
+        """Change the entry line, keeping what it was for Undo/Redo."""
+        self.undo_text = self.entry.value or ""
+        self._set_entry(text, caret)
+
+    async def _clear_variables(self) -> None:
+        if not self.busy:
+            await self.calculator.clear_variables()
+
+    def confirm(self, title: str, message: str, then: Callable[[], object]) -> ft.AlertDialog:
+        """A question with Cancel and OK, as Clear All and Clear All Variables ask."""
+
+        def ok(_: object) -> None:
+            self.page.pop_dialog()
+            then()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(title),
+            content=ft.Text(message),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=ok),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def settings_action(self, action: str) -> None:
+        if action == "basic_format":
+            self.open_basic_format()
+        elif action == "default_setup":
+            self.confirm(
+                _label(menus.SETTINGS, action),
+                "Put every setting back to the ClassPad's defaults?",
+                self._default_setup,
+            )
+        elif action == "keyboard":
+            self.toggle_keyboard()
+
+    def _default_setup(self) -> None:
+        self.calculator.settings = basic_format.default_settings()
+        self.refresh()
+
+    def open_basic_format(self) -> ft.AlertDialog:
+        """Basic Format, as the emulator shows it (classpad-shots/B3-basic-format-default.png).
+        Only Number Format, Angle, Complex Format and Decimal Calculation are built; the other
+        boxes show the device's defaults, greyed."""
+        values = basic_format.basic_format(self.calculator.settings)
+
+        def choice(label: str, value: str, options: tuple[tuple[str, str], ...]) -> ft.Dropdown:
+            return ft.Dropdown(
+                label=label,
+                value=value,
+                options=[ft.DropdownOption(key=key, text=text) for key, text in options],
+                dense=True,
+            )
+
+        labels = basic_format.LABELS
+        number = choice(
+            labels["number_format"], values["number_format"], basic_format.NUMBER_FORMATS
+        )
+        angle = choice(labels["angle"], values["angle"], basic_format.ANGLES)
+        complex_box = ft.Checkbox(label=labels["complex"], value=values["complex"] == "1")
+        decimal_box = ft.Checkbox(label=labels["decimal"], value=values["decimal"] == "1")
+        greyed = [
+            ft.Checkbox(label=label, value=on, disabled=True)
+            for label, on in basic_format.NOT_BUILT
+        ]
+
+        def reset(_: object) -> None:
+            defaults = basic_format.basic_format(basic_format.default_settings())
+            number.value, angle.value = defaults["number_format"], defaults["angle"]
+            complex_box.value = decimal_box.value = False
+            _safe_update(dialog)
+
+        def done(_: object) -> None:
+            self.page.pop_dialog()
+            chosen = {
+                "number_format": number.value or "normal1",
+                "angle": angle.value or "rad",
+                "complex": "1" if complex_box.value else "0",
+                "decimal": "1" if decimal_box.value else "0",
+            }
+            self.calculator.settings = basic_format.from_basic_format(
+                chosen, self.calculator.settings
+            )
+            self.refresh()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(basic_format.TITLE),
+            content=ft.Column(
+                [number, angle, complex_box, decimal_box, *greyed], tight=True, spacing=6
+            ),
+            actions=[
+                ft.TextButton("Default", on_click=reset),
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("Set", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def insert_command(self, item: menus.Item) -> None:
+        """Action: the command's text goes in at the caret."""
+        self.press(kb.Key(item.label, item.text))
+
+    def interact(self, command: str) -> None:
+        """Interactive: the command takes the place of the selected part of the entry line, or
+        goes in at the caret when nothing is selected (the dialog then asks for everything); a
+        dialog asks for anything more, and the whole line then runs."""
+        if self.busy:
+            return
+        text = self.entry.value or ""
+        start, end = sorted(self.selection)
+        self.interacting = (text, start, end)
+        expression = text[start:end].strip()
+        wizard = menus.dialog(command, expression)
+        if wizard is None:
+            self.run_entry(menus.placed(text, start, end, menus.applied(command, expression)))
+            return
+        values = wizard.defaults()
+        if menus.EXPRESSION_FIELD in values:
+            values[menus.EXPRESSION_FIELD] = expression
+        self.open_dialog(wizard, values)
+
+    def open_dialog(self, wizard: Wizard, values: dict[str, str]) -> ft.AlertDialog:
+        """An Interactive dialog: a box (or a choice) per field; OK runs the command."""
+        self.dialog_values = {}
+        for field in wizard.fields:
+            if field.choices:
+                box: ft.TextField | ft.Dropdown = ft.Dropdown(
+                    label=field.label,
+                    value=values[field.name],
+                    options=[ft.DropdownOption(key=key, text=text) for key, text in field.choices],
+                    dense=True,
+                )
+            else:
+                box = ft.TextField(
+                    label=field.label,
+                    value=values[field.name],
+                    dense=True,
+                    on_submit=lambda _: self.finish_dialog(wizard),
+                )
+            self.dialog_values[field.name] = box
+        self.dialog_problems.value = ""
+        self.dialog_problems.color = self.theme.error
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(wizard.title),
+            content=ft.Column(
+                [*self.dialog_values.values(), self.dialog_problems], tight=True, spacing=8
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=lambda _: self.finish_dialog(wizard)),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def finish_dialog(self, wizard: Wizard) -> None:
+        values = {name: box.value or "" for name, box in self.dialog_values.items()}
+        problems = wizard.problems(values)
+        if problems:
+            self.dialog_problems.value = "\n".join(problems)
+            _safe_update(self.dialog_problems)
+            return
+        self.page.pop_dialog()
+        text, start, end = self.interacting
+        self.run_entry(menus.placed(text, start, end, menus.built(wizard, values)))
+
+    def run_entry(self, text: str) -> None:
+        """Put `text` in the entry line and calculate it, as an Interactive command does."""
+        if self.editing is not None:
+            self.editing = None
+        self._set_entry(text)
+        self.execute()
 
     def toggle(self, item: str) -> None:
         """A status bar word: the setting changes for the entries that follow."""
@@ -457,6 +758,11 @@ class ClassPadApp:
         self.editing = None
         self._set_entry("")
         self.refresh()
+
+
+def _label(choices: tuple[menus.Choice, ...], action: str) -> str:
+    """The device's label for a menu action, which titles the dialog it opens."""
+    return next(choice.label for choice in choices if choice.action == action)
 
 
 def mount(shell: Shell) -> ClassPadApp:

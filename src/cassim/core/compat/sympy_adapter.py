@@ -3,7 +3,7 @@
 import math
 import operator
 import re
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -217,9 +217,13 @@ def fraction(numerator: int, denominator: int) -> Raw:
     return sp.Rational(numerator, denominator)
 
 
-def decimal(text: str, *, exact: bool) -> Raw:
-    """Read a decimal literal: as a fraction in Exact mode, otherwise as a float."""
+def decimal(text: str, *, exact: bool, limit: int = 0) -> Raw:
+    """Read a decimal literal: as a fraction in Exact mode, otherwise as a float. With a `limit`,
+    the fraction is the nearest one whose denominator is no larger."""
     plain = text.replace("ᴇ", "e")
+    if exact and limit:
+        nearest = Fraction(plain).limit_denominator(limit)
+        return sp.Rational(nearest.numerator, nearest.denominator)
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
 
 
@@ -1417,6 +1421,97 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
     )
 
 
+def separate_families(parts: Sequence[Raw]) -> list[Raw]:
+    """Solutions `x=offset+step·n` written as the ClassPad writes them: the offset in
+    (-step/2, step/2], in order of offset, and each family with an integer of its own,
+    `{x=2·π·constn(1)-π/3,x=2·π·constn(2)+π/3}` (ClassPad emulator check 1, F2 and F10). Parts
+    that are not such families are returned unchanged."""
+    families = []
+    for part in parts:
+        if not isinstance(part, sp.Eq):
+            return list(parts)
+        integers = [s for s in part.rhs.free_symbols if _is_integer(s)]
+        if len(integers) != 1:
+            return list(parts)
+        (integer,) = integers
+        step = sp.expand(part.rhs).coeff(integer)
+        offset = sp.expand(part.rhs - step * integer)
+        ratio = sp.simplify(offset / step) if step != 0 else None
+        if ratio is None or not ratio.is_Rational or integer in step.free_symbols or step <= 0:
+            return list(parts)
+        offset -= sp.ceiling(ratio - sp.Rational(1, 2)) * step
+        families.append((offset, step, integer, part.lhs))
+    families.sort(key=lambda family: float(family[0]))
+    written, used = [], set()
+    for offset, step, integer, name in families:
+        own = integer if integer not in used else fresh_integer()
+        used.add(own)
+        written.append(sp.Eq(name, sp.expand(offset + step * own), evaluate=False))
+    return written
+
+
+def integer_simplified(raw: Raw) -> Raw:
+    """An expression in arbitrary integers simplified knowing they are integers, and multiplied
+    out: `sin((2·n1+1/2)·π)` is 1 and `(4·n1+1)·π/2` is `2·π·n1+π/2` (ClassPad emulator check 1,
+    F1c). Unchanged without one."""
+    integers = {s: sp.Dummy(s.name, integer=True) for s in raw.free_symbols if _is_integer(s)}
+    if not integers:
+        return raw
+    simplified = sp.simplify(raw.xreplace(integers))
+    return sp.expand(simplified.xreplace({dummy: s for s, dummy in integers.items()}))
+
+
+def _is_integer(item: Raw) -> bool:
+    return item.name.startswith("@n")
+
+
+def has_arbitrary_integer(raw: Raw) -> bool:
+    """Whether an expression is a family, with an arbitrary integer `@n1` in it."""
+    return any(_is_integer(item) for item in getattr(raw, "free_symbols", ()))
+
+
+_MOST_PICKED = 1000
+
+
+def family_values(equation: Raw, relations: Sequence[Raw]) -> list[Raw] | None:
+    """The members of a family `x=offset+step·n` that meet conditions on x, `-π≤x≤π`, as
+    equations in order; None if `equation` is not a family or the conditions do not bound it
+    (ClassPad emulator check 1, F2b: `ans|-π≤x≤π` picks `{x=-π/3,x=π/3}`)."""
+    if not isinstance(equation, sp.Eq) or not equation.lhs.is_Symbol:
+        return None
+    name, value = equation.lhs, equation.rhs
+    integers = [s for s in value.free_symbols if _is_integer(s)]
+    if len(integers) != 1:
+        return None
+    (integer,) = integers
+    span = _integers_allowed(name, value, integer, relations)
+    if span is None:
+        return None
+    return [sp.Eq(name, value.subs(integer, k), evaluate=False) for k in span]
+
+
+def _integers_allowed(
+    name: Raw, value: Raw, integer: Raw, relations: Sequence[Raw]
+) -> range | None:
+    """The integers n for which `name=value(n)` meets the conditions on `name`; None if the
+    conditions do not bound them (or allow too many)."""
+    allowed: Raw = sp.Reals
+    bounded = False
+    for relation in relations:
+        for each in sp.And.make_args(relation):
+            if name in getattr(each, "free_symbols", ()):
+                allowed = allowed.intersect(sp.solveset(each.subs(name, value), integer, sp.Reals))
+                bounded = True
+    if allowed is sp.S.EmptySet:
+        return range(0) if bounded else None
+    finite = isinstance(allowed, sp.Interval) and allowed.inf.is_finite and allowed.sup.is_finite
+    if not (bounded and finite):
+        return None
+    low = int(sp.ceiling(allowed.inf)) + (1 if allowed.left_open and allowed.inf.is_integer else 0)
+    high = int(sp.floor(allowed.sup)) - (1 if allowed.right_open and allowed.sup.is_integer else 0)
+    return range(low, high + 1) if high - low <= _MOST_PICKED else None
+
+
 def _negative_offset(offset: Raw, step: Raw) -> Raw:
     """The offset of a family moved into (-step, 0], as TI writes `x≠(2·n1-1)·π/2` and
     `x=(4·n1-3)·π/4` (emulator run 6, R6-B2 and R6-B3)."""
@@ -2448,6 +2543,12 @@ def vector_angle(left: list[Raw], right: list[Raw]) -> Raw:
 def absolute_value_cases(relation: Raw) -> Raw | None:
     """`|u|=v` written without the absolute value, `u=v or u=-v`; None if `relation` is not an
     equation with `|u|` alone on one side."""
+    cases = absolute_value_case_list(relation)
+    return None if cases is None else sp.Or(*cases)
+
+
+def absolute_value_case_list(relation: Raw) -> tuple[Raw, Raw] | None:
+    """The cases of `absolute_value_cases` in order, `u=v` then `u=-v`."""
     if not isinstance(relation, sp.Eq):
         return None
     left, right = relation.lhs, relation.rhs
@@ -2456,7 +2557,7 @@ def absolute_value_cases(relation: Raw) -> Raw | None:
     if not isinstance(left, sp.Abs):
         return None
     inside = left.args[0]
-    return sp.Or(sp.Eq(inside, right, evaluate=False), sp.Eq(inside, -right, evaluate=False))
+    return sp.Eq(inside, right, evaluate=False), sp.Eq(inside, -right, evaluate=False)
 
 
 # Conversions and presentation
@@ -2529,6 +2630,18 @@ def proper_fraction_text(raw: Raw) -> tuple[Raw, Raw]:
 
 def factor_over_gaussian_integers(raw: Raw) -> Raw:
     return sp.factor(raw, extension=sp.I)
+
+
+def factor_over_complex(raw: Raw) -> Raw:
+    """The ClassPad's `factor` in Complex mode: over the complex numbers only where that splits
+    more factors off, so `z^2+9` is `(z+3ⅈ)(z-3ⅈ)` and `2x^2+5x-3` stays `(x+3)(2x-1)`."""
+    real = sp.factor(raw)
+    complex_ = sp.factor(raw, extension=sp.I)
+
+    def count(factored: Raw) -> int:
+        return sum(not part.is_number for part in sp.Mul.make_args(factored))
+
+    return complex_ if count(complex_) > count(real) else real
 
 
 def expand_trig(raw: Raw) -> Raw:

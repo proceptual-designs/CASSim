@@ -103,11 +103,16 @@ class Catalog:
         self._commands: dict[str, CommandRun] = {}
         self._conversions: dict[str, ConversionRun] = {}
         self._conversion_names: list[str] = []
+        self._hidden: set[str] = set()
 
     # ---- registering ----------------------------------------------------------------------
 
     def add_function(self, entry: Entry) -> None:
         self._functions[entry.name.casefold()] = entry
+
+    def hide(self, name: str) -> None:
+        """A shared function this device does not have: its name is an unknown one here."""
+        self._hidden.add(canonical(name))
 
     def add_command(self, name: str, run: CommandRun) -> None:
         self._commands[name.casefold()] = run
@@ -121,11 +126,12 @@ class Catalog:
 
     def _all_functions(self) -> dict[str, Entry]:
         inherited = self.base._all_functions() if self.base is not None else {}
-        return inherited | self._functions
+        kept = {name: entry for name, entry in inherited.items() if name not in self._hidden}
+        return kept | self._functions
 
     def lookup(self, name: str) -> Entry | None:
         found = self._functions.get(canonical(name))
-        if found is None and self.base is not None:
+        if found is None and self.base is not None and canonical(name) not in self._hidden:
             return self.base.lookup(name)
         return found
 

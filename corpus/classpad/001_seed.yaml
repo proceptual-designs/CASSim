@@ -6,11 +6,11 @@
 # question, scenario or worked example from a book is reproduced, and no expected output comes
 # from a book's screenshot: each is computed independently.
 #
-# Nothing here is captured from an emulator. provenance.source is `inferred` (only the shape of
-# the usage is known; the output form is our best reading) or `manual` (the form is stated in the
-# user's guide); `confidence` is our confidence in the output's form, not its maths. Every case
-# is `pending` until the ClassPad dialect (slice 8d) runs it; the emulator check (section 9)
-# upgrades a case to `simulator`.
+# Cases run on the ClassPad emulator (check 1, 2026-12-02) are `simulator`, with their
+# screenshots in the evidence repository (corpus/shots/classpad/). Otherwise
+# provenance.source is `inferred` (only the shape of the usage is known; the output form is our
+# best reading), `manual` (the form is stated in the user's guide) or `video`; `confidence` is
+# our confidence in the output's form, not its maths.
 #
 # Typed spellings (`in:`) are CASSim's: @e, @i, pi, infinity, <= and >=, => for the store key, |
 # for "with". Outputs (`out:`) use CASSim's canonical Unicode (ⅇ, ⅈ, π, ∞, √, ᴇ), the centre dot
@@ -32,9 +32,11 @@ cases:
   confidence: high
   source_ref: methods-u12 p.28 (solve in Main, keyboard solve( key)
   provenance:
-    source: inferred
-    note: Inferred from activities (generic shape), not captured from an emulator. Ascending order of
-      roots assumed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.quadratic.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.surd-roots
   device: classpad
@@ -47,8 +49,11 @@ cases:
   confidence: high
   source_ref: methods-u12 p.28
   provenance:
-    source: inferred
-    note: Inferred from activities, not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.surd-roots.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.decimal-mode
   device: classpad
@@ -65,8 +70,12 @@ cases:
   confidence: high
   source_ref: methods-u12 p.28 (screenshot status bar Decimal; solve result {x=20})
   provenance:
-    source: inferred
-    note: Inferred; Normal 1 shows 10 significant digits.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.decimal-mode-a.png
+    - classpad/cp.methods.solve.decimal-mode-b.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.default-variable
   device: classpad
@@ -77,11 +86,14 @@ cases:
   - in: solve(2x-7)
     out: '{x=7/2}'
     note: Expression with no = is taken as =0; variable defaults to x (user guide syntax).
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.28; CP400 guide solve syntax
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.default-variable.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.cubic-three-roots
   device: classpad
@@ -90,13 +102,18 @@ cases:
   tier: 1
   steps:
   - in: solve(x^3-6x=0,x)
-    out: '{x=-√6,x=0,x=√6}'
+    out: '{x=0,x=-√6,x=√6}'
   confidence: high
   source_ref: methods-u12 p.25-28 (cubic, Root and solve)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
-  status: pass
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.cubic-three-roots.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: xfail
+  xfail_reason: the device lists x=0 before -√6 and √6; CASSim sorts the roots. One case does not give
+    the rule (a cubic with rational roots is ascending, F4b)
 - id: cp.methods.solve.system
   device: classpad
   app: main
@@ -108,8 +125,11 @@ cases:
   confidence: high
   source_ref: general-u12 p.22-25 and methods-u12 Ch.1 (simultaneous equations in Main)
   provenance:
-    source: inferred
-    note: Inferred; ClassPad may display a system as a 2-D brace; text form assumed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.system.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.exponential
   device: classpad
@@ -122,8 +142,11 @@ cases:
   confidence: high
   source_ref: methods-u12 Activity 22 'solve exponential equations' (contents p.111/205)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.exponential.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.base-2-exact-form
   device: classpad
@@ -132,13 +155,16 @@ cases:
   tier: 1
   steps:
   - in: solve(2^x=10,x)
-    out: '{x=ln(10)/ln(2)}'
+    out: '{x=ln(5)/ln(2)+1}'
     note: 'UNKNOWN exact form: could be {x=log₂(10)} or {x=ln(10)/ln(2)}; both equal under canonical compare.'
-  confidence: low
+  confidence: high
   source_ref: methods-u34 p.107 (solve problems using logs); log(10,x) appears p.97-107
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle log display form.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.base-2-exact-form.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.log-base-syntax
   device: classpad
@@ -152,8 +178,11 @@ cases:
   confidence: high
   source_ref: methods-u34 p.97-107 (log(10,x)); spec-u34 (log(10,x))
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.log-base-syntax.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.trig-general
   device: classpad
@@ -165,15 +194,19 @@ cases:
     angle: rad
   steps:
   - in: solve(sin(x)=1/2,x)
-    out: '{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}'
-    compare: family
-    note: ClassPad writes the integer constant as constn(1); order of the two families and the exact term
-      order are unverified.
-  confidence: medium
+    out: '{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}'
+    compare: text
+    note: As the emulator wrote it, by Copy (each family its own constant, after π).
+  confidence: high
   source_ref: methods-u12 p.86-87 (solve sin θ = k, unit circle)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.trig-general-a.png
+    - classpad/cp.methods.solve.trig-general-b.png
+    note: 'ClassPad emulator check 1 (Cowork), part A. The device gives each family its own constant and
+      writes 2·π·constn(n): {x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}.'
   status: pass
 - id: cp.methods.solve.trig-with-domain
   device: classpad
@@ -186,11 +219,14 @@ cases:
   steps:
   - in: solve(sin(x)=1/2,x)|0<=x<=2*pi
     out: '{x=π/6,x=5*π/6}'
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.29 (| with ≤ from Math3 for domains); p.86
   provenance:
-    source: inferred
-    note: Inferred; placement of | after solve( ) vs inside is unverified (both are common on ClassPad).
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.trig-with-domain.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.trig-degree
   device: classpad
@@ -203,11 +239,14 @@ cases:
   steps:
   - in: solve(cos(x)=1/2,x)|0<=x<=360
     out: '{x=60,x=300}'
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.45-46 (Degree mode unit circle)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.trig-degree.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.solve.from-graph-function
   device: classpad
@@ -227,8 +266,15 @@ cases:
   confidence: high
   source_ref: methods-u12 p.28 (y1 used in Main; y1(32.7), solve(y1(x)=2800,x) screenshot)
   provenance:
-    source: inferred
-    note: Inferred; cross-app variable y1 must be shared between Graph & Table and Main.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.solve.from-graph-function-0.png
+    - classpad/cp.methods.solve.from-graph-function-1.png
+    - classpad/cp.methods.solve.from-graph-function-2.png
+    - classpad/cp.methods.solve.from-graph-function-3.png
+    note: 'ClassPad emulator check 1 (Cowork), part A. Pending until Graph & Table is built: y1 is defined
+      there.'
   status: pending
 - id: cp.methods.define.basic
   device: classpad
@@ -243,11 +289,16 @@ cases:
   - in: f(a+1)
     out: (a+1)^2-3*(a+1)
     note: Unverified whether ClassPad expands this automatically.
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.29 (Interactive|Define dialog writes Define f(x)=..., returns done)
   provenance:
-    source: inferred
-    note: Inferred; 'done' lower case seen in book screenshots.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.define.basic-1.png
+    - classpad/cp.methods.define.basic-2.png
+    - classpad/cp.methods.define.basic-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.define.restricted-domain
   device: classpad
@@ -260,15 +311,39 @@ cases:
   - in: g(1)
     out: '2'
   - in: g(5)
-    out: Undefined
+    out: No Solution
     compare: text
-    note: 'UNKNOWN: out-of-domain result form (Undefined? error? unevaluated?).'
-  confidence: low
+    note: Outside the domain the condition is false, and the ClassPad says No Solution.
+  confidence: high
   source_ref: methods-u12 p.29-31 (Define with |1≤x≤4, then f(1), f(5) table)
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle out-of-domain behaviour.
-  status: pending
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.define.restricted-domain-1.png
+    - classpad/cp.methods.define.restricted-domain-2.png
+    - classpad/cp.methods.define.restricted-domain-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
+- id: cp.methods.solve.condition-inside
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(cos(2x)|0<=x<=2pi,x)
+    out: '{x=π/4,x=3*π/4,x=5*π/4,x=7*π/4}'
+  - in: solve(x^2-4|x>0,x)
+    out: '{x=2}'
+  - in: solve(2cos(x)=1|-pi<=x<=pi,x)
+    out: '{x=-π/3,x=π/3}'
+  confidence: medium
+  source_ref: https://www.youtube.com/watch?v=4MbXL-xzfqA 3:50 (2024 Methods B Q5, checked on screen)
+  provenance:
+    source: video
+    note: A condition inside solve restricts the solutions, as one after it does. The first step was seen
+      on screen; the other two are the same rule (to check on the emulator, F2).
+  status: pass
 - id: cp.methods.define.transformations
   device: classpad
   app: main
@@ -286,12 +361,18 @@ cases:
     note: 'Display form unknown: may be 2*(x-1)^2+4.'
   - in: h(2x)
     out: (2*x-1)^2+2
-  confidence: low
+  confidence: high
   source_ref: methods-u12 p.31-32 (f(x)-4, f(x+4), 2f(x), f(2x) typed in Main)
   provenance:
-    source: inferred
-    note: Inferred; ClassPad's automatic simplification of these is exactly what the books ask students
-      to record, so an emulator capture is needed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.define.transformations-1.png
+    - classpad/cp.methods.define.transformations-2.png
+    - classpad/cp.methods.define.transformations-3.png
+    - classpad/cp.methods.define.transformations-4.png
+    - classpad/cp.methods.define.transformations-5.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.with-operator.substitute
   device: classpad
@@ -304,11 +385,15 @@ cases:
   - in: a*x+b|{a=2,b=5}
     out: 2*x+5
     note: Multiple substitutions in a list after | are unverified.
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.154 (diff(...)|x=3); p.29 (| key on Math3)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.with-operator.substitute-1.png
+    - classpad/cp.methods.with-operator.substitute-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.algebra.expand
   device: classpad
@@ -321,8 +406,11 @@ cases:
   confidence: high
   source_ref: methods-u34 p.39 ([Action|Transformation|expand])
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.algebra.expand.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.algebra.factor
   device: classpad
@@ -334,12 +422,16 @@ cases:
     out: x*(x+1)*(x-1)
     note: Factor order on ClassPad unverified.
   - in: factor(2x^2+5x-3)
-    out: (2*x-1)*(x+3)
-  confidence: medium
+    out: (x+3)*(2*x-1)
+  confidence: high
   source_ref: methods-u34 p.39 (factor(ans)); spec-u34 [Action|Transformation|factor]
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.algebra.factor-1.png
+    - classpad/cp.methods.algebra.factor-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.algebra.expand-diff-factor-chain
   device: classpad
@@ -356,8 +448,13 @@ cases:
   confidence: high
   source_ref: methods-u34 p.39 (expand, diff(ans), factor(ans) chain)
   provenance:
-    source: inferred
-    note: Inferred; ans chaining.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.algebra.expand-diff-factor-chain-1.png
+    - classpad/cp.methods.algebra.expand-diff-factor-chain-2.png
+    - classpad/cp.methods.algebra.expand-diff-factor-chain-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.diff-default-var
   device: classpad
@@ -370,13 +467,18 @@ cases:
   - in: diff(a*x^3+b*x+3)
     out: 3*a*x^2+b
   - in: diff(x^2.5)
-    out: 2.5*x^1.5
+    out: 5*x^(3/2)/2
     note: Decimal exponent stays decimal in Standard mode? form unverified.
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.154 (diff(x^3), diff(a×x^3+b×x+3), diff(x^1.5))
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.diff-default-var-1.png
+    - classpad/cp.methods.calc.diff-default-var-2.png
+    - classpad/cp.methods.calc.diff-default-var-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.diff-other-variable
   device: classpad
@@ -390,11 +492,15 @@ cases:
       the next line).
   - in: diff(t^3-4t^2+t,t)
     out: 3*t^2-8*t+1
-  confidence: medium
+  confidence: high
   source_ref: methods-u12 p.154 (diff(t^3-7.5t^2+t) vs diff(...,t))
   provenance:
-    source: inferred
-    note: Inferred; the first output is the point of the exercise and must be confirmed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.diff-other-variable-1.png
+    - classpad/cp.methods.calc.diff-other-variable-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.diff-at-point-and-order
   device: classpad
@@ -415,8 +521,15 @@ cases:
   confidence: high
   source_ref: methods-u12 p.154-155 (diff(expr,x,1,3), |x=3, order 2 and 3)
   provenance:
-    source: inferred
-    note: Inferred; syntax diff(expr,var,order[,a]) confirmed by CP400 guide.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.diff-at-point-and-order-1.png
+    - classpad/cp.methods.calc.diff-at-point-and-order-2.png
+    - classpad/cp.methods.calc.diff-at-point-and-order-3.png
+    - classpad/cp.methods.calc.diff-at-point-and-order-4.png
+    - classpad/cp.methods.calc.diff-at-point-and-order-5.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.diff-chain-exp-log-trig
   device: classpad
@@ -433,11 +546,17 @@ cases:
     note: Term order / factorised form unknown.
   - in: diff((3x+1)^4)
     out: 12*(3*x+1)^3
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.39-40 (chain rule checks on ClassPad)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.diff-chain-exp-log-trig-1.png
+    - classpad/cp.methods.calc.diff-chain-exp-log-trig-2.png
+    - classpad/cp.methods.calc.diff-chain-exp-log-trig-3.png
+    - classpad/cp.methods.calc.diff-chain-exp-log-trig-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.diff-function-notation
   device: classpad
@@ -454,8 +573,13 @@ cases:
   confidence: high
   source_ref: methods-u34 p.71 (diff(f(x),x), diff(f(x),x,1,3))
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.diff-function-notation-1.png
+    - classpad/cp.methods.calc.diff-function-notation-2.png
+    - classpad/cp.methods.calc.diff-function-notation-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.tangent-line
   device: classpad
@@ -468,8 +592,11 @@ cases:
   confidence: high
   source_ref: methods-u34 p.111 ([Analysis|Sketch|Tangent] in graph); tanLine from CP400 guide
   provenance:
-    source: inferred
-    note: Inferred; books use the graph Sketch tool, not this command.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.tangent-line.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.stationary-points
   device: classpad
@@ -488,8 +615,14 @@ cases:
   confidence: high
   source_ref: 'methods-u34 p.45-52 (optimisation: equation for stationary points solved in Main)'
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.stationary-points-1.png
+    - classpad/cp.methods.calc.stationary-points-2.png
+    - classpad/cp.methods.calc.stationary-points-3.png
+    - classpad/cp.methods.calc.stationary-points-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.fmin-fmax
   device: classpad
@@ -501,11 +634,15 @@ cases:
     out: '{MinValue=3,x=2}'
   - in: fMax(-x^2+6x,x,0,5)
     out: '{MaxValue=9,x=3}'
-  confidence: medium
+  confidence: high
   source_ref: spec-u12 p.40 (fMin(ans,t,0,3) → {MinValue=…, t=…}); methods-u12 p.20 G-Solve fMin/fMax
   provenance:
-    source: inferred
-    note: Inferred; result shape seen in a book screenshot (Decimal mode). Exact-mode form unverified.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.fmin-fmax-1.png
+    - classpad/cp.methods.calc.fmin-fmax-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.fmax-every-point
   device: classpad
@@ -519,11 +656,18 @@ cases:
     out: '3'
   - in: diff(x^3-2x,x,1,2)
     out: '10'
-  confidence: medium
-  source_ref: "https://www.youtube.com/watch?v=UFV-8H32TFw 2:50 and 4:00; https://www.youtube.com/watch?v=dVj8PseahqA 1:35"
+  confidence: high
+  source_ref: https://www.youtube.com/watch?v=UFV-8H32TFw 2:50 and 4:00; https://www.youtube.com/watch?v=dVj8PseahqA
+    1:35
   provenance:
-    source: video
-    note: Seen on the device in two videos (cp-video-notes.md). The fMax list scrolls off the screen after x=3·π/2, so its last two points are the maths, not seen.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.fmax-every-point-1a.png
+    - classpad/cp.methods.calc.fmax-every-point-1b.png
+    - classpad/cp.methods.calc.fmax-every-point-2.png
+    - classpad/cp.methods.calc.fmax-every-point-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.integral-indefinite
   device: classpad
@@ -540,12 +684,17 @@ cases:
     out: ln(abs(x))
     note: Whether ClassPad gives ln(|x|) or ln(x) is unverified; the books' 'Integral of 1/x' activity
       hinges on it.
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.73-74 (integral template, leave bounds empty for indefinite); p.116-126 (integral
     of 1/x)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.integral-indefinite-1.png
+    - classpad/cp.methods.calc.integral-indefinite-2.png
+    - classpad/cp.methods.calc.integral-indefinite-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.integral-definite
   device: classpad
@@ -566,8 +715,14 @@ cases:
   confidence: high
   source_ref: methods-u34 p.73-79 (definite integral via template); p.65 (approx())
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.integral-definite-1.png
+    - classpad/cp.methods.calc.integral-definite-2.png
+    - classpad/cp.methods.calc.integral-definite-3.png
+    - classpad/cp.methods.calc.integral-definite-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.integral-area-between
   device: classpad
@@ -580,8 +735,11 @@ cases:
   confidence: high
   source_ref: methods-u34 Ch.2 Integrals (area by integration)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.integral-area-between.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.fundamental-theorem
   device: classpad
@@ -593,11 +751,15 @@ cases:
     out: done
   - in: diff(∫(f(x),x,0,r),r)
     out: 3*r^2+1
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.71 (diff(∫(f(x),x,0,r),r))
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.fundamental-theorem-1.png
+    - classpad/cp.methods.calc.fundamental-theorem-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.limits
   device: classpad
@@ -617,8 +779,14 @@ cases:
   confidence: high
   source_ref: methods-u34 p.11-13 (lim (a^h-1)/h), p.17 (lim (1+1/n)^n), Activity 38 'Looking at limits'
   provenance:
-    source: inferred
-    note: Inferred; lim(expr,var,point[,dir]) syntax from CP400 guide.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.limits-1.png
+    - classpad/cp.methods.calc.limits-2.png
+    - classpad/cp.methods.calc.limits-3.png
+    - classpad/cp.methods.calc.limits-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.limit-two-sided-undefined
   device: classpad
@@ -630,11 +798,14 @@ cases:
     out: Undefined
     compare: text
     note: 'UNKNOWN: ClassPad''s text for a non-existent two-sided limit.'
-  confidence: low
+  confidence: high
   source_ref: methods-u34 Activity 38 (limits)
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.limit-two-sided-undefined.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.calc.first-principles
   device: classpad
@@ -649,8 +820,12 @@ cases:
   confidence: high
   source_ref: methods-u34 p.11-14, p.24 (first principles with lim)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.calc.first-principles-1.png
+    - classpad/cp.methods.calc.first-principles-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.numeric.approx-and-toggle
   device: classpad
@@ -674,8 +849,13 @@ cases:
   source_ref: methods-u34 p.65 ('Use approx() to ensure output is a decimal'); Standard/Decimal toggle
     passim
   provenance:
-    source: inferred
-    note: Inferred; Normal 1 = 10 significant digits seen in book screenshots.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.numeric.approx-and-toggle-1.png
+    - classpad/cp.methods.numeric.approx-and-toggle-2.png
+    - classpad/cp.methods.numeric.approx-and-toggle-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.numeric.small-number-e-notation
   device: classpad
@@ -696,12 +876,16 @@ cases:
   - in: '0.005'
     out: 5ᴇ-3
     compare: text
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.92 (binomialPDf(0,5,0.75) shown as 9.765625E-4)
   provenance:
-    source: inferred
-    note: Inferred; threshold (|x|<0.01 for Normal 1, <1E-9 for Normal 2) from general Casio behaviour,
-      emulator must confirm.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.numeric.small-number-e-notation-1.png
+    - classpad/cp.methods.numeric.small-number-e-notation-2.png
+    - classpad/cp.methods.numeric.small-number-e-notation-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.numeric.fix3
   device: classpad
@@ -716,15 +900,19 @@ cases:
     out: '0.667'
     compare: text
   - in: '0.0004'
-    out: 4.000ᴇ-4
+    out: '0.000'
     compare: text
-    note: 'UNKNOWN: Fix3 may show 0.000 or 1E-3 style (book list shows 1E-3 for ~0.001).'
-  confidence: low
+    note: Fix keeps three places even below 0.001; it does not switch to exponent form.
+  confidence: high
   source_ref: methods-u34 p.93 ('Number format has been set to Fix3'; list shows 1E-3)
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle Fix small-number display.
-  status: pending
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.numeric.fix3-1.png
+    - classpad/cp.methods.numeric.fix3-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
 - id: cp.methods.trig.exact-values
   device: classpad
   app: main
@@ -743,8 +931,13 @@ cases:
   confidence: high
   source_ref: methods-u12 p.86-92 (unit circle, radians)
   provenance:
-    source: inferred
-    note: Inferred; rationalised √3/3 form assumed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.trig.exact-values-1.png
+    - classpad/cp.methods.trig.exact-values-2.png
+    - classpad/cp.methods.trig.exact-values-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.trig.degree-decimal
   device: classpad
@@ -764,8 +957,12 @@ cases:
   confidence: high
   source_ref: methods-u12 p.46 (Degree + Decimal; sin(30), cos(30) in calculation row)
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.trig.degree-decimal-1.png
+    - classpad/cp.methods.trig.degree-decimal-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.trig.degree-standard-exact
   device: classpad
@@ -781,8 +978,11 @@ cases:
   confidence: high
   source_ref: methods-u12 p.45-46
   provenance:
-    source: inferred
-    note: Inferred; not emulator.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.trig.degree-standard-exact.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.binomial-pdf
   device: classpad
@@ -799,8 +999,11 @@ cases:
   confidence: high
   source_ref: methods-u34 p.92 (binomialPDf(x,Numtrial,pos) in Main)
   provenance:
-    source: inferred
-    note: Inferred; argument order x, n, p.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.binomial-pdf.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.binomial-cdf
   device: classpad
@@ -821,8 +1024,12 @@ cases:
   confidence: high
   source_ref: 'methods-u34 p.95 (Binomial CD: Lower, Upper, Numtrial, pos)'
   provenance:
-    source: inferred
-    note: Inferred; argument order lower, upper, n, p.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.binomial-cdf-1.png
+    - classpad/cp.methods.prob.binomial-cdf-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.binomial-seq-to-list
   device: classpad
@@ -839,11 +1046,17 @@ cases:
     out: '{0.063,0.250,0.375,0.250,0.063}'
     compare: numeric
     tol: 0.001
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.93 ([Action|List|Create|seq], store ⇒list1, list2)
   provenance:
-    source: inferred
-    note: Inferred; Fix3 rendering of list elements unverified.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.binomial-seq-to-list-1a.png
+    - classpad/cp.methods.prob.binomial-seq-to-list-1b.png
+    - classpad/cp.methods.prob.binomial-seq-to-list-2a.png
+    - classpad/cp.methods.prob.binomial-seq-to-list-2b.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.binomial-small-result
   device: classpad
@@ -857,11 +1070,14 @@ cases:
     out: 6.4ᴇ-5
     compare: numeric
     tol: 1.0e-09
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.92 (result shown in E notation)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.binomial-small-result.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.normal-cdf
   device: classpad
@@ -887,8 +1103,13 @@ cases:
   source_ref: methods-u34 p.134 (normCDf(-∞,45,8.5,39) → 10 digits; order lower, upper, σ, μ); spec-u34
     p.164
   provenance:
-    source: inferred
-    note: Inferred; σ before μ.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.normal-cdf-1.png
+    - classpad/cp.methods.prob.normal-cdf-2.png
+    - classpad/cp.methods.prob.normal-cdf-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.normal-standard-default
   device: classpad
@@ -906,8 +1127,11 @@ cases:
   confidence: high
   source_ref: methods-u34 p.134; CP400 guide normCDf
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.normal-standard-default.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.inverse-normal
   device: classpad
@@ -927,11 +1151,15 @@ cases:
     compare: numeric
     tol: 1.0e-09
     note: Newer OS tail argument; check it is accepted.
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.135, p.142 (invNormCDf(rand(),1,5)); spec-u34 p.164
   provenance:
-    source: inferred
-    note: Inferred; which OS version the simulator targets decides whether the tail form exists.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.inverse-normal-1.png
+    - classpad/cp.methods.prob.inverse-normal-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.continuous-pdf
   device: classpad
@@ -947,8 +1175,12 @@ cases:
   confidence: high
   source_ref: methods-u34 p.124 (solve ∫kx(2-x)dx = 1 for k), p.137 (calculate integral)
   provenance:
-    source: inferred
-    note: Inferred; own pdf.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.continuous-pdf-1.png
+    - classpad/cp.methods.prob.continuous-pdf-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.prob.random-int
   device: classpad
@@ -964,11 +1196,15 @@ cases:
     out: '{0.12,0.5,0.9,0.3,0.7}'
     compare: ignore
     note: Five reals in [0,1).
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.84-89, p.136-142 (rand(1,6), randList(24), int(1+6·rand()))
   provenance:
-    source: inferred
-    note: Inferred; nondeterministic.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.prob.random-int-1.png
+    - classpad/cp.methods.prob.random-int-2.png
+    note: ClassPad emulator check 1 (Cowork), part A. In Standard randList gives fractions in [0,1).
   status: pass
 - id: cp.methods.dsolve.growth
   device: classpad
@@ -978,11 +1214,14 @@ cases:
   steps:
   - in: dSolve(y'=2y,x,y,x=0,y=3)
     out: '{y=3*ⅇ^(2*x)}'
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.77, p.115 ([Interactive|Advanced|dSolve])
   provenance:
-    source: inferred
-    note: Inferred; brace-list result form assumed by analogy with solve.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.dsolve.growth.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.methods.spreadsheet.first-principles
   device: classpad
@@ -993,12 +1232,14 @@ cases:
   - in: Define f(x)=2^x
     out: done
     note: in Main
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 p.6-12 (spreadsheet with =diff(f(x),x,1,A2) and difference quotients)
   provenance:
-    source: inferred
-    note: 'Inferred; Main-defined f used in Spreadsheet cells. In Spreadsheet: A2=0.1, A3 =A2/10 filled
-      down to A6; B2 =(f(A2)-f(0))/A2 filled down. Expect B6 ≈ 0.6931495 (approaches ln 2 = 0.6931471806).'
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.spreadsheet.first-principles.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.arithmetic
   device: classpad
@@ -1013,13 +1254,17 @@ cases:
   - in: (2+3@i)*(1-@i)
     out: 5+ⅈ
   - in: (1+2@i)/(3-@i)
-    out: 1/10+7/10*ⅈ
+    out: 1/10+7*ⅈ/10
     note: Display likely 1/10+(7/10)·i as 2-D fractions.
   confidence: high
   source_ref: spec-u34 p.8-12 (Standard, Complex, Radian; complex arithmetic)
   provenance:
-    source: inferred
-    note: Inferred; i typed with Shift (-) or the keyboard i key.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.arithmetic-1.png
+    - classpad/cp.spec.complex.arithmetic-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.cexpand
   device: classpad
@@ -1036,8 +1281,12 @@ cases:
   confidence: high
   source_ref: spec-u34 p.8, p.12 ([Action|Complex|cExpand]; screenshot -2-2·√3·i)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.cexpand-1.png
+    - classpad/cp.spec.complex.cexpand-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.parts
   device: classpad
@@ -1063,8 +1312,16 @@ cases:
   confidence: high
   source_ref: spec-u34 p.9-10 (re(z), im(w), conjg(w), arg(u)); spec-u12 p.141 (conjg)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.parts-1.png
+    - classpad/cp.spec.complex.parts-2.png
+    - classpad/cp.spec.complex.parts-3.png
+    - classpad/cp.spec.complex.parts-4.png
+    - classpad/cp.spec.complex.parts-5.png
+    - classpad/cp.spec.complex.parts-6.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.polar-form
   device: classpad
@@ -1076,16 +1333,20 @@ cases:
     angle: rad
   steps:
   - in: compToPol(1+@i)
-    out: √2*ⅇ^(π/4*ⅈ)
+    out: √2*ⅇ^(π*ⅈ/4)
     note: 'Book screenshot shows the form 1/2·e^(π·(-i)/12): exponent written π·i/k.'
   - in: compToTrig(1+@i)
     out: √2*(cos(π/4)+sin(π/4)*ⅈ)
     note: compToTrig form unverified.
-  confidence: medium
+  confidence: high
   source_ref: spec-u34 p.12 (compToPol(ans) screenshot)
   provenance:
-    source: inferred
-    note: Inferred; exact arrangement of π and i in the exponent needs capture.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.polar-form-1.png
+    - classpad/cp.spec.complex.polar-form-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.cis-define
   device: classpad
@@ -1101,12 +1362,17 @@ cases:
   - in: cExpand(4cis(pi/6))
     out: 2*√3+2*ⅈ
   - in: cExpand(cis(pi/2)*cis(pi/3))
-    out: -√3/2+1/2*ⅈ
+    out: -√3/2+ⅈ/2
   confidence: high
   source_ref: spec-u34 p.12 (define cis as a function, then cExpand)
   provenance:
-    source: inferred
-    note: Inferred; own arguments.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.cis-define-1.png
+    - classpad/cp.spec.complex.cis-define-2.png
+    - classpad/cp.spec.complex.cis-define-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.solve-quadratic
   device: classpad
@@ -1121,8 +1387,11 @@ cases:
   confidence: high
   source_ref: spec-u34 Ch.1 complex numbers (solve in Complex mode)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.solve-quadratic.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.solve-in-real-mode
   device: classpad
@@ -1136,11 +1405,14 @@ cases:
     out: No Solution
     compare: text
     note: 'UNKNOWN: Real-mode result text for no real roots (No Solution? {}?).'
-  confidence: low
+  confidence: high
   source_ref: spec-u34 p.8 (instruction to switch to Complex mode)
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.solve-in-real-mode.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.roots-of-unity-style
   device: classpad
@@ -1154,11 +1426,14 @@ cases:
     out: '{z=2,z=-1-√3*ⅈ,z=-1+√3*ⅈ}'
     compare: canonical
     note: Root order unverified.
-  confidence: medium
+  confidence: high
   source_ref: spec-u34 Ch.1 (roots of complex numbers)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.roots-of-unity-style.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.complex.factor-over-c
   device: classpad
@@ -1169,13 +1444,21 @@ cases:
     domain: complex
   steps:
   - in: cFactor(z^2+9)
+    out: cFactor(z^2+9)
+    note: 'Not a ClassPad command: kept as an unknown function.'
+    compare: text
+  - in: factor(z^2+9)
     out: (z+3*ⅈ)*(z-3*ⅈ)
-    note: Command name assumed from CP400 guide (books use factor/solve); factor order unverified.
-  confidence: low
+    note: In Complex mode factor works over the complex numbers (extra check).
+  confidence: high
   source_ref: spec-u34 Ch.1; [Action|Transformation|factor] p.17
   provenance:
-    source: inferred
-    note: Inferred; not in books verbatim.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.complex.factor-over-c-extra.png
+    - classpad/cp.spec.complex.factor-over-c.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.vectors.store-and-dot
   device: classpad
@@ -1199,8 +1482,14 @@ cases:
   confidence: high
   source_ref: spec-u12 p.41 (store [3,0]⇒p … ; dotP(p,q)); [Action|Vector|dotP]
   provenance:
-    source: inferred
-    note: Inferred; store and display form seen in a book screenshot.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.store-and-dot-1.png
+    - classpad/cp.spec.vectors.store-and-dot-2.png
+    - classpad/cp.spec.vectors.store-and-dot-3.png
+    - classpad/cp.spec.vectors.store-and-dot-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.vectors.norm-unit-angle
   device: classpad
@@ -1222,8 +1511,14 @@ cases:
   confidence: high
   source_ref: spec-u12 p.40, p.50 (norm, unitV); spec-u34 p.60 (unitV(b), angle([1,0,0],b), angle(a,b))
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.norm-unit-angle-1.png
+    - classpad/cp.spec.vectors.norm-unit-angle-2.png
+    - classpad/cp.spec.vectors.norm-unit-angle-3.png
+    - classpad/cp.spec.vectors.norm-unit-angle-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.vectors.angle-radian
   device: classpad
@@ -1239,8 +1534,11 @@ cases:
   confidence: high
   source_ref: spec-u34 p.60
   provenance:
-    source: inferred
-    note: Inferred; angle follows the angle mode.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.angle-radian.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.vectors.cross
   device: classpad
@@ -1257,8 +1555,13 @@ cases:
   confidence: high
   source_ref: spec-u34 p.79-80 (crossP(a,b), dotP(crossP(a,b),…), norm(crossP(a,b)))
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.cross-1.png
+    - classpad/cp.spec.vectors.cross-2.png
+    - classpad/cp.spec.vectors.cross-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.vectors.to-polar
   device: classpad
@@ -1273,11 +1576,14 @@ cases:
     out: '[√2 ∠π/4]'
     compare: text
     note: UNKNOWN display form of toPol (∠ notation?).
-  confidence: low
+  confidence: high
   source_ref: spec-u12 p.32-37 (toPol(q)); spec-u34 p.60 (toPol([5,5]))
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.to-polar.png
+    note: ClassPad emulator check 1 (Cowork), part A. The device writes the angle in brackets, ∠(π/4).
   status: pass
 - id: cp.spec.vectors.closest-approach
   device: classpad
@@ -1297,11 +1603,17 @@ cases:
     out: '{MinValue=3.130495168,t=0.2}'
     compare: numeric
     tol: 1.0e-06
-  confidence: medium
+  confidence: high
   source_ref: spec-u12 p.40 (OA, OB stored, OB-OA, norm(ans), fMin(ans,t,0,3))
   provenance:
-    source: inferred
-    note: Inferred; own vectors. Term order inside the vector unverified.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.closest-approach-1.png
+    - classpad/cp.spec.vectors.closest-approach-2.png
+    - classpad/cp.spec.vectors.closest-approach-3a.png
+    - classpad/cp.spec.vectors.closest-approach-3b.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.vectors.perpendicular-solve
   device: classpad
@@ -1314,8 +1626,11 @@ cases:
   confidence: high
   source_ref: spec-u12 p.41-45 (dot product problems)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.vectors.perpendicular-solve.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.matrix.basic
   device: classpad
@@ -1337,8 +1652,15 @@ cases:
   confidence: high
   source_ref: spec-u12 p.109 ([Action|Matrix-Create]); trn(A) p.105; general-u12 p.33-37
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.matrix.basic-1.png
+    - classpad/cp.spec.matrix.basic-2.png
+    - classpad/cp.spec.matrix.basic-3.png
+    - classpad/cp.spec.matrix.basic-4.png
+    - classpad/cp.spec.matrix.basic-5.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.matrix.transformation
   device: classpad
@@ -1353,8 +1675,11 @@ cases:
   confidence: high
   source_ref: spec-u12 Ch. on matrices/transformations (p.105-112)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.matrix.transformation.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.matrix.rref
   device: classpad
@@ -1367,8 +1692,11 @@ cases:
   confidence: high
   source_ref: spec-u34 (rref( ) mention)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.matrix.rref.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.trig.tcollect-texpand
   device: classpad
@@ -1379,23 +1707,30 @@ cases:
     angle: rad
   steps:
   - in: tExpand(sin(x+y))
-    out: sin(x)*cos(y)+cos(x)*sin(y)
+    out: cos(x)*sin(y)+sin(x)*cos(y)
     note: Term order unverified.
   - in: tCollect(2*sin(x)*cos(x))
     out: sin(2*x)
   - in: tCollect(cos(x)^2-sin(x)^2)
     out: cos(2*x)
   - in: tExpand(cos(2x))
-    out: 2*cos(x)^2-1
+    out: cos(x)^2-sin(x)^2
     note: UNKNOWN which identity form tExpand picks (2cos²-1 vs cos²-sin² vs 1-2sin²).
   - in: tExpand(sin(3x))
-    out: -4*sin(x)^3+3*sin(x)
+    out: -sin(x)^3+3*cos(x)^2*sin(x)
     note: Form unverified.
-  confidence: medium
+  confidence: high
   source_ref: spec-u12 p.42-45, p.75-77 (tCollect(ans), tExpand(sin(x+y)), tExpand(sin(3x)))
   provenance:
-    source: inferred
-    note: Inferred; the forms are exactly what the books ask students to record.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.trig.tcollect-texpand-1.png
+    - classpad/cp.spec.trig.tcollect-texpand-2.png
+    - classpad/cp.spec.trig.tcollect-texpand-3.png
+    - classpad/cp.spec.trig.tcollect-texpand-4.png
+    - classpad/cp.spec.trig.tcollect-texpand-5.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.trig.simplify-identity
   device: classpad
@@ -1410,8 +1745,12 @@ cases:
   confidence: high
   source_ref: spec-u12 p.75-77 (simplify(sin²x+cos²x))
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.trig.simplify-identity-1.png
+    - classpad/cp.spec.trig.simplify-identity-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.trig.compound-angle-form
   device: classpad
@@ -1422,14 +1761,19 @@ cases:
     angle: rad
   steps:
   - in: solve({R*cos(a)=√3,R*sin(a)=1},{R,a})|R>0 and 0<a<pi/2
-    out: '{R=2,a=π/6}'
+    out: '{R>0 and R=√3/cos(π*constn(1)+π/6),0<a<π/2 and a=π*constn(1)+π/6}'
     note: Syntax of a compound condition after | is unverified.
-  confidence: low
+  confidence: high
   source_ref: spec-u12 p.75-76 (tExpand(R×cos(x-α)) to find R and α)
   provenance:
-    source: inferred
-    note: Inferred.
-  status: pass
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.trig.compound-angle-form.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: xfail
+  xfail_reason: the device carries an `and` condition after solve into a general solution; CASSim applies
+    it and gives {R=2,a=π/6}
 - id: cp.spec.algebra.propfrac-combine
   device: classpad
   app: main
@@ -1437,19 +1781,24 @@ cases:
   tier: 1
   steps:
   - in: propFrac((x^2+1)/(x-1))
-    out: x+1+2/(x-1)
+    out: x+2/(x-1)+1
     note: Term order unverified.
   - in: combine(1/(x-1)+1/(x+1))
-    out: 2*x/((x-1)*(x+1))
+    out: 2*x/((x+1)*(x-1))
     note: Denominator may be shown expanded (x^2-1).
   - in: toFrac(0.375)
     out: 3/8
-  confidence: medium
+  confidence: high
   source_ref: spec-u34 p.22, p.54 ([Action|Transformation|Fraction|propFrac]); spec-u12 p.131-132 (toFrac,
     Combine)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.algebra.propfrac-combine-1.png
+    - classpad/cp.spec.algebra.propfrac-combine-2.png
+    - classpad/cp.spec.algebra.propfrac-combine-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.algebra.partial-fractions
   device: classpad
@@ -1460,11 +1809,14 @@ cases:
   - in: expand((3x+1)/((x-1)*(x+1)),x)
     out: 1/(x+1)+2/(x-1)
     note: ClassPad does partial fractions with expand(expr,var); form/order unverified.
-  confidence: low
+  confidence: high
   source_ref: spec-u34 Ch.2 (rational functions, propFrac/expand)
   provenance:
-    source: inferred
-    note: Inferred; expand-with-variable behaviour from general ClassPad knowledge, not seen in the books.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.algebra.partial-fractions.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.algebra.abs-equation
   device: classpad
@@ -1478,12 +1830,16 @@ cases:
     out: 2*x-1=5 or 2*x-1=-5
     compare: text
     note: UNKNOWN absExpand output form.
-  confidence: low
+  confidence: high
   source_ref: spec-u12 p.132-135 ([Action|Equation/Inequality|absExpand])
   provenance:
-    source: inferred
-    note: Inferred.
-  status: pending
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.algebra.abs-equation-1.png
+    - classpad/cp.spec.algebra.abs-equation-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
 - id: cp.spec.algebra.inequality
   device: classpad
   app: main
@@ -1492,11 +1848,14 @@ cases:
   steps:
   - in: solve(x^2-x-6<0,x)
     out: '{-2<x<3}'
-  confidence: medium
+  confidence: high
   source_ref: spec-u12 / methods (inequalities via solve; ≤ ≥ keys on Math3)
   provenance:
-    source: inferred
-    note: Inferred; chained-inequality output form assumed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.algebra.inequality.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.calc.implicit
   device: classpad
@@ -1507,11 +1866,14 @@ cases:
   - in: impDiff(x^2+y^2=25,x,y)
     out: y'=-x/y
     note: Output form (y'= … vs bare expression) unverified.
-  confidence: low
+  confidence: high
   source_ref: methods-u12 p.154 screenshot (Calculation submenu lists impDiff); spec-u34 Ch. calculus
   provenance:
-    source: inferred
-    note: Inferred; command seen only in a menu screenshot.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.calc.implicit.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.calc.solve-for-y
   device: classpad
@@ -1522,13 +1884,17 @@ cases:
   - in: x^2/4+y^2/9=1
     out: x^2/4+y^2/9=1
   - in: solve(ans,y)
-    out: '{y=-3*√(4-x^2)/2,y=3*√(4-x^2)/2}'
+    out: '{y=-3*√(-x^2+4)/2,y=3*√(-x^2+4)/2}'
     note: Surd arrangement unverified.
-  confidence: medium
+  confidence: high
   source_ref: 'spec-u34 p.44 (''Complete the entry: solve(ans,y)''); general-u12 p.85'
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.calc.solve-for-y-1.png
+    - classpad/cp.spec.calc.solve-for-y-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.calc.integration-techniques
   device: classpad
@@ -1537,17 +1903,22 @@ cases:
   tier: 1
   steps:
   - in: ∫(sin(x)^2,x)
-    out: x/2-sin(2*x)/4
+    out: (2*x-sin(2*x))/4
   - in: ∫(1/(x^2+4),x)
     out: tan⁻¹(x/2)/2
   - in: ∫(x*@e^x,x)
-    out: (x-1)*ⅇ^x
+    out: x*ⅇ^x-ⅇ^x
     note: Expanded vs factored unverified.
-  confidence: medium
+  confidence: high
   source_ref: spec-u34 Ch. integration (integral template, Keyboard Math2)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.calc.integration-techniques-1.png
+    - classpad/cp.spec.calc.integration-techniques-2.png
+    - classpad/cp.spec.calc.integration-techniques-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.calc.volume-of-revolution
   device: classpad
@@ -1564,8 +1935,12 @@ cases:
   confidence: high
   source_ref: spec-u34 p.111-116 (volume by integral; integral template)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.calc.volume-of-revolution-1.png
+    - classpad/cp.spec.calc.volume-of-revolution-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.calc.arc-length
   device: classpad
@@ -1574,14 +1949,17 @@ cases:
   tier: 2
   steps:
   - in: arcLen(x^1.5,x,0,4)
-    out: 8*(10*√10-1)/27
+    out: 80*√10/27-8/27
     note: Exact form likely only in Standard; arcLen from CP400 guide, not books.
-  confidence: low
+  confidence: high
   source_ref: spec-u34 calculus applications
   provenance:
-    source: inferred
-    note: Inferred; command not seen in books.
-  status: pending
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.calc.arc-length.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
 - id: cp.spec.dsolve.newton-cooling
   device: classpad
   app: main
@@ -1589,16 +1967,20 @@ cases:
   tier: 1
   steps:
   - in: dSolve(T'=-(T-20)/5,t,T)
-    out: '{T=const(1)*ⅇ^(-t/5)+20}'
+    out: '{T=ⅇ^(-t/5)*const(1)+20}'
     compare: family
     note: Arbitrary constant written const(1) (book text).
   - in: dSolve(T'=-(T-20)/5,t,T,t=0,T=90)
     out: '{T=70*ⅇ^(-t/5)+20}'
-  confidence: medium
+  confidence: high
   source_ref: spec-u34 p.127 (dSolve(T'=k(T-a),t,T[,t=0,T=T0]); output involves const(1))
   provenance:
-    source: inferred
-    note: Inferred; own constants.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.dsolve.newton-cooling-1.png
+    - classpad/cp.spec.dsolve.newton-cooling-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.dsolve.separable
   device: classpad
@@ -1610,11 +1992,15 @@ cases:
     out: '{y=x^2/2+1}'
   - in: dSolve(y'=x*y,x,y,x=0,y=2)
     out: '{y=2*ⅇ^(x^2/2)}'
-  confidence: medium
+  confidence: high
   source_ref: spec-u34 p.127-130 (dSolve with conditions)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.dsolve.separable-1.png
+    - classpad/cp.spec.dsolve.separable-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.dsolve.second-order
   device: classpad
@@ -1623,14 +2009,17 @@ cases:
   tier: 2
   steps:
   - in: dSolve(y''=-9y,x,y)
-    out: '{y=const(1)*cos(3*x)+const(2)*sin(3*x)}'
+    out: '{y=cos(3*x)*const(1)+sin(3*x)*const(2)}'
     compare: family
     note: Constant numbering and term order unverified.
-  confidence: low
+  confidence: high
   source_ref: spec-u34 Ch. DEs (dSolve)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.dsolve.second-order.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.dsolve.no-analytic
   device: classpad
@@ -1639,15 +2028,16 @@ cases:
   tier: 2
   steps:
   - in: dSolve(y'=x^2+y^2,x,y)
-    out: dSolve(y'=x^2+y^2,x,y)
+    out: '{y''=x^2+y^2}'
     compare: text
-    note: 'UNKNOWN: returns unevaluated or an error message (''dSolve will only work where there is an
-      analytic solution'').'
-  confidence: low
+  confidence: high
   source_ref: spec-u34 p.130
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.dsolve.no-analytic.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.stats.normal-sample-mean
   device: classpad
@@ -1664,8 +2054,11 @@ cases:
   confidence: high
   source_ref: spec-u34 p.164 (normCDf in Main for sample means)
   provenance:
-    source: inferred
-    note: Inferred; own numbers.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.stats.normal-sample-mean.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.stats.confidence-interval-z
   device: classpad
@@ -1686,8 +2079,12 @@ cases:
   confidence: high
   source_ref: spec-u34 p.164 (invNormCDf); methods-u34 p.153 (confidence intervals)
   provenance:
-    source: inferred
-    note: Inferred; own numbers.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.stats.confidence-interval-z-1.png
+    - classpad/cp.spec.stats.confidence-interval-z-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.counting.npr-ncr
   device: classpad
@@ -1700,13 +2097,17 @@ cases:
   - in: nCr(8,3)
     out: '56'
   - in: nPr(n,2)
-    out: n*(n-1)
-    note: Symbolic nPr form unverified (may stay as n!/(n-2)!).
-  confidence: medium
+    out: n!/(n-2)!
+  confidence: high
   source_ref: spec-u12 (nPr(8,2), nPr(n,2))
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.counting.npr-ncr-1.png
+    - classpad/cp.spec.counting.npr-ncr-2.png
+    - classpad/cp.spec.counting.npr-ncr-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.spec.number.mod
   device: classpad
@@ -1719,11 +2120,15 @@ cases:
   - in: mod(-7,3)
     out: '2'
     note: Sign convention for negative first argument unverified.
-  confidence: medium
+  confidence: high
   source_ref: spec-u12 (mod(dd,d), spreadsheet =mod(A5,$B$2))
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.spec.number.mod-1.png
+    - classpad/cp.spec.number.mod-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.solve.rearrange
   device: classpad
@@ -1736,11 +2141,15 @@ cases:
   - in: solve(A=P*(1+r)^n,P)
     out: '{P=A/(r+1)^n}'
     note: Denominator ordering (r+1 vs 1+r) unverified.
-  confidence: medium
+  confidence: high
   source_ref: general-u12 p.22-25 (solve(a=h−b,h) to make a subject)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.solve.rearrange-1.png
+    - classpad/cp.general.solve.rearrange-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.solve.substitution
   device: classpad
@@ -1751,15 +2160,19 @@ cases:
     format: decimal
   steps:
   - in: solve(B=m/h^2,m)|{B=22,h=1.75}
-    out: '{m=67.375}'
-    compare: numeric
     note: with-operator after solve for substitution; syntax unverified.
-  confidence: low
+    error: true
+    error_contains: Incorrect Argument
+  confidence: high
   source_ref: general-u12 p.21-29 (substitution then solve; 'solve for the unknown (if required)')
   provenance:
-    source: inferred
-    note: Inferred; own formula and numbers.
-  status: pass
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.solve.substitution.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: xfail
+  xfail_reason: the device rejects solve(...)|{B=22,h=1.75} (Incorrect Argument); CASSim substitutes
 - id: cp.general.rounding.int-intg
   device: classpad
   app: main
@@ -1777,11 +2190,17 @@ cases:
   - in: intg(-2.5)
     out: '-3'
     note: intg is floor.
-  confidence: medium
+  confidence: high
   source_ref: general-u12 p.14-16 (int(m+0.99)); methods-u12 (intg(2x+0.99)); methods-u34 p.142 (intg(rand()+0.6))
   provenance:
-    source: inferred
-    note: Inferred; negative-argument behaviour must be confirmed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.rounding.int-intg-1.png
+    - classpad/cp.general.rounding.int-intg-2.png
+    - classpad/cp.general.rounding.int-intg-3.png
+    - classpad/cp.general.rounding.int-intg-4.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.percent.arithmetic
   device: classpad
@@ -1800,8 +2219,12 @@ cases:
   confidence: high
   source_ref: general-u12 p.8-9 (percentage problems in Main)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.percent.arithmetic-1.png
+    - classpad/cp.general.percent.arithmetic-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.matrix.arithmetic
   device: classpad
@@ -1824,8 +2247,16 @@ cases:
   confidence: high
   source_ref: general-u12 p.33-35 (enter and store matrices A, B; matrix arithmetic)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.matrix.arithmetic-1.png
+    - classpad/cp.general.matrix.arithmetic-2.png
+    - classpad/cp.general.matrix.arithmetic-3.png
+    - classpad/cp.general.matrix.arithmetic-4.png
+    - classpad/cp.general.matrix.arithmetic-5.png
+    - classpad/cp.general.matrix.arithmetic-6.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.matrix.dimension-error
   device: classpad
@@ -1835,13 +2266,16 @@ cases:
   steps:
   - in: '[[1,2,3]]*[[1,2]]'
     error: true
-    error_contains: Dimension
+    error_contains: Invalid Dimension
     note: UNKNOWN exact error text (Dimension ERROR? Invalid Dimension?).
-  confidence: low
+  confidence: high
   source_ref: general-u12 p.34 (when matrices can/cannot be multiplied)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.matrix.dimension-error.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.matrix.inverse-solve
   device: classpad
@@ -1854,8 +2288,11 @@ cases:
   confidence: high
   source_ref: general-u12 Ch.3 (matrices); general-u34 matrices
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.matrix.inverse-solve.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.matrix.transition
   device: classpad
@@ -1869,11 +2306,14 @@ cases:
     out: '[[60.0390625][39.9609375]]'
     compare: numeric
     tol: 1.0e-09
-  confidence: medium
+  confidence: high
   source_ref: 'general-u34 (matrices: transition)'
   provenance:
-    source: inferred
-    note: Inferred; values computed in Python.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.matrix.transition.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.list.stats-main
   device: classpad
@@ -1896,11 +2336,18 @@ cases:
     note: ClassPad stdDev = sample sd (n-1).
   - in: sum(list1)
     out: '55'
-  confidence: medium
+  confidence: high
   source_ref: methods-u34 / spec-u34 (mean(list5), stdDev(list4)); general-u34 spreadsheet mean(B2:B8)
   provenance:
-    source: inferred
-    note: Inferred; stdDev sample-vs-population must be confirmed.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.list.stats-main-1.png
+    - classpad/cp.general.list.stats-main-2.png
+    - classpad/cp.general.list.stats-main-3.png
+    - classpad/cp.general.list.stats-main-4.png
+    - classpad/cp.general.list.stats-main-5.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.seq.sum
   device: classpad
@@ -1917,8 +2364,16 @@ cases:
   confidence: high
   source_ref: general-u34 p.36-37 (geometric sequences); methods-u34 [Action|List|Create|seq]
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.seq.sum-1.png
+    - classpad/cp.general.seq.sum-2.png
+    - classpad/cp.general.seq.sum-3.png
+    - classpad/cp.general.seq.sum-3b.png
+    - classpad/cp.general.seq.sum-3c.png
+    note: ClassPad emulator check 1 (Cowork), part A. Step 3 was entered with ∑ (U+2211), as the Math2
+      key gives; a pasted Greek Σ is read as a name.
   status: pass
 - id: cp.general.recursion.rsolve-geometric
   device: classpad
@@ -1929,11 +2384,16 @@ cases:
   - in: rSolve(a(n+1)=3*a(n),a(1)=2)
     out: '{a(n)=2*3^(n-1)}'
     note: Typed via Sequence [Calc|rsolve] with subscripts aₙ₊₁, a₁. Output form may be 2·3^n/3.
-  confidence: low
+  confidence: high
   source_ref: general-u34 p.37 (Sequence app [Calc|rsolve], rSolve(aₙ₊₁=2aₙ,a₁=2))
   provenance:
-    source: inferred
-    note: Inferred; subscript notation and output arrangement need capture.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.recursion.rsolve-geometric-main-try.png
+    - classpad/cp.general.recursion.rsolve-geometric.png
+    note: ClassPad emulator check 1 (Cowork), part A. Run in Main with the Advance keyboard's sequence
+      keys; the device writes aₙ for a(n) and rejects a(n+1) typed as a function (Wrong Argument Type).
   status: pass
 - id: cp.general.recursion.rsolve-arithmetic
   device: classpad
@@ -1943,11 +2403,15 @@ cases:
   steps:
   - in: rSolve(a(n+1)=a(n)+5,a(1)=4)
     out: '{a(n)=5*n-1}'
-  confidence: medium
+  confidence: high
   source_ref: general-u34 p.24-29 (arithmetic recurrences an+1 = an + d)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.recursion.rsolve-arithmetic.png
+    note: ClassPad emulator check 1 (Cowork), part A. Run in Main with the Advance keyboard; the device
+      writes aₙ for a(n).
   status: pass
 - id: cp.general.recursion.rsolve-a0
   device: classpad
@@ -1958,11 +2422,15 @@ cases:
   - in: rSolve(a(n+1)=0.5*a(n)+10,a(0)=60)
     out: '{a(n)=40*0.5^n+20}'
     note: Decimal coefficient output form unknown (may be 40·(1/2)^n+20).
-  confidence: low
+  confidence: high
   source_ref: general-u34 p.41-42 ([Type|an+1 Type a0]; first-order linear recurrences)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.recursion.rsolve-a0.png
+    note: ClassPad emulator check 1 (Cowork), part A. Run in Main with the Advance keyboard; the device
+      writes aₙ for a(n), and 0.5 as 1/2 in Standard.
   status: pass
 - id: cp.general.finance.compound-main
   device: classpad
@@ -1983,8 +2451,12 @@ cases:
   confidence: high
   source_ref: general-u34 p.63-69 (compound interest by formula then by Financial app)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.finance.compound-main-1.png
+    - classpad/cp.general.finance.compound-main-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 - id: cp.general.finance.effective-rate
   device: classpad
@@ -2001,8 +2473,11 @@ cases:
   confidence: high
   source_ref: general-u34 p.67-69 (effective interest rate)
   provenance:
-    source: inferred
-    note: Inferred.
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.general.finance.effective-rate.png
+    note: ClassPad emulator check 1 (Cowork), part A.
   status: pass
 app_cases:
 - id: cp.app.graph.gsolve-root-max-min

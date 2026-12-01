@@ -126,11 +126,11 @@ def test_the_classpads_distributions_and_statistics(line: str, value: float) -> 
 @pytest.mark.parametrize(
     ("line", "shown"),
     [
-        ("solve(sin(x)=1/2,x)", "{x=2*constn(1)*π+π/6,x=2*constn(1)*π+5*π/6}"),  # digest 5
+        ("solve(sin(x)=1/2,x)", "{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}"),  # check 1
         ("dSolve(y''=-9y,x,y)", "{y=const(1)*cos(3*x)+const(2)*sin(3*x)}"),
         ("dSolve(y'=2y,x,y,x=0,y=3)", "{y=3*ⅇ^(2*x)}"),  # conditions in pairs
         ("dSolve(y''=-9y,x,y,x=0,y=1,x=0,y'=0)", "{y=cos(3*x)}"),  # a derivative's value
-        ("dSolve(y'=x^2+y^2,x,y)", "dSolve(y'=x^2+y^2,x,y)"),  # no solution: kept as typed
+        ("dSolve(y'=x^2+y^2,x,y)", "{y'=x^2+y^2}"),  # no solution: the equation (check 1)
         ("impDiff(x^2+y^2=25,x,y)", "y'=-x/y"),
         ("rSolve(a(n+1)=a(n)+5,a(1)=4)", "{a(n)=5*n-1}"),
         ("trn([[1,2][3,4]])", "[[1,3][2,4]]"),  # each row in its own brackets
@@ -215,6 +215,21 @@ def test_with_is_the_weakest_operator() -> None:
     assert classpad().eval("x+y|x=1 and y=2").text == "3"
 
 
+def test_a_false_condition_says_no_solution_on_the_classpad_only() -> None:
+    """ClassPad emulator check 1 (restricted-domain-3): `g(5)` outside `Define g(x)=…|0≤x≤3`
+    gives `No Solution`. The Nspire's `|` is unchanged until its emulator says otherwise."""
+    session = classpad()
+    session.eval("Define g(x)=(x-2)^2+1|0<=x<=3")
+    assert [session.eval(line).text for line in ("g(1)", "g(5)", "g(x)")] == [
+        "2",
+        "No Solution",
+        "(x-2)^2+1",
+    ]
+    assert session.eval("x^2|x=5 and x>7").text == "No Solution"
+    assert session.eval("x^2+1|0<=x<=3").text == "x^2+1"  # nothing known: kept
+    assert Session(dialect=NSPIRE).eval("x^2|x=5 and x>7").text == "25"
+
+
 def test_the_classpad_reads_back_undefined_and_expr_reads_its_own_syntax() -> None:
     session = classpad()
     assert session.eval("Undefined").text == "Undefined"  # not U·d²·e²·f·i·n²
@@ -235,3 +250,77 @@ def test_fmax_of_a_sum_of_sines_finishes_with_the_devices_value() -> None:
     # CASSim's exact one gives the first. A known difference, not yet matched.
     offset = (float(point.split("=")[1]) - 10.2437) % 12
     assert min(offset, 12 - offset) == pytest.approx(0, abs=1e-3)
+
+
+def test_standard_mode_turns_a_typed_decimal_into_a_fraction() -> None:
+    """ClassPad emulator check 1, E2 and E1: Standard reads a decimal as a fraction (a long one as
+    a near fraction); Decimal keeps it. The Nspire's Auto mode keeps its decimals."""
+    session = classpad()
+    lines = ("0.234+0.0716", "(0.234-0.0716)*35", "0.0099999999999", "diff(x^2.5)")
+    assert [session.eval(line).text for line in lines] == [
+        "191/625",
+        "1421/250",
+        "999999999/99999999901",
+        "5*x^(3/2)/2",
+    ]
+    session.settings = basic_format.settings({"format": "decimal"})
+    assert session.eval("0.234+0.0716").text == "0.3056"
+    assert Session(dialect=NSPIRE).eval("0.234+0.0716").text == "0.3056"
+
+
+def test_factor_works_over_the_complex_numbers_in_complex_mode_and_there_is_no_cfactor() -> None:
+    """ClassPad emulator check 1 (factor-over-c, abs-equation)."""
+    session = classpad()
+    assert session.eval("cFactor(z^2+9)").text == "cFactor(z^2+9)"  # an unknown function
+    assert session.eval("factor(z^2+9)").text == "z^2+9"
+    assert session.eval("absExpand(abs(2x-1)=5)").text == "2*x-1=5 or 2*x-1=-5"
+    session.settings = basic_format.settings({"domain": "complex"})
+    assert session.eval("factor(z^2+9)").text == "(z-3*ⅈ)*(z+3*ⅈ)"
+    assert session.eval("factor(2x^2+5x-3)").text == "(x+3)*(2*x-1)"  # no monic factors
+    assert Session(dialect=NSPIRE).eval("cFactor(z^2+9)").text != "cFactor(z^2+9)"
+
+
+def test_general_solutions_are_written_as_the_classpad_writes_them() -> None:
+    """ClassPad emulator check 1 (F1c, F2, F10, trig-general): each family has its own constant,
+    written after π, with its offset nearest zero; a condition on x picks the members."""
+    session = classpad()
+    assert session.eval("solve(2cos(x)=1,x)").text == "{x=2*π*constn(1)-π/3,x=2*π*constn(2)+π/3}"
+    assert session.eval("ans|-pi<=x<=pi").text == "{x=-π/3,x=π/3}"
+    session.new_problem()
+    assert session.eval("solve(sin(2x+pi/6)=1/2,x)").text == "{x=π*constn(1),x=π*constn(2)+π/3}"
+    session.new_problem()
+    assert session.eval("fMax(sin(x),x,-infinity,infinity)").text == (
+        "{MaxValue=1,x=2*π*constn(1)+π/2}"
+    )
+    session.new_problem()
+    session.eval("solve(sin(x)=1/2,x)")
+    assert session.eval("ans|10<x<11").text == "No Solution"
+
+
+def test_what_the_interactive_dialogs_enter_runs() -> None:
+    """ClassPad emulator check 1, C2c, C6 and C11: a tolerance on ∫ and fMax, and dSolve's
+    conditions written `y(0)=2`."""
+    session = classpad()
+    assert session.eval("dSolve(y'=y,x,y,y(0)=2)").text == "{y=2*ⅇ^x}"
+    assert session.eval("dSolve(y''=-9y,x,y,y(0)=1,y'(0)=3)").text == "{y=sin(3*x)+cos(3*x)}"
+    assert session.eval("dSolve(y'=y,x,y,x=0,y=2)").text == "{y=2*ⅇ^x}"
+    assert session.eval("fMax(x^2,x,-2,1,4)").text == "{MaxValue=4,x=-2}"
+    assert session.eval("∫(x^2,x,0,1,1ᴇ-5)").text == "0.3333333333"
+
+
+def test_the_classpad_closes_the_brackets_left_open() -> None:
+    """ClassPad emulator check 1, E4d: `(2` gives 2. The Nspire reports the missing bracket."""
+    session = classpad()
+    assert [session.eval(line).text for line in ("(2", "sin(pi/2", '"(("')] == ["2", "1", '"(("']
+    assert session.eval("2+3)").error is not None
+    assert Session(dialect=NSPIRE).eval("(2").error is not None
+
+
+def test_normal_and_a_systems_order_as_the_emulator_gives_them() -> None:
+    """ClassPad emulator check 1, F4a and F5: answers follow the variable list, normal gives the
+    right side only, and a negative sum is not taken out of brackets."""
+    session = classpad()
+    assert session.eval("solve({x+y=3,x-y=1},{y,x})").text == "{y=1,x=2}"
+    assert session.eval("solve(x^3-2x^2-9x+18=0,x)").text == "{x=-3,x=2,x=3}"
+    assert session.eval("normal(x^2,x,1)").text == "-x/2+3/2"
+    assert session.eval("tanLine(x^2,x,1)").text == "2*x-1"

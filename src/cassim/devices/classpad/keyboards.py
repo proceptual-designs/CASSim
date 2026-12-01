@@ -89,7 +89,9 @@ MATH1 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
         ),
         (
-            _key("■°■'■\"", "°", "Degrees (the minutes and seconds template comes later)"),
+            # The mixed fraction template (ClassPad emulator check 1, D1-math1-keyboard): greyed
+            # until 2D input, as its line form is not known
+            Key("■■/■", tip="Mixed fraction: comes with 2D input"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
             _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
             _pair("{ }"),
@@ -100,7 +102,7 @@ MATH1 = Keyboard(
     ),
 )
 
-_MATRIX_TIP = "Matrix (this key's place is unconfirmed)"
+_MATRIX_TIP = "Matrix template, typed in line form"  # check 1, D1-math2-keyboard
 MATH2 = Keyboard(
     "Math2",
     (
@@ -193,11 +195,12 @@ _ALPHABET = "abcdefghijklmnopqrstuvwxyz"
 
 
 def _var(capitals: bool) -> Keyboard:
+    """Six letters a row, then y, z, brackets, comma, store and CAPS (check 1, D1-var-keyboard)."""
     letters = _ALPHABET.upper() if capitals else _ALPHABET
-    rows = [tuple(_letter(c) for c in letters[i : i + 7]) for i in range(0, 26, 7)]
+    rows = [tuple(_letter(c) for c in letters[i : i + 6]) for i in range(0, 24, 6)]
     caps = Key("CAPS", action=CAPS, tip="Capital letters")
-    rows[-1] = (*rows[-1], caps)
-    return Keyboard("Var", (*rows, _BOTTOM))
+    last = (*(_letter(c) for c in letters[24:]), _pair("( )"), _key(","), _key("⇒"), caps)
+    return Keyboard("Var", (*rows, last, _BOTTOM))
 
 
 def _abc(capitals: bool) -> Keyboard:
@@ -208,6 +211,7 @@ def _abc(capitals: bool) -> Keyboard:
     return Keyboard(
         "abc",
         (
+            tuple(_key(c) for c in "1234567890"),  # check 1, D1-abc-keyboard
             row("qwertyuiop"),
             row("asdfghjkl"),
             (caps, *row("zxcvbnm"), _key("␣", " ", "Space")),
