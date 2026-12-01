@@ -233,4 +233,5 @@ def test_fmax_of_a_sum_of_sines_finishes_with_the_devices_value() -> None:
     assert float(value.split("=")[1]) == pytest.approx(725.395632, rel=1e-8)
     # The maxima repeat every 12 (10.24, 22.24, 34.24): the device's numeric search gave 22.2,
     # CASSim's exact one gives the first. A known difference, not yet matched.
-    assert (float(point.split("=")[1]) - 10.2437) % 12 == pytest.approx(0, abs=1e-3)
+    offset = (float(point.split("=")[1]) - 10.2437) % 12
+    assert min(offset, 12 - offset) == pytest.approx(0, abs=1e-3)
