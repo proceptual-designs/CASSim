@@ -801,7 +801,7 @@ class Sheet:
         try:
             self._compute(info.formula, skip_failed=True)
         except TIError as error:
-            return error.message
+            return error.message_in(self._session.dialect)
         return "Syntax"
 
     def _replace(self, contents: dict[Key, Content | None]) -> list[Notice]:

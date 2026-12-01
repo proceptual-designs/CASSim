@@ -95,13 +95,14 @@ class Session:
                 full = dialect.text(value, replace(self.settings, digits="float14"))
                 full = dialect.ascii(full) if self.settings.ascii is Ascii.ON else full
         except TIError as error:
-            return Result(error.message, "", None, error.message, hint=error.hint)
+            message = error.message_in(self.dialect)  # in this session's dialect's words
+            return Result(message, "", None, message, hint=error.hint)
         except RecursionError:
             # A result with thousands of terms nests deeper than Python's stack allows.
-            message = TIError(errors.MEMORY).message
+            message = TIError(errors.MEMORY).message_in(self.dialect)
             return Result(message, "", None, message)
         except Exception as error:  # a bug, perhaps in formatting: shown, not raised
-            message = errors.internal(error).message
+            message = errors.internal(error).message_in(self.dialect)
             return Result(message, "", None, message)
         if remember and not isinstance(value, Void):
             self._ans = value

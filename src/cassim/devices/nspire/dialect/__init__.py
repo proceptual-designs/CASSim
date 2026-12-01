@@ -49,6 +49,11 @@ class NspireDialect:
 
         return catalog.SHARED
 
+    def error_message(self, code: int) -> str:
+        from cassim.devices.nspire.dialect.errors import MESSAGES  # noqa: PLC0415
+
+        return MESSAGES.get(code, f"Error {code}")
+
     def text(self, value: Value, settings: Settings) -> str:
         from cassim.devices.nspire.dialect.format import to_text  # noqa: PLC0415
 

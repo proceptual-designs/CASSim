@@ -248,3 +248,27 @@ def test_core_holds_no_formatter_or_printer() -> None:
     assert importlib.util.find_spec("cassim.core.format") is None
     assert importlib.util.find_spec("cassim.core.pretty") is None
     assert importlib.util.find_spec("cassim.devices.nspire.dialect.format") is not None
+
+
+# ---- stage 3b-2: an error's wording is the dialect's -----------------------------------------
+
+
+@dataclass(frozen=True)
+class Worded(NspireDialect):
+    """The Nspire's dialect, wording its errors another way."""
+
+    name: str = "worded"
+
+    def error_message(self, code: int) -> str:
+        return f"Problem {code}"
+
+
+def test_a_session_words_its_errors_in_its_dialect() -> None:
+    """SDD-16 3.1 stage 3b: core raises a code; the session's dialect words it. An error with
+    its own message keeps it."""
+    from cassim.core import errors  # noqa: PLC0415
+
+    assert Session(dialect=Worded()).eval("1+").text == f"Problem {errors.SYNTAX}"
+    assert Session().eval("1+").text == "Syntax error"  # the Nspire's
+    assert errors.TIError(errors.DOMAIN).message == "Domain error"  # no session: the default
+    assert errors.TIError(errors.DOMAIN, "Own words").message_in(Worded()) == "Own words"

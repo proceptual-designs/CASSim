@@ -1,9 +1,13 @@
-"""TI error codes and messages.
+"""The errors the shared CAS raises, by code (SDD-16 3.1, stage 3b-2).
 
-Codes and wording come from the Error Codes appendix of the TI-Nspire CAS Reference Guide.
+A code names what went wrong; its wording is the dialect's (`Dialect.error_message`): the
+Nspire's, with the numbers of the Error Codes appendix of its Reference Guide, is in
+`devices/nspire/dialect/errors.py`. An error raised with its own message keeps it.
 """
 
 import logging
+
+from cassim.core.dialect import Dialect, default_dialect
 
 _log = logging.getLogger(__name__)
 
@@ -42,36 +46,6 @@ NOT_A_FUNCTION = -12
 INTERNAL = -13
 NON_REAL = 800  # TI's number for a non-real result in Real mode
 
-_MESSAGES = {
-    SYNTAX: "Syntax error",
-    MISSING_OPEN_PAREN: "Missing (",
-    MISSING_CLOSE_PAREN: "Missing )",
-    MISSING_QUOTE: 'Missing "',
-    MISSING_CLOSE_BRACKET: "Missing ]",
-    MISSING_CLOSE_BRACE: "Missing }",
-    DATA_TYPE: "Data type",
-    DIMENSION: "Dimension error",
-    DIMENSION_MISMATCH: "Dimension mismatch",
-    DOMAIN: "Domain error",
-    INVALID_LIST_OR_MATRIX: "Invalid list or matrix",
-    TOO_FEW_ARGUMENTS: "Too few arguments",
-    TOO_MANY_ARGUMENTS: "Too many arguments",
-    CAS_RESTRICTED: "CAS computations are restricted in CAS Off and Exact Arithmetic modes.",
-    RESERVED_NAME: "Invalid variable or function name",
-    RECURSION: "Recursion too deep",
-    NOT_A_FUNCTION: "Name is not a function",
-    MEMORY: "Memory",
-    SINGULAR: "Singular matrix",
-    VARIABLE_NAME_NEEDED: "Argument must be a variable name",
-    USE_DERIVATIVE_AT_POINT: "Use Derivative at a Point",
-    NO_SOLUTION: "No solution found",
-    VARIABLE_IN_USE: (
-        "Cannot accept change, variable in use: Cannot change to requested variable type."
-    ),
-    INVALID_INPUT: "Cannot accept change: Invalid input.",
-    NON_REAL: "Non-real result",
-}
-
 
 # Warnings: the entry succeeds, and its history row gets a triangle that shows the text
 # (FR-CALC-007, decision 0026).
@@ -98,9 +72,21 @@ class TIError(Exception):
 
     def __init__(self, code: int, message: str | None = None, *, hint: str = "") -> None:
         self.code = code
-        self.message = message if message is not None else _MESSAGES[code]
+        self.own_message = message  # given where it was raised, else the dialect's wording
         self.hint = hint
-        super().__init__(self.message)
+        super().__init__(message if message is not None else f"error {code}")
+
+    def message_in(self, dialect: Dialect) -> str:
+        """The message as `dialect` words it, unless the error was raised with its own."""
+        return (
+            self.own_message if self.own_message is not None else dialect.error_message(self.code)
+        )
+
+    @property
+    def message(self) -> str:
+        """The message in the default dialect's words: for a reader with no session (a
+        session words its errors in its own dialect, `message_in`)."""
+        return self.message_in(default_dialect())
 
 
 _MOST_SHOWN = 300  # characters of an internal error's message, which can quote a long formula
