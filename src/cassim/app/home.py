@@ -243,8 +243,12 @@ class Home:
             expand=True,
         )
         margin = MARGIN if self.roomy else SHORT_MARGIN
+        # Centred in the window: the column only centres its own children
         self.control = ft.Container(
-            content, padding=ft.Padding.symmetric(vertical=margin), expand=True
+            content,
+            padding=ft.Padding.symmetric(vertical=margin),
+            alignment=ft.Alignment.TOP_CENTER,
+            expand=True,
         )
         page.controls.clear()
         page.add(self.control)
