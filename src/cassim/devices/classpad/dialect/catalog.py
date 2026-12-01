@@ -94,9 +94,24 @@ def _listed(name: str) -> None:
             given = (ast.Compare(given[0], (("=", ast.Number("0")),)), *given[1:])
         # In Complex, solve finds the complex solutions too (digest 3.2)
         real = name != "solve" or host.settings.domain is Domain.REAL
-        return solutions((run if real else complex_run)(host, given))
+        return _in_listed_order(host, solutions((run if real else complex_run)(host, given)), given)
 
     CATALOG.add_function(LazyEntry(shared.name, listed, 1, shared.high, shared.cas))
+
+
+def _in_listed_order(host: Host, found: Value, given: Sequence[ast.Expr]) -> Value:
+    """A system's solution in the order its variables were listed: `solve({x+y=3,x-y=1},{y,x})`
+    is `{y=1,x=2}` (ClassPad emulator check 1, F4a)."""
+    if len(given) < 2 or not isinstance(given[1], ast.ListLit) or not isinstance(found, ListValue):  # noqa: PLR2004
+        return found
+    names = [item.text for item in given[1].items if isinstance(item, ast.Name)]
+
+    def place(item: Value) -> int:
+        sides = cas.equation_sides(item.raw) if isinstance(item, Expr) else None
+        name = host.text(Expr(sides[0])) if sides is not None else ""
+        return names.index(name) if name in names else len(names)
+
+    return ListValue(tuple(sorted(found.items, key=place)))
 
 
 for _name in ("solve", "cSolve"):
@@ -165,6 +180,7 @@ for _row in (
     ("int", "iPart", (0,), (1, 1)),  # the ClassPad's int truncates: int(-2.5) is -2
     ("intg", "floor", (0,), (1, 1)),
     ("tanLine", "tangentLine", (0, 1, 2), (3, 3)),
+    ("normal", "normalLine", (0, 1, 2), (3, 3)),  # right side only (check 1, F5)
     ("re", "real", (0,), (1, 1)),
     ("im", "imag", (0,), (1, 1)),
     ("conjg", "conj", (0,), (1, 1)),

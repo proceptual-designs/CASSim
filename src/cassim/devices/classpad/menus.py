@@ -217,6 +217,7 @@ READY = frozenset(
         "mod",
         "norm",
         "normCDf",
+        "normal",
         "normPDf",
         "polyEval",
         "propFrac",

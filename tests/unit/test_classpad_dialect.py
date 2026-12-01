@@ -314,3 +314,13 @@ def test_the_classpad_closes_the_brackets_left_open() -> None:
     assert [session.eval(line).text for line in ("(2", "sin(pi/2", '"(("')] == ["2", "1", '"(("']
     assert session.eval("2+3)").error is not None
     assert Session(dialect=NSPIRE).eval("(2").error is not None
+
+
+def test_normal_and_a_systems_order_as_the_emulator_gives_them() -> None:
+    """ClassPad emulator check 1, F4a and F5: answers follow the variable list, normal gives the
+    right side only, and a negative sum is not taken out of brackets."""
+    session = classpad()
+    assert session.eval("solve({x+y=3,x-y=1},{y,x})").text == "{y=1,x=2}"
+    assert session.eval("solve(x^3-2x^2-9x+18=0,x)").text == "{x=-3,x=2,x=3}"
+    assert session.eval("normal(x^2,x,1)").text == "-x/2+3/2"
+    assert session.eval("tanLine(x^2,x,1)").text == "2*x-1"
