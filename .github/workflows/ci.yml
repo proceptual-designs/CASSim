@@ -73,7 +73,15 @@ jobs:
     needs: [changes, python, browser]
     runs-on: ubuntu-24.04
     steps:
+      # A draft runs no tests, and its `check` passes: a failed `check` stayed on the commit
+      # and blocked the merge even after a later run on that commit passed (PR #11, 2026-12-01).
+      # A draft cannot be merged; marking it ready starts the real run. Merge only after that
+      # run's jobs have passed: if it were cancelled, the draft's pass would be all there is.
+      - name: A draft runs no tests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: echo "Draft PR, so no tests ran; marking it ready for review runs them."
       - name: Require the test jobs to pass (a skipped browser job counts as a pass)
+        if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           PYTHON_RESULT: ${{ needs.python.result }}
