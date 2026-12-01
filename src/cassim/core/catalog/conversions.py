@@ -230,7 +230,7 @@ def expression(host: Host, args: list[Value]) -> Value:
     text = args[0]
     if not isinstance(text, Str):
         raise TIError(errors.DATA_TYPE)
-    statements = parse(text.value).statements
+    statements = parse(text.value, host.syntax).statements
     if len(statements) != 1:
         raise TIError(errors.SYNTAX)
     (statement,) = statements

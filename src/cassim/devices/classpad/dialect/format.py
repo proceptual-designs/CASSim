@@ -4,7 +4,8 @@
 Number Format, for a non-negative decimal:
 - Normal 1 (the default): 10 significant digits, in exponent form below 10⁻² or from 10¹⁰;
 - Normal 2: the same, in exponent form below 10⁻⁹ or from 10¹⁰;
-- Fix n: n decimal places; Sci n: n significant digits, always in exponent form.
+- Fix n: n decimal places, in exponent form from 10¹⁰ (our reading);
+- Sci n: n significant digits, always in exponent form.
 The exponent carries its sign (`2.5ᴇ+10`, `1.666666667ᴇ-3`), and a decimal shows no trailing
 point. `floatN`, which the session asks for to keep a result's full value, is N significant digits
 in Normal 1's form.
@@ -47,6 +48,8 @@ def decimal_text(value: Decimal, number_format: str) -> str:
     """A non-negative decimal under a Number Format: normal1, normal2, fixN, sciN (or floatN)."""
     if number_format.startswith("fix"):
         places = int(number_format[3:])
+        if value >= _EXPONENT_FROM:  # our reading of Casio's Fix: exponent form, n decimals
+            return _exponent_form(value, places + 1, keep_zeros=True)
         return format(value.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP), "f")
     if number_format.startswith("sci"):
         return _exponent_form(value, max(1, int(number_format[3:])), keep_zeros=True)
@@ -54,9 +57,10 @@ def decimal_text(value: Decimal, number_format: str) -> str:
     if value == 0:
         return "0"
     below = _NORMAL_BELOW.get(number_format, _NORMAL_BELOW["normal1"])
-    if value < below or value >= _EXPONENT_FROM:
+    rounded = _rounded(value, places)  # the form follows the value as shown
+    if rounded < below or rounded >= _EXPONENT_FROM:
         return _exponent_form(value, places)
-    return _plain(_rounded(value, places))
+    return _plain(rounded)
 
 
 def numbers(value: Decimal, settings: Settings) -> str:
