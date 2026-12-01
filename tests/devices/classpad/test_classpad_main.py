@@ -412,7 +412,7 @@ def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
             {"expression": "x^2", "kind": "definite", "lower": "0", "upper": "3"},
             "∫(x^2,x,0,3)",
         ),
-        ("fMax", {"expression": "-x^2"}, "fMax(-x^2,x)"),
+        ("fMax", {"expression": "-x^2"}, "fMax(-x^2,x,-∞,∞)"),  # as the device fills it
         ("fMax", {"expression": "cos(x)", "lower": "0", "upper": "4π"}, "fMax(cos(x),x,0,4π)"),
         ("Define", {"expression": "x^2-1"}, "Define f(x)=x^2-1"),
         ("solve", {"expression": "sin(2x)=1/2"}, "solve(sin(2x)=1/2,x)"),

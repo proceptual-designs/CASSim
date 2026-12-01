@@ -325,9 +325,14 @@ def _integral_check(values: Mapping[str, str]) -> list[str]:
     return []
 
 
-def _ends(first: str, second: str) -> tuple[Field, ...]:
+def _ends(first: str, second: str, defaults: tuple[str, str] = ("", "")) -> tuple[Field, ...]:
     """The expression, the variable and two ends: Σ, Π, fMin, fMax, arcLen."""
-    return (_EXPRESSION, _VARIABLE, Field("lower", first), Field("upper", second))
+    return (
+        _EXPRESSION,
+        _VARIABLE,
+        Field("lower", first, defaults[0]),
+        Field("upper", second, defaults[1]),
+    )
 
 
 def _numbers(*fields: tuple[str, str, str]) -> tuple[Field, ...]:
@@ -418,8 +423,10 @@ _DIALOGS: dict[str, Wizard] = {
     "normal": _wizard("normal", _POINT, required=("point",)),
     "Σ": _wizard("Σ", _ends("Lower", "Upper"), required=("lower", "upper")),
     "Π": _wizard("Π", _ends("Lower", "Upper"), required=("lower", "upper")),
-    "fMin": _wizard("fMin", _ends("Start", "End")),
-    "fMax": _wizard("fMax", _ends("Start", "End")),
+    # Start and End are filled with -∞ and ∞ (2024 Methods Yh4wqI1PojY 2:50, Chajgm1wP-8 5:45).
+    # The device also offers "fMax numerically"; what it enters is not seen.
+    "fMin": _wizard("fMin", _ends("Start", "End", ("-∞", "∞"))),
+    "fMax": _wizard("fMax", _ends("Start", "End", ("-∞", "∞"))),
     "arcLen": _wizard("arcLen", _ends("Start", "End"), required=("lower", "upper")),
     "taylor": _wizard(
         "taylor",
