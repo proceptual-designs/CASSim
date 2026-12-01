@@ -89,7 +89,7 @@ It imports the shared layers and never another device. `bundle.DEVICES` gains `"
 
 Differences from the Nspire dialect that the parser and catalogue must handle (digest section 3):
 
-- **Single-letter variables.** Letters from the Var keyboard are separate variables, so `ab` is `a·b`. A multi-letter name is typed on the abc keyboard, and a variable directly before `(` is a function call (`ab(3+b)`). In the editor, each token carries whether it was a single key or a typed name. The Computer view's typing rule needs an emulator check (section 9); the proposal is that a typed run of letters that is not a known name splits into single letters.
+- **Single-letter variables.** Letters from the Var keyboard are separate variables, so `ab` is `a·b`. A multi-letter name is typed on the abc keyboard, and a variable directly before `(` is a function call (`ab(3+b)`). In the editor, each token carries whether it was a single key or a typed name. The Computer view's typing rule needs an emulator check (section 9); the proposal is that a typed run of letters that is not a known name splits into single letters. **Built 2026-12-01 as proposed:** the evaluator splits a run of two or more letters that is not stored, built in, a constant, `ans` or one of the ClassPad's own words (`MinValue`, `MaxValue`), so `xy^2` is `x·y^2` and a stored `abc` stays whole (`Syntax.single_letter_names`, off for the Nspire). A line that starts with `+`, `×`, `÷` or `^` starts with `ans`; a typed `-` is the (−) key.
 - Store: `expr⇒var`, and also `var:=expr` in Main. Define: `Define f(x)=…`.
 - `|` (with) has the lowest precedence. Only one relational operator per entry.
 - Matrices `[[1,2][3,4]]`; lists `{…}`; element access `a[2]`, `m[2,1]`.

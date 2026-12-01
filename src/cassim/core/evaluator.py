@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from functools import reduce
 from itertools import pairwise
 from typing import Any
 
@@ -9,10 +10,11 @@ from cassim.core import angles, ast, builtin_names, catalog, errors
 from cassim.core.catalog.conversions import polar_form
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.compat import sympy_adapter as cas
-from cassim.core.dialect import default_dialect
+from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Angle, CasMode, Domain, Settings, variable_key
+from cassim.core.syntax import Syntax
 from cassim.core.valueops import as_expr, cell_of, map_value, raw_of, raw_rows
 from cassim.core.values import (
     Bool,
@@ -190,14 +192,16 @@ class Evaluator:
         ans: Value | None = None,
         scope: Scope | None = None,
         *,
-        catalog: catalog.Catalog = catalog.SHARED,
-        writer: Callable[[Value, Settings], str] | None = None,
+        dialect: Dialect | None = None,
     ) -> None:
-        """`catalog` is the dialect's built-in commands (`Dialect.catalog`); the shared one,
-        the Nspire's, unless named. `writer` writes a value as the dialect does
-        (`Dialect.text`); the default dialect's unless named."""
-        self._catalog = catalog
-        self._writer = writer if writer is not None else default_dialect().text
+        """`dialect` gives the built-in commands (`Dialect.catalog`), the way a value is
+        written (`Dialect.text`) and the rule for unknown names
+        (`Syntax.single_letter_names`); the default dialect's unless named."""
+        dialect = dialect if dialect is not None else default_dialect()
+        self._catalog = dialect.catalog
+        syntax = dialect.syntax
+        self._split: Syntax | None = syntax if syntax.single_letter_names else None
+        self._writer = dialect.text
         self._settings = settings
         self._ans = ans
         self._scope = scope if scope is not None else Scope()
@@ -434,7 +438,36 @@ class Evaluator:
             return bound if self._in_frame(name) else self._substituted(bound)
         if folded == "ans" and self._ans is not None:
             return self._substituted(self._ans)
-        return Expr(cas.symbol(name))
+        return self._unknown(node.text, name)
+
+    def _unknown(self, text: str, name: str) -> Value:
+        """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
+        `a·b`."""
+        if self._split is None or not self._splits(text):
+            return Expr(cas.symbol(name))
+        factors = [self._name(ast.Name(letter)) for letter in text]
+        return reduce(lambda left, right: _combine("*", left, right), factors)
+
+    def _last_letter(self, node: ast.Expr) -> tuple[ast.Name, ast.Name] | None:
+        """A name that will be single-letter variables, as (its other letters, its last)."""
+        if self._split is None or not isinstance(node, ast.Name) or not self._splits(node.text):
+            return None
+        if cas.is_constant(node.text.casefold()) or self.lookup(self._key(node.text)) is not None:
+            return None
+        return ast.Name(node.text[:-1]), ast.Name(node.text[-1])
+
+    def _splits(self, text: str) -> bool:
+        """Whether an unknown name is single-letter variables: two or more plain letters that
+        are not a built-in name, `ans` or one of the dialect's own words."""
+        assert self._split is not None
+        return (
+            len(text) > 1
+            and text.isascii()
+            and text.isalpha()
+            and text.casefold() != "ans"
+            and text not in self._split.whole_names
+            and not self._catalog.is_builtin(text)
+        )
 
     def _in_frame(self, name: str) -> bool:
         return any(name in frame for frame in self._frames)
@@ -599,6 +632,8 @@ class Evaluator:
     def _postfix(self, node: ast.Postfix) -> Value:
         if node.op == "'":
             return self._prime(node)
+        if (last := self._last_letter(node.operand)) is not None:  # `ab!` is `a·b!`
+            return self.expr(ast.Binary("*", last[0], ast.Postfix(node.op, last[1])))
         value = self.expr(node.operand)
         if node.op == "ᵀ":
             return _transpose(value)
@@ -657,6 +692,10 @@ class Evaluator:
     def _binary(self, node: ast.Binary) -> Value:
         if node.op == "|":
             return self._constrain(node)
+        if node.op == "^" and (last := self._last_letter(node.left)) is not None:
+            # `xy^2` is `x·y^2` where `xy` is single-letter variables
+            power = ast.Binary("^", last[1], node.right)
+            return self.expr(ast.Binary("*", last[0], power))
         left, right = self.expr(node.left), self.expr(node.right)
         op = _ELEMENTWISE.get(node.op, node.op)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):

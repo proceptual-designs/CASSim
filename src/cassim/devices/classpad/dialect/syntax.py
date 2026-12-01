@@ -4,8 +4,11 @@ Typed spellings are CASSim's, as in the Nspire's: `@e`, `@i`, `pi`, `infinity`, 
 The ClassPad's store key `⇒` (typed `=>`) stores, as `→` does: `x+1⇒a`. The Nspire reads the same
 spelling as "implies"; the ClassPad has no implication operator in Main.
 
-Still to come in slice 8d: single-letter variables (`ab` is `a·b`), `|` as the lowest
-precedence, the `ans` start rule and the ClassPad's statements.
+Letters are single-letter variables: an unknown `ab` is `a·b`, as from the Var keyboard, while
+a stored or built-in multi-letter name stays whole (SDD-16 3.3; the Computer view's rule awaits
+the emulator check). `ab(3+b)` is still a call. A line that starts with `+`, `×`, `÷` or `^`
+starts with `ans` (digest 3.3); `-` is the (−) key. `|` is already the weakest operator below
+the store, as on the ClassPad. Still to come: the ClassPad's statements.
 """
 
 from types import MappingProxyType
@@ -49,5 +52,8 @@ SYNTAX = Syntax(
     prefix_roots=True,  # `√3`, `√2/2` (digest 5)
     adjacent_matrix_rows=True,  # `[[1,2][3,4]]` (digest 3.3)
     listed_conditions=True,  # `a*x+b|{a=2,b=5}`
+    single_letter_names=True,  # `ab` is `a·b` [TBC: the Computer view's typing rule]
+    whole_names=frozenset({"MinValue", "MaxValue"}),
+    ans_before="+*/^×÷·",  # not `-`, which is typed for the (−) key (digest 3.3)
     primed_names=True,  # `y'=2y` in dSolve; impDiff's `y'=-x/y` (digest 3.4)
 )
