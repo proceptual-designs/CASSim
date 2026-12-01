@@ -38,7 +38,7 @@ Screenshots of a maker's own software or calculator, used as design input for la
 | Folder | Holds |
 |---|---|
 | `reference/nspire/` | Four layout screenshots of the TI-Nspire CX CAS Teacher Software |
-| `reference/scientific/` | No screenshots yet; the layouts came from the manuals in `references/` |
+| `reference/scientific/` | No screenshots yet; the layouts came from the manuals in `references/scientific/` |
 
 A new device gets its own folder here (`reference/classpad/`, `reference/prime/`).
 
