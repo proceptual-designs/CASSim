@@ -9,8 +9,12 @@ The soft keyboard sits below the entry line, with its tabs down the left (Math1,
 Trig, Var, abc, Number) as on the device; each key types at the caret
 (`cassim.devices.classpad.keyboards`). The Keyboard button shows or hides it.
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Action and Interactive
-menus, Save and Open, the Computer, Tablet and Handheld views and the skin.
+The Action menu inserts a command at the caret; the Interactive menu runs one on the selected
+part of the entry line (or all of it), asking for any other arguments in a dialog
+(`cassim.devices.classpad.menus`).
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Edit menu, Save and
+Open, the Computer, Tablet and Handheld views and the skin.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from cassim.app.math_canvas import draw
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE
+from cassim.devices.classpad import HELP_PAGE, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -39,6 +43,7 @@ if TYPE_CHECKING:
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
+    from cassim.device.wizard import Wizard
 
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
@@ -95,6 +100,17 @@ class ClassPadApp:
                 ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
             ],
         )
+        self.action_menu = ft.SubmenuButton(
+            content="Action", controls=self._menu_controls(menus.ACTION, self.insert_command)
+        )
+        self.interactive_menu = ft.SubmenuButton(
+            content="Interactive",
+            controls=self._menu_controls(
+                menus.INTERACTIVE, lambda item: self.interact(item.command)
+            ),
+        )
+        self.dialog_values: dict[str, ft.TextField | ft.Dropdown] = {}
+        self.dialog_problems = ft.Text("", size=13)
         self.status_words: dict[str, ft.Text] = {}
         self.status_bar = ft.Row(
             [self._status_item(item) for item in _STATUS_ITEMS], spacing=4, tight=True
@@ -133,7 +149,18 @@ class ClassPadApp:
         self.root = ft.Container(
             ft.Column(
                 [
-                    ft.Row([ft.MenuBar(controls=[self.cassim_menu, self.doc_menu])]),
+                    ft.Row(
+                        [
+                            ft.MenuBar(
+                                controls=[
+                                    self.cassim_menu,
+                                    self.doc_menu,
+                                    self.action_menu,
+                                    self.interactive_menu,
+                                ]
+                            )
+                        ]
+                    ),
                     self.screen,
                     ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
                     ft.Row(
@@ -149,6 +176,30 @@ class ClassPadApp:
             padding=8,
             expand=True,
         )
+
+    def _menu_controls(
+        self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
+    ) -> list[ft.Control]:
+        """A device menu's items: submenus open, commands the dialect lacks are greyed."""
+        controls: list[ft.Control] = []
+        for item in items:
+            if item.items:
+                controls.append(
+                    ft.SubmenuButton(
+                        content=item.label, controls=self._menu_controls(item.items, pick)
+                    )
+                )
+                continue
+            ready = menus.enabled(item)
+            controls.append(
+                ft.MenuItemButton(
+                    content=item.label,
+                    disabled=not ready,
+                    tooltip=None if ready else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, item=item: pick(item),
+                )
+            )
+        return controls
 
     def _status_item(self, item: str) -> ft.Control:
         word = ft.Text("", size=13, weight=ft.FontWeight.W_600)
@@ -398,6 +449,79 @@ class ClassPadApp:
         self.selection = (start, end)
         self.entry.selection = ft.TextSelection(base_offset=start, extent_offset=end)
         _safe_update(self.entry)
+
+    def insert_command(self, item: menus.Item) -> None:
+        """Action: the command's text goes in at the caret."""
+        self.press(kb.Key(item.label, item.text))
+
+    def interact(self, command: str) -> None:
+        """Interactive: the command works on the selected part of the entry line, or on all of
+        it; a dialog asks for anything more, and the command then runs as a new entry."""
+        if self.busy:
+            return
+        text = self.entry.value or ""
+        start, end = sorted(self.selection)
+        expression = (text[start:end] if start != end else text).strip()
+        wizard = menus.dialog(command, expression)
+        if wizard is None:
+            self.run_entry(menus.applied(command, expression))
+            return
+        values = wizard.defaults()
+        if menus.EXPRESSION_FIELD in values:
+            values[menus.EXPRESSION_FIELD] = expression
+        self.open_dialog(wizard, values)
+
+    def open_dialog(self, wizard: Wizard, values: dict[str, str]) -> ft.AlertDialog:
+        """An Interactive dialog: a box (or a choice) per field; OK runs the command."""
+        self.dialog_values = {}
+        for field in wizard.fields:
+            if field.choices:
+                box: ft.TextField | ft.Dropdown = ft.Dropdown(
+                    label=field.label,
+                    value=values[field.name],
+                    options=[ft.DropdownOption(key=key, text=text) for key, text in field.choices],
+                    dense=True,
+                )
+            else:
+                box = ft.TextField(
+                    label=field.label,
+                    value=values[field.name],
+                    dense=True,
+                    on_submit=lambda _: self.finish_dialog(wizard),
+                )
+            self.dialog_values[field.name] = box
+        self.dialog_problems.value = ""
+        self.dialog_problems.color = self.theme.error
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(wizard.title),
+            content=ft.Column(
+                [*self.dialog_values.values(), self.dialog_problems], tight=True, spacing=8
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=lambda _: self.finish_dialog(wizard)),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def finish_dialog(self, wizard: Wizard) -> None:
+        values = {name: box.value or "" for name, box in self.dialog_values.items()}
+        problems = wizard.problems(values)
+        if problems:
+            self.dialog_problems.value = "\n".join(problems)
+            _safe_update(self.dialog_problems)
+            return
+        self.page.pop_dialog()
+        self.run_entry(menus.built(wizard, values))
+
+    def run_entry(self, text: str) -> None:
+        """Calculate `text` as a new entry, as an Interactive command does."""
+        if self.editing is not None:
+            self.editing = None
+        self._set_entry(text)
+        self.execute()
 
     def toggle(self, item: str) -> None:
         """A status bar word: the setting changes for the entries that follow."""
