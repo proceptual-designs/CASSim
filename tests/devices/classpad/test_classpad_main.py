@@ -793,3 +793,92 @@ def test_export_and_import_use_cassim_json_files() -> None:
     other_page.run_tasks()
     assert other_shell.notices[-1][0] == "Import file"
     assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
+
+
+# ---- views and the skin's keys (SDD-15 section 8, SDD-16 section 4.3)
+
+
+def sized(width: int, height: int) -> ClassPadApp:
+    shell = FakeShell()
+    shell.page.width, shell.page.height = width, height
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start())
+    return app
+
+
+def hard(label: str) -> keyboards.Key:
+    keys = (*keyboards.ICON_PANEL, *keyboards.HARD_KEYS)
+    found = [k for k in keys if k.label == label]
+    found += [k for row in keyboards.KEYPAD.rows for k in row if k.label == label]
+    return found[0]
+
+
+def test_the_window_picks_the_view_until_one_is_chosen() -> None:
+    assert sized(1200, 800).view == "computer"
+    phone = sized(360, 740)
+    assert phone.view == "handheld"
+    phone.page.width, phone.page.height = 740, 360  # turned on its side
+    phone._resized()
+    assert phone.view == "tablet"
+    app = sized(1200, 800)
+    app.cassim_action("view:handheld")
+    app.page.width = 1300
+    app._resized()
+    assert app.view == "handheld"  # chosen, so a resize leaves it
+
+
+def test_computer_view_shows_the_keypad_as_a_panel() -> None:
+    app = started()
+    row: Any = app.root.content
+    assert len(row.controls) == 1
+    app.cassim_action("panel:keypad")
+    shown: Any = app.root.content
+    assert len(shown.controls) == 2
+    assert app.keypad_shown
+
+
+def test_the_keypad_types_and_exe_calculates() -> None:
+    app = started()
+    page: Any = app.page
+    for label in ("7", "×", "6"):
+        app.press(hard(label))
+    assert app.entry.value == "7×6"
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "42"
+
+
+def test_shift_gives_a_keys_second_function_once() -> None:
+    app = started()
+    app.press(hard("Shift"))
+    assert app.shift
+    app.press(hard("1"))
+    assert app.entry.value == "sin("
+    assert not app.shift
+    app.press(hard("1"))
+    assert app.entry.value == "sin(1"
+    app.press(hard("Shift"))
+    app.press(hard("4"))  # no second function here: nothing happens
+    assert app.entry.value == "sin(1"
+
+
+def test_clear_and_the_cursor_keys() -> None:
+    app = started()
+    for text in ("2=>b", "b^2"):
+        type_entry(app, text)
+    app.press(hard("▲"))
+    assert (app.editing, app.entry.value) == (1, "b^2")
+    app.press(hard("▲"))
+    assert (app.editing, app.entry.value) == (0, "2=>b")
+    app.press(hard("▼"))
+    app.press(hard("▼"))
+    assert app.editing is None
+    app.entry.value = "abc"
+    app.selection = (3, 3)
+    app.press(hard("◀"))
+    assert app.selection == (2, 2)
+    app.press(hard("Clear"))
+    assert app.entry.value == ""
+    assert not hard("Resize").enabled
+    page: Any = app.page
+    page.run_tasks()  # the caret keys focus the entry line
