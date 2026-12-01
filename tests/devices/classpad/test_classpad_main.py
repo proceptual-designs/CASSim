@@ -601,6 +601,7 @@ def test_basic_format_sets_what_the_status_bar_shows() -> None:
 def test_edit_works_on_the_entry_line_and_clears_with_a_question() -> None:
     app = started()
     page: Any = app.page
+    type_entry(app, "Define f(x)=x^2")
     type_entry(app, "3=>a")
     app.entry.value = "a+12"
     app.selection = (2, 4)
@@ -624,7 +625,9 @@ def test_edit_works_on_the_entry_line_and_clears_with_a_question() -> None:
     page.run_tasks()
     type_entry(app, "a")
     assert app.area.pairs[-1].text == "a"  # forgotten; the history stays
-    assert len(app.area.pairs) == 3
+    type_entry(app, "f(3)")
+    assert app.area.pairs[-1].text == "9"  # Define's functions stay (emulator check 1, B2)
+    assert len(app.area.pairs) == 5
     app.edit_action("clear_all")
     page.dialogs[-1].actions[-1].on_click(None)
     assert app.area.pairs == []

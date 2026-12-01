@@ -55,6 +55,7 @@ SYNTAX = Syntax(
     # `g(5)` outside `Define g(x)=…|0≤x≤3` (ClassPad emulator check 1, restricted-domain-3)
     false_condition="No Solution",
     conditions_pick_families=True,  # `ans|-π≤x≤π` (ClassPad emulator check 1, F2b)
+    closes_brackets=True,  # `(2` is 2 (ClassPad emulator check 1, E4d)
     # Standard turns a typed decimal into a fraction (check 1, E2: `0.234+0.0716` is `191/625`),
     # a long one into a near fraction: `0.0099999999999` is `999999999/99999999901`, which is
     # the nearest with a denominator up to 10^11 (our reading of one value; to check further)

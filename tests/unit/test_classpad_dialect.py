@@ -306,3 +306,11 @@ def test_what_the_interactive_dialogs_enter_runs() -> None:
     assert session.eval("dSolve(y'=y,x,y,x=0,y=2)").text == "{y=2*ⅇ^x}"
     assert session.eval("fMax(x^2,x,-2,1,4)").text == "{MaxValue=4,x=-2}"
     assert session.eval("∫(x^2,x,0,1,1ᴇ-5)").text == "0.3333333333"
+
+
+def test_the_classpad_closes_the_brackets_left_open() -> None:
+    """ClassPad emulator check 1, E4d: `(2` gives 2. The Nspire reports the missing bracket."""
+    session = classpad()
+    assert [session.eval(line).text for line in ("(2", "sin(pi/2", '"(("')] == ["2", "1", '"(("']
+    assert session.eval("2+3)").error is not None
+    assert Session(dialect=NSPIRE).eval("(2").error is not None
