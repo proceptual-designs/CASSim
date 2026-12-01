@@ -266,6 +266,10 @@ def _extreme(name: str, label: str) -> Callable[[Host, tuple[ast.Expr, ...]], Va
 
 
 _EXTREME = "extreme value"  # a name nothing can type (a space in it)
+# Ties are looked for only when the extreme value is this simple. Solving for where a sum of
+# sines equals a nest of radicals does not finish (2024 Methods B Q3: the device itself gives one
+# point there, a decimal found numerically: cp notes, Chajgm1wP-8 5:55).
+_SIMPLE_EXTREME = 6
 
 
 def _every_point(
@@ -277,7 +281,10 @@ def _every_point(
 ) -> list[Expr]:
     """Every x between the bounds where `expression` takes the value `extreme`: with bounds the
     ClassPad lists them all, `{MaxValue=3,x=π/2,x=3·π/2,…}` (cp-video-notes, UFV-8H32TFw 2:50).
-    Empty when solve does not give a list of equations."""
+    Empty when solve does not give a list of equations, or the value is not simple enough to
+    solve for."""
+    if cas.operation_count(extreme) > _SIMPLE_EXTREME:
+        return []
     equation = ast.Compare(expression, (("=", ast.Name(_EXTREME)),))
     between = ast.Compare(bounds[0], (("≤", variable), ("≤", bounds[1])))
     try:

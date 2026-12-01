@@ -1029,6 +1029,11 @@ def exact(raw: Raw) -> Raw:
     return sp.nsimplify(raw, rational=True)
 
 
+def operation_count(raw: Raw) -> int:
+    """How many operations `raw` takes to write: a rough measure of how simple it is."""
+    return int(sp.count_ops(raw))
+
+
 def integer_value(raw: Raw) -> int | None:
     return int(raw) if raw.is_Integer else None
 

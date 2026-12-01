@@ -222,3 +222,15 @@ def test_the_classpad_reads_back_undefined_and_expr_reads_its_own_syntax() -> No
     assert session.eval('expr("√4")').text == "2"  # the ClassPad's √ without brackets
     nspire = Session(dialect=NSPIRE)
     assert nspire.eval("3→undefined").text == "3"  # still a variable name on the Nspire
+
+
+def test_fmax_of_a_sum_of_sines_finishes_with_the_devices_value() -> None:
+    """2024 Methods B Q3 (Chajgm1wP-8 5:55): the device gives `{MaxValue=725.395632, x=22.…}`.
+    Looking for every tie hung on the radical maximum; now only a simple value is tied."""
+    session = classpad()
+    found = session.eval("fMax(-350*pi/3*sin(pi*x/6)-400*pi/3*sin(pi*x/3)+30,x,0,36)")
+    value, point = session.eval(f"approx({found.text})").text.strip("{}").split(",")
+    assert float(value.split("=")[1]) == pytest.approx(725.395632, rel=1e-8)
+    # The maxima repeat every 12 (10.24, 22.24, 34.24): the device's numeric search gave 22.2,
+    # CASSim's exact one gives the first. A known difference, not yet matched.
+    assert (float(point.split("=")[1]) - 10.2437) % 12 == pytest.approx(0, abs=1e-3)
