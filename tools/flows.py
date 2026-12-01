@@ -42,6 +42,7 @@ from typing import Any
 
 import yaml
 
+import cassim.devices.nspire.dialect  # noqa: F401  (registers the Nspire's dialect)
 from cassim.core.session import Session, same_value
 from cassim.core.settings import PRESETS, Settings, updated
 from cassim.devices.nspire.pages.calculator import calculator_of

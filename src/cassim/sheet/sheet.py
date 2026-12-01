@@ -463,7 +463,8 @@ class Sheet:
         return variable_key(self._session.settings, name)
 
     def _evaluator(self) -> Evaluator:
-        return Evaluator(self._session.settings, None, self._session.scope)
+        session = self._session
+        return Evaluator(session.settings, None, session.scope, catalog=session.dialect.catalog)
 
     def check_formula(self, column: int, text: str, choose: dict[str, str]) -> str:
         """A column formula as it would be kept, or the SheetError it would raise (Conflict

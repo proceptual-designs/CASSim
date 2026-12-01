@@ -40,10 +40,11 @@ cassim/
   src/cassim/
     core/                   PURE PYTHON, no Flet
       lexer.py parser.py ast.py     TI grammar -> AST (Pratt parser), pretty-printer
+      syntax.py                     the shape of a dialect's spellings for the lexer and parser (stage 2b)
       values.py                     typed Value union: Number, Expr, List, Matrix, Str, Bool, Eq, Void, Unit
       settings.py                   angle, calc mode (Auto/Exact/Approx), Real/Rect/Polar, float digits, base
       dialect.py                    a device's CAS dialect (SDD-16 3.1): how lines are read and answers written;
-                                    the Nspire's is the only one so far (M8, stage 8a-1)
+                                    devices register theirs; the default serves an unnamed session (stage 3a)
       scope.py                      Document > Problem > Variables; library namespace (lib\fn); Local; Ans
       evaluator.py                  AST -> Value, mode-aware
       catalog/                      command registry by area: algebra, calculus, linalg, lists, stats, prob,
@@ -81,7 +82,8 @@ cassim/
                             keyboard.py, assets
   src/cassim/devices/        one plug-in package per calculator (decision 0032): the Device interface, the table of sites,
                             load(id). A device never imports another device, and imports without Flet
-    nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); pages/ (page types, Calculator and
+    nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect and
+                            the lexer's spellings, registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
@@ -424,7 +426,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 **M8 — Device profiles and Casio ClassPad (L), Could.**
 - 8a (brought forward to M2x, before M3; section 15.4) ADR on the profile boundary, then move the Nspire onto the profile interface. Gate: every Nspire corpus case replays unchanged, coverage targets (NFR-MAINT-004) still met, render snapshots unchanged. No other 8x item starts until this is green.
 - 8b **Shell switcher complete for built devices.** Home and the Nspire/Pseudocode device boundary are live. Complete and verify per-profile storage namespaces (SRS Q20), then the lazy per-device asset/offline plan in section 15.3.
-- **Progress (2026-11-30):** the dialect split's stage 1 (slice 8a-1) is done: `core/dialect.py`, passed through the session, the engine and its worker, and the document; the Nspire's is the only dialect. Stages 2 to 4 are next.
+- **Progress (2026-11-30):** the dialect split's stage 1 (slice 8a-1) is done: `core/dialect.py`, passed through the session, the engine and its worker, and the document; the Nspire's is the only dialect. Stage 2a (2026-12-01): the catalogue is the dialect's (`core.catalog.Catalog`, `Dialect.catalog`). Stage 2b (2026-12-01): the lexer and parser read with the dialect's `core.syntax.Syntax` (spellings, `@` forms, word operators, one-character names, arrow names, commands); precedence stays shared. Stage 3a (2026-12-01): `core.dialect` is a registry; the Nspire's dialect and syntax table live in `devices/nspire/dialect/`, which registers itself as the default when imported (Simon chose the registry over passing a dialect everywhere). Stage 3b (the formatter and the error table) and stage 4 are next.
 - **Plan: `docs/design/SDD-16-classpad.md` (agreed 2026-11-30).** The model is the fx-CP400 on the current OS. Interaction is touch-first (SRS Q19). The CAS is a second dialect after the `core/` dialect split, and the first release is Main plus Graph & Table. The slices there replace 8c to 8f below where they differ.
 - 8c Model decided (fx-CP400). The first corpus in `corpus/classpad/` comes from the user's guide and from generic cases shaped on the ClassPad activity books, with provenance `manual` or `inferred`, before code is written. The emulator check comes later: record its licence terms first (NFR-LEG-006), then upgrade cases to `simulator`. Nothing is assumed to behave like the Nspire.
 - 8d Dialect, settings presets and display conventions from the corpus; Tier 1 catalogue (VCE core) first, tiers as in M1d.

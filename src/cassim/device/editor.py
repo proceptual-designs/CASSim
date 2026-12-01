@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from cassim.core.builtin_names import is_builtin, spelling
-from cassim.core.parser import COMMANDS
+from cassim.core.dialect import default_dialect
 from cassim.device.accents import next_accent
 from cassim.device.templates import GRIDS, SPECS, WALKED, Kind
 
@@ -911,7 +911,7 @@ def catalog_spelling(word: str) -> str | None:
         return word
     if word == "define":
         return "Define"
-    return COMMANDS.get(word) or spelling(word)
+    return _commands().get(word) or spelling(word)
 
 
 def substitute_ans(row: Row, value: str) -> Row:
@@ -1213,7 +1213,16 @@ _SYSTEM_PREFIXES = ("tvm.", "stat.")
 def is_catalog_name(name: str) -> bool:
     """Whether `name` is in the Catalog: a function, a command such as `DelVar`, or `Define`."""
     word = name.casefold()
-    return word in _WORDS or word in COMMANDS or word == "define" or is_builtin(word)
+    return word in _WORDS or word in _commands() or word == "define" or is_builtin(word)
+
+
+def _commands() -> Mapping[str, str]:
+    """The default dialect's statements written without parentheses (`SortA`), casefolded to
+    their spelling; none in an app with no calculator dialect (Pseudocode alone)."""
+    try:
+        return default_dialect().syntax.commands
+    except LookupError:
+        return {}
 
 
 def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]:

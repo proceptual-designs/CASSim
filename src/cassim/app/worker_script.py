@@ -17,6 +17,7 @@ self.onmessage = async (e) => {
 import sys, json
 sys.path.insert(0, "/cassim_lib")
 from __ENGINE_MODULE__ import EngineCore
+import cassim.devices.__ENGINE_DIALECT__.dialect  # registers the dialect
 from cassim.core.dialect import dialect_named
 core = EngineCore(dialect_named("__ENGINE_DIALECT__"))
 def handle(message):

@@ -3,19 +3,27 @@
 document are built with a dialect. The Nspire's is the only one, and it is the default, so
 everything that names none behaves exactly as before."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 
 from cassim.app.worker_script import worker_source
 from cassim.bundle import DEVICES
-from cassim.core import ast
-from cassim.core.dialect import DIALECTS, NSPIRE, NspireDialect, dialect_named
+from cassim.core import ast, catalog
+from cassim.core.catalog import Catalog
+from cassim.core.catalog.registry import eager
+from cassim.core.dialect import DIALECTS, default_dialect, dialect_named
+from cassim.core.errors import TISyntaxError
+from cassim.core.lexer import tokenize
+from cassim.core.parser import parse
 from cassim.core.session import Session
 from cassim.core.settings import Calc, Settings
-from cassim.core.values import Value
+from cassim.core.syntax import Syntax
+from cassim.core.values import Str, Value
 from cassim.device.engine import EngineCore, local_session
 from cassim.devices import load
+from cassim.devices.nspire.dialect import NSPIRE, NspireDialect
+from cassim.devices.nspire.dialect.syntax import SYNTAX
 from cassim.doc.document import Document
 
 
@@ -100,3 +108,122 @@ def test_a_document_takes_its_new_settings_from_its_dialect() -> None:
     assert Document(types).settings == Settings()
     document = Document(types, dialect=Recording())
     assert document.settings.calc is Calc.APPROXIMATE
+
+
+# ---- stage 2a: the catalogue is the dialect's ------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Shouting(NspireDialect):
+    """The Nspire's dialect with one command of its own and `abs` written differently."""
+
+    name: str = "shouting"
+    own: Catalog = field(default_factory=lambda: Catalog(base=catalog.SHARED))
+
+    @property
+    def catalog(self) -> Catalog:
+        return self.own
+
+
+def test_a_dialects_catalogue_extends_and_overrides_the_shared_one() -> None:
+    """SDD-16 3.1 stage 2: commands both devices share are registered once; a device that
+    differs registers its own in a catalogue built on the shared one, and only its sessions
+    see it."""
+    dialect = Shouting()
+
+    @eager("shout", 1, into=dialect.own)
+    def shout(_host: object, args: list[Value]) -> Value:
+        word = args[0]
+        return Str(f"{word.value}!" if isinstance(word, Str) else "?")
+
+    @eager("abs", 1, into=dialect.own)
+    def loud_abs(_host: object, _args: list[Value]) -> Value:
+        return Str("ABS")
+
+    session = Session(dialect=dialect)
+    assert session.eval('shout("hi")').text == session.eval('"hi!"').text
+    assert session.eval("abs(-2)").text == session.eval('"ABS"').text  # the dialect's own wins
+    assert session.eval("√(4)").text == "2"  # the shared catalogue is still there
+    assert session.is_function("shout")
+    nspire = Session()
+    assert nspire.eval("abs(-2)").text == "2"
+    assert not nspire.is_function("shout")
+    assert not catalog.is_builtin("shout")
+    assert "shout" in dialect.own.function_names()
+    assert "abs" in dialect.own.canonical_names()
+
+
+def test_the_nspire_dialects_catalogue_is_the_shared_one() -> None:
+    assert NSPIRE.catalog is catalog.SHARED
+    assert catalog.SHARED.lookup("abs") is catalog.lookup("abs")
+    assert catalog.SHARED.lookup_command("SortA") is not None
+    assert "Decimal" in catalog.SHARED.conversion_names()
+
+
+# ---- stage 2b: the lexer and parser read with the dialect's syntax ---------------------------
+
+
+@dataclass(frozen=True)
+class Spelled(NspireDialect):
+    """The Nspire's dialect with `<>` for `≠` and one more statement written without
+    parentheses."""
+
+    name: str = "spelled"
+
+    @property
+    def syntax(self) -> Syntax:
+        return OTHER_SYNTAX
+
+
+OTHER_SYNTAX = replace(
+    SYNTAX,
+    operators={**SYNTAX.operators, "<>": "≠"},
+    commands={**SYNTAX.commands, "shout": "Shout"},
+)
+
+
+def test_a_dialect_reads_lines_with_its_own_syntax() -> None:
+    """SDD-16 3.1 stage 2b: the spellings are the dialect's data; the grammar is shared."""
+    assert [t.text for t in tokenize("a<>b", OTHER_SYNTAX)][:3] == ["a", "≠", "b"]
+    with pytest.raises(TISyntaxError):
+        parse("a<>b")  # the Nspire has no `<>`
+    session = Session(dialect=Spelled())
+    assert session.eval("3<>4").text == "true"
+    (statement,) = Spelled().parse("Shout x").statements
+    assert isinstance(statement, ast.Command)
+    assert statement.name == "Shout"
+    assert NSPIRE.syntax is SYNTAX
+    assert default_dialect() is NSPIRE  # registered by the Nspire's package (tests/conftest)
+
+
+# ---- stage 3a: the Nspire's dialect is the device's, registered with core --------------------
+
+
+def test_with_no_dialect_registered_a_session_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SDD-16 3.1 stage 3 (decided 2026-12-01): core keeps a registry the device fills when
+    imported. With nothing registered, a session fails plainly; the editor, which an app
+    without a calculator also uses, knows no commands."""
+    from cassim.core import dialect as registry  # noqa: PLC0415
+    from cassim.device import editor  # noqa: PLC0415
+
+    monkeypatch.setattr(registry, "_default", [])
+    with pytest.raises(LookupError, match="no calculator dialect is registered"):
+        Session()
+    assert editor.catalog_spelling("sorta") is None
+    assert not editor.is_catalog_name("SortA")
+
+
+def test_the_worker_imports_its_devices_dialect() -> None:
+    source = worker_source("cassim.device.engine", "nspire")
+    assert "import cassim.devices.nspire.dialect" in source
+    assert 'dialect_named("nspire")' in source
+
+
+def test_core_holds_no_devices_tables() -> None:
+    """The Nspire's dialect and syntax are the device's; core keeps only the shapes."""
+    from cassim.core import dialect, syntax  # noqa: PLC0415
+
+    assert not hasattr(dialect, "NSPIRE")
+    assert not hasattr(dialect, "NspireDialect")
+    assert not hasattr(syntax, "NSPIRE")
+    assert dialect_named("nspire") is NSPIRE
