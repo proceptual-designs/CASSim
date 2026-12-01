@@ -17,9 +17,9 @@ from typing import TextIO
 
 from cassim import bundle
 from cassim.core import catalog
-from cassim.core.format import to_ascii, to_pretty
 from cassim.core.session import Session
 from cassim.core.settings import PRESETS, Ascii, Pretty, Settings, updated
+from cassim.devices.nspire.dialect.format import to_ascii, to_pretty
 from cassim.devices.nspire.dialect.syntax import SYNTAX
 
 PROMPT = "cassim> "

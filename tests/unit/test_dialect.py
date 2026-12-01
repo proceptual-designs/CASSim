@@ -227,3 +227,48 @@ def test_core_holds_no_devices_tables() -> None:
     assert not hasattr(dialect, "NspireDialect")
     assert not hasattr(syntax, "NSPIRE")
     assert dialect_named("nspire") is NSPIRE
+
+
+# ---- stage 3b-1: the catalogue and the sheet write values through the dialect ----------------
+
+
+def test_a_result_shown_in_a_form_of_its_own_is_written_by_the_dialect() -> None:
+    """SDD-16 3.1 stage 3b: `7/3▶propFrac` shows `2+1/3`; its parts are written by the
+    session's dialect, not by a formatter imported into the shared catalogue."""
+    dialect = Recording()
+    session = Session(dialect=dialect)
+    shown = session.eval("propFrac(7/3)")
+    assert "1/3" in dialect.written  # the fraction part went through the dialect's writer
+    assert shown.text.startswith("<")  # and so did the whole answer
+
+
+def test_core_holds_no_formatter_or_printer() -> None:
+    import importlib.util  # noqa: PLC0415
+
+    assert importlib.util.find_spec("cassim.core.format") is None
+    assert importlib.util.find_spec("cassim.core.pretty") is None
+    assert importlib.util.find_spec("cassim.devices.nspire.dialect.format") is not None
+
+
+# ---- stage 3b-2: an error's wording is the dialect's -----------------------------------------
+
+
+@dataclass(frozen=True)
+class Worded(NspireDialect):
+    """The Nspire's dialect, wording its errors another way."""
+
+    name: str = "worded"
+
+    def error_message(self, code: int) -> str:
+        return f"Problem {code}"
+
+
+def test_a_session_words_its_errors_in_its_dialect() -> None:
+    """SDD-16 3.1 stage 3b: core raises a code; the session's dialect words it. An error with
+    its own message keeps it."""
+    from cassim.core import errors  # noqa: PLC0415
+
+    assert Session(dialect=Worded()).eval("1+").text == f"Problem {errors.SYNTAX}"
+    assert Session().eval("1+").text == "Syntax error"  # the Nspire's
+    assert errors.TIError(errors.DOMAIN).message == "Domain error"  # no session: the default
+    assert errors.TIError(errors.DOMAIN, "Own words").message_in(Worded()) == "Own words"

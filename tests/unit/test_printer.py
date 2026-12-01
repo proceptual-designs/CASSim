@@ -10,8 +10,8 @@ from hypothesis import strategies as st
 from cassim.core import ast
 from cassim.core.ast import BINARY_PREC, COMPARE_OPS, POSTFIX_OPS
 from cassim.core.errors import TISyntaxError
-from cassim.core.format import to_ascii
 from cassim.core.parser import parse, parse_expression
+from cassim.devices.nspire.dialect.format import to_ascii
 from cassim.devices.nspire.dialect.syntax import SYNTAX
 
 COMMANDS = SYNTAX.commands

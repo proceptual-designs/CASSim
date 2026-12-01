@@ -6,7 +6,6 @@ from cassim.core import ast, errors
 from cassim.core.catalog.registry import Host, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
-from cassim.core.format import to_text
 from cassim.core.settings import variable_key
 from cassim.core.valueops import map_value, raw_of
 from cassim.core.values import Expr, Raw, Shown, Value
@@ -103,12 +102,11 @@ def _proper_fraction(host: Host, value: Value) -> Value:
         return Expr(cas.partial_fractions(raw))
     # A rational number is shown as a whole part and a proper fraction: 7/3 is 2+1/3.
     whole, rest = cas.proper_fraction_text(raw)
-    settings = host.settings
-    fraction = to_text(Expr(abs(rest)), settings)
+    fraction = host.text(Expr(abs(rest)))
     sign = "-" if raw < 0 else "+"
     if whole == 0:
         return Expr(raw)
-    return Shown(Expr(raw), f"{to_text(Expr(whole), settings)}{sign}{fraction}")
+    return Shown(Expr(raw), f"{host.text(Expr(whole))}{sign}{fraction}")
 
 
 @eager("propFrac", 1, 2)

@@ -50,6 +50,10 @@ class Dialect(Protocol):
         """The built-in functions, commands and `▶` conversions (stage 2)."""
         ...
 
+    def error_message(self, code: int) -> str:
+        """How the device words the error with this code (`core.errors`, stage 3b-2)."""
+        ...
+
     def text(self, value: Value, settings: Settings) -> str:
         """An answer as linear text, in the canonical Unicode spellings."""
         ...
