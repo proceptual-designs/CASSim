@@ -146,9 +146,9 @@ MATH3 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
             _key("dSlv", "dSolve(", "dSolve(equation,x,y) or with conditions"),
             _key("'", tip="Prime: y'"),
-            # Seen as `"` in a video (V1VVfVvUAFI 0:50); the guide has the piecewise brace here.
-            # What it types is not known, so it is greyed (a key with no text).
-            Key('"', tip="Not confirmed: the guide shows the piecewise brace {■ here"),
+            # The piecewise brace, a 2D template (How Do I book p. 53 and its screens; a video's
+            # blurred `"` was this key). Greyed until 2D input: its line form is not known.
+            Key("{■■", tip="Piecewise function: comes with 2D input"),
             _key("|", tip="With: expression|condition"),
         ),
         (_key("<"), _key(">"), _pair("( )"), _pair("{ }"), _pair("[ ]")),

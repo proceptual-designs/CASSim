@@ -229,7 +229,7 @@ def test_the_math_keyboards_have_the_device_layout() -> None:
         assert [k.label for k in board.rows[-1]] == ["⌫", "Copy", "Paste", "ans", "EXE"]
         assert all(len(row) <= 5 for row in board.rows)
     math3 = [k.label for row in keyboards.MATH3.rows[1:4] for k in row]
-    assert math3 == ["Define", "f", "g", "i", "∞", "solve(", "dSlv", "'", '"', "|",
+    assert math3 == ["Define", "f", "g", "i", "∞", "solve(", "dSlv", "'", "{■■", "|",
                      "<", ">", "( )", "{ }", "[ ]"]  # fmt: skip
     assert not keyboards.MATH1.rows[0][0].enabled  # Line: template input comes later
     assert keyboards.keyboard("Var", capitals=True).rows[0][0].label == "A"
@@ -248,7 +248,7 @@ def test_keys_type_at_the_caret_and_backspace_deletes() -> None:
     math2 = {key.label: key for row in keyboards.keyboard("Math2").rows for key in row}
     assert keyboards.typed("", 0, 0, math2["[■;■]"]) == ("[[][]]", 2)  # in the first row
     math3 = {key.label: key for row in keyboards.keyboard("Math3").rows for key in row}
-    assert not math3['"'].enabled  # unconfirmed: the guide has the piecewise brace there
+    assert not math3["{■■"].enabled  # the piecewise brace: a 2D template, greyed for now
 
 
 # Entries typed with keys only: (keyboard, keys) pairs, where a key not on the keyboard is typed as
