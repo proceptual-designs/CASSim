@@ -359,6 +359,7 @@ class CodeApp:
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
         self.cm = None
         self.cm_change_proxy = None
+        self.cm_focus_proxy = None
         self.editor_width = 0.0  # drawn width, reported by the box around the editor
         self.code_char_width = 0.0  # measured from the hidden samples once drawn
         # Typed since the typing aid last converted: (start, end) in the current text.
@@ -637,7 +638,9 @@ class CodeApp:
         self.trace_grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
         self.trace_note = ft.Text("", size=12, italic=True, visible=False)
         # (run and columns, fitted widths) of the vertical table's columns
-        self.vertical_widths: tuple[object, list[float]] = (None, [])
+        # (the run's result, the columns chosen, their widths): the result is compared by
+        # identity, as `horizontal_full` is; an id can be reused once an old result is freed
+        self.vertical_widths: tuple[object, object, list[float]] = (None, None, [])
         # (result, the whole horizontal table): column widths fit the whole run's text
         self.horizontal_full: tuple[object, trace.HorizontalTable | None] | None = None
         self.call_windows: list[CallWindow] = []  # open call windows, newest last
@@ -1022,6 +1025,7 @@ class CodeApp:
         # conversion ends inside the typed region, so the text before the caret is what shrank.
         caret = max(0, min(len(converted), region[1] + len(converted) - len(text)))
         self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        self.editor_selection = (caret, caret)  # on_selection_change does not report this move
         self.current_source = converted
         self.refresh_line_numbers()
         _safe_update(self.fallback_editor)
@@ -1154,6 +1158,11 @@ class CodeApp:
             probe = cast("ft.Container", probes[index])
             text = cast("ft.Text", probe.content)
             if text.value != line or probe.width != width:
+                # Forget both lines' measurements: a size report can arrive late, for the old
+                # text, and be filed under the new one; this way a wrong count lasts only
+                # until the line changes again, and an unmeasured line uses the estimate.
+                self.measured_rows.pop((str(text.value or ""), float(probe.width or 0)), None)
+                self.measured_rows.pop((line, width), None)
                 text.value, probe.width, changed = line, width, True
         if changed:
             _safe_update(self.line_probes)
@@ -1412,17 +1421,23 @@ class CodeApp:
         previous = self.console.value or ""
 
         source = self.source()
-        if self.language == "python":
+        program = self.console_program(source)
+        if self.language == "python" and program is None:
             output = self.submit_python_console(text)
             self.console.value = self.console_entry(previous, text, output)
             _safe_update(self.console)
             self.scroll_console_end()
             return
-        if "input " in source.lower() or "input(" in source.lower():
+        if program is not None:
+            # The program reads input: the value is its next one, and the run starts again
+            # with every value given so far (in Python, through the pseudocode it is traced as).
+            source = program
             self.console_inputs.append(text)
             inputs = tuple(self.console_inputs)
             result = run(source, self.settings(), inputs, trace=True)
             self.result = result
+            self.trace_source = source  # the trace's rows and call windows read this run's code
+            self.horizontal_full = None
             self.cursor = len([step for step in result.steps if step.kind != "halt"])
             output = "\n".join(result.output)
             if result.error:
@@ -1448,6 +1463,18 @@ class CodeApp:
             self.console.value = self.console_entry(previous, text, output)
             _safe_update(self.console)
             self.scroll_console_end()
+
+    def console_program(self, source: str) -> str | None:
+        """The pseudocode to run with a Console value as input, or None when the program reads
+        no input (then the Console evaluates the line by itself)."""
+        if "input " not in source.lower() and "input(" not in source.lower():
+            return None
+        if self.language != "python":
+            return source
+        try:
+            return python_to_pseudocode(self.python_translation_source())
+        except SyntaxError, TranslationError:
+            return None
 
     @staticmethod
     def console_entry(previous: str, entered: str, output: str) -> str:
@@ -1616,6 +1643,9 @@ if (!window.CASSimPseudocodeModeDefined) {
 
         self.cm_change_proxy = create_proxy(changed)
         cm.on("change", self.cm_change_proxy)
+        # Clicking back into the code after the Console makes √π insert in the code again.
+        self.cm_focus_proxy = create_proxy(lambda *_: self.set_insert_target("code"))
+        cm.on("focus", self.cm_focus_proxy)
         self.position_codemirror()
 
     def install_typing_aids(self) -> None:
@@ -1824,6 +1854,11 @@ window.CASSimTypingAids = function(editor, change) {
             self.typing_undo = None
         if self.cm is not None:
             self.cm.setOption("cassimTypingAids", self.typing_aid_available())
+        # The palette's symbols (←, ×, √()) are pseudocode: greyed in Python (SDD-15)
+        python = self.language == "python"
+        if self.symbol_button.disabled != python:
+            self.symbol_button.disabled = python
+            _safe_update(self.symbol_button)
 
     async def run_code(self, _: ft.Event[ft.Button]) -> None:
         source = self.source()
@@ -2350,18 +2385,18 @@ window.CASSimTypingAids = function(editor, change) {
         ]
         # Widths fit the whole run's text (not just the rows reached), so a column keeps its
         # width while stepping and a phone does not lose Calcs off the edge (Pixel 6).
-        key = (id(self.result), self.cursor_free_key(variable_names, condition_names))
-        if self.vertical_widths[0] != key:
+        key = self.cursor_free_key(variable_names, condition_names)
+        if self.vertical_widths[0] is not self.result or self.vertical_widths[1] != key:
             whole = trace.selected_vertical(self.result, self.settings(), self.selection)
             every = self.vertical_rows(whole, variable_names, condition_names)
             widths = [
                 fit_width(title, [row[index + 1] for row in every])
                 for index, (_, title) in enumerate(titles)
             ]
-            self.vertical_widths = (key, widths)
+            self.vertical_widths = (self.result, key, widths)
         columns.extend(
             (column, title, width)
-            for (column, title), width in zip(titles, self.vertical_widths[1], strict=True)
+            for (column, title), width in zip(titles, self.vertical_widths[2], strict=True)
         )
         return table, columns, rows
 
