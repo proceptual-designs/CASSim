@@ -90,6 +90,9 @@ class Application:
         self.options = {key: value for key, value in (options or {}).items() if value is not None}
         self.shell = shell or Shell(page)
         self.bundle_name = bundle_name
+        requested = self.options.get("app")
+        if requested in getattr(bundle, "PREVIEW", ()) and requested not in available:
+            available = (*available, str(requested))  # a device being built, opened by name
         self.available = available
         self.shell.available_devices = available
         self.shell.home = self.request_home if bundle_name == "all" else None

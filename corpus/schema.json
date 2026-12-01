@@ -226,9 +226,10 @@
                 "hand_computed",
                 "unverified_expectation",
                 "manual",
+                "video",
                 "inferred"
               ],
-              "description": "manual: the form is stated or shown in a user's guide; inferred: only the shape of the usage is known, and the output form is our best reading (SDD-16 2.1)"
+              "description": "manual: the form is stated or shown in a user's guide; video: the result is seen in a public video, cited by URL and timestamp in source_ref; inferred: only the shape of the usage is known, and the output form is our best reading (SDD-16 2.1)"
             },
             "simulator_version": {
               "type": "string"
@@ -412,9 +413,10 @@
                 "hand_computed",
                 "unverified_expectation",
                 "manual",
+                "video",
                 "inferred"
               ],
-              "description": "manual: the form is stated or shown in a user's guide; inferred: only the shape of the usage is known, and the output form is our best reading (SDD-16 2.1)"
+              "description": "manual: the form is stated or shown in a user's guide; video: the result is seen in a public video, cited by URL and timestamp in source_ref; inferred: only the shape of the usage is known, and the output form is our best reading (SDD-16 2.1)"
             },
             "simulator_version": {
               "type": "string"

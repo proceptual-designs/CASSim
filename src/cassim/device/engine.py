@@ -691,8 +691,8 @@ class Engine(Protocol):
 class LocalEngine:
     """An `EngineCore` called in-process: nothing can interrupt it, so Cancel is refused."""
 
-    def __init__(self) -> None:
-        self.core = EngineCore()
+    def __init__(self, dialect: Dialect | None = None) -> None:
+        self.core = EngineCore(dialect)
 
     async def run(self, problem: int, ops: list[Op]) -> Reply:
         return self.core.apply(problem, ops)

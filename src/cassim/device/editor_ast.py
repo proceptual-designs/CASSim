@@ -127,7 +127,8 @@ def normal_form(value: Any) -> Any:  # noqa: ANN401 (any AST field)
     node = replace(value, **{f.name: normal_form(getattr(value, f.name)) for f in fields(value)})
     match node:
         case ast.Binary(op="/", left=ast.Unary(op="-", operand=top), right=bottom):
-            return ast.Unary("-", ast.Binary("/", top, bottom))
+            # The new fraction can match again: `(--a)/b` is `-((-a)/b)`, which is `--(a/b)`.
+            return ast.Unary("-", normal_form(ast.Binary("/", top, bottom)))
     return node
 
 

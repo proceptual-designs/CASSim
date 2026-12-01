@@ -34,7 +34,7 @@ The ClassPad corpus lives in `corpus/classpad/` (FR-CPD-002) and uses the existi
 
 - a top-level `device: classpad` field (absent means `nspire`, as in `doc/serialize.py`);
 - ClassPad settings: `format` (standard or decimal), `angle`, `complex`, `number_format` (normal1, normal2, fixN or sciN), `assistant` and `descending`;
-- two new `provenance.source` values: `manual` (the form is stated or shown in the user's guide) and `inferred` (only the shape of the usage is known; the output form is our best reading).
+- three new `provenance.source` values: `manual` (the form is stated or shown in the user's guide), `video` (the result is seen on the device or ClassPad Manager in a public video; `source_ref` gives the URL and timestamp, and the evidence repository's `cp-video-notes.md` describes what was seen, in our own words, with no frames kept) and `inferred` (only the shape of the usage is known; the output form is our best reading). Added 2026-12-01: `video` ranks below `simulator` and above `manual`.
 
 A case's `status` follows the usual rules: `pass`, `xfail(strict=True)` with a reason, or `pending`. Each case also records `confidence` (high, medium or low) in the expected *form*. The maths itself is always checked. The corpus report counts emulator-verified cases separately from manual and inferred ones. When the emulator check runs (section 9), each case it confirms becomes `simulator`, and a mismatch is fixed in the engine or the case, never silently.
 

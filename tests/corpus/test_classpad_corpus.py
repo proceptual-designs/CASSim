@@ -22,7 +22,7 @@ def test_every_case_has_its_provenance_and_confidence() -> None:
     """Nothing is captured from an emulator yet; a case is pending until the dialect runs it."""
     for case in [*CASES, *APP_CASES]:
         assert case["status"] in {"pending", "pass", "xfail"}, case["id"]
-        assert case["provenance"]["source"] in {"inferred", "manual"}, case["id"]
+        assert case["provenance"]["source"] in {"inferred", "manual", "video"}, case["id"]
         assert case["confidence"] in {"high", "medium", "low"}, case["id"]
         assert case["source_ref"], case["id"]
 

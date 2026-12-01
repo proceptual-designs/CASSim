@@ -507,6 +507,24 @@ cases:
     source: inferred
     note: Inferred; result shape seen in a book screenshot (Decimal mode). Exact-mode form unverified.
   status: pass
+- id: cp.methods.calc.fmax-every-point
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: fMax(3cos(2x+pi),x,0,4pi)
+    out: '{MaxValue=3,x=π/2,x=3*π/2,x=5*π/2,x=7*π/2}'
+  - in: diff(@e^(3x),x,1,0)
+    out: '3'
+  - in: diff(x^3-2x,x,1,2)
+    out: '10'
+  confidence: medium
+  source_ref: "https://www.youtube.com/watch?v=UFV-8H32TFw 2:50 and 4:00; https://www.youtube.com/watch?v=dVj8PseahqA 1:35"
+  provenance:
+    source: video
+    note: Seen on the device in two videos (cp-video-notes.md). The fMax list scrolls off the screen after x=3·π/2, so its last two points are the maths, not seen.
+  status: pass
 - id: cp.methods.calc.integral-indefinite
   device: classpad
   app: main

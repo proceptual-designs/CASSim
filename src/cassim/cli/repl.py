@@ -287,8 +287,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--app",
-        choices=bundle.DEVICES,
-        help="open directly to an app in the graphical interface",
+        choices=(*bundle.DEVICES, *getattr(bundle, "PREVIEW", ())),
+        help="open directly to an app in the graphical interface (classpad: a preview)",
     )
     parser.add_argument("--course", choices=sorted(PRESETS), help="start from a course preset")
     parser.add_argument(
