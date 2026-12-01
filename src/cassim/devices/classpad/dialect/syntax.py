@@ -54,6 +54,10 @@ SYNTAX = Syntax(
     listed_conditions=True,  # `a*x+b|{a=2,b=5}`
     # `g(5)` outside `Define g(x)=…|0≤x≤3` (ClassPad emulator check 1, restricted-domain-3)
     false_condition="No Solution",
+    # Standard turns a typed decimal into a fraction (check 1, E2: `0.234+0.0716` is `191/625`),
+    # a long one into a near fraction: `0.0099999999999` is `999999999/99999999901`, which is
+    # the nearest with a denominator up to 10^11 (our reading of one value; to check further)
+    decimal_fractions=10**11,
     single_letter_names=True,  # `ab` is `a·b` [TBC: the Computer view's typing rule]
     whole_names=frozenset({"MinValue", "MaxValue"}),
     constant_names=(("Undefined", "undef"),),  # as the ClassPad writes it (conventions.py)

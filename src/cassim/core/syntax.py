@@ -45,6 +45,9 @@ class Syntax:
     # What `expr|condition` gives when its values make a condition false: the ClassPad says
     # `No Solution` (`g(5)` outside a Define's domain). Empty: the condition is set aside.
     false_condition: str = ""
+    # Above zero, a typed decimal is a fraction in Auto mode (the ClassPad's Standard), the
+    # nearest one with a denominator up to this: `0.234` is `117/500`. Zero: a decimal is a float.
+    decimal_fractions: int = 0
     # An unknown run of letters is single-letter variables: `ab` is `a·b` when no `ab` is stored
     # and it is not a built-in name or one of `whole_names` (the ClassPad's Var keyboard).
     # The evaluator applies it, since only it knows what is stored.

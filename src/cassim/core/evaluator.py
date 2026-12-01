@@ -422,6 +422,9 @@ class Evaluator:
             return Expr(cas.integer(int(text[2:], 16)))
         if "." not in text and "ᴇ" not in text:
             return Expr(cas.integer(int(text)))
+        limit = self._syntax.decimal_fractions
+        if limit and self._settings.calc == "auto":
+            return Expr(cas.decimal(text, exact=True, limit=limit))
         return Expr(cas.decimal(text, exact=self._settings.calc == "exact"))
 
     def _dms(self, node: ast.Dms) -> Value:

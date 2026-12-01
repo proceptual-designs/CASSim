@@ -217,9 +217,13 @@ def fraction(numerator: int, denominator: int) -> Raw:
     return sp.Rational(numerator, denominator)
 
 
-def decimal(text: str, *, exact: bool) -> Raw:
-    """Read a decimal literal: as a fraction in Exact mode, otherwise as a float."""
+def decimal(text: str, *, exact: bool, limit: int = 0) -> Raw:
+    """Read a decimal literal: as a fraction in Exact mode, otherwise as a float. With a `limit`,
+    the fraction is the nearest one whose denominator is no larger."""
     plain = text.replace("ᴇ", "e")
+    if exact and limit:
+        nearest = Fraction(plain).limit_denominator(limit)
+        return sp.Rational(nearest.numerator, nearest.denominator)
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
 
 

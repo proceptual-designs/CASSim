@@ -250,3 +250,19 @@ def test_fmax_of_a_sum_of_sines_finishes_with_the_devices_value() -> None:
     # CASSim's exact one gives the first. A known difference, not yet matched.
     offset = (float(point.split("=")[1]) - 10.2437) % 12
     assert min(offset, 12 - offset) == pytest.approx(0, abs=1e-3)
+
+
+def test_standard_mode_turns_a_typed_decimal_into_a_fraction() -> None:
+    """ClassPad emulator check 1, E2 and E1: Standard reads a decimal as a fraction (a long one as
+    a near fraction); Decimal keeps it. The Nspire's Auto mode keeps its decimals."""
+    session = classpad()
+    lines = ("0.234+0.0716", "(0.234-0.0716)*35", "0.0099999999999", "diff(x^2.5)")
+    assert [session.eval(line).text for line in lines] == [
+        "191/625",
+        "1421/250",
+        "999999999/99999999901",
+        "5*x^(3/2)/2",
+    ]
+    session.settings = basic_format.settings({"format": "decimal"})
+    assert session.eval("0.234+0.0716").text == "0.3056"
+    assert Session(dialect=NSPIRE).eval("0.234+0.0716").text == "0.3056"
