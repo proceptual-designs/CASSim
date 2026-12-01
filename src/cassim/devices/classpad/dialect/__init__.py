@@ -37,6 +37,9 @@ class ClassPadDialect:
     def parse(self, line: str) -> Line:
         from cassim.core.parser import parse  # noqa: PLC0415
 
+        typed = line.lstrip()
+        if typed[:1] and typed[0] in self.syntax.ans_before:
+            line = "ans" + typed  # `+5` is `ans+5` (digest 3.3)
         return parse(line, self.syntax)
 
     def default_settings(self) -> Settings:

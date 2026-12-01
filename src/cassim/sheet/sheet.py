@@ -467,8 +467,7 @@ class Sheet:
             session.settings,
             None,
             session.scope,
-            catalog=session.dialect.catalog,
-            writer=session.dialect.text,
+            dialect=session.dialect,
         )
 
     def check_formula(self, column: int, text: str, choose: dict[str, str]) -> str:

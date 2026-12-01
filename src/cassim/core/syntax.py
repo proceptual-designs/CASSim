@@ -42,6 +42,13 @@ class Syntax:
     primed_names: bool = False
     # `expr|{a=2,b=5}`: a list of conditions after `|` means all of them (the ClassPad)
     listed_conditions: bool = False
+    # An unknown run of letters is single-letter variables: `ab` is `a·b` when no `ab` is stored
+    # and it is not a built-in name or one of `whole_names` (the ClassPad's Var keyboard).
+    # The evaluator applies it, since only it knows what is stored.
+    single_letter_names: bool = False
+    whole_names: frozenset[str] = frozenset()
+    # A line that starts with one of these operators starts with `ans` (the ClassPad)
+    ans_before: str = ""
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )

@@ -176,3 +176,35 @@ def test_fmin_of_a_stored_decimal_expression() -> None:
     session = Session(basic_format.settings({"format": "decimal"}), dialect=CLASSPAD)
     session.eval("((t-3)^2+(2*t+1)^2)^0.5")
     assert session.eval("fMin(ans,t,0,3)").text == "{MinValue=3.130495168,t=0.2}"
+
+
+def test_an_unknown_run_of_letters_is_single_letter_variables() -> None:
+    """SDD-16 3.3 and digest 3.3: `ab` is `a·b` unless `ab` is stored or built in; a power or
+    `!` takes the last letter; `ab(3+b)` is a call. The Nspire keeps `ab` whole."""
+    session = classpad()
+    assert session.eval("2ab").text == "2*a*b"
+    assert session.eval("xy^2").text == "x*y^2"
+    session.eval("3=>a")
+    session.eval("4=>b")
+    assert session.eval("ab").text == "12"
+    session.eval("7=>abc")
+    assert session.eval("abc").text == "7"  # a stored name stays whole
+    assert session.eval("solve(xy=1,y)").text == "{y=1/x}"
+    assert session.eval("fMin(x^2,x)").text == "{MinValue=0,x=0}"  # a ClassPad word
+    assert session.eval("ab(3+b)").text == "ab(7)"
+    assert Session().eval("xy^2").text == "xy^2"
+
+
+def test_a_line_starting_with_an_operator_starts_with_ans() -> None:
+    """Digest 3.3: `+`, `×`, `÷` and `^` first insert ans; `-` is the (−) key."""
+    session = classpad()
+    session.eval("5")
+    assert session.eval("+2").text == "7"
+    assert session.eval("*3").text == "21"
+    assert session.eval("^2").text == "441"
+    assert session.eval("-1").text == "-1"
+
+
+def test_with_is_the_weakest_operator() -> None:
+    """Digest 3.3: `|` is below `and` and `or`."""
+    assert classpad().eval("x+y|x=1 and y=2").text == "3"

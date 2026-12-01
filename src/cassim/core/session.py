@@ -74,8 +74,7 @@ class Session:
                 self.settings,
                 self._ans,
                 self.scope,
-                catalog=self.dialect.catalog,
-                writer=self.dialect.text,
+                dialect=self.dialect,
             )
             with cas.arbitrary_constants(counters):
                 value = evaluator.line(tree)
