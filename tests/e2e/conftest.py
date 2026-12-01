@@ -9,11 +9,12 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 from urllib.parse import urlparse
 
 import pytest
-from playwright.sync_api import Browser, Error, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Error, Page, sync_playwright
 from tools import publish, webharness
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,11 +39,56 @@ def _session_browser() -> Iterator[Browser]:
     pytest.skip("no Chromium-family browser available")
 
 
+# Any Flet slider adds an empty, full-window node to Flutter's accessibility tree that takes
+# pointer events (a bare Flet page with a button and a slider shows it; without the slider it
+# is gone). A person's click still reaches the app, but Playwright's actionability check sees
+# the node "intercept" every click. Every test page gets this script, which lets such a node
+# pass clicks through: only an empty node with no role, label or tap handler that covers the
+# whole window. A sheet's canvas is also an empty node, but it covers only its pane and takes
+# the right-clicks and long presses the sheet tests make, so a wider rule broke them.
+# Found 2026-12-01 with the Pseudocode trace slider; see docs/accessibility.md.
+PASS_THROUGH_EMPTY_SEMANTICS = """
+(() => {
+  const passThrough = () => {
+    for (const node of document.querySelectorAll("flt-semantics")) {
+      if (node.childElementCount || node.textContent || node.hasAttribute("role")
+          || node.hasAttribute("aria-label") || node.hasAttribute("flt-tappable")) continue;
+      const box = node.getBoundingClientRect();
+      if (box.width < innerWidth - 1 || box.height < innerHeight - 1) continue;
+      if (node.style.getPropertyValue("pointer-events") !== "none") {
+        node.style.setProperty("pointer-events", "none", "important");
+      }
+    }
+  };
+  new MutationObserver(passThrough).observe(document, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["style"],
+  });
+})();
+"""
+
+
 @pytest.fixture
 def browser(_session_browser: Browser) -> Iterator[Browser]:
-    """Close each test's contexts, including those created by browser.new_page()."""
+    """Close each test's contexts, including those created by browser.new_page(); every page
+    gets `PASS_THROUGH_EMPTY_SEMANTICS`."""
+    new_context, new_page = _session_browser.new_context, _session_browser.new_page
+
+    def context_with_rule(*args: Any, **kwargs: Any) -> BrowserContext:
+        context = new_context(*args, **kwargs)
+        context.add_init_script(PASS_THROUGH_EMPTY_SEMANTICS)
+        return context
+
+    def page_with_rule(*args: Any, **kwargs: Any) -> Page:
+        page = new_page(*args, **kwargs)
+        page.add_init_script(PASS_THROUGH_EMPTY_SEMANTICS)
+        return page
+
     try:
-        yield _session_browser
+        with (
+            patch.object(_session_browser, "new_context", context_with_rule),
+            patch.object(_session_browser, "new_page", page_with_rule),
+        ):
+            yield _session_browser
     finally:
         with ExitStack() as stack:
             for context in _session_browser.contexts:

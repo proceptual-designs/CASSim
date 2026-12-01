@@ -133,7 +133,9 @@ def test_mouse_clicks_reach_the_editor_and_checkboxes(browser: Browser, site) ->
         page.keyboard.type("print 7")
         page.mouse.click(583 + COLUMN_SHIFT, 65)  # Run
         page.wait_for_timeout(3_000)
-        page.mouse.click(580 + COLUMN_SHIFT, 179)  # the first variable's checkbox (a)
+        page.mouse.click(1065, 168)  # Expand Symbols: it starts collapsed (2026-11-30)
+        page.wait_for_timeout(1_000)
+        page.mouse.click(589 + COLUMN_SHIFT, 235)  # the first variable's checkbox (a)
         page.wait_for_timeout(1_000)
 
         page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")

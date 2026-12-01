@@ -70,6 +70,9 @@ class BoxedPane:
             width=36,
             height=36,
         )
+        # In Flet's web build a bare icon button's tooltip does not name it for a screen reader;
+        # in its own semantics container the tooltip does ("Expand Symbols").
+        self.toggle_name = ft.Semantics(content=self.toggle, button=True, container=True)
         title_controls: list[ft.Control] = []
         if options.title_controls:
             title_controls.append(
@@ -84,7 +87,7 @@ class BoxedPane:
                 ft.Text(title, weight=ft.FontWeight.BOLD),
                 *title_controls,
                 *([] if options.title_controls else [ft.Container(expand=True)]),
-                self.toggle,
+                self.toggle_name,
             ],
             spacing=4,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -115,7 +118,11 @@ class BoxedPane:
         self.container.height = TITLE_HEIGHT if self.collapsed else self.height
         self.body.visible = not self.collapsed
         self.toggle.icon = ft.Icons.CHEVRON_RIGHT if self.collapsed else ft.Icons.EXPAND_MORE
-        self.toggle.tooltip = f"{'Expand' if self.collapsed else 'Collapse'} {self.title}"
+        self.toggle.tooltip = self.toggle_label()
+
+    def toggle_label(self) -> str:
+        """What the expand/collapse button does now: "Expand Symbols", "Collapse Code"."""
+        return f"{'Expand' if self.collapsed else 'Collapse'} {self.title}"
 
     def toggle_collapsed(self, _: ft.Event[ft.IconButton] | None = None) -> None:
         self.collapsed = not self.collapsed
