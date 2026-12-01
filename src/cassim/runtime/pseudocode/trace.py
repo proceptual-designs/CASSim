@@ -306,7 +306,9 @@ def horizontal(
     executed = {line for line, _ in _pass_cells(every, function, define_line, passes, settings)}
     # A pass the cursor has not finished is not yet skipped: (skip) waits until it is done.
     reached = max((column for _, column in cells), default=0)
-    done = len(columns) if len(steps) == len(every) else reached
+    # Once the cursor is on a line after the loop, its last pass is finished too.
+    past_loop = _after_loop(steps, function)
+    done = len(columns) if len(steps) == len(every) or past_loop else reached
     table = HorizontalTable(columns)
     for line, in_loop in _source_lines(region):
         row = []
@@ -340,6 +342,19 @@ def _pass_cells(
         if text:
             cells.setdefault((line, column), []).append(text)
     return cells
+
+
+def _after_loop(steps: list[Step], function: str) -> bool:
+    """Whether `steps` reach a step after the loop (in `function`): the loop is over."""
+    seen_loop = False
+    for s in steps:
+        if s.function != function or s.kind == "halt":
+            continue
+        if s.loop is not None:
+            seen_loop = True
+        elif seen_loop:
+            return True
+    return False
 
 
 def _cell(step: Step, settings: Settings) -> str:

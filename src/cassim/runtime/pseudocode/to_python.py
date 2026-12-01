@@ -45,8 +45,18 @@ from cassim.runtime.pseudocode.tree import (
 TRANSLATION_MARKER = "# CASSim pseudocode translation"
 # Comment lines, then the blank line unparse puts before a `def`.
 _COMMENT_BEFORE_DEF = re.compile(r"(?m)^((?:[ \t]*#.*\n)+)\n(?=[ \t]*def )")
+# The functions Translate imports from math and random: a variable with one of these names
+# is renamed, or `random = random()` would break the second time round.
+MATH_IMPORTS = frozenset(
+    {"acos", "asin", "atan", "ceil", "cos", "exp", "floor", "log", "log10", "sin", "sqrt", "tan"}
+)
+RANDOM_IMPORTS = frozenset({"random", "randint", "seed"})
 _RESERVED = frozenset(
-    set(keyword.kwlist) | set(dir(builtins)) | {"Fraction", "read_value", "radians", "degrees"}
+    set(keyword.kwlist)
+    | set(dir(builtins))
+    | {"Fraction", "read_value", "radians", "degrees", "floor"}
+    | MATH_IMPORTS
+    | RANDOM_IMPORTS
 )
 _CMP = {
     "=": ast.Eq,
@@ -100,21 +110,7 @@ class _Translator:
     def call(self, expr: Call) -> ast.expr:
         name = self.rename(expr.name)
         args = [self.expression(a) for a in expr.args]
-        math_names = {
-            "acos",
-            "asin",
-            "atan",
-            "ceil",
-            "cos",
-            "exp",
-            "floor",
-            "log",
-            "log10",
-            "sin",
-            "sqrt",
-            "tan",
-        }
-        if name in math_names:
+        if name in MATH_IMPORTS:
             self.math_names.add(name)
         if expr.name in _RANDOM_CALLS and expr.name not in self.defined:
             # rand() is Python's random(); randominteger is randint, both ends included.

@@ -6,6 +6,7 @@ import re
 from cassim.runtime.pseudocode import comments
 from cassim.runtime.pseudocode.printer import print_program
 from cassim.runtime.pseudocode.syntax import DEFAULT, Syntax
+from cassim.runtime.pseudocode.to_python import MATH_IMPORTS, RANDOM_IMPORTS
 from cassim.runtime.pseudocode.translation_error import TranslationError
 from cassim.runtime.pseudocode.tree import (
     Append,
@@ -43,9 +44,25 @@ _RENAME = re.compile(
 )
 
 
+_ALLOWED_IMPORTS = {
+    "math": MATH_IMPORTS | {"radians", "degrees"},
+    "random": RANDOM_IMPORTS,
+}
+
+
+def _builtin_import(node: ast.ImportFrom) -> bool:
+    """Whether `from math import ...` or `from random import ...` brings only names the
+    pseudocode has as built-ins, unaliased: what Translate writes. Anything else is refused."""
+    allowed = _ALLOWED_IMPORTS.get(node.module or "")
+    return allowed is not None and all(
+        alias.asname is None and alias.name in allowed for alias in node.names
+    )
+
+
 class _Translator:
     def __init__(self, renames: dict[str, str]) -> None:
         self.renames = renames
+        self.defined: set[str] = set()  # the program's own functions, by their Python names
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
         # Loop variables read 1-based: the Python `i` is the pseudocode's `i - 1`.
@@ -172,7 +189,8 @@ class _Translator:
                 return self.expression(inner)
         if not isinstance(node.func, ast.Name):
             raise self.fail(node, "non-name call")
-        if node.func.id == "random" and not node.args:  # from random import random
+        # from random import random: unless the program has a `random` of its own
+        if node.func.id == "random" and not node.args and "random" not in self.defined:
             return Call("rand", (), node.lineno)
         return Call(
             self.name(node.func.id),
@@ -260,7 +278,7 @@ class _Translator:
             raise self.fail(node, "pass")
         if isinstance(node, ast.ClassDef):
             raise self.fail(node, "class definition")
-        if isinstance(node, ast.ImportFrom) and node.module in {"math", "random"}:
+        if isinstance(node, ast.ImportFrom) and _builtin_import(node):
             return []  # the names Translate imports are the pseudocode's own built-ins
         if isinstance(node, ast.Import | ast.ImportFrom):
             raise self.fail(node, "import")
@@ -637,6 +655,7 @@ def _python_program(
         line = error.lineno or 1
         raise TranslationError(line, "syntax", error.msg) from error
     translator = _Translator(renames)
+    translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     texts: list[str | None] = []
     trailing: list[int] = []
     if keep_comments:

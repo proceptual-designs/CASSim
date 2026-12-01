@@ -1495,3 +1495,79 @@ def _controls_in(control: object) -> list[object]:
             if isinstance(item, ft.Control):
                 found.extend(_controls_in(item))
     return found
+
+
+# ---- review of batch 2026-12-01b -------------------------------------------------------------
+
+
+def _language(app: CodeApp, target: str) -> None:
+    event = SimpleNamespace(control=SimpleNamespace(selected=[target], update=lambda: None))
+    app.toggle_language(cast(ft.Event[ft.SegmentedButton], event))
+
+
+def _console(app: CodeApp, value: str) -> None:
+    event = SimpleNamespace(control=SimpleNamespace(value=value, update=lambda: None))
+    app.submit_console(event)  # ty: ignore[invalid-argument-type]
+
+
+def test_in_python_a_console_value_reaches_a_program_waiting_for_input() -> None:
+    """The Console says to type a value; in Python mode the value is the program's input."""
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(examples.NEWTON_CUBIC)
+    _language(app, "python")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert "Type a value for a" in str(app.console.value)
+    for value in ("1", "0", "-2", "-5", "2"):
+        _console(app, value)
+    assert str(app.console.value).endswith("2.09455")
+
+
+def test_a_console_input_run_traces_against_its_own_code() -> None:
+    from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(examples.NEWTON_CUBIC)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    edited = "// a note\n" + examples.NEWTON_CUBIC
+    app.fallback_editor.value = edited  # typed into the code box, not loaded
+    typed(app, edited, None)
+    assert app.trace_source != edited
+    _console(app, "1")
+    assert app.trace_source == edited
+    assert app.horizontal_full is None
+
+
+def test_the_symbols_button_is_greyed_in_python() -> None:
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    assert not app.symbol_button.disabled
+    _language(app, "python")
+    assert app.symbol_button.disabled
+    _language(app, "pseudocode")
+    assert not app.symbol_button.disabled
+
+
+def test_the_typing_aid_moves_the_palettes_caret_with_it() -> None:
+    from cassim.devices.pseudocode.ui.symbol_palette import Symbol  # noqa: PLC0415
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("a  1 + b")
+    app.editor_selection = (4, 4)  # what the box last reported: after the typed `<-`
+    typed(app, "a <- 1 + b", 4)
+    assert app.source() == "a ← 1 + b"
+    assert app.editor_selection == (3, 3)  # after the arrow, not where `<-` ended
+    app.insert_symbol(Symbol("×", "Multiply"))
+    assert app.source() == "a ←× 1 + b"
+
+
+def test_the_vertical_trace_widths_follow_the_run_not_a_reused_id() -> None:
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.update_trace()
+    first = app.vertical_widths
+    assert first[0] is app.result
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.update_trace()
+    assert app.vertical_widths[0] is app.result
+    assert app.vertical_widths[0] is not first[0]

@@ -823,3 +823,22 @@ def test_step_over_stops_after_each_top_level_line_with_its_calls_run() -> None:
         6,
         6,
     ]
+
+
+def test_the_last_pass_is_finished_once_the_cursor_is_past_the_loop() -> None:
+    """Review of batch 2026-12-01b: on a line after the loop, the last pass shows (skip) too,
+    not only at the very end of the run."""
+    settings = Settings(number="auto")
+    source = (
+        "total ← 0\nfor i from 1 to 3\n  if i = 2 then\n    total ← total + i\n  end if\n"
+        "end for\nprint total\nprint 1"
+    )
+    program = parse(source)
+    result = Interpreter(program, settings).run()
+    steps = [step for step in result.steps if step.kind != "halt"]
+    first_print = next(n for n, step in enumerate(steps) if step.output is not None)
+    table = trace.horizontal(result, program, settings, cursor=first_print + 1)
+    assert table is not None
+    cells = {row.code: row.cells for row in table.rows}["total ← total + i"]
+    assert cells[1] == "(skip)"
+    assert cells[3] == "(skip)"  # the last pass, finished: the cursor is after the loop

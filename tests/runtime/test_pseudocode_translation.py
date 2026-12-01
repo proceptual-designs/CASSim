@@ -482,3 +482,38 @@ def test_an_index_from_1_comment_keeps_the_loops_counting_from_1() -> None:
     assert "print(p * p)" in python
     rebased = pseudocode_to_python(source.removeprefix("// index from 1\n"))
     assert "for p in range(1, 3):" in rebased
+
+
+# ---- review of batch 2026-12-01b -------------------------------------------------------------
+
+
+def test_a_variable_named_like_an_imported_function_is_renamed() -> None:
+    """Translate imports random, randint, seed and math's functions: a variable of that name
+    would shadow the import and fail the second time round."""
+    python = pseudocode_to_python("for i from 1 to 3\n  random ← rand()\nend for\nprint random")
+    assert "random_ = random()" in python
+    assigned = {
+        target.id
+        for node in ast.walk(ast.parse(python))
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert "random" not in assigned  # the import is never overwritten
+
+
+def test_only_imports_of_the_pseudocodes_own_builtins_are_dropped() -> None:
+    assert python_to_pseudocode("from math import sqrt\nprint(sqrt(4))") == "print sqrt(4)\n"
+    for source in (
+        "from random import choice\nprint(choice([1, 2]))",
+        "from math import sqrt as root\nprint(root(4))",
+        "from math import inf\nprint(inf)",
+    ):
+        with pytest.raises(TranslationError, match="import"):
+            python_to_pseudocode(source)
+
+
+def test_a_programs_own_random_function_is_not_read_as_rand() -> None:
+    pseudo = python_to_pseudocode("def random():\n    return 4\n\nprint(random())")
+    assert "print random()" in pseudo
+    assert "rand()" not in pseudo
