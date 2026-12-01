@@ -356,7 +356,7 @@ class ClassPadApp:
         theme = self.theme
         if pair.error is not None:
             return ft.Text(pair.error, size=15, color=theme.error, selectable=True)
-        row = result_row(pair.text) if pair.text else None
+        row = result_row(pair.text, CLASSPAD.name) if pair.text else None
         if row is None:  # text the shared tree does not read: shown as it is
             return ft.Text(pair.text, size=15, color=theme.screen_text, selectable=True)
         return ft.Container(draw(list(row), theme, MATHS_SIZE), tooltip=pair.text)

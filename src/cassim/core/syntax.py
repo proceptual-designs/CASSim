@@ -50,6 +50,9 @@ class Syntax:
     # The evaluator applies it, since only it knows what is stored.
     single_letter_names: bool = False
     whole_names: frozenset[str] = frozenset()
+    # The dialect's own spellings of the shared constants, read exactly as written: the
+    # ClassPad writes undef as `Undefined` and must read it back (name, constant)
+    constant_names: tuple[tuple[str, str], ...] = ()
     # A line that starts with one of these operators starts with `ans` (the ClassPad)
     ans_before: str = ""
     _compiled: dict[str, re.Pattern[str]] = field(

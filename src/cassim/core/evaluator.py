@@ -202,6 +202,8 @@ class Evaluator:
         syntax = dialect.syntax
         self._split: Syntax | None = syntax if syntax.single_letter_names else None
         self._false_condition = syntax.false_condition
+        self._constant_names = dict(syntax.constant_names)
+        self._syntax = syntax
         self._writer = dialect.text
         self._settings = settings
         self._ans = ans
@@ -288,6 +290,10 @@ class Evaluator:
         self._non_real = False
         return map_value(self._finish, self.expr(node))
 
+    @property
+    def syntax(self) -> Syntax:
+        return self._syntax
+
     def note_non_real(self) -> None:
         self._non_real = True
 
@@ -326,7 +332,7 @@ class Evaluator:
             # The handheld reads a function's name as the start of a call: `count:={5,3,1,1}`
             # gives "Missing (" (emulator check 6), for functions CASSim has not built too.
             raise TIError(errors.MISSING_OPEN_PAREN)
-        if function or folded in _RESERVED or cas.is_constant(folded):
+        if function or folded in _RESERVED or self._constant(text) is not None:
             raise TIError(errors.RESERVED_NAME)
         return self._key(text)
 
@@ -431,8 +437,9 @@ class Evaluator:
             return Bool(folded == "true")
         if folded in _EMPTY_NAMES:
             return Empty()
-        if cas.is_constant(folded):
-            return Expr(cas.constant(folded))
+        constant = self._constant(node.text)
+        if constant is not None:
+            return Expr(cas.constant(constant))
         name = self._key(node.text)
         bound = self.lookup(name)
         if bound is not None:
@@ -453,9 +460,14 @@ class Evaluator:
         """A name that will be single-letter variables, as (its other letters, its last)."""
         if self._split is None or not isinstance(node, ast.Name) or not self._splits(node.text):
             return None
-        if cas.is_constant(node.text.casefold()) or self.lookup(self._key(node.text)) is not None:
+        if self._constant(node.text) is not None or self.lookup(self._key(node.text)) is not None:
             return None
         return ast.Name(node.text[:-1]), ast.Name(node.text[-1])
+
+    def _constant(self, text: str) -> str | None:
+        """The shared constant `text` names (`pi`, `∞`, the ClassPad's `Undefined`), or None."""
+        folded = text.casefold()
+        return self._constant_names.get(text) or (folded if cas.is_constant(folded) else None)
 
     def _splits(self, text: str) -> bool:
         """Whether an unknown name is single-letter variables: two or more plain letters that

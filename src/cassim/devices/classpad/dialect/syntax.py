@@ -56,6 +56,7 @@ SYNTAX = Syntax(
     false_condition="No Solution",
     single_letter_names=True,  # `ab` is `a·b` [TBC: the Computer view's typing rule]
     whole_names=frozenset({"MinValue", "MaxValue"}),
+    constant_names=(("Undefined", "undef"),),  # as the ClassPad writes it (conventions.py)
     ans_before="+*/^×÷·",  # not `-`, which is typed for the (−) key (digest 3.3)
     primed_names=True,  # `y'=2y` in dSolve; impDiff's `y'=-x/y` (digest 3.4)
 )

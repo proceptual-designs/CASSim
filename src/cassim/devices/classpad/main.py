@@ -35,9 +35,11 @@ class Pair:
     text: str = ""
     latex: str = ""
     error: str | None = None
+    full: str = ""  # the result at full precision: what `ans` stands for after it
 
     def show(self, result: Result) -> None:
         self.text, self.latex, self.error = result.text, result.latex, result.error
+        self.full = result.full or result.text
 
 
 class Calculator:
@@ -127,9 +129,12 @@ class MainArea:
     ) -> None:
         """Change entry `index` and calculate it and every entry below it again, in order;
         `progress` hears each index as its result arrives. `ans` starts as the result of the
-        entry above it."""
+        entry above it: its stored result, not its entry run again (that would repeat its stores
+        and read a leading operator as `ans` from the end of the history)."""
         self.pairs[index].entry = entry
-        await calculator.set_ans(self.pairs[index - 1].entry if index > 0 else None)
+        above = [pair for pair in self.pairs[:index] if pair.error is None and pair.full]
+        # Bracketed, so a result such as `-2` is not taken as `ans-2` (the ans start rule).
+        await calculator.set_ans(f"({above[-1].full})" if above else None)
         for at in range(index, len(self.pairs)):
             pair = self.pairs[at]
             pair.show(await calculator.evaluate(pair.entry))
