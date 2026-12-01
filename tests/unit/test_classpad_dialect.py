@@ -208,3 +208,18 @@ def test_a_line_starting_with_an_operator_starts_with_ans() -> None:
 def test_with_is_the_weakest_operator() -> None:
     """Digest 3.3: `|` is below `and` and `or`."""
     assert classpad().eval("x+y|x=1 and y=2").text == "3"
+
+
+def test_a_false_condition_says_no_solution_on_the_classpad_only() -> None:
+    """ClassPad emulator check 1 (restricted-domain-3): `g(5)` outside `Define g(x)=…|0≤x≤3`
+    gives `No Solution`. The Nspire's `|` is unchanged until its emulator says otherwise."""
+    session = classpad()
+    session.eval("Define g(x)=(x-2)^2+1|0<=x<=3")
+    assert [session.eval(line).text for line in ("g(1)", "g(5)", "g(x)")] == [
+        "2",
+        "No Solution",
+        "(x-2)^2+1",
+    ]
+    assert session.eval("x^2|x=5 and x>7").text == "No Solution"
+    assert session.eval("x^2+1|0<=x<=3").text == "x^2+1"  # nothing known: kept
+    assert Session(dialect=NSPIRE).eval("x^2|x=5 and x>7").text == "25"

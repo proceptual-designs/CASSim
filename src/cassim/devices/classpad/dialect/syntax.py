@@ -52,6 +52,8 @@ SYNTAX = Syntax(
     prefix_roots=True,  # `√3`, `√2/2` (digest 5)
     adjacent_matrix_rows=True,  # `[[1,2][3,4]]` (digest 3.3)
     listed_conditions=True,  # `a*x+b|{a=2,b=5}`
+    # `g(5)` outside `Define g(x)=…|0≤x≤3` (ClassPad emulator check 1, restricted-domain-3)
+    false_condition="No Solution",
     single_letter_names=True,  # `ab` is `a·b` [TBC: the Computer view's typing rule]
     whole_names=frozenset({"MinValue", "MaxValue"}),
     ans_before="+*/^×÷·",  # not `-`, which is typed for the (−) key (digest 3.3)

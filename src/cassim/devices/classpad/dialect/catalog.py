@@ -83,6 +83,12 @@ def _listed(name: str) -> None:
 
     def listed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         given = args if len(args) > 1 else (*args, X)
+        # A condition inside, `solve(cos(2x)|0≤x≤2π,x)`, restricts the solutions as one after
+        # does (2024 Methods 4MbXL-xzfqA 3:50: `{x=π/4,x=3·π/4,x=5·π/4,x=7·π/4}`)
+        first = given[0]
+        if isinstance(first, ast.Binary) and first.op == "|":
+            inner = ast.Call(shared.name, (first.left, *given[1:]))
+            return host.expr(ast.Binary("|", inner, first.right))
         # `solve(E)` with no relation means E=0 (digest 3.4)
         if not _relation(host, given[0]):
             given = (ast.Compare(given[0], (("=", ast.Number("0")),)), *given[1:])

@@ -19,10 +19,15 @@ def test_the_classpad_corpus_is_loaded_apart_from_the_nspires() -> None:
 
 
 def test_every_case_has_its_provenance_and_confidence() -> None:
-    """Nothing is captured from an emulator yet; a case is pending until the dialect runs it."""
+    """A case seen on the ClassPad emulator (check 1, from 2026-12-02) is `simulator`, with the
+    screenshots that show it; the rest say where their form comes from."""
     for case in [*CASES, *APP_CASES]:
         assert case["status"] in {"pending", "pass", "xfail"}, case["id"]
-        assert case["provenance"]["source"] in {"inferred", "manual", "video"}, case["id"]
+        provenance = case["provenance"]
+        assert provenance["source"] in {"inferred", "manual", "video", "simulator"}, case["id"]
+        if provenance["source"] == "simulator":
+            assert provenance["evidence"], case["id"]
+            assert provenance["captured"], case["id"]
         assert case["confidence"] in {"high", "medium", "low"}, case["id"]
         assert case["source_ref"], case["id"]
 

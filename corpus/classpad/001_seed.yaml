@@ -260,15 +260,39 @@ cases:
   - in: g(1)
     out: '2'
   - in: g(5)
-    out: Undefined
+    out: No Solution
     compare: text
-    note: 'UNKNOWN: out-of-domain result form (Undefined? error? unevaluated?).'
-  confidence: low
+    note: Outside the domain the condition is false, and the ClassPad says No Solution.
+  confidence: high
   source_ref: methods-u12 p.29-31 (Define with |1≤x≤4, then f(1), f(5) table)
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle out-of-domain behaviour.
-  status: pending
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.define.restricted-domain-1.png
+    - classpad/cp.methods.define.restricted-domain-2.png
+    - classpad/cp.methods.define.restricted-domain-3.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
+- id: cp.methods.solve.condition-inside
+  device: classpad
+  app: main
+  course: methods
+  tier: 1
+  steps:
+  - in: solve(cos(2x)|0<=x<=2pi,x)
+    out: '{x=π/4,x=3*π/4,x=5*π/4,x=7*π/4}'
+  - in: solve(x^2-4|x>0,x)
+    out: '{x=2}'
+  - in: solve(2cos(x)=1|-pi<=x<=pi,x)
+    out: '{x=-π/3,x=π/3}'
+  confidence: medium
+  source_ref: https://www.youtube.com/watch?v=4MbXL-xzfqA 3:50 (2024 Methods B Q5, checked on screen)
+  provenance:
+    source: video
+    note: A condition inside solve restricts the solutions, as one after it does. The first
+      step was seen on screen; the other two are the same rule (to check on the emulator, F2).
+  status: pass
 - id: cp.methods.define.transformations
   device: classpad
   app: main
@@ -716,15 +740,19 @@ cases:
     out: '0.667'
     compare: text
   - in: '0.0004'
-    out: 4.000ᴇ-4
+    out: '0.000'
     compare: text
-    note: 'UNKNOWN: Fix3 may show 0.000 or 1E-3 style (book list shows 1E-3 for ~0.001).'
-  confidence: low
+    note: Fix keeps three places even below 0.001; it does not switch to exponent form.
+  confidence: high
   source_ref: methods-u34 p.93 ('Number format has been set to Fix3'; list shows 1E-3)
   provenance:
-    source: inferred
-    note: Inferred; emulator must settle Fix small-number display.
-  status: pending
+    source: simulator
+    captured: '2026-12-02'
+    evidence:
+    - classpad/cp.methods.numeric.fix3-1.png
+    - classpad/cp.methods.numeric.fix3-2.png
+    note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
 - id: cp.methods.trig.exact-values
   device: classpad
   app: main

@@ -201,6 +201,7 @@ class Evaluator:
         self._catalog = dialect.catalog
         syntax = dialect.syntax
         self._split: Syntax | None = syntax if syntax.single_letter_names else None
+        self._false_condition = syntax.false_condition
         self._writer = dialect.text
         self._settings = settings
         self._ans = ans
@@ -658,6 +659,11 @@ class Evaluator:
                 bindings[equality[0]] = self.expr(equality[1])
             else:
                 relations.append(as_expr(self.expr(part)).raw)
+        if self._false_condition and any(
+            cas.truth(raw_of(_apply_bindings(bindings, Expr(relation)))) is False
+            for relation in relations
+        ):
+            return Shown(Bool(value=False), self._false_condition)
         if _uses_constraints(node.left) and not all(
             cas.is_simple_constraint(relation) for relation in relations
         ):

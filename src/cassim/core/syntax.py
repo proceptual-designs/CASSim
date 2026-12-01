@@ -42,6 +42,9 @@ class Syntax:
     primed_names: bool = False
     # `expr|{a=2,b=5}`: a list of conditions after `|` means all of them (the ClassPad)
     listed_conditions: bool = False
+    # What `expr|condition` gives when its values make a condition false: the ClassPad says
+    # `No Solution` (`g(5)` outside a Define's domain). Empty: the condition is set aside.
+    false_condition: str = ""
     # An unknown run of letters is single-letter variables: `ab` is `a·b` when no `ab` is stored
     # and it is not a built-in name or one of `whole_names` (the ClassPad's Var keyboard).
     # The evaluator applies it, since only it knows what is stored.
