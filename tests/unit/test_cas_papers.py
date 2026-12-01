@@ -5,6 +5,9 @@ The paper entries themselves are corpus cases (`corpus/seed/038_vce_papers.yaml`
 pin the smaller behaviours behind them.
 """
 
+import sympy as sp
+
+from cassim.core.compat import sympy_adapter as cas
 from cassim.core.session import Session
 from cassim.core.settings import PRESETS
 
@@ -247,3 +250,20 @@ def test_euler_needs_a_nonzero_step():
 
 def test_a_free_unknown_is_named_c1():
     assert text("solve(3*x+6*y+5*z=7 and x+9*y-3*z=7,x,y,z)").endswith("and z=c1")
+
+
+# Speed (2026-12-02): two paper entries took minutes in SymPy
+
+
+def test_fmin_with_frequencies_far_apart_skips_the_exact_family_search():
+    """f' of sin(x/2)+cos(2·x) has frequencies a ratio 4 apart: no exact solve (it took
+    minutes), the numeric search answers. A ratio of 3 or less still gives a family."""
+    x = sp.Symbol("x", real=True)
+    assert not cas._close_frequencies(sp.sin(x / 2) + sp.cos(2 * x), x)
+    assert cas._close_frequencies(sp.sin(3 * x) + sp.sin(x) + sp.cos(1), x)
+    assert not cas._close_frequencies(sp.sin(x**2), x)
+
+
+def test_a_quotient_is_solved_by_its_numerator_without_the_denominators_zeros():
+    assert text("solve((x^2-1)/(x-1)=0,x)") == "x=-1"
+    assert text("solve(1/(x-2)+1/(x+2)=0,x)") == "x=0"
