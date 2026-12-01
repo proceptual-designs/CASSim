@@ -140,13 +140,19 @@ _DISTRIBUTION = _menu(
         ),
     ),
 )
+# The submenus as the emulator shows them (check 1, C0-interactive-financial-submenu); which
+# command sits in which is read from the names, not yet seen [?]
 _FINANCIAL = _menu(
     "Financial",
-    *_commands(
-        "simpInt simpFV cmpdFV cmpdIR cmpdN cmpdPmt cmpdPV cashIRR cashNFV cashNPV cashPBP "
-        "amortBal amortInt amortPrn amortSumInt amortSumPrn convEff convNom "
-        "priceCost priceSell priceMargin dayCount "
-        "bondPriceDate bondPriceTerm bondYieldDate bondYieldTerm"
+    _menu("Simple Interest", *_commands("simpInt simpFV")),
+    _menu("Compound Interest", *_commands("cmpdFV cmpdIR cmpdN cmpdPmt cmpdPV")),
+    _menu("Cash Flow", *_commands("cashIRR cashNFV cashNPV cashPBP")),
+    _menu("Amortization", *_commands("amortBal amortInt amortPrn amortSumInt amortSumPrn")),
+    _menu("Interest Conversion", *_commands("convEff convNom")),
+    _menu("Cost/Sell/Margin", *_commands("priceCost priceSell priceMargin")),
+    _c("dayCount"),
+    _menu(
+        "Bond Calculation", *_commands("bondPriceDate bondPriceTerm bondYieldDate bondYieldTerm")
     ),
 )
 _BEFORE = (_TRANSFORMATION, _ADVANCED, _CALCULATION, _COMPLEX, _LIST, _MATRIX, _VECTOR, _EQUATION)
@@ -359,13 +365,16 @@ def _expand(values: Mapping[str, str]) -> str:
 
 def _integral(values: Mapping[str, str]) -> str:
     expression, variable = values["expression"], values["variable"]
+    if values["kind"] == "numeric":  # emulator check 1, C2c: ∫(x^3-2·x,x,0,2,1ᴇ-5)
+        ends = f"{values['lower']},{values['upper']},{values['tolerance']}"
+        return f"∫({expression},{variable},{ends})"
     if values["kind"] == "definite":
         return f"∫({expression},{variable},{values['lower']},{values['upper']})"
     return f"∫({expression},{variable})"
 
 
 def _integral_check(values: Mapping[str, str]) -> list[str]:
-    if values.get("kind") == "definite":
+    if values.get("kind") in {"definite", "numeric"}:
         return [f"{end}: enter a value" for end in ("lower", "upper") if not values.get(end)]
     return []
 
@@ -380,15 +389,39 @@ def _ends(first: str, second: str, defaults: tuple[str, str] = ("", "")) -> tupl
     )
 
 
+def _extreme(name: str) -> Wizard:
+    """fMin or fMax: the exact search, or "numerically" with the precision it adds as a fifth
+    argument (emulator check 1, C6: `fMax(x^2,x,-2,1,4)`)."""
+
+    def build(values: Mapping[str, str]) -> str:
+        ends = f"{values['expression']},{values['variable']},{values['lower']},{values['upper']}"
+        if values["kind"] == "numeric":
+            return f"{name}({ends},{values['tolerance']})"
+        return f"{name}({ends})"
+
+    kinds = ((name, name), ("numeric", f"{name} numerically"))
+    fields = (Field("kind", "Kind", name, choices=kinds), *_ends("Start", "End", ("-∞", "∞")))
+    return Wizard(name, (*fields, Field("tolerance", "Tolerance", "4", whole=(1, 9))), build=build)
+
+
+def _d_solve(values: Mapping[str, str]) -> str:
+    """dSolve, with its conditions written `y(0)=2` (emulator check 1, C11)."""
+    head = f"dSolve({values['expression']},{values['variable']},{values['dependent']}"
+    if values["kind"] == "conditions":
+        return head + "".join(f",{values[c]}" for c in ("first", "second") if values[c]) + ")"
+    return head + ")"
+
+
 def _numbers(*fields: tuple[str, str, str]) -> tuple[Field, ...]:
     return tuple(Field(name, label, default) for name, label, default in fields)
 
 
 _POINT = (_EXPRESSION, _VARIABLE, Field("point", "Point"))
+# impDiff fills in x and y; dSolve leaves them empty (emulator check 1, C11, C12)
 _RELATION = (
     Field("expression", "Equation"),
-    Field("variable", "Independent variable", "x"),
-    Field("dependent", "Dependent variable", "y"),
+    Field("variable", "Inde var", "x"),
+    Field("dependent", "Depe var", "y"),
 )
 _SPREAD = (("sd", "σ", "1"), ("mean", "μ", "0"))
 _TRIALS = (("n", "Numtrial", ""), ("p", "pos", ""))  # the device's labels (book p. 98)
@@ -419,13 +452,17 @@ _DIALOGS: dict[str, Wizard] = {
                 "kind",
                 "Kind",
                 "indefinite",
-                # The device also offers Numeric (book p. 77); what it enters is not shown.
-                choices=(("indefinite", "Indefinite integral"), ("definite", "Definite")),
+                choices=(
+                    ("indefinite", "Indefinite integral"),
+                    ("definite", "Definite"),
+                    ("numeric", "Numeric"),
+                ),
             ),
             _EXPRESSION,
             _VARIABLE,
             Field("lower", "Lower"),
             Field("upper", "Upper"),
+            Field("tolerance", "Tolerance", "1ᴇ-5"),  # Numeric only (emulator check 1, C2b)
         ),
         build=_integral,
         check=_integral_check,
@@ -468,22 +505,38 @@ _DIALOGS: dict[str, Wizard] = {
     "normal": _wizard("normal", _POINT, required=("point",)),
     "Σ": _wizard("Σ", _ends("Lower", "Upper"), required=("lower", "upper")),
     "Π": _wizard("Π", _ends("Lower", "Upper"), required=("lower", "upper")),
-    # Start and End are filled with -∞ and ∞ (2024 Methods Yh4wqI1PojY 2:50, Chajgm1wP-8 5:45).
-    # The device also offers "fMax numerically"; what it enters is not seen.
-    "fMin": _wizard("fMin", _ends("Start", "End", ("-∞", "∞"))),
-    "fMax": _wizard("fMax", _ends("Start", "End", ("-∞", "∞"))),
+    # Start and End are filled with -∞ and ∞ (2024 Methods Yh4wqI1PojY 2:50; check 1, C6)
+    "fMin": _extreme("fMin"),
+    "fMax": _extreme("fMax"),
     "arcLen": _wizard("arcLen", _ends("Start", "End"), required=("lower", "upper")),
     "taylor": _wizard(
         "taylor",
         (
             _EXPRESSION,
             _VARIABLE,
-            Field("order", "Order", "3", whole=(0, 20)),
-            Field("centre", "Centre"),
+            Field("order", "Order", "", whole=(0, 20)),  # empty; Point is 0 (check 1, C10)
+            Field("centre", "Point", "0"),
         ),
+        required=("order",),
     ),
     "impDiff": _wizard("impDiff", _RELATION),
-    "dSolve": _wizard("dSolve", (*_RELATION, Field("conditions", "Conditions (such as x=0,y=1)"))),
+    "dSolve": Wizard(
+        "dSolve",
+        (
+            Field(
+                "kind",
+                "Kind",
+                "none",
+                choices=(("none", "No condition"), ("conditions", "Include condition")),
+            ),
+            Field("expression", "Equation"),
+            Field("variable", "Inde var"),
+            Field("dependent", "Depe var"),
+            Field("first", "Condition (such as y(0)=1)"),
+            Field("second", "Condition"),
+        ),
+        build=_d_solve,
+    ),
     "Define": _wizard(
         "Define",
         (Field("name", "Func name", "f"), Field("variables", "Variable/s", "x"), _EXPRESSION),

@@ -295,3 +295,14 @@ def test_general_solutions_are_written_as_the_classpad_writes_them() -> None:
     session.new_problem()
     session.eval("solve(sin(x)=1/2,x)")
     assert session.eval("ans|10<x<11").text == "No Solution"
+
+
+def test_what_the_interactive_dialogs_enter_runs() -> None:
+    """ClassPad emulator check 1, C2c, C6 and C11: a tolerance on ∫ and fMax, and dSolve's
+    conditions written `y(0)=2`."""
+    session = classpad()
+    assert session.eval("dSolve(y'=y,x,y,y(0)=2)").text == "{y=2*ⅇ^x}"
+    assert session.eval("dSolve(y''=-9y,x,y,y(0)=1,y'(0)=3)").text == "{y=sin(3*x)+cos(3*x)}"
+    assert session.eval("dSolve(y'=y,x,y,x=0,y=2)").text == "{y=2*ⅇ^x}"
+    assert session.eval("fMax(x^2,x,-2,1,4)").text == "{MaxValue=4,x=-2}"
+    assert session.eval("∫(x^2,x,0,1,1ᴇ-5)").text == "0.3333333333"

@@ -10,7 +10,7 @@
 - `fMin` and `fMax` give the value and where it is, `{MinValue=3,x=2}`, and take bounds.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 from cassim.core import angles, ast
 from cassim.core.catalog import SHARED, Catalog
@@ -312,7 +312,8 @@ for _name, _label in (("fMin", "MinValue"), ("fMax", "MaxValue")):
     CATALOG.add_function(
         LazyEntry(f"shared {_name}", _shared_entry.run, 2, 2, cas=True)  # ty: ignore
     )
-    CATALOG.add_function(LazyEntry(_name, _extreme(f"shared {_name}", _label), 1, 4, cas=True))
+    # A fifth argument, from the "numerically" dialog (check 1, C6), sets the search precision
+    CATALOG.add_function(LazyEntry(_name, _extreme(f"shared {_name}", _label), 1, 5, cas=True))
 
 
 # ---- arbitrary constants ------------------------------------------------------------------------
@@ -441,25 +442,55 @@ def _primes(name: str) -> list[str]:
 
 @lazy("dSolve", 3, 3 + 2 * _MAX_ORDER, into=CATALOG)
 def _d_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
-    """`dSolve(E,x,y[,x=a,y=b[,x=c,y'=d]])`: the solution as a list, `{y=3*ⅇ^(2*x)}`. The
-    conditions come in pairs, a value of x and the value there of y or of a derivative (digest
-    3.4). Without a solution the equation comes back in a list, `{y'=x^2+y^2}` (ClassPad emulator
-    check 1, dsolve.no-analytic; with initial values [TBC])."""
+    """`dSolve(E,x,y[,x=a,y=b[,x=c,y'=d]])`: the solution as a list, `{y=3*ⅇ^(2*x)}`. A
+    condition is a pair, a value of x and the value there of y or of a derivative (digest 3.4),
+    or one equation `y(0)=2`, as the Interactive dialog enters it (ClassPad emulator check 1,
+    C11). Without a solution the equation comes back in a list, `{y'=x^2+y^2}` (check 1,
+    dsolve.no-analytic; with initial values [TBC])."""
     x, y = _name_of(host, args[1]), _name_of(host, args[2])
-    if len(args) % 2 == 0:
-        raise TIError(DATA_TYPE)
     variable = cas.symbol(x)
     bindings: dict[str, Value] = {x: Expr(variable), y: Expr(cas.function_of(y, variable))}
     for order, primed in enumerate(_primes(y), start=1):
         bindings[primed] = Expr(cas.derivative_of_function(y, variable, order))
     with host.bound(bindings):
         conditions = raw_of(host.expr(args[0]))
-    for where, what in zip(args[3::2], args[4::2], strict=True):
-        conditions = cas.conjunction(conditions, _initial_value(host, (x, y), where, what))
+    for condition in _initial_values(host, (x, y), args[3:]):
+        conditions = cas.conjunction(conditions, condition)
     solution = cas.solve_ode(conditions, variable, y)
     if solution is None:
         return ListValue((host.expr(args[0]),))
     return ListValue((Expr(solution),))
+
+
+def _initial_values(host: Host, names: tuple[str, str], args: Sequence[ast.Expr]) -> Iterator[Raw]:
+    """dSolve's conditions, each `y(a)=b` (or `y'(a)=b`) or a pair `x=a,y=b`."""
+    at = 0
+    while at < len(args):
+        written = _called_condition(host, names, args[at])
+        if written is not None:
+            yield written
+            at += 1
+        elif at + 1 < len(args):
+            yield _initial_value(host, names, args[at], args[at + 1])
+            at += 2
+        else:
+            raise TIError(DATA_TYPE)
+
+
+def _called_condition(host: Host, names: tuple[str, str], condition: ast.Expr) -> Raw | None:
+    """`y(a)=b` or `y'(a)=b` as the condition y(a)=b; None for anything else."""
+    x, y = names
+    if not (isinstance(condition, ast.Compare) and len(condition.rest) == 1):
+        return None
+    called = condition.first
+    if not (isinstance(called, ast.Call) and len(called.args) == 1):
+        return None
+    if called.func.rstrip("'") != y:
+        return None
+    order = len(called.func) - len(y)
+    point = raw_of(host.expr(called.args[0]))
+    value = raw_of(host.expr(condition.rest[0][1]))
+    return cas.equation(cas.derivative_at(y, cas.symbol(x), order, point), value)
 
 
 def _initial_value(host: Host, names: tuple[str, str], where: ast.Expr, what: ast.Expr) -> Raw:
@@ -500,3 +531,16 @@ def _factor_complex(host: Host, args: list[Value]) -> Value:
 
 CATALOG.add_function(EagerEntry("factor", _factor_complex, 1, 2, cas=False))
 CATALOG.hide("cFactor")
+
+
+_SHARED_INTEGRAL = _shared("∫")
+
+
+@lazy("∫", 2, 5, into=CATALOG)
+def _integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`∫(E,x[,a,b[,tol]])`: with a tolerance, as the Numeric choice of the Interactive dialog
+    enters it (ClassPad emulator check 1, C2c), the definite integral as a decimal."""
+    found = _SHARED_INTEGRAL.run(host, args[:4])  # ty: ignore[invalid-argument-type]
+    if len(args) < 5:  # noqa: PLR2004
+        return found
+    return map_value(lambda value: Expr(cas.approximate(raw_of(value))), found)

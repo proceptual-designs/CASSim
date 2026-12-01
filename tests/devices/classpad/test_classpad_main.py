@@ -440,6 +440,26 @@ def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
             {"lower": "0", "upper": "2", "n": "8", "p": "0.3"},
             "binomialCDf(0,2,8,0.3)",
         ),
+        # ClassPad emulator check 1, part C
+        (
+            "∫",
+            {"expression": "x^3-2x", "kind": "numeric", "lower": "0", "upper": "2"},
+            "∫(x^3-2x,x,0,2,1ᴇ-5)",
+        ),
+        (
+            "fMax",
+            {"expression": "x^2", "kind": "numeric", "lower": "-2", "upper": "1"},
+            "fMax(x^2,x,-2,1,4)",
+        ),
+        ("fMin", {"expression": "x^2"}, "fMin(x^2,x,-∞,∞)"),
+        ("taylor", {"expression": "sin(x)", "order": "5"}, "taylor(sin(x),x,5,0)"),
+        ("impDiff", {"expression": "x^2+y^2=1"}, "impDiff(x^2+y^2=1,x,y)"),
+        (
+            "dSolve",
+            {"expression": "y'=y", "variable": "x", "dependent": "y", "kind": "conditions",
+             "first": "y(0)=2"},
+            "dSolve(y'=y,x,y,y(0)=2)",
+        ),
     ],
 )  # fmt: skip
 def test_each_dialog_builds_the_command(command: str, values: dict[str, str], entry: str) -> None:
