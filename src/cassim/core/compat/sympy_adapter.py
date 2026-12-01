@@ -1603,6 +1603,37 @@ def _unconditioned(found: Raw, variable: Raw) -> Raw:
     return found
 
 
+_NONZERO = sp.Float("1e-20")
+
+
+def _solveset(equation: Raw, variable: Raw, domain: Raw) -> Raw:
+    """`solveset`, quicker for a quotient: solve the numerator, then drop the roots where the
+    denominator is 0. SymPy proves a denominator non-zero exactly, which took over a minute for
+    nested radicals (`solve(√3=(1-(2·ⅇ^(-a)-2·ⅇ^(-2·a)))/(1+2·ⅇ^(-a)-2·ⅇ^(-2·a)),a)`); here a
+    root is kept when the denominator is clearly non-zero (and real, over the reals) at 30
+    digits. Anything less clear-cut is left to `solveset`."""
+    if isinstance(equation, sp.Eq):
+        numerator, denominator = sp.together(equation.lhs - equation.rhs).as_numer_denom()
+        if variable in denominator.free_symbols:
+            roots = sp.solveset(numerator, variable, domain)
+            if isinstance(roots, sp.FiniteSet) and all(
+                _clearly_nonzero(denominator.subs(variable, root), real=domain == sp.S.Reals)
+                for root in roots
+            ):
+                return roots
+    return sp.solveset(equation, variable, domain)
+
+
+def _clearly_nonzero(value: Raw, *, real: bool) -> bool:
+    try:
+        number = complex(sp.N(value, 30))
+    except TypeError, ValueError:
+        return False
+    if real and abs(number.imag) > 0:
+        return False
+    return abs(number) > _NONZERO
+
+
 def solve_equation(
     equation: Raw,
     variable: Raw,
@@ -1616,7 +1647,7 @@ def solve_equation(
     if to_radians is not None:
         equation = with_trig_in_radians(equation, to_radians)
     try:
-        found = sp.solveset(equation, variable, sp.S.Complexes if complex_roots else sp.S.Reals)
+        found = _solveset(equation, variable, sp.S.Complexes if complex_roots else sp.S.Reals)
         found = _unconditioned(found, variable)
         if not complex_roots:
             for constraint in constraints:
@@ -2266,9 +2297,30 @@ def _periodic_extremum(expression: Raw, variable: Raw, period: Raw, *, maximum: 
     return sp.Eq(variable, sp.Float(nearest, 15), evaluate=False)
 
 
+_FREQUENCY_RATIO = 3
+
+
+def _close_frequencies(expression: Raw, variable: Raw) -> bool:
+    """Whether solving f'=0 exactly is quick: the trig arguments are rational multiples of x
+    within a ratio of 3. Further apart, SymPy isolates the complex roots of a polynomial of
+    degree 8 or more, which took minutes for `sin(x/2)+cos(2·x)` (a ratio of 4), and TI gives
+    a decimal there anyway (run 5 K4)."""
+    rates: set[Raw] = set()
+    for call in expression.atoms(sp.sin, sp.cos, sp.tan):
+        rate = sp.diff(call.args[0], variable)
+        if rate == 0:
+            continue
+        if not rate.is_Rational:
+            return False
+        rates.add(abs(rate))
+    return not rates or max(rates) / min(rates) <= _FREQUENCY_RATIO
+
+
 def _critical_family(expression: Raw, variable: Raw) -> tuple[Raw, Raw, Raw] | None:
     """Where f'=0, as one family `start+step·n` with its start in (-step, 0], and how much f
     falls from one member to the next; None unless f repeats every two steps."""
+    if not _close_frequencies(expression, variable):
+        return None
     try:
         critical = sp.solveset(sp.diff(expression, variable), variable, sp.S.Reals)
         families = _family_pieces(critical)

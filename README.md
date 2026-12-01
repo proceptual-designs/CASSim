@@ -181,7 +181,7 @@ mobile (Android, iOS) builds with `flet build` are possible later but not starte
 ```
 uv run ruff format && uv run ruff check
 uv run ty check
-uv run pytest -m "not e2e"            # fast suite; add -m slow for the long simulations
+uv run pytest                         # fast suite (no browser, no long simulations; -m slow runs those)
 python -m tools.replay                # corpus progress
 ```
 
