@@ -48,4 +48,6 @@ SYNTAX = Syntax(
     arrow_name=r"(?!)",  # the ClassPad has no names with an arrow inside
     prefix_roots=True,  # `√3`, `√2/2` (digest 5)
     adjacent_matrix_rows=True,  # `[[1,2][3,4]]` (digest 3.3)
+    listed_conditions=True,  # `a*x+b|{a=2,b=5}`
+    primed_names=True,  # `y'=2y` in dSolve; impDiff's `y'=-x/y` (digest 3.4)
 )

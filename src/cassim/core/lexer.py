@@ -78,6 +78,10 @@ def _scan_name(src: str, start: int, space: bool, syntax: Syntax) -> tuple[Token
     end = _name_end(src, start, syntax)
     text = src[start:end]
     kind = Kind.OP if text.casefold() in syntax.word_operators else Kind.NAME
+    if kind is Kind.NAME and syntax.primed_names:
+        while end < len(src) and src[end] == "'":
+            end += 1
+        text = src[start:end]
     return Token(kind, text.casefold() if kind is Kind.OP else text, start, space), end
 
 

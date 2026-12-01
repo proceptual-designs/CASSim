@@ -767,7 +767,17 @@ class _Printer:
         for kind, build in self._builders():
             if isinstance(raw, kind):
                 return build(raw)
+        if raw.is_Symbol and self._conventions.arbitrary_calls:
+            return self._arbitrary(raw.name)
         return ast.Name(str(raw))
+
+    def _arbitrary(self, name: str) -> ast.Expr:
+        """An arbitrary constant as the dialect writes it: `@n1` as `constn(1)` on the ClassPad."""
+        match = _ARBITRARY_NAME.fullmatch(name)
+        call = match and self._conventions.arbitrary_calls.get(match.group(1).lstrip("@"))
+        if not match or not call:
+            return ast.Name(name)
+        return ast.Call(call, (ast.Number(match.group(2)),))
 
     def _builders(self) -> tuple[tuple[type | tuple[type, ...], Callable[[Raw], ast.Expr]], ...]:
         return (
@@ -871,7 +881,10 @@ class _Printer:
     def _power(self, raw: Raw) -> ast.Expr:
         base, exponent = raw.as_base_exp()
         if exponent == sp.Rational(1, 2):
-            return ast.Call(self._conventions.square_root, (self.node(base),))
+            inside = self.node(base)
+            if self._conventions.bare_roots and isinstance(inside, ast.Number | ast.Name):
+                return ast.Name(f"{self._conventions.square_root}{inside}")
+            return ast.Call(self._conventions.square_root, (inside,))
         if exponent.is_negative:
             return ast.Binary("/", ast.Number("1"), self.node(1 / raw))
         return ast.Binary("^", self.node(base), self.node(exponent))
@@ -1538,6 +1551,11 @@ def _within_parametric_bounds(condition: Raw, variable: Raw, bounds: list[Raw]) 
             parts += [sp.Gt(p, 0) for p in parameters]
         kept.append(sp.And(*parts))
     return sp.Or(*kept) if kept else sp.false
+
+
+def conjunction(left: Raw, right: Raw) -> Raw:
+    """`left and right`."""
+    return sp.And(left, right)
 
 
 def conjuncts(raw: Raw) -> list[Raw]:
@@ -2266,9 +2284,15 @@ def extremum(
                 if exact is not None
                 else _periodic_extremum(expression, variable, period, maximum=maximum)
             )
-    critical = sp.solveset(sp.diff(expression, variable), variable, domain)
+    # Decimals are made exact to find the critical points, then made decimals again: SymPy's
+    # solveset recurses without end on `((t-3)^2+(2*t+1)^2)^0.5` (a ClassPad Decimal-mode `ans`).
+    decimal = expression.has(sp.Float)
+    slope = sp.diff(sp.nsimplify(expression, rational=True) if decimal else expression, variable)
+    critical = sp.solveset(slope, variable, domain)
     if critical != sp.S.EmptySet and not isinstance(critical, sp.FiniteSet):
         return None
+    if decimal:
+        critical = [point.evalf() for point in critical]
     ends = _domain_ends(expression, variable, domain)
     if ends is None:
         return None
@@ -2319,12 +2343,11 @@ def solve_ode(conditions: Raw, variable: Raw, name: str) -> Raw | None:
     integration are named `c1`, `c2`, ... as TI names them.
     """
     parts = conditions.args if isinstance(conditions, sp.And) else (conditions,)
-    equations = [p for p in parts if isinstance(p, sp.Eq) and p.has(sp.Derivative)]
-    initial = {
-        p.lhs: p.rhs
-        for p in parts
-        if isinstance(p, sp.Eq) and isinstance(p.lhs, sp.core.function.AppliedUndef)
-    }
+    given = sp.core.function.AppliedUndef | sp.Subs  # y(a) and y'(a)
+    initial = {p.lhs: p.rhs for p in parts if isinstance(p, sp.Eq) and isinstance(p.lhs, given)}
+    equations = [
+        p for p in parts if isinstance(p, sp.Eq) and p.has(sp.Derivative) and p.lhs not in initial
+    ]
     if len(equations) != 1:
         return None
     try:
@@ -2333,7 +2356,11 @@ def solve_ode(conditions: Raw, variable: Raw, name: str) -> Raw | None:
             function_of(name, variable),
             ics=initial or None,
         )
-    except NotImplementedError, ValueError:
+    except (
+        NotImplementedError,
+        ValueError,
+        TypeError,
+    ):  # TypeError: SymPy's Riccati solver on y'=x²+y²
         return None
     if isinstance(solution, list):
         return None
@@ -2360,6 +2387,71 @@ def _renumbered(expression: Raw) -> Raw:
 
 def symbol_named(name: str) -> Raw:
     return symbol(name)
+
+
+def derivative_at(name: str, variable: Raw, order: int, point: Raw) -> Raw:
+    """The order-th derivative of the function `name` of `variable` at `point`, as an initial
+    condition for `solve_ode`: `y'(0)` (order 0 is `y(0)`)."""
+    function = function_of(name, variable)
+    if order == 0:
+        return function.subs(variable, point)
+    return sp.Subs(function.diff(variable, order), variable, point)
+
+
+def solve_recurrence(equation: Raw, initial: list[Raw]) -> Raw | None:
+    """`a(n)=…` from a recurrence such as `a(n+1)=3*a(n)` and its first terms `a(1)=2`, or None.
+    The sequence is the one undefined function in the equation; its variable is in its
+    arguments."""
+    if not isinstance(equation, sp.Eq):
+        return None
+    calls = list(equation.atoms(sp.core.function.AppliedUndef))
+    names = {call.func for call in calls}
+    variables = {s for call in calls for s in call.args[0].free_symbols}
+    if len(names) != 1 or len(variables) != 1:
+        return None
+    sequence, (variable,) = names.pop(), variables
+    values = {
+        part.lhs: part.rhs
+        for part in initial
+        if isinstance(part, sp.Eq) and isinstance(part.lhs, sp.core.function.AppliedUndef)
+    }
+    try:
+        found = sp.rsolve(equation.lhs - equation.rhs, sequence(variable), values or None)
+    except NotImplementedError, ValueError:
+        return None
+    if found is None:
+        return None
+    return sp.Eq(sequence(variable), sp.simplify(found), evaluate=False)
+
+
+def complex_order(items: list[Raw]) -> list[Raw] | None:
+    """Numbers in the ClassPad's order of solutions: the real ones first, then by real and
+    imaginary part [TBC]; None if any is not a number, or none is complex."""
+    values = [value for item in items if (value := number_value(item)) is not None]
+    if len(values) != len(items) or all(value.imag == 0 for value in values):
+        return None
+    keys = [(value.imag != 0, value.real, value.imag) for value in values]
+    return [item for _key, item in sorted(zip(keys, items, strict=True), key=lambda p: p[0])]
+
+
+def vector_angle(left: list[Raw], right: list[Raw]) -> Raw:
+    """The angle between two vectors, in radians, from 0 to π."""
+    cosine = dot_product(left, right) / (vector_norm(left) * vector_norm(right))
+    return sp.simplify(sp.acos(sp.nsimplify(cosine) if cosine.is_Float else cosine))
+
+
+def absolute_value_cases(relation: Raw) -> Raw | None:
+    """`|u|=v` written without the absolute value, `u=v or u=-v`; None if `relation` is not an
+    equation with `|u|` alone on one side."""
+    if not isinstance(relation, sp.Eq):
+        return None
+    left, right = relation.lhs, relation.rhs
+    if not isinstance(left, sp.Abs):
+        left, right = right, left
+    if not isinstance(left, sp.Abs):
+        return None
+    inside = left.args[0]
+    return sp.Or(sp.Eq(inside, right, evaluate=False), sp.Eq(inside, -right, evaluate=False))
 
 
 # Conversions and presentation

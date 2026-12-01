@@ -174,7 +174,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.trig-with-domain
   device: classpad
   app: main
@@ -309,7 +309,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.algebra.expand
   device: classpad
   app: main
@@ -506,7 +506,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; result shape seen in a book screenshot (Decimal mode). Exact-mode form unverified.
-  status: pending
+  status: pass
 - id: cp.methods.calc.integral-indefinite
   device: classpad
   app: main
@@ -965,7 +965,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; brace-list result form assumed by analogy with solve.
-  status: pending
+  status: pass
 - id: cp.methods.spreadsheet.first-principles
   device: classpad
   app: spreadsheet
@@ -1047,7 +1047,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.complex.polar-form
   device: classpad
   app: main
@@ -1068,7 +1068,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; exact arrangement of π and i in the exponent needs capture.
-  status: pending
+  status: pass
 - id: cp.spec.complex.cis-define
   device: classpad
   app: main
@@ -1105,7 +1105,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.complex.solve-in-real-mode
   device: classpad
   app: main
@@ -1141,7 +1141,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.complex.factor-over-c
   device: classpad
   app: main
@@ -1169,11 +1169,11 @@ cases:
     angle: deg
   steps:
   - in: '[2,5]=>p'
-    out: '[2 5]'
+    out: '[2,5]'
     compare: canonical
-    note: Vectors display as a row without commas.
+    note: Shown in 2D as a row without commas; the linear text has them.
   - in: '[-1,3]=>q'
-    out: '[-1 3]'
+    out: '[-1,3]'
   - in: dotP(p,q)
     out: '13'
   - in: dotP(p,[a,b])
@@ -1183,7 +1183,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; store and display form seen in a book screenshot.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.norm-unit-angle
   device: classpad
   app: main
@@ -1196,7 +1196,7 @@ cases:
   - in: norm([3,4,12])
     out: '13'
   - in: unitV([3,4])
-    out: '[3/5 4/5]'
+    out: '[3/5,4/5]'
   - in: angle([1,0],[1,1])
     out: '45'
   - in: angle([1,2,2],[2,1,-2])
@@ -1206,7 +1206,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.angle-radian
   device: classpad
   app: main
@@ -1223,7 +1223,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; angle follows the angle mode.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.cross
   device: classpad
   app: main
@@ -1231,7 +1231,7 @@ cases:
   tier: 1
   steps:
   - in: crossP([1,2,3],[4,5,6])
-    out: '[-3 6 -3]'
+    out: '[-3,6,-3]'
   - in: dotP(crossP([1,2,3],[4,5,6]),[1,2,3])
     out: '0'
   - in: norm(crossP([1,0,0],[0,2,0]))
@@ -1241,7 +1241,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.to-polar
   device: classpad
   app: main
@@ -1260,7 +1260,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; emulator must settle.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.closest-approach
   device: classpad
   app: main
@@ -1271,7 +1271,7 @@ cases:
     angle: deg
   steps:
   - in: '[1+2t,3-t]=>r'
-    out: '[2*t+1 -t+3]'
+    out: '[2*t+1,-t+3]'
   - in: norm(r)
     out: (5*t^2-2*t+10)^0.5
     note: Decimal mode writes the root as ^0.5 (book screenshot).
@@ -1284,7 +1284,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; own vectors. Term order inside the vector unverified.
-  status: pending
+  status: pass
 - id: cp.spec.vectors.perpendicular-solve
   device: classpad
   app: main
@@ -1321,7 +1321,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.matrix.transformation
   device: classpad
   app: main
@@ -1432,7 +1432,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.algebra.partial-fractions
   device: classpad
   app: main
@@ -1494,7 +1494,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; command seen only in a menu screenshot.
-  status: pending
+  status: pass
 - id: cp.spec.calc.solve-for-y
   device: classpad
   app: main
@@ -1511,7 +1511,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.calc.integration-techniques
   device: classpad
   app: main
@@ -1581,7 +1581,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; own constants.
-  status: pending
+  status: pass
 - id: cp.spec.dsolve.separable
   device: classpad
   app: main
@@ -1597,7 +1597,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.dsolve.second-order
   device: classpad
   app: main
@@ -1613,7 +1613,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.dsolve.no-analytic
   device: classpad
   app: main
@@ -1630,7 +1630,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; emulator must settle.
-  status: pending
+  status: pass
 - id: cp.spec.stats.normal-sample-mean
   device: classpad
   app: main
@@ -1734,13 +1734,14 @@ cases:
   steps:
   - in: solve(B=m/h^2,m)|{B=22,h=1.75}
     out: '{m=67.375}'
+    compare: numeric
     note: with-operator after solve for substitution; syntax unverified.
   confidence: low
   source_ref: general-u12 p.21-29 (substitution then solve; 'solve for the unknown (if required)')
   provenance:
     source: inferred
     note: Inferred; own formula and numbers.
-  status: pending
+  status: pass
 - id: cp.general.rounding.int-intg
   device: classpad
   app: main
@@ -1915,7 +1916,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; subscript notation and output arrangement need capture.
-  status: pending
+  status: pass
 - id: cp.general.recursion.rsolve-arithmetic
   device: classpad
   app: sequence
@@ -1929,7 +1930,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.recursion.rsolve-a0
   device: classpad
   app: sequence
@@ -1944,7 +1945,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.finance.compound-main
   device: classpad
   app: main

@@ -155,11 +155,16 @@ class ListLit(Node):
 
 @dataclass(frozen=True, slots=True)
 class Matrix(Node):
-    """`[1,2;3,4]`. Rows need not be equal in length here; the evaluator rejects that."""
+    """`[1,2;3,4]`. Rows need not be equal in length here; the evaluator rejects that.
+    `bracketed` writes each row in its own brackets, `[[1,2][3,4]]`, as the ClassPad does; a
+    single row is `[1,2]` either way."""
 
     rows: tuple[tuple[Expr, ...], ...]
+    bracketed: bool = False
 
     def __str__(self) -> str:
+        if self.bracketed and len(self.rows) > 1:
+            return "[" + "".join(f"[{_join(row)}]" for row in self.rows) + "]"
         return "[" + ";".join(_join(row) for row in self.rows) + "]"
 
 

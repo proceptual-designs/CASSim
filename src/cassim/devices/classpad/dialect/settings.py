@@ -5,7 +5,7 @@ do; Real and Complex are the Nspire's Real and Rectangular; the Number Format is
 `digits`. Algebra/Assistant and Descending Order have no core setting yet.
 """
 
-from cassim.core.settings import Angle, Calc, Domain, Settings
+from cassim.core.settings import Angle, Calc, Case, Domain, Settings
 
 DEFAULTS: dict[str, object] = {
     "format": "standard",
@@ -25,7 +25,8 @@ def default_settings() -> Settings:
 def settings(basic_format: dict[str, object], base: Settings | None = None) -> Settings:
     """Core settings for a Basic Format, spelled as in the corpus; `base` keeps what it leaves
     out (a step's `set` changes only the keys it names)."""
-    start = base if base is not None else Settings(digits="normal1")
+    # Names are case-sensitive: `A` and `a` are two variables (digest 3.7)
+    start = base if base is not None else Settings(digits="normal1", case=Case.SENSITIVE)
     return Settings(
         angle=_ANGLE.get(str(basic_format.get("angle", "")), start.angle),
         calc=_CALC.get(str(basic_format.get("format", "")), start.calc),

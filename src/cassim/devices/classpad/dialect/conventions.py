@@ -28,12 +28,17 @@ CONVENTIONS = Conventions(
     ),
     relations=MappingProxyType({"==": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥"}),
     square_root="√",
+    bare_roots=True,  # `√2*x`, `√(x+1)` (digest 5)
     piecewise="piecewise",
     chain_bounds=True,  # `-1<x<1` (digest 3.3)
     surds_after_variables=True,  # [TBC]
     integers_before_pi=True,  # `180·constn(1)` (digest 5)
     positive_first_beside_exponential=True,  # [TBC]
     negative_sum_out=True,  # [TBC]
+    bracketed_rows=True,  # `[[1,3][2,4]]` (digest 3.3)
+    # `constn(1)` for an arbitrary integer and `const(1)` for an arbitrary constant (digest 5).
+    # A variable the user names `c1` is written `const(1)` too, the cost of SymPy's one name.
+    arbitrary_calls=MappingProxyType({"n": "constn", "c": "const"}),
     done_word="done",
     true_word="TRUE",
     false_word="FALSE",
