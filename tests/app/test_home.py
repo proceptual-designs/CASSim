@@ -345,3 +345,18 @@ def test_opening_a_device_stops_home_redrawing_on_a_resize(
     shell.page.on_resize = lambda _: pytest.fail("Home redrawn")
     asyncio.run(app.open_device("nspire"))
     assert shell.page.on_resize is None
+
+
+def test_home_is_centred_in_the_window() -> None:
+    """FR-PROF-011: the column centres its own children, so the frame around it must centre
+    the column (Simon, 2026-12-01: Home sat at the left of a wide window)."""
+    shell = FakeShell()
+    page = shell.page
+    page.width, page.height = 1600, 900
+    page.add = page.controls.append  # ty: ignore[invalid-assignment]
+    page.update = lambda: None  # ty: ignore[invalid-assignment]
+    home = Home(cast(Any, shell), lambda _item: None)
+    home.draw()
+    frame = cast(ft.Container, home.control)
+    assert frame.alignment == ft.Alignment.TOP_CENTER
+    assert frame.expand
