@@ -147,6 +147,13 @@ tr:last-child td { border-bottom: 0; }
 th { background: var(--raised); font-weight: 600; font-size: 0.92em; white-space: nowrap; }
 tbody tr:hover td { background: color-mix(in srgb, var(--raised) 50%, transparent); }
 
+td code { white-space: pre; }  /* the indents in a pseudocode | Python table */
+/* A pseudocode | Python table fits the page: 55:45, long lines (mostly comments) wrap. */
+table.code-pair { display: table; table-layout: fixed; }
+table.code-pair th:first-child { width: 55%; }
+table.code-pair th { white-space: normal; }
+table.code-pair td code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 blockquote {
   margin: 0 0 1.2em; padding: 10px 16px; border-left: 4px solid var(--accent);
   background: var(--raised); border-radius: 0 8px 8px 0; color: var(--fg);
@@ -211,6 +218,17 @@ PAGE = """<!doctype html>
 </body>
 </html>
 """
+
+
+COMMENT = re.compile(r"<!--.*?-->\n?", re.DOTALL)
+
+
+CODE_PAIR = "<table>\n<thead>\n<tr>\n<th>Pseudocode</th>\n<th>Python</th>\n"
+
+
+def mark_code_pairs(body: str) -> str:
+    """Give each pseudocode | Python table the class that sizes it to the page."""
+    return body.replace(CODE_PAIR, CODE_PAIR.replace("<table>", '<table class="code-pair">', 1))
 
 
 def file_name(page: str) -> str:
@@ -312,7 +330,8 @@ def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
     md = MarkdownIt("commonmark", {"html": False}).enable("table")
     sidebar = source / f"{SIDEBAR}.md"
     nav_md = link_wiki_pages(sidebar.read_text(encoding="utf-8"), known) if sidebar.exists() else ""
-    texts = {file_name(p.stem): p.read_text(encoding="utf-8") for p in pages}
+    # HTML is off, so a comment (a generator's marker) is dropped rather than shown.
+    texts = {file_name(p.stem): COMMENT.sub("", p.read_text(encoding="utf-8")) for p in pages}
     titles = {
         name: title_of(text, page.stem.replace("-", " "))
         for (name, text), page in zip(texts.items(), pages, strict=True)
@@ -336,7 +355,7 @@ def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
                 description=html.escape(description_of(text)),
                 app=APP_URL,
                 nav=nav,
-                body=anchor_headings(md.render(link_wiki_pages(text, known))),
+                body=anchor_headings(mark_code_pairs(md.render(link_wiki_pages(text, known)))),
                 pager=pager(name, order, titles),
             ),
             encoding="utf-8",

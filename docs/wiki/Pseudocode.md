@@ -5,6 +5,7 @@ The Pseudocode & Python app runs VCE Maths pseudocode in your browser, shows eac
 Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own site, <https://cassim-pseudo.pages.dev/>, which opens straight into it.
 
 - [[Pseudocode syntax]]: everything the app accepts, with the Python for each
+- [[Pseudocode algorithms]]: the examples explained beside their Python, and exercises to write
 
 ## Save and open
 
@@ -12,9 +13,12 @@ Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own 
 
 ## Write and run
 
-1. Type a program in the Code pane, or choose one from **Examples** (linear, loops, bisection, GCD and LCM, a prime sieve, dice simulations, Riemann sums, Newton's method).
+1. Type a program in the Code pane, or choose one from **Examples** (linear, loops, bisection, GCD and LCM, a prime sieve, dice simulations, Riemann sums, Newton's method). [[Pseudocode algorithms]] explains each one beside its Python, with more algorithms and exercises.
 2. Press **Run**. Output appears below the code. If something goes wrong, the error is shown after the output so far.
-3. **Stop** ends a program that runs too long. Loops are also limited to 1,000 passes, so a mistake cannot run forever.
+3. A program with `input` asks for each value in the Console: "Type a value for a in the box above and press Enter". Type it in the Console's box and press Enter; the program runs again from the start with every value so far. A value that looks like a number (`3`, `-1.5`, `2/3`) is a number; anything else is text, and is never run as code.
+4. **Stop** ends a program that runs too long. Loops are also limited to 1,000 passes, so a mistake cannot run forever.
+
+The **√π** button on the toolbar lists the symbols the pseudocode accepts (`←`, `≠`, `≤`, `×`, `÷`, `π`, `ⅇ`, superscript powers and more) and templates such as `√□` and `|□|`. Tap one to put it at the cursor in the Code pane, or in the Console's input box if you used that last; a template puts the cursor inside its brackets. Hover over a button to see what you can type instead, such as `<-` for `←` or `\sqrt` for `√`: the typing aid turns it into the symbol. The **Trace** button in the Trace Table pane's title picks the trace layout.
 
 Switch the Code pane between **Pseudocode** and **Python** to see the translation. Comments on their own line are kept in both directions.
 
@@ -22,8 +26,10 @@ Switch the Code pane between **Pseudocode** and **Python** to see the translatio
 
 The trace table records every change to a variable, in order, as a desk check would.
 
-- **Step**, **First** and **Last** move through the run one row at a time, and the line reached is highlighted in the code.
-- Tick the variables you want to see. Drag the line between columns to resize them.
+- **Step** and **Back** move through the run one row at a time, **First** and **Last** jump to either end, and the slider below them goes to any step of a long run. The line reached is highlighted in the code.
+- The **Symbols** pane starts folded. Open it to tick the variables and conditions you want as columns. Drag the line between columns to resize them.
+- A long run shows its last 200 rows (or 40 loop passes) up to the step reached; move back with the slider to see earlier ones.
+- A call row shows the value it returned, as in `poly([3, 0, −2], 1) → 1`.
 - A `define` line has its own row, where the function is defined.
 - **Step steps over a call** to one of your own functions: the whole call runs in one step. Its row has an open button, which opens that call's own trace in a window beside the function's code, with its own Step, First and Last. The window can be moved and resized, and stacks the two parts on a narrow screen.
 - Lists show their value at each step.

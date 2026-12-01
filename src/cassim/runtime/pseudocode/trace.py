@@ -21,7 +21,7 @@ from cassim.runtime.pseudocode.tree import (
     While,
 )
 
-TICK, CROSS = "✔", "❌"
+TICK, CROSS = "✔", "✘"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +71,13 @@ def calc_text(step: Step) -> str:
         return f"{step.cond[0]} is {'true' if step.cond[1] else 'false'}"
     if step.output is not None:
         return step.output
+    return call_text(step)
+
+
+def call_text(step: Step) -> str:
+    """A step's calculation; a call with a value shows it, as `f(2) → 4`."""
+    if step.kind == "call" and step.returned is not None:
+        return f"{step.calc} → {step.returned}"
     return step.calc
 
 
@@ -292,6 +299,35 @@ def horizontal(
     region, function = _region(program, looped[0].loop[0])
     passes = max(s.loop[1] for s in looped if s.loop)
     columns = ["Init", *(f"Loop {n}" for n in range(1, passes + 1))]
+    define_line = region[0].line if function else 0
+    cells = _pass_cells(steps, function, define_line, passes, settings)
+    # Lines the whole run executes: a pass that did not run one of them skipped it.
+    every = _shown(result, None)
+    executed = {line for line, _ in _pass_cells(every, function, define_line, passes, settings)}
+    # A pass the cursor has not finished is not yet skipped: (skip) waits until it is done.
+    reached = max((column for _, column in cells), default=0)
+    # Once the cursor is on a line after the loop, its last pass is finished too.
+    past_loop = _after_loop(steps, function)
+    done = len(columns) if len(steps) == len(every) or past_loop else reached
+    table = HorizontalTable(columns)
+    for line, in_loop in _source_lines(region):
+        row = []
+        for column in range(len(columns)):
+            texts = cells.get((line, column))
+            if texts:
+                row.append("; ".join(texts))
+            elif in_loop and 0 < column < done and line in executed:
+                row.append("(skip)")
+            else:
+                row.append("")
+        table.rows.append(HorizontalRow(line, program.lines[line - 1].strip(), row))
+    return table
+
+
+def _pass_cells(
+    steps: list[Step], function: str, define_line: int, passes: int, settings: Settings
+) -> dict[tuple[int, int], list[str]]:
+    """(line, column) -> what the line did in that column: Init 0, then one per pass."""
     cells: dict[tuple[int, int], list[str]] = {}
     seen_loop = False
     for s in steps:
@@ -302,25 +338,23 @@ def horizontal(
         else:
             column = passes if seen_loop else 0
         text = _cell(s, settings)
-        line = (
-            region[0].line if s.kind == "call" and function else s.line
-        )  # the call fills `define`
+        line = define_line if s.kind == "call" and define_line else s.line  # a call fills `define`
         if text:
             cells.setdefault((line, column), []).append(text)
-    executed = {line for line, _ in cells}
-    table = HorizontalTable(columns)
-    for line, in_loop in _source_lines(region):
-        row = []
-        for column in range(len(columns)):
-            texts = cells.get((line, column))
-            if texts:
-                row.append("; ".join(texts))
-            elif in_loop and column > 0 and line in executed:
-                row.append("(skip)")
-            else:
-                row.append("")
-        table.rows.append(HorizontalRow(line, program.lines[line - 1].strip(), row))
-    return table
+    return cells
+
+
+def _after_loop(steps: list[Step], function: str) -> bool:
+    """Whether `steps` reach a step after the loop (in `function`): the loop is over."""
+    seen_loop = False
+    for s in steps:
+        if s.function != function or s.kind == "halt":
+            continue
+        if s.loop is not None:
+            seen_loop = True
+        elif seen_loop:
+            return True
+    return False
 
 
 def _cell(step: Step, settings: Settings) -> str:
@@ -330,5 +364,5 @@ def _cell(step: Step, settings: Settings) -> str:
         return step.output
     changes = "; ".join(f"{c.name} ← {_show(c.new, settings)}" for c in step.changes)
     if step.kind == "call":
-        return f"{step.calc}; {changes}" if changes else step.calc
+        return f"{call_text(step)}; {changes}" if changes else call_text(step)
     return changes or step.calc

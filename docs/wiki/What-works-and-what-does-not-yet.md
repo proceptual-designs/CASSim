@@ -12,7 +12,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 - Document settings, Problems and Pages, undo and redo
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard
 - Save and open files, share links, autosave, install and offline use
-- The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls), and translate between pseudocode and Python (see [[Pseudocode]])
+- The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
 - The **Scientific** app: natural display, statistics, tables and interactive tutorials, with the keys and key sequences of the fx-82, SX-II, EL-531 or 10s series (see [[Scientific calculator]] and [[Choosing your calculator]]). Not built there: complex numbers and vectors (they need an fx-100 series layout), and `:` between calculations. Its answers have been checked against the makers' emulators, not yet against a physical calculator
 - A site of its own for each app, as well as the all-in-one site (see [[Which site to use]])
 

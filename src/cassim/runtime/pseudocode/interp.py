@@ -141,6 +141,10 @@ class Builtin:
 type Function = UserFunc | ExprFunc | Builtin
 
 
+# The start of the error a run stops with when `input` has no value yet: the app asks for one.
+WAITING_FOR_INPUT = "waiting for a value for "
+
+
 def infer_input(text: str, settings: Settings) -> object:
     """`input x` reads a line and infers its type: anything that can be a number is one."""
     s = text.strip()
@@ -393,7 +397,9 @@ class Interpreter:
         try:
             text = next(self.inputs)
         except StopIteration:
-            raise PseudocodeRuntimeError("the program asked for input but none was given") from None
+            raise PseudocodeRuntimeError(
+                f"{WAITING_FOR_INPUT}{self.render(s.target)}", s.line
+            ) from None
         value = infer_input(text, self.settings)
         if isinstance(s.target, Name):
             change = self.set_var(s.target.name, value)
@@ -792,6 +798,7 @@ class Interpreter:
             if not _is_function(value)
         )
         self.record(call.line, "call", changes=bound, calc=f"{f.name}({shown})", function=f.name)
+        recorded = len(self.steps) - 1 if self.trace else -1
         self.depth += 1
         self.functions.append(f.name)
         saved_loops, self.loops = self.loops, []
@@ -800,6 +807,8 @@ class Interpreter:
             self.exec_block(f.body)
             return None
         except _Return as r:
+            if recorded >= 0 and r.value is not None:  # the call's row shows its value
+                self.steps[recorded] = replace(self.steps[recorded], returned=self.tfmt(r.value))
             return r.value
         finally:
             self.scope = caller

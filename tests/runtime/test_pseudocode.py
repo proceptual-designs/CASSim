@@ -452,7 +452,7 @@ def test_input_infers_numbers_and_text() -> None:
     )
     assert result.output == ["3 3/4 hi"]
     assert result.variables["b"] == Fraction(3, 4)
-    assert run("input a", inputs=[]).error == "the program asked for input but none was given"
+    assert run("input a", inputs=[]).error == "waiting for a value for a"
 
 
 # ---------------------------------------------------------------------------------- the trace
@@ -496,15 +496,33 @@ def test_horizontal_table_matches_the_authors_desk_check() -> None:
     assert table is not None
     assert table.columns == ["Init", "Loop 1", "Loop 2", "Loop 3"]
     by_code = {row.code: row.cells for row in table.rows}
-    assert by_code["if f(a)×f(b) > 0 then"][0] == "12×−2 > 0 ❌"
+    assert by_code["if f(a)×f(b) > 0 then"][0] == "12×−2 > 0 ✘"
     assert by_code["while (b-a)/2 > t do"][1:] == [
         "(−1 − −2)/2 > 0.2 ✔",
         "(−1 − −3/2)/2 > 0.2 ✔",
-        "(−5/4 − −3/2)/2 > 0.2 ❌",
+        "(−5/4 − −3/2)/2 > 0.2 ✘",
     ]
     assert by_code["b ← c"] == ["", "(skip)", "b ← −5/4", "(skip)"]
     assert by_code["a ← c"] == ["", "a ← −3/2", "(skip)", "(skip)"]
     assert by_code["print c"][3] == "-11/8"
+
+
+def test_horizontal_table_does_not_skip_passes_that_have_not_happened() -> None:
+    """FR-TRC-003: part way through, only finished passes show (skip); later ones are blank."""
+    settings = Settings(number="auto")
+    program = parse(BISECTION)
+    result = Interpreter(program, settings).run()
+    full = trace.horizontal(result, program, settings)
+    assert full is not None
+    # the first step that fills Loop 2
+    cursor = next(n for n, s in enumerate(result.steps) if s.loop and s.loop[1] == 2) + 1
+
+    table = trace.horizontal(result, program, settings, cursor=cursor)
+
+    assert table is not None
+    by_code = {row.code: row.cells for row in table.rows}
+    assert by_code["b ← c"] == ["", "(skip)", "", ""]
+    assert by_code["a ← c"] == ["", "a ← −3/2", "", ""]
 
 
 def test_horizontal_layout_needs_exactly_one_unnested_loop() -> None:
@@ -582,7 +600,7 @@ def test_a_call_row_expands_to_its_own_lines() -> None:
     shows only that call's lines, and a call inside it expands the same way."""
     result = run(DOUBLING, Settings())
     top = trace.vertical(result, Settings())
-    assert [(row.step, row.calc) for row in top.rows][:2] == [(0, "define f(n)"), (1, "f(1)")]
+    assert [(row.step, row.calc) for row in top.rows][:2] == [(0, "define f(n)"), (1, "f(1) → 8")]
     assert result.steps[1].kind == "call"
 
     first = trace.call_table(result, Settings(), 1)
@@ -590,7 +608,7 @@ def test_a_call_row_expands_to_its_own_lines() -> None:
     assert first.variables == ["m"]
     assert first.rows[0].cells == {"m": "2"}
     nested = first.rows[2]
-    assert (nested.calc, result.steps[nested.step].kind) == ("f(2)", "call")
+    assert (nested.calc, result.steps[nested.step].kind) == ("f(2) → 8", "call")
 
     second = trace.call_table(result, Settings(), nested.step)
     assert [row.line for row in second.rows] == [2, 3, 6, 6]
@@ -805,3 +823,22 @@ def test_step_over_stops_after_each_top_level_line_with_its_calls_run() -> None:
         6,
         6,
     ]
+
+
+def test_the_last_pass_is_finished_once_the_cursor_is_past_the_loop() -> None:
+    """Review of batch 2026-12-01b: on a line after the loop, the last pass shows (skip) too,
+    not only at the very end of the run."""
+    settings = Settings(number="auto")
+    source = (
+        "total ← 0\nfor i from 1 to 3\n  if i = 2 then\n    total ← total + i\n  end if\n"
+        "end for\nprint total\nprint 1"
+    )
+    program = parse(source)
+    result = Interpreter(program, settings).run()
+    steps = [step for step in result.steps if step.kind != "halt"]
+    first_print = next(n for n, step in enumerate(steps) if step.output is not None)
+    table = trace.horizontal(result, program, settings, cursor=first_print + 1)
+    assert table is not None
+    cells = {row.code: row.cells for row in table.rows}["total ← total + i"]
+    assert cells[1] == "(skip)"
+    assert cells[3] == "(skip)"  # the last pass, finished: the cursor is after the loop
