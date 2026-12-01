@@ -112,11 +112,14 @@ MATH2 = Keyboard(
             _key("i", "ⅈ", "The imaginary unit"),
             _key("∞", tip="Infinity"),
         ),
-        (
+        (  # seen on the device (2024 Methods video bqlWnVQFwHY 4:33; How Do I book p. 77)
+            _key("|■|", "abs(", "Absolute value"),
             _key("d/d■", "diff(", "Derivative: diff(expression,variable)"),
             _key("d²/d■²", "diff(", "Second derivative: diff(expression,variable,2)"),
-            _key("∫■d■", "∫(", "Integral: ∫(expression,variable)"),
-            _key("∫ₐᵇ", "∫(", "Definite integral: ∫(expression,variable,lower,upper)"),
+            # One ∫ template; its bounds are left empty for an indefinite integral
+            _key(
+                "∫", "∫(", "Integral: ∫(expression,variable) or ∫(expression,variable,lower,upper)"
+            ),
             _key("lim", "lim(", "Limit: lim(expression,variable,point)"),
         ),
         (
