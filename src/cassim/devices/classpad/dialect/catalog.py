@@ -234,9 +234,39 @@ def _extreme(name: str, label: str) -> Callable[[Host, tuple[ast.Expr, ...]], Va
             return found
         extreme = cas.substitute(whole.raw, sides[0], sides[1])
         value = Expr(cas.equation(cas.symbol(label), extreme))
+        if len(args) >= 4:  # noqa: PLR2004
+            ties = _every_point(host, expression, variable, extreme, (args[2], args[3]))
+            if ties:
+                return ListValue((value, *ties))
         return ListValue((value, found))
 
     return run
+
+
+_EXTREME = "extreme value"  # a name nothing can type (a space in it)
+
+
+def _every_point(
+    host: Host,
+    expression: ast.Expr,
+    variable: ast.Expr,
+    extreme: Raw,
+    bounds: tuple[ast.Expr, ast.Expr],
+) -> list[Expr]:
+    """Every x between the bounds where `expression` takes the value `extreme`: with bounds the
+    ClassPad lists them all, `{MaxValue=3,x=π/2,x=3·π/2,…}` (cp-video-notes, UFV-8H32TFw 2:50).
+    Empty when solve does not give a list of equations."""
+    equation = ast.Compare(expression, (("=", ast.Name(_EXTREME)),))
+    between = ast.Compare(bounds[0], (("≤", variable), ("≤", bounds[1])))
+    try:
+        with host.bound({_EXTREME: Expr(extreme)}):
+            found = host.expr(ast.Binary("|", ast.Call("solve", (equation, variable)), between))
+    except TIError:
+        return []
+    if not isinstance(found, ListValue):
+        return []
+    points = [p for p in found.items if isinstance(p, Expr) and cas.equation_sides(p.raw)]
+    return points if len(points) == len(found.items) else []
 
 
 for _name, _label in (("fMin", "MinValue"), ("fMax", "MaxValue")):
