@@ -46,4 +46,6 @@ SYNTAX = Syntax(
     inverse_name=r"(?:sin|cos|tan|sec|csc|cot)h?⁻¹",
     caret_inverse=r"(sin|cos|tan|sec|csc|cot)(h?)\^(?:-1|\(-1\))(?=\()",
     arrow_name=r"(?!)",  # the ClassPad has no names with an arrow inside
+    prefix_roots=True,  # `√3`, `√2/2` (digest 5)
+    adjacent_matrix_rows=True,  # `[[1,2][3,4]]` (digest 3.3)
 )

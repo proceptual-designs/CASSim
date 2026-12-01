@@ -2408,6 +2408,22 @@ def alternatives(raw: Raw) -> tuple[Raw, ...] | None:
     return None
 
 
+def simplified(raw: Raw) -> Raw:
+    """`raw` simplified as far as SymPy goes, trigonometric identities included: the ClassPad's
+    `simplify` (`sin(x)^2+cos(x)^2` is 1)."""
+    return sp.simplify(raw)
+
+
+def equation_sides(raw: Raw) -> tuple[Raw, Raw] | None:
+    """An equation's two sides, or None if `raw` is not an equation."""
+    return (raw.lhs, raw.rhs) if isinstance(raw, sp.Eq) else None
+
+
+def equation(lhs: Raw, rhs: Raw) -> Raw:
+    """`lhs=rhs`, left as written."""
+    return sp.Eq(lhs, rhs, evaluate=False)
+
+
 def proper_fraction_text(raw: Raw) -> tuple[Raw, Raw]:
     """Split a rational number into its integer part and fractional part, both of its sign."""
     whole = integer_part(raw)

@@ -49,7 +49,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred from activities, not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.decimal-mode
   device: classpad
   app: main
@@ -82,7 +82,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.cubic-three-roots
   device: classpad
   app: main
@@ -96,7 +96,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.system
   device: classpad
   app: main
@@ -110,7 +110,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; ClassPad may display a system as a 2-D brace; text form assumed.
-  status: pending
+  status: pass
 - id: cp.methods.solve.exponential
   device: classpad
   app: main
@@ -154,7 +154,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.solve.trig-general
   device: classpad
   app: main
@@ -358,7 +358,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; ans chaining.
-  status: pending
+  status: pass
 - id: cp.methods.calc.diff-default-var
   device: classpad
   app: main
@@ -377,7 +377,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.diff-other-variable
   device: classpad
   app: main
@@ -395,7 +395,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; the first output is the point of the exercise and must be confirmed.
-  status: pending
+  status: pass
 - id: cp.methods.calc.diff-at-point-and-order
   device: classpad
   app: main
@@ -417,7 +417,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; syntax diff(expr,var,order[,a]) confirmed by CP400 guide.
-  status: pending
+  status: pass
 - id: cp.methods.calc.diff-chain-exp-log-trig
   device: classpad
   app: main
@@ -438,7 +438,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.diff-function-notation
   device: classpad
   app: main
@@ -456,7 +456,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.tangent-line
   device: classpad
   app: main
@@ -470,7 +470,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; books use the graph Sketch tool, not this command.
-  status: pending
+  status: pass
 - id: cp.methods.calc.stationary-points
   device: classpad
   app: main
@@ -490,7 +490,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.fmin-fmax
   device: classpad
   app: main
@@ -580,7 +580,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.calc.limits
   device: classpad
   app: main
@@ -658,7 +658,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; Normal 1 = 10 significant digits seen in book screenshots.
-  status: pending
+  status: pass
 - id: cp.methods.numeric.small-number-e-notation
   device: classpad
   app: main
@@ -727,7 +727,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; rationalised √3/3 form assumed.
-  status: pending
+  status: pass
 - id: cp.methods.trig.degree-decimal
   device: classpad
   app: main
@@ -765,7 +765,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; not emulator.
-  status: pending
+  status: pass
 - id: cp.methods.prob.binomial-pdf
   device: classpad
   app: main
@@ -783,7 +783,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; argument order x, n, p.
-  status: pending
+  status: pass
 - id: cp.methods.prob.binomial-cdf
   device: classpad
   app: main
@@ -805,7 +805,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; argument order lower, upper, n, p.
-  status: pending
+  status: pass
 - id: cp.methods.prob.binomial-seq-to-list
   device: classpad
   app: main
@@ -826,7 +826,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; Fix3 rendering of list elements unverified.
-  status: pending
+  status: pass
 - id: cp.methods.prob.binomial-small-result
   device: classpad
   app: main
@@ -844,7 +844,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.methods.prob.normal-cdf
   device: classpad
   app: main
@@ -871,7 +871,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; σ before μ.
-  status: pending
+  status: pass
 - id: cp.methods.prob.normal-standard-default
   device: classpad
   app: main
@@ -914,7 +914,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; which OS version the simulator targets decides whether the tail form exists.
-  status: pending
+  status: pass
 - id: cp.methods.prob.continuous-pdf
   device: classpad
   app: main
@@ -951,7 +951,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; nondeterministic.
-  status: pending
+  status: pass
 - id: cp.methods.dsolve.growth
   device: classpad
   app: main
@@ -1020,7 +1020,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.complex.parts
   device: classpad
   app: main
@@ -1089,7 +1089,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; own arguments.
-  status: pending
+  status: pass
 - id: cp.spec.complex.solve-quadratic
   device: classpad
   app: main
@@ -1337,7 +1337,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.matrix.rref
   device: classpad
   app: main
@@ -1351,7 +1351,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.trig.tcollect-texpand
   device: classpad
   app: main
@@ -1394,7 +1394,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.trig.compound-angle-form
   device: classpad
   app: main
@@ -1411,7 +1411,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.spec.algebra.propfrac-combine
   device: classpad
   app: main
@@ -1648,7 +1648,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; own numbers.
-  status: pending
+  status: pass
 - id: cp.spec.stats.confidence-interval-z
   device: classpad
   app: main
@@ -1670,7 +1670,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; own numbers.
-  status: pending
+  status: pass
 - id: cp.spec.counting.npr-ncr
   device: classpad
   app: main
@@ -1763,7 +1763,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; negative-argument behaviour must be confirmed.
-  status: pending
+  status: pass
 - id: cp.general.percent.arithmetic
   device: classpad
   app: main
@@ -1807,7 +1807,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.matrix.dimension-error
   device: classpad
   app: main
@@ -1837,7 +1837,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred.
-  status: pending
+  status: pass
 - id: cp.general.matrix.transition
   device: classpad
   app: main
@@ -1855,7 +1855,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; values computed in Python.
-  status: pending
+  status: pass
 - id: cp.general.list.stats-main
   device: classpad
   app: main
@@ -1882,7 +1882,7 @@ cases:
   provenance:
     source: inferred
     note: Inferred; stdDev sample-vs-population must be confirmed.
-  status: pending
+  status: pass
 - id: cp.general.seq.sum
   device: classpad
   app: main
