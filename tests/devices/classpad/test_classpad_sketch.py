@@ -68,7 +68,7 @@ def test_inverse_is_x_as_the_function_of_y_with_gaps_where_undefined() -> None:
     window = Window(-10, 10, -5, 5)
     mark = sketch.inverse(lambda y: y**2 - y - 2, window, steps=10)  # the guide's example
     assert mark.kind == "curve"
-    assert mark.points[0] == (28, -5)  # y = -5 gives x = 25 + 5 - 2
+    assert mark.points[0] == (28, -5)  # y = -5 gives x = 25 + 5 - 2, within a width of it
     assert mark.points[5] == (-2, 0)
     gaps = sketch.inverse(math.sqrt, window, steps=10)
     assert gaps.points[0] is None  # √(-5)
@@ -76,3 +76,16 @@ def test_inverse_is_x_as_the_function_of_y_with_gaps_where_undefined() -> None:
     (segments,) = sketch.layer([gaps], window, 200, 100).shapes
     assert isinstance(segments, Segments)
     assert len(segments.points) == 10  # y = 0 to 5: five pieces, two ends each
+
+
+def test_inverse_breaks_at_a_pole_and_a_jump() -> None:
+    window = Window(-10, 10, -3.8, 3.8)
+    pole = sketch.inverse(lambda y: 1 / y if y else math.inf, window, steps=320)
+    pieces = sketch.layer([pole], window, 200, 100).shapes[0]
+    assert isinstance(pieces, Segments)
+    for a, b in zip(pieces.points[::2], pieces.points[1::2], strict=True):
+        assert abs(a[0] - b[0]) < 200
+    jump = sketch.inverse(math.tan, window, steps=320)
+    near = [p for p in jump.points if p is not None]
+    assert all(-30 <= x <= 30 for x, _ in near)
+    assert None in jump.points[1:-1]  # broken at y = ±π/2

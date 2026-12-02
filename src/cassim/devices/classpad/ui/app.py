@@ -1237,11 +1237,13 @@ class ClassPadApp:
             self.sketches, self.sketch_message = [], ""
             self._draw_sketch()
             return None
-        if self._analysed(sketch.LABELS[action]) is None:
+        name = self._analysed(sketch.LABELS[action])
+        if name is None:
             return None
         self.analysis = None
         if action == "inverse":
-            self.sketch_inverse()
+            self.refresh()  # the table or Trace's cross goes
+            self.sketch_inverse(name)
             return None
         if action in sketch.TAPS:
             self.sketch_tool = action
@@ -1303,10 +1305,9 @@ class ClassPadApp:
                 self.sketch_message = found[1]
         self._draw_sketch()
 
-    def sketch_inverse(self) -> None:
-        """Inverse: x = f(y) of the selected graph, over it."""
-        name = self._analysed(sketch.LABELS["inverse"])
-        function = self.graph.named(name).compiled if name else None
+    def sketch_inverse(self, name: str) -> None:
+        """Inverse: x = f(y) of graph `name` (the selected one), over it."""
+        function = self.graph.named(name).compiled
         if function is None:
             return
         self.sketches.append(sketch.inverse(function, self.graph.window))

@@ -61,15 +61,24 @@ def inverse(function: Function, window: Window, steps: int = 320) -> Mark:
     """Inverse: x = f(y), y across the window, drawn over the graph (the guide's example
     overlays x = y² − y − 2 on y = x² − x − 2). The sketches go when the window changes, so
     the curve is sampled once, for this window."""
+    span = window.x_max - window.x_min
+    low, high = window.x_min - span, window.x_max + span  # past these the curve breaks
     points: list[tuple[float, float] | None] = []
+    last: float | None = None
     for index in range(steps + 1):
         y = window.y_min + index * (window.y_max - window.y_min) / steps
         try:
             x = float(function(y))
         except ArithmeticError, IndexError, TypeError, ValueError:
+            x = math.nan
+        if not low <= x <= high:  # undefined, or far out of sight (1/y near 0)
             points.append(None)
+            last = None
             continue
-        points.append((x, y) if math.isfinite(x) else None)
+        if last is not None and abs(x - last) > span:  # a jump across the window (tan)
+            points.append(None)
+        points.append((x, y))
+        last = x
     return Mark("curve", points=tuple(points))
 
 
