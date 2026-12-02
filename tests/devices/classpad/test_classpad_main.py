@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
 from typing import Any
@@ -1290,3 +1291,95 @@ def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
     toolbar: Any = app.graph_toolbar.controls
     assert toolbar[-2].content == "Trace"
     assert toolbar[-1].controls[0].content == "G-Solve"
+
+
+# ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
+
+
+def point(x: float, y: float) -> Any:
+    return SimpleNamespace(x=x, y=y)
+
+
+def event(**fields: object) -> Any:
+    return SimpleNamespace(**fields)
+
+
+def test_a_cursor_key_redraws_the_trace_layer_alone() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    canvases = dict(app.graph_layers)
+    viewer = app.graph_gestures.content
+    curves = canvases["curves"].shapes
+    app.press(hard("▶"))
+    assert app.graph_layers == canvases  # the same canvases: no new controls
+    assert app.graph_gestures.content is viewer
+    assert app.graph_layers["curves"].shapes is curves  # the curves were not sent again
+    assert app.graph_layers["analysis"].shapes  # the cross and readout
+
+
+def test_a_drag_and_a_pinch_move_the_window_once_the_fingers_lift() -> None:
+    app = started()
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    before = app.graph.window
+    width = float(app.graph_stack.width or 0)
+    viewer = app.graph_gestures.content
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(150, 50), scale=1.0))
+    assert app.graph.window == before  # nothing moves till the fingers lift
+    app._graph_live_end(event())
+    shift = 50 * (before.x_max - before.x_min) / width
+    assert app.graph.window.x_min == pytest.approx(before.x_min - shift)
+    assert app.graph_gestures.content is not viewer  # a fresh viewer, with no transform
+    app._graph_live_start(event(pointer_count=2, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(100, 50), scale=2.0))
+    span = app.graph.window.x_max - app.graph.window.x_min
+    app._graph_live_end(event())
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span / 2)
+
+
+def test_a_tap_is_not_a_move_and_moves_traces_cursor() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    before = app.graph.window
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(10, 10)))
+    app._graph_live_end(event())
+    assert app.graph.window == before
+    width = float(app.graph_stack.width or 0)
+    app._graph_tap(event(local_position=point(width / 4, 10)))
+    assert app.analysis is not None
+    expected = before.x_min + (before.x_max - before.x_min) / 4
+    assert app.analysis.given[0] == pytest.approx(expected)
+
+
+def test_the_wheel_zooms_and_a_move_keeps_trace_but_ends_g_solve() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_trace()
+    span = app.graph.window.x_max - app.graph.window.x_min
+    app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span * math.e)
+    assert app.analysis is not None  # Trace stays on
+    app.start_gsolve("root")
+    app.move_graph(dx=10)
+    assert app.analysis is None  # G-Solve's answers were the old window's
+    app._graph_wheel(event(scroll_delta=point(0, 0), local_position=point(0, 0)))
+
+
+def test_hiding_the_keyboard_gives_the_graph_its_room() -> None:
+    """The Keyboard key on the graph screen: the graph takes half of the room it leaves (on
+    the phone it kept its small size till the next full redraw, 2026-12-03)."""
+    app = started()
+    app.set_view(sizes.HANDHELD, chosen=True)
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    shown = app.keyboard_panel.visible
+    before = app.graph_canvas.height
+    app.toggle_keyboard()
+    after = app.graph_canvas.height
+    assert after is not None
+    assert before is not None
+    assert (after > before) if shown else (after < before)
+    assert app.graph_stack.height == after

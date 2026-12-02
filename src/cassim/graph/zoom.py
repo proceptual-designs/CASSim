@@ -33,6 +33,34 @@ def zoom_about(window: Window, x: float, y: float, factor: float) -> Window:
     return Window(x - half_width, x + half_width, y - half_height, y + half_height)
 
 
+def pan_zoom(  # noqa: PLR0913 (a gesture is a pan, a scale and its focal point)
+    window: Window,
+    width: float,
+    height: float,
+    *,
+    dx: float = 0.0,
+    dy: float = 0.0,
+    factor: float = 1.0,
+    at: tuple[float, float] = (0.0, 0.0),
+) -> Window:
+    """A drag of (dx, dy) screen pixels, then a zoom by `factor` (2 shows twice as much) about
+    the screen point `at`, on a `width` by `height` plot. The point under the fingers stays
+    under them, as a touch screen's picture moves. Refused unless all are finite, the size
+    positive and the factor positive."""
+    values = (width, height, dx, dy, factor, *at)
+    if not all(math.isfinite(value) for value in values) or min(width, height, factor) <= 0:
+        msg = "a pan or zoom needs finite values, a positive size and a positive factor"
+        raise ValueError(msg)
+    x_unit = (window.x_max - window.x_min) / width
+    y_unit = (window.y_max - window.y_min) / height
+    x_min, y_max = window.x_min - dx * x_unit, window.y_max + dy * y_unit
+    x, y = at
+    anchor_x, anchor_y = x_min + x * x_unit, y_max - y * y_unit
+    x_unit, y_unit = x_unit * factor, y_unit * factor
+    x_min, y_max = anchor_x - x * x_unit, anchor_y + y * y_unit
+    return Window(x_min, x_min + width * x_unit, y_max - height * y_unit, y_max)
+
+
 def zoom_box(first: tuple[float, float], second: tuple[float, float]) -> Window:
     """Zoom - Box: the window between two corners. A box with no width or height is refused."""
     (x0, y0), (x1, y1) = first, second

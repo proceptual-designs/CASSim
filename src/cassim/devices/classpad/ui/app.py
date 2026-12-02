@@ -38,16 +38,18 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
+import math
 from typing import TYPE_CHECKING
 
 import flet as ft
+import flet.canvas as cv
 
 from cassim.app import about, sizes
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
 from cassim.app.math_canvas import draw
 from cassim.app.saved import SavedDocuments
-from cassim.app.scene_canvas import canvas, scene_colours
+from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -61,7 +63,7 @@ from cassim.devices.classpad.ui import skin
 from cassim.doc.serialize import SUFFIX, DocumentFileError
 from cassim.graph.sampling import Window
 from cassim.graph.scene import Fill, Label, Layer, Scene, Segments, Shape, Stroke
-from cassim.graph.zoom import parse_window_value, window_text, zoom_about
+from cassim.graph.zoom import pan_zoom, parse_window_value, window_text, zoom_about
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -729,6 +731,19 @@ class ClassPadApp:
         self.graph_canvas = ft.Container(
             height=GRAPH_HEIGHT, border_radius=6, clip_behavior=ft.ClipBehavior.HARD_EDGE
         )
+        # A canvas a layer, kept: a redraw sends new shapes, not new controls, and Trace's
+        # cursor sends its own layer alone (decision 0031, spike A). The viewer moves the picture
+        # in the browser while fingers are down; the graph is drawn once when they lift.
+        self.graph_layers: dict[str, cv.Canvas] = {}
+        self.graph_stack = ft.Stack()
+        self.graph_viewers = 0
+        self.graph_live: list[float] | None = None  # start x, y; latest x, y; latest scale
+        self.graph_gestures = ft.GestureDetector(
+            content=self._new_graph_viewer(),
+            on_scroll=self._graph_wheel,
+            on_tap_up=self._graph_tap,
+        )
+        self.graph_canvas.content = self.graph_gestures
         self.graph_toolbar = toolbar = ft.Row(
             [
                 ft.OutlinedButton("View Window…", on_click=lambda _: self.open_view_window()),
@@ -890,8 +905,7 @@ class ClassPadApp:
         self.graph_canvas.border = ft.Border.all(1, theme.chip_edge) if self.device else None
         self.graph_canvas.bgcolor = theme.screen
         if self.app_name == GRAPH_APP:
-            scene = self._with_analysis(self.graph.scene(self._graph_width(), height))
-            self.graph_canvas.content = canvas(scene, colours)
+            self._draw_graph_layers(self._graph_width(), height)
 
     def _graph_height(self) -> float:
         """The graph's height: the lower half of the screen's work area on the device."""
@@ -1088,7 +1102,7 @@ class ClassPadApp:
 
     def end_analysis(self) -> None:
         self.analysis = None
-        self.refresh()
+        self._draw_analysis()
 
     def _analysis_key(self, action: str) -> bool:
         """The cursor keys during Trace or G-Solve: ◀ ▶ move along, ▲ ▼ change graph, Esc and
@@ -1111,7 +1125,7 @@ class ClassPadApp:
             analysis.given = (analysis.given[0] + step * dx,)
         elif analysis.found:
             analysis.index = max(0, min(len(analysis.found) - 1, analysis.index + step))
-        self.refresh()
+        self._draw_analysis()
 
     def _analysis_graph(self, step: int) -> None:
         """▲ ▼: the graph above or below among those drawn."""
@@ -1124,7 +1138,7 @@ class ClassPadApp:
         self.graph_line = name
         if analysis.action == "trace":
             analysis.name = name
-            self.refresh()
+            self._draw_analysis()
             return
         other = self._other_graph(name) if analysis.other else None
         self.solve_graph(analysis.action, name, other=other, given=analysis.given)
@@ -1134,11 +1148,11 @@ class ClassPadApp:
         readout along the bottom (`xc=… yc=…`)."""
         analysis = self.analysis
         if analysis is None:
-            return scene
+            return scene.replace(Layer("analysis"))
         function = self.graph.named(analysis.name).compiled
         if function is None or analysis.name not in self._drawn_names():
             self.analysis = None  # the graph went away
-            return scene
+            return scene.replace(Layer("analysis"))
         if analysis.action == "trace":
             point = gsolve.trace_point(function, analysis.given[0])
             text = (
@@ -1191,6 +1205,136 @@ class ClassPadApp:
         base = max(window.y_min, min(window.y_max, 0.0))
         edge = [window.to_screen(upper, base, w, h), window.to_screen(lower, base, w, h)]
         return Fill(tuple(top + edge), colour, opacity=0.3)
+
+    # ---- drawing the graph, and moving it by touch, mouse and wheel ------------------------------
+
+    def _draw_graph_layers(self, width: float, height: float) -> None:
+        """The graph's layers into their kept canvases."""
+        scene = self._with_analysis(self.graph.scene(width, height))
+        colours = _graph_colours(self.theme)
+        canvases: list[ft.Control] = []
+        for layer in scene.layers:
+            kept = self.graph_layers.get(layer.name)
+            if kept is None:
+                kept = self.graph_layers[layer.name] = cv.Canvas()
+            kept.shapes = layer_shapes(layer, colours)
+            kept.width, kept.height = width, height
+            canvases.append(kept)
+        self.graph_stack.controls = canvases
+        self.graph_stack.width, self.graph_stack.height = width, height
+
+    def _draw_analysis(self) -> None:
+        """Trace's or G-Solve's layer alone: a cursor key sends only its shapes, not the page
+        (Flet compares the whole page after a handler: about 14 ms an event on a Pixel 6)."""
+        kept = self.graph_layers.get("analysis")
+        if kept is None or self.app_name != GRAPH_APP:
+            self.refresh()
+            return
+        ft.context.disable_auto_update()
+        width = kept.width or self._graph_width()
+        height = kept.height or self._graph_height()
+        layer = self._with_analysis(Scene(width, height)).layer("analysis")
+        kept.shapes = layer_shapes(layer, _graph_colours(self.theme)) if layer else []
+        _safe_update(kept)
+
+    def _new_graph_viewer(self) -> ft.InteractiveViewer:
+        """A viewer with no transform yet, one for each gesture, as on the Nspire's Graphs page:
+        numbered (Flet takes a control equal to the old one as unchanged, and the new drawing
+        came out moved), every report sent, and next to no glide, so the graph is drawn where
+        the fingers left it (Pixel 6, 2026-11-30)."""
+        self.graph_viewers += 1
+        return ft.InteractiveViewer(
+            data=self.graph_viewers,
+            content=self.graph_stack,
+            min_scale=_LIVE_MIN_SCALE,
+            max_scale=_LIVE_MAX_SCALE,
+            boundary_margin=ft.Margin.all(float("inf")),
+            interaction_update_interval=-1,
+            interaction_end_friction_coefficient=_LIVE_FRICTION,
+            scale_factor=_WHEEL_STEP,
+            on_interaction_start=self._graph_live_start,
+            on_interaction_update=self._graph_live_update,
+            on_interaction_end=self._graph_live_end,
+        )
+
+    def _graph_live_start(self, event: ft.ScaleStartEvent) -> None:
+        ft.context.disable_auto_update()  # the browser moves the picture: nothing to send
+        if event.pointer_count == 0:
+            self.graph_live = None  # a wheel notch: `_graph_wheel` takes it
+            return
+        x, y = event.local_focal_point.x, event.local_focal_point.y
+        self.graph_live = [x, y, x, y, 1.0]
+
+    def _graph_live_update(self, event: ft.ScaleUpdateEvent) -> None:
+        ft.context.disable_auto_update()  # as `_graph_live_start`
+        if self.graph_live is None:
+            return
+        self.graph_live[2], self.graph_live[3] = (
+            event.local_focal_point.x,
+            event.local_focal_point.y,
+        )
+        if math.isfinite(event.scale) and event.scale > 0:
+            self.graph_live[4] = event.scale
+
+    def _graph_live_end(self, _: ft.ScaleEndEvent) -> None:
+        """The fingers lifted: the window moves as the picture did, and the graph is drawn."""
+        ft.context.disable_auto_update()
+        live, self.graph_live = self.graph_live, None
+        if live is None:
+            return
+        x0, y0, x1, y1, scale = live
+        scale = max(_LIVE_MIN_SCALE, min(_LIVE_MAX_SCALE, scale))
+        if (x0, y0, scale) == (x1, y1, 1.0):
+            return  # a tap: `_graph_tap` takes it
+        self.move_graph(dx=x1 - x0, dy=y1 - y0, factor=1 / scale, at=(x1, y1))
+
+    def _graph_wheel(self, event: ft.ScrollEvent) -> None:
+        """A wheel notch zooms about the pointer (the viewer's own reports of it are thinned)."""
+        delta = event.scroll_delta.y
+        if not delta or not math.isfinite(delta):
+            ft.context.disable_auto_update()
+            return
+        at = (event.local_position.x, event.local_position.y)
+        self.move_graph(factor=math.exp(delta / _WHEEL_STEP), at=at)
+
+    def _graph_tap(self, event: ft.TapEvent) -> None:
+        """A tap on the graph during Trace moves the cursor to that x."""
+        ft.context.disable_auto_update()
+        analysis = self.analysis
+        if analysis is None or analysis.action != "trace" or event.local_position is None:
+            return
+        width = self.graph_stack.width or self._graph_width()
+        window = self.graph.window
+        x = window.x_min + event.local_position.x * (window.x_max - window.x_min) / width
+        analysis.given = (x,)
+        self._draw_analysis()
+
+    def move_graph(
+        self,
+        *,
+        dx: float = 0.0,
+        dy: float = 0.0,
+        factor: float = 1.0,
+        at: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        """Pan by (dx, dy) pixels and zoom by `factor` about `at`, then draw the graph alone on
+        a fresh viewer. Trace stays on; G-Solve's answers were the old window's, so it ends."""
+        ft.context.disable_auto_update()
+        width = self.graph_stack.width or self._graph_width()
+        height = self.graph_stack.height or self._graph_height()
+        try:
+            window = pan_zoom(self.graph.window, width, height, dx=dx, dy=dy, factor=factor, at=at)
+        except ValueError:
+            return
+        self.graph.window = window
+        if self.analysis is not None and self.analysis.action != "trace":
+            self.analysis = None
+        self._draw_graph_layers(width, height)
+        self.graph_gestures.content = self._new_graph_viewer()
+        self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
+        _safe_update(self.graph_canvas)
+        _safe_update(self.doc_label)
+        self._autosave()
 
     def open_view_window(self) -> ft.AlertDialog:
         """View Window: the x and y ranges (the scales and the other fields come later)."""
@@ -1875,6 +2019,8 @@ class ClassPadApp:
 
     def toggle_keyboard(self) -> None:
         self.keyboard_panel.visible = not self.keyboard_panel.visible
+        if self.app_name == GRAPH_APP:
+            self._draw_graph_part()  # the graph takes half of the room the keyboard leaves
         _safe_update(self.root)
 
     def toggle_keypad(self) -> None:
@@ -2403,6 +2549,10 @@ class ClassPadApp:
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
 
+
+_LIVE_MIN_SCALE, _LIVE_MAX_SCALE = 0.05, 20.0  # how far one pinch can zoom
+_LIVE_FRICTION = 1e-30  # a flick glides a few pixels at most: the graph is drawn where it stops
+_WHEEL_STEP = 600  # wheel pixels for a zoom of e (as the Nspire's Graphs page)
 
 _ANALYSIS_KEYS = {
     "Arrow Left": kb.LEFT,
