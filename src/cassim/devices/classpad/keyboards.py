@@ -268,7 +268,7 @@ def keyboard(name: str, *, capitals: bool = False) -> Keyboard:
 
 ICON_PANEL = (
     Key("⚙", action=SETTINGS, tip="Settings: Basic Format and the other setups"),
-    Key("Menu", action=MENU, tip="The applications (CASSim's Home)"),
+    Key("Menu", action=MENU, tip="The applications"),
     Key("Main", action=MAIN, tip="The Main application"),
     Key("Resize", action=RESIZE, tip="Resize: Main has one window here"),
     Key("Swap", action=SWAP, tip="Swap: Main has one window here"),
