@@ -1831,6 +1831,12 @@ def test_a_device_that_fits_does_not_scroll_so_a_vertical_drag_is_the_graphs() -
     for width, height in ((411, 915), (390, 780), (1200, 1000), (1400, 800)):
         assert not skin.plan("handheld", width, height).scrolls
     assert skin.plan("handheld", 200, 300).scrolls  # too small to fit: it scrolls
+    assert not skin.plan("handheld", 1200, 1000, touch=True).scrolls  # a tablet's finger
+    assert not skin.plan("tablet", 1400, 900, touch=True).scrolls
+    assert skin.plan("handheld", None, None).scrolls  # the size not known yet: to be safe
+    # A phone on its side in a browser tab is Tablet at the least scale: it scrolls, and the
+    # graph loses vertical drags there (PLAN.md section 12, A20)
+    assert skin.plan("tablet", 915, 360, touch=True).scrolls
     phone = sized(411, 870)
     assert phone.view == "handheld"
     column: Any = phone.root.content
