@@ -8,10 +8,17 @@ between (user's guide p. 10; emulator screenshots `classpad-shots/skin-*.png`).
 
 Handheld puts the keys under the screen; Tablet puts them beside it. Both work by touch, by
 mouse and from the keyboard: the ClassPad is a stylus device.
+
+The body is drawn a little tighter than the device's (about 2.25 tall to 1 wide, the device
+is about 2.31), so Handheld fills a 20:9 phone's width in full screen. On a phone or a tablet
+the CASSim and Doc menus sit in the strip at the top of the body, where the device has its
+maker's name, and there is no bar above it. On a phone the screen gives up height, down to
+`LEAST_SCREEN`, when the window is shorter still (a browser tab with its toolbars).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from cassim.app import sizes
@@ -25,30 +32,33 @@ KEYBOARD_ROWS = 6
 KEYBOARD_GAP = 2
 KEYBOARD_H = KEYBOARD_ROWS * KEY_ROW_H + (KEYBOARD_ROWS - 1) * KEYBOARD_GAP + 6
 TABS_W = 46  # the soft keyboard's tabs, down its left
-ICON_H = 40  # the icon panel under the screen
-BEZEL = 10  # the dark glass round the screen and icon panel
-HARD_H = 64  # Keyboard, Shift, the cursor pad, Backspace and Clear
-HARD_KEY_W, HARD_KEY_H = 76, 24
-PAD_W, PAD_H = 116, 60  # the cursor pad
+ICON_H = 34  # the icon panel under the screen
+BEZEL = 6  # the dark glass round the screen and icon panel
+HARD_H = 52  # Keyboard, Shift, the cursor pad, Backspace and Clear
+HARD_KEY_W, HARD_KEY_H = 76, 22
+PAD_W, PAD_H = 112, 50  # the cursor pad
 KEYPAD_ROWS = 5
-KEYPAD_ROW_H = 28
-KEYPAD_GAP = 10
+KEYPAD_ROW_H = 26
+KEYPAD_GAP = 6
 KEYPAD_H = KEYPAD_ROWS * KEYPAD_ROW_H + (KEYPAD_ROWS - 1) * KEYPAD_GAP
 NARROW_W, WIDE_W, SMALL_W = 46, 64, 44  # keypad keys: end, middle, and the top row's six
 KEYS_W = SCREEN_W  # the keys are as wide as the screen
-BODY_PAD = 12  # the device's body round the glass and keys
+BODY_PAD = 8  # the device's body round the glass and keys
+BRAND_H = 22  # the body's top strip: the device's maker's name; CASSim's menus on a phone
 EDGE = 3  # the body's outline
-GAP = 12  # between the glass and the keys
+GAP = 8  # between the glass and the keys
 BAR_H = 44  # px, not scaled: CASSim's own bar above the device (CASSim and Doc menus)
 MARGIN = 8  # px, not scaled: round the device in the window
+PHONE_MARGIN = 2  # px: a phone has no room to spare
+LEAST_SCREEN = 360  # a phone's screen gives up height to this, then the device scales down
 
 GLASS_W = SCREEN_W + 2 * BEZEL
 GLASS_H = SCREEN_H + ICON_H + 2 * BEZEL
 KEYS_H = HARD_H + GAP + KEYPAD_H
 HANDHELD_W = GLASS_W + 2 * (BODY_PAD + EDGE)
-HANDHELD_H = GLASS_H + GAP + KEYS_H + 2 * (BODY_PAD + EDGE)
+HANDHELD_H = BRAND_H + GLASS_H + GAP + KEYS_H + BODY_PAD + 2 * EDGE
 TABLET_W = GLASS_W + GAP + KEYS_W + 2 * (BODY_PAD + EDGE)
-TABLET_H = max(GLASS_H, KEYS_H) + 2 * (BODY_PAD + EDGE)
+TABLET_H = BRAND_H + max(GLASS_H, KEYS_H) + BODY_PAD + 2 * EDGE
 
 LEAST_SCALE = 0.6  # below this the device is drawn at this scale and the window scrolls
 MOST_SCALE = 2.5
@@ -56,26 +66,51 @@ MOST_SCALE = 2.5
 
 @dataclass(frozen=True)
 class Plan:
-    """How the device is drawn: its scale, and whether the keys are beside the screen."""
+    """How the device is drawn: its scale, whether the keys are beside the screen, the
+    screen's height in device pixels, and whether CASSim's menus are on the body (a phone)."""
 
     scale: float
     side_by_side: bool
+    screen_h: float = SCREEN_H
+    menus_on_device: bool = False
 
     def px(self, units: float) -> float:
         """Device units in pixels."""
         return units * self.scale
 
 
-def plan(view: str, width: float | None, height: float | None) -> Plan:
-    """The scale that fits the Handheld or Tablet device in a window of `width` by `height`."""
+def plan(view: str, width: float | None, height: float | None, *, touch: bool = False) -> Plan:
+    """The scale that fits the Handheld or Tablet device in a window of `width` by `height`.
+    On a phone, or a tablet (`touch`: a finger is the pointer), the device is compact: CASSim's
+    menus are on its body and there is no bar above it."""
     side = view == sizes.TABLET
-    room_w = float(width or sizes.DEFAULT_WIDTH) - 2 * MARGIN
-    room_h = float(height or 800) - BAR_H - 2 * MARGIN
+    phone = sizes.is_phone(width, height)
+    if not side and phone:
+        return _phone_plan(width, height)
+    compact = phone or touch
+    margin = PHONE_MARGIN if compact else MARGIN
+    room_w = float(width or sizes.DEFAULT_WIDTH) - 2 * margin
+    room_h = float(height or 800) - (0 if compact else BAR_H) - 2 * margin
     w, h = (TABLET_W, TABLET_H) if side else (HANDHELD_W, HANDHELD_H)
-    scale = min(room_w / w, room_h / h)
-    if not side and sizes.is_phone(width, height):  # a phone fits its width, and scrolls
-        scale = max(scale, min(room_w / w, 1.0))
-    return Plan(round(max(LEAST_SCALE, min(MOST_SCALE, scale)), 3), side)
+    return Plan(_bounded(min(room_w / w, room_h / h)), side, menus_on_device=compact)
+
+
+def _phone_plan(width: float | None, height: float | None) -> Plan:
+    """Handheld on a phone: no bar above (the menus are on the body), the device as wide as
+    the phone, and the screen shorter, down to `LEAST_SCREEN`, if the phone is not tall enough
+    (a browser tab); past that the whole device scales down to fit."""
+    room_w = float(width or sizes.DEFAULT_WIDTH) - 2 * PHONE_MARGIN
+    room_h = float(height or 800) - 2 * PHONE_MARGIN
+    rest = HANDHELD_H - SCREEN_H  # everything but the screen
+    scale = _bounded(min(room_w / HANDHELD_W, room_h / (rest + LEAST_SCREEN)))
+    screen_h = max(LEAST_SCREEN, min(SCREEN_H, room_h / scale - rest))
+    return Plan(scale, side_by_side=False, screen_h=screen_h, menus_on_device=True)
+
+
+def _bounded(scale: float) -> float:
+    """A scale kept between the least and the most, rounded down to 0.001 so the device is
+    never a fraction of a pixel larger than the room it was fitted to."""
+    return math.floor(max(LEAST_SCALE, min(MOST_SCALE, scale)) * 1000) / 1000
 
 
 def keypad_widths(row: int, count: int) -> list[float]:
