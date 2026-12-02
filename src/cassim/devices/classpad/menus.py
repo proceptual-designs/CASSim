@@ -301,9 +301,9 @@ ZOOM = (  # `classpad.zooms`
     Choice("Quick −x^2", "quick_minus_x2"),
     Choice("Quick Standard", "quick_standard"),
 )
-ANALYSIS = (  # G-Solve opens its items (`gsolve.ITEMS`); Sketch and Modify are not built
+ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU`)
     Choice("Trace", "trace"),
-    Choice("Sketch"),
+    Choice("Sketch", "sketch"),
     Choice("G-Solve", "gsolve"),
     Choice("Modify"),
 )
