@@ -10,6 +10,7 @@ from cassim.graph.zoom import (
     QUADRANT_1,
     STANDARD,
     TRIG,
+    pan_zoom,
     parse_window_value,
     window_text,
     zoom_about,
@@ -142,3 +143,17 @@ def test_zoom_fit_covers_every_graph_over_the_window() -> None:
     assert (fitted.x_min, fitted.x_max) == (0, 10)
     assert fitted.y_min == pytest.approx(-12.2007997411759, abs=0.01)
     assert fitted.y_max == pytest.approx(110.208827088125, abs=0.01)
+
+
+def test_pan_zoom_keeps_the_point_under_the_fingers() -> None:
+    window = Window(-10, 10, -5, 5)  # 1 unit = 10 px on a 200 by 100 plot
+    moved = pan_zoom(window, 200, 100, dx=50, dy=-20)  # a drag right and up
+    assert (moved.x_min, moved.x_max, moved.y_min, moved.y_max) == pytest.approx((-15, 5, -7, 3))
+    # zoom out 2x about the screen point (150, 25), which is (5, 2.5): it stays there
+    out = pan_zoom(window, 200, 100, factor=2, at=(150, 25))
+    assert out.x_max - out.x_min == pytest.approx(40)
+    assert out.x_min + 150 * 40 / 200 == pytest.approx(5)
+    assert out.y_max - 25 * 20 / 100 == pytest.approx(2.5)
+    assert pan_zoom(window, 200, 100) == window
+    with pytest.raises(ValueError, match="finite"):
+        pan_zoom(window, 200, 100, factor=0)

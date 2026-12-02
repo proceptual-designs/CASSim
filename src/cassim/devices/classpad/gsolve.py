@@ -46,8 +46,8 @@ ITEMS: tuple[tuple[str, str, str], ...] = (
     ("root", "Root", ""),
     ("max", "Max", ""),
     ("min", "Min", ""),
-    ("fmax", "fMax", "range"),
-    ("fmin", "fMin", "range"),
+    ("fmax", "fMax", ""),
+    ("fmin", "fMin", ""),
     ("y_intercept", "y-Intercept", ""),
     ("intersection", "Intersection", "two"),
     ("y_cal", "y-Cal", "x"),
@@ -57,6 +57,25 @@ ITEMS: tuple[tuple[str, str, str], ...] = (
 )
 NEEDS = {action: needs for action, _, needs in ITEMS}
 LABELS = {action: label for action, label, _ in ITEMS}
+
+# The G-Solve menu as the user's guide groups it: x-Cal/y-Cal and Integral are submenus. An item
+# is (action, label), with "" for one not built (greyed); a submenu is (label, its items). The
+# order is our reading [TBC: check 2, row I1].
+type MenuItem = tuple[str, str] | tuple[str, tuple[tuple[str, str], ...]]
+MENU: tuple[MenuItem, ...] = (
+    ("root", "Root"),
+    ("max", "Max"),
+    ("min", "Min"),
+    ("fmax", "fMax"),
+    ("fmin", "fMin"),
+    ("y_intercept", "y-Intercept"),
+    ("intersection", "Intersection"),
+    ("x-Cal/y-Cal", (("x_cal", "x-Cal"), ("y_cal", "y-Cal"))),
+    ("Integral", (("integral", "∫dx"), ("", "Root"), ("", "Intersection"))),
+    ("inflection", "Inflection"),
+    ("", "Distance"),
+    ("", "π∫f(x)²dx"),
+)
 
 
 @dataclass(frozen=True)
@@ -90,8 +109,8 @@ def solve(
         "y_cal": lambda: _at(function, given[0]),
         "x_cal": lambda: _roots(lambda x: function(x) - given[0], low, high, shift=given[0]),
         "intersection": lambda: _intersections(function, other, low, high),
-        "fmax": lambda: _extreme(function, *_ordered(given), maximum=True),
-        "fmin": lambda: _extreme(function, *_ordered(given), maximum=False),
+        "fmax": lambda: _extreme(function, low, high, maximum=True),
+        "fmin": lambda: _extreme(function, low, high, maximum=False),
         "integral": lambda: _integral(function, *_ordered(given)),
     }
     if action not in finders:
@@ -174,9 +193,12 @@ def _roots(function: Function, low: float, high: float, *, shift: float = 0.0) -
         if y0 == 0:
             found.append(Found(x0, shift))
         elif (y0 < 0) != (y1 < 0) and y1 != 0:
-            x = find_zero(function, x0, x1, tolerance=_EXACT * max(1.0, abs(x0), abs(x1)))
+            try:  # a pole changes sign too: find_zero refuses it, and the bracket is skipped
+                x = find_zero(function, x0, x1, tolerance=_EXACT * max(1.0, abs(x0), abs(x1)))
+            except ArithmeticError, ValueError:
+                continue
             at = _value(function, x)
-            if at is not None and abs(at) <= max(abs(y0), abs(y1)):  # a pole changes sign too
+            if at is not None and abs(at) <= max(abs(y0), abs(y1)):
                 found.append(Found(x, shift))
     found.extend(Found(x, shift) for x in _touches(function, points))
     if points[-1][1] == 0:
@@ -191,7 +213,10 @@ def _touches(function: Function, points: list[tuple[float, float | None]]) -> li
         if y0 is None or y1 is None or y2 is None:
             continue
         if abs(y1) <= abs(y0) and abs(y1) <= abs(y2) and (y0 > 0) == (y2 > 0):
-            x, smallest = find_minimum(lambda t: abs(function(t)), x0, x2)
+            try:
+                x, smallest = find_minimum(lambda t: abs(function(t)), x0, x2)
+            except ArithmeticError, ValueError:
+                continue
             if smallest <= _ZERO:
                 touches.append(x)
     return touches
@@ -207,17 +232,28 @@ def _turning(function: Function, low: float, high: float, *, maximum: bool) -> l
         if y0 is None or y1 is None or y2 is None:
             continue
         higher = y1 > y0 and y1 >= y2 if maximum else y1 < y0 and y1 <= y2
-        if higher:
+        if not higher:
+            continue
+        try:
             x, y = find(function, x0, x2)
-            x = _polished(function, x, x2 - x0)
-            at = _value(function, x)
-            found.append(Found(x, y if at is None else at))
+        except ArithmeticError, ValueError:
+            continue
+        polished = _polished(function, x, x2 - x0)
+        if polished is None:
+            continue  # the slope does not change sign there: a pole, not a turning point
+        x = polished
+        at = _value(function, x)
+        y = y if at is None else at
+        # Beside a pole the search runs into it: what it finds is not above (below) the
+        # samples either side, as a real turning point is (1/(x²-1) at x=±1).
+        if (y >= max(y0, y2)) if maximum else (y <= min(y0, y2)):
+            found.append(Found(x, y))
     return _distinct(found, high - low)
 
 
-def _polished(function: Function, x: float, span: float) -> float:
+def _polished(function: Function, x: float, span: float) -> float | None:
     """A turning point found by golden section (good to about 10⁻⁸) made good to ten digits:
-    the zero of the slope near it, if the slope changes sign there; else as it was."""
+    the zero of the slope near it. None if the slope does not change sign there."""
     near = max(1e-6 * span, 1e-9 * max(1.0, abs(x)))
     try:
         return find_zero(
@@ -227,21 +263,25 @@ def _polished(function: Function, x: float, span: float) -> float:
             tolerance=_EXACT * max(1.0, abs(x)),
         )
     except ArithmeticError, ValueError:
-        return x
+        return None
 
 
 def _inflections(function: Function, low: float, high: float) -> list[Found]:
     """Where the second difference of the samples changes sign, refined."""
     points = _samples(function, low, high)
     found: list[Found] = []
-    bends: list[tuple[float, float]] = []
+    bends: list[tuple[float, float, float]] = []  # x, the second difference, |y| there
     for (_, y0), (x1, y1), (_, y2) in zip(points, points[1:], points[2:], strict=False):
         if y0 is not None and y1 is not None and y2 is not None:
-            bends.append((x1, y0 - 2 * y1 + y2))
-    for (x0, b0), (x1, b1) in itertools.pairwise(bends):
+            bends.append((x1, y0 - 2 * y1 + y2, max(abs(y0), abs(y1), abs(y2))))
+    for (x0, b0, size0), (x1, b1, size1) in itertools.pairwise(bends):
         if b0 != 0 and b1 != 0 and (b0 < 0) != (b1 < 0):
-            x, y = find_inflection(function, x0, x1)
-            found.append(Found(x, y))
+            try:
+                x, y = find_inflection(function, x0, x1)
+            except ArithmeticError, ValueError:
+                continue
+            if abs(y) <= 2 * max(size0, size1, 1.0):  # not a pole's jump (tan x at π/2)
+                found.append(Found(x, y))
     return _distinct(found, high - low)
 
 

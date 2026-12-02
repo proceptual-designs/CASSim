@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
 from typing import Any
@@ -1179,6 +1180,14 @@ def readout(app: ClassPadApp) -> str:
     scene = app._with_analysis(app.graph.scene(300, 200))
     layer = scene.layer("analysis")
     assert layer is not None
+    return [shape.text for shape in layer.shapes if isinstance(shape, Label)][-1]
+
+
+def title(app: ClassPadApp) -> str:
+    """The command's name at the graph's top while it runs ("Root", "Trace")."""
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
     return next(shape.text for shape in layer.shapes if isinstance(shape, Label))
 
 
@@ -1188,8 +1197,13 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     assert [item.content for item in items] == ["Trace", "Sketch", "G-Solve", "Modify"]
     assert [bool(item.disabled) for item in items] == [False, True, False, True]
     solve: Any = items[2]
-    assert [item.content for item in solve.controls][:3] == ["Root", "Max", "Min"]
-    assert len(solve.controls) == 11
+    labels = [item.content for item in solve.controls]
+    assert labels[:3] == ["Root", "Max", "Min"]
+    assert "x-Cal/y-Cal" in labels  # submenus, as the user's guide groups them
+    assert "Integral" in labels
+    integral: Any = solve.controls[labels.index("Integral")]
+    assert [bool(item.disabled) for item in integral.controls] == [False, True, True]
+    assert solve.controls[labels.index("Distance")].disabled  # not built yet
 
 
 def test_g_solve_root_shows_each_root_in_turn_and_esc_stops() -> None:
@@ -1290,3 +1304,164 @@ def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
     toolbar: Any = app.graph_toolbar.controls
     assert toolbar[-2].content == "Trace"
     assert toolbar[-1].controls[0].content == "G-Solve"
+
+
+# ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
+
+
+def point(x: float, y: float) -> Any:
+    return SimpleNamespace(x=x, y=y)
+
+
+def event(**fields: object) -> Any:
+    return SimpleNamespace(**fields)
+
+
+def test_a_cursor_key_redraws_the_trace_layer_alone() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    canvases = dict(app.graph_layers)
+    viewer = app.graph_gestures.content
+    curves = canvases["curves"].shapes
+    app.press(hard("▶"))
+    assert app.graph_layers == canvases  # the same canvases: no new controls
+    assert app.graph_gestures.content is viewer
+    assert app.graph_layers["curves"].shapes is curves  # the curves were not sent again
+    assert app.graph_layers["analysis"].shapes  # the cross and readout
+
+
+def test_a_drag_and_a_pinch_move_the_window_once_the_fingers_lift() -> None:
+    """Pan and pinch on the graph (FR-GRAPH-002), drawn once when the fingers lift."""
+    app = started()
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    before = app.graph.window
+    width = float(app.graph_stack.width or 0)
+    viewer = app.graph_gestures.content
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(150, 50), scale=1.0))
+    assert app.graph.window == before  # nothing moves till the fingers lift
+    app._graph_live_end(event())
+    shift = 50 * (before.x_max - before.x_min) / width
+    assert app.graph.window.x_min == pytest.approx(before.x_min - shift)
+    assert app.graph_gestures.content is not viewer  # a fresh viewer, with no transform
+    app._graph_live_start(event(pointer_count=2, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(100, 50), scale=2.0))
+    span = app.graph.window.x_max - app.graph.window.x_min
+    app._graph_live_end(event())
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span / 2)
+
+
+def test_a_tap_is_not_a_move_and_moves_traces_cursor() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    before = app.graph.window
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(10, 10)))
+    app._graph_live_end(event())
+    assert app.graph.window == before
+    width = float(app.graph_stack.width or 0)
+    app._graph_tap(event(local_position=point(width / 4, 10)))
+    assert app.analysis is not None
+    expected = before.x_min + (before.x_max - before.x_min) / 4
+    assert app.analysis.given[0] == pytest.approx(expected)
+
+
+def test_the_wheel_zooms_but_not_during_trace_or_g_solve() -> None:
+    """The device does not pan during Trace, Sketch or G-Solve (the user's guide): the wheel
+    and a drag leave the window, and a move made before ends nothing."""
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.show_app("graph")
+    span = app.graph.window.x_max - app.graph.window.x_min
+    app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span * math.e)
+    app.start_trace()
+    assert title(app) == "Trace"
+    before = app.graph.window
+    app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(10, 10)))
+    app._graph_live_update(event(local_focal_point=point(90, 10), scale=1.0))
+    app._graph_live_end(event())
+    assert app.graph.window == before
+    assert app.analysis is not None
+    app.start_gsolve("root")
+    assert title(app) == "Root"
+    app.move_graph(dx=10)  # by a button, say: the answers were the old window's
+    assert app.analysis is None
+    app._graph_wheel(event(scroll_delta=point(0, 0), local_position=point(0, 0)))
+
+
+def test_hiding_the_keyboard_gives_the_graph_its_room() -> None:
+    """The Keyboard key on the graph screen: the graph takes half of the room it leaves (on
+    the phone it kept its small size till the next full redraw, 2026-12-03)."""
+    app = started()
+    app.set_view(sizes.HANDHELD, chosen=True)
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    shown = app.keyboard_panel.visible
+    before = app.graph_canvas.height
+    app.toggle_keyboard()
+    after = app.graph_canvas.height
+    assert after is not None
+    assert before is not None
+    assert (after > before) if shown else (after < before)
+    assert app.graph_stack.height == after
+
+
+# ---- the review's cases (2026-12-03) ----------------------------------------------------------
+
+
+def test_opening_a_document_or_unticking_a_graph_ends_the_analysis() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    define(app, "y1", "x^2-4")
+    define(app, "y2", "x")
+    app.start_gsolve("intersection")
+    assert app.analysis is not None
+    app.tick_graph("y2", False)
+    assert app.analysis is None
+    app.start_gsolve("root")
+    assert app.analysis is not None
+    other = document.dumps(
+        "Other", basic_format.default_settings(), [], [document.Graph("y1", "x")]
+    )
+    page: Any = app.page
+    page.run_task(app._open, document.loads(other))
+    page.run_tasks()
+    assert app.analysis is None
+
+
+def test_the_editor_takes_the_keys_back_and_clear_breaks_first() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    app._graph_focus("y2")  # a tap on a Graph Editor line
+    assert app.analysis is None
+    app.start_trace()
+    app.editor_focused = True  # a line has a computer's keys: its arrows move the caret
+    traced = app.analysis
+    assert traced is not None
+    x = traced.given[0]
+    app.on_key(key_event("Arrow Right"))
+    assert app.analysis is not None
+    assert app.analysis.given[0] == x
+    app._graph_left("y2", "")
+    assert not app.editor_focused
+    app.busy = True  # Clear during a calculation is Break, not the end of Trace
+    assert not app._analysis_key(keyboards.CLEAR)
+    assert app.analysis is not None
+
+
+def test_the_integrals_shading_is_its_curves_colour() -> None:
+    app = started()
+    define(app, "y2", "x^2")  # y1 is empty: y2 is drawn red (curve2)
+    app.solve_graph("integral", "y2", given=(0.0, 1.0))
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    (area,) = [
+        shape for shape in layer.shapes if isinstance(shape, Fill) and shape.colour != "screen"
+    ]
+    assert area.colour == "curve2"
