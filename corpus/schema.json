@@ -291,6 +291,16 @@
           ],
           "description": "A ClassPad case's app (an Nspire case is always the Calculator)"
         },
+        "graphs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^y([1-9]|1[0-9]|20)$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A ClassPad case's Graph Editor entries, defined before its steps as Graph & Table defines them (y1: x^2)"
+        },
         "confidence": {
           "enum": [
             "high",

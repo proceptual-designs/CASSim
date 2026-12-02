@@ -324,3 +324,21 @@ def test_normal_and_a_systems_order_as_the_emulator_gives_them() -> None:
     assert session.eval("solve(x^3-2x^2-9x+18=0,x)").text == "{x=-3,x=2,x=3}"
     assert session.eval("normal(x^2,x,1)").text == "-x/2+3/2"
     assert session.eval("tanLine(x^2,x,1)").text == "2*x-1"
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("x(x-3)", "x*(x-3)"),
+        ("t(t+1)(t-2)", "t*(t-2)*(t+1)"),
+        ("x(x-3)(x-5)|x=1", "8"),
+        ("f(3)", "9"),  # a function is still called
+        ("a(n+1)", "a(n+1)"),  # function notation, as in rSolve
+        ("g(x)", "g(x)"),
+    ],
+)
+def test_a_letter_before_brackets_that_hold_it_is_a_product(line: str, expected: str) -> None:
+    """[TBC: check 3] `x(x-3)` is x·(x-3) on the ClassPad, while `a(n+1)` is a term."""
+    session = Session(basic_format.default_settings(), dialect=CLASSPAD)
+    session.eval("Define f(x)=x^2")
+    assert session.eval(line).text == expected

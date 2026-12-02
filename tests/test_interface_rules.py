@@ -28,6 +28,8 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "cassim"
 PROPER = (
     "Lists & Spreadsheet",
     "Data & Statistics",
+    "Graph & Table",  # the ClassPad's application and its window (SDD-16 section 5)
+    "View Window",
     "Vernier DataQuest",
     "Program Editor",
     "Press-to-Test",

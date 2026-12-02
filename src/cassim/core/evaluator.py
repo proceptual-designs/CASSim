@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import fields, is_dataclass
 from functools import reduce
 from itertools import pairwise
 from typing import Any
@@ -168,6 +169,17 @@ def _transpose(value: Value) -> Value:
     if not isinstance(value, MatrixValue):
         raise TIError(errors.DATA_TYPE)
     return MatrixValue(tuple(zip(*value.rows, strict=True)))
+
+
+def _names_in(node: object) -> set[str]:
+    """Every name written in an expression's tree."""
+    if isinstance(node, ast.Name):
+        return {node.text}
+    if isinstance(node, tuple | list):
+        return set().union(*(_names_in(item) for item in node))
+    if is_dataclass(node):
+        return set().union(*(_names_in(getattr(node, f.name)) for f in fields(node)))
+    return set()
 
 
 def _takes(name: str, low: int, high: int | None) -> str:
@@ -518,10 +530,12 @@ class Evaluator:
         stored = self._scope.get(name)
         if isinstance(stored, Function):
             return self._user_call(stored, node)
+        entry = self._catalog.lookup(node.func)
+        if entry is None and self._letter_times(node):
+            return _combine("*", self.expr(ast.Name(node.func)), self.expr(node.args[0]))
         if stored is not None:
             # `a:=5` then `a(2)` is not a product (emulator check 6, C5).
             raise TIError(errors.NOT_A_FUNCTION)
-        entry = self._catalog.lookup(node.func)
         if entry is None:
             return self._unresolved(name, node)
         if entry.cas and self._settings.cas_mode != CasMode.ON:
@@ -539,6 +553,19 @@ class Evaluator:
         elif folded not in _TAKE_EMPTY and any(isinstance(arg, Empty) for arg in args):
             return Empty()  # gcd(100,_) is _
         return entry.run(self, args)
+
+    def _letter_times(self, node: ast.Call) -> bool:
+        """Whether `x(…)` is a product, with single-letter variables (the ClassPad): a letter
+        that is not a function, before brackets that hold the same letter, as `x(x-3)` and
+        `t(t+1)` [TBC: check 3]. A letter before brackets without it stays function
+        notation, as rSolve's `a(n+1)` and the `a(n)` it answers with."""
+        return (
+            self._split is not None
+            and len(node.func) == 1
+            and node.func.isalpha()
+            and len(node.args) == 1
+            and node.func in _names_in(node.args[0])
+        )
 
     def _unresolved(self, name: str, node: ast.Call) -> Value:
         """A call to a name that is not a function stays as typed, with its arguments evaluated."""

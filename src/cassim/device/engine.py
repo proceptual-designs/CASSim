@@ -380,7 +380,8 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
 
 def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
-    if not re.fullmatch(r"f[1-9]\d?", graph_name):
+    # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table
+    if not re.fullmatch(r"[fy][1-9]\d?", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     return {
