@@ -70,6 +70,7 @@ KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP = "main", "graph"
 APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's names
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
+HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -238,6 +239,7 @@ class ClassPadApp:
                         self.doc_label,
                     ],
                     spacing=12,
+                    wrap=True,  # a handheld's width puts the tabs on a second line
                 ),
                 self.body,
                 self.status_bar,
@@ -274,15 +276,17 @@ class ClassPadApp:
                 parts, spacing=16, expand=True, vertical_alignment=ft.CrossAxisAlignment.START
             )
             return
+        handheld = self.view == sizes.HANDHELD
         screen = ft.Container(
             self.screen_column,
-            expand=True,
+            expand=not handheld,
+            height=HANDHELD_SCREEN if handheld else None,  # the device's screen, keys below
             padding=6,
             border_radius=10,
             border=ft.Border.all(2, theme.key_edge),
         )
-        if self.view == sizes.HANDHELD:
-            body: ft.Control = ft.Column([screen, keys], spacing=10, expand=True)
+        if handheld:
+            body: ft.Control = ft.Column([screen, keys], spacing=10, tight=True)
             width: float | None = min(self.page.width or HANDHELD_WIDTH, HANDHELD_WIDTH)
         else:
             body = ft.Row([screen, keys], spacing=16, expand=True)
@@ -299,9 +303,15 @@ class ClassPadApp:
                 )
             ],
             alignment=ft.MainAxisAlignment.CENTER,
-            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-            expand=True,
+            vertical_alignment=ft.CrossAxisAlignment.START
+            if handheld
+            else ft.CrossAxisAlignment.STRETCH,
+            expand=not handheld,
         )
+        if handheld:  # a short window scrolls the device rather than squeezing its screen
+            self.root.content = ft.Column(
+                [self.root.content], scroll=ft.ScrollMode.AUTO, expand=True
+            )
 
     # ---- Graph & Table (SDD-16 section 5): the Graph Editor above the graph, as on the device ---
 
@@ -316,7 +326,6 @@ class ClassPadApp:
                 on_change=lambda event, name=name: self.tick_graph(name, bool(event.control.value)),
             )
             field = ft.TextField(
-                prefix=ft.Text(f"{name}="),
                 dense=True,
                 expand=True,
                 on_submit=lambda event, name=name: self.define_graph(
@@ -328,7 +337,8 @@ class ClassPadApp:
             )
             problem = ft.Text("", size=12, visible=False)
             self.graph_rows[name] = (tick, field, problem)
-            rows.append(ft.Column([ft.Row([tick, field], spacing=4), problem], spacing=0))
+            label = ft.Text(f"{name}:", width=34)
+            rows.append(ft.Column([ft.Row([tick, label, field], spacing=4), problem], spacing=0))
         self.graph_editor = ft.ListView(rows, spacing=2, padding=4, expand=True)
         self.graph_canvas = ft.Container(
             height=GRAPH_HEIGHT, border_radius=6, clip_behavior=ft.ClipBehavior.HARD_EDGE
@@ -418,7 +428,7 @@ class ClassPadApp:
         if self.view == sizes.HANDHELD:
             return max(200.0, min(page, HANDHELD_WIDTH) - 60)
         keys = KEYS_WIDTH + 16 if self.view == sizes.TABLET or self.keypad_shown else 0
-        return max(200.0, page - keys - 80)
+        return max(200.0, page - keys - 36)
 
     def tick_graph(self, name: str, checked: bool) -> None:
         self.graph.named(name).checked = checked
@@ -546,9 +556,15 @@ class ClassPadApp:
         """Show `view`; one the person chose stays until the app closes (SDD-15 section 8.4)."""
         self.view = view
         self.view_chosen = self.view_chosen or chosen
+        self._relayout()
+
+    def _relayout(self) -> None:
+        """Lay out the view again. The screen moves to a new parent, so the whole page is
+        sent: updating the root alone leaves the browser showing the old layout."""
         self._arrange()
         self.refresh_cassim_menu()
         self.refresh()
+        _safe_update(self.page)
 
     def _resized(self) -> None:
         width, height = self.page.width, self.page.height
@@ -559,8 +575,7 @@ class ClassPadApp:
             if view != self.view:
                 self.set_view(view, chosen=False)
                 return
-        self._arrange()  # Handheld's width follows the window's
-        self.refresh()
+        self._relayout()  # Handheld's width follows the window's
 
     def _menu_controls(
         self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
@@ -847,9 +862,7 @@ class ClassPadApp:
 
     def toggle_keypad(self) -> None:
         self.keypad_shown = not self.keypad_shown
-        self._arrange()
-        self.refresh_cassim_menu()
-        self.refresh()
+        self._relayout()
 
     def press(self, key: kb.Key) -> None:
         """A key, soft or hard: it types at the caret, or does its action. After Shift, a
