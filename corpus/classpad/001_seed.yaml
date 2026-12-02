@@ -256,7 +256,7 @@ cases:
   settings:
     format: decimal
   graphs:
-    y1: x(x-3)(x-5)
+    y1: x*(x-3)*(x-5)
   steps:
   - in: y1(x)
     out: x*(x-3)*(x-5)
