@@ -127,11 +127,11 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_warning_triangle.py`, `tests/unit/test_cas_papers.py` and 2 more |
 | FR-DOC-001 | Must | `tests/app/test_computer_columns.py`, `tests/app/test_documents.py`, `tests/app/test_history_cache.py` and 9 more |
 | FR-DOC-002 | Must | `tests/app/test_documents.py`, `tests/device/test_document.py` |
-| FR-DOC-003 | Must | `tests/app/test_autosave.py`, `tests/app/test_stub_pages.py`, `tests/device/test_serialize.py` and 3 more |
+| FR-DOC-003 | Must | `tests/app/test_autosave.py`, `tests/app/test_stub_pages.py`, `tests/device/test_serialize.py` and 4 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py` |
 | FR-DOC-008 | Must | `tests/app/test_variable_sidebar.py`, `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py` and 5 more |
-| FR-DOC-010 | Should | `tests/app/test_documents.py`, `tests/app/test_library.py`, `tests/app/test_pseudocode_view.py` and 3 more |
+| FR-DOC-010 | Should | `tests/app/test_documents.py`, `tests/app/test_library.py`, `tests/app/test_pseudocode_view.py` and 4 more |
 | FR-DOC-009 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py` |
 | FR-DOC-006 | Would | `tests/app/test_documents.py`, `tests/device/test_serialize.py` |
 | FR-SHEET-001 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py` and 8 more |
@@ -173,7 +173,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROF-002 | Must | `tests/device/test_devices.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-006 | Should | `tests/device/test_serialize.py` |
 | FR-PROF-008 | Could | `tests/device/test_devices.py`, `tests/test_architecture.py`, `tests/unit/test_bundles.py` |
-| FR-PROF-009 | Could | `tests/device/test_serialize.py`, `tests/devices/scientific/test_scientific_files.py` |
+| FR-PROF-009 | Could | `tests/device/test_serialize.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/devices/scientific/test_scientific_files.py` |
 | FR-PROF-010 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | FR-PROF-011 | Could | `tests/app/test_home.py` |
 | FR-PROF-012 | Could | `tests/app/test_home.py` |
