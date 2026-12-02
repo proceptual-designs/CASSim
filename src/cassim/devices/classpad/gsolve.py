@@ -4,9 +4,9 @@ G-Solve works across the View Window, not between bounds the user picks as the N
 Graph does: Root, Max, Min, Inflection, Intersection and x-Cal find every answer from left to
 right, the first is shown, and ▶ and ◀ step to the next and the one before (user's guide,
 Graph & Table chapter). y-Intercept and y-Cal have one answer; fMax and fMin find the greatest
-or least value between two x values, and ∫dx the integral between them. The answers come from
-`cassim.graph.analysis`, each found near a sign change or a turning point seen by sampling the
-window.
+or least value across the window, and ∫dx the integral between two typed x values. The answers
+come from `cassim.graph.analysis`, each found near a sign change or a turning point seen by
+sampling the window.
 
 The readout under the graph (`xc=`, `yc=`, `∫dx=`) and its numbers in Normal 1 are our reading
 of the guide [TBC]: to check on the emulator. Nothing here imports Flet or SymPy.
@@ -238,7 +238,7 @@ def _turning(function: Function, low: float, high: float, *, maximum: bool) -> l
             x, y = find(function, x0, x2)
         except ArithmeticError, ValueError:
             continue
-        polished = _polished(function, x, x2 - x0)
+        polished = _polished(function, x, x0, x2)
         if polished is None:
             continue  # the slope does not change sign there: a pole, not a turning point
         x = polished
@@ -251,19 +251,23 @@ def _turning(function: Function, low: float, high: float, *, maximum: bool) -> l
     return _distinct(found, high - low)
 
 
-def _polished(function: Function, x: float, span: float) -> float | None:
-    """A turning point found by golden section (good to about 10⁻⁸) made good to ten digits:
-    the zero of the slope near it. None if the slope does not change sign there."""
-    near = max(1e-6 * span, 1e-9 * max(1.0, abs(x)))
-    try:
-        return find_zero(
-            lambda t: derivative(function, t),
-            x - near,
-            x + near,
-            tolerance=_EXACT * max(1.0, abs(x)),
-        )
-    except ArithmeticError, ValueError:
-        return None
+def _polished(function: Function, x: float, x0: float, x2: float) -> float | None:
+    """A turning point found by golden section made good to ten digits: the zero of the slope
+    near it, or else between the samples either side (on a steep curve such as 100 - x²,
+    golden section can miss by more than the near bracket). None if the slope does not change
+    sign there."""
+    near = max(1e-6 * (x2 - x0), 1e-9 * max(1.0, abs(x)))
+    for left, right in ((max(x0, x - near), min(x2, x + near)), (x0, x2)):
+        try:
+            return find_zero(
+                lambda t: derivative(function, t),
+                left,
+                right,
+                tolerance=_EXACT * max(1.0, abs(x)),
+            )
+        except ArithmeticError, ValueError:
+            continue
+    return None
 
 
 def _inflections(function: Function, low: float, high: float) -> list[Found]:
@@ -274,14 +278,25 @@ def _inflections(function: Function, low: float, high: float) -> list[Found]:
     for (_, y0), (x1, y1), (_, y2) in zip(points, points[1:], points[2:], strict=False):
         if y0 is not None and y1 is not None and y2 is not None:
             bends.append((x1, y0 - 2 * y1 + y2, max(abs(y0), abs(y1), abs(y2))))
-    for (x0, b0, size0), (x1, b1, size1) in itertools.pairwise(bends):
-        if b0 != 0 and b1 != 0 and (b0 < 0) != (b1 < 0):
-            try:
-                x, y = find_inflection(function, x0, x1)
-            except ArithmeticError, ValueError:
-                continue
-            if abs(y) <= 2 * max(size0, size1, 1.0):  # not a pole's jump (tan x at π/2)
-                found.append(Found(x, y))
+    brackets = [
+        (x0, x1, max(s0, s1))
+        for (x0, b0, s0), (x1, b1, s1) in itertools.pairwise(bends)
+        if b0 != 0 and b1 != 0 and (b0 < 0) != (b1 < 0)
+    ]
+    # A bend exactly zero at a sample (x³ at 0 in a window the same both sides of 0): the
+    # bracket is its neighbours.
+    brackets += [
+        (x0, x2, max(s0, s2))
+        for (x0, b0, s0), (_, b1, _), (x2, b2, s2) in zip(bends, bends[1:], bends[2:], strict=False)
+        if b1 == 0 and b0 != 0 and b2 != 0 and (b0 < 0) != (b2 < 0)
+    ]
+    for left, right, size in brackets:
+        try:
+            x, y = find_inflection(function, left, right)
+        except ArithmeticError, ValueError:
+            continue
+        if abs(y) <= 2 * max(size, 1.0):  # not a pole's jump (tan x at π/2)
+            found.append(Found(x, y))
     return _distinct(found, high - low)
 
 
@@ -291,7 +306,7 @@ def _intersections(
     if other is None:
         return []
     gap = _roots(lambda x: function(x) - other(x), low, high)
-    return [Found(f.x, function(f.x)) for f in gap]
+    return [Found(f.x, y) for f in gap if (y := _value(function, f.x)) is not None]
 
 
 def _ordered(given: tuple[float, ...]) -> tuple[float, float]:

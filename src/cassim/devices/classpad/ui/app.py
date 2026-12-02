@@ -1097,7 +1097,7 @@ class ClassPadApp:
         def done(_: object) -> None:
             try:
                 x, y = (
-                    _table_value(name, field.value or "")
+                    _field_value(name, field.value or "")
                     for name, field in zip(zooms.FACTOR_FIELDS, fields, strict=True)
                 )
                 for zoom_in in (True, False):  # refuses a factor that gives no window
@@ -1438,7 +1438,7 @@ class ClassPadApp:
 
     def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
         """The values a G-Solve item needs: x (y-Cal), y (x-Cal), or a lower and an upper x
-        (fMax, fMin, ∫dx) [TBC: the device asks by moving a cursor or typing; we type]."""
+        (∫dx) [TBC: the device asks by moving a cursor or typing; we type]."""
         labels = {"x": ("x",), "y": ("y",), "range": ("Lower", "Upper")}[needs]
         fields = [
             ft.TextField(label=label, dense=True, width=140, autofocus=index == 0)
@@ -1448,9 +1448,12 @@ class ClassPadApp:
 
         def done(_: object) -> None:
             try:
-                given = tuple(parse_window_value(f.value or "") for f in fields)
+                given = tuple(
+                    _field_value(label, f.value or "")
+                    for label, f in zip(labels, fields, strict=True)
+                )
             except ValueError as error:
-                problem.value = str(error).capitalize()
+                problem.value = _sentence(str(error))
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
@@ -1745,6 +1748,7 @@ class ClassPadApp:
         table gives it the cursor keys."""
         showing = self.lower != "table"
         self.end_sketch_tool()
+        self.box_zoom, self.box_from = False, None
         self.lower = "table" if showing else "graph"
         self.table_active = showing
         self.analysis = None
@@ -1866,15 +1870,16 @@ class ClassPadApp:
 
         def done(_: object) -> None:
             try:
-                values = [_table_value(name, fields[name].value or "") for name in names]
+                values = [_field_value(name, fields[name].value or "") for name in names]
                 table_input = TableInput(*values)
             except ValueError as error:
-                problem.value = str(error).capitalize()
+                problem.value = _sentence(str(error))
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
             self.page.pop_dialog()
             self.table_input, self.table_cursor = table_input, TableCursor()
+            self.box_zoom, self.box_from = False, None
             self.lower, self.table_active, self.analysis = "table", True, None
             if self.app_name != GRAPH_APP:
                 self.show_app(GRAPH_APP)
@@ -1909,7 +1914,7 @@ class ClassPadApp:
                 values = [parse_window_value(fields[name].value or "") for name in names]
                 window = Window(*values)
             except ValueError as error:
-                problem.value = str(error).capitalize()
+                problem.value = _sentence(str(error))
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
@@ -2260,7 +2265,10 @@ class ClassPadApp:
         self.page.controls.clear()
 
     def on_key(self, event: ft.KeyboardEvent) -> None:
-        """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's."""
+        """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's.
+        A dialog's keys are its own (an arrow in View Window's field moves the caret only)."""
+        if self._dialog_open():
+            return
         action = _ANALYSIS_KEYS.get(event.key)
         if action == kb.ESC and self.box_zoom:
             self.end_box_zoom()
@@ -2274,6 +2282,11 @@ class ClassPadApp:
             self._analysis_key(action)
         elif action and self._on_table() and not self.editor_focused:
             self._table_key(action)
+
+    def _dialog_open(self) -> bool:
+        """A dialog has the keyboard (Flet's open-dialog stack, read defensively)."""
+        stack = getattr(self.page, "_dialogs", None)
+        return any(getattr(d, "open", False) for d in getattr(stack, "controls", []) or [])
 
     def _browser_changed(self) -> None:
         """The page reported what the browser offers, after the first layout: whether a finger
@@ -3153,13 +3166,15 @@ _SAME_SPOT = 2.0  # pixels: Line's second tap closer than this to the first is n
 
 def _sentence(text: str) -> str:
     """A message with its first letter a capital and the rest as written; a first word with a
-    capital in it already (a field's name, `xFact`) stays as it is."""
+    capital in it already (a field's name, `xFact`), or a single letter (the variable x),
+    stays as it is."""
     first = text.split(" ", 1)[0]
-    return text if first != first.lower() else text[:1].upper() + text[1:]
+    keep = first != first.lower() or len(first) == 1
+    return text if keep else text[:1].upper() + text[1:]
 
 
-def _table_value(name: str, text: str) -> float:
-    """A Table Input field's number, or a message naming the field."""
+def _field_value(name: str, text: str) -> float:
+    """A dialog field's number (Table Input, G-Solve), or a message naming the field."""
     try:
         return parse_window_value(text)
     except ValueError as error:

@@ -138,3 +138,32 @@ def test_answers_are_good_to_the_ten_digits_shown() -> None:
     assert gsolve.readout("min", bottom) == "xc=1   yc=-2"
     roots = gsolve.solve("root", cubic, DEFAULT_WINDOW)
     assert gsolve.readout("root", roots[-1]) == "xc=1.732050808   yc=0"
+
+
+def test_a_steep_turning_point_and_an_inflection_on_a_sample_are_found() -> None:
+    """Golden section misses 100 - x²'s top by more than the near bracket, and x³'s bend is
+    exactly 0 at the sample x = 0 in a window the same both sides of 0 (code review, batch
+    2026-12-03)."""
+    window = Window(-10, 10, -10, 10)
+    for top in (100.0, 1000.0):
+        assert [(f.x, f.y) for f in gsolve.solve("max", lambda x, t=top: t - x * x, window)] == [
+            (pytest.approx(0, abs=1e-9), pytest.approx(top))
+        ]
+        found = gsolve.solve("fmax", lambda x, t=top: t - x * x, window)
+        assert (found[0].x, found[0].y) == (pytest.approx(0, abs=1e-9), pytest.approx(top))
+    assert [f.x for f in gsolve.solve("inflection", lambda x: x**3, window)] == [
+        pytest.approx(0, abs=1e-9)
+    ]
+    assert [f.x for f in gsolve.solve("inflection", cubic, window)] == [pytest.approx(0, abs=1e-9)]
+    assert len(gsolve.solve("inflection", math.sin, window)) == 7
+    assert [f.y for f in gsolve.solve("max", lambda x: 1 / (x * x - 1), Window(-3, 3, -5, 5))] == [
+        pytest.approx(-1)
+    ]  # the poles at ±1 are not turning points
+
+
+def test_one_undefined_intersection_keeps_the_others() -> None:
+    def holed(x: float) -> float:  # (x² - 1)/(x - 1), undefined at 1
+        return (x * x - 1) / (x - 1)
+
+    found = gsolve.solve("intersection", holed, Window(-5, 5, -5, 5), other=lambda x: x * x - 1)
+    assert [f.x for f in found] == [pytest.approx(-1), pytest.approx(2)]

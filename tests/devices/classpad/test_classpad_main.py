@@ -115,12 +115,14 @@ class FakePage(SimpleNamespace):
         )  # fmt: skip
         self.tasks: list[Coroutine[Any, Any, Any]] = []
         self.dialogs: list[ft.AlertDialog] = []
+        self._dialogs = SimpleNamespace(controls=self.dialogs)  # as Flet's open-dialog stack
 
     def show_dialog(self, dialog: ft.AlertDialog) -> None:
+        dialog.open = True
         self.dialogs.append(dialog)
 
     def pop_dialog(self) -> None:
-        self.dialogs.pop()
+        self.dialogs.pop().open = False
 
     def add(self, control: ft.Control) -> None:
         self.controls.append(control)
@@ -1866,3 +1868,32 @@ def test_a_device_that_fits_does_not_scroll_so_a_vertical_drag_is_the_graphs() -
     tiny.cassim_action("view:handheld")
     small: Any = tiny.root.content
     assert small.scroll == ft.ScrollMode.AUTO
+
+
+def test_a_dialogs_keys_do_not_move_what_is_behind_it() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_trace()
+    before = readout(app)
+    app.open_view_window()
+    app.on_key(key_event("Arrow Right"))  # the field's caret, not the trace cursor
+    assert readout(app) == before
+    app.page.pop_dialog()
+    app.on_key(key_event("Arrow Right"))
+    assert readout(app) != before
+
+
+def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_box_zoom()
+    app.toggle_table()
+    assert not app.box_zoom
+    app.toggle_table()
+    assert app.graph_canvas.content is app.graph_gestures  # a drag pans again
+    dialog = app.ask_gsolve("y_cal", "y1", "x")
+    content: Any = dialog.content
+    content.controls[0].controls[0].value = ""
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert content.controls[1].value == "x is empty"
