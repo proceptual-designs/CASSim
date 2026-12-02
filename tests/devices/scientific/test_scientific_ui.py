@@ -24,6 +24,7 @@ from cassim.app.theme import THEMES, contrast
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts
 from cassim.devices.scientific.examples import EXAMPLES
+from cassim.devices.scientific.keylog import KeyLog
 from cassim.devices.scientific.layout import Frac, Sqrt, Text
 from cassim.devices.scientific.layouts import LAYOUTS
 from cassim.devices.scientific.state import ScientificState
@@ -1154,4 +1155,47 @@ def test_start_in_is_kept_and_used_next_time() -> None:
     page.drop_tasks()
     again, _, page = started(store=shell.store)
     assert again.view == "tablet"
+    page.drop_tasks()
+
+
+def test_the_key_log_breaks_the_line_after_equals() -> None:
+    """The key press history (owner's layout, 2026-12-02): a line per calculation."""
+    log = KeyLog()
+    for face in ("1", "+", "1"):
+        log.press(face)
+    log.press("=", ends_line=True)
+    log.press("2")
+    assert log.lines == [["1", "+", "1", "="], ["2"]]
+    assert log.text() == "[1] [+] [1] [=]\n[2]"
+    log.clear()
+    assert log.empty
+
+
+def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> None:
+    """Computer view is one window, as TI's emulator is: the calculator, then a column with a
+    larger copy of the display above the key press history."""
+    app, shell, page = started(FakePage(1500, 900))
+    assert app.view == "computer"
+    assert app.side_shown
+    assert app.body.controls == [app.calculator, app.side]
+    assert app.big_lcd.width > app.lcd.width  # the display again, larger
+    for face in ("1", "+", "1", "="):
+        key = next(key for key in app.shown_layout.all_keys() if key.face == face)
+        app.on_layout_key(key)
+    assert app.keylog.lines[0] == ["1", "+", "1", "="]
+    assert len(app.log_lines.controls) == 1  # one calculation, one line
+    app.copy_keylog()
+    assert shell.copied[-1] == "[1] [+] [1] [=]"
+    app.clear_keylog()
+    assert app.keylog.empty
+    app.set_view("tablet")  # Tablet and Handheld keep the calculator and its tutorials only
+    assert not app.side_shown
+    assert app.body.controls == [app.calculator, app.panel]
+    page.drop_tasks()
+
+
+def test_a_narrow_computer_window_keeps_one_column() -> None:
+    app, _, page = started(FakePage(700, 800))
+    app.set_view("computer")
+    assert not app.side_shown
     page.drop_tasks()

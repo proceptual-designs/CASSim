@@ -37,6 +37,7 @@ from cassim.app.theme import DEFAULT_THEME, INK_ON_DARK, INK_ON_LIGHT
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
+from cassim.devices.scientific.keylog import KeyLog
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
 from cassim.devices.scientific.state import Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
@@ -63,6 +64,12 @@ BASE_WIDTH = 360.0  # the calculator at scale 1
 BAR_HEIGHT = 48.0
 PANEL_WIDTH = 330.0
 BODY_GAP = 20  # between the calculator and the tutorials beside it
+# Computer view: the calculator in one column; in the next, a larger copy of its display above
+# the key press history (and the tutorials, when they are on), as one window (owner, 2026-12-02)
+SIDE_MIN = 360.0  # the least width the second column needs, else the tutorials wrap below
+SIDE_MAX = 720.0
+BIG_LCD_MAX = 2.4  # the larger display's most scale
+LOG_KEY = 14.0  # a key's label in the key press history
 MIN_SCALE = 0.7
 MAX_SCALE = 1.3
 # On a phone (`cassim.app.sizes`) the calculator fills the screen, its keys grow to use the
@@ -169,6 +176,9 @@ class ScientificApp:
         self.shown_layout: Layout = layouts.DEFAULT  # the keypad drawn (a lesson may differ)
         self.pending: list[str] = []  # SHIFT or ALPHA pressed, waiting for the next key
         self.pressed_faces: list[str] = []  # the keys a lesson has seen, as labelled
+        self.keylog = KeyLog()  # every key pressed, for the history in Computer view
+        self.side_shown = False  # Computer view's second column: the larger display, the history
+        self.big_scale = 1.0
         self._build()
 
     @property
@@ -277,6 +287,34 @@ class ScientificApp:
         )
         self.calculator = ft.Container()
         self.panel = ft.Container(width=PANEL_WIDTH)
+        self.big_lcd = ft.Container()  # Computer view: the display again, larger
+        self.log_lines = ft.ListView(spacing=10, auto_scroll=True, expand=True)
+        self.log_panel = ft.Container(
+            ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Text("Key press history", size=14, weight=ft.FontWeight.W_600),
+                            ft.Container(expand=True),
+                            ft.IconButton(
+                                icon=ft.Icons.CONTENT_COPY,
+                                tooltip="Copy the key press history",
+                                on_click=lambda _: self.copy_keylog(),
+                            ),
+                            ft.TextButton("Clear", on_click=lambda _: self.clear_keylog()),
+                        ],
+                        spacing=4,
+                    ),
+                    self.log_lines,
+                ],
+                spacing=4,
+                expand=True,
+            ),
+            padding=ft.Padding.symmetric(horizontal=12, vertical=6),
+            border_radius=10,
+            height=260,
+        )
+        self.side = ft.Column([self.big_lcd, self.log_panel], spacing=16, tight=True)
         self.body = ft.Row(
             [self.calculator, self.panel],
             wrap=True,
@@ -577,7 +615,12 @@ class ScientificApp:
     # ---- the screen ----
 
     def _draw_lcd(self) -> None:
-        s = self.scale
+        """The display, and in Computer view its larger copy beside the calculator."""
+        self._paint_lcd(self.lcd, self.scale)
+        if self.side_shown:
+            self._paint_lcd(self.big_lcd, self.big_scale)
+
+    def _paint_lcd(self, lcd: ft.Container, s: float) -> None:
         skin = self.skin
         state = self.state
         shown = state.display()
@@ -610,11 +653,11 @@ class ScientificApp:
         )
         body: ft.Control
         if shown.kind == "off":
-            self.lcd.bgcolor = skin.lcd_dim
-            self.lcd.content = None
-            _safe_update(self.lcd)
+            lcd.bgcolor = skin.lcd_dim
+            lcd.content = None
+            _safe_update(lcd)
             return
-        self.lcd.bgcolor = skin.lcd
+        lcd.bgcolor = skin.lcd
         if shown.kind == "menu":
             body = self._menu_body(shown, ink)
         elif shown.kind == "grid":
@@ -655,10 +698,8 @@ class ScientificApp:
         # SETUP CONT: the characters fade as the contrast is lowered (the default is the darkest
         # the theme draws, so raising it above 0 changes nothing)
         opacity = 1.0 + 0.1 * min(0, self.state.contrast)
-        self.lcd.content = ft.Column(
-            [annunciators, body], spacing=2 * s, expand=True, opacity=opacity
-        )
-        _safe_update(self.lcd)
+        lcd.content = ft.Column([annunciators, body], spacing=2 * s, expand=True, opacity=opacity)
+        _safe_update(lcd)
 
     def _menu_body(self, shown: Display, ink: str) -> ft.Control:
         s = self.scale
@@ -830,6 +871,42 @@ class ScientificApp:
         self._paint_keys()
         self._paint_bar()
         self._draw_panel()
+        self._draw_keylog()
+
+    def _draw_keylog(self) -> None:
+        """The key press history: each key as a small keycap, a line per calculation."""
+        if not self.side_shown:
+            return
+        skin, theme = self.skin, self.theme
+        self.log_panel.bgcolor = theme.home_card
+        self.log_panel.border = ft.Border.all(1, theme.chip_edge)
+
+        def cap(face: str) -> ft.Control:
+            return ft.Container(
+                ft.Text(face, size=LOG_KEY, weight=ft.FontWeight.W_600, color=theme.key_text),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+                bgcolor=theme.key,
+                border=ft.Border.all(1, theme.chip_edge),
+                border_radius=5,
+            )
+
+        lines = [line for line in self.keylog.lines if line]
+        self.log_lines.controls = [
+            ft.Container(
+                ft.Row([cap(face) for face in line], spacing=6, run_spacing=6, wrap=True),
+                padding=ft.Padding.only(bottom=8),  # some space after each =
+                border=ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge)),
+            )
+            for line in lines
+        ] or [ft.Text("Keys you press appear here.", size=13, color=skin.badge_sub)]
+        _safe_update(self.log_panel)
+
+    def copy_keylog(self) -> None:
+        self.shell.copy(self.keylog.text())
+
+    def clear_keylog(self) -> None:
+        self.keylog.clear()
+        self._draw_keylog()
 
     # ------------------------------------------------------------------------------------------
     # start, stop, size
@@ -958,7 +1035,15 @@ class ScientificApp:
         tall = room / self.layout_height()
         beside = self.view == TABLET and self.panel_open  # the tutorials take room across
         panel_w = min(PANEL_WIDTH, page_w - margin)
+        # Computer: the second column (larger display, key press history) when there is room
+        side = (
+            self.view == COMPUTER
+            and not phone
+            and page_w - margin >= BASE_WIDTH + BODY_GAP + SIDE_MIN
+        )
         wide = (page_w - margin - (panel_w + BODY_GAP if beside else 0)) / BASE_WIDTH
+        if side:
+            wide = min(wide, (page_w - margin - SIDE_MIN - BODY_GAP) / BASE_WIDTH)
         smallest = PHONE_MIN_SCALE if phone else MIN_SCALE
         scale = max(smallest, min(PHONE_MAX_SCALE if phone else MAX_SCALE, tall, wide))
         stretch = 1.0
@@ -970,14 +1055,41 @@ class ScientificApp:
             self.scale, self.stretch = scale, stretch
             self._build_calculator()
         self.body_frame.padding = 2 if phone else 12
-        # Computer: the tutorials beside when they fit, else below; Tablet: always beside;
-        # Handheld: always below, as wide as the window
-        self.body.wrap = self.view != TABLET
-        self.panel.width = page_w - margin if self.view == HANDHELD else panel_w
+        # Computer: the calculator, then a column with the larger display, the key press
+        # history and the tutorials; Tablet: the tutorials always beside; Handheld: always
+        # below, as wide as the window
+        self.side_shown = side
+        if side:
+            self._place_side(page_w - margin - BASE_WIDTH * scale - BODY_GAP - 24, room)
+        else:
+            self.body.controls = [self.calculator, self.panel]
+            self.body.wrap = self.view != TABLET
+            self.panel.width = page_w - margin if self.view == HANDHELD else panel_w
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
         self._phone_bar(phone=phone)
         self.refresh()
         _safe_update(self.body)
+
+    def _place_side(self, room_w: float, room: float) -> None:
+        """Computer view's second column, `room_w` wide at most: the larger display, the key
+        press history and, when they are on, the tutorials, sharing the window's height."""
+        side_w = min(SIDE_MAX, room_w)
+        self.big_scale = max(1.0, min(BIG_LCD_MAX, side_w / (BASE_WIDTH - 28)))
+        big = self.big_scale
+        self.big_lcd.width = (BASE_WIDTH - 28) * big
+        self.big_lcd.height = 112 * big
+        self.big_lcd.border_radius = 8 * big
+        self.big_lcd.border = ft.Border.all(3, self.skin.lcd_edge)
+        self.big_lcd.padding = ft.Padding.symmetric(horizontal=8 * big, vertical=4 * big)
+        self.log_panel.width = side_w
+        self.log_panel.height = max(200.0, room - 112 * big - 16 - 24)
+        self.panel.width = side_w
+        self.side.width = side_w
+        self.side.controls = [self.big_lcd, self.log_panel, self.panel]
+        if self.panel_open:  # the tutorials share the column with the history
+            self.log_panel.height = max(160.0, (room - 112 * big - 32) / 3)
+        self.body.controls = [self.calculator, self.side]
+        self.body.wrap = False
 
     def apply_theme(self, appearance: Appearance | None = None) -> None:
         """Draw in the shared theme, or in `appearance` while the dialog previews it."""
@@ -1043,6 +1155,9 @@ class ScientificApp:
             self.feedback, self.feedback_ok = "", True
         if key is not None:
             self.pressed_faces.append(key.face)
+        self.keylog.press(
+            key.face if key is not None else " ".join(produced), ends_line=k.EQ in produced
+        )
         for canonical in produced:
             self.state.press(canonical)
         self.pending = list(effect) if only_modifiers else []
