@@ -147,7 +147,8 @@ def _published(factory: pytest.TempPathFactory, name: str, base: str) -> Path:
         if not done.exists():
             shared.mkdir(parents=True, exist_ok=True)
             with patch.object(publish, "STAGE", shared / "stage" / "app"):
-                publish.build(shared / "dist", base)
+                testing = publish.with_preview(publish.bundles()["all"])  # as the testing site
+                publish.build(shared / "dist", base, testing)
             done.write_text("ok", encoding="utf-8")
     return shared / "dist"
 

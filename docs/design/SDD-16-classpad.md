@@ -99,7 +99,7 @@ Differences from the Nspire dialect that the parser and catalogue must handle (d
 ### 4.2 Settings and display
 
 - Basic Format: Standard or Decimal, Algebra or Assistant, Real or Complex, Radian, Degree or Grad, Normal 1, Normal 2, Fix 0–9 or Sci 0–9, Descending Order, Variable is Real, Q1 and Q3 on data. Defaults are Standard, Algebra, Real, Radian and Normal 1. The status bar shows `Alg Standard Real Rad`, and tapping an item toggles it.
-- VCE presets (FR-CPD-005) for Methods, Specialist and General: [TBC] with Simon, which settings each course expects.
+- VCE presets (FR-CPD-005) for Methods, Specialist and General, proposed 2026-12-03 as the Nspire's presets in the ClassPad's words (`dialect/settings.py` `COURSES`): Methods is the device's default (Standard, Real, Radian, Normal 1); Specialist is Complex; General is Decimal and Degree. `--course` opens the ClassPad with one. [TBC] with VCE teachers who use the ClassPad.
 - Normal 1 shows 10 significant digits, in exponent form below 10⁻² and from 10¹⁰ (`1.666666667ᴇ−3`, `2.5ᴇ+10`, with an explicit sign). Normal 2 changes form below 10⁻⁹. Fix and Sci as in the guide. The canonical symbols stay CASSim's (`ⅇ`, `ⅈ`, `ᴇ`, `π`, `∞`), and the ClassPad formatter decides where they appear.
 - Results: solutions as lists `{x=−2,x=3}`, `No Solution`, `Undefined`, `TRUE` and `FALSE`, `const(1)` and `constn(1)`. A mixed exact and decimal entry in Standard mode, and Decimal mode's `^0.5`, are open (section 9).
 - Errors: the guide's error list (digest section 5.1) becomes the dialect's error table, with CASSim's own message wording where the device's wording is more than a short label.

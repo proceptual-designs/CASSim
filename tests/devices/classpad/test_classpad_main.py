@@ -22,6 +22,7 @@ from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
 from cassim.app.main import Application
 from cassim.app.shell import BrowserOffers
+from cassim.core.settings import PRESETS
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -1897,3 +1898,17 @@ def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
     assert content.controls[1].value == "x is empty"
+
+
+def test_course_presets_are_the_nspires_in_the_classpads_words() -> None:
+    """FR-CPD-005: Methods is the device's default, Specialist Complex, General Decimal and
+    Degree; `--course` opens the ClassPad with them."""
+    for course, chosen in basic_format.COURSES.items():
+        mine = basic_format.settings(chosen)
+        assert basic_format.from_core(PRESETS[course]) == mine
+        assert mine.digits == "normal1"
+    assert basic_format.COURSES["methods"] == basic_format.DEFAULTS
+    shell = FakeShell(None)
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start(settings=PRESETS["general"]))
+    assert basic_format.status_words(app.calculator.settings)[1:] == ("Decimal", "Real", "Deg")

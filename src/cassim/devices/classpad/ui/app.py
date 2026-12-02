@@ -79,6 +79,7 @@ if TYPE_CHECKING:
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
+    from cassim.core.settings import Settings
     from cassim.device.wizard import Wizard
 
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
@@ -320,6 +321,7 @@ class ClassPadApp:
         self.analysis_menu = ft.SubmenuButton(content="Analysis", controls=self._analysis_menu())
         self.analysis: Analysis | None = None  # Trace or a G-Solve item on the graph
         self.editor_focused = False  # a Graph Editor line has the computer's keys
+        self.debug = False  # `#/classpad/debug` prints results for the end-to-end tests
         # each device menu and its label (the ⚙ menu has an icon)
         self.device_menus: dict[ft.SubmenuButton, str] = {
             self.settings_menu: "",
@@ -1435,6 +1437,9 @@ class ClassPadApp:
         found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
         self.analysis = Analysis(action, name, found=found, other=other, given=given)
         self.refresh()
+        if self.debug:
+            shown = gsolve.readout(action, found[0]) if found else "No Solution"
+            print(f"CASSIM: GRAPH {shown}", flush=True)
 
     def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
         """The values a G-Solve item needs: x (y-Cal), y (x-Cal), or a lower and an upper x
@@ -2243,7 +2248,10 @@ class ClassPadApp:
 
     # ---- the shell --------------------------------------------------------------------------
 
-    async def start(self, **_options: object) -> None:
+    async def start(self, settings: Settings | None = None, **_options: object) -> None:
+        """Open the app. `settings` (the command line's `--course` and `--set`) replace the
+        Basic Format of the document recovered."""
+        self.debug = "debug" in (getattr(self.page, "url", "") or "")
         self.page.title = f"{about.product_name()} ClassPad"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
@@ -2257,7 +2265,10 @@ class ClassPadApp:
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         await self._restore()
+        if settings is not None:
+            self.calculator.settings = basic_format.from_core(settings)
         self.refresh()
+        print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
 
     def unmount(self) -> None:
         self.shell.changed = lambda: None
@@ -2996,6 +3007,9 @@ class ClassPadApp:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
             self._set_entry("", field=self.entry)
             self.editing = None
+            if self.debug and self.area.pairs:
+                last = self.area.pairs[-1]
+                print(f"CASSIM: RESULT {last.error or last.text}", flush=True)
         except asyncio.CancelledError:
             pass  # the entry stays in the entry line, as typed
         finally:

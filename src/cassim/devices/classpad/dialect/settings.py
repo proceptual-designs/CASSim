@@ -18,8 +18,31 @@ _ANGLE = {"rad": Angle.RADIAN, "deg": Angle.DEGREE, "grad": Angle.GRADIAN}
 _DOMAIN = {"real": Domain.REAL, "complex": Domain.RECTANGULAR}
 
 
+# CASSim's course presets (FR-CPD-005), the Nspire's (`core.settings.PRESETS`) in the
+# ClassPad's words: Methods is the device's own default; Specialist works in Complex, since its
+# course has complex numbers; General works in Decimal and Degree, as its Nspire preset does
+# (Approximate, Degree). Normal 1 throughout. [TBC] with VCE teachers who use the ClassPad.
+COURSES: dict[str, dict[str, object]] = {
+    "methods": DEFAULTS,
+    "specialist": {**DEFAULTS, "domain": "complex"},
+    "general": {**DEFAULTS, "format": "decimal", "angle": "deg"},
+}
+
+
 def default_settings() -> Settings:
     return settings(DEFAULTS)
+
+
+def from_core(chosen: Settings) -> Settings:
+    """A course preset or `--set` from the command line (the Nspire's settings) as a Basic
+    Format: its angle, Decimal or Standard, and Real or Complex; the ClassPad's Normal 1."""
+    return Settings(
+        angle=chosen.angle if chosen.angle in _ANGLE_KEYS else Angle.RADIAN,
+        calc=Calc.APPROXIMATE if chosen.calc is Calc.APPROXIMATE else Calc.AUTO,
+        domain=Domain.REAL if chosen.domain is Domain.REAL else Domain.RECTANGULAR,
+        digits="normal1",
+        case=Case.SENSITIVE,
+    )
 
 
 def settings(basic_format: dict[str, object], base: Settings | None = None) -> Settings:

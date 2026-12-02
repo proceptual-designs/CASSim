@@ -13,6 +13,8 @@ import pytest
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from tools import publish
 
+from cassim import bundle as repo_bundle
+
 
 def test_pyodide_download_retries_transient_server_failure() -> None:
     """FR-PWA-002: a temporary CDN failure must not break an offline build."""
@@ -314,3 +316,25 @@ def test_pypi_wheels_have_hashes_in_uv_lock() -> None:
         assert len(publish.locked_wheel_sha256(found[0])) == 64
     with pytest.raises(RuntimeError, match="not in uv"):
         publish.locked_wheel_sha256("nothing-0.0-py3-none-any.whl")
+
+
+def test_only_the_testing_site_holds_the_devices_being_built() -> None:
+    """FR-PROF-013: the ClassPad (`cassim.bundle.PREVIEW`) is on the testing site's Home, and
+    no stable site ships it until it is released."""
+    built: list[publish.Bundle] = []
+
+    class Staged(Exception):
+        pass
+
+    def stage(_version: str, chosen: publish.Bundle) -> None:
+        built.append(chosen)
+        raise Staged
+
+    for source in ("CASSim-calc", "CASSim-app"):
+        with patch.object(publish, "stage", stage), pytest.raises(Staged):
+            publish.build(Path("unused"), "", source=source)
+    testing, stable = built
+    assert set(repo_bundle.PREVIEW) <= set(testing.devices)
+    assert not set(repo_bundle.PREVIEW) & set(stable.devices)
+    assert testing.devices[: len(stable.devices)] == stable.devices
+    assert publish.with_preview(publish.bundles()["tin"]).devices == ("nspire",)
