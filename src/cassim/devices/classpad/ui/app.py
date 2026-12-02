@@ -790,7 +790,7 @@ class ClassPadApp:
         size = px(13) if self.device else None
         for index, function in enumerate(self.graph.functions):
             tick, field, problem = self.graph_rows[function.name]
-            tick.value = function.checked
+            tick.value = function.checked and bool(function.expression)  # empty: unticked
             tick.visual_density = ft.VisualDensity.COMPACT if self.device else None
             tick.scale = 0.8 * self.plan.scale if self.device else None
             problem.value, problem.visible = function.error, bool(function.error)
