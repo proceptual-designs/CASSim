@@ -112,9 +112,24 @@ LOCK_NAME = "local_ci.lock"
 SKIP_VARIABLE = "CASSIM_SKIP_LOCAL_CI"
 
 
+def browser_workers() -> tuple[str, ...]:
+    """Run the browser tests on two workers on this machine, a test file to each at a time:
+    the whole suite took 16.6 minutes against about 40 on one (2026-12-02). Not on GitHub
+    Actions, whose runners are smaller and where this has not been tried; one worker where
+    there are fewer than four cores. `CASSIM_E2E_WORKERS` overrides it."""
+    chosen = os.environ.get("CASSIM_E2E_WORKERS", "")
+    if chosen.isdigit():
+        count = int(chosen)
+    elif os.environ.get("GITHUB_ACTIONS") or (os.cpu_count() or 1) < 4:
+        count = 1
+    else:
+        count = 2
+    return ("-n", str(count), "--dist", "loadfile") if count > 1 else ()
+
+
 def browser_steps(*, full: bool) -> tuple[tuple[str, ...], ...]:
     tests = ("tests/e2e",) if full else BROWSER_TESTS
-    return (SYNC, ("uv", "run", "pytest", "-m", "e2e", *tests))
+    return (SYNC, ("uv", "run", "pytest", "-m", "e2e", *browser_workers(), *tests))
 
 
 def browser_scope(changed: list[str]) -> tuple[str, str]:
