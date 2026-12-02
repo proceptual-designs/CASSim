@@ -78,6 +78,13 @@ class Plan:
         """Device units in pixels."""
         return units * self.scale
 
+    @property
+    def scrolls(self) -> bool:
+        """Whether the window scrolls: only when the device is held at its least scale and
+        may not fit. A window that scrolls takes every vertical drag on the device (Flutter's
+        scrollable wins them), so the graph and Zoom Box would get no vertical movement."""
+        return self.scale <= LEAST_SCALE
+
 
 def plan(view: str, width: float | None, height: float | None, *, touch: bool = False) -> Plan:
     """The scale that fits the Handheld or Tablet device in a window of `width` by `height`.

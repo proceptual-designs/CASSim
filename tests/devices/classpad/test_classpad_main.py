@@ -1822,3 +1822,20 @@ def test_a_tangent_where_the_graph_has_no_value_says_undefined() -> None:
     define(app, "y1", "√(x)")
     app.sketch_value("tangent", -1)
     assert app.sketch_message == "Undefined"
+
+
+def test_a_device_that_fits_does_not_scroll_so_a_vertical_drag_is_the_graphs() -> None:
+    """Pixel 6, 2026-12-03: with the window able to scroll, Flutter's scrollable took every
+    vertical drag on the device, so the graph did not pan up or down and Zoom Box got no
+    vertical movement. The window scrolls only when the device is held at its least scale."""
+    for width, height in ((411, 915), (390, 780), (1200, 1000), (1400, 800)):
+        assert not skin.plan("handheld", width, height).scrolls
+    assert skin.plan("handheld", 200, 300).scrolls  # too small to fit: it scrolls
+    phone = sized(411, 870)
+    assert phone.view == "handheld"
+    column: Any = phone.root.content
+    assert column.scroll is None
+    tiny = sized(200, 300)
+    tiny.cassim_action("view:handheld")
+    small: Any = tiny.root.content
+    assert small.scroll == ft.ScrollMode.AUTO
