@@ -9,12 +9,14 @@ from cassim.core.session import Session
 from cassim.device.editor import Kind, Template, format_target
 from cassim.device.engine import EngineCore, EngineError, RemoteSession, graph_compile_op
 from cassim.device.keys import Binding
+from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import Document, PageKind, loads
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
     graph_axis,
     graph_context,
+    graph_tools,
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import (
@@ -85,8 +87,7 @@ def test_default_axes_use_ticks_and_end_values_without_a_grid() -> None:
     points = segments[0].points
     assert ((220, 137), (220, 143)) in list(zip(points[::2], points[1::2], strict=True))
     labels = [shape.text for shape in axes.shapes if isinstance(shape, Label)]
-    # under Display digits, Float 8 in a new document (Simon, 2026-12-02)
-    assert labels == ["-10", "10", "x", "1", "6.6666667", "-6.6666667", "y", "1"]
+    assert labels == ["-10", "10", "x", "1", "6.67", "-6.67", "y", "1"]  # Float 3
 
 
 def test_axes_outside_the_window_do_not_draw_false_grid_lines() -> None:
@@ -1083,19 +1084,42 @@ def test_an_opened_value_is_drawn_selected_so_tab_then_typing_replaces_it() -> N
     assert graphs.axis_edit.text == "-105"
 
 
-def test_axis_values_follow_display_digits_and_open_as_drawn() -> None:
-    """FR-GRAPH-002 (Simon, 2026-12-02): the end and tick values are written under the
-    document's Display digits, and a value opens for typing as it is drawn."""
+def test_the_pages_display_digits_set_its_axis_values_and_coordinates() -> None:
+    """FR-GRAPH-002 (Simon, 2026-12-02): Menu > 9 Settings sets the page's own Display
+    Digits (Float 3 on a new page, graphs2 D1), which its axis values, coordinates and
+    readouts follow, and a value opens for typing as it is drawn. The document's Display
+    digits are the Calculator's and do not change them."""
     state, graphs = _axis_page()
-    graphs.session.settings = replace(graphs.session.settings, digits="float3")
-    named = graph_axis.labels(Viewport(graphs.window, 318, 212), True, (None, None), "float3")
+    graphs.session.settings = replace(graphs.session.settings, digits="float8")
+    assert graphs.label_digits == "float3"
+    shown: list[Wizard] = []
+    state.show_wizard = shown.append
+    state.run_action("graphs", "dialog:settings")
+    assert [field.label for field in shown[0].fields] == ["Display digits"]
+    assert shown[0].defaults() == {"digits": "float3"}
+    assert state.finish_wizard(shown[0], {"digits": "fix2"}) == []
+    assert graphs.label_digits == "fix2"
+    named = graph_axis.labels(Viewport(graphs.window, 318, 212), True, (None, None), "fix2")
     assert named["ymax"].text == "6.67"
-    assert named["ymin"].text == "-6.67"
-    assert graph_axis.number_text(0.5, "fix2") == "0.50"
-    assert graph_axis.number_text(0.0001, "float3") == "1ᴇ-4"
-    state.run_action("graphs", "axis_tap:ymax")
-    state.run_action("graphs", "axis_tap:ymax")
+    assert named["xmax"].text == "10.00"
+    assert graph_tools.coordinate_text(0.5, "fix2") == "0.50"
+    assert graph_tools.coordinate_text(0.0009) == "9.ᴇ-4"  # Float 3, as on the device
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
     assert graphs.axis_edit is not None
-    assert graphs.axis_edit.text == "6.67"
+    assert graphs.axis_edit.text == "10.00"
+    state.key_event("Escape")
+    graphs.label_digits = "float5"
+    assert (
+        graph_axis.labels(Viewport(graphs.window, 318, 212), True, (None, None), "float5")[
+            "ymax"
+        ].text
+        == "6.6667"
+    )
+    state.run_action("graphs", "axis_tap:ymax")
+    state.run_action("graphs", "axis_tap:ymax")
     state.key_event("Enter")  # nothing typed: the window keeps its own value
     assert graphs.window.y_max == 20 / 3
+    restored = graphs_of(loads(dumps(state.document)).current)  # saved with the page
+    assert restored is not None
+    assert restored.label_digits == "float5"

@@ -6,8 +6,9 @@ opens it, what is typed replaces it, Enter keeps it and Esc drops it. Tab keeps 
 round the four ends clockwise, or between the two tick values. An end sets that bound of the
 window; a tick value sets the spacing of that axis's ticks.
 
-The values are written under the document's Display digits (Simon, 2026-12-02), as Window
-Settings writes them, and a value opens for typing just as it is drawn.
+The values are written under the page's own Display digits, from Menu > 9 Settings (Float 3
+unless changed, graphs2 D1; Simon, 2026-12-02), as its coordinates are, and a value opens for
+typing just as it is drawn. The document's Display digits are the Calculator's, not these.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.dialect.numbers import decimal_text
 from cassim.graph.sampling import Viewport, automatic_tick_step, tick_values
 from cassim.graph.scene import Align, Fill, Label, Segments, Shape, Stroke
@@ -62,16 +64,17 @@ def ticks(scale: float | None, minimum: float, maximum: float) -> tuple[float, .
     )
 
 
-DEFAULT_DIGITS = "float8"  # a new document's Display digits
+DEFAULT_DIGITS = "float3"  # the Graphs settings' Display Digits on a new page (graphs2 D1)
+DIGITS = tuple(f"float{n}" for n in range(1, 13)) + tuple(f"fix{n}" for n in range(10))
 
 
 def number_text(value: float, digits: str = DEFAULT_DIGITS) -> str:
-    """A window value under Display digits (`floatN`, `fixN`): `6.6666667` in Float 8, `6.67`
-    in Float 3, with no trailing point (`10`, not the `10.` of a result)."""
+    """A value under Display digits (`floatN`, `fixN`): `6.67` in Float 3, `6.6666667` in
+    Float 8, with no trailing point (`10`, not the `10.` of a result)."""
     if not math.isfinite(value):
         return ""
     text = decimal_text(abs(Decimal(repr(value))), digits)
-    text = text.replace(".ᴇ", "ᴇ").removesuffix(".")
+    text = text.removesuffix(".")  # `10`, but `9.ᴇ-4` keeps its point, as on the device
     return f"-{text}" if value < 0 and text.strip("0.") else text
 
 
@@ -199,8 +202,29 @@ def _viewport(graphs: Graphs) -> Viewport:
 
 
 def digits(graphs: Graphs) -> str:
-    """The document's Display digits, from the page's Problem."""
-    return graphs.session.settings.digits
+    """The page's Display digits for its labels (Menu > 9 Settings)."""
+    return graphs.label_digits
+
+
+def settings_wizard(graphs: Graphs) -> Wizard:
+    """Menu > 9 Settings: the page's Display Digits, for its axis values, coordinates and
+    readouts. The dialog's other settings are not built."""
+    from cassim.device.keys import Binding  # noqa: PLC0415
+
+    return Wizard(
+        "Settings",
+        (
+            Field(
+                "digits",
+                "Display digits",
+                graphs.label_digits,
+                choices=tuple((name, name.title()) for name in DIGITS),
+            ),
+        ),
+        steps=lambda values: [
+            Binding("graphs", f"label_digits:{values.get('digits', DEFAULT_DIGITS)}")
+        ],
+    )
 
 
 def _drawn(graphs: Graphs) -> dict[str, Label]:
@@ -347,8 +371,13 @@ def _keep(graphs: Graphs, then: str | None) -> None:
 
 
 def perform(graphs: Graphs, argument: str) -> bool:
-    """The `graphs` action of a click on a label: `axis_tap:xmax`. False if not that."""
+    """The `graphs` action of a click on a label (`axis_tap:xmax`) or of the Settings dialog
+    (`label_digits:float4`). False if not one of those."""
     verb, _, name = argument.partition(":")
+    if verb == "label_digits":
+        if name in DIGITS:
+            graphs.label_digits = name
+        return True
     if verb != "axis_tap":
         return False
     tap(graphs, name)

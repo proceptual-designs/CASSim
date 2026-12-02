@@ -336,7 +336,8 @@ def coordinates_text(graphs: Graphs, x: float, y: float) -> str | None:
     for point in marked_points(graphs):
         sx, sy = viewport.window.to_screen(*point, viewport.width, viewport.height)
         if math.hypot(sx - x, sy - y) <= NEAR_PIXELS:
-            return f"({coordinate_text(point[0])}, {coordinate_text(point[1])})"
+            digits = graphs.label_digits
+            return f"({coordinate_text(point[0], digits)}, {coordinate_text(point[1], digits)})"
     index = curve_at(graphs, x, y)
     if index is None:
         return None

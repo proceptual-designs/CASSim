@@ -182,6 +182,7 @@ class Graphs:
         self.window = Window()
         self.show_axes = True
         self.show_end_values = True
+        self.label_digits = graph_axis.DEFAULT_DIGITS  # Menu > 9 Settings: Display Digits
         # The entry line shows on a new page, and goes after Enter or Esc so the plot has the
         # room, as on the device; Tab, ctrl+G, Menu > Graph entry/edit or typing bring it back
         # (Simon, 2026-11-30)
@@ -603,6 +604,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         ],
         "show_axes": graphs.show_axes,
         "show_end_values": graphs.show_end_values,
+        "label_digits": graphs.label_digits,
         "entry_shown": graphs.entry_shown,
         "grid_style": graphs.grid_style.value,
         "scales": [graphs.x_scale, graphs.y_scale],
@@ -684,6 +686,15 @@ def _saved_scales(saved: object) -> tuple[float | None, float | None]:
     return one(saved[0]), one(saved[1])
 
 
+def _saved_digits(saved: object) -> str:
+    """The page's Display digits as saved; Float 3 when absent (before 2026-12-02) or unknown."""
+    return (
+        saved
+        if isinstance(saved, str) and saved in graph_axis.DIGITS
+        else graph_axis.DEFAULT_DIGITS
+    )
+
+
 def load_graphs(
     page_type: PageType, problem: Problem, data: dict[str, Any]
 ) -> Generator[Any, None, Graphs]:
@@ -692,6 +703,7 @@ def load_graphs(
     graphs = new_graphs(problem)
     graphs.show_axes = data.get("show_axes") is not False
     graphs.show_end_values = data.get("show_end_values") is not False
+    graphs.label_digits = _saved_digits(data.get("label_digits"))
     graphs.entry_shown = data.get("entry_shown") is not False
     graphs.x_scale, graphs.y_scale = _saved_scales(data.get("scales"))
     grid_style = data.get("grid_style")

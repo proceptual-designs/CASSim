@@ -18,7 +18,6 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -74,7 +73,6 @@ _POINTER_STEPS = 160  # an arrow moves the zoom pointer 1/160 of the plot, 2 han
 _TRACE_STEP = 0.01  # automatic trace step: 1% of the width (decision 0034, item 7)
 _TRACE_MARGIN = 0.1  # a traced point off the top or bottom is brought 10% inside (R5-D11)
 _TYPED = frozenset("0123456789.-−")
-_FLOAT_DIGITS = 3  # the Graphs settings' Display Digits, Float 3 (graphs2 D1)
 _WINDOW_NAMES = ("xmin", "xmax", "ymin", "ymax")
 
 
@@ -98,36 +96,12 @@ class ToolState:
     request: tuple[str, str] | None = None
 
 
-def coordinate_text(value: float | None) -> str:
-    """A traced coordinate in Float 3: three significant digits from 1 up, three decimal places
-    below 1 (`4.71`, `0.027`, `-4.35`, `169`)."""
+def coordinate_text(value: float | None, digits: str = graph_axis.DEFAULT_DIGITS) -> str:
+    """A coordinate under the page's Display digits, Float 3 unless changed: three significant
+    digits from 1 up, three decimal places below 1 (`4.71`, `0.027`, `-4.35`, `169`)."""
     if value is None or not math.isfinite(value):
         return "undef"
-    if value == 0:
-        return "0"
-    text = _float_3(Decimal(repr(abs(value))))
-    return f"-{text}" if value < 0 else text
-
-
-def _float_3(value: Decimal) -> str:
-    """Float 3 as the Calculator shows it (`devices.nspire.dialect.format`), without the
-    trailing point. Written here because that formatter loads SymPy, which the UI worker must
-    not (decision 0027)."""
-
-    def trimmed(number: Decimal) -> str:
-        text = format(number, "f")
-        return text.rstrip("0").rstrip(".") if "." in text else text
-
-    smallest = Decimal(1).scaleb(-_FLOAT_DIGITS)
-    if smallest <= value < 1:
-        return trimmed(value.quantize(smallest, ROUND_HALF_UP))
-    step = Decimal(1).scaleb(value.adjusted() - _FLOAT_DIGITS + 1)
-    rounded = value.quantize(step, ROUND_HALF_UP)
-    exponent = rounded.adjusted()
-    if 0 <= exponent < _FLOAT_DIGITS:
-        return trimmed(rounded)
-    mantissa = trimmed(rounded.scaleb(-exponent))
-    return f"{mantissa if '.' in mantissa else mantissa + '.'}ᴇ{exponent}"
+    return graph_axis.number_text(value, digits)
 
 
 def _value(entry: FunctionEntry, x: float) -> float | None:
@@ -411,7 +385,9 @@ def readout(graphs: Graphs) -> str:
     if state.typed:
         return f"{entry.name}: x = {state.typed}"
     x = state.trace_x
-    return f"{entry.name}: ({coordinate_text(x)}, {coordinate_text(_value(entry, x))})"
+    digits = graphs.label_digits
+    y = _value(entry, x)
+    return f"{entry.name}: ({coordinate_text(x, digits)}, {coordinate_text(y, digits)})"
 
 
 def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> tuple[Shape, ...]:
@@ -457,50 +433,32 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
     return tuple(found)
 
 
-def shown_window_value(value: float, digits: str) -> str:
-    """A window value as Window Settings shows it: a multiple of pi as `2·π`, else under the
-    document's Display digits (Simon, 2026-12-02), as the axes show it."""
-    exact = window_text(value)
-    return exact if "π" in exact else graph_axis.number_text(value, digits)
-
-
 def window_wizard(graphs: Graphs) -> Wizard:
-    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale. A value left as it was
-    shown keeps the window's own value, so OK does not round the window to Display digits."""
+    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale, the values in full digits."""
     window = graphs.window
-    digits = graph_axis.digits(graphs)
-    values = dict(
-        zip(_WINDOW_NAMES, (window.x_min, window.x_max, window.y_min, window.y_max), strict=True)
-    )
-    shown = {name: shown_window_value(value, digits) for name, value in values.items()}
     auto = (("Auto", "Auto"),)
     fields = (
-        Field("xmin", "XMin", shown["xmin"]),
-        Field("xmax", "XMax", shown["xmax"]),
+        Field("xmin", "XMin", window_text(window.x_min)),
+        Field("xmax", "XMax", window_text(window.x_max)),
         Field("xscale", "XScale", "Auto", choices=auto),
-        Field("ymin", "YMin", shown["ymin"]),
-        Field("ymax", "YMax", shown["ymax"]),
+        Field("ymin", "YMin", window_text(window.y_min)),
+        Field("ymax", "YMax", window_text(window.y_max)),
         Field("yscale", "YScale", "Auto", choices=auto),
     )
-
-    def argument(typed: Mapping[str, str]) -> str:
-        return ",".join(
-            repr(values[name])
-            if typed.get(name, "") == shown[name]
-            else repr(parse_window_value(typed.get(name, "")))
-            for name in _WINDOW_NAMES
-        )
-
     return Wizard(
         "Window settings",
         fields,
-        steps=lambda typed: [Binding("graphs", f"window:{argument(typed)}")],
+        steps=lambda values: [Binding("graphs", f"window:{_window_argument(values)}")],
         check=_window_problems,
     )
 
 
 def _window_values(values: Mapping[str, str]) -> list[float]:
     return [parse_window_value(values.get(name, "")) for name in _WINDOW_NAMES]
+
+
+def _window_argument(values: Mapping[str, str]) -> str:
+    return ",".join(repr(value) for value in _window_values(values))
 
 
 def _window_problems(values: Mapping[str, str]) -> list[str]:
