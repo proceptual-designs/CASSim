@@ -60,7 +60,7 @@ def slope(function: Function, x: float) -> float | None:
     h = _STEP * (1 + abs(x))
     try:
         values = [float(function(x + k * h)) for k in (-2, -1, 1, 2)]
-    except ArithmeticError, TypeError, ValueError:
+    except ArithmeticError, IndexError, TypeError, ValueError:
         return None
     if not all(math.isfinite(v) for v in values):
         return None
@@ -72,7 +72,7 @@ def tangent(function: Function, x: float, *, normal: bool = False) -> tuple[Mark
     """The tangent (or normal) at x, and its equation; None where f has no slope at x."""
     try:
         y = float(function(x))
-    except ArithmeticError, TypeError, ValueError:
+    except ArithmeticError, IndexError, TypeError, ValueError:
         return None
     m = slope(function, x)
     if m is None or not math.isfinite(y):

@@ -1762,3 +1762,63 @@ def test_plot_and_line_take_taps_and_a_new_window_clears_them() -> None:
     assert len(app.sketches) == 4
     app.zoom_action("zoom_in")
     assert app.sketches == []
+
+
+def test_a_waiting_sketch_tool_ends_with_trace_esc_or_another_tool() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.start_sketch("plot")
+    assert app.sketch_message == "Plot"  # what it waits for
+    app.start_trace()
+    assert app.sketch_tool is None
+    width, height = app._drawn_size()
+    app._graph_tap(event(local_position=point(width / 4, height / 2)))
+    assert app.sketches == []  # the tap moved Trace's cursor
+    app.end_analysis()
+    app.start_sketch("line")
+    app.on_key(key_event("Escape"))
+    assert app.sketch_tool is None
+    assert app.sketch_message == ""
+    app.start_sketch("line")
+    app.press(hard("Clear"))
+    assert app.sketch_tool is None
+
+
+def test_a_finger_moving_during_plot_does_not_pan_or_clear() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.sketch_value("vertical", 1)
+    app.start_sketch("line")
+    before = app.graph.window
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(101, 50), scale=1.0))
+    app._graph_live_end(event())
+    app._graph_wheel(event(scroll_delta=point(0, 100), local_position=point(10, 10)))
+    assert app.graph.window == before
+    assert len(app.sketches) == 1
+    assert app.sketch_tool == "line"
+
+
+def test_sketches_stay_when_an_undrawn_line_changes_and_line_ignores_a_double_tap() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.tick_graph("y5", False)
+    app.sketch_value("horizontal", 1)
+    define(app, "y5", "x^2")  # not drawn: the graph does not change
+    define(app, "y1", "x")  # EXE on y1 unchanged
+    assert len(app.sketches) == 1
+    app.start_sketch("line")
+    width, height = app._drawn_size()
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    app._graph_tap(event(local_position=point(width / 2 + 1, height / 2)))
+    assert app.sketch_tool == "line"  # still waiting for the other end
+    app.start_sketch("plot")
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    assert app.sketch_message == ""
+
+
+def test_a_tangent_where_the_graph_has_no_value_says_undefined() -> None:
+    app = started()
+    define(app, "y1", "√(x)")
+    app.sketch_value("tangent", -1)
+    assert app.sketch_message == "Undefined"

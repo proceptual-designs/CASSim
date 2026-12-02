@@ -1010,10 +1010,12 @@ class ClassPadApp:
     def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
         """Define `name` as `expression` on the engine, then draw (Enter in the Graph Editor)."""
         expression = expression.strip()
-        if only_changed and expression == self.graph.named(name).expression:
+        function = self.graph.named(name)
+        if only_changed and expression == function.expression:
             return
         self.analysis = None  # the graphs change: Trace and G-Solve start again
-        self.clear_sketches()
+        if function.checked and expression != function.expression:
+            self.clear_sketches()  # a drawn graph changes: the graph is drawn again
         self.page.run_task(self._define_graph, name, expression)
 
     async def _define_graph(self, name: str, expression: str) -> None:
@@ -1123,6 +1125,7 @@ class ClassPadApp:
 
     def start_box_zoom(self) -> None:
         """Box: the next drag on the graph draws a box, and the graph zooms into it."""
+        self.end_sketch_tool()
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         self.box_zoom, self.box_from = True, None
@@ -1239,6 +1242,7 @@ class ClassPadApp:
         self.analysis = None
         if action in sketch.TAPS:
             self.sketch_tool = action
+            self.sketch_message = sketch.LABELS[action]  # [TBC] the device's prompt
             self.refresh()
             return None
         self.refresh()
@@ -1285,7 +1289,9 @@ class ClassPadApp:
             self.sketch_message = ""
         else:
             name = self._analysed(sketch.LABELS[action])
-            function = self.graph.named(name).compiled if name else None
+            if name is None:
+                return
+            function = self.graph.named(name).compiled
             found = sketch.tangent(function, value, normal=action == "normal") if function else None
             if found is None:
                 self.sketch_message = "Undefined"  # [TBC] the device's message
@@ -1298,8 +1304,10 @@ class ClassPadApp:
         """A tap during Plot or Line: a point, or one end of the line."""
         if self.sketch_tool == "plot":
             self.sketches.append(sketch.Mark("point", x=x, y=y))
-            self.sketch_tool = None
+            self.sketch_tool, self.sketch_message = None, ""
         else:
+            if self.sketch_taps and self._same_spot(self.sketch_taps[0], (x, y)):
+                return  # the same spot again: still waiting for the other end
             self.sketch_taps.append((x, y))
             if len(self.sketch_taps) < sketch.TAPS["line"]:
                 return
@@ -1309,10 +1317,26 @@ class ClassPadApp:
             self.sketch_tool, self.sketch_taps = None, []
         self._draw_sketch()
 
+    def end_sketch_tool(self) -> None:
+        """Plot or Line stops waiting for taps (another tool, Esc or Clear)."""
+        if self.sketch_tool is None:
+            return
+        if self.sketch_message == sketch.LABELS[self.sketch_tool]:
+            self.sketch_message = ""
+        self.sketch_tool, self.sketch_taps = None, []
+
     def clear_sketches(self) -> None:
         """The graph is drawn again (a new window, a graph changed): the sketches go."""
         self.sketches, self.sketch_message = [], ""
         self.sketch_tool, self.sketch_taps = None, []
+
+    def _same_spot(self, a: tuple[float, float], b: tuple[float, float]) -> bool:
+        """Two points within two pixels of each other on the graph."""
+        width, height = self._drawn_size()
+        w = self.graph.window
+        dx = (a[0] - b[0]) * width / (w.x_max - w.x_min)
+        dy = (a[1] - b[1]) * height / (w.y_max - w.y_min)
+        return math.hypot(dx, dy) < _SAME_SPOT
 
     def _sketch_layer(self, width: float, height: float) -> Layer:
         layer = sketch.layer(self.sketches, self.graph.window, width, height)
@@ -1348,6 +1372,7 @@ class ClassPadApp:
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         self.lower, self.table_active, self.box_zoom = "graph", False, False
+        self.end_sketch_tool()
         return self.graph_line if self.graph_line in names else names[0]
 
     def start_trace(self) -> None:
@@ -1625,9 +1650,9 @@ class ClassPadApp:
         scale = max(_LIVE_MIN_SCALE, min(_LIVE_MAX_SCALE, scale))
         if (x0, y0, scale) == (x1, y1, 1.0):
             return  # a tap: `_graph_tap` takes it
-        if self.analysis is not None:
-            # The device does not pan during Trace or G-Solve (the user's guide): the picture
-            # the viewer moved goes back.
+        if self.analysis is not None or self.sketch_tool is not None:
+            # The device does not pan during Trace, G-Solve or Sketch (the user's guide): the
+            # picture the viewer moved goes back.
             self._draw_graph_layers(*self._drawn_size())
             self.graph_gestures.content = self._new_graph_viewer()
             _safe_update(self.graph_canvas)
@@ -1637,7 +1662,8 @@ class ClassPadApp:
     def _graph_wheel(self, event: ft.ScrollEvent) -> None:
         """A wheel notch zooms about the pointer (the viewer's own reports of it are thinned)."""
         delta = event.scroll_delta.y
-        if not delta or not math.isfinite(delta) or self.analysis is not None:
+        busy = self.analysis is not None or self.sketch_tool is not None
+        if not delta or not math.isfinite(delta) or busy:
             ft.context.disable_auto_update()
             return
         at = (event.local_position.x, event.local_position.y)
@@ -1704,6 +1730,7 @@ class ClassPadApp:
         """The table in the lower half in place of the graph, or the graph again. Showing the
         table gives it the cursor keys."""
         showing = self.lower != "table"
+        self.end_sketch_tool()
         self.lower = "table" if showing else "graph"
         self.table_active = showing
         self.analysis = None
@@ -2224,6 +2251,10 @@ class ClassPadApp:
         if action == kb.ESC and self.box_zoom:
             self.end_box_zoom()
             return
+        if action == kb.ESC and self.sketch_tool is not None:
+            self.end_sketch_tool()
+            self._draw_sketch()
+            return
         on_graph = self.analysis is not None and self.app_name == GRAPH_APP
         if action and on_graph and not self.editor_focused:  # a line's arrows move its caret
             self._analysis_key(action)
@@ -2615,6 +2646,10 @@ class ClassPadApp:
             return True
         if self.box_zoom and action in (kb.ESC, kb.CLEAR):
             self.end_box_zoom()
+            return True
+        if self.sketch_tool is not None and action in (kb.ESC, kb.CLEAR):
+            self.end_sketch_tool()
+            self._draw_sketch()
             return True
         handlers: dict[str, Callable[[], object]] = {
             kb.KEYBOARD: self.toggle_keyboard,
@@ -3097,6 +3132,9 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+_SAME_SPOT = 2.0  # pixels: Line's second tap closer than this to the first is not an end
 
 
 def _sentence(text: str) -> str:
