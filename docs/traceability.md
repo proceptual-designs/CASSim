@@ -185,7 +185,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROF-018 | Could | `tests/app/test_home.py` |
 | FR-RUN-005 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-RUN-006 | Should | `tests/runtime/test_pseudocode_corpus.py` |
-| FR-RUN-008 | Should | `tests/app/test_pseudocode_panes.py`, `tests/e2e/test_pseudocode_workspace_browser.py` |
+| FR-RUN-008 | Should | `tests/app/test_panes.py`, `tests/e2e/test_pseudocode_workspace_browser.py` |
 | FR-RUN-012 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-PSE-001 | Should | `tests/runtime/test_pseudocode_corpus.py` |
 | FR-PSE-002 | Should | `tests/runtime/test_pseudocode.py` |

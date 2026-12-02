@@ -280,11 +280,38 @@ EDIT = (
     Choice("Clear All Variables", "clear_variables", rule=True),
     Choice("Clear All", "clear_all"),
 )
-# The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). Only Basic
-# Format, Default Setup and Keyboard are built; the rest keep their places, greyed.
+# The Graph window's Zoom and Analysis menus (digest, Graph & Table, pp. 96 and 103-105); the
+# items not built yet keep their places, greyed. Separators wait for the emulator check.
+ZOOM = (
+    Choice("Box"),
+    Choice("Factor"),
+    Choice("Zoom In", "zoom_in"),
+    Choice("Zoom Out", "zoom_out"),
+    Choice("Auto"),
+    Choice("Original"),
+    Choice("Square"),
+    Choice("Round"),
+    Choice("Integer"),
+    Choice("Previous"),
+    Choice("Initialize", "initialize"),
+    Choice("Quick Trig"),
+    Choice("Quick log(x)"),
+    Choice("Quick e^x"),
+    Choice("Quick x^2"),
+    Choice("Quick −x^2"),
+    Choice("Quick Standard"),
+)
+ANALYSIS = (
+    Choice("Trace"),
+    Choice("Sketch"),
+    Choice("G-Solve"),
+    Choice("Modify"),
+)
+# The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). View
+# Window, Basic Format, Default Setup and Keyboard are built; the rest keep their places, greyed.
 SETTINGS = (
     Choice("Variable Manager"),
-    Choice("View Window"),
+    Choice("View Window", "view_window"),
     Choice("Basic Format", "basic_format", rule=True),
     Choice("Graph Format"),
     Choice("Geometry Format"),

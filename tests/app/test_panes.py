@@ -1,8 +1,8 @@
-"""The pseudocode workspace's boxed panes (FR-RUN-008)."""
+"""The boxed panes the apps share (FR-RUN-008): pseudocode, the Scientific side column."""
 
 import flet as ft
 
-from cassim.devices.pseudocode.ui.panes import BoxedPane, PaneOptions
+from cassim.app.panes import BoxedPane, PaneOptions
 
 
 def test_the_resize_grip_covers_only_its_corner() -> None:
