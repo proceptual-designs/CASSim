@@ -136,6 +136,7 @@ class ClassPadApp:
         self.landscape = sizes.is_landscape(width, height)
         self.keypad_shown = False  # the keypad panel in Computer view
         self.plan = skin.plan(self.view, width, height)  # the skin's scale (Handheld, Tablet)
+        self.laid_out_for_touch = False  # whether the layout is a tablet's (a finger)
         self.graph = GraphTable()
         self.app_name = MAIN_APP  # the application on the screen
         self.doc_name = document.UNTITLED
@@ -315,8 +316,12 @@ class ClassPadApp:
         its own proportions and scaled to the window (`skin`), with the keys under the screen
         or beside it."""
         self.device = self.view != sizes.COMPUTER
-        self.plan = skin.plan(self.view, self.page.width, self.page.height)
+        self.laid_out_for_touch = self.offers.touch
+        self.plan = skin.plan(
+            self.view, self.page.width, self.page.height, touch=self.laid_out_for_touch
+        )
         self._style_menus()
+        self._style_cassim_menus()
         self._style_entry()
         if not self.device:
             self._arrange_computer()
@@ -349,7 +354,7 @@ class ClassPadApp:
                 spacing=0,
             ),
             width=px(skin.SCREEN_W),
-            height=px(skin.SCREEN_H),
+            height=px(plan.screen_h),
             bgcolor=theme.screen,
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
@@ -370,6 +375,7 @@ class ClassPadApp:
             width=px(skin.KEYS_W),
         )
         parts: list[ft.Control] = [glass, keys]
+        brand = self._brand_strip()
         body = (
             ft.Row(
                 parts,
@@ -381,24 +387,81 @@ class ClassPadApp:
             else ft.Column(parts, spacing=px(skin.GAP), tight=True)
         )
         device = ft.Container(
-            body,
-            padding=px(skin.BODY_PAD),
+            ft.Column([brand, body], spacing=0, tight=True),
+            padding=ft.Padding.only(
+                left=px(skin.BODY_PAD), right=px(skin.BODY_PAD), bottom=px(skin.BODY_PAD)
+            ),
             border_radius=px(28),
             bgcolor=theme.home_card,
             border=ft.Border.all(px(skin.EDGE), theme.chip_edge),
         )
-        bar = ft.Row(
-            [ft.MenuBar(controls=[self.cassim_menu, self.doc_menu]), self.doc_label],
-            spacing=12,
-            height=skin.BAR_H,
-        )
-        self.root.padding = skin.MARGIN
+        above: list[ft.Control] = []
+        if not plan.menus_on_device:  # a phone has them on the body, and no bar
+            above = [
+                ft.Row(
+                    [ft.MenuBar(controls=[self.cassim_menu, self.doc_menu]), self.doc_label],
+                    spacing=12,
+                    height=skin.BAR_H,
+                )
+            ]
+        self.root.padding = skin.PHONE_MARGIN if plan.menus_on_device else skin.MARGIN
         self.root.content = ft.Column(
-            [bar, ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)],
+            [*above, ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)],
             spacing=0,
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             expand=True,
+        )
+
+    def _style_cassim_menus(self) -> None:
+        """CASSim's own menus: small on the body on a phone or tablet, ordinary in the bar
+        above with a mouse, and always in Computer view."""
+        on_device = self.device and self.plan.menus_on_device
+        px = self.plan.px
+        compact = ft.ButtonStyle(
+            padding=ft.Padding.symmetric(horizontal=px(6)),
+            visual_density=ft.VisualDensity.COMPACT,
+            shape=ft.RoundedRectangleBorder(radius=px(6)),
+        )
+        for menu, label in ((self.cassim_menu, "CASSim"), (self.doc_menu, "Doc")):
+            weight = ft.FontWeight.BOLD if label == "CASSim" else None
+            menu.style = compact if on_device else None
+            menu.content = ft.Text(label, size=px(12), weight=weight) if on_device else label
+        if not on_device:
+            self.doc_label.size = 13
+
+    def _brand_strip(self) -> ft.Control:
+        """The strip at the top of the body, where the device has its maker's name: CASSim's
+        name, or on a phone or tablet CASSim's own menus and the document's name, since they
+        show no bar above the device (SDD-15 section 8)."""
+        px, theme = self.plan.px, self.theme
+        if self.plan.menus_on_device:
+            self.doc_label.size = px(11)
+            content: ft.Control = ft.Row(
+                [
+                    ft.MenuBar(
+                        controls=[self.cassim_menu, self.doc_menu],
+                        style=ft.MenuStyle(
+                            padding=0,
+                            bgcolor=theme.home_card,
+                            elevation=0,
+                            shape=ft.RoundedRectangleBorder(radius=0),
+                        ),
+                    ),
+                    ft.Container(self.doc_label, expand=True),
+                ],
+                spacing=px(4),
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+        else:
+            content = ft.Text(
+                about.product_name(), size=px(12), weight=ft.FontWeight.BOLD, opacity=0.6
+            )
+        return ft.Container(
+            content,
+            height=px(skin.BRAND_H),
+            alignment=ft.Alignment.CENTER_LEFT,
+            padding=ft.Padding.only(left=px(4)),
         )
 
     def _arrange_computer(self) -> None:
@@ -1259,9 +1322,12 @@ class ClassPadApp:
 
     def _browser_changed(self) -> None:
         """The page reported what the browser offers, after the first layout: whether a finger
-        is the pointer (the fields take only the device's keys), and Install or an update in
-        the CASSim menu."""
-        self._style_entry()
+        is the pointer (a tablet's device is compact, and the fields take only the device's
+        keys), and Install or an update in the CASSim menu. The layout changes only for a
+        finger; the menu is redrawn for the rest."""
+        if self.offers.touch != self.laid_out_for_touch:
+            self._relayout()
+            return
         self.refresh_cassim_menu()
         _safe_update(self.page)
 

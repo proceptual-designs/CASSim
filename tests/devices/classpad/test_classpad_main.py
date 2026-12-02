@@ -843,9 +843,62 @@ def test_the_skin_is_scaled_to_fit_the_window() -> None:
     assert wide.side_by_side
     assert wide.px(skin.TABLET_W) <= 1400
     assert wide.px(skin.TABLET_H) <= 800 - skin.BAR_H
-    phone = skin.plan("handheld", 390, 700)  # a phone fits its width, and scrolls
+    phone = skin.plan("handheld", 390, 700)
     assert phone.px(skin.HANDHELD_W) <= 390
     assert phone.scale > tall.scale * 0.8
+
+
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(411, 915), (411, 870), (411, 760), (390, 844), (390, 780), (375, 667), (360, 800)],
+)
+def test_a_phone_fits_the_whole_device_without_scrolling(width: int, height: int) -> None:
+    """Full screen, the installed app and a browser tab, on 20:9, 19.5:9 and 16:9 phones
+    (Pixel 6 run, 2026-12-02): the device is as wide as the phone, the screen gives up height
+    first, and the whole device fits, so the keypad never scrolls off the bottom."""
+    plan = skin.plan("handheld", width, height)
+    assert plan.menus_on_device
+    drawn_h = plan.px(skin.HANDHELD_H - skin.SCREEN_H + plan.screen_h)
+    assert drawn_h <= height - 2 * skin.PHONE_MARGIN + 0.5
+    assert plan.px(skin.HANDHELD_W) <= width - 2 * skin.PHONE_MARGIN + 0.5
+    assert skin.LEAST_SCREEN <= plan.screen_h <= skin.SCREEN_H
+
+
+def test_the_skin_is_a_little_tighter_than_the_device() -> None:
+    """The real ClassPad II is about 2.31 tall to 1 wide; ours is a little tighter on a
+    phone, where the screen gives up height, and fills a 20:9 phone in full screen."""
+    assert skin.HANDHELD_H / skin.HANDHELD_W < 2.4
+    full = skin.plan("handheld", 411, 915)  # a Pixel 6 in full screen
+    assert full.screen_h > 0.9 * skin.SCREEN_H
+    shown = skin.HANDHELD_H - skin.SCREEN_H + full.screen_h
+    assert shown / skin.HANDHELD_W < 2.3
+
+
+def test_on_a_phone_the_cassim_menus_are_on_the_body_and_there_is_no_bar() -> None:
+    """SDD-15 section 8: a phone shows no bar above the device; CASSim and Doc sit in the
+    strip at the top of the body, and so on a tablet (a finger as the pointer). With a mouse,
+    and in Computer view, the bar stays."""
+    app = started()
+    page: Any = app.page
+    page.width, page.height = 411, 915
+    app.set_view(sizes.HANDHELD, chosen=True)
+    column: Any = app.root.content
+    assert app.plan.menus_on_device
+    assert len(column.controls) == 1  # the device alone
+    page.width, page.height = 1200, 800
+    app.set_view(sizes.HANDHELD, chosen=True)
+    column = app.root.content
+    assert not app.plan.menus_on_device
+    assert len(column.controls) == 2  # the bar, then the device
+    assert app.cassim_menu.style is None  # an ordinary menu in the bar
+    shell: Any = app.shell
+    shell.offers = BrowserOffers(touch=True)  # a tablet: compact too
+    app.set_view(sizes.TABLET, chosen=True)
+    column = app.root.content
+    assert app.plan.menus_on_device
+    assert len(column.controls) == 1
+    app.set_view(sizes.COMPUTER, chosen=True)  # Computer view keeps its bar
+    assert app.cassim_menu.style is None
     for row, keys in enumerate(keyboards.KEYPAD.rows):  # each keypad row is the keys' width
         widths = skin.keypad_widths(row, len(keys))
         gap = skin.keypad_gap(row, len(keys))
