@@ -45,6 +45,7 @@ class AxisEdit:
     text: str = ""
     fresh: bool = True  # nothing typed yet: the value is drawn selected, and the first key
     # replaces it, so Tab then typing changes the next value at once
+    shown: str = ""  # the text it opened with: kept as it is, the window keeps its own value
 
 
 def step(scale: float | None, minimum: float, maximum: float) -> float:
@@ -254,7 +255,8 @@ def value_text(graphs: Graphs, name: str) -> str:
 
 
 def _open(graphs: Graphs, name: str) -> None:
-    graphs.axis_edit = AxisEdit(name, editing=True, text=value_text(graphs, name))
+    text = value_text(graphs, name)
+    graphs.axis_edit = AxisEdit(name, editing=True, text=text, shown=text)
 
 
 def tap(graphs: Graphs, name: str) -> None:
@@ -287,8 +289,10 @@ def _commit(graphs: Graphs) -> bool:
     """Keep what was typed. False if it will not do (not a number, or a bound past the other):
     the label stays open."""
     edit = graphs.axis_edit
-    if edit is None or not edit.editing or edit.fresh:
-        return True  # nothing typed: nothing changes
+    if edit is None or not edit.editing or edit.fresh or edit.text == edit.shown:
+        # nothing typed, or the text as it was shown: the window keeps its own value, not
+        # the rounded one drawn (review of batch 2026-12-02)
+        return True
     value = _typed_value(edit)
     if value is None:
         return False
@@ -335,7 +339,7 @@ def key(graphs: Graphs, binding: Binding) -> bool:
             typed = binding.arg.replace("−", "-")
             edit.text = typed if edit.fresh else edit.text + typed
             edit.fresh = False
-    elif action == "backspace":
+    elif action == "backspace" or (action == "delete" and edit.fresh):  # clears a selection
         edit.text = "" if edit.fresh else edit.text[:-1]
         edit.fresh = False
     elif action in ("enter", "approximate"):
