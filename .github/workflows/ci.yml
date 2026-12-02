@@ -38,7 +38,10 @@ jobs:
           fi
           git diff --name-only "$BASE"...HEAD
           # The rule is tools/local_ci.py's BROWSER_FREE, so a local run decides the same way
-          echo "browser=$(python3 -m tools.local_ci --browser-needed "$BASE")" >> "$GITHUB_OUTPUT"
+          # If the check fails or says anything else, run the browser tests rather than skip them
+          needed=$(python3 -m tools.local_ci --browser-needed "$BASE") || needed=true
+          case "$needed" in true|false) ;; *) needed=true ;; esac
+          echo "browser=$needed" >> "$GITHUB_OUTPUT"
 
   python:
     needs: changes

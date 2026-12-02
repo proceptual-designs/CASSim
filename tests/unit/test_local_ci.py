@@ -205,6 +205,10 @@ def test_a_branch_is_compared_with_main_and_main_with_origin(repo: Path) -> None
     assert local_ci.base() == "main"
     assert local_ci.changed_since("main") == ["docs/x.md"]
     assert local_ci.changed_since("no-such-branch") is None
+    # not committed yet, edited or new, still counts (review of batch 2026-12-02)
+    (repo / "docs" / "x.md").write_text("y\n", encoding="utf-8")
+    (repo / "shell.py").write_text("z\n", encoding="utf-8")
+    assert local_ci.changed_since("main") == ["docs/x.md", "shell.py"]
 
 
 def test_ci_asks_local_ci_whether_the_browser_tests_are_needed(
