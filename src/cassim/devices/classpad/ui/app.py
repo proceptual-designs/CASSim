@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -50,7 +51,7 @@ from cassim.app.scene_canvas import canvas, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE, document, menus
+from cassim.devices.classpad import HELP_PAGE, document, gsolve, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -59,6 +60,7 @@ from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.ui import skin
 from cassim.doc.serialize import SUFFIX, DocumentFileError
 from cassim.graph.sampling import Window
+from cassim.graph.scene import Fill, Label, Layer, Scene, Segments, Shape, Stroke
 from cassim.graph.zoom import parse_window_value, window_text, zoom_about
 
 if TYPE_CHECKING:
@@ -289,9 +291,8 @@ class ClassPadApp:
         self.zoom_menu = ft.SubmenuButton(
             content="Zoom", controls=self._choices(menus.ZOOM, self.zoom_action)
         )
-        self.analysis_menu = ft.SubmenuButton(
-            content="Analysis", controls=self._choices(menus.ANALYSIS, self.zoom_action)
-        )
+        self.analysis_menu = ft.SubmenuButton(content="Analysis", controls=self._analysis_menu())
+        self.analysis: Analysis | None = None  # Trace or a G-Solve item on the graph
         # each device menu and its label (the ⚙ menu has an icon)
         self.device_menus: dict[ft.SubmenuButton, str] = {
             self.settings_menu: "",
@@ -645,7 +646,7 @@ class ClassPadApp:
                     lambda: self.set_window(DEFAULT_WINDOW),
                     icon=ft.Icons.CROP_FREE,
                 ),
-                self._tool("Trace (not built yet)", None, icon=ft.Icons.TIMELINE),
+                self._tool("Trace", self.start_trace, icon=ft.Icons.TIMELINE),
             ]
             if graph
             else [
@@ -734,6 +735,8 @@ class ClassPadApp:
                 ft.OutlinedButton("Zoom in", on_click=lambda _: self.zoom(0.5)),
                 ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom(2.0)),
                 ft.OutlinedButton("Initialize", on_click=lambda _: self.set_window(DEFAULT_WINDOW)),
+                ft.OutlinedButton("Trace", on_click=lambda _: self.start_trace()),
+                ft.MenuBar(controls=[self._gsolve_menu()]),
             ],
             spacing=6,
             wrap=True,
@@ -887,7 +890,7 @@ class ClassPadApp:
         self.graph_canvas.border = ft.Border.all(1, theme.chip_edge) if self.device else None
         self.graph_canvas.bgcolor = theme.screen
         if self.app_name == GRAPH_APP:
-            scene = self.graph.scene(self._graph_width(), height)
+            scene = self._with_analysis(self.graph.scene(self._graph_width(), height))
             self.graph_canvas.content = canvas(scene, colours)
 
     def _graph_height(self) -> float:
@@ -922,6 +925,7 @@ class ClassPadApp:
         expression = expression.strip()
         if only_changed and expression == self.graph.named(name).expression:
             return
+        self.analysis = None  # the graphs change: Trace and G-Solve start again
         self.page.run_task(self._define_graph, name, expression)
 
     async def _define_graph(self, name: str, expression: str) -> None:
@@ -951,12 +955,242 @@ class ClassPadApp:
 
     def set_window(self, window: Window) -> None:
         self.graph.window = window
+        self.analysis = None  # G-Solve's answers are the window's: start again
         self.refresh()
 
     def zoom(self, factor: float) -> None:
         """Zoom In (0.5) or Out (2) about the middle of the window, as the device's Zoom does."""
         w = self.graph.window
         self.set_window(zoom_about(w, (w.x_min + w.x_max) / 2, (w.y_min + w.y_max) / 2, factor))
+
+    # ---- Analysis: Trace and G-Solve (SDD-16 section 5; `gsolve`) -------------------------------
+
+    def _analysis_menu(self) -> list[ft.Control]:
+        """Analysis: Trace, Sketch (not built), G-Solve's items, Modify (not built)."""
+        items: list[ft.Control] = []
+        for choice in menus.ANALYSIS:
+            if choice.action == "gsolve":
+                items.append(self._gsolve_menu())
+                continue
+            items.append(
+                ft.MenuItemButton(
+                    content=choice.label,
+                    disabled=not choice.action,
+                    tooltip=None if choice.action else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _: self.start_trace(),
+                )
+            )
+        return items
+
+    def _gsolve_menu(self) -> ft.SubmenuButton:
+        """G-Solve's items, in the device's order (a new menu each call: the Analysis menu
+        and Computer view's graph toolbar each have one)."""
+        solve_items: list[ft.Control] = [
+            ft.MenuItemButton(content=label, on_click=lambda _, a=action: self.start_gsolve(a))
+            for action, label, _ in gsolve.ITEMS
+        ]
+        return ft.SubmenuButton(content="G-Solve", controls=solve_items)
+
+    def _drawn_names(self) -> list[str]:
+        return [function.name for _, function in self.graph.drawn()]
+
+    def _analysed(self, title: str) -> str | None:
+        """The graph Trace and G-Solve work on: the Graph Editor's selected line if it is
+        drawn, else the first drawn; None (with a notice) if none is drawn."""
+        names = self._drawn_names()
+        if not names:
+            self.shell.notice(title, "No graph is drawn: type a function in the Graph Editor.")
+            return None
+        if self.app_name != GRAPH_APP:
+            self.show_app(GRAPH_APP)
+        return self.graph_line if self.graph_line in names else names[0]
+
+    def start_trace(self) -> None:
+        """Trace: a cross on the graph from the middle of the window, moved by ◀ and ▶ a
+        pixel at a time; ▲ and ▼ change graph; Esc or Clear stops."""
+        name = self._analysed("Trace")
+        if name is None:
+            return
+        w = self.graph.window
+        self.analysis = Analysis("trace", name, given=((w.x_min + w.x_max) / 2,))
+        self.refresh()
+
+    def start_gsolve(self, action: str) -> None:
+        """A G-Solve item: asks for what it needs (an x, a y, or bounds), then shows the
+        first answer; ◀ and ▶ step through the rest."""
+        name = self._analysed(gsolve.LABELS[action])
+        if name is None:
+            return
+        needs = gsolve.NEEDS[action]
+        if needs == "two":
+            other = self._other_graph(name)
+            if other is None:
+                self.shell.notice("Intersection", "Intersection needs two graphs drawn.")
+                return
+            self.solve_graph(action, name, other=other)
+        elif needs:
+            self.ask_gsolve(action, name, needs)
+        else:
+            self.solve_graph(action, name)
+
+    def _other_graph(self, name: str) -> str | None:
+        """Intersection's second graph: the next drawn one after `name`."""
+        names = self._drawn_names()
+        if name not in names or len(names) < 2:  # noqa: PLR2004 (two graphs meet)
+            return None
+        return names[(names.index(name) + 1) % len(names)]
+
+    def solve_graph(
+        self, action: str, name: str, *, other: str | None = None, given: tuple[float, ...] = ()
+    ) -> None:
+        """Find every answer to `action` for graph `name` and show the first."""
+        function = self.graph.named(name).compiled
+        second = self.graph.named(other).compiled if other else None
+        if function is None:
+            return
+        found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
+        self.analysis = Analysis(action, name, found=found, other=other, given=given)
+        self.refresh()
+
+    def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
+        """The values a G-Solve item needs: x (y-Cal), y (x-Cal), or a lower and an upper x
+        (fMax, fMin, ∫dx) [TBC: the device asks by moving a cursor or typing; we type]."""
+        labels = {"x": ("x",), "y": ("y",), "range": ("Lower", "Upper")}[needs]
+        fields = [
+            ft.TextField(label=label, dense=True, width=140, autofocus=index == 0)
+            for index, label in enumerate(labels)
+        ]
+        problem = ft.Text("", size=12)
+
+        def done(_: object) -> None:
+            try:
+                given = tuple(parse_window_value(f.value or "") for f in fields)
+            except ValueError as error:
+                problem.value = str(error).capitalize()
+                problem.color = self.theme.error
+                _safe_update(dialog)
+                return
+            self.page.pop_dialog()
+            self.solve_graph(action, name, given=given)
+
+        fields[-1].on_submit = done
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(gsolve.LABELS[action]),
+            content=ft.Column([ft.Row(list(fields)), problem], tight=True),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def end_analysis(self) -> None:
+        self.analysis = None
+        self.refresh()
+
+    def _analysis_key(self, action: str) -> bool:
+        """The cursor keys during Trace or G-Solve: ◀ ▶ move along, ▲ ▼ change graph, Esc and
+        Clear stop. False for any other key."""
+        if action in (kb.LEFT, kb.RIGHT):
+            self._analysis_step(-1 if action == kb.LEFT else 1)
+        elif action in (kb.UP, kb.DOWN):
+            self._analysis_graph(-1 if action == kb.UP else 1)
+        elif action in (kb.ESC, kb.CLEAR):
+            self.end_analysis()
+        else:
+            return False
+        return True
+
+    def _analysis_step(self, step: int) -> None:
+        analysis = self.analysis
+        assert analysis is not None
+        if analysis.action == "trace":
+            dx = gsolve.trace_step(self.graph.window, self._graph_width())
+            analysis.given = (analysis.given[0] + step * dx,)
+        elif analysis.found:
+            analysis.index = max(0, min(len(analysis.found) - 1, analysis.index + step))
+        self.refresh()
+
+    def _analysis_graph(self, step: int) -> None:
+        """▲ ▼: the graph above or below among those drawn."""
+        analysis = self.analysis
+        assert analysis is not None
+        names = self._drawn_names()
+        if analysis.name not in names or len(names) < 2:  # noqa: PLR2004 (one graph: stay)
+            return
+        name = names[(names.index(analysis.name) + step) % len(names)]
+        self.graph_line = name
+        if analysis.action == "trace":
+            analysis.name = name
+            self.refresh()
+            return
+        other = self._other_graph(name) if analysis.other else None
+        self.solve_graph(analysis.action, name, other=other, given=analysis.given)
+
+    def _with_analysis(self, scene: Scene) -> Scene:
+        """The graph with Trace's or G-Solve's cross, the shaded area for ∫dx, and the
+        readout along the bottom (`xc=… yc=…`)."""
+        analysis = self.analysis
+        if analysis is None:
+            return scene
+        function = self.graph.named(analysis.name).compiled
+        if function is None or analysis.name not in self._drawn_names():
+            self.analysis = None  # the graph went away
+            return scene
+        if analysis.action == "trace":
+            point = gsolve.trace_point(function, analysis.given[0])
+            text = (
+                gsolve.readout("trace", point)
+                if point
+                else f"xc={gsolve.number(analysis.given[0])}   yc=Undefined"
+            )
+        else:
+            point = analysis.found[analysis.index] if analysis.found else None
+            text = gsolve.readout(analysis.action, point) if point else "No Solution"
+        width, height = scene.width, scene.height
+        window = self.graph.window
+        colour = f"curve{self._drawn_names().index(analysis.name) % len(_CURVES) + 1}"
+        shapes: list[Shape] = []
+        if point is not None and point.lower is not None and analysis.action == "integral":
+            shapes.append(self._area(function, point, colour, width, height))
+        if point is not None:
+            x, y = window.to_screen(point.x, point.y, width, height)
+            if 0 <= x <= width and 0 <= y <= height:
+                r = 6.0  # the cross's half-width
+                cross = ((x - r, y - r), (x + r, y + r), (x - r, y + r), (x + r, y - r))
+                shapes.append(Segments(cross, Stroke("ink", 2.0)))
+        size = self.plan.px(11) if self.device else 13
+        band = height - size * 1.7  # the readout has its own strip, over the graph
+        strip = ((0, band), (width, band), (width, height), (0, height))
+        shapes.append(Fill(strip, "screen", opacity=1.0))
+        shapes.append(Label(4, band + size * 0.2, text, size=size, colour="ink"))
+        return scene.replace(Layer("analysis", tuple(shapes)))
+
+    def _area(
+        self,
+        function: Callable[[float], float],
+        found: gsolve.Found,
+        colour: str,
+        w: float,
+        h: float,
+    ) -> Fill:
+        """∫dx's area: under the curve from the lower bound to the upper, shaded."""
+        window = self.graph.window
+        lower, upper = found.lower or 0.0, found.upper or 0.0
+        steps = 120
+        top: list[tuple[float, float]] = []
+        for i in range(steps + 1):
+            x = lower + (upper - lower) * i / steps
+            try:
+                y = float(function(x))
+            except ArithmeticError, ValueError, TypeError:
+                continue
+            top.append(window.to_screen(x, max(window.y_min, min(window.y_max, y)), w, h))
+        base = max(window.y_min, min(window.y_max, 0.0))
+        edge = [window.to_screen(upper, base, w, h), window.to_screen(lower, base, w, h)]
+        return Fill(tuple(top + edge), colour, opacity=0.3)
 
     def open_view_window(self) -> ft.AlertDialog:
         """View Window: the x and y ranges (the scales and the other fields come later)."""
@@ -1304,7 +1538,7 @@ class ClassPadApp:
     async def start(self, **_options: object) -> None:
         self.page.title = f"{about.product_name()} ClassPad"
         self.page.padding = 0
-        self.page.on_keyboard_event = None
+        self.page.on_keyboard_event = self.on_key
         self.page.on_resize = lambda _: self._resized()
         error = await self.shell.load_appearance()
         self.page.controls.clear()
@@ -1319,7 +1553,14 @@ class ClassPadApp:
 
     def unmount(self) -> None:
         self.shell.changed = lambda: None
+        self.page.on_keyboard_event = None
         self.page.controls.clear()
+
+    def on_key(self, event: ft.KeyboardEvent) -> None:
+        """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's."""
+        action = _ANALYSIS_KEYS.get(event.key)
+        if action and self.analysis is not None and self.app_name == GRAPH_APP:
+            self._analysis_key(action)
 
     def _browser_changed(self) -> None:
         """The page reported what the browser offers, after the first layout: whether a finger
@@ -1687,6 +1928,8 @@ class ClassPadApp:
 
     def _hard_action(self, action: str) -> bool:
         """The hard keys' and icon panel's actions; False for a key that types or edits."""
+        if self.analysis is not None and self.app_name == GRAPH_APP and self._analysis_key(action):
+            return True
         handlers: dict[str, Callable[[], object]] = {
             kb.KEYBOARD: self.toggle_keyboard,
             kb.CLEAR: self._clear_key,
@@ -2161,16 +2404,39 @@ class ClassPadApp:
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
 
 
+_ANALYSIS_KEYS = {
+    "Arrow Left": kb.LEFT,
+    "Arrow Right": kb.RIGHT,
+    "Arrow Up": kb.UP,
+    "Arrow Down": kb.DOWN,
+    "Escape": kb.ESC,
+}
+
+
 def _graph_colours(theme: Theme) -> dict[str, str]:
     """A scene's colours, with the curves in the ClassPad's order."""
     colours = scene_colours(theme)
     colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
+    colours["screen"] = theme.screen  # the readout's strip
     return colours
 
 
 def _label(choices: tuple[menus.Choice, ...], action: str) -> str:
     """The device's label for a menu action, which titles the dialog it opens."""
     return next(choice.label for choice in choices if choice.action == action)
+
+
+@dataclasses.dataclass
+class Analysis:
+    """Trace or a G-Solve item on the graph: which graph, its answers and the one shown, the
+    second graph (Intersection), and what was given (Trace: the x; y-Cal: x; ∫dx: bounds)."""
+
+    action: str  # "trace", or a G-Solve item (`gsolve.ITEMS`)
+    name: str
+    found: list[gsolve.Found] = dataclasses.field(default_factory=list)
+    index: int = 0
+    other: str | None = None
+    given: tuple[float, ...] = ()
 
 
 def mount(shell: Shell) -> ClassPadApp:

@@ -22,6 +22,7 @@ from decimal import Decimal
 
 from cassim.devices.classpad.dialect.numbers import decimal_text
 from cassim.graph.analysis import (
+    derivative,
     find_inflection,
     find_maximum,
     find_minimum,
@@ -36,6 +37,7 @@ SAMPLES = 600  # points across the window to see where the answers are
 _ZERO = 1e-9  # |f| this small at a touching root counts as zero
 _SAME = 1e-7  # answers closer than this share of the window's width are one answer
 _SHOW_AS_ZERO = 1e-10  # a coordinate this small is written 0 (a root's y, rounding noise)
+_EXACT = 1e-13  # roots are found to this share of their size: ten digits show exactly
 
 # The G-Solve submenu (Analysis ▸ G-Solve), in the guide's order: (action, label, needs)
 # where needs is "" (nothing), "two" (a second graph), "x" (an x value), "y" (a y value)
@@ -172,7 +174,7 @@ def _roots(function: Function, low: float, high: float, *, shift: float = 0.0) -
         if y0 == 0:
             found.append(Found(x0, shift))
         elif (y0 < 0) != (y1 < 0) and y1 != 0:
-            x = find_zero(function, x0, x1)
+            x = find_zero(function, x0, x1, tolerance=_EXACT * max(1.0, abs(x0), abs(x1)))
             at = _value(function, x)
             if at is not None and abs(at) <= max(abs(y0), abs(y1)):  # a pole changes sign too
                 found.append(Found(x, shift))
@@ -207,8 +209,25 @@ def _turning(function: Function, low: float, high: float, *, maximum: bool) -> l
         higher = y1 > y0 and y1 >= y2 if maximum else y1 < y0 and y1 <= y2
         if higher:
             x, y = find(function, x0, x2)
-            found.append(Found(x, y))
+            x = _polished(function, x, x2 - x0)
+            at = _value(function, x)
+            found.append(Found(x, y if at is None else at))
     return _distinct(found, high - low)
+
+
+def _polished(function: Function, x: float, span: float) -> float:
+    """A turning point found by golden section (good to about 10⁻⁸) made good to ten digits:
+    the zero of the slope near it, if the slope changes sign there; else as it was."""
+    near = max(1e-6 * span, 1e-9 * max(1.0, abs(x)))
+    try:
+        return find_zero(
+            lambda t: derivative(function, t),
+            x - near,
+            x + near,
+            tolerance=_EXACT * max(1.0, abs(x)),
+        )
+    except ArithmeticError, ValueError:
+        return x
 
 
 def _inflections(function: Function, low: float, high: float) -> list[Found]:

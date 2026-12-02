@@ -109,3 +109,13 @@ def test_the_menu_follows_the_guide_and_the_module_loads_no_sympy() -> None:
     check = "import sys, cassim.devices.classpad.gsolve; print('sympy' in sys.modules)"
     done = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "False"  # the graph screen writes numbers without SymPy
+
+
+def test_answers_are_good_to_the_ten_digits_shown() -> None:
+    """Golden section alone gives x to about 10⁻⁸: the readout would show -0.9999999932."""
+    (top,) = gsolve.solve("max", math.sin, Window(0, 3, -2, 2))
+    assert gsolve.readout("max", top) == "xc=1.570796327   yc=1"
+    (bottom,) = gsolve.solve("min", cubic, DEFAULT_WINDOW)
+    assert gsolve.readout("min", bottom) == "xc=1   yc=-2"
+    roots = gsolve.solve("root", cubic, DEFAULT_WINDOW)
+    assert gsolve.readout("root", roots[-1]) == "xc=1.732050808   yc=0"
