@@ -29,6 +29,7 @@ from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
+from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
 from cassim.graph.sampling import Viewport
@@ -599,7 +600,7 @@ def test_the_edit_and_settings_menus_are_the_emulators() -> None:
         "Clear All Variables", "Clear All",
     ]  # fmt: skip
     built = [choice.label for choice in menus.SETTINGS if choice.action]
-    assert built == ["Basic Format", "Default Setup", "Keyboard"]
+    assert built == ["View Window", "Basic Format", "Default Setup", "Keyboard"]
     assert [choice.label for choice in menus.SETTINGS][:3] == [
         "Variable Manager",
         "View Window",
@@ -828,6 +829,99 @@ def test_the_window_picks_the_view_until_one_is_chosen() -> None:
     app.page.width = 1300
     app._resized()
     assert app.view == "handheld"  # chosen, so a resize leaves it
+
+
+def test_the_skin_is_scaled_to_fit_the_window() -> None:
+    """SDD-16 4.3: the device is drawn at its own proportions, scaled to fit."""
+    tall = skin.plan("handheld", 1200, 1000)
+    assert not tall.side_by_side
+    assert tall.px(skin.HANDHELD_H) <= 1000 - skin.BAR_H
+    wide = skin.plan("tablet", 1400, 800)
+    assert wide.side_by_side
+    assert wide.px(skin.TABLET_W) <= 1400
+    assert wide.px(skin.TABLET_H) <= 800 - skin.BAR_H
+    phone = skin.plan("handheld", 390, 700)  # a phone fits its width, and scrolls
+    assert phone.px(skin.HANDHELD_W) <= 390
+    assert phone.scale > tall.scale * 0.8
+    for row, keys in enumerate(keyboards.KEYPAD.rows):  # each keypad row is the keys' width
+        widths = skin.keypad_widths(row, len(keys))
+        gap = skin.keypad_gap(row, len(keys))
+        assert gap > 0
+        assert sum(widths) + gap * (len(keys) - 1) == pytest.approx(skin.KEYS_W)
+
+
+def test_handheld_draws_the_entry_line_in_the_history() -> None:
+    """In Handheld and Tablet the entry line is the history's last line, and a tapped entry is
+    changed in place, as on the device."""
+    app = sized(1200, 900)
+    app.cassim_action("view:handheld")
+    assert app.device
+    type_entry(app, "7*6")
+    assert app.history.controls[-1] is app.entry
+    app.start_editing(0)
+    pair: Any = app.history.controls[0]
+    assert pair.controls[0].controls[0] is app.entry
+    app.cassim_action("view:computer")
+    assert app.entry not in app.history.controls
+
+
+def test_the_menu_key_shows_the_applications_on_the_screen() -> None:
+    app = sized(1200, 900)
+    app.cassim_action("view:tablet")
+    app.press(hard("Menu"))
+    assert app.app_name == "menu"
+    assert not app.keyboard_panel.visible  # the menu has no keyboard
+    rows: list[Any] = app.app_menu_part.controls
+    labels = [box.content.controls[1].value for row in rows[1:] for box in row.controls]
+    assert labels[:4] == ["eActivity", "Statistics", "Spreadsheet", "Graph & Table"]
+    graph: Any = rows[2].controls[1]
+    graph.on_click(None)
+    assert app.app_name == "graph"
+    assert app.keyboard_panel.visible
+    menu_bar: Any = app.device_menu_row.content.controls[0]
+    assert menu_bar.controls == [app.settings_menu, app.zoom_menu, app.analysis_menu]
+    app.press(hard("Menu"))
+    app.cassim_action("view:computer")  # the menu is on the device's screen only
+    assert app.app_name == "main"
+    assert not isinstance(app.open_app_menu(), type(None))
+
+
+def test_the_keys_type_into_the_graph_editors_line() -> None:
+    """In Graph & Table the keypad types into the selected line, EXE stores it and moves down,
+    and ▲ goes back, as on the device."""
+    app = started()
+    app.entry.value = "abc"
+    app.selection = (0, 0)  # the caret in Main's line does not carry over
+    app.show_app("graph")
+    page: Any = app.page
+    for label in ("x", "^", "2"):
+        app.press(hard(label))
+    assert app.graph_rows["y1"][1].value == "x^2"
+    assert app.entry.value == "abc"  # Main's entry line is left alone
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert app.graph.named("y1").expression == "x^2"
+    assert app.graph_line == "y2"
+    app.press(hard("▲"))
+    assert app.graph_line == "y1"
+    app.show_app("main")
+    app.press(hard("7"))
+    assert app.entry.value == "abc7"
+
+
+def test_the_zoom_menu_and_view_window() -> None:
+    app = started()
+    before = app.graph.window
+    app.zoom_action("zoom_in")
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(
+        (before.x_max - before.x_min) / 2
+    )
+    app.zoom_action("initialize")
+    assert app.graph.window == DEFAULT_WINDOW
+    assert [c.label for c in menus.ZOOM if c.action] == ["Zoom In", "Zoom Out", "Initialize"]
+    app.settings_action("view_window")
+    page: Any = app.page
+    assert page.dialogs
 
 
 def test_computer_view_shows_the_keypad_as_a_panel() -> None:
