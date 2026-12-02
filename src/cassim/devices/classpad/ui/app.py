@@ -1026,6 +1026,8 @@ class ClassPadApp:
         source, error = await self.calculator.define_graph(name, expression)
         function.define(source, error)
         self.refresh()
+        if self.debug:
+            print(f"CASSIM: DEFINED {name} {error or 'ok'}", flush=True)
 
     async def _define_graphs(self) -> None:
         """Define every Graph Editor entry that holds an expression (an opened document)."""
@@ -3007,8 +3009,8 @@ class ClassPadApp:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
             self._set_entry("", field=self.entry)
             self.editing = None
-            if self.debug and self.area.pairs:
-                last = self.area.pairs[-1]
+            if self.debug and self.area.pairs:  # the entry calculated or changed
+                last = self.area.pairs[-1 if editing is None else editing]
                 print(f"CASSIM: RESULT {last.error or last.text}", flush=True)
         except asyncio.CancelledError:
             pass  # the entry stays in the entry line, as typed

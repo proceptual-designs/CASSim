@@ -7,6 +7,7 @@ device being built is not offered on Home), FR-DOC-003, FR-DOC-010 and FR-PROF-0
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import math
 from collections.abc import Callable, Coroutine, Sequence
@@ -1908,6 +1909,10 @@ def test_course_presets_are_the_nspires_in_the_classpads_words() -> None:
         assert basic_format.from_core(PRESETS[course]) == mine
         assert mine.digits == "normal1"
     assert basic_format.COURSES["methods"] == basic_format.DEFAULTS
+    assert basic_format.COURSES["methods"] is not basic_format.DEFAULTS
+    fixed = basic_format.from_core(dataclasses.replace(PRESETS["methods"], digits="fix2"))
+    assert fixed.digits == "fix2"  # `--set digits=fix2` is kept; the Nspire's float8 is not
+    assert basic_format.from_core(PRESETS["methods"]).digits == "normal1"
     shell = FakeShell(None)
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start(settings=PRESETS["general"]))

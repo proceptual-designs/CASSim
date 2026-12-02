@@ -38,8 +38,11 @@ class ClassPadPage:
             lambda m: self.logs.append(m.text) if m.text.startswith("CASSIM:") else None,
         )
         page.goto(url + "#/classpad/debug", wait_until="load")
-        started = self.wait(lambda: "CASSIM: ENGINE READY" in self.logs, 150)
-        assert started, f"the engine did not start: {self.logs}"
+        # The app's READY (its document recovered) and the engine's, before any typing
+        started = self.wait(
+            lambda: "CASSIM: READY" in self.logs and "CASSIM: ENGINE READY" in self.logs, 150
+        )
+        assert started, f"the ClassPad did not start: {self.logs}"
         page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
 
     def lines(self, kind: str) -> list[str]:
@@ -78,9 +81,7 @@ def test_a_methods_flow_in_main_and_graph_and_table(browser: Browser, site) -> N
             assert app.type_into(entry, text, "RESULT") == expected, text
         page.get_by_role("button", name="Graph & Table").click()
         y1 = page.get_by_role("textbox").first
-        y1.click()
-        page.keyboard.type("x^3-3x")
-        page.keyboard.press("Enter")
+        assert app.type_into(y1, "x^3-3x", "DEFINED") == "y1 ok"  # compiled: it is drawn
         page.get_by_role("button", name="G-Solve").click()
         page.get_by_role("button", name="Max", exact=True).click()
         assert app.wait(lambda: bool(app.lines("GRAPH"))), app.logs
