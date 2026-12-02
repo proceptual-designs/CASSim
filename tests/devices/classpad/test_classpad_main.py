@@ -36,7 +36,7 @@ from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
-from cassim.graph.sampling import Viewport
+from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Fill, Label, Segments
 
 
@@ -985,7 +985,7 @@ def test_the_zoom_menu_and_view_window() -> None:
     )
     app.zoom_action("initialize")
     assert app.graph.window == DEFAULT_WINDOW
-    assert [c.label for c in menus.ZOOM if c.action] == ["Zoom In", "Zoom Out", "Initialize"]
+    assert all(c.action for c in menus.ZOOM)  # every Zoom item is built
     app.settings_action("view_window")
     page: Any = app.page
     assert page.dialogs
@@ -1305,7 +1305,7 @@ def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
     toolbar: Any = app.graph_toolbar.controls
     assert "Trace" in [getattr(item, "content", None) for item in toolbar]
     bars = [item for item in toolbar if isinstance(item, ft.MenuBar)]
-    assert bars[0].controls[0].content == "G-Solve"
+    assert [menu.content for menu in bars[0].controls] == ["Zoom", "G-Solve"]
 
 
 # ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
@@ -1599,3 +1599,72 @@ def test_table_input_names_the_field_and_the_button_says_what_it_shows() -> None
     app.page.pop_dialog()
     app.toggle_table()
     assert app.table_button.content == "Graph"
+
+
+# ---- the Zoom menu (FR-GRAPH-002; `zooms`) -------------------------------------------------------
+
+
+def test_previous_and_original_go_back() -> None:
+    app = started()
+    set_by_view_window = Window(-4, 4, -3, 3)
+    app.original_window = set_by_view_window
+    app.set_window(set_by_view_window)
+    app.zoom_action("quick_standard")
+    assert app.graph.window == Window(-10, 10, -10, 10)
+    app.zoom_action("previous")
+    assert app.graph.window == set_by_view_window
+    app.zoom_action("zoom_out")
+    app.zoom_action("square")
+    app.zoom_action("original")
+    assert app.graph.window == set_by_view_window
+
+
+def test_factor_sets_zoom_ins_factors_and_refuses_zero() -> None:
+    app = started()
+    dialog = app.open_zoom_factor()
+    content: Any = dialog.content
+    x_field, y_field = content.controls[0].controls
+    ok: Any = dialog.actions[-1]
+    x_field.value, y_field.value = "0", "4"
+    ok.on_click(None)
+    assert "factor" in content.controls[1].value.lower()
+    x_field.value = "5"
+    ok.on_click(None)
+    before = app.graph.window
+    app.zoom_action("zoom_in")
+    after = app.graph.window
+    assert after.x_max - after.x_min == pytest.approx((before.x_max - before.x_min) / 5)
+    assert after.y_max - after.y_min == pytest.approx((before.y_max - before.y_min) / 4)
+
+
+def test_quick_trig_follows_the_angle_and_auto_fits_y() -> None:
+    app = started()
+    app.calculator.settings = basic_format.toggled(app.calculator.settings, "angle")
+    app.zoom_action("quick_trig")
+    assert app.graph.window.x_max == pytest.approx(693)  # 7.7 × 90 in Degree
+    define(app, "y1", "x^2")
+    app.set_window(Window(-2, 2, -1, 1))
+    app.zoom_action("auto")
+    assert app.graph.window.y_max > 4
+
+
+def test_box_zooms_into_the_box_dragged_and_esc_leaves_it() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.set_window(Window(-10, 10, -5, 5))
+    app.zoom_action("box")
+    assert app.box_zoom
+    assert app.graph_canvas.content is app.box_gestures
+    width, height = app._drawn_size()
+    app._box_start(event(local_position=point(width / 2, height / 2)))
+    app._box_moved(event(local_position=point(width * 3 / 4, height / 4)))
+    assert app.graph_layers["analysis"].shapes  # the box is drawn
+    app._box_end(event())
+    assert not app.box_zoom
+    assert app.graph.window.x_min == pytest.approx(0)
+    assert app.graph.window.x_max == pytest.approx(5)
+    assert app.graph.window.y_max == pytest.approx(2.5)
+    assert app.graph_canvas.content is app.graph_gestures
+    app.zoom_action("box")
+    app.press(hard("Clear"))
+    assert not app.box_zoom
