@@ -5,14 +5,21 @@ over (Simon, 2026-11-30, as on the device): a click picks a label, a second clic
 opens it, what is typed replaces it, Enter keeps it and Esc drops it. Tab keeps it and goes on:
 round the four ends clockwise, or between the two tick values. An end sets that bound of the
 window; a tick value sets the spacing of that axis's ticks.
+
+The values are written under the page's own Display digits, from Menu > 9 Settings (Float 3
+unless changed, graphs2 D1; Simon, 2026-12-02), as its coordinates are, and a value opens for
+typing just as it is drawn. The document's Display digits are the Calculator's, not these.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from cassim.device.wizard import Field, Wizard
+from cassim.devices.nspire.dialect.numbers import decimal_text
 from cassim.graph.sampling import Viewport, automatic_tick_step, tick_values
 from cassim.graph.scene import Align, Fill, Label, Segments, Shape, Stroke
 from cassim.graph.zoom import parse_window_value, window_text
@@ -36,7 +43,8 @@ class AxisEdit:
     name: str
     editing: bool = False
     text: str = ""
-    fresh: bool = True  # nothing typed yet: the first key replaces the value
+    fresh: bool = True  # nothing typed yet: the value is drawn selected, and the first key
+    # replaces it, so Tab then typing changes the next value at once
 
 
 def step(scale: float | None, minimum: float, maximum: float) -> float:
@@ -56,20 +64,38 @@ def ticks(scale: float | None, minimum: float, maximum: float) -> tuple[float, .
     )
 
 
-def _format_end_values(minimum: float, maximum: float) -> tuple[str, str]:
-    for precision in range(3, 18):
-        found = (f"{minimum:.{precision}g}", f"{maximum:.{precision}g}")
+DEFAULT_DIGITS = "float3"  # the Graphs settings' Display Digits on a new page (graphs2 D1)
+DIGITS = tuple(f"float{n}" for n in range(1, 13)) + tuple(f"fix{n}" for n in range(10))
+
+
+def number_text(value: float, digits: str = DEFAULT_DIGITS) -> str:
+    """A value under Display digits (`floatN`, `fixN`): `6.67` in Float 3, `6.6666667` in
+    Float 8, with no trailing point (`10`, not the `10.` of a result)."""
+    if not math.isfinite(value):
+        return ""
+    text = decimal_text(abs(Decimal(repr(value))), digits)
+    text = text.removesuffix(".")  # `10`, but `9.ᴇ-4` keeps its point, as on the device
+    return f"-{text}" if value < 0 and text.strip("0.") else text
+
+
+def _format_end_values(minimum: float, maximum: float, digits: str) -> tuple[str, str]:
+    """Both ends under Display digits; with more digits if they would read the same."""
+    found = (number_text(minimum, digits), number_text(maximum, digits))
+    for precision in range(3, 15):
         if found[0] != found[1]:
             return found
-    return (repr(minimum), repr(maximum))
-
-
-def _format_tick(value: float) -> str:
-    return f"{value:.3g}" if math.isfinite(value) else ""
+        found = (
+            number_text(minimum, f"float{precision}"),
+            number_text(maximum, f"float{precision}"),
+        )
+    return found if found[0] != found[1] else (repr(minimum), repr(maximum))
 
 
 def labels(
-    viewport: Viewport, show_end_values: bool, scales: tuple[float | None, float | None]
+    viewport: Viewport,
+    show_end_values: bool,
+    scales: tuple[float | None, float | None],
+    digits: str = DEFAULT_DIGITS,
 ) -> dict[str, Label]:
     """The labels that can be edited, by name: the four ends and the two first ticks, those
     that are drawn."""
@@ -78,7 +104,7 @@ def labels(
     found: dict[str, Label] = {}
     if window.y_min <= 0 <= window.y_max:
         label_y = min(max(origin_y + 4, 0), height - 12)
-        minimum, maximum = _format_end_values(window.x_min, window.x_max)
+        minimum, maximum = _format_end_values(window.x_min, window.x_max, digits)
         if show_end_values:
             found["xmin"] = Label(2, label_y, minimum, 10, "axis")
             found["xmax"] = Label(width - 2, label_y, maximum, 10, "axis", Align.RIGHT)
@@ -90,10 +116,10 @@ def labels(
         )
         if positive is not None:
             x, _ = window.to_screen(positive, 0, width, height)
-            found["xscale"] = Label(x + 3, label_y, _format_tick(positive), 10, "axis")
+            found["xscale"] = Label(x + 3, label_y, number_text(positive, digits), 10, "axis")
     if window.x_min <= 0 <= window.x_max:
         label_x = max(origin_x - 6, 0)
-        minimum, maximum = _format_end_values(window.y_min, window.y_max)
+        minimum, maximum = _format_end_values(window.y_min, window.y_max, digits)
         if show_end_values:
             found["ymax"] = Label(label_x, 1, maximum, 10, "axis", Align.RIGHT)
             found["ymin"] = Label(label_x, height - 12, minimum, 10, "axis", Align.RIGHT)
@@ -106,7 +132,7 @@ def labels(
         if positive is not None:
             _, y = window.to_screen(0, positive, width, height)
             found["yscale"] = Label(
-                label_x, max(y - 12, 0), _format_tick(positive), 10, "axis", Align.RIGHT
+                label_x, max(y - 12, 0), number_text(positive, digits), 10, "axis", Align.RIGHT
             )
     return found
 
@@ -116,6 +142,7 @@ def axis_shapes(
     show_end_values: bool,
     scales: tuple[float | None, float | None] = (None, None),
     hidden: str = "",
+    digits: str = DEFAULT_DIGITS,
 ) -> list[Shape]:
     """The axes with their ticks and labels. `hidden` names a label left out: the one being
     typed over."""
@@ -124,7 +151,7 @@ def axis_shapes(
     segments: list[tuple[float, float]] = []
     named = {
         name: label
-        for name, label in labels(viewport, show_end_values, scales).items()
+        for name, label in labels(viewport, show_end_values, scales, digits).items()
         if name != hidden
     }
     found: list[Shape] = []  # in the order they have always been drawn
@@ -174,14 +201,43 @@ def _viewport(graphs: Graphs) -> Viewport:
     return Viewport(graphs.window, *graphs.viewport_size)
 
 
+def digits(graphs: Graphs) -> str:
+    """The page's Display digits for its labels (Menu > 9 Settings)."""
+    return graphs.label_digits
+
+
+def settings_wizard(graphs: Graphs) -> Wizard:
+    """Menu > 9 Settings: the page's Display Digits, for its axis values, coordinates and
+    readouts. The dialog's other settings are not built."""
+    from cassim.device.keys import Binding  # noqa: PLC0415
+
+    return Wizard(
+        "Settings",
+        (
+            Field(
+                "digits",
+                "Display digits",
+                graphs.label_digits,
+                choices=tuple((name, name.title()) for name in DIGITS),
+            ),
+        ),
+        steps=lambda values: [
+            Binding("graphs", f"label_digits:{values.get('digits', DEFAULT_DIGITS)}")
+        ],
+    )
+
+
 def _drawn(graphs: Graphs) -> dict[str, Label]:
     if not graphs.show_axes:
         return {}
-    return labels(_viewport(graphs), graphs.show_end_values, _scales(graphs))
+    return labels(_viewport(graphs), graphs.show_end_values, _scales(graphs), digits(graphs))
 
 
 def value_text(graphs: Graphs, name: str) -> str:
-    """The value a label stands for, in full, as typing starts from it."""
+    """The value a label stands for, as it is drawn: typing starts from what is seen."""
+    label = _drawn(graphs).get(name)
+    if label is not None:
+        return label.text
     window = graphs.window
     if name in ENDS:
         return window_text(
@@ -288,6 +344,8 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         _keep(graphs, _next(graphs, edit.name))
     elif action == "escape":
         graphs.axis_edit = None
+    elif action in _STAY:
+        edit.fresh = False  # an arrow lets go of the selection: typing then adds to the value
     elif action not in _STAY:
         # Anything else is for the page (a click in the entry line, a menu's item, a pan):
         # what was typed is dropped, and the action goes through.
@@ -313,8 +371,13 @@ def _keep(graphs: Graphs, then: str | None) -> None:
 
 
 def perform(graphs: Graphs, argument: str) -> bool:
-    """The `graphs` action of a click on a label: `axis_tap:xmax`. False if not that."""
+    """The `graphs` action of a click on a label (`axis_tap:xmax`) or of the Settings dialog
+    (`label_digits:float4`). False if not one of those."""
     verb, _, name = argument.partition(":")
+    if verb == "label_digits":
+        if name in DIGITS:
+            graphs.label_digits = name
+        return True
     if verb != "axis_tap":
         return False
     tap(graphs, name)
@@ -326,11 +389,11 @@ def edit_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     edit = graphs.axis_edit
     if edit is None or not graphs.show_axes:
         return ()
-    label = labels(viewport, graphs.show_end_values, _scales(graphs)).get(edit.name)
+    label = labels(viewport, graphs.show_end_values, _scales(graphs), digits(graphs)).get(edit.name)
     if label is None:
         return ()
-    if edit.editing:
-        label = replace(label, text=edit.text + "|", colour="ink")
+    if edit.editing:  # the value selected until a key is typed, then a cursor after it
+        label = replace(label, text=edit.text if edit.fresh else edit.text + "|", colour="ink")
     left, top, width, height = box(label, graphs.text_scale)
     left = max(0.0, min(left, viewport.width - width))
     corners = (
@@ -344,4 +407,7 @@ def edit_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     if not edit.editing:
         return (frame,)
     typed = replace(label, x=left if label.align is Align.LEFT else left + width)
-    return (Fill(corners, "paper", 1.0), frame, typed)
+    back = (Fill(corners, "paper", 1.0),)
+    if edit.fresh:  # selected, as a text box's value is when Tab moves into it
+        back = (*back, Fill(corners, "selection", 1.0))
+    return (*back, frame, typed)

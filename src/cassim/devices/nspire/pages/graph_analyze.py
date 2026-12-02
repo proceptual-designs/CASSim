@@ -346,9 +346,9 @@ def perform(graphs: Graphs, argument: str) -> bool:
     return False
 
 
-def _point_label(point: tuple[float, float]) -> str:
+def _point_label(point: tuple[float, float], digits: str) -> str:
     x, y = (0.0 if abs(value) < _TINY else value for value in point)
-    return f"({coordinate_text(x)},{coordinate_text(y)})"
+    return f"({coordinate_text(x, digits)},{coordinate_text(y, digits)})"
 
 
 def _shade(graphs: Graphs, viewport: Viewport, item: AnalysisObject) -> list[tuple[float, float]]:
@@ -399,9 +399,9 @@ def point_labels(
         if outcome is None or outcome.point is None:
             continue
         x, y = window.to_screen(*outcome.point, width, height)
-        text = _point_label(outcome.point)
+        text = _point_label(outcome.point, graphs.label_digits)
         if outcome.value is not None:
-            text = f"dy/dx={coordinate_text(outcome.value)}"
+            text = f"dy/dx={coordinate_text(outcome.value, graphs.label_digits)}"
         dx, dy = item.label or POINT_LABEL_OFFSET
         found.append((index, (x, y), (x + dx, y + dy), text))
     return found
@@ -435,7 +435,7 @@ def object_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
             Label(
                 mx,
                 max(min(my - 18, height - 16), 0),
-                coordinate_text(outcome.value),
+                coordinate_text(outcome.value, graphs.label_digits),
                 13,
                 "ink",
                 Align.CENTRE,
