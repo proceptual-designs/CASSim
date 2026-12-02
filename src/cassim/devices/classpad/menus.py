@@ -301,10 +301,10 @@ ZOOM = (
     Choice("Quick −x^2"),
     Choice("Quick Standard"),
 )
-ANALYSIS = (
-    Choice("Trace"),
+ANALYSIS = (  # G-Solve opens its items (`gsolve.ITEMS`); Sketch and Modify are not built
+    Choice("Trace", "trace"),
     Choice("Sketch"),
-    Choice("G-Solve"),
+    Choice("G-Solve", "gsolve"),
     Choice("Modify"),
 )
 # The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). View

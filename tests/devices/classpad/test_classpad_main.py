@@ -35,7 +35,7 @@ from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
 from cassim.graph.sampling import Viewport
-from cassim.graph.scene import Segments
+from cassim.graph.scene import Fill, Label, Segments
 
 
 def calculator() -> Calculator:
@@ -1169,3 +1169,124 @@ def test_on_a_short_phone_the_graph_fits_the_shorter_screen() -> None:
     if app.keyboard_panel.visible:
         used += skin.KEYBOARD_H
     assert app._graph_height() <= app.plan.px(app.plan.screen_h - used) / 2 + 0.01
+
+
+# ---- Analysis: Trace and G-Solve (SDD-16 section 5) ---------------------------------------------
+
+
+def readout(app: ClassPadApp) -> str:
+    """The line along the graph's foot while Trace or G-Solve is on."""
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    return next(shape.text for shape in layer.shapes if isinstance(shape, Label))
+
+
+def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
+    app = started()
+    items: Any = app.analysis_menu.controls
+    assert [item.content for item in items] == ["Trace", "Sketch", "G-Solve", "Modify"]
+    assert [bool(item.disabled) for item in items] == [False, True, False, True]
+    solve: Any = items[2]
+    assert [item.content for item in solve.controls][:3] == ["Root", "Max", "Min"]
+    assert len(solve.controls) == 11
+
+
+def test_g_solve_root_shows_each_root_in_turn_and_esc_stops() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_gsolve("root")
+    assert app.app_name == "graph"
+    assert readout(app) == "xc=-1.732050808   yc=0"
+    app.press(hard("▶"))
+    assert readout(app) == "xc=0   yc=0"
+    app.press(hard("▶"))
+    app.press(hard("▶"))  # past the last: stays on it
+    assert readout(app) == "xc=1.732050808   yc=0"
+    app.press(hard("◀"))
+    assert readout(app) == "xc=0   yc=0"
+    app.press(hard("Esc"))
+    assert app.analysis is None
+    app.start_gsolve("max")
+    assert readout(app) == "xc=-1   yc=2"
+
+
+def test_trace_moves_a_pixel_at_a_time_and_changes_graph() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    define(app, "y2", "x+1")
+    app.start_trace()
+    assert readout(app) == "xc=0   yc=0"
+    app.press(hard("▶"))
+    assert app.analysis is not None
+    assert app.analysis.given[0] > 0
+    app.press(hard("▼"))
+    assert app.analysis.name == "y2"
+    assert readout(app).endswith(f"yc={1 + app.analysis.given[0]:.10g}")
+    app.press(hard("Clear"))
+    assert app.analysis is None
+
+
+def test_intersection_needs_two_graphs() -> None:
+    app = started()
+    shell: Any = app.shell
+    define(app, "y1", "x^2")
+    app.start_gsolve("intersection")
+    assert app.analysis is None
+    assert shell.notices[-1][0] == "Intersection"
+    define(app, "y2", "x+2")
+    app.start_gsolve("intersection")
+    assert readout(app) == "xc=-1   yc=1"
+    app.press(hard("▶"))
+    assert readout(app) == "xc=2   yc=4"
+
+
+def test_the_integral_asks_for_its_bounds() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    dialog = app.ask_gsolve("integral", "y1", "range")
+    content: Any = dialog.content
+    lower, upper = content.controls[0].controls
+    lower.value, upper.value = "0", "3"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert readout(app) == "∫dx=9"
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    assert any(isinstance(shape, Fill) for shape in layer.shapes)  # the area is shaded
+
+
+def test_no_graph_no_answer_and_a_changed_graph_stop_analysis() -> None:
+    app = started()
+    shell: Any = app.shell
+    app.start_trace()
+    assert app.analysis is None
+    assert shell.notices[-1][0] == "Trace"
+    define(app, "y1", "x^2+1")
+    app.start_gsolve("root")
+    assert readout(app) == "No Solution"
+    define(app, "y1", "x^2-1")
+    assert app.analysis is None  # the graph changed
+    app.start_gsolve("root")
+    app.zoom_action("zoom_in")
+    assert app.analysis is None  # the window changed
+
+
+def key_event(key: str) -> Any:
+    return SimpleNamespace(key=key)
+
+
+def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_gsolve("root")
+    app.on_key(key_event("Arrow Right"))
+    assert readout(app) == "xc=0   yc=0"
+    app.on_key(key_event("Escape"))
+    assert app.analysis is None
+    app.on_key(key_event("Arrow Right"))  # nothing on
+    assert app.analysis is None
+    toolbar: Any = app.graph_toolbar.controls
+    assert toolbar[-2].content == "Trace"
+    assert toolbar[-1].controls[0].content == "G-Solve"
