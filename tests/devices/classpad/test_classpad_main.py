@@ -16,9 +16,11 @@ import flet as ft
 import pytest
 
 from cassim import bundle
+from cassim.app import sizes
 from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
 from cassim.app.main import Application
+from cassim.app.shell import BrowserOffers
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -141,6 +143,7 @@ class FakeShell:
         self.store = {} if store is None else store  # the app's storage, kept through a reload
         self.exported: list[tuple[str, str]] = []
         self.picked: str | None = None
+        self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
 
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
@@ -1064,3 +1067,27 @@ def test_graph_table_axes_mark_each_unit() -> None:
     table = GraphTable()
     assert [f.name for f in table.functions][:3] == ["y1", "y2", "y3"]
     assert table.drawn() == []
+
+
+def test_on_a_touch_screen_handheld_and_tablet_take_only_the_devices_keys() -> None:
+    """On a Pixel 6 a key gave the entry line the focus and Android's keyboard covered half the
+    device (2026-12-02). With a finger as the pointer, Handheld and Tablet fields are read-only:
+    no phone keyboard, and the device's keys still type. Computer view, and a mouse, type as
+    before."""
+    app = started()
+    shell: Any = app.shell
+    app.set_view(sizes.HANDHELD, chosen=True)
+    assert not app.entry.read_only
+    shell.offers = BrowserOffers(touch=True)
+    shell.changed()  # the page reports a finger after the first layout
+    assert app.entry.read_only
+    app.press(hard("2"))
+    assert app.entry.value == "2"
+    app.show_app("graph")
+    assert app.graph_rows["y1"][1].read_only
+    app.set_view(sizes.COMPUTER, chosen=True)
+    assert not app.entry.read_only
+    assert not app.graph_rows["y1"][1].read_only
+    shell.offers = BrowserOffers()
+    app.set_view(sizes.HANDHELD, chosen=True)
+    assert not app.entry.read_only

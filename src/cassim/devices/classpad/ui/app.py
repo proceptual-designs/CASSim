@@ -487,6 +487,9 @@ class ClassPadApp:
         """The entry line: in Handheld and Tablet it is the history's last line, as on the
         device; in Computer view it is a field under the history."""
         entry = self.entry
+        keys_only = self._keys_only()
+        for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
+            field.read_only = keys_only
         if self.device:
             entry.border = ft.InputBorder.NONE
             entry.hint_text = None
@@ -502,6 +505,14 @@ class ClassPadApp:
             entry.text_size = None
             entry.color = entry.cursor_color = None
             entry.expand = True
+
+    def _keys_only(self) -> bool:
+        """Whether the fields take only the device's own keys: Handheld and Tablet on a touch
+        screen. A key gives the entry line the focus to show the caret, and on a phone that
+        opened its keyboard over half the device (Pixel 6, 2026-12-02). A read-only field
+        keeps its caret and opens none; the keys still change it. With a mouse or trackpad a
+        physical keyboard types in every view."""
+        return self.view != sizes.COMPUTER and self.offers.touch
 
     def _draw_device_bars(self) -> None:
         """The screen's menu bar and toolbar for the application showing (Handheld, Tablet)."""
@@ -634,6 +645,7 @@ class ClassPadApp:
             field = ft.TextField(
                 dense=True,
                 expand=True,
+                read_only=self._keys_only(),
                 on_submit=lambda event, name=name: self.define_graph(
                     name, event.control.value or ""
                 ),
@@ -1237,11 +1249,21 @@ class ClassPadApp:
         if error:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         await self._restore()
         self.refresh()
 
     def unmount(self) -> None:
+        self.shell.changed = lambda: None
         self.page.controls.clear()
+
+    def _browser_changed(self) -> None:
+        """The page reported what the browser offers, after the first layout: whether a finger
+        is the pointer (the fields take only the device's keys), and Install or an update in
+        the CASSim menu."""
+        self._style_entry()
+        self.refresh_cassim_menu()
+        _safe_update(self.page)
 
     @property
     def offers(self) -> BrowserOffers:
