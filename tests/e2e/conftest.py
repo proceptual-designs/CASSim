@@ -14,6 +14,7 @@ from unittest.mock import patch
 from urllib.parse import urlparse
 
 import pytest
+from filelock import FileLock
 from playwright.sync_api import Browser, BrowserContext, Error, Page, sync_playwright
 from tools import publish, webharness
 
@@ -133,11 +134,27 @@ class PagesHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def _published(factory: pytest.TempPathFactory, name: str, base: str) -> Path:
+    """The site built once for the run. With several workers (`-n 2`, pytest-xdist) the first
+    to ask builds it and the others wait for it and share it: two builds at once collided in
+    Flet's Pyodide cache (2026-12-02). No test writes to it; each worker serves it itself."""
+    if os.environ.get("PYTEST_XDIST_WORKER") is None:
+        shared = factory.mktemp(name)
+    else:
+        shared = factory.getbasetemp().parent / name
+    done = shared / "built"
+    with FileLock(f"{shared}.lock"):
+        if not done.exists():
+            shared.mkdir(parents=True, exist_ok=True)
+            with patch.object(publish, "STAGE", shared / "stage" / "app"):
+                publish.build(shared / "dist", base)
+            done.write_text("ok", encoding="utf-8")
+    return shared / "dist"
+
+
 @pytest.fixture(scope="session")
 def site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, str]]:
-    dist = tmp_path_factory.mktemp("pwa") / "dist"
-    with patch.object(publish, "STAGE", tmp_path_factory.mktemp("stage") / "app"):
-        publish.build(dist, BASE)
+    dist = _published(tmp_path_factory, "pwa", BASE)
     handler = functools.partial(PagesHandler, directory=str(dist))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -147,9 +164,7 @@ def site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, str]]
 
 @pytest.fixture(scope="session")
 def root_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, str]]:
-    dist = tmp_path_factory.mktemp("pwa-root") / "dist"
-    with patch.object(publish, "STAGE", tmp_path_factory.mktemp("stage-root") / "app"):
-        publish.build(dist, "")
+    dist = _published(tmp_path_factory, "pwa-root", "")
 
     class RootHandler(PagesHandler):
         def translate_path(self, path: str) -> str:

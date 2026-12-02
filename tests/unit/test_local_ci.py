@@ -219,3 +219,20 @@ def test_ci_asks_local_ci_whether_the_browser_tests_are_needed(
     assert capsys.readouterr().out.strip() == "true"
     workflow = Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
     assert "tools.local_ci --browser-needed" in workflow.read_text(encoding="utf-8")
+
+
+def test_browser_tests_use_two_workers_here_and_one_on_github(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-02: two workers cut the whole browser suite from about 40 to 16.6 minutes on
+    the owner's machine; GitHub Actions keeps one until it has been tried there."""
+    monkeypatch.delenv("CASSIM_E2E_WORKERS", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(local_ci.os, "cpu_count", lambda: 8)
+    assert local_ci.browser_workers() == ("-n", "2", "--dist", "loadfile")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert local_ci.browser_workers() == ()
+    monkeypatch.setenv("CASSIM_E2E_WORKERS", "3")
+    assert local_ci.browser_workers() == ("-n", "3", "--dist", "loadfile")
+    monkeypatch.setenv("CASSIM_E2E_WORKERS", "1")
+    assert local_ci.browser_workers() == ()
