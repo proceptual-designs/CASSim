@@ -332,3 +332,13 @@ def test_a_letter_before_brackets_is_a_function_call() -> None:
     session = Session(basic_format.default_settings(), dialect=CLASSPAD)
     assert session.eval("x(x-3)").text == "x(x-3)"
     assert session.eval("ans|x=1").text == "x(-2)"
+
+
+def test_a_family_with_a_parameter_in_its_step_and_an_empty_list_with_a_condition() -> None:
+    """Batch review 2026-12-02: `solve(sin(a*x)=0,x)` gave an internal error putting
+    `π/a`-step families in order, and `{}|x>0` showed No Solution though nothing was left
+    out."""
+    session = classpad()
+    assert "Internal error" not in session.eval("solve(sin(a*x)=0,x)").text
+    assert session.eval("{}|x>0").text == "{}"
+    assert classpad().eval("solve(sin(x)=0,x)").text == "{x=π*constn(1)}"  # a fresh session

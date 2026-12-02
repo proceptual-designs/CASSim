@@ -1245,3 +1245,24 @@ def test_display_and_history_are_greyed_outside_computer_view() -> None:
     assert not panels["display"].enabled
     assert not panels["keylog"].enabled
     page.drop_tasks()
+
+
+def test_a_short_window_does_not_shrink_the_saved_pane_heights() -> None:
+    """Review of batch 2026-12-02: a pane is drawn no taller than the window, but keeps the
+    height chosen for it; the history is rebuilt only when it changes."""
+    app, _, page = started(FakePage(1500, 1200))
+    app.keylog_pane.height = 600.0
+    page.height = 500
+    app.fit()
+    assert app.keylog_pane.container.height < 600
+    assert app.keylog_pane.height == 600.0
+    page.height = 1200
+    app.fit()
+    assert app.keylog_pane.container.height == 600.0
+    controls = app.log_lines.controls
+    app.refresh()  # nothing pressed: the same keycaps
+    assert app.log_lines.controls is controls
+    key = next(key for key in app.shown_layout.all_keys() if key.face == "1")
+    app.on_layout_key(key)
+    assert app.log_lines.controls is not controls
+    page.drop_tasks()

@@ -144,11 +144,18 @@ def browser_scope(changed: list[str]) -> tuple[str, str]:
 
 
 def changed_since(base: str) -> list[str] | None:
-    """The files the branch changes since it left `base`, or None if git cannot tell."""
+    """The files the branch changes since it left `base`, or None if git cannot tell: its
+    commits, and also what is not committed yet (edited or new), so a run on an unclean tree
+    does not skip the browser tests a change to the shell needs (review, 2026-12-02)."""
     try:
-        return _git("diff", "--name-only", f"{base}...HEAD").splitlines()
+        found = [
+            *_git("diff", "--name-only", f"{base}...HEAD").splitlines(),
+            *_git("diff", "--name-only", "HEAD").splitlines(),
+            *_git("ls-files", "--others", "--exclude-standard").splitlines(),
+        ]
     except subprocess.CalledProcessError:
         return None
+    return list(dict.fromkeys(name for name in found if name))
 
 
 def _git(*args: str) -> str:

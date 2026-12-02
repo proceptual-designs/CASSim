@@ -1123,3 +1123,20 @@ def test_the_pages_display_digits_set_its_axis_values_and_coordinates() -> None:
     restored = graphs_of(loads(dumps(state.document)).current)  # saved with the page
     assert restored is not None
     assert restored.label_digits == "float5"
+
+
+def test_an_arrow_then_enter_keeps_the_windows_own_value() -> None:
+    """Review of batch 2026-12-02: the value opens as drawn (6.67 in Float 3); an arrow then
+    Enter, with nothing typed, must not round the window to it. Delete clears a selected
+    value."""
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:ymax")
+    state.run_action("graphs", "axis_tap:ymax")
+    state.key_event("ArrowRight")
+    state.key_event("Enter")
+    assert graphs.window.y_max == 20 / 3
+    state.run_action("graphs", "axis_tap:ymax")
+    state.run_action("graphs", "axis_tap:ymax")
+    state.key_event("Delete")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == ""
