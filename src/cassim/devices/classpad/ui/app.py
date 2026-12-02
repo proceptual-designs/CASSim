@@ -53,7 +53,15 @@ from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE, document, gsolve, menus, number_table, zooms
+from cassim.devices.classpad import (
+    HELP_PAGE,
+    document,
+    gsolve,
+    menus,
+    number_table,
+    sketch,
+    zooms,
+)
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -154,6 +162,10 @@ class ClassPadApp:
         self.box_zoom = False  # Zoom Box: a drag draws the box rather than moving the graph
         self.box_from: tuple[float, float] | None = None
         self.box_to: tuple[float, float] | None = None
+        self.sketches: list[sketch.Mark] = []  # Analysis ▸ Sketch's marks, till the graph changes
+        self.sketch_tool: str | None = None  # Plot or Line, waiting for taps on the graph
+        self.sketch_taps: list[tuple[float, float]] = []
+        self.sketch_message = ""  # a line's equation, along the bottom
         self.app_name = MAIN_APP  # the application on the screen
         self.doc_name = document.UNTITLED
         self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
@@ -794,6 +806,7 @@ class ClassPadApp:
                             content="Zoom",
                             controls=self._choices(menus.ZOOM, self.zoom_action),
                         ),
+                        self._sketch_menu(),
                         self._gsolve_menu(),
                     ]
                 ),
@@ -991,6 +1004,7 @@ class ClassPadApp:
     def tick_graph(self, name: str, checked: bool) -> None:
         self.graph.named(name).checked = checked
         self.analysis = None  # the graphs drawn change: Trace and G-Solve start again
+        self.clear_sketches()
         self.refresh()
 
     def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
@@ -999,6 +1013,7 @@ class ClassPadApp:
         if only_changed and expression == self.graph.named(name).expression:
             return
         self.analysis = None  # the graphs change: Trace and G-Solve start again
+        self.clear_sketches()
         self.page.run_task(self._define_graph, name, expression)
 
     async def _define_graph(self, name: str, expression: str) -> None:
@@ -1062,6 +1077,7 @@ class ClassPadApp:
             self.previous_window = self.graph.window  # Zoom - Previous goes back to it
         self.graph.window = window
         self.analysis = None  # G-Solve's answers are the window's: start again
+        self.clear_sketches()
         self.box_zoom = False
         self.refresh()
 
@@ -1150,11 +1166,14 @@ class ClassPadApp:
     # ---- Analysis: Trace and G-Solve (SDD-16 section 5; `gsolve`) -------------------------------
 
     def _analysis_menu(self) -> list[ft.Control]:
-        """Analysis: Trace, Sketch (not built), G-Solve's items, Modify (not built)."""
+        """Analysis: Trace, Sketch's items, G-Solve's items, Modify (not built)."""
         items: list[ft.Control] = []
         for choice in menus.ANALYSIS:
             if choice.action == "gsolve":
                 items.append(self._gsolve_menu())
+                continue
+            if choice.action == "sketch":
+                items.append(self._sketch_menu())
                 continue
             items.append(
                 ft.MenuItemButton(
@@ -1190,6 +1209,131 @@ class ClassPadApp:
                 )
             )
         return controls
+
+    # ---- Analysis ▸ Sketch (`sketch`) -----------------------------------------------------------
+
+    def _sketch_menu(self) -> ft.SubmenuButton:
+        """Sketch's items, in the guide's order (a new menu each call, as G-Solve's)."""
+        return ft.SubmenuButton(
+            content=_label(menus.ANALYSIS, "sketch"),
+            controls=[
+                ft.MenuItemButton(
+                    content=label,
+                    disabled=not action,
+                    tooltip=None if action else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, a=action: self.start_sketch(a),
+                )
+                for label, action in sketch.MENU
+            ],
+        )
+
+    def start_sketch(self, action: str) -> ft.AlertDialog | None:
+        """A Sketch item: Cls clears; Plot and Line wait for taps; the rest ask for a value."""
+        self.sketch_tool, self.sketch_taps = None, []
+        if action == "cls":
+            self.sketches, self.sketch_message = [], ""
+            self._draw_sketch()
+            return None
+        if self._analysed(sketch.LABELS[action]) is None:
+            return None
+        self.analysis = None
+        if action in sketch.TAPS:
+            self.sketch_tool = action
+            self.refresh()
+            return None
+        self.refresh()
+        return self._ask_sketch(action)
+
+    def _ask_sketch(self, action: str) -> ft.AlertDialog:
+        """The value a Sketch item needs: x for Tangent, Normal and Vertical, y for Horizontal."""
+        needs = sketch.NEEDS[action]
+        field = ft.TextField(label=needs, dense=True, width=140, autofocus=True)
+        problem = ft.Text("", size=12)
+
+        def done(_: object) -> None:
+            try:
+                value = parse_window_value(field.value or "")
+            except ValueError as error:
+                problem.value = _sentence(str(error))
+                problem.color = self.theme.error
+                _safe_update(dialog)
+                return
+            self.page.pop_dialog()
+            self.sketch_value(action, value)
+
+        field.on_submit = done
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(sketch.LABELS[action]),
+            content=ft.Column([field, problem], tight=True),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def sketch_value(self, action: str, value: float) -> None:
+        """Draw Tangent or Normal at x on the selected graph, or Vertical or Horizontal at the
+        value."""
+        if action == "vertical":
+            self.sketches.append(sketch.Mark("vertical", at=value))
+            self.sketch_message = ""
+        elif action == "horizontal":
+            self.sketches.append(sketch.Mark("line", slope=0.0, at=value))
+            self.sketch_message = ""
+        else:
+            name = self._analysed(sketch.LABELS[action])
+            function = self.graph.named(name).compiled if name else None
+            found = sketch.tangent(function, value, normal=action == "normal") if function else None
+            if found is None:
+                self.sketch_message = "Undefined"  # [TBC] the device's message
+            else:
+                self.sketches.append(found[0])
+                self.sketch_message = found[1]
+        self._draw_sketch()
+
+    def _sketch_tap(self, x: float, y: float) -> None:
+        """A tap during Plot or Line: a point, or one end of the line."""
+        if self.sketch_tool == "plot":
+            self.sketches.append(sketch.Mark("point", x=x, y=y))
+            self.sketch_tool = None
+        else:
+            self.sketch_taps.append((x, y))
+            if len(self.sketch_taps) < sketch.TAPS["line"]:
+                return
+            (x1, y1), (x2, y2) = self.sketch_taps
+            self.sketches.append(sketch.Mark("segment", x=x1, y=y1, x2=x2, y2=y2))
+            self.sketch_message = sketch.through(x1, y1, x2, y2)
+            self.sketch_tool, self.sketch_taps = None, []
+        self._draw_sketch()
+
+    def clear_sketches(self) -> None:
+        """The graph is drawn again (a new window, a graph changed): the sketches go."""
+        self.sketches, self.sketch_message = [], ""
+        self.sketch_tool, self.sketch_taps = None, []
+
+    def _sketch_layer(self, width: float, height: float) -> Layer:
+        layer = sketch.layer(self.sketches, self.graph.window, width, height)
+        if not self.sketch_message:
+            return layer
+        size = self.plan.px(11) if self.device else 13
+        band = height - size * 1.7
+        strip = Fill(((0, band), (width, band), (width, height), (0, height)), "screen", 1.0)
+        text = Label(4, band + size * 0.3, self.sketch_message, size=size, colour="ink")
+        return Layer("sketch", (*layer.shapes, strip, text))
+
+    def _draw_sketch(self) -> None:
+        """Sketch's layer alone."""
+        kept = self.graph_layers.get("sketch")
+        if kept is None or self.app_name != GRAPH_APP:
+            self.refresh()
+            return
+        ft.context.disable_auto_update()
+        width, height = self._drawn_size()
+        kept.shapes = layer_shapes(self._sketch_layer(width, height), _graph_colours(self.theme))
+        _safe_update(kept)
 
     def _drawn_names(self) -> list[str]:
         return [function.name for _, function in self.graph.drawn()]
@@ -1404,7 +1548,8 @@ class ClassPadApp:
 
     def _draw_graph_layers(self, width: float, height: float) -> None:
         """The graph's layers into their kept canvases."""
-        scene = self._with_analysis(self.graph.scene(width, height))
+        scene = self.graph.scene(width, height).replace(self._sketch_layer(width, height))
+        scene = self._with_analysis(scene)
         colours = _graph_colours(self.theme)
         canvases: list[ft.Control] = []
         for layer in scene.layers:
@@ -1499,8 +1644,16 @@ class ClassPadApp:
         self.move_graph(factor=math.exp(delta / _WHEEL_STEP), at=at)
 
     def _graph_tap(self, event: ft.TapEvent) -> None:
-        """A tap on the graph during Trace moves the cursor to that x."""
+        """A tap on the graph during Trace moves the cursor to that x; during Plot or Line it
+        places a point or an end."""
         ft.context.disable_auto_update()
+        if self.sketch_tool is not None and event.local_position is not None:
+            width, height = self._drawn_size()
+            w = self.graph.window
+            x = w.x_min + event.local_position.x * (w.x_max - w.x_min) / width
+            y = w.y_max - event.local_position.y * (w.y_max - w.y_min) / height
+            self._sketch_tap(x, y)
+            return
         analysis = self.analysis
         if analysis is None or analysis.action != "trace" or event.local_position is None:
             return
@@ -1534,6 +1687,7 @@ class ClassPadApp:
             return
         self.graph.window = window
         self.analysis = None  # its answers were the old window's
+        self.clear_sketches()
         self._draw_graph_layers(width, height)
         self.graph_gestures.content = self._new_graph_viewer()
         self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
@@ -2849,6 +3003,7 @@ class ClassPadApp:
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
             self.graph = GraphTable()
             self.analysis = None  # the old document's answers
+            self.clear_sketches()
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
             self.original_window, self.previous_window = self.graph.window, None

@@ -1196,7 +1196,7 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     app = started()
     items: Any = app.analysis_menu.controls
     assert [item.content for item in items] == ["Trace", "Sketch", "G-Solve", "Modify"]
-    assert [bool(item.disabled) for item in items] == [False, True, False, True]
+    assert [bool(item.disabled) for item in items] == [False, False, False, True]
     solve: Any = items[2]
     labels = [item.content for item in solve.controls]
     assert labels[:3] == ["Root", "Max", "Min"]
@@ -1305,7 +1305,7 @@ def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
     toolbar: Any = app.graph_toolbar.controls
     assert "Trace" in [getattr(item, "content", None) for item in toolbar]
     bars = [item for item in toolbar if isinstance(item, ft.MenuBar)]
-    assert [menu.content for menu in bars[0].controls] == ["Zoom", "G-Solve"]
+    assert [menu.content for menu in bars[0].controls] == ["Zoom", "Sketch", "G-Solve"]
 
 
 # ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
@@ -1717,3 +1717,48 @@ def test_view_window_keeps_the_table_and_initialize_resets_original() -> None:
     initialize = next(c for c in tools if getattr(c, "content", None) == "Initialize")
     initialize.on_click(None)
     assert app.original_window == DEFAULT_WINDOW
+
+
+# ---- Analysis ▸ Sketch (FR-GRAPH-003; `sketch`) ----------------------------------------------
+
+
+def test_sketch_tangent_draws_the_line_and_shows_its_equation() -> None:
+    app = started()
+    define(app, "y1", "x^2-x-2")
+    sketch_menu: Any = app.analysis_menu.controls[1]
+    labels = [item.content for item in sketch_menu.controls]
+    assert labels[:3] == ["Cls", "Plot", "Line"]
+    dialog = app.start_sketch("tangent")
+    assert dialog is not None
+    content: Any = dialog.content
+    content.controls[0].value = "1"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.sketch_message == "y=1·x-3"
+    assert len(app.sketches) == 1
+    assert app.graph_layers["sketch"].shapes  # drawn on its own layer
+    app.start_sketch("cls")
+    assert app.sketches == []
+    assert app.sketch_message == ""
+
+
+def test_plot_and_line_take_taps_and_a_new_window_clears_them() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.set_window(Window(-10, 10, -5, 5))
+    app.start_sketch("plot")
+    width, height = app._drawn_size()
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    assert app.sketches[-1].kind == "point"
+    assert app.sketches[-1].x == pytest.approx(0)
+    app.start_sketch("line")
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    assert len(app.sketches) == 1  # one end so far
+    app._graph_tap(event(local_position=point(width * 3 / 4, height / 4)))
+    assert app.sketches[-1].kind == "segment"
+    assert app.sketch_message.startswith("y=")
+    app.sketch_value("vertical", 2)
+    app.sketch_value("horizontal", 1)
+    assert len(app.sketches) == 4
+    app.zoom_action("zoom_in")
+    assert app.sketches == []
