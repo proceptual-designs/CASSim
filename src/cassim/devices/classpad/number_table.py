@@ -21,6 +21,7 @@ from cassim.graph.scene import Align, Box, Label, Layer, Point, Scene, Segments,
 
 type Function = Callable[[float], float]
 
+TITLE = "Table Input"  # the dialog, as the device names it
 MOST_ROWS = 999  # [TBC]
 CELL_DIGITS = 6  # [TBC] significant digits in a cell
 UNDEFINED = "Undefined"
@@ -159,7 +160,7 @@ def table_scene(
         left, right = index * column_w, (index + 1) * column_w
         if index:
             lines.extend([(left, 0), (left, height - row_h)])
-        heads.append(Label(right - _PAD, 2 * scale, column.name, size, "header", Align.RIGHT))
+        heads.append(Label(right - _PAD, 2 * scale, column.name, size, "ink", Align.RIGHT))
         texts = [cell_text(value) for value in column.values[cursor.top : cursor.top + shown]]
         if texts:
             cells.append(
