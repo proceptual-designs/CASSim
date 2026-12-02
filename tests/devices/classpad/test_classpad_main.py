@@ -846,11 +846,25 @@ def test_the_skin_is_scaled_to_fit_the_window() -> None:
     phone = skin.plan("handheld", 390, 700)
     assert phone.px(skin.HANDHELD_W) <= 390
     assert phone.scale > tall.scale * 0.8
+    for row, keys in enumerate(keyboards.KEYPAD.rows):  # each keypad row is the keys' width
+        widths = skin.keypad_widths(row, len(keys))
+        gap = skin.keypad_gap(row, len(keys))
+        assert gap > 0
+        assert sum(widths) + gap * (len(keys) - 1) == pytest.approx(skin.KEYS_W)
 
 
 @pytest.mark.parametrize(
     ("width", "height"),
-    [(411, 915), (411, 870), (411, 760), (390, 844), (390, 780), (375, 667), (360, 800)],
+    [
+        (411, 915),
+        (411, 870),
+        (411, 760),
+        (412, 915),
+        (390, 844),
+        (390, 780),
+        (375, 667),
+        (360, 800),
+    ],
 )
 def test_a_phone_fits_the_whole_device_without_scrolling(width: int, height: int) -> None:
     """Full screen, the installed app and a browser tab, on 20:9, 19.5:9 and 16:9 phones
@@ -859,8 +873,8 @@ def test_a_phone_fits_the_whole_device_without_scrolling(width: int, height: int
     plan = skin.plan("handheld", width, height)
     assert plan.menus_on_device
     drawn_h = plan.px(skin.HANDHELD_H - skin.SCREEN_H + plan.screen_h)
-    assert drawn_h <= height - 2 * skin.PHONE_MARGIN + 0.5
-    assert plan.px(skin.HANDHELD_W) <= width - 2 * skin.PHONE_MARGIN + 0.5
+    assert drawn_h <= height - 2 * skin.PHONE_MARGIN  # not even a fraction over
+    assert plan.px(skin.HANDHELD_W) <= width - 2 * skin.PHONE_MARGIN
     assert skin.LEAST_SCREEN <= plan.screen_h <= skin.SCREEN_H
 
 
@@ -899,11 +913,6 @@ def test_on_a_phone_the_cassim_menus_are_on_the_body_and_there_is_no_bar() -> No
     assert len(column.controls) == 1
     app.set_view(sizes.COMPUTER, chosen=True)  # Computer view keeps its bar
     assert app.cassim_menu.style is None
-    for row, keys in enumerate(keyboards.KEYPAD.rows):  # each keypad row is the keys' width
-        widths = skin.keypad_widths(row, len(keys))
-        gap = skin.keypad_gap(row, len(keys))
-        assert gap > 0
-        assert sum(widths) + gap * (len(keys) - 1) == pytest.approx(skin.KEYS_W)
 
 
 def test_handheld_draws_the_entry_line_in_the_history() -> None:
@@ -1122,25 +1131,41 @@ def test_graph_table_axes_mark_each_unit() -> None:
     assert table.drawn() == []
 
 
-def test_on_a_touch_screen_handheld_and_tablet_take_only_the_devices_keys() -> None:
+def test_on_a_touch_screen_handheld_and_tablet_do_not_open_the_phones_keyboard() -> None:
     """On a Pixel 6 a key gave the entry line the focus and Android's keyboard covered half the
-    device (2026-12-02). With a finger as the pointer, Handheld and Tablet fields are read-only:
-    no phone keyboard, and the device's keys still type. Computer view, and a mouse, type as
-    before."""
+    device (2026-12-02). With a finger as the pointer, Handheld and Tablet fields ask for no
+    on-screen keyboard but stay editable: the caret shows, the device's keys type, and so
+    does a tablet's physical keyboard (review, 2026-12-03). Computer view, and a mouse, type
+    as before."""
     app = started()
     shell: Any = app.shell
     app.set_view(sizes.HANDHELD, chosen=True)
-    assert not app.entry.read_only
+    assert app.entry.keyboard_type == ft.KeyboardType.TEXT
     shell.offers = BrowserOffers(touch=True)
     shell.changed()  # the page reports a finger after the first layout
-    assert app.entry.read_only
+    assert app.entry.keyboard_type == ft.KeyboardType.NONE
     app.press(hard("2"))
     assert app.entry.value == "2"
     app.show_app("graph")
-    assert app.graph_rows["y1"][1].read_only
+    assert app.graph_rows["y1"][1].keyboard_type == ft.KeyboardType.NONE
     app.set_view(sizes.COMPUTER, chosen=True)
-    assert not app.entry.read_only
-    assert not app.graph_rows["y1"][1].read_only
+    assert app.entry.keyboard_type == ft.KeyboardType.TEXT
+    assert app.graph_rows["y1"][1].keyboard_type == ft.KeyboardType.TEXT
     shell.offers = BrowserOffers()
     app.set_view(sizes.HANDHELD, chosen=True)
-    assert not app.entry.read_only
+    assert app.entry.keyboard_type == ft.KeyboardType.TEXT
+
+
+def test_on_a_short_phone_the_graph_fits_the_shorter_screen() -> None:
+    """Review, 2026-12-03: the graph was sized from the full screen, so on a phone in a browser
+    tab (the screen shorter) its lower part was cut off."""
+    app = started()
+    page: Any = app.page
+    page.width, page.height = 411, 760
+    app.set_view(sizes.HANDHELD, chosen=True)
+    app.show_app("graph")
+    assert app.plan.screen_h < skin.SCREEN_H
+    used = skin.MENU_H + skin.TOOL_H + skin.STATUS_H
+    if app.keyboard_panel.visible:
+        used += skin.KEYBOARD_H
+    assert app._graph_height() <= app.plan.px(app.plan.screen_h - used) / 2 + 0.01

@@ -18,6 +18,7 @@ maker's name, and there is no bar above it. On a phone the screen gives up heigh
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from cassim.app import sizes
@@ -91,9 +92,7 @@ def plan(view: str, width: float | None, height: float | None, *, touch: bool = 
     room_w = float(width or sizes.DEFAULT_WIDTH) - 2 * margin
     room_h = float(height or 800) - (0 if compact else BAR_H) - 2 * margin
     w, h = (TABLET_W, TABLET_H) if side else (HANDHELD_W, HANDHELD_H)
-    scale = min(room_w / w, room_h / h)
-    scale = round(max(LEAST_SCALE, min(MOST_SCALE, scale)), 3)
-    return Plan(scale, side, menus_on_device=compact)
+    return Plan(_bounded(min(room_w / w, room_h / h)), side, menus_on_device=compact)
 
 
 def _phone_plan(width: float | None, height: float | None) -> Plan:
@@ -102,14 +101,16 @@ def _phone_plan(width: float | None, height: float | None) -> Plan:
     (a browser tab); past that the whole device scales down to fit."""
     room_w = float(width or sizes.DEFAULT_WIDTH) - 2 * PHONE_MARGIN
     room_h = float(height or 800) - 2 * PHONE_MARGIN
-    scale = room_w / HANDHELD_W
     rest = HANDHELD_H - SCREEN_H  # everything but the screen
-    screen_h = min(SCREEN_H, room_h / scale - rest)
-    if screen_h < LEAST_SCREEN:
-        screen_h = LEAST_SCREEN
-        scale = room_h / (rest + LEAST_SCREEN)
-    scale = round(max(LEAST_SCALE, min(MOST_SCALE, scale)), 3)
+    scale = _bounded(min(room_w / HANDHELD_W, room_h / (rest + LEAST_SCREEN)))
+    screen_h = max(LEAST_SCREEN, min(SCREEN_H, room_h / scale - rest))
     return Plan(scale, side_by_side=False, screen_h=screen_h, menus_on_device=True)
+
+
+def _bounded(scale: float) -> float:
+    """A scale kept between the least and the most, rounded down to 0.001 so the device is
+    never a fraction of a pixel larger than the room it was fitted to."""
+    return math.floor(max(LEAST_SCALE, min(MOST_SCALE, scale)) * 1000) / 1000
 
 
 def keypad_widths(row: int, count: int) -> list[float]:

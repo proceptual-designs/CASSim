@@ -550,9 +550,9 @@ class ClassPadApp:
         """The entry line: in Handheld and Tablet it is the history's last line, as on the
         device; in Computer view it is a field under the history."""
         entry = self.entry
-        keys_only = self._keys_only()
+        keyboard = self._keyboard_type()
         for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
-            field.read_only = keys_only
+            field.keyboard_type = keyboard
         if self.device:
             entry.border = ft.InputBorder.NONE
             entry.hint_text = None
@@ -569,13 +569,14 @@ class ClassPadApp:
             entry.color = entry.cursor_color = None
             entry.expand = True
 
-    def _keys_only(self) -> bool:
-        """Whether the fields take only the device's own keys: Handheld and Tablet on a touch
-        screen. A key gives the entry line the focus to show the caret, and on a phone that
-        opened its keyboard over half the device (Pixel 6, 2026-12-02). A read-only field
-        keeps its caret and opens none; the keys still change it. With a mouse or trackpad a
-        physical keyboard types in every view."""
-        return self.view != sizes.COMPUTER and self.offers.touch
+    def _keyboard_type(self) -> ft.KeyboardType:
+        """The on-screen keyboard the fields ask for. Handheld and Tablet on a touch screen ask
+        for none: a key gives the entry line the focus to show the caret, and on a phone that
+        opened its keyboard over half the device (Pixel 6, 2026-12-02). The field stays
+        editable, so the caret shows and a physical keyboard (a tablet's) still types; a
+        read-only field would hide the caret, and Flet cannot turn it back on."""
+        touch_device = self.view != sizes.COMPUTER and self.offers.touch
+        return ft.KeyboardType.NONE if touch_device else ft.KeyboardType.TEXT
 
     def _draw_device_bars(self) -> None:
         """The screen's menu bar and toolbar for the application showing (Handheld, Tablet)."""
@@ -708,7 +709,7 @@ class ClassPadApp:
             field = ft.TextField(
                 dense=True,
                 expand=True,
-                read_only=self._keys_only(),
+                keyboard_type=self._keyboard_type(),
                 on_submit=lambda event, name=name: self.define_graph(
                     name, event.control.value or ""
                 ),
@@ -896,7 +897,7 @@ class ClassPadApp:
         used = skin.MENU_H + skin.TOOL_H + skin.STATUS_H
         if self.keyboard_panel.visible:
             used += skin.KEYBOARD_H
-        return self.plan.px((skin.SCREEN_H - used) / 2)
+        return self.plan.px((self.plan.screen_h - used) / 2)  # a phone's screen is shorter
 
     def _fill_graph_fields(self) -> None:
         """Put the entries' expressions in the Graph Editor (after a document is opened); a
