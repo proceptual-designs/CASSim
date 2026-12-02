@@ -2945,8 +2945,10 @@ _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_te
 
 
 def _sentence(text: str) -> str:
-    """A message with its first letter a capital and the rest as written (`xFact` stays)."""
-    return text[:1].upper() + text[1:]
+    """A message with its first letter a capital and the rest as written; a first word with a
+    capital in it already (a field's name, `xFact`) stays as it is."""
+    first = text.split(" ", 1)[0]
+    return text if first != first.lower() else text[:1].upper() + text[1:]
 
 
 def _table_value(name: str, text: str) -> float:
