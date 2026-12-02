@@ -53,7 +53,7 @@ from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE, document, gsolve, menus, number_table
+from cassim.devices.classpad import HELP_PAGE, document, gsolve, menus, number_table, zooms
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -63,8 +63,8 @@ from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.doc.serialize import SUFFIX, DocumentFileError
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Fill, Label, Layer, Scene, Segments, Shape, Stroke
-from cassim.graph.zoom import pan_zoom, parse_window_value, window_text, zoom_about
+from cassim.graph.scene import Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
+from cassim.graph.zoom import pan_zoom, parse_window_value, window_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -148,6 +148,12 @@ class ClassPadApp:
         self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
         self.table_active = False  # the table, not the Graph Editor, has the cursor keys
         self.table_kept: tuple[object, list[number_table.Column]] | None = None
+        self.zoom_factors = (zooms.DEFAULT_FACTOR, zooms.DEFAULT_FACTOR)  # x and y (Factor)
+        self.previous_window: Window | None = None  # before the last Zoom (Previous)
+        self.original_window = DEFAULT_WINDOW  # the one last set in View Window (Original)
+        self.box_zoom = False  # Zoom Box: a drag draws the box rather than moving the graph
+        self.box_from: tuple[float, float] | None = None
+        self.box_to: tuple[float, float] | None = None
         self.app_name = MAIN_APP  # the application on the screen
         self.doc_name = document.UNTITLED
         self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
@@ -648,11 +654,13 @@ class ClassPadApp:
         tools = (
             [
                 self._tool("View Window", self.open_view_window, icon=ft.Icons.TUNE),
-                self._tool("Zoom in", lambda: self.zoom(0.5), icon=ft.Icons.ZOOM_IN),
-                self._tool("Zoom out", lambda: self.zoom(2.0), icon=ft.Icons.ZOOM_OUT),
+                self._tool("Zoom in", lambda: self.zoom_action("zoom_in"), icon=ft.Icons.ZOOM_IN),
+                self._tool(
+                    "Zoom out", lambda: self.zoom_action("zoom_out"), icon=ft.Icons.ZOOM_OUT
+                ),
                 self._tool(
                     "Initialize",
-                    lambda: self.set_window(DEFAULT_WINDOW),
+                    lambda: self.zoom_action("initialize"),
                     icon=ft.Icons.CROP_FREE,
                 ),
                 self._tool("Trace", self.start_trace, icon=ft.Icons.TIMELINE),
@@ -755,6 +763,12 @@ class ClassPadApp:
             on_tap_up=self._graph_tap,
         )
         self.graph_canvas.content = self.graph_gestures
+        self.box_gestures = ft.GestureDetector(
+            on_pan_start=self._box_start,
+            on_pan_update=self._box_moved,
+            on_pan_end=self._box_end,
+            drag_interval=30,
+        )
         self.table_layers: dict[str, cv.Canvas] = {}  # kept, as the graph's
         self.table_stack = ft.Stack()
         self.table_drag = 0.0  # px dragged and not yet taken as rows
@@ -768,13 +782,21 @@ class ClassPadApp:
         self.graph_toolbar = toolbar = ft.Row(
             [
                 ft.OutlinedButton("View Window…", on_click=lambda _: self.open_view_window()),
-                ft.OutlinedButton("Zoom in", on_click=lambda _: self.zoom(0.5)),
-                ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom(2.0)),
-                ft.OutlinedButton("Initialize", on_click=lambda _: self.set_window(DEFAULT_WINDOW)),
+                ft.OutlinedButton("Zoom in", on_click=lambda _: self.zoom_action("zoom_in")),
+                ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom_action("zoom_out")),
+                ft.OutlinedButton("Initialize", on_click=lambda _: self.zoom_action("initialize")),
                 ft.OutlinedButton("Trace", on_click=lambda _: self.start_trace()),
                 table_button := ft.OutlinedButton("Table", on_click=lambda _: self.toggle_table()),
                 ft.OutlinedButton("Table input…", on_click=lambda _: self.open_table_input()),
-                ft.MenuBar(controls=[self._gsolve_menu()]),
+                ft.MenuBar(
+                    controls=[
+                        ft.SubmenuButton(
+                            content="Zoom",
+                            controls=self._choices(menus.ZOOM, self.zoom_action),
+                        ),
+                        self._gsolve_menu(),
+                    ]
+                ),
             ],
             spacing=6,
             wrap=True,
@@ -934,7 +956,14 @@ class ClassPadApp:
             self.graph_canvas.content = self.table_gestures
         elif self.app_name == GRAPH_APP:
             self._draw_graph_layers(self._graph_width(), height)
-            self.graph_canvas.content = self.graph_gestures
+            if self.box_zoom:
+                self.box_gestures.content = self.graph_stack
+                self.graph_canvas.content = self.box_gestures
+            else:
+                if self.graph_gestures.content is None or self.box_gestures.content is not None:
+                    self.box_gestures.content = None  # the stack goes back into a fresh viewer
+                    self.graph_gestures.content = self._new_graph_viewer()
+                self.graph_canvas.content = self.graph_gestures
 
     def _graph_height(self) -> float:
         """The graph's height: the lower half of the screen's work area on the device."""
@@ -989,23 +1018,134 @@ class ClassPadApp:
                 function.define(source, error)
 
     def zoom_action(self, action: str) -> None:
-        """A Zoom menu item."""
-        if action == "zoom_in":
-            self.zoom(0.5)
-        elif action == "zoom_out":
-            self.zoom(2.0)
-        elif action == "initialize":
-            self.set_window(DEFAULT_WINDOW)
+        """A Zoom menu item (`zooms`)."""
+        if action == "factor":
+            self.open_zoom_factor()
+        elif action == "box":
+            self.start_box_zoom()
+        else:
+            self.box_zoom = False
+            if action == "initialize":
+                self.original_window = DEFAULT_WINDOW
+            try:
+                new = self._zoomed(action)
+            except ValueError:  # too far in or out to be a window: the graph stays
+                return
+            if new is not None:
+                self.lower, self.table_active = "graph", False
+                self.set_window(new)
+
+    def _zoomed(self, action: str) -> Window | None:
+        """The window a Zoom item gives (None for Previous with none, or an item not built)."""
+        window = self.graph.window
+        width, height = self._drawn_size()
+        dots_down = zooms.DOTS_ACROSS * height / width if width > 0 else zooms.DOTS_ACROSS / 2
+        x_factor, y_factor = self.zoom_factors
+        if action.startswith("quick_"):
+            return zooms.quick(action, str(self.calculator.settings.angle))
+        windows: dict[str, Callable[[], Window | None]] = {
+            "zoom_in": lambda: zooms.by_factor(window, x_factor, y_factor, zoom_in=True),
+            "zoom_out": lambda: zooms.by_factor(window, x_factor, y_factor, zoom_in=False),
+            "auto": lambda: zooms.auto(window, [f for _, f in self._drawn_functions()]),
+            "square": lambda: zooms.square(window, dots_down),
+            "integer": lambda: zooms.integer(window, dots_down),
+            "round": lambda: zooms.rounded(window),
+            "original": lambda: self.original_window,
+            "previous": lambda: self.previous_window,
+            "initialize": lambda: DEFAULT_WINDOW,
+        }
+        make = windows.get(action)
+        return make() if make else None
 
     def set_window(self, window: Window) -> None:
+        if window != self.graph.window:
+            self.previous_window = self.graph.window  # Zoom - Previous goes back to it
         self.graph.window = window
         self.analysis = None  # G-Solve's answers are the window's: start again
+        self.box_zoom = False
         self.refresh()
 
-    def zoom(self, factor: float) -> None:
-        """Zoom In (0.5) or Out (2) about the middle of the window, as the device's Zoom does."""
-        w = self.graph.window
-        self.set_window(zoom_about(w, (w.x_min + w.x_max) / 2, (w.y_min + w.y_max) / 2, factor))
+    def _drawn_functions(self) -> list[tuple[str, Callable[[float], float]]]:
+        return [(f.name, f.compiled) for _, f in self.graph.drawn() if f.compiled is not None]
+
+    def open_zoom_factor(self) -> ft.AlertDialog:
+        """Factor: the x and y factors Zoom In and Zoom Out use."""
+        fields = [
+            ft.TextField(label=name, value=window_text(value), dense=True, width=110)
+            for name, value in zip(zooms.FACTOR_FIELDS, self.zoom_factors, strict=True)
+        ]
+        problem = ft.Text("", size=12)
+
+        def done(_: object) -> None:
+            try:
+                x, y = (
+                    _table_value(name, field.value or "")
+                    for name, field in zip(zooms.FACTOR_FIELDS, fields, strict=True)
+                )
+                for zoom_in in (True, False):  # refuses a factor that gives no window
+                    zooms.by_factor(self.graph.window, x, y, zoom_in=zoom_in)
+            except ValueError as error:
+                problem.value = _sentence(str(error))
+                problem.color = self.theme.error
+                _safe_update(dialog)
+                return
+            self.page.pop_dialog()
+            self.zoom_factors = (x, y)
+
+        fields[-1].on_submit = done
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(zooms.FACTOR_TITLE),
+            content=ft.Column([ft.Row(list(fields)), problem], tight=True),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def start_box_zoom(self) -> None:
+        """Box: the next drag on the graph draws a box, and the graph zooms into it."""
+        if self.app_name != GRAPH_APP:
+            self.show_app(GRAPH_APP)
+        self.box_zoom, self.box_from = True, None
+        self.analysis, self.lower = None, "graph"
+        self.refresh()
+
+    def end_box_zoom(self) -> None:
+        self.box_zoom, self.box_from = False, None
+        self.refresh()
+
+    def _box_start(self, event: ft.DragStartEvent) -> None:
+        ft.context.disable_auto_update()
+        if event.local_position is not None:
+            self.box_from = (event.local_position.x, event.local_position.y)
+
+    def _box_moved(self, event: ft.DragUpdateEvent) -> None:
+        """The box follows the finger: the analysis layer alone is sent."""
+        ft.context.disable_auto_update()
+        kept = self.graph_layers.get("analysis")
+        if self.box_from is None or event.local_position is None or kept is None:
+            return
+        (x0, y0), x1, y1 = self.box_from, event.local_position.x, event.local_position.y
+        self.box_to = (x1, y1)
+        box = Box(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), Stroke(dashed=True))
+        kept.shapes = layer_shapes(Layer("analysis", (box,)), _graph_colours(self.theme))
+        _safe_update(kept)
+
+    def _box_end(self, _: ft.DragEndEvent) -> None:
+        ft.context.disable_auto_update()
+        start, end = self.box_from, self.box_to
+        self.box_from, self.box_to = None, None
+        if start is None or end is None:
+            return
+        width, height = self._drawn_size()
+        window = zooms.box(self.graph.window, width, height, start, end)
+        if window is None:  # too small: draw another
+            self._draw_analysis()
+            return
+        self.set_window(window)
 
     # ---- Analysis: Trace and G-Solve (SDD-16 section 5; `gsolve`) -------------------------------
 
@@ -1063,7 +1203,7 @@ class ClassPadApp:
             return None
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
-        self.lower, self.table_active = "graph", False
+        self.lower, self.table_active, self.box_zoom = "graph", False, False
         return self.graph_line if self.graph_line in names else names[0]
 
     def start_trace(self) -> None:
@@ -1579,6 +1719,7 @@ class ClassPadApp:
                 _safe_update(dialog)
                 return
             self.page.pop_dialog()
+            self.original_window = window
             self.set_window(window)
 
         def initial(_: object) -> None:
@@ -1926,6 +2067,9 @@ class ClassPadApp:
     def on_key(self, event: ft.KeyboardEvent) -> None:
         """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's."""
         action = _ANALYSIS_KEYS.get(event.key)
+        if action == kb.ESC and self.box_zoom:
+            self.end_box_zoom()
+            return
         on_graph = self.analysis is not None and self.app_name == GRAPH_APP
         if action and on_graph and not self.editor_focused:  # a line's arrows move its caret
             self._analysis_key(action)
@@ -2314,6 +2458,9 @@ class ClassPadApp:
         if self.analysis is not None and self.app_name == GRAPH_APP and self._analysis_key(action):
             return True
         if self._on_table() and self._table_key(action):
+            return True
+        if self.box_zoom and action in (kb.ESC, kb.CLEAR):
+            self.end_box_zoom()
             return True
         handlers: dict[str, Callable[[], object]] = {
             kb.KEYBOARD: self.toggle_keyboard,
@@ -2704,6 +2851,8 @@ class ClassPadApp:
             self.analysis = None  # the old document's answers
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
+            self.original_window, self.previous_window = self.graph.window, None
+            self.box_zoom = False
             self.table_input = TableInput(*kept.table) if kept.table else TableInput()
             self.table_cursor = TableCursor()
             for saved in kept.graphs:
@@ -2793,6 +2942,13 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _sentence(text: str) -> str:
+    """A message with its first letter a capital and the rest as written; a first word with a
+    capital in it already (a field's name, `xFact`) stays as it is."""
+    first = text.split(" ", 1)[0]
+    return text if first != first.lower() else text[:1].upper() + text[1:]
 
 
 def _table_value(name: str, text: str) -> float:
