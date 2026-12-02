@@ -9,11 +9,15 @@ import pytest
 from cassim.devices.classpad.number_table import (
     MOST_ROWS,
     UNDEFINED,
+    TableCursor,
     TableInput,
     cell_text,
     columns,
     full_text,
+    shown_rows,
+    table_scene,
 )
+from cassim.graph.scene import Box, Label
 
 
 def test_table_input_gives_the_x_values_from_start_to_end() -> None:
@@ -57,3 +61,35 @@ def test_cells_are_short_and_the_foot_is_full() -> None:
     assert cell_text(None) == UNDEFINED
     assert cell_text(0.0) == "0"
     assert full_text(math.pi) == "3.141592654"
+
+
+def test_the_table_scene_has_a_label_a_column_and_the_cursor_on_its_own_layer() -> None:
+    table = columns(TableInput(), [("y1", lambda x: x**2)])
+    cursor = TableCursor(row=2, column=1)
+    scene = table_scene(table, cursor, 200, 200)
+    cells = scene.layer("cells")
+    assert cells is not None
+    texts = [shape.text for shape in cells.shapes if isinstance(shape, Label)]
+    assert texts == ["-3\n-2\n-1\n0\n1\n2\n3", "9\n4\n1\n0\n1\n4\n9"]
+    marks = scene.layer("cursor")
+    assert marks is not None
+    assert any(isinstance(shape, Box) for shape in marks.shapes)
+    foot = [shape.text for shape in marks.shapes if isinstance(shape, Label)]
+    assert foot == ["y1=1"]
+
+
+def test_the_cursor_moves_inside_the_table_and_scrolls() -> None:
+    cursor = TableCursor()
+    cursor.move(7, 2, down=-1, across=5)
+    assert (cursor.row, cursor.column) == (0, 1)
+    cursor.move(7, 2, down=6)
+    shown = shown_rows(100)  # 5 rows fit in 100 px
+    assert shown == 3
+    cursor.keep_in_view(shown)
+    assert (cursor.row, cursor.top) == (6, 4)
+    scene = table_scene(columns(TableInput(), []), cursor, 100, 100)
+    cells = scene.layer("cells")
+    assert cells is not None
+    first = cells.shapes[0]
+    assert isinstance(first, Label)
+    assert first.text == "1\n2\n3"

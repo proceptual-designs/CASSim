@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from cassim.devices.classpad.dialect.numbers import decimal_text
+from cassim.graph.scene import Align, Box, Label, Layer, Point, Scene, Segments, Shape, Stroke
 
 type Function = Callable[[float], float]
 
@@ -105,3 +106,84 @@ def _value(function: Function, x: float) -> float | None:
     except ArithmeticError, ValueError, TypeError:
         return None
     return y if math.isfinite(y) else None
+
+
+# ---- drawing the table ------------------------------------------------------------------------
+
+ROW_H = 18.0  # px a row, at a scale of 1
+_PAD = 4.0  # px between a cell's text and its column's edge
+
+
+@dataclass
+class TableCursor:
+    """The selected cell (row and column, column 0 being x) and the first row shown."""
+
+    row: int = 0
+    column: int = 1
+    top: int = 0
+
+    def move(self, rows: int, columns: int, *, down: int = 0, across: int = 0) -> None:
+        """Move by whole cells, staying in the table."""
+        self.row = max(0, min(rows - 1, self.row + down))
+        self.column = max(0, min(columns - 1, self.column + across))
+
+    def keep_in_view(self, shown: int) -> None:
+        """Scroll so the selected row is among the `shown` rows."""
+        if self.row < self.top:
+            self.top = self.row
+        elif self.row >= self.top + shown:
+            self.top = self.row - shown + 1
+
+
+def shown_rows(height: float, scale: float = 1.0) -> int:
+    """How many rows fit under the heads and above the foot line."""
+    return max(1, int(height / (ROW_H * scale)) - 2)
+
+
+def table_scene(
+    table: Sequence[Column], cursor: TableCursor, width: float, height: float, scale: float = 1.0
+) -> Scene:
+    """The table: the heads, the rows from `cursor.top`, and the foot line with the selected
+    cell in full. Layers: `grid` (lines and heads), `cells` (one label a column, a row a line,
+    as the Nspire's sheet: spike A) and `cursor` (the selected cell's box and the foot)."""
+    row_h = ROW_H * scale
+    size = 12 * scale
+    shown = shown_rows(height, scale)
+    count = len(table[0].values) if table else 0
+    column_w = width / max(1, len(table))
+    stroke = Stroke("grid", 1)
+    lines: list[Point] = [(0, row_h), (width, row_h), (0, height - row_h), (width, height - row_h)]
+    heads: list[Shape] = []
+    cells: list[Shape] = []
+    for index, column in enumerate(table):
+        left, right = index * column_w, (index + 1) * column_w
+        if index:
+            lines.extend([(left, 0), (left, height - row_h)])
+        heads.append(Label(right - _PAD, 2 * scale, column.name, size, "header", Align.RIGHT))
+        texts = [cell_text(value) for value in column.values[cursor.top : cursor.top + shown]]
+        if texts:
+            cells.append(
+                Label(right - _PAD, row_h + 2 * scale, "\n".join(texts), size, "ink", Align.RIGHT,
+                      line_height=row_h)
+            )  # fmt: skip
+    marks: list[Shape] = []
+    if count and table:
+        cursor.move(count, len(table))  # the graphs may have changed: stay inside the table
+        row = cursor.row - cursor.top
+        if 0 <= row < shown:
+            x = cursor.column * column_w
+            box = Box(x + 1, row_h * (row + 1) + 1, column_w - 2, row_h - 2, Stroke("cursor", 2))
+            marks.append(box)
+        chosen = table[cursor.column]
+        value = chosen.values[cursor.row]
+        foot = f"{chosen.name}={full_text(value)}"
+        marks.append(Label(_PAD, height - row_h + 2 * scale, foot, size, "ink"))
+    return Scene(
+        width,
+        height,
+        (
+            Layer("grid", (Segments(tuple(lines), stroke), *heads)),
+            Layer("cells", tuple(cells)),
+            Layer("cursor", tuple(marks)),
+        ),
+    )
