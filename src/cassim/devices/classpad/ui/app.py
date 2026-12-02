@@ -436,7 +436,7 @@ class ClassPadApp:
         self.root.content = ft.Column(
             [*above, ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)],
             spacing=0,
-            scroll=ft.ScrollMode.AUTO,
+            scroll=ft.ScrollMode.AUTO if plan.scrolls else None,  # a drag is the graph's
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             expand=True,
         )
