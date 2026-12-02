@@ -75,11 +75,27 @@ MAIN_APP, GRAPH_APP, MENU_APP = "main", "graph", "menu"
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Only Main and Graph & Table are
 # built; the others keep their places, greyed.
+# Each has a Material icon that suggests it (CASSim's own, not the device's pictures).
 DEVICE_APPS = (
-    "Main", "eActivity", "Statistics", "Spreadsheet", "Graph & Table", "3D Graph", "Geometry",
-    "Picture Plot", "Interactive DiffCalc", "Conics", "DiffEq-Graph", "NumSolve", "Sequence",
-    "Financial", "Program", "E-CON EA-200", "Communication", "System",
-)  # fmt: skip
+    ("Main", "CALCULATE"),
+    ("eActivity", "EDIT_NOTE"),
+    ("Statistics", "BAR_CHART"),
+    ("Spreadsheet", "TABLE_CHART"),
+    ("Graph & Table", "SHOW_CHART"),
+    ("3D Graph", "VIEW_IN_AR"),
+    ("Geometry", "CHANGE_HISTORY"),
+    ("Picture Plot", "IMAGE"),
+    ("Interactive DiffCalc", "STACKED_LINE_CHART"),
+    ("Conics", "RADIO_BUTTON_UNCHECKED"),
+    ("DiffEq-Graph", "WAVES"),
+    ("NumSolve", "FUNCTIONS"),
+    ("Sequence", "FORMAT_LIST_NUMBERED"),
+    ("Financial", "ATTACH_MONEY"),
+    ("Program", "CODE"),
+    ("E-CON EA-200", "SENSORS"),
+    ("Communication", "USB"),
+    ("System", "SETTINGS_APPLICATIONS"),
+)
 APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's names
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
@@ -286,6 +302,7 @@ class ClassPadApp:
         }
         self.device = False  # Handheld or Tablet: the skin is drawn
         self.app_menu_part = ft.ListView(expand=True)  # the application menu on the screen
+        self.graph_line = "y1"  # the Graph Editor's selected line
         self.keyboard_before = True  # the soft keyboard to show again after the menu
         self.device_menu_row = ft.Container()  # the screen's menu bar (Handheld, Tablet)
         self.device_toolbar = ft.Container()  # and its toolbar
@@ -475,12 +492,15 @@ class ClassPadApp:
             entry.hint_text = None
             entry.content_padding = ft.Padding.all(0)
             entry.text_size = self.plan.px(14)
+            entry.color = self.theme.screen_text  # on the device's light screen
+            entry.cursor_color = self.theme.screen_text
             entry.expand = False
         else:
             entry.border = None
             entry.hint_text = "Type an entry, then EXE (Enter)"
             entry.content_padding = None
             entry.text_size = None
+            entry.color = entry.cursor_color = None
             entry.expand = True
 
     def _draw_device_bars(self) -> None:
@@ -620,6 +640,8 @@ class ClassPadApp:
                 on_blur=lambda event, name=name: self.define_graph(
                     name, event.control.value or "", only_changed=True
                 ),
+                on_focus=lambda _, name=name: self._graph_focus(name),
+                on_selection_change=self._selected,
             )
             problem = ft.Text("", size=12, visible=False)
             self.graph_rows[name] = (tick, field, problem)
@@ -653,6 +675,8 @@ class ClassPadApp:
         elif name != MENU_APP and self.app_name == MENU_APP:
             self.keyboard_panel.visible = self.keyboard_before
         self.app_name = name
+        end = len(self.field.value or "")  # the keys type at the end of the app's line
+        self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
@@ -671,19 +695,33 @@ class ClassPadApp:
         theme, px = self.theme, self.plan.px
         built = {label: name for name, label in APP_LABELS.items()}
 
-        def button(label: str, width: float) -> ft.Control:
+        tiles = [getattr(theme, f"plot_{n}") for n in range(1, 7)]
+
+        def button(at: int, width: float) -> ft.Control:
+            label, icon = DEVICE_APPS[at]
             name = built.get(label)
+            tile = ft.Container(
+                ft.Icon(getattr(ft.Icons, icon), size=px(22), color=theme.accent_text),
+                width=px(36),
+                height=px(36),
+                alignment=ft.Alignment.CENTER,
+                bgcolor=tiles[at % len(tiles)],
+                border_radius=px(4),
+                opacity=1.0 if name else 0.45,
+            )
+            words = ft.Text(
+                label,
+                size=px(11),
+                weight=ft.FontWeight.W_600,
+                color=theme.key_text if name else theme.menu_disabled,
+                expand=True,
+            )
             return ft.Container(
-                ft.Text(
-                    label,
-                    size=px(12),
-                    weight=ft.FontWeight.W_600,
-                    color=theme.key_text if name else theme.menu_disabled,
-                    text_align=ft.TextAlign.CENTER,
-                ),
+                ft.Row([tile, words], spacing=px(6)),
                 width=px(width),
                 height=px(44),
-                alignment=ft.Alignment.CENTER,
+                padding=ft.Padding.symmetric(horizontal=px(3)),
+                alignment=ft.Alignment.CENTER_LEFT,
                 bgcolor=theme.key,
                 border=ft.Border.all(px(2), theme.chip_edge if name else theme.menu_disabled),
                 border_radius=px(6),
@@ -692,12 +730,14 @@ class ClassPadApp:
                 ink=False,
             )
 
-        rows: list[ft.Control] = [button(DEVICE_APPS[0], skin.SCREEN_W - 16)]
-        rest = DEVICE_APPS[1:]
+        rows: list[ft.Control] = [button(0, skin.SCREEN_W - 16)]
         half = (skin.SCREEN_W - 16 - 10) / 2
         rows += [
-            ft.Row([button(label, half) for label in rest[at : at + 2]], spacing=px(10))
-            for at in range(0, len(rest), 2)
+            ft.Row(
+                [button(at, half) for at in range(first, min(first + 2, len(DEVICE_APPS)))],
+                spacing=px(10),
+            )
+            for first in range(1, len(DEVICE_APPS), 2)
         ]
         self.app_menu_part.controls = rows
         self.app_menu_part.spacing = px(8)
@@ -761,6 +801,7 @@ class ClassPadApp:
             label.width = px(30) if self.device else 34
             field.border = ft.InputBorder.NONE if self.device else None
             field.content_padding = ft.Padding.all(0) if self.device else None
+            field.color = field.cursor_color = theme.screen_text if self.device else None
         self.graph_toolbar.visible = not self.device  # the device's toolbar has these
         self.graph_editor.padding = px(2) if self.device else 4
         self.graph_editor.spacing = 0 if self.device else 2
@@ -1459,13 +1500,46 @@ class ClassPadApp:
     def _selected(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
         self.selection = (event.selection.start, event.selection.end)
 
-    def _set_entry(self, text: str, caret: int | None = None) -> None:
-        """Put `text` in the entry line with the caret at `caret` (the end by default)."""
+    @property
+    def field(self) -> ft.TextField:
+        """The line the keys type into: in Graph & Table the Graph Editor's selected line, as
+        on the device; otherwise the entry line."""
+        if self.app_name == GRAPH_APP:
+            return self.graph_rows[self.graph_line][1]
+        return self.entry
+
+    def _set_entry(
+        self, text: str, caret: int | None = None, *, field: ft.TextField | None = None
+    ) -> None:
+        """Put `text` in the line the keys type into (or `field`) with the caret at `caret`
+        (the end by default)."""
+        field = field or self.field
         caret = len(text) if caret is None else caret
-        self.entry.value = text
+        field.value = text
         self.selection = (caret, caret)
-        self.entry.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
-        _safe_update(self.entry)
+        field.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(field)
+
+    def _graph_focus(self, name: str) -> None:
+        """A Graph Editor line was tapped: the keys type into it."""
+        if name != self.graph_line:
+            self.graph_line = name
+            text = self.graph_rows[name][1].value or ""
+            self.selection = (len(text), len(text))
+
+    def _graph_line(self, step: int) -> None:
+        """▲ and ▼ in the Graph Editor, and EXE's move down: the line above or below."""
+        names = [function.name for function in self.graph.functions]
+        at = names.index(self.graph_line) + step
+        if 0 <= at < len(names):
+            self._graph_focus(names[at])
+            self.page.run_task(self._focus)
+
+    def _graph_exe(self) -> None:
+        """EXE in the Graph Editor: the line is stored and drawn, and the next one is selected."""
+        name = self.graph_line
+        self.define_graph(name, self.field.value or "")
+        self._graph_line(1)
 
     def show_keyboard(self, name: str) -> None:
         self.keyboard_name = name
@@ -1486,9 +1560,12 @@ class ClassPadApp:
         if pressed is None or self._hard_action(pressed.action):
             return
         key = pressed
-        text = self.entry.value or ""
+        text = self.field.value or ""
         if key.action == kb.EXE:
-            self.execute()
+            if self.app_name == GRAPH_APP:
+                self._graph_exe()
+            else:
+                self.execute()
             return
         if key.action == kb.CAPS:
             self.capitals = not self.capitals
@@ -1552,13 +1629,17 @@ class ClassPadApp:
 
     def _move_caret(self, step: int) -> None:
         start, end = sorted(self.selection)
-        text = self.entry.value or ""
+        text = self.field.value or ""
         caret = (start if step < 0 else end) if start != end else start + step
         self._set_entry(text, max(0, min(len(text), caret)))
         self.page.run_task(self._focus)
 
     def _move_entry(self, step: int) -> None:
-        """▲ and ▼: change the entry above or below; below the last, a new entry."""
+        """▲ and ▼: change the entry above or below; below the last, a new entry. In the
+        Graph Editor, the line above or below."""
+        if self.app_name == GRAPH_APP:
+            self._graph_line(step)
+            return
         count = len(self.area.pairs)
         at = (count if self.editing is None else self.editing) + step
         if 0 <= at < count:
@@ -1578,17 +1659,18 @@ class ClassPadApp:
         """Focus the entry line, keeping the caret where the key left it (focusing a field
         selects all of its text in the browser)."""
         start, end = self.selection
+        field = self.field
         with contextlib.suppress(RuntimeError, AssertionError):
-            await self.entry.focus()
+            await field.focus()
         self.selection = (start, end)
-        self.entry.selection = ft.TextSelection(base_offset=start, extent_offset=end)
-        _safe_update(self.entry)
+        field.selection = ft.TextSelection(base_offset=start, extent_offset=end)
+        _safe_update(field)
 
     # ---- the Edit and Settings menus ---------------------------------------------------------
 
     def edit_action(self, action: str) -> None:
         """An Edit menu item, on the entry line (its selection) or the whole Main area."""
-        text = self.entry.value or ""
+        text = self.field.value or ""
         start, end = sorted(self.selection)
         if action == "undo":
             if self.undo_text is not None:
@@ -1602,8 +1684,8 @@ class ClassPadApp:
             self.page.run_task(self._paste)
         elif action == "select_all":
             self.selection = (0, len(text))
-            self.entry.selection = ft.TextSelection(base_offset=0, extent_offset=len(text))
-            _safe_update(self.entry)
+            self.field.selection = ft.TextSelection(base_offset=0, extent_offset=len(text))
+            _safe_update(self.field)
         elif action == "delete":
             self._change_entry(*kb.backspace(text, start, end) if start == end else
                                (text[:start] + text[end:], start))  # fmt: skip
@@ -1622,7 +1704,7 @@ class ClassPadApp:
 
     def _change_entry(self, text: str, caret: int) -> None:
         """Change the entry line, keeping what it was for Undo/Redo."""
-        self.undo_text = self.entry.value or ""
+        self.undo_text = self.field.value or ""
         self._set_entry(text, caret)
 
     async def _clear_variables(self) -> None:
@@ -1799,7 +1881,7 @@ class ClassPadApp:
         """Put `text` in the entry line and calculate it, as an Interactive command does."""
         if self.editing is not None:
             self.editing = None
-        self._set_entry(text)
+        self._set_entry(text, field=self.entry)
         self.execute()
 
     def toggle(self, item: str) -> None:
@@ -1812,12 +1894,12 @@ class ClassPadApp:
             return
         self.editing = index
         self.refresh()
-        self._set_entry(self.area.pairs[index].entry)
+        self._set_entry(self.area.pairs[index].entry, field=self.entry)
 
     def stop_editing(self) -> None:
         self.editing = None
         self.refresh()
-        self._set_entry("")
+        self._set_entry("", field=self.entry)
 
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it."""
@@ -1834,7 +1916,7 @@ class ClassPadApp:
                 await self.area.submit(text, self.calculator)
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
-            self._set_entry("")
+            self._set_entry("", field=self.entry)
             self.editing = None
         except asyncio.CancelledError:
             pass  # the entry stays in the entry line, as typed
@@ -1895,7 +1977,7 @@ class ClassPadApp:
         """Replace the history and the variables with a document's, calculating each entry."""
         self.busy = True
         self.editing = None
-        self._set_entry("")
+        self._set_entry("", field=self.entry)
         self.refresh()
         try:
             await self.calculator.restart(kept.settings)
@@ -1983,7 +2065,7 @@ class ClassPadApp:
             return
         self.area.clear()
         self.editing = None
-        self._set_entry("")
+        self._set_entry("", field=self.entry)
         self.refresh()
 
 

@@ -872,7 +872,7 @@ def test_the_menu_key_shows_the_applications_on_the_screen() -> None:
     assert app.app_name == "menu"
     assert not app.keyboard_panel.visible  # the menu has no keyboard
     rows: list[Any] = app.app_menu_part.controls
-    labels = [box.content.value for row in rows[1:] for box in row.controls]
+    labels = [box.content.controls[1].value for row in rows[1:] for box in row.controls]
     assert labels[:4] == ["eActivity", "Statistics", "Spreadsheet", "Graph & Table"]
     graph: Any = rows[2].controls[1]
     graph.on_click(None)
@@ -884,6 +884,29 @@ def test_the_menu_key_shows_the_applications_on_the_screen() -> None:
     app.cassim_action("view:computer")  # the menu is on the device's screen only
     assert app.app_name == "main"
     assert not isinstance(app.open_app_menu(), type(None))
+
+
+def test_the_keys_type_into_the_graph_editors_line() -> None:
+    """In Graph & Table the keypad types into the selected line, EXE stores it and moves down,
+    and ▲ goes back, as on the device."""
+    app = started()
+    app.entry.value = "abc"
+    app.selection = (0, 0)  # the caret in Main's line does not carry over
+    app.show_app("graph")
+    page: Any = app.page
+    for label in ("x", "^", "2"):
+        app.press(hard(label))
+    assert app.graph_rows["y1"][1].value == "x^2"
+    assert app.entry.value == "abc"  # Main's entry line is left alone
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert app.graph.named("y1").expression == "x^2"
+    assert app.graph_line == "y2"
+    app.press(hard("▲"))
+    assert app.graph_line == "y1"
+    app.show_app("main")
+    app.press(hard("7"))
+    assert app.entry.value == "abc7"
 
 
 def test_the_zoom_menu_and_view_window() -> None:
