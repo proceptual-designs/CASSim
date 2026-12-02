@@ -37,17 +37,17 @@ def wait_for(page: Page, js: str, seconds: float = 240) -> bool:
     return False
 
 
-SETTLE = 2000  # ms after the engine is ready, for a late error or font request to show
+SETTLE = 3000  # ms after Home is drawn, for a late error or font request to show
 
 
-def engine_ready(page: Page, logs: list[str], count: int = 1, seconds: float = 240) -> None:
-    """Wait until the engine has started `count` times (it logs CASSIM: ENGINE READY), then a
-    moment more: by then the Python worker, the first frames and their fonts have all loaded.
-    This replaced fixed 15 and 20 second waits (2026-12-02)."""
+def home_ready(page: Page, logs: list[str], count: int = 1, seconds: float = 240) -> None:
+    """Wait until Home has been drawn `count` times (the Python worker logs CASSIM: HOME), then
+    a moment more for the first frames' fonts. This replaced fixed 15 and 20 second waits
+    (2026-12-02). Home starts no engine, so there is no ENGINE READY to wait for."""
     end = time.monotonic() + seconds
-    while logs.count("CASSIM: ENGINE READY") < count and time.monotonic() < end:
+    while logs.count("CASSIM: HOME") < count and time.monotonic() < end:
         page.wait_for_timeout(250)
-    assert logs.count("CASSIM: ENGINE READY") >= count, logs[-20:]
+    assert logs.count("CASSIM: HOME") >= count, logs[-20:]
     page.wait_for_timeout(SETTLE)
 
 
@@ -96,7 +96,7 @@ def test_loads_and_works_offline(browser: Browser, site: tuple[Path, str]) -> No
     page.goto(url, wait_until="load")
     assert page.locator("#cassim-splash").count() == 1  # the loading screen shows first
     assert wait_for(page, "!document.getElementById('cassim-splash')"), "app never started"
-    engine_ready(page, logs)  # the Python worker starts after the first frame
+    home_ready(page, logs)  # the Python worker starts after the first frame
     assert not errors, errors
     assert page.locator("#cassim-offline").is_hidden()
     n = len(json.loads((dist / "precache.json").read_text(encoding="utf-8")))
@@ -113,7 +113,7 @@ def test_loads_and_works_offline(browser: Browser, site: tuple[Path, str]) -> No
     ctx.set_offline(True)
     page.reload(wait_until="load")
     assert wait_for(page, "!document.getElementById('cassim-splash')"), "offline reload failed"
-    engine_ready(page, logs, count=2)
+    home_ready(page, logs, count=2)
     assert not errors, errors
     assert not external, external
     assert not missing, missing
@@ -713,6 +713,6 @@ def test_no_view_needs_the_network_for_fonts(
     page.on("console", lambda m: logs.append(m.text) if m.text.startswith("CASSIM:") else None)
     page.goto(url, wait_until="load")
     assert wait_for(page, "!document.getElementById('cassim-splash')")
-    engine_ready(page, logs)
+    home_ready(page, logs)
     assert not [m for m in missing if "rive" not in m], missing
     context.close()

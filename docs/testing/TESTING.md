@@ -21,6 +21,11 @@ uv run python -m tools.local_ci --full-e2e  # the whole browser suite, whatever 
 uv run python -m tools.local_ci --status    # has HEAD's tree passed?
 ```
 
+On this machine `local_ci` runs the browser tests on two workers (pytest-xdist, a test file to
+each at a time): the whole suite takes about 17 minutes rather than about 40 (2026-12-02). The
+site is built once and shared by the workers. GitHub Actions and machines with fewer than four
+cores keep one worker; `CASSIM_E2E_WORKERS=1` (or another number) overrides it.
+
 `tools.local_ci` holds the one list of browser tests CI runs; CI calls it for each job. The
 pre-push hook (`uv run pre-commit install`) refuses a push whose tree has not passed. Only one
 run goes at a time on the machine, from any worktree or clone: a second run waits on the lock

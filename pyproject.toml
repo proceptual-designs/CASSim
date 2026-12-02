@@ -40,6 +40,8 @@ test = [
     "playwright",
     "pytest-playwright",
     "pillow",
+    "pytest-xdist>=3.8.0",
+    "filelock>=4.2.5",
 ]
 web = [
     "flet[all]>=1.0.5",
