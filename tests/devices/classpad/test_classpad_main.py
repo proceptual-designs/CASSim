@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
 from typing import Any
@@ -16,24 +17,27 @@ import flet as ft
 import pytest
 
 from cassim import bundle
+from cassim.app import sizes
 from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
 from cassim.app.main import Application
+from cassim.app.shell import BrowserOffers
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import document, keyboards, menus
+from cassim.devices.classpad import document, keyboards, menus, number_table
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
+from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
-from cassim.graph.sampling import Viewport
-from cassim.graph.scene import Segments
+from cassim.graph.sampling import Viewport, Window
+from cassim.graph.scene import Fill, Label, Segments
 
 
 def calculator() -> Calculator:
@@ -111,12 +115,14 @@ class FakePage(SimpleNamespace):
         )  # fmt: skip
         self.tasks: list[Coroutine[Any, Any, Any]] = []
         self.dialogs: list[ft.AlertDialog] = []
+        self._dialogs = SimpleNamespace(controls=self.dialogs)  # as Flet's open-dialog stack
 
     def show_dialog(self, dialog: ft.AlertDialog) -> None:
+        dialog.open = True
         self.dialogs.append(dialog)
 
     def pop_dialog(self) -> None:
-        self.dialogs.pop()
+        self.dialogs.pop().open = False
 
     def add(self, control: ft.Control) -> None:
         self.controls.append(control)
@@ -141,6 +147,7 @@ class FakeShell:
         self.store = {} if store is None else store  # the app's storage, kept through a reload
         self.exported: list[tuple[str, str]] = []
         self.picked: str | None = None
+        self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
 
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
@@ -840,7 +847,7 @@ def test_the_skin_is_scaled_to_fit_the_window() -> None:
     assert wide.side_by_side
     assert wide.px(skin.TABLET_W) <= 1400
     assert wide.px(skin.TABLET_H) <= 800 - skin.BAR_H
-    phone = skin.plan("handheld", 390, 700)  # a phone fits its width, and scrolls
+    phone = skin.plan("handheld", 390, 700)
     assert phone.px(skin.HANDHELD_W) <= 390
     assert phone.scale > tall.scale * 0.8
     for row, keys in enumerate(keyboards.KEYPAD.rows):  # each keypad row is the keys' width
@@ -848,6 +855,68 @@ def test_the_skin_is_scaled_to_fit_the_window() -> None:
         gap = skin.keypad_gap(row, len(keys))
         assert gap > 0
         assert sum(widths) + gap * (len(keys) - 1) == pytest.approx(skin.KEYS_W)
+
+
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [
+        (411, 915),
+        (411, 870),
+        (411, 760),
+        (412, 915),
+        (390, 844),
+        (390, 780),
+        (375, 667),
+        (360, 800),
+    ],
+)
+def test_a_phone_fits_the_whole_device_without_scrolling(width: int, height: int) -> None:
+    """Full screen, the installed app and a browser tab, on 20:9, 19.5:9 and 16:9 phones
+    (Pixel 6 run, 2026-12-02): the device is as wide as the phone, the screen gives up height
+    first, and the whole device fits, so the keypad never scrolls off the bottom."""
+    plan = skin.plan("handheld", width, height)
+    assert plan.menus_on_device
+    drawn_h = plan.px(skin.HANDHELD_H - skin.SCREEN_H + plan.screen_h)
+    assert drawn_h <= height - 2 * skin.PHONE_MARGIN  # not even a fraction over
+    assert plan.px(skin.HANDHELD_W) <= width - 2 * skin.PHONE_MARGIN
+    assert skin.LEAST_SCREEN <= plan.screen_h <= skin.SCREEN_H
+
+
+def test_the_skin_is_a_little_tighter_than_the_device() -> None:
+    """The real ClassPad II is about 2.31 tall to 1 wide; ours is a little tighter on a
+    phone, where the screen gives up height, and fills a 20:9 phone in full screen."""
+    assert skin.HANDHELD_H / skin.HANDHELD_W < 2.4
+    full = skin.plan("handheld", 411, 915)  # a Pixel 6 in full screen
+    assert full.screen_h > 0.9 * skin.SCREEN_H
+    shown = skin.HANDHELD_H - skin.SCREEN_H + full.screen_h
+    assert shown / skin.HANDHELD_W < 2.3
+
+
+def test_on_a_phone_the_cassim_menus_are_on_the_body_and_there_is_no_bar() -> None:
+    """SDD-15 section 8: a phone shows no bar above the device; CASSim and Doc sit in the
+    strip at the top of the body, and so on a tablet (a finger as the pointer). With a mouse,
+    and in Computer view, the bar stays."""
+    app = started()
+    page: Any = app.page
+    page.width, page.height = 411, 915
+    app.set_view(sizes.HANDHELD, chosen=True)
+    column: Any = app.root.content
+    assert app.plan.menus_on_device
+    assert len(column.controls) == 1  # the device alone
+    page.width, page.height = 1200, 800
+    app.set_view(sizes.HANDHELD, chosen=True)
+    column = app.root.content
+    assert not app.plan.menus_on_device
+    assert len(column.controls) == 2  # the bar, then the device
+    assert app.cassim_menu.style is None  # an ordinary menu in the bar
+    shell: Any = app.shell
+    shell.offers = BrowserOffers(touch=True)  # a tablet: compact too
+    app.set_view(sizes.TABLET, chosen=True)
+    column = app.root.content
+    assert app.plan.menus_on_device
+    assert len(column.controls) == 1
+    app.set_view(sizes.COMPUTER, chosen=True)  # Computer view keeps its bar
+    assert app.cassim_menu.style is None
 
 
 def test_handheld_draws_the_entry_line_in_the_history() -> None:
@@ -918,7 +987,7 @@ def test_the_zoom_menu_and_view_window() -> None:
     )
     app.zoom_action("initialize")
     assert app.graph.window == DEFAULT_WINDOW
-    assert [c.label for c in menus.ZOOM if c.action] == ["Zoom In", "Zoom Out", "Initialize"]
+    assert all(c.action for c in menus.ZOOM)  # every Zoom item is built
     app.settings_action("view_window")
     page: Any = app.page
     assert page.dialogs
@@ -1020,7 +1089,7 @@ def test_the_graphs_and_window_are_saved_with_the_document() -> None:
     store: dict[str, str] = {}
     app = started(store)
     define(app, "y1", "x^2-1")
-    app.zoom(2.0)
+    app.zoom_action("zoom_out")
     type_entry(app, "y1(3)")
     again = started(store)
     assert again.graph.named("y1").expression == "x^2-1"
@@ -1064,3 +1133,767 @@ def test_graph_table_axes_mark_each_unit() -> None:
     table = GraphTable()
     assert [f.name for f in table.functions][:3] == ["y1", "y2", "y3"]
     assert table.drawn() == []
+
+
+def test_on_a_touch_screen_handheld_and_tablet_do_not_open_the_phones_keyboard() -> None:
+    """On a Pixel 6 a key gave the entry line the focus and Android's keyboard covered half the
+    device (2026-12-02). With a finger as the pointer, Handheld and Tablet fields ask for no
+    on-screen keyboard but stay editable: the caret shows, the device's keys type, and so
+    does a tablet's physical keyboard (review, 2026-12-03). Computer view, and a mouse, type
+    as before."""
+    app = started()
+    shell: Any = app.shell
+    app.set_view(sizes.HANDHELD, chosen=True)
+    assert app.entry.keyboard_type == ft.KeyboardType.TEXT
+    shell.offers = BrowserOffers(touch=True)
+    shell.changed()  # the page reports a finger after the first layout
+    assert app.entry.keyboard_type == ft.KeyboardType.NONE
+    app.press(hard("2"))
+    assert app.entry.value == "2"
+    app.show_app("graph")
+    assert app.graph_rows["y1"][1].keyboard_type == ft.KeyboardType.NONE
+    app.set_view(sizes.COMPUTER, chosen=True)
+    assert app.entry.keyboard_type == ft.KeyboardType.TEXT
+    assert app.graph_rows["y1"][1].keyboard_type == ft.KeyboardType.TEXT
+    shell.offers = BrowserOffers()
+    app.set_view(sizes.HANDHELD, chosen=True)
+    assert app.entry.keyboard_type == ft.KeyboardType.TEXT
+
+
+def test_on_a_short_phone_the_graph_fits_the_shorter_screen() -> None:
+    """Review, 2026-12-03: the graph was sized from the full screen, so on a phone in a browser
+    tab (the screen shorter) its lower part was cut off."""
+    app = started()
+    page: Any = app.page
+    page.width, page.height = 411, 760
+    app.set_view(sizes.HANDHELD, chosen=True)
+    app.show_app("graph")
+    assert app.plan.screen_h < skin.SCREEN_H
+    used = skin.MENU_H + skin.TOOL_H + skin.STATUS_H
+    if app.keyboard_panel.visible:
+        used += skin.KEYBOARD_H
+    assert app._graph_height() <= app.plan.px(app.plan.screen_h - used) / 2 + 0.01
+
+
+# ---- Analysis: Trace and G-Solve (SDD-16 section 5) ---------------------------------------------
+
+
+def readout(app: ClassPadApp) -> str:
+    """The line along the graph's foot while Trace or G-Solve is on."""
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    return [shape.text for shape in layer.shapes if isinstance(shape, Label)][-1]
+
+
+def title(app: ClassPadApp) -> str:
+    """The command's name at the graph's top while it runs ("Root", "Trace")."""
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    return next(shape.text for shape in layer.shapes if isinstance(shape, Label))
+
+
+def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
+    app = started()
+    items: Any = app.analysis_menu.controls
+    assert [item.content for item in items] == ["Trace", "Sketch", "G-Solve", "Modify"]
+    assert [bool(item.disabled) for item in items] == [False, False, False, True]
+    solve: Any = items[2]
+    labels = [item.content for item in solve.controls]
+    assert labels[:3] == ["Root", "Max", "Min"]
+    assert "x-Cal/y-Cal" in labels  # submenus, as the user's guide groups them
+    assert "Integral" in labels
+    integral: Any = solve.controls[labels.index("Integral")]
+    assert [bool(item.disabled) for item in integral.controls] == [False, True, True]
+    assert solve.controls[labels.index("Distance")].disabled  # not built yet
+
+
+def test_g_solve_root_shows_each_root_in_turn_and_esc_stops() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_gsolve("root")
+    assert app.app_name == "graph"
+    assert readout(app) == "xc=-1.732050808   yc=0"
+    app.press(hard("▶"))
+    assert readout(app) == "xc=0   yc=0"
+    app.press(hard("▶"))
+    app.press(hard("▶"))  # past the last: stays on it
+    assert readout(app) == "xc=1.732050808   yc=0"
+    app.press(hard("◀"))
+    assert readout(app) == "xc=0   yc=0"
+    app.press(hard("Esc"))
+    assert app.analysis is None
+    app.start_gsolve("max")
+    assert readout(app) == "xc=-1   yc=2"
+
+
+def test_trace_moves_a_pixel_at_a_time_and_changes_graph() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    define(app, "y2", "x+1")
+    app.start_trace()
+    assert readout(app) == "xc=0   yc=0"
+    app.press(hard("▶"))
+    assert app.analysis is not None
+    assert app.analysis.given[0] > 0
+    app.press(hard("▼"))
+    assert app.analysis.name == "y2"
+    assert readout(app).endswith(f"yc={1 + app.analysis.given[0]:.10g}")
+    app.press(hard("Clear"))
+    assert app.analysis is None
+
+
+def test_intersection_needs_two_graphs() -> None:
+    app = started()
+    shell: Any = app.shell
+    define(app, "y1", "x^2")
+    app.start_gsolve("intersection")
+    assert app.analysis is None
+    assert shell.notices[-1][0] == "Intersection"
+    define(app, "y2", "x+2")
+    app.start_gsolve("intersection")
+    assert readout(app) == "xc=-1   yc=1"
+    app.press(hard("▶"))
+    assert readout(app) == "xc=2   yc=4"
+
+
+def test_the_integral_asks_for_its_bounds() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    dialog = app.ask_gsolve("integral", "y1", "range")
+    content: Any = dialog.content
+    lower, upper = content.controls[0].controls
+    lower.value, upper.value = "0", "3"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert readout(app) == "∫dx=9"
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    assert any(isinstance(shape, Fill) for shape in layer.shapes)  # the area is shaded
+
+
+def test_no_graph_no_answer_and_a_changed_graph_stop_analysis() -> None:
+    app = started()
+    shell: Any = app.shell
+    app.start_trace()
+    assert app.analysis is None
+    assert shell.notices[-1][0] == "Trace"
+    define(app, "y1", "x^2+1")
+    app.start_gsolve("root")
+    assert readout(app) == "No Solution"
+    define(app, "y1", "x^2-1")
+    assert app.analysis is None  # the graph changed
+    app.start_gsolve("root")
+    app.zoom_action("zoom_in")
+    assert app.analysis is None  # the window changed
+
+
+def key_event(key: str) -> Any:
+    return SimpleNamespace(key=key)
+
+
+def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_gsolve("root")
+    app.on_key(key_event("Arrow Right"))
+    assert readout(app) == "xc=0   yc=0"
+    app.on_key(key_event("Escape"))
+    assert app.analysis is None
+    app.on_key(key_event("Arrow Right"))  # nothing on
+    assert app.analysis is None
+    toolbar: Any = app.graph_toolbar.controls
+    assert "Trace" in [getattr(item, "content", None) for item in toolbar]
+    bars = [item for item in toolbar if isinstance(item, ft.MenuBar)]
+    assert [menu.content for menu in bars[0].controls] == ["Zoom", "Sketch", "G-Solve"]
+
+
+# ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
+
+
+def point(x: float, y: float) -> Any:
+    return SimpleNamespace(x=x, y=y)
+
+
+def event(**fields: object) -> Any:
+    return SimpleNamespace(**fields)
+
+
+def test_a_cursor_key_redraws_the_trace_layer_alone() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    canvases = dict(app.graph_layers)
+    viewer = app.graph_gestures.content
+    curves = canvases["curves"].shapes
+    app.press(hard("▶"))
+    assert app.graph_layers == canvases  # the same canvases: no new controls
+    assert app.graph_gestures.content is viewer
+    assert app.graph_layers["curves"].shapes is curves  # the curves were not sent again
+    assert app.graph_layers["analysis"].shapes  # the cross and readout
+
+
+def test_a_drag_and_a_pinch_move_the_window_once_the_fingers_lift() -> None:
+    """Pan and pinch on the graph (FR-GRAPH-002), drawn once when the fingers lift."""
+    app = started()
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    before = app.graph.window
+    width = float(app.graph_stack.width or 0)
+    viewer = app.graph_gestures.content
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(150, 50), scale=1.0))
+    assert app.graph.window == before  # nothing moves till the fingers lift
+    app._graph_live_end(event())
+    shift = 50 * (before.x_max - before.x_min) / width
+    assert app.graph.window.x_min == pytest.approx(before.x_min - shift)
+    assert app.graph_gestures.content is not viewer  # a fresh viewer, with no transform
+    app._graph_live_start(event(pointer_count=2, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(100, 50), scale=2.0))
+    span = app.graph.window.x_max - app.graph.window.x_min
+    app._graph_live_end(event())
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span / 2)
+
+
+def test_a_tap_is_not_a_move_and_moves_traces_cursor() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    before = app.graph.window
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(10, 10)))
+    app._graph_live_end(event())
+    assert app.graph.window == before
+    width = float(app.graph_stack.width or 0)
+    app._graph_tap(event(local_position=point(width / 4, 10)))
+    assert app.analysis is not None
+    expected = before.x_min + (before.x_max - before.x_min) / 4
+    assert app.analysis.given[0] == pytest.approx(expected)
+
+
+def test_the_wheel_zooms_but_not_during_trace_or_g_solve() -> None:
+    """The device does not pan during Trace, Sketch or G-Solve (the user's guide): the wheel
+    and a drag leave the window, and a move made before ends nothing."""
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.show_app("graph")
+    span = app.graph.window.x_max - app.graph.window.x_min
+    app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span * math.e)
+    app.start_trace()
+    assert title(app) == "Trace"
+    before = app.graph.window
+    app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(10, 10)))
+    app._graph_live_update(event(local_focal_point=point(90, 10), scale=1.0))
+    app._graph_live_end(event())
+    assert app.graph.window == before
+    assert app.analysis is not None
+    app.start_gsolve("root")
+    assert title(app) == "Root"
+    app.move_graph(dx=10)  # by a button, say: the answers were the old window's
+    assert app.analysis is None
+    app._graph_wheel(event(scroll_delta=point(0, 0), local_position=point(0, 0)))
+
+
+def test_hiding_the_keyboard_gives_the_graph_its_room() -> None:
+    """The Keyboard key on the graph screen: the graph takes half of the room it leaves (on
+    the phone it kept its small size till the next full redraw, 2026-12-03)."""
+    app = started()
+    app.set_view(sizes.HANDHELD, chosen=True)
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    shown = app.keyboard_panel.visible
+    before = app.graph_canvas.height
+    app.toggle_keyboard()
+    after = app.graph_canvas.height
+    assert after is not None
+    assert before is not None
+    assert (after > before) if shown else (after < before)
+    assert app.graph_stack.height == after
+
+
+# ---- the review's cases (2026-12-03) ----------------------------------------------------------
+
+
+def test_opening_a_document_or_unticking_a_graph_ends_the_analysis() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    define(app, "y1", "x^2-4")
+    define(app, "y2", "x")
+    app.start_gsolve("intersection")
+    assert app.analysis is not None
+    app.tick_graph("y2", False)
+    assert app.analysis is None
+    app.start_gsolve("root")
+    assert app.analysis is not None
+    other = document.dumps(
+        "Other", basic_format.default_settings(), [], [document.Graph("y1", "x")]
+    )
+    page: Any = app.page
+    page.run_task(app._open, document.loads(other))
+    page.run_tasks()
+    assert app.analysis is None
+
+
+def test_the_editor_takes_the_keys_back_and_clear_breaks_first() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    app._graph_focus("y2")  # a tap on a Graph Editor line
+    assert app.analysis is None
+    app.start_trace()
+    app.editor_focused = True  # a line has a computer's keys: its arrows move the caret
+    traced = app.analysis
+    assert traced is not None
+    x = traced.given[0]
+    app.on_key(key_event("Arrow Right"))
+    assert app.analysis is not None
+    assert app.analysis.given[0] == x
+    app._graph_left("y2", "")
+    assert not app.editor_focused
+    app.busy = True  # Clear during a calculation is Break, not the end of Trace
+    assert not app._analysis_key(keyboards.CLEAR)
+    assert app.analysis is not None
+
+
+def test_the_integrals_shading_is_its_curves_colour() -> None:
+    app = started()
+    define(app, "y2", "x^2")  # y1 is empty: y2 is drawn red (curve2)
+    app.solve_graph("integral", "y2", given=(0.0, 1.0))
+    scene = app._with_analysis(app.graph.scene(300, 200))
+    layer = scene.layer("analysis")
+    assert layer is not None
+    (area,) = [
+        shape for shape in layer.shapes if isinstance(shape, Fill) and shape.colour != "screen"
+    ]
+    assert area.colour == "curve2"
+
+
+# ---- the number table (FR-GRAPH-005) -------------------------------------------------------------
+
+
+def test_the_table_shows_x_and_each_drawn_graph() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    define(app, "y2", "2x")
+    app.toggle_table()
+    assert app.app_name == "graph"
+    assert app.lower == "table"
+    assert app.graph_canvas.content is app.table_gestures
+    assert len(app.table_layers) == 3  # grid, cells, cursor
+    texts = app.table_layers["cells"].shapes
+    assert len(texts) == 3  # x, y1, y2
+    app.toggle_table()
+    assert app.graph_canvas.content is app.graph_gestures
+
+
+def test_the_cursor_keys_move_the_tables_cursor_and_send_little() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    grid = app.table_layers["grid"].shapes
+    app.press(hard("▼"))
+    app.press(hard("▼"))
+    assert (app.table_cursor.row, app.table_cursor.column) == (2, 1)
+    assert app.table_layers["grid"].shapes is grid  # the heads and lines were not sent again
+    app.press(hard("◀"))
+    assert app.table_cursor.column == 0
+    app._graph_focus("y1")  # a tap on the Graph Editor takes the keys back
+    app.press(hard("▼"))
+    assert app.table_cursor.row == 2
+
+
+def test_a_tap_selects_a_cell_and_the_wheel_scrolls() -> None:
+    app = started()
+    define(app, "y1", "x^3")
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    start, end, step = content.controls[0].controls
+    start.value, end.value, step.value = "0", "40", "1"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.table_input == TableInput(0, 40, 1)
+    assert app.lower == "table"
+    row_h = number_table.ROW_H
+    app._table_tap(event(local_position=point(5, row_h * 3 + 2)))  # x column, third row
+    assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)
+    app._table_wheel(event(scroll_delta=point(0, 100)))
+    assert app.table_cursor.row == 5
+    app._table_dragged(event(local_delta=point(0, -row_h * 2.5)))  # a finger pushes the rows up
+    assert app.table_cursor.row == 7
+
+
+def test_table_input_refuses_a_bad_range_and_is_saved_with_the_document() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    define(app, "y1", "x")
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    start, end, step = content.controls[0].controls
+    start.value, end.value, step.value = "1", "2", "0"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    problem: Any = content.controls[1]
+    assert "step" in problem.value.lower()
+    step.value = "0.5"
+    ok.on_click(None)
+    again = started(store)
+    assert again.table_input == TableInput(1, 2, 0.5)
+
+
+def test_trace_shows_the_graph_again() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    app.start_trace()
+    assert app.lower == "graph"
+    assert app.analysis is not None
+
+
+def test_a_damaged_table_input_is_refused_before_the_document_opens() -> None:
+    good = document.dumps(
+        "T", basic_format.default_settings(), [], [], table=(0.0, 1.0, 1.0), compact=True
+    )
+    assert '"table_input":[0.0,1.0,1.0]' in good
+    for table in ("[0, 1000, 0.001]", "[0, Infinity, 1]", "[1, 0, 1]"):
+        text = good.replace("[0.0,1.0,1.0]", table)
+        with pytest.raises(document.DocumentFileError, match="Table Input"):
+            document.loads(text)
+
+
+def test_a_tap_below_the_shown_rows_selects_nothing_and_takes_the_keys() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.toggle_table()
+    app._graph_focus("y1")
+    assert app.editor_focused
+    before = (app.table_cursor.row, app.table_cursor.column)
+    height = app.table_stack.height or 0
+    app._table_tap(event(local_position=point(5, height - 2)))  # the foot line
+    assert (app.table_cursor.row, app.table_cursor.column) == before
+    assert app.table_active
+    assert not app.editor_focused
+    app.press(hard("▼"))
+    assert app.table_cursor.row == before[0] + 1
+
+
+def test_the_table_works_its_cells_out_once_for_a_cursor_move() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    kept = app._table_columns()
+    app.press(hard("▼"))
+    assert app._table_columns() is kept
+    define(app, "y1", "x^3")
+    assert app._table_columns() is not kept
+
+
+def test_table_input_names_the_field_and_the_button_says_what_it_shows() -> None:
+    app = started()
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    content.controls[0].controls[2].value = ""
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert content.controls[1].value == "Step is empty"
+    app.page.pop_dialog()
+    app.toggle_table()
+    assert app.table_button.content == "Graph"
+
+
+# ---- the Zoom menu (FR-GRAPH-002; `zooms`) -------------------------------------------------------
+
+
+def test_previous_and_original_go_back() -> None:
+    app = started()
+    set_by_view_window = Window(-4, 4, -3, 3)
+    app.original_window = set_by_view_window
+    app.set_window(set_by_view_window)
+    app.zoom_action("quick_standard")
+    assert app.graph.window == Window(-10, 10, -10, 10)
+    app.zoom_action("previous")
+    assert app.graph.window == set_by_view_window
+    app.zoom_action("zoom_out")
+    app.zoom_action("square")
+    app.zoom_action("original")
+    assert app.graph.window == set_by_view_window
+
+
+def test_factor_sets_zoom_ins_factors_and_refuses_zero() -> None:
+    app = started()
+    dialog = app.open_zoom_factor()
+    content: Any = dialog.content
+    x_field, y_field = content.controls[0].controls
+    ok: Any = dialog.actions[-1]
+    x_field.value, y_field.value = "0", "4"
+    ok.on_click(None)
+    assert "factor" in content.controls[1].value.lower()
+    x_field.value = "5"
+    ok.on_click(None)
+    before = app.graph.window
+    app.zoom_action("zoom_in")
+    after = app.graph.window
+    assert after.x_max - after.x_min == pytest.approx((before.x_max - before.x_min) / 5)
+    assert after.y_max - after.y_min == pytest.approx((before.y_max - before.y_min) / 4)
+
+
+def test_quick_trig_follows_the_angle_and_auto_fits_y() -> None:
+    app = started()
+    app.calculator.settings = basic_format.toggled(app.calculator.settings, "angle")
+    app.zoom_action("quick_trig")
+    assert app.graph.window.x_max == pytest.approx(693)  # 7.7 × 90 in Degree
+    define(app, "y1", "x^2")
+    app.set_window(Window(-2, 2, -1, 1))
+    app.zoom_action("auto")
+    assert app.graph.window.y_max > 4
+
+
+def test_box_zooms_into_the_box_dragged_and_esc_leaves_it() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.set_window(Window(-10, 10, -5, 5))
+    app.zoom_action("box")
+    assert app.box_zoom
+    assert app.graph_canvas.content is app.box_gestures
+    width, height = app._drawn_size()
+    app._box_start(event(local_position=point(width / 2, height / 2)))
+    app._box_moved(event(local_position=point(width * 3 / 4, height / 4)))
+    assert app.graph_layers["analysis"].shapes  # the box is drawn
+    app._box_end(event())
+    assert not app.box_zoom
+    assert app.graph.window.x_min == pytest.approx(0)
+    assert app.graph.window.x_max == pytest.approx(5)
+    assert app.graph.window.y_max == pytest.approx(2.5)
+    assert app.graph_canvas.content is app.graph_gestures
+    app.zoom_action("box")
+    app.press(hard("Clear"))
+    assert not app.box_zoom
+
+
+def test_a_zoom_too_far_keeps_the_window_and_factor_checks_both_ways() -> None:
+    app = started()
+    dialog = app.open_zoom_factor()
+    content: Any = dialog.content
+    x_field, y_field = content.controls[0].controls
+    x_field.value, y_field.value = "1E308", "2"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.zoom_factors == (2.0, 2.0)  # Zoom Out by it would give no window
+    x_field.value = ""
+    ok.on_click(None)
+    assert content.controls[1].value == "xFact is empty"
+    app.zoom_factors = (1e150, 1e150)
+    before = app.graph.window
+    app.zoom_action("zoom_out")
+    app.zoom_action("zoom_out")
+    app.zoom_action("zoom_out")
+    assert app.graph.window.x_max >= before.x_max  # the last that fitted, no error
+
+
+def test_any_other_zoom_trace_or_esc_ends_box() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.zoom_action("box")
+    app.zoom_action("quick_standard")
+    assert not app.box_zoom
+    assert app.graph_canvas.content is app.graph_gestures
+    app.zoom_action("box")
+    app.start_trace()
+    assert not app.box_zoom
+    app.end_analysis()
+    app.zoom_action("box")
+    app.on_key(key_event("Escape"))
+    assert not app.box_zoom
+
+
+def test_view_window_keeps_the_table_and_initialize_resets_original() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.toggle_table()
+    app.set_window(Window(-4, 4, -3, 3))
+    assert app.lower == "table"
+    app.original_window = Window(-4, 4, -3, 3)
+    tools: Any = app.graph_toolbar.controls
+    initialize = next(c for c in tools if getattr(c, "content", None) == "Initialize")
+    initialize.on_click(None)
+    assert app.original_window == DEFAULT_WINDOW
+
+
+# ---- Analysis ▸ Sketch (FR-GRAPH-003; `sketch`) ----------------------------------------------
+
+
+def test_sketch_tangent_draws_the_line_and_shows_its_equation() -> None:
+    app = started()
+    define(app, "y1", "x^2-x-2")
+    sketch_menu: Any = app.analysis_menu.controls[1]
+    labels = [item.content for item in sketch_menu.controls]
+    assert labels[:3] == ["Cls", "Plot", "Line"]
+    dialog = app.start_sketch("tangent")
+    assert dialog is not None
+    content: Any = dialog.content
+    content.controls[0].value = "1"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.sketch_message == "y=1·x-3"
+    assert len(app.sketches) == 1
+    assert app.graph_layers["sketch"].shapes  # drawn on its own layer
+    app.start_sketch("cls")
+    assert app.sketches == []
+    assert app.sketch_message == ""
+
+
+def test_plot_and_line_take_taps_and_a_new_window_clears_them() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.set_window(Window(-10, 10, -5, 5))
+    app.start_sketch("plot")
+    width, height = app._drawn_size()
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    assert app.sketches[-1].kind == "point"
+    assert app.sketches[-1].x == pytest.approx(0)
+    app.start_sketch("line")
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    assert len(app.sketches) == 1  # one end so far
+    app._graph_tap(event(local_position=point(width * 3 / 4, height / 4)))
+    assert app.sketches[-1].kind == "segment"
+    assert app.sketch_message.startswith("y=")
+    app.sketch_value("vertical", 2)
+    app.sketch_value("horizontal", 1)
+    assert len(app.sketches) == 4
+    app.zoom_action("zoom_in")
+    assert app.sketches == []
+
+
+def test_a_waiting_sketch_tool_ends_with_trace_esc_or_another_tool() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.start_sketch("plot")
+    assert app.sketch_message == "Plot"  # what it waits for
+    app.start_trace()
+    assert app.sketch_tool is None
+    width, height = app._drawn_size()
+    app._graph_tap(event(local_position=point(width / 4, height / 2)))
+    assert app.sketches == []  # the tap moved Trace's cursor
+    app.end_analysis()
+    app.start_sketch("line")
+    app.on_key(key_event("Escape"))
+    assert app.sketch_tool is None
+    assert app.sketch_message == ""
+    app.start_sketch("line")
+    app.press(hard("Clear"))
+    assert app.sketch_tool is None
+
+
+def test_a_finger_moving_during_plot_does_not_pan_or_clear() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.sketch_value("vertical", 1)
+    app.start_sketch("line")
+    before = app.graph.window
+    app._graph_live_start(event(pointer_count=1, local_focal_point=point(100, 50)))
+    app._graph_live_update(event(local_focal_point=point(101, 50), scale=1.0))
+    app._graph_live_end(event())
+    app._graph_wheel(event(scroll_delta=point(0, 100), local_position=point(10, 10)))
+    assert app.graph.window == before
+    assert len(app.sketches) == 1
+    assert app.sketch_tool == "line"
+
+
+def test_sketches_stay_when_an_undrawn_line_changes_and_line_ignores_a_double_tap() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.tick_graph("y5", False)
+    app.sketch_value("horizontal", 1)
+    define(app, "y5", "x^2")  # not drawn: the graph does not change
+    define(app, "y1", "x")  # EXE on y1 unchanged
+    assert len(app.sketches) == 1
+    app.start_sketch("line")
+    width, height = app._drawn_size()
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    app._graph_tap(event(local_position=point(width / 2 + 1, height / 2)))
+    assert app.sketch_tool == "line"  # still waiting for the other end
+    app.start_sketch("plot")
+    app._graph_tap(event(local_position=point(width / 2, height / 2)))
+    assert app.sketch_message == ""
+
+
+def test_a_tangent_where_the_graph_has_no_value_says_undefined() -> None:
+    app = started()
+    define(app, "y1", "√(x)")
+    app.sketch_value("tangent", -1)
+    assert app.sketch_message == "Undefined"
+
+
+def test_sketch_inverse_overlays_x_as_the_function_of_y() -> None:
+    app = started()
+    define(app, "y1", "x^2-x-2")
+    app.start_sketch("inverse")
+    assert app.sketches[-1].kind == "curve"
+    assert app.graph_layers["sketch"].shapes
+
+
+def test_inverse_from_the_table_or_trace_shows_the_graph() -> None:
+    app = started()
+    define(app, "y1", "x^3")
+    app.toggle_table()
+    app.start_sketch("inverse")
+    assert app.lower == "graph"
+    assert app.graph_canvas.content is app.graph_gestures
+    app.start_trace()
+    app.start_sketch("inverse")
+    assert app.analysis is None
+    assert not app.graph_layers["analysis"].shapes  # Trace's cross went
+
+
+def test_a_device_that_fits_does_not_scroll_so_a_vertical_drag_is_the_graphs() -> None:
+    """Pixel 6, 2026-12-03: with the window able to scroll, Flutter's scrollable took every
+    vertical drag on the device, so the graph did not pan up or down and Zoom Box got no
+    vertical movement. The window scrolls only when the device is held at its least scale."""
+    for width, height in ((411, 915), (390, 780), (1200, 1000), (1400, 800)):
+        assert not skin.plan("handheld", width, height).scrolls
+    assert skin.plan("handheld", 200, 300).scrolls  # too small to fit: it scrolls
+    assert not skin.plan("handheld", 1200, 1000, touch=True).scrolls  # a tablet's finger
+    assert not skin.plan("tablet", 1400, 900, touch=True).scrolls
+    assert skin.plan("handheld", None, None).scrolls  # the size not known yet: to be safe
+    # A phone on its side in a browser tab is Tablet at the least scale: it scrolls, and the
+    # graph loses vertical drags there (PLAN.md section 12, A20)
+    assert skin.plan("tablet", 915, 360, touch=True).scrolls
+    phone = sized(411, 870)
+    assert phone.view == "handheld"
+    column: Any = phone.root.content
+    assert column.scroll is None
+    tiny = sized(200, 300)
+    tiny.cassim_action("view:handheld")
+    small: Any = tiny.root.content
+    assert small.scroll == ft.ScrollMode.AUTO
+
+
+def test_a_dialogs_keys_do_not_move_what_is_behind_it() -> None:
+    app = started()
+    define(app, "y1", "x^3-3x")
+    app.start_trace()
+    before = readout(app)
+    app.open_view_window()
+    app.on_key(key_event("Arrow Right"))  # the field's caret, not the trace cursor
+    assert readout(app) == before
+    app.page.pop_dialog()
+    app.on_key(key_event("Arrow Right"))
+    assert readout(app) != before
+
+
+def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_box_zoom()
+    app.toggle_table()
+    assert not app.box_zoom
+    app.toggle_table()
+    assert app.graph_canvas.content is app.graph_gestures  # a drag pans again
+    dialog = app.ask_gsolve("y_cal", "y1", "x")
+    content: Any = dialog.content
+    content.controls[0].controls[0].value = ""
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert content.controls[1].value == "x is empty"

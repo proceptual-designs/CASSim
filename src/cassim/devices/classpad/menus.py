@@ -282,29 +282,29 @@ EDIT = (
 )
 # The Graph window's Zoom and Analysis menus (digest, Graph & Table, pp. 96 and 103-105); the
 # items not built yet keep their places, greyed. Separators wait for the emulator check.
-ZOOM = (
-    Choice("Box"),
-    Choice("Factor"),
+ZOOM = (  # `classpad.zooms`
+    Choice("Box", "box"),
+    Choice("Factor", "factor"),
     Choice("Zoom In", "zoom_in"),
     Choice("Zoom Out", "zoom_out"),
-    Choice("Auto"),
-    Choice("Original"),
-    Choice("Square"),
-    Choice("Round"),
-    Choice("Integer"),
-    Choice("Previous"),
+    Choice("Auto", "auto"),
+    Choice("Original", "original"),
+    Choice("Square", "square"),
+    Choice("Round", "round"),
+    Choice("Integer", "integer"),
+    Choice("Previous", "previous"),
     Choice("Initialize", "initialize"),
-    Choice("Quick Trig"),
-    Choice("Quick log(x)"),
-    Choice("Quick e^x"),
-    Choice("Quick x^2"),
-    Choice("Quick −x^2"),
-    Choice("Quick Standard"),
+    Choice("Quick Trig", "quick_trig"),
+    Choice("Quick log(x)", "quick_log"),
+    Choice("Quick e^x", "quick_exp"),
+    Choice("Quick x^2", "quick_x2"),
+    Choice("Quick −x^2", "quick_minus_x2"),
+    Choice("Quick Standard", "quick_standard"),
 )
-ANALYSIS = (
-    Choice("Trace"),
-    Choice("Sketch"),
-    Choice("G-Solve"),
+ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU`)
+    Choice("Trace", "trace"),
+    Choice("Sketch", "sketch"),
+    Choice("G-Solve", "gsolve"),
     Choice("Modify"),
 )
 # The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). View
