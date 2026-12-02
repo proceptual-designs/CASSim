@@ -1,5 +1,5 @@
-"""The ClassPad's G-Solve and Trace (SDD-16 section 5): every answer across the View Window, left
-to right, from functions whose answers are known."""
+"""The ClassPad's G-Solve and Trace (SDD-16 section 5; FR-GRAPH-002, FR-GRAPH-003): every answer
+across the View Window, left to right, from functions whose answers are known."""
 
 from __future__ import annotations
 
@@ -70,16 +70,35 @@ def test_intersection_y_cal_x_cal_and_y_intercept() -> None:
     assert gsolve.solve("y_intercept", cubic, away) == []
 
 
-def test_fmax_fmin_and_the_integral_between_bounds() -> None:
-    (top,) = gsolve.solve("fmax", cubic, DEFAULT_WINDOW, given=(-3.0, 0.0))
+def test_fmax_and_fmin_over_the_window_and_the_integral_between_bounds() -> None:
+    """fMax and fMin look across the range the Graph window shows (the user's guide)."""
+    (top,) = gsolve.solve("fmax", cubic, Window(-3, 0, -5, 5))
     assert (top.x, top.y) == pytest.approx((-1, 2), abs=1e-6)
-    (end,) = gsolve.solve("fmax", cubic, DEFAULT_WINDOW, given=(3.0, 0.0))  # an end wins
+    (end,) = gsolve.solve("fmax", cubic, Window(0, 3, -5, 5))  # an end wins
     assert (end.x, end.y) == pytest.approx((3, 18))
-    (bottom,) = gsolve.solve("fmin", cubic, DEFAULT_WINDOW, given=(0.0, 3.0))
+    (bottom,) = gsolve.solve("fmin", cubic, Window(0, 3, -5, 5))
     assert (bottom.x, bottom.y) == pytest.approx((1, -2), abs=1e-6)
     (area,) = gsolve.solve("integral", lambda x: x**2, DEFAULT_WINDOW, given=(0.0, 3.0))
     assert area.value == pytest.approx(9)
     assert (area.lower, area.upper) == (0, 3)
+
+
+def test_a_pole_in_the_window_does_not_spoil_the_other_answers() -> None:
+    """tan x has poles at odd multiples of π/2: they are not roots, turning points or
+    inflections, and they do not stop the real ones being found (review, 2026-12-03)."""
+    multiples = [n * math.pi for n in (-2, -1, 0, 1, 2)]
+    assert xs(gsolve.solve("root", math.tan, DEFAULT_WINDOW)) == pytest.approx(multiples)
+    assert xs(gsolve.solve("inflection", math.tan, DEFAULT_WINDOW)) == pytest.approx(
+        multiples, abs=1e-5
+    )
+    assert gsolve.solve("max", math.tan, DEFAULT_WINDOW) == []
+    x_cal = gsolve.solve("x_cal", math.tan, DEFAULT_WINDOW, given=(1.0,))
+    assert len(x_cal) == 5  # π/4 + nπ in the window
+    (top,) = gsolve.solve("max", lambda x: 1 / (x * x - 1), DEFAULT_WINDOW)
+    assert (top.x, top.y) == pytest.approx((0, -1), abs=1e-9)
+    assert xs(gsolve.solve("root", lambda x: 1 / (x - 0.3) - 1, DEFAULT_WINDOW)) == [
+        pytest.approx(1.3)
+    ]
 
 
 def test_no_answer_is_an_empty_list() -> None:

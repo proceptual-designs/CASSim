@@ -295,6 +295,7 @@ class ClassPadApp:
         )
         self.analysis_menu = ft.SubmenuButton(content="Analysis", controls=self._analysis_menu())
         self.analysis: Analysis | None = None  # Trace or a G-Solve item on the graph
+        self.editor_focused = False  # a Graph Editor line has the computer's keys
         # each device menu and its label (the ⚙ menu has an icon)
         self.device_menus: dict[ft.SubmenuButton, str] = {
             self.settings_menu: "",
@@ -716,9 +717,7 @@ class ClassPadApp:
                 on_submit=lambda event, name=name: self.define_graph(
                     name, event.control.value or ""
                 ),
-                on_blur=lambda event, name=name: self.define_graph(
-                    name, event.control.value or "", only_changed=True
-                ),
+                on_blur=lambda event, name=name: self._graph_left(name, event.control.value),
                 on_focus=lambda _, name=name: self._graph_focus(name),
                 on_selection_change=self._selected,
             )
@@ -932,6 +931,7 @@ class ClassPadApp:
 
     def tick_graph(self, name: str, checked: bool) -> None:
         self.graph.named(name).checked = checked
+        self.analysis = None  # the graphs drawn change: Trace and G-Solve start again
         self.refresh()
 
     def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
@@ -999,11 +999,27 @@ class ClassPadApp:
     def _gsolve_menu(self) -> ft.SubmenuButton:
         """G-Solve's items, in the device's order (a new menu each call: the Analysis menu
         and Computer view's graph toolbar each have one)."""
-        solve_items: list[ft.Control] = [
-            ft.MenuItemButton(content=label, on_click=lambda _, a=action: self.start_gsolve(a))
-            for action, label, _ in gsolve.ITEMS
-        ]
-        return ft.SubmenuButton(content=_label(menus.ANALYSIS, "gsolve"), controls=solve_items)
+        return ft.SubmenuButton(
+            content=_label(menus.ANALYSIS, "gsolve"), controls=self._gsolve_items(gsolve.MENU)
+        )
+
+    def _gsolve_items(self, items: tuple[gsolve.MenuItem, ...]) -> list[ft.Control]:
+        controls: list[ft.Control] = []
+        for first, second in items:
+            if isinstance(second, tuple):  # a submenu: its label, then its items
+                controls.append(
+                    ft.SubmenuButton(content=first, controls=self._gsolve_items(second))
+                )
+                continue
+            controls.append(
+                ft.MenuItemButton(
+                    content=second,
+                    disabled=not first,
+                    tooltip=None if first else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, a=first: self.start_gsolve(a),
+                )
+            )
+        return controls
 
     def _drawn_names(self) -> list[str]:
         return [function.name for _, function in self.graph.drawn()]
@@ -1111,6 +1127,8 @@ class ClassPadApp:
             self._analysis_step(-1 if action == kb.LEFT else 1)
         elif action in (kb.UP, kb.DOWN):
             self._analysis_graph(-1 if action == kb.UP else 1)
+        elif action == kb.CLEAR and self.busy:
+            return False  # Break comes first (`_clear_key`)
         elif action in (kb.ESC, kb.CLEAR):
             self.end_analysis()
         else:
@@ -1121,7 +1139,7 @@ class ClassPadApp:
         analysis = self.analysis
         assert analysis is not None
         if analysis.action == "trace":
-            dx = gsolve.trace_step(self.graph.window, self._graph_width())
+            dx = gsolve.trace_step(self.graph.window, self.graph_stack.width or self._graph_width())
             analysis.given = (analysis.given[0] + step * dx,)
         elif analysis.found:
             analysis.index = max(0, min(len(analysis.found) - 1, analysis.index + step))
@@ -1165,7 +1183,8 @@ class ClassPadApp:
             text = gsolve.readout(analysis.action, point) if point else "No Solution"
         width, height = scene.width, scene.height
         window = self.graph.window
-        colour = f"curve{self._drawn_names().index(analysis.name) % len(_CURVES) + 1}"
+        place = next(i for i, f in self.graph.drawn() if f.name == analysis.name)
+        colour = f"curve{place % len(_CURVES) + 1}"
         shapes: list[Shape] = []
         if point is not None and point.lower is not None and analysis.action == "integral":
             shapes.append(self._area(function, point, colour, width, height))
@@ -1176,6 +1195,8 @@ class ClassPadApp:
                 cross = ((x - r, y - r), (x + r, y + r), (x - r, y + r), (x + r, y - r))
                 shapes.append(Segments(cross, Stroke("ink", 2.0)))
         size = self.plan.px(11) if self.device else 13
+        title = "Trace" if analysis.action == "trace" else gsolve.LABELS[analysis.action]
+        shapes.append(Label(4, 2, title, size=size, colour="ink"))  # as the device's "Root"
         band = height - size * 1.7  # the readout has its own strip, over the graph
         strip = ((0, band), (width, band), (width, height), (0, height))
         shapes.append(Fill(strip, "screen", opacity=1.0))
@@ -1200,6 +1221,8 @@ class ClassPadApp:
             try:
                 y = float(function(x))
             except ArithmeticError, ValueError, TypeError:
+                continue
+            if not math.isfinite(y):
                 continue
             top.append(window.to_screen(x, max(window.y_min, min(window.y_max, y)), w, h))
         base = max(window.y_min, min(window.y_max, 0.0))
@@ -1286,12 +1309,19 @@ class ClassPadApp:
         scale = max(_LIVE_MIN_SCALE, min(_LIVE_MAX_SCALE, scale))
         if (x0, y0, scale) == (x1, y1, 1.0):
             return  # a tap: `_graph_tap` takes it
+        if self.analysis is not None:
+            # The device does not pan during Trace or G-Solve (the user's guide): the picture
+            # the viewer moved goes back.
+            self._draw_graph_layers(*self._drawn_size())
+            self.graph_gestures.content = self._new_graph_viewer()
+            _safe_update(self.graph_canvas)
+            return
         self.move_graph(dx=x1 - x0, dy=y1 - y0, factor=1 / scale, at=(x1, y1))
 
     def _graph_wheel(self, event: ft.ScrollEvent) -> None:
         """A wheel notch zooms about the pointer (the viewer's own reports of it are thinned)."""
         delta = event.scroll_delta.y
-        if not delta or not math.isfinite(delta):
+        if not delta or not math.isfinite(delta) or self.analysis is not None:
             ft.context.disable_auto_update()
             return
         at = (event.local_position.x, event.local_position.y)
@@ -1309,6 +1339,12 @@ class ClassPadApp:
         analysis.given = (x,)
         self._draw_analysis()
 
+    def _drawn_size(self) -> tuple[float, float]:
+        return (
+            self.graph_stack.width or self._graph_width(),
+            self.graph_stack.height or self._graph_height(),
+        )
+
     def move_graph(
         self,
         *,
@@ -1318,17 +1354,15 @@ class ClassPadApp:
         at: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         """Pan by (dx, dy) pixels and zoom by `factor` about `at`, then draw the graph alone on
-        a fresh viewer. Trace stays on; G-Solve's answers were the old window's, so it ends."""
+        a fresh viewer."""
         ft.context.disable_auto_update()
-        width = self.graph_stack.width or self._graph_width()
-        height = self.graph_stack.height or self._graph_height()
+        width, height = self._drawn_size()
         try:
             window = pan_zoom(self.graph.window, width, height, dx=dx, dy=dy, factor=factor, at=at)
         except ValueError:
             return
         self.graph.window = window
-        if self.analysis is not None and self.analysis.action != "trace":
-            self.analysis = None
+        self.analysis = None  # its answers were the old window's
         self._draw_graph_layers(width, height)
         self.graph_gestures.content = self._new_graph_viewer()
         self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
@@ -1703,7 +1737,8 @@ class ClassPadApp:
     def on_key(self, event: ft.KeyboardEvent) -> None:
         """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's."""
         action = _ANALYSIS_KEYS.get(event.key)
-        if action and self.analysis is not None and self.app_name == GRAPH_APP:
+        on_graph = self.analysis is not None and self.app_name == GRAPH_APP
+        if action and on_graph and not self.editor_focused:  # a line's arrows move its caret
             self._analysis_key(action)
 
     def _browser_changed(self) -> None:
@@ -1992,8 +2027,18 @@ class ClassPadApp:
         field.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
         _safe_update(field)
 
+    def _graph_left(self, name: str, value: str | None) -> None:
+        """A Graph Editor line lost the focus: the keys are no longer its, and a changed
+        expression is defined."""
+        self.editor_focused = False
+        self.define_graph(name, value or "", only_changed=True)
+
     def _graph_focus(self, name: str) -> None:
-        """A Graph Editor line was tapped: the keys type into it."""
+        """A Graph Editor line was tapped: the keys type into it, and Trace or G-Solve ends
+        (the editor has the keys again)."""
+        self.editor_focused = True
+        if self.analysis is not None:
+            self.end_analysis()
         if name != self.graph_line:
             self.graph_line = name
             text = self.graph_rows[name][1].value or ""
@@ -2459,6 +2504,7 @@ class ClassPadApp:
             await self.calculator.restart(kept.settings)
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
             self.graph = GraphTable()
+            self.analysis = None  # the old document's answers
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
             for saved in kept.graphs:
