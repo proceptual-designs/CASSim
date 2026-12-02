@@ -29,7 +29,7 @@ from cassim.devices.nspire.pages.graphs import (
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
 from cassim.graph.sampling import Viewport, Window
-from cassim.graph.scene import Dots, Label, Polyline, Segments
+from cassim.graph.scene import Dots, Fill, Label, Polyline, Segments
 
 
 def test_function_entry_creates_a_shared_problem_function_and_curve() -> None:
@@ -1049,3 +1049,33 @@ def test_a_refused_axis_value_goes_back_to_what_it_was_and_pi_can_be_typed() -> 
         state.run_action("insert", typed)
     state.key_event("Enter")
     assert graphs.window.x_max == pytest.approx(2 * math.pi)
+
+
+def test_an_opened_value_is_drawn_selected_so_tab_then_typing_replaces_it() -> None:
+    """FR-GRAPH-002 (Simon, 2026-12-02): an opened end value or tick value starts selected,
+    as a text box's does after Tab, so the next value is typed over without deleting it; an
+    arrow lets go of the selection and typing then adds to the value."""
+    state, graphs = _axis_page()
+    state.run_action("graphs", "axis_tap:xmax")
+    state.run_action("graphs", "axis_tap:xmax")
+    viewport = Viewport(graphs.window, 318, 212)
+
+    def drawn() -> tuple[bool, str]:
+        shapes = graph_axis.edit_shapes(graphs, viewport)
+        selected = any(isinstance(s, Fill) and s.colour == "selection" for s in shapes)
+        text = next(s.text for s in shapes if isinstance(s, Label))
+        return selected, text
+
+    assert drawn() == (True, "10")  # selected, no cursor
+    state.key_event("Tab")  # on to ymin, selected in its turn
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.name == "ymin"
+    assert drawn()[0]
+    _type(state, "-3")
+    assert drawn() == (False, "-3|")
+    state.key_event("Tab")  # xmin
+    state.key_event("ArrowRight")  # lets go of the selection
+    assert drawn()[0] is False
+    _type(state, "5")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == "-105"

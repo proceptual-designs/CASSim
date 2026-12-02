@@ -36,7 +36,8 @@ class AxisEdit:
     name: str
     editing: bool = False
     text: str = ""
-    fresh: bool = True  # nothing typed yet: the first key replaces the value
+    fresh: bool = True  # nothing typed yet: the value is drawn selected, and the first key
+    # replaces it, so Tab then typing changes the next value at once
 
 
 def step(scale: float | None, minimum: float, maximum: float) -> float:
@@ -288,6 +289,8 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         _keep(graphs, _next(graphs, edit.name))
     elif action == "escape":
         graphs.axis_edit = None
+    elif action in _STAY:
+        edit.fresh = False  # an arrow lets go of the selection: typing then adds to the value
     elif action not in _STAY:
         # Anything else is for the page (a click in the entry line, a menu's item, a pan):
         # what was typed is dropped, and the action goes through.
@@ -329,8 +332,8 @@ def edit_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     label = labels(viewport, graphs.show_end_values, _scales(graphs)).get(edit.name)
     if label is None:
         return ()
-    if edit.editing:
-        label = replace(label, text=edit.text + "|", colour="ink")
+    if edit.editing:  # the value selected until a key is typed, then a cursor after it
+        label = replace(label, text=edit.text if edit.fresh else edit.text + "|", colour="ink")
     left, top, width, height = box(label, graphs.text_scale)
     left = max(0.0, min(left, viewport.width - width))
     corners = (
@@ -344,4 +347,7 @@ def edit_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     if not edit.editing:
         return (frame,)
     typed = replace(label, x=left if label.align is Align.LEFT else left + width)
-    return (Fill(corners, "paper", 1.0), frame, typed)
+    back = (Fill(corners, "paper", 1.0),)
+    if edit.fresh:  # selected, as a text box's value is when Tab moves into it
+        back = (*back, Fill(corners, "selection", 1.0))
+    return (*back, frame, typed)
