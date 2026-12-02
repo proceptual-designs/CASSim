@@ -1237,9 +1237,14 @@ class ClassPadApp:
             self.sketches, self.sketch_message = [], ""
             self._draw_sketch()
             return None
-        if self._analysed(sketch.LABELS[action]) is None:
+        name = self._analysed(sketch.LABELS[action])
+        if name is None:
             return None
         self.analysis = None
+        if action == "inverse":
+            self.refresh()  # the table or Trace's cross goes
+            self.sketch_inverse(name)
+            return None
         if action in sketch.TAPS:
             self.sketch_tool = action
             self.sketch_message = sketch.LABELS[action]  # [TBC] the device's prompt
@@ -1298,6 +1303,15 @@ class ClassPadApp:
             else:
                 self.sketches.append(found[0])
                 self.sketch_message = found[1]
+        self._draw_sketch()
+
+    def sketch_inverse(self, name: str) -> None:
+        """Inverse: x = f(y) of graph `name` (the selected one), over it."""
+        function = self.graph.named(name).compiled
+        if function is None:
+            return
+        self.sketches.append(sketch.inverse(function, self.graph.window))
+        self.sketch_message = ""
         self._draw_sketch()
 
     def _sketch_tap(self, x: float, y: float) -> None:

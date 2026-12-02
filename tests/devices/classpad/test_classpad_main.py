@@ -1824,6 +1824,27 @@ def test_a_tangent_where_the_graph_has_no_value_says_undefined() -> None:
     assert app.sketch_message == "Undefined"
 
 
+def test_sketch_inverse_overlays_x_as_the_function_of_y() -> None:
+    app = started()
+    define(app, "y1", "x^2-x-2")
+    app.start_sketch("inverse")
+    assert app.sketches[-1].kind == "curve"
+    assert app.graph_layers["sketch"].shapes
+
+
+def test_inverse_from_the_table_or_trace_shows_the_graph() -> None:
+    app = started()
+    define(app, "y1", "x^3")
+    app.toggle_table()
+    app.start_sketch("inverse")
+    assert app.lower == "graph"
+    assert app.graph_canvas.content is app.graph_gestures
+    app.start_trace()
+    app.start_sketch("inverse")
+    assert app.analysis is None
+    assert not app.graph_layers["analysis"].shapes  # Trace's cross went
+
+
 def test_a_device_that_fits_does_not_scroll_so_a_vertical_drag_is_the_graphs() -> None:
     """Pixel 6, 2026-12-03: with the window able to scroll, Flutter's scrollable took every
     vertical drag on the device, so the graph did not pan up or down and Zoom Box got no
