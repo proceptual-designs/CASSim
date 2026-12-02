@@ -706,8 +706,8 @@ class Evaluator:
     def _picked(self, value: Value, relations: list[Raw]) -> Value:
         """A list of families `{x=2·π·constn(1)-π/3,…}` with only its members that meet the
         conditions, `{x=-π/3,x=π/3}`; any other value unchanged."""
-        if not isinstance(value, ListValue):
-            return value
+        if not isinstance(value, ListValue) or not value.items:
+            return value  # `{}|x>0` is `{}`: nothing was left out
         found: list[Value] = []
         for item in value.items:
             members = cas.family_values(item.raw, relations) if isinstance(item, Expr) else None

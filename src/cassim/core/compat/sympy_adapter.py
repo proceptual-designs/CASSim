@@ -1437,7 +1437,14 @@ def separate_families(parts: Sequence[Raw]) -> list[Raw]:
         step = sp.expand(part.rhs).coeff(integer)
         offset = sp.expand(part.rhs - step * integer)
         ratio = sp.simplify(offset / step) if step != 0 else None
-        if ratio is None or not ratio.is_Rational or integer in step.free_symbols or step <= 0:
+        # a step or offset with a parameter in it (`π/a`) cannot be put in order: as it is
+        if (
+            ratio is None
+            or not ratio.is_Rational
+            or integer in step.free_symbols
+            or step.is_positive is not True
+            or not offset.is_number
+        ):
             return list(parts)
         offset -= sp.ceiling(ratio - sp.Rational(1, 2)) * step
         families.append((offset, step, integer, part.lhs))
