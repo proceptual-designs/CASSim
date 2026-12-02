@@ -1177,7 +1177,7 @@ def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> Non
     app, shell, page = started(FakePage(1500, 900))
     assert app.view == "computer"
     assert app.side_shown
-    assert app.body.controls == [app.calculator, app.side]
+    assert app.body.controls == [app.calculator, app.splitter, app.side]
     assert app.big_lcd.width > app.lcd.width  # the display again, larger
     for face in ("1", "+", "1", "="):
         key = next(key for key in app.shown_layout.all_keys() if key.face == face)
@@ -1198,4 +1198,50 @@ def test_a_narrow_computer_window_keeps_one_column() -> None:
     app, _, page = started(FakePage(700, 800))
     app.set_view("computer")
     assert not app.side_shown
+    page.drop_tasks()
+
+
+def test_the_second_column_panes_hide_collapse_and_resize() -> None:
+    """Computer view's panes (owner, 2026-12-02): each hides (✕ or the CASSim menu), collapses
+    to its title and resizes; the splitter sets the column's width; the sizes are saved."""
+    app, shell, page = started(FakePage(1500, 900))
+    big = app.big_scale
+    app.cassim_action("panel:display")  # hidden from the CASSim menu
+    assert not app.display_open
+    assert app.display_pane.container.visible is False
+    app.display_pane.close.on_click(None)  # and back with its own ✕ (here: the toggle)
+    assert app.display_open
+    app.keylog_pane.toggle_collapsed()
+    assert app.keylog_pane.container.height == ui.TITLE_HEIGHT
+    app.keylog_pane.toggle_collapsed()
+    app.display_pane.height = 180.0  # dragged shorter: the larger display fits it
+    app._side_resized()
+    assert app.big_scale < big
+    width = app.side.width
+    app._drag_split(SimpleNamespace(global_delta=SimpleNamespace(x=100.0, y=0.0)))
+    assert app.side.width == pytest.approx(width - 100)
+    app.toggle_tutorials_collapsed()
+    column = app.panel.content
+    assert isinstance(column, ft.Column)
+    assert len(column.controls) == 1  # the tutorials' title row only
+    app._save_prefs()
+    prefs = json.loads(shell.store[ui.PREFS_KEY])
+    assert prefs["side_width"] == pytest.approx(width - 100)
+    assert prefs["display_height"] == 180.0
+    app.cassim_action("panel:display")
+    app.cassim_action("panel:keylog")
+    assert not app.side_shown  # nothing left for the column: the old layout
+    restored, _, again = started(FakePage(1500, 900), store=dict(shell.store))
+    assert not restored.display_open
+    assert not restored.keylog_open
+    page.drop_tasks()
+    again.drop_tasks()
+
+
+def test_display_and_history_are_greyed_outside_computer_view() -> None:
+    app, _, page = started(FakePage(1500, 900))
+    app.set_view("tablet")
+    panels = {panel.id: panel for panel in app._menu_facts().panels}
+    assert not panels["display"].enabled
+    assert not panels["keylog"].enabled
     page.drop_tasks()

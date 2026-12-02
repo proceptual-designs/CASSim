@@ -20,11 +20,13 @@ from cassim.app import about
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, Panel, fill_cassim_menu
 from cassim.app.keyboard import key_name
+from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
 from cassim.app.sizes import (
     COMPUTER,
     HANDHELD,
+    POINTER_TARGET,
     TABLET,
     VIEWS,
     dialog_width,
@@ -67,7 +69,10 @@ BODY_GAP = 20  # between the calculator and the tutorials beside it
 # Computer view: the calculator in one column; in the next, a larger copy of its display above
 # the key press history (and the tutorials, when they are on), as one window (owner, 2026-12-02)
 SIDE_MIN = 360.0  # the least width the second column needs, else the tutorials wrap below
-SIDE_MAX = 720.0
+SIDE_WIDTH = 900.0  # the most the column takes until the splitter is dragged
+SIDE_MAX = 1400.0
+DISPLAY_HEIGHT = 300.0  # the panes' heights until the person drags them
+HISTORY_HEIGHT = 260.0
 BIG_LCD_MAX = 2.4  # the larger display's most scale
 LOG_KEY = 14.0  # a key's label in the key press history
 MIN_SCALE = 0.7
@@ -179,6 +184,13 @@ class ScientificApp:
         self.keylog = KeyLog()  # every key pressed, for the history in Computer view
         self.side_shown = False  # Computer view's second column: the larger display, the history
         self.big_scale = 1.0
+        # the second column's panes: shown or hidden (saved, as other panels are), collapsed (for
+        # this session), and the column's width once dragged (saved, as column splits are)
+        self.display_open = True
+        self.keylog_open = True
+        self.tutorials_collapsed = False
+        self.side_width: float | None = None
+        self.prefs_pending = False
         self._build()
 
     @property
@@ -287,34 +299,58 @@ class ScientificApp:
         )
         self.calculator = ft.Container()
         self.panel = ft.Container(width=PANEL_WIDTH)
-        self.big_lcd = ft.Container()  # Computer view: the display again, larger
-        self.log_lines = ft.ListView(spacing=10, auto_scroll=True, expand=True)
-        self.log_panel = ft.Container(
-            ft.Column(
-                [
-                    ft.Row(
-                        [
-                            ft.Text("Key press history", size=14, weight=ft.FontWeight.W_600),
-                            ft.Container(expand=True),
-                            ft.IconButton(
-                                icon=ft.Icons.CONTENT_COPY,
-                                tooltip="Copy the key press history",
-                                on_click=lambda _: self.copy_keylog(),
-                            ),
-                            ft.TextButton("Clear", on_click=lambda _: self.clear_keylog()),
-                        ],
-                        spacing=4,
-                    ),
-                    self.log_lines,
-                ],
-                spacing=4,
-                expand=True,
+        # Computer view's second column: boxed panes that collapse, resize by their corner grip
+        # and hide with ✕ or the CASSim menu; the splitter beside them sets the column's width
+        self.big_lcd = ft.Container()  # the display again, larger
+        self.display_pane = BoxedPane(
+            "Display",
+            ft.Container(self.big_lcd, alignment=ft.Alignment.TOP_CENTER),
+            PaneOptions(
+                height=DISPLAY_HEIGHT,
+                minimum=120,
+                maximum=900,
+                on_change=self._side_resized,
+                on_close=lambda: self.toggle_side_pane("display"),
             ),
-            padding=ft.Padding.symmetric(horizontal=12, vertical=6),
-            border_radius=10,
-            height=260,
         )
-        self.side = ft.Column([self.big_lcd, self.log_panel], spacing=16, tight=True)
+        self.log_lines = ft.ListView(spacing=10, auto_scroll=True, expand=True)
+        self.keylog_pane = BoxedPane(
+            "Key press history",
+            ft.Container(self.log_lines, padding=ft.Padding.symmetric(horizontal=8)),
+            PaneOptions(
+                height=HISTORY_HEIGHT,
+                minimum=120,
+                maximum=1200,
+                on_change=self._side_resized,
+                on_close=lambda: self.toggle_side_pane("keylog"),
+                title_controls=[
+                    ft.IconButton(
+                        icon=ft.Icons.CONTENT_COPY,
+                        icon_size=16,
+                        tooltip="Copy the key press history",
+                        on_click=lambda _: self.copy_keylog(),
+                    ),
+                    ft.TextButton("Clear", on_click=lambda _: self.clear_keylog()),
+                ],
+            ),
+        )
+        self.splitter_bar = ft.Container(width=4, height=80, border_radius=2)
+        self.splitter_area = ft.Container(
+            self.splitter_bar,
+            width=POINTER_TARGET,  # a 40 px target, the full height of the column (SDD-15 8.3)
+            alignment=ft.Alignment.CENTER,
+            tooltip="Drag to resize the columns",
+        )
+        self.splitter = ft.GestureDetector(
+            self.splitter_area,
+            mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
+            on_horizontal_drag_update=self._drag_split,
+        )
+        self.side = ft.Column(
+            [self.display_pane.container, self.keylog_pane.container, self.panel],
+            spacing=12,
+            tight=True,
+        )
         self.body = ft.Row(
             [self.calculator, self.panel],
             wrap=True,
@@ -617,7 +653,7 @@ class ScientificApp:
     def _draw_lcd(self) -> None:
         """The display, and in Computer view its larger copy beside the calculator."""
         self._paint_lcd(self.lcd, self.scale)
-        if self.side_shown:
+        if self.side_shown and self.display_open and not self.display_pane.collapsed:
             self._paint_lcd(self.big_lcd, self.big_scale)
 
     def _paint_lcd(self, lcd: ft.Container, s: float) -> None:
@@ -875,11 +911,13 @@ class ScientificApp:
 
     def _draw_keylog(self) -> None:
         """The key press history: each key as a small keycap, a line per calculation."""
-        if not self.side_shown:
+        if not (self.side_shown and self.keylog_open):
             return
         skin, theme = self.skin, self.theme
-        self.log_panel.bgcolor = theme.home_card
-        self.log_panel.border = ft.Border.all(1, theme.chip_edge)
+        for pane in (self.display_pane, self.keylog_pane):
+            pane.container.bgcolor = theme.home_card
+            pane.container.border = ft.Border.all(1, theme.chip_edge)
+            pane.container.border_radius = 10
 
         def cap(face: str) -> ft.Control:
             return ft.Container(
@@ -899,7 +937,7 @@ class ScientificApp:
             )
             for line in lines
         ] or [ft.Text("Keys you press appear here.", size=13, color=skin.badge_sub)]
-        _safe_update(self.log_panel)
+        _safe_update(self.keylog_pane.container)
 
     def copy_keylog(self) -> None:
         self.shell.copy(self.keylog.text())
@@ -907,6 +945,63 @@ class ScientificApp:
     def clear_keylog(self) -> None:
         self.keylog.clear()
         self._draw_keylog()
+
+    def toggle_side_pane(self, name: str) -> None:
+        """Show or hide the larger display or the key press history (their ✕, or the CASSim
+        menu's Display and Key press history items)."""
+        if name == "display":
+            self.display_open = not self.display_open
+        else:
+            self.keylog_open = not self.keylog_open
+        self._save_prefs()
+        self.refresh_cassim_menu()
+        self.fit()
+
+    def toggle_tutorials_collapsed(self) -> None:
+        self.tutorials_collapsed = not self.tutorials_collapsed
+        self._draw_panel()
+
+    def _drag_split(self, event: ft.DragUpdateEvent) -> None:
+        """The splitter between the calculator and the second column: dragging it left widens
+        the column (and shrinks the calculator), right narrows it."""
+        if event.global_delta is None:
+            return
+        width = self.side_width or float(self.side.width or SIDE_MIN)
+        self.side_width = max(SIDE_MIN, min(SIDE_MAX, width - event.global_delta.x))
+        self._schedule_prefs()
+        self.fit()
+
+    def _side_resized(self) -> None:
+        """A pane was collapsed, expanded or dragged taller: the larger display follows."""
+        self._size_big_lcd()
+        self._draw_lcd()
+        self._schedule_prefs()
+
+    def _size_big_lcd(self) -> None:
+        """Scale the larger display to fill its pane's width, or its height if that is less."""
+        pane = self.display_pane
+        width = float(self.side.width or SIDE_MIN) - 16
+        height = pane.height - TITLE_HEIGHT - 12
+        big = max(0.6, min(BIG_LCD_MAX, width / (BASE_WIDTH - 28), height / 112))
+        self.big_scale = big
+        self.big_lcd.width = (BASE_WIDTH - 28) * big
+        self.big_lcd.height = 112 * big
+        self.big_lcd.border_radius = 8 * big
+        self.big_lcd.border = ft.Border.all(3, self.skin.lcd_edge)
+        self.big_lcd.padding = ft.Padding.symmetric(horizontal=8 * big, vertical=4 * big)
+
+    def _schedule_prefs(self) -> None:
+        """Save the sizes once a drag has stopped, not at every step of it."""
+        if self.prefs_pending:
+            return
+        self.prefs_pending = True
+
+        async def save() -> None:
+            await asyncio.sleep(SAVE_DELAY)
+            self.prefs_pending = False
+            self._save_prefs()
+
+        self.page.run_task(save)
 
     # ------------------------------------------------------------------------------------------
     # start, stop, size
@@ -959,22 +1054,43 @@ class ScientificApp:
     def refresh_cassim_menu(self) -> None:
         """The CASSim menu, shared with every app (SDD-15 section 4): Tutorials is this app's
         panel, Avoid cutout appears on an installed phone, and it has keyboard shortcuts."""
-        facts = AppMenu(
+        facts = self._menu_facts()
+        fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
+
+    def _menu_facts(self) -> AppMenu:
+        return AppMenu(
             home=self.shell.home is not None,
             views=STANDARD_VIEWS,
             view=self.view,
-            panels=(Panel("tutorials", "Tutorials", shown=self.panel_open),),
+            panels=(
+                Panel("tutorials", "Tutorials", shown=self.panel_open),
+                Panel(
+                    "display",
+                    "Display",
+                    shown=self.display_open,
+                    enabled=self.view == COMPUTER,
+                    hint="Computer view only",
+                ),
+                Panel(
+                    "keylog",
+                    "Key press history",
+                    shown=self.keylog_open,
+                    enabled=self.view == COMPUTER,
+                    hint="Computer view only",
+                ),
+            ),
             phone=self.phone,
             cutout=self.use_cutout,
             shortcuts=True,
         )
-        fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
     def cassim_action(self, action: str) -> None:
         """A CASSim menu item: this app's own, or one the shell does for every app."""
         own: dict[str, Callable[[], object]] = {
             "home": self._home,
             "panel:tutorials": self.toggle_panel,
+            "panel:display": lambda: self.toggle_side_pane("display"),
+            "panel:keylog": lambda: self.toggle_side_pane("keylog"),
             "cutout": self.toggle_cutout,
             "settings": self.open_settings,
             "appearance": self.open_appearance,
@@ -1007,6 +1123,7 @@ class ScientificApp:
         if view == COMPUTER and self.phone:
             return  # greyed on a phone (SDD-15 section 8.2)
         self.view, self.view_chosen = view, True
+        self.refresh_cassim_menu()  # Display and Key press history are for Computer view
         self.fit()
 
     def _safe_area(self) -> tuple[float, float, float, float]:
@@ -1039,11 +1156,13 @@ class ScientificApp:
         side = (
             self.view == COMPUTER
             and not phone
+            and (self.display_open or self.keylog_open)
             and page_w - margin >= BASE_WIDTH + BODY_GAP + SIDE_MIN
         )
+        wanted = max(SIDE_MIN, self.side_width or SIDE_MIN)  # a dragged column keeps its width
         wide = (page_w - margin - (panel_w + BODY_GAP if beside else 0)) / BASE_WIDTH
         if side:
-            wide = min(wide, (page_w - margin - SIDE_MIN - BODY_GAP) / BASE_WIDTH)
+            wide = min(wide, (page_w - margin - wanted - BODY_GAP - POINTER_TARGET) / BASE_WIDTH)
         smallest = PHONE_MIN_SCALE if phone else MIN_SCALE
         scale = max(smallest, min(PHONE_MAX_SCALE if phone else MAX_SCALE, tall, wide))
         stretch = 1.0
@@ -1060,10 +1179,12 @@ class ScientificApp:
         # below, as wide as the window
         self.side_shown = side
         if side:
-            self._place_side(page_w - margin - BASE_WIDTH * scale - BODY_GAP - 24, room)
+            room_w = page_w - margin - BASE_WIDTH * scale - BODY_GAP - POINTER_TARGET - 24
+            self._place_side(min(room_w, self.side_width or SIDE_WIDTH), room)
         else:
             self.body.controls = [self.calculator, self.panel]
             self.body.wrap = self.view != TABLET
+            self.body.spacing = BODY_GAP
             self.panel.width = page_w - margin if self.view == HANDHELD else panel_w
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
         self._phone_bar(phone=phone)
@@ -1073,23 +1194,22 @@ class ScientificApp:
     def _place_side(self, room_w: float, room: float) -> None:
         """Computer view's second column, `room_w` wide at most: the larger display, the key
         press history and, when they are on, the tutorials, sharing the window's height."""
-        side_w = min(SIDE_MAX, room_w)
-        self.big_scale = max(1.0, min(BIG_LCD_MAX, side_w / (BASE_WIDTH - 28)))
-        big = self.big_scale
-        self.big_lcd.width = (BASE_WIDTH - 28) * big
-        self.big_lcd.height = 112 * big
-        self.big_lcd.border_radius = 8 * big
-        self.big_lcd.border = ft.Border.all(3, self.skin.lcd_edge)
-        self.big_lcd.padding = ft.Padding.symmetric(horizontal=8 * big, vertical=4 * big)
-        self.log_panel.width = side_w
-        self.log_panel.height = max(200.0, room - 112 * big - 16 - 24)
-        self.panel.width = side_w
-        self.side.width = side_w
-        self.side.controls = [self.big_lcd, self.log_panel, self.panel]
-        if self.panel_open:  # the tutorials share the column with the history
-            self.log_panel.height = max(160.0, (room - 112 * big - 32) / 3)
-        self.body.controls = [self.calculator, self.side]
+        side_w = max(SIDE_MIN, min(SIDE_MAX, room_w))
+        self.side.width = self.panel.width = side_w
+        display, history = self.display_pane, self.keylog_pane
+        display.container.visible = self.display_open
+        history.container.visible = self.keylog_open
+        for pane in (display, history):  # a pane is never taller than the window
+            pane.maximum = max(pane.minimum, room - TITLE_HEIGHT)
+            pane.height = min(pane.height, pane.maximum)
+            if not pane.collapsed:
+                pane.container.height = pane.height
+        self._size_big_lcd()
+        self.splitter_area.height = room - 24  # the grip can be taken anywhere down the column
+        self.body.controls = [self.calculator, self.splitter, self.side]
         self.body.wrap = False
+        self.body.spacing = 4  # the splitter is the gap
+        self.splitter_bar.bgcolor = self.theme.chip_edge
 
     def apply_theme(self, appearance: Appearance | None = None) -> None:
         """Draw in the shared theme, or in `appearance` while the dialog previews it."""
@@ -1327,6 +1447,7 @@ class ScientificApp:
                         size=11,
                         muted=True,
                     ),
+                    *self._collapse_tutorials_button(),
                     ft.IconButton(
                         ft.Icons.CLOSE,
                         icon_size=16,
@@ -1393,12 +1514,30 @@ class ScientificApp:
                     weight=ft.FontWeight.W_600,
                 )
             )
+        if self.side_shown and self.tutorials_collapsed:
+            del controls[1:]  # collapsed: the title row only
         self.panel.content = ft.Column(controls, spacing=10, tight=True)
         self.panel.padding = 16
         self.panel.bgcolor = skin.panel
         self.panel.border = ft.Border.all(1, skin.panel_edge)
         self.panel.border_radius = 12
         _safe_update(self.panel)
+
+    def _collapse_tutorials_button(self) -> list[ft.Control]:
+        """In Computer view's second column the tutorials collapse to their title, as the
+        panes above them do."""
+        if not self.side_shown:
+            return []
+        collapsed = self.tutorials_collapsed
+        return [
+            ft.IconButton(
+                ft.Icons.CHEVRON_RIGHT if collapsed else ft.Icons.EXPAND_MORE,
+                icon_size=18,
+                icon_color=self.skin.panel_muted,
+                tooltip="Expand the tutorials" if collapsed else "Collapse the tutorials",
+                on_click=lambda _: self.toggle_tutorials_collapsed(),
+            )
+        ]
 
     def _step_controls(self, session: TutorialSession) -> list[ft.Control]:
         skin = self.skin
@@ -1746,6 +1885,7 @@ class ScientificApp:
             self.hyp_names = prefs["hyp_names"]
         if prefs.get("start") in VIEWS:
             self.start_view = prefs["start"]
+        self._load_side_prefs(prefs)
 
     def _modes(self, layout: Layout) -> tuple[layouts.CalcModeName, ...]:
         """The layout's modes, with TABLE when the extra is on. A calculation saved or shared in
@@ -1761,6 +1901,23 @@ class ScientificApp:
         if not on:
             self.state.leave_table()
 
+    def _load_side_prefs(self, prefs: dict[str, object]) -> None:
+        """Computer view's second column as it was left: which panes show, and their sizes."""
+        for name in ("display", "keylog"):
+            shown = prefs.get(name)
+            if isinstance(shown, bool):
+                setattr(self, f"{name}_open", shown)
+        width = prefs.get("side_width")
+        if isinstance(width, int | float):
+            self.side_width = max(SIDE_MIN, min(SIDE_MAX, float(width)))
+        for name, pane in (
+            ("display_height", self.display_pane),
+            ("keylog_height", self.keylog_pane),
+        ):
+            height = prefs.get(name)
+            if isinstance(height, int | float):
+                pane.height = max(pane.minimum, min(pane.maximum, float(height)))
+
     def _save_prefs(self) -> None:
         self.shell.write(
             PREFS_KEY,
@@ -1773,6 +1930,11 @@ class ScientificApp:
                     "table": self.extra_table,
                     "hyp_names": self.hyp_names,
                     "start": self.start_view,
+                    "display": self.display_open,
+                    "keylog": self.keylog_open,
+                    "side_width": self.side_width,
+                    "display_height": self.display_pane.height,
+                    "keylog_height": self.keylog_pane.height,
                 }
             ),
         )
