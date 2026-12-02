@@ -17,9 +17,11 @@ class KeyLog:
     """The keys pressed, in lines: a line ends after `=`."""
 
     lines: list[list[str]] = field(default_factory=lambda: [[]])
+    version: int = 0  # changes with every key and every clear, so a view redraws only then
 
     def press(self, face: str, *, ends_line: bool = False) -> None:
         """Add a key; `ends_line` for `=`, so the next key starts a new line."""
+        self.version += 1
         self.lines[-1].append(face)
         if ends_line:
             self.lines.append([])
@@ -27,6 +29,7 @@ class KeyLog:
             del self.lines[0]
 
     def clear(self) -> None:
+        self.version += 1
         self.lines = [[]]
 
     @property

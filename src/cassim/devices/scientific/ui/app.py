@@ -182,6 +182,7 @@ class ScientificApp:
         self.pending: list[str] = []  # SHIFT or ALPHA pressed, waiting for the next key
         self.pressed_faces: list[str] = []  # the keys a lesson has seen, as labelled
         self.keylog = KeyLog()  # every key pressed, for the history in Computer view
+        self.keylog_drawn: tuple[int, object] | None = None  # what the history shows now
         self.side_shown = False  # Computer view's second column: the larger display, the history
         self.big_scale = 1.0
         # the second column's panes: shown or hidden (saved, as other panels are), collapsed (for
@@ -912,8 +913,13 @@ class ScientificApp:
     def _draw_keylog(self) -> None:
         """The key press history: each key as a small keycap, a line per calculation."""
         if not (self.side_shown and self.keylog_open):
+            self.keylog_drawn = None
             return
         skin, theme = self.skin, self.theme
+        drawn = (self.keylog.version, theme)
+        if drawn == self.keylog_drawn:
+            return  # refresh runs at every key: rebuild the keycaps only when they change
+        self.keylog_drawn = drawn
         for pane in (self.display_pane, self.keylog_pane):
             pane.container.bgcolor = theme.home_card
             pane.container.border = ft.Border.all(1, theme.chip_edge)
@@ -981,7 +987,7 @@ class ScientificApp:
         """Scale the larger display to fill its pane's width, or its height if that is less."""
         pane = self.display_pane
         width = float(self.side.width or SIDE_MIN) - 16
-        height = pane.height - TITLE_HEIGHT - 12
+        height = min(pane.height, pane.maximum) - TITLE_HEIGHT - 12
         big = max(0.6, min(BIG_LCD_MAX, width / (BASE_WIDTH - 28), height / 112))
         self.big_scale = big
         self.big_lcd.width = (BASE_WIDTH - 28) * big
@@ -1199,11 +1205,11 @@ class ScientificApp:
         display, history = self.display_pane, self.keylog_pane
         display.container.visible = self.display_open
         history.container.visible = self.keylog_open
-        for pane in (display, history):  # a pane is never taller than the window
+        for pane in (display, history):  # a pane is drawn no taller than the window, but
+            # keeps the height chosen for it, so a short window does not shrink what is saved
             pane.maximum = max(pane.minimum, room - TITLE_HEIGHT)
-            pane.height = min(pane.height, pane.maximum)
             if not pane.collapsed:
-                pane.container.height = pane.height
+                pane.container.height = min(pane.height, pane.maximum)
         self._size_big_lcd()
         self.splitter_area.height = room - 24  # the grip can be taken anywhere down the column
         self.body.controls = [self.calculator, self.splitter, self.side]
