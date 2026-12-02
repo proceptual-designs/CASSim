@@ -1113,11 +1113,13 @@ class ClassPadApp:
         )
 
     def _icon(self, key: kb.Key) -> ft.Control:
-        """An icon panel key: its name above its picture (the pictures are Material icons)."""
+        """An icon panel key: its name above its picture. The pictures are generic Material
+        icons, never the device's own."""
         theme, px = self.theme, self.plan.px
         icons = {
             kb.SETTINGS: ft.Icons.SETTINGS,
             kb.MENU: ft.Icons.GRID_VIEW,
+            kb.MAIN: ft.Icons.CALCULATE,
             kb.RESIZE: ft.Icons.OPEN_IN_FULL,
             kb.SWAP: ft.Icons.SWAP_VERT,
             kb.ROTATE: ft.Icons.SCREEN_ROTATION,
@@ -1125,11 +1127,7 @@ class ClassPadApp:
         }
         names = {kb.SETTINGS: "Settings"}
         colour = theme.panel_text if key.enabled else theme.menu_disabled
-        picture: ft.Control = (
-            ft.Icon(icons[key.action], size=px(18), color=colour)
-            if key.action in icons
-            else ft.Text("√α", size=px(14), color=colour, italic=True)
-        )
+        picture = ft.Icon(icons[key.action], size=px(18), color=colour)
         return ft.Container(
             ft.Column(
                 [ft.Text(names.get(key.action, key.label), size=px(9), color=colour), picture],
