@@ -37,6 +37,20 @@ def wait_for(page: Page, js: str, seconds: float = 240) -> bool:
     return False
 
 
+SETTLE = 3000  # ms after Home is drawn, for a late error or font request to show
+
+
+def home_ready(page: Page, logs: list[str], count: int = 1, seconds: float = 240) -> None:
+    """Wait until Home has been drawn `count` times (the Python worker logs CASSIM: HOME), then
+    a moment more for the first frames' fonts. This replaced fixed 15 and 20 second waits
+    (2026-12-02). Home starts no engine, so there is no ENGINE READY to wait for."""
+    end = time.monotonic() + seconds
+    while logs.count("CASSIM: HOME") < count and time.monotonic() < end:
+        page.wait_for_timeout(250)
+    assert logs.count("CASSIM: HOME") >= count, logs[-20:]
+    page.wait_for_timeout(SETTLE)
+
+
 def test_manifest_and_icons(site: tuple[Path, str]) -> None:
     """FR-PWA-001: manifest names the app, is standalone, and its icons exist."""
     dist, _ = site
@@ -71,6 +85,8 @@ def test_loads_and_works_offline(browser: Browser, site: tuple[Path, str]) -> No
         ),
     )
     page.on("response", lambda r: missing.add(r.url) if r.status == 404 else None)
+    logs: list[str] = []
+    page.on("console", lambda m: logs.append(m.text) if m.text.startswith("CASSIM:") else None)
     page.on(
         "console",
         lambda m: (
@@ -80,7 +96,7 @@ def test_loads_and_works_offline(browser: Browser, site: tuple[Path, str]) -> No
     page.goto(url, wait_until="load")
     assert page.locator("#cassim-splash").count() == 1  # the loading screen shows first
     assert wait_for(page, "!document.getElementById('cassim-splash')"), "app never started"
-    page.wait_for_timeout(20000)  # the Python worker starts after the first frame
+    home_ready(page, logs)  # the Python worker starts after the first frame
     assert not errors, errors
     assert page.locator("#cassim-offline").is_hidden()
     n = len(json.loads((dist / "precache.json").read_text(encoding="utf-8")))
@@ -97,7 +113,7 @@ def test_loads_and_works_offline(browser: Browser, site: tuple[Path, str]) -> No
     ctx.set_offline(True)
     page.reload(wait_until="load")
     assert wait_for(page, "!document.getElementById('cassim-splash')"), "offline reload failed"
-    page.wait_for_timeout(20000)
+    home_ready(page, logs, count=2)
     assert not errors, errors
     assert not external, external
     assert not missing, missing
@@ -693,8 +709,10 @@ def test_no_view_needs_the_network_for_fonts(
     page = context.new_page()
     missing: list[str] = []
     page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
+    logs: list[str] = []
+    page.on("console", lambda m: logs.append(m.text) if m.text.startswith("CASSIM:") else None)
     page.goto(url, wait_until="load")
     assert wait_for(page, "!document.getElementById('cassim-splash')")
-    page.wait_for_timeout(15000)
+    home_ready(page, logs)
     assert not [m for m in missing if "rive" not in m], missing
     context.close()
