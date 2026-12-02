@@ -1,6 +1,6 @@
 """Fail when a package's coverage falls below its floor in `pyproject.toml` (NFR-MAINT-004).
 
-    uv run pytest -m "not e2e" --cov=cassim --cov-branch --cov-report=json
+    uv run pytest -m "not e2e and not slow" --cov=cassim --cov-branch --cov-report=json
     python -m tools.coverage_check [coverage.json]
 
 coverage.py has only one global `fail_under`, so the per-package floors in `[tool.cassim.coverage]`

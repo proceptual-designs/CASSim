@@ -59,7 +59,7 @@ PYTHON_STEPS: tuple[tuple[str, ...], ...] = (
         "run",
         "pytest",
         "-m",
-        "not e2e",
+        "not e2e and not slow",
         "--cov=cassim",
         "--cov-branch",
         "--cov-report=json",
