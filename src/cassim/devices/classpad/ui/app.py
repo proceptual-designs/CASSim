@@ -16,8 +16,18 @@ and runs the line (`cassim.devices.classpad.menus`).
 The ⚙ menu opens Basic Format and Default Setup, and the Edit menu works on the entry line, with
 Clear All Variables and Clear All asking first (`menus.EDIT`, `menus.SETTINGS`).
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, Save and Open, the
-Computer, Tablet and Handheld views and the skin.
+The Doc menu is the shared one (SDD-15 section 9.4; decision 0033): Open, Save and Save as keep
+documents by name in the app's storage, Import and Export use `.cassim.json` files, and the work
+is kept through a reload. A document holds the Basic Format and the entries; opening one
+calculates them again (`cassim.devices.classpad.document`).
+
+The views (SDD-15 section 8): Computer is the work area wide, with the keypad as a panel;
+Handheld draws the device, its screen above the icon panel, the hard keys and the keypad; Tablet
+puts those keys beside the screen. The size of the window picks the view until one is chosen.
+The skin is CASSim's own drawing in the theme's colours (`keyboards.ICON_PANEL`, `HARD_KEYS`,
+`KEYPAD`); Shift gives the guide's second functions.
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards and share links.
 """
 
 from __future__ import annotations
@@ -28,18 +38,20 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
-from cassim.app import about
+from cassim.app import about, sizes
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
-from cassim.app.cassim_menu import AppMenu, fill_cassim_menu
+from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
 from cassim.app.math_canvas import draw
+from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE, menus
+from cassim.devices.classpad import HELP_PAGE, document, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
+from cassim.doc.serialize import SUFFIX, DocumentFileError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,6 +60,9 @@ if TYPE_CHECKING:
     from cassim.app.theme import Theme
     from cassim.device.wizard import Wizard
 
+AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
+HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
+KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -78,6 +93,23 @@ class ClassPadApp:
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
         self.capitals = False  # CAPS on the Var and abc keyboards
+        self.shift = False  # Shift waits for the next hard key
+        width, height = self.page.width, self.page.height
+        self.view = sizes.starting_view(width, height)
+        self.view_chosen = False  # the size picks the view until the person chooses one
+        self.landscape = sizes.is_landscape(width, height)
+        self.keypad_shown = False  # the keypad panel in Computer view
+        self.doc_name = document.UNTITLED
+        self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
+        self.restored = False  # the document kept for a reload has been read back
+        self.saved = SavedDocuments(
+            self.page,
+            shell,
+            dump=self._dump,
+            load=self._load_saved,
+            changed=self._saved_changed,
+            said=lambda text: shell.notice("Saved", text),
+        )
         self._build()
 
     @property
@@ -89,17 +121,19 @@ class ClassPadApp:
     def _build(self) -> None:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
-        later = "Saving ClassPad documents comes in a later step"
+        later = "Share links for ClassPad documents come in a later step"
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
-            controls=[  # the shared sections (SDD-15 section 9.4); greyed until built
-                ft.MenuItemButton(content="New", on_click=lambda _: self.new_document()),
-                ft.MenuItemButton(content="Open…", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Save", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Save as…", disabled=True, tooltip=later),
+            controls=[  # the shared sections (SDD-15 section 9.4)
+                ft.MenuItemButton(content="New", on_click=lambda _: self.new_file()),
+                ft.MenuItemButton(content="Open…", on_click=lambda _: self.open_saved()),
+                ft.MenuItemButton(content="Save", on_click=lambda _: self.save()),
+                ft.MenuItemButton(content="Save as…", on_click=lambda _: self.save_as()),
                 ft.Divider(height=1, thickness=1),
-                ft.MenuItemButton(content="Import file…", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Export file…", disabled=True, tooltip=later),
+                ft.MenuItemButton(content="Import file…", on_click=lambda _: self.import_file()),
+                ft.MenuItemButton(
+                    content="Export file…", on_click=lambda _: self.page.run_task(self.export_file)
+                ),
                 ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
             ],
         )
@@ -158,39 +192,154 @@ class ClassPadApp:
             vertical_alignment=ft.CrossAxisAlignment.START,
             alignment=ft.MainAxisAlignment.CENTER,
         )
+        # The document's name, with * while it has changes not saved (FR-DOC-010)
+        self.doc_label = ft.Text("", size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
         self.screen = ft.Container(self.history, expand=True, border_radius=6)
-        self.root = ft.Container(
-            ft.Column(
-                [
-                    ft.Row(
-                        [
-                            ft.MenuBar(
-                                controls=[
-                                    self.cassim_menu,
-                                    self.doc_menu,
-                                    self.settings_menu,
-                                    self.edit_menu,
-                                    self.action_menu,
-                                    self.interactive_menu,
-                                ]
-                            )
-                        ]
-                    ),
-                    self.screen,
-                    ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
-                    ft.Row(
-                        [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
-                        spacing=8,
-                    ),
-                    self.keyboard_panel,
-                    self.status_bar,
-                ],
-                spacing=6,
-                expand=True,
-            ),
-            padding=8,
+        self.screen_column = ft.Column(
+            [
+                ft.Row(
+                    [
+                        ft.MenuBar(
+                            controls=[
+                                self.cassim_menu,
+                                self.doc_menu,
+                                self.settings_menu,
+                                self.edit_menu,
+                                self.action_menu,
+                                self.interactive_menu,
+                            ]
+                        ),
+                        self.doc_label,
+                    ],
+                    spacing=12,
+                ),
+                self.screen,
+                ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
+                ft.Row(
+                    [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
+                    spacing=8,
+                ),
+                self.keyboard_panel,
+                self.status_bar,
+            ],
+            spacing=6,
             expand=True,
         )
+        # The skin's keys (Handheld and Tablet; a panel in Computer view): the icon panel under
+        # the screen, the hard keys, and the keypad (digest section 2.1)
+        self.icon_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
+        self.hard_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
+        self.keypad = ft.Column(spacing=4, tight=True)
+        self.root = ft.Container(padding=8, expand=True)
+        self._arrange()
+
+    def _arrange(self) -> None:
+        """Lay out the view (SDD-15 section 8; SDD-16 section 4.3). Computer: the work area
+        wide, with the keypad as a panel beside it. Handheld: the device, its screen above the
+        icon panel, hard keys and keypad, at most a handheld's width. Tablet: the keys beside
+        the screen."""
+        theme = self.theme
+        keys = ft.Column(
+            [self.icon_row, self.hard_row, self.keypad],
+            spacing=10,
+            tight=True,
+            width=KEYS_WIDTH,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        if self.view == sizes.COMPUTER:
+            parts: list[ft.Control] = [self.screen_column]
+            if self.keypad_shown:
+                parts.append(keys)
+            self.root.content = ft.Row(
+                parts, spacing=16, expand=True, vertical_alignment=ft.CrossAxisAlignment.START
+            )
+            return
+        screen = ft.Container(
+            self.screen_column,
+            expand=True,
+            padding=6,
+            border_radius=10,
+            border=ft.Border.all(2, theme.key_edge),
+        )
+        if self.view == sizes.HANDHELD:
+            body: ft.Control = ft.Column([screen, keys], spacing=10, expand=True)
+            width: float | None = min(self.page.width or HANDHELD_WIDTH, HANDHELD_WIDTH)
+        else:
+            body = ft.Row([screen, keys], spacing=16, expand=True)
+            width = None
+        self.root.content = ft.Row(
+            [
+                ft.Container(
+                    body,
+                    width=width,
+                    expand=width is None,
+                    padding=12,
+                    border_radius=24,
+                    bgcolor=theme.home_card,
+                )
+            ],
+            alignment=ft.MainAxisAlignment.CENTER,
+            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+            expand=True,
+        )
+
+    def _draw_hard_keys(self) -> None:
+        touch = self.view != sizes.COMPUTER
+        height = sizes.target(touch=touch)
+        self.icon_row.controls = [self._hard_key(key, 56, height) for key in kb.ICON_PANEL]
+        widths = {kb.KEYBOARD: 76, kb.SHIFT: 56, kb.CLEAR: 56}
+        self.hard_row.controls = [
+            self._hard_key(key, widths.get(key.action, 44), height) for key in kb.HARD_KEYS
+        ]
+        self.keypad.controls = [
+            ft.Row([self._hard_key(key, 56, height) for key in row], spacing=4, tight=True)
+            for row in kb.KEYPAD.rows
+        ]
+
+    def _hard_key(self, key: kb.Key, width: int, height: int) -> ft.Control:
+        theme = self.theme
+        on = key.action == kb.SHIFT and self.shift
+        label = ft.Text(
+            key.label,
+            size=14,
+            italic=key.italic,
+            color=theme.key_text if key.enabled else theme.menu_disabled,
+            no_wrap=True,
+        )
+        tip = key.tip or None
+        after = kb.shifted(key)
+        if after is not None:
+            tip = f"{tip or key.label}; after Shift: {after.label}"
+        box = self._key_box(
+            label,
+            (lambda _, key=key: self.press(key)) if key.enabled else None,
+            size=(width, height),
+            bgcolor=theme.modifier_on if on else theme.key,
+            tip=tip,
+        )
+        if key.italic or key.action == kb.EXE:  # x, y, z and EXE stand out, as on the device
+            box.border = ft.Border.all(2, theme.key_outline)
+        return box
+
+    def set_view(self, view: str, *, chosen: bool) -> None:
+        """Show `view`; one the person chose stays until the app closes (SDD-15 section 8.4)."""
+        self.view = view
+        self.view_chosen = self.view_chosen or chosen
+        self._arrange()
+        self.refresh_cassim_menu()
+        self.refresh()
+
+    def _resized(self) -> None:
+        width, height = self.page.width, self.page.height
+        landscape = sizes.is_landscape(width, height)
+        turned, self.landscape = landscape != self.landscape, landscape
+        if sizes.repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
+            view = sizes.starting_view(width, height)
+            if view != self.view:
+                self.set_view(view, chosen=False)
+                return
+        self._arrange()  # Handheld's width follows the window's
+        self.refresh()
 
     def _menu_controls(
         self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
@@ -252,13 +401,16 @@ class ClassPadApp:
         self.page.title = f"{about.product_name()} ClassPad"
         self.page.padding = 0
         self.page.on_keyboard_event = None
-        self.page.on_resize = None
+        self.page.on_resize = lambda _: self._resized()
         error = await self.shell.load_appearance()
         self.page.controls.clear()
         self.page.add(self.root)
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
+        self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        await self._restore()
+        self.refresh()
 
     def unmount(self) -> None:
         self.page.controls.clear()
@@ -268,16 +420,35 @@ class ClassPadApp:
         return getattr(self.shell, "offers", None) or BrowserOffers()
 
     def refresh_cassim_menu(self) -> None:
-        """The CASSim menu shared by every app (SDD-15 section 4). The views come with the skin."""
-        facts = AppMenu(home=getattr(self.shell, "home", None) is not None, settings=False)
+        """The CASSim menu shared by every app (SDD-15 section 4): the three views, and the
+        keypad as a panel in Computer view (the other views always show it)."""
+        computer = self.view == sizes.COMPUTER
+        keypad = Panel(
+            "keypad",
+            "Keypad",
+            shown=self.keypad_shown or not computer,
+            enabled=computer,
+            hint="" if computer else "Always shown in this view",
+        )
+        facts = AppMenu(
+            home=getattr(self.shell, "home", None) is not None,
+            views=STANDARD_VIEWS,
+            view=self.view,
+            panels=(keypad,),
+            phone=sizes.page_is_phone(self.page),
+            settings=False,
+        )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
     def cassim_action(self, action: str) -> None:
         own: dict[str, Callable[[], object]] = {
             "home": self._home,
             "appearance": self.open_appearance,
+            "panel:keypad": self.toggle_keypad,
         }
-        if action in own:
+        if action.startswith("view:"):
+            self.set_view(action.removeprefix("view:"), chosen=True)
+        elif action in own:
             own[action]()
         else:
             self.shell.menu_action(action, HELP_PAGE)
@@ -304,6 +475,7 @@ class ClassPadApp:
         self.page.theme_mode = self.appearance.mode
         self.screen.bgcolor = theme.screen
         self.editing_label.color = theme.panel_accent
+        self._arrange()  # the device's body and screen edge are in the theme's colours
         self.refresh_cassim_menu()
         self.refresh()
         _safe_update(self.page)
@@ -322,6 +494,7 @@ class ClassPadApp:
             self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)
         ]
         self._draw_keyboard()
+        self._draw_hard_keys()
         busy = self.busy
         self.exe_button.disabled = busy
         self.cancel_button.visible = busy
@@ -331,7 +504,10 @@ class ClassPadApp:
             self.editing_label.value = (
                 f"Changing entry {(self.editing or 0) + 1}: EXE calculates it and those below"
             )
+        self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
+        self.doc_label.color = theme.panel_text
         _safe_update(self.root)
+        self._autosave()
 
     def _pair_row(self, index: int, pair: Pair) -> ft.Control:
         theme = self.theme
@@ -411,7 +587,7 @@ class ClassPadApp:
         size: tuple[int, int],
         bgcolor: str,
         tip: str | None,
-    ) -> ft.Control:
+    ) -> ft.Container:
         return ft.Container(
             content,
             width=size[0],
@@ -446,8 +622,19 @@ class ClassPadApp:
         self.keyboard_panel.visible = not self.keyboard_panel.visible
         _safe_update(self.root)
 
+    def toggle_keypad(self) -> None:
+        self.keypad_shown = not self.keypad_shown
+        self._arrange()
+        self.refresh_cassim_menu()
+        self.refresh()
+
     def press(self, key: kb.Key) -> None:
-        """A soft key: it types at the caret, or does its action."""
+        """A key, soft or hard: it types at the caret, or does its action. After Shift, a
+        keypad key does its second function, or nothing if it has none here."""
+        pressed = self._shifted(key)
+        if pressed is None or self._hard_action(pressed.action):
+            return
+        key = pressed
         text = self.entry.value or ""
         if key.action == kb.EXE:
             self.execute()
@@ -469,6 +656,68 @@ class ClassPadApp:
         else:
             self._set_entry(*kb.typed(text, *self.selection, key))
         self.page.run_task(self._focus)
+
+    def _shifted(self, key: kb.Key) -> kb.Key | None:
+        """The key to act on: Shift itself waits for the next key (None); after it, a key's
+        second function, or None when it has none."""
+        if key.action == kb.SHIFT:
+            self.shift = not self.shift
+            self.refresh()
+            return None
+        if not self.shift:
+            return key
+        self.shift = False
+        self.refresh()
+        return kb.shifted(key)
+
+    def _hard_action(self, action: str) -> bool:
+        """The hard keys' and icon panel's actions; False for a key that types or edits."""
+        handlers: dict[str, Callable[[], object]] = {
+            kb.KEYBOARD: self.toggle_keyboard,
+            kb.CLEAR: self._clear_key,
+            kb.LEFT: lambda: self._move_caret(-1),
+            kb.RIGHT: lambda: self._move_caret(1),
+            kb.UP: lambda: self._move_entry(-1),
+            kb.DOWN: lambda: self._move_entry(1),
+            kb.CUT: lambda: self.edit_action("cut"),
+            kb.UNDO: lambda: self.edit_action("undo"),
+            kb.SETTINGS: self.open_basic_format,
+            kb.MENU: self._home,
+            kb.MAIN: lambda: None,  # Main is the only application so far
+            kb.ESC: self._escape,
+        }
+        handler = handlers.get(action)
+        if handler is None:
+            return False
+        handler()
+        return True
+
+    def _clear_key(self) -> None:
+        """Clear: Break during a calculation, else an empty entry line."""
+        if self.busy:
+            self.cancel()
+        else:
+            self._change_entry("", 0)
+
+    def _move_caret(self, step: int) -> None:
+        start, end = sorted(self.selection)
+        text = self.entry.value or ""
+        caret = (start if step < 0 else end) if start != end else start + step
+        self._set_entry(text, max(0, min(len(text), caret)))
+        self.page.run_task(self._focus)
+
+    def _move_entry(self, step: int) -> None:
+        """▲ and ▼: change the entry above or below; below the last, a new entry."""
+        count = len(self.area.pairs)
+        at = (count if self.editing is None else self.editing) + step
+        if 0 <= at < count:
+            self.start_editing(at)
+        elif at >= count and self.editing is not None:
+            self.stop_editing()
+
+    def _escape(self) -> None:
+        if self.editing is not None:
+            self.stop_editing()
 
     async def _paste(self) -> None:
         pasted = await self.shell.pasted()
@@ -749,6 +998,113 @@ class ClassPadApp:
                 self.shell.notice("Cancel", "This calculation cannot be stopped here.")
 
         self.page.run_task(stop)
+
+    # ---- documents: Open, Save and Save as in the app's storage; Import and Export as files ----
+
+    def _dump(self, name: str) -> str:
+        return document.dumps(name, self.calculator.settings, self.area.entries(), compact=True)
+
+    def _autosave(self) -> None:
+        """Keep the open document for a reload, unless it is half calculated or unchanged, or
+        the one kept before has not been read back yet (that would write an empty one over it)."""
+        if self.busy or not self.restored:
+            return
+        text = self._dump(self.doc_name)
+        if text != self.autosaved:
+            self.autosaved = text
+            self.shell.write(AUTOSAVE_KEY, text)
+
+    async def _restore(self) -> None:
+        """The document open before a reload, calculated again; a first visit starts empty."""
+        await self.saved.start()
+        text = await self.shell.read(AUTOSAVE_KEY)
+        try:
+            kept = document.loads(text) if text else None
+        except DocumentFileError:
+            kept = None
+        if kept is not None:
+            await self._open(kept)
+            self.doc_name = self.saved.current.stored or kept.name
+        else:
+            self.saved.fresh()
+        self.restored = True
+
+    async def _open(self, kept: document.Saved) -> None:
+        """Replace the history and the variables with a document's, calculating each entry."""
+        self.busy = True
+        self.editing = None
+        self._set_entry("")
+        self.refresh()
+        try:
+            await self.calculator.restart(kept.settings)
+            await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+        finally:
+            self.busy = False
+            self.refresh()
+
+    async def _load_saved(self, text: str, name: str) -> None:
+        kept = document.loads(text)  # raises before anything is replaced
+        await self._open(kept)
+        self.doc_name = name
+
+    def _saved_changed(self) -> None:
+        self.doc_name = self.saved.name
+        self.refresh()
+
+    def open_saved(self) -> None:
+        if not self.busy:
+            self.saved.open()
+
+    def save(self) -> None:
+        if not self.busy:
+            self.saved.save()
+
+    def save_as(self) -> None:
+        if not self.busy:
+            self.saved.save_as()
+
+    def import_file(self) -> None:
+        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        if not self.busy:
+            self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
+
+    async def _import_file(self) -> None:
+        try:
+            text = await self.shell.pick_file(("json",), "Import a document")
+        except UnicodeDecodeError:
+            self.shell.notice("Import file", "That file is not a CASSim document.")
+            return
+        if text is None:
+            return
+        try:
+            kept = document.loads(text)
+        except DocumentFileError as error:
+            self.shell.notice("Import file", f"The file could not be opened: {error}.")
+            return
+        await self._open(kept)
+        self.saved.unsaved()  # not in this app's storage until it is saved
+        self.doc_name = kept.name
+        self.refresh()
+
+    async def export_file(self) -> None:
+        """Export file…: download the document as `.cassim.json`."""
+        await self.shell.save_file(
+            f"{self.doc_name}{SUFFIX}",
+            document.dumps(self.doc_name, self.calculator.settings, self.area.entries()),
+            "Export document",
+        )
+
+    def new_file(self) -> None:
+        """Doc > New: an empty document with no variables and the same settings, asking first
+        if work would be lost."""
+        if not self.busy:
+            self.saved.ask_discard(lambda: self.page.run_task(self._new_file))
+
+    async def _new_file(self) -> None:
+        await self._open(document.Saved(document.UNTITLED, self.calculator.settings, ()))
+        self.doc_name = document.UNTITLED
+        self.saved.fresh()
+        self.refresh()
 
     def new_document(self) -> None:
         """Doc > New: an empty history (the variables stay, as on the device's Clear All)."""

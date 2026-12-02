@@ -99,6 +99,11 @@ class Calculator:
         if names:
             await self._send([eval_op(f"DelVar {','.join(names)}", approximate=False)])
 
+    async def restart(self, settings: Settings) -> None:
+        """A new session with `settings` and no variables, before a document is opened."""
+        self.session = RemoteSession(self.session.id, settings)
+        await self.engine.reset({self.session.id: []})
+
     async def cancel(self) -> bool:
         """End the run in progress; False when there is none or the engine cannot stop it."""
         if self._task is None or not self.engine.cancel():
@@ -141,6 +146,21 @@ class MainArea:
             pair = self.pairs[at]
             pair.show(await calculator.evaluate(pair.entry))
             progress(at)
+
+    async def replay(
+        self,
+        entries: tuple[str, ...] | list[str],
+        calculator: Calculator,
+        progress: Callable[[int], None] = lambda _index: None,
+    ) -> None:
+        """Replace the history with `entries`, each calculated in order (an opened document)."""
+        self.pairs.clear()
+        for at, entry in enumerate(entries):
+            await self.submit(entry, calculator)
+            progress(at)
+
+    def entries(self) -> list[str]:
+        return [pair.entry for pair in self.pairs]
 
     def clear(self) -> None:
         self.pairs.clear()

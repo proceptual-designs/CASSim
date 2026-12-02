@@ -1,12 +1,13 @@
 """The ClassPad's Main application: its history model and its view, run headless.
 
 Requirements: FR-CPD-001 (the Main application's history and recalculation), FR-PROF-013 (a
-device being built is not offered on Home).
+device being built is not offered on Home), FR-DOC-003, FR-DOC-010 and FR-PROF-009 (documents).
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
 from typing import Any
@@ -23,11 +24,12 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import keyboards, menus
+from cassim.devices.classpad import document, keyboards, menus
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
 from cassim.devices.classpad.ui.app import ClassPadApp
+from cassim.doc.serialize import DocumentFileError
 
 
 def calculator() -> Calculator:
@@ -127,11 +129,33 @@ class FakePage(SimpleNamespace):
 
 
 class FakeShell:
-    def __init__(self) -> None:
+    def __init__(self, store: dict[str, str] | None = None) -> None:
         self.page = FakePage()
         self.home: Callable[[], None] | None = None
         self.appearance = Appearance()
         self.notices: list[tuple[str, str]] = []
+        self.store = {} if store is None else store  # the app's storage, kept through a reload
+        self.exported: list[tuple[str, str]] = []
+        self.picked: str | None = None
+
+    async def read(self, key: str) -> str | None:
+        return self.store.get(key)
+
+    def write(self, key: str, text: str) -> None:
+        self.store[key] = text
+
+    def remove(self, key: str) -> None:
+        self.store.pop(key, None)
+
+    def confirm(self, title: str, message: str, action: str, accept: Any) -> None:
+        self.notices.append((title, message))
+        self.page.run_task(accept)
+
+    async def save_file(self, name: str, text: str, title: str = "") -> None:
+        self.exported.append((name, text))
+
+    async def pick_file(self, extensions: tuple[str, ...], title: str = "") -> str | None:
+        return self.picked
 
     async def load_appearance(self) -> str:
         return ""
@@ -149,8 +173,8 @@ class FakeShell:
         return getattr(self, "clipboard", "")
 
 
-def started() -> ClassPadApp:
-    shell = FakeShell()
+def started(store: dict[str, str] | None = None) -> ClassPadApp:
+    shell = FakeShell(store)
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start())
     return app
@@ -675,3 +699,186 @@ def test_results_are_read_in_the_classpads_syntax() -> None:
     assert [(t.kind, len(t.slots)) for t in row if isinstance(t, Template)] == [("matrix", 4)]
     assert isinstance(app._result(app.area.pairs[-1]), ft.Container)  # drawn as maths
     assert result_row("x=2", "no such dialect") is None
+
+
+# ---- documents: Open, Save and Save as, Import and Export, and the reload (FR-DOC-003,
+# FR-DOC-010, FR-PROF-009)
+
+
+def test_a_document_file_holds_the_basic_format_and_the_entries() -> None:
+    settings = basic_format.toggled(basic_format.default_settings(), "angle")  # Deg
+    text = document.dumps("Work", settings, ["2=>b", "b^3"])
+    kept = document.loads(text)
+    assert (kept.name, kept.entries) == ("Work", ("2=>b", "b^3"))
+    assert basic_format.status_words(kept.settings)[3] == "Deg"
+    assert json.loads(text)["device"] == "classpad"
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        ("{", "not valid JSON"),
+        ('{"format":"other"}', "not a CASSim document"),
+        ('{"format":"cassim-document","device":"nspire","schema":5}', "for the nspire app"),
+        ('{"format":"cassim-document","device":"classpad","schema":99,"main":{}}', "newer"),
+        ('{"format":"cassim-document","device":"classpad","schema":1,"main":{"entries":[1]}}',
+         "entries are damaged"),
+    ],
+)  # fmt: skip
+def test_a_file_that_is_not_a_classpad_document_is_refused(text: str, says: str) -> None:
+    with pytest.raises(DocumentFileError, match=says):
+        document.loads(text)
+
+
+def test_the_work_comes_back_after_a_reload_calculated_again() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    app.toggle("angle")
+    for text in ("2=>b", "b^3"):
+        type_entry(app, text)
+    again = started(store)  # the same storage, as after a reload
+    assert [(p.entry, p.text) for p in again.area.pairs] == [("2=>b", "2"), ("b^3", "8")]
+    assert again.status_words["angle"].value == "Deg"
+    type_entry(again, "b+1")  # the variables came back too
+    assert again.area.pairs[-1].text == "3"
+
+
+def test_save_as_then_open_brings_back_the_saved_history() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "5=>c")
+    asyncio.run(app.saved.store_as("Lesson"))
+    assert app.doc_label.value == "Lesson"
+    type_entry(app, "c^2")
+    assert app.doc_label.value == "Lesson*"
+    app.new_file()  # asks first: there are changes not saved
+    page.run_tasks()
+    assert app.area.pairs == []
+    assert app.doc_label.value == "Untitled"
+    asyncio.run(app.saved.open_saved("Lesson"))
+    assert [p.entry for p in app.area.pairs] == ["5=>c"]
+    assert app.doc_label.value == "Lesson"
+    type_entry(app, "c+1")
+    assert app.area.pairs[-1].text == "6"
+
+
+def test_new_forgets_the_variables() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "5=>c")
+    app.new_file()
+    page.run_tasks()
+    type_entry(app, "c")
+    assert app.area.pairs[-1].text == "c"
+
+
+def test_export_and_import_use_cassim_json_files() -> None:
+    app = started()
+    page: Any = app.page
+    shell: Any = app.shell
+    type_entry(app, "3=>d")
+    page.run_tasks()
+    asyncio.run(app.export_file())
+    name, text = shell.exported[-1]
+    assert name == "Untitled.cassim.json"
+    other = started()
+    other_shell: Any = other.shell
+    other_shell.picked = text
+    other.import_file()
+    other_page: Any = other.page
+    other_page.run_tasks()
+    assert [p.text for p in other.area.pairs] == ["3"]
+    other_shell.picked = '{"format":"cassim-document","device":"scientific","schema":1}'
+    other.import_file()
+    other_page.run_tasks()
+    assert other_shell.notices[-1][0] == "Import file"
+    assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
+
+
+# ---- views and the skin's keys (SDD-15 section 8, SDD-16 section 4.3)
+
+
+def sized(width: int, height: int) -> ClassPadApp:
+    shell = FakeShell()
+    shell.page.width, shell.page.height = width, height
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start())
+    return app
+
+
+def hard(label: str) -> keyboards.Key:
+    keys = (*keyboards.ICON_PANEL, *keyboards.HARD_KEYS)
+    found = [k for k in keys if k.label == label]
+    found += [k for row in keyboards.KEYPAD.rows for k in row if k.label == label]
+    return found[0]
+
+
+def test_the_window_picks_the_view_until_one_is_chosen() -> None:
+    assert sized(1200, 800).view == "computer"
+    phone = sized(360, 740)
+    assert phone.view == "handheld"
+    phone.page.width, phone.page.height = 740, 360  # turned on its side
+    phone._resized()
+    assert phone.view == "tablet"
+    app = sized(1200, 800)
+    app.cassim_action("view:handheld")
+    app.page.width = 1300
+    app._resized()
+    assert app.view == "handheld"  # chosen, so a resize leaves it
+
+
+def test_computer_view_shows_the_keypad_as_a_panel() -> None:
+    app = started()
+    row: Any = app.root.content
+    assert len(row.controls) == 1
+    app.cassim_action("panel:keypad")
+    shown: Any = app.root.content
+    assert len(shown.controls) == 2
+    assert app.keypad_shown
+
+
+def test_the_keypad_types_and_exe_calculates() -> None:
+    app = started()
+    page: Any = app.page
+    for label in ("7", "×", "6"):
+        app.press(hard(label))
+    assert app.entry.value == "7×6"
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "42"
+
+
+def test_shift_gives_a_keys_second_function_once() -> None:
+    app = started()
+    app.press(hard("Shift"))
+    assert app.shift
+    app.press(hard("1"))
+    assert app.entry.value == "sin("
+    assert not app.shift
+    app.press(hard("1"))
+    assert app.entry.value == "sin(1"
+    app.press(hard("Shift"))
+    app.press(hard("4"))  # no second function here: nothing happens
+    assert app.entry.value == "sin(1"
+
+
+def test_clear_and_the_cursor_keys() -> None:
+    app = started()
+    for text in ("2=>b", "b^2"):
+        type_entry(app, text)
+    app.press(hard("▲"))
+    assert (app.editing, app.entry.value) == (1, "b^2")
+    app.press(hard("▲"))
+    assert (app.editing, app.entry.value) == (0, "2=>b")
+    app.press(hard("▼"))
+    app.press(hard("▼"))
+    assert app.editing is None
+    app.entry.value = "abc"
+    app.selection = (3, 3)
+    app.press(hard("◀"))
+    assert app.selection == (2, 2)
+    app.press(hard("Clear"))
+    assert app.entry.value == ""
+    assert not hard("Resize").enabled
+    page: Any = app.page
+    page.run_tasks()  # the caret keys focus the entry line
