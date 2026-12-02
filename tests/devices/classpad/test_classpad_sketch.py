@@ -61,4 +61,18 @@ def test_the_sketch_layer_in_pixels() -> None:
 def test_the_menu_greys_what_is_not_built() -> None:
     labels = [label for label, _ in sketch.MENU]
     assert labels[0] == "Cls"
-    assert [label for label, action in sketch.MENU if not action] == ["Text", "Inverse", "Circle"]
+    assert [label for label, action in sketch.MENU if not action] == ["Text", "Circle"]
+
+
+def test_inverse_is_x_as_the_function_of_y_with_gaps_where_undefined() -> None:
+    window = Window(-10, 10, -5, 5)
+    mark = sketch.inverse(lambda y: y**2 - y - 2, window, steps=10)  # the guide's example
+    assert mark.kind == "curve"
+    assert mark.points[0] == (28, -5)  # y = -5 gives x = 25 + 5 - 2
+    assert mark.points[5] == (-2, 0)
+    gaps = sketch.inverse(math.sqrt, window, steps=10)
+    assert gaps.points[0] is None  # √(-5)
+    assert gaps.points[-1] == pytest.approx((math.sqrt(5), 5))
+    (segments,) = sketch.layer([gaps], window, 200, 100).shapes
+    assert isinstance(segments, Segments)
+    assert len(segments.points) == 10  # y = 0 to 5: five pieces, two ends each

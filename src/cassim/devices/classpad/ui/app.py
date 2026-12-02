@@ -1240,6 +1240,9 @@ class ClassPadApp:
         if self._analysed(sketch.LABELS[action]) is None:
             return None
         self.analysis = None
+        if action == "inverse":
+            self.sketch_inverse()
+            return None
         if action in sketch.TAPS:
             self.sketch_tool = action
             self.sketch_message = sketch.LABELS[action]  # [TBC] the device's prompt
@@ -1298,6 +1301,16 @@ class ClassPadApp:
             else:
                 self.sketches.append(found[0])
                 self.sketch_message = found[1]
+        self._draw_sketch()
+
+    def sketch_inverse(self) -> None:
+        """Inverse: x = f(y) of the selected graph, over it."""
+        name = self._analysed(sketch.LABELS["inverse"])
+        function = self.graph.named(name).compiled if name else None
+        if function is None:
+            return
+        self.sketches.append(sketch.inverse(function, self.graph.window))
+        self.sketch_message = ""
         self._draw_sketch()
 
     def _sketch_tap(self, x: float, y: float) -> None:

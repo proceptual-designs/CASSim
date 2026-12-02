@@ -1822,3 +1822,11 @@ def test_a_tangent_where_the_graph_has_no_value_says_undefined() -> None:
     define(app, "y1", "√(x)")
     app.sketch_value("tangent", -1)
     assert app.sketch_message == "Undefined"
+
+
+def test_sketch_inverse_overlays_x_as_the_function_of_y() -> None:
+    app = started()
+    define(app, "y1", "x^2-x-2")
+    app.start_sketch("inverse")
+    assert app.sketches[-1].kind == "curve"
+    assert app.graph_layers["sketch"].shapes

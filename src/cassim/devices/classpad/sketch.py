@@ -29,7 +29,7 @@ MENU: tuple[tuple[str, str], ...] = (
     ("Text", ""),
     ("Tangent", "tangent"),
     ("Normal", "normal"),
-    ("Inverse", ""),
+    ("Inverse", "inverse"),
     ("Circle", ""),
     ("Vertical", "vertical"),
     ("Horizontal", "horizontal"),
@@ -46,13 +46,31 @@ _MARK = 3.0  # a plotted point's half-size in pixels
 class Mark:
     """One thing sketched: a point, a segment, or a line across the window (a slope, or x=c)."""
 
-    kind: str  # "point", "segment", "line" (y = slope·x + intercept) or "vertical" (x = at)
+    kind: str  # "point", "segment", "line" (y = slope·x + intercept), "vertical" (x = at), or
+    # "curve" (`points`, in the graph's coordinates; a None breaks it)
     x: float = 0.0
     y: float = 0.0
     x2: float = 0.0
     y2: float = 0.0
     slope: float = 0.0
     at: float = 0.0
+    points: tuple[tuple[float, float] | None, ...] = ()
+
+
+def inverse(function: Function, window: Window, steps: int = 320) -> Mark:
+    """Inverse: x = f(y), y across the window, drawn over the graph (the guide's example
+    overlays x = y² − y − 2 on y = x² − x − 2). The sketches go when the window changes, so
+    the curve is sampled once, for this window."""
+    points: list[tuple[float, float] | None] = []
+    for index in range(steps + 1):
+        y = window.y_min + index * (window.y_max - window.y_min) / steps
+        try:
+            x = float(function(y))
+        except ArithmeticError, IndexError, TypeError, ValueError:
+            points.append(None)
+            continue
+        points.append((x, y) if math.isfinite(x) else None)
+    return Mark("curve", points=tuple(points))
 
 
 def slope(function: Function, x: float) -> float | None:
@@ -129,6 +147,10 @@ def layer(marks: list[Mark], window: Window, width: float, height: float) -> Lay
             points += [px(mark.x, mark.y), px(mark.x2, mark.y2)]
         elif mark.kind == "vertical":
             points += [px(mark.at, window.y_min), px(mark.at, window.y_max)]
+        elif mark.kind == "curve":
+            for a, b in zip(mark.points, mark.points[1:], strict=False):
+                if a is not None and b is not None:
+                    points += [px(*a), px(*b)]
         elif mark.kind == "line":
             left, right = window.x_min, window.x_max
             points += [
