@@ -16,7 +16,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from cassim.core.results import Result
-from cassim.device.engine import Engine, EngineError, RemoteSession, Reply, eval_op
+from cassim.device.engine import (
+    Engine,
+    EngineError,
+    RemoteSession,
+    Reply,
+    eval_op,
+    graph_compile_op,
+)
 from cassim.devices.classpad.dialect import settings as basic_format
 
 if TYPE_CHECKING:
@@ -86,6 +93,22 @@ class Calculator:
             found["text"], found["latex"], None, found["error"], found["full"],
             tuple(found["warnings"]), found["hint"],
         )  # fmt: skip
+
+    async def define_graph(self, name: str, expression: str) -> tuple[str | None, str | None]:
+        """Define Graph Editor entry `name` (y1…) as `expression` in x, for drawing and for Main;
+        an empty one is deleted. Returns the engine's math source, or None and why not."""
+        if not expression.strip():
+            await self._send([eval_op(f"DelVar {name}", approximate=False)])
+            return None, None
+        try:
+            reply = await self._send([graph_compile_op(name, expression)])
+        except EngineError as error:
+            return None, str(error)
+        self.session.graph_inbox.pop(name, None)  # the reply is read here, not from the inbox
+        found = next((r for r in reply.get("graph_compiles", []) if r["name"] == name), None)
+        if found is None:
+            return None, "the engine sent no graph"
+        return found["source"], found["error"]
 
     async def set_ans(self, entry: str | None) -> None:
         """Make `ans` the result of `entry` (None clears it), before a recalculation."""

@@ -43,6 +43,7 @@ from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialo
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
 from cassim.app.math_canvas import draw
 from cassim.app.saved import SavedDocuments
+from cassim.app.scene_canvas import canvas, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -50,8 +51,11 @@ from cassim.devices.classpad import HELP_PAGE, document, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.doc.serialize import SUFFIX, DocumentFileError
+from cassim.graph.sampling import Window
+from cassim.graph.zoom import parse_window_value, window_text, zoom_about
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -63,6 +67,10 @@ if TYPE_CHECKING:
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
+MAIN_APP, GRAPH_APP = "main", "graph"
+APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's names
+GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
+HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -99,6 +107,8 @@ class ClassPadApp:
         self.view_chosen = False  # the size picks the view until the person chooses one
         self.landscape = sizes.is_landscape(width, height)
         self.keypad_shown = False  # the keypad panel in Computer view
+        self.graph = GraphTable()
+        self.app_name = MAIN_APP  # the application on the screen
         self.doc_name = document.UNTITLED
         self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
         self.restored = False  # the document kept for a reload has been read back
@@ -195,6 +205,22 @@ class ClassPadApp:
         # The document's name, with * while it has changes not saved (FR-DOC-010)
         self.doc_label = ft.Text("", size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
         self.screen = ft.Container(self.history, expand=True, border_radius=6)
+        self.main_part = ft.Column(
+            [
+                self.screen,
+                ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
+                ft.Row(
+                    [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
+                    spacing=8,
+                ),
+                self.keyboard_panel,
+            ],
+            spacing=6,
+            expand=True,
+        )
+        self._build_graph_part()
+        self.body = ft.Container(self.main_part, expand=True)
+        self.app_tabs = ft.Row(spacing=4, tight=True)  # Main and Graph & Table
         self.screen_column = ft.Column(
             [
                 ft.Row(
@@ -209,17 +235,13 @@ class ClassPadApp:
                                 self.interactive_menu,
                             ]
                         ),
+                        self.app_tabs,
                         self.doc_label,
                     ],
                     spacing=12,
+                    wrap=True,  # a handheld's width puts the tabs on a second line
                 ),
-                self.screen,
-                ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
-                ft.Row(
-                    [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
-                    spacing=8,
-                ),
-                self.keyboard_panel,
+                self.body,
                 self.status_bar,
             ],
             spacing=6,
@@ -254,15 +276,17 @@ class ClassPadApp:
                 parts, spacing=16, expand=True, vertical_alignment=ft.CrossAxisAlignment.START
             )
             return
+        handheld = self.view == sizes.HANDHELD
         screen = ft.Container(
             self.screen_column,
-            expand=True,
+            expand=not handheld,
+            height=HANDHELD_SCREEN if handheld else None,  # the device's screen, keys below
             padding=6,
             border_radius=10,
             border=ft.Border.all(2, theme.key_edge),
         )
-        if self.view == sizes.HANDHELD:
-            body: ft.Control = ft.Column([screen, keys], spacing=10, expand=True)
+        if handheld:
+            body: ft.Control = ft.Column([screen, keys], spacing=10, tight=True)
             width: float | None = min(self.page.width or HANDHELD_WIDTH, HANDHELD_WIDTH)
         else:
             body = ft.Row([screen, keys], spacing=16, expand=True)
@@ -279,9 +303,216 @@ class ClassPadApp:
                 )
             ],
             alignment=ft.MainAxisAlignment.CENTER,
-            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-            expand=True,
+            vertical_alignment=ft.CrossAxisAlignment.START
+            if handheld
+            else ft.CrossAxisAlignment.STRETCH,
+            expand=not handheld,
         )
+        if handheld:  # a short window scrolls the device rather than squeezing its screen
+            self.root.content = ft.Column(
+                [self.root.content], scroll=ft.ScrollMode.AUTO, expand=True
+            )
+
+    # ---- Graph & Table (SDD-16 section 5): the Graph Editor above the graph, as on the device ---
+
+    def _build_graph_part(self) -> None:
+        self.graph_rows: dict[str, tuple[ft.Checkbox, ft.TextField, ft.Text]] = {}
+        rows: list[ft.Control] = []
+        for function in self.graph.functions:
+            name = function.name
+            tick = ft.Checkbox(
+                value=function.checked,
+                tooltip=f"Draw {name}",
+                on_change=lambda event, name=name: self.tick_graph(name, bool(event.control.value)),
+            )
+            field = ft.TextField(
+                dense=True,
+                expand=True,
+                on_submit=lambda event, name=name: self.define_graph(
+                    name, event.control.value or ""
+                ),
+                on_blur=lambda event, name=name: self.define_graph(
+                    name, event.control.value or "", only_changed=True
+                ),
+            )
+            problem = ft.Text("", size=12, visible=False)
+            self.graph_rows[name] = (tick, field, problem)
+            label = ft.Text(f"{name}:", width=34)
+            rows.append(ft.Column([ft.Row([tick, label, field], spacing=4), problem], spacing=0))
+        self.graph_editor = ft.ListView(rows, spacing=2, padding=4, expand=True)
+        self.graph_canvas = ft.Container(
+            height=GRAPH_HEIGHT, border_radius=6, clip_behavior=ft.ClipBehavior.HARD_EDGE
+        )
+        toolbar = ft.Row(
+            [
+                ft.OutlinedButton("View Window…", on_click=lambda _: self.open_view_window()),
+                ft.OutlinedButton("Zoom in", on_click=lambda _: self.zoom(0.5)),
+                ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom(2.0)),
+                ft.OutlinedButton("Initialize", on_click=lambda _: self.set_window(DEFAULT_WINDOW)),
+            ],
+            spacing=6,
+            wrap=True,
+        )
+        self.graph_part = ft.Column(
+            [toolbar, self.graph_editor, self.graph_canvas], spacing=6, expand=True
+        )
+
+    def show_app(self, name: str) -> None:
+        """Main or Graph & Table on the screen (the icon panel's Menu and Main keys)."""
+        self.app_name = name
+        self.body.content = self.graph_part if name == GRAPH_APP else self.main_part
+        self.refresh()
+
+    def open_app_menu(self) -> ft.AlertDialog:
+        """The icon panel's Menu: the applications CASSim's ClassPad has, and Home."""
+
+        def go(name: str) -> Callable[[object], None]:
+            def pick(_: object) -> None:
+                self.page.pop_dialog()
+                self.show_app(name)
+
+            return pick
+
+        def home(_: object) -> None:
+            self.page.pop_dialog()
+            self._home()
+
+        items: list[ft.Control] = [
+            ft.ListTile(title=ft.Text(label), on_click=go(name))
+            for name, label in APP_LABELS.items()
+        ]
+        if getattr(self.shell, "home", None) is not None:
+            items.append(ft.ListTile(title=ft.Text("Home"), on_click=home))
+        dialog = ft.AlertDialog(
+            title=ft.Text("Menu"),
+            content=ft.Column(items, tight=True, spacing=0),
+            actions=[ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog())],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def _draw_app_tabs(self) -> None:
+        theme = self.theme
+
+        def tab(name: str) -> ft.Control:
+            on = name == self.app_name
+            return ft.TextButton(
+                APP_LABELS[name],
+                on_click=lambda _: self.show_app(name),
+                style=ft.ButtonStyle(color=theme.ctrl_on if on else theme.panel_text),
+            )
+
+        self.app_tabs.controls = [tab(name) for name in APP_LABELS]
+
+    def _draw_graph_part(self) -> None:
+        theme = self.theme
+        for function in self.graph.functions:
+            tick, _field, problem = self.graph_rows[function.name]
+            tick.value = function.checked
+            problem.value, problem.visible = function.error, bool(function.error)
+            problem.color = theme.error
+        self.graph_canvas.bgcolor = theme.screen
+        if self.app_name == GRAPH_APP:
+            scene = self.graph.scene(self._graph_width(), GRAPH_HEIGHT)
+            self.graph_canvas.content = canvas(scene, scene_colours(theme))
+
+    def _fill_graph_fields(self) -> None:
+        """Put the entries' expressions in the Graph Editor (after a document is opened); a
+        redraw leaves the fields alone, so typing that is not entered yet stays."""
+        for function in self.graph.functions:
+            self.graph_rows[function.name][1].value = function.expression
+
+    def _graph_width(self) -> float:
+        """The graph's width in the current view, from the window's width."""
+        page = self.page.width or sizes.DEFAULT_WIDTH
+        if self.view == sizes.HANDHELD:
+            return max(200.0, min(page, HANDHELD_WIDTH) - 60)
+        keys = KEYS_WIDTH + 16 if self.view == sizes.TABLET or self.keypad_shown else 0
+        return max(200.0, page - keys - 36)
+
+    def tick_graph(self, name: str, checked: bool) -> None:
+        self.graph.named(name).checked = checked
+        self.refresh()
+
+    def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
+        """Define `name` as `expression` on the engine, then draw (Enter in the Graph Editor)."""
+        expression = expression.strip()
+        if only_changed and expression == self.graph.named(name).expression:
+            return
+        self.page.run_task(self._define_graph, name, expression)
+
+    async def _define_graph(self, name: str, expression: str) -> None:
+        function = self.graph.named(name)
+        function.expression = expression
+        source, error = await self.calculator.define_graph(name, expression)
+        function.define(source, error)
+        self.refresh()
+
+    async def _define_graphs(self) -> None:
+        """Define every Graph Editor entry that holds an expression (an opened document)."""
+        for function in self.graph.functions:
+            if function.expression:
+                source, error = await self.calculator.define_graph(
+                    function.name, function.expression
+                )
+                function.define(source, error)
+
+    def set_window(self, window: Window) -> None:
+        self.graph.window = window
+        self.refresh()
+
+    def zoom(self, factor: float) -> None:
+        """Zoom In (0.5) or Out (2) about the middle of the window, as the device's Zoom does."""
+        w = self.graph.window
+        self.set_window(zoom_about(w, (w.x_min + w.x_max) / 2, (w.y_min + w.y_max) / 2, factor))
+
+    def open_view_window(self) -> ft.AlertDialog:
+        """View Window: the x and y ranges (the scales and the other fields come later)."""
+        w = self.graph.window
+        names = ("xmin", "xmax", "ymin", "ymax")
+        fields = {
+            name: ft.TextField(label=name, value=window_text(value), dense=True, width=140)
+            for name, value in zip(names, (w.x_min, w.x_max, w.y_min, w.y_max), strict=True)
+        }
+        problem = ft.Text("", size=12)
+
+        def done(_: object) -> None:
+            try:
+                values = [parse_window_value(fields[name].value or "") for name in names]
+                window = Window(*values)
+            except ValueError as error:
+                problem.value = str(error).capitalize()
+                problem.color = self.theme.error
+                _safe_update(dialog)
+                return
+            self.page.pop_dialog()
+            self.set_window(window)
+
+        def initial(_: object) -> None:
+            d = DEFAULT_WINDOW
+            for name, value in zip(names, (d.x_min, d.x_max, d.y_min, d.y_max), strict=True):
+                fields[name].value = window_text(value)
+            _safe_update(dialog)
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("View Window"),
+            content=ft.Column(
+                [
+                    ft.Row([fields["xmin"], fields["xmax"]]),
+                    ft.Row([fields["ymin"], fields["ymax"]]),
+                    problem,
+                ],
+                tight=True,
+            ),
+            actions=[
+                ft.TextButton("Default", on_click=initial),
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
 
     def _draw_hard_keys(self) -> None:
         touch = self.view != sizes.COMPUTER
@@ -325,9 +556,15 @@ class ClassPadApp:
         """Show `view`; one the person chose stays until the app closes (SDD-15 section 8.4)."""
         self.view = view
         self.view_chosen = self.view_chosen or chosen
+        self._relayout()
+
+    def _relayout(self) -> None:
+        """Lay out the view again. The screen moves to a new parent, so the whole page is
+        sent: updating the root alone leaves the browser showing the old layout."""
         self._arrange()
         self.refresh_cassim_menu()
         self.refresh()
+        _safe_update(self.page)
 
     def _resized(self) -> None:
         width, height = self.page.width, self.page.height
@@ -338,8 +575,7 @@ class ClassPadApp:
             if view != self.view:
                 self.set_view(view, chosen=False)
                 return
-        self._arrange()  # Handheld's width follows the window's
-        self.refresh()
+        self._relayout()  # Handheld's width follows the window's
 
     def _menu_controls(
         self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
@@ -495,6 +731,8 @@ class ClassPadApp:
         ]
         self._draw_keyboard()
         self._draw_hard_keys()
+        self._draw_app_tabs()
+        self._draw_graph_part()
         busy = self.busy
         self.exe_button.disabled = busy
         self.cancel_button.visible = busy
@@ -624,9 +862,7 @@ class ClassPadApp:
 
     def toggle_keypad(self) -> None:
         self.keypad_shown = not self.keypad_shown
-        self._arrange()
-        self.refresh_cassim_menu()
-        self.refresh()
+        self._relayout()
 
     def press(self, key: kb.Key) -> None:
         """A key, soft or hard: it types at the caret, or does its action. After Shift, a
@@ -682,8 +918,8 @@ class ClassPadApp:
             kb.CUT: lambda: self.edit_action("cut"),
             kb.UNDO: lambda: self.edit_action("undo"),
             kb.SETTINGS: self.open_basic_format,
-            kb.MENU: self._home,
-            kb.MAIN: lambda: None,  # Main is the only application so far
+            kb.MENU: self.open_app_menu,
+            kb.MAIN: lambda: self.show_app(MAIN_APP),
             kb.ESC: self._escape,
         }
         handler = handlers.get(action)
@@ -1001,8 +1237,17 @@ class ClassPadApp:
 
     # ---- documents: Open, Save and Save as in the app's storage; Import and Export as files ----
 
-    def _dump(self, name: str) -> str:
-        return document.dumps(name, self.calculator.settings, self.area.entries(), compact=True)
+    def _dump(self, name: str, *, compact: bool = True) -> str:
+        w = self.graph.window
+        return document.dumps(
+            name,
+            self.calculator.settings,
+            self.area.entries(),
+            [document.Graph(f.name, f.expression, f.checked) for f in self.graph.functions
+             if f.expression],
+            (w.x_min, w.x_max, w.y_min, w.y_max),
+            compact=compact,
+        )  # fmt: skip
 
     def _autosave(self) -> None:
         """Keep the open document for a reload, unless it is half calculated or unchanged, or
@@ -1037,6 +1282,15 @@ class ClassPadApp:
         self.refresh()
         try:
             await self.calculator.restart(kept.settings)
+            # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
+            self.graph = GraphTable()
+            if kept.window is not None:
+                self.graph.window = Window(*kept.window)
+            for saved in kept.graphs:
+                function = self.graph.named(saved.name)
+                function.expression, function.checked = saved.expression, saved.checked
+            self._fill_graph_fields()
+            await self._define_graphs()
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
         finally:
             self.busy = False
@@ -1090,7 +1344,7 @@ class ClassPadApp:
         """Export file…: download the document as `.cassim.json`."""
         await self.shell.save_file(
             f"{self.doc_name}{SUFFIX}",
-            document.dumps(self.doc_name, self.calculator.settings, self.area.entries()),
+            self._dump(self.doc_name, compact=False),
             "Export document",
         )
 

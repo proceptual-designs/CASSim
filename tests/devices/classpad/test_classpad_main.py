@@ -27,9 +27,12 @@ from cassim.devices import load
 from cassim.devices.classpad import document, keyboards, menus
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
+from cassim.graph.sampling import Viewport
+from cassim.graph.scene import Segments
 
 
 def calculator() -> Calculator:
@@ -882,3 +885,88 @@ def test_clear_and_the_cursor_keys() -> None:
     assert not hard("Resize").enabled
     page: Any = app.page
     page.run_tasks()  # the caret keys focus the entry line
+
+
+# ---- Graph & Table (SDD-16 section 5)
+
+
+def define(app: ClassPadApp, name: str, expression: str) -> None:
+    app.define_graph(name, expression)
+    page: Any = app.page
+    page.run_tasks()
+
+
+def test_a_graph_editor_entry_is_drawn_and_usable_in_main() -> None:
+    app = started()
+    app.show_app("graph")
+    define(app, "y1", "x*(x-3)*(x-5)")
+    assert app.graph.named("y1").compiled is not None
+    scene = app.graph.scene(300, 200)
+    curves = scene.layer("curves")
+    assert curves is not None
+    assert curves.shapes
+    app.show_app("main")
+    type_entry(app, "y1(2.5)")
+    assert app.area.pairs[-1].text == "25/8"
+    type_entry(app, "solve(y1(x)=0,x)")
+    assert app.area.pairs[-1].text == "{x=0,x=3,x=5}"
+
+
+def test_an_unticked_or_wrong_entry_is_not_drawn() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    define(app, "y2", "x+")
+    assert app.graph.named("y2").error
+    assert [f.name for _, f in app.graph.drawn()] == ["y1"]
+    app.tick_graph("y1", False)
+    assert app.graph.drawn() == []
+
+
+def test_the_graphs_and_window_are_saved_with_the_document() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    define(app, "y1", "x^2-1")
+    app.zoom(2.0)
+    type_entry(app, "y1(3)")
+    again = started(store)
+    assert again.graph.named("y1").expression == "x^2-1"
+    assert again.graph.named("y1").compiled is not None
+    assert again.graph.window.x_max == pytest.approx(15.4)
+    assert again.area.pairs[-1].text == "8"  # Main's entry found y1 when it was replayed
+
+
+def test_view_window_sets_the_ranges_and_refuses_a_bad_one() -> None:
+    app = started()
+    dialog = app.open_view_window()
+    content: Any = dialog.content
+    rows = content.controls
+    xmin, xmax = rows[0].controls
+    xmin.value, xmax.value = "-2", "-5"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.graph.window.x_min == pytest.approx(-7.7)  # refused: min above max
+    xmax.value = "2"
+    ok.on_click(None)
+    assert (app.graph.window.x_min, app.graph.window.x_max) == (-2.0, 2.0)
+
+
+def test_the_menu_key_switches_between_main_and_graph_and_table() -> None:
+    app = started()
+    dialog = app.open_app_menu()
+    content: Any = dialog.content
+    content.controls[1].on_click(None)
+    assert app.app_name == "graph"
+    assert app.body.content is app.graph_part
+    app.press(hard("Main"))
+    assert app.app_name == "main"
+
+
+def test_graph_table_axes_mark_each_unit() -> None:
+    """SDD-16 section 5: the default View Window's axes, with a mark at every whole unit."""
+    layer = axes(Viewport(DEFAULT_WINDOW, 154, 92))
+    marks = [s for s in layer.shapes if isinstance(s, Segments)]
+    assert len(marks[0].points) == 2 * 14  # x from -7 to 7 without 0
+    assert len(marks[1].points) == 2 * 8  # y from -4 to 4 without 0
+    table = GraphTable()
+    assert [f.name for f in table.functions][:3] == ["y1", "y2", "y3"]
+    assert table.drawn() == []

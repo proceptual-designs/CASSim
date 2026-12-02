@@ -324,3 +324,11 @@ def test_normal_and_a_systems_order_as_the_emulator_gives_them() -> None:
     assert session.eval("solve(x^3-2x^2-9x+18=0,x)").text == "{x=-3,x=2,x=3}"
     assert session.eval("normal(x^2,x,1)").text == "-x/2+3/2"
     assert session.eval("tanLine(x^2,x,1)").text == "2*x-1"
+
+
+def test_a_letter_before_brackets_is_a_function_call() -> None:
+    """`x(x-3)` is the function x at x-3, not a product, and stays as typed: `ans|x=1` gives
+    `x(-2)` (the owner's emulator screenshot, 2026-12-02)."""
+    session = Session(basic_format.default_settings(), dialect=CLASSPAD)
+    assert session.eval("x(x-3)").text == "x(x-3)"
+    assert session.eval("ans|x=1").text == "x(-2)"

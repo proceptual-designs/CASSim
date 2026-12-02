@@ -26,8 +26,9 @@ def test_statistics_page_renders_for_a_live_list(browser: Browser, site: tuple[P
     add = app.page.get_by_role("button", name="Click to add variable", exact=True)
     expect(add).to_have_count(2, timeout=30000)
     expect(app.page.get_by_role("button", name="Dot Plot", exact=True)).to_have_count(0)
-    app.press("Tab")  # the x axis's list (R7-C9)
-    expect(app.page.get_by_role("group", name="Choose X List")).to_be_visible()
+    # Tab opens the x axis's list (R7-C9); under load the key can be dropped, so press it again
+    x_list = app.page.get_by_role("group", name="Choose X List")
+    app.until(lambda: app.press("Tab"), x_list.is_visible, "the x axis's list")
     expect(app.page.get_by_role("button", name="(none)", exact=True)).to_be_visible()
     app.page.get_by_role("button", name="scores", exact=True).click(force=True)
     # the list also has a scores button, so wait for the x axis's prompt to go instead

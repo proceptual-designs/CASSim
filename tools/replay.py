@@ -141,6 +141,12 @@ def run_case(case: Case) -> Outcome:
     session = Session(case_settings(case), dialect=case_dialect(case))
     texts: list[str] = []
     try:
+        # Graph & Table defines y1… as functions of x on the engine before Main uses them
+        for name, expression in case.get("graphs", {}).items():
+            defined = session.eval(f"{name}(x):={expression}")
+            if defined.error is not None:
+                reason = f"the graph {name}={expression} was refused: {defined.error}"
+                return Outcome(case["id"], passed=False, reason=reason)
         for step in case["steps"]:
             if failure := _run_step(session, step, texts):
                 return Outcome(case["id"], passed=False, reason=failure, texts=tuple(texts))

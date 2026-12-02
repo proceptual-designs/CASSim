@@ -255,10 +255,11 @@ cases:
   tier: 1
   settings:
     format: decimal
+  graphs:
+    y1: x*(x-3)*(x-5)
   steps:
   - in: y1(x)
     out: x*(x-3)*(x-5)
-    note: 'precondition: y1=x(x-3)(x-5) entered in Graph & Table'
   - in: y1(2.5)
     out: '3.125'
   - in: solve(y1(x)=0,x)
@@ -273,9 +274,8 @@ cases:
     - classpad/cp.methods.solve.from-graph-function-1.png
     - classpad/cp.methods.solve.from-graph-function-2.png
     - classpad/cp.methods.solve.from-graph-function-3.png
-    note: 'ClassPad emulator check 1 (Cowork), part A. Pending until Graph & Table is built: y1 is defined
-      there.'
-  status: pending
+    note: 'ClassPad emulator check 1 (Cowork), part A. y1 is entered in Graph & Table first (graphs).'
+  status: pass
 - id: cp.methods.define.basic
   device: classpad
   app: main
