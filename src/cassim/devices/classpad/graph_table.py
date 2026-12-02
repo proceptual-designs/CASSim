@@ -27,7 +27,7 @@ from cassim.graph.scene import Layer, Polyline, Scene, Segments, Shape, Stroke
 
 SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # [TBC] the guide's half-screen window
-_CURVE_COLOURS = 6  # the scene's curve1 to curve6, used in turn
+_CURVE_COLOURS = 5  # y1 to y5 blue, red, green, magenta, black; y6 is blue again
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks
 
