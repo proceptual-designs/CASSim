@@ -18,6 +18,7 @@ from cassim.app import about
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, fill_cassim_menu
 from cassim.app.keyboard import key_name
+from cassim.app.panes import BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
 from cassim.app.sizes import (
@@ -40,7 +41,6 @@ from cassim.devices.pseudocode.typing_aids import (
     typed_span,
 )
 from cassim.devices.pseudocode.ui.call_window import CallWindow
-from cassim.devices.pseudocode.ui.panes import BoxedPane, PaneOptions
 from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at, palette
 from cassim.devices.pseudocode.ui.trace_grid import (
     LINE_COLUMN_WIDTH,
