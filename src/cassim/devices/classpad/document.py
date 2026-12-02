@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import LIMIT
+from cassim.devices.classpad.number_table import TableInput
 from cassim.doc.serialize import FORMAT, DocumentFileError
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 
 SCHEMA = 1
 _WINDOW_SIZE = 4  # x min, x max, y min, y max
+_TABLE_SIZE = 3  # start, end, step
 DEVICE_ID = "classpad"
 UNTITLED = "Untitled"
 
@@ -36,6 +38,7 @@ class Saved:
     entries: tuple[str, ...]
     graphs: tuple[Graph, ...] = ()  # the Graph Editor's entries that hold an expression
     window: tuple[float, float, float, float] | None = None  # x min, x max, y min, y max
+    table: tuple[float, float, float] | None = None  # Table Input: start, end, step
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     graphs: Iterable[Graph] = (),
     window: tuple[float, float, float, float] | None = None,
     *,
+    table: tuple[float, float, float] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -70,6 +74,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     }
     if window is not None:
         graph_table["window"] = list(window)
+    if table is not None:
+        graph_table["table_input"] = list(table)
     document["graph_table"] = graph_table
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
@@ -99,13 +105,15 @@ def loads(text: str) -> Saved:
     if not isinstance(main, dict):
         msg = "the document has no Main history"
         raise DocumentFileError(msg)
-    graphs, window = _graph_table(data.get("graph_table", {}))
+    part = data.get("graph_table", {})
+    graphs, window = _graph_table(part)
     return Saved(
         _name(data.get("name")),
         _settings(main.get("basic_format")),
         _entries(main),
         graphs,
         window,
+        _table_input(part),
     )
 
 
@@ -170,3 +178,24 @@ def _graph_table(
         raise DocumentFileError(msg)
     x_min, x_max, y_min, y_max = (float(v) for v in window)
     return tuple(graphs), (x_min, x_max, y_min, y_max)
+
+
+def _table_input(part: object) -> tuple[float, float, float] | None:
+    """Table Input's start, end and step, if the document has them."""
+    table = part.get("table_input") if isinstance(part, dict) else None
+    if table is None:
+        return None
+    if not (
+        isinstance(table, list)
+        and len(table) == _TABLE_SIZE
+        and all(isinstance(v, int | float) and not isinstance(v, bool) for v in table)
+    ):
+        msg = "the Table Input settings are damaged"
+        raise DocumentFileError(msg)
+    start, end, step = (float(v) for v in table)
+    try:
+        TableInput(start, end, step)
+    except ValueError as error:
+        msg = f"the Table Input settings are damaged: {error}"
+        raise DocumentFileError(msg) from error
+    return start, end, step

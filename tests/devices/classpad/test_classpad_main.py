@@ -27,11 +27,12 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import document, keyboards, menus
+from cassim.devices.classpad import document, keyboards, menus, number_table
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
+from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
@@ -1302,8 +1303,9 @@ def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
     app.on_key(key_event("Arrow Right"))  # nothing on
     assert app.analysis is None
     toolbar: Any = app.graph_toolbar.controls
-    assert toolbar[-2].content == "Trace"
-    assert toolbar[-1].controls[0].content == "G-Solve"
+    assert "Trace" in [getattr(item, "content", None) for item in toolbar]
+    bars = [item for item in toolbar if isinstance(item, ft.MenuBar)]
+    assert bars[0].controls[0].content == "G-Solve"
 
 
 # ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
@@ -1465,3 +1467,135 @@ def test_the_integrals_shading_is_its_curves_colour() -> None:
         shape for shape in layer.shapes if isinstance(shape, Fill) and shape.colour != "screen"
     ]
     assert area.colour == "curve2"
+
+
+# ---- the number table (FR-GRAPH-005) -------------------------------------------------------------
+
+
+def test_the_table_shows_x_and_each_drawn_graph() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    define(app, "y2", "2x")
+    app.toggle_table()
+    assert app.app_name == "graph"
+    assert app.lower == "table"
+    assert app.graph_canvas.content is app.table_gestures
+    assert len(app.table_layers) == 3  # grid, cells, cursor
+    texts = app.table_layers["cells"].shapes
+    assert len(texts) == 3  # x, y1, y2
+    app.toggle_table()
+    assert app.graph_canvas.content is app.graph_gestures
+
+
+def test_the_cursor_keys_move_the_tables_cursor_and_send_little() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    grid = app.table_layers["grid"].shapes
+    app.press(hard("▼"))
+    app.press(hard("▼"))
+    assert (app.table_cursor.row, app.table_cursor.column) == (2, 1)
+    assert app.table_layers["grid"].shapes is grid  # the heads and lines were not sent again
+    app.press(hard("◀"))
+    assert app.table_cursor.column == 0
+    app._graph_focus("y1")  # a tap on the Graph Editor takes the keys back
+    app.press(hard("▼"))
+    assert app.table_cursor.row == 2
+
+
+def test_a_tap_selects_a_cell_and_the_wheel_scrolls() -> None:
+    app = started()
+    define(app, "y1", "x^3")
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    start, end, step = content.controls[0].controls
+    start.value, end.value, step.value = "0", "40", "1"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.table_input == TableInput(0, 40, 1)
+    assert app.lower == "table"
+    row_h = number_table.ROW_H
+    app._table_tap(event(local_position=point(5, row_h * 3 + 2)))  # x column, third row
+    assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)
+    app._table_wheel(event(scroll_delta=point(0, 100)))
+    assert app.table_cursor.row == 5
+    app._table_dragged(event(local_delta=point(0, -row_h * 2.5)))  # a finger pushes the rows up
+    assert app.table_cursor.row == 7
+
+
+def test_table_input_refuses_a_bad_range_and_is_saved_with_the_document() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    define(app, "y1", "x")
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    start, end, step = content.controls[0].controls
+    start.value, end.value, step.value = "1", "2", "0"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    problem: Any = content.controls[1]
+    assert "step" in problem.value.lower()
+    step.value = "0.5"
+    ok.on_click(None)
+    again = started(store)
+    assert again.table_input == TableInput(1, 2, 0.5)
+
+
+def test_trace_shows_the_graph_again() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    app.start_trace()
+    assert app.lower == "graph"
+    assert app.analysis is not None
+
+
+def test_a_damaged_table_input_is_refused_before_the_document_opens() -> None:
+    good = document.dumps(
+        "T", basic_format.default_settings(), [], [], table=(0.0, 1.0, 1.0), compact=True
+    )
+    assert '"table_input":[0.0,1.0,1.0]' in good
+    for table in ("[0, 1000, 0.001]", "[0, Infinity, 1]", "[1, 0, 1]"):
+        text = good.replace("[0.0,1.0,1.0]", table)
+        with pytest.raises(document.DocumentFileError, match="Table Input"):
+            document.loads(text)
+
+
+def test_a_tap_below_the_shown_rows_selects_nothing_and_takes_the_keys() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.toggle_table()
+    app._graph_focus("y1")
+    assert app.editor_focused
+    before = (app.table_cursor.row, app.table_cursor.column)
+    height = app.table_stack.height or 0
+    app._table_tap(event(local_position=point(5, height - 2)))  # the foot line
+    assert (app.table_cursor.row, app.table_cursor.column) == before
+    assert app.table_active
+    assert not app.editor_focused
+    app.press(hard("▼"))
+    assert app.table_cursor.row == before[0] + 1
+
+
+def test_the_table_works_its_cells_out_once_for_a_cursor_move() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    kept = app._table_columns()
+    app.press(hard("▼"))
+    assert app._table_columns() is kept
+    define(app, "y1", "x^3")
+    assert app._table_columns() is not kept
+
+
+def test_table_input_names_the_field_and_the_button_says_what_it_shows() -> None:
+    app = started()
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    content.controls[0].controls[2].value = ""
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert content.controls[1].value == "Step is empty"
+    app.page.pop_dialog()
+    app.toggle_table()
+    assert app.table_button.content == "Graph"
