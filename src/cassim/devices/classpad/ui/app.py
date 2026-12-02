@@ -989,7 +989,7 @@ class ClassPadApp:
             ft.MenuItemButton(content=label, on_click=lambda _, a=action: self.start_gsolve(a))
             for action, label, _ in gsolve.ITEMS
         ]
-        return ft.SubmenuButton(content="G-Solve", controls=solve_items)
+        return ft.SubmenuButton(content=_label(menus.ANALYSIS, "gsolve"), controls=solve_items)
 
     def _drawn_names(self) -> list[str]:
         return [function.name for _, function in self.graph.drawn()]
