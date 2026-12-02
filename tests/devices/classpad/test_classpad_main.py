@@ -1548,3 +1548,54 @@ def test_trace_shows_the_graph_again() -> None:
     app.start_trace()
     assert app.lower == "graph"
     assert app.analysis is not None
+
+
+def test_a_damaged_table_input_is_refused_before_the_document_opens() -> None:
+    good = document.dumps(
+        "T", basic_format.default_settings(), [], [], table=(0.0, 1.0, 1.0), compact=True
+    )
+    assert '"table_input":[0.0,1.0,1.0]' in good
+    for table in ("[0, 1000, 0.001]", "[0, Infinity, 1]", "[1, 0, 1]"):
+        text = good.replace("[0.0,1.0,1.0]", table)
+        with pytest.raises(document.DocumentFileError, match="Table Input"):
+            document.loads(text)
+
+
+def test_a_tap_below_the_shown_rows_selects_nothing_and_takes_the_keys() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.toggle_table()
+    app._graph_focus("y1")
+    assert app.editor_focused
+    before = (app.table_cursor.row, app.table_cursor.column)
+    height = app.table_stack.height or 0
+    app._table_tap(event(local_position=point(5, height - 2)))  # the foot line
+    assert (app.table_cursor.row, app.table_cursor.column) == before
+    assert app.table_active
+    assert not app.editor_focused
+    app.press(hard("▼"))
+    assert app.table_cursor.row == before[0] + 1
+
+
+def test_the_table_works_its_cells_out_once_for_a_cursor_move() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    app.toggle_table()
+    kept = app._table_columns()
+    app.press(hard("▼"))
+    assert app._table_columns() is kept
+    define(app, "y1", "x^3")
+    assert app._table_columns() is not kept
+
+
+def test_table_input_names_the_field_and_the_button_says_what_it_shows() -> None:
+    app = started()
+    dialog = app.open_table_input()
+    content: Any = dialog.content
+    content.controls[0].controls[2].value = ""
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert content.controls[1].value == "Step is empty"
+    app.page.pop_dialog()
+    app.toggle_table()
+    assert app.table_button.content == "Graph"

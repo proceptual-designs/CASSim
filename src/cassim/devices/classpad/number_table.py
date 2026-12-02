@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from cassim.devices.classpad.dialect.numbers import decimal_text
 from cassim.graph.scene import Align, Box, Label, Layer, Point, Scene, Segments, Shape, Stroke
@@ -47,7 +47,7 @@ class TableInput:
         if self.start > self.end:
             msg = "the start must not be more than the end"
             raise ValueError(msg)
-        if self.rows() > MOST_ROWS:
+        if not math.isfinite((self.end - self.start) / self.step) or self.rows() > MOST_ROWS:
             msg = f"that makes more than {MOST_ROWS} rows: use a bigger step"
             raise ValueError(msg)
 
@@ -88,7 +88,8 @@ def cell_text(value: float | None, digits: int = CELL_DIGITS) -> str:
     if value == 0:
         return "0"
     size = Decimal(repr(abs(value)))
-    if size >= Decimal(10) ** digits:  # more whole digits than the cell holds: 1.23457ᴇ+8
+    shown = size.quantize(Decimal(1).scaleb(size.adjusted() - digits + 1), ROUND_HALF_UP)
+    if shown >= Decimal(10) ** digits:  # more whole digits than the cell holds: 1.23457ᴇ+8
         mantissa, exponent = decimal_text(size, f"sci{digits}").split("ᴇ")
         text = f"{mantissa.rstrip('0').rstrip('.')}ᴇ{exponent}"
     else:

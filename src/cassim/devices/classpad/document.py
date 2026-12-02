@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.main import LIMIT
+from cassim.devices.classpad.number_table import TableInput
 from cassim.doc.serialize import FORMAT, DocumentFileError
 
 if TYPE_CHECKING:
@@ -188,10 +189,13 @@ def _table_input(part: object) -> tuple[float, float, float] | None:
         isinstance(table, list)
         and len(table) == _TABLE_SIZE
         and all(isinstance(v, int | float) and not isinstance(v, bool) for v in table)
-        and table[2] > 0
-        and table[0] <= table[1]
     ):
         msg = "the Table Input settings are damaged"
         raise DocumentFileError(msg)
     start, end, step = (float(v) for v in table)
+    try:
+        TableInput(start, end, step)
+    except ValueError as error:
+        msg = f"the Table Input settings are damaged: {error}"
+        raise DocumentFileError(msg) from error
     return start, end, step

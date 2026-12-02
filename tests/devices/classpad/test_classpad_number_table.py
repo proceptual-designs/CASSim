@@ -93,3 +93,12 @@ def test_the_cursor_moves_inside_the_table_and_scrolls() -> None:
     first = cells.shapes[0]
     assert isinstance(first, Label)
     assert first.text == "1\n2\n3"
+
+
+def test_a_range_too_wide_to_count_is_refused() -> None:
+    with pytest.raises(ValueError, match="rows"):
+        TableInput(-1e308, 1e308, 1)
+
+
+def test_a_cell_rounding_up_to_seven_digits_takes_the_exponent_form() -> None:
+    assert cell_text(999999.7) == cell_text(1000000.2)

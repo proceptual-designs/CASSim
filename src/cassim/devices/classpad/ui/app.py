@@ -147,6 +147,7 @@ class ClassPadApp:
         self.table_cursor = TableCursor()
         self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
         self.table_active = False  # the table, not the Graph Editor, has the cursor keys
+        self.table_kept: tuple[object, list[number_table.Column]] | None = None
         self.app_name = MAIN_APP  # the application on the screen
         self.doc_name = document.UNTITLED
         self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
@@ -771,13 +772,14 @@ class ClassPadApp:
                 ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom(2.0)),
                 ft.OutlinedButton("Initialize", on_click=lambda _: self.set_window(DEFAULT_WINDOW)),
                 ft.OutlinedButton("Trace", on_click=lambda _: self.start_trace()),
-                ft.OutlinedButton("Table", on_click=lambda _: self.toggle_table()),
+                table_button := ft.OutlinedButton("Table", on_click=lambda _: self.toggle_table()),
                 ft.OutlinedButton("Table input…", on_click=lambda _: self.open_table_input()),
                 ft.MenuBar(controls=[self._gsolve_menu()]),
             ],
             spacing=6,
             wrap=True,
         )
+        self.table_button = table_button
         self.graph_part = ft.Column(
             [toolbar, self.graph_editor, self.graph_canvas], spacing=6, expand=True
         )
@@ -926,6 +928,7 @@ class ClassPadApp:
         self.graph_canvas.border_radius = 0 if self.device else 6
         self.graph_canvas.border = ft.Border.all(1, theme.chip_edge) if self.device else None
         self.graph_canvas.bgcolor = theme.screen
+        self.table_button.content = "Graph" if self.lower == "table" else "Table"
         if self.app_name == GRAPH_APP and self.lower == "table":
             self._draw_table(self._graph_width(), height)
             self.graph_canvas.content = self.table_gestures
@@ -1416,12 +1419,14 @@ class ClassPadApp:
         self.refresh()
 
     def _table_columns(self) -> list[number_table.Column]:
-        graphs = [
-            (function.name, function.compiled)
-            for _, function in self.graph.drawn()
-            if function.compiled is not None
-        ]
-        return number_table.columns(self.table_input, graphs)
+        """The table's columns, kept till Table Input or the graphs drawn change: a cursor
+        move does not work every cell out again."""
+        drawn = [f for _, f in self.graph.drawn() if f.compiled is not None]
+        key = (self.table_input, tuple((f.name, f.source) for f in drawn))
+        if self.table_kept is None or self.table_kept[0] != key:
+            graphs = [(f.name, f.compiled) for f in drawn if f.compiled is not None]
+            self.table_kept = (key, number_table.columns(self.table_input, graphs))
+        return self.table_kept[1]
 
     def _table_scale(self) -> float:
         return self.plan.scale if self.device else 1.0
@@ -1486,10 +1491,13 @@ class ClassPadApp:
         rows = len(table[0].values) if table else 0
         width = self.table_stack.width or self._graph_width()
         row_h = number_table.ROW_H * self._table_scale()
-        row = int(event.local_position.y // row_h) - 1 + self.table_cursor.top
+        height = self.table_stack.height or self._graph_height()
+        shown = number_table.shown_rows(height, self._table_scale())
+        line = int(event.local_position.y // row_h) - 1  # the heads are line -1
+        row = line + self.table_cursor.top
         column = int(event.local_position.x // (width / max(1, len(table))))
-        self.table_active = True
-        if 0 <= row < rows and 0 <= column < len(table):
+        self.table_active, self.editor_focused = True, False
+        if 0 <= line < shown and 0 <= row < rows and 0 <= column < len(table):
             self.table_cursor.row, self.table_cursor.column = row, column
             self._redraw_table(scrolled=False)
 
@@ -1523,7 +1531,7 @@ class ClassPadApp:
 
         def done(_: object) -> None:
             try:
-                values = [parse_window_value(fields[name].value or "") for name in names]
+                values = [_table_value(name, fields[name].value or "") for name in names]
                 table_input = TableInput(*values)
             except ValueError as error:
                 problem.value = str(error).capitalize()
@@ -2652,7 +2660,9 @@ class ClassPadApp:
             [document.Graph(f.name, f.expression, f.checked) for f in self.graph.functions
              if f.expression],
             (w.x_min, w.x_max, w.y_min, w.y_max),
-            table=(self.table_input.start, self.table_input.end, self.table_input.step),
+            table=None if self.table_input == TableInput() else (
+                self.table_input.start, self.table_input.end, self.table_input.step
+            ),
             compact=compact,
         )  # fmt: skip
 
@@ -2783,6 +2793,15 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _table_value(name: str, text: str) -> float:
+    """A Table Input field's number, or a message naming the field."""
+    try:
+        return parse_window_value(text)
+    except ValueError as error:
+        msg = f"{name} needs a number" if text.strip() else f"{name} is empty"
+        raise ValueError(msg) from error
 
 
 _LIVE_MIN_SCALE, _LIVE_MAX_SCALE = 0.05, 20.0  # how far one pinch can zoom
