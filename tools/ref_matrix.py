@@ -29,12 +29,13 @@ from tools.evidence import evidence_path
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = evidence_path("references")
-CAS_GUIDE = REF / "TI-NspireCAS_ReferenceGuide_EN_3.2.pdf"
-NUM_GUIDE = REF / "TI-Nspire_ReferenceGuide_EN_4.5.pdf"
+CAS_GUIDE = REF / "nspire" / "TI-NspireCAS_ReferenceGuide_EN_3.2.pdf"
+NUM_GUIDE = REF / "nspire" / "TI-Nspire_ReferenceGuide_EN_4.5.pdf"
+VCAA = REF / "exams" / "vcaa"
 BOOKS = {
-    "methods": REF / "VCE Mathematical Methods Teacher Resource Book digital 2026.pdf",
-    "specialist": REF / "VCE Specialist Mathematics Teacher Resource Book.pdf",
-    "general": REF / "VCE General Maths Teacher Resource Book.pdf",
+    "methods": VCAA / "VCE Mathematical Methods Teacher Resource Book digital 2026.pdf",
+    "specialist": VCAA / "VCE Specialist Mathematics Teacher Resource Book.pdf",
+    "general": VCAA / "VCE General Maths Teacher Resource Book.pdf",
 }
 CORPUS = ROOT / "corpus" / "seed"
 CACHE = ROOT / "builds" / "cache"

@@ -746,6 +746,7 @@ class AppState:
             "dialog:window": graph_tools.window_wizard,
             "dialog:trace_step": graph_tools.trace_step_wizard,
             "dialog:table": graph_table.settings_wizard,
+            "dialog:settings": graph_axis.settings_wizard,
         }
         if argument in dialogs:
             if self.show_wizard is not None:
@@ -1182,7 +1183,7 @@ class AppState:
                 graph_analyze.menu(),
                 graph_table.graphs_menu_item(graphs),
                 MenuItem("Geometry", key="8", enabled=False),
-                MenuItem("Settings…", key="9", enabled=False),
+                MenuItem("Settings…", "graphs", "dialog:settings", key="9"),
             ),
         )
 

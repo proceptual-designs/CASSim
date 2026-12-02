@@ -186,6 +186,11 @@ def set_typing_aid(page: Page, on: bool) -> None:
     expect(save).not_to_be_attached(timeout=10_000)  # the dialog has closed and redrawn
 
 
+# A typing aid's change is a round trip through Python: with two test workers busy it took
+# longer than the default 5 s once (local_ci, 2026-12-02)
+AID_WAIT = 15_000
+
+
 def type_again_if_lost(page: Page, editor: Locator, keys: str) -> None:
     """Type `keys` at the end of `editor`. A key lost on a loaded machine leaves the text
     exactly as it was, so type it again then; a wrong result still fails the check after."""
@@ -223,14 +228,14 @@ def test_pseudocode_typing_aid_is_on_token_aware_undoable_and_a_setting(
 
         replace("x <")
         type_again_if_lost(page, editor, "-")
-        expect(editor).to_have_value("x ←")  # on by default
+        expect(editor).to_have_value("x ←", timeout=AID_WAIT)  # on by default
         page.wait_for_timeout(REDRAW)  # let Flutter settle before the undo
         page.keyboard.press("Control+z")
         expect(editor).to_have_value("x <-")
 
         replace("print @")
         type_again_if_lost(page, editor, "pi")
-        expect(editor).to_have_value("print π")
+        expect(editor).to_have_value("print π", timeout=AID_WAIT)
         page.wait_for_timeout(REDRAW)
         page.keyboard.press("Control+z")
         expect(editor).to_have_value("print @pi")

@@ -3,8 +3,8 @@
 The shortcuts of the TI-Nspire CX family that the device model should map. This is the working table; `Check` says what still needs the emulator (brief: `docs/testing/emulator-shortcuts-capture.md`; results: `docs/testing/emulator-shortcuts-results.md`, run 2026-11-06).
 
 Sources:
-- **A** `references/TI-Nspire CX II Family Shortcuts 2026.pdf` (TI, with thanks to Neale Woods).
-- **B** `references/TI Shortcuts and Tips.pdf` (TI 2017, Woods and Bird; reuse for non-commercial educational purposes with acknowledgement).
+- **A** `references/nspire/TI-Nspire CX II Family Shortcuts 2026.pdf` (TI, with thanks to Neale Woods).
+- **B** `references/nspire/TI Shortcuts and Tips.pdf` (not in the evidence repository as of 2026-12-02) (TI 2017, Woods and Bird; reuse for non-commercial educational purposes with acknowledgement).
 - **C** TI's online keyboard-shortcuts page (education.ti.com, Nspire eGuide, "Keyboard shortcuts"). Its table is the only source for the template and keypad-layer shortcuts below. The page text has some garbled symbols and a few duplicated rows, so its entries are unverified until run on the emulator.
 - **S** Simon: ctrl+/ on a computer keyboard, ctrl+÷ on the handheld keypad, give the fraction template (2026-11-06).
 

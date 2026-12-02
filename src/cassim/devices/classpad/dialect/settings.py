@@ -41,6 +41,56 @@ def settings(basic_format: dict[str, object], base: Settings | None = None) -> S
     )
 
 
+# Basic Format's choices, as the emulator lists them (classpad-shots/B3-number-format-list-*.png)
+NUMBER_FORMATS: tuple[tuple[str, str], ...] = (
+    ("normal1", "Normal 1"),
+    ("normal2", "Normal 2"),
+    *((f"fix{n}", f"Fix {n}") for n in range(10)),
+    *((f"sci{n}", f"Sci {n}") for n in range(10)),
+)
+ANGLES: tuple[tuple[str, str], ...] = (("rad", "Radian"), ("deg", "Degree"), ("grad", "Grad"))
+# The dialog's title and labels, the device's own words (title case, as it writes them)
+TITLE = "Basic Format"
+LABELS = {
+    "number_format": "Number Format",
+    "angle": "Angle",
+    "complex": "Complex Format",
+    "decimal": "Decimal Calculation",
+}
+# The Advanced boxes CASSim does not build yet, with the device's defaults (Descending Order on)
+NOT_BUILT: tuple[tuple[str, bool], ...] = (
+    ("Assistant", False),
+    ("Descending Order", True),
+    ("Variable is Real", False),
+    ("Q\u2081, Q\u2083 on Data", False),
+)
+_ANGLE_KEYS = {Angle.RADIAN: "rad", Angle.DEGREE: "deg", Angle.GRADIAN: "grad"}
+
+
+def basic_format(current: Settings) -> dict[str, str]:
+    """The Basic Format dialog's values for `current`: Number Format, Angle, and the Complex
+    Format and Decimal Calculation boxes ("1" ticked)."""
+    return {
+        "number_format": current.digits,
+        "angle": _ANGLE_KEYS.get(current.angle, "rad"),
+        "complex": "1" if current.domain is Domain.RECTANGULAR else "0",
+        "decimal": "1" if current.calc is Calc.APPROXIMATE else "0",
+    }
+
+
+def from_basic_format(values: dict[str, str], current: Settings) -> Settings:
+    """The settings after Set in the Basic Format dialog."""
+    return settings(
+        {
+            "number_format": values.get("number_format", current.digits),
+            "angle": values.get("angle", ""),
+            "domain": "complex" if values.get("complex") == "1" else "real",
+            "format": "decimal" if values.get("decimal") == "1" else "standard",
+        },
+        base=current,
+    )
+
+
 # The status bar (SDD-16 section 4.2): `Alg Standard Real Rad`; tapping a word changes it
 _FORMAT_WORDS = {Calc.AUTO: "Standard", Calc.APPROXIMATE: "Decimal"}
 _DOMAIN_WORDS = {Domain.REAL: "Real", Domain.RECTANGULAR: "Cplx"}

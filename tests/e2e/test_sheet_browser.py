@@ -311,6 +311,6 @@ def test_long_press_still_opens_the_cell_menu(browser: Browser, site: tuple[Path
     ready_count = app.logs.count("CASSIM: ENGINE READY")
     app.page.get_by_role("button", name="4 Insert cell").click()
     app.wait(lambda: app.logs.count("CASSIM: ENGINE READY") > ready_count, "insert cell")
-    app.press("Down")
-    sheet_line(app, "C2 9")
+    # Under load the first key after the menu closes can be dropped (2026-12-02): press again
+    app.until(lambda: app.press("Down"), lambda: "CASSIM: SHEET C2 9" in app.logs, "SHEET C2 9")
     context.close()

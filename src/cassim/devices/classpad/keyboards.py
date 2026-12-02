@@ -16,6 +16,16 @@ from dataclasses import dataclass
 
 # What a key does when it does not type text.
 BACKSPACE, COPY, PASTE, EXE, CAPS, LINE = "backspace", "copy", "paste", "exe", "caps", "line"
+# The hard keys above the keypad, and Shift's cut and undo (digest section 2.1)
+KEYBOARD, SHIFT, CLEAR, CUT, UNDO = "keyboard", "shift", "clear", "cut", "undo"
+LEFT, RIGHT, UP, DOWN = "left", "right", "up", "down"
+# The icon panel under the screen, left to right (digest section 2.1)
+SETTINGS, MENU, MAIN, RESIZE, SWAP, ROTATE, ESC = (
+    "settings", "menu", "main", "resize", "swap", "rotate", "esc"
+)  # fmt: skip
+# Keys for what CASSim does not build yet: Main has one window, so Resize and Swap do nothing,
+# and Rotate waits for the views to turn. They are drawn greyed.
+NOT_BUILT = frozenset({LINE, RESIZE, SWAP, ROTATE})
 
 
 @dataclass(frozen=True)
@@ -32,7 +42,7 @@ class Key:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.text or self.action) and self.action != LINE
+        return bool(self.text or self.action) and self.action not in NOT_BUILT
 
 
 @dataclass(frozen=True)
@@ -89,7 +99,9 @@ MATH1 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
         ),
         (
-            _key("■°■'■\"", "°", "Degrees (the minutes and seconds template comes later)"),
+            # The mixed fraction template (ClassPad emulator check 1, D1-math1-keyboard): greyed
+            # until 2D input, as its line form is not known
+            Key("■■/■", tip="Mixed fraction: comes with 2D input"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
             _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
             _pair("{ }"),
@@ -100,7 +112,7 @@ MATH1 = Keyboard(
     ),
 )
 
-_MATRIX_TIP = "Matrix (this key's place is unconfirmed)"
+_MATRIX_TIP = "Matrix template, typed in line form"  # check 1, D1-math2-keyboard
 MATH2 = Keyboard(
     "Math2",
     (
@@ -193,11 +205,12 @@ _ALPHABET = "abcdefghijklmnopqrstuvwxyz"
 
 
 def _var(capitals: bool) -> Keyboard:
+    """Six letters a row, then y, z, brackets, comma, store and CAPS (check 1, D1-var-keyboard)."""
     letters = _ALPHABET.upper() if capitals else _ALPHABET
-    rows = [tuple(_letter(c) for c in letters[i : i + 7]) for i in range(0, 26, 7)]
+    rows = [tuple(_letter(c) for c in letters[i : i + 6]) for i in range(0, 24, 6)]
     caps = Key("CAPS", action=CAPS, tip="Capital letters")
-    rows[-1] = (*rows[-1], caps)
-    return Keyboard("Var", (*rows, _BOTTOM))
+    last = (*(_letter(c) for c in letters[24:]), _pair("( )"), _key(","), _key("⇒"), caps)
+    return Keyboard("Var", (*rows, last, _BOTTOM))
 
 
 def _abc(capitals: bool) -> Keyboard:
@@ -208,6 +221,7 @@ def _abc(capitals: bool) -> Keyboard:
     return Keyboard(
         "abc",
         (
+            tuple(_key(c) for c in "1234567890"),  # check 1, D1-abc-keyboard
             row("qwertyuiop"),
             row("asdfghjkl"),
             (caps, *row("zxcvbnm"), _key("␣", " ", "Space")),
@@ -248,6 +262,65 @@ def keyboard(name: str, *, capitals: bool = False) -> Keyboard:
         return _abc(capitals)
     msg = f"no ClassPad keyboard named {name!r}"
     raise KeyError(msg)
+
+
+# ---- the hard keys and the icon panel (the Handheld and Tablet skin; digest section 2.1) -------
+
+ICON_PANEL = (
+    Key("⚙", action=SETTINGS, tip="Settings: Basic Format and the other setups"),
+    Key("Menu", action=MENU, tip="The applications"),
+    Key("Main", action=MAIN, tip="The Main application"),
+    Key("Resize", action=RESIZE, tip="Resize: Main has one window here"),
+    Key("Swap", action=SWAP, tip="Swap: Main has one window here"),
+    Key("Rotate", action=ROTATE, tip="Rotate: not built yet"),
+    Key("Esc", action=ESC, tip="Stop changing an entry, or close"),
+)
+HARD_KEYS = (
+    Key("Keyboard", action=KEYBOARD, tip="Show or hide the soft keyboard"),
+    Key("Shift", action=SHIFT, tip="The next key's second function"),
+    Key("◀", action=LEFT, tip="Caret left"),
+    Key("▲", action=UP, tip="The entry above"),
+    Key("▼", action=DOWN, tip="The entry below"),
+    Key("▶", action=RIGHT, tip="Caret right"),
+    Key("⌫", action=BACKSPACE, tip="Delete before the caret"),
+    Key("Clear", action=CLEAR, tip="Clear the entry line; during a calculation, Break"),
+)
+# The keypad's rows, as on the device (digest section 2.1): operators down the right
+KEYPAD = Keyboard(
+    "Keypad",
+    (
+        (_key("="), _letter("x"), _letter("y"), _letter("z"), _key("^"), _key("÷")),
+        (_key("("), _key("7"), _key("8"), _key("9"), _key("×")),
+        (_key(")"), _key("4"), _key("5"), _key("6"), _key("−")),
+        (_key(","), _key("1"), _key("2"), _key("3"), _key("+")),
+        (
+            _key("(−)", "−", "Negative"),
+            _key("0"),
+            _key("."),
+            _key("EXP", "ᴇ", "Times ten to the power"),
+            Key("EXE", action=EXE, tip="Calculate"),
+        ),
+    ),
+)
+# Shift then a keypad key (the guide's defaults, p. 247; digest section 2.1). Keys the guide's
+# table leaves unclear ([?] in the digest) do nothing after Shift.
+SHIFTED: dict[str, Key] = {
+    "=": Key("Copy", action=COPY),
+    "x": Key("Cut", action=CUT),
+    "y": Key("Paste", action=PASTE),
+    "z": Key("Undo", action=UNDO),
+    "1": _key("sin", "sin("),
+    "2": _key("cos", "cos("),
+    "3": _key("tan", "tan("),
+    "5": _key("ln", "ln("),
+    ".": _key("i", "ⅈ"),
+    "EXE": _key("ans"),
+}
+
+
+def shifted(key: Key) -> Key | None:
+    """What `key` does after Shift, or None if nothing."""
+    return SHIFTED.get(key.label)
 
 
 # ---- the entry line -----------------------------------------------------------------------------

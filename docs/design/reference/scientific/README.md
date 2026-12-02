@@ -1,6 +1,6 @@
 # Scientific calculator layout reference (design input)
 
-No screenshots are kept here yet. The four keypad layouts of CASSim Scientific (Casio fx-82 series, Abacus SX-II series, Sharp EL-531 series, HP 10s series; SDD-14 section 4.2) were laid out from the keypad pictures and key sequences in the makers' manuals, which are in `references/` (not in the repository):
+No screenshots are kept here yet. The four keypad layouts of CASSim Scientific (Casio fx-82 series, Abacus SX-II series, Sharp EL-531 series, HP 10s series; SDD-14 section 4.2) were laid out from the keypad pictures and key sequences in the makers' manuals, which are in `references/scientific/` in the evidence repository:
 
 | Manual | Layout |
 |---|---|

@@ -201,6 +201,7 @@ class Evaluator:
         self._catalog = dialect.catalog
         syntax = dialect.syntax
         self._split: Syntax | None = syntax if syntax.single_letter_names else None
+        self._false_condition = syntax.false_condition
         self._constant_names = dict(syntax.constant_names)
         self._syntax = syntax
         self._writer = dialect.text
@@ -421,6 +422,9 @@ class Evaluator:
             return Expr(cas.integer(int(text[2:], 16)))
         if "." not in text and "ᴇ" not in text:
             return Expr(cas.integer(int(text)))
+        limit = self._syntax.decimal_fractions
+        if limit and self._settings.calc == "auto":
+            return Expr(cas.decimal(text, exact=True, limit=limit))
         return Expr(cas.decimal(text, exact=self._settings.calc == "exact"))
 
     def _dms(self, node: ast.Dms) -> Value:
@@ -670,6 +674,11 @@ class Evaluator:
                 bindings[equality[0]] = self.expr(equality[1])
             else:
                 relations.append(as_expr(self.expr(part)).raw)
+        if self._false_condition and any(
+            cas.truth(raw_of(_apply_bindings(bindings, Expr(relation)))) is False
+            for relation in relations
+        ):
+            return Shown(Bool(value=False), self._false_condition)
         if _uses_constraints(node.left) and not all(
             cas.is_simple_constraint(relation) for relation in relations
         ):
@@ -689,7 +698,25 @@ class Evaluator:
         # A variable a solving command solves for is its own: `solve(x^2=4,x)|x=2` is
         # `x=-2 or x=2` (emulator run 6, R6-B7).
         own = self._solved_for(node.left)
-        return _apply_bindings({k: v for k, v in bindings.items() if k not in own}, value)
+        value = _apply_bindings({k: v for k, v in bindings.items() if k not in own}, value)
+        if self._syntax.conditions_pick_families and relations:
+            return self._picked(value, relations)
+        return value
+
+    def _picked(self, value: Value, relations: list[Raw]) -> Value:
+        """A list of families `{x=2·π·constn(1)-π/3,…}` with only its members that meet the
+        conditions, `{x=-π/3,x=π/3}`; any other value unchanged."""
+        if not isinstance(value, ListValue) or not value.items:
+            return value  # `{}|x>0` is `{}`: nothing was left out
+        found: list[Value] = []
+        for item in value.items:
+            members = cas.family_values(item.raw, relations) if isinstance(item, Expr) else None
+            if members is None:
+                return value
+            found.extend(Expr(member) for member in members)
+        if not found and self._false_condition:
+            return Shown(Bool(value=False), self._false_condition)
+        return ListValue(tuple(found))
 
     def _solved_for(self, node: ast.Expr) -> set[str]:
         """The variables a call to a solving command names (its second argument)."""

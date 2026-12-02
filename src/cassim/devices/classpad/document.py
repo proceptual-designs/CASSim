@@ -1,0 +1,172 @@
+"""A ClassPad document as a file (decision 0033, FR-DOC-003, FR-DOC-010; slice 8e).
+
+The same envelope as every CASSim file (`doc/serialize.py`): `format`, `schema`, `device` and
+`name`. The ClassPad's part holds the Basic Format settings and the history's entries as typed,
+not their results: opening one calculates the entries again in order, so every result and
+variable comes from the engine and a file never holds a stale answer. Nothing here imports Flet.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.main import LIMIT
+from cassim.doc.serialize import FORMAT, DocumentFileError
+
+if TYPE_CHECKING:
+    from cassim.core.settings import Settings
+
+SCHEMA = 1
+_WINDOW_SIZE = 4  # x min, x max, y min, y max
+DEVICE_ID = "classpad"
+UNTITLED = "Untitled"
+
+
+@dataclass(frozen=True)
+class Saved:
+    """What a file holds: its name, the settings, and the entries in order."""
+
+    name: str
+    settings: Settings
+    entries: tuple[str, ...]
+    graphs: tuple[Graph, ...] = ()  # the Graph Editor's entries that hold an expression
+    window: tuple[float, float, float, float] | None = None  # x min, x max, y min, y max
+
+
+@dataclass(frozen=True)
+class Graph:
+    """A Graph Editor entry: `y1`, its expression in x, and whether it is drawn."""
+
+    name: str
+    expression: str
+    checked: bool = True
+
+
+def dumps(  # noqa: PLR0913  (each part of the document)
+    name: str,
+    settings: Settings,
+    entries: list[str],
+    graphs: Iterable[Graph] = (),
+    window: tuple[float, float, float, float] | None = None,
+    *,
+    compact: bool = False,
+) -> str:
+    document: dict[str, Any] = {
+        "format": FORMAT,
+        "schema": SCHEMA,
+        "device": DEVICE_ID,
+        "name": name or UNTITLED,
+        "main": {"basic_format": basic_format.basic_format(settings), "entries": entries},
+    }
+    graph_table: dict[str, Any] = {
+        "functions": [
+            {"name": g.name, "expression": g.expression, "checked": g.checked} for g in graphs
+        ]
+    }
+    if window is not None:
+        graph_table["window"] = list(window)
+    document["graph_table"] = graph_table
+    if compact:
+        return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(document, ensure_ascii=False, indent=1)
+
+
+def loads(text: str) -> Saved:
+    """The file's contents. Raises DocumentFileError, naming the app that opens it when it
+    belongs to another device (FR-PROF-009)."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        msg = f"the file is not valid JSON: {error}"
+        raise DocumentFileError(msg) from error
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        msg = "this is not a CASSim document"
+        raise DocumentFileError(msg)
+    device = data.get("device", "nspire")
+    if device != DEVICE_ID:
+        msg = f"this document is for the {device} app, not the ClassPad"
+        raise DocumentFileError(msg)
+    schema = data.get("schema")
+    if not isinstance(schema, int) or schema > SCHEMA:
+        msg = "this document was saved by a newer CASSim"
+        raise DocumentFileError(msg)
+    main = data.get("main")
+    if not isinstance(main, dict):
+        msg = "the document has no Main history"
+        raise DocumentFileError(msg)
+    graphs, window = _graph_table(data.get("graph_table", {}))
+    return Saved(
+        _name(data.get("name")),
+        _settings(main.get("basic_format")),
+        _entries(main),
+        graphs,
+        window,
+    )
+
+
+def _name(name: object) -> str:
+    return name if isinstance(name, str) and name.strip() else UNTITLED
+
+
+def _settings(values: object) -> Settings:
+    start = basic_format.default_settings()
+    if values is None:
+        return start
+    if not isinstance(values, dict) or not all(isinstance(v, str) for v in values.values()):
+        msg = "the Basic Format settings are damaged"
+        raise DocumentFileError(msg)
+    try:
+        return basic_format.from_basic_format(values, start)
+    except (KeyError, ValueError) as error:
+        msg = f"the Basic Format settings are damaged: {error}"
+        raise DocumentFileError(msg) from error
+
+
+def _entries(main: dict[str, Any]) -> tuple[str, ...]:
+    entries = main.get("entries", [])
+    if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
+        msg = "the history's entries are damaged"
+        raise DocumentFileError(msg)
+    return tuple(entries[-LIMIT:])
+
+
+_GRAPH_NAME = re.compile(r"y([1-9]|1\d|20)")
+
+
+def _graph_table(
+    part: object,
+) -> tuple[tuple[Graph, ...], tuple[float, float, float, float] | None]:
+    if not isinstance(part, dict):
+        msg = "the Graph & Table part is damaged"
+        raise DocumentFileError(msg)
+    graphs: list[Graph] = []
+    for item in part.get("functions", []):
+        if not (
+            isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and _GRAPH_NAME.fullmatch(item["name"])
+            and isinstance(item.get("expression"), str)
+            and isinstance(item.get("checked", True), bool)
+        ):
+            msg = "a Graph Editor entry is damaged"
+            raise DocumentFileError(msg)
+        graphs.append(Graph(item["name"], item["expression"], item.get("checked", True)))
+    window = part.get("window")
+    if window is None:
+        return tuple(graphs), None
+    if not (
+        isinstance(window, list)
+        and len(window) == _WINDOW_SIZE
+        and all(isinstance(v, int | float) and not isinstance(v, bool) for v in window)
+        and window[0] < window[1]
+        and window[2] < window[3]
+    ):
+        msg = "the View Window is damaged"
+        raise DocumentFileError(msg)
+    x_min, x_max, y_min, y_max = (float(v) for v in window)
+    return tuple(graphs), (x_min, x_max, y_min, y_max)

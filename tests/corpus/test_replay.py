@@ -14,6 +14,7 @@ CASES = list(load_cases())
 # SymPy's own spelling, which must never reach a result: roots, relations, logic, powers.
 SYMPY_TEXT = re.compile(r"CRootOf|RootOf|Eq\(|Ne\(|\*\*|\bTrue\b|\bFalse\b|Piecewise|~\(")
 REVIEWED = {case["id"]: case for case in CASES if case["status"] != "pending"}
+BY_ID = {case["id"]: case for case in CASES}
 
 
 @pytest.mark.corpus
@@ -22,13 +23,18 @@ def test_reviewed_case(request, case_id):
     case = REVIEWED[case_id]
     if case["status"] == "xfail":
         request.applymarker(pytest.mark.xfail(reason=case["xfail_reason"], strict=True))
-    outcome = run_case(case)
+    outcome = _outcome(case_id)
     assert outcome.passed, outcome.reason
 
 
 @cache
+def _outcome(case_id: str) -> Outcome:
+    """Each case runs once per session: the sweeps below reuse the reviewed cases' runs."""
+    return run_case(BY_ID[case_id])
+
+
 def _every_outcome() -> tuple[Outcome, ...]:
-    return tuple(map(run_case, CASES))
+    return tuple(_outcome(case["id"]) for case in CASES)
 
 
 @pytest.mark.corpus

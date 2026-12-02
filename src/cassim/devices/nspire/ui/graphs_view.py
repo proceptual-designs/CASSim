@@ -526,6 +526,7 @@ class GraphsView:
                 Viewport(graphs.window, width, height),
                 graphs.show_end_values,
                 (graphs.x_scale, graphs.y_scale),
+                graph_axis.digits(graphs),
             )
             for name, label in named.items():
                 box = graph_axis.box(label, self.text_scale())

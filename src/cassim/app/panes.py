@@ -1,4 +1,4 @@
-"""Reusable panes for the pseudocode teaching workspace."""
+"""Boxed panes, shared by the apps: the pseudocode workspace and the Scientific side column."""
 
 from __future__ import annotations
 
@@ -28,10 +28,12 @@ class PaneOptions:
     collapsed: bool = False
     on_change: Callable[[], None] | None = None
     title_controls: list[ft.Control] = field(default_factory=list)
+    on_close: Callable[[], None] | None = None  # a ✕ that hides the pane, when the app offers it
 
 
 class BoxedPane:
-    """A collapsible, vertically resizable pane with a persistent title row."""
+    """A collapsible, vertically resizable pane with a persistent title row, and a ✕ that hides
+    it when `PaneOptions.on_close` is given."""
 
     def __init__(
         self,
@@ -88,6 +90,7 @@ class BoxedPane:
                 *title_controls,
                 *([] if options.title_controls else [ft.Container(expand=True)]),
                 self.toggle_name,
+                *self._close_button(options.on_close),
             ],
             spacing=4,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -113,6 +116,19 @@ class BoxedPane:
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
         self._draw()
+
+    def _close_button(self, on_close: Callable[[], None] | None) -> list[ft.Control]:
+        if on_close is None:
+            return []
+        self.close = ft.IconButton(
+            icon=ft.Icons.CLOSE,
+            tooltip=f"Hide {self.title}",
+            on_click=lambda _: on_close(),
+            icon_size=16,
+            width=36,
+            height=36,
+        )
+        return [ft.Semantics(content=self.close, button=True, container=True)]
 
     def _draw(self) -> None:
         self.container.height = TITLE_HEIGHT if self.collapsed else self.height

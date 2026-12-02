@@ -42,6 +42,17 @@ class Syntax:
     primed_names: bool = False
     # `expr|{a=2,b=5}`: a list of conditions after `|` means all of them (the ClassPad)
     listed_conditions: bool = False
+    # What `expr|condition` gives when its values make a condition false: the ClassPad says
+    # `No Solution` (`g(5)` outside a Define's domain). Empty: the condition is set aside.
+    false_condition: str = ""
+    # `ans|-π≤x≤π` on a list of families `x=2·π·constn(1)+π/3` picks the members that meet it
+    # (the ClassPad); otherwise a condition on x leaves a family as it is
+    conditions_pick_families: bool = False
+    # Round brackets left open are closed at the end of the line: `(2` is 2 (the ClassPad)
+    closes_brackets: bool = False
+    # Above zero, a typed decimal is a fraction in Auto mode (the ClassPad's Standard), the
+    # nearest one with a denominator up to this: `0.234` is `117/500`. Zero: a decimal is a float.
+    decimal_fractions: int = 0
     # An unknown run of letters is single-letter variables: `ab` is `a·b` when no `ab` is stored
     # and it is not a built-in name or one of `whole_names` (the ClassPad's Var keyboard).
     # The evaluator applies it, since only it knows what is stored.

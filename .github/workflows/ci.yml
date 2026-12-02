@@ -36,13 +36,12 @@ jobs:
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             echo "browser=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          changed=$(git diff --name-only "$BASE"...HEAD)
-          echo "$changed"
-          if echo "$changed" | grep -qvE '^(docs/|corpus/|spikes/|tests/(unit|corpus|runtime)/|src/cassim/(core|stats|runtime|basic)/|[^/]+\.md$|LICENSE$)'; then
-            echo "browser=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "browser=false" >> "$GITHUB_OUTPUT"
-          fi
+          git diff --name-only "$BASE"...HEAD
+          # The rule is tools/local_ci.py's BROWSER_FREE, so a local run decides the same way
+          # If the check fails or says anything else, run the browser tests rather than skip them
+          needed=$(python3 -m tools.local_ci --browser-needed "$BASE") || needed=true
+          case "$needed" in true|false) ;; *) needed=true ;; esac
+          echo "browser=$needed" >> "$GITHUB_OUTPUT"
 
   python:
     needs: changes

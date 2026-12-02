@@ -16,7 +16,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from cassim.core.results import Result
-from cassim.device.engine import Engine, EngineError, RemoteSession, Reply, eval_op
+from cassim.device.engine import (
+    Engine,
+    EngineError,
+    RemoteSession,
+    Reply,
+    eval_op,
+    graph_compile_op,
+)
 from cassim.devices.classpad.dialect import settings as basic_format
 
 if TYPE_CHECKING:
@@ -87,10 +94,38 @@ class Calculator:
             tuple(found["warnings"]), found["hint"],
         )  # fmt: skip
 
+    async def define_graph(self, name: str, expression: str) -> tuple[str | None, str | None]:
+        """Define Graph Editor entry `name` (y1…) as `expression` in x, for drawing and for Main;
+        an empty one is deleted. Returns the engine's math source, or None and why not."""
+        if not expression.strip():
+            await self._send([eval_op(f"DelVar {name}", approximate=False)])
+            return None, None
+        try:
+            reply = await self._send([graph_compile_op(name, expression)])
+        except EngineError as error:
+            return None, str(error)
+        self.session.graph_inbox.pop(name, None)  # the reply is read here, not from the inbox
+        found = next((r for r in reply.get("graph_compiles", []) if r["name"] == name), None)
+        if found is None:
+            return None, "the engine sent no graph"
+        return found["source"], found["error"]
+
     async def set_ans(self, entry: str | None) -> None:
         """Make `ans` the result of `entry` (None clears it), before a recalculation."""
         self.session.set_ans(entry)
         await self._send([])
+
+    async def clear_variables(self) -> None:
+        """Edit > Clear All Variables: the engine forgets every variable but keeps the functions
+        made with Define (ClassPad emulator check 1, B2); the history stays."""
+        names = [row.name for row in self.session.variables() if not row.is_function]
+        if names:
+            await self._send([eval_op(f"DelVar {','.join(names)}", approximate=False)])
+
+    async def restart(self, settings: Settings) -> None:
+        """A new session with `settings` and no variables, before a document is opened."""
+        self.session = RemoteSession(self.session.id, settings)
+        await self.engine.reset({self.session.id: []})
 
     async def cancel(self) -> bool:
         """End the run in progress; False when there is none or the engine cannot stop it."""
@@ -134,6 +169,21 @@ class MainArea:
             pair = self.pairs[at]
             pair.show(await calculator.evaluate(pair.entry))
             progress(at)
+
+    async def replay(
+        self,
+        entries: tuple[str, ...] | list[str],
+        calculator: Calculator,
+        progress: Callable[[int], None] = lambda _index: None,
+    ) -> None:
+        """Replace the history with `entries`, each calculated in order (an opened document)."""
+        self.pairs.clear()
+        for at, entry in enumerate(entries):
+            await self.submit(entry, calculator)
+            progress(at)
+
+    def entries(self) -> list[str]:
+        return [pair.entry for pair in self.pairs]
 
     def clear(self) -> None:
         self.pairs.clear()

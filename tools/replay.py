@@ -18,7 +18,7 @@ import yaml
 import cassim.devices.nspire.dialect  # noqa: F401  (registers the Nspire's dialect)
 from cassim.core.dialect import Dialect, dialect_named
 from cassim.core.session import Result, Session, same_value
-from cassim.core.settings import PRESETS, Settings, updated
+from cassim.core.settings import PRESETS, Calc, Settings, updated
 from cassim.core.values import Void
 
 SEED = Path(__file__).parents[1] / "corpus" / "seed"
@@ -111,6 +111,8 @@ def _value_failure(
     # shows, in the same dialect as the case.
     reader = Session(dialect=dialect)
     reader.settings = replace(reader.settings, angle=settings.angle)
+    if settings.calc is Calc.APPROXIMATE:  # the ClassPad's Standard reads `0.5` as 1/2
+        reader.settings = replace(reader.settings, calc=Calc.APPROXIMATE)
     wanted = reader.eval(expected)
     if wanted.value is None or result.value is None:
         return f"{step['in']}: cannot read expected {expected}: {wanted.error}"
@@ -139,6 +141,12 @@ def run_case(case: Case) -> Outcome:
     session = Session(case_settings(case), dialect=case_dialect(case))
     texts: list[str] = []
     try:
+        # Graph & Table defines y1… as functions of x on the engine before Main uses them
+        for name, expression in case.get("graphs", {}).items():
+            defined = session.eval(f"{name}(x):={expression}")
+            if defined.error is not None:
+                reason = f"the graph {name}={expression} was refused: {defined.error}"
+                return Outcome(case["id"], passed=False, reason=reason)
         for step in case["steps"]:
             if failure := _run_step(session, step, texts):
                 return Outcome(case["id"], passed=False, reason=failure, texts=tuple(texts))

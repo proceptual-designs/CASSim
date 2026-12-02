@@ -9,8 +9,28 @@ The soft keyboard sits below the entry line, with its tabs down the left (Math1,
 Trig, Var, abc, Number) as on the device; each key types at the caret
 (`cassim.devices.classpad.keyboards`). The Keyboard button shows or hides it.
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards, the Action and Interactive
-menus, Save and Open, the Computer, Tablet and Handheld views and the skin.
+The Action menu inserts a command at the caret; the Interactive menu puts one in place of the
+selected part of the entry line (or at the caret), asking for any other arguments in a dialog,
+and runs the line (`cassim.devices.classpad.menus`).
+
+The ⚙ menu opens Basic Format and Default Setup, and the Edit menu works on the entry line, with
+Clear All Variables and Clear All asking first (`menus.EDIT`, `menus.SETTINGS`).
+
+The Doc menu is the shared one (SDD-15 section 9.4; decision 0033): Open, Save and Save as keep
+documents by name in the app's storage, Import and Export use `.cassim.json` files, and the work
+is kept through a reload. A document holds the Basic Format and the entries; opening one
+calculates them again (`cassim.devices.classpad.document`).
+
+The views (SDD-15 section 8): Computer is the work area wide, with the keypad as a panel.
+Handheld draws the device at its own proportions, scaled to the window (`skin`): the screen with
+its menu bar, toolbar, history (the entry line is its last line, and a tapped entry is changed
+in place), soft keyboard and status bar, then the icon panel, the hard keys and the keypad.
+Tablet puts those keys beside the screen. There, Menu shows the application menu on the screen.
+The size of the window picks the view until one is chosen. The skin is CASSim's own drawing in
+the theme's colours (`keyboards.ICON_PANEL`, `HARD_KEYS`, `KEYPAD`); Shift gives the guide's
+second functions.
+
+Still to come in slice 8e: 2D input, the Catalog and Advance keyboards and share links.
 """
 
 from __future__ import annotations
@@ -21,25 +41,64 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
-from cassim.app import about
+from cassim.app import about, sizes
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
-from cassim.app.cassim_menu import AppMenu, fill_cassim_menu
+from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
 from cassim.app.math_canvas import draw
+from cassim.app.saved import SavedDocuments
+from cassim.app.scene_canvas import canvas, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
-from cassim.devices.classpad import HELP_PAGE
+from cassim.devices.classpad import HELP_PAGE, document, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
+from cassim.devices.classpad.ui import skin
+from cassim.doc.serialize import SUFFIX, DocumentFileError
+from cassim.graph.sampling import Window
+from cassim.graph.zoom import parse_window_value, window_text, zoom_about
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
+    from cassim.device.wizard import Wizard
 
+AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
+HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
+KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
+MAIN_APP, GRAPH_APP, MENU_APP = "main", "graph", "menu"
+# The device's application menu, page one then page two, in its order (emulator screenshot
+# `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Only Main and Graph & Table are
+# built; the others keep their places, greyed.
+# Each has a Material icon that suggests it (CASSim's own, not the device's pictures).
+DEVICE_APPS = (
+    ("Main", "CALCULATE"),
+    ("eActivity", "EDIT_NOTE"),
+    ("Statistics", "BAR_CHART"),
+    ("Spreadsheet", "TABLE_CHART"),
+    ("Graph & Table", "SHOW_CHART"),
+    ("3D Graph", "VIEW_IN_AR"),
+    ("Geometry", "CHANGE_HISTORY"),
+    ("Picture Plot", "IMAGE"),
+    ("Interactive DiffCalc", "STACKED_LINE_CHART"),
+    ("Conics", "RADIO_BUTTON_UNCHECKED"),
+    ("DiffEq-Graph", "WAVES"),
+    ("NumSolve", "FUNCTIONS"),
+    ("Sequence", "FORMAT_LIST_NUMBERED"),
+    ("Financial", "ATTACH_MONEY"),
+    ("Program", "CODE"),
+    ("E-CON EA-200", "SENSORS"),
+    ("Communication", "USB"),
+    ("System", "SETTINGS_APPLICATIONS"),
+)
+APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's names
+GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
+HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -70,6 +129,26 @@ class ClassPadApp:
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
         self.capitals = False  # CAPS on the Var and abc keyboards
+        self.shift = False  # Shift waits for the next hard key
+        width, height = self.page.width, self.page.height
+        self.view = sizes.starting_view(width, height)
+        self.view_chosen = False  # the size picks the view until the person chooses one
+        self.landscape = sizes.is_landscape(width, height)
+        self.keypad_shown = False  # the keypad panel in Computer view
+        self.plan = skin.plan(self.view, width, height)  # the skin's scale (Handheld, Tablet)
+        self.graph = GraphTable()
+        self.app_name = MAIN_APP  # the application on the screen
+        self.doc_name = document.UNTITLED
+        self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
+        self.restored = False  # the document kept for a reload has been read back
+        self.saved = SavedDocuments(
+            self.page,
+            shell,
+            dump=self._dump,
+            load=self._load_saved,
+            changed=self._saved_changed,
+            said=lambda text: shell.notice("Saved", text),
+        )
         self._build()
 
     @property
@@ -81,21 +160,45 @@ class ClassPadApp:
     def _build(self) -> None:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
-        later = "Saving ClassPad documents comes in a later step"
+        later = "Share links for ClassPad documents come in a later step"
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
-            controls=[  # the shared sections (SDD-15 section 9.4); greyed until built
-                ft.MenuItemButton(content="New", on_click=lambda _: self.new_document()),
-                ft.MenuItemButton(content="Open…", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Save", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Save as…", disabled=True, tooltip=later),
+            controls=[  # the shared sections (SDD-15 section 9.4)
+                ft.MenuItemButton(content="New", on_click=lambda _: self.new_file()),
+                ft.MenuItemButton(content="Open…", on_click=lambda _: self.open_saved()),
+                ft.MenuItemButton(content="Save", on_click=lambda _: self.save()),
+                ft.MenuItemButton(content="Save as…", on_click=lambda _: self.save_as()),
                 ft.Divider(height=1, thickness=1),
-                ft.MenuItemButton(content="Import file…", disabled=True, tooltip=later),
-                ft.MenuItemButton(content="Export file…", disabled=True, tooltip=later),
+                ft.MenuItemButton(content="Import file…", on_click=lambda _: self.import_file()),
+                ft.MenuItemButton(
+                    content="Export file…", on_click=lambda _: self.page.run_task(self.export_file)
+                ),
                 ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
             ],
         )
+        self.settings_menu = ft.SubmenuButton(
+            content=ft.Icon(ft.Icons.SETTINGS, size=18),
+            tooltip="Settings",
+            controls=self._choices(menus.SETTINGS, self.settings_action),
+        )
+        self.edit_menu = ft.SubmenuButton(
+            content="Edit", controls=self._choices(menus.EDIT, self.edit_action)
+        )
+        self.undo_text: str | None = None  # Undo/Redo swaps the entry line with this
+        self.action_menu = ft.SubmenuButton(
+            content="Action", controls=self._menu_controls(menus.ACTION, self.insert_command)
+        )
+        self.interactive_menu = ft.SubmenuButton(
+            content="Interactive",
+            controls=self._menu_controls(
+                menus.INTERACTIVE, lambda item: self.interact(item.command)
+            ),
+        )
+        self.dialog_values: dict[str, ft.TextField | ft.Dropdown] = {}
+        self.dialog_problems = ft.Text("", size=13)
+        self.interacting = ("", 0, 0)  # the entry line and selection an Interactive item acts on
         self.status_words: dict[str, ft.Text] = {}
+        self.status_boxes: dict[str, ft.Container] = {}
         self.status_bar = ft.Row(
             [self._status_item(item) for item in _STATUS_ITEMS], spacing=4, tight=True
         )
@@ -123,37 +226,994 @@ class ClassPadApp:
         )
         self.keyboard_tabs = ft.Column(spacing=3, tight=True)
         self.keyboard_keys = ft.Column(spacing=3, tight=True)
-        self.keyboard_panel = ft.Row(
-            [self.keyboard_tabs, self.keyboard_keys],
-            spacing=8,
-            vertical_alignment=ft.CrossAxisAlignment.START,
-            alignment=ft.MainAxisAlignment.CENTER,
+        self.keyboard_panel = ft.Container(
+            ft.Row(
+                [self.keyboard_tabs, self.keyboard_keys],
+                spacing=4,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+                alignment=ft.MainAxisAlignment.CENTER,
+            )
         )
+        # The document's name, with * while it has changes not saved (FR-DOC-010)
+        self.doc_label = ft.Text("", size=13, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS)
         self.screen = ft.Container(self.history, expand=True, border_radius=6)
-        self.root = ft.Container(
-            ft.Column(
-                [
-                    ft.Row([ft.MenuBar(controls=[self.cassim_menu, self.doc_menu])]),
-                    self.screen,
-                    ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
-                    ft.Row(
-                        [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
-                        spacing=8,
-                    ),
-                    self.keyboard_panel,
-                    self.status_bar,
-                ],
-                spacing=6,
-                expand=True,
-            ),
-            padding=8,
+        self.main_part = ft.Column(
+            [
+                self.screen,
+                ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
+                ft.Row(
+                    [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
+                    spacing=8,
+                ),
+                self.keyboard_panel,
+            ],
+            spacing=6,
             expand=True,
         )
+        self._build_graph_part()
+        self.body = ft.Container(self.main_part, expand=True)
+        self.app_tabs = ft.Row(spacing=4, tight=True)  # Main and Graph & Table
+        self.screen_column = ft.Column(
+            [
+                ft.Row(
+                    [
+                        ft.MenuBar(
+                            controls=[
+                                self.cassim_menu,
+                                self.doc_menu,
+                                self.settings_menu,
+                                self.edit_menu,
+                                self.action_menu,
+                                self.interactive_menu,
+                            ]
+                        ),
+                        self.app_tabs,
+                        self.doc_label,
+                    ],
+                    spacing=12,
+                    wrap=True,  # a handheld's width puts the tabs on a second line
+                ),
+                self.body,
+                self.status_bar,
+            ],
+            spacing=6,
+            expand=True,
+        )
+        # The skin's keys (Handheld and Tablet; a panel in Computer view): the icon panel under
+        # the screen, the hard keys, and the keypad (digest section 2.1)
+        self.icon_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
+        self.hard_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
+        self.keypad = ft.Column(spacing=4, tight=True)
+        # Graph & Table's menus on the device's menu bar (the ⚙ menu is shared)
+        self.zoom_menu = ft.SubmenuButton(
+            content="Zoom", controls=self._choices(menus.ZOOM, self.zoom_action)
+        )
+        self.analysis_menu = ft.SubmenuButton(
+            content="Analysis", controls=self._choices(menus.ANALYSIS, self.zoom_action)
+        )
+        # each device menu and its label (the ⚙ menu has an icon)
+        self.device_menus: dict[ft.SubmenuButton, str] = {
+            self.settings_menu: "",
+            self.edit_menu: "Edit",
+            self.action_menu: "Action",
+            self.interactive_menu: "Interactive",
+            self.zoom_menu: "Zoom",
+            self.analysis_menu: "Analysis",
+        }
+        self.device = False  # Handheld or Tablet: the skin is drawn
+        self.app_menu_part = ft.ListView(expand=True)  # the application menu on the screen
+        self.graph_line = "y1"  # the Graph Editor's selected line
+        self.keyboard_before = True  # the soft keyboard to show again after the menu
+        self.device_menu_row = ft.Container()  # the screen's menu bar (Handheld, Tablet)
+        self.device_toolbar = ft.Container()  # and its toolbar
+        self.root = ft.Container(padding=8, expand=True)
+        self._arrange()
+
+    def _arrange(self) -> None:
+        """Lay out the view (SDD-15 section 8; SDD-16 section 4.3). Computer: the work area
+        wide, with the keypad as a panel beside it. Handheld and Tablet: the device, drawn at
+        its own proportions and scaled to the window (`skin`), with the keys under the screen
+        or beside it."""
+        self.device = self.view != sizes.COMPUTER
+        self.plan = skin.plan(self.view, self.page.width, self.page.height)
+        self._style_menus()
+        self._style_entry()
+        if not self.device:
+            self._arrange_computer()
+            return
+        theme, plan = self.theme, self.plan
+        px = plan.px
+        self.main_part.controls = [self.screen]
+        self.main_part.spacing = 0
+        self.screen.border_radius = 0
+        self.screen.border = ft.Border.all(1, theme.chip_edge)
+        self.screen.margin = ft.Margin.symmetric(horizontal=px(2))
+        self.history.padding = ft.Padding.symmetric(horizontal=px(4), vertical=px(2))
+        self.history.spacing = px(2)
+        self.status_bar.spacing = px(10)
+        screen = ft.Container(
+            ft.Column(
+                [
+                    self.device_menu_row,
+                    self.device_toolbar,
+                    self.body,
+                    self.keyboard_panel,
+                    ft.Container(
+                        self.status_bar,
+                        height=px(skin.STATUS_H),
+                        alignment=ft.Alignment.CENTER_LEFT,
+                        padding=ft.Padding.symmetric(horizontal=px(4)),
+                        border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
+                    ),
+                ],
+                spacing=0,
+            ),
+            width=px(skin.SCREEN_W),
+            height=px(skin.SCREEN_H),
+            bgcolor=theme.screen,
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        )
+        self.device_menu_row.height = px(skin.MENU_H)
+        self.device_toolbar.height = px(skin.TOOL_H)
+        self.keyboard_panel.height = px(skin.KEYBOARD_H)
+        self.keyboard_panel.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(3))
+        glass = ft.Container(
+            ft.Column([screen, self.icon_row], spacing=0, tight=True),
+            padding=px(skin.BEZEL),
+            border_radius=px(14),
+            bgcolor=theme.key_edge,
+        )
+        keys = ft.Column(
+            [self.hard_row, self.keypad],
+            spacing=px(skin.GAP),
+            tight=True,
+            width=px(skin.KEYS_W),
+        )
+        parts: list[ft.Control] = [glass, keys]
+        body = (
+            ft.Row(
+                parts,
+                spacing=px(skin.GAP),
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            if plan.side_by_side
+            else ft.Column(parts, spacing=px(skin.GAP), tight=True)
+        )
+        device = ft.Container(
+            body,
+            padding=px(skin.BODY_PAD),
+            border_radius=px(28),
+            bgcolor=theme.home_card,
+            border=ft.Border.all(px(skin.EDGE), theme.chip_edge),
+        )
+        bar = ft.Row(
+            [ft.MenuBar(controls=[self.cassim_menu, self.doc_menu]), self.doc_label],
+            spacing=12,
+            height=skin.BAR_H,
+        )
+        self.root.padding = skin.MARGIN
+        self.root.content = ft.Column(
+            [bar, ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)],
+            spacing=0,
+            scroll=ft.ScrollMode.AUTO,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            expand=True,
+        )
+
+    def _arrange_computer(self) -> None:
+        """Computer view: the menus, the work area and its entry line, the status bar, and the
+        keypad as a panel when it is on."""
+        if self.app_name == MENU_APP:  # the menu is on the device's screen only
+            self.app_name = MAIN_APP
+            self.body.content = self.main_part
+        self.main_part.controls = [
+            self.screen,
+            ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
+            ft.Row(
+                [self.entry, self.exe_button, self.cancel_button, self.keyboard_button], spacing=8
+            ),
+            self.keyboard_panel,
+        ]
+        self.main_part.spacing = 6
+        self.screen.border_radius = 6
+        self.screen.border = None
+        self.screen.margin = None
+        self.history.padding = 12
+        self.history.spacing = 6
+        self.status_bar.spacing = 4
+        self.keyboard_panel.height = None
+        self.keyboard_panel.padding = None
+        self.screen_column.controls = [
+            ft.Row(
+                [
+                    ft.MenuBar(
+                        controls=[
+                            self.cassim_menu,
+                            self.doc_menu,
+                            self.settings_menu,
+                            self.edit_menu,
+                            self.action_menu,
+                            self.interactive_menu,
+                        ]
+                    ),
+                    self.app_tabs,
+                    self.doc_label,
+                ],
+                spacing=12,
+                wrap=True,
+            ),
+            self.body,
+            self.status_bar,
+        ]
+        keys = ft.Column(
+            [self.icon_row, self.hard_row, self.keypad],
+            spacing=10,
+            tight=True,
+            width=KEYS_WIDTH,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        parts: list[ft.Control] = [self.screen_column]
+        if self.keypad_shown:
+            parts.append(keys)
+        self.root.padding = 8
+        self.root.content = ft.Row(
+            parts, spacing=16, expand=True, vertical_alignment=ft.CrossAxisAlignment.START
+        )
+
+    def _style_menus(self) -> None:
+        """The device's menus: small, on the screen's menu bar in Handheld and Tablet, as
+        ordinary menus in Computer view."""
+        px = self.plan.px
+        size = px(13)
+        compact = ft.ButtonStyle(
+            padding=ft.Padding.symmetric(horizontal=px(5)),
+            visual_density=ft.VisualDensity.COMPACT,
+            shape=ft.RoundedRectangleBorder(radius=0),
+        )
+        for menu, label in self.device_menus.items():
+            if not self.device:
+                menu.style = None
+                menu.content = label or ft.Icon(ft.Icons.SETTINGS, size=18)
+                continue
+            menu.style = compact
+            menu.content = (
+                ft.Text(label, size=size, color=self.theme.screen_text)
+                if label
+                else ft.Icon(ft.Icons.SETTINGS, size=size + 1, color=self.theme.screen_text)
+            )
+
+    def _style_entry(self) -> None:
+        """The entry line: in Handheld and Tablet it is the history's last line, as on the
+        device; in Computer view it is a field under the history."""
+        entry = self.entry
+        if self.device:
+            entry.border = ft.InputBorder.NONE
+            entry.hint_text = None
+            entry.content_padding = ft.Padding.all(0)
+            entry.text_size = self.plan.px(14)
+            entry.color = self.theme.screen_text  # on the device's light screen
+            entry.cursor_color = self.theme.screen_text
+            entry.expand = False
+        else:
+            entry.border = None
+            entry.hint_text = "Type an entry, then EXE (Enter)"
+            entry.content_padding = None
+            entry.text_size = None
+            entry.color = entry.cursor_color = None
+            entry.expand = True
+
+    def _draw_device_bars(self) -> None:
+        """The screen's menu bar and toolbar for the application showing (Handheld, Tablet)."""
+        if not self.device:
+            return
+        theme, px = self.theme, self.plan.px
+        graph = self.app_name == GRAPH_APP
+        on_menu = self.app_name == MENU_APP
+        self.device_toolbar.visible = not on_menu
+        if on_menu:  # the menu shows MENU and ⚙ only, as on the device
+            self._draw_app_menu()
+            self.device_menu_row.content = ft.Row(
+                [
+                    ft.Text("MENU", size=px(12), color=theme.screen_text),
+                    ft.MenuBar(
+                        controls=[self.settings_menu],
+                        style=ft.MenuStyle(
+                            padding=0,
+                            bgcolor=theme.screen,
+                            elevation=0,
+                            shape=ft.RoundedRectangleBorder(radius=0),
+                        ),
+                    ),
+                ],
+                spacing=px(2),
+            )
+            self.device_menu_row.padding = ft.Padding.only(left=px(6))
+            return
+        shown: list[ft.Control] = (
+            [self.settings_menu, self.zoom_menu, self.analysis_menu]
+            if graph
+            else [self.settings_menu, self.edit_menu, self.action_menu, self.interactive_menu]
+        )
+        close = ft.Container(
+            ft.Text("✕", size=px(12), color=theme.menu_disabled),
+            width=px(18),
+            height=px(16),
+            alignment=ft.Alignment.CENTER,
+            border=ft.Border.all(1, theme.menu_disabled),
+            tooltip="Close: Main has one window here",
+        )
+        self.device_menu_row.content = ft.Row(
+            [
+                ft.MenuBar(
+                    controls=shown,
+                    style=ft.MenuStyle(
+                        padding=0,
+                        bgcolor=theme.screen,
+                        elevation=0,
+                        shape=ft.RoundedRectangleBorder(radius=0),
+                    ),
+                ),
+                close,
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            spacing=0,
+        )
+        self.device_menu_row.padding = ft.Padding.only(right=px(3))
+        tools = (
+            [
+                self._tool("View Window", self.open_view_window, icon=ft.Icons.TUNE),
+                self._tool("Zoom in", lambda: self.zoom(0.5), icon=ft.Icons.ZOOM_IN),
+                self._tool("Zoom out", lambda: self.zoom(2.0), icon=ft.Icons.ZOOM_OUT),
+                self._tool(
+                    "Initialize",
+                    lambda: self.set_window(DEFAULT_WINDOW),
+                    icon=ft.Icons.CROP_FREE,
+                ),
+                self._tool("Trace (not built yet)", None, icon=ft.Icons.TIMELINE),
+            ]
+            if graph
+            else [
+                self._tool(
+                    "0.5 ⇄ ½: Standard or Decimal", lambda: self.toggle("format"), text="0.5⇄½"
+                ),
+                self._tool("Drag and drop (not built yet)", None, icon=ft.Icons.PAN_TOOL),
+                self._tool(
+                    "Simplify", lambda: self.press(kb.Key("Simp", "simplify()", 1)), text="Simp"
+                ),
+                self._tool("Graph (not built yet)", None, icon=ft.Icons.SHOW_CHART),
+            ]
+        )
+        self.device_toolbar.content = ft.Row(tools, spacing=px(3))
+        self.device_toolbar.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(2))
+        self.device_toolbar.bgcolor = theme.sheet_header
+        self.device_toolbar.border = ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge))
+
+    def _tool(
+        self,
+        tip: str,
+        act: Callable[[], object] | None,
+        *,
+        icon: ft.IconData | None = None,
+        text: str = "",
+    ) -> ft.Control:
+        """A toolbar button; one CASSim does not have yet is greyed (SDD-15)."""
+        theme, px = self.theme, self.plan.px
+        colour = theme.screen_text if act else theme.menu_disabled
+        content: ft.Control = (
+            ft.Icon(icon, size=px(15), color=colour)
+            if icon is not None
+            else ft.Text(text, size=px(11), color=colour, no_wrap=True)
+        )
+        return ft.Container(
+            content,
+            height=px(skin.TOOL_H - 6),
+            padding=ft.Padding.symmetric(horizontal=px(4)),
+            alignment=ft.Alignment.CENTER,
+            bgcolor=theme.screen,
+            border=ft.Border.all(1, theme.chip_edge),
+            border_radius=px(3),
+            tooltip=tip,
+            on_click=(lambda _: act()) if act else None,
+            ink=False,
+        )
+
+    # ---- Graph & Table (SDD-16 section 5): the Graph Editor above the graph, as on the device ---
+
+    def _build_graph_part(self) -> None:
+        self.graph_labels: dict[str, ft.Text] = {}
+        self.graph_rows: dict[str, tuple[ft.Checkbox, ft.TextField, ft.Text]] = {}
+        rows: list[ft.Control] = []
+        for function in self.graph.functions:
+            name = function.name
+            tick = ft.Checkbox(
+                value=function.checked,
+                tooltip=f"Draw {name}",
+                on_change=lambda event, name=name: self.tick_graph(name, bool(event.control.value)),
+            )
+            field = ft.TextField(
+                dense=True,
+                expand=True,
+                on_submit=lambda event, name=name: self.define_graph(
+                    name, event.control.value or ""
+                ),
+                on_blur=lambda event, name=name: self.define_graph(
+                    name, event.control.value or "", only_changed=True
+                ),
+                on_focus=lambda _, name=name: self._graph_focus(name),
+                on_selection_change=self._selected,
+            )
+            problem = ft.Text("", size=12, visible=False)
+            self.graph_rows[name] = (tick, field, problem)
+            label = ft.Text(f"{name}:", width=34, weight=ft.FontWeight.W_600)
+            self.graph_labels[name] = label
+            rows.append(ft.Column([ft.Row([tick, label, field], spacing=4), problem], spacing=0))
+        self.graph_editor = ft.ListView(rows, spacing=2, padding=4, expand=True)
+        self.graph_canvas = ft.Container(
+            height=GRAPH_HEIGHT, border_radius=6, clip_behavior=ft.ClipBehavior.HARD_EDGE
+        )
+        self.graph_toolbar = toolbar = ft.Row(
+            [
+                ft.OutlinedButton("View Window…", on_click=lambda _: self.open_view_window()),
+                ft.OutlinedButton("Zoom in", on_click=lambda _: self.zoom(0.5)),
+                ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom(2.0)),
+                ft.OutlinedButton("Initialize", on_click=lambda _: self.set_window(DEFAULT_WINDOW)),
+            ],
+            spacing=6,
+            wrap=True,
+        )
+        self.graph_part = ft.Column(
+            [toolbar, self.graph_editor, self.graph_canvas], spacing=6, expand=True
+        )
+
+    def show_app(self, name: str) -> None:
+        """Main or Graph & Table on the screen (the icon panel's Menu and Main keys), or the
+        application menu on the device's screen."""
+        if name == MENU_APP and self.app_name != MENU_APP:  # the menu has no keyboard
+            self.keyboard_before = bool(self.keyboard_panel.visible)
+            self.keyboard_panel.visible = False
+        elif name != MENU_APP and self.app_name == MENU_APP:
+            self.keyboard_panel.visible = self.keyboard_before
+        self.app_name = name
+        end = len(self.field.value or "")  # the keys type at the end of the app's line
+        self.selection = (end, end)
+        parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
+        self.body.content = parts.get(name, self.main_part)
+        self.refresh()
+
+    def _menu_key(self) -> None:
+        """The icon panel's Menu: the application menu, on the screen as on the device; in
+        Computer view, a dialog."""
+        if self.device:
+            self.show_app(MENU_APP)
+        else:
+            self.open_app_menu()
+
+    def _draw_app_menu(self) -> None:
+        """The application menu on the device's screen: Main across the top, the others in
+        pairs; those CASSim does not have are greyed."""
+        theme, px = self.theme, self.plan.px
+        built = {label: name for name, label in APP_LABELS.items()}
+
+        tiles = [getattr(theme, f"plot_{n}") for n in range(1, 7)]
+
+        def button(at: int, width: float) -> ft.Control:
+            label, icon = DEVICE_APPS[at]
+            name = built.get(label)
+            tile = ft.Container(
+                ft.Icon(getattr(ft.Icons, icon), size=px(22), color=theme.accent_text),
+                width=px(36),
+                height=px(36),
+                alignment=ft.Alignment.CENTER,
+                bgcolor=tiles[at % len(tiles)],
+                border_radius=px(4),
+                opacity=1.0 if name else 0.45,
+            )
+            words = ft.Text(
+                label,
+                size=px(11),
+                weight=ft.FontWeight.W_600,
+                color=theme.key_text if name else theme.menu_disabled,
+                expand=True,
+            )
+            return ft.Container(
+                ft.Row([tile, words], spacing=px(6)),
+                width=px(width),
+                height=px(44),
+                padding=ft.Padding.symmetric(horizontal=px(3)),
+                alignment=ft.Alignment.CENTER_LEFT,
+                bgcolor=theme.key,
+                border=ft.Border.all(px(2), theme.chip_edge if name else theme.menu_disabled),
+                border_radius=px(6),
+                tooltip=None if name else "Not in CASSim's ClassPad yet",
+                on_click=(lambda _, name=name: self.show_app(name)) if name else None,
+                ink=False,
+            )
+
+        rows: list[ft.Control] = [button(0, skin.SCREEN_W - 16)]
+        half = (skin.SCREEN_W - 16 - 10) / 2
+        rows += [
+            ft.Row(
+                [button(at, half) for at in range(first, min(first + 2, len(DEVICE_APPS)))],
+                spacing=px(10),
+            )
+            for first in range(1, len(DEVICE_APPS), 2)
+        ]
+        self.app_menu_part.controls = rows
+        self.app_menu_part.spacing = px(8)
+        self.app_menu_part.padding = px(8)
+
+    def open_app_menu(self) -> ft.AlertDialog:
+        """The icon panel's Menu: the applications CASSim's ClassPad has, and Home."""
+
+        def go(name: str) -> Callable[[object], None]:
+            def pick(_: object) -> None:
+                self.page.pop_dialog()
+                self.show_app(name)
+
+            return pick
+
+        def home(_: object) -> None:
+            self.page.pop_dialog()
+            self._home()
+
+        items: list[ft.Control] = [
+            ft.ListTile(title=ft.Text(label), on_click=go(name))
+            for name, label in APP_LABELS.items()
+        ]
+        if getattr(self.shell, "home", None) is not None:
+            items.append(ft.ListTile(title=ft.Text("Home"), on_click=home))
+        dialog = ft.AlertDialog(
+            title=ft.Text("Menu"),
+            content=ft.Column(items, tight=True, spacing=0),
+            actions=[ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog())],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def _draw_app_tabs(self) -> None:
+        theme = self.theme
+
+        def tab(name: str) -> ft.Control:
+            on = name == self.app_name
+            return ft.TextButton(
+                APP_LABELS[name],
+                on_click=lambda _: self.show_app(name),
+                style=ft.ButtonStyle(color=theme.ctrl_on if on else theme.panel_text),
+            )
+
+        self.app_tabs.controls = [tab(name) for name in APP_LABELS]
+
+    def _draw_graph_part(self) -> None:
+        theme, px = self.theme, self.plan.px
+        colours = _graph_colours(theme)
+        size = px(13) if self.device else None
+        for index, function in enumerate(self.graph.functions):
+            tick, field, problem = self.graph_rows[function.name]
+            tick.value = function.checked and bool(function.expression)  # empty: unticked
+            tick.visual_density = ft.VisualDensity.COMPACT if self.device else None
+            tick.scale = 0.8 * self.plan.scale if self.device else None
+            problem.value, problem.visible = function.error, bool(function.error)
+            problem.color = theme.error
+            label = self.graph_labels[function.name]
+            label.color = colours[f"curve{index % len(_CURVES) + 1}"]
+            label.size, field.text_size = size, size
+            label.width = px(30) if self.device else 34
+            field.border = ft.InputBorder.NONE if self.device else None
+            field.content_padding = ft.Padding.all(0) if self.device else None
+            field.color = field.cursor_color = theme.screen_text if self.device else None
+        self.graph_toolbar.visible = not self.device  # the device's toolbar has these
+        self.graph_editor.padding = px(2) if self.device else 4
+        self.graph_editor.spacing = 0 if self.device else 2
+        height = self._graph_height()
+        self.graph_canvas.height = height
+        self.graph_canvas.border_radius = 0 if self.device else 6
+        self.graph_canvas.border = ft.Border.all(1, theme.chip_edge) if self.device else None
+        self.graph_canvas.bgcolor = theme.screen
+        if self.app_name == GRAPH_APP:
+            scene = self.graph.scene(self._graph_width(), height)
+            self.graph_canvas.content = canvas(scene, colours)
+
+    def _graph_height(self) -> float:
+        """The graph's height: the lower half of the screen's work area on the device."""
+        if not self.device:
+            return GRAPH_HEIGHT
+        used = skin.MENU_H + skin.TOOL_H + skin.STATUS_H
+        if self.keyboard_panel.visible:
+            used += skin.KEYBOARD_H
+        return self.plan.px((skin.SCREEN_H - used) / 2)
+
+    def _fill_graph_fields(self) -> None:
+        """Put the entries' expressions in the Graph Editor (after a document is opened); a
+        redraw leaves the fields alone, so typing that is not entered yet stays."""
+        for function in self.graph.functions:
+            self.graph_rows[function.name][1].value = function.expression
+
+    def _graph_width(self) -> float:
+        """The graph's width in the current view, from the window's width."""
+        page = self.page.width or sizes.DEFAULT_WIDTH
+        if self.device:
+            return self.plan.px(skin.SCREEN_W - 6)
+        keys = KEYS_WIDTH + 16 if self.view == sizes.TABLET or self.keypad_shown else 0
+        return max(200.0, page - keys - 36)
+
+    def tick_graph(self, name: str, checked: bool) -> None:
+        self.graph.named(name).checked = checked
+        self.refresh()
+
+    def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
+        """Define `name` as `expression` on the engine, then draw (Enter in the Graph Editor)."""
+        expression = expression.strip()
+        if only_changed and expression == self.graph.named(name).expression:
+            return
+        self.page.run_task(self._define_graph, name, expression)
+
+    async def _define_graph(self, name: str, expression: str) -> None:
+        function = self.graph.named(name)
+        function.expression = expression
+        source, error = await self.calculator.define_graph(name, expression)
+        function.define(source, error)
+        self.refresh()
+
+    async def _define_graphs(self) -> None:
+        """Define every Graph Editor entry that holds an expression (an opened document)."""
+        for function in self.graph.functions:
+            if function.expression:
+                source, error = await self.calculator.define_graph(
+                    function.name, function.expression
+                )
+                function.define(source, error)
+
+    def zoom_action(self, action: str) -> None:
+        """A Zoom menu item."""
+        if action == "zoom_in":
+            self.zoom(0.5)
+        elif action == "zoom_out":
+            self.zoom(2.0)
+        elif action == "initialize":
+            self.set_window(DEFAULT_WINDOW)
+
+    def set_window(self, window: Window) -> None:
+        self.graph.window = window
+        self.refresh()
+
+    def zoom(self, factor: float) -> None:
+        """Zoom In (0.5) or Out (2) about the middle of the window, as the device's Zoom does."""
+        w = self.graph.window
+        self.set_window(zoom_about(w, (w.x_min + w.x_max) / 2, (w.y_min + w.y_max) / 2, factor))
+
+    def open_view_window(self) -> ft.AlertDialog:
+        """View Window: the x and y ranges (the scales and the other fields come later)."""
+        w = self.graph.window
+        names = ("xmin", "xmax", "ymin", "ymax")
+        fields = {
+            name: ft.TextField(label=name, value=window_text(value), dense=True, width=140)
+            for name, value in zip(names, (w.x_min, w.x_max, w.y_min, w.y_max), strict=True)
+        }
+        problem = ft.Text("", size=12)
+
+        def done(_: object) -> None:
+            try:
+                values = [parse_window_value(fields[name].value or "") for name in names]
+                window = Window(*values)
+            except ValueError as error:
+                problem.value = str(error).capitalize()
+                problem.color = self.theme.error
+                _safe_update(dialog)
+                return
+            self.page.pop_dialog()
+            self.set_window(window)
+
+        def initial(_: object) -> None:
+            d = DEFAULT_WINDOW
+            for name, value in zip(names, (d.x_min, d.x_max, d.y_min, d.y_max), strict=True):
+                fields[name].value = window_text(value)
+            _safe_update(dialog)
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("View Window"),
+            content=ft.Column(
+                [
+                    ft.Row([fields["xmin"], fields["xmax"]]),
+                    ft.Row([fields["ymin"], fields["ymax"]]),
+                    problem,
+                ],
+                tight=True,
+            ),
+            actions=[
+                ft.TextButton("Default", on_click=initial),
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def _draw_hard_keys(self) -> None:
+        if self.device:
+            self._draw_device_keys()
+            return
+        touch = self.view != sizes.COMPUTER
+        height = sizes.target(touch=touch)
+        for row in (self.icon_row, self.hard_row):  # as the skin left them: back to a panel's
+            row.spacing, row.wrap, row.height = 4, True, None
+            row.alignment = ft.MainAxisAlignment.START
+        self.keypad.spacing = 4
+        self.icon_row.controls = [self._hard_key(key, 56, height) for key in kb.ICON_PANEL]
+        widths = {kb.KEYBOARD: 76, kb.SHIFT: 56, kb.CLEAR: 56}
+        self.hard_row.controls = [
+            self._hard_key(key, widths.get(key.action, 44), height) for key in kb.HARD_KEYS
+        ]
+        self.keypad.controls = [
+            ft.Row([self._hard_key(key, 56, height) for key in row], spacing=4, tight=True)
+            for row in kb.KEYPAD.rows
+        ]
+
+    def _hard_key(self, key: kb.Key, width: int, height: int) -> ft.Control:
+        theme = self.theme
+        on = key.action == kb.SHIFT and self.shift
+        label = ft.Text(
+            key.label,
+            size=14,
+            italic=key.italic,
+            color=theme.key_text if key.enabled else theme.menu_disabled,
+            no_wrap=True,
+        )
+        tip = key.tip or None
+        after = kb.shifted(key)
+        if after is not None:
+            tip = f"{tip or key.label}; after Shift: {after.label}"
+        box = self._key_box(
+            label,
+            (lambda _, key=key: self.press(key)) if key.enabled else None,
+            size=(width, height),
+            bgcolor=theme.modifier_on if on else theme.key,
+            tip=tip,
+        )
+        if key.italic or key.action == kb.EXE:  # x, y, z and EXE stand out, as on the device
+            box.border = ft.Border.all(2, theme.key_outline)
+        return box
+
+    def _draw_device_keys(self) -> None:
+        """The skin's keys (Handheld, Tablet; user's guide p. 10): the icon panel under the
+        screen, the keys above the keypad, and the keypad, in the device's places."""
+        theme, px = self.theme, self.plan.px
+        self.icon_row.controls = [self._icon(key) for key in kb.ICON_PANEL]
+        self.icon_row.spacing = 0
+        self.icon_row.wrap = False
+        self.icon_row.height = px(skin.ICON_H)
+        self.icon_row.alignment = ft.MainAxisAlignment.SPACE_AROUND
+        hard = {key.action: key for key in kb.HARD_KEYS}
+
+        def side(*actions: str) -> ft.Control:
+            return ft.Column(
+                [
+                    self._device_key(hard[action], (skin.HARD_KEY_W, skin.HARD_KEY_H), "digit")
+                    for action in actions
+                ],
+                spacing=0,
+                tight=True,
+            )
+
+        def arrow(action: str, size: tuple[float, float]) -> ft.Control:
+            key = hard[action]
+            return ft.Container(
+                ft.Text(key.label, size=px(11), color=theme.key_text),
+                width=px(size[0]),
+                height=px(size[1]),
+                alignment=ft.Alignment.CENTER,
+                tooltip=key.tip,
+                on_click=lambda _: self.press(key),
+                ink=False,
+            )
+
+        third = skin.PAD_H / 3
+        pad = ft.Container(
+            ft.Column(
+                [
+                    arrow(kb.UP, (skin.PAD_W, third)),
+                    ft.Row(
+                        [
+                            arrow(kb.LEFT, (skin.PAD_W / 3, third)),
+                            ft.Container(
+                                width=px(skin.PAD_W / 3),
+                                height=px(8),
+                                border_radius=px(4),
+                                bgcolor=theme.key,
+                            ),
+                            arrow(kb.RIGHT, (skin.PAD_W / 3, third)),
+                        ],
+                        spacing=0,
+                        tight=True,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    arrow(kb.DOWN, (skin.PAD_W, third)),
+                ],
+                spacing=0,
+                tight=True,
+            ),
+            width=px(skin.PAD_W),
+            height=px(skin.PAD_H),
+            border_radius=px(skin.PAD_H / 2),
+            border=ft.Border.all(px(2), theme.chip_edge),
+            bgcolor=theme.key_edge,
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        )
+        self.hard_row.controls = [
+            side(kb.KEYBOARD, kb.SHIFT),
+            pad,
+            side(kb.BACKSPACE, kb.CLEAR),
+        ]
+        self.hard_row.wrap = False
+        self.hard_row.spacing = 0
+        self.hard_row.alignment = ft.MainAxisAlignment.SPACE_BETWEEN
+        self.hard_row.vertical_alignment = ft.CrossAxisAlignment.CENTER
+        self.hard_row.height = px(skin.HARD_H)
+        rows: list[ft.Control] = []
+        for at, row in enumerate(kb.KEYPAD.rows):
+            widths = skin.keypad_widths(at, len(row))
+            last = len(row) - 1
+            keys = [
+                self._device_key(
+                    key,
+                    (width, skin.KEYPAD_ROW_H),
+                    "digit" if at == 0 or index in {0, last} else "nav",
+                    gap=(skin.keypad_gap(at, len(row)), skin.KEYPAD_GAP),
+                )
+                for index, (key, width) in enumerate(zip(row, widths, strict=True))
+            ]
+            rows.append(ft.Row(keys, spacing=0, tight=True))
+        self.keypad.controls = rows
+        self.keypad.spacing = 0
+        self.keypad.horizontal_alignment = ft.CrossAxisAlignment.CENTER
+
+    def _device_key(
+        self,
+        key: kb.Key,
+        size: tuple[float, float],
+        style: str,
+        *,
+        gap: tuple[float, float] = (0, 8),
+    ) -> ft.Control:
+        """A hard key in device units. It takes taps over half the gap round it too, so a
+        finger finds it as easily as the stylus does."""
+        theme, px = self.theme, self.plan.px
+        fill, text = theme.key_colours(style)
+        if key.action == kb.EXE:
+            fill, text = theme.accent, theme.accent_text
+        elif key.action == kb.SHIFT:
+            text = theme.modifier_on if self.shift else theme.panel_accent
+        label = {kb.BACKSPACE: "←"}.get(key.action, key.label)
+        tip = key.tip or None
+        after = kb.shifted(key)
+        if after is not None:
+            tip = f"{tip or key.label}; after Shift: {after.label}"
+        face = ft.Container(
+            ft.Text(
+                label,
+                size=px(13),
+                italic=key.italic,
+                color=text if key.enabled else theme.menu_disabled,
+                weight=ft.FontWeight.W_600,
+                no_wrap=True,
+            ),
+            width=px(size[0]),
+            height=px(size[1]),
+            alignment=ft.Alignment.CENTER,
+            bgcolor=fill,
+            border_radius=px(5),
+        )
+        return ft.Container(
+            face,
+            padding=ft.Padding.symmetric(horizontal=px(gap[0] / 2), vertical=px(gap[1] / 2)),
+            on_click=(lambda _: self.press(key)) if key.enabled else None,
+            tooltip=tip,
+            ink=False,
+        )
+
+    def _icon(self, key: kb.Key) -> ft.Control:
+        """An icon panel key: its name above its picture. The pictures are generic Material
+        icons, never the device's own."""
+        theme, px = self.theme, self.plan.px
+        icons = {
+            kb.SETTINGS: ft.Icons.SETTINGS,
+            kb.MENU: ft.Icons.GRID_VIEW,
+            kb.MAIN: ft.Icons.CALCULATE,
+            kb.RESIZE: ft.Icons.OPEN_IN_FULL,
+            kb.SWAP: ft.Icons.SWAP_VERT,
+            kb.ROTATE: ft.Icons.SCREEN_ROTATION,
+            kb.ESC: ft.Icons.UNDO,
+        }
+        names = {kb.SETTINGS: "Settings"}
+        colour = theme.panel_text if key.enabled else theme.menu_disabled
+        picture = ft.Icon(icons[key.action], size=px(18), color=colour)
+        return ft.Container(
+            ft.Column(
+                [ft.Text(names.get(key.action, key.label), size=px(9), color=colour), picture],
+                spacing=0,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            width=px(skin.SCREEN_W / len(kb.ICON_PANEL)),
+            height=px(skin.ICON_H),
+            alignment=ft.Alignment.CENTER,
+            tooltip=key.tip or None,
+            on_click=(lambda _: self.press(key)) if key.enabled else None,
+            ink=False,
+        )
+
+    def set_view(self, view: str, *, chosen: bool) -> None:
+        """Show `view`; one the person chose stays until the app closes (SDD-15 section 8.4)."""
+        self.view = view
+        self.view_chosen = self.view_chosen or chosen
+        self._relayout()
+
+    def _relayout(self) -> None:
+        """Lay out the view again. The screen moves to a new parent, so the whole page is
+        sent: updating the root alone leaves the browser showing the old layout."""
+        self._arrange()
+        self.refresh_cassim_menu()
+        self.refresh()
+        _safe_update(self.page)
+
+    def _resized(self) -> None:
+        width, height = self.page.width, self.page.height
+        landscape = sizes.is_landscape(width, height)
+        turned, self.landscape = landscape != self.landscape, landscape
+        if sizes.repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
+            view = sizes.starting_view(width, height)
+            if view != self.view:
+                self.set_view(view, chosen=False)
+                return
+        self._relayout()  # Handheld's width follows the window's
+
+    def _menu_controls(
+        self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
+    ) -> list[ft.Control]:
+        """A device menu's items: submenus open, commands the dialect lacks are greyed."""
+        controls: list[ft.Control] = []
+        for item in items:
+            if item.items:
+                controls.append(
+                    ft.SubmenuButton(
+                        content=item.label, controls=self._menu_controls(item.items, pick)
+                    )
+                )
+                continue
+            ready = menus.enabled(item)
+            controls.append(
+                ft.MenuItemButton(
+                    content=item.label,
+                    disabled=not ready,
+                    tooltip=None if ready else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, item=item: pick(item),
+                )
+            )
+        return controls
+
+    def _choices(
+        self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
+    ) -> list[ft.Control]:
+        """The Edit or Settings menu: the device's items in its order, unbuilt ones greyed."""
+        controls: list[ft.Control] = []
+        for choice in choices:
+            if choice.rule:
+                controls.append(ft.Divider(height=1, thickness=1))
+            controls.append(
+                ft.MenuItemButton(
+                    content=choice.label,
+                    disabled=not choice.action,
+                    tooltip=None if choice.action else "Not in CASSim's ClassPad yet",
+                    on_click=lambda _, action=choice.action: pick(action),
+                )
+            )
+        return controls
 
     def _status_item(self, item: str) -> ft.Control:
         word = ft.Text("", size=13, weight=ft.FontWeight.W_600)
         self.status_words[item] = word
-        return ft.Container(
+        box = self.status_boxes[item] = ft.Container(
             word,
             padding=ft.Padding.symmetric(horizontal=8, vertical=3),
             border_radius=4,
@@ -161,6 +1221,7 @@ class ClassPadApp:
             on_click=None if item == "assistant" else lambda _, item=item: self.toggle(item),
             ink=False,
         )
+        return box
 
     # ---- the shell --------------------------------------------------------------------------
 
@@ -168,13 +1229,16 @@ class ClassPadApp:
         self.page.title = f"{about.product_name()} ClassPad"
         self.page.padding = 0
         self.page.on_keyboard_event = None
-        self.page.on_resize = None
+        self.page.on_resize = lambda _: self._resized()
         error = await self.shell.load_appearance()
         self.page.controls.clear()
         self.page.add(self.root)
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
+        self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        await self._restore()
+        self.refresh()
 
     def unmount(self) -> None:
         self.page.controls.clear()
@@ -184,16 +1248,35 @@ class ClassPadApp:
         return getattr(self.shell, "offers", None) or BrowserOffers()
 
     def refresh_cassim_menu(self) -> None:
-        """The CASSim menu shared by every app (SDD-15 section 4). The views come with the skin."""
-        facts = AppMenu(home=getattr(self.shell, "home", None) is not None, settings=False)
+        """The CASSim menu shared by every app (SDD-15 section 4): the three views, and the
+        keypad as a panel in Computer view (the other views always show it)."""
+        computer = self.view == sizes.COMPUTER
+        keypad = Panel(
+            "keypad",
+            "Keypad",
+            shown=self.keypad_shown or not computer,
+            enabled=computer,
+            hint="" if computer else "Always shown in this view",
+        )
+        facts = AppMenu(
+            home=getattr(self.shell, "home", None) is not None,
+            views=STANDARD_VIEWS,
+            view=self.view,
+            panels=(keypad,),
+            phone=sizes.page_is_phone(self.page),
+            settings=False,
+        )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
     def cassim_action(self, action: str) -> None:
         own: dict[str, Callable[[], object]] = {
             "home": self._home,
             "appearance": self.open_appearance,
+            "panel:keypad": self.toggle_keypad,
         }
-        if action in own:
+        if action.startswith("view:"):
+            self.set_view(action.removeprefix("view:"), chosen=True)
+        elif action in own:
             own[action]()
         else:
             self.shell.menu_action(action, HELP_PAGE)
@@ -220,6 +1303,7 @@ class ClassPadApp:
         self.page.theme_mode = self.appearance.mode
         self.screen.bgcolor = theme.screen
         self.editing_label.color = theme.panel_accent
+        self._arrange()  # the device's body and screen edge are in the theme's colours
         self.refresh_cassim_menu()
         self.refresh()
         _safe_update(self.page)
@@ -233,11 +1317,22 @@ class ClassPadApp:
             _STATUS_ITEMS, basic_format.status_words(self.calculator.settings), strict=True
         ):
             self.status_words[item].value = word
-            self.status_words[item].color = theme.panel_text
-        self.history.controls = [
-            self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)
-        ]
+            self.status_words[item].color = theme.screen_text if self.device else theme.panel_text
+            self.status_words[item].size = self.plan.px(11) if self.device else 13
+            self.status_boxes[item].padding = (
+                ft.Padding.symmetric(horizontal=self.plan.px(4))
+                if self.device
+                else ft.Padding.symmetric(horizontal=8, vertical=3)
+            )
+        rows = [self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)]
+        if self.device and self.editing is None:  # the entry line is the history's last line
+            rows.append(self.entry)
+        self.history.controls = rows
+        self._draw_device_bars()
         self._draw_keyboard()
+        self._draw_hard_keys()
+        self._draw_app_tabs()
+        self._draw_graph_part()
         busy = self.busy
         self.exe_button.disabled = busy
         self.cancel_button.visible = busy
@@ -247,10 +1342,15 @@ class ClassPadApp:
             self.editing_label.value = (
                 f"Changing entry {(self.editing or 0) + 1}: EXE calculates it and those below"
             )
+        self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
+        self.doc_label.color = theme.panel_text
         _safe_update(self.root)
+        self._autosave()
 
     def _pair_row(self, index: int, pair: Pair) -> ft.Control:
         theme = self.theme
+        if self.device:
+            return self._device_pair(index, pair)
         entry = ft.Container(
             ft.Text(pair.entry, size=15, color=theme.screen_text, selectable=False),
             on_click=lambda _, index=index: self.start_editing(index),
@@ -268,53 +1368,105 @@ class ClassPadApp:
             spacing=2,
         )
 
+    def _device_pair(self, index: int, pair: Pair) -> ft.Control:
+        """A history pair on the device's screen: the entry on the left, changed in place when
+        tapped (it becomes the entry line), and the result on the right."""
+        theme, px = self.theme, self.plan.px
+        entry: ft.Control = (
+            self.entry
+            if index == self.editing
+            else ft.Container(
+                ft.Text(pair.entry, size=px(14), color=theme.screen_text),
+                on_click=lambda _, index=index: self.start_editing(index),
+                tooltip="Tap to change this entry",
+                ink=False,
+            )
+        )
+        return ft.Column(
+            [
+                ft.Row([entry]),
+                ft.Row([self._result(pair)], alignment=ft.MainAxisAlignment.END),
+            ],
+            spacing=0,
+        )
+
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
+        size = self.plan.px(14) if self.device else 15
         if pair.error is not None:
-            return ft.Text(pair.error, size=15, color=theme.error, selectable=True)
+            return ft.Text(pair.error, size=size, color=theme.error, selectable=True)
         row = result_row(pair.text, CLASSPAD.name) if pair.text else None
         if row is None:  # text the shared tree does not read: shown as it is
-            return ft.Text(pair.text, size=15, color=theme.screen_text, selectable=True)
-        return ft.Container(draw(list(row), theme, MATHS_SIZE), tooltip=pair.text)
+            return ft.Text(pair.text, size=size, color=theme.screen_text, selectable=True)
+        maths = self.plan.px(15) if self.device else MATHS_SIZE
+        return ft.Container(draw(list(row), theme, maths), tooltip=pair.text)
 
     def _draw_keyboard(self) -> None:
-        theme = self.theme
+        """The soft keyboard: its tabs down the left, its keys beside them. On the device's
+        screen the tabs are Math1 to abc, with a last tab for the second page (Number here)."""
+        theme, px = self.theme, self.plan.px
+        page_two = self.keyboard_name not in kb.NAMES[:6]
+        names: tuple[str, ...] = kb.NAMES
+        tab_size: tuple[float, float] = (66, 30)
+        gap: float = 3
+        if self.device:
+            names = kb.NAMES[6:] if page_two else kb.NAMES[:6]
+            gap = px(skin.KEYBOARD_GAP)
+            tab_size = (px(skin.TABS_W), (px(skin.KEYBOARD_H - 6) - 6 * gap) / 7)
 
         def tab(name: str) -> ft.Control:
             shown = name == self.keyboard_name
             return self._key_box(
                 ft.Text(
                     name,
-                    size=12,
+                    size=px(11) if self.device else 12,
                     color=theme.ctrl_on_text if shown else theme.key_text,
                     weight=ft.FontWeight.W_600,
+                    no_wrap=True,
                 ),
                 lambda _: self.show_keyboard(name),
-                size=(66, 30),
+                size=tab_size,
                 bgcolor=theme.ctrl_on if shown else theme.key,
                 tip=f"The {name} keyboard",
             )
 
-        self.keyboard_tabs.controls = [tab(name) for name in kb.NAMES]
+        tabs = [tab(name) for name in names]
+        if self.device:  # the tabs' other page, as the device's arrows give it
+            other = kb.NAMES[0] if page_two else kb.NAMES[6]
+            arrow = ft.Text("▲" if page_two else "▼", size=px(10), color=theme.key_text)
+            tabs.append(
+                self._key_box(
+                    arrow,
+                    lambda _: self.show_keyboard(other),
+                    size=tab_size,
+                    bgcolor=theme.key,
+                    tip="Math1 to abc" if page_two else "The other keyboards",
+                )
+            )
+        self.keyboard_tabs.controls = tabs
+        self.keyboard_tabs.spacing = gap
+        self.keyboard_keys.spacing = gap
         board = kb.keyboard(self.keyboard_name, capitals=self.capitals)
         self.keyboard_keys.controls = [
-            ft.Row([self._key(key) for key in row], spacing=3, tight=True) for row in board.rows
+            ft.Row([self._key(key, len(row)) for key in row], spacing=gap, tight=True)
+            for row in board.rows
         ]
 
-    def _key(self, key: kb.Key) -> ft.Control:
-        theme = self.theme
+    def _key(self, key: kb.Key, count: int = 5) -> ft.Control:
+        theme, px = self.theme, self.plan.px
         on = key.action == kb.CAPS and self.capitals
         label = ft.Text(
             key.label,
-            size=14,
+            size=px(13) if self.device else 14,
             italic=key.italic,
             color=theme.key_text if key.enabled else theme.menu_disabled,
             no_wrap=True,
         )
+        size = (px(skin.soft_key_width(count)), px(skin.KEY_ROW_H)) if self.device else (58, 34)
         return self._key_box(
             label,
             (lambda _, key=key: self.press(key)) if key.enabled else None,
-            size=(58, 34),
+            size=size,
             bgcolor=theme.modifier_on if on else theme.key,
             tip=key.tip or None,
         )
@@ -324,10 +1476,10 @@ class ClassPadApp:
         content: ft.Control,
         on_click: Callable[[ft.Event[ft.Container]], None] | None,
         *,
-        size: tuple[int, int],
+        size: tuple[float, float],
         bgcolor: str,
         tip: str | None,
-    ) -> ft.Control:
+    ) -> ft.Container:
         return ft.Container(
             content,
             width=size[0],
@@ -346,13 +1498,46 @@ class ClassPadApp:
     def _selected(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
         self.selection = (event.selection.start, event.selection.end)
 
-    def _set_entry(self, text: str, caret: int | None = None) -> None:
-        """Put `text` in the entry line with the caret at `caret` (the end by default)."""
+    @property
+    def field(self) -> ft.TextField:
+        """The line the keys type into: in Graph & Table the Graph Editor's selected line, as
+        on the device; otherwise the entry line."""
+        if self.app_name == GRAPH_APP:
+            return self.graph_rows[self.graph_line][1]
+        return self.entry
+
+    def _set_entry(
+        self, text: str, caret: int | None = None, *, field: ft.TextField | None = None
+    ) -> None:
+        """Put `text` in the line the keys type into (or `field`) with the caret at `caret`
+        (the end by default)."""
+        field = field or self.field
         caret = len(text) if caret is None else caret
-        self.entry.value = text
+        field.value = text
         self.selection = (caret, caret)
-        self.entry.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
-        _safe_update(self.entry)
+        field.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(field)
+
+    def _graph_focus(self, name: str) -> None:
+        """A Graph Editor line was tapped: the keys type into it."""
+        if name != self.graph_line:
+            self.graph_line = name
+            text = self.graph_rows[name][1].value or ""
+            self.selection = (len(text), len(text))
+
+    def _graph_line(self, step: int) -> None:
+        """▲ and ▼ in the Graph Editor, and EXE's move down: the line above or below."""
+        names = [function.name for function in self.graph.functions]
+        at = names.index(self.graph_line) + step
+        if 0 <= at < len(names):
+            self._graph_focus(names[at])
+            self.page.run_task(self._focus)
+
+    def _graph_exe(self) -> None:
+        """EXE in the Graph Editor: the line is stored and drawn, and the next one is selected."""
+        name = self.graph_line
+        self.define_graph(name, self.field.value or "")
+        self._graph_line(1)
 
     def show_keyboard(self, name: str) -> None:
         self.keyboard_name = name
@@ -362,11 +1547,23 @@ class ClassPadApp:
         self.keyboard_panel.visible = not self.keyboard_panel.visible
         _safe_update(self.root)
 
+    def toggle_keypad(self) -> None:
+        self.keypad_shown = not self.keypad_shown
+        self._relayout()
+
     def press(self, key: kb.Key) -> None:
-        """A soft key: it types at the caret, or does its action."""
-        text = self.entry.value or ""
+        """A key, soft or hard: it types at the caret, or does its action. After Shift, a
+        keypad key does its second function, or nothing if it has none here."""
+        pressed = self._shifted(key)
+        if pressed is None or self._hard_action(pressed.action):
+            return
+        key = pressed
+        text = self.field.value or ""
         if key.action == kb.EXE:
-            self.execute()
+            if self.app_name == GRAPH_APP:
+                self._graph_exe()
+            else:
+                self.execute()
             return
         if key.action == kb.CAPS:
             self.capitals = not self.capitals
@@ -379,11 +1576,78 @@ class ClassPadApp:
         if key.action == kb.PASTE:
             self.page.run_task(self._paste)
             return
+        self.undo_text = text  # Edit > Undo/Redo takes the line back to this
         if key.action == kb.BACKSPACE:
             self._set_entry(*kb.backspace(text, *self.selection))
         else:
             self._set_entry(*kb.typed(text, *self.selection, key))
         self.page.run_task(self._focus)
+
+    def _shifted(self, key: kb.Key) -> kb.Key | None:
+        """The key to act on: Shift itself waits for the next key (None); after it, a key's
+        second function, or None when it has none."""
+        if key.action == kb.SHIFT:
+            self.shift = not self.shift
+            self.refresh()
+            return None
+        if not self.shift:
+            return key
+        self.shift = False
+        self.refresh()
+        return kb.shifted(key)
+
+    def _hard_action(self, action: str) -> bool:
+        """The hard keys' and icon panel's actions; False for a key that types or edits."""
+        handlers: dict[str, Callable[[], object]] = {
+            kb.KEYBOARD: self.toggle_keyboard,
+            kb.CLEAR: self._clear_key,
+            kb.LEFT: lambda: self._move_caret(-1),
+            kb.RIGHT: lambda: self._move_caret(1),
+            kb.UP: lambda: self._move_entry(-1),
+            kb.DOWN: lambda: self._move_entry(1),
+            kb.CUT: lambda: self.edit_action("cut"),
+            kb.UNDO: lambda: self.edit_action("undo"),
+            kb.SETTINGS: self.open_basic_format,
+            kb.MENU: self._menu_key,
+            kb.MAIN: lambda: self.show_app(MAIN_APP),
+            kb.ESC: self._escape,
+        }
+        handler = handlers.get(action)
+        if handler is None:
+            return False
+        handler()
+        return True
+
+    def _clear_key(self) -> None:
+        """Clear: Break during a calculation, else an empty entry line."""
+        if self.busy:
+            self.cancel()
+        else:
+            self._change_entry("", 0)
+
+    def _move_caret(self, step: int) -> None:
+        start, end = sorted(self.selection)
+        text = self.field.value or ""
+        caret = (start if step < 0 else end) if start != end else start + step
+        self._set_entry(text, max(0, min(len(text), caret)))
+        self.page.run_task(self._focus)
+
+    def _move_entry(self, step: int) -> None:
+        """▲ and ▼: change the entry above or below; below the last, a new entry. In the
+        Graph Editor, the line above or below."""
+        if self.app_name == GRAPH_APP:
+            self._graph_line(step)
+            return
+        count = len(self.area.pairs)
+        at = (count if self.editing is None else self.editing) + step
+        if 0 <= at < count:
+            self.start_editing(at)
+        elif at >= count and self.editing is not None:
+            self.stop_editing()
+
+    def _escape(self) -> None:
+        if self.editing is not None:
+            self.stop_editing()
 
     async def _paste(self) -> None:
         pasted = await self.shell.pasted()
@@ -393,11 +1657,230 @@ class ClassPadApp:
         """Focus the entry line, keeping the caret where the key left it (focusing a field
         selects all of its text in the browser)."""
         start, end = self.selection
+        field = self.field
         with contextlib.suppress(RuntimeError, AssertionError):
-            await self.entry.focus()
+            await field.focus()
         self.selection = (start, end)
-        self.entry.selection = ft.TextSelection(base_offset=start, extent_offset=end)
-        _safe_update(self.entry)
+        field.selection = ft.TextSelection(base_offset=start, extent_offset=end)
+        _safe_update(field)
+
+    # ---- the Edit and Settings menus ---------------------------------------------------------
+
+    def edit_action(self, action: str) -> None:
+        """An Edit menu item, on the entry line (its selection) or the whole Main area."""
+        text = self.field.value or ""
+        start, end = sorted(self.selection)
+        if action == "undo":
+            if self.undo_text is not None:
+                swapped, self.undo_text = self.undo_text, text
+                self._set_entry(swapped)
+        elif action in {"cut", "copy"}:
+            self.shell.copy(text[start:end] if start != end else text)
+            if action == "cut" and start != end:
+                self._change_entry(text[:start] + text[end:], start)
+        elif action == "paste":
+            self.page.run_task(self._paste)
+        elif action == "select_all":
+            self.selection = (0, len(text))
+            self.field.selection = ft.TextSelection(base_offset=0, extent_offset=len(text))
+            _safe_update(self.field)
+        elif action == "delete":
+            self._change_entry(*kb.backspace(text, start, end) if start == end else
+                               (text[:start] + text[end:], start))  # fmt: skip
+        elif action == "clear_variables":
+            self.confirm(
+                _label(menus.EDIT, action),
+                "Delete every variable and function? The history stays.",
+                lambda: self.page.run_task(self._clear_variables),
+            )
+        elif action == "clear_all":
+            self.confirm(
+                _label(menus.EDIT, action),
+                "Clear the history and the entry line?",
+                self.new_document,
+            )
+
+    def _change_entry(self, text: str, caret: int) -> None:
+        """Change the entry line, keeping what it was for Undo/Redo."""
+        self.undo_text = self.field.value or ""
+        self._set_entry(text, caret)
+
+    async def _clear_variables(self) -> None:
+        if not self.busy:
+            await self.calculator.clear_variables()
+
+    def confirm(self, title: str, message: str, then: Callable[[], object]) -> ft.AlertDialog:
+        """A question with Cancel and OK, as Clear All and Clear All Variables ask."""
+
+        def ok(_: object) -> None:
+            self.page.pop_dialog()
+            then()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(title),
+            content=ft.Text(message),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=ok),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def settings_action(self, action: str) -> None:
+        if action == "basic_format":
+            self.open_basic_format()
+        elif action == "default_setup":
+            self.confirm(
+                _label(menus.SETTINGS, action),
+                "Put every setting back to the ClassPad's defaults?",
+                self._default_setup,
+            )
+        elif action == "keyboard":
+            self.toggle_keyboard()
+        elif action == "view_window":
+            self.open_view_window()
+
+    def _default_setup(self) -> None:
+        self.calculator.settings = basic_format.default_settings()
+        self.refresh()
+
+    def open_basic_format(self) -> ft.AlertDialog:
+        """Basic Format, as the emulator shows it (classpad-shots/B3-basic-format-default.png).
+        Only Number Format, Angle, Complex Format and Decimal Calculation are built; the other
+        boxes show the device's defaults, greyed."""
+        values = basic_format.basic_format(self.calculator.settings)
+
+        def choice(label: str, value: str, options: tuple[tuple[str, str], ...]) -> ft.Dropdown:
+            return ft.Dropdown(
+                label=label,
+                value=value,
+                options=[ft.DropdownOption(key=key, text=text) for key, text in options],
+                dense=True,
+            )
+
+        labels = basic_format.LABELS
+        number = choice(
+            labels["number_format"], values["number_format"], basic_format.NUMBER_FORMATS
+        )
+        angle = choice(labels["angle"], values["angle"], basic_format.ANGLES)
+        complex_box = ft.Checkbox(label=labels["complex"], value=values["complex"] == "1")
+        decimal_box = ft.Checkbox(label=labels["decimal"], value=values["decimal"] == "1")
+        greyed = [
+            ft.Checkbox(label=label, value=on, disabled=True)
+            for label, on in basic_format.NOT_BUILT
+        ]
+
+        def reset(_: object) -> None:
+            defaults = basic_format.basic_format(basic_format.default_settings())
+            number.value, angle.value = defaults["number_format"], defaults["angle"]
+            complex_box.value = decimal_box.value = False
+            _safe_update(dialog)
+
+        def done(_: object) -> None:
+            self.page.pop_dialog()
+            chosen = {
+                "number_format": number.value or "normal1",
+                "angle": angle.value or "rad",
+                "complex": "1" if complex_box.value else "0",
+                "decimal": "1" if decimal_box.value else "0",
+            }
+            self.calculator.settings = basic_format.from_basic_format(
+                chosen, self.calculator.settings
+            )
+            self.refresh()
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(basic_format.TITLE),
+            content=ft.Column(
+                [number, angle, complex_box, decimal_box, *greyed], tight=True, spacing=6
+            ),
+            actions=[
+                ft.TextButton("Default", on_click=reset),
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("Set", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def insert_command(self, item: menus.Item) -> None:
+        """Action: the command's text goes in at the caret."""
+        self.press(kb.Key(item.label, item.text))
+
+    def interact(self, command: str) -> None:
+        """Interactive: the command takes the place of the selected part of the entry line, or
+        goes in at the caret when nothing is selected (the dialog then asks for everything); a
+        dialog asks for anything more, and the whole line then runs."""
+        if self.busy:
+            return
+        text = self.entry.value or ""
+        start, end = sorted(self.selection)
+        self.interacting = (text, start, end)
+        expression = text[start:end].strip()
+        wizard = menus.dialog(command, expression)
+        if wizard is None:
+            self.run_entry(menus.placed(text, start, end, menus.applied(command, expression)))
+            return
+        values = wizard.defaults()
+        if menus.EXPRESSION_FIELD in values:
+            values[menus.EXPRESSION_FIELD] = expression
+        self.open_dialog(wizard, values)
+
+    def open_dialog(self, wizard: Wizard, values: dict[str, str]) -> ft.AlertDialog:
+        """An Interactive dialog: a box (or a choice) per field; OK runs the command."""
+        self.dialog_values = {}
+        for field in wizard.fields:
+            if field.choices:
+                box: ft.TextField | ft.Dropdown = ft.Dropdown(
+                    label=field.label,
+                    value=values[field.name],
+                    options=[ft.DropdownOption(key=key, text=text) for key, text in field.choices],
+                    dense=True,
+                )
+            else:
+                box = ft.TextField(
+                    label=field.label,
+                    value=values[field.name],
+                    dense=True,
+                    on_submit=lambda _: self.finish_dialog(wizard),
+                )
+            self.dialog_values[field.name] = box
+        self.dialog_problems.value = ""
+        self.dialog_problems.color = self.theme.error
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(wizard.title),
+            content=ft.Column(
+                [*self.dialog_values.values(), self.dialog_problems], tight=True, spacing=8
+            ),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=lambda _: self.finish_dialog(wizard)),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def finish_dialog(self, wizard: Wizard) -> None:
+        values = {name: box.value or "" for name, box in self.dialog_values.items()}
+        problems = wizard.problems(values)
+        if problems:
+            self.dialog_problems.value = "\n".join(problems)
+            _safe_update(self.dialog_problems)
+            return
+        self.page.pop_dialog()
+        text, start, end = self.interacting
+        self.run_entry(menus.placed(text, start, end, menus.built(wizard, values)))
+
+    def run_entry(self, text: str) -> None:
+        """Put `text` in the entry line and calculate it, as an Interactive command does."""
+        if self.editing is not None:
+            self.editing = None
+        self._set_entry(text, field=self.entry)
+        self.execute()
 
     def toggle(self, item: str) -> None:
         """A status bar word: the setting changes for the entries that follow."""
@@ -409,12 +1892,12 @@ class ClassPadApp:
             return
         self.editing = index
         self.refresh()
-        self._set_entry(self.area.pairs[index].entry)
+        self._set_entry(self.area.pairs[index].entry, field=self.entry)
 
     def stop_editing(self) -> None:
         self.editing = None
         self.refresh()
-        self._set_entry("")
+        self._set_entry("", field=self.entry)
 
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it."""
@@ -431,7 +1914,7 @@ class ClassPadApp:
                 await self.area.submit(text, self.calculator)
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
-            self._set_entry("")
+            self._set_entry("", field=self.entry)
             self.editing = None
         except asyncio.CancelledError:
             pass  # the entry stays in the entry line, as typed
@@ -449,14 +1932,156 @@ class ClassPadApp:
 
         self.page.run_task(stop)
 
+    # ---- documents: Open, Save and Save as in the app's storage; Import and Export as files ----
+
+    def _dump(self, name: str, *, compact: bool = True) -> str:
+        w = self.graph.window
+        return document.dumps(
+            name,
+            self.calculator.settings,
+            self.area.entries(),
+            [document.Graph(f.name, f.expression, f.checked) for f in self.graph.functions
+             if f.expression],
+            (w.x_min, w.x_max, w.y_min, w.y_max),
+            compact=compact,
+        )  # fmt: skip
+
+    def _autosave(self) -> None:
+        """Keep the open document for a reload, unless it is half calculated or unchanged, or
+        the one kept before has not been read back yet (that would write an empty one over it)."""
+        if self.busy or not self.restored:
+            return
+        text = self._dump(self.doc_name)
+        if text != self.autosaved:
+            self.autosaved = text
+            self.shell.write(AUTOSAVE_KEY, text)
+
+    async def _restore(self) -> None:
+        """The document open before a reload, calculated again; a first visit starts empty."""
+        await self.saved.start()
+        text = await self.shell.read(AUTOSAVE_KEY)
+        try:
+            kept = document.loads(text) if text else None
+        except DocumentFileError:
+            kept = None
+        if kept is not None:
+            await self._open(kept)
+            self.doc_name = self.saved.current.stored or kept.name
+        else:
+            self.saved.fresh()
+        self.restored = True
+
+    async def _open(self, kept: document.Saved) -> None:
+        """Replace the history and the variables with a document's, calculating each entry."""
+        self.busy = True
+        self.editing = None
+        self._set_entry("", field=self.entry)
+        self.refresh()
+        try:
+            await self.calculator.restart(kept.settings)
+            # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
+            self.graph = GraphTable()
+            if kept.window is not None:
+                self.graph.window = Window(*kept.window)
+            for saved in kept.graphs:
+                function = self.graph.named(saved.name)
+                function.expression, function.checked = saved.expression, saved.checked
+            self._fill_graph_fields()
+            await self._define_graphs()
+            await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+        finally:
+            self.busy = False
+            self.refresh()
+
+    async def _load_saved(self, text: str, name: str) -> None:
+        kept = document.loads(text)  # raises before anything is replaced
+        await self._open(kept)
+        self.doc_name = name
+
+    def _saved_changed(self) -> None:
+        self.doc_name = self.saved.name
+        self.refresh()
+
+    def open_saved(self) -> None:
+        if not self.busy:
+            self.saved.open()
+
+    def save(self) -> None:
+        if not self.busy:
+            self.saved.save()
+
+    def save_as(self) -> None:
+        if not self.busy:
+            self.saved.save_as()
+
+    def import_file(self) -> None:
+        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        if not self.busy:
+            self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
+
+    async def _import_file(self) -> None:
+        try:
+            text = await self.shell.pick_file(("json",), "Import a document")
+        except UnicodeDecodeError:
+            self.shell.notice("Import file", "That file is not a CASSim document.")
+            return
+        if text is None:
+            return
+        try:
+            kept = document.loads(text)
+        except DocumentFileError as error:
+            self.shell.notice("Import file", f"The file could not be opened: {error}.")
+            return
+        await self._open(kept)
+        self.saved.unsaved()  # not in this app's storage until it is saved
+        self.doc_name = kept.name
+        self.refresh()
+
+    async def export_file(self) -> None:
+        """Export file…: download the document as `.cassim.json`."""
+        await self.shell.save_file(
+            f"{self.doc_name}{SUFFIX}",
+            self._dump(self.doc_name, compact=False),
+            "Export document",
+        )
+
+    def new_file(self) -> None:
+        """Doc > New: an empty document with no variables and the same settings, asking first
+        if work would be lost."""
+        if not self.busy:
+            self.saved.ask_discard(lambda: self.page.run_task(self._new_file))
+
+    async def _new_file(self) -> None:
+        await self._open(document.Saved(document.UNTITLED, self.calculator.settings, ()))
+        self.doc_name = document.UNTITLED
+        self.saved.fresh()
+        self.refresh()
+
     def new_document(self) -> None:
         """Doc > New: an empty history (the variables stay, as on the device's Clear All)."""
         if self.busy:
             return
         self.area.clear()
         self.editing = None
-        self._set_entry("")
+        self._set_entry("", field=self.entry)
         self.refresh()
+
+
+# The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
+# blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
+_CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _graph_colours(theme: Theme) -> dict[str, str]:
+    """A scene's colours, with the curves in the ClassPad's order."""
+    colours = scene_colours(theme)
+    colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
+    return colours
+
+
+def _label(choices: tuple[menus.Choice, ...], action: str) -> str:
+    """The device's label for a menu action, which titles the dialog it opens."""
+    return next(choice.label for choice in choices if choice.action == action)
 
 
 def mount(shell: Shell) -> ClassPadApp:

@@ -1,12 +1,13 @@
 """The ClassPad's Main application: its history model and its view, run headless.
 
 Requirements: FR-CPD-001 (the Main application's history and recalculation), FR-PROF-013 (a
-device being built is not offered on Home).
+device being built is not offered on Home), FR-DOC-003, FR-DOC-010 and FR-PROF-009 (documents).
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
 from typing import Any
@@ -21,12 +22,18 @@ from cassim.app.main import Application
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
+from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import keyboards
+from cassim.devices.classpad import document, keyboards, menus
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
+from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
+from cassim.doc.serialize import DocumentFileError
+from cassim.graph.sampling import Viewport
+from cassim.graph.scene import Segments
 
 
 def calculator() -> Calculator:
@@ -103,6 +110,13 @@ class FakePage(SimpleNamespace):
             theme_mode=None, on_keyboard_event=None, on_resize=None, fonts={},
         )  # fmt: skip
         self.tasks: list[Coroutine[Any, Any, Any]] = []
+        self.dialogs: list[ft.AlertDialog] = []
+
+    def show_dialog(self, dialog: ft.AlertDialog) -> None:
+        self.dialogs.append(dialog)
+
+    def pop_dialog(self) -> None:
+        self.dialogs.pop()
 
     def add(self, control: ft.Control) -> None:
         self.controls.append(control)
@@ -119,11 +133,33 @@ class FakePage(SimpleNamespace):
 
 
 class FakeShell:
-    def __init__(self) -> None:
+    def __init__(self, store: dict[str, str] | None = None) -> None:
         self.page = FakePage()
         self.home: Callable[[], None] | None = None
         self.appearance = Appearance()
         self.notices: list[tuple[str, str]] = []
+        self.store = {} if store is None else store  # the app's storage, kept through a reload
+        self.exported: list[tuple[str, str]] = []
+        self.picked: str | None = None
+
+    async def read(self, key: str) -> str | None:
+        return self.store.get(key)
+
+    def write(self, key: str, text: str) -> None:
+        self.store[key] = text
+
+    def remove(self, key: str) -> None:
+        self.store.pop(key, None)
+
+    def confirm(self, title: str, message: str, action: str, accept: Any) -> None:
+        self.notices.append((title, message))
+        self.page.run_task(accept)
+
+    async def save_file(self, name: str, text: str, title: str = "") -> None:
+        self.exported.append((name, text))
+
+    async def pick_file(self, extensions: tuple[str, ...], title: str = "") -> str | None:
+        return self.picked
 
     async def load_appearance(self) -> str:
         return ""
@@ -141,8 +177,8 @@ class FakeShell:
         return getattr(self, "clipboard", "")
 
 
-def started() -> ClassPadApp:
-    shell = FakeShell()
+def started(store: dict[str, str] | None = None) -> ClassPadApp:
+    shell = FakeShell(store)
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start())
     return app
@@ -233,6 +269,11 @@ def test_the_math_keyboards_have_the_device_layout() -> None:
                      "<", ">", "( )", "{ }", "[ ]"]  # fmt: skip
     assert not keyboards.MATH1.rows[0][0].enabled  # Line: template input comes later
     assert keyboards.keyboard("Var", capitals=True).rows[0][0].label == "A"
+    # ClassPad emulator check 1, D1: Var has six letters a row; Math1's mixed fraction is greyed
+    var = keyboards.keyboard("Var")
+    assert [k.label for k in var.rows[0]] == list("abcdef")
+    assert [k.label for k in var.rows[4]] == ["y", "z", "( )", ",", "⇒", "CAPS"]
+    assert not keyboards.MATH1.rows[3][0].enabled
     with pytest.raises(KeyError):
         keyboards.keyboard("Catalog")
 
@@ -355,6 +396,276 @@ def test_caps_copy_and_paste() -> None:
     assert app.entry.value == "AA"
 
 
+# ---- the Action and Interactive menus -----------------------------------------------------------
+
+
+def leaves(items: Sequence[menus.Item]) -> list[menus.Item]:
+    found: list[menus.Item] = []
+    for item in items:
+        found += leaves(item.items) if item.items else [item]
+    return found
+
+
+def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
+    """The How Do I book's screens (cp-howto-notes.md 1): the top levels, Interactive's own
+    Assistant ending with apply, and ∏ for the product."""
+    shared = [
+        "Transformation", "Advanced", "Calculation", "Complex", "List", "Matrix", "Vector",
+        "Equation/Inequality", "Assistant", "Distribution/Inv. Dist", "Financial",
+    ]  # fmt: skip
+    assert [item.label for item in menus.ACTION] == [*shared, "Command"]
+    assert [item.label for item in menus.INTERACTIVE] == [*shared, "Define"]
+    assistant = next(item for item in menus.INTERACTIVE if item.label == "Assistant")
+    assert [item.label for item in assistant.items] == ["arrange", "replace", "invert", "apply"]
+    catalog = CLASSPAD.catalog
+    commands = {item.command for item in leaves([*menus.ACTION, *menus.INTERACTIVE])}
+    known = {
+        name
+        for name in commands
+        if catalog.is_builtin(name) or catalog.lookup_command(name) is not None
+    }
+    assert known == menus.READY  # kept in step with the catalogue by hand
+    calculation = next(item for item in menus.ACTION if item.label == "Calculation")
+    diff, apply = calculation.items[0], assistant.items[-1]
+    assert (diff.label, diff.text, menus.enabled(diff)) == ("diff", "diff(", True)
+    assert [item.label for item in calculation.items[:6]] == [
+        "diff",
+        "impDiff",
+        "∫",
+        "lim",
+        "Σ",
+        "∏",
+    ]
+    assert not menus.enabled(apply)  # needs 2D selection
+    assert all(menus.enabled(menus.Item(name, command=name)) for name in menus.WORDS)
+
+
+@pytest.mark.parametrize(
+    ("command", "values", "entry"),
+    [
+        ("diff", {"expression": "x^3-2x"}, "diff(x^3-2x,x)"),
+        ("diff", {"expression": "x^3", "order": "2"}, "diff(x^3,x,2)"),
+        ("diff", {"expression": "x^3-2x", "kind": "value", "value": "2"}, "diff(x^3-2x,x,1,2)"),
+        ("∫", {"expression": "x^2"}, "∫(x^2,x)"),
+        (
+            "∫",
+            {"expression": "x^2", "kind": "definite", "lower": "0", "upper": "3"},
+            "∫(x^2,x,0,3)",
+        ),
+        ("fMax", {"expression": "-x^2"}, "fMax(-x^2,x,-∞,∞)"),  # as the device fills it
+        ("fMax", {"expression": "cos(x)", "lower": "0", "upper": "4π"}, "fMax(cos(x),x,0,4π)"),
+        ("Define", {"expression": "x^2-1"}, "Define f(x)=x^2-1"),
+        ("solve", {"expression": "sin(2x)=1/2"}, "solve(sin(2x)=1/2,x)"),
+        (
+            "solve",
+            {"expression": "5x^2*@e^(-x)=2", "kind": "numeric"},
+            "solve(5x^2*@e^(-x)=2,x,0,-∞,∞)",
+        ),
+        ("expand", {"expression": "(x+1)^2"}, "expand((x+1)^2)"),
+        ("expand", {"expression": "1/(x^2-1)", "kind": "partial"}, "expand(1/(x^2-1),x)"),
+        ("lim", {"expression": "1/(x-2)", "point": "2", "direction": "-1"}, "lim(1/(x-2),x,2,-1)"),
+        ("lim", {"expression": "1/x", "point": "∞"}, "lim(1/x,x,∞)"),
+        ("invert", {"expression": "y=x^2"}, "invert(y=x^2,x,y)"),
+        ("normCDf", {"lower": "-1", "upper": "1"}, "normCDf(-1,1,1,0)"),
+        ("invNormCDf", {"area": "0.9", "tail": "C"}, 'invNormCDf("C",0.9,1,0)'),
+        (
+            "binomialCDf",
+            {"lower": "0", "upper": "2", "n": "8", "p": "0.3"},
+            "binomialCDf(0,2,8,0.3)",
+        ),
+        # ClassPad emulator check 1, part C
+        (
+            "∫",
+            {"expression": "x^3-2x", "kind": "numeric", "lower": "0", "upper": "2"},
+            "∫(x^3-2x,x,0,2,1ᴇ-5)",
+        ),
+        (
+            "fMax",
+            {"expression": "x^2", "kind": "numeric", "lower": "-2", "upper": "1"},
+            "fMax(x^2,x,-2,1,4)",
+        ),
+        ("fMin", {"expression": "x^2"}, "fMin(x^2,x,-∞,∞)"),
+        ("taylor", {"expression": "sin(x)", "order": "5"}, "taylor(sin(x),x,5,0)"),
+        ("impDiff", {"expression": "x^2+y^2=1"}, "impDiff(x^2+y^2=1,x,y)"),
+        (
+            "dSolve",
+            {"expression": "y'=y", "variable": "x", "dependent": "y", "kind": "conditions",
+             "first": "y(0)=2"},
+            "dSolve(y'=y,x,y,y(0)=2)",
+        ),
+    ],
+)  # fmt: skip
+def test_each_dialog_builds_the_command(command: str, values: dict[str, str], entry: str) -> None:
+    wizard = menus.dialog(command, values.get("expression", ""))
+    assert wizard is not None
+    filled = wizard.defaults() | values
+    assert wizard.problems(filled) == []
+    assert menus.built(wizard, filled) == entry
+
+
+def test_a_dialog_will_not_close_without_what_it_needs() -> None:
+    diff = menus.dialog("diff", "x^2")
+    integral = menus.dialog("∫", "x^2")
+    normal = menus.dialog("normCDf", "")
+    assert diff is not None
+    assert integral is not None
+    assert normal is not None
+    assert diff.problems(diff.defaults() | {"kind": "value"}) == [
+        "Value: enter the value of the variable"
+    ]
+    assert integral.problems(integral.defaults() | {"kind": "definite"}) != []
+    assert normal.problems(normal.defaults()) == ["Lower: enter a value", "Upper: enter a value"]
+    # A command with no dialog runs on its expression at once, or asks for one when there is none.
+    assert menus.dialog("factor", "x^2-1") is None
+    asked = menus.dialog("factor", "")
+    assert asked is not None
+    assert [field.label for field in asked.fields] == ["Expression"]
+    assert menus.built(asked, {"expression": "x^2-1"}) == "factor(x^2-1)"
+
+
+def opened(command: str, expression: str) -> Wizard:
+    """The dialog an Interactive item opens (one that has a dialog)."""
+    wizard = menus.dialog(command, expression)
+    assert wizard is not None
+    return wizard
+
+
+def menu_item(menu: ft.SubmenuButton, *path: str) -> Any:
+    control: Any = menu
+    for label in path:
+        control = next(item for item in control.controls if getattr(item, "content", None) == label)
+    return control
+
+
+def test_action_inserts_a_command_at_the_caret() -> None:
+    app = started()
+    app.entry.value = "x^2-1"
+    app.selection = (0, 0)
+    item = menu_item(app.action_menu, "Transformation", "factor", "factor")
+    assert not item.disabled
+    item.on_click(None)
+    page: Any = app.page
+    page.run_tasks()
+    assert (app.entry.value, app.selection) == ("factor(x^2-1", (7, 7))
+    assert menu_item(app.action_menu, "Advanced", "laplace").disabled  # not built yet
+
+
+def test_placed_replaces_the_selection_or_goes_in_at_the_caret() -> None:
+    assert menus.placed("2+x^2-1", 2, 7, "factor(x^2-1)") == "2+factor(x^2-1)"
+    assert menus.placed("1-", 2, 2, "binomialCDf(0,6,10,0.4)") == "1-binomialCDf(0,6,10,0.4)"
+
+
+def test_interactive_runs_a_command_on_the_selection_or_at_the_caret() -> None:
+    """Book pp. 18, 100: the command replaces the selection, or goes in at the caret when
+    nothing is selected, and the whole line runs."""
+    app = started()
+    page: Any = app.page
+    app.entry.value = "2*(x^2-1)"
+    app.selection = (3, 8)
+    menu_item(app.interactive_menu, "Transformation", "factor", "factor").on_click(None)
+    page.run_tasks()
+    assert app.area.pairs[-1].entry == "2*(factor(x^2-1))"
+    # Nothing selected: the dialog asks for everything, and the command goes in at the caret.
+    app.entry.value = "1-"
+    app.selection = (2, 2)
+    app.interact("binomialCDf")
+    for name, value in (("lower", "0"), ("upper", "6"), ("n", "10"), ("p", "0.4")):
+        app.dialog_values[name].value = value
+    app.finish_dialog(opened("binomialCDf", ""))
+    page.run_tasks()
+    assert app.area.pairs[-1].entry == "1-binomialCDf(0,6,10,0.4)"
+    assert app.area.pairs[-1].text.startswith("0.05476188")  # book p. 100: 0.0547618816
+    # The diff dialog, as in the video (dVj8PseahqA 1:35): Derivative at value gives 10.
+    app.entry.value = "2+(x^3-2x)"
+    app.selection = (3, 9)
+    app.interact("diff")
+    dialog = page.dialogs[-1]
+    assert dialog.title.value == "diff"
+    assert app.dialog_values["expression"].value == "x^3-2x"
+    app.dialog_values["kind"].value = "value"
+    app.finish_dialog(opened("diff", "x"))
+    assert page.dialogs  # Value is empty: the dialog stays, saying so
+    assert "Value" in str(app.dialog_problems.value)
+    app.dialog_values["value"].value = "2"
+    app.finish_dialog(opened("diff", "x"))
+    page.run_tasks()
+    assert not page.dialogs
+    assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("2+(diff(x^3-2x,x,1,2))", "12")
+
+
+def test_the_edit_and_settings_menus_are_the_emulators() -> None:
+    """classpad-shots B2 and B3 (ClassPad emulator check 1)."""
+    assert [choice.label for choice in menus.EDIT] == [
+        "Undo/Redo", "Cut", "Copy", "Paste", "Select All", "Delete",
+        "Clear All Variables", "Clear All",
+    ]  # fmt: skip
+    built = [choice.label for choice in menus.SETTINGS if choice.action]
+    assert built == ["View Window", "Basic Format", "Default Setup", "Keyboard"]
+    assert [choice.label for choice in menus.SETTINGS][:3] == [
+        "Variable Manager",
+        "View Window",
+        "Basic Format",
+    ]
+    numbers = [label for _, label in basic_format.NUMBER_FORMATS]
+    assert numbers[:3] == ["Normal 1", "Normal 2", "Fix 0"]
+    assert numbers[-1] == "Sci 9"
+    assert len(numbers) == 22
+
+
+def test_basic_format_sets_what_the_status_bar_shows() -> None:
+    app = started()
+    page: Any = app.page
+    app.settings_action("basic_format")
+    dialog = page.dialogs[-1]
+    number, angle, complex_box, decimal_box = dialog.content.controls[:4]
+    assert (number.value, angle.value, complex_box.value) == ("normal1", "rad", False)
+    angle.value, decimal_box.value, number.value = "deg", True, "fix2"
+    dialog.actions[-1].on_click(None)  # Set
+    assert not page.dialogs
+    words = [app.status_words[item].value for item in ("assistant", "format", "domain", "angle")]
+    assert words == ["Alg", "Decimal", "Real", "Deg"]
+    type_entry(app, "1/3")
+    assert app.area.pairs[-1].text == "0.33"
+    app.settings_action("default_setup")
+    page.dialogs[-1].actions[-1].on_click(None)  # OK
+    assert app.status_words["format"].value == "Standard"
+
+
+def test_edit_works_on_the_entry_line_and_clears_with_a_question() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "Define f(x)=x^2")
+    type_entry(app, "3=>a")
+    app.entry.value = "a+12"
+    app.selection = (2, 4)
+    app.edit_action("cut")
+    assert (app.entry.value, app.shell.clipboard) == ("a+", "12")
+    app.edit_action("undo")
+    assert app.entry.value == "a+12"
+    app.edit_action("undo")  # Undo/Redo: the second press redoes
+    assert app.entry.value == "a+"
+    app.edit_action("select_all")
+    assert app.selection == (0, 2)
+    app.edit_action("delete")
+    assert app.entry.value == ""
+    app.edit_action("clear_variables")
+    assert page.dialogs[-1].title.value == "Clear All Variables"
+    page.dialogs[-1].actions[0].on_click(None)  # Cancel: nothing happens
+    type_entry(app, "a")
+    assert app.area.pairs[-1].text == "3"
+    app.edit_action("clear_variables")
+    page.dialogs[-1].actions[-1].on_click(None)  # OK
+    page.run_tasks()
+    type_entry(app, "a")
+    assert app.area.pairs[-1].text == "a"  # forgotten; the history stays
+    type_entry(app, "f(3)")
+    assert app.area.pairs[-1].text == "9"  # Define's functions stay (emulator check 1, B2)
+    assert len(app.area.pairs) == 5
+    app.edit_action("clear_all")
+    page.dialogs[-1].actions[-1].on_click(None)
+    assert app.area.pairs == []
+
+
 def test_an_edit_starts_from_the_result_above_without_running_it_again() -> None:
     """Review of batch 2026-12-01: `ans` was the entry above run again, so its stores repeated
     and a leading operator read `ans` from the end of the history."""
@@ -392,3 +703,364 @@ def test_results_are_read_in_the_classpads_syntax() -> None:
     assert [(t.kind, len(t.slots)) for t in row if isinstance(t, Template)] == [("matrix", 4)]
     assert isinstance(app._result(app.area.pairs[-1]), ft.Container)  # drawn as maths
     assert result_row("x=2", "no such dialect") is None
+
+
+# ---- documents: Open, Save and Save as, Import and Export, and the reload (FR-DOC-003,
+# FR-DOC-010, FR-PROF-009)
+
+
+def test_a_document_file_holds_the_basic_format_and_the_entries() -> None:
+    settings = basic_format.toggled(basic_format.default_settings(), "angle")  # Deg
+    text = document.dumps("Work", settings, ["2=>b", "b^3"])
+    kept = document.loads(text)
+    assert (kept.name, kept.entries) == ("Work", ("2=>b", "b^3"))
+    assert basic_format.status_words(kept.settings)[3] == "Deg"
+    assert json.loads(text)["device"] == "classpad"
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        ("{", "not valid JSON"),
+        ('{"format":"other"}', "not a CASSim document"),
+        ('{"format":"cassim-document","device":"nspire","schema":5}', "for the nspire app"),
+        ('{"format":"cassim-document","device":"classpad","schema":99,"main":{}}', "newer"),
+        ('{"format":"cassim-document","device":"classpad","schema":1,"main":{"entries":[1]}}',
+         "entries are damaged"),
+    ],
+)  # fmt: skip
+def test_a_file_that_is_not_a_classpad_document_is_refused(text: str, says: str) -> None:
+    with pytest.raises(DocumentFileError, match=says):
+        document.loads(text)
+
+
+def test_the_work_comes_back_after_a_reload_calculated_again() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    app.toggle("angle")
+    for text in ("2=>b", "b^3"):
+        type_entry(app, text)
+    again = started(store)  # the same storage, as after a reload
+    assert [(p.entry, p.text) for p in again.area.pairs] == [("2=>b", "2"), ("b^3", "8")]
+    assert again.status_words["angle"].value == "Deg"
+    type_entry(again, "b+1")  # the variables came back too
+    assert again.area.pairs[-1].text == "3"
+
+
+def test_save_as_then_open_brings_back_the_saved_history() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "5=>c")
+    asyncio.run(app.saved.store_as("Lesson"))
+    assert app.doc_label.value == "Lesson"
+    type_entry(app, "c^2")
+    assert app.doc_label.value == "Lesson*"
+    app.new_file()  # asks first: there are changes not saved
+    page.run_tasks()
+    assert app.area.pairs == []
+    assert app.doc_label.value == "Untitled"
+    asyncio.run(app.saved.open_saved("Lesson"))
+    assert [p.entry for p in app.area.pairs] == ["5=>c"]
+    assert app.doc_label.value == "Lesson"
+    type_entry(app, "c+1")
+    assert app.area.pairs[-1].text == "6"
+
+
+def test_new_forgets_the_variables() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "5=>c")
+    app.new_file()
+    page.run_tasks()
+    type_entry(app, "c")
+    assert app.area.pairs[-1].text == "c"
+
+
+def test_export_and_import_use_cassim_json_files() -> None:
+    app = started()
+    page: Any = app.page
+    shell: Any = app.shell
+    type_entry(app, "3=>d")
+    page.run_tasks()
+    asyncio.run(app.export_file())
+    name, text = shell.exported[-1]
+    assert name == "Untitled.cassim.json"
+    other = started()
+    other_shell: Any = other.shell
+    other_shell.picked = text
+    other.import_file()
+    other_page: Any = other.page
+    other_page.run_tasks()
+    assert [p.text for p in other.area.pairs] == ["3"]
+    other_shell.picked = '{"format":"cassim-document","device":"scientific","schema":1}'
+    other.import_file()
+    other_page.run_tasks()
+    assert other_shell.notices[-1][0] == "Import file"
+    assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
+
+
+# ---- views and the skin's keys (SDD-15 section 8, SDD-16 section 4.3)
+
+
+def sized(width: int, height: int) -> ClassPadApp:
+    shell = FakeShell()
+    shell.page.width, shell.page.height = width, height
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start())
+    return app
+
+
+def hard(label: str) -> keyboards.Key:
+    keys = (*keyboards.ICON_PANEL, *keyboards.HARD_KEYS)
+    found = [k for k in keys if k.label == label]
+    found += [k for row in keyboards.KEYPAD.rows for k in row if k.label == label]
+    return found[0]
+
+
+def test_the_window_picks_the_view_until_one_is_chosen() -> None:
+    assert sized(1200, 800).view == "computer"
+    phone = sized(360, 740)
+    assert phone.view == "handheld"
+    phone.page.width, phone.page.height = 740, 360  # turned on its side
+    phone._resized()
+    assert phone.view == "tablet"
+    app = sized(1200, 800)
+    app.cassim_action("view:handheld")
+    app.page.width = 1300
+    app._resized()
+    assert app.view == "handheld"  # chosen, so a resize leaves it
+
+
+def test_the_skin_is_scaled_to_fit_the_window() -> None:
+    """SDD-16 4.3: the device is drawn at its own proportions, scaled to fit."""
+    tall = skin.plan("handheld", 1200, 1000)
+    assert not tall.side_by_side
+    assert tall.px(skin.HANDHELD_H) <= 1000 - skin.BAR_H
+    wide = skin.plan("tablet", 1400, 800)
+    assert wide.side_by_side
+    assert wide.px(skin.TABLET_W) <= 1400
+    assert wide.px(skin.TABLET_H) <= 800 - skin.BAR_H
+    phone = skin.plan("handheld", 390, 700)  # a phone fits its width, and scrolls
+    assert phone.px(skin.HANDHELD_W) <= 390
+    assert phone.scale > tall.scale * 0.8
+    for row, keys in enumerate(keyboards.KEYPAD.rows):  # each keypad row is the keys' width
+        widths = skin.keypad_widths(row, len(keys))
+        gap = skin.keypad_gap(row, len(keys))
+        assert gap > 0
+        assert sum(widths) + gap * (len(keys) - 1) == pytest.approx(skin.KEYS_W)
+
+
+def test_handheld_draws_the_entry_line_in_the_history() -> None:
+    """In Handheld and Tablet the entry line is the history's last line, and a tapped entry is
+    changed in place, as on the device."""
+    app = sized(1200, 900)
+    app.cassim_action("view:handheld")
+    assert app.device
+    type_entry(app, "7*6")
+    assert app.history.controls[-1] is app.entry
+    app.start_editing(0)
+    pair: Any = app.history.controls[0]
+    assert pair.controls[0].controls[0] is app.entry
+    app.cassim_action("view:computer")
+    assert app.entry not in app.history.controls
+
+
+def test_the_menu_key_shows_the_applications_on_the_screen() -> None:
+    app = sized(1200, 900)
+    app.cassim_action("view:tablet")
+    app.press(hard("Menu"))
+    assert app.app_name == "menu"
+    assert not app.keyboard_panel.visible  # the menu has no keyboard
+    rows: list[Any] = app.app_menu_part.controls
+    labels = [box.content.controls[1].value for row in rows[1:] for box in row.controls]
+    assert labels[:4] == ["eActivity", "Statistics", "Spreadsheet", "Graph & Table"]
+    graph: Any = rows[2].controls[1]
+    graph.on_click(None)
+    assert app.app_name == "graph"
+    assert app.keyboard_panel.visible
+    menu_bar: Any = app.device_menu_row.content.controls[0]
+    assert menu_bar.controls == [app.settings_menu, app.zoom_menu, app.analysis_menu]
+    app.press(hard("Menu"))
+    app.cassim_action("view:computer")  # the menu is on the device's screen only
+    assert app.app_name == "main"
+    assert not isinstance(app.open_app_menu(), type(None))
+
+
+def test_the_keys_type_into_the_graph_editors_line() -> None:
+    """In Graph & Table the keypad types into the selected line, EXE stores it and moves down,
+    and ▲ goes back, as on the device."""
+    app = started()
+    app.entry.value = "abc"
+    app.selection = (0, 0)  # the caret in Main's line does not carry over
+    app.show_app("graph")
+    page: Any = app.page
+    for label in ("x", "^", "2"):
+        app.press(hard(label))
+    assert app.graph_rows["y1"][1].value == "x^2"
+    assert app.entry.value == "abc"  # Main's entry line is left alone
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert app.graph.named("y1").expression == "x^2"
+    assert app.graph_line == "y2"
+    app.press(hard("▲"))
+    assert app.graph_line == "y1"
+    app.show_app("main")
+    app.press(hard("7"))
+    assert app.entry.value == "abc7"
+
+
+def test_the_zoom_menu_and_view_window() -> None:
+    app = started()
+    before = app.graph.window
+    app.zoom_action("zoom_in")
+    assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(
+        (before.x_max - before.x_min) / 2
+    )
+    app.zoom_action("initialize")
+    assert app.graph.window == DEFAULT_WINDOW
+    assert [c.label for c in menus.ZOOM if c.action] == ["Zoom In", "Zoom Out", "Initialize"]
+    app.settings_action("view_window")
+    page: Any = app.page
+    assert page.dialogs
+
+
+def test_computer_view_shows_the_keypad_as_a_panel() -> None:
+    app = started()
+    row: Any = app.root.content
+    assert len(row.controls) == 1
+    app.cassim_action("panel:keypad")
+    shown: Any = app.root.content
+    assert len(shown.controls) == 2
+    assert app.keypad_shown
+
+
+def test_the_keypad_types_and_exe_calculates() -> None:
+    app = started()
+    page: Any = app.page
+    for label in ("7", "×", "6"):
+        app.press(hard(label))
+    assert app.entry.value == "7×6"
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "42"
+
+
+def test_shift_gives_a_keys_second_function_once() -> None:
+    app = started()
+    app.press(hard("Shift"))
+    assert app.shift
+    app.press(hard("1"))
+    assert app.entry.value == "sin("
+    assert not app.shift
+    app.press(hard("1"))
+    assert app.entry.value == "sin(1"
+    app.press(hard("Shift"))
+    app.press(hard("4"))  # no second function here: nothing happens
+    assert app.entry.value == "sin(1"
+
+
+def test_clear_and_the_cursor_keys() -> None:
+    app = started()
+    for text in ("2=>b", "b^2"):
+        type_entry(app, text)
+    app.press(hard("▲"))
+    assert (app.editing, app.entry.value) == (1, "b^2")
+    app.press(hard("▲"))
+    assert (app.editing, app.entry.value) == (0, "2=>b")
+    app.press(hard("▼"))
+    app.press(hard("▼"))
+    assert app.editing is None
+    app.entry.value = "abc"
+    app.selection = (3, 3)
+    app.press(hard("◀"))
+    assert app.selection == (2, 2)
+    app.press(hard("Clear"))
+    assert app.entry.value == ""
+    assert not hard("Resize").enabled
+    page: Any = app.page
+    page.run_tasks()  # the caret keys focus the entry line
+
+
+# ---- Graph & Table (SDD-16 section 5)
+
+
+def define(app: ClassPadApp, name: str, expression: str) -> None:
+    app.define_graph(name, expression)
+    page: Any = app.page
+    page.run_tasks()
+
+
+def test_a_graph_editor_entry_is_drawn_and_usable_in_main() -> None:
+    app = started()
+    app.show_app("graph")
+    define(app, "y1", "x*(x-3)*(x-5)")
+    assert app.graph.named("y1").compiled is not None
+    scene = app.graph.scene(300, 200)
+    curves = scene.layer("curves")
+    assert curves is not None
+    assert curves.shapes
+    app.show_app("main")
+    type_entry(app, "y1(2.5)")
+    assert app.area.pairs[-1].text == "25/8"
+    type_entry(app, "solve(y1(x)=0,x)")
+    assert app.area.pairs[-1].text == "{x=0,x=3,x=5}"
+
+
+def test_an_unticked_or_wrong_entry_is_not_drawn() -> None:
+    app = started()
+    define(app, "y1", "x^2")
+    define(app, "y2", "x+")
+    assert app.graph.named("y2").error
+    assert [f.name for _, f in app.graph.drawn()] == ["y1"]
+    app.tick_graph("y1", False)
+    assert app.graph.drawn() == []
+
+
+def test_the_graphs_and_window_are_saved_with_the_document() -> None:
+    store: dict[str, str] = {}
+    app = started(store)
+    define(app, "y1", "x^2-1")
+    app.zoom(2.0)
+    type_entry(app, "y1(3)")
+    again = started(store)
+    assert again.graph.named("y1").expression == "x^2-1"
+    assert again.graph.named("y1").compiled is not None
+    assert again.graph.window.x_max == pytest.approx(15.4)
+    assert again.area.pairs[-1].text == "8"  # Main's entry found y1 when it was replayed
+
+
+def test_view_window_sets_the_ranges_and_refuses_a_bad_one() -> None:
+    app = started()
+    dialog = app.open_view_window()
+    content: Any = dialog.content
+    rows = content.controls
+    xmin, xmax = rows[0].controls
+    xmin.value, xmax.value = "-2", "-5"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.graph.window.x_min == pytest.approx(-7.7)  # refused: min above max
+    xmax.value = "2"
+    ok.on_click(None)
+    assert (app.graph.window.x_min, app.graph.window.x_max) == (-2.0, 2.0)
+
+
+def test_the_menu_key_switches_between_main_and_graph_and_table() -> None:
+    app = started()
+    dialog = app.open_app_menu()
+    content: Any = dialog.content
+    content.controls[1].on_click(None)
+    assert app.app_name == "graph"
+    assert app.body.content is app.graph_part
+    app.press(hard("Main"))
+    assert app.app_name == "main"
+
+
+def test_graph_table_axes_mark_each_unit() -> None:
+    """SDD-16 section 5: the default View Window's axes, with a mark at every whole unit."""
+    layer = axes(Viewport(DEFAULT_WINDOW, 154, 92))
+    marks = [s for s in layer.shapes if isinstance(s, Segments)]
+    assert len(marks[0].points) == 2 * 14  # x from -7 to 7 without 0
+    assert len(marks[1].points) == 2 * 8  # y from -4 to 4 without 0
+    table = GraphTable()
+    assert [f.name for f in table.functions][:3] == ["y1", "y2", "y3"]
+    assert table.drawn() == []

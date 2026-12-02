@@ -15,10 +15,16 @@ affected boundary. Pre-commit runs Ruff and Ty only.
 Before a feature branch merges into local `main`, run the same checks CI runs:
 
 ```powershell
-uv run python -m tools.local_ci             # python and browser groups; records the pass
-uv run python -m tools.local_ci --full-e2e  # also the whole browser suite, for cross-cutting work
+uv run python -m tools.local_ci             # python group, then the browser tests the change needs
+                                            # (none, CI's list or the whole suite); records the pass
+uv run python -m tools.local_ci --full-e2e  # the whole browser suite, whatever changed
 uv run python -m tools.local_ci --status    # has HEAD's tree passed?
 ```
+
+On this machine `local_ci` runs the browser tests on two workers (pytest-xdist, a test file to
+each at a time): the whole suite takes about 17 minutes rather than about 40 (2026-12-02). The
+site is built once and shared by the workers. GitHub Actions and machines with fewer than four
+cores keep one worker; `CASSIM_E2E_WORKERS=1` (or another number) overrides it.
 
 `tools.local_ci` holds the one list of browser tests CI runs; CI calls it for each job. The
 pre-push hook (`uv run pre-commit install`) refuses a push whose tree has not passed. Only one

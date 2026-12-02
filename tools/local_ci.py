@@ -14,6 +14,14 @@ pass, since the tree is the same.
     uv run python -m tools.local_ci --full-e2e      # the whole browser suite, not CI's list
     uv run python -m tools.local_ci --status        # has HEAD's tree passed?
 
+The quick checks (Ruff, Ty, traceability) run before pytest, so a slip in them fails a run in
+seconds, not after ten minutes of tests. With no group named, the browser group follows what the
+branch changes since the `main` it merges into (`main` since
+`origin/main`; `browser_scope`): none when CI would skip it (only docs, the
+corpus, non-browser tests or the UI-free engine packages, CI's own rule, which CI reads from
+here), the whole suite when the shell, startup, PWA, worker, publishing or dependencies change,
+and CI's list otherwise. Naming a group or `--full-e2e` overrides it.
+
 Only one run of the checks goes at a time on a machine, whichever worktree or clone it starts
 from: two at once compete for the CPU and make the time-based tests fail. A run takes a lock in
 the user's own folder and a second run waits for it. The operating system drops the lock when
@@ -25,6 +33,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -43,19 +52,41 @@ PYTHON_STEPS: tuple[tuple[str, ...], ...] = (
     ("uv", "run", "ruff", "format", "--check"),
     ("uv", "run", "ruff", "check"),
     ("uv", "run", "ty", "check"),
+    # Reads the tests and the SRS only, so it runs before pytest: it fails in seconds
+    ("uv", "run", "python", "-m", "tools.traceability", "--check"),
     (
         "uv",
         "run",
         "pytest",
         "-m",
-        "not e2e",
+        "not e2e and not slow",
         "--cov=cassim",
         "--cov-branch",
         "--cov-report=json",
     ),
     ("uv", "run", "python", "-m", "tools.coverage_check"),
-    ("uv", "run", "python", "-m", "tools.traceability", "--check"),
 )
+
+# Paths whose changes CI tests without a browser: its `changes` job asks `--browser-needed`.
+BROWSER_FREE = re.compile(
+    r"^(docs/|corpus/|spikes/|tests/(unit|corpus|runtime)/"
+    r"|src/cassim/(core|stats|runtime|basic)/|[^/]+\.md$|LICENSE$)"
+)
+# Paths whose changes need the whole browser suite (AGENTS.md: shell, startup, PWA, worker,
+# publishing), and the dependencies, which the browser loads.
+WHOLE_SUITE = re.compile(
+    r"^(src/cassim/app/(main|shell|web|worker_script|home|saved)\.py|src/cassim/app/assets/"
+    r"|src/cassim/bundle\.py|src/cassim/device/engine\.py|tools/publish\.py"
+    r"|tests/e2e/|pyproject\.toml|uv\.lock)"
+)
+
+
+def base() -> str:
+    """What a run compares with: a branch with the `main` it merges into; `main` itself with
+    `origin/main`, which it is pushed to."""
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    return "origin/main" if branch == "main" else "main"
+
 
 # The browser tests CI runs. Keep fresh installs, broken caches and touch contexts separate
 # (TESTING.md); the whole suite is `--full-e2e`.
@@ -81,9 +112,50 @@ LOCK_NAME = "local_ci.lock"
 SKIP_VARIABLE = "CASSIM_SKIP_LOCAL_CI"
 
 
+def browser_workers() -> tuple[str, ...]:
+    """Run the browser tests on two workers on this machine, a test file to each at a time:
+    the whole suite took 16.6 minutes against about 40 on one (2026-12-02). Not on GitHub
+    Actions, whose runners are smaller and where this has not been tried; one worker where
+    there are fewer than four cores. `CASSIM_E2E_WORKERS` overrides it."""
+    chosen = os.environ.get("CASSIM_E2E_WORKERS", "")
+    if chosen.isdigit():
+        count = int(chosen)
+    elif os.environ.get("GITHUB_ACTIONS") or (os.cpu_count() or 1) < 4:
+        count = 1
+    else:
+        count = 2
+    return ("-n", str(count), "--dist", "loadfile") if count > 1 else ()
+
+
 def browser_steps(*, full: bool) -> tuple[tuple[str, ...], ...]:
     tests = ("tests/e2e",) if full else BROWSER_TESTS
-    return (SYNC, ("uv", "run", "pytest", "-m", "e2e", *tests))
+    return (SYNC, ("uv", "run", "pytest", "-m", "e2e", *browser_workers(), *tests))
+
+
+def browser_scope(changed: list[str]) -> tuple[str, str]:
+    """Which browser tests a change needs, and why: ("none" | "ci" | "full", a reason)."""
+    whole = [name for name in changed if WHOLE_SUITE.match(name)]
+    if whole:
+        return "full", f"{whole[0]} changed"
+    browser = [name for name in changed if not BROWSER_FREE.match(name)]
+    if browser:
+        return "ci", f"{browser[0]} changed"
+    return "none", "only docs, the corpus, non-browser tests or the engine changed"
+
+
+def changed_since(base: str) -> list[str] | None:
+    """The files the branch changes since it left `base`, or None if git cannot tell: its
+    commits, and also what is not committed yet (edited or new), so a run on an unclean tree
+    does not skip the browser tests a change to the shell needs (review, 2026-12-02)."""
+    try:
+        found = [
+            *_git("diff", "--name-only", f"{base}...HEAD").splitlines(),
+            *_git("diff", "--name-only", "HEAD").splitlines(),
+            *_git("ls-files", "--others", "--exclude-standard").splitlines(),
+        ]
+    except subprocess.CalledProcessError:
+        return None
+    return list(dict.fromkeys(name for name in found if name))
 
 
 def _git(*args: str) -> str:
@@ -119,11 +191,14 @@ def _run(steps: tuple[tuple[str, ...], ...]) -> bool:
     return True
 
 
-def run_groups(groups: tuple[str, ...], *, full_e2e: bool) -> bool:
+def run_groups(groups: tuple[str, ...], *, full_e2e: bool, scope: str = "ci") -> bool:
     for group in groups:
+        if group == "browser" and scope == "none":
+            continue
         if group == "browser" and not os.environ.get("CI"):
             wait_for_memory()  # the browser suite is the heaviest part: start it with room
-        steps = PYTHON_STEPS if group == "python" else browser_steps(full=full_e2e)
+        full = full_e2e or scope == "full"
+        steps = PYTHON_STEPS if group == "python" else browser_steps(full=full)
         if not _run(steps):
             return False
     return True
@@ -306,7 +381,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--verify-push", action="store_true", help="pre-push hook: refuse untested commits"
     )
+    parser.add_argument(
+        "--browser-needed",
+        metavar="BASE",
+        help="print true or false: does the change since BASE need the browser tests? (CI)",
+    )
     args = parser.parse_args(argv)
+
+    if args.browser_needed:
+        changed = changed_since(args.browser_needed)
+        print("true" if changed is None or browser_scope(changed)[0] != "none" else "false")
+        return 0
 
     if args.verify_push:
         if os.environ.get(SKIP_VARIABLE):
@@ -325,9 +410,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if passed else 1
 
     groups = tuple(args.groups) or GROUPS
+    scope = "ci"
+    if not args.groups and not args.full_e2e:
+        against = base()
+        changed = changed_since(against)
+        scope, reason = (
+            ("ci", f"cannot compare with {against}") if changed is None else browser_scope(changed)
+        )
+        tests = {"none": "no browser tests", "ci": "CI's browser list", "full": "the whole suite"}
+        print(f"local_ci: {tests[scope]} ({reason})", flush=True)
     with machine_lock(lock_file()):
         head, clean_before = _git("rev-parse", "HEAD"), _clean()
-        if not run_groups(groups, full_e2e=args.full_e2e):
+        if not run_groups(groups, full_e2e=args.full_e2e, scope=scope):
             return 1
         if set(groups) != set(GROUPS):
             print("\nlocal_ci: passed (one group only, so no pass is recorded)")
