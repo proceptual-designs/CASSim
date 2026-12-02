@@ -1843,3 +1843,26 @@ def test_inverse_from_the_table_or_trace_shows_the_graph() -> None:
     app.start_sketch("inverse")
     assert app.analysis is None
     assert not app.graph_layers["analysis"].shapes  # Trace's cross went
+
+
+def test_a_device_that_fits_does_not_scroll_so_a_vertical_drag_is_the_graphs() -> None:
+    """Pixel 6, 2026-12-03: with the window able to scroll, Flutter's scrollable took every
+    vertical drag on the device, so the graph did not pan up or down and Zoom Box got no
+    vertical movement. The window scrolls only when the device is held at its least scale."""
+    for width, height in ((411, 915), (390, 780), (1200, 1000), (1400, 800)):
+        assert not skin.plan("handheld", width, height).scrolls
+    assert skin.plan("handheld", 200, 300).scrolls  # too small to fit: it scrolls
+    assert not skin.plan("handheld", 1200, 1000, touch=True).scrolls  # a tablet's finger
+    assert not skin.plan("tablet", 1400, 900, touch=True).scrolls
+    assert skin.plan("handheld", None, None).scrolls  # the size not known yet: to be safe
+    # A phone on its side in a browser tab is Tablet at the least scale: it scrolls, and the
+    # graph loses vertical drags there (PLAN.md section 12, A20)
+    assert skin.plan("tablet", 915, 360, touch=True).scrolls
+    phone = sized(411, 870)
+    assert phone.view == "handheld"
+    column: Any = phone.root.content
+    assert column.scroll is None
+    tiny = sized(200, 300)
+    tiny.cassim_action("view:handheld")
+    small: Any = tiny.root.content
+    assert small.scroll == ft.ScrollMode.AUTO

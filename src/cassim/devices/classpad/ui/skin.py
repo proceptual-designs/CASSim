@@ -73,10 +73,18 @@ class Plan:
     side_by_side: bool
     screen_h: float = SCREEN_H
     menus_on_device: bool = False
+    sized: bool = True  # the window's size was known (not yet, before the first resize)
 
     def px(self, units: float) -> float:
         """Device units in pixels."""
         return units * self.scale
+
+    @property
+    def scrolls(self) -> bool:
+        """Whether the window scrolls: only when the device is held at its least scale and
+        may not fit. A window that scrolls takes every vertical drag on the device (Flutter's
+        scrollable wins them), so the graph and Zoom Box would get no vertical movement."""
+        return self.scale <= LEAST_SCALE or not self.sized
 
 
 def plan(view: str, width: float | None, height: float | None, *, touch: bool = False) -> Plan:
@@ -92,7 +100,8 @@ def plan(view: str, width: float | None, height: float | None, *, touch: bool = 
     room_w = float(width or sizes.DEFAULT_WIDTH) - 2 * margin
     room_h = float(height or 800) - (0 if compact else BAR_H) - 2 * margin
     w, h = (TABLET_W, TABLET_H) if side else (HANDHELD_W, HANDHELD_H)
-    return Plan(_bounded(min(room_w / w, room_h / h)), side, menus_on_device=compact)
+    scale = _bounded(min(room_w / w, room_h / h))
+    return Plan(scale, side, menus_on_device=compact, sized=bool(width and height))
 
 
 def _phone_plan(width: float | None, height: float | None) -> Plan:
@@ -104,7 +113,13 @@ def _phone_plan(width: float | None, height: float | None) -> Plan:
     rest = HANDHELD_H - SCREEN_H  # everything but the screen
     scale = _bounded(min(room_w / HANDHELD_W, room_h / (rest + LEAST_SCREEN)))
     screen_h = max(LEAST_SCREEN, min(SCREEN_H, room_h / scale - rest))
-    return Plan(scale, side_by_side=False, screen_h=screen_h, menus_on_device=True)
+    return Plan(
+        scale,
+        side_by_side=False,
+        screen_h=screen_h,
+        menus_on_device=True,
+        sized=bool(width and height),
+    )
 
 
 def _bounded(scale: float) -> float:
