@@ -1087,7 +1087,7 @@ def test_the_graphs_and_window_are_saved_with_the_document() -> None:
     store: dict[str, str] = {}
     app = started(store)
     define(app, "y1", "x^2-1")
-    app.zoom(2.0)
+    app.zoom_action("zoom_out")
     type_entry(app, "y1(3)")
     again = started(store)
     assert again.graph.named("y1").expression == "x^2-1"
@@ -1668,3 +1668,52 @@ def test_box_zooms_into_the_box_dragged_and_esc_leaves_it() -> None:
     app.zoom_action("box")
     app.press(hard("Clear"))
     assert not app.box_zoom
+
+
+def test_a_zoom_too_far_keeps_the_window_and_factor_checks_both_ways() -> None:
+    app = started()
+    dialog = app.open_zoom_factor()
+    content: Any = dialog.content
+    x_field, y_field = content.controls[0].controls
+    x_field.value, y_field.value = "1E308", "2"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.zoom_factors == (2.0, 2.0)  # Zoom Out by it would give no window
+    x_field.value = ""
+    ok.on_click(None)
+    assert content.controls[1].value == "xFact is empty"
+    app.zoom_factors = (1e150, 1e150)
+    before = app.graph.window
+    app.zoom_action("zoom_out")
+    app.zoom_action("zoom_out")
+    app.zoom_action("zoom_out")
+    assert app.graph.window.x_max >= before.x_max  # the last that fitted, no error
+
+
+def test_any_other_zoom_trace_or_esc_ends_box() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.zoom_action("box")
+    app.zoom_action("quick_standard")
+    assert not app.box_zoom
+    assert app.graph_canvas.content is app.graph_gestures
+    app.zoom_action("box")
+    app.start_trace()
+    assert not app.box_zoom
+    app.end_analysis()
+    app.zoom_action("box")
+    app.on_key(key_event("Escape"))
+    assert not app.box_zoom
+
+
+def test_view_window_keeps_the_table_and_initialize_resets_original() -> None:
+    app = started()
+    define(app, "y1", "x")
+    app.toggle_table()
+    app.set_window(Window(-4, 4, -3, 3))
+    assert app.lower == "table"
+    app.original_window = Window(-4, 4, -3, 3)
+    tools: Any = app.graph_toolbar.controls
+    initialize = next(c for c in tools if getattr(c, "content", None) == "Initialize")
+    initialize.on_click(None)
+    assert app.original_window == DEFAULT_WINDOW

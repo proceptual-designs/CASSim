@@ -64,7 +64,7 @@ from cassim.devices.classpad.ui import skin
 from cassim.doc.serialize import SUFFIX, DocumentFileError
 from cassim.graph.sampling import Window
 from cassim.graph.scene import Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
-from cassim.graph.zoom import pan_zoom, parse_window_value, window_text, zoom_about
+from cassim.graph.zoom import pan_zoom, parse_window_value, window_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -654,11 +654,13 @@ class ClassPadApp:
         tools = (
             [
                 self._tool("View Window", self.open_view_window, icon=ft.Icons.TUNE),
-                self._tool("Zoom in", lambda: self.zoom(0.5), icon=ft.Icons.ZOOM_IN),
-                self._tool("Zoom out", lambda: self.zoom(2.0), icon=ft.Icons.ZOOM_OUT),
+                self._tool("Zoom in", lambda: self.zoom_action("zoom_in"), icon=ft.Icons.ZOOM_IN),
+                self._tool(
+                    "Zoom out", lambda: self.zoom_action("zoom_out"), icon=ft.Icons.ZOOM_OUT
+                ),
                 self._tool(
                     "Initialize",
-                    lambda: self.set_window(DEFAULT_WINDOW),
+                    lambda: self.zoom_action("initialize"),
                     icon=ft.Icons.CROP_FREE,
                 ),
                 self._tool("Trace", self.start_trace, icon=ft.Icons.TIMELINE),
@@ -782,7 +784,7 @@ class ClassPadApp:
                 ft.OutlinedButton("View Window…", on_click=lambda _: self.open_view_window()),
                 ft.OutlinedButton("Zoom in", on_click=lambda _: self.zoom_action("zoom_in")),
                 ft.OutlinedButton("Zoom out", on_click=lambda _: self.zoom_action("zoom_out")),
-                ft.OutlinedButton("Initialize", on_click=lambda _: self.set_window(DEFAULT_WINDOW)),
+                ft.OutlinedButton("Initialize", on_click=lambda _: self.zoom_action("initialize")),
                 ft.OutlinedButton("Trace", on_click=lambda _: self.start_trace()),
                 table_button := ft.OutlinedButton("Table", on_click=lambda _: self.toggle_table()),
                 ft.OutlinedButton("Table input…", on_click=lambda _: self.open_table_input()),
@@ -1022,10 +1024,15 @@ class ClassPadApp:
         elif action == "box":
             self.start_box_zoom()
         else:
+            self.box_zoom = False
             if action == "initialize":
                 self.original_window = DEFAULT_WINDOW
-            new = self._zoomed(action)
+            try:
+                new = self._zoomed(action)
+            except ValueError:  # too far in or out to be a window: the graph stays
+                return
             if new is not None:
+                self.lower, self.table_active = "graph", False
                 self.set_window(new)
 
     def _zoomed(self, action: str) -> Window | None:
@@ -1055,7 +1062,7 @@ class ClassPadApp:
             self.previous_window = self.graph.window  # Zoom - Previous goes back to it
         self.graph.window = window
         self.analysis = None  # G-Solve's answers are the window's: start again
-        self.lower = "graph"
+        self.box_zoom = False
         self.refresh()
 
     def _drawn_functions(self) -> list[tuple[str, Callable[[float], float]]]:
@@ -1075,9 +1082,10 @@ class ClassPadApp:
                     _table_value(name, field.value or "")
                     for name, field in zip(zooms.FACTOR_FIELDS, fields, strict=True)
                 )
-                zooms.by_factor(self.graph.window, x, y, zoom_in=True)  # refuses a bad factor
+                for zoom_in in (True, False):  # refuses a factor that gives no window
+                    zooms.by_factor(self.graph.window, x, y, zoom_in=zoom_in)
             except ValueError as error:
-                problem.value = str(error).capitalize()
+                problem.value = _sentence(str(error))
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
@@ -1137,13 +1145,7 @@ class ClassPadApp:
         if window is None:  # too small: draw another
             self._draw_analysis()
             return
-        self.box_zoom = False
         self.set_window(window)
-
-    def zoom(self, factor: float) -> None:
-        """Zoom In (0.5) or Out (2) about the middle of the window, as the device's Zoom does."""
-        w = self.graph.window
-        self.set_window(zoom_about(w, (w.x_min + w.x_max) / 2, (w.y_min + w.y_max) / 2, factor))
 
     # ---- Analysis: Trace and G-Solve (SDD-16 section 5; `gsolve`) -------------------------------
 
@@ -1201,7 +1203,7 @@ class ClassPadApp:
             return None
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
-        self.lower, self.table_active = "graph", False
+        self.lower, self.table_active, self.box_zoom = "graph", False, False
         return self.graph_line if self.graph_line in names else names[0]
 
     def start_trace(self) -> None:
@@ -2065,6 +2067,9 @@ class ClassPadApp:
     def on_key(self, event: ft.KeyboardEvent) -> None:
         """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's."""
         action = _ANALYSIS_KEYS.get(event.key)
+        if action == kb.ESC and self.box_zoom:
+            self.end_box_zoom()
+            return
         on_graph = self.analysis is not None and self.app_name == GRAPH_APP
         if action and on_graph and not self.editor_focused:  # a line's arrows move its caret
             self._analysis_key(action)
@@ -2937,6 +2942,11 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _sentence(text: str) -> str:
+    """A message with its first letter a capital and the rest as written (`xFact` stays)."""
+    return text[:1].upper() + text[1:]
 
 
 def _table_value(name: str, text: str) -> float:
