@@ -1,0 +1,260 @@
+"""The ClassPad's G-Solve and Trace on the graph (SDD-16 section 5; slice 8f).
+
+G-Solve works across the View Window, not between bounds the user picks as the Nspire's Analyze
+Graph does: Root, Max, Min, Inflection, Intersection and x-Cal find every answer from left to
+right, the first is shown, and ▶ and ◀ step to the next and the one before (user's guide,
+Graph & Table chapter). y-Intercept and y-Cal have one answer; fMax and fMin find the greatest
+or least value between two x values, and ∫dx the integral between them. The answers come from
+`cassim.graph.analysis`, each found near a sign change or a turning point seen by sampling the
+window.
+
+The readout under the graph (`xc=`, `yc=`, `∫dx=`) and its numbers in Normal 1 are our reading
+of the guide [TBC]: to check on the emulator. Nothing here imports Flet or SymPy.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from decimal import Decimal
+
+from cassim.devices.classpad.dialect.numbers import decimal_text
+from cassim.graph.analysis import (
+    find_inflection,
+    find_maximum,
+    find_minimum,
+    find_zero,
+    integral,
+)
+from cassim.graph.sampling import Window
+
+type Function = Callable[[float], float]
+
+SAMPLES = 600  # points across the window to see where the answers are
+_ZERO = 1e-9  # |f| this small at a touching root counts as zero
+_SAME = 1e-7  # answers closer than this share of the window's width are one answer
+_SHOW_AS_ZERO = 1e-10  # a coordinate this small is written 0 (a root's y, rounding noise)
+
+# The G-Solve submenu (Analysis ▸ G-Solve), in the guide's order: (action, label, needs)
+# where needs is "" (nothing), "two" (a second graph), "x" (an x value), "y" (a y value)
+# or "range" (a lower and an upper x).
+ITEMS: tuple[tuple[str, str, str], ...] = (
+    ("root", "Root", ""),
+    ("max", "Max", ""),
+    ("min", "Min", ""),
+    ("fmax", "fMax", "range"),
+    ("fmin", "fMin", "range"),
+    ("y_intercept", "y-Intercept", ""),
+    ("intersection", "Intersection", "two"),
+    ("y_cal", "y-Cal", "x"),
+    ("x_cal", "x-Cal", "y"),
+    ("inflection", "Inflection", ""),
+    ("integral", "∫dx", "range"),
+)
+NEEDS = {action: needs for action, _, needs in ITEMS}
+LABELS = {action: label for action, label, _ in ITEMS}
+
+
+@dataclass(frozen=True)
+class Found:
+    """One answer: the point marked on the graph, and for ∫dx the integral and its bounds."""
+
+    x: float
+    y: float
+    value: float | None = None  # ∫dx
+    lower: float | None = None  # ∫dx, fMax, fMin: the bounds given
+    upper: float | None = None
+
+
+def solve(
+    action: str,
+    function: Function,
+    window: Window,
+    *,
+    other: Function | None = None,
+    given: tuple[float, ...] = (),
+) -> list[Found]:
+    """Every answer to a G-Solve item for `function`, left to right; empty if there is none.
+    `other` is the second graph for Intersection; `given` the x, the y, or the two bounds."""
+    low, high = window.x_min, window.x_max
+    finders: dict[str, Callable[[], list[Found]]] = {
+        "root": lambda: _roots(function, low, high),
+        "max": lambda: _turning(function, low, high, maximum=True),
+        "min": lambda: _turning(function, low, high, maximum=False),
+        "inflection": lambda: _inflections(function, low, high),
+        "y_intercept": lambda: _at(function, 0.0) if low <= 0 <= high else [],
+        "y_cal": lambda: _at(function, given[0]),
+        "x_cal": lambda: _roots(lambda x: function(x) - given[0], low, high, shift=given[0]),
+        "intersection": lambda: _intersections(function, other, low, high),
+        "fmax": lambda: _extreme(function, *_ordered(given), maximum=True),
+        "fmin": lambda: _extreme(function, *_ordered(given), maximum=False),
+        "integral": lambda: _integral(function, *_ordered(given)),
+    }
+    if action not in finders:
+        msg = f"unknown G-Solve item {action!r}"
+        raise ValueError(msg)
+    try:
+        return finders[action]()
+    except ArithmeticError, ValueError, TypeError, IndexError:
+        return []
+
+
+def trace_step(window: Window, width: float) -> float:
+    """Trace's step in x: one pixel of the graph's width, as the device moves a dot at a time."""
+    return (window.x_max - window.x_min) / max(width, 1.0)
+
+
+def trace_point(function: Function, x: float) -> Found | None:
+    """The traced point at `x`, or None where the graph is not defined."""
+    found = _at(function, x)
+    return found[0] if found else None
+
+
+def readout(action: str, found: Found) -> str:
+    """The line under the graph for an answer: `xc=… yc=…`, or `∫dx=…` [TBC]."""
+    if action == "integral" and found.value is not None:
+        return f"∫dx={number(found.value)}"
+    return f"xc={number(found.x)}   yc={number(found.y)}"
+
+
+def number(value: float) -> str:
+    """A coordinate in Normal 1: ten significant digits, `ᴇ` below 10⁻² and from 10¹⁰."""
+    if abs(value) < _SHOW_AS_ZERO:
+        return "0"
+    text = decimal_text(Decimal(repr(abs(value))), "normal1")
+    return f"-{text}" if value < 0 else text
+
+
+# ---- finding the answers ------------------------------------------------------------------------
+
+
+def _samples(function: Function, low: float, high: float) -> list[tuple[float, float | None]]:
+    """(x, f(x)) across [low, high]; None where f is not a finite real number there."""
+    points: list[tuple[float, float | None]] = []
+    for i in range(SAMPLES + 1):
+        x = low + (high - low) * i / SAMPLES
+        points.append((x, _value(function, x)))
+    return points
+
+
+def _value(function: Function, x: float) -> float | None:
+    try:
+        y = float(function(x))
+    except ArithmeticError, ValueError, TypeError:
+        return None
+    return y if math.isfinite(y) else None
+
+
+def _at(function: Function, x: float) -> list[Found]:
+    y = _value(function, x)
+    return [] if y is None else [Found(x, y)]
+
+
+def _distinct(found: list[Found], width: float) -> list[Found]:
+    """Left to right, with answers found twice (at a sample, from both sides) kept once."""
+    kept: list[Found] = []
+    for item in sorted(found, key=lambda f: f.x):
+        if not kept or item.x - kept[-1].x > _SAME * width:
+            kept.append(item)
+    return kept
+
+
+def _roots(function: Function, low: float, high: float, *, shift: float = 0.0) -> list[Found]:
+    """Where `function` is zero: each sign change refined, and each touch of the axis (a
+    sampled minimum of |f| that is zero, as x² at 0). `shift` is added back to y (x-Cal)."""
+    points = _samples(function, low, high)
+    found: list[Found] = []
+    for (x0, y0), (x1, y1) in itertools.pairwise(points):
+        if y0 is None or y1 is None:
+            continue
+        if y0 == 0:
+            found.append(Found(x0, shift))
+        elif (y0 < 0) != (y1 < 0) and y1 != 0:
+            x = find_zero(function, x0, x1)
+            at = _value(function, x)
+            if at is not None and abs(at) <= max(abs(y0), abs(y1)):  # a pole changes sign too
+                found.append(Found(x, shift))
+    found.extend(Found(x, shift) for x in _touches(function, points))
+    if points[-1][1] == 0:
+        found.append(Found(high, shift))
+    return _distinct(found, high - low)
+
+
+def _touches(function: Function, points: list[tuple[float, float | None]]) -> list[float]:
+    """Zeros where the graph touches the axis without crossing it."""
+    touches: list[float] = []
+    for (x0, y0), (_, y1), (x2, y2) in zip(points, points[1:], points[2:], strict=False):
+        if y0 is None or y1 is None or y2 is None:
+            continue
+        if abs(y1) <= abs(y0) and abs(y1) <= abs(y2) and (y0 > 0) == (y2 > 0):
+            x, smallest = find_minimum(lambda t: abs(function(t)), x0, x2)
+            if smallest <= _ZERO:
+                touches.append(x)
+    return touches
+
+
+def _turning(function: Function, low: float, high: float, *, maximum: bool) -> list[Found]:
+    """Each local maximum (or minimum) inside the window: a sample higher (lower) than both
+    its neighbours, refined between them."""
+    points = _samples(function, low, high)
+    find = find_maximum if maximum else find_minimum
+    found: list[Found] = []
+    for (x0, y0), (_, y1), (x2, y2) in zip(points, points[1:], points[2:], strict=False):
+        if y0 is None or y1 is None or y2 is None:
+            continue
+        higher = y1 > y0 and y1 >= y2 if maximum else y1 < y0 and y1 <= y2
+        if higher:
+            x, y = find(function, x0, x2)
+            found.append(Found(x, y))
+    return _distinct(found, high - low)
+
+
+def _inflections(function: Function, low: float, high: float) -> list[Found]:
+    """Where the second difference of the samples changes sign, refined."""
+    points = _samples(function, low, high)
+    found: list[Found] = []
+    bends: list[tuple[float, float]] = []
+    for (_, y0), (x1, y1), (_, y2) in zip(points, points[1:], points[2:], strict=False):
+        if y0 is not None and y1 is not None and y2 is not None:
+            bends.append((x1, y0 - 2 * y1 + y2))
+    for (x0, b0), (x1, b1) in itertools.pairwise(bends):
+        if b0 != 0 and b1 != 0 and (b0 < 0) != (b1 < 0):
+            x, y = find_inflection(function, x0, x1)
+            found.append(Found(x, y))
+    return _distinct(found, high - low)
+
+
+def _intersections(
+    function: Function, other: Function | None, low: float, high: float
+) -> list[Found]:
+    if other is None:
+        return []
+    gap = _roots(lambda x: function(x) - other(x), low, high)
+    return [Found(f.x, function(f.x)) for f in gap]
+
+
+def _ordered(given: tuple[float, ...]) -> tuple[float, float]:
+    lower, upper = given[0], given[1]
+    return (lower, upper) if lower <= upper else (upper, lower)
+
+
+def _extreme(function: Function, lower: float, upper: float, *, maximum: bool) -> list[Found]:
+    """fMax and fMin: the greatest (least) value between the bounds, an end included."""
+    if lower == upper:
+        return _at(function, lower)
+    inside = _turning(function, lower, upper, maximum=maximum)
+    ends = [f for x in (lower, upper) for f in _at(function, x)]
+    candidates = inside + ends
+    if not candidates:
+        return []
+    pick = max if maximum else min
+    best = pick(candidates, key=lambda f: f.y)
+    return [Found(best.x, best.y, lower=lower, upper=upper)]
+
+
+def _integral(function: Function, lower: float, upper: float) -> list[Found]:
+    value = integral(function, lower, upper)
+    y = _value(function, upper)
+    return [Found(upper, 0.0 if y is None else y, value=value, lower=lower, upper=upper)]
