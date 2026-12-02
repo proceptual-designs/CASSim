@@ -457,7 +457,13 @@ class Graphs:
                     (
                         *_grid_shapes(viewport, self.grid_style, scales),
                         *(
-                            graph_axis.axis_shapes(viewport, self.show_end_values, scales, typed)
+                            graph_axis.axis_shapes(
+                                viewport,
+                                self.show_end_values,
+                                scales,
+                                typed,
+                                graph_axis.digits(self),
+                            )
                             if self.show_axes
                             else ()
                         ),

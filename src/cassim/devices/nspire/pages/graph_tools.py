@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 from cassim.device.keys import Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
+from cassim.devices.nspire.pages import graph_axis
 from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Align, Box, Dots, Label, Segments, Shape, Stroke
 from cassim.graph.zoom import (
@@ -456,32 +457,50 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
     return tuple(found)
 
 
+def shown_window_value(value: float, digits: str) -> str:
+    """A window value as Window Settings shows it: a multiple of pi as `2·π`, else under the
+    document's Display digits (Simon, 2026-12-02), as the axes show it."""
+    exact = window_text(value)
+    return exact if "π" in exact else graph_axis.number_text(value, digits)
+
+
 def window_wizard(graphs: Graphs) -> Wizard:
-    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale, the values in full digits."""
+    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale. A value left as it was
+    shown keeps the window's own value, so OK does not round the window to Display digits."""
     window = graphs.window
+    digits = graph_axis.digits(graphs)
+    values = dict(
+        zip(_WINDOW_NAMES, (window.x_min, window.x_max, window.y_min, window.y_max), strict=True)
+    )
+    shown = {name: shown_window_value(value, digits) for name, value in values.items()}
     auto = (("Auto", "Auto"),)
     fields = (
-        Field("xmin", "XMin", window_text(window.x_min)),
-        Field("xmax", "XMax", window_text(window.x_max)),
+        Field("xmin", "XMin", shown["xmin"]),
+        Field("xmax", "XMax", shown["xmax"]),
         Field("xscale", "XScale", "Auto", choices=auto),
-        Field("ymin", "YMin", window_text(window.y_min)),
-        Field("ymax", "YMax", window_text(window.y_max)),
+        Field("ymin", "YMin", shown["ymin"]),
+        Field("ymax", "YMax", shown["ymax"]),
         Field("yscale", "YScale", "Auto", choices=auto),
     )
+
+    def argument(typed: Mapping[str, str]) -> str:
+        return ",".join(
+            repr(values[name])
+            if typed.get(name, "") == shown[name]
+            else repr(parse_window_value(typed.get(name, "")))
+            for name in _WINDOW_NAMES
+        )
+
     return Wizard(
         "Window settings",
         fields,
-        steps=lambda values: [Binding("graphs", f"window:{_window_argument(values)}")],
+        steps=lambda typed: [Binding("graphs", f"window:{argument(typed)}")],
         check=_window_problems,
     )
 
 
 def _window_values(values: Mapping[str, str]) -> list[float]:
     return [parse_window_value(values.get(name, "")) for name in _WINDOW_NAMES]
-
-
-def _window_argument(values: Mapping[str, str]) -> str:
-    return ",".join(repr(value) for value in _window_values(values))
 
 
 def _window_problems(values: Mapping[str, str]) -> list[str]:

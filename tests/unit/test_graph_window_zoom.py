@@ -64,7 +64,9 @@ def test_preset_zooms_from_the_menu() -> None:
     assert graphs.window == Window(-32, 32, -21.3, 21.3)
 
 
-def test_window_settings_dialog_shows_full_digits_and_sets_the_window() -> None:
+def test_window_settings_dialog_follows_display_digits_and_sets_the_window() -> None:
+    """Window Settings writes the values under Display digits, as the axes do (Simon,
+    2026-12-02); a value left as shown keeps the window's own, so OK does not round it."""
     state, graphs, shown = graphs_state()
     pick(state, "4", "1")
     assert len(shown) == 1
@@ -83,15 +85,15 @@ def test_window_settings_dialog_shows_full_digits_and_sets_the_window() -> None:
         "xmin": "-10",
         "xmax": "10",
         "xscale": "Auto",
-        "ymin": "-6.6666666666667",
-        "ymax": "6.6666666666667",
+        "ymin": "-6.6666667",  # Float 8, the new document's Display digits
+        "ymax": "6.6666667",
         "yscale": "Auto",
     }
     values = {**defaults, "xmin": "-1", "xmax": "2·π"}
     assert state.finish_wizard(wizard, values) == []
     assert graphs.window.x_min == -1
     assert graphs.window.x_max == pytest.approx(6.283185307179586)
-    assert graphs.window.y_max == pytest.approx(20 / 3)
+    assert graphs.window.y_max == 20 / 3  # left as shown: not rounded to 6.6666667
 
     pick(state, "4", "8")
     pick(state, "4", "1")

@@ -1,6 +1,7 @@
 """FR-GRAPH-001, FR-GRAPH-002, FR-GRAPH-004, FR-GRAPH-006: initial function Graphs page."""
 
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -84,7 +85,8 @@ def test_default_axes_use_ticks_and_end_values_without_a_grid() -> None:
     points = segments[0].points
     assert ((220, 137), (220, 143)) in list(zip(points[::2], points[1::2], strict=True))
     labels = [shape.text for shape in axes.shapes if isinstance(shape, Label)]
-    assert labels == ["-10", "10", "x", "1", "6.67", "-6.67", "y", "1"]
+    # under Display digits, Float 8 in a new document (Simon, 2026-12-02)
+    assert labels == ["-10", "10", "x", "1", "6.6666667", "-6.6666667", "y", "1"]
 
 
 def test_axes_outside_the_window_do_not_draw_false_grid_lines() -> None:
@@ -1079,3 +1081,21 @@ def test_an_opened_value_is_drawn_selected_so_tab_then_typing_replaces_it() -> N
     _type(state, "5")
     assert graphs.axis_edit is not None
     assert graphs.axis_edit.text == "-105"
+
+
+def test_axis_values_follow_display_digits_and_open_as_drawn() -> None:
+    """FR-GRAPH-002 (Simon, 2026-12-02): the end and tick values are written under the
+    document's Display digits, and a value opens for typing as it is drawn."""
+    state, graphs = _axis_page()
+    graphs.session.settings = replace(graphs.session.settings, digits="float3")
+    named = graph_axis.labels(Viewport(graphs.window, 318, 212), True, (None, None), "float3")
+    assert named["ymax"].text == "6.67"
+    assert named["ymin"].text == "-6.67"
+    assert graph_axis.number_text(0.5, "fix2") == "0.50"
+    assert graph_axis.number_text(0.0001, "float3") == "1ᴇ-4"
+    state.run_action("graphs", "axis_tap:ymax")
+    state.run_action("graphs", "axis_tap:ymax")
+    assert graphs.axis_edit is not None
+    assert graphs.axis_edit.text == "6.67"
+    state.key_event("Enter")  # nothing typed: the window keeps its own value
+    assert graphs.window.y_max == 20 / 3

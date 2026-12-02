@@ -87,7 +87,7 @@ cassim/
                             catalogue, format, errors, settings; registered, not the default); main.py (Main's history
                             and recalculation); ui/ (Main: history, entry line, status bar; keyboard and skin to come)
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
-                            the lexer's spellings, its conventions, format.py (its number rules, ASCII spellings
+                            the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
