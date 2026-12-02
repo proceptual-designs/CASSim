@@ -1,6 +1,8 @@
-"""The ClassPad on the testing site: a Methods exam-style flow typed into the built app
-(FR-CPD-005; SDD-16 slice 8e's gate). Specialist and General flows follow when more of the
-device is built.
+"""The ClassPad on the testing site: Methods exam-style flows typed into the built app
+(FR-CPD-005; SDD-16 slice 8e's gate), the Nspire's (`corpus/flows/exam.yaml`) in the ClassPad's
+words: `Define`, `diff`, the integral sign, `approx`, and the distributions' argument order
+(the standard deviation before the mean; the trials and probability last). Specialist and
+General flows follow when more of the device is built.
 
 With `#/classpad/debug` the app prints each result (`CASSIM: RESULT`) and each G-Solve answer
 (`CASSIM: GRAPH`), since the canvas has nothing to read.
@@ -16,15 +18,46 @@ from playwright.sync_api import Browser, Page
 pytestmark = pytest.mark.e2e
 
 ENTRY = "Type an entry, then EXE (Enter)"
-# A Methods flow: a quadratic's roots, a cubic's derivative and stationary points, a binomial
-# probability (the ClassPad's argument order), and the cubic's maximum by G-Solve.
-MAIN_STEPS = (
-    ("solve(x^2-x-2=0,x)", "{x=-1,x=2}"),
-    ("Define f(x)=x^3-3x", "done"),
-    ("diff(f(x),x)", "3*x^2-3"),
-    ("solve(diff(f(x),x)=0,x)", "{x=-1,x=1}"),
-    ("binomialPDf(2,5,0.3)", "0.3087"),
-)
+# Each flow is the entries a student types into Main, in order, and the results the ClassPad
+# shows. Checked against the engine; [TBC] on ClassPad Manager for the decimals' digits.
+METHODS_FLOWS: dict[str, tuple[tuple[str, str], ...]] = {
+    "a quadratic's roots": (("solve(x^2-x-2=0,x)", "{x=-1,x=2}"),),
+    "a cubic's analysis": (
+        ("Define f(x)=x^3-6x^2+9x", "done"),
+        ("solve(f(x)=0,x)", "{x=0,x=3}"),
+        ("diff(f(x),x)", "3*x^2-12*x+9"),
+        ("solve(diff(f(x),x)=0,x)", "{x=1,x=3}"),
+        ("f(1)", "4"),
+        ("fMax(f(x),x,0,2)", "{MaxValue=4,x=1}"),
+        ("fMin(f(x),x,2,4)", "{MinValue=0,x=3}"),
+        ("tanLine(f(x),x,0)", "9*x"),
+        ("∫(f(x),x,0,3)", "27/4"),
+        ("approx(∫(f(x),x,0,3))", "6.75"),
+    ),
+    "distributions": (
+        ("binomialPDf(2,5,0.3)", "0.3087"),
+        ("binomialCDf(0,5,20,0.3)", "0.4163708294"),
+        ("binomialCDf(3,5,10,0.5)", "0.568359375"),
+        ("normCDf(-1,1,1,0)", "0.6826894921"),
+        ('invNormCDf("L",0.975,1,0)', "1.959963985"),
+        ('invNormCDf("L",0.9,10,50)', "62.81551566"),
+    ),
+    "trig and exponentials": (
+        ("solve(2sin(x)^2-sin(x)-1=0,x)|0<=x<=2pi", "{x=π/2,x=7*π/6,x=11*π/6}"),
+        ("sin(pi/6)", "1/2"),
+        ("cos(pi/3)", "1/2"),
+        ("ln(@e^3)", "3"),
+        ("solve(2^x=7,x)", "{x=ln(7)/ln(2)}"),
+        ("solve(@e^(2x)-3@e^x+2=0,x)", "{x=0,x=ln(2)}"),
+        ("approx(pi/7)", "0.4487989505"),
+    ),
+    "ans": (
+        ("5+7", "12"),
+        ("*2", "24"),  # an operator first works on ans
+        ("ans-4", "20"),
+        ("ans^2", "400"),
+    ),
+}
 
 
 class ClassPadPage:
@@ -70,21 +103,33 @@ class ClassPadPage:
         raise AssertionError(msg)
 
 
-def test_a_methods_flow_in_main_and_graph_and_table(browser: Browser, site) -> None:
-    """FR-CPD-005, FR-PROF-013: the ClassPad opens on the testing site, Main calculates a Methods
-    flow, and Graph & Table finds the cubic's maximum."""
+def test_methods_flows_in_main(browser: Browser, site) -> None:
+    """FR-CPD-005, FR-PROF-013: the ClassPad opens on the testing site and Main calculates the
+    Methods flows, typed as a student would."""
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     try:
         app = ClassPadPage(page, site[1])
         entry = page.get_by_role("textbox", name=ENTRY)
-        for text, expected in MAIN_STEPS:
-            assert app.type_into(entry, text, "RESULT") == expected, text
+        for flow, steps in METHODS_FLOWS.items():
+            for text, expected in steps:
+                assert app.type_into(entry, text, "RESULT") == expected, f"{flow}: {text}"
+    finally:
+        page.close()
+
+
+def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
+    """FR-CPD-005: Graph & Table draws the cubic, and G-Solve finds its maximum and minimum."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    try:
+        app = ClassPadPage(page, site[1])
         page.get_by_role("button", name="Graph & Table").click()
         y1 = page.get_by_role("textbox").first
         assert app.type_into(y1, "x^3-3x", "DEFINED") == "y1 ok"  # compiled: it is drawn
-        page.get_by_role("button", name="G-Solve").click()
-        page.get_by_role("button", name="Max", exact=True).click()
-        assert app.wait(lambda: bool(app.lines("GRAPH"))), app.logs
-        assert app.lines("GRAPH")[-1] == "xc=-1   yc=2"
+        for item, expected in (("Max", "xc=-1   yc=2"), ("Min", "xc=1   yc=-2")):
+            before = len(app.lines("GRAPH"))
+            page.get_by_role("button", name="G-Solve").click()
+            page.get_by_role("button", name=item, exact=True).click()
+            assert app.wait(lambda b=before: len(app.lines("GRAPH")) > b), app.logs
+            assert app.lines("GRAPH")[-1] == expected, item
     finally:
         page.close()

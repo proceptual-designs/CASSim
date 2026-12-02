@@ -951,7 +951,11 @@ class ClassPadApp:
             problem.value, problem.visible = function.error, bool(function.error)
             problem.color = theme.error
             label = self.graph_labels[function.name]
-            label.color = colours[f"curve{index % len(_CURVES) + 1}"]
+            curve = index % len(_CURVES)
+            # y5's black is the screen's ink: off the device the editor is on CASSim's panel,
+            # where it would vanish in a dark theme, so it takes the panel's text colour
+            on_panel = not self.device and _CURVES[curve] == "screen_text"
+            label.color = theme.panel_text if on_panel else colours[f"curve{curve + 1}"]
             label.size, field.text_size = size, size
             label.width = px(30) if self.device else 34
             field.border = ft.InputBorder.NONE if self.device else None

@@ -980,6 +980,22 @@ def test_the_keys_type_into_the_graph_editors_line() -> None:
     assert app.entry.value == "abc7"
 
 
+def test_the_graph_editors_black_labels_show_on_the_dark_panel() -> None:
+    """y5 and y10 are drawn in the screen's black: on the device's light screen they stay
+    black, and in Computer view, on CASSim's panel, they take the panel's text colour."""
+    app = sized(1200, 800)
+    app.show_app("graph")
+    theme = app.theme
+    assert app.view == "computer"
+    for name in ("y5", "y10"):
+        assert app.graph_labels[name].color == theme.panel_text
+    assert app.graph_labels["y1"].color == theme.graph_blue
+    app.cassim_action("view:handheld")
+    app.show_app("graph")
+    for name in ("y5", "y10"):
+        assert app.graph_labels[name].color == theme.screen_text
+
+
 def test_the_zoom_menu_and_view_window() -> None:
     app = started()
     before = app.graph.window
