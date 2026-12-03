@@ -113,7 +113,7 @@ MATH1 = Keyboard(
     ),
 )
 
-_MATRIX_TIP = "Matrix template, typed in line form"  # check 1, D1-math2-keyboard
+_MATRIX_TIP = "Matrix template"  # check 1, D1-math2-keyboard
 MATH2 = Keyboard(
     "Math2",
     (

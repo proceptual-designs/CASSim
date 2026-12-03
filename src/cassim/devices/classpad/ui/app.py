@@ -3322,6 +3322,8 @@ class ClassPadApp:
         text = self.entry_text().strip()
         if not text or self.busy:
             return
+        if text[0] in CLASSPAD.syntax.ans_before:
+            text = "ans" + text  # as the device shows it; the 2D line has put it in already
         self.busy = True
         self.refresh()
         self.page.run_task(self._execute, text, self.editing)

@@ -15,12 +15,13 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING
 
-from cassim.device.editor import format_target, linear_text
+from cassim.device.editor import Template, format_target, linear_text
 from cassim.device.editor_ast import row_from_text
-from cassim.device.entry_session import EntrySession
+from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
 from cassim.device.templates import using
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad.dialect.syntax import SYNTAX
 from cassim.devices.classpad.dialect.templates import NAME
 
 if TYPE_CHECKING:
@@ -81,7 +82,11 @@ class Entry2D:
     """The 2D entry line: an editor with undo and a clipboard, in the ClassPad's line forms."""
 
     def __init__(self) -> None:
-        self.session: EntrySession = EntrySession()
+        # An operator first on an empty line works on the last answer: the device writes `ans`
+        # in front of it (ClassPad Manager, Simon 2026-12-04), for the operators the dialect
+        # reads that way
+        rules = EntryRules(ans_prefix=True, ans_text="ans", ans_operators=SYNTAX.ans_before)
+        self.session: EntrySession = EntrySession(rules=rules)
 
     @property
     def editor(self) -> Editor:
@@ -124,13 +129,30 @@ class Entry2D:
             session.insert("ⅇ")
             session.insert("^")
         elif spec == "power":
-            session.insert("^")
+            session.template("power")
+            if not self._base_before():
+                session.move("left")  # nothing to raise yet: the base is typed first, then ▶
         elif spec:
             session.template(spec)
         else:
             session.insert(key.text)
             for _ in range(key.back):
                 session.move("left")
+
+    def _base_before(self) -> bool:
+        """Whether what is before the cursor's new power can be its base. The cursor is in the
+        exponent, so the base would be the node before the power."""
+        editor = self.editor
+        index = editor.path[-1][0]
+        row = editor.root
+        for at, slot in editor.path[:-1]:
+            node = row[at]
+            assert isinstance(node, Template)
+            row = node.slots[slot]
+        before = row[index - 1] if index else None
+        if isinstance(before, str):
+            return before == ")" or before.isalnum() or before in "πⅇⅈ∞θ"
+        return before is not None
 
     def type_text(self, text: str) -> None:
         """Text typed or pasted as it is (a `^` opens an exponent)."""

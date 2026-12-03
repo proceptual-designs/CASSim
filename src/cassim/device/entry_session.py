@@ -53,6 +53,8 @@ class EntryRules:
     """What differs between pages' entry lines."""
 
     ans_prefix: bool = False  # an operator typed first gets `Ans` in front (the Calculator)
+    ans_text: str = "Ans"  # the device's spelling of it
+    ans_operators: str = ""  # the operators that get it; empty: the editor's own (+ - * / ^)
     # A sheet cell's paste: text is typed as it is, not with its spaces run together, and
     # copied cells, which have text but no nodes, paste as their text
     cells_paste: bool = False
@@ -87,7 +89,7 @@ class EntrySession[Extra = None]:
         self._keep = keep
         self._restore_extra = restore
         self._on_key = on_key
-        self._editor = Editor(ans_prefix=rules.ans_prefix)
+        self.editor = Editor()
         self._undo: list[Snapshot[Extra]] = []
         self._redo: list[Snapshot[Extra]] = []
         self._group: str | None = None  # the kind of edit in progress, for undo grouping
@@ -100,6 +102,9 @@ class EntrySession[Extra = None]:
     @editor.setter
     def editor(self, editor: Editor) -> None:
         editor.ans_prefix = self.ans_prefix
+        editor.ans_text = self.rules.ans_text
+        if self.rules.ans_operators:
+            editor.ans_operators = frozenset(self.rules.ans_operators)
         self._editor = editor
 
     def reset(self) -> Editor:

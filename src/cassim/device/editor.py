@@ -76,6 +76,9 @@ class Editor:
         # An operator typed first on an empty line gets `Ans` in front (the Calculator's entry
         # line only: a graph or a cell entry line does not do it). See `device.entry_session`.
         self.ans_prefix = ans_prefix
+        # What is put in front, and for which operators: a device's own (`ans` on the ClassPad)
+        self.ans_text = "Ans"
+        self.ans_operators: frozenset[str] = _ANS_OPERATORS
         self.root: Row = []
         self.path: list[tuple[int, int]] = []
         self.pos = 0
@@ -190,9 +193,9 @@ class Editor:
         if char == "," and not quoted and self.path and self._parent().kind is Kind.LIST:
             self._split_list_cell()
             return
-        if self.ans_prefix and char in _ANS_OPERATORS and not self.root:
-            self.root.extend("Ans")
-            self.pos = 3
+        if self.ans_prefix and char in self.ans_operators and not self.root:
+            self.root.extend(self.ans_text)
+            self.pos = len(self.ans_text)
         if char == "^" and not quoted:
             self.insert_template(Kind.POWER)
         elif char == "√" and not quoted:

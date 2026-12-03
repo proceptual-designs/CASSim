@@ -10,7 +10,7 @@ from typing import Any
 import flet as ft
 import flet.canvas as cv
 import pytest
-from tests.devices.classpad.test_classpad_main import hard, started
+from tests.devices.classpad.test_classpad_main import hard, started, type_entry
 
 from cassim.device.editor import Template, linear_text
 from cassim.device.editor_ast import row_from_text
@@ -355,3 +355,59 @@ def test_handheld_puts_the_2d_line_in_the_history_and_changes_an_entry_in_place(
     app.start_editing(0)
     assert app.math_entry not in app.history.controls  # it is inside the pair being changed
     assert app.entry_text() == "7"
+
+
+# ---- from Simon's check on the testing build (2026-12-04) ---------------------------------------
+
+
+def test_an_operator_first_puts_ans_in_front_as_the_device_shows() -> None:
+    """ClassPad Manager shows `ans+1` for `+1` typed on an empty line."""
+    app = started(line=False)
+    key(app, "x", "shift+6", "2", "Enter")
+    key(app, "+", "1")
+    assert app.entry_text() == "ans+1"
+    key(app, "Enter")
+    assert last(app) == ("ans+1", "x^2+1")
+    key(app, "-", "1")  # not for a minus: it is the negative sign too (digest 3.3)
+    assert app.entry_text() == "-1"
+
+
+def test_line_input_keeps_ans_in_the_history_too() -> None:
+    app = started()
+    type_entry(app, "5")
+    type_entry(app, "*2")
+    assert last(app) == ("ans*2", "10")
+
+
+def test_the_power_key_with_nothing_to_raise_waits_for_its_base() -> None:
+    """On an empty line the cursor stays before the power: the base is typed, then ▶ goes
+    into the exponent. After a term the cursor goes straight to the exponent."""
+    app = started(line=False)
+    tap(app, "■^■")
+    assert app.entry2d.editor.path == []
+    key(app, "x", "Arrow Right", "3")
+    assert app.entry_text() == "x^(3)"
+    tap(app, "Clear")
+    key(app, "2", "+")
+    tap(app, "■^■")
+    key(app, "y", "Arrow Right", "2")
+    assert app.entry_text() == "2+y^(2)"
+    tap(app, "Clear")
+    key(app, "x")
+    tap(app, "■^■", "4")
+    assert app.entry_text() == "x^(4)"
+    tap(app, "Clear")
+    key(app, "(", "x", ")")
+    tap(app, "■^■", "2")
+    assert app.entry_text() == "(x)^(2)"
+
+
+def test_the_matrix_keys_hint_says_template_and_the_page_owns_the_lines_keys() -> None:
+    from cassim.devices import classpad  # noqa: PLC0415
+    from cassim.devices.classpad.entry import KEYMAP  # noqa: PLC0415
+
+    matrix = [k for row in keyboards.MATH2.rows for k in row if k.label.startswith("[")]
+    assert {k.tip for k in matrix} == {"Matrix template"}
+    # tools.publish tells the page to keep these from the browser: Tab moved its focus as well
+    assert classpad.PROFILE.computer is KEYMAP
+    assert {"Tab", "shift+Tab", "ArrowLeft", "Backspace"} <= set(KEYMAP)
