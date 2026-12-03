@@ -29,7 +29,9 @@ Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 ## Other calculators
 
-The Casio ClassPad and the HP Prime are planned for later; neither can be used yet. Each will also get its own site.
+The **ClassPad** app (from version 0.3.0) has Main and Graph & Table; see [[ClassPad]] for what is built and what is not yet. Its Statistics, Spreadsheet, Sequence and Financial apps come next. The HP Prime is planned for later and cannot be used yet.
+
+What is coming, and in which version each part arrived, is on the [[Roadmap]].
 
 ## Differences from the real calculators
 

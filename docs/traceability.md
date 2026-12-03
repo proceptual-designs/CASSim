@@ -171,7 +171,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_classpad_dialect.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-002 | Must | `tests/device/test_devices.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-006 | Should | `tests/device/test_serialize.py` |
-| FR-PROF-008 | Could | `tests/device/test_devices.py`, `tests/test_architecture.py`, `tests/unit/test_bundles.py` |
+| FR-PROF-008 | Could | `tests/device/test_devices.py`, `tests/test_architecture.py`, `tests/unit/test_bundles.py` and 1 more |
 | FR-PROF-009 | Could | `tests/device/test_serialize.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/devices/scientific/test_scientific_files.py` |
 | FR-PROF-010 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | FR-PROF-011 | Could | `tests/app/test_home.py` |

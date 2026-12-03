@@ -37,7 +37,8 @@ def test_every_device_has_a_site() -> None:
     """FR-PROF-008: each device can be published alone, on its own site."""
     assert set(bundle.DEVICES) <= set(devices.SITES)
     for site in devices.SITES.values():
-        assert site.url == f"https://cassim-{site.bundle}.pages.dev/"
+        assert site.url == f"https://{site.worker.removeprefix('cassim-')}.cassim.app/"
+    assert devices.SITES["pseudocode"].url == "https://pseudo.cassim.app/"
 
 
 def test_a_device_imports_without_flet() -> None:

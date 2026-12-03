@@ -7,7 +7,7 @@ Conventions: clean room (decision 0028). Behaviour, menu structure, names, synta
 
 ## 1. Purpose and decisions
 
-The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (`cassim-cp`, bundle `cp`; PLAN.md section 15). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
+The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (classpad.cassim.app, Worker `cassim-classpad`, bundle `cp`; PLAN.md section 15). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
 
 Decisions (Simon, 2026-11-30):
 
@@ -142,7 +142,7 @@ Each slice is one or more feature branches, held to the usual `local_ci` and bat
 | 8d | ClassPad dialect, Tier 1: syntax, catalogue (solve, diff, ∫, lim, Σ, factor, expand, simplify, approx, combine, propFrac, tExpand and tCollect, dSolve, matrices, vectors, complex, distributions), formatter, errors, settings | Tier 1 manual and inferred cases pass or are strict xfail | L |
 | 8e | Main UI: history with cascade, Action and Interactive menus and dialogs, soft keyboard, status bar, Basic Format, Save and Open (SDD-15), skin; Home choice enabled; `cp` bundle | E2E: Methods and Specialist exam-style flows (FR-CPD-005); profile switching | L |
 | 8f | Graph & Table (section 5) | Graph snapshots; G-Solve cases | M |
-| — | **Release 1**: Main plus Graph & Table on `cassim-calc` (testing), then `cassim-cp` on a release | Simon's check on the testing site | |
+| — | **Release 1**: Main plus Graph & Table on beta.cassim.app (testing), then cassim.app and classpad.cassim.app with 0.3.0 | Simon's check on the testing site | |
 | 8g | Emulator check, first pass (section 9) | Cases upgraded or fixed | M |
 | 8h | Statistics, Spreadsheet, Sequence, Financial (release 2) | General flows | L |
 

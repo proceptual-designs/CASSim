@@ -2,7 +2,7 @@
 
 CASSim's Nspire app simulates the TI-Nspire CX CAS for VCE Mathematical Methods and Specialist Mathematics. This page covers a first calculation, where the menus are, and what each kind of page does. It is not affiliated with Texas Instruments and is not an approved exam calculator.
 
-Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own site, <https://cassim-tin.pages.dev/>, which opens straight into it.
+Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://nspire.cassim.app/>, which opens straight into it.
 
 ## A new document
 

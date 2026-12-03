@@ -1,0 +1,40 @@
+# Roadmap
+
+This page is a plain summary of what CASSim has, what comes next and what is planned later. Plans change, and nothing here is a promise of dates. Each release moves what it brings from **Next** to **Done**, under its version number; the bottom of the Home screen shows which version you have.
+
+## Done
+
+### Version 0.3.0
+
+- The **ClassPad** app: Main and Graph & Table, with the device's keyboards, Action and Interactive menus, Basic Format, Trace, G-Solve, Zoom, Sketch and the table (see [[ClassPad]])
+- CASSim moves to its own address, <https://cassim.app/>, with a site for each app and a beta site (see [[Which site to use]])
+- Home and About show the version, the date it was built and the build's code
+
+### Up to version 0.2.2
+
+- The all-in-one Home screen, a site for each app, installing as an app, and working offline
+- The **Nspire** app: the Calculator, Graphs, Lists & Spreadsheet, Data & Statistics and Notes pages, documents with Problems and Pages, undo and redo, share links and files (see [[Nspire calculator|Nspire]])
+- The **Pseudocode & Python** app: running pseudocode, trace tables, the symbol palette, and translating between pseudocode and Python (see [[Pseudocode & Python|Pseudocode]])
+- The **Scientific** app with the keys of the fx-82, SX-II, EL-531 or 10s series, statistics, tables and tutorials (see [[Scientific calculator]])
+- Computer, Tablet and Handheld views, with touch, mouse and keyboard; light and dark themes
+- Released under the MIT licence
+
+## Next
+
+- **ClassPad:** 2D (natural) input; the Catalog and Advance keyboards; the rest of Graph & Table (other graph types, the other sheets, Link Trace, the summary table); share links; then the Statistics, Spreadsheet, Sequence and Financial applications
+- Smaller single-app sites: each holds only what its app needs
+- **Nspire:** more of Graphs (scatter plots, relations and the equation templates, parametric, polar and sequence graphs) and more of Notes
+- Checking on real iPhones, iPads and Chromebooks
+
+## Later (planned, not started)
+
+- The **HP Prime** app, if teachers ask for it
+- TI-Basic programs on the Nspire, and the `mm_`, `sm_` and `gm_` library functions as native commands
+- Python and pseudocode pages inside an Nspire document
+- An exam-style restricted mode
+
+## Not planned
+
+- Geometry pages
+- Opening or saving TI's `.tns` files (for now)
+- Accounts, a server, or anything that sends your work or usage off your device

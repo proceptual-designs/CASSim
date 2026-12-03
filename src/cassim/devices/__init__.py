@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING
 
+from cassim.sites import Site, device_site
+
 if TYPE_CHECKING:
     from cassim.device.profile import Profile
     from cassim.doc.document import PageTypes
@@ -39,23 +41,16 @@ class Device:
     help: str = ""  # its section of the help site
 
 
-@dataclass(frozen=True)
-class Site:
-    """Where a device is published alone (PLAN.md section 15.1)."""
-
-    bundle: str  # the short name: the bundle and the Cloudflare Pages project `cassim-<bundle>`
-    product: str
-    url: str
-
-
-# Every device, built or not. The shell names the right site for a document whose device is not
-# in its bundle (FR-PROF-009), so this table cannot live in the device packages.
-SITES = {
-    "nspire": Site("tin", "CASSim-TIN", "https://cassim-tin.pages.dev/"),
-    "pseudocode": Site("pseudo", "CASSim-pseudo", "https://cassim-pseudo.pages.dev/"),
-    "scientific": Site("sci", "CASSim-Sci", "https://cassim-sci.pages.dev/"),
-    "classpad": Site("cp", "CASSim-CP", "https://cassim-cp.pages.dev/"),
-    "prime": Site("prime", "CASSim-Prime", "https://cassim-prime.pages.dev/"),
+# Where each device is published alone (`cassim.sites`; PLAN.md section 15.1): every device,
+# built or not. The shell names the right site for a document whose device is not in its bundle
+# (FR-PROF-009), so this table cannot live in the device packages. `bundle` is the short name
+# `tools.publish --bundle` knows it by.
+SITES: dict[str, Site] = {
+    "nspire": device_site("nspire", "tin", "CASSim-TIN"),
+    "pseudocode": device_site("pseudo", "pseudo", "CASSim-pseudo"),
+    "scientific": device_site("scientific", "sci", "CASSim-Sci"),
+    "classpad": device_site("classpad", "cp", "CASSim-CP"),
+    "prime": device_site("prime", "prime", "CASSim-Prime"),
 }
 
 

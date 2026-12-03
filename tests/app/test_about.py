@@ -56,8 +56,8 @@ def test_the_about_box_says_which_edition_it_is(monkeypatch: pytest.MonkeyPatch)
     assert about.STABLE_URL in about.edition()
     monkeypatch.setattr(about.bundle, "SOURCE", "CASSim-app")
     assert about.edition() == (
-        "Released version, with every app: TI-Nspire CX CAS, Pseudocode & Python and "
-        "CASSim Scientific."
+        "Released version, with every app: TI-Nspire CX CAS, Pseudocode & Python, "
+        "CASSim Scientific and ClassPad."
     )
     monkeypatch.setattr(about.bundle, "SOURCE", "Development")
     assert about.edition().startswith("Development copy")
@@ -146,7 +146,7 @@ def test_about_is_in_the_cassim_menu() -> None:
 
 def test_help_menu_item_opens_the_wiki() -> None:
     """CASSim > Help asks for the help dialog, which opens the wiki."""
-    assert about.WIKI_URL == "https://cassim-wiki.pages.dev/"
+    assert about.WIKI_URL == "https://help.cassim.app/"
     state = AppState()
     state.cassim_menu = lambda: MenuItem(
         "CASSim", items=cassim_items(BrowserOffers(), nspire_menu(view=Mode.HANDHELD))
@@ -175,3 +175,15 @@ def test_help_opens_the_current_apps_page_on_the_wiki() -> None:
     ]
     for page in (nspire.HELP_PAGE, pseudocode.HELP_PAGE):
         assert (wiki_site.SOURCE / page.replace(".html", ".md")).exists()
+
+
+def test_the_version_line_names_the_build() -> None:
+    """A published build records its date and commit (`tools.publish.build_stamp`); About
+    and Home show them after the version. A local run has only the version."""
+    built = {"CASSim": "0.3.0", "Build": "2026-12-03 · 1e6ba40"}
+    assert about.version_line(built) == "0.3.0 · 2026-12-03 · 1e6ba40"
+    assert dict(about.versions(built))["CASSim"] == "0.3.0 · 2026-12-03 · 1e6ba40"
+    assert about.version_line({"CASSim": "0.3.0"}) == "0.3.0"
+    stamp = publish.build_stamp()
+    assert stamp[:4].isdigit()
+    assert stamp.count(" · ") <= 1

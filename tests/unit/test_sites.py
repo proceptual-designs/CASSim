@@ -1,0 +1,107 @@
+"""The sites table (`cassim.sites`, decision 0043): one Cloudflare Worker per site, each at its
+own address under cassim.app, and the builds and deploys that come from it."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from tools import preview, publish, wiki_site
+
+from cassim import bundle, devices, sites
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_the_sites_are_at_the_addresses_chosen() -> None:
+    assert sites.STABLE.url == "https://cassim.app/"
+    assert sites.BETA.url == "https://beta.cassim.app/"
+    assert sites.HELP.url == "https://help.cassim.app/"
+    hosts = {device_id: site.host for device_id, site in devices.SITES.items()}
+    assert hosts["nspire"] == "nspire.cassim.app"
+    assert hosts["classpad"] == "classpad.cassim.app"
+    assert hosts["pseudocode"] == "pseudo.cassim.app"
+    assert hosts["scientific"] == "scientific.cassim.app"
+
+
+def test_every_site_has_its_own_worker_and_address() -> None:
+    every = [sites.STABLE, sites.BETA, sites.HELP, *devices.SITES.values()]
+    assert len({site.worker for site in every}) == len(every)
+    assert len({site.host for site in every}) == len(every)
+    assert all(site.host.endswith(sites.DOMAIN) for site in every)
+
+
+def test_a_stable_deploy_builds_cassim_app_and_a_site_for_each_app() -> None:
+    """FR-PROF-008: every device in the bundle is published alone too; testing is the beta."""
+    stable = publish.deployed_sites("stable")
+    assert stable[0] is sites.STABLE
+    assert [site.worker for site in stable[1:]] == [
+        devices.SITES[device_id].worker for device_id in bundle.DEVICES
+    ]
+    assert "cassim-classpad" in {site.worker for site in stable}
+    assert publish.deployed_sites("testing") == [sites.BETA]
+    assert all(site.bundle in publish.bundles() for site in stable)
+
+
+def test_a_site_is_found_by_its_worker() -> None:
+    assert publish.site_named("cassim-beta") is sites.BETA
+    assert publish.site_named("cassim-scientific").bundle == "sci"
+    with pytest.raises(ValueError, match="cassim-abacus"):
+        publish.site_named("cassim-abacus")
+
+
+def test_each_worker_serves_its_files_at_its_own_address(tmp_path: Path) -> None:
+    """A Worker with no script: the files are static assets, the address a custom domain;
+    the config and wrangler's cache stay out of the upload. Only the beta has previews."""
+    publish.write_worker_config(tmp_path, sites.STABLE)
+    config = json.loads((tmp_path / "wrangler.json").read_text(encoding="utf-8"))
+    assert config["name"] == "cassim"
+    assert config["assets"] == {"directory": "."}
+    assert config["routes"] == [{"pattern": "cassim.app", "custom_domain": True}]
+    assert "main" not in config  # no Worker script
+    assert not config["preview_urls"]
+    ignored = (tmp_path / ".assetsignore").read_text(encoding="utf-8").split()
+    assert {"wrangler.json", ".assetsignore", ".wrangler"} <= set(ignored)
+    assert sites.worker_config(sites.BETA)["preview_urls"]
+    assert sites.worker_config(sites.BETA)["workers_dev"]
+
+
+def test_the_help_site_is_built_with_its_worker(tmp_path: Path) -> None:
+    wiki_site.build(tmp_path)
+    config = json.loads((tmp_path / "wrangler.json").read_text(encoding="utf-8"))
+    assert config["name"] == "cassim-help"
+    assert config["routes"][0]["pattern"] == "help.cassim.app"
+
+
+def test_the_deploy_workflow_builds_from_the_table() -> None:
+    """The workflow names no site: it asks `tools.publish` for them, and previews use the same
+    wrangler it pins."""
+    workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    assert "--list-sites" in workflow
+    assert "pages deploy" not in workflow
+    pinned = re.search(r"WRANGLER: npx --yes (wrangler@\S+)", workflow)
+    assert pinned is not None
+    assert preview.WRANGLER[-1] == pinned.group(1)
+
+
+@pytest.mark.parametrize(
+    ("branch", "alias"),
+    [
+        ("feat/classpad-0.3", "feat-classpad-0-3"),
+        ("main", "main"),
+        ("1-fix", "b-1-fix"),
+        ("Fix/Very_Long_Branch_Name_That_Goes_On", "fix-very-long-branch-name-that"),
+    ],
+)
+def test_a_preview_alias_comes_from_the_branch(branch: str, alias: str) -> None:
+    """`tools.preview` names a preview after the branch, as a DNS label allows."""
+    assert preview.alias_for(branch) == alias
+
+
+def test_a_preview_is_uploaded_not_deployed() -> None:
+    command = preview.upload_command(Path("build/preview"), "feat-x", "preview of feat/x")
+    assert command[3:5] == ["versions", "upload"]
+    assert "deploy" not in command
+    assert command[command.index("--preview-alias") + 1] == "feat-x"

@@ -21,7 +21,6 @@ from cassim import bundle
 from cassim.app import sizes
 from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
-from cassim.app.main import Application
 from cassim.app.shell import BrowserOffers
 from cassim.core.settings import PRESETS
 from cassim.device.editor import Template
@@ -231,19 +230,14 @@ def test_clicking_an_entry_changes_it_and_recalculates_below() -> None:
     assert not app.editing_label.visible
 
 
-def test_the_classpad_is_a_preview_opened_by_name_and_not_in_any_bundle() -> None:
-    """FR-PROF-013: until release 1 Home shows it as coming soon; in development `--app
-    classpad` opens it."""
-    assert "classpad" not in bundle.DEVICES
-    assert "classpad" in bundle.PREVIEW
-    assert not next(c for c in home_choices(bundle.DEVICES) if c.id == "classpad").available
+def test_the_classpad_is_in_the_bundle_and_on_home() -> None:
+    """FR-PROF-013: from 0.3.0 the all-in-one bundle holds the ClassPad, so Home opens it on
+    every site; a single-device build without it still shows it as coming soon."""
+    assert "classpad" in bundle.DEVICES
+    assert "classpad" not in bundle.PREVIEW
+    assert next(c for c in home_choices(bundle.DEVICES) if c.id == "classpad").available
+    assert not next(c for c in home_choices(("nspire",)) if c.id == "classpad").available
     assert load("classpad").ui == "cassim.devices.classpad.ui"
-    shell = SimpleNamespace(available_devices=(), home=None, route="/")
-    page: Any = SimpleNamespace(run_task=lambda *_: None)
-    app = Application(page, options={"app": "classpad"}, shell=shell)  # ty: ignore[invalid-argument-type]
-    assert "classpad" in app.available
-    plain = Application(page, options={}, shell=shell)  # ty: ignore[invalid-argument-type]
-    assert "classpad" not in plain.available
 
 
 @pytest.mark.parametrize("item", ["format", "domain", "angle"])

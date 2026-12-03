@@ -16,13 +16,34 @@ from __future__ import annotations
 
 import argparse
 import html
+import importlib.util
+import json
 import re
 import shutil
+import sys
 from pathlib import Path
+from types import ModuleType
 
 from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_sites() -> ModuleType:
+    """`cassim.sites`, read from its file: the help pages' job installs only the dev tools, not
+    CASSim, and the table has no imports of its own."""
+    spec = importlib.util.spec_from_file_location(
+        "cassim_sites", ROOT / "src" / "cassim" / "sites.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up by name
+    spec.loader.exec_module(module)
+    return module
+
+
+sites = _load_sites()
 SOURCE = ROOT / "docs" / "wiki"
 DEFAULT_DIST = ROOT / "build" / "wiki"
 SIDEBAR = "_Sidebar"
@@ -35,7 +56,7 @@ ICONS = {
     "icon-192.png": ASSETS / "icons" / "icon-192.png",
     "apple-touch-icon.png": ASSETS / "icons" / "apple-touch-icon-192.png",
 }
-APP_URL = "https://cassim-app.pages.dev/"  # `cassim.app.about.STABLE_URL`
+APP_URL = sites.STABLE.url  # `cassim.app.about.STABLE_URL`
 HEADING = re.compile(r"<h([23])>(.*?)</h\1>", re.S)
 TAG = re.compile(r"<[^>]+>")
 
@@ -362,6 +383,10 @@ def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
             newline="\n",
         )
         written.append(out)
+    # The help site's Worker (`cassim.sites.HELP`), deployed with `wrangler deploy --config`
+    config = json.dumps(sites.worker_config(sites.HELP), indent=2) + "\n"
+    (dist / sites.CONFIG).write_text(config, encoding="utf-8", newline="\n")
+    (dist / ".assetsignore").write_text(sites.ASSETS_IGNORE, encoding="utf-8", newline="\n")
     return written
 
 
