@@ -37,6 +37,7 @@ from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
+from cassim.doc.share import encode_text
 from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Fill, Label, Segments
 
@@ -830,6 +831,9 @@ def test_a_share_link_holds_the_document_and_opens_it_calculated_again() -> None
     other_shell.route = "/" + url.partition("#/")[2]
     other = ClassPadApp(other_shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(other.start())
+    assert other.area.pairs == []  # nothing is replaced before the answer
+    assert other_shell.notices[-1][0] == "Open shared document?"
+    other_shell.page.run_tasks()  # Open
     assert [(p.entry, p.text) for p in other.area.pairs] == [("2=>b", "2"), ("b^3", "8")]
     assert other.status_words["angle"].value == "Deg"
     assert other.saved.dirty()
@@ -837,7 +841,7 @@ def test_a_share_link_holds_the_document_and_opens_it_calculated_again() -> None
     assert other.area.pairs[-1].text == "3"
 
 
-def test_a_share_link_wins_over_the_work_kept_from_before() -> None:
+def test_a_share_link_replaces_the_work_kept_from_before_only_after_open() -> None:
     first = started()
     shell: Any = first.shell
     type_entry(first, "7=>k")
@@ -849,7 +853,32 @@ def test_a_share_link_wins_over_the_work_kept_from_before() -> None:
     other_shell.route = "/" + url.partition("#/")[2]
     other = ClassPadApp(other_shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(other.start())
+    assert [p.entry for p in other.area.pairs] == ["1+1"]  # Cancel would leave this
+    assert json.loads(store["autosave"])["main"]["entries"] == ["1+1"]
+    other_shell.page.run_tasks()  # Open
     assert [p.entry for p in other.area.pairs] == ["7=>k"]
+
+
+def test_another_apps_link_is_not_the_classpads_to_open() -> None:
+    """The page was opened by a Scientific link, and the ClassPad from Home: no notice."""
+    shell = FakeShell()
+    text = '{"format":"cassim-document","device":"scientific","schema":1}'
+    shell.route = "/" + encode_text(text)
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start())
+    assert shell.notices == []
+    assert app.area.pairs == []
+
+
+def test_no_link_or_file_is_made_while_the_document_is_being_calculated() -> None:
+    app = started()
+    shell: Any = app.shell
+    type_entry(app, "1+1")
+    app.busy = True
+    app.share_link()
+    asyncio.run(app.export_file())
+    assert shell.shared == []
+    assert shell.exported == []
 
 
 def test_a_damaged_or_foreign_link_says_so_and_opens_the_kept_work() -> None:
@@ -2142,3 +2171,40 @@ def test_the_catalog_form_cycles_and_a_letter_tapped_twice_goes_back_to_the_top(
     assert app.catalog_letter == ""
     app.turn_catalog_letters(-1)
     assert catalog_list.letters(app.catalog_page) == "UVWXYZ"
+
+
+def test_catalog_commands_are_typed_without_a_bracket() -> None:
+    """`Define(` is not the ClassPad's syntax: the Catalog lists and types the command."""
+    by_name = {entry.name: entry for entry in catalog_list.entries()}
+    assert "Define(" not in by_name
+    assert by_name["Define"].text == "Define "
+    assert {"DispStat", "Clear_a_z", "DelVar"} <= set(by_name)
+    assert all(name[:1].isascii() for name in by_name)
+    app = started()
+    app.show_keyboard("Catalog")
+    app.tap_catalog(by_name["Define"])
+    app.input_catalog()
+    app.entry.value = (app.entry.value or "") + "g(x)=x^2"
+    app.execute()
+    page: Any = app.page
+    page.run_tasks()
+    assert app.area.pairs[-1].error is None
+
+
+def test_the_catalog_lists_the_advance_keyboards_functions() -> None:
+    names = {entry.name for entry in catalog_list.entries()}
+    assert {"int(", "nPr(", "nCr(", "rSolve("} <= names
+
+
+def test_the_catalog_keeps_its_list_and_forgets_a_selection_a_jump_hides() -> None:
+    app = started()
+    app.show_keyboard("Catalog")
+    view = app.catalog_view
+    first = catalog_list.entries()[0]
+    app.tap_catalog(first)
+    assert app.catalog_view is view  # the same list, so its scroll place is kept
+    assert view.controls
+    app.jump_catalog("S")
+    assert app.catalog_chosen == ""
+    app.input_catalog()
+    assert app.entry.value == ""

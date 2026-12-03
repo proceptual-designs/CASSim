@@ -37,6 +37,16 @@ class Entry:
         return self.name.endswith("(")
 
 
+# Commands, listed and typed without a bracket: the menus' words, and the commands whose menu
+# item only opens a dialog or acts at once.
+COMMANDS = menus.WORDS | {"DispStat", "Clear_a_z", "DelVar"}
+
+
+def _named(name: str) -> bool:
+    """A name the list holds: it starts with a plain letter (not `ⅇ^(`, an operator's key)."""
+    return name[:1].isascii() and name[:1].isalpha()
+
+
 def _leaves(items: tuple[menus.Item, ...]) -> list[menus.Item]:
     found: list[menus.Item] = []
     for item in items:
@@ -50,16 +60,22 @@ def entries() -> tuple[Entry, ...]:
     found: dict[str, Entry] = {}
     for item in (*_leaves(menus.ACTION), *_leaves(menus.INTERACTIVE)):
         name = item.text.strip() or item.label
-        if not name[:1].isalpha():
+        if item.command in COMMANDS:  # typed without a bracket, whatever the menu's dialog does
+            name = item.command
+        if not _named(name):
             continue  # an operator or a symbol: on the keyboards, not in this list
-        entry = Entry(name, item.text or item.label, menus.enabled(item))
+        text = item.text or item.label
+        if item.command in COMMANDS and text.endswith("("):
+            text = f"{name} "
+        entry = Entry(name, text, menus.enabled(item))
         kept = found.get(name.casefold())
         if kept is None or (entry.built and not kept.built):
             found[name.casefold()] = entry
-    for board in (keyboards.MATH1, keyboards.MATH2, keyboards.MATH3, keyboards.TRIG):
+    boards = (keyboards.MATH1, keyboards.MATH2, keyboards.MATH3, keyboards.TRIG, keyboards.ADVANCE)
+    for board in boards:
         for row in board.rows:
             for key in row:
-                if key.text.endswith("(") and key.text[:1].isalpha():
+                if key.text.endswith("(") and _named(key.text):
                     found.setdefault(key.text.casefold(), Entry(key.text, key.text, True))
     return tuple(sorted(found.values(), key=lambda entry: entry.name.casefold()))
 

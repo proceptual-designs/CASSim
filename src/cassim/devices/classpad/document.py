@@ -82,6 +82,18 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     return json.dumps(document, ensure_ascii=False, indent=1)
 
 
+def device_of(text: str) -> str | None:
+    """The app a CASSim document is for, or None when the text is not one."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        return None
+    device = data.get("device", "nspire")
+    return device if isinstance(device, str) else None
+
+
 def loads(text: str) -> Saved:
     """The file's contents. Raises DocumentFileError, naming the app that opens it when it
     belongs to another device (FR-PROF-009)."""

@@ -210,6 +210,7 @@ class ScientificState:
     ti_settings: ti.TiSettings = field(default_factory=ti.TiSettings)  # the TI MultiView's settings
     ti_cursor: tuple[int, int] = (0, 0)  # where the cursor is on its settings screen
     ti_tap: int = -1  # the variable x yzt abc typed last, while it is pressed again
+    ti_prev_exact: bool | None = None  # how the answer showed when f◂▸d was pressed on it
     ti_model: str = ""  # the TI layout's id: the TI-34 MultiView's menus and settings differ
     ti_ops: dict[int, list[Item]] = field(default_factory=dict)  # the TI-34's op1 and op2
     ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed
@@ -245,7 +246,7 @@ class ScientificState:
             return
         shift, alpha = self.shift, self.alpha
         self.shift = self.alpha = False
-        if self.dialect == "ti" and ti.press(self, key, shift=shift):
+        if self.dialect == "ti" and ti.press(self, key, shift=shift, alpha=alpha):
             return
         if self._global(key, shift=shift):
             return
@@ -476,7 +477,7 @@ class ScientificState:
         del self.history[:-MAX_HISTORY]
         self.history_index = len(self.history) - 1
         self._show(value)
-        if not isinstance(value, (Pair, bool)) and _sexagesimal(items):
+        if self.dialect != "ti" and not isinstance(value, (Pair, bool)) and _sexagesimal(items):
             self.form = "dms"
         if isinstance(items[-1], Tok) and items[-1].id in ti.CONVERSION_MARKS:
             ti.convert(self, items[-1].id)
@@ -676,6 +677,7 @@ class ScientificState:
             rng=self.rng,
             relations=self.mode == "VERIFY",
             percent_addon=self.dialect not in ("casio", "sx2", "ti"),
+            degree_unit=self.dialect == "ti",
         )
 
     # ---- menus ----
@@ -1582,10 +1584,15 @@ class ScientificState:
         self.ti_model = model
         if changed and switch_display:
             self.setup = self.default_setup()
+            self.ti_settings = ti.TiSettings()
+        if dialect == "ti" and model == ti.TI34 and self.setup.angle == "GRA":
+            self.setup.angle = "DEG"  # the TI-34 has no gradians
         if self.mode not in modes:
             self._enter_mode("COMP")
         elif self.screen == "menu" or (self.screen == "stat_editor" and changed):
             self._to_calc()
+        elif changed and self.screen.startswith("ti_"):
+            self._to_calc()  # the data editor or settings screen of the calculator left
 
     def _pseudo(self, key: str) -> bool:  # noqa: PLR0911, PLR0912
         """Keys only some layouts have: a token key, a STAT submenu key, DATA, and the EL-531's
@@ -1885,6 +1892,8 @@ class ScientificState:
     # ------------------------------------------------------------------------------------------
 
     def set_angle(self, angle: Literal["DEG", "RAD", "GRA"]) -> None:
+        if angle == "GRA" and self.dialect == "ti" and self.ti_model == ti.TI34:
+            angle = "DEG"  # the TI-34 has no gradians: the cycle goes round to degrees
         self.setup.angle = angle
 
     def reset(self) -> None:

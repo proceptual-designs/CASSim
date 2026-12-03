@@ -149,6 +149,8 @@ class ClassPadApp:
         self.catalog_letter = ""  # the letter its list starts from
         self.catalog_page = 0  # which six letter buttons show
         self.catalog_chosen = ""  # the line selected: a second tap, or INPUT, types it
+        # One list kept for the app's life: a new one each refresh would scroll back to its top
+        self.catalog_view = ft.ListView(spacing=0)
         self.shift = False  # Shift waits for the next hard key
         width, height = self.page.width, self.page.height
         self.view = sizes.starting_view(width, height)
@@ -2280,6 +2282,7 @@ class ClassPadApp:
         chosen = None if settings is None else basic_format.from_core(settings)
         await self._restore(chosen)
         self.refresh()
+        self.offer_shared(chosen)
         print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
 
     def unmount(self) -> None:
@@ -2487,7 +2490,7 @@ class ClassPadApp:
         theme, px = self.theme, self.plan.px
         page_two = self.keyboard_name not in kb.NAMES[: kb.PAGE_ONE]
         names: tuple[str, ...] = kb.NAMES
-        tab_size: tuple[float, float] = (66, 30)
+        tab_size: tuple[float, float] = (66, 22)  # nine tabs as tall as the six key rows
         gap: float = 3
         if self.device:
             names = kb.NAMES[kb.PAGE_ONE :] if page_two else kb.NAMES[: kb.PAGE_ONE]
@@ -2606,8 +2609,9 @@ class ClassPadApp:
             )
             for entry in catalog_list.listed(self.catalog_form, self.catalog_letter)
         ]  # fmt: skip
+        self.catalog_view.controls = lines
         listing = ft.Container(
-            ft.ListView(lines, spacing=0),
+            self.catalog_view,
             width=width,
             height=4 * row_h + 3 * gap,
             bgcolor=theme.screen,
@@ -2638,6 +2642,9 @@ class ClassPadApp:
     def jump_catalog(self, letter: str) -> None:
         """A letter button: the list starts from the names with that letter (again: from A)."""
         self.catalog_letter = "" if letter == self.catalog_letter else letter
+        listed = catalog_list.listed(self.catalog_form, self.catalog_letter)
+        if self.catalog_chosen not in {entry.name for entry in listed}:
+            self.catalog_chosen = ""  # INPUT types only a name the list shows
         self.refresh()
 
     def next_catalog_form(self) -> None:
@@ -3199,15 +3206,6 @@ class ClassPadApp:
         `chosen` (the command line's settings) replaces its Basic Format before the entries
         are calculated, so the history shown is in the settings shown."""
         await self.saved.start()
-        shared = self._shared_document()
-        if shared is not None:  # the page was opened from a share link (FR-DOC-007)
-            if chosen is not None:
-                shared = dataclasses.replace(shared, settings=chosen)
-            await self._open(shared)
-            self.saved.unsaved()  # a link's document is saved nowhere here yet
-            self.doc_name = shared.name
-            self.restored = True
-            return
         text = await self.shell.read(AUTOSAVE_KEY)
         try:
             kept = document.loads(text) if text else None
@@ -3298,18 +3296,47 @@ class ClassPadApp:
 
     def _shared_document(self) -> document.Saved | None:
         """The document in the page's address, when it was opened from a share link. The hash
-        URL strategy makes the fragment `/doc=...` the page's route."""
+        URL strategy makes the fragment `/doc=...` the page's route. Another app's link (the
+        page was opened by it, and the ClassPad from Home) is not this app's to open."""
         fragment = (getattr(self.shell, "route", "") or "").lstrip("/")
         try:
             text = unpack(fragment)
-            return None if text is None else document.loads(text)
+            if text is None or document.device_of(text) not in (None, document.DEVICE_ID):
+                return None
+            return document.loads(text)
         except DocumentFileError as error:
             self.shell.notice("Share link", f"The link could not be opened: {error}.")
             return None
 
+    def offer_shared(self, chosen: Settings | None = None) -> None:
+        """A page opened from a share link asks before the link's document replaces what is
+        open (FR-DOC-007): the work kept from before stays until the answer is Open. The page's
+        address keeps the link, so a reload asks again and never replaces anything unasked."""
+        shared = self._shared_document()
+        if shared is None:
+            return
+        if chosen is not None:
+            shared = dataclasses.replace(shared, settings=chosen)
+
+        async def accept() -> None:
+            await self._open(shared)
+            self.saved.unsaved()  # a link's document is saved nowhere here yet
+            self.doc_name = shared.name
+            self.refresh()
+
+        self.shell.confirm(
+            "Open shared document?",
+            f"“{shared.name}” came from a link. It replaces what is open now, and is "
+            "calculated again when it opens.",
+            "Open",
+            accept,
+        )
+
     def share_link(self) -> None:
         """Doc > Share link…: the document in a link's fragment, so nothing is sent anywhere
-        (FR-DOC-007). A document too big for a link is exported as a file instead."""
+        (FR-DOC-007). For a document too big for a link, it says to export a file instead."""
+        if self.busy:  # half calculated: the link would hold part of the document
+            return
         try:
             url = self.shell.link(encode_text(self._dump(self.doc_name)))
         except LinkTooLongError:
@@ -3326,6 +3353,8 @@ class ClassPadApp:
 
     async def export_file(self) -> None:
         """Export file…: download the document as `.cassim.json`."""
+        if self.busy:  # half calculated: the file would hold part of the document
+            return
         await self.shell.save_file(
             f"{self.doc_name}{SUFFIX}",
             self._dump(self.doc_name, compact=False),
