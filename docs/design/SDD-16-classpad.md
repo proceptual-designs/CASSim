@@ -76,6 +76,7 @@ devices/classpad/
   main.py          Main app model: history of entry and result pairs, edit in place and recalculate below, ans
   menus.py         Action and Interactive trees, Interactive dialogs (data)
   keyboards.py     soft keyboard sets (data): Math1-3, Trig, Var, abc, Catalog, Advance, Number
+  catalog_list.py  the Catalog keyboard's list: names, Forms and letter jumps (data)
   graph_table.py   y1.. editor sheets, View Window, table settings, G-Solve (over cassim.graph)
   document.py      ClassPad document: apps' state; saved through cassim.app.saved
   ui/              Flet views: work area, soft keyboard, menu bar and toolbar, status bar, dialogs, skin

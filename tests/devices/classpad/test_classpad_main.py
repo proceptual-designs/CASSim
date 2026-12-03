@@ -28,7 +28,7 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import document, keyboards, menus, number_table
+from cassim.devices.classpad import catalog_list, document, keyboards, menus, number_table
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
@@ -149,6 +149,14 @@ class FakeShell:
         self.exported: list[tuple[str, str]] = []
         self.picked: str | None = None
         self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
+        self.route = ""  # the page's address fragment: `/doc=...` when opened from a link
+        self.shared: list[tuple[str, str]] = []  # the Share link dialogs shown: (url, what)
+
+    def link(self, fragment: str) -> str:
+        return f"https://cassim.test/#/{fragment}"
+
+    def share_link(self, url: str, what: str, width: float = 420) -> None:
+        self.shared.append((url, what))
 
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
@@ -804,6 +812,69 @@ def test_export_and_import_use_cassim_json_files() -> None:
     other_page.run_tasks()
     assert other_shell.notices[-1][0] == "Import file"
     assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
+
+
+def test_a_share_link_holds_the_document_and_opens_it_calculated_again() -> None:
+    """FR-DOC-007: Doc ▸ Share link… puts the document in the link's fragment, and a page opened
+    from the link has its entries, variables and settings; it is saved nowhere there yet."""
+    app = started()
+    shell: Any = app.shell
+    app.toggle("angle")
+    for text in ("2=>b", "b^3"):
+        type_entry(app, text)
+    app.share_link()
+    url, what = shell.shared[-1]
+    assert "#/doc=" in url
+    assert "settings, entries and graphs" in what
+    other_shell = FakeShell()
+    other_shell.route = "/" + url.partition("#/")[2]
+    other = ClassPadApp(other_shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(other.start())
+    assert [(p.entry, p.text) for p in other.area.pairs] == [("2=>b", "2"), ("b^3", "8")]
+    assert other.status_words["angle"].value == "Deg"
+    assert other.saved.dirty()
+    type_entry(other, "b+1")
+    assert other.area.pairs[-1].text == "3"
+
+
+def test_a_share_link_wins_over_the_work_kept_from_before() -> None:
+    first = started()
+    shell: Any = first.shell
+    type_entry(first, "7=>k")
+    first.share_link()
+    url = shell.shared[-1][0]
+    store: dict[str, str] = {}
+    type_entry(started(store), "1+1")  # work kept in this browser
+    other_shell = FakeShell(store)
+    other_shell.route = "/" + url.partition("#/")[2]
+    other = ClassPadApp(other_shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(other.start())
+    assert [p.entry for p in other.area.pairs] == ["7=>k"]
+
+
+def test_a_damaged_or_foreign_link_says_so_and_opens_the_kept_work() -> None:
+    store: dict[str, str] = {}
+    type_entry(started(store), "1+1")
+    shell = FakeShell(store)
+    shell.route = "/doc=not-a-document"
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start())
+    assert shell.notices[-1][0] == "Share link"
+    assert [p.entry for p in app.area.pairs] == ["1+1"]
+
+
+def test_a_document_too_big_for_a_link_offers_a_file() -> None:
+    app = started()
+    shell: Any = app.shell
+    for n in range(30):  # 30 different long entries do not compress into 2,000 characters
+        entry = "+".join(f"{(n + 1) * (k + 7) * 7919 % 99991}*x^{k}" for k in range(1, 25))
+        type_entry(app, entry)
+    app.share_link()
+    assert shell.shared == []
+    assert shell.notices[-1] == (
+        "Share link",
+        "This document is too big for a link. Use Doc ▸ Export file… and share that.",
+    )
 
 
 # ---- views and the skin's keys (SDD-15 section 8, SDD-16 section 4.3)
@@ -1959,3 +2030,115 @@ def test_course_settings_reach_the_history_recalculated_after_a_reload() -> None
     asyncio.run(again.start(settings=PRESETS["methods"]))  # Radian
     assert again.status_words["angle"].value == "Rad"
     assert again.area.pairs[-1].text != "1/2"
+
+
+# ---- the Catalog and Advance keyboards (SDD-16 section 4.3; check 1, D1 screenshots)
+
+
+def test_the_second_tab_page_is_catalog_advance_and_number() -> None:
+    assert keyboards.NAMES[keyboards.PAGE_ONE :] == ("Catalog", "Advance", "Number")
+    phone = sized(360, 740)
+    phone.show_keyboard("Math1")
+    assert len(phone.keyboard_tabs.controls) == 7  # six tabs and ▼
+    phone.show_keyboard("Advance")
+    assert len(phone.keyboard_tabs.controls) == 4  # three tabs and ▲
+
+
+def test_the_advance_keyboard_has_the_device_rows_and_greys_what_is_not_built() -> None:
+    rows = [[key.label for key in row] for row in keyboards.ADVANCE.rows]
+    assert rows[0] == ["Line", "int", "!", "nPr", "nCr"]
+    assert rows[1] == ["aₙ", "bₙ", "cₙ", "rSlv"]
+    assert rows[2] == ["ₙ₊₁", "ₙ₊₂", "n"]
+    assert rows[-1] == ["⌫", "Copy", "Paste", "ans", "EXE"]
+    greyed = {key.label for row in keyboards.ADVANCE.rows for key in row if not key.enabled}
+    assert {"aₙ", "ₙ₊₁", "Γ", "H", "Line"} <= greyed
+    assert not {"int", "!", "nPr", "nCr", "rSlv", "n"} & greyed
+
+
+def test_advance_keys_type_commands_that_calculate() -> None:
+    app = started()
+    app.show_keyboard("Advance")
+    press(app, "nCr")
+    app.show_keyboard("Number")
+    press(app, "5", ",", "2", ")", "EXE")
+    assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("nCr(5,2)", "10")
+    press(app, "5")
+    app.show_keyboard("Advance")
+    press(app, "!", "EXE")
+    assert app.area.pairs[-1].text == "120"
+
+
+def test_the_catalog_is_alphabetical_with_functions_bracketed() -> None:
+    """Digest 2.4: functions are listed with an opening bracket and commands without."""
+    names = [entry.name for entry in catalog_list.entries()]
+    assert names == sorted(names, key=str.casefold)
+    assert len(names) == len({name.casefold() for name in names})
+    assert {"solve(", "expand(", "sin(", "Define", "and"} <= set(names)
+    functions = catalog_list.listed("Func")
+    commands = catalog_list.listed("Cmd")
+    assert all(entry.function for entry in functions)
+    assert not any(entry.function for entry in commands)
+    assert len(functions) + len(commands) == len(names)
+
+
+def test_a_catalog_letter_jumps_along_the_list() -> None:
+    from_s = catalog_list.listed("All", "S")
+    assert from_s[0].name[:1].casefold() == "s"
+    assert from_s[-1] == catalog_list.entries()[-1]  # the list runs on to its end
+    assert catalog_list.listed("All", "") == catalog_list.entries()
+    assert catalog_list.letters(0) == "ABCDEF"
+    assert catalog_list.letters(catalog_list.pages() - 1) == "UVWXYZ"
+    shown = "".join(catalog_list.letters(page) for page in range(catalog_list.pages()))
+    assert set(shown) == set(catalog_list.LETTERS)
+
+
+def test_a_catalog_name_cassim_lacks_is_listed_but_cannot_be_typed() -> None:
+    lacking = [entry for entry in catalog_list.entries() if not entry.built]
+    assert lacking  # the menus' greyed commands keep their places here too
+    app = started()
+    app.show_keyboard("Catalog")
+    app.tap_catalog(lacking[0])
+    app.input_catalog()
+    assert app.entry.value == ""
+
+
+def test_catalog_input_types_the_selected_name_and_a_second_tap_does_too() -> None:
+    app = started()
+    page: Any = app.page
+    app.show_keyboard("Catalog")
+    assert len(app.keyboard_keys.controls) == 3  # the letters, the list, and Form INPUT EXE
+    expand = next(entry for entry in catalog_list.entries() if entry.name == "expand(")
+    app.tap_catalog(expand)
+    assert app.catalog_chosen == "expand("
+    assert app.entry.value == ""  # one tap selects only
+    app.input_catalog()
+    assert app.entry.value == "expand("
+    app.show_keyboard("Number")
+    press(app, "(")
+    app.entry.value = "expand((x+1)^2"
+    app.selection = (len(app.entry.value), len(app.entry.value))
+    press(app, ")", "EXE")
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "x^2+2*x+1"
+    app.show_keyboard("Catalog")
+    factor = next(entry for entry in catalog_list.entries() if entry.name == "factor(")
+    app.tap_catalog(factor)
+    app.tap_catalog(factor)
+    assert app.entry.value == "factor("
+
+
+def test_the_catalog_form_cycles_and_a_letter_tapped_twice_goes_back_to_the_top() -> None:
+    app = started()
+    app.show_keyboard("Catalog")
+    assert app.catalog_form == "All"
+    app.next_catalog_form()
+    assert app.catalog_form == "Func"
+    app.next_catalog_form()
+    app.next_catalog_form()
+    assert app.catalog_form == "All"
+    app.jump_catalog("S")
+    assert app.catalog_letter == "S"
+    app.jump_catalog("S")
+    assert app.catalog_letter == ""
+    app.turn_catalog_letters(-1)
+    assert catalog_list.letters(app.catalog_page) == "UVWXYZ"
