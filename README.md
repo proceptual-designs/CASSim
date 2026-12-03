@@ -173,14 +173,15 @@ feature, a patch for fixes.
 `gh workflow run deploy.yml -f target=stable -f ref=v0.3.0` (`ref` blank deploys the branch the run
 starts on). A manual run makes no tag or release.
 
-**Rolling back.** Redeploy an earlier release, `gh workflow run deploy.yml -f target=stable -f
-ref=v0.3.0`, or return a Worker to one of its last 100 versions with
+**Rolling back.** Redeploy an earlier release from v0.3.0 on (older tags built the Pages sites),
+`gh workflow run deploy.yml -f target=stable -f ref=v0.3.0`, or return a Worker to one of its last 100 versions with
 `npx wrangler rollback --name cassim` (or in the Cloudflare dashboard). The `release` branch is
 never moved back (force pushes are refused); the next release moves it on from a fixed `main`.
 
 **Set-up (done once).** `cassim.app` is a zone on the Cloudflare account. The workflow needs two
-repository secrets: `CLOUDFLARE_API_TOKEN` (Account: Workers Scripts Edit; zone cassim.app:
-Workers Routes Edit and DNS Edit) and `CLOUDFLARE_ACCOUNT_ID`. A Redirect Rule sends
+repository secrets: `CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit Cloudflare Workers"
+template, limited to this account and the cassim.app zone; if the first deploy cannot attach a
+domain, add the zone's DNS Edit) and `CLOUDFLARE_ACCOUNT_ID`. A Redirect Rule sends
 `www.cassim.app` to `cassim.app`.
 
 ## Development

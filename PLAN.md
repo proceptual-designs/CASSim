@@ -177,7 +177,7 @@ smaller single-device site (section 15).
 | **Tablet / demo** | Screen on one side, on-screen keyboard on the other (portrait/landscape), big touch targets, optional "show keystrokes" for projection | Live demonstration |
 | **Handheld** (equal top priority) | Faithful-layout 320×240 screen + keypad; scales to fullscreen on phones; hardware keyboard mapped | Practising the real handheld workflow |
 
-The device model drives all three; modes differ only in layout components and which panels are visible. Primary test targets: Chromebooks, Chrome, Safari (macOS, iOS, iPadOS); secondary, smoke-tested: Edge, Firefox. Handheld mode must be usable at 360 px wide in both orientations. Hosting is any free or cheap static host with correct MIME types (Cloudflare Pages, section 14).
+The device model drives all three; modes differ only in layout components and which panels are visible. Primary test targets: Chromebooks, Chrome, Safari (macOS, iOS, iPadOS); secondary, smoke-tested: Edge, Firefox. Handheld mode must be usable at 360 px wide in both orientations. Hosting is any free or cheap static host with correct MIME types (Cloudflare Workers static assets at cassim.app, section 14).
 
 **Profiles and modes.** Switching device is orthogonal to these modes: a profile supplies its own
 handheld skin, keymap and page set, while the Computer and Tablet layouts are shared components
@@ -290,7 +290,7 @@ Sizes are rough effort (S ≈ days, M ≈ 1–2 weeks, L ≈ several weeks). Eac
 
 Done since the 2026-11-08 list:
 - A new document opens on the list of applications, as the device does (Simon, 2026-11-30): Doc > New, and a first start with nothing kept. The choice becomes page 1.1; closing the list leaves a blank Calculator. The end-to-end tests (`#/debug`) still start in a Calculator.
-- The site was published on GitHub Pages and loaded (Simon); it moved to Cloudflare Pages on 2026-11-13 (section 14).
+- The site was published on GitHub Pages and loaded (Simon); it moved to Cloudflare Pages on 2026-11-13, and to Cloudflare Workers at cassim.app on 2026-12-03 (section 14).
 - Installed on Simon's phone; save and load work (Simon, 2026-11-12). It is slow there: see section 12, A6, for a later session.
 - Stub pages (2026-11-12): Doc > Insert adds Graphs, Lists & Spreadsheet, Data & Statistics and Notes pages. At that point they had no model; Lists & Spreadsheet and Data & Statistics are now built in M3 slices 3b and 3d, and the initial function-plotting path for Graphs is in progress under M4. Notes remains a stub.
 - Disclaimer (NFR-LEG-002): the About CASSim dialog (Doc > 8 About CASSim, and an About chip in Computer mode) holds the disclaimer, privacy, licence, third-party notices (NFR-LEG-003) and versions; no footer line, by choice (2026-11-08). The repo link is private until the repo is public.
@@ -559,11 +559,11 @@ table, `cassim.sites`, and `.github/workflows/deploy.yml` builds and deploys fro
 Notes:
 
 1. **Built at the root.** `tools.publish` defaults to `--base-url ''`; `tests/e2e/test_pwa.py` still boots the site under `/CASSim/` so a sub-path build stays tested.
-2. **Secrets.** `CLOUDFLARE_API_TOKEN` (Account: Workers Scripts Edit; zone cassim.app: Workers Routes Edit and DNS Edit) and `CLOUDFLARE_ACCOUNT_ID`. Cloudflare makes each site's DNS record and certificate on its first deploy.
+2. **Secrets.** `CLOUDFLARE_API_TOKEN` (from Cloudflare's "Edit Cloudflare Workers" template, limited to the account and the cassim.app zone; add the zone's DNS Edit if the first deploy cannot attach a domain) and `CLOUDFLARE_ACCOUNT_ID`. Cloudflare makes each site's DNS record and certificate on its first deploy.
 3. **Each address is its own origin.** Share links, installed apps and saved documents do not carry over between sites, or from the old `*.pages.dev` addresses (nobody depended on them, so they were not redirected).
 4. **Releasing.** `main` is the testing channel and `release` the stable one (2026-11-29, as in Kinemat). Releases are small and frequent (decision 0043): a `Release X.Y.Z` commit bumps the version as the batch PR's last commit, then `git push origin main:release`; the Deploy workflow deploys the stable sites, tags the release and publishes its notes. Home and About show `<version> · <build date> · <commit>`. The steps are in the README (Publishing).
 5. **Previews.** `python -m tools.preview` uploads the working copy as a preview version of the beta Worker, at `https://<branch>-cassim-beta.<account>.workers.dev/`, for checking on a phone or tablet. It deploys nothing and uses no GitHub Actions minutes; beta.cassim.app is the preview of `main`.
-6. **Rollback.** A manual Deploy run with target `stable` and `ref` an earlier tag rebuilds that release; `wrangler rollback` on a Worker returns to one of its last 100 versions at once.
+6. **Rollback.** A manual Deploy run with target `stable` and `ref` an earlier tag from v0.3.0 on rebuilds that release (older tags built Pages sites); `wrangler rollback` on a Worker returns to one of its last 100 versions at once.
 7. **Verified.** The Pages workflow deployed the testing site and the help pages on 2026-11-13. The Workers deploys are checked when the first batch with decision 0043 merges.
 
 ## 15. Pluggable devices and separate bundles (decided 2026-11-13)

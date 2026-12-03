@@ -15,9 +15,11 @@ name: Deploy
 # yet. Once the stable sites are deployed, the workflow tags it v<version> and publishes a GitHub
 # release with generated notes. A manual stable run with `ref` (a tag such as v0.2.2) redeploys
 # an older release to roll back; it makes no tag.
-# Needs the repository secrets CLOUDFLARE_API_TOKEN (Account: Workers Scripts Edit; zone
-# cassim.app: Workers Routes Edit and DNS Edit) and CLOUDFLARE_ACCOUNT_ID. A rollback can also
-# be `wrangler rollback` on a Worker (its last 100 versions).
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (made from Cloudflare's "Edit Cloudflare
+# Workers" template, limited to this account and the cassim.app zone; if the first deploy cannot
+# attach a domain, add the zone's DNS Edit) and CLOUDFLARE_ACCOUNT_ID. A `ref` rollback works for
+# tags from v0.3.0 (older tags built Pages sites); `wrangler rollback --name <worker>` returns a
+# Worker to one of its last 100 versions.
 on:
   push:
     branches: [main, release]

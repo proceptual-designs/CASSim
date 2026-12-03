@@ -63,8 +63,11 @@ section 14 (2026-11-13) and the site names in section 15.1.
 ## Set up by Simon
 
 - `cassim.app` active on Cloudflare.
-- A new `CLOUDFLARE_API_TOKEN` for GitHub: Account, Workers Scripts: Edit; zone `cassim.app`,
-  Workers Routes: Edit and DNS: Edit. `CLOUDFLARE_ACCOUNT_ID` stays.
+- A new `CLOUDFLARE_API_TOKEN` for GitHub, made from Cloudflare's "Edit Cloudflare Workers"
+  template and limited to the account and the `cassim.app` zone. Cloudflare's docs do not say
+  which permissions a custom domain needs; if the first deploy cannot attach one, add the zone's
+  DNS Edit. `CLOUDFLARE_ACCOUNT_ID` stays.
+- A rollback by `ref` works only for tags from v0.3.0 (older tags build Pages sites).
 - For previews from this machine: `npx wrangler login` once.
 - After the first deploys: the `www` Redirect Rule, and deleting the old Pages projects
   (`cassim-app`, `cassim-calc`, `cassim-tin`, `cassim-pseudo`, `cassim-sci`, `cassim-cp`,

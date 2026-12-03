@@ -909,7 +909,7 @@ def draw_mark(draw: PILDraw, kind: str, cx: float, cy: float, h: float) -> None:
         r = h * 0.46
         box = (cx - r, cy - r, cx + r, cy + r)
         draw.arc(box, start=50, end=310, fill=ICON_INK, width=w)
-        split = cx - r + w * 1.25
+        split = cx - r + w * 0.5  # inside the stroke (PIL draws it inwards from the radius)
         draw.line(
             (split, cy - r * 0.55, split, cy + r * 0.55),
             fill=THEME,
@@ -1252,6 +1252,9 @@ def site_named(worker: str) -> Site:
 
     for site in (sites.STABLE, sites.BETA, *devices.SITES.values()):
         if site.worker == worker:
+            if site.bundle not in bundles():
+                msg = f"{worker!r} is the site of a device not in the bundle yet"
+                raise ValueError(msg)
             return site
     msg = f"{worker!r} is not a CASSim site"
     raise ValueError(msg)

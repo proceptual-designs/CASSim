@@ -5,7 +5,8 @@
 - `ui/`: its Flet views, imported only by the shell.
 
 It is in the all-in-one bundle (`cassim.bundle.DEVICES`) from 0.3.0: Home opens it on the
-testing and stable sites (FR-PROF-013). It has no single-device site yet (`cassim-cp`).
+testing and stable sites (FR-PROF-013), and it has a site of its own, classpad.cassim.app
+(`cassim.sites`, decision 0043).
 """
 
 from __future__ import annotations
