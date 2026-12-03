@@ -80,7 +80,10 @@ def test_notices_follow_the_build(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(about.bundle, "DEVICES", ("pseudocode",))
     names = {n.name for n in about.notices()}
     assert "SymPy" not in names
+    assert "openpyxl and et-xmlfile" not in names  # only the Nspire ships it
     assert {"Flet", "Pyodide", "Roboto Mono"} <= names
+    monkeypatch.setattr(about.bundle, "DEVICES", ("nspire",))
+    assert "openpyxl and et-xmlfile" in {n.name for n in about.notices()}
 
 
 def test_every_version_is_known() -> None:

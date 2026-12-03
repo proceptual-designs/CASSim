@@ -451,7 +451,7 @@ The `scientific` device (FR-PROF-012). The device as a whole is Could; the prior
 | NFR-PERF-006 | Switching pages draws the new page from what the UI already holds and does not wait for the engine. The time from the key press to the page drawn is measured and reported (`tools/switchtime.py`); the aim is 100 ms on a desktop and 250 ms on a mid-range phone, with no fixed limit. | S | A |
 | NFR-PERF-007 | In an `all` bundle, Home can render before any device UI, device assets or engine worker starts. A device's UI and worker begin loading only when that device is selected or named by a direct route or share link. | C | A/E |
 | NFR-PERF-004 | UI remains responsive during evaluation; Cancel takes effect within 1 s. | M | E |
-| NFR-PERF-005 | Total download is measured and reported. Baseline 22 MB (CDN) / 95 MB (vendored); no fixed budget. | C | A |
+| NFR-PERF-005 | Total download is measured and reported. Baseline 22 MB (CDN) / 95 MB (vendored), 60 MB vendored from 2026-12-03; no fixed budget. | C | A |
 
 ### 5.2 Reliability and data safety
 - NFR-REL-001 (M) No data loss on reload, crash or worker restart: document state is restorable from storage.

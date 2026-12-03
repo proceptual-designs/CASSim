@@ -208,6 +208,7 @@ READY = frozenset(
         "im",
         "impDiff",
         "invNormCDf",
+        "invPoissonCDf",
         "lcm",
         "lim",
         "max",
@@ -219,6 +220,8 @@ READY = frozenset(
         "normCDf",
         "normal",
         "normPDf",
+        "poissonCDf",
+        "poissonPDf",
         "polyEval",
         "propFrac",
         "re",
@@ -453,6 +456,7 @@ _RELATION = (
 )
 _SPREAD = (("sd", "σ", "1"), ("mean", "μ", "0"))
 _TRIALS = (("n", "Numtrial", ""), ("p", "pos", ""))  # the device's labels (book p. 98)
+_RATE = ("rate", "λ", "")
 _TAIL = Field("tail", "Tail setting", "L", choices=(("L", "Left"), ("C", "Center"), ("R", "Right")))
 
 _DIALOGS: dict[str, Wizard] = {
@@ -592,6 +596,15 @@ _DIALOGS: dict[str, Wizard] = {
         "binomialCDf",
         _numbers(("lower", "Lower", ""), ("upper", "Upper", ""), *_TRIALS),
         required=("lower", "upper", "n", "p"),
+    ),
+    "poissonPDf": _wizard("poissonPDf", _numbers(("x", "x", ""), _RATE), required=("x", "rate")),
+    "poissonCDf": _wizard(
+        "poissonCDf",
+        _numbers(("lower", "Lower", ""), ("upper", "Upper", ""), _RATE),
+        required=("lower", "upper", "rate"),
+    ),
+    "invPoissonCDf": _wizard(
+        "invPoissonCDf", _numbers(("area", "prob", ""), _RATE), required=("area", "rate")
     ),
 }
 # The fields that take the Interactive expression: the dialogs with none (the distributions)

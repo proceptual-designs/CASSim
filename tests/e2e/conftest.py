@@ -259,7 +259,7 @@ def failing_site(site: tuple[Path, str]) -> Iterator[tuple[str, list[str], Calla
                 "update-broken",
                 "install-interrupted",
                 "update-interrupted",
-            } and urlparse(self.path).path.endswith("/pyodide/python.bat"):
+            } and urlparse(self.path).path.endswith("/pyodide/package.json"):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain")
                 if failure.endswith("interrupted"):

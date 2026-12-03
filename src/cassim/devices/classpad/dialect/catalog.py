@@ -5,18 +5,20 @@
   takes `x` when no variable is given.
 - Spellings and argument orders are the ClassPad's (digest 3.4 and 6.3): `diff(E[,x[,n[,a]]])`,
   `log(base,x)`, `normCDf(lo,hi,σ,μ)`, `invNormCDf(["L"|"R"|"C",]p[,σ,μ])`, `binomialPDf(x,n,p)`,
-  `binomialCDf(lo,hi,n,p)`, `stdDev` and `variance` (the sample forms), `int` truncates and `intg`
+  `binomialCDf(lo,hi,n,p)`, `normPDf(x,σ,μ)`, `poissonPDf(x,λ)`, `poissonCDf(lo,hi,λ)`,
+  `invPoissonCDf(p,λ)`, `stdDev` and `variance` (the sample forms), `int` truncates and `intg`
   is the floor, `tanLine`, `re`, `im`, `conjg`, `combine`, `simplify`, `cExpand`, `rand(a,b)`.
 - `fMin` and `fMax` give the value and where it is, `{MinValue=3,x=2}`, and take bounds.
 """
 
+import math
 from collections.abc import Callable, Iterator, Sequence
 
 from cassim.core import angles, ast
 from cassim.core.catalog import SHARED, Catalog
 from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
-from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, SYNTAX, TIError
+from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, SYNTAX, TIError
 from cassim.core.settings import Angle, Domain, variable_key
 from cassim.core.valueops import map_value, raw_of, vector_parts
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
@@ -173,6 +175,9 @@ def _reordered(
 # of its last argument when it is left out before a given one
 for _row in (
     ("normCDf", "normCdf", (0, 1, 3, 2), (2, 4), 0),  # (lo,hi,σ,μ) -> (lo,hi,μ,σ); μ is 0
+    ("normPDf", "normPdf", (0, 2, 1), (1, 3), 0),  # (x,σ,μ) -> (x,μ,σ); μ is 0
+    ("poissonPDf", "poissPdf", (1, 0), (2, 2)),  # (x,λ) -> (λ,x)
+    ("poissonCDf", "poissCdf", (2, 0, 1), (3, 3)),  # (lo,hi,λ) -> (λ,lo,hi)
     ("binomialPDf", "binomPdf", (1, 2, 0), (3, 3)),  # (x,n,p) -> (n,p,x)
     ("binomialCDf", "binomCdf", (2, 3, 0, 1), (4, 4)),  # (lo,hi,n,p) -> (n,p,lo,hi)
     ("stdDev", "stDevSamp", (0,), (1, 1)),
@@ -560,3 +565,28 @@ def _integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     if len(args) < 5:  # noqa: PLR2004
         return found
     return map_value(lambda value: Expr(cas.approximate(raw_of(value))), found)
+
+
+_AREA_TOLERANCE = 1e-12  # a cumulative area equal to the one given, to rounding, is enough
+
+
+@eager("invPoissonCDf", 2, into=CATALOG)
+def _inverse_poisson(host: Host, args: list[Value]) -> Value:
+    """`invPoissonCDf(p,λ)`: the smallest x with P(X<=x) at least p (the Examples booklet's
+    `0714`: p 0.8074 and λ 2.26 give 3)."""
+    del host
+    area, rate = (cas.real_float(raw_of(arg)) for arg in args)
+    if area is None or rate is None:
+        raise TIError(DATA_TYPE)
+    if not 0 <= area <= 1 or rate <= 0:
+        raise TIError(DOMAIN)
+    # A running total of the terms, each from its logarithm so a large λ neither overflows nor
+    # underflows: milliseconds even for λ = 10^5, where adding up poissCdf from 0 at each count
+    # took minutes. The answer is within a few hundred σ of λ, so the search stops there.
+    below = 0.0
+    last = int(rate + 400 * math.sqrt(rate) + 100)
+    for count in range(last + 1):
+        below += math.exp(count * math.log(rate) - rate - math.lgamma(count + 1))
+        if below >= area - _AREA_TOLERANCE:
+            return Expr(cas.integer(count))
+    return Expr(cas.integer(last))
