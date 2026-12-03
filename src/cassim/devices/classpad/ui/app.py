@@ -30,7 +30,7 @@ The size of the window picks the view until one is chosen. The skin is CASSim's 
 the theme's colours (`keyboards.ICON_PANEL`, `HARD_KEYS`, `KEYPAD`); Shift gives the guide's
 second functions.
 
-Still to come in slice 8e: 2D input, the Catalog and Advance keyboards and share links.
+Still to come in slice 8e: 2D input and the Catalog and Advance keyboards.
 """
 
 from __future__ import annotations
@@ -70,6 +70,7 @@ from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.doc.serialize import SUFFIX, DocumentFileError
+from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
 from cassim.graph.scene import Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
 from cassim.graph.zoom import pan_zoom, parse_window_value, window_text
@@ -190,7 +191,6 @@ class ClassPadApp:
     def _build(self) -> None:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
-        later = "Share links for ClassPad documents come in a later step"
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
             controls=[  # the shared sections (SDD-15 section 9.4)
@@ -203,7 +203,7 @@ class ClassPadApp:
                 ft.MenuItemButton(
                     content="Export file…", on_click=lambda _: self.page.run_task(self.export_file)
                 ),
-                ft.MenuItemButton(content="Share link…", disabled=True, tooltip=later),
+                ft.MenuItemButton(content="Share link…", on_click=lambda _: self.share_link()),
             ],
         )
         self.settings_menu = ft.SubmenuButton(
@@ -3065,6 +3065,15 @@ class ClassPadApp:
         `chosen` (the command line's settings) replaces its Basic Format before the entries
         are calculated, so the history shown is in the settings shown."""
         await self.saved.start()
+        shared = self._shared_document()
+        if shared is not None:  # the page was opened from a share link (FR-DOC-007)
+            if chosen is not None:
+                shared = dataclasses.replace(shared, settings=chosen)
+            await self._open(shared)
+            self.saved.unsaved()  # a link's document is saved nowhere here yet
+            self.doc_name = shared.name
+            self.restored = True
+            return
         text = await self.shell.read(AUTOSAVE_KEY)
         try:
             kept = document.loads(text) if text else None
@@ -3152,6 +3161,34 @@ class ClassPadApp:
         self.saved.unsaved()  # not in this app's storage until it is saved
         self.doc_name = kept.name
         self.refresh()
+
+    def _shared_document(self) -> document.Saved | None:
+        """The document in the page's address, when it was opened from a share link. The hash
+        URL strategy makes the fragment `/doc=...` the page's route."""
+        fragment = (getattr(self.shell, "route", "") or "").lstrip("/")
+        try:
+            text = unpack(fragment)
+            return None if text is None else document.loads(text)
+        except DocumentFileError as error:
+            self.shell.notice("Share link", f"The link could not be opened: {error}.")
+            return None
+
+    def share_link(self) -> None:
+        """Doc > Share link…: the document in a link's fragment, so nothing is sent anywhere
+        (FR-DOC-007). A document too big for a link is exported as a file instead."""
+        try:
+            url = self.shell.link(encode_text(self._dump(self.doc_name)))
+        except LinkTooLongError:
+            self.shell.notice(
+                "Share link",
+                "This document is too big for a link. Use Doc ▸ Export file… and share that.",
+            )
+            return
+        self.shell.share_link(
+            url,
+            "Anyone who opens this link gets this document: its settings, entries and graphs, "
+            "calculated again when it opens.",
+        )
 
     async def export_file(self) -> None:
         """Export file…: download the document as `.cassim.json`."""

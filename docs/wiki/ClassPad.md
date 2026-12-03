@@ -32,7 +32,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 ## Views, documents and settings
 
 - The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.
-- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim.json` files. A document keeps the settings, the Main entries, the Graph Editor and the window, and your work comes back after a reload.
+- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim.json` files. A document keeps the settings, the Main entries, the Graph Editor and the window, and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. A document too big for a link is exported as a file instead.
 - **CASSim ▸ Appearance…** changes the theme for every app.
 
 ## Not built yet
@@ -40,6 +40,5 @@ Choose Graph & Table from the icon panel's **Menu**.
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
 - 2D (natural) input, and the Catalog and Advance keyboards.
 - Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
-- Share links for ClassPad documents.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

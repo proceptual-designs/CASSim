@@ -149,6 +149,14 @@ class FakeShell:
         self.exported: list[tuple[str, str]] = []
         self.picked: str | None = None
         self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
+        self.route = ""  # the page's address fragment: `/doc=...` when opened from a link
+        self.shared: list[tuple[str, str]] = []  # the Share link dialogs shown: (url, what)
+
+    def link(self, fragment: str) -> str:
+        return f"https://cassim.test/#/{fragment}"
+
+    def share_link(self, url: str, what: str, width: float = 420) -> None:
+        self.shared.append((url, what))
 
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
@@ -804,6 +812,69 @@ def test_export_and_import_use_cassim_json_files() -> None:
     other_page.run_tasks()
     assert other_shell.notices[-1][0] == "Import file"
     assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
+
+
+def test_a_share_link_holds_the_document_and_opens_it_calculated_again() -> None:
+    """FR-DOC-007: Doc ▸ Share link… puts the document in the link's fragment, and a page opened
+    from the link has its entries, variables and settings; it is saved nowhere there yet."""
+    app = started()
+    shell: Any = app.shell
+    app.toggle("angle")
+    for text in ("2=>b", "b^3"):
+        type_entry(app, text)
+    app.share_link()
+    url, what = shell.shared[-1]
+    assert "#/doc=" in url
+    assert "settings, entries and graphs" in what
+    other_shell = FakeShell()
+    other_shell.route = "/" + url.partition("#/")[2]
+    other = ClassPadApp(other_shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(other.start())
+    assert [(p.entry, p.text) for p in other.area.pairs] == [("2=>b", "2"), ("b^3", "8")]
+    assert other.status_words["angle"].value == "Deg"
+    assert other.saved.dirty()
+    type_entry(other, "b+1")
+    assert other.area.pairs[-1].text == "3"
+
+
+def test_a_share_link_wins_over_the_work_kept_from_before() -> None:
+    first = started()
+    shell: Any = first.shell
+    type_entry(first, "7=>k")
+    first.share_link()
+    url = shell.shared[-1][0]
+    store: dict[str, str] = {}
+    type_entry(started(store), "1+1")  # work kept in this browser
+    other_shell = FakeShell(store)
+    other_shell.route = "/" + url.partition("#/")[2]
+    other = ClassPadApp(other_shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(other.start())
+    assert [p.entry for p in other.area.pairs] == ["7=>k"]
+
+
+def test_a_damaged_or_foreign_link_says_so_and_opens_the_kept_work() -> None:
+    store: dict[str, str] = {}
+    type_entry(started(store), "1+1")
+    shell = FakeShell(store)
+    shell.route = "/doc=not-a-document"
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start())
+    assert shell.notices[-1][0] == "Share link"
+    assert [p.entry for p in app.area.pairs] == ["1+1"]
+
+
+def test_a_document_too_big_for_a_link_offers_a_file() -> None:
+    app = started()
+    shell: Any = app.shell
+    for n in range(30):  # 30 different long entries do not compress into 2,000 characters
+        entry = "+".join(f"{(n + 1) * (k + 7) * 7919 % 99991}*x^{k}" for k in range(1, 25))
+        type_entry(app, entry)
+    app.share_link()
+    assert shell.shared == []
+    assert shell.notices[-1] == (
+        "Share link",
+        "This document is too big for a link. Use Doc ▸ Export file… and share that.",
+    )
 
 
 # ---- views and the skin's keys (SDD-15 section 8, SDD-16 section 4.3)

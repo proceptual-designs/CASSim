@@ -127,7 +127,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DOC-002 | Must | `tests/app/test_documents.py`, `tests/device/test_document.py` |
 | FR-DOC-003 | Must | `tests/app/test_autosave.py`, `tests/app/test_stub_pages.py`, `tests/device/test_serialize.py` and 4 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
-| FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py` |
+| FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-DOC-008 | Must | `tests/app/test_variable_sidebar.py`, `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py` and 5 more |
 | FR-DOC-010 | Should | `tests/app/test_documents.py`, `tests/app/test_library.py`, `tests/app/test_pseudocode_view.py` and 4 more |
 | FR-DOC-009 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py` |
