@@ -12,7 +12,7 @@ Type an entry and press **EXE** (or Enter). Each entry and its result stay in th
 
 - **Changing an entry.** Tap or click an entry above, change it and press EXE: that entry is calculated again, and so is every entry below it.
 - **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it.
-- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc and Number type at the caret, as on the device. On a computer you can type the same entries: `^` for powers, `sqrt(`, `pi` for π and `@e` for e.
+- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands, and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` for powers, `sqrt(`, `pi` for π and `@e` for e.
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 
@@ -32,14 +32,14 @@ Choose Graph & Table from the icon panel's **Menu**.
 ## Views, documents and settings
 
 - The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.
-- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim.json` files. A document keeps the settings, the Main entries, the Graph Editor and the window, and your work comes back after a reload.
+- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim.json` files. A document keeps the settings, the Main entries, the Graph Editor and the window, and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. A document too big for a link is exported as a file instead.
 - **CASSim ▸ Appearance…** changes the theme for every app.
 
 ## Not built yet
 
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
-- 2D (natural) input, and the Catalog and Advance keyboards.
+- 2D (natural) input.
+- The Catalog's system variables and Program commands, and the Advance keyboard's sequence terms and transforms (greyed there).
 - Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
-- Share links for ClassPad documents.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.
