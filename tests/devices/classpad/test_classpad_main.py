@@ -7,6 +7,7 @@ device being built is not offered on Home), FR-DOC-003, FR-DOC-010 and FR-PROF-0
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import math
 from collections.abc import Callable, Coroutine, Sequence
@@ -22,6 +23,7 @@ from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
 from cassim.app.main import Application
 from cassim.app.shell import BrowserOffers
+from cassim.core.settings import PRESETS
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -978,6 +980,22 @@ def test_the_keys_type_into_the_graph_editors_line() -> None:
     assert app.entry.value == "abc7"
 
 
+def test_the_graph_editors_black_labels_show_on_the_dark_panel() -> None:
+    """y5 and y10 are drawn in the screen's black: on the device's light screen they stay
+    black, and in Computer view, on CASSim's panel, they take the panel's text colour."""
+    app = sized(1200, 800)
+    app.show_app("graph")
+    theme = app.theme
+    assert app.view == "computer"
+    for name in ("y5", "y10"):
+        assert app.graph_labels[name].color == theme.panel_text
+    assert app.graph_labels["y1"].color == theme.graph_blue
+    app.cassim_action("view:handheld")
+    app.show_app("graph")
+    for name in ("y5", "y10"):
+        assert app.graph_labels[name].color == theme.screen_text
+
+
 def test_the_zoom_menu_and_view_window() -> None:
     app = started()
     before = app.graph.window
@@ -1897,3 +1915,21 @@ def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
     assert content.controls[1].value == "x is empty"
+
+
+def test_course_presets_are_the_nspires_in_the_classpads_words() -> None:
+    """FR-CPD-005: Methods is the device's default, Specialist Complex, General Decimal and
+    Degree; `--course` opens the ClassPad with them."""
+    for course, chosen in basic_format.COURSES.items():
+        mine = basic_format.settings(chosen)
+        assert basic_format.from_core(PRESETS[course]) == mine
+        assert mine.digits == "normal1"
+    assert basic_format.COURSES["methods"] == basic_format.DEFAULTS
+    assert basic_format.COURSES["methods"] is not basic_format.DEFAULTS
+    fixed = basic_format.from_core(dataclasses.replace(PRESETS["methods"], digits="fix2"))
+    assert fixed.digits == "fix2"  # `--set digits=fix2` is kept; the Nspire's float8 is not
+    assert basic_format.from_core(PRESETS["methods"]).digits == "normal1"
+    shell = FakeShell(None)
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start(settings=PRESETS["general"]))
+    assert basic_format.status_words(app.calculator.settings)[1:] == ("Decimal", "Real", "Deg")

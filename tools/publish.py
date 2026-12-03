@@ -96,7 +96,21 @@ class Bundle:
 
 def product_for_site(bundle: Bundle, source: str) -> str:
     """Distinguish the all-in-one testing site without changing stable product names."""
-    return "CASSimᵝ" if bundle.name == "all" and source == "CASSim-calc" else bundle.product
+    return "CASSimᵝ" if bundle.name == "all" and source == TESTING_SOURCE else bundle.product
+
+
+TESTING_SOURCE = "CASSim-calc"  # the testing site: it also holds the devices being built
+
+
+def with_preview(bundle: Bundle) -> Bundle:
+    """The all-in-one bundle with the devices being built (`cassim.bundle.PREVIEW`) added, as
+    the testing site has it; a single-device bundle is unchanged."""
+    from cassim import bundle as repo_bundle
+
+    if bundle.name != "all":
+        return bundle
+    extra = tuple(d for d in getattr(repo_bundle, "PREVIEW", ()) if d not in bundle.devices)
+    return Bundle(bundle.name, bundle.product, (*bundle.devices, *extra), bundle.source)
 
 
 def bundles() -> dict[str, Bundle]:
@@ -1152,9 +1166,12 @@ def build(
     cdn: bool = False,
     source: str | None = None,
 ) -> None:
-    """Build `bundle` (default: `all`) from `source` into `dist`."""
+    """Build `bundle` (default: `all`) from `source` into `dist`. The testing site's build
+    also holds the devices being built (`with_preview`)."""
     bundle = bundle or bundles()["all"]
     source = source or bundle.source
+    if source == TESTING_SOURCE:
+        bundle = with_preview(bundle)
     bundle = Bundle(bundle.name, product_for_site(bundle, source), bundle.devices, source)
     version = project_version()
     stage(version, bundle)

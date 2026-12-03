@@ -4,8 +4,9 @@
 - `main`: the Main application's model, a history of entries and results (slice 8e).
 - `ui/`: its Flet views, imported only by the shell.
 
-It is not in a bundle yet (`cassim.bundle.PREVIEW`): `uv run cassim --app classpad` opens it in
-development, and Home shows it as coming soon until release 1 (FR-PROF-013).
+It is being built (`cassim.bundle.PREVIEW`): the testing site holds it (release 1 there,
+2026-12-03), `uv run cassim --app classpad` opens it in development, and the stable sites show
+it as coming soon until it is released (FR-PROF-013).
 """
 
 from __future__ import annotations
