@@ -2257,7 +2257,9 @@ class ClassPadApp:
     async def start(self, settings: Settings | None = None, **_options: object) -> None:
         """Open the app. `settings` (the command line's `--course` and `--set`) replace the
         Basic Format of the document recovered."""
-        self.debug = "debug" in (getattr(self.page, "url", "") or "")
+        # The route only (`#/classpad/debug`): a preview's host is named after its branch
+        route = (getattr(self.page, "url", "") or "").partition("#")[2]
+        self.debug = "debug" in route
         self.page.title = f"{about.product_name()} ClassPad"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
@@ -2270,9 +2272,8 @@ class ClassPadApp:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
-        await self._restore()
-        if settings is not None:
-            self.calculator.settings = basic_format.from_core(settings)
+        chosen = None if settings is None else basic_format.from_core(settings)
+        await self._restore(chosen)
         self.refresh()
         print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
 
@@ -3059,8 +3060,10 @@ class ClassPadApp:
             self.autosaved = text
             self.shell.write(AUTOSAVE_KEY, text)
 
-    async def _restore(self) -> None:
-        """The document open before a reload, calculated again; a first visit starts empty."""
+    async def _restore(self, chosen: Settings | None = None) -> None:
+        """The document open before a reload, calculated again; a first visit starts empty.
+        `chosen` (the command line's settings) replaces its Basic Format before the entries
+        are calculated, so the history shown is in the settings shown."""
         await self.saved.start()
         text = await self.shell.read(AUTOSAVE_KEY)
         try:
@@ -3068,10 +3071,14 @@ class ClassPadApp:
         except DocumentFileError:
             kept = None
         if kept is not None:
+            if chosen is not None:
+                kept = dataclasses.replace(kept, settings=chosen)
             await self._open(kept)
             self.doc_name = self.saved.current.stored or kept.name
         else:
             self.saved.fresh()
+            if chosen is not None:
+                self.calculator.settings = chosen
         self.restored = True
 
     async def _open(self, kept: document.Saved) -> None:

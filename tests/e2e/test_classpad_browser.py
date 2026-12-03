@@ -97,7 +97,12 @@ class ClassPadPage:
             self.page.keyboard.press("Control+a")
             self.page.keyboard.type(text)
             self.page.keyboard.press("Enter")
-            if self.wait(lambda b=before: len(self.lines(kind)) > b):
+            arrived = self.wait(lambda b=before: len(self.lines(kind)) > b)
+            if not arrived and kind == "RESULT" and not field.input_value():
+                # Main took the line (it cleared) and is still calculating: typing it again
+                # would run it twice (`*2` on ans), so wait for its answer instead
+                arrived = self.wait(lambda b=before: len(self.lines(kind)) > b, 120)
+            if arrived:
                 return self.lines(kind)[-1]
         msg = f"no {kind} line for {text!r}: {self.logs}"
         raise AssertionError(msg)

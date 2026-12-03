@@ -1927,3 +1927,31 @@ def test_course_presets_are_the_nspires_in_the_classpads_words() -> None:
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start(settings=PRESETS["general"]))
     assert basic_format.status_words(app.calculator.settings)[1:] == ("Decimal", "Real", "Deg")
+
+
+def test_debug_lines_come_from_the_route_not_the_host() -> None:
+    """`#/classpad/debug` prints the e2e lines; a preview's host named after a branch such as
+    `fix/debug-panel` does not."""
+    for url, debug in (
+        ("https://fix-debug-panel-cassim-beta.example.workers.dev/#/classpad", False),
+        ("http://127.0.0.1:8550/#/classpad/debug", True),
+    ):
+        shell = FakeShell()
+        shell.page.url = url
+        app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+        asyncio.run(app.start())
+        assert app.debug is debug, url
+
+
+def test_course_settings_reach_the_history_recalculated_after_a_reload() -> None:
+    """`--course` replaces the recovered document's Basic Format before its entries are
+    calculated again, so the history is in the settings the status bar shows."""
+    store: dict[str, str] = {}
+    app = started(store)
+    app.toggle("angle")  # Deg
+    type_entry(app, "sin(30)")
+    assert app.area.pairs[-1].text == "1/2"
+    again = ClassPadApp(FakeShell(store))  # ty: ignore[invalid-argument-type]
+    asyncio.run(again.start(settings=PRESETS["methods"]))  # Radian
+    assert again.status_words["angle"].value == "Rad"
+    assert again.area.pairs[-1].text != "1/2"
