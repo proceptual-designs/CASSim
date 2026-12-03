@@ -72,8 +72,7 @@ KEYMAP: dict[str, Binding] = {
     "ctrl+ArrowRight": Binding("word_right"),
     "ctrl+a": Binding("select_all"),
     "ctrl+z": Binding("undo"),
-    "ctrl+y": Binding("redo"),
-    "ctrl+shift+z": Binding("redo"),
+    "ctrl+y": Binding("redo"),  # Ctrl+Shift+Z too: the app names it so
 }
 _MARK = chr(0xFFFF)  # stands for the selection while the line round it is written
 
@@ -171,7 +170,14 @@ class Entry2D:
         marked = copy.deepcopy(self.editor)
         marked.paste([_MARK])
         before, _, after = _line(marked.root).partition(_MARK)
-        return before, self.selected_text(), after
+        chosen, whole = self.selected_text(), self.text()
+        # The mark is not a term, so a `*` the line form puts between a term and a template
+        # beside it (`x*abs(y)`) is missing from the marked text: put it back
+        for left in ("", "*"):
+            for right in ("", "*"):
+                if before + left + chosen + right + after == whole:
+                    return before + left, chosen, right + after
+        return before, chosen, after
 
     def key(self, name: str) -> bool:
         """A computer's key. False when it is not the entry line's (the app has others)."""

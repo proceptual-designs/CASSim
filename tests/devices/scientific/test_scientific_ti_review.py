@@ -13,7 +13,7 @@ from cassim.devices.scientific import examples, ti
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts as L
 from cassim.devices.scientific.editor import Tok
-from cassim.devices.scientific.state import ScientificState
+from cassim.devices.scientific.state import MODES, ScientificState
 from cassim.devices.scientific.tutorials import layout_state
 
 SECOND = "SHIFT"  # the layout's 2nd key
@@ -225,3 +225,35 @@ def test_a_typed_x_is_the_tis_variable() -> None:
     state.press(k.ALPHA)
     state.press(k.SD)  # y
     assert [item.id for item in state.editor.items if isinstance(item, Tok)] == ["y"]
+
+
+# ---- from the batch's second review (2026-12-04) ------------------------------------------------
+
+
+def test_a_file_saved_in_table_mode_opens_in_comp_on_a_ti() -> None:
+    """The TI MultiView layouts have COMP only and no key to leave another mode."""
+    saved = ScientificState(allowed_modes=("COMP", "STAT", "VERIFY", "TABLE"))
+    saved.press(k.MODE)
+    saved.press("4")
+    assert saved.mode == "TABLE"
+    ti_state = ScientificState()
+    ti_state.use_layout(("COMP",), linear=False, dialect="ti", model="ti30xs")
+    ti_state.from_dict(saved.to_dict())
+    assert (ti_state.mode, ti_state.screen) == ("COMP", "calc")
+
+
+def test_a_reload_keeps_the_fx82s_stat_editor() -> None:
+    """The first layout after a saved state is loaded is not a change of calculator."""
+    state = ScientificState()
+    state.use_layout(MODES, linear=False, model="fx82")
+    state.press(k.MODE)
+    state.press("2")
+    state.press("1")
+    state.press("5")
+    state.press(k.EQ)  # a value: a STAT state with no data opens on the calculation screen
+    assert state.screen == "stat_editor"
+    again = ScientificState()
+    again.from_dict(state.to_dict())
+    assert again.screen == "stat_editor"
+    again.use_layout(MODES, linear=False, model="fx82", switch_display=False)
+    assert again.screen == "stat_editor"

@@ -255,7 +255,8 @@ def test_the_computers_keys_are_a_dialogs_or_the_text_fields_when_those_have_the
     key(app, "7")  # line input: the text field takes its own keys from the browser
     assert app.entry2d.empty
     tap(app, "Line")
-    app.show_app("Graph & Table")
+    app.show_app("graph")
+    assert not app.two_d
     key(app, "7")  # the Graph Editor's lines are text fields
     assert app.entry2d.empty
 
@@ -411,3 +412,63 @@ def test_the_matrix_keys_hint_says_template_and_the_page_owns_the_lines_keys() -
     # tools.publish tells the page to keep these from the browser: Tab moved its focus as well
     assert classpad.PROFILE.computer is KEYMAP
     assert {"Tab", "shift+Tab", "ArrowLeft", "Backspace"} <= set(KEYMAP)
+
+
+# ---- from the batch's code review (2026-12-04) --------------------------------------------------
+
+
+def test_the_numeric_keypads_digits_and_ctrl_shift_z_reach_the_2d_line() -> None:
+    app = started(line=False)
+    key(app, "Numpad 7", "Numpad Multiply", "Numpad 6", "Numpad Enter")
+    assert last(app) == ("7*6", "42")
+    key(app, "a", "+", "1")
+    undo = SimpleNamespace(key="Z", shift=False, ctrl=True, alt=False, meta=False)
+    redo = SimpleNamespace(key="Z", shift=True, ctrl=True, alt=False, meta=False)
+    app.on_key(undo)  # ty: ignore[invalid-argument-type]
+    assert app.entry_text() == "a+"
+    app.on_key(redo)  # ty: ignore[invalid-argument-type]
+    assert app.entry_text() == "a+1"
+
+
+def test_interactive_on_a_template_beside_a_term_keeps_the_product() -> None:
+    """`x|y|` reads `x*abs(y)` in line form: the `*` stays when the template is what
+    Interactive acts on."""
+    app = started(line=False)
+    key(app, "x")
+    tap(app, "|■|")
+    key(app, "y", "Arrow Right", "Backspace")  # Backspace highlights the template
+    assert app.entry2d.around_selection() == ("x*", "abs(y)", "")
+    app.interact("simplify")
+    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    assert last(app)[0] == "x*simplify(abs(y))"
+
+
+def test_the_line_key_in_graph_and_table_leaves_the_graph_editors_caret() -> None:
+    app = started(line=False)
+    app.show_app("graph")
+    app._set_entry("x^2")
+    assert app.selection == (3, 3)
+    tap(app, "Line")
+    assert app.selection == (3, 3)  # Main's line changed input; this caret is the editor's
+    tap(app, "+")
+    assert app.field.value == "x^2+"
+
+
+def test_an_open_menus_keys_are_not_the_entry_lines() -> None:
+    app = started(line=False)
+    key(app, "5")
+    app._menu_shown(1)
+    key(app, "Arrow Up", "Enter", "7")
+    assert (app.entry_text(), app.area.pairs) == ("5", [])
+    app._menu_shown(-1)
+    key(app, "7")
+    assert app.entry_text() == "57"
+
+
+def test_a_tall_template_gets_a_taller_entry_box_in_computer_view() -> None:
+    app = started(line=False)
+    short = app.math_entry.height or 0
+    app.show_keyboard("Math2")
+    tap(app, "[■■;■■]")
+    assert (app.math_entry.height or 0) > short > 0
+    assert app.math_entry.content is app.entry_row  # one kept row: it stays scrolled
