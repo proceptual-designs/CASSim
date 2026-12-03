@@ -106,15 +106,15 @@ Pure Python, no Flet, in a module shared by both devices (section 9):
 ```python
 @dataclass(frozen=True)
 class Lesson:
-    id: str                    # "solve-quadratic"
-    title: str                 # sentence case, CASSim's own words
-    category: str              # "Algebra", "Calculus", "Graphs", "Statistics", "Getting started"
-    course: tuple[str, ...]    # ("methods", "specialist", "general"): which courses list it
-    problem: str               # the task, in a sentence
-    start: Start               # the document the lesson begins in (settings, pages, data)
+    id: str  # "solve-quadratic"
+    title: str  # sentence case, CASSim's own words
+    category: str  # "Algebra", "Calculus", "Graphs", "Statistics", "Getting started"
+    course: tuple[str, ...]  # ("methods", "specialist", "general"): which courses list it
+    problem: str  # the task, in a sentence
+    start: Start  # the document the lesson begins in (settings, pages, data)
     steps: tuple[Step, ...]
-    challenge: Challenge       # the Test me problem
-    checked: str = ""          # "" or where the route was checked: "emulator 2026-12-10"
+    challenge: Challenge  # the Test me problem
+    checked: str = ""  # "" or where the route was checked: "emulator 2026-12-10"
 ```
 
 `Start` names the course's settings and what the document holds before step 1 (an empty Calculator page; a Lists & Spreadsheet page with two named columns filled; a graph already drawn). It is data the device builds a document from, not keys pressed unseen, because building a spreadsheet by keys is slow and the student should not watch it.
@@ -124,11 +124,11 @@ class Lesson:
 ```python
 @dataclass(frozen=True)
 class Step:
-    say: str                   # the instruction
-    do: tuple[Act, ...]        # the route Show me takes, and the targets that glow in Guide me
-    done: Done                 # when the step is finished
+    say: str  # the instruction
+    do: tuple[Act, ...]  # the route Show me takes, and the targets that glow in Guide me
+    done: Done  # when the step is finished
     why: str = ""
-    expect: str = ""           # what the screen should then show, in the device's output text
+    expect: str = ""  # what the screen should then show, in the device's output text
 ```
 
 A step is finished by its **outcome** (`done`), and guided by its **route** (`do`). The two are separate so that a student who takes another correct route still finishes the step.
