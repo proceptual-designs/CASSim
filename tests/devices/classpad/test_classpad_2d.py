@@ -407,8 +407,12 @@ def test_the_matrix_keys_hint_says_template_and_the_page_owns_the_lines_keys() -
     from cassim.devices import classpad  # noqa: PLC0415
     from cassim.devices.classpad.entry import KEYMAP  # noqa: PLC0415
 
-    matrix = [k for row in keyboards.MATH2.rows for k in row if k.label.startswith("[")]
-    assert {k.tip for k in matrix} == {"Matrix template"}
+    matrix = {k.label: k.tip for row in keyboards.MATH2.rows for k in row if k.label[0] == "["}
+    assert matrix == {
+        "[■ ■]": "1×2 row matrix",
+        "[■;■]": "2×1 column matrix",
+        "[■■;■■]": "2×2 square matrix",
+    }
     # tools.publish tells the page to keep these from the browser: Tab moved its focus as well
     assert classpad.PROFILE.computer is KEYMAP
     assert {"Tab", "shift+Tab", "ArrowLeft", "Backspace"} <= set(KEYMAP)

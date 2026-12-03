@@ -113,7 +113,6 @@ MATH1 = Keyboard(
     ),
 )
 
-_MATRIX_TIP = "Matrix template"  # check 1, D1-math2-keyboard
 MATH2 = Keyboard(
     "Math2",
     (
@@ -136,9 +135,9 @@ MATH2 = Keyboard(
             _key("lim", "lim(", "Limit: lim(expression,variable,point)"),
         ),
         (
-            Key("[■ ■]", "[[,]]", back=3, tip=_MATRIX_TIP),
-            Key("[■;■]", "[[][]]", back=4, tip=_MATRIX_TIP),
-            Key("[■■;■■]", "[[,][,]]", back=6, tip=_MATRIX_TIP),
+            Key("[■ ■]", "[[,]]", back=3, tip="1×2 row matrix"),
+            Key("[■;■]", "[[][]]", back=4, tip="2×1 column matrix"),
+            Key("[■■;■■]", "[[,][,]]", back=6, tip="2×2 square matrix"),
             _key("Σ", "Σ(", "Sum: Σ(expression,variable,lower,upper)"),
             _key("Π", "Π(", "Product: Π(expression,variable,lower,upper)"),
         ),
