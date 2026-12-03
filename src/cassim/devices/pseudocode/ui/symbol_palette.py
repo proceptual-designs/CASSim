@@ -25,6 +25,11 @@ class Symbol:
     name: str  # the tooltip
     caret: int = 0  # how far back from the end of `text` the caret goes (a template's inside)
     label: str = ""  # what the button shows, if not `text`
+    # A power's button: this plain text drawn small and raised beside a box. The superscript
+    # characters themselves come from whichever font has each (the code font has only ¹²³⁴ⁿ),
+    # so as labels they sat at different heights or did not show (Pixel, 2026-12-04).
+    raised: str = ""
+    separated: bool = False  # a divider before it: it is not quite of its group
 
 
 SYMBOL_GROUPS: tuple[tuple[str, tuple[Symbol, ...]], ...] = (
@@ -50,18 +55,18 @@ SYMBOL_GROUPS: tuple[tuple[str, tuple[Symbol, ...]], ...] = (
         "Powers",
         (
             # Shown on a box: a superscript alone is too small to read or tap (Pixel 6).
-            Symbol("²", "Squared", label="□²"),
-            Symbol("³", "Cubed", label="□³"),
-            Symbol("⁻¹", "Reciprocal", label="□⁻¹"),
+            Symbol("²", "Squared", raised="2"),
+            Symbol("³", "Cubed", raised="3"),
+            Symbol("⁻¹", "Reciprocal", raised="−1"),
             *(
-                Symbol(char, f"Superscript {plain}", label=f"□{char}")
+                Symbol(char, f"Superscript {plain}", raised=plain)
                 for char, plain in zip("⁰¹⁴⁵⁶⁷⁸⁹", "01456789", strict=True)
             ),
-            Symbol("⁺", "Superscript plus", label="□⁺"),
-            Symbol("⁻", "Superscript minus", label="□⁻"),
-            Symbol("ˣ", "Superscript x", label="□ˣ"),
-            Symbol("ⁿ", "Superscript n", label="□ⁿ"),
-            Symbol("⁽⁾", "Superscript brackets", caret=1, label="□⁽□⁾"),
+            Symbol("⁺", "Superscript plus", raised="+"),
+            Symbol("⁻", "Superscript minus", raised="−"),
+            Symbol("ˣ", "Superscript x", raised="x"),
+            Symbol("ⁿ", "Superscript n", raised="n"),
+            Symbol("⁽⁾", "Superscript brackets", caret=1, raised="(□)"),
         ),
     ),
     (
@@ -70,7 +75,8 @@ SYMBOL_GROUPS: tuple[tuple[str, tuple[Symbol, ...]], ...] = (
             Symbol("π", "Pi"),
             Symbol("ⅇ", "Euler's number"),
             Symbol("∞", "Infinity"),
-            Symbol("ᴇ", "Times ten to the power"),
+            # A way to write a number (2ᴇ3 is 2000), not a constant: set apart in the row
+            Symbol("ᴇ", "Times ten to the power", label="□ᴇ□", separated=True),
         ),
     ),
     (
@@ -122,20 +128,43 @@ def palette(
 ) -> ft.Column:
     """The palette's groups of buttons, each inserting its symbol through `on_pick`."""
 
+    def shown(text: str, size: float) -> ft.Text:
+        return ft.Text(
+            text, size=size, font_family=font_family, font_family_fallback=fallback_fonts
+        )
+
+    def face(symbol: Symbol) -> ft.Control:
+        if not symbol.raised:
+            return shown(symbol.label or symbol.text, 18)
+        return ft.Row(
+            [
+                shown("□", 18),
+                # plain characters, small and lifted: the same in every font
+                ft.Container(ft.Text(symbol.raised, size=13), padding=ft.Padding.only(bottom=12)),
+            ],
+            spacing=1,
+            tight=True,
+            alignment=ft.MainAxisAlignment.CENTER,
+        )
+
     def button(symbol: Symbol) -> ft.Control:
         # Templates are wider, and last in their group, so the symbols keep a grid.
+        wide = symbol.caret or len(symbol.label) > 2  # noqa: PLR2004 (a label of boxes)
         return ft.TextButton(
-            content=ft.Text(
-                symbol.label or symbol.text,
-                size=18,
-                font_family=font_family,
-                font_family_fallback=fallback_fonts,
-            ),
+            content=face(symbol),
             tooltip=hint(symbol),
-            width=TEMPLATE_WIDTH if symbol.caret else SYMBOL_WIDTH,
+            width=TEMPLATE_WIDTH if wide else SYMBOL_WIDTH,
             height=44,
             on_click=lambda _: on_pick(symbol),
         )
+
+    def buttons(symbols: tuple[Symbol, ...]) -> list[ft.Control]:
+        row: list[ft.Control] = []
+        for symbol in symbols:
+            if symbol.separated:
+                row.append(ft.Container(ft.VerticalDivider(width=13, thickness=1), height=28))
+            row.append(button(symbol))
+        return row
 
     return ft.Column(
         [
@@ -143,7 +172,12 @@ def palette(
             for title, symbols in SYMBOL_GROUPS
             for control in (
                 ft.Text(title, size=12, weight=ft.FontWeight.BOLD),
-                ft.Row([button(symbol) for symbol in symbols], wrap=True, spacing=2),
+                ft.Row(
+                    buttons(symbols),
+                    wrap=True,
+                    spacing=2,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
             )
         ],
         spacing=4,
