@@ -2219,7 +2219,11 @@ class ScientificApp:
                 "Fix" if disp == "Fix" else "Sci" if disp == "Sci" else "Eng" if disp == "Eng"
                 else "Norm"
             )  # fmt: skip
-            new.digits = int(digits)
+            # a format chosen here has its digits (the TI's FLOAT, kept if untouched, trims)
+            new.digits, new.trim = (
+                int(digits),
+                setup.trim and (new.disp, int(digits)) == (setup.disp, setup.digits),
+            )
             new.fraction = "ab/c" if fraction.value == "ab/c" else "d/c"
             new.comma = point.value == "comma"
             self.state.set_frequency(on=bool(frequency.value))

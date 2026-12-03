@@ -13,7 +13,7 @@ import math
 import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import Literal
 
@@ -71,6 +71,9 @@ class Context:
     # + and − read a following a% as a change by that share (the EL-531); off, % is just ÷100
     # (the fx-82 and SX-II: 250+15% is 250.15, decision 0041)
     percent_addon: bool = True
+    # ° makes its number degrees in any angle mode (the TI MultiView); off, ° ' " is a
+    # sexagesimal number and the angle mode reads it (the fx-82)
+    degree_unit: bool = False
 
 
 # ---- lexing ---------------------------------------------------------------------------------
@@ -408,7 +411,10 @@ class Parser:
                 share = v.div(x, v.rational(100))
                 return Percent(share) if self.ctx.percent_addon else share
             case "dms":
-                return self.dms(x)
+                degrees = self.dms(x)
+                if self.ctx.degree_unit:
+                    return convert_angle(degrees, "DEG", self.ctx.angle)
+                return degrees
             case "▸%" | "▸FD" | "▸Un/d" | "▸DMS":  # how to show it: the state's business
                 return left
             case "min":  # the TI MultiView's minutes and seconds marks: parts of a degree
@@ -506,7 +512,10 @@ def _ti_pair(name: str, a: Number, b: Number) -> Number:
             if not 0 <= places <= 9:  # noqa: PLR2004
                 raise v.math_error()
             step = Decimal(1).scaleb(-places)
-            return v.check(float(Decimal(repr(float(a))).quantize(step, ROUND_HALF_UP)))
+            try:
+                return v.check(float(Decimal(repr(float(a))).quantize(step, ROUND_HALF_UP)))
+            except InvalidOperation:  # too large to have a digit at that place: as it is
+                return a
     n, m = whole(a), whole(b)
     if name == "remainder":
         if m == 0:
@@ -662,7 +671,7 @@ def evaluate(items: list[Item], context: Context) -> Value:
         return Parser(items, context).entry()
     except CalcError:
         raise
-    except OverflowError, ZeroDivisionError, ValueError:
+    except ArithmeticError, ValueError:  # overflow, division by zero, a Decimal's refusal
         raise v.math_error() from None
     except RecursionError:
         raise CalcError("Stack") from None

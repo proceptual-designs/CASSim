@@ -248,8 +248,8 @@ def calculate(state: ScientificState) -> None:
             found, fit = _one_var(state), None
         else:
             found, fit = _two_var(state)
-    except CalcError as error:
-        state.error = error.reason or "STAT"
+    except (CalcError, ArithmeticError) as error:  # a sum past the calculator's range too
+        state.error = (error.reason if isinstance(error, CalcError) else "OVERFLOW") or "STAT"
         state.back = "calc"
         state.screen = "error"
         return
@@ -346,7 +346,12 @@ def _shown(state: ScientificState, label: str, token: str) -> str:
     if token in PREDICTORS:
         return label
     x = state.ti_stat.get(token, math.nan)
-    return f"{label}=Error" if math.isnan(x) else f"{label}={state._cell(_as_number(x))}"
+    if math.isnan(x):
+        return f"{label}=Error"
+    try:
+        return f"{label}={state._cell(_as_number(x))}"
+    except CalcError:  # past the range a number can have
+        return f"{label}=Error"
 
 
 def menu(state: ScientificState, name: str) -> MenuSpec | None:

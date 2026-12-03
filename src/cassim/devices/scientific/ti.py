@@ -66,6 +66,8 @@ ERRORS = {"Math": "DOMAIN", "Syntax": "SYNTAX", "Stack": "MEMORY LIMIT", "Argume
 TI34 = "ti34"  # the TI-34 MultiView layout's id: the model whose menus and settings differ
 LONG_MENU = 7  # a menu with more lines than this scrolls with its cursor
 MENU_KEYS = {"TI_PRB": "ti_prb", "TI_TRIG": "ti_trig", "TI_LOG": "ti_log", "TI_MATH": "ti_math"}
+# The fx-82 keys a computer keyboard's x and y send after ALPHA, and the TI variable each means
+ALPHA_VARIABLES = {k.RPAREN: "x", k.SD: "y"}
 
 
 @dataclass
@@ -106,8 +108,26 @@ def apply_settings(setup: Setup, settings: TiSettings) -> None:
                 setup.disp, setup.digits = "Fix", places
 
 
+def read_settings(state: ScientificState) -> None:
+    """Take the notation and places from SETUP, which the Settings dialog and a change of
+    calculator also write: `apply_settings` read backwards."""
+    setup, settings = state.setup, state.ti_settings
+    match setup.disp:
+        case "Sci":
+            settings.notation = "SCI"
+            settings.places = -1 if setup.trim else (setup.digits - 1) % 10
+        case "Eng" if state.ti_model != TI34:
+            settings.notation = "ENG"
+            settings.places = -1 if setup.trim else setup.digits
+        case "Fix":
+            settings.notation, settings.places = "NORM", setup.digits
+        case _:
+            settings.notation, settings.places = "NORM", -1
+
+
 def chosen(state: ScientificState) -> tuple[int, ...]:
     """The column chosen on each row of the settings screen."""
+    read_settings(state)
     angle = ("DEG", "RAD", "GRA").index(state.setup.angle)
     notation = MODE_ROWS[1].index(state.ti_settings.notation)
     places = state.ti_settings.places + 1
@@ -171,21 +191,37 @@ def _set(state: ScientificState, row: int, col: int) -> None:
     apply_settings(state.setup, state.ti_settings)
 
 
-def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PLR0911, PLR0912
+def _own_screen(state: ScientificState, key: str, *, shift: bool) -> bool:
+    """A key on the settings screen, the data editor or the screen that chooses the lists."""
+    match state.screen:
+        case "ti_mode":
+            _mode_key(state, key)
+        case "ti_data":
+            ti_data.key(state, key, shift=shift)
+        case "ti_statsetup":
+            ti_data.setup_key(state, key)
+        case _:
+            return False
+    return True
+
+
+def press(  # noqa: PLR0911, PLR0912
+    state: ScientificState, key: str, *, shift: bool, alpha: bool = False
+) -> bool:
     """A key, before the shared state sees it; True when it was handled here."""
     tapping = state.ti_tap
     state.ti_tap = -1
-    if state.screen == "ti_mode":
-        _mode_key(state, key)
+    if _own_screen(state, key, shift=shift):
         return True
-    if state.screen == "ti_data":
-        ti_data.key(state, key, shift=shift)
-        return True
-    if state.screen == "ti_statsetup":
-        ti_data.setup_key(state, key)
-        return True
+    if key == k.MODE and state.screen != "calc":  # from a menu, an error or a message
+        state.screen, state.error = "calc", ""  # the entry stays, as when mode is pressed on it
     if state.screen == "menu":
         return _menu_cursor(state, key)
+    if alpha and state.screen == "calc" and key in ALPHA_VARIABLES:
+        # a computer keyboard's x or y (it sends ALPHA and the fx-82's key): the TI's variable
+        _start(state, continuing=False)
+        state.editor.insert(ALPHA_VARIABLES[key])
+        return True
     if state.screen not in ("calc",) and key not in ("TI_QUIT",):
         return False
     if (
@@ -231,6 +267,7 @@ def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PL
             state.editor.template("root", absorb=True)
             return True
         case "TI_FD" | "TI_MIXED" | "TI_PCT":
+            state.ti_prev_exact = state._shows_exact() if state.showing_result else None
             state._insert_token(CONVERSIONS[key])
             return True
         case k.EQ if any(isinstance(item, Tok) and item.id == "→" for item in state.editor.items):
@@ -341,9 +378,25 @@ def convert(state: ScientificState, last: str) -> None:
         case "▸DMS":
             state.form = "dms"
         case "▸FD":
+            was_exact, state.ti_prev_exact = state.ti_prev_exact, None
+            items = state.editor.items
+            on_answer = len(items) == 2 and isinstance(items[0], Tok) and items[0].id == "Ans"  # noqa: PLR2004
+            if on_answer and was_exact is not None:
+                # the new entry is `Ans▸F◂▸D`: the other form from the one the answer showed
+                state.form = "exact" if was_exact else "decimal"
             state._toggle_sd(mixed=False)
         case "▸Un/d":
             state._toggle_sd(mixed=True)
+
+
+def _in_fraction(editor: Editor) -> bool:
+    """Whether the caret is in a part of a fraction or a mixed number (not under a root or in
+    a power, which take operators in CLASSIC as anywhere)."""
+    if not editor.path:
+        return False
+    index, _slot = editor.path[-1]
+    template = editor._seq_at(editor.path[:-1])[index]
+    return isinstance(template, Tmpl) and template.kind in ("frac", "mixed")
 
 
 def _classic(state: ScientificState, key: str, *, shift: bool) -> bool:
@@ -352,7 +405,7 @@ def _classic(state: ScientificState, key: str, *, shift: bool) -> bool:
     key has done all it does."""
     editor = state.editor
     if key in (k.ADD, k.SUB, k.MUL, k.DIV) and not shift:
-        while editor.path:  # out of the fraction, then the operator is typed as usual
+        while _in_fraction(editor):  # out of the fraction, then the operator is typed as usual
             editor.pos = len(editor.seq)
             editor.right()
         return False
