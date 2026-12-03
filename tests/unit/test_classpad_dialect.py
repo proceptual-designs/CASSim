@@ -114,6 +114,13 @@ def test_the_classpads_spellings_and_argument_orders(line: str, shown: str) -> N
         ("invNormCDf(0.975)", 1.959963985),  # σ=1, μ=0
         ('invNormCDf("R",0.025)', 1.959963985),  # the right tail
         ('invNormCDf("C",0.95)', 1.959963985),  # a central interval's upper bound
+        ("normPDf(37.5,2,35)", 0.09132454269),  # (x,σ,μ): the Examples booklet's 0709
+        ("normPDf(1,2)", 0.1760326634),  # σ=2 with μ left out: μ=0
+        ("normPDf(0)", 0.3989422804),  # σ=1, μ=0
+        ("poissonPDf(10,6)", 0.04130309341),  # (x,λ): 0712
+        ("poissonCDf(2,3,2.26)", 0.4672462698),  # (lo,hi,λ): 0713
+        ("invPoissonCDf(0.8074,2.26)", 3),  # (p,λ): the least x with P(X<=x) >= p, 0714
+        ("invPoissonCDf(0,2)", 0),
         ("binomialPDf(3,6,0.4)", 0.27648),  # (x,n,p)
         ("binomialCDf(0,2,8,0.3)", 0.55177381),  # (lo,hi,n,p)
         ("stdDev({3,4,4,6,7,9,10,12})", 3.226563851),  # the sample form
@@ -342,3 +349,7 @@ def test_a_family_with_a_parameter_in_its_step_and_an_empty_list_with_a_conditio
     assert "Internal error" not in session.eval("solve(sin(a*x)=0,x)").text
     assert session.eval("{}|x>0").text == "{}"
     assert classpad().eval("solve(sin(x)=0,x)").text == "{x=π*constn(1)}"  # a fresh session
+
+
+def test_inv_poisson_cdf_refuses_an_area_outside_0_to_1() -> None:
+    assert classpad().eval("invPoissonCDf(1.5,2)").text == "Domain"

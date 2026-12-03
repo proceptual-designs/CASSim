@@ -89,6 +89,11 @@ MAIN = [
     ("0602", ("rSolve(a(n+1)=a(n)+2,a(1)=1)",), STANDARD, "{a(n)=2*n-1}"),
     ("0710", ("normCDf(-∞,36,2,35)",), STANDARD, "0.6914624613"),
     ("0711", ('invNormCDf("L",0.7,2,35)',), STANDARD, "36.04880103"),
+    # The distributions take the ClassPad's argument order, σ before μ and λ last
+    ("0709", ("normPDf(37.5,2,35)",), STANDARD, "0.09132454269"),
+    ("0712", ("poissonPDf(10,6)",), STANDARD, "0.04130309341"),
+    ("0713", ("poissonCDf(2,3,2.26)",), STANDARD, "0.4672462698"),  # the booklet's field: 0.4672462
+    ("0714", ("invPoissonCDf(0.8074,2.26)",), STANDARD, "3"),
     # Not built yet, or not as the ClassPad does it:
     pytest.param(
         "0207b",
@@ -146,34 +151,6 @@ MAIN = [
         STANDARD,
         "873",
         marks=gap("baseConvert stays unevaluated"),
-    ),
-    pytest.param(
-        "0709",
-        ("normPDf(37.5,2,35)",),
-        STANDARD,
-        "0.09132454269",
-        marks=gap("normPDf reads (x, μ, σ), not the ClassPad's (x, σ, μ)"),
-    ),
-    pytest.param(
-        "0712",
-        ("poissPDf(10,6)",),
-        STANDARD,
-        "0.04130309341",
-        marks=gap("poissPDf swaps x and λ"),
-    ),
-    pytest.param(
-        "0713",
-        ("poissCDf(2,3,2.26)",),
-        STANDARD,
-        "0.4672462",
-        marks=gap("poissCDf(lower, upper, λ) gives a Domain error"),
-    ),
-    pytest.param(
-        "0714",
-        ("invPoissonCDf(0.8074,2.26)",),
-        STANDARD,
-        "3",
-        marks=gap("invPoissonCDf stays unevaluated"),
     ),
     pytest.param(
         "1212",
