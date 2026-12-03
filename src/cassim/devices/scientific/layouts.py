@@ -27,7 +27,8 @@ CalcModeName = Literal["COMP", "STAT", "TABLE", "VERIFY"]
 # and VERIFY menus, Norm 2); the fx-82MS family's that the HP 10s follows (MODE pages, CLR on
 # SHIFT MODE, SD and REG with DT, S-SUM and S-VAR); and the Sharp EL-531's (MODE 0 and 1, SET UP,
 # DRG, RCL and a statistics key, (x,y) and DATA).
-Dialect = Literal["casio", "sx2", "ms", "sharp"]
+# The TI MultiView's own (ti): a settings screen, tabbed menus, seven variables on one key.
+Dialect = Literal["casio", "sx2", "ms", "sharp", "ti"]
 DpadPlace = Literal["center", "right"]
 Seq = tuple[str, ...]
 
@@ -513,7 +514,91 @@ HP10S = Layout(
     ),
 )
 
-LAYOUTS: tuple[Layout, ...] = (FX82, SX2, EL531, HP10S)
+# ---- Texas Instruments TI-30XS MultiView ------------------------------------------------------
+# From TI's product picture and the guidebook (`references/scientific/` in the evidence
+# repository; decision 0028: positions and key names only). No ALPHA key: the seven variables
+# share one key, pressed again for the next. Not yet checked on TI-SmartView.
+
+TI_SECOND = LKey("SHIFT", "2nd", (SHIFT,), style="mod_shift", name="Second")
+TI_ON = LKey(k.ON, "on", (k.ON,), (SHIFT, k.AC), shift_label="off", name="On")
+TI_ENTER = LKey(k.EQ, "enter", (k.EQ,), style="eq", name="Enter")
+TI_VAR = LKey(
+    "VAR", "x yzt abc", ("TI_VAR",), ("TI_CLRVAR",), shift_label="clear var", name="Variables"
+)
+TI_STO = LKey("STO", "sto▸", ("TI_STO",), ("TI_RCL",), shift_label="recall", name="Store")
+TI_TOGGLE = LKey(k.SD, "◂▸", (k.SD,), name="Toggle the answer")
+TI_ZERO = LKey("0", "0", ("0",), ("TI_RESET",), shift_label="reset", style="num")
+TI_DOT = LKey(k.DOT, "·", (k.DOT,), (SHIFT, k.RPAREN), shift_label=",", style="num", name="Point")
+TI_NEG = LKey(k.NEG, "(−)", (k.NEG,), (k.ANS,), shift_label="ans", style="num", name="Negative")
+
+TI30XS = Layout(
+    id="ti30xs",
+    title="TI-30XS MultiView",
+    series="TI-30XS",
+    shift_name="2nd",
+    alpha_name="",
+    shift_mark="2nd",
+    shift_colour="#a8d86e",
+    modes=("COMP",),
+    dialect="ti",
+    dpad="right",
+    top=(
+        (
+            TI_SECOND,
+            LKey(k.MODE, "mode", (k.MODE,), ("TI_QUIT",), shift_label="quit", name="Mode"),
+            std(k.DEL, "delete", "insert", style="del"),
+        ),
+        (
+            std(k.LOG, "log", "10ˣ"),
+            LKey("PRB", "prb", ("TI_PRB",), ("TI_ANGLE",), shift_label="angle", name="Probability"),
+            LKey("DATA", "data", ("TI_DATA",), ("TI_STAT",), shift_label="stat", name="Data"),
+        ),
+    ),
+    rows=(
+        (
+            std(k.LN, "ln", "eˣ"),
+            LKey(k.FRAC, "n/d", (k.FRAC,), (SHIFT, k.FRAC), shift_label="U n/d", name="Fraction"),
+            LKey(k.EXP, "×10ⁿ", (k.EXP,), ("TI_MIXED",), shift_label="n/d◂▸Un/d", name="Ten to"),
+            LKey("TABLE", "table", ("TI_TABLE",), ("TI_FD",), shift_label="f◂▸d", name="Table"),
+            LKey(k.AC, "clear", (k.AC,), style="ac", name="Clear"),
+        ),
+        (
+            LKey("PI", "π", (SHIFT, k.EXP), (k.HYP,), shift_label="hyp", name="Pi"),
+            std(k.SIN, "sin", "sin⁻¹"),
+            std(k.COS, "cos", "cos⁻¹"),
+            std(k.TAN, "tan", "tan⁻¹"),
+            LKey(k.DIV, "÷", (k.DIV,), ("TI_CONST",), shift_label="K", style="num", name="Divide"),
+        ),
+        (
+            LKey(k.POW, "^", (k.POW,), ("TI_ROOT",), shift_label="ˣ√", name="Power"),
+            LKey(k.XINV, "x⁻¹", (k.XINV,), name="Reciprocal"),
+            LKey(k.LPAREN, "(", (k.LPAREN,), (SHIFT, k.LPAREN), shift_label="%", name="Bracket"),
+            LKey(k.RPAREN, ")", (k.RPAREN,), ("TI_PCT",), shift_label="▸%", name="Close bracket"),
+            std(k.MUL, "×", style="num"),
+        ),
+        (
+            LKey(k.X2, "x²", (k.X2,), (k.SQRT,), shift_label="√", name="Square"),
+            num("7"),
+            num("8"),
+            num("9"),
+            std(k.SUB, "−", style="num"),
+        ),
+        (TI_VAR, num("4"), num("5"), num("6"), std(k.ADD, "+", style="num")),
+        (TI_STO, num("1"), num("2"), num("3"), TI_TOGGLE),
+        (TI_ON, TI_ZERO, TI_DOT, TI_NEG, TI_ENTER),
+    ),
+    notes=(
+        "Built from TI's guidebook and product picture; not yet checked on TI-SmartView.",
+        "There is no ALPHA key: x yzt abc types x, and pressed again y, z, t, a, b and c.",
+        "sto▸ then a variable and enter stores; 2nd recall lists the variables.",
+        "mode shows a screen of settings: the arrows choose and enter sets one.",
+        "prb and 2nd angle are menus with two tabs: ◀ and ▶ change tab.",
+        "◂▸ switches the answer between exact and decimal.",
+    ),
+)
+
+
+LAYOUTS: tuple[Layout, ...] = (FX82, SX2, EL531, HP10S, TI30XS)
 
 
 TRIG_KEYS = (k.SIN, k.COS, k.TAN)
@@ -620,7 +705,7 @@ class Step:
 def _candidates(layout: Layout) -> list[Step]:
     """Every press or modifier-and-press, with the canonical keys it produces from no modifier."""
     shift_key = next(key for key in layout.all_keys() if key.plain == (SHIFT,))
-    alpha_key = next(key for key in layout.all_keys() if key.plain == (ALPHA,))
+    alpha_key = next((key for key in layout.all_keys() if key.plain == (ALPHA,)), None)
     found: list[Step] = []
     for key in layout.all_keys():
         plain = press(key, shift=False, alpha=False)
@@ -630,7 +715,7 @@ def _candidates(layout: Layout) -> list[Step]:
             found.append(Step((key,), tuple(expand(tuple(plain)))))
         for modifier, flag in ((shift_key, "shift"), (alpha_key, "alpha")):
             layer = key.shift if flag == "shift" else key.alpha
-            if not layer or key is modifier:
+            if modifier is None or not layer or key is modifier:  # the TI has no ALPHA key
                 continue
             first = SHIFT if flag == "shift" else ALPHA
             rest = press(key, shift=flag == "shift", alpha=flag == "alpha")

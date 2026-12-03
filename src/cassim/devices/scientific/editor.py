@@ -43,6 +43,10 @@ class Token:
     sup: str = ""  # shown raised in natural display (x², x⁻¹)
 
 
+# The TI MultiView's seven memory variables, on one key pressed again for the next.
+TI_VARIABLES = ("x", "y", "z", "t", "a", "b", "c")
+
+
 def _tokens() -> dict[str, Token]:
     table: dict[str, Token] = {digit: Token("digit", digit) for digit in "0123456789"}
     table["."] = Token("dot", ".")
@@ -55,11 +59,12 @@ def _tokens() -> dict[str, Token]:
     for name in (
         "sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹", "sinh", "cosh", "tanh", "sinh⁻¹",
         "cosh⁻¹", "tanh⁻¹", "log", "ln", "Pol", "Rec", "GCD", "LCM", "Rnd", "RanInt#",
+        "randint", "R▸Pr", "R▸Pθ", "P▸Rx", "P▸Ry",
     ):  # fmt: skip
         table[f"{name}("] = Token("func", f"{name}(")
-    for name, text in (("π", "π"), ("e", "e"), ("Ran#", "Ran#"), ("ten", "10")):
+    for name, text in (("π", "π"), ("e", "e"), ("Ran#", "Ran#"), ("rand", "rand"), ("ten", "10")):
         table[name] = Token("const", text)
-    for name in ("A", "B", "C", "D", "E", "F", "M", "X", "Y", "Ans", "PreAns"):
+    for name in ("A", "B", "C", "D", "E", "F", "M", "X", "Y", "Ans", "PreAns", *TI_VARIABLES):
         table[name] = Token("var", name)
     for name in (
         "n", "x̄", "σx", "sx", "ȳ", "σy", "sy", "Σx", "Σx²", "Σy", "Σy²", "Σxy", "minX", "maxX",
@@ -76,7 +81,12 @@ def _tokens() -> dict[str, Token]:
     table["!"] = Token("postfix", "!")
     table["%"] = Token("postfix", "%")
     table["dms"] = Token("postfix", "°")
+    table["min"] = Token("postfix", "′")  # noqa: RUF001 (the TI MultiView's minutes mark)
+    table["sec"] = Token("postfix", "″")
     table["deg"] = Token("postfix", "°")
+    # The TI MultiView's conversions, typed at the end of an entry: enter shows the answer so
+    for name, text in (("▸%", "▸%"), ("▸FD", "▸F◂▸D"), ("▸Un/d", "▸n/d◂▸Un/d"), ("▸DMS", "▸DMS")):
+        table[name] = Token("postfix", text)
     table["rad"] = Token("postfix", "ʳ")
     table["gra"] = Token("postfix", "ᵍ")
     for rel in ("=", "≠", ">", "≥", "<", "≤"):

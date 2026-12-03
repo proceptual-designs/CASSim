@@ -26,9 +26,10 @@ MAX_EXACT_POWER = 1000
 class CalcError(Exception):
     """A calculation the device refuses. `kind` is the word before ERROR on the screen."""
 
-    def __init__(self, kind: str = "Math") -> None:
+    def __init__(self, kind: str = "Math", reason: str = "") -> None:
         super().__init__(f"{kind} ERROR")
         self.kind = kind
+        self.reason = reason  # what went wrong, for calculators that say so (TI's DIVIDE BY 0)
 
     @property
     def message(self) -> str:
@@ -208,7 +209,7 @@ def inverse(a: Number) -> Number:
 
 def div(a: Number, b: Number) -> Number:
     if float(b) == 0:
-        raise math_error()
+        raise CalcError("Math", "divide by 0")
     return mul(a, inverse(b))
 
 

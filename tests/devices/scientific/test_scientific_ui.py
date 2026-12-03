@@ -688,6 +688,8 @@ def test_reset_test_passes_on_every_calculator_by_keypad_or_keyboard(layout, how
     calculator (a linear one resets to LineIO), whether the keys are clicked or typed."""
     if how == "keyboard" and layout.dialect not in RESET_BY_KEYBOARD:
         pytest.skip("M-CLR has no keyboard shortcut")
+    if layout.dialect == "ti":
+        pytest.skip("the TI MultiView has no lessons yet")
     app, _, page = started()
     app.set_layout(layout.id)
     app.set_tutorial_mode("test")

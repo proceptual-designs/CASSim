@@ -24,7 +24,7 @@ SIGNIFICANT = 10
 MAX_EXACT_DIGITS = 10
 SCI_ABOVE = Decimal("1e10")
 
-Form = Literal["auto", "decimal", "exact", "dms", "eng"]
+Form = Literal["auto", "decimal", "exact", "dms", "eng", "percent"]  # percent: ▸% (TI)
 
 
 @dataclass
@@ -42,6 +42,7 @@ class Setup:
     # CASSim's own extra, off by default: exact surds and multiples of π in MathO, as the
     # fx-8200 AU, fx-991ES PLUS, HP 300s+ and TI MultiView models give (decision 0041)
     surds: bool = False
+    trim: bool = False  # the TI MultiView's SCI and ENG with FLOAT: no trailing zeros
 
     @property
     def natural_output(self) -> bool:
@@ -58,6 +59,7 @@ class Setup:
             "frequency": self.frequency,
             "comma": self.comma,
             "surds": self.surds,
+            "trim": self.trim,
         }
 
     @classmethod
@@ -83,6 +85,7 @@ class Setup:
         setup.frequency = data.get("frequency") is True
         setup.comma = data.get("comma") is True
         setup.surds = data.get("surds") is True
+        setup.trim = data.get("trim") is True
         return setup
 
 
@@ -128,8 +131,10 @@ def decimal(x: float, setup: Setup, eng: int | None = None) -> Seq:  # noqa: PLR
         places = setup.digits if setup.disp == "Fix" else (setup.digits or SIGNIFICANT) - 1
         return (Text(_fixed(Decimal(0), places)),)
     if setup.disp == "Sci":
-        return _scientific(d, setup.digits or SIGNIFICANT, trim=False)
+        return _scientific(d, setup.digits or SIGNIFICANT, trim=setup.trim)
     if setup.disp == "Eng":
+        if setup.trim:
+            return _scientific(d, SIGNIFICANT, trim=True, exponent=engineering_exponent(x))
         return _engineering(d, setup.digits)
     rounded = _significant(d, SIGNIFICANT)
     low = Decimal("0.01") if setup.digits == 1 else Decimal("1e-9")
@@ -291,7 +296,7 @@ def dms(x: float) -> Seq:
     return (Text(f"{sign}{int(degrees)}°{int(minutes)}°{_plain(seconds)}°"),)
 
 
-def show(  # noqa: PLR0913
+def show(  # noqa: PLR0911, PLR0913
     value: Value,
     setup: Setup,
     form: Form = "auto",
@@ -316,6 +321,8 @@ def show(  # noqa: PLR0913
         return dms(x)
     if form == "eng":
         return decimal(x, setup, eng=eng if eng is not None else engineering_exponent(x))
+    if form == "percent":  # the TI MultiView's ▸%: 1/5 is 20%
+        return (*decimal(x * 100, setup), Text("%"))
     wants_exact = form == "exact" or (form == "auto" and prefer_exact and isinstance(value, Exact))
     whole = (
         isinstance(value, Exact) and value.rational is not None and value.rational.denominator == 1

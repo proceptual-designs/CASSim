@@ -22,11 +22,13 @@ from typing import Any, Literal, cast
 
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
+from cassim.devices.scientific import ti
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup
 from cassim.devices.scientific.editor import (
     MAX_ITEMS,
     SLOTS,
+    TI_VARIABLES,
     TOKENS,
     Editor,
     Item,
@@ -76,9 +78,10 @@ SHARP_STAT_TYPES: tuple[StatType, ...] = (
     "1-VAR", "A+BX", "_+CX2", "e^X", "ln X", "A·X^B", "1/X",
 )  # fmt: skip
 ScreenKind = Literal[
-    "calc", "menu", "error", "message", "stat_editor", "table_fx", "table_prompt", "table", "off"
+    "calc", "menu", "error", "message", "stat_editor", "table_fx", "table_prompt", "table", "off",
+    "ti_mode",
 ]  # fmt: skip
-Form = Literal["auto", "decimal", "exact", "dms", "eng", "fact"]
+Form = Literal["auto", "decimal", "exact", "dms", "eng", "fact", "percent"]
 VARIABLES = ("A", "B", "C", "D", "E", "F", "M", "X", "Y")
 
 
@@ -158,7 +161,9 @@ class ScientificState:
     mode: CalcMode = "COMP"
     stat_type: StatType = "1-VAR"
     variables: dict[str, Number] = field(
-        default_factory=lambda: {name: v.ZERO for name in (*VARIABLES, "Ans", "PreAns")}
+        default_factory=lambda: {
+            name: v.ZERO for name in (*VARIABLES, *TI_VARIABLES, "Ans", "PreAns")
+        }
     )
     editor: Editor = field(default_factory=Editor)
     result: Value | None = None
@@ -201,6 +206,9 @@ class ScientificState:
     tab: int = 9  # the EL-531's TAB: decimal places for FIX and SCI
     contrast: int = 0  # SETUP CONT: −4 (lightest) to 4 (darkest)
     percent_base: Number | None = None  # fx-82MS family: A in A × B %, for a following + or −
+    ti_settings: ti.TiSettings = field(default_factory=ti.TiSettings)  # the TI MultiView's settings
+    ti_cursor: tuple[int, int] = (0, 0)  # where the cursor is on its settings screen
+    ti_tap: int = -1  # the variable x yzt abc typed last, while it is pressed again
 
     # ------------------------------------------------------------------------------------------
     # keys
@@ -221,6 +229,8 @@ class ScientificState:
             return
         shift, alpha = self.shift, self.alpha
         self.shift = self.alpha = False
+        if self.dialect == "ti" and ti.press(self, key, shift=shift):
+            return
         if self._global(key, shift=shift):
             return
         if self._pseudo(key):
@@ -438,7 +448,7 @@ class ScientificState:
             if not isinstance(value, (Pair, bool)) and math.isnan(float(number(value))):
                 raise v.math_error()
         except CalcError as error:
-            self.error = error.message
+            self.error = ti.error_text(error) if self.dialect == "ti" else error.message
             self.screen = "error"
             return
         if isinstance(value, Pair):
@@ -452,6 +462,8 @@ class ScientificState:
         self._show(value)
         if not isinstance(value, (Pair, bool)) and _sexagesimal(items):
             self.form = "dms"
+        if isinstance(items[-1], Tok) and items[-1].id in ti.CONVERSION_MARKS:
+            ti.convert(self, items[-1].id)
 
     def _set_ans(self, value: Number) -> None:
         self.variables["PreAns"] = self.variables["Ans"]
@@ -639,7 +651,7 @@ class ScientificState:
             rnd=lambda value: fmt.rnd(value, self.setup),
             rng=self.rng,
             relations=self.mode == "VERIFY",
-            percent_addon=self.dialect not in ("casio", "sx2"),
+            percent_addon=self.dialect not in ("casio", "sx2", "ti"),
         )
 
     # ---- menus ----
@@ -1047,6 +1059,8 @@ class ScientificState:
         self._to_calc()
 
     def _dialect_menu(self, name: str) -> MenuSpec | None:  # noqa: PLR0911, PLR0912
+        if name.startswith("ti_"):
+            return ti.menu(self, name)
         two = self.stat_type != "1-VAR"
         quad = self.stat_type == "_+CX2"
         match name:
@@ -1514,6 +1528,8 @@ class ScientificState:
                 return Setup(input="line", output="line", digits=2, fraction="ab/c")
             case "sharp":
                 return Setup(input="line", output="line", fraction="ab/c")
+            case "ti":
+                return ti.default_setup()
             case _:
                 base = Setup(digits=2)  # Norm 2: the fx-82AU PLUS II and SX-II manuals
         if self.linear_layout:
@@ -1740,6 +1756,8 @@ class ScientificState:
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
         )
+        if self.dialect == "ti" and self.form == "dms":
+            shown = ti.dms_marks(shown)
         return fmt.with_comma(shown) if self.setup.comma else shown
 
     def answer_text(self) -> str:
@@ -1753,8 +1771,12 @@ class ScientificState:
             case "menu":
                 spec = self.menu_spec()
                 return Display("menu", title=spec.title, options=spec.options)
+            case "ti_mode":
+                return Display("menu", options=ti.mode_lines(self))
             case "message":
                 return Display("message", title=self.message[0], footer=self.message[1])
+            case "error" if self.dialect == "ti":
+                return Display("message", title=f"ERROR: {self.error}", footer="clear: back")
             case "error":
                 footer = "[AC] :Cancel  [◀][▶] :Goto"
                 return Display("message", title=self.error, footer=footer)
@@ -1874,6 +1896,8 @@ class ScientificState:
             }
         if history and self.history:
             data["history"] = [dump_items(entry.items) for entry in self.history[-10:]]
+        if self.ti_settings != ti.TiSettings():
+            data["ti"] = {"notation": self.ti_settings.notation, "places": self.ti_settings.places}
         return data
 
     def from_dict(self, data: object) -> None:  # noqa: PLR0912, PLR0915
@@ -1885,6 +1909,13 @@ class ScientificState:
         fresh = ScientificState(rng=self.rng)
         try:
             fresh.setup = Setup.from_dict(data.get("setup"))
+            saved_ti = data.get("ti", {})
+            if isinstance(saved_ti, dict):
+                notation, places = saved_ti.get("notation"), saved_ti.get("places")
+                if notation in ti.MODE_ROWS[1]:
+                    fresh.ti_settings.notation = notation
+                if isinstance(places, int) and -1 <= places <= 9:  # noqa: PLR2004
+                    fresh.ti_settings.places = places
             mode = data.get("mode", "COMP")
             fresh.mode = mode if mode in ALL_MODES else "COMP"
             stat_type = data.get("stat_type", "1-VAR")

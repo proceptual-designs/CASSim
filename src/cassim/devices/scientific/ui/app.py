@@ -1414,6 +1414,23 @@ class ScientificApp:
             _safe_update(self.panel)
             return
         lessons = self.lessons
+        if not lessons:  # the TI MultiView's lessons are not written yet
+            self.panel.content = ft.Column(
+                [
+                    self._panel_text("Tutorials", size=16, bold=True),
+                    self._panel_text(
+                        f"There are no tutorials for the {self.layout.title} yet.", muted=True
+                    ),
+                ],
+                spacing=10,
+                tight=True,
+            )
+            self.panel.padding = 16
+            self.panel.bgcolor = skin.panel
+            self.panel.border = ft.Border.all(1, skin.panel_edge)
+            self.panel.border_radius = 12
+            _safe_update(self.panel)
+            return
         lesson = self.lesson
         picker = ft.Dropdown(
             value=lesson.id,
@@ -2296,7 +2313,7 @@ class ScientificApp:
         layout = LAYOUTS_BY_ID.get(layout_id, layouts.DEFAULT)
         if self.session is not None:
             self.stop_lesson()
-        lesson_id = self.lesson.id
+        lesson_id = self.lesson.id if self.lessons else ""
         self.layout = layout
         self.lesson_index = next(
             (i for i, lesson in enumerate(self.lessons) if lesson.id == lesson_id), 0

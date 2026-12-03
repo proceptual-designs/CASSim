@@ -296,6 +296,8 @@ class Parser:
             return math.e
         if name == "ten":
             return v.rational(10)
+        if name == "rand":  # the TI MultiView's: a real number between 0 and 1
+            return round(self.ctx.rng.random(), 10) or 1e-10
         return self.ctx.rng.randrange(1000) / 1000  # Ran#: a decimal with three places
 
     def arguments(self) -> list[Number]:
@@ -306,10 +308,16 @@ class Parser:
         self.close()
         return args
 
-    def function(self, name: str) -> Value:
+    def function(self, name: str) -> Value:  # noqa: PLR0911
         if name in ("Pol", "Rec"):
             x, y = self.exactly(2)
             return polar(x, y, self.ctx.angle) if name == "Pol" else rectangular(x, y, self.ctx)
+        if name in ("R▸Pr", "R▸Pθ", "P▸Rx", "P▸Ry"):  # the TI MultiView's: one part each
+            a, b = self.exactly(2)
+            pair = polar(a, b, self.ctx.angle) if name[0] == "R" else rectangular(a, b, self.ctx)
+            return pair.first if name[-1] in "rx" else pair.second
+        if name == "randint":
+            name = "RanInt#"
         if name in ("GCD", "LCM", "RanInt#"):
             a, b = (whole(value) for value in self.exactly(2))
             if name == "GCD":
@@ -387,6 +395,12 @@ class Parser:
                 return Percent(share) if self.ctx.percent_addon else share
             case "dms":
                 return self.dms(x)
+            case "▸%" | "▸FD" | "▸Un/d" | "▸DMS":  # how to show it: the state's business
+                return left
+            case "min":  # the TI MultiView's minutes and seconds marks: parts of a degree
+                return v.div(x, v.rational(60))
+            case "sec":
+                return v.div(x, v.rational(3600))
             case "deg":
                 return convert_angle(x, "DEG", self.ctx.angle)
             case "rad":
@@ -396,15 +410,16 @@ class Parser:
         raise syntax_error()
 
     def dms(self, degrees: Number) -> Number:
-        """12°34°56° is 12 degrees, 34 minutes and 56 seconds."""
+        """12°34°56° is 12 degrees, 34 minutes and 56 seconds (on the TI MultiView the minutes
+        and seconds have their own marks)."""
         total = degrees
-        for scale in (60, 3600):
+        for scale, mark in ((60, "min"), (3600, "sec")):
             following = self.lexemes[self.i : self.i + 2]
             if (
                 len(following) == 2  # noqa: PLR2004
                 and isinstance(following[0], Num)
                 and isinstance(following[1], Tok)
-                and following[1].id == "dms"
+                and following[1].id in ("dms", mark)
             ):
                 self.i += 2
                 part = v.div(v.rational(following[0].value), v.rational(scale))

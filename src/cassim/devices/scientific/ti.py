@@ -1,0 +1,350 @@
+"""The TI MultiView calculators' own key sequences, settings screen and menus (dialect `ti`).
+
+The TI-30XS MultiView and TI-34 MultiView work unlike the other four: `mode` opens a screen of
+settings chosen with the arrows and enter, prb and angle are menus with two tabs, the seven
+variables x, y, z, t, a, b and c share one key pressed again for the next, and sto▸ types → so
+that enter stores. Everything here was read from TI's guidebooks (`references/scientific/` in
+the evidence repository); behaviour only, in CASSim's own words (decision 0028). Not yet checked
+on TI-SmartView.
+
+`press` sees each key before the shared state does and returns True when it has handled it; the
+menus are `MenuSpec`s like every other calculator's.
+
+Pure Python: no Flet.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from cassim.devices.scientific import keys as k
+from cassim.devices.scientific import values as v
+from cassim.devices.scientific.display import Setup, decimal
+from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Tmpl, Tok
+from cassim.devices.scientific.layout import Seq, Text, to_text
+from cassim.devices.scientific.parser import Pair, evaluate, number
+from cassim.devices.scientific.values import CalcError
+
+if TYPE_CHECKING:
+    from cassim.devices.scientific.state import MenuSpec, ScientificState
+
+# The keys only the TI MultiView layouts press (layouts.py), all handled by `press`.
+KEYS = (
+    "TI_QUIT", "TI_PRB", "TI_ANGLE", "TI_DATA", "TI_STAT", "TI_TABLE", "TI_FD", "TI_MIXED",
+    "TI_PCT", "TI_VAR", "TI_CLRVAR", "TI_STO", "TI_RCL", "TI_RESET", "TI_CONST", "TI_ROOT",
+)  # fmt: skip
+
+# The conversion each key types at the end of an entry (f◂▸d, n/d◂▸Un/d, ▸%).
+CONVERSIONS = {"TI_FD": "▸FD", "TI_MIXED": "▸Un/d", "TI_PCT": "▸%"}
+CONVERSION_MARKS = (*CONVERSIONS.values(), "▸DMS")
+
+# The settings screen, row by row: what each choice is called.
+MODE_ROWS: tuple[tuple[str, ...], ...] = (
+    ("DEG", "RAD", "GRAD"),
+    ("NORM", "SCI", "ENG"),
+    ("FLOAT", *"0123456789"),
+    ("CLASSIC", "MATHPRINT"),
+)
+
+# The guidebook's error names, for CASSim's error kinds.
+ERRORS = {"Math": "DOMAIN", "Syntax": "SYNTAX", "Stack": "MEMORY LIMIT", "Argument": "ARGUMENT"}
+
+
+@dataclass
+class TiSettings:
+    """What the settings screen holds beyond `Setup`: the notation and the decimal places."""
+
+    notation: str = "NORM"  # NORM, SCI or ENG
+    places: int = -1  # FLOAT, or 0-9 fixed places
+
+
+def default_setup() -> Setup:
+    """DEG, NORM, FLOAT and MATHPRINT (the guidebook's defaults), improper fractions, and the
+    exact surds and multiples of π that MathPrint gives."""
+    return Setup(input="math", output="math", digits=2, fraction="d/c", surds=True)
+
+
+def apply_settings(setup: Setup, settings: TiSettings) -> None:
+    """NORM, SCI or ENG with FLOAT or n places, as `Setup` spells them."""
+    places = settings.places
+    setup.trim = places < 0
+    match settings.notation:
+        case "SCI":
+            setup.disp, setup.digits = "Sci", 0 if places < 0 else (places + 1) % 10
+        case "ENG":
+            setup.disp, setup.digits = "Eng", 9 if places < 0 else places
+        case _:
+            if places < 0:
+                setup.disp, setup.digits = "Norm", 2
+            else:
+                setup.disp, setup.digits = "Fix", places
+
+
+def chosen(state: ScientificState) -> tuple[int, ...]:
+    """The column chosen on each row of the settings screen."""
+    angle = ("DEG", "RAD", "GRA").index(state.setup.angle)
+    notation = MODE_ROWS[1].index(state.ti_settings.notation)
+    places = state.ti_settings.places + 1
+    style = 1 if state.setup.input == "math" else 0
+    return angle, notation, places, style
+
+
+def mode_lines(state: ScientificState) -> tuple[str, ...]:
+    """The settings screen as text: [ ] around each row's setting, ▸ before the cursor."""
+    picks = chosen(state)
+    row_at, col_at = state.ti_cursor
+    lines = []
+    for row, names in enumerate(MODE_ROWS):
+        cells = []
+        for col, name in enumerate(names):
+            text = f"[{name}]" if picks[row] == col else name
+            cells.append(f"▸{text}" if (row, col) == (row_at, col_at) else text)
+        lines.append(" ".join(cells))
+    return tuple(lines)
+
+
+def _mode_key(state: ScientificState, key: str) -> None:
+    row, col = state.ti_cursor
+    match key:
+        case k.UP | k.DOWN:
+            row = (row + (1 if key == k.DOWN else -1)) % len(MODE_ROWS)
+            state.ti_cursor = (row, min(col, len(MODE_ROWS[row]) - 1))
+        case k.LEFT | k.RIGHT:
+            col = (col + (1 if key == k.RIGHT else -1)) % len(MODE_ROWS[row])
+            state.ti_cursor = (row, col)
+        case k.EQ:
+            _set(state, row, col)
+        case k.AC | k.MODE | "TI_QUIT" | k.ON:
+            state._to_calc()
+
+
+def _set(state: ScientificState, row: int, col: int) -> None:
+    match row:
+        case 0:
+            state.setup.angle = ("DEG", "RAD", "GRA")[col]
+        case 1:
+            state.ti_settings.notation = MODE_ROWS[1][col]
+        case 2:
+            state.ti_settings.places = col - 1
+        case _:
+            line = "line" if col == 0 else "math"
+            state.setup.input = state.setup.output = line
+    apply_settings(state.setup, state.ti_settings)
+
+
+def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PLR0911, PLR0912
+    """A key, before the shared state sees it; True when it was handled here."""
+    tapping = state.ti_tap
+    state.ti_tap = -1
+    if state.screen == "ti_mode":
+        _mode_key(state, key)
+        return True
+    if state.screen not in ("calc",) and key not in ("TI_QUIT",):
+        return False
+    if (
+        state.setup.input == "line"
+        and not state.showing_result
+        and _classic(state, key, shift=shift)
+    ):
+        return True
+    match key:
+        case k.MODE:
+            state.ti_cursor = (0, chosen(state)[0])
+            state.screen = "ti_mode"
+            return True
+        case "TI_QUIT":
+            state._to_calc()
+            return True
+        case "TI_PRB":
+            state.open_menu("ti_prb")
+            return True
+        case "TI_ANGLE":
+            state.open_menu("ti_dms")
+            return True
+        case "TI_RCL":
+            state.open_menu("ti_recall")
+            return True
+        case "TI_CLRVAR":
+            state.open_menu("ti_clrvar")
+            return True
+        case "TI_RESET":
+            state.open_menu("ti_reset")
+            return True
+        case "TI_VAR":
+            _variable(state, tapping)
+            return True
+        case "TI_STO":
+            _start(state, continuing=True)
+            state.editor.insert("→")
+            return True
+        case "TI_ROOT":
+            _start(state, continuing=False)
+            state.editor.template("root", absorb=True)
+            return True
+        case "TI_FD" | "TI_MIXED" | "TI_PCT":
+            state._insert_token(CONVERSIONS[key])
+            return True
+        case k.EQ if any(isinstance(item, Tok) and item.id == "→" for item in state.editor.items):
+            _store(state)
+            return True
+        case "TI_DATA" | "TI_STAT" | "TI_TABLE" | "TI_CONST":
+            state.message = ("Not built yet", "This key comes in a later CASSim version.")
+            state.screen = "message"
+            return True
+    return False
+
+
+def convert(state: ScientificState, last: str) -> None:
+    """After enter: an entry that ends in a conversion shows its answer that way."""
+    match last:
+        case "▸%":
+            state.form = "percent"
+        case "▸DMS":
+            state.form = "dms"
+        case "▸FD":
+            state._toggle_sd(mixed=False)
+        case "▸Un/d":
+            state._toggle_sd(mixed=True)
+
+
+def _classic(state: ScientificState, key: str, *, shift: bool) -> bool:
+    """CLASSIC's one-line fractions take no operators: an operator ends the fraction, and n/d
+    in a numerator moves on to the denominator (3 n/d 4, 1 2nd U n/d 7 n/d 12). True when the
+    key has done all it does."""
+    editor = state.editor
+    if key in (k.ADD, k.SUB, k.MUL, k.DIV) and not shift:
+        while editor.path:  # out of the fraction, then the operator is typed as usual
+            editor.pos = len(editor.seq)
+            editor.right()
+        return False
+    if key == k.FRAC and not shift and editor.path:
+        index, slot = editor.path[-1]
+        template = editor._seq_at(editor.path[:-1])[index]
+        if (
+            isinstance(template, Tmpl)
+            and template.kind in ("frac", "mixed")
+            and slot < len(template.slots) - 1
+        ):
+            editor.pos = len(editor.seq)
+            editor.right()  # into the next part of the number
+            return True
+    return False
+
+
+def dms_marks(shown: Seq) -> Seq:
+    """An answer in degrees, minutes and seconds with the TI MultiView's minute and second
+    marks (prime and double prime) in place of the other calculators' three degree marks."""
+    out = []
+    for node in shown:
+        item = node
+        if isinstance(node, Text) and node.text.count("°") == 3:  # noqa: PLR2004
+            degrees, minutes, seconds, _ = node.text.split("°")
+            item = Text(f"{degrees}°{minutes}\u2032{seconds}\u2033")
+        out.append(item)
+    return tuple(out)
+
+
+def _start(state: ScientificState, *, continuing: bool) -> None:
+    """Begin typing after an answer: a fresh entry, which starts with Ans when `continuing`."""
+    if state.showing_result:
+        state.editor = Editor()
+        if continuing:
+            state.editor.insert("Ans")
+        state.showing_result = False
+        state.result = None
+
+
+def _variable(state: ScientificState, tapping: int) -> None:
+    """x yzt abc: x, or the next variable when the key was the last one pressed."""
+    _start(state, continuing=False)
+    index = 0
+    if tapping >= 0:
+        state.editor.delete()
+        index = (tapping + 1) % len(TI_VARIABLES)
+    if state.editor.insert(TI_VARIABLES[index]):
+        state.ti_tap = index
+
+
+def _store(state: ScientificState) -> None:
+    """enter on `value→x`: the value goes into the variable and is the answer."""
+    items = state.editor.items
+    at = next(i for i, item in enumerate(items) if isinstance(item, Tok) and item.id == "→")
+    target = items[at + 1 :]
+    if len(target) != 1 or not isinstance(target[0], Tok) or target[0].id not in TI_VARIABLES:
+        state.error = "SYNTAX"
+        state.screen = "error"
+        return
+    try:
+        value = evaluate(items[:at], state.context())
+        if isinstance(value, (Pair, bool)):
+            raise v.syntax_error()
+        stored = number(value)
+    except CalcError as error:
+        state.error = error_text(error)
+        state.screen = "error"
+        return
+    state.variables[target[0].id] = stored
+    state._set_ans(stored)
+    state._show(stored)
+
+
+def error_text(error: CalcError) -> str:
+    """An error as the TI MultiView names it (`DOMAIN`, `DIVIDE BY 0`)."""
+    if error.reason == "divide by 0":
+        return "DIVIDE BY 0"
+    return ERRORS.get(error.kind, error.kind.upper())
+
+
+def shown(value: v.Number, setup: Setup) -> str:
+    """A stored value as the recall menu lists it."""
+    return to_text(decimal(float(value), setup))
+
+
+def menu(state: ScientificState, name: str) -> MenuSpec | None:  # noqa: PLR0911
+    """The TI MultiView's menus."""
+    from cassim.devices.scientific.state import MenuSpec  # noqa: PLC0415 (a cycle otherwise)
+
+    insert = state._insert_from
+    match name:
+        case "ti_prb":
+            return MenuSpec("PRB  rand", ("1:nPr", "2:nCr", "3:!"), insert(("nPr", "nCr", "!")),
+                            right="ti_rand")  # fmt: skip
+        case "ti_rand":
+            return MenuSpec("prb  RAND", ("1:rand", "2:randint("), insert(("rand", "randint(")),
+                            left="ti_prb")  # fmt: skip
+        case "ti_dms":
+            options = ("1:°", "2:′", "3:″", "4:ʳ", "5:ᵍ", "6:▸DMS")  # noqa: RUF001
+            return MenuSpec("DMS  R◂▸P", options, lambda n: _pick_dms(state, n), right="ti_rp")
+        case "ti_rp":
+            labels = ("R▸Pr(", "R▸Pθ(", "P▸Rx(", "P▸Ry(")
+            options = tuple(f"{i}:{label}" for i, label in enumerate(labels, start=1))
+            return MenuSpec("dms  R◂▸P", options, insert(labels), left="ti_dms")
+        case "ti_recall":
+            options = tuple(
+                f"{i}:{name}={shown(state.variables[name], state.setup)}"
+                for i, name in enumerate(TI_VARIABLES, start=1)
+            )
+            return MenuSpec("RECALL VAR", options, insert(TI_VARIABLES))
+        case "ti_clrvar":
+            return MenuSpec("CLEAR VAR", ("1:Yes", "2:No"), lambda n: _clear_variables(state, n))
+        case "ti_reset":
+            return MenuSpec("RESET", ("1:No", "2:Yes"), lambda n: _reset(state, n))
+    return None
+
+
+def _pick_dms(state: ScientificState, n: int) -> None:
+    state._insert_from(("dms", "min", "sec", "rad", "gra", "▸DMS"))(n)
+
+
+def _clear_variables(state: ScientificState, n: int) -> None:
+    if n == 1:
+        for name in TI_VARIABLES:
+            state.variables[name] = v.ZERO
+    state._to_calc()
+
+
+def _reset(state: ScientificState, n: int) -> None:
+    if n == 2:  # noqa: PLR2004
+        state.reset()
+    state._to_calc()
