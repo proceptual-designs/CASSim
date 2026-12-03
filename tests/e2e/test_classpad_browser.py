@@ -164,6 +164,21 @@ def test_the_2d_entry_line_takes_the_computers_keys(browser: Browser, site) -> N
         page.close()
 
 
+def test_tab_stays_the_calculators_in_handheld_view(browser: Browser, site) -> None:
+    """FR-DEV-001: in Handheld view on a computer, Tab does not take the keys away from the
+    entry line (on a page without the site's key script it did: Simon, 2026-12-04)."""
+    page = browser.new_page(viewport={"width": 430, "height": 900})
+    try:
+        app = ClassPadPage(page, site[1])
+        page.keyboard.type("1", delay=80)
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        assert app.type_2d("2") == "12"
+        assert app.type_2d("7*6") == "42"
+    finally:
+        page.close()
+
+
 def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
     """FR-CPD-005: Graph & Table draws the cubic, and G-Solve finds its maximum and minimum."""
     page = browser.new_page(viewport=VIEWPORT)

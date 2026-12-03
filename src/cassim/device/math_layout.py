@@ -843,6 +843,11 @@ def _set_list(s: _Slots) -> Atom:
     return _atom("inner", _fenced(_line(parts, s.size), "{", "}", s.size))
 
 
+def _set_mixed(s: _Slots) -> Atom:
+    fraction = _fraction(s(1, s.size.raised()), s(2, s.size.lowered()), s.size)
+    return _atom("ord", _beside([s(0), fraction]))
+
+
 def _set_log(s: _Slots) -> Atom:
     name = _scripts(_word("log", s.size), None, s(0, s.size.lowered()), s.size)
     argument = _fenced(s(1), "(", ")", s.size)
@@ -947,6 +952,7 @@ _TEMPLATES: dict[Kind, Callable[[_Slots], Atom]] = {
     Kind.PRODUCT: lambda s: _series(s, "∏"),
     Kind.LIMIT: _set_limit,
     Kind.LIST: _set_list,
+    Kind.MIXED: _set_mixed,
 }
 # Every kind this sets; a test checks it against `Kind`, so a new kind cannot fall through unseen
 SET_KINDS = frozenset(_TEMPLATES)

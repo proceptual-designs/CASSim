@@ -11,6 +11,7 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 Type an entry and press **EXE** (or Enter). Each entry and its result stay in the history, and the last 30 are kept.
 
 - **Templates (2D input).** The entry line starts with template input, as on the device. The fraction, root, power, logarithm, nth root and absolute value keys (Math1) and the derivative, integral, limit, sum, product and matrix keys (Math2) put in a template with empty boxes: type in a box, and move to the next with ▶ or Tab. Leave the integral's bounds empty for an indefinite integral. The fraction key takes the term before it as the top. The power key after a term goes to the exponent; on an empty line type the base first, then ▶ for the exponent. Tap in the line to put the cursor there; hold to select up to there.
+- **Bigger matrices and mixed numbers.** A matrix key pressed with the cursor inside a matrix makes that matrix bigger: the row matrix key adds a column, the column matrix key adds a row, and the 2×2 key adds one of each, so a 3×3 is the 2×2 key twice. The mixed number key (Math1) gives a whole part beside a fraction; in line input it is written as a sum, `(2+1/3)`. On an empty line the power key raises the last answer, shown as `ans` at once.
 - **Line input.** The keyboard's **Line** key swaps the entry line for a line of text, where the same keys type their line form, such as `diff(` or `log(`; press it again for templates. What is in the line stays. The history shows entries as maths with templates and as typed with line input.
 - **Changing an entry.** Tap or click an entry above, change it and press EXE: that entry is calculated again, and so is every entry below it.
 - **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it: the calculator writes `ans` in front, as the device does.
@@ -40,7 +41,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 ## Not built yet
 
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
-- The mixed fraction and piecewise templates, and a template for simultaneous equations (type `{x+y=1,x-y=0}` for now).
+- The piecewise template, and a template for simultaneous equations (type `{x+y=1,x-y=0}` for now).
 - The Catalog's system variables and Program commands, and the Advance keyboard's sequence terms and transforms (greyed there).
 - Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
 

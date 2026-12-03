@@ -100,9 +100,9 @@ MATH1 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
         ),
         (
-            # The mixed fraction template (ClassPad emulator check 1, D1-math1-keyboard): greyed
-            # as its line form is not known
-            Key("■■/■", tip="Mixed fraction: not built yet"),
+            # The mixed number template (ClassPad emulator check 1, D1-math1-keyboard). Its
+            # line form on the device is not known: CASSim writes it as a sum, (2+1/3)
+            Key("■■/■", "(+/)", back=3, tip="Mixed number"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
             _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
             _pair("{ }"),
@@ -135,9 +135,14 @@ MATH2 = Keyboard(
             _key("lim", "lim(", "Limit: lim(expression,variable,point)"),
         ),
         (
-            Key("[■ ■]", "[[,]]", back=3, tip="1×2 row matrix"),
-            Key("[■;■]", "[[][]]", back=4, tip="2×1 column matrix"),
-            Key("[■■;■■]", "[[,][,]]", back=6, tip="2×2 square matrix"),
+            Key("[■ ■]", "[[,]]", back=3, tip="1×2 row matrix; in a matrix, adds a column"),
+            Key("[■;■]", "[[][]]", back=4, tip="2×1 column matrix; in a matrix, adds a row"),
+            Key(
+                "[■■;■■]",
+                "[[,][,]]",
+                back=6,
+                tip="2×2 square matrix; in a matrix, adds a row and a column",
+            ),
             _key("Σ", "Σ(", "Sum: Σ(expression,variable,lower,upper)"),
             _key("Π", "Π(", "Product: Π(expression,variable,lower,upper)"),
         ),
