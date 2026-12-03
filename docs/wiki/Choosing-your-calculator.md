@@ -1,6 +1,6 @@
 # Choosing your calculator
 
-**Calculator**, in **CASSim ▸ Appearance…**, shows the keys of the calculator you use, so you can find them in the same places: the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series or the HP 10s series. The title on the calculator says which, for example CASSim Scientific (SX-II). The key names, the labels above the keys and the arrangement follow that calculator, and so do the key sequences: the menus, clearing, entering statistics and getting the results work as they do on that calculator, so you can practise on your own model. The look is CASSim's own. The tutorials are written in that calculator's keys.
+**Calculator**, in **CASSim ▸ Appearance…**, shows the keys of the calculator you use, so you can find them in the same places: the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series, the HP 10s series, the TI-30XS MultiView or the TI-34 MultiView. The title on the calculator says which, for example CASSim Scientific (SX-II). The key names, the labels above the keys and the arrangement follow that calculator, and so do the key sequences: the menus, clearing, entering statistics and getting the results work as they do on that calculator, so you can practise on your own model. The look is CASSim's own. The tutorials are written in that calculator's keys.
 
 ## How the calculators differ
 
@@ -27,6 +27,7 @@ Those calculators differ in what they can do and in the keys you press, and CASS
 - On the fx-82 and SX-II, % just divides by 100: 250 + 15% is 250.15, so a 15% increase is typed 250 + 250 × 15%.
 - On the fx-82 and SX-II, hyp opens a list of the six hyperbolic functions; on the EL-531 and 10s it waits for sin, cos or tan. On all four, CASSim lights hyp and names the trig keys sinh, cosh and tanh while it waits.
 - On the HP 10s, % works out the whole calculation as the fx-82MS family does: 250 × 15 SHIFT % gives 37.5, and + straight after gives 287.5. On the EL-531, 250 + 15 2ndF % gives 287.5.
+- The TI-30XS MultiView and TI-34 MultiView keys are new and only partly built: mode, the menus, the variables x to c, sto▸, the conversions and (on the TI-34) int÷, op1 and op2 work as their guidebooks describe; data, stat, table, K and ▸simp are not built yet, and there are no tutorials for them yet. mode opens a screen of settings: the arrows choose one and enter sets it. There is no ALPHA key: x yzt abc types x, and pressed again y, z, t, a, b and c. The TI-34 has no sin, cos, tan, log or ln keys: they are in the 2nd trig, 2nd log and math menus. On both, a decimal typed in gives a decimal answer.
 - The computer keyboard types the fx-82's keys, so F1 then Ctrl+M is SETUP on the fx-82 but CLR on the HP 10s, as SHIFT MODE is on each.
 - The EL-531's M-CLR menu, CA and STAT VAR have not yet been checked against a real calculator.
 - Older fx-82 models (such as the fx-82MS) have a linear display and no VERIFY or TABLE.

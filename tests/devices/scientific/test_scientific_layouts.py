@@ -10,11 +10,12 @@ import pytest
 
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts as L
+from cassim.devices.scientific import ti
 from cassim.devices.scientific.editor import TOKENS
 from cassim.devices.scientific.state import SHARP_KEYS, ScientificState
 from cassim.devices.scientific.tutorials import layout_state, lessons_for, run_lesson, wording
 
-SPECIALS = {k.HOME, k.END, "DATA", *SHARP_KEYS}
+SPECIALS = {k.HOME, k.END, "DATA", *SHARP_KEYS, *ti.KEYS}
 
 
 def _valid(key: str) -> bool:
@@ -34,7 +35,8 @@ def test_every_layer_presses_real_keys(layout: L.Layout) -> None:
             assert all(_valid(c) for c in layer), (layout.id, key.id, layer)
         assert bool(key.shift) == bool(key.shift_label) or key.shift == (), key.id
     assert sum(1 for key in layout.all_keys() if key.plain == (k.SHIFT,)) == 1
-    assert sum(1 for key in layout.all_keys() if key.plain == (k.ALPHA,)) == 1
+    alpha_keys = 0 if layout.dialect == "ti" else 1  # the TI MultiView has no ALPHA key
+    assert sum(1 for key in layout.all_keys() if key.plain == (k.ALPHA,)) == alpha_keys
 
 
 @pytest.mark.parametrize("layout", L.LAYOUTS, ids=lambda layout: layout.id)
@@ -43,9 +45,12 @@ def test_every_layout_reaches_the_essentials(layout: L.Layout) -> None:
         *k.DIGITS, k.DOT, k.ADD, k.SUB, k.MUL, k.DIV, k.EQ, k.AC, k.DEL, k.MODE,
         k.UP, k.DOWN, k.LEFT, k.RIGHT, k.LPAREN, k.RPAREN, k.SIN, k.COS, k.TAN,
     ]  # fmt: skip
+    if layout is L.TI34:  # sin, cos and tan are in its trig menu (test_scientific_ti.py)
+        essentials = [key for key in essentials if key not in (k.SIN, k.COS, k.TAN)]
     for key in essentials:
         assert L.plan(layout, [key]) is not None, (layout.id, key)
-    assert L.plan(layout, [k.SHIFT, k.MODE]) is not None  # SETUP
+    if layout.dialect != "ti":  # the TI's settings are all on its mode screen
+        assert L.plan(layout, [k.SHIFT, k.MODE]) is not None  # SETUP
 
 
 def test_names_are_classes_of_calculator() -> None:
@@ -55,6 +60,8 @@ def test_names_are_classes_of_calculator() -> None:
         "Abacus SX-II series",
         "Sharp EL-531 series",
         "HP 10s series",
+        "TI-30XS MultiView",
+        "TI-34 MultiView",
     ]
     assert L.DEFAULT is L.FX82
 
@@ -338,7 +345,7 @@ def test_every_calculator_switches_off_and_on_again(layout: L.Layout) -> None:
     EL-531's ON/C sends AC, which the calculator ignored while off."""
     state = layout_state(layout)
     shift = next(key for key in layout.all_keys() if key.plain == (k.SHIFT,))
-    off = next(key for key in layout.all_keys() if key.shift_label == "OFF")
+    off = next(key for key in layout.all_keys() if key.shift_label.upper() == "OFF")
     on = layout.key(k.ON)
     for lkey in (shift, off):
         for c in L.press(lkey, shift=state.shift, alpha=state.alpha):
