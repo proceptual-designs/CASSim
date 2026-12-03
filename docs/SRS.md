@@ -579,6 +579,7 @@ Seven of the sixteen are written (2026-11-26). Until the others are, their mater
 | `SDD-14-scientific-calculator-fx.md` | CASSim Scientific: modes, natural display, exact values, statistics, tutorials, keypad and keyboard, files and links | Written |
 | `SDD-15-shared-interface.md` | CASSim's own interface in every app: CASSim and Doc menus, themes and Appearance, toggles, update and install items, views and touch, dialogs and wording | Written |
 | `SDD-16-classpad.md` | ClassPad device: the dialect split of `core/`, the ClassPad dialect, Main and Graph & Table, the General apps, corpus provenance, milestone slices and the emulator check | Written as a plan (2026-11-30) |
+| `SDD-17-cas-tutorials.md` | Tutorials for the Nspire and the ClassPad: the lesson layout in Tablet view, lessons as typed steps, the gate, the student's document, proposed FR-TUT requirements | Draft for review (2026-12-03) |
 
 ---
 
