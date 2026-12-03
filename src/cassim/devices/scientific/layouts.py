@@ -593,6 +593,7 @@ TI30XS = Layout(
         "sto▸ then a variable and enter stores; 2nd recall lists the variables.",
         "mode shows a screen of settings: the arrows choose and enter sets one.",
         "prb and 2nd angle are menus with two tabs: ◀ and ▶ change tab.",
+        "data shows lists L1 to L3; 2nd stat works out 1-Var and 2-Var Stats from them.",
         "◂▸ switches the answer between exact and decimal.",
     ),
 )
@@ -668,6 +669,7 @@ TI34 = Layout(
         "There are no sin, cos, tan, log or ln keys: 2nd trig, 2nd log and math are menus.",
         "÷ with 2nd is int÷, a whole-number division that gives the quotient and remainder.",
         "2nd set op1 keeps an operation such as +15; op1 then applies it at once.",
+        "data shows lists L1 to L3; 2nd stat works out 1-Var and 2-Var Stats from them.",
         "MANSIMP is on the mode screen but not built yet: fractions are always simplified.",
         "There is no ALPHA key: x yzt abc types x, and pressed again y, z, t, a, b and c.",
     ),

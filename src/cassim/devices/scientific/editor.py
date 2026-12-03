@@ -77,6 +77,13 @@ def _tokens() -> dict[str, Token]:
         table[name] = Token("statvar", name)
     for name, text in (("regA", "A"), ("regB", "B"), ("regC", "C")):
         table[name] = Token("statvar", text)
+    # the TI MultiView's StatVars, where their names differ; a and b are the regression line's
+    for name in ("Sx", "Sy", "MinX", "MaxX", "MinY", "MaxY", "Med"):
+        table[name] = Token("statvar", name)
+    for name, text in (("stat_a", "a"), ("stat_b", "b")):
+        table[name] = Token("statvar", text)
+    for name in ("x′", "y′"):  # noqa: RUF001 (its predicted x and y, with prime marks)
+        table[f"{name}("] = Token("func", f"{name}(")
     for name, text in (("x̂", "x̂"), ("ŷ", "ŷ"), ("x̂1", "x̂₁"), ("x̂2", "x̂₂")):
         table[name] = Token("estimator", text)
     table["²"] = Token("postfix", "²", sup="2")
