@@ -10,9 +10,11 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 
 Type an entry and press **EXE** (or Enter). Each entry and its result stay in the history, and the last 30 are kept.
 
+- **Templates (2D input).** The entry line starts with template input, as on the device. The fraction, root, power, logarithm, nth root and absolute value keys (Math1) and the derivative, integral, limit, sum, product and matrix keys (Math2) put in a template with empty boxes: type in a box, and move to the next with ▶ or Tab. Leave the integral's bounds empty for an indefinite integral. The fraction key takes the term before it as the top. Tap in the line to put the cursor there; hold to select up to there.
+- **Line input.** The keyboard's **Line** key swaps the entry line for a line of text, where the same keys type their line form, such as `diff(` or `log(`; press it again for templates. What is in the line stays. The history shows entries as maths with templates and as typed with line input.
 - **Changing an entry.** Tap or click an entry above, change it and press EXE: that entry is calculated again, and so is every entry below it.
 - **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it.
-- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands, and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` for powers, `sqrt(`, `pi` for π and `@e` for e.
+- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands, and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` for powers (▶ leaves the exponent), `sqrt(`, `pi` for π and `@e` for e.
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 
@@ -38,7 +40,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 ## Not built yet
 
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
-- 2D (natural) input.
+- The mixed fraction and piecewise templates, and a template for simultaneous equations (type `{x+y=1,x-y=0}` for now).
 - The Catalog's system variables and Program commands, and the Advance keyboard's sequence terms and transforms (greyed there).
 - Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
 

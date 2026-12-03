@@ -23,20 +23,24 @@ from cassim.core.dialect import dialect_named
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
 from cassim.device.editor import Editor, Row, Template, estimated_width, linear_text
-from cassim.device.templates import SPECS, Kind
+from cassim.device.templates import Kind, specs_in_use, using
 
 # Binary operators written with a space either side, as `ast.Binary` prints them
 _SPACED = frozenset({"and", "or", "xor", "nor", "nand", "|"})
 
 
-def row_from_text(text: str) -> Row:
-    """The editor tree for engine text. Text the parser cannot read, or whose tree would not
-    read back the same, is pasted as linear text instead."""
-    parsed = _parsed(text)
+def row_from_text(text: str, dialect: str = "") -> Row:
+    """The editor tree for engine text (in the named dialect's syntax and line forms; the
+    default's when empty). Text the parser cannot read, or whose tree would not read back the
+    same, is pasted as linear text instead."""
+    parsed = _parsed(text, dialect)
     if parsed is not None:
         return parsed[1]
     editor = Editor()
-    editor.insert_linear(text)
+    if dialect:
+        editor._paste_linear(text, "")  # the scan alone: `pasted_row` reads the default dialect
+    else:
+        editor.insert_linear(text)
     return editor.root
 
 
@@ -113,8 +117,10 @@ def _parsed(text: str, dialect: str = "") -> tuple[ast.Expr, Row] | None:
     try:
         syntax = dialect_named(dialect).syntax if dialect else None
         node = parse_expression(text, syntax)
-        row = row_from_ast(node)
-        if normal_form(parse_expression(linear_text(row), syntax)) == normal_form(node):
+        with using(dialect):  # a template is written, and read back, in the dialect's line form
+            row = row_from_ast(node)
+            again = parse_expression(linear_text(row), syntax)
+        if normal_form(again) == normal_form(node):
             return node, row
     except TIError, RecursionError, LookupError, ValueError:
         pass
@@ -221,7 +227,7 @@ def _binary(node: ast.Binary) -> Row:
 def _call(node: ast.Call) -> Row:
     """A call a template is written as becomes that template (the first that fits, in the order
     `SPECS` lists them); any other call stays a name and its bracketed arguments."""
-    for kind, spec in SPECS.items():
+    for kind, spec in specs_in_use():
         call = spec.call
         if call is None or call.name != node.func or len(call.arguments) != len(node.args):
             continue

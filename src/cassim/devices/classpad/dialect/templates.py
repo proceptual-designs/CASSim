@@ -1,0 +1,48 @@
+"""The ClassPad's line forms for the 2D editor's templates, where they differ from the shared
+table (`cassim.device.templates`): `log(base,value)` has the base first, a derivative is
+`diff(` and a limit is `lim(`. The slots, the drawing and how the cursor walks a template are
+the shared kind's.
+
+Importing this registers them under the dialect's name; `templates.using("classpad")` then
+writes and reads these forms.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from cassim.device.templates import SPECS, Call, Kind, Spec, register
+
+NAME = "classpad"  # `ClassPadDialect.name`
+
+
+def _called(kind: Kind, call: Call) -> Spec:
+    """The shared kind, written as and read back from `call`."""
+    return replace(SPECS[kind], linear=call.write, call=call)
+
+
+def _limit(slots: list[str], _cols: int) -> str:
+    """`lim(expression,variable,point)`, with 1 or -1 after it for a limit from the right or
+    the left (the direction slot holds + or -)."""
+    text = slots[2].strip().replace("−", "-")
+    direction = "," + {"+": "1", "-": "-1"}.get(text, text) if text else ""
+    return f"lim({slots[3]},{slots[0]},{slots[1]}{direction})"
+
+
+def _matrix(slots: list[str], cols: int) -> str:
+    """`[[1,2][3,4]]`: each row in its own brackets."""
+    rows = [",".join(slots[i : i + cols]) for i in range(0, len(slots), cols)]
+    return "[" + "".join(f"[{row}]" for row in rows) + "]"
+
+
+OWN: dict[Kind, Spec] = {
+    Kind.MATRIX: replace(SPECS[Kind.MATRIX], linear=_matrix),
+    Kind.LOG: _called(Kind.LOG, Call("log", (0, 1))),
+    Kind.DERIVATIVE2: _called(Kind.DERIVATIVE2, Call("diff", (1, 0, "2"))),
+    Kind.DERIVATIVE: _called(Kind.DERIVATIVE, Call("diff", (1, 0))),
+    Kind.DERIVATIVE_N: _called(Kind.DERIVATIVE_N, Call("diff", (2, 1, 0))),
+    # read back from the three-argument form; one with a direction stays a call
+    Kind.LIMIT: replace(SPECS[Kind.LIMIT], linear=_limit, call=Call("lim", (3, 0, 1))),
+}
+
+register(NAME, OWN)
