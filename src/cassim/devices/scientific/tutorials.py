@@ -972,7 +972,7 @@ def layout_state(layout: layouts.Layout, *, table: bool = False) -> ScientificSt
     """A fresh calculator behind this layout's keys (with the TABLE extra when `table`)."""
     state = ScientificState()
     modes = layouts.modes_for(layout, table=table)
-    state.use_layout(modes, linear=layout.linear, dialect=layout.dialect)
+    state.use_layout(modes, linear=layout.linear, dialect=layout.dialect, model=layout.id)
     state.reset()
     return state
 

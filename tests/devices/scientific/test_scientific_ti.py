@@ -72,6 +72,18 @@ def test_guidebook_examples(keys: tuple[str, ...], expected: str) -> None:
     assert answer(press(ti(), *keys)) == expected
 
 
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        (("0", k.DOT, "5", k.EQ), "0.5"),  # a decimal typed in gives a decimal
+        (("1", k.FRAC, "4", k.RIGHT, k.ADD, k.DOT, "5", k.EQ), "0.75"),
+        (("1", k.FRAC, "4", k.RIGHT, k.ADD, "1", k.FRAC, "2", k.EQ), "3⌟4"),
+    ],
+)
+def test_decimals_typed_in_give_decimal_answers(keys: tuple[str, ...], expected: str) -> None:
+    assert answer(press(ti(), *keys)) == expected
+
+
 def test_an_operator_first_continues_from_ans() -> None:
     state = press(ti(), "3", k.MUL, "3", k.EQ)
     assert answer(press(state, k.MUL, "3", k.EQ)) == "27"

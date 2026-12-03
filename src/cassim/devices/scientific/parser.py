@@ -13,6 +13,7 @@ import math
 import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from typing import Literal
 
@@ -32,6 +33,8 @@ BP_IMPLIED = 25
 BP_PERM = 30
 BP_NEG = 40
 BP_POSTFIX = 60
+# int÷ takes the whole of each side (17 int÷ 3, Ans int÷ 60): it binds more loosely than +.
+OPERATOR_BP = {"+": BP_ADD, "−": BP_ADD, "×": BP_MUL, "÷": BP_MUL, "int÷": BP_REL}
 
 
 @dataclass(frozen=True)
@@ -227,12 +230,16 @@ class Parser:
                 continue
             if kind == "op":
                 assert isinstance(lexeme, Tok)
-                op_bp = {"+": BP_ADD, "−": BP_ADD, "×": BP_MUL, "÷": BP_MUL}.get(lexeme.id, BP_PERM)
+                op_bp = OPERATOR_BP.get(lexeme.id, BP_PERM)
                 if op_bp <= bp:
                     return left
                 self.take()
                 right = self.expression(op_bp)
-                left = binary(lexeme.id, left, right)
+                left = (
+                    integer_divide(number(left), number(right))
+                    if lexeme.id == "int÷"
+                    else binary(lexeme.id, left, right)
+                )
                 continue
             if kind == "rel":
                 if not self.ctx.relations:
@@ -316,6 +323,8 @@ class Parser:
             a, b = self.exactly(2)
             pair = polar(a, b, self.ctx.angle) if name[0] == "R" else rectangular(a, b, self.ctx)
             return pair.first if name[-1] in "rx" else pair.second
+        if name in TI_FUNCTIONS:
+            return ti_function(name, self.arguments())
         if name == "randint":
             name = "RanInt#"
         if name in ("GCD", "LCM", "RanInt#"):
@@ -446,6 +455,72 @@ def whole(value: Number) -> int:
     if n is None or abs(n) >= MAX_INTEGER:
         raise v.math_error()
     return n
+
+
+TI_FUNCTIONS = (
+    "lcm", "gcd", "abs", "round", "iPart", "fPart", "min", "max", "remainder", "³√", "10^", "e^",
+)  # fmt: skip
+
+
+def ti_function(name: str, args: list[Number]) -> Number:  # noqa: PLR0911
+    """The TI-34 MultiView's math, log and number functions."""
+    if name in ("lcm", "gcd", "min", "max", "remainder") or (name == "round" and len(args) == 2):  # noqa: PLR2004
+        if len(args) != 2:  # noqa: PLR2004
+            raise syntax_error()
+        return _ti_pair(name, *args)
+    if len(args) != 1:
+        raise syntax_error()
+    (x,) = args
+    q = v.as_rational(x)
+    match name:
+        case "abs":
+            return v.neg(x) if float(x) < 0 else x
+        case "round":
+            return _ti_pair("round", x, v.ZERO)
+        case "iPart" | "fPart":
+            whole_part = Fraction(int(q)) if q is not None else Fraction(math.trunc(float(x)))
+            if name == "iPart":
+                return v.rational(whole_part)
+            return v.rational(q - whole_part) if q is not None else float(x) - float(whole_part)
+        case "³√":
+            return v.root(3, x)
+        case "10^":
+            return v.power(v.rational(10), x)
+    return v.rational(1) if float(x) == 0 else v.check(math.exp(float(x)))  # e^(
+
+
+def _ti_pair(name: str, a: Number, b: Number) -> Number:
+    """The TI-34's two-argument functions: lcm(, gcd(, min(, max(, remainder( and round(."""
+    match name:
+        case "min":
+            return a if float(a) <= float(b) else b
+        case "max":
+            return a if float(a) >= float(b) else b
+        case "round":
+            places = whole(b)
+            if not 0 <= places <= 9:  # noqa: PLR2004
+                raise v.math_error()
+            step = Decimal(1).scaleb(-places)
+            return v.check(float(Decimal(repr(float(a))).quantize(step, ROUND_HALF_UP)))
+    n, m = whole(a), whole(b)
+    if name == "remainder":
+        if m == 0:
+            raise CalcError("Math", "divide by 0")
+        return v.rational(n - m * int(n / m))
+    if n <= 0 or m <= 0:
+        raise v.math_error()
+    return v.rational(math.gcd(n, m) if name == "gcd" else n * m // math.gcd(n, m))
+
+
+def integer_divide(a: Number, b: Number) -> Pair:
+    """int÷: the quotient and remainder of two whole numbers (only the quotient goes to Ans)."""
+    n, m = whole(a), whole(b)
+    if m == 0:
+        raise CalcError("Math", "divide by 0")
+    if n < 0 or m < 0:
+        raise v.math_error()
+    q, r = divmod(n, m)
+    return Pair("q", v.rational(q), "r", v.rational(r))
 
 
 def binary(op: str, left: Value, right: Value) -> Number:  # noqa: PLR0911

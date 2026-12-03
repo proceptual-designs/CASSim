@@ -281,7 +281,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-002 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-003 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_ti.py`, `tests/devices/scientific/test_scientific_ti34.py` and 2 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | NFR-PERF-006 | Should | `tests/app/test_key_time.py`, `tests/app/test_sheet_view.py`, `tests/device/test_sheet_scene.py` |

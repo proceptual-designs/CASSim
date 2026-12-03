@@ -15,13 +15,14 @@ Pure Python: no Flet.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup, decimal
-from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Tmpl, Tok
+from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Item, Tmpl, Tok
 from cassim.devices.scientific.layout import Seq, Text, to_text
 from cassim.devices.scientific.parser import Pair, evaluate, number
 from cassim.devices.scientific.values import CalcError
@@ -33,6 +34,9 @@ if TYPE_CHECKING:
 KEYS = (
     "TI_QUIT", "TI_PRB", "TI_ANGLE", "TI_DATA", "TI_STAT", "TI_TABLE", "TI_FD", "TI_MIXED",
     "TI_PCT", "TI_VAR", "TI_CLRVAR", "TI_STO", "TI_RCL", "TI_RESET", "TI_CONST", "TI_ROOT",
+    # the TI-34 MultiView's
+    "TI_TRIG", "TI_LOG", "TI_MATH", "TI_SIMP", "TI_OP1", "TI_OP2", "TI_SETOP1", "TI_SETOP2",
+    "TI_INTDIV",
 )  # fmt: skip
 
 # The conversion each key types at the end of an entry (f◂▸d, n/d◂▸Un/d, ▸%).
@@ -46,9 +50,20 @@ MODE_ROWS: tuple[tuple[str, ...], ...] = (
     ("FLOAT", *"0123456789"),
     ("CLASSIC", "MATHPRINT"),
 )
+# The TI-34 MultiView's: no gradians or ENG, and two more rows (mixed numbers, simplifying).
+MODE_ROWS_34: tuple[tuple[str, ...], ...] = (
+    ("DEG", "RAD"),
+    ("NORM", "SCI"),
+    ("FLOAT", *"0123456789"),
+    ("CLASSIC", "MATHPRINT"),
+    ("Un/d", "n/d"),
+    ("MANSIMP", "AUTOSIMP"),
+)
 
 # The guidebook's error names, for CASSim's error kinds.
 ERRORS = {"Math": "DOMAIN", "Syntax": "SYNTAX", "Stack": "MEMORY LIMIT", "Argument": "ARGUMENT"}
+TI34 = "ti34"  # the TI-34 MultiView layout's id: the model whose menus and settings differ
+MENU_KEYS = {"TI_PRB": "ti_prb", "TI_TRIG": "ti_trig", "TI_LOG": "ti_log", "TI_MATH": "ti_math"}
 
 
 @dataclass
@@ -57,12 +72,20 @@ class TiSettings:
 
     notation: str = "NORM"  # NORM, SCI or ENG
     places: int = -1  # FLOAT, or 0-9 fixed places
+    autosimp: bool = False  # the TI-34's AUTOSIMP (MANSIMP is not built: fractions simplify)
 
 
-def default_setup() -> Setup:
-    """DEG, NORM, FLOAT and MATHPRINT (the guidebook's defaults), improper fractions, and the
-    exact surds and multiples of π that MathPrint gives."""
-    return Setup(input="math", output="math", digits=2, fraction="d/c", surds=True)
+def default_setup(model: str = "") -> Setup:
+    """DEG, NORM, FLOAT and MATHPRINT (the guidebook's defaults), and the exact surds and
+    multiples of π that MathPrint gives; improper fractions, or mixed numbers on the TI-34
+    (its Un/d)."""
+    fraction = "ab/c" if model == TI34 else "d/c"
+    return Setup(input="math", output="math", digits=2, fraction=fraction, surds=True)
+
+
+def rows(state: ScientificState) -> tuple[tuple[str, ...], ...]:
+    """The settings screen's rows on this model."""
+    return MODE_ROWS_34 if state.ti_model == TI34 else MODE_ROWS
 
 
 def apply_settings(setup: Setup, settings: TiSettings) -> None:
@@ -87,6 +110,9 @@ def chosen(state: ScientificState) -> tuple[int, ...]:
     notation = MODE_ROWS[1].index(state.ti_settings.notation)
     places = state.ti_settings.places + 1
     style = 1 if state.setup.input == "math" else 0
+    if state.ti_model == TI34:
+        fraction = 0 if state.setup.fraction == "ab/c" else 1
+        return min(angle, 1), notation, places, style, fraction, int(state.ti_settings.autosimp)
     return angle, notation, places, style
 
 
@@ -95,23 +121,27 @@ def mode_lines(state: ScientificState) -> tuple[str, ...]:
     picks = chosen(state)
     row_at, col_at = state.ti_cursor
     lines = []
-    for row, names in enumerate(MODE_ROWS):
+    for row, names in enumerate(rows(state)):
         cells = []
         for col, name in enumerate(names):
             text = f"[{name}]" if picks[row] == col else name
             cells.append(f"▸{text}" if (row, col) == (row_at, col_at) else text)
-        lines.append(" ".join(cells))
+        if names[0] == "FLOAT":  # the places run together, as the guidebook prints them
+            lines.append(f"{cells[0]} {''.join(cells[1:])}")
+        else:
+            lines.append(" ".join(cells))
     return tuple(lines)
 
 
 def _mode_key(state: ScientificState, key: str) -> None:
     row, col = state.ti_cursor
+    table = rows(state)
     match key:
         case k.UP | k.DOWN:
-            row = (row + (1 if key == k.DOWN else -1)) % len(MODE_ROWS)
-            state.ti_cursor = (row, min(col, len(MODE_ROWS[row]) - 1))
+            row = (row + (1 if key == k.DOWN else -1)) % len(table)
+            state.ti_cursor = (row, min(col, len(table[row]) - 1))
         case k.LEFT | k.RIGHT:
-            col = (col + (1 if key == k.RIGHT else -1)) % len(MODE_ROWS[row])
+            col = (col + (1 if key == k.RIGHT else -1)) % len(table[row])
             state.ti_cursor = (row, col)
         case k.EQ:
             _set(state, row, col)
@@ -127,9 +157,15 @@ def _set(state: ScientificState, row: int, col: int) -> None:
             state.ti_settings.notation = MODE_ROWS[1][col]
         case 2:
             state.ti_settings.places = col - 1
-        case _:
+        case 3:
             line = "line" if col == 0 else "math"
+            if state.setup.input != line:
+                state.ti_ops.clear()  # the guidebook: switching clears the stored operations
             state.setup.input = state.setup.output = line
+        case 4:
+            state.setup.fraction = "ab/c" if col == 0 else "d/c"
+        case _:
+            state.ti_settings.autosimp = col == 1
     apply_settings(state.setup, state.ti_settings)
 
 
@@ -154,10 +190,12 @@ def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PL
             state.screen = "ti_mode"
             return True
         case "TI_QUIT":
+            state.ti_setting_op = 0
+            state.note = ""
             state._to_calc()
             return True
-        case "TI_PRB":
-            state.open_menu("ti_prb")
+        case "TI_PRB" | "TI_TRIG" | "TI_LOG" | "TI_MATH":
+            state.open_menu(MENU_KEYS[key])
             return True
         case "TI_ANGLE":
             state.open_menu("ti_dms")
@@ -188,11 +226,65 @@ def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PL
         case k.EQ if any(isinstance(item, Tok) and item.id == "→" for item in state.editor.items):
             _store(state)
             return True
-        case "TI_DATA" | "TI_STAT" | "TI_TABLE" | "TI_CONST":
+        case "TI_DATA" | "TI_STAT" | "TI_TABLE" | "TI_CONST" | "TI_SIMP":
             state.message = ("Not built yet", "This key comes in a later CASSim version.")
             state.screen = "message"
             return True
+    return _operations(state, key)
+
+
+def _operations(state: ScientificState, key: str) -> bool:
+    """The TI-34's int÷, set op1, set op2, op1 and op2."""
+    match key:
+        case "TI_INTDIV":
+            state._insert_token("int÷")
+        case "TI_SETOP1" | "TI_SETOP2":
+            _set_op(state, 1 if key == "TI_SETOP1" else 2)
+        case "TI_OP1" | "TI_OP2":
+            _use_op(state, 1 if key == "TI_OP1" else 2)
+        case k.EQ if state.ti_setting_op:
+            state.ti_ops[state.ti_setting_op] = copy.deepcopy(state.editor.items)
+            state.ti_setting_op = 0
+            state.note = ""
+            state.editor = Editor()
+        case _:
+            return False
+    return True
+
+
+def has_decimal(items: list[Item]) -> bool:
+    """Whether an entry has a decimal point anywhere, in a fraction or root too."""
+    for item in items:
+        if isinstance(item, Tok) and item.id == ".":
+            return True
+        if isinstance(item, Tmpl) and any(has_decimal(slot) for slot in item.slots):
+            return True
     return False
+
+
+def _set_op(state: ScientificState, n: int) -> None:
+    """2nd set op1: type an operation (×2+3) and enter keeps it; a kept one is shown to change."""
+    state.ti_setting_op = n
+    state.note = f"op{n}="
+    state.editor = Editor(copy.deepcopy(state.ti_ops.get(n, [])))
+    state.showing_result = False
+    state.result = None
+
+
+def _use_op(state: ScientificState, n: int) -> None:
+    """op1: the stored operation applied to the entry, or to the last answer, at once."""
+    if n not in state.ti_ops:
+        state.error = "OP NOT DEFINED"
+        state.screen = "error"
+        return
+    base: list[Item] = (
+        [Tok("Ans")]
+        if state.showing_result or state.editor.is_empty()
+        else copy.deepcopy(state.editor.items)
+    )
+    state.editor = Editor([*base, *copy.deepcopy(state.ti_ops[n])])
+    state.showing_result = False
+    state.execute()
 
 
 def convert(state: ScientificState, last: str) -> None:
@@ -313,6 +405,10 @@ def menu(state: ScientificState, name: str) -> MenuSpec | None:  # noqa: PLR0911
         case "ti_rand":
             return MenuSpec("prb  RAND", ("1:rand", "2:randint("), insert(("rand", "randint(")),
                             left="ti_prb")  # fmt: skip
+        case "ti_dms" if state.ti_model == TI34:  # no gradians
+            options = ("1:°", "2:′", "3:″", "4:ʳ", "5:▸DMS")  # noqa: RUF001
+            picks = ("dms", "min", "sec", "rad", "▸DMS")
+            return MenuSpec("DMS  R◂▸P", options, insert(picks), right="ti_rp")
         case "ti_dms":
             options = ("1:°", "2:′", "3:″", "4:ʳ", "5:ᵍ", "6:▸DMS")  # noqa: RUF001
             return MenuSpec("DMS  R◂▸P", options, lambda n: _pick_dms(state, n), right="ti_rp")
@@ -330,7 +426,35 @@ def menu(state: ScientificState, name: str) -> MenuSpec | None:  # noqa: PLR0911
             return MenuSpec("CLEAR VAR", ("1:Yes", "2:No"), lambda n: _clear_variables(state, n))
         case "ti_reset":
             return MenuSpec("RESET", ("1:No", "2:Yes"), lambda n: _reset(state, n))
+    return _menu_34(state, name)
+
+
+def _menu_34(state: ScientificState, name: str) -> MenuSpec | None:
+    """The TI-34 MultiView's trig, log and math menus."""
+    from cassim.devices.scientific.state import MenuSpec  # noqa: PLC0415 (a cycle otherwise)
+
+    insert = state._insert_from
+    match name:
+        case "ti_trig":
+            names = ("sin(", "cos(", "tan(", "sin⁻¹(", "cos⁻¹(", "tan⁻¹(")
+            return MenuSpec("TRIG", _numbered(names), insert(names))
+        case "ti_log":
+            names = ("log(", "10^(")
+            return MenuSpec("LOG  ln", _numbered(names), insert(names), right="ti_ln")
+        case "ti_ln":
+            names = ("ln(", "e^(")
+            return MenuSpec("log  LN", _numbered(names), insert(names), left="ti_log")
+        case "ti_math":
+            names = ("lcm(", "gcd(", "³", "³√(")
+            return MenuSpec("MATH  num", _numbered(names), insert(names), right="ti_num")
+        case "ti_num":
+            names = ("abs(", "round(", "iPart(", "fPart(", "min(", "max(", "remainder(")
+            return MenuSpec("math  NUM", _numbered(names), insert(names), left="ti_math")
     return None
+
+
+def _numbered(labels: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(f"{i}:{label}" for i, label in enumerate(labels, start=1))
 
 
 def _pick_dms(state: ScientificState, n: int) -> None:

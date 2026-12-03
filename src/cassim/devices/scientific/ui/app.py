@@ -1030,7 +1030,11 @@ class ScientificApp:
         await self._load_state()
         layout = self.layout
         self.state.use_layout(
-            self._modes(layout), linear=layout.linear, dialect=layout.dialect, switch_display=False
+            self._modes(layout),
+            linear=layout.linear,
+            dialect=layout.dialect,
+            model=layout.id,
+            switch_display=False,
         )
         self.page.controls.clear()
         self.page.add(self.root)
@@ -1732,6 +1736,7 @@ class ScientificApp:
             self._modes(layout),
             linear=layout.linear,
             dialect=layout.dialect,
+            model=layout.id,
             switch_display=switch_display,
         )
         if changed:

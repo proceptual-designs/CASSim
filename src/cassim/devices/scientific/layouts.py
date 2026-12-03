@@ -598,7 +598,83 @@ TI30XS = Layout(
 )
 
 
-LAYOUTS: tuple[Layout, ...] = (FX82, SX2, EL531, HP10S, TI30XS)
+TI34 = Layout(
+    id="ti34",
+    title="TI-34 MultiView",
+    series="TI-34",
+    shift_name="2nd",
+    alpha_name="",
+    shift_mark="2nd",
+    shift_colour="#a8d86e",
+    modes=("COMP",),
+    dialect="ti",
+    dpad="right",
+    top=(
+        (
+            TI_SECOND,
+            LKey(k.MODE, "mode", (k.MODE,), ("TI_QUIT",), shift_label="quit", name="Mode"),
+            std(k.DEL, "delete", "insert", style="del"),
+        ),
+        (
+            LKey(
+                "MIXED",
+                "U n/d",
+                (SHIFT, k.FRAC),
+                ("TI_MIXED",),
+                shift_label="n/d◂▸Un/d",
+                name="Mixed number",
+            ),
+            LKey(k.FRAC, "n/d", (k.FRAC,), ("TI_FD",), shift_label="f◂▸d", name="Fraction"),
+            LKey("PCT", "%", (SHIFT, k.LPAREN), ("TI_PCT",), shift_label="▸%", name="Percent"),
+        ),
+    ),
+    rows=(
+        (
+            LKey("SIMP", "▸simp", ("TI_SIMP",), name="Simplify"),
+            LKey("MATH", "math", ("TI_MATH",), ("TI_ANGLE",), shift_label="angle", name="Math"),
+            LKey("PRB", "prb", ("TI_PRB",), ("TI_LOG",), shift_label="log", name="Probability"),
+            LKey("DATA", "data", ("TI_DATA",), ("TI_STAT",), shift_label="stat", name="Data"),
+            LKey(k.AC, "clear", (k.AC,), style="ac", name="Clear"),
+        ),
+        (
+            LKey("PI", "π", (SHIFT, k.EXP), ("TI_TRIG",), shift_label="trig", name="Pi"),
+            LKey(k.EXP, "×10ⁿ", (k.EXP,), (k.XINV,), shift_label="x⁻¹", name="Ten to"),
+            LKey("OP1", "op1", ("TI_OP1",), ("TI_SETOP1",), shift_label="set op1", name="op1"),
+            LKey("OP2", "op2", ("TI_OP2",), ("TI_SETOP2",), shift_label="set op2", name="op2"),
+            LKey(
+                k.DIV, "÷", (k.DIV,), ("TI_INTDIV",), shift_label="int÷", style="num", name="Divide"
+            ),
+        ),
+        (
+            LKey(k.X2, "x²", (k.X2,), name="Square"),
+            LKey(k.SQRT, "√", (k.SQRT,), name="Square root"),
+            LKey(k.LPAREN, "(", (k.LPAREN,), name="Bracket"),
+            LKey(k.RPAREN, ")", (k.RPAREN,), name="Close bracket"),
+            std(k.MUL, "×", style="num"),
+        ),
+        (
+            LKey(k.POW, "^", (k.POW,), ("TI_ROOT",), shift_label="ˣ√", name="Power"),
+            num("7"),
+            num("8"),
+            num("9"),
+            std(k.SUB, "−", style="num"),
+        ),
+        (TI_VAR, num("4"), num("5"), num("6"), std(k.ADD, "+", style="num")),
+        (TI_STO, num("1"), num("2"), num("3"), TI_TOGGLE),
+        (TI_ON, TI_ZERO, TI_DOT, TI_NEG, TI_ENTER),
+    ),
+    notes=(
+        "Built from TI's guidebook and product picture; not yet checked on TI-SmartView.",
+        "There are no sin, cos, tan, log or ln keys: 2nd trig, 2nd log and math are menus.",
+        "÷ with 2nd is int÷, a whole-number division that gives the quotient and remainder.",
+        "2nd set op1 keeps an operation such as +15; op1 then applies it at once.",
+        "MANSIMP is on the mode screen but not built yet: fractions are always simplified.",
+        "There is no ALPHA key: x yzt abc types x, and pressed again y, z, t, a, b and c.",
+    ),
+)
+
+
+LAYOUTS: tuple[Layout, ...] = (FX82, SX2, EL531, HP10S, TI30XS, TI34)
 
 
 TRIG_KEYS = (k.SIN, k.COS, k.TAN)

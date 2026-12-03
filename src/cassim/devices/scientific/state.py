@@ -209,6 +209,9 @@ class ScientificState:
     ti_settings: ti.TiSettings = field(default_factory=ti.TiSettings)  # the TI MultiView's settings
     ti_cursor: tuple[int, int] = (0, 0)  # where the cursor is on its settings screen
     ti_tap: int = -1  # the variable x yzt abc typed last, while it is pressed again
+    ti_model: str = ""  # the TI layout's id: the TI-34 MultiView's menus and settings differ
+    ti_ops: dict[int, list[Item]] = field(default_factory=dict)  # the TI-34's op1 and op2
+    ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed
 
     # ------------------------------------------------------------------------------------------
     # keys
@@ -558,6 +561,8 @@ class ScientificState:
         items = self.editor.items
         if any(isinstance(item, Tok) and item.id == "dms" for item in items):
             return False
+        if self.dialect == "ti" and ti.has_decimal(items):
+            return False  # the TI MultiView: a decimal typed in gives a decimal answer
         if self.setup.natural_output:
             return True
         return any(
@@ -1529,7 +1534,7 @@ class ScientificState:
             case "sharp":
                 return Setup(input="line", output="line", fraction="ab/c")
             case "ti":
-                return ti.default_setup()
+                return ti.default_setup(self.ti_model)
             case _:
                 base = Setup(digits=2)  # Norm 2: the fx-82AU PLUS II and SX-II manuals
         if self.linear_layout:
@@ -1542,15 +1547,17 @@ class ScientificState:
         *,
         linear: bool,
         dialect: Dialect = "casio",
+        model: str = "",
         switch_display: bool = True,
     ) -> None:
         """Take on a keypad layout's modes, display and menus. A mode the layout lacks is left for
         COMP. When the calculator changes, SETUP goes to the new calculator's defaults
         (`switch_display`; a restored calculator keeps the SETUP it was saved with)."""
         self.allowed_modes = modes
-        changed = self.linear_layout != linear or self.dialect != dialect
+        changed = self.linear_layout != linear or self.dialect != dialect or self.ti_model != model
         self.linear_layout = linear
         self.dialect = dialect
+        self.ti_model = model
         if changed and switch_display:
             self.setup = self.default_setup()
         if self.mode not in modes:
@@ -1854,6 +1861,7 @@ class ScientificState:
             allowed_modes=self.allowed_modes,
             linear_layout=self.linear_layout,
             dialect=self.dialect,
+            ti_model=self.ti_model,
         )
         fresh.setup = fresh.default_setup()
         for name in fresh.__dataclass_fields__:
@@ -1897,7 +1905,12 @@ class ScientificState:
         if history and self.history:
             data["history"] = [dump_items(entry.items) for entry in self.history[-10:]]
         if self.ti_settings != ti.TiSettings():
-            data["ti"] = {"notation": self.ti_settings.notation, "places": self.ti_settings.places}
+            settings = self.ti_settings
+            data["ti"] = {
+                "notation": settings.notation,
+                "places": settings.places,
+                "autosimp": settings.autosimp,
+            }
         return data
 
     def from_dict(self, data: object) -> None:  # noqa: PLR0912, PLR0915
@@ -1906,7 +1919,13 @@ class ScientificState:
         if not isinstance(data, dict):
             msg = "the calculator state is not an object"
             raise DocumentFileError(msg)
-        fresh = ScientificState(rng=self.rng)
+        fresh = ScientificState(  # the keypad layout stays: opening a file does not change it
+            rng=self.rng,
+            allowed_modes=self.allowed_modes,
+            linear_layout=self.linear_layout,
+            dialect=self.dialect,
+            ti_model=self.ti_model,
+        )
         try:
             fresh.setup = Setup.from_dict(data.get("setup"))
             saved_ti = data.get("ti", {})
@@ -1916,6 +1935,7 @@ class ScientificState:
                     fresh.ti_settings.notation = notation
                 if isinstance(places, int) and -1 <= places <= 9:  # noqa: PLR2004
                     fresh.ti_settings.places = places
+                fresh.ti_settings.autosimp = saved_ti.get("autosimp") is True
             mode = data.get("mode", "COMP")
             fresh.mode = mode if mode in ALL_MODES else "COMP"
             stat_type = data.get("stat_type", "1-VAR")

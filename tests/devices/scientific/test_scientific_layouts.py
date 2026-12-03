@@ -45,6 +45,8 @@ def test_every_layout_reaches_the_essentials(layout: L.Layout) -> None:
         *k.DIGITS, k.DOT, k.ADD, k.SUB, k.MUL, k.DIV, k.EQ, k.AC, k.DEL, k.MODE,
         k.UP, k.DOWN, k.LEFT, k.RIGHT, k.LPAREN, k.RPAREN, k.SIN, k.COS, k.TAN,
     ]  # fmt: skip
+    if layout is L.TI34:  # sin, cos and tan are in its trig menu (test_scientific_ti.py)
+        essentials = [key for key in essentials if key not in (k.SIN, k.COS, k.TAN)]
     for key in essentials:
         assert L.plan(layout, [key]) is not None, (layout.id, key)
     if layout.dialect != "ti":  # the TI's settings are all on its mode screen
@@ -59,6 +61,7 @@ def test_names_are_classes_of_calculator() -> None:
         "Sharp EL-531 series",
         "HP 10s series",
         "TI-30XS MultiView",
+        "TI-34 MultiView",
     ]
     assert L.DEFAULT is L.FX82
 

@@ -60,8 +60,12 @@ def _tokens() -> dict[str, Token]:
         "sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹", "sinh", "cosh", "tanh", "sinh⁻¹",
         "cosh⁻¹", "tanh⁻¹", "log", "ln", "Pol", "Rec", "GCD", "LCM", "Rnd", "RanInt#",
         "randint", "R▸Pr", "R▸Pθ", "P▸Rx", "P▸Ry",
+        # the TI-34 MultiView's math, log and trig menus
+        "lcm", "gcd", "abs", "round", "iPart", "fPart", "min", "max", "remainder", "³√", "10^",
+        "e^",
     ):  # fmt: skip
         table[f"{name}("] = Token("func", f"{name}(")
+    table["int÷"] = Token("op", " int÷ ")  # the TI-34's integer divide: quotient and remainder
     for name, text in (("π", "π"), ("e", "e"), ("Ran#", "Ran#"), ("rand", "rand"), ("ten", "10")):
         table[name] = Token("const", text)
     for name in ("A", "B", "C", "D", "E", "F", "M", "X", "Y", "Ans", "PreAns", *TI_VARIABLES):
