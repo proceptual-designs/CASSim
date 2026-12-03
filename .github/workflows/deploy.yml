@@ -1,18 +1,23 @@
 name: Deploy
-# Cloudflare Pages projects (PLAN.md sections 14 and 15):
-#   cassim-calc  testing: a push to main (one per batch merge) that changes the app, or a manual run
-#   cassim-app   stable: a push to the release branch (`git push origin main:release`), or a
-#                manual run with target "stable"
-#   cassim-tin   the Nspire alone (bundle tin), stable only: with cassim-app (decision 0032)
-#   cassim-pseudo  Pseudocode & Python alone (bundle pseudo), stable only: with cassim-app
-#   cassim-sci   the Scientific calculator alone (bundle sci), stable only: with cassim-app
-#   cassim-wiki  help pages: a push to main that changes docs/wiki or its tool, or a manual run
+# Cloudflare Workers, one per site, each serving a static build at its own address (decision
+# 0043; the table is `cassim.sites`; PLAN.md sections 14 and 15):
+#   cassim-beta  beta.cassim.app, testing: a push to main (one per batch merge) that changes the
+#                app, or a manual run
+#   cassim       cassim.app, stable: a push to the release branch (`git push origin main:release`),
+#                or a manual run with target "stable"
+#   cassim-nspire, cassim-classpad, cassim-pseudo, cassim-scientific: <app>.cassim.app, each app
+#                alone, stable only: with cassim (one for each device in `cassim.bundle.DEVICES`)
+#   cassim-help  help.cassim.app, the help pages: a push to main that changes docs/wiki, its tool
+#                or the sites table, or a manual run
+# `tools.publish --site` writes each Worker's wrangler.json, with its custom domain; Cloudflare
+# makes the DNS record and certificate on the first deploy.
 # A push to release must be a commit already on main whose version (pyproject.toml) has no tag
 # yet. Once the stable sites are deployed, the workflow tags it v<version> and publishes a GitHub
 # release with generated notes. A manual stable run with `ref` (a tag such as v0.2.2) redeploys
 # an older release to roll back; it makes no tag.
-# Needs the repository secrets CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit) and
-# CLOUDFLARE_ACCOUNT_ID.
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (Account: Workers Scripts Edit; zone
+# cassim.app: Workers Routes Edit and DNS Edit) and CLOUDFLARE_ACCOUNT_ID. A rollback can also
+# be `wrangler rollback` on a Worker (its last 100 versions).
 on:
   push:
     branches: [main, release]
@@ -35,6 +40,7 @@ env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   WRANGLER: npx --yes wrangler@4.160.1
+  WRANGLER_SEND_METRICS: "false"  # no telemetry from the deploys either
 
 jobs:
   changes:
@@ -59,7 +65,7 @@ jobs:
           echo "$changed"
           site=false; wiki=false
           echo "$changed" | grep -qvE '^(docs/|tests/|corpus/|spikes/|\.github/|[^/]+\.md$|LICENSE$)' && site=true
-          echo "$changed" | grep -qE '^(docs/wiki/|tools/wiki_site\.py)' && wiki=true
+          echo "$changed" | grep -qE '^(docs/wiki/|tools/wiki_site\.py|src/cassim/sites\.py)' && wiki=true
           echo "site=$site" >> "$GITHUB_OUTPUT"; echo "wiki=$wiki" >> "$GITHUB_OUTPUT"
 
   release-check:
@@ -122,15 +128,10 @@ jobs:
             exit 1
           fi
       - id: target
-        name: Choose the project
+        name: Choose the sites
         run: |
-          if [ "$STABLE" = true ]; then
-            echo "project=cassim-app" >> "$GITHUB_OUTPUT"
-            echo "source=CASSim-app" >> "$GITHUB_OUTPUT"
-          else
-            echo "project=cassim-calc" >> "$GITHUB_OUTPUT"
-            echo "source=CASSim-calc" >> "$GITHUB_OUTPUT"
-          fi
+          if [ "$STABLE" = true ]; then echo "name=stable" >> "$GITHUB_OUTPUT"
+          else echo "name=testing" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
@@ -142,30 +143,28 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+      # The wheels the builds unpack, kept between runs (`tools.publish.WHEELS`)
+      - uses: actions/cache@v6
+        with:
+          path: /tmp/cassim_wheels
+          key: wheels-${{ hashFiles('uv.lock') }}
       - run: uv sync --locked --group web
-      - run: uv run python -m tools.publish --bundle all --source ${{ steps.target.outputs.source }}
-      - run: >-
-          $WRANGLER pages deploy build/web --project-name ${{ steps.target.outputs.project }}
-          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
-      # Single-device sites are stable only (PLAN.md section 15.1).
-      - if: steps.target.outputs.project == 'cassim-app'
-        run: uv run python -m tools.publish --bundle tin --source CASSim-TIN --dist build/tin
-      - if: steps.target.outputs.project == 'cassim-app'
-        run: >-
-          $WRANGLER pages deploy build/tin --project-name cassim-tin
-          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
-      - if: steps.target.outputs.project == 'cassim-app'
-        run: uv run python -m tools.publish --bundle pseudo --source CASSim-pseudo --dist build/pseudo
-      - if: steps.target.outputs.project == 'cassim-app'
-        run: >-
-          $WRANGLER pages deploy build/pseudo --project-name cassim-pseudo
-          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
-      - if: steps.target.outputs.project == 'cassim-app'
-        run: uv run python -m tools.publish --bundle sci --source CASSim-Sci --dist build/sci
-      - if: steps.target.outputs.project == 'cassim-app'
-        run: >-
-          $WRANGLER pages deploy build/sci --project-name cassim-sci
-          --branch main --commit-hash ${{ steps.commit.outputs.sha }}
+      # Every site comes from `cassim.sites` (decision 0043): testing is beta.cassim.app;
+      # stable is cassim.app and a site for each app. Build them all, then deploy them all,
+      # so a failed build deploys nothing.
+      - name: Build the sites
+        run: |
+          sites=$(uv run python -m tools.publish --list-sites ${{ steps.target.outputs.name }})
+          echo "SITES=$(echo $sites)" >> "$GITHUB_ENV"
+          for site in $sites; do
+            uv run python -m tools.publish --site "$site"
+          done
+      - name: Deploy the sites
+        run: |
+          for site in $SITES; do
+            $WRANGLER deploy --config "build/$site/wrangler.json" \
+              --message "${{ steps.commit.outputs.sha }}"
+          done
 
   tag:
     needs: [release-check, site]
@@ -210,6 +209,4 @@ jobs:
           node-version: "22"
       - run: uv sync --locked --only-group dev
       - run: uv run --no-sync python -m tools.wiki_site
-      - run: >-
-          $WRANGLER pages deploy build/wiki --project-name cassim-wiki
-          --branch main --commit-hash ${{ github.sha }}
+      - run: $WRANGLER deploy --config build/wiki/wrangler.json --message "${{ github.sha }}"

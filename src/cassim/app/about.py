@@ -6,7 +6,7 @@ import platform
 from dataclasses import dataclass
 from importlib import metadata
 
-from cassim import bundle, devices
+from cassim import bundle, devices, sites
 
 DISCLAIMER = (
     "CASSim simulates handheld calculators, including computer algebra systems (CAS), for "
@@ -30,11 +30,11 @@ LICENCE = (
 )
 
 # The help pages: `docs/wiki/`, built by `tools.wiki_site` and deployed to their own site.
-WIKI_URL = "https://cassim-wiki.pages.dev/"
+WIKI_URL = sites.HELP.url
 HELP = f"Help, and the list of CASSim sites: {WIKI_URL}"
 
 # The released all-in-one site, which the testing and single-app editions point to.
-STABLE_URL = "https://cassim-app.pages.dev/"
+STABLE_URL = sites.STABLE.url
 
 
 def edition() -> str:
@@ -118,12 +118,20 @@ def versions(shipped: dict[str, str] | None = None) -> list[tuple[str, str]]:
     """Name and version pairs for the About dialog: what the build recorded (`bundle.VERSIONS`),
     else the installed packages (the desktop app and the tests)."""
     shipped = bundle.VERSIONS if shipped is None else shipped
-    found = [("CASSim", shipped.get("CASSim") or _version("cassim"))]
+    found = [("CASSim", version_line(shipped))]
     found.append(("Python", platform.python_version()))
     if "Pyodide" in shipped:
         found.append(("Pyodide", shipped["Pyodide"]))
     found += [(name, shipped.get(name) or _version(dist)) for name, dist in SHOWN[1:]]
     return found
+
+
+def version_line(shipped: dict[str, str] | None = None) -> str:
+    """CASSim's version, then the build's date and commit when the build recorded them
+    (`0.3.0 · 2026-12-03 · 1e6ba40`), as Home and About show it."""
+    shipped = bundle.VERSIONS if shipped is None else shipped
+    version = shipped.get("CASSim") or _version("cassim")
+    return f"{version} · {shipped['Build']}" if shipped.get("Build") else version
 
 
 def build_info() -> str:

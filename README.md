@@ -1,16 +1,17 @@
 # CASSim
 
 A free, installable family of calculator and programming apps that runs entirely in your browser.
-The current all-in-one build contains Nspire, Pseudocode & Python and Scientific apps, with
-ClassPad and Prime available as future choices.
+The current all-in-one build contains Nspire, ClassPad, Pseudocode & Python and Scientific
+apps, with Prime available as a future choice.
 
-**Try it: <https://cassim-app.pages.dev/>** (installable as an app; works offline after setup).
+**Try it: <https://cassim.app/>** (installable as an app; works offline after setup).
 
 | Site | Address | What it is |
 |---|---|---|
-| CASSim (stable) | <https://cassim-app.pages.dev/> | The released all-in-one app. |
-| CASSim (testing) | <https://cassim-calc.pages.dev/> | The newest all-in-one build, updated on every merge. May break. |
-| Help | <https://cassim-wiki.pages.dev/> | The user guide; the app's Help link opens it. |
+| CASSim (stable) | <https://cassim.app/> | The released all-in-one app. |
+| CASSim (beta) | <https://beta.cassim.app/> | The newest all-in-one build, updated on every merge. May break. |
+| One app alone | <https://nspire.cassim.app/>, <https://classpad.cassim.app/>, <https://pseudo.cassim.app/>, <https://scientific.cassim.app/> | Each app on its own, released with the stable site. |
+| Help | <https://help.cassim.app/> | The user guide; the app's Help link opens it. |
 
 Built for the VCE Mathematics courses, but should be more generally useful.
 Usable on a desktop, laptop, netbook (Chromebook), tablet or a phone.
@@ -67,7 +68,7 @@ projects. Wolfram Language and Mathematica are trademarks of Wolfram Research.
 ## Related software
 
 The calculator makers sell their own computer and phone versions, and there are free CAS programs
-too. The help page [Other calculators and CAS software](https://cassim-wiki.pages.dev/Other-calculators-and-CAS-software)
+too. The help page [Other calculators and CAS software](https://help.cassim.app/Other-calculators-and-CAS-software)
 compares them for the TI-Nspire CX CAS, ClassPad II and HP Prime G2, and for the computer-based
 exam options (Mathematica, Maple, MATLAB).
 
@@ -106,14 +107,15 @@ instead; this works on the published sites and on a local build of `tools.publis
 
 | Link | Opens |
 |---|---|
-| `https://cassim-app.pages.dev/#/app/nspire` | the Nspire calculator |
-| `https://cassim-app.pages.dev/#/app/pseudocode` | Pseudocode & Python |
-| `https://cassim-app.pages.dev/` | Home |
+| `https://cassim.app/#/app/nspire` | the Nspire calculator |
+| `https://cassim.app/#/app/classpad` | the ClassPad |
+| `https://cassim.app/#/app/pseudocode` | Pseudocode & Python |
+| `https://cassim.app/` | Home |
 
-The short forms `#/nspire` and `#/pseudocode` work too, and `cassim-calc` (testing) takes the same
+The short forms `#/nspire` and `#/pseudocode` work too, and beta.cassim.app takes the same
 links. A share link (`#/doc=...`) opens the app its document belongs to. A link naming an app that
-is not in the bundle shows Home; a single-app site (`cassim-tin`, `cassim-pseudo`, `cassim-sci`) ignores the link
-and opens its one app. Developer `#/debug` routes open the first app for the browser tests.
+is not in the bundle shows Home; a single-app site (nspire.cassim.app and the others) ignores the
+link and opens its one app. Developer `#/debug` routes open the first app for the browser tests.
 
 ## Builds
 
@@ -122,59 +124,64 @@ only one tested: copy `build/web` to the root of any static host, or pass `--bas
 serve it below a sub-path. Users can install it as an app (PWA); once the offline-ready indicator
 appears, it works offline. Clearing browser storage removes the offline installation.
 
-The stable and testing sites are the all-in-one app. The build can also produce CASSim-TIN and
-CASSim-pseudo bundles now; CASSim-CP and CASSim-Prime remain future builds. See
-[PLAN.md](PLAN.md) section 15 for site and release status.
+The stable and beta sites are the all-in-one app. The build also produces a bundle for each app
+alone (CASSim-TIN, CASSim-CP, CASSim-pseudo and CASSim-Sci); CASSim-Prime is a future build. See
+[PLAN.md](PLAN.md) sections 14 and 15 for the sites and releases.
 
 ## Publishing
 
-The sites are Cloudflare Pages projects, deployed by `.github/workflows/deploy.yml` with
-`wrangler pages deploy`. Nothing is deployed from a developer's machine in normal use.
+Every site is a Cloudflare Worker with no script that serves a static build at its own address
+under cassim.app (decision 0043). The sites are listed once, in `src/cassim/sites.py`;
+`.github/workflows/deploy.yml` asks `tools.publish` which to build and deploys each with
+`wrangler deploy`. Nothing is deployed from a developer's machine in normal use.
 
-| Project | Built from | Deployed when |
-|---|---|---|
-| `cassim-calc` (testing) | `python -m tools.publish --bundle all` | every merge to `main` |
-| `cassim-wiki` (help) | `python -m tools.wiki_site`, from `docs/wiki/` | every merge to `main` |
-| `cassim-app` (stable) | `python -m tools.publish --bundle all` | a push to the `release` branch |
-| `cassim-tin` (the Nspire alone, stable) | `python -m tools.publish --bundle tin` | a push to the `release` branch |
-| `cassim-pseudo` (Pseudocode & Python alone, stable) | `python -m tools.publish --bundle pseudo` | a push to the `release` branch |
-| `cassim-sci` (the Scientific calculator alone, stable) | `python -m tools.publish --bundle sci` | a push to the `release` branch |
+| Address | Worker | Built from | Deployed when |
+|---|---|---|---|
+| beta.cassim.app (testing) | `cassim-beta` | `python -m tools.publish --site cassim-beta` | a merge to `main` that changes the app |
+| help.cassim.app | `cassim-help` | `python -m tools.wiki_site`, from `docs/wiki/` | a merge to `main` that changes the help |
+| cassim.app (stable) | `cassim` | `python -m tools.publish --site cassim` | a push to the `release` branch |
+| nspire.cassim.app, classpad.cassim.app, pseudo.cassim.app, scientific.cassim.app | `cassim-nspire` and so on | `python -m tools.publish --site cassim-nspire` and so on | a push to the `release` branch |
+
+`tools.publish --site` writes the Worker's `wrangler.json` beside the built files, with its
+address as a custom domain: Cloudflare makes the DNS record and certificate on the first deploy.
+`python -m tools.publish --list-sites stable` prints the Workers a release deploys.
 
 **Testing and help.** Merge a pull request into `main` (CI's `check` job must pass). The Deploy
 workflow then builds and publishes both. Edit the help pages in `docs/wiki/`; a `[[Page name]]` link
 to a page that does not exist fails the build.
 
-**A stable release.**
+**Previews.** To try a branch on a phone or tablet before it merges, run `python -m tools.preview`
+in its worktree. It builds the beta site and uploads it as a preview version of the `cassim-beta`
+Worker, at `https://<branch>-cassim-beta.<account>.workers.dev/` (wrangler prints the address).
+Nothing is deployed and no GitHub Actions minutes are used. It needs `npx wrangler login` once.
 
-1. Check the testing site: <https://cassim-calc.pages.dev/> loads, evaluates, and reloads offline.
-2. Set `version` in `pyproject.toml` (semver) in a pull request and merge it. The About dialog
-   shows this version; the offline cache is renewed on every build whether or not the number
-   changes.
+**A stable release.** Releases are small and frequent: a minor version for a new app or a visible
+feature, a patch for fixes.
+
+1. Make the batch pull request's last commit `Release X.Y.Z`, and nothing else: it sets
+   `version` in `pyproject.toml` (semver) and `uv.lock`, and moves what the release brings
+   from Next to Done in `docs/wiki/Roadmap.md`, under the version. Merge the pull request.
+2. Check <https://beta.cassim.app/>: it loads, evaluates, reloads offline, and Home shows the new
+   version, build date and commit.
 3. Move the `release` branch up to `main`: `git push origin main:release` (fast-forward only).
    The Deploy workflow checks that the commit is on `main` and that its version has not been
-   released, deploys `cassim-app`, `cassim-tin`, `cassim-pseudo` and `cassim-sci`, then tags it
-   `v<version>` and publishes the GitHub release with generated notes.
-4. Open <https://cassim-app.pages.dev/>. An installed copy indicates an available update in the CASSim menu.
+   released, deploys cassim.app and every single-app site, then tags it `v<version>` and
+   publishes the GitHub release with generated notes.
+4. Open <https://cassim.app/>. An installed copy indicates an available update in the CASSim menu.
 
 **By hand.** Actions > Deploy > Run workflow, target `testing` or `stable`, or
-`gh workflow run deploy.yml -f target=stable -f ref=v0.2.2` (`ref` blank deploys the branch the run
+`gh workflow run deploy.yml -f target=stable -f ref=v0.3.0` (`ref` blank deploys the branch the run
 starts on). A manual run makes no tag or release.
 
 **Rolling back.** Redeploy an earlier release, `gh workflow run deploy.yml -f target=stable -f
-ref=v0.2.2`, or in the Cloudflare dashboard open each project's Deployments and choose "Rollback to
-this deployment". The `release` branch is never moved back (force pushes are refused); the next
-release moves it on from a fixed `main`.
+ref=v0.3.0`, or return a Worker to one of its last 100 versions with
+`npx wrangler rollback --name cassim` (or in the Cloudflare dashboard). The `release` branch is
+never moved back (force pushes are refused); the next release moves it on from a fixed `main`.
 
-**Set-up (done once).** The workflow needs two repository secrets: `CLOUDFLARE_API_TOKEN` (a token
-with Account > Cloudflare Pages > Edit) and `CLOUDFLARE_ACCOUNT_ID`. A new Pages project is made
-with `npx wrangler pages project create NAME --production-branch main`.
-
-Each site is its own origin: an installed app, its autosaved document and its settings belong to
-the site they were made on. Move a document between sites by saving it to a file or a share link.
-
-The window opened by `uv run cassim` is for development. Native desktop (Windows, macOS, Linux) and
-mobile (Android, iOS) builds with `flet build` are possible later but not started; see
-[PLAN.md](PLAN.md) section 13 and NFR-PORT-004 in [docs/SRS.md](docs/SRS.md).
+**Set-up (done once).** `cassim.app` is a zone on the Cloudflare account. The workflow needs two
+repository secrets: `CLOUDFLARE_API_TOKEN` (Account: Workers Scripts Edit; zone cassim.app:
+Workers Routes Edit and DNS Edit) and `CLOUDFLARE_ACCOUNT_ID`. A Redirect Rule sends
+`www.cassim.app` to `cassim.app`.
 
 ## Development
 

@@ -1,5 +1,7 @@
 """Build the installable, offline static site (FR-PWA-001 to FR-PWA-004).
 
+    python -m tools.publish --site WORKER [--dist DIR]
+    python -m tools.publish --list-sites stable|testing
     python -m tools.publish [--bundle all|tin] [--source NAME] [--dist DIR]
                             [--base-url SUBPATH] [--cdn]
 
@@ -10,9 +12,14 @@ and icons, and replace Flutter's self-unregistering service worker with a versio
 one. `index.html` gets a loading screen and a browser-status bridge.
 
 A bundle (decision 0032 item 8) is the shell and a list of devices: `all` holds every built
-device (`cassim-app`, `cassim-calc`), and each device's short name (`tin`) builds that device
+device (cassim.app and beta.cassim.app), and each device's short name (`tin`) builds that device
 alone for its own site. The build writes its own `cassim/bundle.py`, copies only the listed
 devices, unpacks only the engine packages they name, and reports the download size.
+
+`--site` builds one of the sites in `cassim.sites` (a Cloudflare Worker, decision 0043) into
+`build/<worker>`, with the Worker's `wrangler.json`, ready for `wrangler deploy --config`.
+`--list-sites` prints the Workers a stable or testing deploy builds, one per line, for the Deploy
+workflow: every site comes from that one table.
 """
 
 from __future__ import annotations
@@ -43,6 +50,8 @@ if TYPE_CHECKING:
     from PIL.ImageDraw import ImageDraw as PILDraw
     from PIL.ImageFont import FreeTypeFont
     from PIL.ImageFont import ImageFont as PILFont
+
+    from cassim.sites import Site
 
 ROOT = Path(__file__).resolve().parents[1]
 # Outside the repo: Flet honours .gitignore, and build/ is ignored.
@@ -785,9 +794,25 @@ def unpack_wheels(dist: Path, wheels: list[Path], target: Path, runs_at: str) ->
         compile_tree(target, runs_at, keep_source=False)
 
 
+def build_stamp() -> str:
+    """The build's date (UTC) and commit, `2026-12-03 · 1e6ba40`, shown after the version on
+    Home and in About, so a report can name the exact build; the date alone outside Git."""
+    date = time.strftime("%Y-%m-%d", time.gmtime())
+    done = subprocess.run(
+        ("git", "rev-parse", "--short=7", "HEAD"),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    commit = done.stdout.strip() if done.returncode == 0 else ""
+    return f"{date} · {commit}" if commit else date
+
+
 def copy_cassim(target: Path, dist: Path, runs_at: str, bundle: Bundle, *, ui: bool) -> None:
     """Copy the bundle's `cassim` package (with or without the UI) into `target` and compile it."""
     versions = shipped_versions(lock_file(dist), pyodide_version(dist), bundle)
+    versions["Build"] = build_stamp()
     copy_package(target, bundle, ui=ui, versions=versions)
     if same_python(dist):
         compile_tree(target / "cassim", f"{runs_at}/cassim", keep_source=True)
@@ -859,9 +884,10 @@ def write_engine_zip(dist: Path, bundle: Bundle) -> None:
 
 ICON_INK = "#e8e8e8"
 # A single-app site's icon carries its Home symbol where the testing icon carries β: the
-# double-struck N for the Nspire, < > for Pseudocode & Python and a flask for Scientific
+# double-struck N for the Nspire, a double-struck C for the ClassPad, < > for Pseudocode & Python
+# and a flask for Scientific
 # (`cassim.app.home`). Drawn in strokes, so the icon font needs no more glyphs.
-ICON_MARKS = ("nspire", "pseudocode", "scientific")
+ICON_MARKS = ("nspire", "classpad", "pseudocode", "scientific")
 
 
 def draw_mark(draw: PILDraw, kind: str, cx: float, cy: float, h: float) -> None:
@@ -879,6 +905,16 @@ def draw_mark(draw: PILDraw, kind: str, cx: float, cy: float, h: float) -> None:
         )
         draw.line((left, top, right, bottom), fill=ICON_INK, width=w)
         draw.line((right, bottom, right, top), fill=ICON_INK, width=w)
+    elif kind == "classpad":  # a double-struck C: an open ring, its left side split by a thin line
+        r = h * 0.46
+        box = (cx - r, cy - r, cx + r, cy + r)
+        draw.arc(box, start=50, end=310, fill=ICON_INK, width=w)
+        split = cx - r + w * 1.25
+        draw.line(
+            (split, cy - r * 0.55, split, cy + r * 0.55),
+            fill=THEME,
+            width=max(1, round(w * 0.35)),
+        )
     elif kind == "pseudocode":  # < >
         for sign in (-1, 1):
             tip, back = cx + sign * h * 0.5, cx + sign * h * 0.14
@@ -1201,9 +1237,51 @@ def build(
     print(size_report(dist, bundle))
 
 
+def deployed_sites(target: str) -> list[Site]:
+    """The sites a deploy builds: testing is the beta site; stable is the all-in-one site and
+    one site for each device in the bundle (the help pages deploy on their own)."""
+    from cassim import bundle, devices, sites
+
+    if target == "testing":
+        return [sites.BETA]
+    return [sites.STABLE, *(devices.SITES[device_id] for device_id in bundle.DEVICES)]
+
+
+def site_named(worker: str) -> Site:
+    from cassim import devices, sites
+
+    for site in (sites.STABLE, sites.BETA, *devices.SITES.values()):
+        if site.worker == worker:
+            return site
+    msg = f"{worker!r} is not a CASSim site"
+    raise ValueError(msg)
+
+
+def write_worker_config(dist: Path, site: Site) -> None:
+    """The Worker's `wrangler.json` beside the site's files, and `.assetsignore` keeping it out
+    of the upload. Written after the offline cache, so neither is precached."""
+    from cassim import sites
+
+    config = json.dumps(sites.worker_config(site), indent=2) + "\n"
+    (dist / sites.CONFIG).write_text(config, encoding="utf-8", newline="\n")
+    (dist / ".assetsignore").write_text(sites.ASSETS_IGNORE, encoding="utf-8", newline="\n")
+
+
+def build_site(site: Site, dist: Path | None = None) -> Path:
+    """Build `site` into `dist` (default `build/<worker>`) with its Worker config."""
+    dist = (dist or ROOT / "build" / site.worker).resolve()
+    build(dist, "", bundles()[site.bundle], source=site.source)
+    write_worker_config(dist, site)
+    return dist
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     known = bundles()
+    parser.add_argument("--site", help="build this site's Worker (cassim.sites) into build/<it>")
+    parser.add_argument(
+        "--list-sites", choices=("stable", "testing"), help="print a deploy's Workers and stop"
+    )
     parser.add_argument("--bundle", choices=sorted(known), default="all")
     parser.add_argument("--source", help="site name shown in About and update status")
     parser.add_argument("--dist", type=Path, default=DEFAULT_DIST)
@@ -1221,6 +1299,13 @@ def main() -> None:
     args = parser.parse_args()
     if args.dev_icons:
         write_dev_icons()
+        return
+    if args.list_sites:
+        print("\n".join(site.worker for site in deployed_sites(args.list_sites)))
+        return
+    if args.site:
+        dist = None if args.dist == DEFAULT_DIST else args.dist
+        build_site(site_named(args.site), dist)
         return
     build(
         args.dist.resolve(),

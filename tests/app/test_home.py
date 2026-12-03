@@ -360,3 +360,21 @@ def test_home_is_centred_in_the_window() -> None:
     frame = cast(ft.Container, home.control)
     assert frame.alignment == ft.Alignment.TOP_CENTER
     assert frame.expand
+
+
+def test_home_shows_the_exact_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Home ends with the version, build date and commit, as About shows them, so a report can
+    name the build (release structure, decision 0043)."""
+    monkeypatch.setattr(
+        "cassim.app.about.bundle.VERSIONS", {"CASSim": "0.3.0", "Build": "2026-12-03 · 1e6ba40"}
+    )
+    shell = FakeShell()
+    page = shell.page
+    page.width, page.height = 1600, 900
+    page.add = page.controls.append  # ty: ignore[invalid-assignment]
+    page.update = lambda: None  # ty: ignore[invalid-assignment]
+    home = Home(cast(Any, shell), lambda _item: None)
+    home.draw()
+    column = cast(ft.Column, cast(ft.Container, home.control).content)
+    last = cast(ft.Text, column.controls[-1])
+    assert last.value.endswith("0.3.0 · 2026-12-03 · 1e6ba40")
