@@ -22,6 +22,7 @@ ENTRY = "Type an entry, then EXE (Enter)"
 # no role or name to find them by. `line_input` fails if the text field does not appear.
 VIEWPORT: ViewportSize = {"width": 1280, "height": 800}
 LINE_KEY = (552, 555)
+FRACTION_KEY = (613, 555)
 # Each flow is the entries a student types into Main, in order, and the results the ClassPad
 # shows. Checked against the engine; [TBC] on ClassPad Manager for the decimals' digits.
 METHODS_FLOWS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -151,6 +152,14 @@ def test_the_2d_entry_line_takes_the_computers_keys(browser: Browser, site) -> N
         assert app.type_2d("7*6") == "42"
         assert app.type_2d("1/4+1/4") == "1/2"
         assert app.type_2d("ans+1") == "3/2"
+        assert app.type_2d("+1") == "5/2"  # an operator first works on ans
+        # Tab goes to the fraction's next box and stays the page's: the keys after it still
+        # reach the entry line (it moved the browser's focus too: Simon, 2026-12-04)
+        page.mouse.click(*FRACTION_KEY)
+        page.keyboard.type("1", delay=80)
+        page.keyboard.press("Tab")
+        assert app.type_2d("4") == "1/4"
+        assert app.type_2d("7*6") == "42"
     finally:
         page.close()
 

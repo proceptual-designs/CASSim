@@ -14,6 +14,7 @@ from __future__ import annotations
 from cassim.device.profile import Profile
 from cassim.devices import Device, Engine
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.entry import KEYMAP
 from cassim.doc.document import PageType, PageTypes
 
 HELP_PAGE = "ClassPad.html"  # docs/wiki/ClassPad.md
@@ -27,7 +28,9 @@ def status(settings: object) -> str:
 PROFILE = Profile(
     name="ClassPad",
     handheld={},
-    computer={},
+    # The 2D entry line's keys: the published page keeps the browser from acting on them too
+    # (Tab moved the browser's focus as well as the cursor: Simon, 2026-12-04)
+    computer=KEYMAP,
     modifiers=(),
     keypad=(),
     status=status,

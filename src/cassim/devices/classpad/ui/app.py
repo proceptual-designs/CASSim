@@ -119,6 +119,8 @@ APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's name
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
+ENTRY_HEIGHT = 44  # px: the 2D entry box in Computer view, at least
+ENTRY_LEAD = 120  # px of a long 2D entry kept in view before its cursor
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
     "assistant": "Algebra mode (Assistant is not built yet)",
@@ -159,6 +161,7 @@ class ClassPadApp:
         self.catalog_chosen = ""  # the line selected: a second tap, or INPUT, types it
         # One list kept for the app's life: a new one each refresh would scroll back to its top
         self.catalog_view = ft.ListView(spacing=0)
+        self.entry_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=0)  # kept: see _draw_entry
         self.shift = False  # Shift waits for the next hard key
         width, height = self.page.width, self.page.height
         self.view = sizes.starting_view(width, height)
@@ -239,6 +242,17 @@ class ClassPadApp:
                 menus.INTERACTIVE, lambda item: self.interact(item.command)
             ),
         )
+        self.menus_open = 0  # the menu bar's menus showing: their keys are not the entry line's
+        for menu in (
+            self.cassim_menu,
+            self.doc_menu,
+            self.settings_menu,
+            self.edit_menu,
+            self.action_menu,
+            self.interactive_menu,
+        ):
+            menu.on_open = lambda _: self._menu_shown(1)
+            menu.on_close = lambda _: self._menu_shown(-1)
         self.dialog_values: dict[str, ft.TextField | ft.Dropdown] = {}
         self.dialog_problems = ft.Text("", size=13)
         self.interacting = ("", 0, 0)  # the entry line and selection an Interactive item acts on
@@ -632,7 +646,8 @@ class ClassPadApp:
         box.border = None if self.device else ft.Border.all(1, self.theme.chip_edge)
         box.border_radius = 0 if self.device else 4
         box.padding = ft.Padding.all(0) if self.device else ft.Padding.symmetric(horizontal=8)
-        box.height = None if self.device else 44
+        if self.device:
+            box.height = None
         keyboard = self._keyboard_type()
         for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
             field.keyboard_type = keyboard
@@ -2354,14 +2369,20 @@ class ClassPadApp:
             self._analysis_key(action)
         elif action and self._on_table() and not self.editor_focused:
             self._table_key(action)
-        elif self.two_d and self.app_name == MAIN_APP:
-            self._entry_key(event)
+        elif self.two_d and self.app_name == MAIN_APP and not self.menus_open:
+            self._entry_key(event)  # an open menu's arrows and Enter are its own
+
+    def _menu_shown(self, change: int) -> None:
+        self.menus_open = max(0, self.menus_open + change)
 
     def _entry_key(self, event: ft.KeyboardEvent) -> None:
         """A computer's key typed into the 2D entry line (it is a drawing, not a text field)."""
-        name = key_name(
-            event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta
-        )
+        key = event.key
+        if key.startswith("Numpad ") and key[7:].isdigit():
+            key = key[7:]  # the numeric keypad's digits have no name of their own
+        name = key_name(key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta)
+        if name == "ctrl+z" and event.shift:
+            name = "ctrl+y"  # `key_name` drops Shift from a command letter: this one is redo
         entry = self.entry2d
         edits = {"ctrl+c": "copy", "ctrl+x": "cut", "ctrl+v": "paste"}
         if name is None:
@@ -2560,9 +2581,19 @@ class ClassPadApp:
             hold=lambda path, pos: self._place_entry(path, pos, extend=True),
         )
         drawn = line.build(self.entry2d.editor)
-        self.math_entry.content = ft.Row([drawn], scroll=ft.ScrollMode.AUTO, spacing=0)
+        self.entry_row.controls = [drawn]
+        self.math_entry.content = self.entry_row
+        if not self.device:  # a matrix or a stacked fraction is taller than a line of text
+            self.math_entry.height = max(ENTRY_HEIGHT, line.height + 10)
         if update:
             _safe_update(self.math_entry)
+            # A long line scrolls to keep the cursor in view (the row is kept, so it stays
+            # where it was scrolled to between keys); a short one cannot scroll and stays put
+            self.page.run_task(self._follow_entry, max(0.0, line.cursor_x - ENTRY_LEAD))
+
+    async def _follow_entry(self, offset: float) -> None:
+        with contextlib.suppress(RuntimeError, AssertionError):
+            await self.entry_row.scroll_to(offset=offset, duration=0)
 
     def _place_entry(self, path: Sequence[tuple[int, int]], pos: int, *, extend: bool) -> None:
         """A tap in the 2D entry line: the cursor goes there (a long press selects up to it)."""
@@ -2743,12 +2774,20 @@ class ClassPadApp:
         if self.catalog_chosen not in {entry.name for entry in listed}:
             self.catalog_chosen = ""  # INPUT types only a name the list shows
         self.refresh()
+        self.page.run_task(self._catalog_top)
+
+    async def _catalog_top(self) -> None:
+        """The list is one kept control, so it stays scrolled between refreshes: a new letter
+        or Form shows its first names."""
+        with contextlib.suppress(RuntimeError, AssertionError):
+            await self.catalog_view.scroll_to(offset=0, duration=0)
 
     def next_catalog_form(self) -> None:
         forms = catalog_list.FORMS
         self.catalog_form = forms[(forms.index(self.catalog_form) + 1) % len(forms)]
         self.catalog_chosen = ""
         self.refresh()
+        self.page.run_task(self._catalog_top)
 
     def tap_catalog(self, entry: catalog_list.Entry) -> None:
         """A tap selects a line; a tap on the selected line types it."""
@@ -2853,7 +2892,8 @@ class ClassPadApp:
             return
         caret = len(text) if caret is None else caret
         field.value = text
-        self.selection = (caret, caret)
+        if field is self.field:  # the caret kept is that of the line the keys type into
+            self.selection = (caret, caret)
         field.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
         _safe_update(field)
 
@@ -3322,6 +3362,8 @@ class ClassPadApp:
         text = self.entry_text().strip()
         if not text or self.busy:
             return
+        if text[0] in CLASSPAD.syntax.ans_before:
+            text = "ans" + text  # as the device shows it; the 2D line has put it in already
         self.busy = True
         self.refresh()
         self.page.run_task(self._execute, text, self.editing)

@@ -1578,7 +1578,10 @@ class ScientificState:
         COMP. When the calculator changes, SETUP goes to the new calculator's defaults
         (`switch_display`; a restored calculator keeps the SETUP it was saved with)."""
         self.allowed_modes = modes
-        changed = self.linear_layout != linear or self.dialect != dialect or self.ti_model != model
+        # The model tells the TI-30XS from the TI-34; the other calculators differ by their
+        # modes and display, and a state loaded before its first layout has no model yet
+        other_model = "ti" in (dialect, self.dialect) and self.ti_model != model
+        changed = self.linear_layout != linear or self.dialect != dialect or other_model
         self.linear_layout = linear
         self.dialect = dialect
         self.ti_model = model
@@ -1991,7 +1994,11 @@ class ScientificState:
                 if len(fresh.ti_lists) != len(ti_data.LISTS):
                     fresh.ti_lists = [[], [], []]
             mode = data.get("mode", "COMP")
-            fresh.mode = mode if mode in ALL_MODES else "COMP"
+            # A TI MultiView has no modes of this kind and no key to leave one: a file saved
+            # in STAT or TABLE on another calculator opens in COMP there. (On the others the
+            # app switches an extra mode on for a file that needs it.)
+            lacking = self.dialect == "ti" and mode not in self.allowed_modes
+            fresh.mode = mode if mode in ALL_MODES and not lacking else "COMP"
             stat_type = data.get("stat_type", "1-VAR")
             fresh.stat_type = stat_type if stat_type in STAT_TYPES else "1-VAR"
             saved = data.get("variables", {})
