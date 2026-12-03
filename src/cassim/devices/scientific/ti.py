@@ -3,9 +3,9 @@
 The TI-30XS MultiView and TI-34 MultiView work unlike the other four: `mode` opens a screen of
 settings chosen with the arrows and enter, prb and angle are menus with two tabs, the seven
 variables x, y, z, t, a, b and c share one key pressed again for the next, and sto▸ types → so
-that enter stores. Everything here was read from TI's guidebooks (`references/scientific/` in
-the evidence repository); behaviour only, in CASSim's own words (decision 0028). Not yet checked
-on TI-SmartView.
+that enter stores. Their data editor and statistics are in `ti_data.py`. Everything here was
+read from TI's guidebooks (`references/scientific/` in the evidence repository); behaviour only,
+in CASSim's own words (decision 0028). Not yet checked on TI-SmartView.
 
 `press` sees each key before the shared state does and returns True when it has handled it; the
 menus are `MenuSpec`s like every other calculator's.
@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from cassim.devices.scientific import keys as k
+from cassim.devices.scientific import ti_data
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup, decimal
 from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Item, Tmpl, Tok
@@ -63,6 +64,7 @@ MODE_ROWS_34: tuple[tuple[str, ...], ...] = (
 # The guidebook's error names, for CASSim's error kinds.
 ERRORS = {"Math": "DOMAIN", "Syntax": "SYNTAX", "Stack": "MEMORY LIMIT", "Argument": "ARGUMENT"}
 TI34 = "ti34"  # the TI-34 MultiView layout's id: the model whose menus and settings differ
+LONG_MENU = 7  # a menu with more lines than this scrolls with its cursor
 MENU_KEYS = {"TI_PRB": "ti_prb", "TI_TRIG": "ti_trig", "TI_LOG": "ti_log", "TI_MATH": "ti_math"}
 
 
@@ -176,6 +178,14 @@ def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PL
     if state.screen == "ti_mode":
         _mode_key(state, key)
         return True
+    if state.screen == "ti_data":
+        ti_data.key(state, key, shift=shift)
+        return True
+    if state.screen == "ti_statsetup":
+        ti_data.setup_key(state, key)
+        return True
+    if state.screen == "menu":
+        return _menu_cursor(state, key)
     if state.screen not in ("calc",) and key not in ("TI_QUIT",):
         return False
     if (
@@ -226,11 +236,47 @@ def press(state: ScientificState, key: str, *, shift: bool) -> bool:  # noqa: PL
         case k.EQ if any(isinstance(item, Tok) and item.id == "→" for item in state.editor.items):
             _store(state)
             return True
-        case "TI_DATA" | "TI_STAT" | "TI_TABLE" | "TI_CONST" | "TI_SIMP":
+        case "TI_DATA":
+            ti_data.open_editor(state)
+            return True
+        case "TI_STAT":
+            state.open_menu("ti_stats")
+            return True
+        case "TI_TABLE" | "TI_CONST" | "TI_SIMP":
             state.message = ("Not built yet", "This key comes in a later CASSim version.")
             state.screen = "message"
             return True
     return _operations(state, key)
+
+
+def _menu_cursor(state: ScientificState, key: str) -> bool:
+    """In a menu: ▲ ▼ move a cursor and enter chooses what it is on (a number still chooses
+    at once), and quit goes home."""
+    spec = state.menu_spec()
+    count = len(spec.options)
+    match key:
+        case k.UP | k.DOWN if count and not (spec.up or spec.down):
+            state.ti_menu_at = (state.ti_menu_at + (1 if key == k.DOWN else -1)) % count
+        case k.EQ if count:
+            spec.pick(min(state.ti_menu_at, count - 1) + 1)
+        case "TI_QUIT":
+            state._to_calc()
+        case k.LEFT | k.RIGHT:
+            state.ti_menu_at = 0
+            return False  # the shared menu turns the tab
+        case _:
+            return False
+    return True
+
+
+def menu_lines(state: ScientificState, options: tuple[str, ...]) -> tuple[str, ...]:
+    """A menu's lines with ▸ on the cursor's; a long list shows the three around it."""
+    at = min(state.ti_menu_at, len(options) - 1)
+    marked = tuple(f"▸{text}" if i == at else text for i, text in enumerate(options))
+    if len(marked) <= LONG_MENU:
+        return marked
+    first = max(0, min(at - 1, len(marked) - 3))
+    return marked[first : first + 3]
 
 
 def _operations(state: ScientificState, key: str) -> bool:
@@ -426,7 +472,7 @@ def menu(state: ScientificState, name: str) -> MenuSpec | None:  # noqa: PLR0911
             return MenuSpec("CLEAR VAR", ("1:Yes", "2:No"), lambda n: _clear_variables(state, n))
         case "ti_reset":
             return MenuSpec("RESET", ("1:No", "2:Yes"), lambda n: _reset(state, n))
-    return _menu_34(state, name)
+    return _menu_34(state, name) or ti_data.menu(state, name)
 
 
 def _menu_34(state: ScientificState, name: str) -> MenuSpec | None:
