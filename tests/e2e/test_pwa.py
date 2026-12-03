@@ -490,7 +490,7 @@ def test_missing_cached_file_is_reported_and_repaired(
         assert page.evaluate(
             """async () => {
               const key = (await caches.keys()).find(k => k.startsWith("cassim-"));
-              return await (await caches.open(key)).delete("pyodide/python.bat");
+              return await (await caches.open(key)).delete("pyodide/package.json");
             }"""
         )
         page.reload(wait_until="load")

@@ -4,7 +4,7 @@ This page covers opening CASSim, installing it so it works offline, and a first 
 
 ## Open it
 
-Open <https://cassim.app/> in a recent version of Chrome, Safari, Edge or Firefox. The first visit downloads the whole app (about 90 MB) and can take a minute or more on a slow connection; a loading screen appears while the app starts. Later visits are much quicker.
+Open <https://cassim.app/> in a recent version of Chrome, Safari, Edge or Firefox. The first visit downloads the whole app (about 60 MB) and can take a minute or more on a slow connection; a loading screen appears while the app starts. Later visits are much quicker.
 
 CASSim opens to its Home screen, where you choose an app. To go straight to one, use or bookmark its link:
 

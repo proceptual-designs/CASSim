@@ -63,7 +63,7 @@ class Notice:
     name: str
     licence: str
     use: str
-    package: str = ""  # an engine package: shown only when a device in the build needs it
+    package: str = ""  # a package only some devices ship: shown only when the build has it
 
 
 # Third-party parts that ship with the build (NFR-LEG-003).
@@ -72,7 +72,7 @@ NOTICES = (
     Notice("Pyodide", "MPL-2.0", "Python in the browser"),
     Notice("SymPy", "BSD-3-Clause", "computer algebra", "sympy"),
     Notice("mpmath", "BSD-3-Clause", "numerical methods", "mpmath"),
-    Notice("openpyxl and et-xmlfile", "MIT", "spreadsheet files"),
+    Notice("openpyxl and et-xmlfile", "MIT", "spreadsheet files", "openpyxl"),
     Notice("msgpack, PyYAML, repath and six", "Apache-2.0 and MIT", "supporting libraries"),
     Notice("Noto Sans, Math, Symbols 2 and SC", "SIL OFL 1.1", "symbols the browser lacks"),
     Notice("Roboto Mono", "Apache-2.0", "the code editor and the Scientific display"),
@@ -86,13 +86,14 @@ NOTICES = (
 
 
 def notices() -> list[Notice]:
-    """The notices for this build: SymPy and mpmath only when a device's engine ships them."""
-    shipped = {
-        package
-        for device_id in bundle.DEVICES
-        if (engine := devices.load(device_id).engine) is not None
-        for package in engine.packages
-    }
+    """The notices for this build: SymPy and mpmath only when a device's engine ships them,
+    openpyxl only when a device's views do (`Device.packages`)."""
+    shipped: set[str] = set()
+    for device_id in bundle.DEVICES:
+        device = devices.load(device_id)
+        shipped.update(device.packages)
+        if device.engine is not None:
+            shipped.update(device.engine.packages)
     return [n for n in NOTICES if not n.package or n.package in shipped]
 
 
