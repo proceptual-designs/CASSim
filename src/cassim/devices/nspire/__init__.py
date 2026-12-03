@@ -15,4 +15,5 @@ DEVICE = Device(
     engine=Engine("cassim.device.engine", ("sympy", "mpmath"), dialect="nspire"),
     ui="cassim.devices.nspire.ui",
     storage="cassim.",  # today's keys (`cassim.autosave`), so saved documents are kept
+    packages=("openpyxl", "et_xmlfile"),  # XLSX Import and Export on the spreadsheet
 )

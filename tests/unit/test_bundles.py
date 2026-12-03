@@ -195,6 +195,51 @@ def test_the_engine_packages_come_from_the_devices() -> None:
     assert publish.bundles()["tin"].engine_packages == ["sympy", "mpmath"]
 
 
+def test_only_a_bundle_with_the_nspire_ships_openpyxl() -> None:
+    """The spreadsheet's XLSX Import and Export is the Nspire's; the other single-app builds
+    leave openpyxl out of their app archive."""
+    found = {name: b.app_packages for name, b in publish.bundles().items()}
+    assert found["tin"] == found["all"] == ["openpyxl", "et_xmlfile"]
+    assert found["pseudo"] == found["sci"] == found["cp"] == []
+
+
+def test_files_a_canvaskit_build_never_loads_are_removed(tmp_path: Path) -> None:
+    """Flutter's other renderers, symbol files and Pyodide's launchers are not published (nor
+    precached), and the skwasm build leaves the loader's list; a changed list stops the build."""
+    keep = [
+        "main.dart.js",
+        "canvaskit/canvaskit.wasm",
+        "canvaskit/chromium/canvaskit.wasm",
+        "pyodide/pyodide.asm.wasm",
+        "pyodide/python_stdlib.zip",
+    ]
+    drop = [
+        "main.dart.wasm",
+        "main.dart.mjs",
+        "canvaskit/skwasm.wasm",
+        "canvaskit/wimp.js",
+        "canvaskit/skwasm_heavy.wasm",
+        "canvaskit/experimental_webparagraph/canvaskit.wasm",
+        "canvaskit/canvaskit.js.symbols",
+        "canvaskit/chromium/canvaskit.js.symbols",
+        "pyodide/python.exe",
+        "pyodide/python",
+        "pyodide/pyodide.d.ts",
+    ]
+    for name in keep + drop:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"x" * 1000)
+    boot = tmp_path / "flutter_bootstrap.js"
+    canvaskit = '{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"}'
+    boot.write_text(f'{{"builds":[{publish.SKWASM_BUILD}{canvaskit}]}}', encoding="utf-8")
+    assert publish.remove_unused_files(tmp_path) == pytest.approx(len(drop) * 1000 / 1e6)
+    assert all((tmp_path / name).exists() for name in keep)
+    assert not any((tmp_path / name).exists() for name in drop)
+    assert boot.read_text(encoding="utf-8") == f'{{"builds":[{canvaskit}]}}'
+    with pytest.raises(SystemExit, match="build list changed"):
+        publish.remove_unused_files(tmp_path)
+
+
 def test_a_bundle_copies_only_its_devices_and_writes_its_own_list(tmp_path: Path) -> None:
     """FR-PROF-008: a bundle holds nothing another device needs."""
     devices = publish.ROOT / "src" / "cassim" / "devices"

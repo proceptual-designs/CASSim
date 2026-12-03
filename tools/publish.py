@@ -103,6 +103,19 @@ class Bundle:
                     found.append(package)
         return found
 
+    @property
+    def app_packages(self) -> list[str]:
+        """The PyPI packages the devices' views need beyond Flet (`Device.packages`), unpacked
+        into app.tar.gz: none for a bundle without the Nspire."""
+        from cassim import devices
+
+        found: list[str] = []
+        for device_id in self.devices:
+            for package in devices.load(device_id).packages:
+                if package not in found:
+                    found.append(package)
+        return found
+
 
 def product_for_site(bundle: Bundle, source: str) -> str:
     """Distinguish the all-in-one testing site without changing stable product names."""
@@ -846,8 +859,7 @@ def write_app_archive(dist: Path, bundle: Bundle) -> None:
             pypi_wheel("flet", flet_version()),
             pypi_wheel("repath", REPATH_VERSION),
             pyodide_wheel(dist, "six"),
-            pypi_wheel("openpyxl", package_version("openpyxl")),
-            pypi_wheel("et_xmlfile", package_version("et_xmlfile")),
+            *(pypi_wheel(name, package_version(name)) for name in bundle.app_packages),
         ]
         unpack_wheels(dist, wheels, root / "__pypackages__", f"{home}/__pypackages__")
         with tarfile.open(dist / "app.tar.gz", "w:gz") as archive:
@@ -1117,6 +1129,50 @@ def disable_unused_rive(dist: Path) -> None:
     main.write_text(text.replace(old, "case 0:q=null\ns=1\nbreak"), encoding="utf-8", newline="")
 
 
+# Files `flet publish` writes that a CanvasKit build never loads, yet the service worker would
+# download at install: Flutter's other renderers (skwasm with the WebAssembly build of the app,
+# wimp, the experimental paragraph CanvasKit), every debug symbol file, and Pyodide's
+# command-line launchers and TypeScript declarations. About 35 MB of every site (2026-12-03).
+UNUSED_FILES = (
+    "main.dart.wasm",
+    "main.dart.mjs",
+    "canvaskit/skwasm*",
+    "canvaskit/wimp*",
+    "canvaskit/experimental_webparagraph/*",
+    "**/*.symbols",
+    "pyodide/python",
+    "pyodide/python.bat",
+    "pyodide/python.exe",
+    "pyodide/python_cli_entry.mjs",
+    "pyodide/*.d.ts",
+)
+SKWASM_BUILD = (
+    '{"compileTarget":"dart2wasm","renderer":"skwasm","mainWasmPath":"main.dart.wasm",'
+    '"jsSupportRuntimePath":"main.dart.mjs"},'
+)
+
+
+def remove_unused_files(dist: Path) -> float:
+    """Delete `UNUSED_FILES` and the skwasm build from Flutter's build list, so the loader can
+    never ask for them; return the MB removed. CanvasKit is forced (`disable_unused_rive`
+    checks), and keeps both of its variants: chromium for Chrome and Edge, full for the rest."""
+    bootstrap = dist / "flutter_bootstrap.js"
+    boot = bootstrap.read_text(encoding="utf-8")
+    if boot.count(SKWASM_BUILD) != 1:
+        raise SystemExit("Flutter's build list changed; review UNUSED_FILES before publishing")
+    bootstrap.write_text(boot.replace(SKWASM_BUILD, ""), encoding="utf-8")
+    removed = 0
+    for pattern in UNUSED_FILES:
+        for file in dist.glob(pattern):
+            if file.is_file():
+                removed += file.stat().st_size
+                file.unlink()
+    for folder in ("canvaskit/experimental_webparagraph",):
+        if (dist / folder).is_dir() and not any((dist / folder).iterdir()):
+            (dist / folder).rmdir()
+    return removed / 1e6
+
+
 def precache_files(dist: Path) -> list[str]:
     return sorted(
         f.relative_to(dist).as_posix()
@@ -1233,6 +1289,7 @@ def build(
     run(*cmd, cwd=STAGE)
     patch_index(dist, bundle, cdn=cdn)
     disable_unused_rive(dist)
+    print(f"removed {remove_unused_files(dist):.1f} MB that a CanvasKit build never loads")
     if not cdn:
         vendor_pyodide(dist)
         vendor_fallback_fonts(dist)

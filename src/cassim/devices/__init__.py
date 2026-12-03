@@ -39,6 +39,9 @@ class Device:
     ui: str = ""  # the dotted name of its Flet UI module; "" until it has one
     storage: str = ""  # the prefix of its keys in browser storage
     help: str = ""  # its section of the help site
+    # Python packages its views need beyond Flet, unpacked into the app archive only when a
+    # bundle holds this device (the Nspire's spreadsheet reads and writes XLSX with openpyxl)
+    packages: tuple[str, ...] = ()
 
 
 # Where each device is published alone (`cassim.sites`; PLAN.md section 15.1): every device,
