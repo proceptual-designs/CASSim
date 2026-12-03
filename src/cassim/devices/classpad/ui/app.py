@@ -79,6 +79,7 @@ if TYPE_CHECKING:
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
+    from cassim.core.settings import Settings
     from cassim.device.wizard import Wizard
 
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
@@ -320,6 +321,7 @@ class ClassPadApp:
         self.analysis_menu = ft.SubmenuButton(content="Analysis", controls=self._analysis_menu())
         self.analysis: Analysis | None = None  # Trace or a G-Solve item on the graph
         self.editor_focused = False  # a Graph Editor line has the computer's keys
+        self.debug = False  # `#/classpad/debug` prints results for the end-to-end tests
         # each device menu and its label (the ⚙ menu has an icon)
         self.device_menus: dict[ft.SubmenuButton, str] = {
             self.settings_menu: "",
@@ -949,7 +951,11 @@ class ClassPadApp:
             problem.value, problem.visible = function.error, bool(function.error)
             problem.color = theme.error
             label = self.graph_labels[function.name]
-            label.color = colours[f"curve{index % len(_CURVES) + 1}"]
+            curve = index % len(_CURVES)
+            # y5's black is the screen's ink: off the device the editor is on CASSim's panel,
+            # where it would vanish in a dark theme, so it takes the panel's text colour
+            on_panel = not self.device and _CURVES[curve] == "screen_text"
+            label.color = theme.panel_text if on_panel else colours[f"curve{curve + 1}"]
             label.size, field.text_size = size, size
             label.width = px(30) if self.device else 34
             field.border = ft.InputBorder.NONE if self.device else None
@@ -1024,6 +1030,8 @@ class ClassPadApp:
         source, error = await self.calculator.define_graph(name, expression)
         function.define(source, error)
         self.refresh()
+        if self.debug:
+            print(f"CASSIM: DEFINED {name} {error or 'ok'}", flush=True)
 
     async def _define_graphs(self) -> None:
         """Define every Graph Editor entry that holds an expression (an opened document)."""
@@ -1435,6 +1443,9 @@ class ClassPadApp:
         found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
         self.analysis = Analysis(action, name, found=found, other=other, given=given)
         self.refresh()
+        if self.debug:
+            shown = gsolve.readout(action, found[0]) if found else "No Solution"
+            print(f"CASSIM: GRAPH {shown}", flush=True)
 
     def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
         """The values a G-Solve item needs: x (y-Cal), y (x-Cal), or a lower and an upper x
@@ -2243,7 +2254,12 @@ class ClassPadApp:
 
     # ---- the shell --------------------------------------------------------------------------
 
-    async def start(self, **_options: object) -> None:
+    async def start(self, settings: Settings | None = None, **_options: object) -> None:
+        """Open the app. `settings` (the command line's `--course` and `--set`) replace the
+        Basic Format of the document recovered."""
+        # The route only (`#/classpad/debug`): a preview's host is named after its branch
+        route = (getattr(self.page, "url", "") or "").partition("#")[2]
+        self.debug = "debug" in route
         self.page.title = f"{about.product_name()} ClassPad"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
@@ -2256,8 +2272,10 @@ class ClassPadApp:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
-        await self._restore()
+        chosen = None if settings is None else basic_format.from_core(settings)
+        await self._restore(chosen)
         self.refresh()
+        print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
 
     def unmount(self) -> None:
         self.shell.changed = lambda: None
@@ -2996,6 +3014,9 @@ class ClassPadApp:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
             self._set_entry("", field=self.entry)
             self.editing = None
+            if self.debug and self.area.pairs:  # the entry calculated or changed
+                last = self.area.pairs[-1 if editing is None else editing]
+                print(f"CASSIM: RESULT {last.error or last.text}", flush=True)
         except asyncio.CancelledError:
             pass  # the entry stays in the entry line, as typed
         finally:
@@ -3039,8 +3060,10 @@ class ClassPadApp:
             self.autosaved = text
             self.shell.write(AUTOSAVE_KEY, text)
 
-    async def _restore(self) -> None:
-        """The document open before a reload, calculated again; a first visit starts empty."""
+    async def _restore(self, chosen: Settings | None = None) -> None:
+        """The document open before a reload, calculated again; a first visit starts empty.
+        `chosen` (the command line's settings) replaces its Basic Format before the entries
+        are calculated, so the history shown is in the settings shown."""
         await self.saved.start()
         text = await self.shell.read(AUTOSAVE_KEY)
         try:
@@ -3048,10 +3071,14 @@ class ClassPadApp:
         except DocumentFileError:
             kept = None
         if kept is not None:
+            if chosen is not None:
+                kept = dataclasses.replace(kept, settings=chosen)
             await self._open(kept)
             self.doc_name = self.saved.current.stored or kept.name
         else:
             self.saved.fresh()
+            if chosen is not None:
+                self.calculator.settings = chosen
         self.restored = True
 
     async def _open(self, kept: document.Saved) -> None:

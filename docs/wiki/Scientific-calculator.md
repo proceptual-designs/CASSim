@@ -2,7 +2,7 @@
 
 CASSim Scientific is a natural-display scientific calculator of the kind used in Australian schools for Years 7–10, VCE General Mathematics and the non-CAS parts of Methods and Specialist. Its keys can follow the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series or the HP 10s series, so what students practise here carries over to their own calculator: see [[Choosing your calculator]].
 
-Open it from the Home screen of <https://cassim-app.pages.dev/>, or use its own site, <https://cassim-sci.pages.dev/>, which opens straight into it.
+Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://scientific.cassim.app/>, which opens straight into it.
 
 > CASSim Scientific is an independent simulator. It is not an approved exam calculator. Its behaviour has been checked against the makers' own emulators, but not yet against a physical calculator; see [[What works and what does not yet]].
 

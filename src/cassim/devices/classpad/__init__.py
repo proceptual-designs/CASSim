@@ -4,8 +4,9 @@
 - `main`: the Main application's model, a history of entries and results (slice 8e).
 - `ui/`: its Flet views, imported only by the shell.
 
-It is not in a bundle yet (`cassim.bundle.PREVIEW`): `uv run cassim --app classpad` opens it in
-development, and Home shows it as coming soon until release 1 (FR-PROF-013).
+It is in the all-in-one bundle (`cassim.bundle.DEVICES`) from 0.3.0: Home opens it on the
+testing and stable sites (FR-PROF-013), and it has a site of its own, classpad.cassim.app
+(`cassim.sites`, decision 0043).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from cassim.devices import Device, Engine
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.doc.document import PageType, PageTypes
 
-HELP_PAGE = "ClassPad.html"  # [TBC] its help section, with release 1
+HELP_PAGE = "ClassPad.html"  # docs/wiki/ClassPad.md
 
 
 def status(settings: object) -> str:

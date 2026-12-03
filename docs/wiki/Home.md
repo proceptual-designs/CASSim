@@ -14,13 +14,15 @@ CASSim is still being built. See [[What works and what does not yet]] before you
 
 ## Where to find CASSim
 
-Open <https://cassim-app.pages.dev/>. It opens to a Home screen where you choose an app. Each app also has its own site, which opens straight into that app and installs as its own icon, and a testing site has the newest changes. [[Which site to use]] lists them all. These help pages are at <https://cassim-wiki.pages.dev/>.
+Open <https://cassim.app/>. It opens to a Home screen where you choose an app. Each app also has its own site, which opens straight into that app and installs as its own icon, and a beta site has the newest changes. [[Which site to use]] lists them all. These help pages are at <https://help.cassim.app/>.
 
 ## Help pages
 
-**Getting going:** [[Getting started]], [[Which site to use]], [[What works and what does not yet]], [[Reporting a problem]]
+**Getting going:** [[Getting started]], [[Which site to use]], [[What works and what does not yet]], [[Roadmap]], [[Reporting a problem]]
 
 **Nspire:** [[Nspire calculator|Nspire]], [[The views|The two views]], [[Keys and shortcuts]], [[Menus]], [[Settings]], [[Documents and sharing]], [[Text interface]]
+
+**ClassPad:** [[ClassPad]]
 
 **Pseudocode & Python:** [[Pseudocode & Python|Pseudocode]], [[Pseudocode syntax]], [[Pseudocode algorithms]]
 

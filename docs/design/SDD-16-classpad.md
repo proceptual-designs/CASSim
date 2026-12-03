@@ -7,7 +7,7 @@ Conventions: clean room (decision 0028). Behaviour, menu structure, names, synta
 
 ## 1. Purpose and decisions
 
-The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (`cassim-cp`, bundle `cp`; PLAN.md section 15). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
+The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (classpad.cassim.app, Worker `cassim-classpad`, bundle `cp`; PLAN.md section 15). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
 
 Decisions (Simon, 2026-11-30):
 
@@ -99,7 +99,7 @@ Differences from the Nspire dialect that the parser and catalogue must handle (d
 ### 4.2 Settings and display
 
 - Basic Format: Standard or Decimal, Algebra or Assistant, Real or Complex, Radian, Degree or Grad, Normal 1, Normal 2, Fix 0–9 or Sci 0–9, Descending Order, Variable is Real, Q1 and Q3 on data. Defaults are Standard, Algebra, Real, Radian and Normal 1. The status bar shows `Alg Standard Real Rad`, and tapping an item toggles it.
-- VCE presets (FR-CPD-005) for Methods, Specialist and General: [TBC] with Simon, which settings each course expects.
+- VCE presets (FR-CPD-005) for Methods, Specialist and General, proposed 2026-12-03 as the Nspire's presets in the ClassPad's words (`dialect/settings.py` `COURSES`): Methods is the device's default (Standard, Real, Radian, Normal 1); Specialist is Complex; General is Decimal and Degree. `--course` opens the ClassPad with one. [TBC] with VCE teachers who use the ClassPad.
 - Normal 1 shows 10 significant digits, in exponent form below 10⁻² and from 10¹⁰ (`1.666666667ᴇ−3`, `2.5ᴇ+10`, with an explicit sign). Normal 2 changes form below 10⁻⁹. Fix and Sci as in the guide. The canonical symbols stay CASSim's (`ⅇ`, `ⅈ`, `ᴇ`, `π`, `∞`), and the ClassPad formatter decides where they appear.
 - Results: solutions as lists `{x=−2,x=3}`, `No Solution`, `Undefined`, `TRUE` and `FALSE`, `const(1)` and `constn(1)`. A mixed exact and decimal entry in Standard mode, and Decimal mode's `^0.5`, are open (section 9).
 - Errors: the guide's error list (digest section 5.1) becomes the dialect's error table, with CASSim's own message wording where the device's wording is more than a short label.
@@ -142,7 +142,7 @@ Each slice is one or more feature branches, held to the usual `local_ci` and bat
 | 8d | ClassPad dialect, Tier 1: syntax, catalogue (solve, diff, ∫, lim, Σ, factor, expand, simplify, approx, combine, propFrac, tExpand and tCollect, dSolve, matrices, vectors, complex, distributions), formatter, errors, settings | Tier 1 manual and inferred cases pass or are strict xfail | L |
 | 8e | Main UI: history with cascade, Action and Interactive menus and dialogs, soft keyboard, status bar, Basic Format, Save and Open (SDD-15), skin; Home choice enabled; `cp` bundle | E2E: Methods and Specialist exam-style flows (FR-CPD-005); profile switching | L |
 | 8f | Graph & Table (section 5) | Graph snapshots; G-Solve cases | M |
-| — | **Release 1**: Main plus Graph & Table on `cassim-calc` (testing), then `cassim-cp` on a release | Simon's check on the testing site | |
+| — | **Release 1**: Main plus Graph & Table on beta.cassim.app (testing), then cassim.app and classpad.cassim.app with 0.3.0 | Simon's check on the testing site | |
 | 8g | Emulator check, first pass (section 9) | Cases upgraded or fixed | M |
 | 8h | Statistics, Spreadsheet, Sequence, Financial (release 2) | General flows | L |
 

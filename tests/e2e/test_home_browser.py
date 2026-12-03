@@ -46,7 +46,7 @@ def test_home_chooses_an_app_and_a_reload_returns_home(browser: Browser, site) -
         classpad = page.get_by_role("button", name=re.compile("Classpad"))
         pseudocode = page.get_by_role("button", name=re.compile("^Pseudocode"))
         expect(nspire).to_be_enabled()
-        expect(classpad).to_be_disabled()
+        expect(classpad).to_be_enabled()  # the ClassPad is in the bundle (0.3.0)
         expect(pseudocode).to_be_enabled()
         assert not any(line == "CASSIM: UI" for line in logs)
 

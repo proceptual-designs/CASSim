@@ -236,6 +236,13 @@ class Home:
                     width=self.card_width,
                 ),
                 ft.Column([self._card(choice) for choice in choices], spacing=8),
+                # The exact build, so a report can name it (as About does)
+                ft.Text(
+                    f"{about.product_name()} {about.version_line()}",
+                    size=12,
+                    color=self.theme.menu_hint,
+                    selectable=True,
+                ),
             ],
             spacing=10,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,

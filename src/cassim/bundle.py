@@ -5,10 +5,12 @@ in the repo, lists every built device, so the tests and `flet run` behave as the
 """
 
 NAME = "all"
-DEVICES = ("nspire", "pseudocode", "scientific")
-# Devices being built: in development `--app` opens one (it is then on Home too), but no build
-# lists them, so no site ships them. Published bundle files have no PREVIEW.
-PREVIEW = ("classpad",)
+DEVICES = ("nspire", "pseudocode", "scientific", "classpad")
+# Devices being built: in development `--app` opens one (it is then on Home too), and only the
+# testing site's build lists them (`tools.publish`, source CASSim-calc), so no stable site
+# ships them. Published bundle files have no PREVIEW. None now: the ClassPad joined DEVICES
+# in 0.3.0.
+PREVIEW: tuple[str, ...] = ()
 SOURCE = "Development"
 # The versions a build ships, for the About box: in the browser the UI worker has no package
 # metadata for CASSim and no SymPy at all (it is in the engine worker). Empty here: the About box

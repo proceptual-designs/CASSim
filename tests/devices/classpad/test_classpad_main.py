@@ -7,6 +7,7 @@ device being built is not offered on Home), FR-DOC-003, FR-DOC-010 and FR-PROF-0
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import math
 from collections.abc import Callable, Coroutine, Sequence
@@ -20,8 +21,8 @@ from cassim import bundle
 from cassim.app import sizes
 from cassim.app.appearance import Appearance
 from cassim.app.home import home_choices
-from cassim.app.main import Application
 from cassim.app.shell import BrowserOffers
+from cassim.core.settings import PRESETS
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -229,19 +230,14 @@ def test_clicking_an_entry_changes_it_and_recalculates_below() -> None:
     assert not app.editing_label.visible
 
 
-def test_the_classpad_is_a_preview_opened_by_name_and_not_in_any_bundle() -> None:
-    """FR-PROF-013: until release 1 Home shows it as coming soon; in development `--app
-    classpad` opens it."""
-    assert "classpad" not in bundle.DEVICES
-    assert "classpad" in bundle.PREVIEW
-    assert not next(c for c in home_choices(bundle.DEVICES) if c.id == "classpad").available
+def test_the_classpad_is_in_the_bundle_and_on_home() -> None:
+    """FR-PROF-013: from 0.3.0 the all-in-one bundle holds the ClassPad, so Home opens it on
+    every site; a single-device build without it still shows it as coming soon."""
+    assert "classpad" in bundle.DEVICES
+    assert "classpad" not in bundle.PREVIEW
+    assert next(c for c in home_choices(bundle.DEVICES) if c.id == "classpad").available
+    assert not next(c for c in home_choices(("nspire",)) if c.id == "classpad").available
     assert load("classpad").ui == "cassim.devices.classpad.ui"
-    shell = SimpleNamespace(available_devices=(), home=None, route="/")
-    page: Any = SimpleNamespace(run_task=lambda *_: None)
-    app = Application(page, options={"app": "classpad"}, shell=shell)  # ty: ignore[invalid-argument-type]
-    assert "classpad" in app.available
-    plain = Application(page, options={}, shell=shell)  # ty: ignore[invalid-argument-type]
-    assert "classpad" not in plain.available
 
 
 @pytest.mark.parametrize("item", ["format", "domain", "angle"])
@@ -976,6 +972,22 @@ def test_the_keys_type_into_the_graph_editors_line() -> None:
     app.show_app("main")
     app.press(hard("7"))
     assert app.entry.value == "abc7"
+
+
+def test_the_graph_editors_black_labels_show_on_the_dark_panel() -> None:
+    """y5 and y10 are drawn in the screen's black: on the device's light screen they stay
+    black, and in Computer view, on CASSim's panel, they take the panel's text colour."""
+    app = sized(1200, 800)
+    app.show_app("graph")
+    theme = app.theme
+    assert app.view == "computer"
+    for name in ("y5", "y10"):
+        assert app.graph_labels[name].color == theme.panel_text
+    assert app.graph_labels["y1"].color == theme.graph_blue
+    app.cassim_action("view:handheld")
+    app.show_app("graph")
+    for name in ("y5", "y10"):
+        assert app.graph_labels[name].color == theme.screen_text
 
 
 def test_the_zoom_menu_and_view_window() -> None:
@@ -1897,3 +1909,49 @@ def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
     assert content.controls[1].value == "x is empty"
+
+
+def test_course_presets_are_the_nspires_in_the_classpads_words() -> None:
+    """FR-CPD-005: Methods is the device's default, Specialist Complex, General Decimal and
+    Degree; `--course` opens the ClassPad with them."""
+    for course, chosen in basic_format.COURSES.items():
+        mine = basic_format.settings(chosen)
+        assert basic_format.from_core(PRESETS[course]) == mine
+        assert mine.digits == "normal1"
+    assert basic_format.COURSES["methods"] == basic_format.DEFAULTS
+    assert basic_format.COURSES["methods"] is not basic_format.DEFAULTS
+    fixed = basic_format.from_core(dataclasses.replace(PRESETS["methods"], digits="fix2"))
+    assert fixed.digits == "fix2"  # `--set digits=fix2` is kept; the Nspire's float8 is not
+    assert basic_format.from_core(PRESETS["methods"]).digits == "normal1"
+    shell = FakeShell(None)
+    app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.start(settings=PRESETS["general"]))
+    assert basic_format.status_words(app.calculator.settings)[1:] == ("Decimal", "Real", "Deg")
+
+
+def test_debug_lines_come_from_the_route_not_the_host() -> None:
+    """`#/classpad/debug` prints the e2e lines; a preview's host named after a branch such as
+    `fix/debug-panel` does not."""
+    for url, debug in (
+        ("https://fix-debug-panel-cassim-beta.example.workers.dev/#/classpad", False),
+        ("http://127.0.0.1:8550/#/classpad/debug", True),
+    ):
+        shell = FakeShell()
+        shell.page.url = url
+        app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
+        asyncio.run(app.start())
+        assert app.debug is debug, url
+
+
+def test_course_settings_reach_the_history_recalculated_after_a_reload() -> None:
+    """`--course` replaces the recovered document's Basic Format before its entries are
+    calculated again, so the history is in the settings the status bar shows."""
+    store: dict[str, str] = {}
+    app = started(store)
+    app.toggle("angle")  # Deg
+    type_entry(app, "sin(30)")
+    assert app.area.pairs[-1].text == "1/2"
+    again = ClassPadApp(FakeShell(store))  # ty: ignore[invalid-argument-type]
+    asyncio.run(again.start(settings=PRESETS["methods"]))  # Radian
+    assert again.status_words["angle"].value == "Rad"
+    assert again.area.pairs[-1].text != "1/2"

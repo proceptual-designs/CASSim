@@ -84,7 +84,7 @@ UPDATE_MESSAGES = {
 
 def update_message(result: str) -> str:
     if result == "current":
-        version = dict(about.versions())["CASSim"]
+        version = about.bundle.VERSIONS.get("CASSim") or about.version_line({})
         return f"{about.product_name()} {version} from {about.bundle.SOURCE} is up to date."
     return UPDATE_MESSAGES.get(result, UPDATE_MESSAGES["offline"]).format(
         product=about.product_name()

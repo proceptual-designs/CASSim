@@ -1,0 +1,45 @@
+# ClassPad
+
+CASSim's ClassPad app is a simulator of the Casio fx-CP400 ClassPad II for VCE Mathematical Methods and Specialist Mathematics. It has the calculator's **Main** and **Graph & Table** applications, with its menus, keyboards and settings arranged as on the device.
+
+Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://classpad.cassim.app/>, which opens straight into it.
+
+> The ClassPad app is new (version 0.3.0) and is an independent simulator: it is not made or endorsed by Casio, and it is not an approved exam calculator. Its answers are checked against Casio's ClassPad Manager software, but some answer forms are still being checked; see [[What works and what does not yet]].
+
+## Main
+
+Type an entry and press **EXE** (or Enter). Each entry and its result stay in the history, and the last 30 are kept.
+
+- **Changing an entry.** Tap or click an entry above, change it and press EXE: that entry is calculated again, and so is every entry below it.
+- **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it.
+- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc and Number type at the caret, as on the device. On a computer you can type the same entries: `^` for powers, `sqrt(`, `pi` for π and `@e` for e.
+- **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
+- **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
+
+Some commands are spelt as the ClassPad spells them, not as the Nspire does: `diff(` for a derivative, `∫(` for an integral, `approx(` for a decimal, and in the distributions the standard deviation comes before the mean (`normCDf(-1,1,1,0)`).
+
+## Graph & Table
+
+Choose Graph & Table from the icon panel's **Menu**.
+
+- **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE to draw it; tick or untick a line to show or hide it. Each line can be used in Main too: `y1(2.5)`.
+- **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Auto, Original, Square, Round, Integer, Previous and the quick windows. Drag, pinch or use the mouse wheel to move and zoom.
+- **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point.
+- **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window.
+- **Sketch** draws points, lines, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
+- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step.
+
+## Views, documents and settings
+
+- The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.
+- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim.json` files. A document keeps the settings, the Main entries, the Graph Editor and the window, and your work comes back after a reload.
+- **CASSim ▸ Appearance…** changes the theme for every app.
+
+## Not built yet
+
+- The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
+- 2D (natural) input, and the Catalog and Advance keyboards.
+- Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
+- Share links for ClassPad documents.
+
+Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

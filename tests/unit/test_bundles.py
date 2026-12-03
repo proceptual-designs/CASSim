@@ -13,6 +13,8 @@ import pytest
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from tools import publish
 
+from cassim import bundle as repo_bundle
+
 
 def test_pyodide_download_retries_transient_server_failure() -> None:
     """FR-PWA-002: a temporary CDN failure must not break an offline build."""
@@ -103,7 +105,7 @@ def test_icon_font_draws_beta_not_a_missing_glyph() -> None:
     assert ImageChops.difference(stable.convert("RGB"), marked.convert("RGB")).getbbox()
 
 
-@pytest.mark.parametrize("bundle_name", ["tin", "pseudo", "sci"])
+@pytest.mark.parametrize("bundle_name", ["tin", "cp", "pseudo", "sci"])
 def test_single_app_icons_carry_their_home_symbol(tmp_path: Path, bundle_name: str) -> None:
     """A single-app site's icon has its Home symbol where the testing icon has β, so each
     installed app is told apart from the all-in-one app and from the others."""
@@ -314,3 +316,31 @@ def test_pypi_wheels_have_hashes_in_uv_lock() -> None:
         assert len(publish.locked_wheel_sha256(found[0])) == 64
     with pytest.raises(RuntimeError, match="not in uv"):
         publish.locked_wheel_sha256("nothing-0.0-py3-none-any.whl")
+
+
+def test_only_the_testing_site_holds_the_devices_being_built() -> None:
+    """FR-PROF-013: a device being built (`cassim.bundle.PREVIEW`; none since the ClassPad
+    joined the bundle in 0.3.0, so one is patched in) is on the testing site's Home, and no
+    stable site ships it until it is released."""
+    built: list[publish.Bundle] = []
+
+    class Staged(Exception):
+        pass
+
+    def stage(_version: str, chosen: publish.Bundle) -> None:
+        built.append(chosen)
+        raise Staged
+
+    for source in ("CASSim-calc", "CASSim-app"):
+        with (
+            patch.object(repo_bundle, "PREVIEW", ("prime",)),
+            patch.object(publish, "stage", stage),
+            pytest.raises(Staged),
+        ):
+            publish.build(Path("unused"), "", source=source)
+    testing, stable = built
+    assert "prime" in testing.devices
+    assert "prime" not in stable.devices
+    assert "classpad" in stable.devices
+    assert testing.devices[: len(stable.devices)] == stable.devices
+    assert publish.with_preview(publish.bundles()["tin"]).devices == ("nspire",)
