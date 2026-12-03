@@ -147,8 +147,8 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-004 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py` and 5 more |
 | FR-FIN-001 | Must | `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/app/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_page.py` |
-| FR-GRAPH-002 | Must | `tests/app/test_graph_gesture_redraw.py`, `tests/app/test_graphs_view.py`, `tests/devices/classpad/test_classpad_gsolve.py` and 9 more |
-| FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_gsolve.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_sketch.py` and 3 more |
+| FR-GRAPH-002 | Must | `tests/app/test_graph_gesture_redraw.py`, `tests/app/test_graphs_view.py`, `tests/devices/classpad/test_classpad_examples.py` and 10 more |
+| FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_gsolve.py`, `tests/devices/classpad/test_classpad_main.py` and 4 more |
 | FR-GRAPH-004 | Must | `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py`, `tests/unit/test_graph_sampling.py` |
 | FR-GRAPH-005 | Should | `tests/devices/classpad/test_classpad_main.py` |
 | FR-GRAPH-006 | Must | `tests/app/test_computer_columns.py`, `tests/device/test_sheet_scene.py`, `tests/unit/test_graph_page.py` and 2 more |
@@ -224,7 +224,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EDT-003 | Should | `tests/app/test_pseudocode_view.py` |
 | FR-EDT-004 | Should | `tests/app/test_pseudocode_view.py` |
 | FR-EDT-006 | Should | `tests/runtime/test_pseudocode_syntax.py` |
-| FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_main.py` |
+| FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-CPD-002 | Could | `tests/corpus/test_classpad_corpus.py`, `tests/unit/test_classpad_dialect.py` |
 | FR-CPD-005 | Could | `tests/devices/classpad/test_classpad_main.py`, `tests/e2e/test_classpad_browser.py` |
 | FR-FX-MOD-001 | Must | `tests/devices/scientific/test_scientific_calc.py` |
