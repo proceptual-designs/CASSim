@@ -220,6 +220,7 @@ def test_files_a_canvaskit_build_never_loads_are_removed(tmp_path: Path) -> None
         "canvaskit/wimp.js",
         "canvaskit/skwasm_heavy.wasm",
         "canvaskit/experimental_webparagraph/canvaskit.wasm",
+        "canvaskit/experimental_webparagraph/chromium/canvaskit.wasm",  # the whole folder goes
         "canvaskit/canvaskit.js.symbols",
         "canvaskit/chromium/canvaskit.js.symbols",
         "pyodide/python.exe",

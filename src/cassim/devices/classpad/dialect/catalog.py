@@ -11,6 +11,7 @@
 - `fMin` and `fMax` give the value and where it is, `{MinValue=3,x=2}`, and take bounds.
 """
 
+import math
 from collections.abc import Callable, Iterator, Sequence
 
 from cassim.core import angles, ast
@@ -566,7 +567,6 @@ def _integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return map_value(lambda value: Expr(cas.approximate(raw_of(value))), found)
 
 
-_MOST_COUNTS = 100_000  # invPoissonCDf stops looking here
 _AREA_TOLERANCE = 1e-12  # a cumulative area equal to the one given, to rounding, is enough
 
 
@@ -574,14 +574,19 @@ _AREA_TOLERANCE = 1e-12  # a cumulative area equal to the one given, to rounding
 def _inverse_poisson(host: Host, args: list[Value]) -> Value:
     """`invPoissonCDf(p,λ)`: the smallest x with P(X<=x) at least p (the Examples booklet's
     `0714`: p 0.8074 and λ 2.26 give 3)."""
-    area = cas.real_float(raw_of(args[0]))
-    if area is None:
+    del host
+    area, rate = (cas.real_float(raw_of(arg)) for arg in args)
+    if area is None or rate is None:
         raise TIError(DATA_TYPE)
-    if not 0 <= area <= 1:
+    if not 0 <= area <= 1 or rate <= 0:
         raise TIError(DOMAIN)
-    cumulative = _shared("poissCdf").run
-    for count in range(_MOST_COUNTS):
-        below = cumulative(host, [args[1], Expr(cas.integer(count))])  # ty: ignore
-        if (cas.real_float(raw_of(below)) or 0.0) >= area - _AREA_TOLERANCE:
+    # A running total of the terms, each from its logarithm so a large λ neither overflows nor
+    # underflows: milliseconds even for λ = 10^5, where adding up poissCdf from 0 at each count
+    # took minutes. The answer is within a few hundred σ of λ, so the search stops there.
+    below = 0.0
+    last = int(rate + 400 * math.sqrt(rate) + 100)
+    for count in range(last + 1):
+        below += math.exp(count * math.log(rate) - rate - math.lgamma(count + 1))
+        if below >= area - _AREA_TOLERANCE:
             return Expr(cas.integer(count))
-    raise TIError(DOMAIN)
+    return Expr(cas.integer(last))

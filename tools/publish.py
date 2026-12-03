@@ -1138,7 +1138,6 @@ UNUSED_FILES = (
     "main.dart.mjs",
     "canvaskit/skwasm*",
     "canvaskit/wimp*",
-    "canvaskit/experimental_webparagraph/*",
     "**/*.symbols",
     "pyodide/python",
     "pyodide/python.bat",
@@ -1146,6 +1145,7 @@ UNUSED_FILES = (
     "pyodide/python_cli_entry.mjs",
     "pyodide/*.d.ts",
 )
+UNUSED_FOLDERS = ("canvaskit/experimental_webparagraph",)  # removed with all they hold
 SKWASM_BUILD = (
     '{"compileTarget":"dart2wasm","renderer":"skwasm","mainWasmPath":"main.dart.wasm",'
     '"jsSupportRuntimePath":"main.dart.mjs"},'
@@ -1153,23 +1153,25 @@ SKWASM_BUILD = (
 
 
 def remove_unused_files(dist: Path) -> float:
-    """Delete `UNUSED_FILES` and the skwasm build from Flutter's build list, so the loader can
-    never ask for them; return the MB removed. CanvasKit is forced (`disable_unused_rive`
-    checks), and keeps both of its variants: chromium for Chrome and Edge, full for the rest."""
+    """Delete `UNUSED_FILES`, `UNUSED_FOLDERS` and the skwasm build from Flutter's build list,
+    so the loader can never ask for them; return the MB removed. CanvasKit is forced
+    (`disable_unused_rive` checks), and keeps both of its variants: chromium for Chrome and
+    Edge, full for the rest."""
     bootstrap = dist / "flutter_bootstrap.js"
     boot = bootstrap.read_text(encoding="utf-8")
     if boot.count(SKWASM_BUILD) != 1:
         raise SystemExit("Flutter's build list changed; review UNUSED_FILES before publishing")
-    bootstrap.write_text(boot.replace(SKWASM_BUILD, ""), encoding="utf-8")
+    bootstrap.write_text(boot.replace(SKWASM_BUILD, ""), encoding="utf-8", newline="")
     removed = 0
     for pattern in UNUSED_FILES:
         for file in dist.glob(pattern):
             if file.is_file():
                 removed += file.stat().st_size
                 file.unlink()
-    for folder in ("canvaskit/experimental_webparagraph",):
-        if (dist / folder).is_dir() and not any((dist / folder).iterdir()):
-            (dist / folder).rmdir()
+    for folder in (dist / name for name in UNUSED_FOLDERS):
+        if folder.is_dir():
+            removed += sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+            shutil.rmtree(folder)
     return removed / 1e6
 
 

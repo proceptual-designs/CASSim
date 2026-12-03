@@ -2,6 +2,7 @@
 """The ClassPad's CAS dialect, slice 8d (SDD-16 sections 3 and 4): registered beside the
 Nspire's but not the default; its numbers, words, errors, store key and solution lists."""
 
+import time
 from decimal import Decimal
 
 import pytest
@@ -353,3 +354,19 @@ def test_a_family_with_a_parameter_in_its_step_and_an_empty_list_with_a_conditio
 
 def test_inv_poisson_cdf_refuses_an_area_outside_0_to_1() -> None:
     assert classpad().eval("invPoissonCDf(1.5,2)").text == "Domain"
+    assert classpad().eval("invPoissonCDf(0.5,-2)").text == "Domain"
+
+
+def test_inv_poisson_cdf_agrees_with_poisson_cdf_and_is_quick_for_a_large_rate() -> None:
+    """Batch review 2026-12-03: it added up poissCdf from 0 at every count, which took minutes
+    for a large λ (Cancel must work within 1 s, NFR-PERF-004)."""
+    session = classpad()
+    for area, rate in ((0.8074, 2.26), (0.5, 7), (0.05, 30), (0.999, 4)):
+        found = int(session.eval(f"invPoissonCDf({area},{rate})").text)
+        below = float(session.eval(f"poissonCDf(0,{found},{rate})").text)
+        assert below >= area
+        if found:
+            assert float(session.eval(f"poissonCDf(0,{found - 1},{rate})").text) < area
+    started = time.perf_counter()
+    assert 5000 < int(session.eval("invPoissonCDf(0.999,5000)").text) < 5300
+    assert time.perf_counter() - started < 1
