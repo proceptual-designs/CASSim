@@ -138,6 +138,14 @@ Defaults: **Approx, Radian, 6 digits** in the standalone Code view (integer ÷ i
 
 Exact values (Q41, decided 2026-11-04): in the first release `sqrt(2)`, `π` and similar are reals in every mode. Exact surd and index forms through the CAS engine, in Auto and Exact modes on CAS pages, are a Could (FR-PSE-012).
 
+**To do: complex numbers in the app (asked 2026-12-04).** The runtime already reads `1+2i`, `1+2ⅈ` and `complex(1,2)` and has the Real/Complex domain setting (`Settings.complex_domain`), but the app does not offer it, so this is half built. Still to do:
+
+- A Real/Complex choice in the app's settings, beside Approx and Radian, kept with the document.
+- Exact complex arithmetic: `(1+2i)*(3-i)` prints `5.+5.ⅈ` now, where exact parts should give `5+5ⅈ`.
+- `ⅈ` in the √π palette, with what the typing aid turns into it.
+- The complex functions (`re`, `im`, `conj`, `arg`, the modulus by `| |`), and what they become in Python (`cmath`, `.real`, `.imag`).
+- Trace tables and the translation to Python for complex values, tests against the corpus, and the syntax help page.
+
 ## 9 Diagnostics
 
 Which spellings warn or are rejected is set by the syntax file; the table shows the defaults. Messages are in pseudocode terms (line number, the construct, what was expected), never Python tracebacks.
