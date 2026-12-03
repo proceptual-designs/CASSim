@@ -30,7 +30,7 @@ The size of the window picks the view until one is chosen. The skin is CASSim's 
 the theme's colours (`keyboards.ICON_PANEL`, `HARD_KEYS`, `KEYPAD`); Shift gives the guide's
 second functions.
 
-Still to come in slice 8e: 2D input and the Catalog and Advance keyboards.
+Still to come in slice 8e: 2D input.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.devices.classpad import (
     HELP_PAGE,
+    catalog_list,
     document,
     gsolve,
     menus,
@@ -144,6 +145,10 @@ class ClassPadApp:
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
         self.capitals = False  # CAPS on the Var and abc keyboards
+        self.catalog_form = catalog_list.FORMS[0]  # the Catalog keyboard's Form
+        self.catalog_letter = ""  # the letter its list starts from
+        self.catalog_page = 0  # which six letter buttons show
+        self.catalog_chosen = ""  # the line selected: a second tap, or INPUT, types it
         self.shift = False  # Shift waits for the next hard key
         width, height = self.page.width, self.page.height
         self.view = sizes.starting_view(width, height)
@@ -2477,14 +2482,15 @@ class ClassPadApp:
 
     def _draw_keyboard(self) -> None:
         """The soft keyboard: its tabs down the left, its keys beside them. On the device's
-        screen the tabs are Math1 to abc, with a last tab for the second page (Number here)."""
+        screen the tabs are Math1 to abc, with a last tab for the second page (Catalog, Advance
+        and Number)."""
         theme, px = self.theme, self.plan.px
-        page_two = self.keyboard_name not in kb.NAMES[:6]
+        page_two = self.keyboard_name not in kb.NAMES[: kb.PAGE_ONE]
         names: tuple[str, ...] = kb.NAMES
         tab_size: tuple[float, float] = (66, 30)
         gap: float = 3
         if self.device:
-            names = kb.NAMES[6:] if page_two else kb.NAMES[:6]
+            names = kb.NAMES[kb.PAGE_ONE :] if page_two else kb.NAMES[: kb.PAGE_ONE]
             gap = px(skin.KEYBOARD_GAP)
             tab_size = (px(skin.TABS_W), (px(skin.KEYBOARD_H - 6) - 6 * gap) / 7)
 
@@ -2506,7 +2512,7 @@ class ClassPadApp:
 
         tabs = [tab(name) for name in names]
         if self.device:  # the tabs' other page, as the device's arrows give it
-            other = kb.NAMES[0] if page_two else kb.NAMES[6]
+            other = kb.NAMES[0] if page_two else kb.NAMES[kb.PAGE_ONE]
             arrow = ft.Text("▲" if page_two else "▼", size=px(10), color=theme.key_text)
             tabs.append(
                 self._key_box(
@@ -2520,11 +2526,139 @@ class ClassPadApp:
         self.keyboard_tabs.controls = tabs
         self.keyboard_tabs.spacing = gap
         self.keyboard_keys.spacing = gap
+        if self.keyboard_name == kb.CATALOG:
+            self.keyboard_keys.controls = self._catalog_controls(gap)
+            return
         board = kb.keyboard(self.keyboard_name, capitals=self.capitals)
         self.keyboard_keys.controls = [
             ft.Row([self._key(key, len(row)) for key in row], spacing=gap, tight=True)
             for row in board.rows
         ]
+
+    def _catalog_controls(self, gap: float) -> list[ft.Control]:
+        """The Catalog keyboard: letter buttons between ◀ and ▶, the alphabetical list from the
+        chosen letter on, then Form, INPUT and EXE. A tap selects a line; a second tap, or
+        INPUT, types it. A name CASSim does not have yet is greyed."""
+        theme, px = self.theme, self.plan.px
+        device = self.device
+        row_h = px(skin.KEY_ROW_H) if device else 34
+        width = px(skin.soft_key_width(1)) if device else 5 * 58 + 4 * gap
+        size = px(12) if device else 13
+
+        def button(
+            label: str,
+            on_click: Callable[[], None] | None,
+            count: int,
+            tip: str,
+            *,
+            on: bool = False,
+        ) -> ft.Control:
+            text = ft.Text(
+                label,
+                size=size,
+                color=theme.menu_disabled
+                if on_click is None
+                else theme.ctrl_on_text
+                if on
+                else theme.key_text,
+                no_wrap=True,
+            )
+            return self._key_box(
+                text,
+                None if on_click is None else (lambda _: on_click()),
+                size=((width - (count - 1) * gap) / count, row_h),
+                bgcolor=theme.ctrl_on if on else theme.key,
+                tip=tip,
+            )
+
+        shown = catalog_list.letters(self.catalog_page)
+        letters = ft.Row(
+            [
+                button("◀", lambda: self.turn_catalog_letters(-1), 8, "Earlier letters"),
+                *(
+                    button(
+                        c,
+                        lambda c=c: self.jump_catalog(c),
+                        8,
+                        f"Names from {c}",
+                        on=c == self.catalog_letter,
+                    )
+                    for c in shown
+                ),
+                button("▶", lambda: self.turn_catalog_letters(1), 8, "Later letters"),
+            ],
+            spacing=gap,
+            tight=True,
+        )
+        lines: list[ft.Control] = [
+            ft.Container(
+                ft.Text(
+                    entry.name,
+                    size=size,
+                    color=(theme.ctrl_on_text if entry.name == self.catalog_chosen
+                           else theme.screen_text if entry.built else theme.menu_disabled),
+                    no_wrap=True,
+                ),
+                bgcolor=theme.ctrl_on if entry.name == self.catalog_chosen else None,
+                padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                tooltip=None if entry.built else "Not in CASSim's ClassPad yet",
+                on_click=(lambda _, entry=entry: self.tap_catalog(entry)) if entry.built else None,
+            )
+            for entry in catalog_list.listed(self.catalog_form, self.catalog_letter)
+        ]  # fmt: skip
+        listing = ft.Container(
+            ft.ListView(lines, spacing=0),
+            width=width,
+            height=4 * row_h + 3 * gap,
+            bgcolor=theme.screen,
+            border=ft.Border.all(1, theme.key),
+        )
+        chosen = bool(self.catalog_chosen)
+        foot = ft.Row(
+            [
+                button(
+                    f"Form: {self.catalog_form}", self.next_catalog_form, 3,
+                    "Which names are listed: all, functions or commands",
+                ),
+                button(
+                    "INPUT", self.input_catalog if chosen else None, 3,
+                    "Type the selected name at the caret",
+                ),
+                button("EXE", lambda: self.press(kb.Key("EXE", action=kb.EXE)), 3, "Calculate"),
+            ],
+            spacing=gap,
+            tight=True,
+        )  # fmt: skip
+        return [letters, listing, foot]
+
+    def turn_catalog_letters(self, step: int) -> None:
+        self.catalog_page = (self.catalog_page + step) % catalog_list.pages()
+        self.refresh()
+
+    def jump_catalog(self, letter: str) -> None:
+        """A letter button: the list starts from the names with that letter (again: from A)."""
+        self.catalog_letter = "" if letter == self.catalog_letter else letter
+        self.refresh()
+
+    def next_catalog_form(self) -> None:
+        forms = catalog_list.FORMS
+        self.catalog_form = forms[(forms.index(self.catalog_form) + 1) % len(forms)]
+        self.catalog_chosen = ""
+        self.refresh()
+
+    def tap_catalog(self, entry: catalog_list.Entry) -> None:
+        """A tap selects a line; a tap on the selected line types it."""
+        if entry.name == self.catalog_chosen:
+            self.input_catalog()
+            return
+        self.catalog_chosen = entry.name
+        self.refresh()
+
+    def input_catalog(self) -> None:
+        """INPUT: the selected name at the caret, a function with its opening bracket."""
+        found = [e for e in catalog_list.entries() if e.name == self.catalog_chosen and e.built]
+        if found:
+            self.press(kb.Key(found[0].name, found[0].text))
 
     def _key(self, key: kb.Key, count: int = 5) -> ft.Control:
         theme, px = self.theme, self.plan.px

@@ -28,7 +28,7 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import document, keyboards, menus, number_table
+from cassim.devices.classpad import catalog_list, document, keyboards, menus, number_table
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
@@ -2030,3 +2030,115 @@ def test_course_settings_reach_the_history_recalculated_after_a_reload() -> None
     asyncio.run(again.start(settings=PRESETS["methods"]))  # Radian
     assert again.status_words["angle"].value == "Rad"
     assert again.area.pairs[-1].text != "1/2"
+
+
+# ---- the Catalog and Advance keyboards (SDD-16 section 4.3; check 1, D1 screenshots)
+
+
+def test_the_second_tab_page_is_catalog_advance_and_number() -> None:
+    assert keyboards.NAMES[keyboards.PAGE_ONE :] == ("Catalog", "Advance", "Number")
+    phone = sized(360, 740)
+    phone.show_keyboard("Math1")
+    assert len(phone.keyboard_tabs.controls) == 7  # six tabs and ▼
+    phone.show_keyboard("Advance")
+    assert len(phone.keyboard_tabs.controls) == 4  # three tabs and ▲
+
+
+def test_the_advance_keyboard_has_the_device_rows_and_greys_what_is_not_built() -> None:
+    rows = [[key.label for key in row] for row in keyboards.ADVANCE.rows]
+    assert rows[0] == ["Line", "int", "!", "nPr", "nCr"]
+    assert rows[1] == ["aₙ", "bₙ", "cₙ", "rSlv"]
+    assert rows[2] == ["ₙ₊₁", "ₙ₊₂", "n"]
+    assert rows[-1] == ["⌫", "Copy", "Paste", "ans", "EXE"]
+    greyed = {key.label for row in keyboards.ADVANCE.rows for key in row if not key.enabled}
+    assert {"aₙ", "ₙ₊₁", "Γ", "H", "Line"} <= greyed
+    assert not {"int", "!", "nPr", "nCr", "rSlv", "n"} & greyed
+
+
+def test_advance_keys_type_commands_that_calculate() -> None:
+    app = started()
+    app.show_keyboard("Advance")
+    press(app, "nCr")
+    app.show_keyboard("Number")
+    press(app, "5", ",", "2", ")", "EXE")
+    assert (app.area.pairs[-1].entry, app.area.pairs[-1].text) == ("nCr(5,2)", "10")
+    press(app, "5")
+    app.show_keyboard("Advance")
+    press(app, "!", "EXE")
+    assert app.area.pairs[-1].text == "120"
+
+
+def test_the_catalog_is_alphabetical_with_functions_bracketed() -> None:
+    """Digest 2.4: functions are listed with an opening bracket and commands without."""
+    names = [entry.name for entry in catalog_list.entries()]
+    assert names == sorted(names, key=str.casefold)
+    assert len(names) == len({name.casefold() for name in names})
+    assert {"solve(", "expand(", "sin(", "Define", "and"} <= set(names)
+    functions = catalog_list.listed("Func")
+    commands = catalog_list.listed("Cmd")
+    assert all(entry.function for entry in functions)
+    assert not any(entry.function for entry in commands)
+    assert len(functions) + len(commands) == len(names)
+
+
+def test_a_catalog_letter_jumps_along_the_list() -> None:
+    from_s = catalog_list.listed("All", "S")
+    assert from_s[0].name[:1].casefold() == "s"
+    assert from_s[-1] == catalog_list.entries()[-1]  # the list runs on to its end
+    assert catalog_list.listed("All", "") == catalog_list.entries()
+    assert catalog_list.letters(0) == "ABCDEF"
+    assert catalog_list.letters(catalog_list.pages() - 1) == "UVWXYZ"
+    shown = "".join(catalog_list.letters(page) for page in range(catalog_list.pages()))
+    assert set(shown) == set(catalog_list.LETTERS)
+
+
+def test_a_catalog_name_cassim_lacks_is_listed_but_cannot_be_typed() -> None:
+    lacking = [entry for entry in catalog_list.entries() if not entry.built]
+    assert lacking  # the menus' greyed commands keep their places here too
+    app = started()
+    app.show_keyboard("Catalog")
+    app.tap_catalog(lacking[0])
+    app.input_catalog()
+    assert app.entry.value == ""
+
+
+def test_catalog_input_types_the_selected_name_and_a_second_tap_does_too() -> None:
+    app = started()
+    page: Any = app.page
+    app.show_keyboard("Catalog")
+    assert len(app.keyboard_keys.controls) == 3  # the letters, the list, and Form INPUT EXE
+    expand = next(entry for entry in catalog_list.entries() if entry.name == "expand(")
+    app.tap_catalog(expand)
+    assert app.catalog_chosen == "expand("
+    assert app.entry.value == ""  # one tap selects only
+    app.input_catalog()
+    assert app.entry.value == "expand("
+    app.show_keyboard("Number")
+    press(app, "(")
+    app.entry.value = "expand((x+1)^2"
+    app.selection = (len(app.entry.value), len(app.entry.value))
+    press(app, ")", "EXE")
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "x^2+2*x+1"
+    app.show_keyboard("Catalog")
+    factor = next(entry for entry in catalog_list.entries() if entry.name == "factor(")
+    app.tap_catalog(factor)
+    app.tap_catalog(factor)
+    assert app.entry.value == "factor("
+
+
+def test_the_catalog_form_cycles_and_a_letter_tapped_twice_goes_back_to_the_top() -> None:
+    app = started()
+    app.show_keyboard("Catalog")
+    assert app.catalog_form == "All"
+    app.next_catalog_form()
+    assert app.catalog_form == "Func"
+    app.next_catalog_form()
+    app.next_catalog_form()
+    assert app.catalog_form == "All"
+    app.jump_catalog("S")
+    assert app.catalog_letter == "S"
+    app.jump_catalog("S")
+    assert app.catalog_letter == ""
+    app.turn_catalog_letters(-1)
+    assert catalog_list.letters(app.catalog_page) == "UVWXYZ"

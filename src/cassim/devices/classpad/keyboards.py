@@ -248,12 +248,55 @@ NUMBER = Keyboard(
     ),
 )
 
-NAMES = ("Math1", "Math2", "Math3", "Trig", "Var", "abc", "Number")
+_SEQUENCE_TIP = "Sequences come with the Sequence application"
+_TRANSFORM_TIP = "Not in CASSim's ClassPad yet"
+
+
+def _later(label: str, tip: str) -> Key:
+    """A key the device has and CASSim does not yet: it keeps its place, greyed."""
+    return Key(label, tip=tip)
+
+
+# The Advance keyboard (check 1, D1-advance-keyboard): the sequence terms and the transforms are
+# on the device only so far.
+ADVANCE = Keyboard(
+    "Advance",
+    (
+        (
+            _TOP[0],
+            _key("int", "int(", "The integer part"),
+            _key("!", tip="Factorial"),
+            _key("nPr", "nPr(", "Permutations"),
+            _key("nCr", "nCr(", "Combinations"),
+        ),
+        (
+            _later("aₙ", _SEQUENCE_TIP),
+            _later("bₙ", _SEQUENCE_TIP),
+            _later("cₙ", _SEQUENCE_TIP),
+            _key("rSlv", "rSolve(", "Solve a recurrence relation"),
+        ),
+        (_later("ₙ₊₁", _SEQUENCE_TIP), _later("ₙ₊₂", _SEQUENCE_TIP), _letter("n")),
+        (
+            _later("ℱ", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("ℱ⁻¹", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("ℒ", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("ℒ⁻¹", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("Γ", _TRANSFORM_TIP),
+        ),
+        (_later("δ", _TRANSFORM_TIP), _later("δ(n)", _TRANSFORM_TIP), _later("H", _TRANSFORM_TIP)),
+        _BOTTOM,
+    ),
+)
+
+CATALOG = "Catalog"  # a list, not a grid of keys (`catalog_list.py`)
+PAGE_ONE = 6  # the tabs before ▼: Math1 to abc
+NAMES = ("Math1", "Math2", "Math3", "Trig", "Var", "abc", CATALOG, "Advance", "Number")
 
 
 def keyboard(name: str, *, capitals: bool = False) -> Keyboard:
     """The keyboard on tab `name`; Var and abc show capitals after CAPS."""
-    fixed = {"Math1": MATH1, "Math2": MATH2, "Math3": MATH3, "Trig": TRIG, "Number": NUMBER}
+    fixed = {"Math1": MATH1, "Math2": MATH2, "Math3": MATH3, "Trig": TRIG, "Number": NUMBER,
+             "Advance": ADVANCE}  # fmt: skip
     if name in fixed:
         return fixed[name]
     if name == "Var":
