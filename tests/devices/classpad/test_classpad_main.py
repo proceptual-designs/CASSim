@@ -476,6 +476,10 @@ def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
             {"lower": "0", "upper": "2", "n": "8", "p": "0.3"},
             "binomialCDf(0,2,8,0.3)",
         ),
+        # Batch review 2026-12-03: the Poisson items ran with one argument before they had dialogs
+        ("poissonPDf", {"x": "3", "rate": "2.26"}, "poissonPDf(3,2.26)"),
+        ("poissonCDf", {"lower": "0", "upper": "3", "rate": "2.26"}, "poissonCDf(0,3,2.26)"),
+        ("invPoissonCDf", {"area": "0.8074", "rate": "2.26"}, "invPoissonCDf(0.8074,2.26)"),
         # ClassPad emulator check 1, part C
         (
             "∫",
