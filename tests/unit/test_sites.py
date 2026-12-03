@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 from tools import preview, publish, wiki_site
 
 from cassim import bundle, devices, sites
@@ -84,6 +85,16 @@ def test_the_deploy_workflow_builds_from_the_table() -> None:
     pinned = re.search(r"WRANGLER: npx --yes (wrangler@\S+)", workflow)
     assert pinned is not None
     assert preview.WRANGLER[-1] == pinned.group(1)
+
+
+def test_a_release_is_tagged_even_though_changes_is_skipped() -> None:
+    """On a push to `release` the `changes` job is skipped, which skips every job after it
+    unless that job's condition starts with always(): v0.3.0 deployed but was not tagged."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "deploy.yml").read_text("utf-8"))
+    condition = workflow["jobs"]["tag"]["if"]
+    assert condition.startswith("always()")
+    assert "needs.site.result == 'success'" in condition
+    assert "needs.release-check.result == 'success'" in condition
 
 
 @pytest.mark.parametrize(

@@ -153,7 +153,11 @@ to a page that does not exist fails the build.
 **Previews.** To try a branch on a phone or tablet before it merges, run `python -m tools.preview`
 in its worktree. It builds the beta site and uploads it as a preview version of the `cassim-beta`
 Worker, at `https://<branch>-cassim-beta.<account>.workers.dev/` (wrangler prints the address).
-Nothing is deployed and no GitHub Actions minutes are used. It needs `npx wrangler login` once.
+Nothing is deployed and no GitHub Actions minutes are used. It needs Node.js 22 and a Cloudflare
+login on this machine, once: `npx wrangler login`, which opens a browser to sign in. `--alias NAME`
+names the preview instead of the branch, and `--no-build` uploads the last build again. A preview's
+address is public to anyone who has it, and uploading the same alias again replaces it. Its Home
+shows the commit, with `+dirty` when the worktree has uncommitted changes.
 
 **A stable release.** Releases are small and frequent: a minor version for a new app or a visible
 feature, a patch for fixes.

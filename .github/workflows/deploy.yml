@@ -170,7 +170,11 @@ jobs:
 
   tag:
     needs: [release-check, site]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    # always(): on a release push `changes` is skipped, and a skipped job anywhere upstream
+    # skips this one by default even when the sites deployed (v0.3.0 was not tagged so)
+    if: >-
+      always() && needs.release-check.result == 'success' && needs.site.result == 'success'
+      && github.event_name == 'push' && github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
