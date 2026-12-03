@@ -20,7 +20,7 @@ from enum import StrEnum
 from cassim.core.builtin_names import is_builtin, spelling
 from cassim.core.dialect import default_dialect
 from cassim.device.accents import next_accent
-from cassim.device.templates import GRIDS, SPECS, WALKED, Kind
+from cassim.device.templates import GRIDS, SPECS, WALKED, Kind, spec_of
 
 __all__ = [
     "EMPTY_SLOT",
@@ -1119,7 +1119,7 @@ def _linear(row: Row) -> str:
         if isinstance(node, str):
             out.append(node)
             continue
-        spec = SPECS[node.kind]
+        spec = spec_of(node.kind)  # the line form of the dialect in use (`templates.using`)
         text = spec.linear([_linear(slot) for slot in node.slots], node.cols)
         out.append(("*" if spec.joins and out and out[-1][-1:] in _JOINS else "") + text)
     return "".join(out)

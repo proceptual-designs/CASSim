@@ -194,15 +194,19 @@ class FakeShell:
         return getattr(self, "clipboard", "")
 
 
-def started(store: dict[str, str] | None = None) -> ClassPadApp:
+def started(store: dict[str, str] | None = None, *, line: bool = True) -> ClassPadApp:
+    """The app, started. These tests type in line form unless `line` is false: the 2D entry
+    line has its own tests (test_classpad_2d.py)."""
     shell = FakeShell(store)
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start())
+    if line:
+        app.toggle_line_input()
     return app
 
 
 def type_entry(app: ClassPadApp, text: str) -> None:
-    app.entry.value = text
+    app._set_entry(text, field=app.entry)  # line input or the 2D entry line
     app.execute()
     page: Any = app.page
     page.run_tasks()
@@ -279,7 +283,7 @@ def test_the_math_keyboards_have_the_device_layout() -> None:
     math3 = [k.label for row in keyboards.MATH3.rows[1:4] for k in row]
     assert math3 == ["Define", "f", "g", "i", "∞", "solve(", "dSlv", "'", "{■■", "|",
                      "<", ">", "( )", "{ }", "[ ]"]  # fmt: skip
-    assert not keyboards.MATH1.rows[0][0].enabled  # Line: template input comes later
+    assert keyboards.MATH1.rows[0][0].enabled  # Line: line input or templates
     assert keyboards.keyboard("Var", capitals=True).rows[0][0].label == "A"
     # ClassPad emulator check 1, D1: Var has six letters a row; Math1's mixed fraction is greyed
     var = keyboards.keyboard("Var")
@@ -914,6 +918,7 @@ def sized(width: int, height: int) -> ClassPadApp:
     shell.page.width, shell.page.height = width, height
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start())
+    app.toggle_line_input()  # these tests type in line form, as `started` does
     return app
 
 
@@ -2080,7 +2085,7 @@ def test_the_advance_keyboard_has_the_device_rows_and_greys_what_is_not_built() 
     assert rows[2] == ["ₙ₊₁", "ₙ₊₂", "n"]
     assert rows[-1] == ["⌫", "Copy", "Paste", "ans", "EXE"]
     greyed = {key.label for row in keyboards.ADVANCE.rows for key in row if not key.enabled}
-    assert {"aₙ", "ₙ₊₁", "Γ", "H", "Line"} <= greyed
+    assert {"aₙ", "ₙ₊₁", "Γ", "H"} <= greyed
     assert not {"int", "!", "nPr", "nCr", "rSlv", "n"} & greyed
 
 

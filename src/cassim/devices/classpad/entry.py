@@ -1,0 +1,167 @@
+"""Main's entry line as 2D (template) input: the shared maths editor with the ClassPad's keys
+and line forms (SDD-16 section 4.3; guide digest section 2.4).
+
+The soft keyboard's Line key chooses between this and line input. Here a key with a template
+(the fraction, root, power, logarithm, derivative, integral, limit, sum, product and matrix
+keys) puts its template at the cursor with empty boxes, and every other key types its text.
+What is calculated, kept in the history and saved is the entry's line form in the ClassPad's
+syntax (`text`), so the engine, the documents and line input all read the same thing.
+
+Pure Python: no Flet.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import TYPE_CHECKING
+
+from cassim.device.editor import format_target, linear_text
+from cassim.device.editor_ast import row_from_text
+from cassim.device.entry_session import EntrySession
+from cassim.device.keys import Binding
+from cassim.device.templates import using
+from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad.dialect.templates import NAME
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from cassim.device.editor import Editor, Row
+
+# The template each soft key puts in (an `EntrySession.template` spec), by the key's label.
+# `power:2` is a power already holding 2, with the cursor after it; `exp` is ⅇ to a power.
+TEMPLATES: dict[str, str] = {
+    "■/■": "fraction",
+    "√■": "root",
+    "■^■": "power",
+    "e^■": "exp",
+    "x²": "power:2",
+    "x⁻¹": "power:-1",
+    "log■(■)": "log",
+    "ⁿ√■": "nth_root",
+    "|■|": "abs",
+    "d/d■": "derivative",
+    "d²/d■²": "derivative2",
+    "∫": "integral",
+    "lim": "limit",
+    "Σ": "sum",
+    "Π": "product",
+    "[■ ■]": "matrix:1,2",
+    "[■;■]": "matrix:2,1",
+    "[■■;■■]": "matrix:2,2",
+}
+
+# A computer's keys (`cassim.app.keyboard.key_name`) and what each does to the entry line
+KEYMAP: dict[str, Binding] = {
+    "Backspace": Binding("backspace"),
+    "Delete": Binding("delete"),
+    "ArrowLeft": Binding("left"),
+    "ArrowRight": Binding("right"),
+    "ArrowUp": Binding("up"),
+    "ArrowDown": Binding("down"),
+    "Home": Binding("home"),
+    "End": Binding("end"),
+    "Tab": Binding("tab"),
+    "shift+Tab": Binding("shift_tab"),
+    "shift+ArrowLeft": Binding("select_left"),
+    "shift+ArrowRight": Binding("select_right"),
+    "shift+Home": Binding("select_to_start"),
+    "shift+End": Binding("select_to_end"),
+    "ctrl+ArrowLeft": Binding("word_left"),
+    "ctrl+ArrowRight": Binding("word_right"),
+    "ctrl+a": Binding("select_all"),
+    "ctrl+z": Binding("undo"),
+    "ctrl+y": Binding("redo"),
+    "ctrl+shift+z": Binding("redo"),
+}
+_MARK = chr(0xFFFF)  # stands for the selection while the line round it is written
+
+
+class Entry2D:
+    """The 2D entry line: an editor with undo and a clipboard, in the ClassPad's line forms."""
+
+    def __init__(self) -> None:
+        self.session: EntrySession = EntrySession()
+
+    @property
+    def editor(self) -> Editor:
+        return self.session.editor
+
+    @property
+    def empty(self) -> bool:
+        return self.editor.is_empty
+
+    def text(self) -> str:
+        """The entry in line form, as the ClassPad's syntax reads it."""
+        return _line(self.editor.root)
+
+    def selected_text(self) -> str:
+        """The selection in line form ("" when nothing is selected)."""
+        return _line(self.editor.selection())
+
+    def load(self, text: str) -> None:
+        """Replace the entry with line-form `text`, drawn with templates where it has them;
+        the cursor goes to its end and undo starts again."""
+        editor = self.session.reset()
+        editor.root = row_from_text(text, NAME) if text else []
+        editor.end()
+
+    def clear(self) -> None:
+        """An empty entry line; Undo brings the old one back."""
+        if not self.empty:
+            self.session.clear()
+
+    # ---- keys -------------------------------------------------------------------------------
+
+    def press(self, key: kb.Key) -> None:
+        """A soft or keypad key that types: its template, or its text."""
+        session = self.session
+        spec = TEMPLATES.get(key.label, "")
+        if spec.startswith("power:"):
+            session.power(spec.partition(":")[2])
+            session.move("right")  # out of the exponent: x² is finished
+        elif spec == "exp":
+            session.insert("ⅇ")
+            session.insert("^")
+        elif spec == "power":
+            session.insert("^")
+        elif spec:
+            session.template(spec)
+        else:
+            session.insert(key.text)
+            for _ in range(key.back):
+                session.move("left")
+
+    def type_text(self, text: str) -> None:
+        """Text typed or pasted as it is (a `^` opens an exponent)."""
+        if len(text) > 1:
+            self.session.insert_linear(text)
+        else:
+            self.session.insert(text)
+
+    def place(self, path: Sequence[tuple[int, int]], pos: int, *, extend: bool = False) -> None:
+        """A tap in the drawn line puts the cursor there; `extend` selects up to it."""
+        self.session.place(format_target(path, pos), extend=extend)
+
+    def around_selection(self) -> tuple[str, str, str]:
+        """The line form before the selection, of it, and after it; with nothing selected the
+        middle is empty and the line is split at the cursor."""
+        marked = copy.deepcopy(self.editor)
+        marked.paste([_MARK])
+        before, _, after = _line(marked.root).partition(_MARK)
+        return before, self.selected_text(), after
+
+    def key(self, name: str) -> bool:
+        """A computer's key. False when it is not the entry line's (the app has others)."""
+        binding = KEYMAP.get(name)
+        if binding is not None:
+            return self.session.perform(binding)
+        if len(name) == 1:
+            self.session.insert(name)
+            return True
+        return False
+
+
+def _line(row: Row) -> str:
+    with using(NAME):
+        return linear_text(row)

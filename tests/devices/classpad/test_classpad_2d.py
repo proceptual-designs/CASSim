@@ -1,0 +1,357 @@
+"""The ClassPad's 2D (template) input: Main's entry line as the shared maths editor (SDD-16
+section 4.3, FR-CALC-004, FR-DEV-001). What the device does with each key is from the guide and
+videos; the emulator check list (check 2, part K) has what is still a guess."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import flet as ft
+import flet.canvas as cv
+import pytest
+from tests.devices.classpad.test_classpad_main import hard, started
+
+from cassim.device.editor import Template, linear_text
+from cassim.device.editor_ast import row_from_text
+from cassim.device.templates import SPECS, Kind, register, using
+from cassim.devices.classpad import keyboards
+from cassim.devices.classpad.dialect import CLASSPAD
+from cassim.devices.classpad.entry import TEMPLATES, Entry2D
+from cassim.devices.classpad.ui.app import ClassPadApp
+
+NAME = CLASSPAD.name
+
+
+def key(app: ClassPadApp, *names: str) -> None:
+    """A computer's keys, as the page reports them (`shift+6` is the 6 key with Shift held)."""
+    page: Any = app.page
+    for name in names:
+        shift = name.startswith("shift+")
+        event = SimpleNamespace(
+            key=name.removeprefix("shift+"), shift=shift, ctrl=False, alt=False, meta=False
+        )
+        app.on_key(event)  # ty: ignore[invalid-argument-type]
+        page.run_tasks()
+
+
+def tap(app: ClassPadApp, *labels: str) -> None:
+    """Tap keys by label: on the soft keyboard showing, else the keypad or a hard key."""
+    page: Any = app.page
+    for label in labels:
+        board = keyboards.keyboard(app.keyboard_name, capitals=app.capitals)
+        found = [k for row in board.rows for k in row if k.label == label]
+        app.press(found[0] if found else hard(label))
+        page.run_tasks()
+
+
+def last(app: ClassPadApp) -> tuple[str, str]:
+    pair = app.area.pairs[-1]
+    return pair.entry, pair.text
+
+
+# ---- the dialect's line forms -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "log(2,x)",
+        "diff(x^(2),x)",
+        "diff(x^(2),x,2)",
+        "diff(x^(2),x,3)",
+        "lim(sin(x),x,0)",
+        "∫(x,x,0,1)",
+        "∫(x,x)",
+        "Σ(k,k,1,5)",
+        "Π(k,k,1,5)",
+        "root(8,3)",
+        "abs(x)",
+        "√(x)",
+        "[[1,2][3,4]]",
+    ],
+)
+def test_a_template_reads_and_writes_the_classpads_line_form(text: str) -> None:
+    """Line text becomes one template, and the template writes the same text back."""
+    row = row_from_text(text, NAME)
+    assert len(row) == 1
+    assert isinstance(row[0], Template)
+    with using(NAME):
+        assert linear_text(row) == text
+
+
+def test_the_logarithms_base_comes_first_only_on_the_classpad() -> None:
+    """`log(2,8)` is log base 2 of 8 on the ClassPad and log base 8 of 2 on the Nspire: the same
+    template, each dialect's own line form."""
+    classpad = row_from_text("log(2,8)", NAME)[0]
+    nspire = row_from_text("log(2,8)")[0]
+    assert isinstance(classpad, Template)
+    assert isinstance(nspire, Template)
+    assert (classpad.kind, nspire.kind) == (Kind.LOG, Kind.LOG)
+    assert ["".join(map(str, slot)) for slot in classpad.slots] == ["2", "8"]  # base, value
+    assert ["".join(map(str, slot)) for slot in nspire.slots] == ["8", "2"]
+    assert linear_text([nspire]) == "log(2,8)"  # outside `using`, the shared table writes
+
+
+def test_a_one_sided_limit_stays_a_call_when_read_and_is_written_from_the_template() -> None:
+    row = row_from_text("lim(1/x,x,0,1)", NAME)
+    assert not any(isinstance(n, Template) and n.kind is Kind.LIMIT for n in row)
+    entry = Entry2D()
+    entry.session.template("limit")
+    for text in ("x", "0", "+"):
+        entry.session.insert(text)
+        entry.session.move("tab")
+    entry.session.insert("x")
+    assert entry.text() == "lim(x,x,0,1)"
+
+
+def test_a_dialects_template_must_keep_the_kinds_slots() -> None:
+    wrong = SPECS[Kind.FRACTION]  # two slots, where a root has one
+    with pytest.raises(ValueError, match="must keep"):
+        register("wrong", {Kind.ROOT: wrong})
+
+
+def test_every_template_key_is_on_a_keyboard_and_names_a_template() -> None:
+    labels = {
+        k.label
+        for name in ("Math1", "Math2", "Math3", "Trig")
+        for row in keyboards.keyboard(name).rows
+        for k in row
+    }
+    assert set(TEMPLATES) <= labels
+    entry = Entry2D()
+    for label in TEMPLATES:
+        entry.press(keyboards.Key(label, "?"))
+        entry.session.insert("1")
+        entry.session.move("end")
+    assert "?" not in entry.text()  # each put in its template, not the key's line text
+
+
+# ---- Main's entry line --------------------------------------------------------------------------
+
+
+def test_main_starts_with_template_input_and_the_line_key_swaps_it() -> None:
+    """Digest 2.4: the keyboard's Line key chooses line input; what is typed stays."""
+    app = started(line=False)
+    assert app.entry_line is app.math_entry
+    assert not app.line_input
+    tap(app, "1", "■/■", "2")
+    assert app.entry_text() == "((1)/(2))"
+    tap(app, "Line")
+    assert app.line_input
+    assert app.entry_line is app.entry
+    assert app.entry.value == "((1)/(2))"
+    tap(app, "Line")
+    assert not app.line_input
+    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FRACTION]
+    tap(app, "EXE")
+    assert last(app) == ("((1)/(2))", "1/2")
+    assert app.entry_text() == ""
+
+
+def test_the_fraction_key_takes_the_term_before_it_and_a_root_is_left_with_the_arrow() -> None:
+    app = started(line=False)
+    tap(app, "√■", "1", "6")
+    key(app, "Arrow Right", "+", "x")
+    tap(app, "x²")
+    assert app.entry_text() == "√(16)+x^(2)"
+    key(app, "+", "1")  # x² leaves the exponent
+    assert app.entry_text() == "√(16)+x^(2)+1"
+
+
+def test_math1s_logarithm_and_nth_root_templates() -> None:
+    app = started(line=False)
+    tap(app, "log■(■)", "2")
+    key(app, "Tab", "8", "Enter")
+    assert last(app) == ("log(2,8)", "3")
+    tap(app, "ⁿ√■", "3")
+    key(app, "Tab", "8", "Enter")
+    assert last(app) == ("root(8,3)", "2")
+    tap(app, "|■|", "(−)", "3", "EXE")
+    assert last(app) == ("abs(−3)", "3")
+
+
+def test_math2s_calculus_templates_calculate() -> None:
+    """The derivative, integral (with and without bounds), limit, sum and product templates."""
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "d/d■")
+    key(app, "x", "Tab", "x", "shift+6", "3", "Enter")
+    assert last(app) == ("diff(x^(3),x)", "3*x^2")
+    tap(app, "d²/d■²")
+    key(app, "x", "Tab", "x", "shift+6", "3", "Enter")
+    assert last(app) == ("diff(x^(3),x,2)", "6*x")
+    tap(app, "∫")
+    key(app, "0", "Tab", "1", "Tab", "x", "Tab", "x", "Enter")
+    assert last(app) == ("∫(x,x,0,1)", "1/2")
+    tap(app, "∫")  # the bounds left empty: an indefinite integral
+    key(app, "Tab", "Tab", "x", "Tab", "x", "Enter")
+    assert last(app) == ("∫(x,x)", "x^2/2")
+    tap(app, "lim")
+    key(app, "x", "Tab", "2", "Tab", "Tab", "x", "Enter")
+    assert last(app) == ("lim(x,x,2)", "2")
+    tap(app, "Σ")
+    key(app, "k", "Tab", "1", "Tab", "5", "Tab", "k", "Enter")
+    assert last(app) == ("Σ(k,k,1,5)", "15")
+    tap(app, "Π")
+    key(app, "k", "Tab", "1", "Tab", "5", "Tab", "k", "Enter")
+    assert last(app) == ("Π(k,k,1,5)", "120")
+
+
+def test_a_matrix_key_puts_in_a_grid_of_boxes() -> None:
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "[■■;■■]")
+    key(app, "1", "Tab", "2", "Tab", "3", "Tab", "4")
+    assert app.entry_text() == "[[1,2][3,4]]"
+    key(app, "Enter")
+    assert last(app)[1] == "[[1,2][3,4]]"
+    tap(app, "[■ ■]")
+    key(app, "1", "Tab", "2")
+    assert app.entry_text() == "[[1,2]]"
+    tap(app, "Clear")
+    tap(app, "[■;■]")
+    key(app, "1", "Tab", "2")
+    assert app.entry_text() == "[[1][2]]"
+
+
+def test_a_key_with_no_template_types_its_text_and_a_pair_leaves_the_cursor_inside() -> None:
+    app = started(line=False)
+    tap(app, "sin", "π", "( )", "2")
+    assert app.entry_text() == "sin(π(2)"
+    tap(app, "⌫", "⌫")
+    assert app.entry_text() == "sin(π)"
+
+
+def test_the_cursor_keys_and_clear_work_on_the_2d_line() -> None:
+    app = started(line=False)
+    tap(app, "1", "2", "◀", "3")
+    assert app.entry_text() == "132"
+    tap(app, "▶", "4")
+    assert app.entry_text() == "1324"
+    tap(app, "Clear")
+    assert app.entry_text() == ""
+    app.edit_action("undo")  # Clear can be taken back
+    assert app.entry_text() == "1324"
+
+
+def test_a_computers_keys_type_into_the_2d_line() -> None:
+    """FR-DEV-001: letters, digits and symbols type; Backspace, the arrows, Home and End edit;
+    Enter is EXE. A `^` opens an exponent."""
+    app = started(line=False)
+    key(app, "x", "shift+6", "2", "Arrow Right", "-", "1")
+    assert app.entry_text() == "x^(2)-1"
+    key(app, "Backspace", "4", "Home", "3")
+    assert app.entry_text() == "3x^(2)-4"
+    key(app, "Enter")
+    assert last(app)[0] == "3x^(2)-4"
+    key(app, "F5", "Shift")  # keys with no meaning here are ignored
+    assert app.entry_text() == ""
+
+
+def test_the_computers_keys_are_a_dialogs_or_the_text_fields_when_those_have_them() -> None:
+    app = started(line=False)
+    tap(app, "Line")
+    key(app, "7")  # line input: the text field takes its own keys from the browser
+    assert app.entry2d.empty
+    tap(app, "Line")
+    app.show_app("Graph & Table")
+    key(app, "7")  # the Graph Editor's lines are text fields
+    assert app.entry2d.empty
+
+
+def test_edit_menu_items_act_on_the_2d_line() -> None:
+    app = started(line=False)
+    shell: Any = app.shell
+    key(app, "a", "+", "1", "2")
+    app.edit_action("copy")  # nothing selected: the whole line
+    assert shell.clipboard == "a+12"
+    key(app, "shift+Arrow Left", "shift+Arrow Left")
+    app.edit_action("cut")
+    assert (app.entry_text(), shell.clipboard) == ("a+", "12")
+    app.edit_action("undo")
+    assert app.entry_text() == "a+12"
+    app.edit_action("undo")  # Undo/Redo: the second puts the change back
+    assert app.entry_text() == "a+"
+    app.edit_action("select_all")
+    app.edit_action("delete")
+    assert app.entry_text() == ""
+    shell.clipboard = "x^2+1"
+    app.edit_action("paste")
+    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    assert app.entry_text() == "x^(2)+1"
+    assert Kind.POWER in [getattr(n, "kind", n) for n in app.entry2d.editor.root]
+
+
+def test_interactive_takes_the_2d_selection_or_the_place_of_the_cursor() -> None:
+    app = started(line=False)
+    key(app, "x", "shift+6", "2", "Arrow Right", "-", "1")
+    app.edit_action("select_all")
+    app.interact("factor")
+    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    assert last(app) == ("factor(x^(2)-1)", "(x-1)*(x+1)")
+    key(app, "2", "×")
+    key(app, "x", "+", "x")
+    key(app, "shift+Arrow Left", "shift+Arrow Left", "shift+Arrow Left")
+    app.interact("simplify")
+    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    assert last(app)[0] == "2*simplify(x+x)"  # read back through the parser: its own `*`
+
+
+def test_changing_a_history_entry_brings_it_back_as_templates() -> None:
+    app = started(line=False)
+    tap(app, "1", "■/■", "2", "EXE")
+    key(app, "5", "Enter")
+    app.start_editing(0)
+    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FRACTION]
+    key(app, "+", "1", "Enter")
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("((1)/(2))+1", "3/2"), ("5", "5")]
+    assert app.editing is None
+
+
+def test_up_and_down_move_in_a_template_and_through_the_history_outside_one() -> None:
+    app = started(line=False)
+    key(app, "7", "Enter")
+    tap(app, "1", "■/■")  # the cursor is in the denominator
+    key(app, "Arrow Up", "2")
+    assert app.entry_text() == "((21)/())"  # at the numerator's start
+    assert app.editing is None
+    tap(app, "Clear")
+    key(app, "Arrow Up")
+    assert app.editing == 0
+    assert app.entry_text() == "7"
+    key(app, "Escape")
+    assert app.editing is None
+
+
+def test_the_history_draws_entries_as_maths_with_template_input_and_as_text_with_line_input() -> (
+    None
+):
+    app = started(line=False)
+    tap(app, "1", "■/■", "2", "EXE")
+    key(app, *"Define f(x)=x", "Enter")
+    pairs = app.area.pairs
+    assert isinstance(app._typed(pairs[0], 14, 15), cv.Canvas)
+    assert isinstance(app._typed(pairs[1], 14, 15), ft.Text)  # not an expression: as typed
+    tap(app, "Line")
+    assert isinstance(app._typed(pairs[0], 14, 15), ft.Text)
+
+
+def test_a_tap_in_the_drawn_line_places_the_cursor_and_a_long_press_selects() -> None:
+    app = started(line=False)
+    key(app, "1", "2", "3")
+    app._place_entry([], 1, extend=False)
+    key(app, "x")
+    assert app.entry_text() == "1x23"
+    app._place_entry([], 4, extend=True)
+    assert app.entry2d.selected_text() == "23"
+
+
+def test_handheld_puts_the_2d_line_in_the_history_and_changes_an_entry_in_place() -> None:
+    app = started(line=False)
+    app.cassim_action("view:handheld")
+    key(app, "7", "Enter")
+    assert app.history.controls[-1] is app.math_entry
+    app.start_editing(0)
+    assert app.math_entry not in app.history.controls  # it is inside the pair being changed
+    assert app.entry_text() == "7"

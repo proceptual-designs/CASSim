@@ -11,7 +11,9 @@ sets every kind declared here.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Generator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -184,6 +186,47 @@ SPECS: dict[Kind, Spec] = {
         grid=0,
     ),
 }
+
+# ---- a dialect's own line forms ------------------------------------------------------------------
+#
+# The table above is the Nspire's text. A dialect whose line form differs for a kind (the
+# ClassPad's `log(base,value)`, `diff(` and `lim(`) registers what differs; the slots, the
+# drawing and the walking stay the kind's own. `using` names the dialect for the code that
+# writes or reads line text inside it.
+
+_OWN: dict[str, dict[Kind, Spec]] = {}
+_USING: ContextVar[str] = ContextVar("template_dialect", default="")
+
+
+def register(dialect: str, specs: Mapping[Kind, Spec]) -> None:
+    """A dialect's own line forms, by kind. Each must keep the kind's number of slots."""
+    for kind, spec in specs.items():
+        if spec.slots != SPECS[kind].slots or spec.grid != SPECS[kind].grid:
+            msg = f"{dialect}'s {kind} must keep the kind's slots"
+            raise ValueError(msg)
+    _OWN[dialect] = dict(specs)
+
+
+@contextlib.contextmanager
+def using(dialect: str) -> Generator[None]:
+    """Write and read line text as `dialect` does, inside the block ("" is the table above)."""
+    token = _USING.set(dialect)
+    try:
+        yield
+    finally:
+        _USING.reset(token)
+
+
+def spec_of(kind: Kind) -> Spec:
+    """The kind's spec in the dialect in use."""
+    return _OWN.get(_USING.get(), {}).get(kind, SPECS[kind])
+
+
+def specs_in_use() -> list[tuple[Kind, Spec]]:
+    """Every kind with its spec in the dialect in use, in the table's order."""
+    own = _OWN.get(_USING.get(), {})
+    return [(kind, own.get(kind, spec)) for kind, spec in SPECS.items()]
+
 
 # Templates whose slots form a grid: Up and Down move between rows, Backspace steps back a cell.
 # The number is the fixed width (0: chosen when the template is made).

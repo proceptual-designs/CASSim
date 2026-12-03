@@ -47,7 +47,9 @@ import flet.canvas as cv
 from cassim.app import about, sizes
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
-from cassim.app.math_canvas import draw
+from cassim.app.keyboard import key_name
+from cassim.app.math_canvas import MathLine, draw
+from cassim.app.press import pressable
 from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
@@ -66,6 +68,7 @@ from cassim.devices.classpad import (
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.entry import Entry2D
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
@@ -77,7 +80,7 @@ from cassim.graph.scene import Box, Fill, Label, Layer, Scene, Segments, Shape, 
 from cassim.graph.zoom import pan_zoom, parse_window_value, window_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
@@ -141,6 +144,11 @@ class ClassPadApp:
         self.calculator = Calculator(engine or LocalEngine(CLASSPAD))
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
+        # Main's entry line with templates (2D input), drawn by the shared maths editor; the
+        # Line key swaps it for `self.entry`, the text field of line input
+        self.line_input = False
+        self.entry2d = Entry2D()
+        self.math_entry = ft.Container(alignment=ft.Alignment.CENTER_LEFT)
         self.busy = False  # an entry is on the engine
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
@@ -249,18 +257,7 @@ class ClassPadApp:
             on_selection_change=self._selected,
         )
         self.editing_label = ft.Text("", size=12, visible=False)
-        self.stop_editing_button = ft.TextButton(
-            "New entry", visible=False, on_click=lambda _: self.stop_editing()
-        )
-        self.exe_button = ft.FilledButton("EXE", on_click=lambda _: self.execute())
-        self.cancel_button = ft.OutlinedButton(
-            "Cancel", visible=False, on_click=lambda _: self.cancel()
-        )
-        self.keyboard_button = ft.OutlinedButton(
-            "Keyboard",
-            tooltip="Show or hide the soft keyboard",
-            on_click=lambda _: self.toggle_keyboard(),
-        )
+        self._build_buttons()
         self.keyboard_tabs = ft.Column(spacing=3, tight=True)
         self.keyboard_keys = ft.Column(spacing=3, tight=True)
         self.keyboard_panel = ft.Container(
@@ -279,7 +276,7 @@ class ClassPadApp:
                 self.screen,
                 ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
                 ft.Row(
-                    [self.entry, self.exe_button, self.cancel_button, self.keyboard_button],
+                    [self.entry_line, self.exe_button, self.cancel_button, self.keyboard_button],
                     spacing=8,
                 ),
                 self.keyboard_panel,
@@ -511,7 +508,8 @@ class ClassPadApp:
             self.screen,
             ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
             ft.Row(
-                [self.entry, self.exe_button, self.cancel_button, self.keyboard_button], spacing=8
+                [self.entry_line, self.exe_button, self.cancel_button, self.keyboard_button],
+                spacing=8,
             ),
             self.keyboard_panel,
         ]
@@ -583,10 +581,58 @@ class ClassPadApp:
                 else ft.Icon(ft.Icons.SETTINGS, size=size + 1, color=self.theme.screen_text)
             )
 
+    def _build_buttons(self) -> None:
+        # The entry row's buttons never take the keyboard focus (`cassim.app.press`): the 2D
+        # entry line is typed into with the page's own keys, and Enter or Space would press a
+        # focused button as well as reaching the entry line
+        self.button_boxes: dict[str, ft.Container] = {}
+        self.stop_editing_button = self._button("New entry", self.stop_editing)
+        self.stop_editing_button.visible = False
+        self.exe_button = self._button("EXE", self.execute)
+        self.cancel_button = self._button("Cancel", self.cancel)
+        self.cancel_button.visible = False
+        self.keyboard_button = self._button(
+            "Keyboard", self.toggle_keyboard, tip="Show or hide the soft keyboard"
+        )
+
+    def _button(
+        self, label: str, action: Callable[[], None], *, tip: str | None = None
+    ) -> ft.GestureDetector:
+        """A button of the entry row: tapped or clicked, never focused."""
+        box = ft.Container(
+            ft.Text(label, size=14, weight=ft.FontWeight.W_500, no_wrap=True),
+            padding=ft.Padding.symmetric(horizontal=16, vertical=8),
+            border_radius=18,
+            tooltip=tip,
+        )
+        self.button_boxes[label] = box
+        return pressable(box, action)
+
+    def _style_buttons(self) -> None:
+        """The entry row's buttons in the theme's colours: EXE filled, the others outlined."""
+        theme = self.theme
+        for label, box in self.button_boxes.items():
+            text = box.content
+            assert isinstance(text, ft.Text)
+            if label == "EXE":
+                box.bgcolor, text.color = theme.ctrl_on, theme.ctrl_on_text
+                box.opacity = 0.5 if self.busy else 1.0
+            elif label == "New entry":
+                text.color = theme.panel_accent
+            else:
+                box.border, text.color = ft.Border.all(1, theme.chip_edge), theme.panel_text
+
     def _style_entry(self) -> None:
         """The entry line: in Handheld and Tablet it is the history's last line, as on the
         device; in Computer view it is a field under the history."""
         entry = self.entry
+        box = self.math_entry
+        box.expand = not self.device
+        box.bgcolor = None if self.device else self.theme.screen
+        box.border = None if self.device else ft.Border.all(1, self.theme.chip_edge)
+        box.border_radius = 0 if self.device else 4
+        box.padding = ft.Padding.all(0) if self.device else ft.Padding.symmetric(horizontal=8)
+        box.height = None if self.device else 44
         keyboard = self._keyboard_type()
         for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
             field.keyboard_type = keyboard
@@ -2308,6 +2354,28 @@ class ClassPadApp:
             self._analysis_key(action)
         elif action and self._on_table() and not self.editor_focused:
             self._table_key(action)
+        elif self.two_d and self.app_name == MAIN_APP:
+            self._entry_key(event)
+
+    def _entry_key(self, event: ft.KeyboardEvent) -> None:
+        """A computer's key typed into the 2D entry line (it is a drawing, not a text field)."""
+        name = key_name(
+            event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta
+        )
+        entry = self.entry2d
+        edits = {"ctrl+c": "copy", "ctrl+x": "cut", "ctrl+v": "paste"}
+        if name is None:
+            return
+        if name == "Enter":
+            self.execute()
+        elif name == "Escape":
+            self._escape()
+        elif name in edits:
+            self.edit_action(edits[name])
+        elif name in ("ArrowUp", "ArrowDown") and not entry.editor.path:
+            self._move_entry(-1 if name == "ArrowUp" else 1)  # not in a template: the history
+        elif entry.key(name):
+            self._draw_entry()
 
     def _dialog_open(self) -> bool:
         """A dialog has the keyboard (Flet's open-dialog stack, read defensively)."""
@@ -2407,8 +2475,10 @@ class ClassPadApp:
                 else ft.Padding.symmetric(horizontal=8, vertical=3)
             )
         rows = [self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)]
+        self._style_entry()
+        self._draw_entry(update=False)
         if self.device and self.editing is None:  # the entry line is the history's last line
-            rows.append(self.entry)
+            rows.append(self.entry_line)
         self.history.controls = rows
         self._draw_device_bars()
         self._draw_keyboard()
@@ -2416,7 +2486,7 @@ class ClassPadApp:
         self._draw_app_tabs()
         self._draw_graph_part()
         busy = self.busy
-        self.exe_button.disabled = busy
+        self._style_buttons()
         self.cancel_button.visible = busy
         editing = self.editing is not None
         self.editing_label.visible = self.stop_editing_button.visible = editing
@@ -2434,7 +2504,7 @@ class ClassPadApp:
         if self.device:
             return self._device_pair(index, pair)
         entry = ft.Container(
-            ft.Text(pair.entry, size=15, color=theme.screen_text, selectable=False),
+            self._typed(pair, 15, MATHS_SIZE),
             on_click=lambda _, index=index: self.start_editing(index),
             tooltip="Click to change this entry",
             padding=ft.Padding.symmetric(vertical=2),
@@ -2453,12 +2523,12 @@ class ClassPadApp:
     def _device_pair(self, index: int, pair: Pair) -> ft.Control:
         """A history pair on the device's screen: the entry on the left, changed in place when
         tapped (it becomes the entry line), and the result on the right."""
-        theme, px = self.theme, self.plan.px
+        px = self.plan.px
         entry: ft.Control = (
-            self.entry
+            self.entry_line
             if index == self.editing
             else ft.Container(
-                ft.Text(pair.entry, size=px(14), color=theme.screen_text),
+                self._typed(pair, px(14), px(15)),
                 on_click=lambda _, index=index: self.start_editing(index),
                 tooltip="Tap to change this entry",
                 ink=False,
@@ -2471,6 +2541,33 @@ class ClassPadApp:
             ],
             spacing=0,
         )
+
+    def _typed(self, pair: Pair, text_size: float, maths_size: float) -> ft.Control:
+        """A history entry as it was typed: drawn as maths with template input, as text with
+        line input or when the shared tree does not read it (`Define f(x)=...`)."""
+        row = None if self.line_input else result_row(pair.entry, CLASSPAD.name)
+        if row is None:
+            return ft.Text(pair.entry, size=text_size, color=self.theme.screen_text)
+        return draw(list(row), self.theme, maths_size)
+
+    def _draw_entry(self, *, update: bool = True) -> None:
+        """Draw the 2D entry line again: its maths, cursor and selection."""
+        size = self.plan.px(15) if self.device else MATHS_SIZE
+        line = MathLine(
+            self.theme,
+            size,
+            lambda path, pos: self._place_entry(path, pos, extend=False),
+            hold=lambda path, pos: self._place_entry(path, pos, extend=True),
+        )
+        drawn = line.build(self.entry2d.editor)
+        self.math_entry.content = ft.Row([drawn], scroll=ft.ScrollMode.AUTO, spacing=0)
+        if update:
+            _safe_update(self.math_entry)
+
+    def _place_entry(self, path: Sequence[tuple[int, int]], pos: int, *, extend: bool) -> None:
+        """A tap in the 2D entry line: the cursor goes there (a long press selects up to it)."""
+        self.entry2d.place(path, pos, extend=extend)
+        self._draw_entry()
 
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
@@ -2669,7 +2766,9 @@ class ClassPadApp:
 
     def _key(self, key: kb.Key, count: int = 5) -> ft.Control:
         theme, px = self.theme, self.plan.px
-        on = key.action == kb.CAPS and self.capitals
+        on = (key.action == kb.CAPS and self.capitals) or (
+            key.action == kb.LINE and self.line_input
+        )
         label = ft.Text(
             key.label,
             size=px(13) if self.device else 14,
@@ -2721,12 +2820,37 @@ class ClassPadApp:
             return self.graph_rows[self.graph_line][1]
         return self.entry
 
+    @property
+    def two_d(self) -> bool:
+        """The keys type into Main's 2D entry line (not line input, not the Graph Editor)."""
+        return not self.line_input and self.field is self.entry
+
+    @property
+    def entry_line(self) -> ft.Control:
+        """The control that is Main's entry line now."""
+        return self.entry if self.line_input else self.math_entry
+
+    def entry_text(self) -> str:
+        """Main's entry line in line form."""
+        return (self.entry.value or "") if self.line_input else self.entry2d.text()
+
+    def toggle_line_input(self) -> None:
+        """The Line key: line input on or off. What is in the entry line stays."""
+        text = self.entry_text()
+        self.line_input = not self.line_input
+        self._set_entry(text, field=self.entry)
+        self._relayout()
+
     def _set_entry(
         self, text: str, caret: int | None = None, *, field: ft.TextField | None = None
     ) -> None:
         """Put `text` in the line the keys type into (or `field`) with the caret at `caret`
-        (the end by default)."""
+        (the end by default; the 2D entry line's cursor always goes to the end)."""
         field = field or self.field
+        if field is self.entry and not self.line_input:
+            self.entry2d.load(text)
+            self._draw_entry()
+            return
         caret = len(text) if caret is None else caret
         field.value = text
         self.selection = (caret, caret)
@@ -2786,6 +2910,9 @@ class ClassPadApp:
         if pressed is None or self._hard_action(pressed.action):
             return
         key = pressed
+        if self.two_d and key.action not in (kb.EXE, kb.CAPS, kb.PASTE):
+            self._press_2d(key)
+            return
         text = self.field.value or ""
         if key.action == kb.EXE:
             if self.app_name == GRAPH_APP:
@@ -2810,6 +2937,37 @@ class ClassPadApp:
         else:
             self._set_entry(*kb.typed(text, *self.selection, key))
         self.page.run_task(self._focus)
+
+    def _press_2d(self, key: kb.Key) -> None:
+        """A key that types or edits, in the 2D entry line."""
+        entry = self.entry2d
+        if key.action == kb.COPY:
+            self.shell.copy(entry.selected_text() or entry.text())
+            return
+        if key.action == kb.BACKSPACE:
+            entry.session.backspace()
+        elif key.label == "Paste":
+            entry.type_text(key.text)
+        else:
+            entry.press(key)
+        self._draw_entry()
+
+    def _edit_2d(self, action: str) -> None:
+        """Undo/Redo, Cut, Copy, Select all and Delete in the 2D entry line."""
+        entry = self.entry2d
+        session = entry.session
+        if action == "undo":  # one item: it takes the last change back, then puts it back
+            if not session.step(undo=True):
+                session.step(undo=False)
+        elif action in {"cut", "copy"}:
+            self.shell.copy(entry.selected_text() or entry.text())
+            if action == "cut":
+                session.cut()
+        elif action == "select_all":
+            session.move("select_all")
+        else:
+            session.backspace()
+        self._draw_entry()
 
     def _shifted(self, key: kb.Key) -> kb.Key | None:
         """The key to act on: Shift itself waits for the next key (None); after it, a key's
@@ -2839,6 +2997,7 @@ class ClassPadApp:
             return True
         handlers: dict[str, Callable[[], object]] = {
             kb.KEYBOARD: self.toggle_keyboard,
+            kb.LINE: self.toggle_line_input,
             kb.CLEAR: self._clear_key,
             kb.LEFT: lambda: self._move_caret(-1),
             kb.RIGHT: lambda: self._move_caret(1),
@@ -2861,10 +3020,17 @@ class ClassPadApp:
         """Clear: Break during a calculation, else an empty entry line."""
         if self.busy:
             self.cancel()
+        elif self.two_d:
+            self.entry2d.clear()
+            self._draw_entry()
         else:
             self._change_entry("", 0)
 
     def _move_caret(self, step: int) -> None:
+        if self.two_d:
+            self.entry2d.session.move("left" if step < 0 else "right")
+            self._draw_entry()
+            return
         start, end = sorted(self.selection)
         text = self.field.value or ""
         caret = (start if step < 0 else end) if start != end else start + step
@@ -2876,6 +3042,10 @@ class ClassPadApp:
         Graph Editor, the line above or below."""
         if self.app_name == GRAPH_APP:
             self._graph_line(step)
+            return
+        if self.two_d and self.entry2d.editor.path:  # in a template: its box above or below
+            self.entry2d.session.move("up" if step < 0 else "down")
+            self._draw_entry()
             return
         count = len(self.area.pairs)
         at = (count if self.editing is None else self.editing) + step
@@ -2895,6 +3065,8 @@ class ClassPadApp:
     async def _focus(self) -> None:
         """Focus the entry line, keeping the caret where the key left it (focusing a field
         selects all of its text in the browser)."""
+        if self.two_d:
+            return  # a drawing: the page's own keys type into it
         start, end = self.selection
         field = self.field
         with contextlib.suppress(RuntimeError, AssertionError):
@@ -2907,6 +3079,9 @@ class ClassPadApp:
 
     def edit_action(self, action: str) -> None:
         """An Edit menu item, on the entry line (its selection) or the whole Main area."""
+        if self.two_d and action in {"undo", "cut", "copy", "select_all", "delete"}:
+            self._edit_2d(action)
+            return
         text = self.field.value or ""
         start, end = sorted(self.selection)
         if action == "undo":
@@ -3055,8 +3230,12 @@ class ClassPadApp:
         dialog asks for anything more, and the whole line then runs."""
         if self.busy:
             return
-        text = self.entry.value or ""
-        start, end = sorted(self.selection)
+        if self.line_input:
+            text = self.entry.value or ""
+            start, end = sorted(self.selection)
+        else:
+            before, chosen, after = self.entry2d.around_selection()
+            text, start, end = before + chosen + after, len(before), len(before + chosen)
         self.interacting = (text, start, end)
         expression = text[start:end].strip()
         wizard = menus.dialog(command, expression)
@@ -3140,7 +3319,7 @@ class ClassPadApp:
 
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it."""
-        text = (self.entry.value or "").strip()
+        text = self.entry_text().strip()
         if not text or self.busy:
             return
         self.busy = True
@@ -3163,9 +3342,10 @@ class ClassPadApp:
         finally:
             self.busy = False
             self.refresh()
-            _safe_update(self.entry)
-            with contextlib.suppress(RuntimeError, AssertionError):
-                await self.entry.focus()
+            if self.line_input:
+                _safe_update(self.entry)
+                with contextlib.suppress(RuntimeError, AssertionError):
+                    await self.entry.focus()
 
     def cancel(self) -> None:
         async def stop() -> None:

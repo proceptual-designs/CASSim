@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from cassim.core.dialect import Dialect, register
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.dialect import templates as _templates  # noqa: F401 (registers)
 from cassim.devices.classpad.dialect.syntax import SYNTAX
 
 if TYPE_CHECKING:
