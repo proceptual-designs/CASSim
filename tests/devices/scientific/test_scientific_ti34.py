@@ -145,7 +145,7 @@ def test_improper_to_mixed_conversion() -> None:
 
 def test_the_angle_menu_has_no_gradians() -> None:
     state = press(ti34(), SECOND, "MATH")
-    assert state.display().options == ("1:°", "2:′", "3:″", "4:ʳ", "5:▸DMS")  # noqa: RUF001
+    assert state.display().options == ("▸1:°", "2:′", "3:″", "4:ʳ", "5:▸DMS")  # noqa: RUF001
     assert answer(press(state, k.AC, "1", k.DOT, "5", SECOND, "MATH", "5", k.EQ)) == "1°30′0″"  # noqa: RUF001
 
 
@@ -153,7 +153,7 @@ def test_menus_in_place_of_function_keys() -> None:
     state = press(ti34(), SECOND, "PI")
     assert state.display().options[3] == "4:sin⁻¹("
     state = press(ti34(), "MATH")
-    assert state.display().options == ("1:lcm(", "2:gcd(", "3:³", "4:³√(")
+    assert state.display().options == ("▸1:lcm(", "2:gcd(", "3:³", "4:³√(")
     assert press(state, k.RIGHT).display().options[-1] == "7:remainder("
 
 

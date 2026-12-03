@@ -126,7 +126,7 @@ def test_each_press_of_the_variable_key_replaces_the_last_variable() -> None:
 
 def test_recall_lists_the_variables_and_inserts_one() -> None:
     state = press(ti(), "15", "STO", "VAR", k.EQ, k.AC, SECOND, "STO")
-    assert state.display().options[0] == "1:x=15"
+    assert state.display().options[0] == "▸1:x=15"
     assert answer(press(state, "1", k.ADD, "1", k.EQ)) == "16"
 
 
@@ -161,11 +161,11 @@ def test_classic_shows_one_line() -> None:
 
 def test_prb_and_angle_menus_have_two_tabs() -> None:
     state = press(ti(), "PRB")
-    assert state.display().options == ("1:nPr", "2:nCr", "3:!")
-    assert press(state, k.RIGHT).display().options == ("1:rand", "2:randint(")
-    assert press(state, k.LEFT).display().options[0] == "1:nPr"
+    assert state.display().options == ("▸1:nPr", "2:nCr", "3:!")
+    assert press(state, k.RIGHT).display().options == ("▸1:rand", "2:randint(")
+    assert press(state, k.LEFT).display().options[0] == "▸1:nPr"
     press(state, k.AC, SECOND, "PRB")
-    assert press(state, k.RIGHT).display().options[0] == "1:R▸Pr("
+    assert press(state, k.RIGHT).display().options[0] == "▸1:R▸Pr("
 
 
 def test_degrees_minutes_and_seconds_add_and_show_as_dms() -> None:
@@ -218,7 +218,7 @@ def test_errors_use_the_guidebook_names() -> None:
 
 def test_reset_asks_first() -> None:
     state = press(ti(), "15", "STO", "VAR", k.EQ, SECOND, "0")
-    assert state.display().options == ("1:No", "2:Yes")
+    assert state.display().options == ("▸1:No", "2:Yes")
     press(state, "2")
     assert float(state.variables["x"]) == 0
 
@@ -232,7 +232,7 @@ def test_the_settings_are_saved_with_the_calculator() -> None:
 
 
 def test_keys_not_built_yet_say_so() -> None:
-    state = press(ti(), "DATA")
+    state = press(ti(), "TABLE")
     assert state.display().title == "Not built yet"
     press(state, k.AC)
     assert state.screen == "calc"

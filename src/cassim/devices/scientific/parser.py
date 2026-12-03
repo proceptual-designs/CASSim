@@ -325,6 +325,11 @@ class Parser:
             return pair.first if name[-1] in "rx" else pair.second
         if name in TI_FUNCTIONS:
             return ti_function(name, self.arguments())
+        if name in ("x′", "y′"):  # noqa: RUF001  the TI MultiView's predicted x and y
+            (given,) = self.exactly(1)
+            if self.ctx.estimate is None:
+                raise syntax_error()
+            return self.ctx.estimate(name, given)
         if name == "randint":
             name = "RanInt#"
         if name in ("GCD", "LCM", "RanInt#"):
