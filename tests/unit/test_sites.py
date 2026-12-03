@@ -105,3 +105,8 @@ def test_a_preview_is_uploaded_not_deployed() -> None:
     assert command[3:5] == ["versions", "upload"]
     assert "deploy" not in command
     assert command[command.index("--preview-alias") + 1] == "feat-x"
+
+
+def test_the_help_site_is_built_by_its_own_tool() -> None:
+    with pytest.raises(ValueError, match=r"tools.wiki_site"):
+        publish.site_named("cassim-help")

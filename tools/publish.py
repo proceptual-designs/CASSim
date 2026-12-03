@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import compileall
+import functools
 import hashlib
 import json
 import py_compile
@@ -794,6 +795,7 @@ def unpack_wheels(dist: Path, wheels: list[Path], target: Path, runs_at: str) ->
         compile_tree(target, runs_at, keep_source=False)
 
 
+@functools.cache  # one stamp for the whole build: the UI and the engine archives agree
 def build_stamp() -> str:
     """The build's date (UTC) and commit, `2026-12-03 · 1e6ba40`, shown after the version on
     Home and in About, so a report can name the exact build; the date alone outside Git."""
@@ -806,6 +808,15 @@ def build_stamp() -> str:
         check=False,
     )
     commit = done.stdout.strip() if done.returncode == 0 else ""
+    changed = subprocess.run(
+        ("git", "status", "--porcelain", "--untracked-files=no"),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    if commit and changed:  # a preview of uncommitted work is not that commit
+        commit += "+dirty"
     return f"{date} · {commit}" if commit else date
 
 
@@ -1256,6 +1267,9 @@ def site_named(worker: str) -> Site:
                 msg = f"{worker!r} is the site of a device not in the bundle yet"
                 raise ValueError(msg)
             return site
+    if worker == sites.HELP.worker:
+        msg = f"{worker!r} is built by python -m tools.wiki_site"
+        raise ValueError(msg)
     msg = f"{worker!r} is not a CASSim site"
     raise ValueError(msg)
 

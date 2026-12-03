@@ -10,7 +10,7 @@ import sympy
 from tools import publish, wiki_site
 
 from cassim.app import about
-from cassim.app.shell import BrowserOffers, Shell
+from cassim.app.shell import BrowserOffers, Shell, update_message
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.ui import app as nspire
 from cassim.devices.nspire.ui.app import cassim_items, nspire_menu
@@ -187,3 +187,11 @@ def test_the_version_line_names_the_build() -> None:
     stamp = publish.build_stamp()
     assert stamp[:4].isdigit()
     assert stamp.count(" · ") <= 1
+
+
+def test_up_to_date_names_the_version_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check for updates says the version; the build date and commit are for Home and About."""
+    built = {"CASSim": "0.3.0", "Build": "2026-12-03 · 1e6ba40"}
+    monkeypatch.setattr(about.bundle, "VERSIONS", built)
+    monkeypatch.setattr(about.bundle, "SOURCE", "CASSim-app")
+    assert update_message("current") == "CASSim 0.3.0 from CASSim-app is up to date."
