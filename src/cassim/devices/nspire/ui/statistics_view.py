@@ -190,6 +190,10 @@ class StatisticsView:
 
     def click_at(self, x: float, y: float) -> bool:
         """Route axis labels and data points; the device pointer uses the same hit testing."""
+        statistics = self.statistics
+        if statistics is not None and statistics.zoom_tool:  # Zoom - In or Out (R8-C5)
+            self._zoom(0.5 if statistics.zoom_tool == "in" else 2.0, x, y)
+            return True
         target = self._axis_target(x, y)
         if target == "x":
             self._menu("statistics_x")

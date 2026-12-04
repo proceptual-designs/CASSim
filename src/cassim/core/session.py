@@ -107,10 +107,11 @@ class Session:
         if remember and not isinstance(value, Void):
             self._ans = value
         if remember:
-            # Only the constants the answer shows are used up, not those of a discarded attempt.
+            # Only the constants the answer shows are used up, not those of a discarded attempt,
+            # and those an answer holds without showing them (emulator run 8, R8-A6).
             used = _arbitrary_numbers(value)
             self._arbitrary = cas.ArbitraryConstants(
-                max(self._arbitrary.c, used.c), max(self._arbitrary.n, used.n)
+                max(self._arbitrary.c, used.c), max(self._arbitrary.n, used.n, counters.held)
             )
         return Result(text, latex, value, None, full, tuple(evaluator.warnings))
 

@@ -57,14 +57,18 @@ class Tool(StrEnum):
     TEXT = "text"
     COORDINATES = "coordinates"
     CALCULATE = "calculate"
+    HIDE_SHOW = "hide_show"  # run 8, R8-B5
+    REGION = "region"  # Select > Region (R8-FU-3)
 
 
 ZOOM_TOOLS = (Tool.ZOOM_BOX, Tool.ZOOM_IN, Tool.ZOOM_OUT)
 ACTION_TOOLS = {
     Tool.ATTRIBUTES: "Attributes: click a graph",
     Tool.TEXT: "Text: click where it goes",
-    Tool.COORDINATES: "Coordinates and Equations: click a point or a graph",
+    Tool.COORDINATES: "Coordinates and Equations: click a point",
     Tool.CALCULATE: "Calculate: click an expression",
+    Tool.HIDE_SHOW: "Hide/Show: click a graph",
+    Tool.REGION: "Select: click two corners",
 }
 TRACE_TOOLS = (Tool.TRACE, Tool.TRACE_ALL)
 # Window / Zoom items that set the window at once, by their menu argument
@@ -156,6 +160,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
     state.typed = ""
     state.corner = None
     state.message = ""
+    graphs.selected.clear()  # choosing a tool drops a Region selection (R8-FU-3)
     if tool in TRACE_TOOLS:
         indices = plotted(graphs)
         if not indices:
@@ -365,6 +370,19 @@ def _action_click(graphs: Graphs, x: float, y: float, point: tuple[float, float]
         index = graph_actions.text_at(graphs, x, y)
         if index is not None:
             graph_actions.calculate(graphs, index)
+    elif state.tool is Tool.HIDE_SHOW:
+        index = graph_actions.curve_at(graphs, x, y, hidden=True)
+        if index is not None:
+            entry = graphs.functions[index]
+            entry.visible = not entry.visible
+    elif state.tool is Tool.REGION:
+        if state.corner is None:
+            state.corner = point
+            return
+        corner, state.corner = state.corner, None
+        graphs.selected = graph_actions.region_objects(graphs, corner, point)
+        if graphs.selected:
+            state.tool = None  # the selection waits for del; Esc or a tool drops it
 
 
 def prompt(graphs: Graphs) -> str:
@@ -396,11 +414,18 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
     state = graphs.tools
     if state.tool is None:
         return ()
-    if state.tool in ACTION_TOOLS:
-        # the device shows the tool's icon at the top left until Esc (R7-B10); CASSim, its name
-        return (Label(8, 4, ACTION_TOOLS[state.tool], 12),)
     window, width, height = viewport.window, viewport.width, viewport.height
     found: list[Shape] = []
+    if state.tool in ACTION_TOOLS:
+        # the device shows the tool's icon at the top left until Esc (R7-B10); CASSim, its name
+        found.append(Label(8, 4, ACTION_TOOLS[state.tool], 12))
+        if state.tool is Tool.REGION and state.corner is not None and state.pointer is not None:
+            x, y = state.pointer
+            cx, cy = window.to_screen(*state.corner, width, height)
+            found.append(
+                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dotted=True))
+            )
+        return tuple(found)
     if state.tool in ZOOM_TOOLS:
         x, y = state.pointer or (width / 2, height / 2)
         size = 6.0
@@ -578,6 +603,13 @@ def perform(graphs: Graphs, argument: str) -> None:
         apply_window(graphs, rest)
     elif verb == "trace_step":
         set_trace_step(graphs, rest)
+    elif verb == "drag_curve":
+        from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
+
+        which, x0, y0, x1, y1 = rest.split(",")
+        graph_drag.drag_curve(graphs, int(which), (float(x0), float(y0)), (float(x1), float(y1)))
+    elif verb == "delete_all":
+        graphs.delete_all()
     elif verb in (
         "attributes",
         "text",
@@ -589,6 +621,7 @@ def perform(graphs: Graphs, argument: str) -> None:
         _action_result(graphs, verb, rest)
     elif verb == "escape":
         leave(graphs)
+        graphs.selected.clear()
     else:
         msg = f"unknown graphs action {argument!r}"
         raise ValueError(msg)

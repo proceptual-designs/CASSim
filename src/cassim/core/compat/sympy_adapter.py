@@ -135,10 +135,13 @@ _ARBITRARY_NAME = re.compile(r"(c|@n)([1-9]\d*)")
 
 @dataclass
 class ArbitraryConstants:
-    """The last `c` and `n` numbers used."""
+    """The last `c` and `n` numbers used. `held` is the last `n` used up by an answer that does
+    not show it: `fMin(sin(x)^2,x)` numbers two families and shows the second (emulator run 8,
+    R8-A6)."""
 
     c: int = 0
     n: int = 0
+    held: int = 0
 
 
 _ARBITRARY: ContextVar[ArbitraryConstants | None] = ContextVar("arbitrary", default=None)
@@ -171,6 +174,15 @@ def fresh_constant() -> Raw:
 def fresh_integer() -> Raw:
     """The next arbitrary integer, `@n1`, `@n2`, ..."""
     return symbol(f"@n{_fresh('n')}")
+
+
+def fresh_integers(count: int) -> list[Raw]:
+    """The next `count` arbitrary integers, all used up whether or not the answer shows them."""
+    integers = [fresh_integer() for _ in range(count)]
+    counters = _ARBITRARY.get()
+    if counters is not None:
+        counters.held = max(counters.held, counters.n)
+    return integers
 
 
 def arbitrary_numbers(raw: Raw) -> ArbitraryConstants:
@@ -374,34 +386,74 @@ def _simplest_number(raw: Raw) -> Raw:
 _MAX_COMBINED_LOG_BITS = 4096  # the combined argument's rough size in bits
 
 
+def _log_term(term: Raw) -> tuple[Raw, Raw, Raw] | None:
+    """A term `a·ln(p)` as (a, p, ⅇ), or `a·ln(p)/ln(b)`, a logarithm in base b as SymPy keeps
+    `log(p)`, as (a, p, b), with a, p and b rational; None for any other term."""
+    coefficient, rest = term.as_coeff_Mul()
+    if not coefficient.is_Rational:
+        return None
+    factors = sp.Mul.make_args(rest)
+    logs = [f for f in factors if isinstance(f, sp.log) and f.args[0].is_Rational]
+    bases = [
+        f.base.args[0]
+        for f in factors
+        if isinstance(f, sp.Pow) and f.exp == -1 and isinstance(f.base, sp.log)
+    ]
+    if len(logs) != 1 or len(factors) != 1 + len(bases) or len(bases) > 1:
+        return None
+    if bases and not (bases[0].is_Rational and bases[0] > 1):
+        return None
+    return coefficient, logs[0].args[0], bases[0] if bases else sp.E
+
+
 def _logs_combined(raw: Raw) -> Raw:
     """`a·ln(p)+b·ln(q)` with rational a, b, p and q as `ln(p^(a·d)·q^(b·d))/d`, d the least common
-    denominator of a and b. Other terms stay as they are."""
+    denominator of a and b, and the same for logarithms in one base: `log(2)+log(5)` is 1
+    (emulator run 8, R8-A8). Other terms stay as they are."""
     if not isinstance(raw, sp.Add):
         return raw
-    logs: list[tuple[Raw, Raw]] = []
+    groups: dict[Raw, list[tuple[Raw, Raw]]] = {}
     rest: list[Raw] = []
     for term in sp.Add.make_args(sp.expand(raw)):
-        coefficient, factor = term.as_coeff_Mul()
-        if isinstance(factor, sp.log) and factor.args[0].is_Rational and coefficient.is_Rational:
-            logs.append((coefficient, factor.args[0]))
-        else:
+        found = _log_term(term)
+        if found is None:
             rest.append(term)
-    if len(logs) < 2:  # noqa: PLR2004 (one logarithm has nothing to combine with)
+        else:
+            groups.setdefault(found[2], []).append(found[:2])
+    if all(len(logs) < 2 for logs in groups.values()):  # noqa: PLR2004 (nothing to combine)
         return raw
+    for base, logs in groups.items():
+        combined = _one_log(logs, base)
+        if combined is None:
+            return raw
+        rest.append(combined)
+    return sp.Add(*rest)
+
+
+def _one_log(logs: list[tuple[Raw, Raw]], base: Raw) -> Raw | None:
+    """Rational multiples of logarithms of rational numbers in one base, as one; None if the
+    combined argument would be huge."""
+    scale = 1 if base == sp.E else 1 / sp.log(base)
+    if len(logs) == 1:
+        coefficient, number = logs[0]
+        return coefficient * sp.log(number) * scale
     denominator = math.lcm(*(int(c.q) for c, _ in logs))
     size = sum(
         abs(c * denominator) * (int(q.p).bit_length() + int(q.q).bit_length()) for c, q in logs
     )
     if size > _MAX_COMBINED_LOG_BITS:  # ln(2)/1000003+ln(3)/999983 would build a huge power
-        return raw
+        return None
     argument = sp.Mul(*(q ** (c * denominator) for c, q in logs))
     if argument == 1:
-        return sp.Add(*rest)
+        return sp.S.Zero
+    if base != sp.E:
+        exact = sp.log(argument, base)  # `log(10)` in base 10 is 1
+        if exact.is_Rational:
+            return exact / denominator
     combined = sp.log(argument, evaluate=False) / denominator
     if argument < 1:
         combined = -sp.log(1 / argument, evaluate=False) / denominator
-    return sp.Add(combined, *rest)
+    return combined * scale
 
 
 _INVERSE_FUNCTIONS = (sp.asin, sp.acos, sp.acot, sp.asec, sp.acsc, sp.asinh, sp.acosh, sp.atanh)
@@ -887,7 +939,12 @@ class _Printer:
         # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7).
         first, *rest = raw.as_ordered_terms(order="grlex")
         negative_out = self._conventions.negative_sum_out
-        if negative_out and first.could_extract_minus_sign() and not first.is_number:
+        if (
+            negative_out
+            and first.could_extract_minus_sign()
+            and not first.is_number
+            and not _is_power_sum(raw)  # `-1/x²-2/x³` as it is (emulator run 8, R8-A3)
+        ):
             if not any(_bare_variables(term) for term in (first, *rest)):
                 # No term is a power of a variable: a positive term leads, `41-40·cos(3·t/2)`
                 # (emulator run 6, R6-B7), where `1-x` is `-(x-1)`.
@@ -1022,6 +1079,8 @@ def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
     rhs = getattr(target, "rhs", clause)
     # With the parameters taken as zero, `2*π*@n1+π/6` sorts by its π/6.
     at_zero = rhs.subs({symbol: 0 for symbol in rhs.free_symbols})
+    if at_zero in (sp.oo, -sp.oo):  # `x=-∞ or x=n2·π or x=∞` (emulator run 8, R8-A6)
+        return ((float(at_zero), 0.0), str(rhs))
     usable = at_zero.is_number and at_zero.is_finite
     return (_real_key(at_zero) if usable else (math.inf, 0.0), str(rhs))
 
@@ -1470,6 +1529,21 @@ def _merged(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
     return families
 
 
+def _symmetric_about_zero(families: list[tuple[Raw, Raw]]) -> bool:
+    """Whether families with one step hold -x for every x they hold: {π/3, 5·π/3} in steps of
+    2·π does, and so does {π}; {π/6, 5·π/6} does not."""
+    steps = {step for _, step in families}
+    if len(steps) != 1:
+        return False
+    step = steps.pop()
+    offsets = [sp.simplify(offset % step) for offset, _ in families]
+    if not all(offset.is_number for offset in offsets):
+        return False
+    return all(
+        any(sp.simplify((offset + other) % step) == 0 for other in offsets) for offset in offsets
+    )
+
+
 def _family(found: Raw, variable: Raw) -> Raw | None:
     """An infinite set of solutions as `x=2*@n1*π+π/6 or ...`, with @n1 any integer: one new
     integer for the whole answer."""
@@ -1484,6 +1558,20 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
         return sp.Or(
             *[
                 sp.Eq(variable, _family_text(offset, step, counter), evaluate=False)
+                for offset, step in merged
+            ]
+        )
+    if _symmetric_about_zero(merged):
+        # Solutions that come in pairs ±a, as a cosine's do, are written about 0 and factored:
+        # `x=(6·n1-1)·π/3 or x=(6·n1+1)·π/3` for cos(x)=1/2 and `x=(2·n1-1)·π` for cos(x)=-1
+        # (emulator run 8, R8-A7), where sin(x)=1/2 keeps `2·n1·π+π/6`.
+        return sp.Or(
+            *[
+                sp.Eq(
+                    variable,
+                    sp.factor(_nearest_offset(offset, step) + step * counter),
+                    evaluate=False,
+                )
                 for offset, step in merged
             ]
         )
@@ -1789,8 +1877,19 @@ def _within_parametric_bounds(condition: Raw, variable: Raw, bounds: list[Raw]) 
             continue
         if all(h == sp.true for h in held) and parameters:
             parts += [sp.Gt(p, 0) for p in parameters]
+        elif not parameters:
+            # A bound the root does not decide is carried into the answer: `x=2 and a>2` for
+            # `solve(x^2=4,x)|0<x<a` (emulator run 8, R8-A9).
+            parts += [_parameter_first(each) for h in held if h != sp.true for each in conjuncts(h)]
         kept.append(sp.And(*parts))
     return sp.Or(*kept) if kept else sp.false
+
+
+def _parameter_first(relation: Raw) -> Raw:
+    """`2<a` as `a>2`: the parameter on the left."""
+    if isinstance(relation, sp.core.relational.Relational) and relation.lhs.is_number:
+        return relation.reversed
+    return relation
 
 
 def conjunction(left: Raw, right: Raw) -> Raw:
@@ -1894,51 +1993,140 @@ def substitute(raw: Raw, variable: Raw, value: Raw) -> Raw:
     return raw.subs(variable, value)
 
 
-def _polynomial_denominator(term: Raw) -> tuple[Raw, Raw]:
-    """A term as (numerator, denominator) with only the denominator's polynomial factors kept
-    below: `x·ⅇ^(-x)` has no denominator here, `(x+1)/(x-1)²` has `(x-1)²`."""
-    numerator, denominator = sp.fraction(term)
-    symbols = term.free_symbols
-    kept, moved = [], []
+def _polynomial_denominator(raw: Raw) -> Raw:
+    """The factors of a term's denominator that are powers of a polynomial in its variables,
+    whole or fractional: `(x+1)/(x-1)²` has `(x-1)²` and `1/√(t²+k)` has `√(t²+k)`, while
+    `x·ⅇ^(-x)` has none (1)."""
+    _, denominator = sp.fraction(raw)
+    symbols = raw.free_symbols
+    kept = []
     for factor in sp.Mul.make_args(denominator):
         base, _ = factor.as_base_exp()
-        if symbols and base.free_symbols and factor.is_polynomial(*symbols):
+        if symbols and base.free_symbols and base.is_polynomial(*symbols):
             kept.append(factor)
-        else:
-            moved.append(factor)
-    return numerator / sp.Mul(*moved), sp.Mul(*kept)
+    return sp.Mul(*kept)
+
+
+def _is_monomial(raw: Raw) -> bool:
+    """A product of powers of variables, such as `x³`, with no sum in it."""
+    return all(factor.as_base_exp()[0].is_Symbol for factor in sp.Mul.make_args(raw))
 
 
 def widens_domain(raw: Raw) -> bool:
     """Whether putting `raw` over one denominator cancels a factor in a variable, which is when
     the device warns that the result's domain may be larger than the input's. The device appears
-    to combine fractions over the product of their denominators: `(x²-1)/(x-1)` cancels `x-1`,
-    and `d/dx((x+1)/(x-1))`, which is `1/(x-1)-(x+1)/(x-1)²`, cancels `x-1` over `(x-1)³`;
-    `d/dx(ln(x²-1))`, `d/dx(x·ⅇ^(-x))` and `d/dx(√(x²+1))` cancel nothing and show no warning
-    (emulator check 6, runs 5 to 7)."""
+    to combine fractions over the product of their denominators: `d/dx((x+1)/(x-1))`, which is
+    `1/(x-1)-(x+1)/(x-1)²`, cancels `x-1` over `(x-1)³`, and `d/dx(t/√(t²+k))` cancels
+    `√(t²+k)`; `d/dx(ln(x²-1))`, `d/dx(x·ⅇ^(-x))` and `d/dx(√(x²+1))` cancel nothing and show no
+    warning. Terms over powers of a variable alone are not combined (the device leaves
+    `-1/x²-2/x³` a sum), so they cancel nothing (emulator check 6, runs 5 to 8)."""
     if not isinstance(raw, sp.Expr) or not raw.free_symbols:
         return False
-    parts = [_polynomial_denominator(term) for term in sp.Add.make_args(raw)]
-    product = sp.Mul(*(denominator for _, denominator in parts))
-    if not product.free_symbols:
+    denominators = [_polynomial_denominator(term) for term in sp.Add.make_args(raw)]
+    product = sp.Mul(*denominators)
+    if not product.free_symbols or all(_is_monomial(d) for d in denominators):
         return False
-    numerator = sp.Add(*(top * sp.cancel(product / bottom) for top, bottom in parts))
     try:
-        common = sp.gcd(sp.expand(numerator), sp.expand(product))
+        reduced = _polynomial_denominator(sp.cancel(sp.together(raw)))
+        left = sp.fraction(sp.cancel(sp.powsimp(product / reduced)))[0]
     except sp.PolynomialError:
         return False
-    return bool(common.free_symbols)
+    return bool(left.free_symbols)
+
+
+def _is_secant_squared(raw: Raw) -> bool:
+    """`tan(u)²+1`, which SymPy gives for the derivative of `tan(u)`."""
+    if not isinstance(raw, sp.Add) or len(raw.args) != 2 or sp.S.One not in raw.args:  # noqa: PLR2004
+        return False
+    other = next(arg for arg in raw.args if arg != sp.S.One)
+    return isinstance(other, sp.Pow) and isinstance(other.base, sp.tan) and other.exp == 2  # noqa: PLR2004
+
+
+def _secant_squared_as_cosine(raw: Raw) -> Raw:
+    """`tan(u)²+1` written `1/(cos(u))²`, as the device gives `d/dx(tan(x))` (emulator run 8,
+    R8-A3): it is sin²+cos² over cos², simplified by the identity sin²+cos²=1."""
+    return raw.replace(_is_secant_squared, _cosine_squared_reciprocal)
+
+
+def _cosine_squared_reciprocal(raw: Raw) -> Raw:
+    other = next(arg for arg in raw.args if arg != sp.S.One)
+    return sp.cos(other.base.args[0]) ** -2
 
 
 def derivative_widens_domain(expression: Raw, variable: Raw, order: int) -> bool:
-    """`widens_domain` for the derivative as the product and quotient rules give it."""
+    """Whether the derivative, as the product and quotient rules give it, cancels a factor when
+    it is put over one denominator (`widens_domain`), or is simplified by sin²+cos²=1, as the
+    derivative of tan(x) is (emulator run 8, R8-A3). A higher derivative warns if any step does."""
+    current = expression
+    for _ in range(order):
+        try:
+            derived = sp.diff(current, variable)
+        except ValueError, TypeError:
+            return False
+        if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
+            return False
+        secant = derived.has(sp.tan) and any(
+            _is_secant_squared(part) for part in sp.preorder_traversal(derived)
+        )
+        if secant or widens_domain(derived):
+            return True
+        current = derived
+    return False
+
+
+def division_widens_domain(left: Raw, right: Raw) -> bool:
+    """Whether `left/right` loses points where it is undefined: a factor in a variable that the
+    top and bottom share (`x/x` is 1, `(x²+x)/x` is x+1; emulator run 8, R8-A2), or a divisor
+    with a polynomial denominator of its own (`1/f1(x)` where f1(x) is `3·x/(x³+x+2)`, whose
+    denominator goes on top; run 8, R8-FU-2)."""
+    if not (isinstance(left, sp.Expr) and isinstance(right, sp.Expr)) or not right.free_symbols:
+        return False
+    top, bottom = sp.fraction(left)
+    divisor_top, divisor_bottom = sp.fraction(right)
+    if _polynomial_denominator(right).free_symbols:
+        return True
+    return _share_a_factor(top * divisor_bottom, bottom * divisor_top)
+
+
+def _share_a_factor(top: Raw, bottom: Raw) -> bool:
+    if not (top.free_symbols and bottom.free_symbols):
+        return False
+
+    def bases(raw: Raw) -> set[Raw]:
+        found = set()
+        for factor in sp.Mul.make_args(raw):
+            base, exponent = factor.as_base_exp()
+            if base.free_symbols and exponent.is_Integer and exponent > 0:
+                found.add(base)
+        return found
+
+    if bases(top) & bases(bottom):
+        return True
+    symbols = top.free_symbols | bottom.free_symbols
+    if not (top.is_polynomial(*symbols) and bottom.is_polynomial(*symbols)):
+        return False
     try:
-        derived = sp.diff(expression, variable, order)
-    except ValueError, TypeError:
+        return bool(sp.gcd(top, bottom).free_symbols)
+    except sp.PolynomialError:
         return False
-    if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
-        return False
-    return widens_domain(derived)
+
+
+def has_polynomial_denominator(equation: Raw, unknowns: Sequence[Raw]) -> bool:
+    """Whether an equation has an unknown in a polynomial denominator. The device clears such
+    denominators to solve it and warns that the domain may be larger: `solve(1/f1(x)=0,x)` and
+    `solve(1/20=(100+2·t)/(3000+20·t),t)` warn, an exponential quotient does not (emulator check
+    6, K4 and K7; run 8, R8-A1)."""
+    wanted = set(unknowns)
+    sides = equation.args if isinstance(equation, sp.core.relational.Relational) else (equation,)
+    for side in sides:
+        if not isinstance(side, sp.Expr):
+            continue
+        for part in sp.preorder_traversal(side):
+            if isinstance(part, sp.Pow) and part.exp.is_negative:
+                base = part.base
+                if base.free_symbols & wanted and base.is_polynomial(*base.free_symbols):
+                    return True
+    return False
 
 
 def is_simple_constraint(raw: Raw) -> bool:
@@ -1978,11 +2166,28 @@ def differentiate(expression: Raw, variable: Raw, order: int) -> Raw:
     derived = sp.diff(expression, variable, order)
     if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
         return derived
+    if derived.has(sp.tan):
+        derived = _secant_squared_as_cosine(derived)
     return _tidy_derivative(derived)
+
+
+def _is_power_sum(raw: Raw) -> bool:
+    """A sum of numbers over powers of variables, `-1/x²-2/x³`, which the device leaves a sum
+    (emulator run 8, R8-A3)."""
+    terms = sp.Add.make_args(raw)
+    if len(terms) < 2:  # noqa: PLR2004 (one term is not a sum)
+        return False
+    for term in terms:
+        numerator, denominator = sp.fraction(term)
+        if not numerator.is_number or not _is_monomial(denominator):
+            return False
+    return True
 
 
 def _tidy_derivative(derived: Raw) -> Raw:
     symbols = derived.free_symbols
+    if _is_power_sum(derived):
+        return derived
     if symbols and derived.is_polynomial(*symbols):
         # Multiplied out when that is no longer: the product rule's sum of products is, but
         # `6·x·(x²+1)²` stays.
@@ -2474,8 +2679,10 @@ def _single_trig_extremum(expression: Raw, variable: Raw, *, maximum: bool) -> R
     """fMax and fMin of an expression in one sine or cosine, solved as f = its greatest or least
     value: `fMax(sin(x),x)` is `x=(4·n1+1)·π/2`, `fMin(sin(x),x)` is `x=(4·n1-1)·π/2`,
     `fMax(cos(x),x)` is `x=2·n1·π` and `fMin(cos(x)²,x)` gives `(2·n1-1)·π/2` (emulator run 7,
-    R7-A5 and R7-A10), with no `(-1)^n` condition. A sum such as sin(x)+cos(x) keeps the family
-    of f'=0 with its condition (run 6, R6-B3). None for anything else."""
+    R7-A5 and R7-A10), with no `(-1)^n` condition. An offset half a step from 0 is taken
+    below it: `fMin(cos(2·x),x)` is `x=(2·n1-1)·π/2` (run 8, R8-A6). When f' is a product of a
+    sine and a cosine, as for sin(x)², see `_extremum_of_factors`. A sum such as sin(x)+cos(x)
+    keeps the family of f'=0 with its condition (run 6, R6-B3). None for anything else."""
     trig = [a for a in expression.atoms(sp.sin, sp.cos) if a.has(variable)]
     if len(trig) != 1 or expression.atoms(sp.tan, sp.cot, sp.sec, sp.csc):
         return None
@@ -2484,13 +2691,66 @@ def _single_trig_extremum(expression: Raw, variable: Raw, *, maximum: bool) -> R
     if len(merged) != 1:
         return None
     offset, step = merged[0]
+    factored = _extremum_of_factors(expression, variable, offset, step)
+    if factored is not None:
+        return factored
     counter = fresh_integer()
     if len(merged) < len(families):
         return sp.Eq(variable, _family_text(offset, step, counter), evaluate=False)
+    family = sp.factor(_nearest_offset(offset, step) + step * counter)
+    return sp.Eq(variable, family, evaluate=False)
+
+
+def _nearest_offset(offset: Raw, step: Raw) -> Raw:
+    """The offset of a family nearest 0, a tie going below: π/2 in steps of 2·π, -π/2 in steps
+    of π (emulator run 8, R8-A6 and R8-A7)."""
     principal = sp.simplify(offset % step)
-    if sp.simplify(principal - step / 2).is_positive:
-        principal = sp.simplify(principal - step)  # the offset nearest 0: π/2, -π/2
-    return sp.Eq(variable, sp.factor(principal + step * counter), evaluate=False)
+    if sp.simplify(principal - step / 2).is_nonnegative:
+        principal = sp.simplify(principal - step)
+    return principal
+
+
+def _slope_factors(expression: Raw, variable: Raw) -> list[Raw]:
+    """The sines and cosines that f' is a product of, cosines first: [cos(x), sin(x)] for
+    sin(x)², whose f' is 2·sin(x)·cos(x)."""
+    slope = sp.factor(sp.diff(expression, variable))
+    found = {
+        factor.as_base_exp()[0]
+        for factor in sp.Mul.make_args(slope)
+        if isinstance(factor.as_base_exp()[0], sp.sin | sp.cos)
+        and factor.as_base_exp()[0].has(variable)
+    }
+    return sorted(found, key=str)
+
+
+def _extremum_of_factors(expression: Raw, variable: Raw, offset: Raw, step: Raw) -> Raw | None:
+    """fMax and fMin when f' is a sine times a cosine, as for sin(x)² and cos(x)²: the device
+    numbers each factor's zeros with an integer of its own, the cosine's first, and gives the
+    family where the extremum is between `x=-∞` and `x=∞`: `fMin(sin(x)^2,x)` in a new Problem
+    is `x=-∞ or x=n2·π or x=∞` and `fMax(sin(x)^2,x)` is `x=-∞ or x=(2·n1-1)·π/2 or x=∞`
+    (emulator run 8, R8-A6; run 7, R7-A10). None unless f' is such a product."""
+    factors = _slope_factors(expression, variable)
+    if len(factors) < 2:  # noqa: PLR2004 (one factor is the ordinary case)
+        return None
+    where = None
+    for index, factor in enumerate(factors):
+        zeros = _family_pieces(sp.solveset(factor, variable, sp.S.Reals))
+        joined = _merged(zeros) if zeros else []
+        if (
+            len(joined) == 1
+            and sp.simplify(joined[0][1] - step) == 0
+            and sp.simplify((joined[0][0] - offset) / step).is_integer
+        ):
+            where = index
+    if where is None:
+        return None
+    integers = fresh_integers(len(factors))
+    family = _family_text(offset, step, integers[where])
+    return sp.Or(
+        sp.Eq(variable, -sp.oo, evaluate=False),
+        sp.Eq(variable, family, evaluate=False),
+        sp.Eq(variable, sp.oo, evaluate=False),
+    )
 
 
 def _families_where_extreme(
@@ -2510,21 +2770,29 @@ def _families_where_extreme(
 def _domain_ends(
     expression: Raw, variable: Raw, domain: Raw
 ) -> tuple[list[Raw], list[tuple[Raw, float]]] | None:
-    """The closed ends of the domain, and each unbounded end with what the expression approaches
-    there; None if the domain is not intervals or the expression oscillates at an end."""
+    """The closed ends of the domain, and each open or unbounded end with what the expression
+    approaches there; None if the domain is not intervals or the expression oscillates at an
+    end."""
     closed: list[Raw] = []
     reaches: list[tuple[Raw, float]] = []
     for piece in domain.args if isinstance(domain, sp.Union) else (domain,):
         if not isinstance(piece, sp.Interval):
             return None
-        for end, is_open in ((piece.start, piece.left_open), (piece.end, piece.right_open)):
+        sides = ((piece.start, piece.left_open, "+"), (piece.end, piece.right_open, "-"))
+        for end, is_open, side in sides:
             if end.is_finite and not is_open:
                 closed.append(end)
-            elif not end.is_finite:
-                reach = sp.limit(expression, variable, end)
-                if reach.has(sp.AccumBounds):  # it oscillates, so there may be no extremum
-                    return None
-                reaches.append((end, float(reach.evalf())))
+                continue
+            reach = (
+                sp.limit(expression, variable, end, side)
+                if end.is_finite
+                else sp.limit(expression, variable, end)
+            )
+            if reach.has(sp.AccumBounds):  # it oscillates, so there may be no extremum
+                return None
+            if end.is_finite and reach.is_extended_real is not True:
+                continue  # no limit at an open end (a pole from both sides): left out
+            reaches.append((end, float(reach.evalf())))
     return closed, reaches
 
 
@@ -2569,21 +2837,28 @@ def _best_of(
     maximum: bool,
 ) -> Raw | None:
     """The candidate where `expression` is most extreme, or the unbounded ends it grows without
-    bound towards: `fMin(x^3,x)` is `x=-∞` (emulator run 7, R7-A6). None when a value is only
-    approached, never reached."""
+    bound towards: `fMin(x^3,x)` is `x=-∞` (emulator run 7, R7-A6). An end at ±∞ is also the
+    answer when the expression only approaches its least (or greatest) value there:
+    `fMin(ⅇ^x,x)` is `x=-∞` (run 8, R8-A5). None when the value is approached at an open end of
+    the domain, such as x=1 in `fMax(-x^2,x)|x>1`."""
     unbounded = math.inf if maximum else -math.inf
-    endless = [end for end, value in reaches if value == unbounded]
+    infinite = [(end, value) for end, value in reaches if not end.is_finite]
+    endless = [end for end, value in infinite if value == unbounded]
     if endless:
         return sp.Or(*(sp.Eq(variable, end, evaluate=False) for end in endless))
-    if not candidates:
-        return None
     values = {c: float(expression.subs(variable, c).evalf()) for c in candidates}
     pick = max if maximum else min
-    best = pick(candidates, key=values.__getitem__)
-    approached = [value for _, value in reaches]
-    if approached and pick([values[best], *approached]) != values[best]:
+    every = [*values.values(), *(value for _, value in reaches)]
+    if not every:
         return None
-    return sp.Eq(variable, best, evaluate=False)
+    extreme = pick(every)
+    reached = [c for c in candidates if values[c] == extreme]
+    if reached:
+        return sp.Eq(variable, pick(reached, key=values.__getitem__), evaluate=False)
+    if any(end.is_finite and value == extreme for end, value in reaches):
+        return None
+    toward = [end for end, value in infinite if value == extreme]
+    return sp.Or(*(sp.Eq(variable, end, evaluate=False) for end in toward)) if toward else None
 
 
 def function_of(name: str, variable: Raw) -> Raw:
@@ -2818,13 +3093,31 @@ def collect_trig(raw: Raw) -> Raw:
 
 
 def collect_trig_with_note(raw: Raw) -> tuple[Raw, bool]:
-    """`collect_trig`, and whether the sum was multiplied out first, when the device warns that
-    the domain may be larger (emulator run 7, R7-A1b)."""
+    """`collect_trig`, and whether sin²+cos²=1 comes into it, when the device warns that the
+    domain may be larger: `tCollect(sin(x)²+cos(x)²)` and `tCollect((sin(x)+cos(x))²)` warn,
+    `tCollect(2·sin(x)·cos(x))` does not (emulator run 7, R7-A1b; run 8, R8-A4)."""
     collected = sp.fu(raw)
     expanded = sp.fu(sp.expand(raw))
+    pythagorean = _has_pythagorean_pair(raw)
     if sp.count_ops(expanded) < sp.count_ops(collected):
-        return expanded, True
-    return collected, False
+        return expanded, pythagorean
+    return collected, pythagorean
+
+
+def _has_pythagorean_pair(raw: Raw) -> bool:
+    """Whether, multiplied out, an expression has even powers of both sin(u) and cos(u)."""
+    if not isinstance(raw, sp.Expr) or not raw.has(sp.sin) or not raw.has(sp.cos):
+        return False
+    expanded = sp.expand(raw)
+
+    def arguments(kind: type) -> set[Raw]:
+        return {
+            power.base.args[0]
+            for power in expanded.atoms(sp.Pow)
+            if isinstance(power.base, kind) and power.exp.is_even and power.exp > 0
+        }
+
+    return bool(arguments(sp.sin) & arguments(sp.cos))
 
 
 def _eigen_key(value: Raw) -> tuple[float, float]:

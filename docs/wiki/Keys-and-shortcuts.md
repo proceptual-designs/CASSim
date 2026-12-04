@@ -18,12 +18,14 @@ This page lists the Nspire app's keys: the computer keyboard first, then the on-
 | Ctrl+Alt+I | Add a Problem (choose its first page's type) |
 | Alt+Shift+C, Alt+Shift+T, Alt+Shift+H | Computer, Tablet or Handheld view |
 | Alt+Left, Alt+Right | Previous and next page |
-| Ctrl+Left, Ctrl+Right | Move by word while you are typing; with nothing typed, previous and next page |
+| Ctrl+Left, Ctrl+Right | Previous and next page (also while you are typing, as on the Nspire). Ctrl+Z goes back over a page change |
 | Ctrl+Backspace, Ctrl+Delete | Delete the word to the left or right |
 | Ctrl+Up | Page sorter |
 | Ctrl+L | Variables menu |
 | Ctrl+N, Ctrl+O, Ctrl+S | New, open, save document |
 | Ctrl+Z, Ctrl+Y | Undo and redo |
+| Alt+Enter, Shift+Enter | In a matrix, add an empty row below or an empty column to the right; in a piecewise template, add a row |
+| Insert | Nothing: typing always inserts, as on the Nspire |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste |
 | Ctrl+A | Select the whole entry |
 | Tab, Shift+Tab | Next, previous field or template slot |

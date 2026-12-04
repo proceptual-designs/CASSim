@@ -31,7 +31,7 @@ touchpad centre and ⏎ do nothing on a Calculator page (outside a menu); ctrl+�
 ctrl+( `[ ]` and ctrl+) `{ }`, each with the cursor inside; ctrl+esc undoes; π▸ opens the symbols grid;
 shift then a letter types the capital; ctrl+= opens the relations grid (the computer keyboard's ctrl+=
 types `≠`, as the Teacher Software does). Also ctrl+doc add page, ctrl+▲ page sorter, ctrl+◀/▶ pages,
-var, ctrl+var `→`, eˣ `ⅇ^`, ctrl+eˣ `ln(`, 10ˣ `10^`, shift+÷ `\`, shift++ `∫(`, shift+− `derivative(`.
+var, ctrl+var `→`, eˣ `ⅇ^`, ctrl+eˣ `ln()` (both brackets, cursor inside, as a menu pastes a function since 2026-12-04), 10ˣ `10^`, shift+÷ `\`, shift++ `∫(`, shift+− `derivative(`.
 ctrl+^ (the nth-root template) and ctrl+10ˣ (the log-base template) are templates the editor lacks; ctrl+10ˣ
 types `log(` meanwhile and ctrl+^ is unbound.
 

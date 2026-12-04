@@ -70,7 +70,7 @@ HANDHELD: Keymap = {
     "square": Binding("power", "2"),
     "ctrl+square": Binding("template", "root"),
     "exp": Binding("insert", "ⅇ^"),
-    "ctrl+exp": Binding("insert", "ln("),
+    "ctrl+exp": Binding("insert_linear", f"ln({MARK})"),  # as the menus paste a function
     "10x": Binding("insert", "10^"),
     "ctrl+10x": Binding("template", "log"),  # log with a base slot first
     "ctrl+(": Binding("insert_linear", f"[{MARK}]"),  # a bracket pair, cursor inside
@@ -83,7 +83,7 @@ HANDHELD: Keymap = {
     "EE": Binding("insert", "ᴇ"),
     "punct": Binding("open_menu", "punctuation"),
     "accent": Binding("accent"),  # the flag key's place: cycles the letter's accents
-    "pi": Binding("open_menu", "symbols"),
+    "pi": Binding("open_menu", "symbols"),  # the π ⅈ ∞ ⅇ θ pop-up (run 8, R8-D2 H7 a)
     "ctrl+c": Binding("copy"),  # as on the handheld: ctrl, then the letter
     "ctrl+x": Binding("cut"),
     "ctrl+v": Binding("paste"),
@@ -125,10 +125,10 @@ COMPUTER: Keymap = {
     "alt+shift+ArrowRight": Binding("select_cells", "col:1"),
     "ctrl+shift+ArrowLeft": Binding("select_word_left"),
     "ctrl+shift+ArrowRight": Binding("select_word_right"),
-    # by word while something is being typed, as in any text box (Simon, 2026-11-30); with
-    # nothing typed they change page, as the keypad's ctrl with an arrow does (`binding_for`)
-    "ctrl+ArrowLeft": Binding("word_left"),
-    "ctrl+ArrowRight": Binding("word_right"),
+    # the previous and next page, as the keypad's ctrl with an arrow, even while something is
+    # typed: they are not word moves (emulator run 8, R8-D2 H7 b)
+    "ctrl+ArrowLeft": Binding("prev_page"),
+    "ctrl+ArrowRight": Binding("next_page"),
     "ctrl+Backspace": Binding("delete_word_left"),
     "ctrl+Delete": Binding("delete_word_right"),
     "shift+Home": Binding("select_to_start"),
@@ -157,6 +157,10 @@ COMPUTER: Keymap = {
     "Delete": Binding("delete"),
     "Enter": Binding("enter"),
     "ctrl+Enter": Binding("approximate"),
+    # In a matrix: an empty row below, an empty column to the right; in a piecewise or system
+    # template a row below (emulator run 8, R8-D1 F5 T8 c, R8-D2 T7)
+    "alt+Enter": Binding("grid_add", "row"),
+    "shift+Enter": Binding("grid_add", "col"),
     "ctrl+/": Binding("template", "fraction"),
     "ctrl+z": Binding("undo"),
     "ctrl+y": Binding("redo"),

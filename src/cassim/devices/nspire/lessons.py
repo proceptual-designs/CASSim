@@ -241,12 +241,19 @@ class LessonRun:
         return self._menu_open() or self._binding.action in _HARMLESS
 
     def types(self, act: Act) -> bool:
-        return self._binding.action in _TYPING
+        """An edit of the entry line. Undo (ctrl then esc, or ctrl Z) takes back one typing step
+        (emulator run 8, R8-FU-6) and is an edit while there is typing on the line; on an empty
+        line it would take back an earlier step's answer, so it is refused there."""
+        action = self._binding.action
+        if action == "undo":
+            return bool(self.entry())
+        return action in _TYPING or action == "redo"
 
 
 # ---- the lessons --------------------------------------------------------------------------------
 
 _START = Start()  # Methods settings and a blank Calculator page
+_CHECKED = "emulator 2026-12-04"  # nspire-tutorials-results.md, rows T1 to T6
 
 FIRST_CALCULATION = Lesson(
     id="first-calculation",
@@ -255,12 +262,14 @@ FIRST_CALCULATION = Lesson(
     course=("methods", "specialist", "general"),
     problem="Add two fractions, read the exact answer, then get its decimal form.",
     start=_START,
+    checked=_CHECKED,
     steps=(
         Step(
             "Type 1/3+1/6 in the entry line.",
             (Type("1/3+1/6"),),
             Entry("1/3+1/6"),
-            why="The ÷ key types the slash; the calculator draws it as a fraction after enter.",
+            why="The ÷ key types a slash on one line; after enter the history draws the "
+            "fractions stacked.",
         ),
         Step(
             "Press enter.",
@@ -273,6 +282,7 @@ FIRST_CALCULATION = Lesson(
             "Type 1/3+1/6 again.",
             (Type("1/3+1/6"),),
             Entry("1/3+1/6"),
+            why="A wrong key? ctrl then esc undoes it; del deletes the key before the cursor.",
         ),
         Step(
             "Press ctrl, then enter, for the decimal answer.",
@@ -296,21 +306,29 @@ LAST_ANSWER = Lesson(
     course=("methods", "specialist", "general"),
     problem="Work out 12×15, then divide the answer by 9 without typing it again.",
     start=_START,
+    checked=_CHECKED,
     steps=(
         Step("Type 12*15.", (Type("12*15"),), Entry("12*15")),
         Step("Press enter.", (Key("enter"),), Result("180"), expect="180"),
         Step(
-            "Type /9. The calculator puts Ans in front.",
-            (Type("ans/9"),),
-            Entry("ans/9"),
-            why="An operator typed on an empty line works on the last answer.",
+            "Press ÷. On an empty line the calculator writes Ans in front.",
+            (Key("div"),),
+            Entry("Ans/"),
+            why="An operator typed first on a line works on the last answer, Ans.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("20"), expect="20"),
+        Step("Type 9.", (Type("Ans/9"),), Entry("Ans/9")),
+        Step(
+            "Press enter.",
+            (Key("enter"),),
+            Result("20"),
+            why="The history shows 180/9: Ans is replaced by the value it had.",
+            expect="20",
+        ),
     ),
     challenge=Challenge(
         "Work out 7×8, then subtract 6 from the answer. Use the last answer.",
         "ans=50",
-        answer=(Type("7*8"), Key("enter"), Type("ans-6"), Key("enter")),
+        answer=(Type("7*8"), Key("enter"), Key("minus"), Type("Ans-6"), Key("enter")),
     ),
 )
 
@@ -321,12 +339,14 @@ STORE_A_VALUE = Lesson(
     course=("methods", "specialist", "general"),
     problem="Store 5 as a, use it, then delete it.",
     start=_START,
+    checked=_CHECKED,
     steps=(
         Step(
             "Type a:=5.",
             (Type("a:=5"),),
             Entry("a:=5"),
-            why=":= stores what is on its right in the name on its left.",
+            why=":= (ctrl, then the templates key) stores what is on its right in the name on "
+            "its left.",
         ),
         Step("Press enter.", (Key("enter"),), Result("5"), expect="5"),
         Step("Type 2*a+1.", (Type("2*a+1"),), Entry("2*a+1")),
@@ -341,6 +361,7 @@ STORE_A_VALUE = Lesson(
             "Choose Actions, then Delete variable.",
             (Menu(("Actions", "Delete variable")),),
             Entry("DelVar "),
+            why="The menu types DelVar and a space.",
         ),
         Step("Type a.", (Type("DelVar a"),), Entry("DelVar a")),
         Step("Press enter.", (Key("enter"),), Result("Done"), expect="Done"),
@@ -359,18 +380,21 @@ SOLVE_FROM_THE_MENU = Lesson(
     course=("methods", "specialist"),
     problem="Solve x + 5 = 2 with the Solve command from the menu.",
     start=_START,
+    checked=_CHECKED,
     steps=(
         Step("Open the menu.", (Key("menu"),), Did()),
         Step(
             "Choose Algebra, then Solve.",
             (Menu(("Algebra", "Solve")),),
-            Entry("solve("),
-            why="The menu types the command, so its spelling is right.",
+            Entry("solve()"),
+            why="The menu types the command with both brackets and the cursor between them, "
+            "so its spelling is right.",
         ),
         Step(
-            "Type the equation, a comma, the variable and the bracket: x+5=2,x)",
+            "Type the equation, a comma and the variable: x+5=2,x",
             (Type("solve(x+5=2,x)"),),
             Entry("solve(x+5=2,x)"),
+            why="A ) typed now steps over the bracket that is already there.",
         ),
         Step("Press enter.", (Key("enter"),), Result("x=-3"), expect="x=-3"),
     ),

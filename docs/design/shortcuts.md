@@ -48,19 +48,20 @@ Mac users substitute Cmd for ctrl. "Hand" is the handheld keypad (in CASSim, Han
 | Keys | Action | Hand | Comp | Source | Check |
 |---|---|---|---|---|---|
 | Return (in a matrix) | Add a row | ✓ | | A, B | Differs (S6): Return and keypad enter evaluate the matrix |
-| alt+Enter | Add a row | | ✓ | A, B, C | Confirmed (S6): row inserted above the current one |
-| shift+Return | Add a column | ✓ | | A | Confirmed (S6): column inserted to the left |
-| shift+Enter | Add a column | | ✓ | A, B, C | Confirmed (S6): keypad version put the column to the right when the cursor was at the end of the cell |
+| alt+Enter | Add a row | | ✓ | A, B, C | Run 8 (R8-D1 F5 T8 c): from the last cell an empty row is added **below** and the cursor stays in its cell (S6 had read "above"). In a piecewise or system template it adds a row below and the cursor moves to its first box (R8-D2 T7). CASSim adds the row below the cursor's row from any cell |
+| shift+Return | Add a column | ✓ | | A | Run 8: from the last cell an empty column is added to the **right**, the cursor stays (S6 had read "to the left"). CASSim adds it right of the cursor's column from any cell |
+| shift+Enter | Add a column | | ✓ | A, B, C | As shift+Return (run 8) |
 | Tab | Next cell, row by row; past the last cell leaves | ✓ | ✓ | emulator | Confirmed (T8b) |
 
 ## 4. Editing, document and page
 | Keys | Action | Source | CASSim | Check |
 |---|---|---|---|---|
 | ctrl+C, ctrl+X, ctrl+V | Copy, cut, paste | A, B, C | M2d | Confirmed (S7): paste keeps the 2D template |
-| ctrl+Z, ctrl+Y | Undo, redo | A, B, C | M2d | Confirmed (S7 d): entry-line undo grouped by operator (`ab+c` is 3 steps: `ab`, `+`, `c`); a template insert and each slot entry are separate steps; with an empty undo history ctrl+Z falls through and undoes the page insert |
+| ctrl+Z, ctrl+Y | Undo, redo | A, B, C | M2d | Confirmed (S7 d): entry-line undo grouped by operator (`ab+c` is 3 steps: `ab`, `+`, `c`); a template insert and each slot entry are separate steps; with an empty undo history ctrl+Z falls through and undoes the page insert. Keypad ctrl then esc is undo too (run 8, R8-FU-6: 7 of 7), as are keypad ctrl Z and ctrl Y (R8-D2 H1 k). A page move with ctrl+Left or ctrl+Right is an undo step of its own, undone before the steps on the page from before it (R8-D2 H1 i) |
 | shift+Esc | Redo (hand) | B | M2d, Could | Differs (S7): no redo; redo is ctrl+Y |
 | ctrl+I | Insert page | A, B, C | M2c | Used in the capture runs |
-| ctrl+Left / ctrl+Right | Previous / next page | CASSim | FR-DOC-001 | Keyboard and keypad |
+| ctrl+Left / ctrl+Right | Previous / next page | emulator | FR-DOC-001 | Run 8 (R8-D2 H7 b): previous and next page even while typing, as the keypad's ctrl ◀ ▶; not word moves |
+| Insert | Nothing | emulator | | Simon (2026-12-04): there is no overwrite mode; typing always inserts |
 | ctrl+N, ctrl+O, ctrl+S, ctrl+W | New, open, save, close document | A, B, C | M2c | not needed on the emulator |
 | ctrl+L | Variable list (Calc); store or link a variable (L&S) | A, B, C | M2c | Confirmed (S2) for Calculator |
 | ctrl+R | Recalculate (L&S) | A, B, C | M5 | |
@@ -86,12 +87,12 @@ The handheld's blue ctrl layer and shift layer are drawn from the keypad (FR-DEV
 - Symbols: EE key gives `ᴇ` (3.14ᴇ6 is 3140000.); `@E` is scientific notation, typed letters `EE` are not (Simon); `5%` gives 1/20; `<=`, `/=`, `=>` become ≤, ≠, ⇒ on Return; `pi`, `infinity`, `@i` become π, ∞, ⅈ; keypad eˣ gives bold ⅇ.
 - A keypad click followed at once by typed text can be reordered; wait after a keypad click.
 
-- Delete in front of a template: first Delete selects it, a second leaves only its first slot's content (`3/4` becomes `3`, selected).
+- Delete in front of a template: first Delete selects it, a second leaves only its first slot's content (`3/4` becomes `3`, selected); confirmed again by run 8 (R8-D1 F5 T3 f: `7/9+3` becomes `7+3` with `7` selected), and Delete at the end of the line does nothing. Run 5's F3 (one press removes a fraction whole) was the keypad's **del** from **after** the template, a different key and place; CASSim keeps it for the keypad's del.
 
 ## Built from the follow-up run (2026-11-12)
 - ctrl+Z and ctrl+Y step through typing, evaluations and deleted pairs (a store is not undone). With nothing left to undo on the page, ctrl+Z undoes the page insert and ctrl+Y redoes it. Loading a document starts with no undo (emulator check 3, H1).
 - Home with a history line picked goes to the first line (H2 c).
-- The keypad has ctrl+Z and ctrl+Y as well as ctrl+esc; shift+esc is not bound.
+- The keypad has ctrl+Z and ctrl+Y as well as ctrl+esc (undo: run 8, R8-FU-6); shift+esc is bound to redo (run 5, H8 b).
 - Keypad ctrl+7 picks the first history row and ctrl+1 returns to the entry line. They are not bound on the computer keyboard, where a browser keeps ctrl+1 to ctrl+8 for its tabs.
 - The second Delete on a highlighted template keeps its first slot's content, selected. Seen on the emulator for a fraction only; CASSim does the same for every template.
 - ctrl+K is not bound (no effect on the emulator).
@@ -106,7 +107,10 @@ The handheld's blue ctrl layer and shift layer are drawn from the keypad (FR-DEV
   outside CASSim's control. Browser-reserved ctrl+W, ctrl+P and ctrl+T are not bound.
 
 ## Selection and clipboard in CASSim (computer keyboard)
-- shift+Left/Right select a node at a time (a template is one node); ctrl+shift+Left/Right select a word; shift+Home/End select to the start or end of the row; ctrl+A selects the line. ctrl+Left/Right move between pages. The word-selection and Home/End keys are standard text-editing conventions, not from TI's tables, and are not checked on the emulator.
+- shift+Left/Right select a node at a time (a template is one node); ctrl+shift+Left/Right select a word; shift+Home/End select to the start or end of the row; ctrl+A selects the line. ctrl+Left/Right move between pages, even while typing (run 8, R8-D2 H7 b, which also saw shift+Home/End and ctrl+shift+Left from the end select as here). ctrl+Backspace and ctrl+Delete delete a word while typing (Simon, 2026-11-30; not checked on the emulator).
+- shift+Up and shift+Down do nothing to a picked history row (run 8, R8-FU-9).
+- Left steps: π and ᴇ are one step each; an exponent is three (into its end, past its contents, out the front); a fraction is three and Left goes into the **numerator** at its end, never the denominator (run 8, R8-FU-7).
+- A function from a menu, the Catalog or the var key is pasted with both brackets and the cursor between them (`solve()`, `getMode()`, `polyGcd()`: run 8, R8-D1 E7, R8-D2 items 4 and 7, tutorials T4). A `)` typed just before the pasted one steps over it while the line's brackets balance, so `x+5=2,x)` gives `solve(x+5=2,x)`; with an inner bracket still open it closes that one. Commands that take arguments are pasted with a space (`Define `, `DelVar `).
 - ctrl+C, ctrl+X, ctrl+V: the calculator's clipboard keeps templates, so a pasted fraction is stacked (S7), and it is shared by all pages of a document. The text is also put on the system clipboard; on paste, system text that matches the calculator's clipboard brings the templates back, any other text is typed in (newlines become spaces).
 - Spreadsheet formulas: after `=` or an operator, arrow keys point to a cell and Shift+arrow extends
   the reference to a range. Click a cell to insert a reference at the caret. Mouse-drag range

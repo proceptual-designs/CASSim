@@ -204,8 +204,13 @@ def test_extrema(line, wanted):
 
 def test_an_extremum_that_is_not_reached_is_echoed():
     assert text("fMin(x^3,x)") == "x=-∞"  # unbounded towards an end (emulator run 7, R7-A6)
-    assert text("fMax(-x^2,x)|x>1") == "fMax(-x^2,x)"
-    assert text("fMin(exp(-x),x)") == "fMin(ⅇ^(-x),x)"
+    assert text("fMax(-x^2,x)|x>1") == "fMax(-x^2,x)"  # approached at x=1, an open end
+
+
+def test_an_extremum_approached_towards_infinity_is_that_end():
+    """`fMin(ⅇ^x,x)` is `x=-∞` (emulator run 8, R8-A5)."""
+    assert text("fMin(exp(x),x)") == "x=-∞"
+    assert text("fMin(exp(-x),x)") == "x=∞"
 
 
 @pytest.mark.parametrize(

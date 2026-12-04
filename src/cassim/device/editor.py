@@ -79,6 +79,11 @@ class Editor:
         # What is put in front, and for which operators: a device's own (`ans` on the ClassPad)
         self.ans_text = "Ans"
         self.ans_operators: frozenset[str] = _ANS_OPERATORS
+        # The Nspire's rules (`EntryRules.nspire`): a typed closing bracket steps over one that
+        # is already there when the line is balanced (a menu pastes `solve()`), and Left from
+        # after a fraction goes into its numerator, not its denominator (emulator run 8).
+        self.step_over_closers = False
+        self.left_into_numerator = False
         self.root: Row = []
         self.path: list[tuple[int, int]] = []
         self.pos = 0
@@ -193,6 +198,9 @@ class Editor:
         if char == "," and not quoted and self.path and self._parent().kind is Kind.LIST:
             self._split_list_cell()
             return
+        if self.step_over_closers and not quoted and self._steps_over(char):
+            self.pos += 1
+            return
         if self.ans_prefix and char in self.ans_operators and not self.root:
             self.root.extend(self.ans_text)
             self.pos = len(self.ans_text)
@@ -203,6 +211,42 @@ class Editor:
         else:
             self.row().insert(self.pos, char)
             self.pos += 1
+
+    def _steps_over(self, char: str) -> bool:
+        """Whether a typed closing bracket moves past the same bracket just after the cursor
+        instead of adding one: only when the row's brackets of that kind already balance, so
+        `solve(|)` and `x)` give `solve(x)` but `solve((x+1|)` and `)` close the inner one."""
+        row = self.row()
+        opener = {")": "(", "]": "[", "}": "{"}.get(char)
+        if opener is None or self.pos >= len(row) or row[self.pos] != char:
+            return False
+        return row.count(opener) <= row.count(char)
+
+    def add_grid_line(self, axis: str) -> None:
+        """alt+Return (`row`) or shift+Return (`col`) in a matrix: an empty row below the
+        cursor's row, or an empty column to the right of its column; the cursor stays in its
+        cell (emulator run 8, R8-D1 F5 T8 c). In a piecewise or system template `row` adds a
+        row below and the cursor goes to its first box (R8-D2 T7)."""
+        if not self.path or self._parent().kind not in GRIDS:
+            return
+        grid = self._parent()
+        index, slot = self.path[-1]
+        row, col = divmod(slot, grid.cols)
+        if axis == "row":
+            at = (row + 1) * grid.cols
+            grid.slots[at:at] = [[] for _ in range(grid.cols)]
+            if grid.kind is not Kind.MATRIX:
+                self.path[-1] = (index, at)
+                self.pos = 0
+            return
+        if axis != "col" or grid.kind is not Kind.MATRIX:
+            return
+        rows = len(grid.slots) // grid.cols
+        for line in reversed(range(rows)):
+            at = line * grid.cols + col + 1
+            grid.slots[at:at] = [[]]
+        grid.cols += 1
+        self.path[-1] = (index, row * grid.cols + col)
 
     def cycle_accent(self) -> None:
         """The accent key: the letter just before the cursor becomes its next accented form
@@ -603,7 +647,9 @@ class Editor:
         if self.pos:
             previous = row[self.pos - 1]
             if isinstance(previous, Template):
-                self._enter(self.pos - 1, len(previous.slots) - 1, at_end=True)
+                numerator = self.left_into_numerator and previous.kind is Kind.FRACTION
+                slot = 0 if numerator else len(previous.slots) - 1
+                self._enter(self.pos - 1, slot, at_end=True)
             else:
                 self.pos -= 1
         elif self.path:

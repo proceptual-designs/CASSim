@@ -116,9 +116,14 @@ class Statistics:
         self.function_text = ""
         self.plot_value_text = ""
         self.window: tuple[float, float, float, float] | None = None
+        # Window/Zoom > Zoom - In or Out: a tool until Esc, a click zooms by 2 about it (R8-C5)
+        self.zoom_tool = ""
         # A shaded test's density, when this page was made to show one: a test with Shade P
         # Value on a full 2×2 page gets a page of its own (emulator run 7, R7-C4).
         self.shade: PValuePlot | None = None
+        # the sheet whose test made this page, so ctrl+Z here steps the sheet back (R8-FU-5);
+        # not saved
+        self.shade_owner: object | None = None
         self.message = ""
         self._rows: dict[str, VariableInfo] = {}
         self._values: dict[str, tuple[DataValue, ...]] = {}
@@ -242,6 +247,9 @@ class Statistics:
             self._clear()
         elif name == "zoom":
             self.zoom(*(float(part) for part in value.split(",")))
+        elif name == "zoom-tool":
+            self.zoom_tool = value if value in ("in", "out") else ""
+            self.message = f"Zoom - {value}: click the plot" if self.zoom_tool else ""
         elif not self._set_option(name, value):
             self.message = f"Unsupported Data & Statistics action: {action}"
             return
@@ -332,6 +340,14 @@ class Statistics:
     def wizard(self, action: str) -> Wizard:
         match action:
             case "window":
+                if self.plot_type is PlotType.BOX:
+                    # XMin and XMax only, the data's range padded by a tenth (R8-C5: 0.3, 8.7)
+                    xmin, xmax, _, _ = self.window or self._padded_window()
+                    fields = (
+                        Field("xmin", "XMin", _format(xmin)),
+                        Field("xmax", "XMax", _format(xmax)),
+                    )
+                    return Wizard("Window settings", fields)
                 if self.plot_type is PlotType.HISTOGRAM:
                     xmin, xmax, _, ymax = self.window or self._default_histogram_window()
                     fields = (
@@ -388,6 +404,12 @@ class Statistics:
     def _finish_window(self, values: dict[str, str]) -> str:
         xmin = float(values["xmin"])
         xmax = float(values["xmax"])
+        if self.plot_type is PlotType.BOX:
+            if not all(math.isfinite(value) for value in (xmin, xmax)) or xmin >= xmax:
+                return "Window minimums must be less than their maximums."
+            _, _, ymin, ymax = self.window or self._padded_window()
+            self.window = (xmin, xmax, ymin, ymax)
+            return ""
         if self.plot_type is PlotType.HISTOGRAM:
             ymax = float(values["ymax"])
             if (
@@ -526,17 +548,23 @@ class Statistics:
     def _caption_scene(self, width: float, height: float) -> Scene:
         """A page with no variable chosen yet shows the alphabetically first list as loose dots
         labelled with its values, under `Caption: name` (emulator runs 3, 5 and 7: `cat` among
-        cat, fr, xs and ys; `xs` among xs and ys). Clicking an axis box still chooses."""
+        cat, fr, xs and ys; `xs` among xs and ys). Clicking an axis box still chooses. There is a
+        dot for each row of the longest list; those past the caption list's end have no label
+        (run 8, R8-C7: `a1` of 3 values among 8-value `ys` labels 3 of 8 dots)."""
         name = self.lists[0]
         values = self._values.get(name, ())
+        count = max((len(self._values.get(other, ())) for other in self.lists), default=0)
         dots: list[Point] = []
         labels: list[Shape] = [Label(8, 6, f"Caption: {name}", size=12)]
         golden = (math.sqrt(5) - 1) / 2
-        for index, value in enumerate(values):
+        for index in range(max(count, len(values))):
             # spread over the plot without a pattern, the same way every time
             x = 24 + (width - 60) * ((index * golden + 0.37) % 1)
             y = 30 + (height - 70) * ((index * golden * golden + 0.61) % 1)
             dots.append((x, y))
+            if index >= len(values):
+                continue
+            value = values[index]
             text = _format(value) if isinstance(value, float) else str(value or "")
             labels.append(Label(x + 6, y - 16, text, size=11, colour="axis"))
         return Scene(
@@ -747,6 +775,12 @@ class Statistics:
 
     def _categorical(self, name: str) -> bool:
         return any(isinstance(value, str) for value in self._values.get(name, ()))
+
+    def _padded_window(self) -> tuple[float, float, float, float]:
+        """The automatic window: the data's range with a tenth of it added at each end."""
+        xmin, xmax, ymin, ymax = self._default_window()
+        x_pad, y_pad = (xmax - xmin) / 10, (ymax - ymin) / 10
+        return xmin - x_pad, xmax + x_pad, ymin - y_pad, ymax + y_pad
 
     def _default_window(self) -> tuple[float, float, float, float]:
         xs = _float_values(self._values.get(self.x_name, ()))
