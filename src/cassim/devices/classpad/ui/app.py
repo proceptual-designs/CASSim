@@ -120,6 +120,7 @@ GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
 ENTRY_HEIGHT = 44  # px: the 2D entry box in Computer view, at least
+LONG_LABEL = 7  # characters from which a soft key's label is drawn smaller
 ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window's edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
@@ -2828,9 +2829,10 @@ class ClassPadApp:
         on = (key.action == kb.CAPS and self.capitals) or (
             key.action == kb.LINE and self.line_input
         )
+        long = len(key.label) >= LONG_LABEL  # [■■;■■] lost its bracket at full size
         label = ft.Text(
             key.label,
-            size=px(13) if self.device else 14,
+            size=(px(13) if self.device else 14) * (0.82 if long else 1),
             italic=key.italic,
             color=theme.key_text if key.enabled else theme.menu_disabled,
             no_wrap=True,
