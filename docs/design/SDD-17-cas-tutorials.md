@@ -74,7 +74,7 @@ A lesson is shown in **Handheld view** (section 14, items 1 and 2), in one arran
 
 ### 3.3 Small windows
 
-- **A window too narrow for both** (under 760 px wide) **and a phone:** the panel goes beneath the handheld (section 14, item 1), the window's width and 230 px tall; its grip sets the height, up to half the room, and the handheld scales to what is left. A panel that slides over the device is to be tried later, and with it the strip this section first proposed for a phone (two lines above the device: the instruction and the target, ◀ ▶, and a button for the whole panel).
+- **A window too narrow for both** (under 760 px wide) **and a phone:** the panel goes beneath the handheld (section 14, item 1), the window's width and 230 px tall; its grip sets the height, up to half the room, and the handheld scales to what is left. In so short a box only the title row stays put: the lesson list and the modes scroll with the words, and during a lesson they give way to the lesson's name (they are locked then), so the step's words show above the buttons. A panel that slides over the device is to be tried later, and with it the strip this section first proposed for a phone (two lines above the device: the instruction and the target, ◀ ▶, and a button for the whole panel).
 - Every control is at least 48 px high and works by touch (SDD-15 section 8.2).
 
 ### 3.4 The panel

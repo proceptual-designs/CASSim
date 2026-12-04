@@ -492,7 +492,12 @@ class Tutorials:
                 self._finished()
         theme = self.app.theme
         look = panel.Look(
-            theme, "ClassPad", self.target_text, expected=self.expected, width=self.frame.width
+            theme,
+            "ClassPad",
+            self.target_text,
+            expected=self.expected,
+            width=self.frame.width,
+            compact=not self.frame.beside,
         )
         self.frame.fill(panel.build(self.shown, self.actions, look), theme)
 

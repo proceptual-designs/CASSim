@@ -310,3 +310,21 @@ def test_the_frame_keeps_its_size_within_the_room() -> None:
     assert frame.box.height == panel.BELOW_HEIGHT + 40
     frame.on_resized()
     assert resized == ["laid out"]
+
+
+def test_beneath_the_device_only_the_title_stays_put() -> None:
+    """A short box beneath the device (a phone): the choices scroll with the words, and in a
+    lesson the locked choices give way to the lesson's name, so its step shows."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    look = panel.Look(DARK, "ClassPad", lambda target: "1", compact=True)
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    view = panel.build(shown, built_actions(), look)
+    assert isinstance(view, ft.Column)
+    assert len(view.controls) == 3  # the title, the scrolling words, the buttons
+    said = texts(view.controls[1])
+    assert said[:3] == ["Getting started: A first calculation", "Step 1 of 2", "Type the sum."]
+    assert "Guide me" not in texts(view)
+    before = panel.build(panel.Shown(LESSONS, L.Progress()), built_actions(), look)
+    assert isinstance(before, ft.Column)
+    assert "Guide me" in texts(before.controls[1])  # before a lesson they scroll with it

@@ -86,6 +86,7 @@ class Look:
     target_text: Callable[[Target], str]
     expected: Callable[[str], ft.Control | None] | None = None
     width: float = WIDTH
+    compact: bool = False  # beneath the device, in a short box
 
 
 def drawn_as_maths(text: str) -> bool:
@@ -277,6 +278,12 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
                 bold=True,
             )
         )
+    if look.compact:
+        # Beneath the device the box is short: only the title stays put, the choices scroll
+        # with the words, and during a lesson the locked choices give way to its name
+        chosen = [text(f"{lesson.category}: {lesson.title}", size=12, muted=True)]
+        body = [*(top[1:] if session is None else chosen), *body]
+        top = top[:1]
     return ft.Column(
         [
             *top,
