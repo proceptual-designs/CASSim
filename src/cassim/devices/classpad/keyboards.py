@@ -100,9 +100,10 @@ MATH1 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
         ),
         (
-            # The mixed number template (ClassPad emulator check 1, D1-math1-keyboard). Its
-            # line form on the device is not known: CASSim writes it as a sum, (2+1/3)
-            Key("■■/■", "(+/)", back=3, tip="Mixed number"),
+            # Degrees, minutes and seconds in three boxes, the same as dms(3,5,6) (the user
+            # guide's dms entry; Simon, 2026-12-04: CASSim had read the key as a mixed number,
+            # which the ClassPad does not have). What Line writes for it is check 2 row K17's
+            Key("■°■'■\"", "dms(", tip="Degrees, minutes and seconds: 3°5'6\" is dms(3,5,6)"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
             _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
             _pair("{ }"),

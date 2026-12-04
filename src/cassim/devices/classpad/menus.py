@@ -195,6 +195,7 @@ READY = frozenset(
         "det",
         "diff",
         "dim",
+        "dms",
         "dotP",
         "eigVc",
         "eigVl",

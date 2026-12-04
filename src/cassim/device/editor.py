@@ -608,7 +608,7 @@ class Editor:
                 self.pos -= 1
         elif self.path:
             index, slot = self.path[-1]
-            if slot and self._parent().kind in WALKED:
+            if slot and spec_of(self._parent().kind).walked:
                 self.path[-1] = (index, slot - 1)
                 self.pos = len(self.row())
                 return
@@ -632,7 +632,7 @@ class Editor:
     def right(self) -> None:
         """Right leaves the slot it is in, even the numerator of a fraction (0017). In an
         integral, sum, product, limit or derivative it walks the slots in Tab order instead
-        (`WALKED`), then leaves."""
+        (`WALKED`, and whatever the dialect in use adds), then leaves."""
         if self.cell_sel is not None:
             self.cell_sel = None
             return
@@ -651,7 +651,7 @@ class Editor:
         elif self.path:
             index, slot = self.path[-1]
             parent = self._parent()
-            if parent.kind in WALKED and slot + 1 < len(parent.slots):
+            if spec_of(parent.kind).walked and slot + 1 < len(parent.slots):
                 self.path[-1] = (index, slot + 1)
                 self.pos = 0
                 return
@@ -687,8 +687,6 @@ class Editor:
         target = slot
         if parent.kind is Kind.FRACTION and slot == from_slot:
             target = 1 - from_slot
-        elif parent.kind is Kind.MIXED and slot == from_slot + 1:  # its fraction's two boxes
-            target = 2 - from_slot
         elif parent.kind in GRIDS and 0 <= slot + step * parent.cols < len(parent.slots):
             target = slot + step * parent.cols
         if target != slot:
@@ -1153,7 +1151,6 @@ _SMALLER: dict[Kind, tuple[int, ...]] = {
     Kind.SUM: (1, 1, 1, 0),
     Kind.PRODUCT: (1, 1, 1, 0),
     Kind.LIMIT: (1, 1, 2, 0),
-    Kind.MIXED: (0, 1, 1),
 }
 
 

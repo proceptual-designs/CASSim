@@ -478,7 +478,7 @@ def test_a_tall_template_gets_a_taller_entry_box_in_computer_view() -> None:
     assert app.math_entry.content is app.entry_row  # one kept row: it stays scrolled
 
 
-# ---- matrices that grow, and the mixed number (Simon, 2026-12-04) -------------------------------
+# ---- matrices that grow, and the DMS key (Simon, 2026-12-04) ------------------------------------
 
 
 def test_a_matrix_key_in_a_matrix_makes_it_bigger() -> None:
@@ -515,16 +515,26 @@ def test_a_matrix_key_outside_a_matrix_still_starts_a_new_one() -> None:
     assert app.entry_text() == "[[1,2]]+[[3,4]]"
 
 
-def test_the_mixed_number_key_puts_in_a_whole_part_and_a_fraction() -> None:
+def test_the_three_box_key_enters_degrees_minutes_and_seconds() -> None:
+    """Math1's DMS key (the user guide's dms entry; Simon, 2026-12-04): three boxes, the same
+    as dms(3,5,6). An empty box is 0."""
     app = started(line=False)
-    assert keyboards.MATH1.rows[3][0].enabled
-    tap(app, "■■/■")
-    key(app, "2", "Arrow Right", "1", "Arrow Right", "3", "Arrow Right", "+", "1", "Enter")
-    assert last(app) == ("(2+((1)/(3)))+1", "10/3")
-    key(app, "-")
-    tap(app, "■■/■")
-    key(app, "2", "Tab", "1", "Tab", "3", "Enter")  # the minus is the whole number's
-    assert last(app) == ("-(2+((1)/(3)))", "-7/3")
+    dms = keyboards.MATH1.rows[3][0]
+    assert dms.enabled
+    tap(app, dms.label)
+    key(app, "3", "Arrow Right", "5", "Arrow Right", "6")  # the arrows go through the boxes
+    assert app.entry_text() == "dms(3,5,6)"
+    key(app, "Arrow Right", "+", "1", "Enter")
+    assert last(app) == ("dms(3,5,6)+1", "4.085")
+    tap(app, dms.label)
+    key(app, "3", "Tab", "3", "0", "Enter")
+    assert last(app) == ("dms(3,30)", "3.5")
+    tap(app, dms.label)
+    key(app, "2", "Tab", "Tab", "3", "6", "Arrow Left", "Arrow Left", "Arrow Left", "Arrow Left")
+    key(app, "1", "Enter")  # back through the empty minutes box to the degrees
+    assert last(app) == ("dms(21,0,36)", "21.01")
+    key(app, *"dms(3,5,6)", "Enter")  # the function typed in line form
+    assert last(app)[1] == "3.085"
 
 
 def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge(
@@ -553,23 +563,6 @@ def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge(
 
 
 # ---- from the review of the batch's second push (2026-12-04) -----------------------------------
-
-
-def test_a_mixed_number_with_a_negative_or_an_empty_whole_part() -> None:
-    app = started(line=False)
-    tap(app, "■■/■")
-    key(app, "-", "2", "Arrow Right", "1", "Arrow Right", "3", "Enter")
-    assert last(app) == ("(-2-((1)/(3)))", "-7/3")  # the fraction goes with the sign
-    tap(app, "■■/■")
-    key(app, "Arrow Right", "1", "Arrow Right", "3", "Enter")
-    assert last(app) == ("((1)/(3))", "1/3")  # no whole part: the fraction alone
-
-
-def test_up_and_down_move_between_a_mixed_numbers_top_and_bottom() -> None:
-    app = started(line=False)
-    tap(app, "■■/■")
-    key(app, "2", "Arrow Right", "1", "Arrow Down", "3", "Arrow Up", "0")
-    assert app.entry_text() == "(2+((10)/(3)))"
 
 
 def test_a_matrix_grows_from_inside_a_template_in_its_cell() -> None:

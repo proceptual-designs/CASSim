@@ -1,7 +1,7 @@
 """The ClassPad's line forms for the 2D editor's templates, where they differ from the shared
 table (`cassim.device.templates`): `log(base,value)` has the base first, a derivative is
-`diff(` and a limit is `lim(`. The slots, the drawing and how the cursor walks a template are
-the shared kind's.
+`diff(`, a limit is `lim(` and degrees, minutes and seconds are `dms(`, whose three boxes the
+arrows go through. The slots and the drawing are the shared kind's.
 
 Importing this registers them under the dialect's name; `templates.using("classpad")` then
 writes and reads these forms.
@@ -35,7 +35,18 @@ def _matrix(slots: list[str], cols: int) -> str:
     return "[" + "".join(f"[{row}]" for row in rows) + "]"
 
 
+def _dms(slots: list[str], _cols: int) -> str:
+    """`dms(degrees,minutes,seconds)`: an empty box is 0, and empty ones at the end are left
+    out, as the function's own arguments may be."""
+    parts = [slot.strip() for slot in slots]
+    while len(parts) > 1 and not parts[-1]:
+        parts.pop()
+    return f"dms({','.join(part or '0' for part in parts)})"
+
+
 OWN: dict[Kind, Spec] = {
+    # the Math1 key's three boxes: the arrows go through them, and it is the dms function
+    Kind.DMS: replace(SPECS[Kind.DMS], linear=_dms, call=Call("dms", (0, 1, 2)), walked=True),
     Kind.MATRIX: replace(SPECS[Kind.MATRIX], linear=_matrix),
     Kind.LOG: _called(Kind.LOG, Call("log", (0, 1))),
     Kind.DERIVATIVE2: _called(Kind.DERIVATIVE2, Call("diff", (1, 0, "2"))),
