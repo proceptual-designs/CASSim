@@ -687,6 +687,8 @@ class Editor:
         target = slot
         if parent.kind is Kind.FRACTION and slot == from_slot:
             target = 1 - from_slot
+        elif parent.kind is Kind.MIXED and slot == from_slot + 1:  # its fraction's two boxes
+            target = 2 - from_slot
         elif parent.kind in GRIDS and 0 <= slot + step * parent.cols < len(parent.slots):
             target = slot + step * parent.cols
         if target != slot:

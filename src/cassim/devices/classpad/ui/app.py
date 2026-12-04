@@ -140,6 +140,8 @@ def _safe_update(control: ft.Control) -> None:
 class ClassPadApp:
     """The mounted ClassPad app: Main only, for now."""
 
+    entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
+
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
         self.page = shell.page
@@ -164,7 +166,9 @@ class ClassPadApp:
         # One list kept for the app's life: a new one each refresh would scroll back to its top
         self.catalog_view = ft.ListView(spacing=0)
         # The 2D entry's scrolling row, kept between keys, and where it is scrolled to
-        self.entry_row, self.entry_offset = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=0), 0.0
+        self.entry_row = ft.Row(
+            scroll=ft.ScrollMode.AUTO, spacing=0, on_scroll=self._entry_scrolled
+        )
         self.shift = False  # Shift waits for the next hard key
         width, height = self.page.width, self.page.height
         self.view = sizes.starting_view(width, height)
@@ -2253,9 +2257,12 @@ class ClassPadApp:
         """Lay out the view again. The screen moves to a new parent, so the whole page is
         sent: updating the root alone leaves the browser showing the old layout."""
         self._arrange()
+        self.entry_offset = 0.0  # a row put back on the page starts unscrolled
         self.refresh_cassim_menu()
         self.refresh()
         _safe_update(self.page)
+        if self.two_d:
+            self._draw_entry()  # and is scrolled to its cursor again
 
     def _resized(self) -> None:
         width, height = self.page.width, self.page.height
@@ -2609,7 +2616,12 @@ class ClassPadApp:
         """About how wide the 2D entry line's window is, in pixels."""
         if self.device:
             return self.plan.px(skin.SCREEN_W - 28)  # the history's padding either side
-        return max(200.0, (self.page.width or 800) - ENTRY_BESIDE)
+        keypad = KEYS_WIDTH + 16 if self.keypad_shown else 0  # the panel beside the screen
+        return max(200.0, (self.page.width or 800) - ENTRY_BESIDE - keypad)
+
+    def _entry_scrolled(self, event: ft.OnScrollEvent) -> None:
+        """Where the 2D entry really is, when it is scrolled by hand."""
+        self.entry_offset = float(event.pixels)
 
     async def _follow_entry(self, offset: float) -> None:
         with contextlib.suppress(RuntimeError, AssertionError):

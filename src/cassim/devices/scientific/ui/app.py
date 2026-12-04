@@ -271,6 +271,7 @@ class ScientificApp:
         self.model_menu.on_open = lambda _: self.open_menus.add("calculators")
         self.model_menu.on_close = lambda _: self.open_menus.discard("calculators")
         # In the title they are popup menus, whose buttons are the title's own plain text
+        self._model_menus_for: tuple[str, object] | None = None
         self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
         self.badge_model = ft.PopupMenuButton(
             tooltip="Calculator keys: choose a calculator", menu_padding=0
@@ -951,7 +952,10 @@ class ScientificApp:
         )
         self.model_label.value = self.layout.series
         self.model_label.color = self.model_icon.color = skin.bar_text
-        self._fill_model_menus()
+        showing = (self.layout.id, self.theme)
+        if showing != self._model_menus_for:  # not on every key: an open menu keeps its items
+            self._model_menus_for = showing
+            self._fill_model_menus()
         _safe_update(self.model_menu)
         for item in (self.panel_button, self.hide_button):
             if isinstance(item, ft.IconButton):

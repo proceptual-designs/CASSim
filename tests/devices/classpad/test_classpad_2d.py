@@ -380,9 +380,9 @@ def test_line_input_keeps_ans_in_the_history_too() -> None:
     assert last(app) == ("ans*2", "10")
 
 
-def test_the_power_key_with_nothing_to_raise_waits_for_its_base() -> None:
-    """On an empty line the cursor stays before the power: the base is typed, then ▶ goes
-    into the exponent. After a term the cursor goes straight to the exponent."""
+def test_the_power_key_raises_ans_on_an_empty_line_and_waits_for_a_base_after_an_operator() -> None:
+    """On an empty line the last answer is raised. After an operator the cursor stays before
+    the power for the base; after a term it goes straight to the exponent."""
     app = started(line=False)
     tap(app, "■^■")  # an empty line: the last answer is raised, and shows at once
     key(app, "3")
@@ -537,3 +537,46 @@ def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge() -> None:
     assert app.entry_offset == far  # the cursor is still well inside: the line stays put
     key(app, "Home")
     assert app.entry_offset == 0
+
+
+# ---- from the review of the batch's second push (2026-12-04) -----------------------------------
+
+
+def test_a_mixed_number_with_a_negative_or_an_empty_whole_part() -> None:
+    app = started(line=False)
+    tap(app, "■■/■")
+    key(app, "-", "2", "Arrow Right", "1", "Arrow Right", "3", "Enter")
+    assert last(app) == ("(-2-((1)/(3)))", "-7/3")  # the fraction goes with the sign
+    tap(app, "■■/■")
+    key(app, "Arrow Right", "1", "Arrow Right", "3", "Enter")
+    assert last(app) == ("((1)/(3))", "1/3")  # no whole part: the fraction alone
+
+
+def test_up_and_down_move_between_a_mixed_numbers_top_and_bottom() -> None:
+    app = started(line=False)
+    tap(app, "■■/■")
+    key(app, "2", "Arrow Right", "1", "Arrow Down", "3", "Arrow Up", "0")
+    assert app.entry_text() == "(2+((10)/(3)))"
+
+
+def test_a_matrix_grows_from_inside_a_template_in_its_cell() -> None:
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "[■■;■■]", "■/■")
+    key(app, "1")
+    tap(app, "[■ ■]")  # the cursor is in the fraction's top: the matrix still gains a column
+    key(app, "5")
+    assert app.entry_text() == "[[((15)/()),,][,,]]"
+
+
+def test_the_entry_lines_room_allows_for_the_keypad_panel_and_a_hand_scroll_is_kept() -> None:
+    app = started(line=False)
+    room = app._entry_room()
+    app.keypad_shown = True
+    assert app._entry_room() < room
+    app.keypad_shown = False
+    key(app, *("1234567890+" * 30))
+    assert app.entry_offset > 0
+    app.toggle_line_input()
+    app.toggle_line_input()  # the row is back on the page, unscrolled: it is scrolled again
+    assert app.entry_offset > 0
