@@ -514,10 +514,13 @@ HP10S = Layout(
     ),
 )
 
-# ---- Texas Instruments TI-30XS MultiView ------------------------------------------------------
-# From TI's product picture and the guidebook (`references/scientific/` in the evidence
-# repository; decision 0028: positions and key names only). No ALPHA key: the seven variables
-# share one key, pressed again for the next. Not yet checked on TI-SmartView.
+# ---- Texas Instruments TI-30X MultiView (the TI-30XS and TI-30XB) ------------------------------
+# One generic TI-30X following the TI-30XS MultiView, whose keys and answers the TI-30XB
+# MultiView shares (TI-SmartView, 2026-12-05; decision 0046). The TI-30X Plus, Pro and Prio
+# MathPrint are another family with other keys, not this layout. From TI's product picture and
+# the guidebook (`references/scientific/` in the evidence repository; decision 0028: positions
+# and key names only). No ALPHA key: the seven variables share one key, pressed again for the
+# next. The id stays `ti30xs`, so saved calculations still open.
 
 TI_SECOND = LKey("SHIFT", "2nd", (SHIFT,), style="mod_shift", name="Second")
 TI_ON = LKey(k.ON, "on", (k.ON,), (SHIFT, k.AC), shift_label="off", name="On")
@@ -533,8 +536,8 @@ TI_NEG = LKey(k.NEG, "(−)", (k.NEG,), (k.ANS,), shift_label="ans", style="num"
 
 TI30XS = Layout(
     id="ti30xs",
-    title="T-30XS series",
-    series="T-30XS",
+    title="T-30X series",
+    series="T-30X",
     shift_name="2nd",
     alpha_name="",
     shift_mark="2nd",
@@ -588,13 +591,14 @@ TI30XS = Layout(
         (TI_ON, TI_ZERO, TI_DOT, TI_NEG, TI_ENTER),
     ),
     notes=(
-        "Built from TI's guidebook and product picture; not yet checked on TI-SmartView.",
+        "Follows the TI-30XS MultiView; the TI-30XB MultiView has the same keys and answers.",
+        "Checked on TI-SmartView; table and the constant K are not built yet.",
         "There is no ALPHA key: x yzt abc types x, and pressed again y, z, t, a, b and c.",
         "sto▸ then a variable and enter stores; 2nd recall lists the variables.",
         "mode shows a screen of settings: the arrows choose and enter sets one.",
         "prb and 2nd angle are menus with two tabs: ◀ and ▶ change tab.",
         "data shows lists L1 to L3; 2nd stat works out 1-Var and 2-Var Stats from them.",
-        "◂▸ switches the answer between exact and decimal.",
+        "◂▸ switches the answer between exact and decimal; ÷ gives a decimal, n/d a fraction.",
     ),
 )
 
@@ -665,7 +669,7 @@ TI34 = Layout(
         (TI_ON, TI_ZERO, TI_DOT, TI_NEG, TI_ENTER),
     ),
     notes=(
-        "Built from TI's guidebook and product picture; not yet checked on TI-SmartView.",
+        "Checked on TI-SmartView; list conversions and MANSIMP are not built yet.",
         "There are no sin, cos, tan, log or ln keys: 2nd trig, 2nd log and math are menus.",
         "÷ with 2nd is int÷, a whole-number division that gives the quotient and remainder.",
         "2nd set op1 keeps an operation such as +15; op1 then applies it at once.",

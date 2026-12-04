@@ -5,7 +5,7 @@ settings chosen with the arrows and enter, prb and angle are menus with two tabs
 variables x, y, z, t, a, b and c share one key pressed again for the next, and sto▸ types → so
 that enter stores. Their data editor and statistics are in `ti_data.py`. Everything here was
 read from TI's guidebooks (`references/scientific/` in the evidence repository); behaviour only,
-in CASSim's own words (decision 0028). Not yet checked on TI-SmartView.
+in CASSim's own words (decision 0028), then checked on TI-SmartView 2.1.3 (decision 0046).
 
 `press` sees each key before the shared state does and returns True when it has handled it; the
 menus are `MenuSpec`s like every other calculator's.

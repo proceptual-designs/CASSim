@@ -8,7 +8,7 @@ data when CALC was pressed, as on the calculator.
 
 Read from TI's guidebooks (`references/scientific/` in the evidence repository); behaviour only,
 in CASSim's own words (decision 0028). List formulas (the TI-30XS) and list conversions (the
-TI-34) are not built. Not yet checked on TI-SmartView.
+TI-34) are not built. Checked on TI-SmartView 2.1.3 (decision 0046).
 
 Pure Python: no Flet.
 """
