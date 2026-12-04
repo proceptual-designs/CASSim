@@ -34,12 +34,17 @@ Choose Graph & Table from the icon panel's **Menu**.
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. The first four lessons are a first calculation, the last answer, storing a value, and finding solve in the Action menu.
+**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. There are 18 lessons:
 
-- **Guide me** takes one step at a time: the key to press next has a ring round it, and a key that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's.
-- **Show me** plays the lesson's keys for you, and **Test me** sets a problem and checks your answer.
+- **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, and finding solve in the Action menu.
+- **Methods and Specialist:** solving an equation, defining a function, expanding and factorising, simultaneous equations, differentiating and finding a gradient, a definite integral, graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values, normal and binomial probabilities, and (Specialist) complex solutions.
+
+How they work:
+
+- **Guide me** takes one step at a time: the key, keyboard, status bar word or toolbar button to use next has a ring round it, and anything that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's, and so is typing in View Window's and Table Input's boxes; OK waits until the boxes hold what the step asks for.
+- **Show me** plays the lesson for you, and **Test me** sets a problem and checks your answer.
 - A lesson works in a document of its own. Your work is put aside when a lesson starts and comes back when you press **End**.
-- The lessons' keys have not yet been checked on a ClassPad.
+- The first four lessons' keys have been checked on ClassPad Manager; the others not yet.
 
 ## Views, documents and settings
 
