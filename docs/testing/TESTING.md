@@ -69,7 +69,7 @@ from this map:
 | `doc/`, autosave or storage | matching app/device document tests | autosave/reload e2e and relevant PWA/offline e2e |
 | `sheet/`, `graph/` or `stats/` | matching unit and device tests | corresponding sheet/statistics browser test when rendering or controls change |
 | `runtime/` | matching `tests/runtime/` file | browser coverage when the Code UI is involved |
-| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | a manual browser check until an fx e2e test exists; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
+| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | `tests/e2e/test_scientific_browser.py` (keys by keyboard and mouse, the title's menus, a lesson's steps; it reads the app's `#/scientific/debug` lines, 2026-12-04), and a manual browser check for how it looks; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
 | publishing, PWA, worker or Pyodide | matching tool/unit tests | full e2e suite |
 
 Run a single e2e file when the browser path is local, for example:

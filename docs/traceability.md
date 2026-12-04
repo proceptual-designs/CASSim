@@ -265,9 +265,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-005 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-006 | Must | `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 1 more |
+| FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 2 more |
 | FR-FX-TUT-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-TUT-003 | Must | `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-TUT-003 | Must | `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py`, `tests/e2e/test_scientific_browser.py` |
 | FR-FX-TUT-004 | Must | `tests/devices/scientific/test_scientific_tutorials.py` |
 | FR-FX-TUT-005 | Must | `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-TUT-006 | Must | `tests/devices/scientific/test_scientific_tutorials.py` |
