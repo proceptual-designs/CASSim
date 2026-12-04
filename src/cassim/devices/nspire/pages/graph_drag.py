@@ -8,11 +8,11 @@ line and its zero) and `(x-2.01)²-1.2` to `1.71·(x-2.01)²-1.2` (up and down, 
 Any other function is translated, as run 7 saw (R7-B2). The new numbers are rounded to two
 decimal places, with trailing zeros dropped, and those rounded values are what is stored.
 
-Guessed, not seen on the device (decision 0044): where translating ends and stretching begins.
-A sine translates when the grabbed x is nearer a zero than a maximum or minimum, and a parabola
-when the grab is within `VERTEX_REACH` pixels of its vertex. The device moves the curve while
-the pointer moves; CASSim rewrites it once, when the drag ends, and only with a mouse: on a
-touch screen a drag that starts on a curve still moves the plane (Simon, 2026-11-29).
+Guessed, not seen on the device (decision 0034, item 9): where translating ends and stretching
+begins. A sine translates when the grabbed x is nearer a zero than a maximum or minimum, and a
+parabola when the grab is within `VERTEX_REACH` pixels of its vertex. The device moves the curve
+while the pointer moves; CASSim rewrites it once, when the drag ends, and only with a mouse: on
+a touch screen a drag that starts on a curve still moves the plane (Simon, 2026-11-29).
 """
 
 from __future__ import annotations

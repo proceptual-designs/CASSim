@@ -412,14 +412,14 @@ Results in `emulator-calc8-results.md`. What CASSim now follows:
 
 Results in `emulator-stats6-results.md` and `emulator-sheet7-results.md`. What CASSim now follows:
 - **A dragged point** is stored to about a ten-thousandth of its axis's range, rounded up to a power of ten: 40.06 and 567.8 on a window of 0 to 100 by 0 to 1000, and 6.949 on run 6's small window. Points selected with it move by the same rounded shift.
-- **A shaded test on a full 2×2 page** goes on a new Data & Statistics page after it, showing the shade alone; the 2×2 page keeps its panes.
+- **A shaded test on a full 2×2 page** goes on a new Data & Statistics page after it, showing the shade alone; the 2×2 page keeps its panes (run 8: the view goes to the new page, and undo can remove it).
 - **A new Data & Statistics page** chooses no variable. It shows the alphabetically first list as labelled dots under `Caption: name`, and Tab opens the x axis's list (shift+Tab the y axis's), starting at the first list.
 - **The 2-Sample z Test from lists** has the rows x̄1, x̄2, sx1, sx2, n1, n2, then σ1 and σ2 last.
-- **Quick Graph on the sheet's Menu** is grey for a single cell.
+- **Quick Graph on the sheet's Menu** is grey for a single cell (run 8: only for a cell with no list; live on a data cell).
 
 Still open:
-- Run 7 saw Summary Plot grey for a single cell, but run 5 saw it live.
-- ctrl+Z after a shaded test takes two presses on the device, the first only showing the shade's page.
+- Run 7 saw Summary Plot grey for a single cell, but run 5 saw it live (run 8: live for every selection).
+- ctrl+Z after a shaded test takes two presses on the device, the first only showing the shade's page (run 8: settled; see below).
 - The device's 2-Sample z Test p-value differs from the exact value in the 7th figure (0.52708913 against 0.52708926); CASSim keeps the exact value.
 - Delete Row through a results table, Insert Cell and whole-column paste were seen but not compared.
 
@@ -445,12 +445,36 @@ FR-GRAPH-008; tested in `tests/unit/test_graph_actions.py`.
 - **Actions menu**, numbered as on the device:
   - Pointer, Attributes, Text, Coordinates and Equations, and Calculate work;
   - Select, Hide/Show, Set Conditions, Delete all and Redefine keep their places, greyed.
-- **Attributes** come in a dialog with the panel's rows: line weight, line style, label style 1 to 5, continuous or discrete, number of points. A discrete graph's step is the window's width over points + 1, which gives the device's 0.769231 for 25 points on -10 to 10. A label is drawn once a label style is chosen; the device shows one from the start.
-- **A drag that starts on a curve** translates it by two significant figures (`2·sin(x-0.91)-0.044`), applied when the drag ends; the device moves the curve as you drag.
+- **Attributes** come in a dialog with the panel's rows: line weight, line style, label style 1 to 5, continuous or discrete, number of points. A discrete graph's step is the window's width over points + 1, which gives the device's 0.769231 for 25 points on -10 to 10 (run 8 confirmed 0.5 ↔ 39 points and 10 points ↔ 1.81818). The label follows the label style and shows from entry (run 8).
+- **A drag that starts on a curve** translates it by two significant figures (`2·sin(x-0.91)-0.044`), applied when the drag ends; the device moves the curve as you drag. (Removed 2026-11-29; back with a mouse after run 8, below.)
 - **Graph Entry/Edit:**
   - lists every entry type and every Equation Template form in its place, greyed except Function, since CASSim cannot plot relations yet;
   - the device puts an empty template in the entry line as `e1`.
-- **Coordinates and Equations** labels a kept or analysed point with its coordinates, and a curve with its equation, as fixed text.
+- **Coordinates and Equations** labels a kept or analysed point with its coordinates as fixed text (run 8: on a curve it does nothing; the guess that it labels the equation is gone).
+
+### Check 6, run 8: Graphs (2026-12-04)
+
+Results in the evidence repository, `emulator-graphs8-results.md` (R8-B1 to B7, FU-3); FR-GRAPH-008, tested in `tests/unit/test_graph_actions.py` and `tests/devices/nspire/test_graphs_view.py`.
+- **Confirmed:** both axes scale about the origin in the Handheld and Computer page sizes (CASSim keeps its one-axis drag, Simon 2026-11-30); a drag from an axis's end value does not rescale (in CASSim it pans); a discrete step is the width over points + 1; Calculate on `2·a` gives `6`.
+- **Now followed:**
+  - A graph's label shows as soon as it is entered, `f1(x)=x²` (label style 3 of 5), typeset, and follows the label style; the scene no longer draws a second, plain label.
+  - With a mouse, a drag that starts on a curve rewrites the function when the drag ends, with numbers to two decimal places (trailing zeros dropped). From a sine's zero or a parabola's vertex it translates (`2·sin(x-0.73)+0.4`, `(x-2.01)²-1.2`); near a sine's maximum or minimum, or on a parabola's arm, it stretches so the grabbed point follows the pointer (`1.7·sin(1.13·x)` about the zero and centre line, `1.71·(x-2.01)²-1.2` about the vertex). A line keeps its form; anything else has x replaced by (x-h). By touch a drag on a curve still moves the plane (Simon, 2026-11-29). Guessed: a sine translates when the grab is nearer a zero than an extremum (in x), a parabola within 20 px of its vertex.
+  - Actions > Hide/Show: a click hides or shows a graph; hidden graphs are grey while the tool is on and gone after Esc. Delete all asks first (CASSim's own wording) and removes every graph, label, text and point; the window stays; ctrl+Z brings them back. Select > Region: two clicks give the rectangle; every whole graph, text or point it touches is selected (selected graphs pale); the keypad's del deletes the selection, and Esc or choosing a tool drops it. A graph's context menu Delete works too. These are the page's own undo steps.
+  - Coordinates and Equations does nothing on a function's curve.
+- **Still different:** Set Conditions (Show When, Line Color, Fill Color, a palette of 15) and Redefine (moving a geometry point) stay greyed: CASSim has no conditional attributes or geometry points. Equation Templates (a circle's centre form on rows e1, e2…) stay greyed: the entry line plots functions only. Calculate does not ask which `a` (the device asks for a value on the page or L for the stored variable) and places its answer at once rather than letting it follow the pointer. The Attributes dialog's Cancel and OK stand for the panel's Esc and Return. Each move between pages is not an undo step in CASSim.
+
+### Check 6, run 8: data pages (2026-12-04)
+
+Results in the evidence repository, `emulator-data8-results.md` (R8-C1 to C8, FU-4, FU-5, FU-10); tested in `tests/device/test_spreadsheet_page.py` and `tests/device/test_statistics_page.py`.
+- **Confirmed:** Quick Graph of two columns makes a split pane that one ctrl+Z removes; the 2-Sample z Test from Stats has x̄1, x̄2, n1, n2, σ1, σ2 and no sx rows; a new Data & Statistics page captions the alphabetically first list, labelled with its values; the t Test's List is the column under the cursor.
+- **Now followed:**
+  - The Data menu greys by selection as R8-C1's table: Quick Graph live for a data cell of a list, the name cell and whole columns (grey for a cell of a column with no list and for a block); Clear Data grey on the name cell; two whole columns grey Generate Sequence, Data Capture, Fill, Random, List Math, List Operations and Insert. Up from a name cell selects the whole column.
+  - Insert Row inserts a whole sheet row: a results table's labels move down with the data, and its value column (one formula) stays, so labels and values end up off by one (run 6's note that the labels stay was wrong).
+  - Data & Statistics Actions are numbered as on the device; 7 Sort holds List order (first appearance), Value order (most frequent first) and Alpha order; alphabetical when first chosen; no mark on the current order.
+  - A fourth shaded test on a 2×2 page: the view goes to its new page; ctrl+Z (on the sheet or the new page) takes the test's results away, and the next ctrl+Z the page.
+  - A box plot's Window Settings has XMin and XMax only, the data's range padded by a tenth (also the drawn default); Zoom - In and Zoom - Out are click tools zooming by 2 about the click, until Esc.
+  - A new Data & Statistics page draws a dot for each row of the longest list; dots past the caption list's length have no label.
+  - Stat Calculations' 1st Result Column is the column after the cursor's even when it holds something.
 
 ### Review fixes (2026-11-02)
 
