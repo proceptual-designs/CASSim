@@ -384,10 +384,9 @@ def test_the_power_key_with_nothing_to_raise_waits_for_its_base() -> None:
     """On an empty line the cursor stays before the power: the base is typed, then ▶ goes
     into the exponent. After a term the cursor goes straight to the exponent."""
     app = started(line=False)
-    tap(app, "■^■")
-    assert app.entry2d.editor.path == []
-    key(app, "x", "Arrow Right", "3")
-    assert app.entry_text() == "x^(3)"
+    tap(app, "■^■")  # an empty line: the last answer is raised, and shows at once
+    key(app, "3")
+    assert app.entry_text() == "ans^(3)"
     tap(app, "Clear")
     key(app, "2", "+")
     tap(app, "■^■")
@@ -407,8 +406,12 @@ def test_the_matrix_keys_hint_says_template_and_the_page_owns_the_lines_keys() -
     from cassim.devices import classpad  # noqa: PLC0415
     from cassim.devices.classpad.entry import KEYMAP  # noqa: PLC0415
 
-    matrix = [k for row in keyboards.MATH2.rows for k in row if k.label.startswith("[")]
-    assert {k.tip for k in matrix} == {"Matrix template"}
+    matrix = {k.label: k.tip for row in keyboards.MATH2.rows for k in row if k.label[0] == "["}
+    assert matrix == {
+        "[■ ■]": "1×2 row matrix; in a matrix, adds a column",
+        "[■;■]": "2×1 column matrix; in a matrix, adds a row",
+        "[■■;■■]": "2×2 square matrix; in a matrix, adds a row and a column",
+    }
     # tools.publish tells the page to keep these from the browser: Tab moved its focus as well
     assert classpad.PROFILE.computer is KEYMAP
     assert {"Tab", "shift+Tab", "ArrowLeft", "Backspace"} <= set(KEYMAP)
@@ -472,3 +475,65 @@ def test_a_tall_template_gets_a_taller_entry_box_in_computer_view() -> None:
     tap(app, "[■■;■■]")
     assert (app.math_entry.height or 0) > short > 0
     assert app.math_entry.content is app.entry_row  # one kept row: it stays scrolled
+
+
+# ---- matrices that grow, and the mixed number (Simon, 2026-12-04) -------------------------------
+
+
+def test_a_matrix_key_in_a_matrix_makes_it_bigger() -> None:
+    """The row matrix key adds a column, the column matrix key a row and the 2 by 2 key one of
+    each; the cursor stays in its cell and what was typed stays."""
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "[■■;■■]")
+    key(app, "1", "Tab", "2")
+    tap(app, "[■■;■■]")  # 3 by 3
+    key(app, "9")
+    assert app.entry_text() == "[[1,29,][,,][,,]]"
+    tap(app, "Clear")
+    tap(app, "[■ ■]", "[■ ■]", "[■ ■]")  # 1 by 4
+    key(app, "Tab", "Tab", "Tab", "7")
+    assert app.entry_text() == "[[,,,7]]"
+    tap(app, "Clear")
+    tap(app, "[■;■]", "[■;■]", "[■;■]")  # 4 by 1
+    key(app, "1", "Tab", "2", "Tab", "3", "Tab", "4", "Enter")
+    assert last(app)[1] == "[[1][2][3][4]]"
+    tap(app, "[■ ■]", "[■;■]")  # 2 by 2 from a row and a row more
+    assert app.entry_text() == "[[,][,]]"
+    app.edit_action("undo")  # one step back: the row matrix again
+    assert app.entry_text() == "[[,]]"
+
+
+def test_a_matrix_key_outside_a_matrix_still_starts_a_new_one() -> None:
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "[■ ■]")
+    key(app, "1", "Tab", "2", "Arrow Right", "+")
+    tap(app, "[■ ■]")
+    key(app, "3", "Tab", "4")
+    assert app.entry_text() == "[[1,2]]+[[3,4]]"
+
+
+def test_the_mixed_number_key_puts_in_a_whole_part_and_a_fraction() -> None:
+    app = started(line=False)
+    assert keyboards.MATH1.rows[3][0].enabled
+    tap(app, "■■/■")
+    key(app, "2", "Arrow Right", "1", "Arrow Right", "3", "Arrow Right", "+", "1", "Enter")
+    assert last(app) == ("(2+((1)/(3)))+1", "10/3")
+    key(app, "-")
+    tap(app, "■■/■")
+    key(app, "2", "Tab", "1", "Tab", "3", "Enter")  # the minus is the whole number's
+    assert last(app) == ("-(2+((1)/(3)))", "-7/3")
+
+
+def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge() -> None:
+    app = started(line=False)
+    key(app, *"12345")
+    assert app.entry_offset == 0  # it fits: nothing scrolls
+    key(app, *("1234567890+" * 30))
+    far = app.entry_offset
+    assert far > 0
+    key(app, "Arrow Left", "Arrow Left")
+    assert app.entry_offset == far  # the cursor is still well inside: the line stays put
+    key(app, "Home")
+    assert app.entry_offset == 0

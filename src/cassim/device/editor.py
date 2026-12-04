@@ -1151,6 +1151,7 @@ _SMALLER: dict[Kind, tuple[int, ...]] = {
     Kind.SUM: (1, 1, 1, 0),
     Kind.PRODUCT: (1, 1, 1, 0),
     Kind.LIMIT: (1, 1, 2, 0),
+    Kind.MIXED: (0, 1, 1),
 }
 
 

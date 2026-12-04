@@ -19,7 +19,7 @@ from cassim.device.editor import Template, format_target, linear_text
 from cassim.device.editor_ast import row_from_text
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
-from cassim.device.templates import using
+from cassim.device.templates import Kind, using
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect.syntax import SYNTAX
 from cassim.devices.classpad.dialect.templates import NAME
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 # `power:2` is a power already holding 2, with the cursor after it; `exp` is ⅇ to a power.
 TEMPLATES: dict[str, str] = {
     "■/■": "fraction",
+    "■■/■": "mixed",
     "√■": "root",
     "■^■": "power",
     "e^■": "exp",
@@ -127,16 +128,47 @@ class Entry2D:
         elif spec == "exp":
             session.insert("ⅇ")
             session.insert("^")
+        elif spec == "power" and self.empty:
+            session.insert("^")  # on an empty line it is the last answer that is raised: ans^□
         elif spec == "power":
             session.template("power")
             if not self._base_before():
                 session.move("left")  # nothing to raise yet: the base is typed first, then ▶
+        elif spec.startswith("matrix:") and self._grow_matrix(spec):
+            pass  # in a matrix already: the key made it bigger
         elif spec:
             session.template(spec)
         else:
             session.insert(key.text)
             for _ in range(key.back):
                 session.move("left")
+
+    def _grow_matrix(self, spec: str) -> bool:
+        """A matrix key pressed with the cursor in a matrix's cell makes that matrix bigger, as
+        on the device: the row matrix key adds a column, the column matrix key a row, and the
+        2 by 2 key one of each. The cursor stays in its cell. False when not in a matrix."""
+        editor = self.editor
+        grid = editor._grid()
+        if grid is None or grid.kind is not Kind.MATRIX:
+            return False
+        more_rows, more_cols = {"1,2": (0, 1), "2,1": (1, 0)}.get(spec.partition(":")[2], (1, 1))
+
+        def grow() -> None:
+            cols = grid.cols
+            wide = cols + more_cols
+            cells: list[Row] = []
+            for start in range(0, len(grid.slots), cols):
+                cells += grid.slots[start : start + cols] + [[] for _ in range(more_cols)]
+            cells += [[] for _ in range(more_rows * wide)]
+            index, slot = editor.path[-1]
+            row, col = divmod(slot, cols)
+            grid.slots[:] = cells
+            grid.cols = wide
+            editor.cell_sel = None
+            editor.path[-1] = (index, row * wide + col)
+
+        self.session.edit("other", grow)
+        return True
 
     def _base_before(self) -> bool:
         """Whether what is before the cursor's new power can be its base. The cursor is in the
