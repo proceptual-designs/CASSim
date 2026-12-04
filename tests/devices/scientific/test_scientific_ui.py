@@ -1285,3 +1285,15 @@ def test_a_short_window_does_not_shrink_the_saved_pane_heights() -> None:
     app.on_layout_key(key)
     assert app.log_lines.controls is not controls
     page.drop_tasks()
+
+
+def test_the_calculator_menus_are_not_rebuilt_on_every_key() -> None:
+    """An open menu keeps its items while keys are pressed (review, 2026-12-04)."""
+    app, _, page = started()
+    items = app.model_menu.controls
+    app.refresh()
+    app.refresh()
+    assert app.model_menu.controls is items
+    app.set_layout(LAYOUTS[1].id)
+    assert app.model_menu.controls is not items
+    page.drop_tasks()

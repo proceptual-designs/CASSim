@@ -108,6 +108,16 @@ def _limit(s: list[str], _cols: int) -> str:
     return f"limit({s[3]},{s[0]},{s[1]}{direction})"
 
 
+def _mixed_linear(s: list[str], _: int) -> str:
+    """A mixed number as a sum. A negative whole part takes the fraction with it (-2 1/3 is
+    -2-1/3), and an empty one leaves the fraction alone."""
+    whole, fraction = s[0].strip(), f"(({s[1]})/({s[2]}))"
+    if not whole:
+        return fraction
+    sign = "-" if whole[0] in "-−" else "+"
+    return f"({whole}{sign}{fraction})"
+
+
 SPECS: dict[Kind, Spec] = {
     Kind.FRACTION: Spec(
         2, lambda s, _: rf"\frac{{{s[0]}}}{{{s[1]}}}", lambda s, _: f"(({s[0]})/({s[1]}))"
@@ -184,7 +194,7 @@ SPECS: dict[Kind, Spec] = {
     Kind.MIXED: Spec(
         3,
         lambda s, _: rf"{s[0]}\frac{{{s[1]}}}{{{s[2]}}}",
-        lambda s, _: f"({s[0]}+(({s[1]})/({s[2]})))",
+        _mixed_linear,
         walked=True,
     ),
     Kind.LIST: Spec(
