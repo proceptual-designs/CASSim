@@ -110,7 +110,7 @@ MATH1 = Keyboard(
         (
             # Degrees, minutes and seconds in three boxes, the same as dms(3,5,6) (the user
             # guide's dms entry; Simon, 2026-12-04: CASSim had read the key as a mixed number,
-            # which the ClassPad does not have). What Line writes for it is check 2 row K17's
+            # which the ClassPad does not have). With Line on it types dms( (check 2, K17)
             Key("■°■'■\"", "dms(", tip="Degrees, minutes and seconds: 3°5'6\" is dms(3,5,6)"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
             _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
