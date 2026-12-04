@@ -210,14 +210,17 @@ def _box_before(node: Template, slot: int) -> int | None:
 
 
 class Entry2D:
-    """The 2D entry line: an editor with undo and a clipboard, in the ClassPad's line forms."""
+    """The 2D entry line: an editor with undo and a clipboard, in the ClassPad's line forms.
+    Main's writes `ans` before an operator on an empty line; a Graph Editor line (`ans`
+    false) does not, as the device's does not (its keys type no `ans` there)."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, ans: bool = True) -> None:
         # An operator first on an empty line works on the last answer: the device writes `ans`
         # in front of it (ClassPad Manager, Simon 2026-12-04), for the operators the dialect
         # reads that way
+        self.ans = ans
         rules = EntryRules(
-            ans_prefix=True,
+            ans_prefix=ans,
             ans_text="ans",
             ans_operators=SYNTAX.ans_before,
             editor_type=ClassPadEditor,
@@ -275,7 +278,7 @@ class Entry2D:
         elif spec:
             session.template(spec)
         else:
-            if key.label == "−" and self.empty:
+            if key.label == "−" and self.empty and self.ans:
                 session.insert("ans")  # the minus key too writes ans (CT "also seen", K16)
             session.insert(key.text)
             for _ in range(key.back):

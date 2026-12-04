@@ -501,7 +501,7 @@ GRAPH_AND_WINDOW = Lesson(
             why="A ticked line is drawn; tap its box to hide it.",
         ),
         Step(
-            "Tap View Window (the toolbar's first button). Set xmin to −5 and max to 5.",
+            "Tap View Window (the toolbar's button with sliders). Set xmin to −5 and max to 5.",
             (Tap("View Window"), Fill("xmin", "-5"), Fill("xmax", "5")),
             why="⚙ ▸ View Window opens it too.",
         ),
@@ -621,8 +621,8 @@ TABLE_OF_VALUES = Lesson(
     start=_ON_THE_GRAPH,
     steps=(
         Step(
-            "Tap Table input (the toolbar's ✎ button). Set Start to 0 and End to 5, keep Step 1, "
-            "and tap OK.",
+            "Tap Table input (the toolbar's ✎ button; over the graph it is on the second page, "
+            "after ▶). Set Start to 0 and End to 5, keep Step 1, and tap OK.",
             (
                 Tap("Table input"),
                 Fill("Start", "0"),
@@ -631,7 +631,7 @@ TABLE_OF_VALUES = Lesson(
                 Tap("OK"),
             ),
             Holds("table=0,5,1"),
-            why="The table shows in place of the graph; the toolbar's last button swaps them.",
+            why="The table shows in place of the graph; its first button draws the graph.",
         ),
         Step(
             "y1's first value is selected. Press [▼] to x = 1.",
