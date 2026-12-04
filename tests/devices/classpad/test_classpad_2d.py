@@ -304,9 +304,13 @@ def test_the_computers_keys_are_a_dialogs_or_the_text_fields_when_those_have_the
     assert app.entry2d.empty
     tap(app, "Line")
     app.show_app("graph")
-    assert not app.two_d
-    key(app, "7")  # the Graph Editor's lines are text fields
+    assert app.two_d  # the Graph Editor's line takes templates too (check 2, K13)
+    key(app, "7")
     assert app.entry2d.empty
+    assert app.field.value == "7"
+    tap(app, "Line")
+    key(app, "8")  # with line input the Graph Editor's lines are text fields
+    assert app.field.value == "7"
 
 
 def test_edit_menu_items_act_on_the_2d_line() -> None:

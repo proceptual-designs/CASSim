@@ -5,7 +5,12 @@ ticked. An entry is defined on the engine (`graph_compile`), so `y1(2.5)` works 
 the device. The engine sends back a checked math source for each, which is compiled here for
 drawing (`cassim.graph`). The View Window starts at x from -7.7 to 7.7 and y from -4.6 to 4.6,
 both with scale 1 and a dot of 0.05, and tθ from 0 to 2π in steps of π/60 (emulator check 2,
-row I0). The axes have a mark at every scale step.
+row I0). The axes have a mark at every scale step, and Graph Format's Labels (on by default,
+user's guide p. 36) puts `x` and `y` at their ends and `O` by the origin.
+
+Each entry has a line style and a colour, set from its style area in the Graph Editor (Style
+Settings: Graph Plot and Line Color, user's guide p. 98); the colour is its place's until one is
+chosen. [TBC: the order of the line types and the colours offered; emulator check 3, part O.]
 
 Still to come: the other sheets and types (r=, parametric, x=, inequalities), which will use tθ.
 Nothing here imports Flet.
@@ -24,12 +29,35 @@ from cassim.graph.sampling import (
     sample_function,
     tick_values,
 )
-from cassim.graph.scene import Layer, Polyline, Scene, Segments, Shape, Stroke
+from cassim.graph.scene import Align, Label, Layer, Polyline, Scene, Segments, Shape, Stroke
 
 SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
 DEFAULT_THETA = (0.0, 2 * math.pi, math.pi / 60)  # tθ min, max and step (check 2, row I0)
 _CURVE_COLOURS = 5  # y1 to y5 blue, red, green, magenta, black; y6 is blue again
+# Style Settings' Graph Plot (the line types of the program commands `PTNormal`, `PTThick`...)
+# and Line Color (those of `ColorBlack`...: user's guide, Program chapter), in the order we guess
+# the device lists them [TBC]. A colour's scene name is `curveN`: the five a place gives first,
+# in its order, then cyan and yellow.
+NORMAL = "Normal"
+STYLES = (NORMAL, "Thick", "Thin", "Broken Thick", "Dot")
+COLOURS = ("Black", "Blue", "Red", "Magenta", "Green", "Cyan", "Yellow")
+_COLOUR_KEYS = {
+    "Blue": "curve1",
+    "Red": "curve2",
+    "Green": "curve3",
+    "Magenta": "curve4",
+    "Black": "curve5",
+    "Cyan": "curve6",
+    "Yellow": "curve7",
+}
+_STROKES = {  # width in pixels, dashed, dotted
+    NORMAL: (2.0, False, False),
+    "Thick": (4.0, False, False),
+    "Thin": (1.0, False, False),
+    "Broken Thick": (4.0, True, False),
+    "Dot": (2.0, False, True),
+}
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks
 
@@ -58,6 +86,8 @@ class GraphFunction:
     name: str
     expression: str = ""
     checked: bool = True
+    style: str = NORMAL  # Style Settings' Graph Plot (`STYLES`)
+    colour: str = ""  # its Line Color (`COLOURS`); "" is the colour of its place
     source: str | None = None
     error: str = ""
     compiled: CompiledFunction | None = field(default=None, repr=False, compare=False)
@@ -71,6 +101,11 @@ class GraphFunction:
 
     def clear(self) -> None:
         self.expression, self.source, self.error, self.compiled = "", None, "", None
+
+    def stroke(self, colour: str) -> Stroke:
+        """How the line is drawn in its style, in the scene colour `colour`."""
+        width, dashed, dotted = _STROKES.get(self.style, _STROKES[NORMAL])
+        return Stroke(colour, width, dashed=dashed, dotted=dotted)
 
 
 @dataclass
@@ -99,6 +134,17 @@ class GraphTable:
             if f.checked and f.compiled is not None
         ]
 
+    def colour(self, name: str) -> str:
+        """The scene colour of entry `name`: its own Line Color, or its place's."""
+        index = next(i for i, f in enumerate(self.functions) if f.name == name)
+        function = self.functions[index]
+        return _COLOUR_KEYS.get(function.colour) or curve_colour(index)
+
+    def colour_name(self, name: str) -> str:
+        """Entry `name`'s Line Color as Style Settings names it (`Blue`)."""
+        key = self.colour(name)
+        return next(colour for colour, k in _COLOUR_KEYS.items() if k == key)
+
     def entries(self) -> list[dict[str, object]]:
         """The entries that hold an expression, for a document."""
         return [
@@ -107,19 +153,31 @@ class GraphTable:
             if f.expression
         ]
 
-    def scene(self, width: float, height: float, chosen: str | None = None) -> Scene:
-        """The graph screen: the axes with a mark at each scale step, then the curves. `chosen`
-        is a graph G-Solve offers to pick: it is drawn in the pick colour [TBC: the device
-        recolours it; which colour is our choice]."""
+    def scene(
+        self,
+        width: float,
+        height: float,
+        chosen: str | None = None,
+        *,
+        labels: bool = True,
+        label_size: float = 12.0,
+    ) -> Scene:
+        """The graph screen: the axes with a mark at each scale step (and, with Graph Format's
+        `labels`, their names), then the curves in their styles and colours. `chosen` is a
+        graph G-Solve offers to pick: it is drawn in the pick colour [TBC: the device recolours
+        it; which colour is our choice]."""
         viewport = Viewport(self.window, width, height)
         curves: list[Shape] = []
-        for index, function in self.drawn():
+        for _, function in self.drawn():
             compiled = function.compiled
             assert compiled is not None  # drawn() keeps only compiled entries
-            colour = "chosen" if function.name == chosen else curve_colour(index)
-            stroke = Stroke(colour, 3 if function.name == chosen else 2)
+            if function.name == chosen:
+                stroke = Stroke("chosen", 3)
+            else:
+                stroke = function.stroke(self.colour(function.name))
             curves.extend(sample_function(compiled, viewport, stroke=stroke))
-        layers = (axes(viewport, self.scales), Layer("curves", tuple(curves)))
+        axes_layer = axes(viewport, self.scales, labels=labels, label_size=label_size)
+        layers = (axes_layer, Layer("curves", tuple(curves)))
         return Scene(width, height, layers)
 
 
@@ -128,8 +186,16 @@ def curve_colour(index: int) -> str:
     return f"curve{index % _CURVE_COLOURS + 1}"
 
 
-def axes(viewport: Viewport, scales: Scales = DEFAULT_SCALES) -> Layer:
-    """The x and y axes where they are in the window, each with a mark at every scale step."""
+def axes(
+    viewport: Viewport,
+    scales: Scales = DEFAULT_SCALES,
+    *,
+    labels: bool = False,
+    label_size: float = 12.0,
+) -> Layer:
+    """The x and y axes where they are in the window, each with a mark at every scale step;
+    with `labels`, `x` at the right end of the x axis, `y` at the top of the y axis and `O`
+    below the origin to its left, as the device draws them (check 2, I0-y1-drawn-default)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     shapes: list[Shape] = []
     stroke = Stroke("axis", 1)
@@ -150,7 +216,27 @@ def axes(viewport: Viewport, scales: Scales = DEFAULT_SCALES) -> Layer:
         ]
         marks = [p for y in up for p in ((origin_x - _TICK, y), (origin_x + _TICK, y))]
         shapes.append(Segments(tuple(marks), stroke))
+    if labels:
+        shapes.extend(_axis_labels(viewport, label_size))
     return Layer("axes", tuple(shapes))
+
+
+def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
+    """The axes' names where their axes show: `x` above the x axis at its right end, `y` right
+    of the y axis at its top, `O` below and left of the origin when it is in the window."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    origin_x, origin_y = window.to_screen(0, 0, width, height)
+    across = window.y_min <= 0 <= window.y_max
+    up = window.x_min <= 0 <= window.x_max
+    gap = size * 0.25
+    shapes: list[Shape] = []
+    if across:
+        shapes.append(Label(width - gap, origin_y - size * 1.2, "x", size, "axis", Align.RIGHT))
+    if up:
+        shapes.append(Label(origin_x + gap * 2, gap * 0.5, "y", size, "axis"))
+    if across and up:
+        shapes.append(Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT))
+    return shapes
 
 
 def _units(low: float, high: float, scale: float = 1.0) -> list[float]:

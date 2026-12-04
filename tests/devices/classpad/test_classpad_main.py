@@ -675,7 +675,7 @@ def test_the_edit_and_settings_menus_are_the_emulators() -> None:
         "Clear All Variables", "Clear All",
     ]  # fmt: skip
     built = [choice.label for choice in menus.SETTINGS if choice.action]
-    assert built == ["View Window", "Basic Format", "Default Setup", "Keyboard"]
+    assert built == ["View Window", "Basic Format", "Graph Format", "Default Setup", "Keyboard"]
     assert [choice.label for choice in menus.SETTINGS][:3] == [
         "Variable Manager",
         "View Window",
@@ -1108,7 +1108,9 @@ def test_the_menu_key_shows_the_applications_on_the_screen() -> None:
     assert app.app_name == "graph"
     assert app.keyboard_panel.visible
     menu_bar: Any = app.device_menu_row.content.controls[0]
-    assert menu_bar.controls == [app.settings_menu, app.zoom_menu, app.analysis_menu]
+    # Graph & Table opens with the Graph Editor active: its menus (check 2, I-end-editor-empty)
+    assert menu_bar.controls == [app.settings_menu, *app.window_menus["editor"]]
+    assert [app.device_menus[m] for m in menu_bar.controls[1:]] == ["File", "Edit", "Type", "◆"]
     app.press(hard("Menu"))
     app.cassim_action("view:computer")  # the menu is on the device's screen only
     assert app.app_name == "main"
@@ -1495,10 +1497,13 @@ def test_a_computers_arrow_keys_and_esc_work_during_g_solve() -> None:
     assert app.analysis is None
     app.on_key(key_event("Arrow Right"))  # nothing on
     assert app.analysis is None
+    # The graph is the active window: Computer view's bar has its menus, as the device's
     toolbar: Any = app.graph_toolbar.controls
     assert "Trace" in [getattr(item, "content", None) for item in toolbar]
-    bars = [item for item in toolbar if isinstance(item, ft.MenuBar)]
-    assert [menu.content for menu in bars[0].controls] == ["Zoom", "Sketch", "G-Solve"]
+    bar: Any = app.computer_bar.controls
+    assert bar[2:] == [app.settings_menu, *app.window_menus["graph"]]
+    assert app.zoom_menu in bar
+    assert app.analysis_menu in bar
 
 
 # ---- moving the graph, and drawing it in layers (decision 0031) ---------------------------------
@@ -1635,13 +1640,18 @@ def test_the_editor_takes_the_keys_back_and_clear_breaks_first() -> None:
     app._graph_focus("y2")  # a tap on a Graph Editor line
     assert app.analysis is None
     app.start_trace()
-    app.editor_focused = True  # a line has a computer's keys: its arrows move the caret
     traced = app.analysis
     assert traced is not None
     x = traced.given[0]
+    # A menu closing gives the focus back to the line that had it: Trace keeps the keys, and
+    # ◀ ▶ move along the graph (Simon, 2026-12-05)
+    app._graph_focused("y2")
+    assert not app.editor_focused
     app.on_key(key_event("Arrow Right"))
     assert app.analysis is not None
-    assert app.analysis.given[0] == x
+    assert app.analysis.given[0] > x
+    app._graph_submit("y2", "")  # Enter in the field is Trace's, not the line's
+    assert app.analysis.active
     app._graph_left("y2", "")
     assert not app.editor_focused
     app.busy = True  # Clear during a calculation is Break, not the end of Trace
@@ -1793,7 +1803,8 @@ def test_table_input_names_the_field_and_the_button_says_what_it_shows() -> None
     assert content.controls[1].value == "Step is empty"
     app.page.pop_dialog()
     app.toggle_table()
-    assert app.table_button.content == "Graph"
+    tools: Any = app.graph_toolbar.controls  # the table's buttons: Graph draws it again
+    assert [getattr(c, "content", None) for c in tools][:3] == ["Graph", "G-Plot", "Graph Editor"]
 
 
 # ---- the Zoom menu (FR-GRAPH-002; `zooms`) -------------------------------------------------------
@@ -1908,6 +1919,7 @@ def test_view_window_keeps_the_table_and_initialize_resets_original() -> None:
     app.set_window(Window(-4, 4, -3, 3))
     assert app.lower == "table"
     app.original_window = Window(-4, 4, -3, 3)
+    app.show_graph()  # Initialize is the graph's button
     tools: Any = app.graph_toolbar.controls
     initialize = next(c for c in tools if getattr(c, "content", None) == "Initialize")
     initialize.on_click(None)

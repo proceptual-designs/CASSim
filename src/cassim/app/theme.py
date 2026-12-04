@@ -55,6 +55,9 @@ class Theme:
     graph_green: str = "#1e7b1e"
     graph_orange: str = "#c25400"
     graph_brown: str = "#8b4513"
+    # The ClassPad's other two line colours (Style Settings), darkened to show on the screen
+    graph_cyan: str = "#0a8fa6"
+    graph_yellow: str = "#b59a00"
     # Data & Statistics plots, one colour per plotted series, in order
     plot_1: str = "#4f9dff"
     plot_2: str = "#ff6b6b"
