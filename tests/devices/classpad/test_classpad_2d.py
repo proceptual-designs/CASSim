@@ -18,6 +18,7 @@ from cassim.device.templates import SPECS, Kind, register, using
 from cassim.devices.classpad import keyboards
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
+from cassim.devices.classpad.ui import app as classpad_app
 from cassim.devices.classpad.ui.app import ClassPadApp
 
 NAME = CLASSPAD.name
@@ -380,9 +381,9 @@ def test_line_input_keeps_ans_in_the_history_too() -> None:
     assert last(app) == ("ans*2", "10")
 
 
-def test_the_power_key_with_nothing_to_raise_waits_for_its_base() -> None:
-    """On an empty line the cursor stays before the power: the base is typed, then ▶ goes
-    into the exponent. After a term the cursor goes straight to the exponent."""
+def test_the_power_key_raises_ans_on_an_empty_line_and_waits_for_a_base_after_an_operator() -> None:
+    """On an empty line the last answer is raised. After an operator the cursor stays before
+    the power for the base; after a term it goes straight to the exponent."""
     app = started(line=False)
     tap(app, "■^■")  # an empty line: the last answer is raised, and shows at once
     key(app, "3")
@@ -477,7 +478,7 @@ def test_a_tall_template_gets_a_taller_entry_box_in_computer_view() -> None:
     assert app.math_entry.content is app.entry_row  # one kept row: it stays scrolled
 
 
-# ---- matrices that grow, and the mixed number (Simon, 2026-12-04) -------------------------------
+# ---- matrices that grow, and the DMS key (Simon, 2026-12-04) ------------------------------------
 
 
 def test_a_matrix_key_in_a_matrix_makes_it_bigger() -> None:
@@ -514,26 +515,74 @@ def test_a_matrix_key_outside_a_matrix_still_starts_a_new_one() -> None:
     assert app.entry_text() == "[[1,2]]+[[3,4]]"
 
 
-def test_the_mixed_number_key_puts_in_a_whole_part_and_a_fraction() -> None:
+def test_the_three_box_key_enters_degrees_minutes_and_seconds() -> None:
+    """Math1's DMS key (the user guide's dms entry; Simon, 2026-12-04): three boxes, the same
+    as dms(3,5,6). An empty box is 0."""
     app = started(line=False)
-    assert keyboards.MATH1.rows[3][0].enabled
-    tap(app, "■■/■")
-    key(app, "2", "Arrow Right", "1", "Arrow Right", "3", "Arrow Right", "+", "1", "Enter")
-    assert last(app) == ("(2+((1)/(3)))+1", "10/3")
-    key(app, "-")
-    tap(app, "■■/■")
-    key(app, "2", "Tab", "1", "Tab", "3", "Enter")  # the minus is the whole number's
-    assert last(app) == ("-(2+((1)/(3)))", "-7/3")
+    dms = keyboards.MATH1.rows[3][0]
+    assert dms.enabled
+    tap(app, dms.label)
+    key(app, "3", "Arrow Right", "5", "Arrow Right", "6")  # the arrows go through the boxes
+    assert app.entry_text() == "dms(3,5,6)"
+    key(app, "Arrow Right", "+", "1", "Enter")
+    assert last(app) == ("dms(3,5,6)+1", "4.085")
+    tap(app, dms.label)
+    key(app, "3", "Tab", "3", "0", "Enter")
+    assert last(app) == ("dms(3,30)", "3.5")
+    tap(app, dms.label)
+    key(app, "2", "Tab", "Tab", "3", "6", "Arrow Left", "Arrow Left", "Arrow Left", "Arrow Left")
+    key(app, "1", "Enter")  # back through the empty minutes box to the degrees
+    assert last(app) == ("dms(21,0,36)", "21.01")
+    key(app, *"dms(3,5,6)", "Enter")  # the function typed in line form
+    assert last(app)[1] == "3.085"
 
 
-def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge() -> None:
+def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app = started(line=False)
     key(app, *"12345")
     assert app.entry_offset == 0  # it fits: nothing scrolls
     key(app, *("1234567890+" * 30))
     far = app.entry_offset
     assert far > 0
+    # typing goes on a fifth of the room short of the edge, not at it (Simon, 2026-12-04)
+    room = app._entry_room()
+    assert getattr(app.entry_row.controls[1], "width", 0) == pytest.approx(room * 0.2)
+    monkeypatch.setattr(classpad_app, "ENTRY_AHEAD", 0.0)
+    key(app, "1", "Backspace")  # drawn again as it was before: the cursor at the edge
+    assert far - app.entry_offset > room * 0.15  # the line used to end at the edge
+    monkeypatch.undo()
+    key(app, "1", "Backspace")
+    assert app.entry_offset == pytest.approx(far, abs=5)
+    far = app.entry_offset
     key(app, "Arrow Left", "Arrow Left")
     assert app.entry_offset == far  # the cursor is still well inside: the line stays put
     key(app, "Home")
     assert app.entry_offset == 0
+
+
+# ---- from the review of the batch's second push (2026-12-04) -----------------------------------
+
+
+def test_a_matrix_grows_from_inside_a_template_in_its_cell() -> None:
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "[■■;■■]", "■/■")
+    key(app, "1")
+    tap(app, "[■ ■]")  # the cursor is in the fraction's top: the matrix still gains a column
+    key(app, "5")
+    assert app.entry_text() == "[[((15)/()),,][,,]]"
+
+
+def test_the_entry_lines_room_allows_for_the_keypad_panel_and_a_hand_scroll_is_kept() -> None:
+    app = started(line=False)
+    room = app._entry_room()
+    app.keypad_shown = True
+    assert app._entry_room() < room
+    app.keypad_shown = False
+    key(app, *("1234567890+" * 30))
+    assert app.entry_offset > 0
+    app.toggle_line_input()
+    app.toggle_line_input()  # the row is back on the page, unscrolled: it is scrolled again
+    assert app.entry_offset > 0

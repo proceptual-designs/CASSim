@@ -4,7 +4,7 @@ Chromebook or a phone with no tools (decision 0035 stage 4)."""
 
 import re
 
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 
 def test_off_by_default() -> None:

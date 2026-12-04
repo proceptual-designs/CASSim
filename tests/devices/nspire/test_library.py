@@ -9,7 +9,7 @@ from typing import Any
 
 import flet as ft
 import pytest
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document, PageKind

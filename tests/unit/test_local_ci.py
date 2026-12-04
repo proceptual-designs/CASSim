@@ -240,3 +240,108 @@ def test_browser_tests_use_two_workers_here_and_one_on_github(
     assert local_ci.browser_workers() == ("-n", "3", "--dist", "loadfile")
     monkeypatch.setenv("CASSIM_E2E_WORKERS", "1")
     assert local_ci.browser_workers() == ()
+
+
+# ---- scoped runs (2026-12-04): a branch inside one device runs that device's tests only --------
+
+
+@pytest.mark.parametrize(
+    ("changed", "devices"),
+    [
+        (["src/cassim/devices/classpad/entry.py"], ("classpad",)),
+        (["src/cassim/devices/classpad/entry.py", "docs/wiki/ClassPad.md"], ("classpad",)),
+        (["tests/devices/scientific/test_scientific_ui.py"], ("scientific",)),
+        (
+            ["src/cassim/devices/classpad/ui/app.py", "src/cassim/devices/scientific/keys.py"],
+            ("classpad", "scientific"),
+        ),
+        (["src/cassim/devices/classpad/entry.py", "src/cassim/device/editor.py"], None),
+        (["src/cassim/devices/nspire/menus.py"], ("nspire",)),
+        (["tests/devices/nspire/test_state.py"], ("nspire",)),
+        (["tests/e2e/test_sheet_browser.py"], None),  # shared by several: every check
+        (["tests/e2e/test_classpad_browser.py"], ("classpad",)),
+        (["src/cassim/app/cassim_menu.py"], None),
+        (["src/cassim/core/parser.py"], None),
+        (["tools/local_ci.py"], None),
+        (["pyproject.toml", "src/cassim/devices/classpad/entry.py"], None),
+        (["docs/SRS.md"], None),  # prose alone: every python check, as before
+        ([], None),
+    ],
+)
+def test_a_change_inside_device_plug_ins_is_scoped_to_them(
+    changed: list[str], devices: tuple[str, ...] | None
+) -> None:
+    scope = local_ci.device_scope(changed, Path(__file__).parents[2])
+    assert (scope.devices if scope else None) == devices
+
+
+def test_a_scoped_run_has_the_devices_tests_the_whole_repository_ones_and_its_browser_tests() -> (
+    None
+):
+    root = Path(__file__).parents[2]
+    scope = local_ci.device_scope(["src/cassim/devices/classpad/entry.py"], root)
+    assert scope is not None
+    assert set(local_ci.ALWAYS) <= set(scope.tests)
+    assert "tests/devices/classpad/test_classpad_2d.py" in scope.tests
+    assert "tests/unit/test_classpad_dialect.py" in scope.tests
+    assert "tests/unit/test_parser.py" not in scope.tests
+    assert not any(name.startswith("tests/e2e/") for name in scope.tests)
+    assert scope.browser == ("tests/e2e/test_classpad_browser.py",)
+    for name in (*scope.tests, *scope.browser):
+        assert (root / name).is_file(), name
+    nspire = local_ci.device_scope(["src/cassim/devices/nspire/menus.py"], root)
+    assert nspire is not None
+    assert "tests/devices/nspire/test_menus.py" in nspire.tests
+    assert not any(name.startswith("tests/devices/scientific/") for name in nspire.tests)
+    with_prose = local_ci.device_scope(
+        ["src/cassim/devices/classpad/entry.py", "docs/wiki/ClassPad.md"], root
+    )
+    assert with_prose is not None
+    assert "tests/unit/test_wiki_site.py" in with_prose.tests  # what reads the prose
+    assert "tests/unit/test_wiki_site.py" not in scope.tests
+
+
+def test_a_scoped_run_keeps_the_quick_checks_and_leaves_out_coverage() -> None:
+    scope = local_ci.Scope(("classpad",), ("tests/a.py",), ("tests/e2e/b.py",))
+    python, browser = local_ci.scoped_steps(scope)
+    assert python[:-1] == local_ci.PYTHON_STEPS[: local_ci.QUICK_STEPS]
+    assert [step[2] for step in python[1:-1]] == ["ruff", "ruff", "ty", "python"]
+    assert python[-1][-1] == "tests/a.py"
+    assert not any(part.startswith("--cov") for part in python[-1])
+    assert browser[0][-1] == "tests/e2e/b.py"
+    assert local_ci.scoped_steps(local_ci.Scope(("x",), ("tests/a.py",), ()))[1] == ()
+
+
+def test_every_devices_browser_tests_exist() -> None:
+    root = Path(__file__).parents[2]
+    for device in local_ci.DEVICES:
+        assert (root / "src" / "cassim" / "devices" / device.name).is_dir()
+        for name in device.browser:
+            path, _, test = name.partition("::")
+            assert (root / path).is_file(), name
+            assert not test or f"def {test}(" in (root / path).read_text(encoding="utf-8"), name
+
+
+def test_a_scoped_pass_lets_a_branch_merge_but_not_be_pushed(repo: Path) -> None:
+    head = _git(repo, "rev-parse", "HEAD")
+    line = f"refs/heads/x {head} refs/heads/x {'0' * 40}"
+    local_ci.record_pass(scoped=True)
+    assert local_ci.verify_push([line]) == [head]  # the push wants every check
+    assert local_ci.main(["--status"]) == 0  # but it may merge
+    local_ci.record_pass()
+    assert local_ci.verify_push([line]) == []
+
+
+def test_main_is_never_scoped_and_full_overrides(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    changed = ["src/cassim/devices/classpad/entry.py"]
+    monkeypatch.setattr(local_ci, "changed_since", lambda _base: changed)
+    monkeypatch.setattr(local_ci, "base", lambda: "main")
+    narrow, _ = local_ci._plan(full=False)
+    assert narrow is not None
+    assert "scoped to classpad" in capsys.readouterr().out
+    assert local_ci._plan(full=True)[0] is None
+    monkeypatch.setattr(local_ci, "base", lambda: "origin/main")  # on main itself
+    assert local_ci._plan(full=False)[0] is None
+    assert "every python check" in capsys.readouterr().out

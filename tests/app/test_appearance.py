@@ -11,8 +11,8 @@ from unittest.mock import patch
 import flet as ft
 import flet.canvas as cv
 import pytest
-from tests.app.test_keypad_shapes import keys_named
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_keypad_shapes import keys_named
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.app.appearance import (
     APPEARANCE_KEY,

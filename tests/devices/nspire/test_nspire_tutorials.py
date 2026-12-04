@@ -5,7 +5,7 @@ and the student's put aside."""
 from __future__ import annotations
 
 import flet as ft
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.device.lessons import Mode as LessonMode
 from cassim.devices.nspire import lessons

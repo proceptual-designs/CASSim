@@ -12,14 +12,37 @@ CI runs once per batch PR (AGENTS.md, "Development workflow"), so the complete c
 During development, run the narrowest test that can fail because of the change, then widen to the
 affected boundary. Pre-commit runs Ruff and Ty only.
 
-Before a feature branch merges into local `main`, run the same checks CI runs:
+Before a feature branch merges into local `main`, run the checks its change needs; before
+`main` is pushed as a batch, run every check on it:
 
 ```powershell
-uv run python -m tools.local_ci             # python group, then the browser tests the change needs
-                                            # (none, CI's list or the whole suite); records the pass
-uv run python -m tools.local_ci --full-e2e  # the whole browser suite, whatever changed
-uv run python -m tools.local_ci --status    # has HEAD's tree passed?
+uv run python -m tools.local_ci             # what the change needs (it says what, and why);
+                                            # records the pass
+uv run python -m tools.local_ci --full      # every check, whatever changed
+uv run python -m tools.local_ci --full-e2e  # the whole browser suite too
+uv run python -m tools.local_ci --status    # has HEAD's tree passed, and was it a scoped pass?
 ```
+
+What a run does (2026-12-04):
+
+| Where | What changed | It runs |
+|---|---|---|
+| a branch | only files inside one device plug-in: Nspire, ClassPad, Scientific or Pseudocode (`src/cassim/devices/<name>/`, its tests), with or without docs | **scoped**: Ruff, Ty, traceability; the test files that use that device, the tests of the whole repository (`test_architecture`, `test_interface_rules`), the tests that read docs if docs changed; that device's browser tests. No coverage |
+| a branch | anything else: the core, shared `device` or `app` code, tools, dependencies, browser tests shared by several devices | every python check with coverage, and the browser tests the change needs (none, CI's list or the whole suite) |
+| `main` | anything | the same as the row above: `main` is what is pushed |
+
+A scoped pass is recorded as scoped. It lets the branch merge into local `main`; the pre-push
+hook wants a full pass of the tree being pushed, so a batch always has one run of everything
+before GitHub sees it. Devices never import each other (`tests/test_architecture.py`), which is
+why a change inside one cannot break another; a fault that crosses them all the same shows at
+the batch's full run, not at the branch. The table of devices is `DEVICES` in
+`tools/local_ci.py`; a new device plug-in is added there with its browser tests.
+
+Where tests live (2026-12-04): a device's own tests are in `tests/devices/<name>/` (the Nspire's
+moved there from `tests/app/`); `tests/app/` keeps the shared app code's (Home, About, the
+CASSim menu, Appearance, panes, sizes, the maths canvas). Many tests of shared code in
+`tests/device/` and `tests/unit/` still use the Nspire as their example device, so an Nspire
+change runs them too: see the follow-up in `PLAN.md` section 12 before adding more.
 
 On this machine `local_ci` runs the browser tests on two workers (pytest-xdist, a test file to
 each at a time): the whole suite takes about 17 minutes rather than about 40 (2026-12-02). The
@@ -42,11 +65,11 @@ from this map:
 |---|---|---|
 | `core/` maths, parser, formatting, settings | matching `tests/unit/` file | corpus replay, plus flows when the public Session behaviour changes |
 | `device/` or a Nspire page model | matching `tests/device/` file | `tests/flows/` and the matching browser flow/page |
-| `app/` or Nspire UI | matching `tests/app/` file | matching `tests/e2e/` file; all e2e for shared shell or startup work |
+| `app/` (shared) | matching `tests/app/` file | matching `tests/e2e/` file; all e2e for shared shell or startup work |
 | `doc/`, autosave or storage | matching app/device document tests | autosave/reload e2e and relevant PWA/offline e2e |
 | `sheet/`, `graph/` or `stats/` | matching unit and device tests | corresponding sheet/statistics browser test when rendering or controls change |
 | `runtime/` | matching `tests/runtime/` file | browser coverage when the Code UI is involved |
-| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | a manual browser check until an fx e2e test exists; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
+| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | `tests/e2e/test_scientific_browser.py` (keys by keyboard and mouse, the title's menus, a lesson's steps; it reads the app's `#/scientific/debug` lines, 2026-12-04), and a manual browser check for how it looks; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
 | publishing, PWA, worker or Pyodide | matching tool/unit tests | full e2e suite |
 
 Run a single e2e file when the browser path is local, for example:

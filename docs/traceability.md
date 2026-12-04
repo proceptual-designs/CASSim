@@ -107,67 +107,67 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EVAL-002 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-003 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-004 | Must | `tests/unit/test_session.py` |
-| FR-EVAL-005 | Must | `tests/app/test_error_overlay.py`, `tests/unit/test_internal_errors.py`, `tests/unit/test_lexer.py` |
+| FR-EVAL-005 | Must | `tests/devices/nspire/test_error_overlay.py`, `tests/unit/test_internal_errors.py`, `tests/unit/test_lexer.py` |
 | FR-EVAL-006 | Must | `tests/device/test_engine.py` |
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
 | FR-CAT-001 | Must | `tests/unit/test_calculus.py`, `tests/unit/test_cas_papers.py`, `tests/unit/test_cas_run6.py` and 3 more |
 | FR-CAT-002 | Should | `tests/unit/test_conversions.py` |
-| FR-CAT-004 | Should | `tests/app/test_calculator_menus.py`, `tests/app/test_menus.py` |
+| FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
 | FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
 | FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 1 more |
-| FR-CALC-004 | Must | `tests/app/test_history_cache.py`, `tests/app/test_history_mouse.py`, `tests/app/test_math_canvas.py` and 21 more |
-| FR-CALC-005 | Must | `tests/app/test_calculator_menus.py`, `tests/app/test_history_mouse.py`, `tests/app/test_menus.py` and 5 more |
+| FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 21 more |
+| FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 5 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_warning_triangle.py`, `tests/unit/test_cas_papers.py` and 2 more |
-| FR-DOC-001 | Must | `tests/app/test_computer_columns.py`, `tests/app/test_documents.py`, `tests/app/test_history_cache.py` and 9 more |
-| FR-DOC-002 | Must | `tests/app/test_documents.py`, `tests/device/test_document.py` |
-| FR-DOC-003 | Must | `tests/app/test_autosave.py`, `tests/app/test_stub_pages.py`, `tests/device/test_serialize.py` and 4 more |
+| FR-DOC-001 | Must | `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_computer_columns.py` and 9 more |
+| FR-DOC-002 | Must | `tests/device/test_document.py`, `tests/devices/nspire/test_documents.py` |
+| FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_main.py` and 4 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py`, `tests/devices/classpad/test_classpad_main.py` |
-| FR-DOC-008 | Must | `tests/app/test_variable_sidebar.py`, `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py` and 5 more |
-| FR-DOC-010 | Should | `tests/app/test_documents.py`, `tests/app/test_library.py`, `tests/app/test_pseudocode_view.py` and 4 more |
-| FR-DOC-009 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py` |
-| FR-DOC-006 | Would | `tests/app/test_documents.py`, `tests/device/test_serialize.py` |
-| FR-SHEET-001 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py` and 8 more |
+| FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 5 more |
+| FR-DOC-010 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_page.py` and 4 more |
+| FR-DOC-009 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
+| FR-DOC-006 | Would | `tests/device/test_serialize.py`, `tests/devices/nspire/test_documents.py` |
+| FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 8 more |
 | FR-SHEET-002 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py`, `tests/e2e/test_sheet_browser.py` and 3 more |
-| FR-SHEET-003 | Should | `tests/app/test_sheet_view.py`, `tests/device/test_spreadsheet_page.py` |
+| FR-SHEET-003 | Should | `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-SHEET-004 | Must | `tests/device/test_spreadsheet_page.py` |
 | FR-SHEET-005 | Must | `tests/device/test_spreadsheet_page.py`, `tests/e2e/test_sheet_browser.py` |
-| FR-SHEET-006 | Must | `tests/app/test_sheet_view.py` |
-| FR-SHEET-007 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_spreadsheet_page.py` |
+| FR-SHEET-006 | Must | `tests/devices/nspire/test_sheet_view.py` |
+| FR-SHEET-007 | Must | `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-SHEET-008 | Must | `tests/device/test_spreadsheet_page.py` |
-| FR-STAT-001 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_page.py` and 4 more |
-| FR-STAT-005 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_statistics_page.py`, `tests/e2e/test_statistics_browser.py` and 1 more |
+| FR-STAT-001 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_page.py`, `tests/devices/nspire/test_sheet_view.py` and 4 more |
+| FR-STAT-005 | Must | `tests/device/test_statistics_page.py`, `tests/devices/nspire/test_sheet_view.py`, `tests/e2e/test_statistics_browser.py` and 1 more |
 | FR-STAT-002 | Must | `tests/unit/test_sheet_stats.py`, `tests/unit/test_statistics.py` |
 | FR-STAT-003 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_page.py`, `tests/unit/test_statistics.py` and 1 more |
-| FR-STAT-004 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py` and 5 more |
+| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/nspire/test_sheet_view.py` and 5 more |
 | FR-FIN-001 | Must | `tests/unit/test_distributions_finance.py` |
-| FR-GRAPH-001 | Must | `tests/app/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_page.py` |
-| FR-GRAPH-002 | Must | `tests/app/test_graph_gesture_redraw.py`, `tests/app/test_graphs_view.py`, `tests/devices/classpad/test_classpad_examples.py` and 10 more |
+| FR-GRAPH-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_page.py` |
+| FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_gsolve.py`, `tests/devices/classpad/test_classpad_main.py` and 10 more |
 | FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_gsolve.py`, `tests/devices/classpad/test_classpad_main.py` and 4 more |
 | FR-GRAPH-004 | Must | `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py`, `tests/unit/test_graph_sampling.py` |
 | FR-GRAPH-005 | Should | `tests/devices/classpad/test_classpad_main.py` |
-| FR-GRAPH-006 | Must | `tests/app/test_computer_columns.py`, `tests/device/test_sheet_scene.py`, `tests/unit/test_graph_page.py` and 2 more |
+| FR-GRAPH-006 | Must | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_computer_columns.py`, `tests/unit/test_graph_page.py` and 2 more |
 | FR-GRAPH-008 | Should | `tests/unit/test_graph_actions.py` |
-| FR-NOTE-001 | Should | `tests/app/test_notes_page.py` |
-| FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/app/test_menus.py`, `tests/app/test_soft_keys.py` and 7 more |
-| FR-DEV-002 | Must | `tests/app/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
-| FR-DEV-004 | Must | `tests/app/test_full_screen.py`, `tests/app/test_history_cache.py`, `tests/app/test_layout.py` and 8 more |
-| FR-DEV-005 | Should | `tests/app/test_history_cache.py`, `tests/app/test_keypad_refresh.py`, `tests/app/test_keypad_shapes.py` and 4 more |
+| FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
+| FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 7 more |
+| FR-DEV-002 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
+| FR-DEV-004 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/devices/nspire/test_history_cache.py`, `tests/devices/nspire/test_layout.py` and 8 more |
+| FR-DEV-005 | Should | `tests/device/test_accents.py`, `tests/device/test_pointer.py`, `tests/device/test_screen.py` and 4 more |
 | FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/e2e/test_theme_browser.py`, `tests/test_interface_rules.py` |
 | FR-THEME-002 | Should | `tests/app/test_appearance.py`, `tests/e2e/test_theme_browser.py` |
-| FR-DEV-006 | Must | `tests/app/test_computer_columns.py`, `tests/app/test_state.py` |
-| FR-DEV-007 | Should | `tests/app/test_menus.py`, `tests/app/test_stub_pages.py`, `tests/device/test_calculator.py` and 3 more |
-| FR-DEV-008 | Should | `tests/app/test_calculator_menus.py`, `tests/app/test_cassim_menu.py`, `tests/app/test_menus.py` and 1 more |
+| FR-DEV-006 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/devices/nspire/test_state.py` |
+| FR-DEV-007 | Should | `tests/device/test_calculator.py`, `tests/devices/nspire/test_menus.py`, `tests/devices/nspire/test_stub_pages.py` and 3 more |
+| FR-DEV-008 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py` and 1 more |
 | FR-DEV-009 | Should | `tests/device/test_wizard.py` |
-| FR-PWA-001 | Must | `tests/app/test_full_screen.py`, `tests/app/test_home.py`, `tests/e2e/test_pwa.py` and 1 more |
-| FR-PWA-002 | Must | `tests/app/test_full_screen.py`, `tests/e2e/test_pwa.py`, `tests/unit/test_bundles.py` |
+| FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` and 1 more |
+| FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py`, `tests/unit/test_bundles.py` |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
-| FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/app/test_full_screen.py`, `tests/e2e/test_pwa.py` |
+| FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` |
 | FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_classpad_dialect.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-002 | Must | `tests/device/test_devices.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-006 | Should | `tests/device/test_serialize.py` |
@@ -265,12 +265,12 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-005 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-006 | Must | `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 1 more |
+| FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 2 more |
 | FR-FX-TUT-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-TUT-003 | Must | `tests/app/test_nspire_tutorials.py`, `tests/device/test_lessons.py`, `tests/devices/nspire/test_nspire_lessons.py` and 2 more |
-| FR-FX-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/nspire/test_nspire_lessons.py`, `tests/devices/scientific/test_scientific_tutorials.py` |
-| FR-FX-TUT-005 | Must | `tests/app/test_nspire_tutorials.py`, `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py` and 3 more |
-| FR-FX-TUT-006 | Must | `tests/app/test_nspire_tutorials.py`, `tests/device/test_lessons.py`, `tests/devices/scientific/test_scientific_tutorials.py` |
+| FR-FX-TUT-003 | Must | `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py`, `tests/e2e/test_scientific_browser.py` |
+| FR-FX-TUT-004 | Must | `tests/devices/scientific/test_scientific_tutorials.py` |
+| FR-FX-TUT-005 | Must | `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-TUT-006 | Must | `tests/devices/scientific/test_scientific_tutorials.py` |
 | FR-FX-SHR-001 | Must | `tests/devices/scientific/test_scientific_files.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-SHR-002 | Must | `tests/devices/scientific/test_scientific_files.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-SHR-003 | Must | `tests/devices/scientific/test_scientific_files.py` |
@@ -284,23 +284,23 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_ti.py`, `tests/devices/scientific/test_scientific_ti34.py` and 4 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| NFR-PERF-006 | Should | `tests/app/test_key_time.py`, `tests/app/test_sheet_view.py`, `tests/device/test_sheet_scene.py` |
+| NFR-PERF-006 | Should | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py`, `tests/devices/nspire/test_sheet_view.py` |
 | NFR-PERF-007 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | NFR-PERF-004 | Must | `tests/e2e/test_pwa.py`, `tests/unit/test_classpad_dialect.py` |
 | NFR-REL-001 | Must | `tests/device/test_serialize.py` |
 | NFR-REL-002 | Must | `tests/device/test_engine.py` |
 | NFR-SEC-001 | Must | `tests/app/test_about.py`, `tests/devices/scientific/test_scientific_files.py` |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
-| NFR-USE-001 | Must | `tests/app/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
+| NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
 | NFR-USE-002 | Should | `tests/e2e/test_sidebar_browser.py` |
 | NFR-USE-003 | Should | `tests/app/test_appearance.py` |
 | NFR-PORT-002 | Must | `tests/app/test_math_canvas.py` |
-| NFR-PORT-003 | Should | `tests/app/test_layout.py`, `tests/app/test_sizes.py` |
+| NFR-PORT-003 | Should | `tests/app/test_sizes.py`, `tests/devices/nspire/test_layout.py` |
 | NFR-MAINT-002 | Must | `tests/test_architecture.py` |
 | NFR-MAINT-004 | Should | `tests/unit/test_coverage_check.py` |
 | NFR-MAINT-006 | Must | `tests/unit/test_traceability.py` |
 | NFR-MAINT-005 | Should | `tests/unit/test_bundles.py` |
-| NFR-LEG-002 | Must | `tests/app/test_about.py`, `tests/app/test_cassim_menu.py`, `tests/app/test_stub_pages.py` |
+| NFR-LEG-002 | Must | `tests/app/test_about.py`, `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_stub_pages.py` |
 | NFR-LEG-003 | Must | `tests/app/test_about.py`, `tests/e2e/test_pwa.py` |
 | NFR-LEG-005 | Must | `tests/app/test_about.py` |
 | NFR-LEG-007 | Must | `corpus/pseudocode/seed.yaml` |

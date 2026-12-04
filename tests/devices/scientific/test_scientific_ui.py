@@ -756,6 +756,8 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     assert app.layout is LAYOUTS[1]
     title = app.calculator.content.controls[0].controls[0]
     assert "".join(_texts(title)) == f"CASSim Scientific ({LAYOUTS[1].series})"
+    for popup in (app.badge_cassim, app.badge_model):  # they open at once, as the bar's do
+        assert popup.popup_animation_style == ft.AnimationStyle(duration=0, reverse_duration=0)
     assert [item.data for item in app.badge_cassim.items if item.data] == [
         item.data for item in app.cassim_menu.controls if isinstance(item, ft.MenuItemButton)
     ]
@@ -1239,7 +1241,24 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     width = app.side.width
     app._drag_split(SimpleNamespace(global_delta=SimpleNamespace(x=100.0, y=0.0)))
     assert app.side.width == pytest.approx(width - 100)
+    # the Tutorials box resizes by its corner grip too, and a long lesson scrolls in it
+    stack = app.panel.content
+    assert isinstance(stack, ft.Stack)
+    assert stack.controls[1] is app.tutorials_grip
+    assert stack.controls[0].scroll is ft.ScrollMode.AUTO
+    # no taller than the room under the panes, so the grip stays in the window
+    fits = app.panel.height
+    assert ui.TUTORIALS_MIN < fits < ui.TUTORIALS_HEIGHT
+    assert fits == 900 - ui.BAR_HEIGHT - 32 - (180 + 12) - (app.keylog_pane.height + 12)
+    app.keylog_pane.toggle_collapsed()  # room freed above: the box takes it, up to its height
+    assert app.panel.height == ui.TUTORIALS_HEIGHT
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-120.0)))
+    assert app.panel.height == ui.TUTORIALS_HEIGHT - 120
+    app.keylog_pane.toggle_collapsed()
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-900.0)))
+    assert app.panel.height == ui.TUTORIALS_MIN
     app.toggle_tutorials_collapsed()
+    assert app.panel.height is None  # collapsed: its title only
     column = app.panel.content
     assert isinstance(column, ft.Column)
     assert len(column.controls) == 1  # the tutorials' title row only
@@ -1247,6 +1266,7 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     prefs = json.loads(shell.store[ui.PREFS_KEY])
     assert prefs["side_width"] == pytest.approx(width - 100)
     assert prefs["display_height"] == 180.0
+    assert prefs["tutorials_height"] == ui.TUTORIALS_MIN
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
     assert not app.side_shown  # nothing left for the column: the old layout
@@ -1284,4 +1304,16 @@ def test_a_short_window_does_not_shrink_the_saved_pane_heights() -> None:
     key = next(key for key in app.shown_layout.all_keys() if key.face == "1")
     app.on_layout_key(key)
     assert app.log_lines.controls is not controls
+    page.drop_tasks()
+
+
+def test_the_calculator_menus_are_not_rebuilt_on_every_key() -> None:
+    """An open menu keeps its items while keys are pressed (review, 2026-12-04)."""
+    app, _, page = started()
+    items = app.model_menu.controls
+    app.refresh()
+    app.refresh()
+    assert app.model_menu.controls is items
+    app.set_layout(LAYOUTS[1].id)
+    assert app.model_menu.controls is not items
     page.drop_tasks()

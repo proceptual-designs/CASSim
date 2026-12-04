@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 # `power:2` is a power already holding 2, with the cursor after it; `exp` is ⅇ to a power.
 TEMPLATES: dict[str, str] = {
     "■/■": "fraction",
-    "■■/■": "mixed",
+    "■°■'■\"": "dms",
     "√■": "root",
     "■^■": "power",
     "e^■": "exp",
@@ -148,9 +148,17 @@ class Entry2D:
         on the device: the row matrix key adds a column, the column matrix key a row, and the
         2 by 2 key one of each. The cursor stays in its cell. False when not in a matrix."""
         editor = self.editor
-        grid = editor._grid()
-        if grid is None or grid.kind is not Kind.MATRIX:
+        # The nearest matrix the cursor is inside, however deep in a cell's own templates
+        row, found = editor.root, None
+        for depth, (at, into) in enumerate(editor.path):
+            node = row[at]
+            assert isinstance(node, Template)
+            if node.kind is Kind.MATRIX:
+                found = (depth, node)
+            row = node.slots[into]
+        if found is None:
             return False
+        depth, grid = found
         more_rows, more_cols = {"1,2": (0, 1), "2,1": (1, 0)}.get(spec.partition(":")[2], (1, 1))
 
         def grow() -> None:
@@ -160,12 +168,12 @@ class Entry2D:
             for start in range(0, len(grid.slots), cols):
                 cells += grid.slots[start : start + cols] + [[] for _ in range(more_cols)]
             cells += [[] for _ in range(more_rows * wide)]
-            index, slot = editor.path[-1]
+            index, slot = editor.path[depth]
             row, col = divmod(slot, cols)
             grid.slots[:] = cells
             grid.cols = wide
             editor.cell_sel = None
-            editor.path[-1] = (index, row * wide + col)
+            editor.path[depth] = (index, row * wide + col)
 
         self.session.edit("other", grow)
         return True
@@ -215,7 +223,8 @@ class Entry2D:
         """A computer's key. False when it is not the entry line's (the app has others)."""
         binding = KEYMAP.get(name)
         if binding is not None:
-            return self.session.perform(binding)
+            with using(NAME):  # the arrows walk the boxes the ClassPad's templates say they do
+                return self.session.perform(binding)
         if len(name) == 1:
             self.session.insert(name)
             return True

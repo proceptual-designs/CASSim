@@ -257,10 +257,12 @@ def popup_items(
             action = item.action
             items.append(
                 ft.PopupMenuItem(
-                    content=ft.Row(row, spacing=8),
+                    content=ft.Semantics(
+                        content=ft.Row(row, spacing=8, tooltip=item.hint or None),
+                        label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
+                    ),
                     on_click=lambda _, action=action: run(action),
                     disabled=not item.enabled,
-                    tooltip=item.hint or None,
                     height=36,
                     data=action,
                 )

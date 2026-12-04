@@ -204,6 +204,16 @@ def _log(host: Host, args: list[Value]) -> Value:
     return run(host, args if len(args) == 1 else [args[1], args[0]])  # ty: ignore
 
 
+@eager("dms", 1, 3, into=CATALOG)
+def _dms(_host: Host, args: list[Value]) -> Value:
+    """`dms(degrees[,minutes][,seconds])`: the degrees-only value, `dms(3,5,6)` is 3.085 (the
+    user guide's example; minutes and seconds left out are 0). A decimal: a guess, check 2 K17."""
+    total = raw_of(args[0])
+    for value, part in zip(args[1:], (60, 3600), strict=False):
+        total = total + raw_of(value) / part
+    return Expr(cas.approximate(total))
+
+
 @eager("simplify", 1, into=CATALOG)
 def _simplify(_host: Host, args: list[Value]) -> Value:
     """As far as it goes, trigonometric identities included (`sin(x)^2+cos(x)^2` is 1)."""

@@ -122,6 +122,7 @@ MATHS_SIZE = 18  # the history's maths, in pixels per em
 ENTRY_HEIGHT = 44  # px: the 2D entry box in Computer view, at least
 LONG_LABEL = 7  # characters from which a soft key's label is drawn smaller
 ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window's edge
+ENTRY_AHEAD = 0.2  # of the line's room kept clear after the cursor, so typing is not at the edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -142,6 +143,7 @@ class ClassPadApp:
 
     gate: tutorials.LessonRun | None = None  # a lesson open: it judges each key
     glow = ""  # the label of the key a lesson points at
+    entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
 
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
@@ -167,7 +169,9 @@ class ClassPadApp:
         # One list kept for the app's life: a new one each refresh would scroll back to its top
         self.catalog_view = ft.ListView(spacing=0)
         # The 2D entry's scrolling row, kept between keys, and where it is scrolled to
-        self.entry_row, self.entry_offset = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=0), 0.0
+        self.entry_row = ft.Row(
+            scroll=ft.ScrollMode.AUTO, spacing=0, on_scroll=self._entry_scrolled
+        )
         self.shift = False  # Shift waits for the next hard key
         width, height = self.page.width, self.page.height
         self.view = sizes.starting_view(width, height)
@@ -2282,9 +2286,12 @@ class ClassPadApp:
         """Lay out the view again. The screen moves to a new parent, so the whole page is
         sent: updating the root alone leaves the browser showing the old layout."""
         self._arrange()
+        self.entry_offset = 0.0  # a row put back on the page starts unscrolled
         self.refresh_cassim_menu()
         self.refresh()
         _safe_update(self.page)
+        if self.two_d:
+            self._draw_entry()  # and is scrolled to its cursor again
 
     def _resized(self) -> None:
         width, height = self.page.width, self.page.height
@@ -2631,7 +2638,9 @@ class ClassPadApp:
             hold=lambda path, pos: self._place_entry(path, pos, extend=True),
         )
         drawn = line.build(self.entry2d.editor)
-        self.entry_row.controls = [drawn]
+        # room after the line's end, so its last character can sit short of the edge
+        ahead = self._entry_room() * ENTRY_AHEAD
+        self.entry_row.controls = [drawn, ft.Container(width=ahead)]
         self.math_entry.content = self.entry_row
         if not self.device:  # a matrix or a stacked fraction is taller than a line of text
             self.math_entry.height = max(ENTRY_HEIGHT, line.height + 10)
@@ -2646,9 +2655,11 @@ class ClassPadApp:
             offset = before
             if line.cursor_x - offset < margin:
                 offset = line.cursor_x - margin
-            elif line.cursor_x - offset > view - margin:
-                offset = line.cursor_x - view + margin
-            self.entry_offset = max(0.0, min(offset, line.width - view))
+            elif line.cursor_x - offset > view - max(margin, ahead):
+                # typing goes on at 80% of the width, with what follows the cursor in view
+                # (Simon, 2026-12-04)
+                offset = line.cursor_x - view + max(margin, ahead)
+            self.entry_offset = max(0.0, min(offset, line.width + ahead - view))
             if self.entry_offset != before:
                 self.page.run_task(self._follow_entry, self.entry_offset)
 
@@ -2656,7 +2667,12 @@ class ClassPadApp:
         """About how wide the 2D entry line's window is, in pixels."""
         if self.device:
             return self.plan.px(skin.SCREEN_W - 28)  # the history's padding either side
-        return max(200.0, (self.page.width or 800) - ENTRY_BESIDE)
+        keypad = KEYS_WIDTH + 16 if self.keypad_shown else 0  # the panel beside the screen
+        return max(200.0, (self.page.width or 800) - ENTRY_BESIDE - keypad)
+
+    def _entry_scrolled(self, event: ft.OnScrollEvent) -> None:
+        """Where the 2D entry really is, when it is scrolled by hand."""
+        self.entry_offset = float(event.pixels)
 
     async def _follow_entry(self, offset: float) -> None:
         with contextlib.suppress(RuntimeError, AssertionError):

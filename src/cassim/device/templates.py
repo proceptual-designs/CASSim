@@ -40,7 +40,6 @@ class Kind(StrEnum):
     PRODUCT = "product"  # variable, lower, upper, expression
     LIMIT = "limit"  # variable, point, direction (+ or -, may be empty), expression
     LIST = "list"  # the elements of {a, b, c}; typing a comma starts the next one
-    MIXED = "mixed"  # a mixed number: whole part, numerator, denominator
 
 
 type Writer = Callable[[list[str], int], str]  # slots' text (Tab order) and a grid's columns
@@ -178,13 +177,6 @@ SPECS: dict[Kind, Spec] = {
         4,
         lambda s, _: rf"\lim_{{{s[0]}\to {s[1]}^{{{s[2]}}}}}{s[3]}",
         _limit,
-        walked=True,
-    ),
-    # Written as a sum in brackets, so a minus in front takes the whole number: -(2+1/3)
-    Kind.MIXED: Spec(
-        3,
-        lambda s, _: rf"{s[0]}\frac{{{s[1]}}}{{{s[2]}}}",
-        lambda s, _: f"({s[0]}+(({s[1]})/({s[2]})))",
         walked=True,
     ),
     Kind.LIST: Spec(

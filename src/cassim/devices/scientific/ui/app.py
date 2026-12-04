@@ -38,6 +38,7 @@ from cassim.app.sizes import (
     HANDHELD,
     POINTER_TARGET,
     TABLET,
+    TOUCH_TARGET,
     VIEWS,
     dialog_width,
     is_landscape,
@@ -83,6 +84,8 @@ SIDE_WIDTH = 900.0  # the most the column takes until the splitter is dragged
 SIDE_MAX = 1400.0
 DISPLAY_HEIGHT = 300.0  # the panes' heights until the person drags them
 HISTORY_HEIGHT = 260.0
+TUTORIALS_HEIGHT = 460.0  # the Tutorials box in the column, until its grip is dragged
+TUTORIALS_MIN = 160.0
 BIG_LCD_MAX = 2.4  # the larger display's most scale
 LOG_KEY = 14.0  # a key's label in the key press history
 MIN_SCALE = 0.7
@@ -154,6 +157,9 @@ _PLAIN_MENU = ft.MenuStyle(
 
 class ScientificApp:
     """The mounted CASSim Scientific app."""
+
+    debug = False  # `#/scientific/debug` prints what shows, for the end-to-end tests
+    debug_line = ""
 
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
@@ -271,11 +277,15 @@ class ScientificApp:
         self.model_menu.on_open = lambda _: self.open_menus.add("calculators")
         self.model_menu.on_close = lambda _: self.open_menus.discard("calculators")
         # In the title they are popup menus, whose buttons are the title's own plain text
+        self._model_menus_for: tuple[str, object] | None = None
         self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
         self.badge_model = ft.PopupMenuButton(
             tooltip="Calculator keys: choose a calculator", menu_padding=0
         )
         for popup in (self.badge_cassim, self.badge_model):
+            # No opening animation: over the calculator's keys it was slow and jerky, and the
+            # same menus in the bar open at once (Simon, 2026-12-04)
+            popup.popup_animation_style = ft.AnimationStyle(duration=0, reverse_duration=0)
             name = f"popup {id(popup)}"
             popup.on_open = lambda _, name=name: self.open_menus.add(name)
             popup.on_cancel = lambda _, name=name: self.open_menus.discard(name)
@@ -331,6 +341,23 @@ class ScientificApp:
         )
         self.calculator = ft.Container()
         self.panel = ft.Container(width=PANEL_WIDTH)
+        # In Computer view's column the Tutorials box resizes by a corner grip, as the Display
+        # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls
+        self.tutorials_height = TUTORIALS_HEIGHT
+        self.tutorials_grip_icon = ft.Icon(ft.Icons.DRAG_HANDLE, size=15)
+        self.tutorials_grip = ft.GestureDetector(
+            ft.Container(
+                self.tutorials_grip_icon,
+                width=TOUCH_TARGET,
+                height=POINTER_TARGET,
+                alignment=ft.Alignment.BOTTOM_RIGHT,
+                tooltip="Resize Tutorials",
+            ),
+            mouse_cursor=ft.MouseCursor.RESIZE_UP_DOWN,
+            on_vertical_drag_update=self._resize_tutorials,
+            right=0,
+            bottom=0,
+        )
         # Computer view's second column: boxed panes that collapse, resize by their corner grip
         # and hide with ✕ or the CASSim menu; the splitter beside them sets the column's width
         self.big_lcd = ft.Container()  # the display again, larger
@@ -951,7 +978,10 @@ class ScientificApp:
         )
         self.model_label.value = self.layout.series
         self.model_label.color = self.model_icon.color = skin.bar_text
-        self._fill_model_menus()
+        showing = (self.layout.id, self.theme)
+        if showing != self._model_menus_for:  # not on every key: an open menu keeps its items
+            self._model_menus_for = showing
+            self._fill_model_menus()
         _safe_update(self.model_menu)
         for item in (self.panel_button, self.hide_button):
             if isinstance(item, ft.IconButton):
@@ -970,6 +1000,21 @@ class ScientificApp:
         self._paint_bar()
         self._draw_panel()
         self._draw_keylog()
+        if self.debug:
+            self._report()
+
+    def _report(self) -> None:
+        """`#/scientific/debug`: print what shows when it changes, for the browser tests (the
+        page is a drawing with nothing to read)."""
+        session = self.session
+        step = "-" if session is None else "done" if session.is_complete else session.step_index
+        line = (
+            f"CASSIM: SCI model={self.layout.id} view={self.view} step={step}"
+            f" answer={self.state.answer_text()}"
+        )
+        if line != self.debug_line:
+            self.debug_line = line
+            print(line, flush=True)
 
     def _draw_keylog(self) -> None:
         """The key press history: each key as a small keycap, a line per calculation."""
@@ -1038,8 +1083,37 @@ class ScientificApp:
         self._schedule_prefs()
         self.fit()
 
+    def _tutorials_height(self) -> float:
+        """The Tutorials box's height in the column: what was chosen, but no taller than the
+        room the panes above leave in the window, so its grip stays in reach (the chosen
+        height is kept, as the panes keep theirs)."""
+        room = float(self.page.height or 800) - (BAR_HEIGHT if self.menu_visible else 0) - 32
+        for shown, pane in (
+            (self.display_open, self.display_pane),
+            (self.keylog_open, self.keylog_pane),
+        ):
+            if shown:
+                tall = TITLE_HEIGHT if pane.collapsed else min(pane.height, pane.maximum)
+                room -= tall + 12  # the pane and the gap under it
+        return max(TUTORIALS_MIN, min(self.tutorials_height, room))
+
+    def _fit_tutorials(self) -> None:
+        """The panes above changed, or the window did: the Tutorials box takes what is left."""
+        if self.side_shown and not self.tutorials_collapsed and self.panel.height is not None:
+            self.panel.height = self._tutorials_height()
+            _safe_update(self.panel)
+
+    def _resize_tutorials(self, event: ft.DragUpdateEvent) -> None:
+        if event.global_delta is None:
+            return
+        self.tutorials_height = max(TUTORIALS_MIN, self._tutorials_height() + event.global_delta.y)
+        self.panel.height = self._tutorials_height()
+        _safe_update(self.panel)
+        self._schedule_prefs()
+
     def _side_resized(self) -> None:
         """A pane was collapsed, expanded or dragged taller: the larger display follows."""
+        self._fit_tutorials()
         self._size_big_lcd()
         self._draw_lcd()
         self._schedule_prefs()
@@ -1099,9 +1173,12 @@ class ScientificApp:
         )
         self.page.controls.clear()
         self.page.add(self.root)
+        # The route only (`#/scientific/debug`): a preview's host is named after its branch
+        self.debug = "debug" in (getattr(self.page, "url", "") or "").partition("#")[2]
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
+        print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
 
     def unmount(self) -> None:
         self.demo_run += 1
@@ -1289,6 +1366,7 @@ class ScientificApp:
             pane.maximum = max(pane.minimum, room - TITLE_HEIGHT)
             if not pane.collapsed:
                 pane.container.height = min(pane.height, pane.maximum)
+        self._fit_tutorials()
         self._size_big_lcd()
         self.splitter_area.height = room - 24  # the grip can be taken anywhere down the column
         self.body.controls = [self.calculator, self.splitter, self.side]
@@ -1618,7 +1696,19 @@ class ScientificApp:
             )
         if self.side_shown and self.tutorials_collapsed:
             del controls[1:]  # collapsed: the title row only
-        self.panel.content = ft.Column(controls, spacing=10, tight=True)
+        if self.side_shown and not self.tutorials_collapsed:
+            self.tutorials_grip_icon.color = skin.panel_muted
+            self.panel.height = self._tutorials_height()
+            self.panel.content = ft.Stack(
+                [
+                    ft.Column(controls, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True),
+                    self.tutorials_grip,
+                ],
+                expand=True,
+            )
+        else:
+            self.panel.height = None  # beside or under the calculator: as tall as the lesson
+            self.panel.content = ft.Column(controls, spacing=10, tight=True)
         self.panel.padding = 16
         self.panel.bgcolor = skin.panel
         self.panel.border = ft.Border.all(1, skin.panel_edge)
@@ -2020,6 +2110,9 @@ class ScientificApp:
             height = prefs.get(name)
             if isinstance(height, int | float):
                 pane.height = max(pane.minimum, min(pane.maximum, float(height)))
+        height = prefs.get("tutorials_height")
+        if isinstance(height, int | float):
+            self.tutorials_height = max(TUTORIALS_MIN, float(height))
 
     def _save_prefs(self) -> None:
         self.shell.write(
@@ -2038,6 +2131,7 @@ class ScientificApp:
                     "side_width": self.side_width,
                     "display_height": self.display_pane.height,
                     "keylog_height": self.keylog_pane.height,
+                    "tutorials_height": self.tutorials_height,
                 }
             ),
         )
