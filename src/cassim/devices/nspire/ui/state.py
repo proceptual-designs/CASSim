@@ -41,7 +41,7 @@ from cassim.devices.nspire.pages.spreadsheet import (
 )
 from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, statistics_of
 from cassim.devices.nspire.screen import Screen, render
-from cassim.doc.document import Document
+from cassim.doc.document import Document, Page
 from cassim.graph.sampling import Window
 from cassim.stats.plots import PlotType
 
@@ -173,6 +173,12 @@ class System:
 
 
 MATH_SIZES = {"Small": 16, "Normal": 20, "Large": 26}
+
+
+def statistics_shade(page: Page) -> object:
+    """The shaded test a Data & Statistics page was made to show, if it was."""
+    model = statistics_of(page)
+    return model.shade if model is not None else None
 
 
 # The sheet's Menu and context menus, which grey items by what is selected (sheet5).
@@ -410,17 +416,51 @@ class AppState:
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
-        after it, showing the shade alone; the sheet stays on screen (emulator run 7, R7-C4)."""
+        after it, showing the shade alone, and the view goes there (emulator run 7, R7-C4; run
+        8, R8-C8). The sheet's undo takes the page away again (`_drop_shade_pages`)."""
         document = self.document
         while sheet.shade_pages:
             plot = sheet.shade_pages.pop(0)
             if not document.can_add_page():
                 continue
-            here = (document.problem, document.page)
-            model = statistics_of(document.add_page(PageKind.STATISTICS))
+            model = statistics_of(document.add_page(PageKind.STATISTICS, remember=False))
             if model is not None:
                 model.shade = plot
-            document.go(*here)
+                model.shade_owner = sheet
+
+    def _drop_shade_pages(self, sheet: Spreadsheet) -> None:
+        """Take away the shade pages the sheet's undo has reached (R8-FU-5: the fourth ctrl+Z,
+        one step after the test's results); the view goes back to the sheet."""
+        document = self.document
+        while sheet.unplaced_shades:
+            plot = sheet.unplaced_shades.pop(0)
+            for p, problem in enumerate(document.problems):
+                pages = problem.pages
+                found = next(
+                    (q for q, page in enumerate(pages) if statistics_shade(page) is plot), None
+                )
+                if found is None:
+                    continue
+                home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
+                document.go(p, found)
+                document.delete_page(remember=False)
+                if home is not None:
+                    document.go(p, home - (1 if home > found else 0))
+                break
+
+    def _statistics_undo(self, statistics: Statistics, action: str) -> None:
+        """ctrl+Z on a page made for a shaded test steps its sheet back first (R8-FU-5: the
+        press on the shade page took the test's results away); else the document's."""
+        owner = statistics.shade_owner
+        if isinstance(owner, Spreadsheet) and (
+            owner.can_undo if action == "undo" else owner.can_redo
+        ):
+            (owner.undo if action == "undo" else owner.redo)()
+            self._drop_shade_pages(owner)
+            self._place_shade_pages(owner)
+            return
+        self._page_undo(action)
+        self.retain_sheets()
 
     def retain_sheets(self) -> None:
         """After pages are added, deleted, moved or brought back: each Problem's engine keeps
@@ -628,9 +668,10 @@ class AppState:
             # Tab opens the x axis's variable list, shift+Tab the y axis's (emulator run 7,
             # R7-C9: Tab, then Tab again for y), as a click on its box does
             self._open_menu("statistics_x" if binding.action == "tab" else "statistics_y")
+        elif binding.action == "escape" and statistics.zoom_tool:
+            statistics.perform("zoom-tool:")  # leaves Zoom - In or Out (R8-C5)
         elif binding.action in ("undo", "redo"):
-            self._page_undo(binding.action)
-            self.retain_sheets()
+            self._statistics_undo(statistics, binding.action)
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
         if (
@@ -923,6 +964,8 @@ class AppState:
                 self.retain_sheets()
                 return
         sheet.perform(binding)
+        if undo:
+            self._drop_shade_pages(sheet)
         if binding.action in ("copy", "cut") and self.clipboard_out is not None:
             self.clipboard_out(self.document.clipboard.text)
         self._open_sheet_wizard(sheet)
@@ -1444,13 +1487,25 @@ class AppState:
                 MenuItem(
                     "Actions",
                     key="3",
+                    # numbered as on the device (emulator run 8, R8-C4); only Sort is built.
+                    # Sort shows no mark on the current order, as the device's does not.
                     items=(
+                        MenuItem("Remove", key="1", enabled=False),
+                        MenuItem("Hide text", key="2", enabled=False),
+                        MenuItem("Insert text", key="3", enabled=False),
+                        MenuItem("Insert slider", key="4", enabled=False),
+                        MenuItem("Select all points", key="5", enabled=False),
+                        MenuItem("Select image", key="6", enabled=False),
                         MenuItem(
-                            "Category order",
-                            key="1",
+                            "Sort",
+                            key="7",
                             items=tuple(
-                                MenuItem(order, "statistics", f"sort-order:{order}")
-                                for order in ("List Order", "Value Order", "Alpha Order")
+                                MenuItem(label, "statistics", f"sort-order:{order}", key=key)
+                                for key, label, order in (
+                                    ("1", "List order", "List Order"),
+                                    ("2", "Value order", "Value Order"),
+                                    ("3", "Alpha order", "Alpha Order"),
+                                )
                             ),
                             enabled=categorical or bool(statistics.summary_name),
                         ),
@@ -1547,6 +1602,21 @@ class AppState:
                             "zoom-data",
                             key="2",
                             enabled=has_x,
+                        ),
+                        # click tools, zooming by 2 about the click (emulator run 8, R8-C5)
+                        MenuItem(
+                            "Zoom - in",
+                            "statistics",
+                            "zoom-tool:in",
+                            key="3",
+                            enabled=not categorical_chart,
+                        ),
+                        MenuItem(
+                            "Zoom - out",
+                            "statistics",
+                            "zoom-tool:out",
+                            key="4",
+                            enabled=not categorical_chart,
                         ),
                     ),
                 ),

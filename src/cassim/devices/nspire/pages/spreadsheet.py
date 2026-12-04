@@ -175,13 +175,14 @@ type Pane = Statistics | ShadePane | AreaPane
 MAX_PANES = 4  # the sheet and up to three more (decision 0034 item 2); Custom Split stays grey
 
 
-# The sheet Menu's items that depend on what is selected (sheet5, R5-Q1 and R5-S): what each is
-# enabled for. Keys are a `sheet` item's action or a submenu's label.
+# The sheet Menu's items that depend on what is selected (sheet5, R5-Q1 and R5-S; emulator run 8,
+# R8-C1): what each is enabled for. Keys are a `sheet` item's action or a submenu's label.
+# "columns" is two or more whole columns.
 _NOT_BLOCK = frozenset({"cell", "column", "name", "row"})
 _DATA = frozenset({"cell", "column", "name"})
 MENU_ENABLED_FOR: dict[str, frozenset[str]] = {
     "Insert": _NOT_BLOCK,
-    "Statistics": _NOT_BLOCK,
+    "Statistics": _NOT_BLOCK | {"columns"},
     "move_column": _NOT_BLOCK,
     "Resize": _NOT_BLOCK,
     "Select": _NOT_BLOCK,
@@ -191,11 +192,11 @@ MENU_ENABLED_FOR: dict[str, frozenset[str]] = {
     "List math": _DATA,
     "List operations": _DATA,
     "fill": frozenset({"cell", "block"}),
-    "clear": frozenset({"column", "name", "row"}),
+    "clear": frozenset({"column", "columns", "row"}),
 }
-# Menu > Data > Quick Graph wants a whole column: grey for a single cell (emulator run 7, R7-C9).
-# Run 7 saw Summary Plot grey for a single cell too, but run 5 (R5-S) saw it live: open.
-_WHOLE_COLUMN = frozenset({"column", "name"})
+# Quick Graph wants a list: live for a whole column, its name cell or a cell of it, grey for a
+# block and for a cell of a column with no list (R8-C1; run 7, R7-C9, had it grey for any cell).
+# Summary Plot is live for every selection (R8-C1, R5-S).
 
 
 def pane_boxes(count: int, width: float, height: float) -> list[tuple[float, float, float, float]]:
@@ -226,6 +227,8 @@ class Snapshot:
     cells: dict[Key, tuple[str, str]]
     columns: tuple[ColumnPayload, ...]
     panes: tuple[Pane, ...] | None = None  # set for a step that changed the page's panes
+    # set for the step that put a shaded test on a page of its own: undoing it removes that page
+    shade_page: PValuePlot | None = None
 
 
 @dataclass(frozen=True)
@@ -359,6 +362,8 @@ class Spreadsheet:
         # Shaded tests with no room on a full page: each goes on a page of its own, inserted
         # after this one by the app (emulator run 7, R7-C4).
         self.shade_pages: list[PValuePlot] = []
+        # and the pages to take away again, undone (emulator run 8, R8-FU-5)
+        self.unplaced_shades: list[PValuePlot] = []
         self.revision = -1  # the sheet's revision in the last reply
         self._viewed: tuple[int, tuple[int, int, int, int]] | None = None
         self._asked: tuple[int, tuple[int, int, int, int]] | None = None
@@ -541,6 +546,10 @@ class Spreadsheet:
                 self._pending_shade = None
                 if len(self.panes) >= MAX_PANES - 1:
                     self.shade_pages.append(pane.plot)
+                    # One undo step below the test's results: ctrl+Z takes the results away
+                    # first, and the page with the next press (R8-C8, R8-FU-5)
+                    marker = Snapshot({}, (), shade_page=pane.plot)
+                    self._undo.insert(max(len(self._undo) - 1, 0), marker)
                 else:
                     self.add_pane(pane, undoable=False)
 
@@ -639,7 +648,7 @@ class Spreadsheet:
     def quick_graph_lists(self) -> tuple[str, ...]:
         """The lists Quick Graph plots: one or two selected columns, each linked to a list
         (R5-Q1). Empty when Quick Graph is grey."""
-        if self.selection_kind() not in ("column", "name"):
+        if self.selection_kind() not in ("column", "name", "cell"):
             return ()
         left, right = self.whole_columns() or (self.cursor[0], self.cursor[0])
         if right - left > 1:
@@ -658,7 +667,10 @@ class Spreadsheet:
         """The sheet's Menu or a context menu with items greyed by what is selected: Quick Graph
         everywhere, and the Menu's items as sheet5 recorded them."""
         graph = bool(self.quick_graph_lists())
-        kind = self.selection_kind()
+        kind: str = self.selection_kind()
+        whole = self.whole_columns()
+        if whole is not None and whole[1] > whole[0]:
+            kind = "columns"
         menu = root.label == "Menu"
         in_results = self.cursor[0] in self.results_columns()
 
@@ -667,7 +679,7 @@ class Spreadsheet:
             enabled = item.enabled
             key = item.arg.partition(":")[0] if item.action == "sheet" else item.label
             if item.action == "sheet" and item.arg == "quick_graph":
-                enabled = graph and (not menu or kind in _WHOLE_COLUMN)
+                enabled = graph
             elif item.action == "sheet" and item.arg == "insert_cell" and in_results:
                 enabled = False  # grey in a results column (run 6, R6-C8)
             elif menu and key in MENU_ENABLED_FOR and item is not root:
@@ -930,6 +942,9 @@ class Spreadsheet:
 
     def move(self, columns: int, rows: int, *, extend: bool = False) -> None:
         column, row = self.cursor
+        if not extend and rows < 0 and row == NAME_ROW and self.whole is None:
+            self.select_whole("column")  # Up from the name cell takes the column (R8-C1)
+            return
         if extend and not rows and row == NAME_ROW and self.whole != "column":
             self.select_whole("column")  # shift+Left or Right from a name cell (R5-Q1)
         if extend and self.whole == "row":
@@ -1518,6 +1533,10 @@ class Spreadsheet:
         if not self._undo:
             return
         snapshot = self._undo.pop()
+        if snapshot.shade_page is not None:  # the app takes the shade's page away
+            self._redo.append(snapshot)
+            self.unplaced_shades.append(snapshot.shade_page)
+            return
         self._redo.append(self._snapshot(panes=snapshot.panes is not None))
         self._sendback(snapshot)
 
@@ -1525,6 +1544,10 @@ class Spreadsheet:
         if not self._redo:
             return
         snapshot = self._redo.pop()
+        if snapshot.shade_page is not None:  # the app puts the shade's page back
+            self._undo.append(snapshot)
+            self.shade_pages.append(snapshot.shade_page)
+            return
         self._undo.append(self._snapshot(panes=snapshot.panes is not None))
         self._sendback(snapshot)
 
@@ -1865,13 +1888,6 @@ class Spreadsheet:
         self.waiting[(column, row)] = text
         self._send("cell", column=column, row=row, text=text, choose={}, confirm=False)
 
-    def free_column(self) -> int:
-        """The first column after the cursor's that holds nothing: where results go unless the
-        dialog says otherwise (run 4, S1, S4)."""
-        used = {c for c, _ in self.cells} | {c for c, info in enumerate(self.columns) if any(info)}
-        used |= {c for c, _ in self.view}
-        return next((c for c in range(self.cursor[0] + 1, COLUMNS) if c not in used), COLUMNS - 1)
-
     def free_function(self) -> str:
         """The first of f1, f2, ... that is not defined: Save RegEqn to's default (run 4, S4)."""
         return next(f"f{n}" for n in range(1, 100) if not self.session.is_defined(f"f{n}"))
@@ -1880,7 +1896,9 @@ class Spreadsheet:
         """A Stat Calculations dialog, with the emulator's fields and defaults (check 5, E15;
         run 4, S1 to S5). OK sends the `stat` action."""
         here = f"{letter(self.cursor[0])}[]"
-        results = f"{letter(self.free_column())}[]"
+        # the column after the cursor's, even when it holds something (emulator run 8, R8-C3:
+        # Linear Regression from D1 offered e[]; run 4 had seen the next free column)
+        results = f"{letter(min(self.cursor[0] + 1, COLUMNS - 1))}[]"
         lists: tuple[Field, ...]
         if command == "OneVar":
             lists = tuple(
