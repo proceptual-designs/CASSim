@@ -18,7 +18,9 @@ import flet as ft
 
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
+from cassim.app.math_canvas import draw
 from cassim.core.settings import PRESETS
+from cassim.device.editor_ast import result_row
 from cassim.device.lessons import (
     ESCAPE,
     Act,
@@ -35,6 +37,7 @@ from cassim.device.lessons import (
     Type,
     Verdict,
     Waiting,
+    literal,
     plain,
     same_entry,
     typed_so_far,
@@ -50,8 +53,8 @@ if TYPE_CHECKING:
 
 PROGRESS_KEY = "tutorials"  # under the ClassPad's own storage prefix
 BESIDE_MIN = 760  # px of window width from which the panel sits beside the device
-BELOW_HEIGHT = 230  # px the panel takes under the device in a narrower window
-GAP = 12
+GAP = panel.GAP
+EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
 
 # Keys that edit the entry line (a typing step lets them through), and keys that change nothing
@@ -232,7 +235,9 @@ class LessonRun:
             undone = next((f for f in self._filled if not _same_field(values, f)), None)
             missing = undone or (wanted if isinstance(wanted, Fill) else None)
             if missing is not None:
-                session.hint = f"Put {missing.text} in {field_name(missing.field)}."
+                session.hint = (
+                    f"Put {literal(missing.text)} in {literal(field_name(missing.field))}."
+                )
                 return False
         return self._judge(Tap("OK"), types=False, harmless=False)
 
@@ -416,7 +421,7 @@ class Tutorials:
         self.stash_app = MAIN  # the application the student was in
         self.view_before: str | None = None  # the view to return to when Tutorials goes off
         self.playing = 0  # bumped to stop a Show me playback
-        self.box = ft.Container(visible=False, padding=16, border_radius=12)
+        self.frame = panel.Frame(on_resized=self.app.relayout)
         self.actions = panel.Actions(
             pick=self.pick,
             mode=self.set_mode,
@@ -431,6 +436,11 @@ class Tutorials:
         )
 
     # -- on and off -----------------------------------------------------------------------------
+
+    @property
+    def box(self) -> ft.Container:
+        """The panel's box, beside or beneath the device."""
+        return self.frame.box
 
     @property
     def beside(self) -> bool:
@@ -481,19 +491,16 @@ class Tutorials:
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
         theme = self.app.theme
-        look = panel.Look(theme, "ClassPad", self.target_text, width=self._width())
-        self.box.content = ft.Column(
-            [panel.build(self.shown, self.actions, look)], scroll=ft.ScrollMode.AUTO
+        look = panel.Look(
+            theme, "ClassPad", self.target_text, expected=self.expected, width=self.frame.width
         )
-        self.box.bgcolor = theme.home_card
-        self.box.border = ft.Border.all(1, theme.chip_edge)
-        self.box.width = self._width()
-        self.box.height = None if self.beside else BELOW_HEIGHT
+        self.frame.fill(panel.build(self.shown, self.actions, look), theme)
 
-    def _width(self) -> float:
-        if self.beside:
-            return panel.WIDTH
-        return max(240.0, (self.app.page.width or 360) - 2 * GAP)
+    def expected(self, text: str) -> ft.Control | None:
+        """A step's expected screen drawn as the history draws a result (fractions stacked,
+        powers raised), or None when the text is not maths the history would draw."""
+        row = result_row(text, CLASSPAD.name)
+        return None if row is None else draw(list(row), self.app.theme, EXPECTED_SIZE)
 
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key, the menu's path, or the next character."""

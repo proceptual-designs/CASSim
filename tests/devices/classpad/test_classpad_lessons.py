@@ -7,16 +7,19 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import flet as ft
 import pytest
 from tests.devices.classpad.test_classpad_2d import key, tap
 from tests.devices.classpad.test_classpad_main import started, type_entry
 
 from cassim.app import sizes
+from cassim.app import tutorials_panel as panel
 from cassim.device import lessons as L
 from cassim.device.lessons import Key, Menu, Mode, Type
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
 from cassim.devices.classpad import menus
+from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import VIEW_FIELDS, ClassPadApp
 from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
 
@@ -102,7 +105,7 @@ def test_another_key_does_not_run_and_the_wanted_one_does() -> None:
     assert app.glow == "EXE"
     tap(app, "7")  # typing when EXE is wanted
     assert run.entry() == "1/3+1/6"
-    assert run.session.hint == "Press EXE."
+    assert run.session.hint == "Press [EXE]."
     tap(app, "EXE")
     assert app.area.pairs[-1].text == "1/2"
     assert run.session.step == 2
@@ -222,6 +225,14 @@ def test_the_panel_sits_beside_the_device_and_the_device_gives_it_room() -> None
     assert app.plan.px(100) <= wide
     row = app.root.content.controls[-1]  # ty: ignore[unresolved-attribute]
     assert row.controls[-1] is app.tutorials.box
+    assert row.alignment == ft.MainAxisAlignment.CENTER  # the device's neighbour
+    box = app.tutorials.box
+    size = (box.width, box.height)
+    assert size == (panel.WIDTH, 900 - 2 * skin.MARGIN - skin.BAR_H)  # the column's height
+    app.tutorials.start()  # a lesson's words do not change the box's size (Simon, 2026-12-05)
+    app.refresh()
+    assert (box.width, box.height) == size
+    app.tutorials.stop()
     page.width = 500  # a narrow window: the panel goes beneath
     app.relayout()
     assert not app.tutorials.beside
@@ -318,7 +329,7 @@ def test_a_soft_key_glows_on_its_keyboards_tab_first() -> None:
     run = run_of(app)
     assert app.glow == "Math3"
     app.press(kb.Key("Define", "Define "))  # pressed without its keyboard showing: refused
-    assert run.session.hint == "On the Math3 keyboard, press Define."
+    assert run.session.hint == "On the Math3 keyboard, press [Define]."
     app.show_keyboard("Math3")
     assert app.glow == "Define"
     tap(app, "Define")

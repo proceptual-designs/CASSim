@@ -15,11 +15,13 @@ from cassim.devices.nspire.ui.layout import (
     MIN_SHARE,
     MIN_ZOOM,
     PHONE_MARGIN,
+    PHYSICAL_RATIO,
     STATUS_H,
     Sizing,
     computer_columns,
     computer_screen_height,
     handheld_plan,
+    handheld_width,
     key_span,
     keypad_size,
     starting_mode,
@@ -127,6 +129,37 @@ def test_a_phone_in_portrait_fills_the_width_and_height() -> None:
     assert PAD[0] * plan.pad_scale > 0.85 * room_w
     used = 240 * plan.scale + sizing.between + PAD[1] * plan.pad_scale
     assert used == pytest.approx(room_h, abs=1)
+
+
+@pytest.mark.parametrize(("width", "height"), [(1366, 768), (1920, 1080), (994, 720), (700, 1400)])
+def test_handheld_view_on_a_computer_keeps_the_devices_own_proportions(
+    width: float, height: float
+) -> None:
+    """Simon, 2026-12-05: Handheld view drew a large screen over a small keypad. Away from a
+    phone it is the CX II's shape: the keys a little wider than the screen and about two and a
+    half times as tall, the whole scaled as one to fit the window."""
+    sizing = Sizing(bar=STATUS_H, side=False, physical=True)
+    plan = handheld_plan(width, height, *UNITS, sizing)
+    assert not plan.side_by_side
+    assert plan.pad_scale == pytest.approx(plan.scale * PHYSICAL_RATIO)
+    keys_w, keys_h = PAD[0] * plan.pad_scale, PAD[1] * plan.pad_scale
+    assert 1.1 < keys_w / (320 * plan.scale) < 1.3  # the keys are wider than the screen
+    assert 2.2 < keys_h / (240 * plan.scale) < 2.7  # and much taller
+    room_w, room_h = width - 2 * 12, height - 2 * 12 - STATUS_H - sizing.between
+    tall = 240 * plan.scale + keys_h
+    assert tall <= room_h + 0.5
+    assert handheld_width(plan, *UNITS) <= room_w + 0.5
+    assert tall == pytest.approx(room_h, abs=1) or keys_w == pytest.approx(room_w, abs=1)
+
+
+def test_the_devices_proportions_give_way_to_a_dragged_splitter_and_a_phone() -> None:
+    """The splitter's share is the student's choice; a phone keeps both parts full width."""
+    shared = handheld_plan(1366, 768, *UNITS, Sizing(0.3, bar=STATUS_H, side=False, physical=True))
+    assert shared.share == pytest.approx(0.3)
+    phone = handheld_plan(
+        412, 915, *UNITS, Sizing(bar=STATUS_H, margin=PHONE_MARGIN, splitter=False)
+    )
+    assert phone.pad_scale != pytest.approx(phone.scale * PHYSICAL_RATIO)
 
 
 def test_the_keypad_gives_way_before_the_screen() -> None:

@@ -57,6 +57,7 @@ from cassim.devices.nspire.ui.layout import (
     FULL_RESERVE,
     GAP,
     MARGIN,
+    MIN_HANDHELD_W,
     PHONE_MARGIN,
     SCREEN_H,
     SCREEN_W,
@@ -70,6 +71,7 @@ from cassim.devices.nspire.ui.layout import (
     computer_screen_height,
     full_screen_height,
     handheld_plan,
+    handheld_width,
     keypad_size,
     starting_mode,
 )
@@ -1663,25 +1665,9 @@ class App:
         share = system.keypad_share or None  # 0 is auto; a phone always uses it
         margin = PHONE_MARGIN if phone else MARGIN
         width, height = self.handheld_room(phone=phone, full=full, margin=margin)
-        # With Tutorials on, the lesson has the room beside the handheld, or beneath it in a
-        # narrow window (SDD-17 section 3)
         lesson = self.tutorials
         beside = lesson.on and lesson.beside
-        if beside and width is not None:
-            width = max(1, width - tutorials.panel.WIDTH - tutorials.GAP)
-        elif lesson.on and height is not None:
-            height = max(1, height - tutorials.BELOW_HEIGHT - tutorials.GAP)
-        if beside:
-            body: ft.Control = ft.Row(
-                [self.layout, lesson.box],
-                spacing=tutorials.GAP,
-                expand=True,
-                vertical_alignment=ft.CrossAxisAlignment.START,
-            )
-        elif lesson.on:
-            body = ft.Column([self.layout, lesson.box], spacing=tutorials.GAP, expand=True)
-        else:
-            body = self.layout
+        width, height, body = self._with_lesson(width, height, margin)
         self.frame.controls = [self.toolbar, body]
         self.frame.spacing = 0  # the toolbar holds only the status line
         units = keypad_units(state.keypad)
@@ -1692,6 +1678,9 @@ class App:
             margin,
             not phone,
             side=state.mode is Mode.TABLET,
+            # Handheld view draws the device in its own proportions, except on a phone, where
+            # the screen and the keys each take the full width (SDD-17 section 3.1)
+            physical=state.mode is Mode.HANDHELD and not phone,
         )
         plan = handheld_plan(width, height, units[0], units[1], sizing)
         sizing = replace(sizing, bar=0) if full else sizing
@@ -1702,6 +1691,9 @@ class App:
             full_screen_height(plan, height, units[1], sizing) if full else state.px(SCREEN_H)
         )
         view.expand = False
+        if beside and system.zoom <= 1:  # the handheld's own width, the lesson right beside it
+            self.layout.width = handheld_width(plan, *units) + 2
+            self.layout.expand = False
         # Tablet with the keypad moved left; not on a phone, which has no bar to move it back
         first = plan.side_by_side and system.keypad_first and not phone
         controls = plan.side_by_side and system.computer_column_controls  # the bar's arrows
@@ -1742,6 +1734,46 @@ class App:
                 [ft.Row([self.layout.content], scroll=ft.ScrollMode.AUTO)],
                 scroll=ft.ScrollMode.AUTO,
             )
+
+    def _with_lesson(
+        self, width: float | None, height: float | None, margin: float
+    ) -> tuple[float | None, float | None, ft.Control]:
+        """With Tutorials on, the lesson has the room beside the handheld, or beneath it in a
+        narrow window (SDD-17 section 3): the room left for the handheld, and the two together.
+        Beside it, the lesson is the handheld's neighbour, the two centred together, so the eyes
+        and the pointer move little between them."""
+        lesson = self.tutorials
+        beside = lesson.on and lesson.beside
+        frame = lesson.frame
+        if lesson.on and width is not None and height is not None:
+            room_h = height - 2 * margin - STATUS_H  # the row under the status line
+            if beside:
+                room_w = width - 2 * margin - tutorials.GAP - MIN_HANDHELD_W
+                frame.place(beside=True, width=room_w, height=room_h)
+                width = max(1, width - frame.width - tutorials.GAP)
+            else:
+                frame.place(beside=False, width=width - 2 * margin, height=room_h / 2)
+                height = max(1, height - frame.height - tutorials.GAP)
+        self.layout.width = None
+        self.layout.expand = True
+        if beside:
+            body: ft.Control = ft.Row(
+                [self.layout, lesson.box],
+                spacing=tutorials.GAP,
+                expand=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            )
+        elif lesson.on:
+            body = ft.Column(
+                [self.layout, lesson.box],
+                spacing=tutorials.GAP,
+                expand=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+        else:
+            body = self.layout
+        return width, height, body
 
     def _arrange_computer(self) -> None:
         state = self.state
