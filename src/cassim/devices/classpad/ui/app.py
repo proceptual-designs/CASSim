@@ -122,6 +122,7 @@ MATHS_SIZE = 18  # the history's maths, in pixels per em
 ENTRY_HEIGHT = 44  # px: the 2D entry box in Computer view, at least
 LONG_LABEL = 7  # characters from which a soft key's label is drawn smaller
 ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window's edge
+ENTRY_AHEAD = 0.2  # of the line's room kept clear after the cursor, so typing is not at the edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 _STATUS_TIPS = {
@@ -2591,7 +2592,9 @@ class ClassPadApp:
             hold=lambda path, pos: self._place_entry(path, pos, extend=True),
         )
         drawn = line.build(self.entry2d.editor)
-        self.entry_row.controls = [drawn]
+        # room after the line's end, so its last character can sit short of the edge
+        ahead = self._entry_room() * ENTRY_AHEAD
+        self.entry_row.controls = [drawn, ft.Container(width=ahead)]
         self.math_entry.content = self.entry_row
         if not self.device:  # a matrix or a stacked fraction is taller than a line of text
             self.math_entry.height = max(ENTRY_HEIGHT, line.height + 10)
@@ -2606,9 +2609,11 @@ class ClassPadApp:
             offset = before
             if line.cursor_x - offset < margin:
                 offset = line.cursor_x - margin
-            elif line.cursor_x - offset > view - margin:
-                offset = line.cursor_x - view + margin
-            self.entry_offset = max(0.0, min(offset, line.width - view))
+            elif line.cursor_x - offset > view - max(margin, ahead):
+                # typing goes on at 80% of the width, with what follows the cursor in view
+                # (Simon, 2026-12-04)
+                offset = line.cursor_x - view + max(margin, ahead)
+            self.entry_offset = max(0.0, min(offset, line.width + ahead - view))
             if self.entry_offset != before:
                 self.page.run_task(self._follow_entry, self.entry_offset)
 

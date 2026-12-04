@@ -18,6 +18,7 @@ from cassim.device.templates import SPECS, Kind, register, using
 from cassim.devices.classpad import keyboards
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
+from cassim.devices.classpad.ui import app as classpad_app
 from cassim.devices.classpad.ui.app import ClassPadApp
 
 NAME = CLASSPAD.name
@@ -526,13 +527,25 @@ def test_the_mixed_number_key_puts_in_a_whole_part_and_a_fraction() -> None:
     assert last(app) == ("-(2+((1)/(3)))", "-7/3")
 
 
-def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge() -> None:
+def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app = started(line=False)
     key(app, *"12345")
     assert app.entry_offset == 0  # it fits: nothing scrolls
     key(app, *("1234567890+" * 30))
     far = app.entry_offset
     assert far > 0
+    # typing goes on a fifth of the room short of the edge, not at it (Simon, 2026-12-04)
+    room = app._entry_room()
+    assert getattr(app.entry_row.controls[1], "width", 0) == pytest.approx(room * 0.2)
+    monkeypatch.setattr(classpad_app, "ENTRY_AHEAD", 0.0)
+    key(app, "1", "Backspace")  # drawn again as it was before: the cursor at the edge
+    assert far - app.entry_offset > room * 0.15  # the line used to end at the edge
+    monkeypatch.undo()
+    key(app, "1", "Backspace")
+    assert app.entry_offset == pytest.approx(far, abs=5)
+    far = app.entry_offset
     key(app, "Arrow Left", "Arrow Left")
     assert app.entry_offset == far  # the cursor is still well inside: the line stays put
     key(app, "Home")
