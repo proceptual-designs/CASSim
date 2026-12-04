@@ -46,8 +46,55 @@ def color(key: str) -> MenuItem:
     )
 
 
-def _plot(plot: PlotType, key: str) -> MenuItem:
-    return _item(plot.value, f"plot:{plot.value}", key)
+def _plot(plot: PlotType, key: str, statistics: Statistics | None = None) -> MenuItem:
+    enabled = statistics is None or plot in statistics.available_plot_types()
+    return _item(plot.value, f"plot:{plot.value}", key, enabled=enabled)
+
+
+# ---- several lists on an axis (Plot Properties > Add X or Y Variable) -----------------------
+# The device's menu has Add X Variable (5), Remove X Variable (7), Add Y Variable (8) and Remove
+# Y Variable (9). With a list on the axis already, Add puts another beside it: on a numeric x axis
+# with no Y list another dot or box plot stacked under the first, and with a numeric X list
+# another scatter plot in its own colour. Remove then asks which. Those, and the axis label's
+# context menu below, are guesses to check on the device (R9-H1 to R9-H8).
+
+
+def add_variable(statistics: Statistics, axis: str, key: str = "") -> MenuItem:
+    """Add X (or Y) Variable: with no list on the axis it chooses the first, as a click on the
+    axis's box does; with one, it lists the numeric lists not yet on the axis."""
+    label = f"Add {axis.upper()} variable"
+    first = statistics.x_name if axis == "x" else statistics.y_name
+    if not first:
+        choices = statistics.lists if axis == "x" else statistics.numeric_lists
+        # several X lists are one-variable plots: no Y list until one is left
+        enabled = bool(choices) and (axis == "x" or not statistics.more_x)
+        return MenuItem(label, "open_menu", f"statistics_{axis}", key=key, enabled=enabled)
+    can_add = statistics.can_add_x() if axis == "x" else statistics.can_add_y()
+    return MenuItem(label, "open_menu", f"statistics_add_{axis}", key=key, enabled=can_add)
+
+
+def remove_variable(statistics: Statistics, axis: str, key: str = "") -> MenuItem:
+    """Remove X (or Y) Variable: with several lists on the axis, which one to remove."""
+    label = f"Remove {axis.upper()} variable"
+    names = statistics.x_names if axis == "x" else statistics.y_names
+    if len(names) > 1:
+        return MenuItem(
+            label,
+            key=key,
+            items=tuple(MenuItem(name, "statistics", f"remove-{axis}:{name}") for name in names),
+        )
+    return MenuItem(label, "statistics", f"{axis}:", key=key, enabled=bool(names))
+
+
+def add_list(statistics: Statistics, axis: str) -> MenuItem:
+    """The lists Add X (or Y) Variable offers: the numeric lists not on the axis."""
+    return MenuItem(
+        f"Add {axis.upper()} list",
+        jump=True,
+        items=tuple(
+            MenuItem(name, "statistics", f"add-{axis}:{name}") for name in statistics.addable(axis)
+        ),
+    )
 
 
 def context_menu(statistics: Statistics, target: str) -> MenuItem | None:
@@ -56,8 +103,9 @@ def context_menu(statistics: Statistics, target: str) -> MenuItem | None:
             "Box plot",
             items=(
                 _plot(PlotType.DOT, "1"),
-                _plot(PlotType.HISTOGRAM, "2"),
-                _plot(PlotType.NORMAL_PROBABILITY, "3"),
+                # one list's only: not with several X lists (stacked box plots)
+                _plot(PlotType.HISTOGRAM, "2", statistics),
+                _plot(PlotType.NORMAL_PROBABILITY, "3", statistics),
                 _item(
                     "Show box plot outliers"
                     if statistics.extend_whiskers
