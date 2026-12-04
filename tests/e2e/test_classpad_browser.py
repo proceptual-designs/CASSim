@@ -181,16 +181,26 @@ def test_tab_stays_the_calculators_in_handheld_view(browser: Browser, site) -> N
 
 
 def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
-    """FR-CPD-005: Graph & Table draws the cubic, and G-Solve finds its maximum and minimum."""
+    """FR-CPD-005, FR-CALC-004: Graph & Table draws the cubic typed into the Graph Editor's 2D
+    line, and G-Solve (Analysis, the graph window's menu) finds its maximum and minimum."""
     page = browser.new_page(viewport=VIEWPORT)
     try:
         app = ClassPadPage(page, site[1])
         page.get_by_role("button", name="Graph & Table").click()
-        y1 = page.get_by_role("textbox").first
-        assert app.type_into(y1, "x^3-3x", "DEFINED") == "y1 ok"  # compiled: it is drawn
+        before = len(app.lines("DEFINED"))
+        # The editor is active, so y1 takes the keys. Playwright's typed `^` arrives as the 6
+        # key without Shift, so the caret is pressed as a person does
+        page.keyboard.type("x", delay=80)
+        page.keyboard.press("Shift+Digit6")
+        page.keyboard.type("3-3x", delay=80)
+        page.keyboard.press("Enter")
+        assert app.wait(lambda: len(app.lines("DEFINED")) > before), app.logs
+        assert app.lines("DEFINED")[-1] == "y1 ok"  # compiled: it is drawn
+        page.get_by_role("button", name="Draw", exact=True).click()  # the graph is active
         for item, expected in (("Max", "xc=-1   yc=2"), ("Min", "xc=1   yc=-2")):
             before = len(app.lines("GRAPH"))
-            page.get_by_role("button", name="G-Solve").click()
+            page.get_by_role("button", name="Analysis").click()
+            page.get_by_role("button", name="G-Solve").hover()  # a submenu opens on hover
             page.get_by_role("button", name=item, exact=True).click()
             assert app.wait(lambda b=before: len(app.lines("GRAPH")) > b), app.logs
             assert app.lines("GRAPH")[-1] == expected, item
