@@ -254,7 +254,7 @@ class ScientificState:
             return
         match self.screen:
             case "menu":
-                if not (self.menu == "hyp" and self._hyp_menu_key(key, shift=shift)):
+                if not (self.menu == "hyp" and self._hyp_menu_key(key)):
                     self._menu_key(key)
             case "message":
                 if key in (k.AC, k.ON):
@@ -413,20 +413,19 @@ class ScientificState:
 
     @property
     def hyp_waiting(self) -> bool:
-        """hyp has been pressed and sin, cos or tan will give a hyperbolic function: the keypad
-        lights hyp and names the trig keys sinh, cosh, tanh (FR-FX-UI-008)."""
-        return self.hyp or (self.screen == "menu" and self.menu == "hyp")
+        """hyp has been pressed and the next sin, cos or tan will be hyperbolic (the 10s, EL-531
+        and TI-30XS prefix): the keypad lights hyp and names the trig keys sinh, cosh, tanh
+        (FR-FX-UI-008). The fx-82's and SX-II's hyp menu lists its choices instead, with no mark
+        lit (emulator check 2, A12)."""
+        return self.hyp
 
-    def _hyp_menu_key(self, key: str, *, shift: bool) -> bool:
-        """In the hyp menu, hyp closes it and sin, cos or tan (or SHIFT and one) picks its
-        hyperbolic function, as the relabelled keys say."""
+    def _hyp_menu_key(self, key: str) -> bool:
+        """In the hyp menu only the number keys choose: sin, cos and tan do nothing (emulator
+        check 2, A12), and hyp closes it."""
         if key == k.HYP:
             self._menu_key(k.AC)
             return True
-        if key in (k.SIN, k.COS, k.TAN):
-            self._sx_pick_hyp((k.SIN, k.COS, k.TAN).index(key) + 1 + (3 if shift else 0))
-            return True
-        return False
+        return key in (k.SIN, k.COS, k.TAN)
 
     def _type(self, key: str, *, shift: bool, alpha: bool) -> None:
         action = key_action(key, shift=shift, alpha=alpha, hyp=self.hyp)
@@ -1769,7 +1768,7 @@ class ScientificState:
             "M": float(self.variables["M"]) != 0,
             "STO": self.sto,
             "RCL": self.rcl,
-            "hyp": self.hyp_waiting,  # CASSim's own mark: hyp is waiting (FR-FX-UI-008)
+            "hyp": self.hyp_waiting,  # the 10s, EL-531 and TI-30XS prefix (FR-FX-UI-008)
             "STAT": self.mode == "STAT",
             "D": self.setup.angle == "DEG",
             "R": self.setup.angle == "RAD",
@@ -1794,9 +1793,8 @@ class ScientificState:
             mixed=self.mixed,
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
+            degree_marks=self.dialect == "ms",
         )
-        if self.dialect == "ti" and self.form == "dms":
-            shown = ti.dms_marks(shown)
         return fmt.with_comma(shown) if self.setup.comma else shown
 
     def answer_text(self) -> str:

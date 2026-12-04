@@ -308,7 +308,9 @@ class Parser:
             return v.rational(10)
         if name == "rand":  # the TI MultiView's: a real number between 0 and 1
             return round(self.ctx.rng.random(), 10) or 1e-10
-        return self.ctx.rng.randrange(1000) / 1000  # Ran#: a decimal with three places
+        # Ran#: thousandths, kept exact, so MathO shows a fraction first (383/500) and LineO a
+        # decimal (0.766), as the fx-82 and SX-II emulators do (check 2, A6 and B4)
+        return v.rational(Fraction(self.ctx.rng.randrange(1000), 1000))
 
     def arguments(self) -> list[Number]:
         args = [number(self.expression(0))]

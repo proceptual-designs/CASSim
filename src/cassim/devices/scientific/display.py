@@ -279,8 +279,10 @@ def exact(value: Number, setup: Setup, *, mixed: bool) -> Seq | None:
     return None if q is None else fraction(q, setup, mixed=mixed)
 
 
-def dms(x: float) -> Seq:
-    """Degrees, minutes and seconds (FR-FX-DSP-008)."""
+def dms(x: float, *, degree_marks: bool = False) -> Seq:
+    """Degrees, minutes and seconds (FR-FX-DSP-008): 3°0'0", as the fx-82, SX-II, EL-531 and TI
+    MultiView show it (emulator check 2, A3). `degree_marks` puts ° after all three, as the HP
+    10s showed in check 1 (B6)."""
     sign = "−" if x < 0 else ""
     total = Decimal(repr(abs(x))) * 3600
     seconds_total = _significant(total, 12) if total else Decimal(0)
@@ -293,7 +295,8 @@ def dms(x: float) -> Seq:
     if minutes >= 60:  # noqa: PLR2004
         minutes -= 60
         degrees += 1
-    return (Text(f"{sign}{int(degrees)}°{int(minutes)}°{_plain(seconds)}°"),)
+    minute, second = ("°", "°") if degree_marks else ("′", "″")  # noqa: RUF001
+    return (Text(f"{sign}{int(degrees)}°{int(minutes)}{minute}{_plain(seconds)}{second}"),)
 
 
 def show(  # noqa: PLR0911, PLR0913
@@ -304,6 +307,7 @@ def show(  # noqa: PLR0911, PLR0913
     mixed: bool | None = None,
     eng: int | None = None,
     prefer_exact: bool = True,
+    degree_marks: bool = False,
 ) -> Seq:
     """The answer line for a value. `form` follows S⇔D, ° ' " and ENG; `mixed` follows
     SHIFT S⇔D (None means the SETUP fraction setting)."""
@@ -318,7 +322,7 @@ def show(  # noqa: PLR0911, PLR0913
     as_mixed = setup.fraction == "ab/c" if mixed is None else mixed
     x = float(value)
     if form == "dms":
-        return dms(x)
+        return dms(x, degree_marks=degree_marks)
     if form == "eng":
         return decimal(x, setup, eng=eng if eng is not None else engineering_exponent(x))
     if form == "percent":  # the TI MultiView's ▸%: 1/5 is 20%

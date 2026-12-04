@@ -24,7 +24,7 @@ from cassim.devices.scientific import ti_data
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup, decimal
 from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Item, Tmpl, Tok
-from cassim.devices.scientific.layout import Seq, Text, to_text
+from cassim.devices.scientific.layout import to_text
 from cassim.devices.scientific.parser import Pair, evaluate, number
 from cassim.devices.scientific.values import CalcError
 
@@ -421,19 +421,6 @@ def _classic(state: ScientificState, key: str, *, shift: bool) -> bool:
             editor.right()  # into the next part of the number
             return True
     return False
-
-
-def dms_marks(shown: Seq) -> Seq:
-    """An answer in degrees, minutes and seconds with the TI MultiView's minute and second
-    marks (prime and double prime) in place of the other calculators' three degree marks."""
-    out = []
-    for node in shown:
-        item = node
-        if isinstance(node, Text) and node.text.count("°") == 3:  # noqa: PLR2004
-            degrees, minutes, seconds, _ = node.text.split("°")
-            item = Text(f"{degrees}°{minutes}\u2032{seconds}\u2033")
-        out.append(item)
-    return tuple(out)
 
 
 def _start(state: ScientificState, *, continuing: bool) -> None:

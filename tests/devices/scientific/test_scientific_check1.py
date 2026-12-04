@@ -136,8 +136,8 @@ def test_exact_surds_extra() -> None:
 def test_sexagesimal() -> None:
     """B6, B6b."""
     state = fresh()
-    assert on(state, "1", "2", k.DMS, "3", "4", k.DMS, "5", "6", k.DMS, k.EQ) == "12°34°56°"
-    assert on(state, *digits("12.582"), k.EQ, k.DMS) == "12°34°55.2°"
+    assert on(state, "1", "2", k.DMS, "3", "4", k.DMS, "5", "6", k.DMS, k.EQ) == "12°34′56″"  # noqa: RUF001
+    assert on(state, *digits("12.582"), k.EQ, k.DMS) == "12°34′55.2″"  # noqa: RUF001
 
 
 def test_fact_factorial_and_combinations() -> None:
@@ -173,23 +173,22 @@ def test_percent_by_model() -> None:
 
 
 @pytest.mark.parametrize("layout", [L.FX82, L.SX2])
-def test_hyp_opens_a_menu_and_the_trig_keys_pick_from_it(layout: L.Layout) -> None:
-    """B12b (fx-82), SX B12: hyp shows 1 sinh … 6 tanh⁻¹. While it shows, hyp is lit and sin, cos
-    and tan (and SHIFT and one) pick the hyperbolic function their new names show (FR-FX-UI-008);
-    hyp again closes it."""
+def test_hyp_opens_a_menu_and_only_the_number_keys_pick(layout: L.Layout) -> None:
+    """B12b (fx-82), SX B12: hyp shows 1 sinh … 6 tanh⁻¹. Check 2, A12: while it shows, no mark
+    is lit and sin does nothing; only a number chooses (FR-FX-FNC-002, FR-FX-UI-008). hyp again
+    closes it."""
     state = fresh(layout)
     state.press(k.HYP)
     assert state.display().options[:2] == ("1:sinh", "2:cosh")
-    assert state.hyp_waiting
-    assert state.annunciators()["hyp"]
+    assert not state.hyp_waiting
+    assert not state.annunciators()["hyp"]
+    state.press(k.SIN)
+    assert state.screen == "menu"  # ignored, not queued
     assert on(state, "1", "1", k.RPAREN, k.EQ) == "1.175201194"
-    assert not state.hyp_waiting
     assert on(state, k.HYP, "2", "1", k.DOT, "5", k.RPAREN, k.ADD, "2", k.EQ) == "4.352409615"
-    assert on(state, k.HYP, k.COS, "0", k.RPAREN, k.EQ) == "1"  # cos picks cosh
-    assert on(state, k.HYP, S, k.SIN, "7", k.EQ) == "2.644120761"  # SHIFT sin is sinh⁻¹
+    assert on(state, k.HYP, "4", "7", k.EQ) == "2.644120761"  # 4 is sinh⁻¹
     state.press(k.HYP)
     state.press(k.HYP)
-    assert not state.hyp_waiting
     assert state.screen == "calc"
 
 
