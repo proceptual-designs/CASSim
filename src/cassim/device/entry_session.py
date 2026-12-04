@@ -3,9 +3,9 @@
 The Calculator's entry line, a Graphs function entry and a Lists & Spreadsheet cell each own one,
 so they type, select, paste and undo alike. What differs between pages comes in as `EntryRules`:
 `ans_prefix` (an operator typed first gets `Ans` in front: the Calculator only), `cells_paste`
-(the sheet's paste rule) and `undo`. An owner that keeps more than the entry line in its undo
-steps (the Calculator's history) attaches it to each step with `keep` and `restore`, and adds
-steps of its own with `remember`.
+(the sheet's paste rule), `undo` and `nspire` (that device's bracket and Left rules). An owner
+that keeps more than the entry line in its undo steps (the Calculator's history) attaches it to
+each step with `keep` and `restore`, and adds steps of its own with `remember`.
 
 It has no Flet and no key names: a `Binding` from a keymap says what to do, `perform` does it.
 """
@@ -59,6 +59,9 @@ class EntryRules:
     # copied cells, which have text but no nodes, paste as their text
     cells_paste: bool = False
     undo: bool = True  # keep undo steps (a sheet cell has no undo of its own)
+    # The Nspire's editing (emulator run 8): a typed closing bracket steps over the one a menu
+    # pasted, and Left goes into a fraction's numerator (`Editor.step_over_closers`)
+    nspire: bool = False
 
 
 def _nothing() -> None:
@@ -103,6 +106,7 @@ class EntrySession[Extra = None]:
     def editor(self, editor: Editor) -> None:
         editor.ans_prefix = self.ans_prefix
         editor.ans_text = self.rules.ans_text
+        editor.step_over_closers = editor.left_into_numerator = self.rules.nspire
         if self.rules.ans_operators:
             editor.ans_operators = frozenset(self.rules.ans_operators)
         self._editor = editor
@@ -133,6 +137,7 @@ class EntrySession[Extra = None]:
                 "home_key": self._move_key("home"),
                 "escape": lambda _: self._moved(_nothing),
                 "select_cells": self.select_cells,
+                "grid_add": self.add_grid_line,
                 "insert": self.insert,
                 "insert_linear": self.insert_linear,
                 "template": self.template,
@@ -232,6 +237,10 @@ class EntrySession[Extra = None]:
             size = (1, int(rows) if shape else 3)
         self.edit("other", lambda: self._editor.insert_template(Kind(kind), size))
 
+    def add_grid_line(self, axis: str) -> None:
+        """alt+Return (`row`) or shift+Return (`col`) in a matrix or piecewise template."""
+        self.edit("other", lambda: self._editor.add_grid_line(axis))
+
     def power(self, exponent: str) -> None:
         """A key that opens an exponent already holding `exponent` (x squared)."""
 
@@ -323,6 +332,11 @@ class EntrySession[Extra = None]:
     @property
     def can_redo(self) -> bool:
         return bool(self._redo)
+
+    @property
+    def depth(self) -> int:
+        """How many undo steps there are: one more after each change, one fewer after an undo."""
+        return len(self._undo)
 
     def forget_undo(self) -> None:
         """Drop the undo and redo history (after a document is loaded)."""

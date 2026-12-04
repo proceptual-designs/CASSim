@@ -12,7 +12,7 @@ gives None is a placeholder for a page that is not built yet.
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from cassim.core.dialect import Dialect, default_dialect
@@ -112,6 +112,9 @@ class _Layout:
     problems: tuple[tuple[Problem, tuple[Page, ...]], ...]
     problem: int
     page: int
+    # A page move's step: the page it arrived on (its id) and that page's own undo state then.
+    # It is undone before the page's own steps only if the page has not changed since.
+    mark: tuple[int, object] | None = None
 
 
 class Document:
@@ -229,6 +232,28 @@ class Document:
         flat = [(p, q) for p, q, _ in self.sorter()]
         at = flat.index((self.problem, self.page)) + step
         self.problem, self.page = flat[max(0, min(at, len(flat) - 1))]
+
+    def turn_page(self, step: int, state: Callable[[Page], object]) -> None:
+        """`next_page`, as an undo step of its own (ctrl with an arrow: emulator run 8, R8-D2
+        H1 i). `state` gives a page's own undo state, so that undo knows whether the page has
+        changed since it was arrived at (`move_first`)."""
+        before = self._layout()
+        self.next_page(step)
+        if (before.problem, before.page) != (self.problem, self.page):
+            self._undo.append(replace(before, mark=(id(self.current), state(self.current))))
+            self._redo.clear()
+
+    def move_first(self, state: Callable[[Page], object], *, redo: bool = False) -> bool:
+        """Undo (or redo) the last page move if nothing has changed on this page since it: a
+        page move is undone before the page's own steps from before it. False if not."""
+        source, target = (self._redo, self._undo) if redo else (self._undo, self._redo)
+        here = (id(self.current), state(self.current))
+        if not source or here[1] is None or source[-1].mark != here:
+            return False
+        before = self._layout()
+        self._restore(source.pop())
+        target.append(replace(before, mark=(id(self.current), state(self.current))))
+        return True
 
     def move_page(self, to: int) -> None:
         """Reorder: put the current page at position `to` of its Problem."""

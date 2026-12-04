@@ -70,7 +70,7 @@ def test_the_menu_is_free_to_move_in_but_only_the_steps_item_runs() -> None:
     assert run.session.next_act == Menu(("Algebra", "Solve"))  # the menu may be opened again
     for key in ("menu", "3", "1"):
         state.press_keypad(key)
-    assert run.entry() == "solve("
+    assert run.entry() == "solve()"
     assert run.session.step == 2
     assert run.session.target() == L.Target(Type("solve(x+5=2,x)"), "x")
 

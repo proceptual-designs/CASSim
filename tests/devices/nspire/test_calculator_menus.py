@@ -175,6 +175,6 @@ def test_catalog_opens_again_on_its_tab_and_row() -> None:
     for char in "ni":
         state.key_event(char)
     state.key_event("Enter")  # choosing a row closes it; it opens there next time
-    assert _calculator(state).editor.linear() == "nInt("
+    assert _calculator(state).editor.linear() == "nInt()"
     state.press_keypad("catalog")
     assert _chosen(state) == "nInt("
