@@ -533,8 +533,8 @@ TI_NEG = LKey(k.NEG, "(−)", (k.NEG,), (k.ANS,), shift_label="ans", style="num"
 
 TI30XS = Layout(
     id="ti30xs",
-    title="TI-30XS MultiView",
-    series="TI-30XS",
+    title="T-30XS series",
+    series="T-30XS",
     shift_name="2nd",
     alpha_name="",
     shift_mark="2nd",
@@ -601,8 +601,8 @@ TI30XS = Layout(
 
 TI34 = Layout(
     id="ti34",
-    title="TI-34 MultiView",
-    series="TI-34",
+    title="T-34 series",
+    series="T-34",
     shift_name="2nd",
     alpha_name="",
     shift_mark="2nd",

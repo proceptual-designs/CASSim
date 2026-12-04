@@ -732,25 +732,42 @@ def test_calculator_title_names_the_series(layout_id: str, title: str) -> None:
     """The title on the calculator names the class of calculator its keys follow."""
     app, _, page = started()
     app.set_layout(layout_id)
-    assert f"CASSim Scientific ({title})" in _texts(app.calculator)
+    assert "".join(_texts(app.calculator)).startswith(f"CASSim Scientific ({title})")
     page.drop_tasks()
 
 
-def test_model_chip_and_title_cycle_the_calculators() -> None:
-    """The model chip in the menu bar, and the title on the calculator, step through the
-    calculators in the Appearance list and back to the first."""
+def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
+    """The bar's menu and the name in the title on the calculator both list every calculator,
+    with ● by the one showing; the title's CASSim is the CASSim menu (Simon, 2026-12-04)."""
     app, _, page = started()
     assert app.model_label.value == "fx-82"
-    seen = []
-    for _ in LAYOUTS:
-        app.model_chip.on_click(None)
-        seen.append(app.layout.id)
-    assert seen == [layout.id for layout in (*LAYOUTS[1:], LAYOUTS[0])]
+    assert [item.content for item in app.model_menu.controls] == [x.series for x in LAYOUTS]
+    marks = [item.leading.content.value for item in app.model_menu.controls]
+    assert marks == ["●", "", "", "", "", ""]
+    assert [_texts(item) for item in app.badge_model.items] == [
+        ["●" if x is LAYOUTS[0] else "", x.series] for x in LAYOUTS
+    ]
+    target = LAYOUTS[4]
+    app.badge_model.items[4].on_click(None)
+    assert app.layout is target
+    assert app.model_label.value == app.badge_model.content.value == target.series
+    assert app.model_menu.controls[4].leading.content.value == "●"
+    app.model_menu.controls[1].on_click(None)
+    assert app.layout is LAYOUTS[1]
     title = app.calculator.content.controls[0].controls[0]
-    title.on_click(None)
-    assert app.layout.id == LAYOUTS[1].id
-    assert app.model_label.value == LAYOUTS[1].series
-    assert f"CASSim Scientific ({LAYOUTS[1].series})" in _texts(app.calculator)
+    assert "".join(_texts(title)) == f"CASSim Scientific ({LAYOUTS[1].series})"
+    assert [item.data for item in app.badge_cassim.items if item.data] == [
+        item.data for item in app.cassim_menu.controls if isinstance(item, ft.MenuItemButton)
+    ]
+    page.drop_tasks()
+
+
+def test_the_ti_variable_key_is_drawn_as_printed() -> None:
+    """x with yzt raised and abc lowered beside it, not the three in a row."""
+    app, _, page = started()
+    app.set_layout("ti30xs")
+    face = app.key_controls["VAR"]
+    assert _texts(face) == ["x", "yzt", "abc"]
     page.drop_tasks()
 
 

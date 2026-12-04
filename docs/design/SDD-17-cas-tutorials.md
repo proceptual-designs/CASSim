@@ -326,12 +326,16 @@ The list is checked against what each device has built when the lessons are writ
 | 6 | Phone strip; the browser tests; the help pages (`docs/wiki/`), SDD-15 section 8.1's table | |
 | 7 | Routes checked on the makers' software; the Scientific app moved to the shared session and panel | Needs Simon's machine |
 
-## 14. For Simon to decide
+## 14. Decided (Simon, 2026-12-04)
 
-1. **The lesson layout.** Section 3.1 puts the keys back under the screen while a lesson is open, so the device is one column and the lesson the other. The alternative keeps Tablet's usual keys-beside-screen and adds the lesson as a third column, which needs about 1,300 px of width and leaves a tablet with a narrow lesson. Recommended: section 3.1.
-2. **Choosing a view by hand during a lesson** closes the panel (section 3.2). The alternative is to grey Computer and Handheld while Tutorials is on. Recommended: close the panel; nothing is greyed that the student can reasonably want.
-3. **Typing steps are free** (section 5.2): any route to the right entry counts, and wrong characters are not refused. The Scientific rule (only the asked key works) is stricter. Recommended: free typing, because a CAS entry has many correct routes and a student at a computer types.
-4. **Expected results are written in the lesson and proved by tests** (section 6.3), not computed live. Recommended as written.
-5. **Unchecked lessons are offered with a note** (section 8.3) and are not held back until they have been run on the makers' software. Recommended as written, since most routes are menu paths already checked for the menus themselves.
-6. **Priority.** The proposed requirements are Should. They could be Could until release 2 of the ClassPad.
-7. **The first course.** Methods lessons first (the largest group of students on both devices), then General on the Nspire, then Specialist's extras.
+Where a line here differs from a section above, this line stands; the section is brought into step when the tutorials are built.
+
+1. **The lesson layout:** as section 3.1. With Tutorials on, Computer and Tablet views show the handheld layout as one column and the lesson as the other. In a narrow window and on a phone the lesson goes beneath the device. That may not be good to use: a panel that slides over the device is to be tried later.
+2. **Views during a lesson:** with Tutorials on, only Handheld view is available; Computer view and Tablet view are greyed in the CASSim menu (this replaces section 3.2's closing of the panel).
+3. **Typing steps are free** (section 5.2): agreed.
+4. **Expected results are written in the lesson and proved by tests** (section 6.3): agreed.
+5. **Unchecked lessons** are offered as they are, with no note to the student (this replaces section 8.3's note); an error found later is fixed then. The emulator check lists still record which routes have been run on the makers' software.
+6. **Priority:** the introductory lessons and the Methods lessons are Should. The rest are Could, for after the ClassPad has caught up.
+7. **The first course:** Methods first, then General on the Nspire, then Specialist's extras: agreed.
+
+**Later:** name the courses more generally than Methods, Specialist and General, so the lessons are not tied to the Victorian and Australian curriculum.
