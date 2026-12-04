@@ -110,11 +110,17 @@ def test_no_answer_is_an_empty_list() -> None:
 
 
 def test_the_readout_and_trace() -> None:
-    assert gsolve.readout("root", gsolve.Found(math.sqrt(3), 1e-16)) == "xc=1.732050808   yc=0"
-    assert gsolve.readout("integral", gsolve.Found(3, 9, value=9.0)) == "∫dx=9"
+    """Emulator check 2, rows I2, I5 and I9: eight significant digits, seven for a negative
+    number; ∫dx's bounds above its value; Trace moves two dots (0.1) a press."""
+    assert gsolve.readout("root", gsolve.Found(math.sqrt(3), 1e-16)) == "xc=1.7320508   yc=0"
+    assert gsolve.readout("root", gsolve.Found(-math.sqrt(3), 0)) == "xc=-1.732051   yc=0"
+    assert gsolve.readout("fmax", gsolve.Found(7.7, 433.433)) == "xc=7.7   yc=433.433"
+    found = gsolve.Found(1, 0, value=0.859375, lower=-1.5, upper=1)
+    assert gsolve.readout("integral", found) == "Lower=-1.5   Upper=1\n∫dx=0.859375"
+    assert gsolve.point_label(gsolve.Found(-1, 2)) == "(-1,2)"
     assert gsolve.number(-0.000125) == "-1.25ᴇ-4"
     step = gsolve.trace_step(DEFAULT_WINDOW, 308)
-    assert step == pytest.approx(15.4 / 308)
+    assert step == pytest.approx(0.1)
     traced = gsolve.trace_point(cubic, 2.0)
     assert traced == gsolve.Found(2.0, 2.0)
     assert gsolve.trace_point(math.sqrt, -1.0) is None
@@ -133,11 +139,13 @@ def test_the_menu_follows_the_guide_and_the_module_loads_no_sympy() -> None:
 def test_answers_are_good_to_the_ten_digits_shown() -> None:
     """Golden section alone gives x to about 10⁻⁸: the readout would show -0.9999999932."""
     (top,) = gsolve.solve("max", math.sin, Window(0, 3, -2, 2))
-    assert gsolve.readout("max", top) == "xc=1.570796327   yc=1"
+    assert top.x == pytest.approx(math.pi / 2, abs=1e-11)
+    assert gsolve.readout("max", top) == "xc=1.5707963   yc=1"
     (bottom,) = gsolve.solve("min", cubic, DEFAULT_WINDOW)
     assert gsolve.readout("min", bottom) == "xc=1   yc=-2"
     roots = gsolve.solve("root", cubic, DEFAULT_WINDOW)
-    assert gsolve.readout("root", roots[-1]) == "xc=1.732050808   yc=0"
+    assert roots[-1].x == pytest.approx(math.sqrt(3), abs=1e-11)
+    assert gsolve.readout("root", roots[-1]) == "xc=1.7320508   yc=0"
 
 
 def test_a_steep_turning_point_and_an_inflection_on_a_sample_are_found() -> None:

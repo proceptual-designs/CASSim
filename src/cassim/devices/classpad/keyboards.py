@@ -263,17 +263,19 @@ NUMBER = Keyboard(  # as the keypad, operators down the right (check 2, G10a)
     ),
 )
 
-_SEQUENCE_TIP = "Sequences come with the Sequence application"
-_TRANSFORM_TIP = "Not in CASSim's ClassPad yet"
+_TYPED_ONLY_TIP = "CASSim types it but does not work it out yet"
 
 
-def _later(label: str, tip: str) -> Key:
-    """A key the device has and CASSim does not yet: it keeps its place, greyed."""
-    return Key(label, tip=tip)
+def _typed_only(label: str, text: str, tip: str) -> Key:
+    """A transform key: it types the function's line form (the device puts in a 2D template),
+    and CASSim keeps the call unevaluated."""
+    return Key(label, text, tip=f"{tip}: {_TYPED_ONLY_TIP}")
 
 
-# The Advance keyboard (check 1, D1-advance-keyboard): the sequence terms and the transforms are
-# on the device only so far.
+# The Advance keyboard (check 1, D1-advance-keyboard; check 2, row J7): every key works on the
+# device. The sequence terms type `aₙ`, and `₊₁` after it makes `aₙ₊₁` (`sequences` reads them
+# as `a(n+1)`). The transforms, Γ, δ and H type their line forms (the device's 2D templates, with
+# the cursor in the first box, are not built), and CASSim cannot work them out yet.
 ADVANCE = Keyboard(
     "Advance",
     (
@@ -285,23 +287,33 @@ ADVANCE = Keyboard(
             _key("nCr", "nCr(", "Combinations"),
         ),
         (
-            _later("aₙ", _SEQUENCE_TIP),
-            _later("bₙ", _SEQUENCE_TIP),
-            _later("cₙ", _SEQUENCE_TIP),
-            _key("rSlv", "rSolve(", "Solve a recurrence relation"),
+            _key("aₙ", tip="The sequence a's nth term"),
+            _key("bₙ", tip="The sequence b's nth term"),
+            _key("cₙ", tip="The sequence c's nth term"),
+            _key("rSlv", "rSolve(", "Solve a recurrence relation: rSolve(aₙ₊₁=2aₙ,a₁=1)"),
         ),
-        (_later("ₙ₊₁", _SEQUENCE_TIP), _later("ₙ₊₂", _SEQUENCE_TIP), _letter("n")),
         (
-            _later("ℱ", _TRANSFORM_TIP),  # noqa: RUF001
-            _later("ℱ⁻¹", _TRANSFORM_TIP),  # noqa: RUF001
-            _later("ℒ", _TRANSFORM_TIP),  # noqa: RUF001
-            _later("ℒ⁻¹", _TRANSFORM_TIP),  # noqa: RUF001
-            _later("Γ", _TRANSFORM_TIP),
+            _key("₊₁", tip="After aₙ: the next term, aₙ₊₁"),
+            _key("₊₂", tip="After aₙ: the term after the next, aₙ₊₂"),
+            _letter("n"),
         ),
-        (_later("δ", _TRANSFORM_TIP), _later("δ(n)", _TRANSFORM_TIP), _later("H", _TRANSFORM_TIP)),
+        (
+            _typed_only("ℱ", "fourier(", "Fourier transform"),  # noqa: RUF001
+            _typed_only("ℱ⁻¹", "invFourier(", "Inverse Fourier transform"),  # noqa: RUF001
+            _typed_only("ℒ", "laplace(", "Laplace transform"),  # noqa: RUF001
+            _typed_only("ℒ⁻¹", "invLaplace(", "Inverse Laplace transform"),  # noqa: RUF001
+            _typed_only("Γ", "gamma(", "The gamma function"),
+        ),
+        (
+            _typed_only("δ", "delta(", "Dirac's delta"),
+            _typed_only("δ(n)", "delta(", "Dirac's delta's nth derivative: delta(x,n)"),
+            _typed_only("H", "heaviside(", "Heaviside's step function"),
+        ),
         _BOTTOM,
     ),
 )
+TYPED_ONLY = frozenset({"fourier(", "invFourier(", "laplace(", "invLaplace(", "gamma(", "delta(",
+                        "heaviside("})  # fmt: skip
 
 CATALOG = "Catalog"  # a list, not a grid of keys (`catalog_list.py`)
 PAGE_ONE = 6  # the tabs before ▼: Math1 to abc

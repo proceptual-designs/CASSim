@@ -26,11 +26,11 @@ Some commands are spelt as the ClassPad spells them, not as the Nspire does: `di
 Choose Graph & Table from the icon panel's **Menu**.
 
 - **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE to draw it; tick or untick a line to show or hide it. Each line can be used in Main too: `y1(2.5)`.
-- **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Auto, Original, Square, Round, Integer, Previous and the quick windows. Drag, pinch or use the mouse wheel to move and zoom.
-- **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point.
-- **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window.
-- **Sketch** draws points, lines, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
-- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step.
+- **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Zoom In and Out, Auto, Original (the window last set in View Window), Square, Round, Integer, Previous, Initialize and the Quick windows. Drag, pinch or use the mouse wheel to move and zoom.
+- **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point. Type a number to go to that x.
+- **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window. With more than one graph, choose the graph with ▲ and ▼ and press EXE. For ∫dx, move the pointer to the lower bound and press EXE, then the upper, or type the bounds.
+- **Sketch** draws points, lines, text, circles, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
+- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step. Type a number on an x cell to change that row's x.
 
 ## Tutorials
 
@@ -51,7 +51,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
 - The piecewise template, and a template for simultaneous equations (type `{x+y=1,x-y=0}` for now).
-- The Catalog's system variables and Program commands, and the Advance keyboard's sequence terms and transforms (greyed there).
-- Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
+- The Catalog's Program commands (greyed there), and working out the Advance keyboard's transforms (Fourier, Laplace, gamma, delta, Heaviside).
+- Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

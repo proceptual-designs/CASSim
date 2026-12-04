@@ -39,6 +39,7 @@ import asyncio
 import contextlib
 import dataclasses
 import math
+import re
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -62,6 +63,7 @@ from cassim.devices.classpad import (
     gsolve,
     menus,
     number_table,
+    sequences,
     sketch,
     zooms,
 )
@@ -69,14 +71,21 @@ from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.entry import Entry2D
-from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable
+from cassim.devices.classpad.graph_table import (
+    DEFAULT_SCALES,
+    DEFAULT_THETA,
+    DEFAULT_WINDOW,
+    GraphTable,
+    Scales,
+    curve_colour,
+)
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
 from cassim.doc.serialize import SUFFIX, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
+from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
 from cassim.graph.zoom import pan_zoom, parse_window_value, window_text
 
 if TYPE_CHECKING:
@@ -180,22 +189,7 @@ class ClassPadApp:
         self.keypad_shown = False  # the keypad panel in Computer view
         self.plan = skin.plan(self.view, width, height)  # the skin's scale (Handheld, Tablet)
         self.laid_out_for_touch = False  # whether the layout is a tablet's (a finger)
-        self.graph = GraphTable()
-        self.table_input = TableInput()  # [TBC] its defaults: check 2, row I13
-        self.table_cursor = TableCursor()
-        self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
-        self.table_active = False  # the table, not the Graph Editor, has the cursor keys
-        self.table_kept: tuple[object, list[number_table.Column]] | None = None
-        self.zoom_factors = (zooms.DEFAULT_FACTOR, zooms.DEFAULT_FACTOR)  # x and y (Factor)
-        self.previous_window: Window | None = None  # before the last Zoom (Previous)
-        self.original_window = DEFAULT_WINDOW  # the one last set in View Window (Original)
-        self.box_zoom = False  # Zoom Box: a drag draws the box rather than moving the graph
-        self.box_from: tuple[float, float] | None = None
-        self.box_to: tuple[float, float] | None = None
-        self.sketches: list[sketch.Mark] = []  # Analysis ▸ Sketch's marks, till the graph changes
-        self.sketch_tool: str | None = None  # Plot or Line, waiting for taps on the graph
-        self.sketch_taps: list[tuple[float, float]] = []
-        self.sketch_message = ""  # a line's equation, along the bottom
+        self._init_graph_state()
         self.app_name = MAIN_APP  # the application on the screen
         # `autosaved` is the text last kept for a reload, so an unchanged one is not written
         self.doc_name, self.autosaved = document.UNTITLED, ""
@@ -210,6 +204,32 @@ class ClassPadApp:
             said=lambda text: shell.notice("Saved", text),
         )
         self._build()
+
+    def _init_graph_state(self) -> None:
+        """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
+        self.graph = GraphTable()
+        self.table_input = TableInput()  # 1, 5 and 1 (check 2, row I13)
+        self.table_typed: dict[int, float] = {}  # x values typed over the table's rows
+        self.table_cursor = TableCursor()
+        self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
+        self.table_active = False  # the table, not the Graph Editor, has the cursor keys
+        self.table_kept: tuple[object, list[number_table.Column]] | None = None
+        self.zoom_factors = (zooms.DEFAULT_FACTOR, zooms.DEFAULT_FACTOR)  # x and y (Factor)
+        self.previous_window: Window | None = None  # before the last Zoom (Previous)
+        self.previous_scales = DEFAULT_SCALES
+        self.original_window = DEFAULT_WINDOW  # the one last set in View Window (Original)
+        self.original_scales = DEFAULT_SCALES
+        # ∫dx's shaded areas: (graph, lower, upper), kept till the graph is drawn again (row I5)
+        self.shaded: list[tuple[str, float, float]] = []
+        self.intersection_items: list[ft.MenuItemButton] = []  # greyed with one graph drawn
+        self.table_drag_at: tuple[float, float] | None = None  # where a drag on the table is
+        self.box_zoom = False  # Zoom Box: a drag draws the box rather than moving the graph
+        self.box_from: tuple[float, float] | None = None
+        self.box_to: tuple[float, float] | None = None
+        self.sketches: list[sketch.Mark] = []  # Analysis ▸ Sketch's marks, till the graph changes
+        self.sketch_tool: str | None = None  # Plot or Line, waiting for taps on the graph
+        self.sketch_taps: list[tuple[float, float]] = []
+        self.sketch_message = ""  # a line's equation, along the bottom
 
     @property
     def theme(self) -> Theme:
@@ -345,9 +365,7 @@ class ClassPadApp:
         self.hard_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
         self.keypad = ft.Column(spacing=4, tight=True)
         # Graph & Table's menus on the device's menu bar (the ⚙ menu is shared)
-        self.zoom_menu = ft.SubmenuButton(
-            content="Zoom", controls=self._choices(menus.ZOOM, self.zoom_action)
-        )
+        self.zoom_menu = ft.SubmenuButton(content="Zoom", controls=self._zoom_items())
         self.analysis_menu = ft.SubmenuButton(content="Analysis", controls=self._analysis_menu())
         self.analysis: Analysis | None = None  # Trace or a G-Solve item on the graph
         self.editor_focused = False  # a Graph Editor line has the computer's keys
@@ -874,6 +892,7 @@ class ClassPadApp:
         )
         self.graph_canvas.content = self.graph_gestures
         self.box_gestures = ft.GestureDetector(
+            on_tap_up=lambda _: self.end_box_zoom(),
             on_pan_start=self._box_start,
             on_pan_update=self._box_moved,
             on_pan_end=self._box_end,
@@ -881,12 +900,12 @@ class ClassPadApp:
         )
         self.table_layers: dict[str, cv.Canvas] = {}  # kept, as the graph's
         self.table_stack = ft.Stack()
-        self.table_drag = 0.0  # px dragged and not yet taken as rows
         self.table_gestures = ft.GestureDetector(
             content=self.table_stack,
             on_tap_up=self._table_tap,
             on_scroll=self._table_wheel,
-            on_vertical_drag_update=self._table_dragged,
+            on_pan_update=self._table_dragged,
+            on_pan_end=self._table_drag_end,
             drag_interval=30,
         )
         self.graph_toolbar = toolbar = ft.Row(
@@ -900,10 +919,7 @@ class ClassPadApp:
                 ft.OutlinedButton("Table input…", on_click=lambda _: self.open_table_input()),
                 ft.MenuBar(
                     controls=[
-                        ft.SubmenuButton(
-                            content="Zoom",
-                            controls=self._choices(menus.ZOOM, self.zoom_action),
-                        ),
+                        ft.SubmenuButton(content="Zoom", controls=self._zoom_items()),
                         self._sketch_menu(),
                         self._gsolve_menu(),
                     ]
@@ -1057,6 +1073,7 @@ class ClassPadApp:
             field.border = ft.InputBorder.NONE if self.device else None
             field.content_padding = ft.Padding.all(0) if self.device else None
             field.color = field.cursor_color = theme.screen_text if self.device else None
+        self._grey_intersection()
         self.graph_toolbar.visible = not self.device  # the device's toolbar has these
         self.graph_editor.padding = px(2) if self.device else 4
         self.graph_editor.spacing = 0 if self.device else 2
@@ -1106,6 +1123,7 @@ class ClassPadApp:
     def tick_graph(self, name: str, checked: bool) -> None:
         self.graph.named(name).checked = checked
         self.analysis = None  # the graphs drawn change: Trace and G-Solve start again
+        self.shaded = []
         self.clear_sketches()
         self.refresh()
 
@@ -1115,7 +1133,10 @@ class ClassPadApp:
         function = self.graph.named(name)
         if only_changed and expression == function.expression:
             return
-        self.analysis = None  # the graphs change: Trace and G-Solve start again
+        # The answer shown stays till the graph is drawn again (check 2, row I11), but stops
+        # taking the keys: the editor has them
+        if self.analysis is not None:
+            self.analysis.active = False
         if function.checked and expression != function.expression:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
         self.page.run_task(self._define_graph, name, expression)
@@ -1138,6 +1159,18 @@ class ClassPadApp:
                 )
                 function.define(source, error)
 
+    def _zoom_items(self) -> list[ft.Control]:
+        """The Zoom menu in the device's order, the Quick zooms in their own submenu (check 2,
+        row I12); a new list each call, as the device's bar and Computer view's each have one."""
+        main = tuple(c for c in menus.ZOOM if not c.action.startswith("quick_"))
+        quick = tuple(c for c in menus.ZOOM if c.action.startswith("quick_"))
+        return [
+            *self._choices(main, self.zoom_action),
+            ft.SubmenuButton(
+                content=menus.QUICK_MENU, controls=self._choices(quick, self.zoom_action)
+            ),
+        ]
+
     def zoom_action(self, action: str) -> None:
         """A Zoom menu item (`zooms`)."""
         if action == "factor":
@@ -1147,45 +1180,69 @@ class ClassPadApp:
         else:
             self.box_zoom = False
             if action == "initialize":
-                self.original_window = DEFAULT_WINDOW
+                self.original_window, self.original_scales = DEFAULT_WINDOW, DEFAULT_SCALES
             try:
                 new = self._zoomed(action)
             except ValueError:  # too far in or out to be a window: the graph stays
                 return
             if new is not None:
                 self.lower, self.table_active = "graph", False
-                self.set_window(new)
+                self.set_window(*new)
 
-    def _zoomed(self, action: str) -> Window | None:
-        """The window a Zoom item gives (None for Previous with none, or an item not built)."""
+    def _zoomed(self, action: str) -> tuple[Window, Scales | None] | None:
+        """The window a Zoom item gives, and its scales if it sets them (None for Previous
+        with none, or an item not built)."""
         window = self.graph.window
-        width, height = self._drawn_size()
-        dots_down = zooms.DOTS_ACROSS * height / width if width > 0 else zooms.DOTS_ACROSS / 2
         x_factor, y_factor = self.zoom_factors
         if action.startswith("quick_"):
             return zooms.quick(action, str(self.calculator.settings.angle))
-        windows: dict[str, Callable[[], Window | None]] = {
+        if action == "previous":
+            if self.previous_window is None:
+                return None
+            return self.previous_window, self.previous_scales
+        fixed: dict[str, tuple[Window, Scales]] = {
+            "original": (self.original_window, self.original_scales),
+            "initialize": (DEFAULT_WINDOW, DEFAULT_SCALES),
+        }
+        if action in fixed:
+            return fixed[action]
+        if action == "integer":
+            return zooms.integer(window), Scales(zooms.INTEGER_SCALE, zooms.INTEGER_SCALE)
+        windows: dict[str, Callable[[], Window]] = {
             "zoom_in": lambda: zooms.by_factor(window, x_factor, y_factor, zoom_in=True),
             "zoom_out": lambda: zooms.by_factor(window, x_factor, y_factor, zoom_in=False),
             "auto": lambda: zooms.auto(window, [f for _, f in self._drawn_functions()]),
-            "square": lambda: zooms.square(window, dots_down),
-            "integer": lambda: zooms.integer(window, dots_down),
+            "square": lambda: zooms.square(window),
             "round": lambda: zooms.rounded(window),
-            "original": lambda: self.original_window,
-            "previous": lambda: self.previous_window,
-            "initialize": lambda: DEFAULT_WINDOW,
         }
         make = windows.get(action)
-        return make() if make else None
+        return (make(), None) if make else None
 
-    def set_window(self, window: Window) -> None:
-        if window != self.graph.window:
-            self.previous_window = self.graph.window  # Zoom - Previous goes back to it
-        self.graph.window = window
-        self.analysis = None  # G-Solve's answers are the window's: start again
-        self.clear_sketches()
+    def set_window(self, window: Window, scales: Scales | None = None) -> None:
+        """A new View Window (and scales, if given): the graph is drawn again. Zoom ▸ Previous
+        swaps back to the one before (check 2, row I19); answers and ∫dx's shading go, and so
+        does a Line segment, while the other sketches stay (row I21)."""
+        scales = scales or self.graph.scales
+        if (window, scales) != (self.graph.window, self.graph.scales):
+            self.previous_window, self.previous_scales = self.graph.window, self.graph.scales
+        self.graph.window, self.graph.scales = window, scales
+        self._window_changed()
         self.box_zoom = False
         self.refresh()
+
+    def _window_changed(self) -> None:
+        """What a new window ends: the answers, ∫dx's shading, a Line segment and a waiting
+        sketch tool; the inverse is sampled again."""
+        self.analysis = None
+        self.shaded = []
+        self.sketches = sketch.kept_through(self.sketches, self._compiled, self.graph.window)
+        self.end_sketch_tool()
+
+    def _compiled(self, name: str) -> Callable[[float], float] | None:
+        try:
+            return self.graph.named(name).compiled
+        except KeyError:
+            return None
 
     def _drawn_functions(self) -> list[tuple[str, Callable[[float], float]]]:
         return [(f.name, f.compiled) for _, f in self.graph.drawn() if f.compiled is not None]
@@ -1228,7 +1285,8 @@ class ClassPadApp:
         return dialog
 
     def start_box_zoom(self) -> None:
-        """Box: the next drag on the graph draws a box, and the graph zooms into it."""
+        """Box: the next drag on the graph draws a box, and the graph zooms into it; a tap ends
+        Box (check 2, row I19)."""
         self.end_sketch_tool()
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
@@ -1253,7 +1311,7 @@ class ClassPadApp:
             return
         (x0, y0), x1, y1 = self.box_from, event.local_position.x, event.local_position.y
         self.box_to = (x1, y1)
-        box = Box(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), Stroke(dashed=True))
+        box = Box(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), Stroke("pointer", 2))
         kept.shapes = layer_shapes(Layer("analysis", (box,)), _graph_colours(self.theme))
         _safe_update(kept)
 
@@ -1262,11 +1320,12 @@ class ClassPadApp:
         start, end = self.box_from, self.box_to
         self.box_from, self.box_to = None, None
         if start is None or end is None:
+            self.end_box_zoom()  # no drag: a tap ends Box
             return
         width, height = self._drawn_size()
         window = zooms.box(self.graph.window, width, height, start, end)
-        if window is None:  # too small: draw another
-            self._draw_analysis()
+        if window is None:  # too small to zoom into: as a tap, Box ends
+            self.end_box_zoom()
             return
         self.set_window(window)
 
@@ -1307,20 +1366,27 @@ class ClassPadApp:
                     ft.SubmenuButton(content=first, controls=self._gsolve_items(second))
                 )
                 continue
-            controls.append(
-                ft.MenuItemButton(
-                    content=second,
-                    disabled=not first,
-                    tooltip=None if first else "Not in CASSim's ClassPad yet",
-                    on_click=lambda _, a=first: self.start_gsolve(a),
-                )
+            item = ft.MenuItemButton(
+                content=second,
+                disabled=not first,
+                tooltip=None if first else "Not in CASSim's ClassPad yet",
+                on_click=lambda _, a=first: self.start_gsolve(a),
             )
+            if first == "intersection":
+                self.intersection_items.append(item)
+            controls.append(item)
         return controls
+
+    def _grey_intersection(self) -> None:
+        """Intersection is greyed while fewer than two graphs are drawn (check 2, row I1)."""
+        two = len(self._drawn_names()) >= 2  # noqa: PLR2004 (two graphs meet)
+        for item in self.intersection_items:
+            item.disabled = not two
 
     # ---- Analysis ▸ Sketch (`sketch`) -----------------------------------------------------------
 
     def _sketch_menu(self) -> ft.SubmenuButton:
-        """Sketch's items, in the guide's order (a new menu each call, as G-Solve's)."""
+        """Sketch's items, in the device's order (a new menu each call, as G-Solve's)."""
         return ft.SubmenuButton(
             content=_label(menus.ANALYSIS, "sketch"),
             controls=[
@@ -1335,7 +1401,8 @@ class ClassPadApp:
         )
 
     def start_sketch(self, action: str) -> ft.AlertDialog | None:
-        """A Sketch item: Cls clears; Plot and Line wait for taps; the rest ask for a value."""
+        """A Sketch item: Cls clears; Tangent and Normal show a pointer and a live line; Plot,
+        Line, Circle and Text wait for taps; Inverse draws at once; the rest ask for a value."""
         self.sketch_tool, self.sketch_taps = None, []
         if action == "cls":
             self.sketches, self.sketch_message = [], ""
@@ -1349,43 +1416,22 @@ class ClassPadApp:
             self.refresh()  # the table or Trace's cross goes
             self.sketch_inverse(name)
             return None
+        if action in sketch.POINTER:
+            w = self.graph.window
+            self.analysis = Analysis(action, name, given=((w.x_min + w.x_max) / 2,))
+            self.refresh()
+            return None
         if action in sketch.TAPS:
-            self.sketch_tool = action
-            self.sketch_message = sketch.LABELS[action]  # [TBC] the device's prompt
+            self.sketch_tool = action  # its name shows at the right of the graph till it ends
             self.refresh()
             return None
         self.refresh()
         return self._ask_sketch(action)
 
     def _ask_sketch(self, action: str) -> ft.AlertDialog:
-        """The value a Sketch item needs: x for Tangent, Normal and Vertical, y for Horizontal."""
-        needs = sketch.NEEDS[action]
-        field = ft.TextField(label=needs, dense=True, width=140, autofocus=True)
-        problem = ft.Text("", size=12)
-
-        def done(_: object) -> None:
-            try:
-                value = parse_window_value(field.value or "")
-            except ValueError as error:
-                problem.value = _sentence(str(error))
-                problem.color = self.theme.error
-                _safe_update(dialog)
-                return
-            self.page.pop_dialog()
-            self.sketch_value(action, value)
-
-        field.on_submit = done
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text(sketch.LABELS[action]),
-            content=ft.Column([field, problem], tight=True),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
-                ft.TextButton("OK", on_click=done),
-            ],
-        )
-        self.page.show_dialog(dialog)
-        return dialog
+        """The value Vertical (x) or Horizontal (y) needs."""
+        label = gsolve.X_VALUE if sketch.NEEDS[action] == "x" else gsolve.Y_VALUE
+        return self.enter_value((label,), lambda values: self.sketch_value(action, values[0]))
 
     def sketch_value(self, action: str, value: float) -> None:
         """Draw Tangent or Normal at x on the selected graph, or Vertical or Horizontal at the
@@ -1409,42 +1455,63 @@ class ClassPadApp:
                 self.sketch_message = found[1]
         self._draw_sketch()
 
+    def _fix_line(self) -> None:
+        """EXE during Tangent or Normal: the line at the pointer is drawn, with its equation in
+        the bar under the graph (check 2, row I21)."""
+        analysis = self.analysis
+        assert analysis is not None
+        self.analysis = None
+        self.sketch_value(analysis.action, analysis.given[0])
+        self._draw_analysis()
+
     def sketch_inverse(self, name: str) -> None:
-        """Inverse: x = f(y) of graph `name` (the selected one), over it."""
+        """Inverse: x = f(y) of graph `name` (the selected one), over it, with its equation in
+        the bar (`x=y^2-y-2`; check 2, row I22)."""
         function = self.graph.named(name).compiled
         if function is None:
             return
-        self.sketches.append(sketch.inverse(function, self.graph.window))
-        self.sketch_message = ""
+        self.sketches.append(sketch.inverse(function, self.graph.window, name=name))
+        swapped = _LONE_X.sub("y", self._expression_shown(name))
+        self.sketch_message = f"x={swapped}"
         self._draw_sketch()
 
     def _sketch_tap(self, x: float, y: float) -> None:
-        """A tap during Plot or Line: a point, or one end of the line."""
-        if self.sketch_tool == "plot":
+        """A tap during Plot, Line, Circle or Text: a point, an end, the centre and a point on
+        the circle, or where the text goes."""
+        tool = self.sketch_tool
+        if tool == "plot":
             self.sketches.append(sketch.Mark("point", x=x, y=y))
-            self.sketch_tool, self.sketch_message = None, ""
+            self.sketch_tool = None  # one tap plots and ends Plot (follow-up 4)
+        elif tool == "text":
+            self.sketch_tool = None
+            self.enter_text(lambda text: self._sketch_text(x, y, text))
         else:
             if self.sketch_taps and self._same_spot(self.sketch_taps[0], (x, y)):
                 return  # the same spot again: still waiting for the other end
             self.sketch_taps.append((x, y))
-            if len(self.sketch_taps) < sketch.TAPS["line"]:
+            if len(self.sketch_taps) < sketch.TAPS[tool or "line"]:
+                self._draw_sketch()  # the first end's cross
                 return
             (x1, y1), (x2, y2) = self.sketch_taps
-            self.sketches.append(sketch.Mark("segment", x=x1, y=y1, x2=x2, y2=y2))
-            self.sketch_message = sketch.through(x1, y1, x2, y2)
+            if tool == "circle":
+                self.sketches.append(sketch.Mark("circle", x=x1, y=y1, x2=x2, y2=y2))
+            else:
+                self.sketches.append(sketch.Mark("segment", x=x1, y=y1, x2=x2, y2=y2))
+                self.sketch_message = sketch.through(x1, y1, x2, y2)
             self.sketch_tool, self.sketch_taps = None, []
         self._draw_sketch()
 
+    def _sketch_text(self, x: float, y: float, text: str) -> None:
+        if text:
+            self.sketches.append(sketch.Mark("text", x=x, y=y, text=text))
+        self._draw_sketch()
+
     def end_sketch_tool(self) -> None:
-        """Plot or Line stops waiting for taps (another tool, Esc or Clear)."""
-        if self.sketch_tool is None:
-            return
-        if self.sketch_message == sketch.LABELS[self.sketch_tool]:
-            self.sketch_message = ""
+        """Plot, Line, Circle or Text stops waiting for taps (another tool, Esc or Clear)."""
         self.sketch_tool, self.sketch_taps = None, []
 
     def clear_sketches(self) -> None:
-        """The graph is drawn again (a new window, a graph changed): the sketches go."""
+        """A drawn graph changed: the sketches go."""
         self.sketches, self.sketch_message = [], ""
         self.sketch_tool, self.sketch_taps = None, []
 
@@ -1458,13 +1525,20 @@ class ClassPadApp:
 
     def _sketch_layer(self, width: float, height: float) -> Layer:
         layer = sketch.layer(self.sketches, self.graph.window, width, height)
-        if not self.sketch_message:
-            return layer
+        shapes = list(layer.shapes)
         size = self.plan.px(11) if self.device else 13
-        band = height - size * 1.7
-        strip = Fill(((0, band), (width, band), (width, height), (0, height)), "screen", 1.0)
-        text = Label(4, band + size * 0.3, self.sketch_message, size=size, colour="ink")
-        return Layer("sketch", (*layer.shapes, strip, text))
+        if self.sketch_tool is not None:  # `Plot` at the right while it waits (row I22)
+            label = sketch.LABELS[self.sketch_tool]
+            shapes.append(Label(width - 4, height - size * 3.2, label, size, "ink", Align.RIGHT))
+        for x, y in self.sketch_taps:  # Line's first end: a cross (row I21)
+            px, py = self.graph.window.to_screen(x, y, width, height)
+            shapes.append(Segments(_cross(px, py), Stroke("pointer", 2.0)))
+        if self.sketch_message:
+            band = height - size * 1.7
+            strip = ((0, band), (width, band), (width, height), (0, height))
+            shapes.append(Fill(strip, "screen", 1.0))
+            shapes.append(Label(4, band + size * 0.3, self.sketch_message, size=size, colour="ink"))
+        return Layer("sketch", tuple(shapes))
 
     def _draw_sketch(self) -> None:
         """Sketch's layer alone."""
@@ -1477,79 +1551,23 @@ class ClassPadApp:
         kept.shapes = layer_shapes(self._sketch_layer(width, height), _graph_colours(self.theme))
         _safe_update(kept)
 
-    def _drawn_names(self) -> list[str]:
-        return [function.name for _, function in self.graph.drawn()]
+    # ---- Enter Value, and the keys that open it -----------------------------------------------
 
-    def _analysed(self, title: str) -> str | None:
-        """The graph Trace and G-Solve work on: the Graph Editor's selected line if it is
-        drawn, else the first drawn; None (with a notice) if none is drawn."""
-        names = self._drawn_names()
-        if not names:
-            self.shell.notice(title, "No graph is drawn: type a function in the Graph Editor.")
-            return None
-        if self.app_name != GRAPH_APP:
-            self.show_app(GRAPH_APP)
-        self.lower, self.table_active, self.box_zoom = "graph", False, False
-        self.end_sketch_tool()
-        return self.graph_line if self.graph_line in names else names[0]
-
-    def start_trace(self) -> None:
-        """Trace: a cross on the graph from the middle of the window, moved by ◀ and ▶ a
-        pixel at a time; ▲ and ▼ change graph; Esc or Clear stops."""
-        name = self._analysed("Trace")
-        if name is None:
-            return
-        w = self.graph.window
-        self.analysis = Analysis("trace", name, given=((w.x_min + w.x_max) / 2,))
-        self.refresh()
-
-    def start_gsolve(self, action: str) -> None:
-        """A G-Solve item: asks for what it needs (an x, a y, or bounds), then shows the
-        first answer; ◀ and ▶ step through the rest."""
-        name = self._analysed(gsolve.LABELS[action])
-        if name is None:
-            return
-        needs = gsolve.NEEDS[action]
-        if needs == "two":
-            other = self._other_graph(name)
-            if other is None:
-                self.shell.notice("Intersection", "Intersection needs two graphs drawn.")
-                return
-            self.solve_graph(action, name, other=other)
-        elif needs:
-            self.ask_gsolve(action, name, needs)
-        else:
-            self.solve_graph(action, name)
-
-    def _other_graph(self, name: str) -> str | None:
-        """Intersection's second graph: the next drawn one after `name`."""
-        names = self._drawn_names()
-        if name not in names or len(names) < 2:  # noqa: PLR2004 (two graphs meet)
-            return None
-        return names[(names.index(name) + 1) % len(names)]
-
-    def solve_graph(
-        self, action: str, name: str, *, other: str | None = None, given: tuple[float, ...] = ()
-    ) -> None:
-        """Find every answer to `action` for graph `name` and show the first."""
-        function = self.graph.named(name).compiled
-        second = self.graph.named(other).compiled if other else None
-        if function is None:
-            return
-        found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
-        self.analysis = Analysis(action, name, found=found, other=other, given=given)
-        self.refresh()
-        if self.debug:
-            shown = gsolve.readout(action, found[0]) if found else "No Solution"
-            print(f"CASSIM: GRAPH {shown}", flush=True)
-
-    def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
-        """The values a G-Solve item needs: x (y-Cal), y (x-Cal), or a lower and an upper x
-        (∫dx) [TBC: the device asks by moving a cursor or typing; we type]."""
-        labels = {"x": ("x",), "y": ("y",), "range": ("Lower", "Upper")}[needs]
+    def enter_value(
+        self,
+        labels: tuple[str, ...],
+        then: Callable[[tuple[float, ...]], None],
+        *,
+        typed: str = "",
+        values: tuple[str, ...] = (),
+    ) -> ft.AlertDialog:
+        """The device's Enter Value dialog: a field for each label, the first holding what was
+        typed. OK (or Enter on a computer's keyboard) takes the numbers; the device's hard EXE
+        does not (check 2, Part I notes)."""
+        starts = values or (typed, *("" for _ in labels[1:]))
         fields = [
-            ft.TextField(label=label, dense=True, width=140, autofocus=index == 0)
-            for index, label in enumerate(labels)
+            ft.TextField(label=label, value=start, dense=True, width=140, autofocus=index == 0)
+            for index, (label, start) in enumerate(zip(labels, starts, strict=True))
         ]
         problem = ft.Text("", size=12)
 
@@ -1565,13 +1583,13 @@ class ClassPadApp:
                 _safe_update(dialog)
                 return
             self.page.pop_dialog()
-            self.solve_graph(action, name, given=given)
+            then(given)
 
         fields[-1].on_submit = done
         dialog = ft.AlertDialog(
             modal=True,
-            title=ft.Text(gsolve.LABELS[action]),
-            content=ft.Column([ft.Row(list(fields)), problem], tight=True),
+            title=ft.Text(gsolve.ENTER_VALUE),
+            content=ft.Column([ft.Row(list(fields), wrap=True), problem], tight=True),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),
@@ -1580,17 +1598,222 @@ class ClassPadApp:
         self.page.show_dialog(dialog)
         return dialog
 
+    def enter_text(self, then: Callable[[str], None]) -> ft.AlertDialog:
+        """Sketch ▸ Text's words [TBC: how the device asks for them]."""
+        field = ft.TextField(label="Text", dense=True, width=220, autofocus=True)
+
+        def done(_: object) -> None:
+            self.page.pop_dialog()
+            then(field.value or "")
+
+        field.on_submit = done
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(sketch.LABELS["text"]),
+            content=field,
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def _value_key(self, text: str) -> bool:
+        """A number key on the graph or the table: where the device waits for a value, it opens
+        Enter Value with the key's character in it (check 2, rows I5, I9, I14, I21, I22)."""
+        if self.app_name != GRAPH_APP or len(text) != 1 or text not in _VALUE_KEYS:
+            return False
+        typed = "-" if text == "−" else text
+        analysis = self.analysis
+        if analysis is not None and analysis.active and not self.editor_focused:
+            return self._pointer_value(analysis, typed)
+        if self.sketch_tool == "plot":
+            self.end_sketch_tool()
+            self.enter_value((gsolve.X_VALUE, gsolve.Y_VALUE), self._plot_typed, typed=typed)
+            return True
+        if self._on_table() and self.table_cursor.column == 0 and not self.editor_focused:
+            self.enter_value((gsolve.X_VALUE,), self._table_x, typed=typed)
+            return True
+        return False
+
+    def _pointer_value(self, analysis: Analysis, typed: str) -> bool:
+        """A number typed at Trace's, Tangent's, Normal's or ∫dx's pointer."""
+        if analysis.action in _POINTER_ACTIONS:
+            self.enter_value((gsolve.X_VALUE,), self._pointer_to, typed=typed)
+            return True
+        if analysis.action != "integral" or analysis.found:
+            return False
+        lower = analysis.lower
+        bounds = (typed, "") if lower is None else (window_text(lower), typed)
+        self.enter_value(
+            (gsolve.LOWER, gsolve.UPPER),
+            lambda given: self.solve_graph("integral", analysis.name, given=given),
+            values=bounds,
+        )
+        return True
+
+    def _pointer_to(self, given: tuple[float, ...]) -> None:
+        """Trace's, Tangent's or Normal's pointer to a typed x (dashed lines to the axes)."""
+        analysis = self.analysis
+        if analysis is None:
+            return
+        analysis.given, analysis.typed = (given[0],), True
+        self._draw_analysis()
+
+    def _plot_typed(self, given: tuple[float, ...]) -> None:
+        self.sketches.append(sketch.Mark("point", x=given[0], y=given[1]))
+        self._draw_sketch()
+
+    def _table_x(self, given: tuple[float, ...]) -> None:
+        """A typed x replaces the selected row's x (row I14)."""
+        self.table_typed[self.table_cursor.row] = given[0]
+        self.table_kept = None
+        self.refresh()
+
+    # ---- the graphs Trace and G-Solve work on ----------------------------------------------
+
+    def _drawn_names(self) -> list[str]:
+        return [function.name for _, function in self.graph.drawn()]
+
+    def _analysed(self, title: str) -> str | None:
+        """The graph Trace and Sketch work on: the Graph Editor's selected line if it is
+        drawn, else the first drawn; None (with a notice) if none is drawn."""
+        names = self._drawn_names()
+        if not names:
+            self.shell.notice(title, "No graph is drawn: type a function in the Graph Editor.")
+            return None
+        if self.app_name != GRAPH_APP:
+            self.show_app(GRAPH_APP)
+        self.lower, self.table_active, self.box_zoom = "graph", False, False
+        self.editor_focused = False
+        self.end_sketch_tool()
+        return self.graph_line if self.graph_line in names else names[0]
+
+    def _expression_shown(self, name: str) -> str:
+        """A graph's expression as the device writes it over the graph: `x^3-3·x` (a number
+        before a letter gets its `·`; check 2, row I2)."""
+        expression = self.graph.named(name).expression
+        return _NUMBER_THEN_NAME.sub("·", expression)
+
+    def start_trace(self) -> None:
+        """Trace: a cross on the graph from the middle of the window, moved by ◀ and ▶ two dots
+        at a time; ▲ and ▼ change graph; a number typed jumps to that x; Esc or Clear stops."""
+        name = self._analysed("Trace")
+        if name is None:
+            return
+        w = self.graph.window
+        self.analysis = Analysis("trace", name, given=((w.x_min + w.x_max) / 2,))
+        self.refresh()
+
+    def start_gsolve(self, action: str) -> None:
+        """A G-Solve item. With more graphs drawn than it needs, it first asks which: ▲ and ▼
+        offer each (recoloured and named at the top left) and EXE picks it (check 2, rows I7
+        and I11); Intersection with two graphs asks nothing."""
+        name = self._analysed(gsolve.LABELS[action])
+        if name is None:
+            return
+        names = self._drawn_names()
+        if action == "intersection":
+            if len(names) < 2:  # noqa: PLR2004 (two graphs meet)
+                self.shell.notice("Intersection", "Intersection needs two graphs drawn.")
+                return
+            if len(names) == 2:  # noqa: PLR2004
+                self.solve_graph(action, names[0], other=names[1])
+                return
+        elif len(names) < 2:  # noqa: PLR2004
+            self._gsolve_on(action, name)
+            return
+        self.analysis = Analysis("pick", names[0], then=action)
+        self.refresh()
+
+    def _gsolve_on(self, action: str, name: str, other: str | None = None) -> None:
+        """Run a G-Solve item on its graphs: ∫dx starts with a pointer, y-Cal and x-Cal ask
+        for their value, the rest answer at once."""
+        needs = gsolve.NEEDS[action]
+        if action == "integral":  # pointer first: `Lower`, then `Upper` (row I5)
+            w = self.graph.window
+            self.analysis = Analysis(action, name, given=((w.x_min + w.x_max) / 2,))
+            self.refresh()
+        elif needs in {"x", "y"}:
+            self.ask_gsolve(action, name, needs)
+        else:
+            self.solve_graph(action, name, other=other)
+
+    def _pick(self) -> None:
+        """EXE while G-Solve asks for a graph: the one offered is picked."""
+        analysis = self.analysis
+        assert analysis is not None
+        chosen = (*analysis.chosen, analysis.name)
+        wanted = 2 if analysis.then == "intersection" else 1
+        if len(chosen) < wanted:
+            names = [n for n in self._drawn_names() if n not in chosen]
+            analysis.chosen, analysis.name = chosen, names[0]
+            self.refresh()
+            return
+        self._gsolve_on(analysis.then, chosen[0], chosen[1] if wanted == 2 else None)  # noqa: PLR2004
+
+    def solve_graph(
+        self, action: str, name: str, *, other: str | None = None, given: tuple[float, ...] = ()
+    ) -> None:
+        """Find every answer to `action` for graph `name` and show the first; none gives the
+        device's ERROR! dialog, Not Found (check 2, rows I4 and I8)."""
+        function = self.graph.named(name).compiled
+        second = self.graph.named(other).compiled if other else None
+        if function is None:
+            return
+        found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
+        if not found:
+            self.analysis = None
+            self.refresh()
+            self.not_found()
+            return
+        self.analysis = Analysis(action, name, found=found, other=other, given=given)
+        if action == "integral":  # the shading stays till the graph is drawn again (row I5)
+            self.shaded.append((name, *gsolve._ordered(given)))
+        self.refresh()
+        if self.debug:
+            print(f"CASSIM: GRAPH {gsolve.readout(action, found[0])}", flush=True)
+
+    def not_found(self) -> ft.AlertDialog:
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(gsolve.ERROR_TITLE),
+            content=ft.Text(gsolve.NOT_FOUND),
+            actions=[ft.TextButton("OK", on_click=lambda _: self.page.pop_dialog())],
+        )
+        self.page.show_dialog(dialog)
+        if self.debug:
+            print(f"CASSIM: GRAPH {gsolve.NOT_FOUND}", flush=True)
+        return dialog
+
+    def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
+        """The values a G-Solve item needs, in Enter Value: x (y-Cal), y (x-Cal), or a lower
+        and an upper x (∫dx, when a number is typed at its pointer)."""
+        labels = {
+            "x": (gsolve.X_VALUE,),
+            "y": (gsolve.Y_VALUE,),
+            "range": (gsolve.LOWER, gsolve.UPPER),
+        }[needs]
+        return self.enter_value(labels, lambda given: self.solve_graph(action, name, given=given))
+
     def end_analysis(self) -> None:
         self.analysis = None
         self._draw_analysis()
 
     def _analysis_key(self, action: str) -> bool:
-        """The cursor keys during Trace or G-Solve: ◀ ▶ move along, ▲ ▼ change graph, Esc and
-        Clear stop. False for any other key."""
+        """The keys during Trace, G-Solve or a Sketch pointer: ◀ ▶ move along, ▲ ▼ change
+        graph, EXE picks a graph, fixes ∫dx's bound or a tangent, Esc and Clear stop. False
+        for any other key."""
+        analysis = self.analysis
+        assert analysis is not None
         if action in (kb.LEFT, kb.RIGHT):
-            self._analysis_step(-1 if action == kb.LEFT else 1)
+            if analysis.action != "pick":
+                self._analysis_step(-1 if action == kb.LEFT else 1)
         elif action in (kb.UP, kb.DOWN):
             self._analysis_graph(-1 if action == kb.UP else 1)
+        elif action == kb.EXE:
+            self._analysis_exe()
         elif action == kb.CLEAR and self.busy:
             return False  # Break comes first (`_clear_key`)
         elif action in (kb.ESC, kb.CLEAR):
@@ -1599,85 +1822,162 @@ class ClassPadApp:
             return False
         return True
 
+    def _analysis_exe(self) -> None:
+        analysis = self.analysis
+        assert analysis is not None
+        if analysis.action == "pick":
+            self._pick()
+        elif analysis.action in sketch.POINTER:
+            self._fix_line()
+        elif analysis.action == "integral" and not analysis.found:
+            x = analysis.given[0]
+            if analysis.lower is None:
+                analysis.lower = x
+                self._draw_analysis()
+            else:
+                self.solve_graph("integral", analysis.name, given=(analysis.lower, x))
+
     def _analysis_step(self, step: int) -> None:
         analysis = self.analysis
         assert analysis is not None
-        if analysis.action == "trace":
-            dx = gsolve.trace_step(self.graph.window, self.graph_stack.width or self._graph_width())
-            analysis.given = (analysis.given[0] + step * dx,)
+        if analysis.action in _POINTER_ACTIONS or (
+            analysis.action == "integral" and not analysis.found
+        ):
+            dx = gsolve.trace_step(self.graph.window, zooms.DOTS_ACROSS)
+            analysis.given, analysis.typed = (analysis.given[0] + step * dx,), False
         elif analysis.found:
             analysis.index = max(0, min(len(analysis.found) - 1, analysis.index + step))
         self._draw_analysis()
 
     def _analysis_graph(self, step: int) -> None:
-        """▲ ▼: the graph above or below among those drawn."""
+        """▲ ▼: the graph above or below among those drawn (and not picked already)."""
         analysis = self.analysis
         assert analysis is not None
-        names = self._drawn_names()
+        names = [n for n in self._drawn_names() if n not in analysis.chosen]
         if analysis.name not in names or len(names) < 2:  # noqa: PLR2004 (one graph: stay)
             return
         name = names[(names.index(analysis.name) + step) % len(names)]
+        if analysis.action == "pick":
+            analysis.name = name
+            self.refresh()  # the graph offered is drawn in the pick colour
+            return
         self.graph_line = name
-        if analysis.action == "trace":
+        if analysis.action in _POINTER_ACTIONS or not analysis.found:
             analysis.name = name
             self._draw_analysis()
             return
-        other = self._other_graph(name) if analysis.other else None
+        other = analysis.other
         self.solve_graph(analysis.action, name, other=other, given=analysis.given)
 
     def _with_analysis(self, scene: Scene) -> Scene:
-        """The graph with Trace's or G-Solve's cross, the shaded area for ∫dx, and the
-        readout along the bottom (`xc=… yc=…`)."""
+        """The graph with ∫dx's shading, and Trace's or G-Solve's pointer: the cross and its
+        coordinates beside it, the graph at the top left, the command at the right, and the
+        readout along the bottom (check 2, rows I2-I9)."""
+        shapes: list[Shape] = self._shading(scene.width, scene.height)
         analysis = self.analysis
+        if analysis is not None and analysis.name not in self._drawn_names():
+            self.analysis = analysis = None  # the graph went away
         if analysis is None:
-            return scene.replace(Layer("analysis"))
+            return scene.replace(Layer("analysis", tuple(shapes)))
         function = self.graph.named(analysis.name).compiled
-        if function is None or analysis.name not in self._drawn_names():
-            self.analysis = None  # the graph went away
-            return scene.replace(Layer("analysis"))
-        if analysis.action == "trace":
-            point = gsolve.trace_point(function, analysis.given[0])
-            text = (
-                gsolve.readout("trace", point)
-                if point
-                else f"xc={gsolve.number(analysis.given[0])}   yc=Undefined"
-            )
-        else:
-            point = analysis.found[analysis.index] if analysis.found else None
-            text = gsolve.readout(analysis.action, point) if point else "No Solution"
+        if function is None:
+            self.analysis = None
+            return scene.replace(Layer("analysis", tuple(shapes)))
         width, height = scene.width, scene.height
+        size = self.plan.px(11) if self.device else 13
+        colours = {f.name: curve_colour(i) for i, f in self.graph.drawn()}
+        top = [*analysis.chosen, analysis.name] if analysis.action == "pick" else [analysis.name]
+        if analysis.other:
+            top.append(analysis.other)
+        for line, name in enumerate(top):
+            text = f"{name}={self._expression_shown(name)}"
+            offered = analysis.action == "pick" and name == analysis.name
+            colour = "chosen" if offered else colours[name]
+            shapes.append(Label(4, 2 + line * size * 1.3, text, size=size, colour=colour))
+        if analysis.action == "pick":  # no readout yet: the command waits for its graph
+            label = gsolve.SHOWN.get(analysis.then, gsolve.LABELS[analysis.then])
+            shapes.append(Label(width - 4, height - size * 1.6, label, size, "ink", Align.RIGHT))
+            return scene.replace(Layer("analysis", tuple(shapes)))
+        point, text, label = self._pointer(analysis, function)
         window = self.graph.window
-        place = next(i for i, f in self.graph.drawn() if f.name == analysis.name)
-        colour = f"curve{place % len(_CURVES) + 1}"
-        shapes: list[Shape] = []
-        if point is not None and point.lower is not None and analysis.action == "integral":
-            shapes.append(self._area(function, point, colour, width, height))
+        lines = text.count("\n") + 1
+        band = height - size * (1.3 * lines + 0.4)  # the readout has its own strip
         if point is not None:
             x, y = window.to_screen(point.x, point.y, width, height)
+            if analysis.action == "integral" and not analysis.found:  # the pointer's line
+                shapes.append(Segments(((x, 0), (x, band)), Stroke("sketch", 1.0)))
+            if analysis.action in sketch.POINTER:
+                shapes.extend(self._live_line(function, analysis, width, height))
+            if analysis.typed or analysis.action == "y_cal":  # dashed lines to the axes
+                ax, ay = window.to_screen(0, 0, width, height)
+                dashes = ((x, y), (x, ay), (x, y), (ax, y))
+                shapes.append(Segments(dashes, Stroke("ink", 1.0, dashed=True)))
             if 0 <= x <= width and 0 <= y <= height:
-                r = 6.0  # the cross's half-width
-                cross = ((x - r, y - r), (x + r, y + r), (x - r, y + r), (x + r, y - r))
-                shapes.append(Segments(cross, Stroke("ink", 2.0)))
-        size = self.plan.px(11) if self.device else 13
-        title = "Trace" if analysis.action == "trace" else gsolve.LABELS[analysis.action]
-        shapes.append(Label(4, 2, title, size=size, colour="ink"))  # as the device's "Root"
-        band = height - size * 1.7  # the readout has its own strip, over the graph
+                shapes.append(Segments(_cross(x, y), Stroke("pointer", 2.0)))
+                shapes.append(Label(x + 6, y + 4, gsolve.point_label(point), size * 0.85, "ink"))
+        shapes.append(Label(width - 4, band - size * 1.4, label, size, "ink", Align.RIGHT))
         strip = ((0, band), (width, band), (width, height), (0, height))
         shapes.append(Fill(strip, "screen", opacity=1.0))
-        shapes.append(Label(4, band + size * 0.2, text, size=size, colour="ink"))
+        shapes.append(
+            Label(4, band + size * 0.2, text, size=size, colour="ink", line_height=size * 1.3)
+        )
         return scene.replace(Layer("analysis", tuple(shapes)))
+
+    def _pointer(
+        self, analysis: Analysis, function: Callable[[float], float]
+    ) -> tuple[gsolve.Found | None, str, str]:
+        """The point marked, the readout, and the label at the right."""
+        if analysis.action in _POINTER_ACTIONS or not analysis.found:
+            x = analysis.given[0]
+            point = gsolve.trace_point(function, x)
+            text = (
+                gsolve.readout("trace", point) if point else f"xc={gsolve.number(x)}   yc=Undefined"
+            )
+            if analysis.action == "integral":
+                label = gsolve.LOWER if analysis.lower is None else gsolve.UPPER
+            elif analysis.action == "trace":
+                label = ""
+            else:
+                label = sketch.LABELS[analysis.action]
+            return point, text, label
+        point = analysis.found[analysis.index]
+        label = (
+            ""
+            if analysis.action == "integral"
+            else gsolve.SHOWN.get(analysis.action, gsolve.LABELS[analysis.action])
+        )
+        return point, gsolve.readout(analysis.action, point), label
+
+    def _live_line(
+        self, function: Callable[[float], float], analysis: Analysis, w: float, h: float
+    ) -> list[Shape]:
+        """Tangent's or Normal's line at the pointer, as it moves (row I21)."""
+        found = sketch.tangent(function, analysis.given[0], normal=analysis.action == "normal")
+        if found is None:
+            return []
+        return list(sketch.layer([found[0]], self.graph.window, w, h).shapes)
+
+    def _shading(self, width: float, height: float) -> list[Shape]:
+        """∫dx's areas, each in its curve's colour."""
+        shapes: list[Shape] = []
+        colours = {f.name: curve_colour(i) for i, f in self.graph.drawn()}
+        for name, lower, upper in self.shaded:
+            function = self._compiled(name)
+            if function is not None and name in colours:
+                shapes.append(self._area(function, (lower, upper), colours[name], width, height))
+        return shapes
 
     def _area(
         self,
         function: Callable[[float], float],
-        found: gsolve.Found,
+        bounds: tuple[float, float],
         colour: str,
         w: float,
         h: float,
     ) -> Fill:
         """∫dx's area: under the curve from the lower bound to the upper, shaded."""
         window = self.graph.window
-        lower, upper = found.lower or 0.0, found.upper or 0.0
+        lower, upper = bounds
         steps = 120
         top: list[tuple[float, float]] = []
         for i in range(steps + 1):
@@ -1697,7 +1997,9 @@ class ClassPadApp:
 
     def _draw_graph_layers(self, width: float, height: float) -> None:
         """The graph's layers into their kept canvases."""
-        scene = self.graph.scene(width, height).replace(self._sketch_layer(width, height))
+        analysis = self.analysis
+        chosen = analysis.name if analysis is not None and analysis.action == "pick" else None
+        scene = self.graph.scene(width, height, chosen).replace(self._sketch_layer(width, height))
         scene = self._with_analysis(scene)
         colours = _graph_colours(self.theme)
         canvases: list[ft.Control] = []
@@ -1794,8 +2096,8 @@ class ClassPadApp:
         self.move_graph(factor=math.exp(delta / _WHEEL_STEP), at=at)
 
     def _graph_tap(self, event: ft.TapEvent) -> None:
-        """A tap on the graph during Trace moves the cursor to that x; during Plot or Line it
-        places a point or an end."""
+        """A tap on the graph during Plot, Line, Circle or Text places a point, an end or the
+        text. During Trace a tap does nothing (check 2, row I10)."""
         ft.context.disable_auto_update()
         if self.sketch_tool is not None and event.local_position is not None:
             width, height = self._drawn_size()
@@ -1803,15 +2105,6 @@ class ClassPadApp:
             x = w.x_min + event.local_position.x * (w.x_max - w.x_min) / width
             y = w.y_max - event.local_position.y * (w.y_max - w.y_min) / height
             self._sketch_tap(x, y)
-            return
-        analysis = self.analysis
-        if analysis is None or analysis.action != "trace" or event.local_position is None:
-            return
-        width = self.graph_stack.width or self._graph_width()
-        window = self.graph.window
-        x = window.x_min + event.local_position.x * (window.x_max - window.x_min) / width
-        analysis.given = (x,)
-        self._draw_analysis()
 
     def _drawn_size(self) -> tuple[float, float]:
         return (
@@ -1836,8 +2129,7 @@ class ClassPadApp:
         except ValueError:
             return
         self.graph.window = window
-        self.analysis = None  # its answers were the old window's
-        self.clear_sketches()
+        self._window_changed()  # its answers were the old window's; most sketches stay
         self._draw_graph_layers(width, height)
         self.graph_gestures.content = self._new_graph_viewer()
         self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
@@ -1868,10 +2160,12 @@ class ClassPadApp:
         """The table's columns, kept till Table Input or the graphs drawn change: a cursor
         move does not work every cell out again."""
         drawn = [f for _, f in self.graph.drawn() if f.compiled is not None]
-        key = (self.table_input, tuple((f.name, f.source) for f in drawn))
+        typed = tuple(sorted(self.table_typed.items()))
+        key = (self.table_input, typed, tuple((f.name, f.source) for f in drawn))
         if self.table_kept is None or self.table_kept[0] != key:
             graphs = [(f.name, f.compiled) for f in drawn if f.compiled is not None]
-            self.table_kept = (key, number_table.columns(self.table_input, graphs))
+            columns = number_table.columns(self.table_input, graphs, self.table_typed)
+            self.table_kept = (key, columns)
         return self.table_kept[1]
 
     def _table_scale(self) -> float:
@@ -1881,8 +2175,15 @@ class ClassPadApp:
         """The table into its kept canvases; `layers` names the ones to redraw (all if none)."""
         table = self._table_columns()
         scale = self._table_scale()
-        self.table_cursor.keep_in_view(number_table.shown_rows(height, scale))
-        scene = number_table.table_scene(table, self.table_cursor, width, height, scale)
+        function = ("", "ink")
+        column = self.table_cursor.column
+        if 0 < column < len(table):  # a graph's cell: its function over the heads (row I14)
+            name = table[column].name
+            place = next(i for i, f in self.graph.drawn() if f.name == name)
+            function = (f"{name}={self._expression_shown(name)}", curve_colour(place))
+        scene = number_table.table_scene(
+            table, self.table_cursor, width, height, scale, function=function
+        )
         colours = _graph_colours(self.theme)
         canvases: list[ft.Control] = []
         for layer in scene.layers:
@@ -1931,39 +2232,52 @@ class ClassPadApp:
     def _table_tap(self, event: ft.TapEvent) -> None:
         """A tap on a cell selects it, and gives the table the cursor keys."""
         ft.context.disable_auto_update()
-        if event.local_position is None:
-            return
+        if event.local_position is not None:
+            self._select_cell(event.local_position.x, event.local_position.y)
+
+    def _select_cell(self, at_x: float, at_y: float) -> None:
         table = self._table_columns()
         rows = len(table[0].values) if table else 0
         width = self.table_stack.width or self._graph_width()
         row_h = number_table.ROW_H * self._table_scale()
         height = self.table_stack.height or self._graph_height()
         shown = number_table.shown_rows(height, self._table_scale())
-        line = int(event.local_position.y // row_h) - 1  # the heads are line -1
+        line = int(at_y // row_h) - 1  # the heads are line -1
         row = line + self.table_cursor.top
-        column = int(event.local_position.x // (width / max(1, len(table))))
+        column = int(at_x // (width / max(1, len(table))))
         self.table_active, self.editor_focused = True, False
         if 0 <= line < shown and 0 <= row < rows and 0 <= column < len(table):
             self.table_cursor.row, self.table_cursor.column = row, column
             self._redraw_table(scrolled=False)
 
     def _table_wheel(self, event: ft.ScrollEvent) -> None:
+        """The wheel scrolls the rows, a row a notch, and leaves the selection (check 2, row
+        I20: there three notches made a row) [TBC: a row a notch is our choice]."""
         delta = event.scroll_delta.y
-        if not delta or not math.isfinite(delta):
+        table = self._table_columns()
+        if not delta or not math.isfinite(delta) or not table:
             ft.context.disable_auto_update()
             return
-        self.move_table_cursor(down=3 if delta > 0 else -3)
+        height = self.table_stack.height or self._graph_height()
+        shown = number_table.shown_rows(height, self._table_scale())
+        top = self.table_cursor.top
+        self.table_cursor.scroll(1 if delta > 0 else -1, shown, len(table[0].values))
+        if self.table_cursor.top != top:
+            self._redraw_table(scrolled=True)
+        else:
+            ft.context.disable_auto_update()
 
     def _table_dragged(self, event: ft.DragUpdateEvent) -> None:
-        """A finger dragged up or down the table scrolls it a row at a time."""
+        """A drag does not scroll the table: the cell where it ends is selected (row I20)."""
         ft.context.disable_auto_update()
-        delta = event.local_delta.y if event.local_delta is not None else 0.0
-        self.table_drag += delta
-        row_h = number_table.ROW_H * self._table_scale()
-        rows = int(self.table_drag / row_h)
-        if rows:
-            self.table_drag -= rows * row_h
-            self.move_table_cursor(down=-rows)  # the rows follow the finger
+        if event.local_position is not None:
+            self.table_drag_at = (event.local_position.x, event.local_position.y)
+
+    def _table_drag_end(self, _: ft.DragEndEvent) -> None:
+        ft.context.disable_auto_update()
+        at, self.table_drag_at = self.table_drag_at, None
+        if at is not None:
+            self._select_cell(*at)
 
     def open_table_input(self) -> ft.AlertDialog:
         """Table Input: the start, end and step of x."""
@@ -1986,6 +2300,7 @@ class ClassPadApp:
                 return
             self.page.pop_dialog()
             self.table_input, self.table_cursor = table_input, TableCursor()
+            self.table_typed = {}  # a new range: the typed x values go
             self.box_zoom, self.box_from = False, None
             self.lower, self.table_active, self.analysis = "table", True, None
             if self.app_name != GRAPH_APP:
@@ -2007,45 +2322,76 @@ class ClassPadApp:
         return dialog
 
     def open_view_window(self) -> ft.AlertDialog:
-        """View Window: the x and y ranges (the scales and the other fields come later)."""
-        w = self.graph.window
-        names = ("xmin", "xmax", "ymin", "ymax")
-        fields = {
-            name: ft.TextField(label=name, value=window_text(value), dense=True, width=140)
-            for name, value in zip(names, (w.x_min, w.x_max, w.y_min, w.y_max), strict=True)
-        }
+        """View Window, as the device's (check 2, row I0): x min, max, scale and dot; the same
+        for y; tθ min, max and step. A dot is the window's width over the graph's 308 dots (184
+        up): a dot changed with the max left as it was sets the max [TBC: the device's rule].
+        Default puts the factory values back; OK draws the graph in the new window, which Zoom
+        ▸ Original then returns to."""
+        w, scales, theta = self.graph.window, self.graph.scales, self.graph.theta
+        x_dot, y_dot = zooms.dots(w)
+        rows = (
+            (("xmin", w.x_min), ("max", w.x_max), ("scale", scales.x), ("dot", x_dot)),
+            (("ymin", w.y_min), ("max", w.y_max), ("scale", scales.y), ("dot", y_dot)),
+            (("tθmin", theta[0]), ("max", theta[1]), ("step", theta[2])),
+        )
+        fields: list[list[ft.TextField]] = []
+        for at, row in enumerate(rows):
+            theta_row = at == _THETA_ROW
+            fields.append([
+                ft.TextField(label=label, value=_view_text(value, theta=theta_row), dense=True,
+                             width=110)
+                for label, value in row
+            ])  # fmt: skip
+        shown = [[field.value for field in row] for row in fields]
         problem = ft.Text("", size=12)
+
+        def numbers(row: int) -> list[float]:
+            return [_field_value(str(f.label or ""), f.value or "") for f in fields[row]]
+
+        def axis(row: int, dots: int) -> tuple[float, float, float]:
+            low, high, scale, dot = numbers(row)
+            if fields[row][3].value != shown[row][3] and fields[row][1].value == shown[row][1]:
+                high = low + dot * dots  # the dot was changed: it sets the max
+            return low, high, scale
 
         def done(_: object) -> None:
             try:
-                values = [parse_window_value(fields[name].value or "") for name in names]
-                window = Window(*values)
+                x_min, x_max, x_scale = axis(0, zooms.DOTS_ACROSS)
+                y_min, y_max, y_scale = axis(1, zooms.DOTS_DOWN)
+                window = Window(x_min, x_max, y_min, y_max)
+                new_scales = Scales(x_scale, y_scale)
+                t_min, t_max, t_step = numbers(2)
+                if not (t_min < t_max and t_step > 0):
+                    msg = "tθ needs min below max and a step more than 0"
+                    raise ValueError(msg)
             except ValueError as error:
                 problem.value = _sentence(str(error))
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
             self.page.pop_dialog()
-            self.original_window = window
-            self.set_window(window)
+            self.graph.theta = (t_min, t_max, t_step)
+            self.original_window, self.original_scales = window, new_scales
+            self.set_window(window, new_scales)
 
         def initial(_: object) -> None:
             d = DEFAULT_WINDOW
-            for name, value in zip(names, (d.x_min, d.x_max, d.y_min, d.y_max), strict=True):
-                fields[name].value = window_text(value)
+            dx, dy = zooms.dots(d)
+            values = (
+                (d.x_min, d.x_max, DEFAULT_SCALES.x, dx),
+                (d.y_min, d.y_max, DEFAULT_SCALES.y, dy),
+                DEFAULT_THETA,
+            )
+            for at, (row, row_values) in enumerate(zip(fields, values, strict=True)):
+                for field, value in zip(row, row_values, strict=True):
+                    field.value = _view_text(value, theta=at == _THETA_ROW)
+            shown[:] = [[field.value for field in row] for row in fields]
             _safe_update(dialog)
 
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text("View Window"),
-            content=ft.Column(
-                [
-                    ft.Row([fields["xmin"], fields["xmax"]]),
-                    ft.Row([fields["ymin"], fields["ymax"]]),
-                    problem,
-                ],
-                tight=True,
-            ),
+            content=ft.Column([*(self._field_row(row) for row in fields), problem], tight=True),
             actions=[
                 ft.TextButton("Default", on_click=initial),
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
@@ -2054,6 +2400,11 @@ class ClassPadApp:
         )
         self.page.show_dialog(dialog)
         return dialog
+
+    @staticmethod
+    def _field_row(row: Sequence[ft.TextField]) -> ft.Row:
+        controls: list[ft.Control] = list(row)
+        return ft.Row(controls, wrap=True)
 
     def _draw_hard_keys(self) -> None:
         if self.device:
@@ -2406,7 +2757,11 @@ class ClassPadApp:
             self.end_sketch_tool()
             self._draw_sketch()
             return
-        on_graph = self.analysis is not None and self.app_name == GRAPH_APP
+        analysing = self.analysis is not None and self.analysis.active
+        on_graph = analysing and self.app_name == GRAPH_APP
+        typed = event.key[7:] if event.key.startswith("Numpad ") else event.key
+        if not self.editor_focused and self.app_name == GRAPH_APP and self._value_key(typed):
+            return  # a number where the graph or table waits for one: Enter Value
         if action and on_graph and not self.editor_focused:  # a line's arrows move its caret
             self._analysis_key(action)
         elif action and self._on_table() and not self.editor_focused:
@@ -2751,8 +3106,8 @@ class ClassPadApp:
         ]
 
     def _catalog_controls(self, gap: float) -> list[ft.Control]:
-        """The Catalog keyboard: letter buttons between ◀ and ▶, the alphabetical list from the
-        chosen letter on, then Form, INPUT and EXE. A tap selects a line; a second tap, or
+        """The Catalog keyboard: letter buttons between ◀ and ▶, the whole list of the Form
+        (a letter scrolls it), then Form, INPUT and EXE. A tap selects a line; a second tap, or
         INPUT, types it. A name CASSim does not have yet is greyed."""
         theme, px = self.theme, self.plan.px
         device = self.device
@@ -2795,8 +3150,7 @@ class ClassPadApp:
                         c,
                         lambda c=c: self.jump_catalog(c),
                         8,
-                        f"Names from {c}",
-                        on=c == self.catalog_letter,
+                        "Names that start with a symbol" if c == "*" else f"Names from {c}",
                     )
                     for c in shown
                 ),
@@ -2819,9 +3173,10 @@ class ClassPadApp:
                 tooltip=None if entry.built else "Not in CASSim's ClassPad yet",
                 on_click=(lambda _, entry=entry: self.tap_catalog(entry)) if entry.built else None,
             )
-            for entry in catalog_list.listed(self.catalog_form, self.catalog_letter)
+            for entry in self._catalog_lines()
         ]  # fmt: skip
         self.catalog_view.controls = lines
+        self.catalog_view.item_extent = self._catalog_line_h()
         listing = ft.Container(
             self.catalog_view,
             width=width,
@@ -2834,7 +3189,7 @@ class ClassPadApp:
             [
                 button(
                     f"Form: {self.catalog_form}", self.next_catalog_form, 3,
-                    "Which names are listed: all, functions or commands",
+                    "Which names are listed: all, functions, commands, system or yours",
                 ),
                 button(
                     "INPUT", self.input_catalog if chosen else None, 3,
@@ -2852,27 +3207,43 @@ class ClassPadApp:
         self._draw_keyboard()  # the letters only: a whole refresh was slow to show them
         _safe_update(self.keyboard_panel)
 
-    def jump_catalog(self, letter: str) -> None:
-        """A letter button: the list starts from the names with that letter (again: from A)."""
-        self.catalog_letter = "" if letter == self.catalog_letter else letter
-        listed = catalog_list.listed(self.catalog_form, self.catalog_letter)
-        if self.catalog_chosen not in {entry.name for entry in listed}:
-            self.catalog_chosen = ""  # INPUT types only a name the list shows
-        self.refresh()
-        self.page.run_task(self._catalog_top)
+    def _catalog_lines(self) -> tuple[catalog_list.Entry, ...]:
+        """The Form's lines, with the functions the user has defined in User and All."""
+        names = [
+            row.name
+            for row in self.calculator.session.variables()
+            if row.is_function and not re.fullmatch(r"y[0-9]+", row.name)  # not the graphs
+        ]
+        return catalog_list.listed(self.catalog_form, catalog_list.user_entries(names))
 
-    async def _catalog_top(self) -> None:
-        """The list is one kept control, so it stays scrolled between refreshes: a new letter
-        or Form shows its first names."""
+    def _catalog_line_h(self) -> float:
+        """A list line's height: fixed, so a letter can scroll to its first name."""
+        return (self.plan.px(12) if self.device else 13) + 8
+
+    def jump_catalog(self, letter: str) -> None:
+        """A letter button: the list scrolls to the first name from that letter, which is
+        selected; the names above stay (check 2, row J2)."""
+        self.catalog_letter = letter
+        lines = self._catalog_lines()
+        at = catalog_list.first_at(lines, letter)
+        if at is None:
+            return
+        self.catalog_chosen = lines[at].name
+        self.refresh()
+        self.page.run_task(self._catalog_scroll, at * self._catalog_line_h())
+
+    async def _catalog_scroll(self, offset: float = 0.0) -> None:
+        """The list is one kept control, so it stays scrolled between refreshes and keyboards
+        (row J6): a letter scrolls it, and a new Form shows its first names."""
         with contextlib.suppress(RuntimeError, AssertionError):
-            await self.catalog_view.scroll_to(offset=0, duration=0)
+            await self.catalog_view.scroll_to(offset=offset, duration=0)
 
     def next_catalog_form(self) -> None:
         forms = catalog_list.FORMS
         self.catalog_form = forms[(forms.index(self.catalog_form) + 1) % len(forms)]
-        self.catalog_chosen = ""
+        self.catalog_chosen, self.catalog_letter = "", ""
         self.refresh()
-        self.page.run_task(self._catalog_top)
+        self.page.run_task(self._catalog_scroll)  # back to the top (row J3)
 
     def tap_catalog(self, entry: catalog_list.Entry) -> None:
         """A tap selects a line; a tap on the selected line types it."""
@@ -2883,8 +3254,9 @@ class ClassPadApp:
         self.refresh()
 
     def input_catalog(self) -> None:
-        """INPUT: the selected name at the caret, a function with its opening bracket."""
-        found = [e for e in catalog_list.entries() if e.name == self.catalog_chosen and e.built]
+        """INPUT: the selected name at the caret, a function with its opening bracket and a
+        command with a space after it (row J11)."""
+        found = [e for e in self._catalog_lines() if e.name == self.catalog_chosen and e.built]
         if found:
             self.press(kb.Key(found[0].name, found[0].text))
 
@@ -2998,12 +3370,15 @@ class ClassPadApp:
         self.define_graph(name, value or "", only_changed=True)
 
     def _graph_focus(self, name: str) -> None:
-        """A Graph Editor line was tapped: the keys type into it, and Trace or G-Solve ends
-        (the editor has the keys again)."""
+        """A Graph Editor line was tapped: the keys type into it. An answer on the graph stays
+        until the graph is drawn again (check 2, row I11), but no longer takes the keys."""
         self.editor_focused = True
         self.table_active = False
         if self.analysis is not None:
-            self.end_analysis()
+            if self.analysis.found:
+                self.analysis.active = False
+            else:  # Trace or a pointer: it ends
+                self.end_analysis()
         if name != self.graph_line:
             self.graph_line = name
             text = self.graph_rows[name][1].value or ""
@@ -3047,7 +3422,8 @@ class ClassPadApp:
         if gate is not None and not gate.allow(pressed):
             self.refresh()  # the panel says which key the step wants
             return
-        self._press(pressed)
+        if pressed.action or not self._value_key(pressed.text):  # else Enter Value opened
+            self._press(pressed)
         if gate is not None:
             gate.ran()
             self._lesson_moved()
@@ -3146,7 +3522,8 @@ class ClassPadApp:
 
     def _hard_action(self, action: str) -> bool:
         """The hard keys' and icon panel's actions; False for a key that types or edits."""
-        if self.analysis is not None and self.app_name == GRAPH_APP and self._analysis_key(action):
+        analysing = self.analysis is not None and self.analysis.active
+        if analysing and self.app_name == GRAPH_APP and self._analysis_key(action):
             return True
         if self._on_table() and self._table_key(action):
             return True
@@ -3489,7 +3866,7 @@ class ClassPadApp:
         text = self.entry_text().strip()
         if text and text[0] in CLASSPAD.syntax.ans_before:
             text = "ans" + text  # as the device shows it; the 2D line has put it in already
-        return text
+        return sequences.as_calls(text)  # the Advance keyboard's `aₙ₊₁` is `a(n+1)`
 
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it."""
@@ -3576,6 +3953,9 @@ class ClassPadApp:
             table=None if self.table_input == TableInput() else (
                 self.table_input.start, self.table_input.end, self.table_input.step
             ),
+            scales=None if self.graph.scales == DEFAULT_SCALES else (
+                self.graph.scales.x, self.graph.scales.y
+            ),
             compact=compact,
         )  # fmt: skip
 
@@ -3621,10 +4001,14 @@ class ClassPadApp:
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
             self.graph = GraphTable()
             self.analysis = None  # the old document's answers
+            self.shaded = []
             self.clear_sketches()
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
+            self.graph.scales = Scales(*kept.scales) if kept.scales else DEFAULT_SCALES
             self.original_window, self.previous_window = self.graph.window, None
+            self.original_scales = self.graph.scales
+            self.table_typed = {}
             self.box_zoom = False
             self.table_input = TableInput(*kept.table) if kept.table else TableInput()
             self.table_cursor = TableCursor()
@@ -3777,6 +4161,18 @@ _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_te
 
 
 _SAME_SPOT = 2.0  # pixels: Line's second tap closer than this to the first is not an end
+_THETA_ROW = 2  # View Window's tθ row, written in decimals
+_LONE_X = re.compile(r"(?<![A-Za-z])x(?![A-Za-z])")  # the variable x, not in a name
+_NUMBER_THEN_NAME = re.compile(r"(?<=[0-9])(?=[A-Za-z(])")  # where `3x` gets its `·`
+_VALUE_KEYS = frozenset("0123456789.−-")  # the keys that open Enter Value on the graph
+_POINTER_ACTIONS = frozenset({"trace", "tangent", "normal"})  # a pointer the keys move
+_CROSS = 6.0  # px: the pointer's half-width
+
+
+def _cross(x: float, y: float) -> tuple[tuple[float, float], ...]:
+    """The pointer's cross at (x, y), as two segments."""
+    r = _CROSS
+    return ((x - r, y - r), (x + r, y + r), (x - r, y + r), (x + r, y - r))
 
 
 def _sentence(text: str) -> str:
@@ -3784,8 +4180,13 @@ def _sentence(text: str) -> str:
     capital in it already (a field's name, `xFact`), or a single letter (the variable x),
     stays as it is."""
     first = text.split(" ", 1)[0]
-    keep = first != first.lower() or len(first) == 1
+    keep = first != first.lower() or len(first) == 1 or first[1:2] == "-"  # x-value
     return text if keep else text[:1].upper() + text[1:]
+
+
+def _view_text(value: float, *, theta: bool = False) -> str:
+    """A View Window field: tθ as the device writes it, `6.2831853071796` (check 2, row I0)."""
+    return f"{value:.14g}" if theta else window_text(value)
 
 
 def _field_value(name: str, text: str) -> float:
@@ -3807,6 +4208,7 @@ _ANALYSIS_KEYS = {
     "Arrow Up": kb.UP,
     "Arrow Down": kb.DOWN,
     "Escape": kb.ESC,
+    "Enter": kb.EXE,
 }
 
 
@@ -3815,6 +4217,9 @@ def _graph_colours(theme: Theme) -> dict[str, str]:
     colours = scene_colours(theme)
     colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
     colours["screen"] = theme.screen  # the readout's strip
+    colours["sketch"] = theme.graph_green  # Sketch's ink, green as on the device
+    colours["pointer"] = theme.graph_magenta  # the pointer's cross and Zoom Box's rectangle
+    colours["chosen"] = theme.graph_magenta  # the graph G-Solve offers to pick [TBC]
     return colours
 
 
@@ -3828,12 +4233,17 @@ class Analysis:
     """Trace or a G-Solve item on the graph: which graph, its answers and the one shown, the
     second graph (Intersection), and what was given (Trace: the x; y-Cal: x; ∫dx: bounds)."""
 
-    action: str  # "trace", or a G-Solve item (`gsolve.ITEMS`)
-    name: str
+    action: str  # "trace", "tangent", "normal", "pick", or a G-Solve item (`gsolve.ITEMS`)
+    name: str  # the graph (for "pick", the one offered)
     found: list[gsolve.Found] = dataclasses.field(default_factory=list)
     index: int = 0
     other: str | None = None
-    given: tuple[float, ...] = ()
+    given: tuple[float, ...] = ()  # the pointer's x, or what was typed
+    active: bool = True  # it has the cursor keys; once the editor has them it is only shown
+    then: str = ""  # "pick": the G-Solve item waiting for its graphs
+    chosen: tuple[str, ...] = ()  # "pick": the graphs picked so far
+    lower: float | None = None  # ∫dx: the lower bound fixed with EXE
+    typed: bool = False  # the pointer went to a typed x: dashed lines to the axes
 
 
 def mount(shell: Shell) -> ClassPadApp:

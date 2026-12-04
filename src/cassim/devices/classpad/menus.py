@@ -289,8 +289,10 @@ EDIT = (
     Choice("Clear All Variables", "clear_variables", rule=True),
     Choice("Clear All", "clear_all"),
 )
-# The Graph window's Zoom and Analysis menus (digest, Graph & Table, pp. 96 and 103-105); the
-# items not built yet keep their places, greyed. Separators wait for the emulator check.
+# The Graph window's Zoom and Analysis menus (digest, Graph & Table, pp. 96 and 103-105; the
+# emulator's order, check 2, rows I1, I12 and I15); the items not built yet keep their places,
+# greyed. The Quick items sit in a Quick submenu at the end of Zoom (`QUICK_MENU`).
+QUICK_MENU = "Quick"
 ZOOM = (  # `classpad.zooms`
     Choice("Box", "box"),
     Choice("Factor", "factor"),
@@ -307,7 +309,7 @@ ZOOM = (  # `classpad.zooms`
     Choice("Quick log(x)", "quick_log"),
     Choice("Quick e^x", "quick_exp"),
     Choice("Quick x^2", "quick_x2"),
-    Choice("Quick −x^2", "quick_minus_x2"),
+    Choice("Quick -x^2", "quick_minus_x2"),
     Choice("Quick Standard", "quick_standard"),
 )
 ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU`)

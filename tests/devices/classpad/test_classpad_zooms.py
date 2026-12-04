@@ -7,17 +7,28 @@ import math
 import pytest
 
 from cassim.devices.classpad import zooms
-from cassim.devices.classpad.graph_table import DEFAULT_WINDOW
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, Scales
 from cassim.graph.sampling import Window
 
 
 def test_the_quick_windows() -> None:
-    assert zooms.quick("quick_standard") == Window(-10, 10, -10, 10)
-    assert zooms.quick("quick_x2") == Window(-7.7, 7.7, -12, 80)
-    trig = zooms.quick("quick_trig")
-    assert trig.x_max == pytest.approx(7.7 * math.pi / 2)
+    """Emulator check 2, rows I12 and I18: each Quick zoom's window and scales."""
+    assert zooms.quick("quick_standard") == (Window(-10, 10, -10, 10), Scales(1, 1))
+    assert zooms.quick("quick_x2") == (Window(-7.7, 7.7, -12, 80), Scales(2, 5))
+    assert zooms.quick("quick_minus_x2") == (Window(-7.7, 7.7, -80, 12), Scales(2, 5))
+    assert zooms.quick("quick_log") == (Window(-2, 13.4, -4.6, 4.6), Scales(2, 1))
+    exp, _ = zooms.quick("quick_exp")
+    assert exp == Window(-2.2, 2.2, -1.4, 9)
+    assert zooms.dots(exp) == pytest.approx((0.0142857142857143, 0.0565217391304348))
+    trig, scales = zooms.quick("quick_trig")
+    assert trig.x_max == pytest.approx(12.0951317163207)
+    assert scales.x == pytest.approx(math.pi / 2)
+    assert zooms.dots(trig)[0] == pytest.approx(0.0785398163397448)
     assert (trig.y_min, trig.y_max) == (-2.1, 2.1)
-    assert zooms.quick("quick_trig", "degree").x_max == pytest.approx(693)
+    degree, scales = zooms.quick("quick_trig", "degree")
+    assert (degree.x_max, scales.x) == (pytest.approx(693), 90)
+    standard, _ = zooms.quick("quick_standard")
+    assert zooms.dots(standard) == pytest.approx((0.0649350649350649, 0.108695652173913))
 
 
 def test_zoom_in_and_out_by_the_factors_about_the_middle() -> None:
@@ -30,20 +41,20 @@ def test_zoom_in_and_out_by_the_factors_about_the_middle() -> None:
 
 
 def test_auto_square_integer_and_round() -> None:
-    fitted = zooms.auto(Window(-2, 2, -1, 1), [lambda x: x**2])
-    assert fitted.x_min == -2
-    assert fitted.y_min < 0
-    assert fitted.y_max > 4  # x² reaches 4 at the ends
-    down = 160.0
-    sq = zooms.square(DEFAULT_WINDOW, down)
-    assert (sq.y_min, sq.y_max) == (DEFAULT_WINDOW.y_min, DEFAULT_WINDOW.y_max)
-    x_dot = (sq.x_max - sq.x_min) / zooms.DOTS_ACROSS
-    y_dot = (sq.y_max - sq.y_min) / down
-    assert x_dot == pytest.approx(y_dot)
-    whole = zooms.integer(Window(0.4, 10.4, -3, 3), down)
-    assert (whole.x_max - whole.x_min) / zooms.DOTS_ACROSS == 1
-    assert (whole.y_max - whole.y_min) / down == 1
-    assert (whole.x_min + whole.x_max) / 2 == 5
+    """Emulator check 2, rows I12 and I17: Auto fits y with no padding, Square widens x to y's
+    dot, Integer is 308 by 184 dots of 1; the default window's dot is 0.05 both ways."""
+    assert zooms.dots(DEFAULT_WINDOW) == pytest.approx((0.05, 0.05))
+    fitted = zooms.auto(DEFAULT_WINDOW, [lambda x: x**3 - 3 * x])
+    assert (fitted.x_min, fitted.x_max) == (DEFAULT_WINDOW.x_min, DEFAULT_WINDOW.x_max)
+    assert (fitted.y_min, fitted.y_max) == (pytest.approx(-433.433), pytest.approx(433.433))
+    assert zooms.dots(fitted)[1] == pytest.approx(4.71122826086957)
+    assert zooms.auto(DEFAULT_WINDOW, []) == DEFAULT_WINDOW
+    assert zooms.square(DEFAULT_WINDOW) == DEFAULT_WINDOW
+    standard = Window(-10, 10, -10, 10)
+    assert zooms.square(standard).x_max == pytest.approx(16.7391304347826)
+    whole = zooms.integer(DEFAULT_WINDOW)
+    assert whole == Window(-154, 154, -92, 92)
+    assert zooms.integer(Window(0.4, 10.4, -3, 3)).x_min == 5 - 154
     tidy = zooms.rounded(Window(-7.71234, 7.70987, -1, 1))  # a dot is about 0.05
     assert (tidy.x_min, tidy.x_max) == (-7.71, 7.71)
 

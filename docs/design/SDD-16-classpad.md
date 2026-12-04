@@ -126,10 +126,25 @@ Differences from the Nspire dialect that the parser and catalogue must handle (d
 The app is built over `cassim.graph` (scene, sampling and analysis), which imports only `core.values`. It provides:
 
 - the Graph Editor: `y1…` on five sheets of 20 entries, y=, r=, parametric and x= types, inequalities and shading, with drawing turned on and off per entry;
-- View Window (default x ±7.7, y ±4.6 on a half screen, from the guide; [TBC] with the emulator), Zoom (Box, In, Out, Auto, Standard, Trig), Trace, and the Table with its settings and summary table;
-- G-Solve: Root, Max, Min, fMax, fMin, y-Intercept, Intersection, y-Cal, x-Cal, Inflection and ∫dx. The coordinate labels are `xc=` and `yc=` ([TBC]);
+- View Window, Zoom, Trace, and the Table with its settings and summary table;
+- G-Solve: x-Cal/y-Cal, Root, Min, Max, fMin, fMax, y-Intercept, Intersection, Integral (∫dx), Inflection, Distance and π∫f(x)²dx (Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection greyed, not built);
 - two windows, with Graph & Table in one half and Main in the other. `y1(…)` can be used in Main (the activity books do this);
 - drag and drop of an expression from Main to the Graph Editor (Could within release 1).
+
+### 5.1 From emulator check 2 (2026-12-04, parts I and J)
+
+What the ClassPad emulator showed, and CASSim now does:
+
+- **Window.** The half-screen Graph window is 308 by 184 device dots whatever CASSim's view; the default is x -7.7 to 7.7, y -4.6 to 4.6, dot 0.05, scales 1, tθ 0 to 2π step π/60. View Window has xmin, max, scale, dot; ymin, max, scale, dot; tθmin, max, step. Original returns to the window last set there. Scales are drawn and saved with the document.
+- **Zoom.** Box (a solid rectangle in the pointer colour; a tap ends it), Factor (xFactor, yFactor), Zoom In, Zoom Out, Auto (x kept, y fitted with no padding), Original, Square (x widened to y's dot), Round, Integer (308 by 184 dots of 1, scales 10), Previous (swaps), Initialize, and a Quick submenu (Trig, log(x), e^x, x^2, -x^2, Standard) with the emulator's windows and scales (`zooms.QUICK`).
+- **G-Solve.** Results to 8 significant digits, 7 for a negative number (`xc=-1.732051   yc=0`). The graph's function at the top left, the command at the right above the readout (fMax and fMin show `Max` and `Min`), the point `(x,y)` by its cross. Nothing found gives an `ERROR!` dialog with `Not Found` (CASSim's own dialog; the device's longer messages are not reused). With two or more graphs, a command picks its graph first (▲ ▼ offer each, drawn in the pick colour; EXE picks); Intersection with two graphs asks nothing and is greyed with one. ∫dx starts with a pointer for Lower, then Upper; a typed number opens Enter Value; the readout is `Lower=…   Upper=…` over `∫dx=…`, and the shading stays through later commands until the window changes. An answer stays when the editor is used or a graph edited, until a graph is drawn again or the window changes.
+- **Trace.** Two dots a press (0.1 in the default window); ▲ ▼ change graph; a typed number opens Enter Value with x-value; taps and drags on the graph do nothing.
+- **Table.** Table Input starts at 1, 5, 1. A cell holds six characters, sign and point included, a million or more in the two-digit ᴇ form (`1.0ᴇ+6`); the foot gives the selected value to 15 digits with no name; the function shows above the heads. A number typed on an x cell replaces that row's x; the wheel scrolls rows without moving the selection; a drag selects the cell where it ends.
+- **Sketch.** Cls, Plot, Line, Text, Tangent, Normal, Inverse, Circle, Vertical, Horizontal, all built, drawn in green. Plot's point is a tiny dot; Plot and the pointer tools take a typed number (Enter Value). Tangent and Normal start with a pointer and draw on EXE, writing `y=x-3` (no `1·`). A new window keeps every sketch but a Line segment, and samples Inverse again.
+- **Catalog.** Forms All, Func, Cmd, Sys, User (User: the functions defined); letter pages A-F, G-L, M-R, S-X, Y Z *. The order ignores case and a leading space, sorts subscripts as letters before letters, and puts names starting with a symbol or Greek letter in the `*` group in the device's order. A letter scrolls the whole list and selects its first name. Commands are typed with a space after them (`Define `, `DelVar `; not `DispStat`); system variables with nothing after them. Form, letter and selection are kept through other keyboards.
+- **Advance keyboard.** Every key types: aₙ, bₙ, cₙ, `₊₁`, `₊₂`, n, rSlv; the transform keys type their functions' line forms (`fourier(`, `laplace(`, `gamma(`, `delta(`, `heaviside(`…), which CASSim cannot work out yet. `sequences.as_calls` turns aₙ₊₁ and a₁ into `a(n+1)` and `a(1)` before calculating.
+
+Still CASSim's guesses [TBC], for the next emulator check: a table cell below 0.001 in the ᴇ form, and a negative ᴇ cell with two digits; the foot's 15 digits for every value; one row a wheel notch; EXE in Trace does nothing; typing on a table's y cell opens nothing; Text is a tap then a dialog; Circle is a centre tap then an edge tap; Quick Trig in Grad uses 100; View Window's changed dot with an unchanged max moves the max; Round rounds x to the dot's decimal place; the history shows `a(n)` where the device shows aₙ; rSolve's answer is written `{a(n)=2^(n-1)}`.
 
 ## 6. Release 2: General Maths apps
 
