@@ -175,6 +175,12 @@ class Calculator(Protocol):
         """The part of `entry()` after the cursor ("" at the end): `)` in `solve(|)`."""
         ...
 
+    def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
+        """How far along `wanted` (read by `plain`) the entry is, or None when it has left the
+        route. The plain rule is `typed_so_far` below; a device whose templates write their
+        own brackets reads past them."""
+        ...
+
     def result(self) -> str | None:
         """The last result's text, or None while the engine is still working it out."""
         ...
@@ -303,7 +309,8 @@ class Session:
         if act is None or self.mode is Mode.TEST:
             return None
         if isinstance(act, Type):
-            have = typed_so_far(self.calculator.entry(), act.text, self.calculator.after_cursor())
+            calculator = self.calculator
+            have = calculator.typed_so_far(calculator.entry(), act.text, calculator.after_cursor())
             if have is None:
                 return Target(Key(BACKSPACE))
             return Target(act, plain(act.text)[have : have + 1])

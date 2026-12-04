@@ -72,7 +72,7 @@ from cassim.devices.classpad.entry import Entry2D
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
-from cassim.devices.classpad.ui import skin
+from cassim.devices.classpad.ui import skin, tutorials
 from cassim.doc.serialize import SUFFIX, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
@@ -140,6 +140,9 @@ def _safe_update(control: ft.Control) -> None:
 class ClassPadApp:
     """The mounted ClassPad app: Main only, for now."""
 
+    gate: tutorials.LessonRun | None = None  # a lesson open: it judges each key
+    glow = ""  # the label of the key a lesson points at
+
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
         self.page = shell.page
@@ -190,9 +193,10 @@ class ClassPadApp:
         self.sketch_taps: list[tuple[float, float]] = []
         self.sketch_message = ""  # a line's equation, along the bottom
         self.app_name = MAIN_APP  # the application on the screen
-        self.doc_name = document.UNTITLED
-        self.autosaved = ""  # the text last kept for a reload, so an unchanged one is not written
+        # `autosaved` is the text last kept for a reload, so an unchanged one is not written
+        self.doc_name, self.autosaved = document.UNTITLED, ""
         self.restored = False  # the document kept for a reload has been read back
+        self.tutorials = tutorials.Tutorials(self)
         self.saved = SavedDocuments(
             self.page,
             shell,
@@ -270,7 +274,8 @@ class ClassPadApp:
             expand=True,
             dense=True,
             autofocus=True,
-            on_submit=lambda _: self.execute(),
+            on_submit=lambda _: self._enter(),
+            on_change=lambda _: self._lesson_moved(),
             on_selection_change=self._selected,
         )
         self.editing_label = ft.Text("", size=12, visible=False)
@@ -368,9 +373,13 @@ class ClassPadApp:
         or beside it."""
         self.device = self.view != sizes.COMPUTER
         self.laid_out_for_touch = self.offers.touch
-        self.plan = skin.plan(
-            self.view, self.page.width, self.page.height, touch=self.laid_out_for_touch
-        )
+        width, height = self.page.width, self.page.height
+        lesson = self.tutorials
+        if lesson.on and lesson.beside:  # the device takes the room the panel leaves
+            width = max(1, (width or 0) - tutorials.panel.WIDTH - tutorials.GAP)
+        elif lesson.on:
+            height = max(1, (height or 0) - tutorials.BELOW_HEIGHT - tutorials.GAP)
+        self.plan = skin.plan(self.view, width, height, touch=self.laid_out_for_touch)
         self._style_menus()
         self._style_cassim_menus()
         self._style_entry()
@@ -456,8 +465,20 @@ class ClassPadApp:
                 )
             ]
         self.root.padding = skin.PHONE_MARGIN if plan.menus_on_device else skin.MARGIN
+        shown: list[ft.Control] = [ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)]
+        if lesson.on and lesson.beside:
+            shown = [
+                ft.Row(
+                    [device, lesson.box],
+                    spacing=tutorials.GAP,
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                )
+            ]
+        elif lesson.on:
+            shown.append(ft.Container(lesson.box, padding=ft.Padding.only(top=tutorials.GAP)))
         self.root.content = ft.Column(
-            [*above, ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)],
+            [*above, *shown],
             spacing=0,
             scroll=ft.ScrollMode.AUTO if plan.scrolls else None,  # a drag is the graph's
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -2073,6 +2094,8 @@ class ClassPadApp:
         )
         if key.italic or key.action == kb.EXE:  # x, y, z and EXE stand out, as on the device
             box.border = ft.Border.all(2, theme.key_outline)
+        if key.label == self.glow:
+            box.border = ft.Border.all(3, theme.panel_accent)
         return box
 
     def _draw_device_keys(self) -> None:
@@ -2203,6 +2226,7 @@ class ClassPadApp:
             alignment=ft.Alignment.CENTER,
             bgcolor=fill,
             border_radius=px(5),
+            border=ft.Border.all(px(2.5), theme.panel_accent) if key.label == self.glow else None,
         )
         return ft.Container(
             face,
@@ -2245,8 +2269,13 @@ class ClassPadApp:
 
     def set_view(self, view: str, *, chosen: bool) -> None:
         """Show `view`; one the person chose stays until the app closes (SDD-15 section 8.4)."""
+        if self.tutorials.on and view != sizes.HANDHELD:
+            return  # greyed while Tutorials is on
         self.view = view
         self.view_chosen = self.view_chosen or chosen
+        self._relayout()
+
+    def relayout(self) -> None:
         self._relayout()
 
     def _relayout(self) -> None:
@@ -2261,7 +2290,9 @@ class ClassPadApp:
         width, height = self.page.width, self.page.height
         landscape = sizes.is_landscape(width, height)
         turned, self.landscape = landscape != self.landscape, landscape
-        if sizes.repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
+        if self.tutorials.on:
+            pass  # Tutorials keeps the Handheld view
+        elif sizes.repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
             view = sizes.starting_view(width, height)
             if view != self.view:
                 self.set_view(view, chosen=False)
@@ -2345,6 +2376,7 @@ class ClassPadApp:
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         chosen = None if settings is None else basic_format.from_core(settings)
         await self._restore(chosen)
+        await self.tutorials.load()
         self.refresh()
         self.offer_shared(chosen)
         print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
@@ -2387,12 +2419,23 @@ class ClassPadApp:
         if name == "ctrl+z" and event.shift:
             name = "ctrl+y"  # `key_name` drops Shift from a command letter: this one is redo
         entry = self.entry2d
-        edits = {"ctrl+c": "copy", "ctrl+x": "cut", "ctrl+v": "paste"}
         if name is None:
             return
         if name == "Enter":
-            self.execute()
-        elif name == "Escape":
+            self._enter()
+            return
+        gate = self.gate
+        if gate is not None and not gate.allow_computer(name):
+            self.refresh()
+            return
+        self._entry_named(name, entry)
+        if gate is not None:
+            gate.ran()
+            self._lesson_moved()
+
+    def _entry_named(self, name: str, entry: Entry2D) -> None:
+        edits = {"ctrl+c": "copy", "ctrl+x": "cut", "ctrl+v": "paste"}
+        if name == "Escape":
             self._escape()
         elif name in edits:
             self.edit_action(edits[name])
@@ -2436,9 +2479,10 @@ class ClassPadApp:
             home=getattr(self.shell, "home", None) is not None,
             views=STANDARD_VIEWS,
             view=self.view,
-            panels=(keypad,),
+            panels=(keypad, Panel("tutorials", "Tutorials", shown=self.tutorials.on)),
             phone=sizes.page_is_phone(self.page),
             settings=False,
+            only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -2447,6 +2491,7 @@ class ClassPadApp:
             "home": self._home,
             "appearance": self.open_appearance,
             "panel:keypad": self.toggle_keypad,
+            "panel:tutorials": self.tutorials.toggle,
         }
         if action.startswith("view:"):
             self.set_view(action.removeprefix("view:"), chosen=True)
@@ -2499,6 +2544,8 @@ class ClassPadApp:
                 else ft.Padding.symmetric(horizontal=8, vertical=3)
             )
         rows = [self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)]
+        self.tutorials.draw()
+        self.glow = self.tutorials.glowing()
         self._style_entry()
         self._draw_entry(update=False)
         if self.device and self.editing is None:  # the entry line is the history's last line
@@ -2838,13 +2885,16 @@ class ClassPadApp:
             no_wrap=True,
         )
         size = (px(skin.soft_key_width(count)), px(skin.KEY_ROW_H)) if self.device else (58, 34)
-        return self._key_box(
+        box = self._key_box(
             label,
             (lambda _, key=key: self.press(key)) if key.enabled else None,
             size=size,
             bgcolor=theme.modifier_on if on else theme.key,
             tip=key.tip or None,
         )
+        if key.label == self.glow:
+            box.border = ft.Border.all(px(2.5) if self.device else 3, theme.panel_accent)
+        return box
 
     def _key_box(
         self,
@@ -2969,9 +3019,36 @@ class ClassPadApp:
         """A key, soft or hard: it types at the caret, or does its action. After Shift, a
         keypad key does its second function, or nothing if it has none here."""
         pressed = self._shifted(key)
-        if pressed is None or self._hard_action(pressed.action):
+        if pressed is None:
             return
-        key = pressed
+        gate = self.gate
+        if gate is not None and not gate.allow(pressed):
+            self.refresh()  # the panel says which key the step wants
+            return
+        self._press(pressed)
+        if gate is not None:
+            gate.ran()
+            self._lesson_moved()
+
+    def _lesson_moved(self) -> None:
+        """A lesson is open and something changed: the panel and the glowing key follow."""
+        if self.gate is not None and not self.busy:
+            self.gate.settled()
+            self.refresh()
+
+    def _enter(self) -> None:
+        """The computer's Enter: EXE, if a lesson open lets it."""
+        gate = self.gate
+        if gate is not None and not gate.allow_computer("Enter"):
+            self.refresh()
+            return
+        self.execute()
+        if gate is not None:
+            gate.ran()
+
+    def _press(self, key: kb.Key) -> None:
+        if self._hard_action(key.action):
+            return
         if self.two_d and key.action not in (kb.EXE, kb.CAPS, kb.PASTE):
             self._press_2d(key)
             return
@@ -3284,13 +3361,16 @@ class ClassPadApp:
 
     def insert_command(self, item: menus.Item) -> None:
         """Action: the command's text goes in at the caret."""
+        if self.gate is not None and not self.gate.choice(item):
+            self.refresh()  # not the step's item: the panel says which is
+            return
         self.press(kb.Key(item.label, item.text))
 
     def interact(self, command: str) -> None:
         """Interactive: the command takes the place of the selected part of the entry line, or
         goes in at the caret when nothing is selected (the dialog then asks for everything); a
         dialog asks for anything more, and the whole line then runs."""
-        if self.busy:
+        if self.busy or self._in_lesson():
             return
         if self.line_input:
             text = self.entry.value or ""
@@ -3379,16 +3459,47 @@ class ClassPadApp:
         self.refresh()
         self._set_entry("", field=self.entry)
 
+    def _to_calculate(self) -> str:
+        text = self.entry_text().strip()
+        if text and text[0] in CLASSPAD.syntax.ans_before:
+            text = "ans" + text  # as the device shows it; the 2D line has put it in already
+        return text
+
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it."""
-        text = self.entry_text().strip()
+        text = self._to_calculate()
         if not text or self.busy:
             return
-        if text[0] in CLASSPAD.syntax.ans_before:
-            text = "ans" + text  # as the device shows it; the 2D line has put it in already
         self.busy = True
         self.refresh()
         self.page.run_task(self._execute, text, self.editing)
+
+    async def calculate_entry(self) -> None:
+        """EXE, awaited: a lesson's Back replays its earlier steps with it."""
+        text = self._to_calculate()
+        if text and not self.busy:
+            self.busy = True
+            await self._execute(text, None)
+
+    def set_entry_text(self, text: str) -> None:
+        """Make the entry line read `text` (Show me's typing)."""
+        self._set_entry(text, field=self.entry)
+
+    def _in_lesson(self) -> bool:
+        """Whether a lesson open keeps this from running (not a key, not an Action item)."""
+        if self.gate is None or self.gate.other():
+            return False
+        self.refresh()
+        return True
+
+    def dump_document(self) -> str:
+        return self._dump(self.doc_name)
+
+    def keep_now(self) -> None:
+        self._autosave()
+
+    async def open_document(self, kept: document.Saved) -> None:
+        await self._open(kept)
 
     async def _execute(self, text: str, editing: int | None) -> None:
         try:
@@ -3438,8 +3549,8 @@ class ClassPadApp:
     def _autosave(self) -> None:
         """Keep the open document for a reload, unless it is half calculated or unchanged, or
         the one kept before has not been read back yet (that would write an empty one over it)."""
-        if self.busy or not self.restored:
-            return
+        if self.busy or not self.restored or self.tutorials.run is not None:
+            return  # a lesson's document is not the student's: theirs is kept as it was
         text = self._dump(self.doc_name)
         if text != self.autosaved:
             self.autosaved = text
@@ -3504,20 +3615,20 @@ class ClassPadApp:
         self.refresh()
 
     def open_saved(self) -> None:
-        if not self.busy:
+        if not self.busy and not self._in_lesson():
             self.saved.open()
 
     def save(self) -> None:
-        if not self.busy:
+        if not self.busy and not self._in_lesson():
             self.saved.save()
 
     def save_as(self) -> None:
-        if not self.busy:
+        if not self.busy and not self._in_lesson():
             self.saved.save_as()
 
     def import_file(self) -> None:
         """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
-        if not self.busy:
+        if not self.busy and not self._in_lesson():
             self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
 
     async def _import_file(self) -> None:
@@ -3608,7 +3719,7 @@ class ClassPadApp:
     def new_file(self) -> None:
         """Doc > New: an empty document with no variables and the same settings, asking first
         if work would be lost."""
-        if not self.busy:
+        if not self.busy and not self._in_lesson():
             self.saved.ask_discard(lambda: self.page.run_task(self._new_file))
 
     async def _new_file(self) -> None:
@@ -3619,7 +3730,7 @@ class ClassPadApp:
 
     def new_document(self) -> None:
         """Doc > New: an empty history (the variables stay, as on the device's Clear All)."""
-        if self.busy:
+        if self.busy or self._in_lesson():
             return
         self.area.clear()
         self.editing = None

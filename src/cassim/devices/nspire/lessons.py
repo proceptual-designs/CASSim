@@ -186,6 +186,9 @@ class LessonRun:
             return ""  # inside a template: no simple tail
         return linear_text(calculator.editor.root[calculator.editor.pos :])
 
+    def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
+        return typed_so_far(got, wanted, after)
+
     def perform(self, act: Act) -> None:
         """Do `act` as Show me and Back's replay do: through the gate, like the student's own.
         A menu item is chosen outright, and a typing act types what the entry still lacks."""

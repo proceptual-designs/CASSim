@@ -165,14 +165,15 @@ ACTION = (
     _menu(
         "Command",
         _c("Define", "Define "),
-        *_commands("DispStat Clear_a_z DelVar"),
+        *_commands("DispStat Clear_a_z"),
+        _c("DelVar", "DelVar "),  # a command, not a function: a space, as Define
     ),
 )
 # Interactive has the same submenus, its own Assistant, and Define (a dialog) last (book p. 24).
 INTERACTIVE = (*_BEFORE, _INTERACTIVE_ASSISTANT, *_AFTER, _c("Define"))
 
 # Commands the menus offer that are words of the language, not catalog functions.
-WORDS = frozenset({"and", "or", "xor", "not", "Define"})
+WORDS = frozenset({"and", "or", "xor", "not", "Define", "DelVar"})
 # The menus' commands the ClassPad dialect has. Kept here, not read from the catalog, because
 # loading the catalog loads SymPy, which the UI leaves to the engine; a test keeps it in step.
 READY = frozenset(

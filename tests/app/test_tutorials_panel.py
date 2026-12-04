@@ -27,6 +27,9 @@ class Calc:
     def after_cursor(self) -> str:
         return ""
 
+    def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
+        return L.typed_so_far(got, wanted, after)
+
     def result(self) -> str | None:
         return self.answer
 
