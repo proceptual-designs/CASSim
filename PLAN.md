@@ -92,7 +92,8 @@ cassim/
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
-                            Graphs models); screen.py, runner.py, document.py; ui/ (FLET: app.py joins state.py to views.py,
+                            Graphs models); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
+                            on the app's state, SDD-17); ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),

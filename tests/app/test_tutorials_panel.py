@@ -21,6 +21,12 @@ class Calc:
     def entry(self) -> str:
         return self.line
 
+    def same_entry(self, got: str, wanted: str) -> bool:
+        return L.same_entry(got, wanted)
+
+    def after_cursor(self) -> str:
+        return ""
+
     def result(self) -> str | None:
         return self.answer
 

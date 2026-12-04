@@ -166,6 +166,15 @@ class Calculator(Protocol):
         """The text in the entry line or the focused field."""
         ...
 
+    def same_entry(self, got: str, wanted: str) -> bool:
+        """Whether two entries are the same entry (`2x` and `2*x`, `a^2` and `a^(2)`). The
+        plain rule is `same_entry` below; a device may also read both and compare."""
+        ...
+
+    def after_cursor(self) -> str:
+        """The part of `entry()` after the cursor ("" at the end): `)` in `solve(|)`."""
+        ...
+
     def result(self) -> str | None:
         """The last result's text, or None while the engine is still working it out."""
         ...
@@ -214,15 +223,29 @@ ESCAPE = "esc"  # the key that is never refused: it closes what is open, as on t
 BACKSPACE = "backspace"
 
 
+_KEYS = str.maketrans(
+    "÷×−·", "/*-*"
+)  # what the keypad's operator keys type, as a lesson writes them
+
+
+def plain(text: str) -> str:
+    """An entry as lessons compare it: no spaces, and the keypad's ÷ × − as / * -."""
+    return "".join(text.split()).translate(_KEYS)
+
+
 def same_entry(got: str, wanted: str) -> bool:
-    """An entry compared with what the step wants: spaces do not count."""
-    return "".join(got.split()) == "".join(wanted.split())
+    """An entry compared with what the step wants: spaces and the keys' own signs aside."""
+    return plain(got) == plain(wanted)
 
 
-def typed_so_far(got: str, wanted: str) -> int | None:
-    """How many of `wanted`'s characters `got` already has, spaces aside, or None when `got`
-    has left the route (it is no longer the start of `wanted`)."""
-    have, want = "".join(got.split()), "".join(wanted.split())
+def typed_so_far(got: str, wanted: str, after: str = "") -> int | None:
+    """How many of `wanted`'s characters are already before the cursor, spaces aside, or None
+    when `got` has left the route. `after` is what `got` has after the cursor: a closing
+    bracket a command came with stays where it is while the rest is typed before it."""
+    have, want, tail = (plain(text) for text in (got, wanted, after))
+    if tail and have.endswith(tail) and want.endswith(tail) and len(want) >= len(have):
+        before = have[: len(have) - len(tail)]
+        return len(before) if want.startswith(before) else None
     return len(have) if want.startswith(have) else None
 
 
@@ -280,11 +303,10 @@ class Session:
         if act is None or self.mode is Mode.TEST:
             return None
         if isinstance(act, Type):
-            have = typed_so_far(self.calculator.entry(), act.text)
+            have = typed_so_far(self.calculator.entry(), act.text, self.calculator.after_cursor())
             if have is None:
                 return Target(Key(BACKSPACE))
-            wanted = "".join(act.text.split())
-            return Target(act, wanted[have : have + 1])
+            return Target(act, plain(act.text)[have : have + 1])
         return Target(act)
 
     # -- the gate -------------------------------------------------------------------------------
@@ -345,7 +367,9 @@ class Session:
         while not self.finished:
             step = self.lesson.steps[self.step]
             act = self.next_act
-            if isinstance(act, Type) and same_entry(self.calculator.entry(), act.text):
+            if isinstance(act, Type) and self.calculator.same_entry(
+                self.calculator.entry(), act.text
+            ):
                 self.done_acts += 1
                 continue
             if not self._outcome(step):
@@ -358,7 +382,7 @@ class Session:
             case Did():
                 return route_done
             case Entry(text):
-                return same_entry(self.calculator.entry(), text)
+                return self.calculator.same_entry(self.calculator.entry(), text)
             case Holds(check):
                 return self.calculator.holds(check)
             case Result(text):

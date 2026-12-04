@@ -21,6 +21,12 @@ class Toy:
     def entry(self) -> str:
         return self.line
 
+    def same_entry(self, got: str, wanted: str) -> bool:
+        return L.same_entry(got, wanted)
+
+    def after_cursor(self) -> str:
+        return ""
+
     def result(self) -> str | None:
         return None if self.busy else self.answer
 
@@ -213,6 +219,10 @@ def test_entries_compare_without_their_spaces() -> None:
     assert not L.same_entry("solve(x^2=4)", "solve(x^2=4,x)")
     assert L.typed_so_far("sol ve(", "solve(x)") == 6
     assert L.typed_so_far("solvw", "solve(x)") is None
+    assert L.same_entry("1÷3 − 2×x", "1/3-2*x")  # the keypad's own signs
+    assert L.typed_so_far("solve()", "solve(x^2=9,x)", ")") == 6  # the cursor is in the brackets
+    assert L.typed_so_far("solve(x^2)", "solve(x^2=9,x)", ")") == 9
+    assert L.typed_so_far("solve(y)", "solve(x^2=9,x)", ")") is None
 
 
 def test_a_hint_names_each_kind_of_target() -> None:

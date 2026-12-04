@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
 from cassim.core.settings import Settings
@@ -258,6 +258,22 @@ def _graph_entry_menu() -> MenuItem:
     )
 
 
+class Gate(Protocol):
+    """A tutorial lesson's say over what runs (SDD-17 section 6.1)."""
+
+    def allow(self, binding: Binding) -> bool:
+        """Whether a key, tap or menu key may run."""
+        ...
+
+    def choice(self, binding: Binding) -> bool:
+        """Whether the item just chosen from a menu may run (the menu has closed)."""
+        ...
+
+    def ran(self, binding: Binding) -> None:
+        """The binding `allow` let through has run."""
+        ...
+
+
 class AppState:
     """Everything the views draw. A profile supplies the keymaps and keypad (FR-DEV-007)."""
 
@@ -301,6 +317,8 @@ class AppState:
         # unsaved changes (a new document)
         self.ask_discard: Callable[[Callable[[], None]], None] | None = None
         self.on_new_document: Callable[[], None] | None = None  # set by the GUI
+        self.gate: Gate | None = None  # set while a tutorial lesson is open
+        self._gated = False  # inside a binding the gate has already let through
         self.pad_scale = 1.0  # the keypad's own scale: the screen's times the splitter's ratio
         self.scale = 1.0  # Handheld mode draws everything this many times larger (FR-DEV-004)
 
@@ -542,7 +560,22 @@ class AppState:
         self.run(Binding("paste", text))
 
     def run(self, binding: Binding) -> None:
-        """Do a binding: document actions here, everything else on the current page."""
+        """Do a binding: document actions here, everything else on the current page. A lesson's
+        gate is asked first (SDD-17 section 6.1): what it refuses does not run."""
+        gate = self.gate
+        if gate is None or self._gated:
+            self._run(binding)
+            return
+        if not gate.allow(binding):
+            return
+        self._gated = True  # what this binding sets off (a menu's chosen item) is part of it
+        try:
+            self._run(binding)
+        finally:
+            self._gated = False
+        gate.ran(binding)
+
+    def _run(self, binding: Binding) -> None:
         if binding.action in ("delete_word_left", "delete_word_right"):
             # ctrl with Backspace or Delete: the word is selected, then deleted
             left = binding.action == "delete_word_left"
@@ -1683,7 +1716,7 @@ class AppState:
         self._remember_catalog()
         if not self.menu.open:
             self.menu = None
-        if chosen is not None:
+        if chosen is not None and (self.gate is None or self.gate.choice(chosen)):
             self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
