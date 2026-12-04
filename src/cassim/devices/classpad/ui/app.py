@@ -16,6 +16,11 @@ and runs the line (`cassim.devices.classpad.menus`).
 The ⚙ menu opens Basic Format and Default Setup, and the Edit menu works on the entry line, with
 Clear All Variables and Clear All asking first (`menus.EDIT`, `menus.SETTINGS`).
 
+Graph & Table's menu bar and toolbar are those of its active window, the Graph Editor, the graph
+or the table (`menus.GRAPH_MENUS`, `_graph_tools`; SDD-16 section 5.2). The Graph Editor's
+selected line is a 2D line like Main's (`graph_2d`), and a line's style area opens Style
+Settings. Trace and G-Solve keep the cursor keys until a Graph Editor line is tapped.
+
 The Doc menu is the shared one (SDD-15 section 9.4; decision 0033): Open, Save and Save as keep
 documents by name in the app's storage, Import and Export use `.cassim.json` files, and the work
 is kept through a reload. A document holds the Basic Format and the entries; opening one
@@ -3804,26 +3809,27 @@ class ClassPadApp:
         if self.line_input:
             holder.content, holder.on_click = field, None
             return
-        size = self.plan.px(14) if self.device else 16
+        size = self.plan.px(15) if self.device else 16
+        selected = name == self.graph_line and self.editor_focused
+        theme = self.theme
+        if not (self.device or selected):  # Computer view's editor is on the dark panel
+            theme = dataclasses.replace(theme, screen_text=theme.panel_text)
         if name == self.graph_line:
             line = MathLine(
-                self.theme,
+                theme,
                 size,
                 lambda path, pos: self._place_graph(path, pos, extend=False),
                 hold=lambda path, pos: self._place_graph(path, pos, extend=True),
             )
             content: ft.Control = line.build(self.graph_2d.editor)
-            selected = self.editor_focused
         else:
             text = field.value or ""
             row = result_row(text, CLASSPAD.name) if text else None
-            colour = self.theme.screen_text if self.device else self.theme.panel_text
             content = (
-                draw(list(row), self.theme, size)
+                draw(list(row), theme, size)
                 if row is not None
-                else ft.Text(text, size=size, color=colour)
+                else ft.Text(text, size=size, color=theme.screen_text)
             )
-            selected = False
         holder.content = ft.Row([content], scroll=ft.ScrollMode.AUTO)
         holder.on_click = None if name == self.graph_line else lambda _: self._graph_tapped(name)
         holder.bgcolor = self.theme.selection if selected and not self.device else None
