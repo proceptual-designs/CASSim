@@ -3107,7 +3107,7 @@ class ClassPadApp:
 
     def _move_caret(self, step: int) -> None:
         if self.two_d:
-            self.entry2d.session.move("left" if step < 0 else "right")
+            self.entry2d.move("left" if step < 0 else "right")
             self._draw_entry()
             return
         start, end = sorted(self.selection)
@@ -3123,7 +3123,7 @@ class ClassPadApp:
             self._graph_line(step)
             return
         if self.two_d and self.entry2d.editor.path:  # in a template: its box above or below
-            self.entry2d.session.move("up" if step < 0 else "down")
+            self.entry2d.move("up" if step < 0 else "down")
             self._draw_entry()
             return
         count = len(self.area.pairs)

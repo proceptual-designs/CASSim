@@ -143,6 +143,12 @@ class Entry2D:
             for _ in range(key.back):
                 session.move("left")
 
+    def move(self, name: str) -> None:
+        """The keypad's cursor keys. The arrows walk the boxes the ClassPad's own templates say
+        they do (degrees, minutes and seconds), as the computer's arrows do in `key`."""
+        with using(NAME):
+            self.session.move(name)
+
     def _grow_matrix(self, spec: str) -> bool:
         """A matrix key pressed with the cursor in a matrix's cell makes that matrix bigger, as
         on the device: the row matrix key adds a column, the column matrix key a row, and the
