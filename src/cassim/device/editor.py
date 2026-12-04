@@ -20,7 +20,7 @@ from enum import StrEnum
 from cassim.core.builtin_names import is_builtin, spelling
 from cassim.core.dialect import default_dialect
 from cassim.device.accents import next_accent
-from cassim.device.templates import GRIDS, SPECS, WALKED, Kind
+from cassim.device.templates import GRIDS, SPECS, WALKED, Kind, spec_of
 
 __all__ = [
     "EMPTY_SLOT",
@@ -76,6 +76,9 @@ class Editor:
         # An operator typed first on an empty line gets `Ans` in front (the Calculator's entry
         # line only: a graph or a cell entry line does not do it). See `device.entry_session`.
         self.ans_prefix = ans_prefix
+        # What is put in front, and for which operators: a device's own (`ans` on the ClassPad)
+        self.ans_text = "Ans"
+        self.ans_operators: frozenset[str] = _ANS_OPERATORS
         self.root: Row = []
         self.path: list[tuple[int, int]] = []
         self.pos = 0
@@ -190,9 +193,9 @@ class Editor:
         if char == "," and not quoted and self.path and self._parent().kind is Kind.LIST:
             self._split_list_cell()
             return
-        if self.ans_prefix and char in _ANS_OPERATORS and not self.root:
-            self.root.extend("Ans")
-            self.pos = 3
+        if self.ans_prefix and char in self.ans_operators and not self.root:
+            self.root.extend(self.ans_text)
+            self.pos = len(self.ans_text)
         if char == "^" and not quoted:
             self.insert_template(Kind.POWER)
         elif char == "√" and not quoted:
@@ -684,6 +687,8 @@ class Editor:
         target = slot
         if parent.kind is Kind.FRACTION and slot == from_slot:
             target = 1 - from_slot
+        elif parent.kind is Kind.MIXED and slot == from_slot + 1:  # its fraction's two boxes
+            target = 2 - from_slot
         elif parent.kind in GRIDS and 0 <= slot + step * parent.cols < len(parent.slots):
             target = slot + step * parent.cols
         if target != slot:
@@ -1119,7 +1124,7 @@ def _linear(row: Row) -> str:
         if isinstance(node, str):
             out.append(node)
             continue
-        spec = SPECS[node.kind]
+        spec = spec_of(node.kind)  # the line form of the dialect in use (`templates.using`)
         text = spec.linear([_linear(slot) for slot in node.slots], node.cols)
         out.append(("*" if spec.joins and out and out[-1][-1:] in _JOINS else "") + text)
     return "".join(out)
@@ -1148,6 +1153,7 @@ _SMALLER: dict[Kind, tuple[int, ...]] = {
     Kind.SUM: (1, 1, 1, 0),
     Kind.PRODUCT: (1, 1, 1, 0),
     Kind.LIMIT: (1, 1, 2, 0),
+    Kind.MIXED: (0, 1, 1),
 }
 
 

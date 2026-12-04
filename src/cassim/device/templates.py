@@ -11,7 +11,9 @@ sets every kind declared here.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Generator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -38,6 +40,7 @@ class Kind(StrEnum):
     PRODUCT = "product"  # variable, lower, upper, expression
     LIMIT = "limit"  # variable, point, direction (+ or -, may be empty), expression
     LIST = "list"  # the elements of {a, b, c}; typing a comma starts the next one
+    MIXED = "mixed"  # a mixed number: whole part, numerator, denominator
 
 
 type Writer = Callable[[list[str], int], str]  # slots' text (Tab order) and a grid's columns
@@ -103,6 +106,16 @@ def _limit(s: list[str], _cols: int) -> str:
     text = s[2].strip().replace("−", "-")
     direction = "," + {"+": "1", "-": "-1"}.get(text, text) if text else ""
     return f"limit({s[3]},{s[0]},{s[1]}{direction})"
+
+
+def _mixed_linear(s: list[str], _: int) -> str:
+    """A mixed number as a sum. A negative whole part takes the fraction with it (-2 1/3 is
+    -2-1/3), and an empty one leaves the fraction alone."""
+    whole, fraction = s[0].strip(), f"(({s[1]})/({s[2]}))"
+    if not whole:
+        return fraction
+    sign = "-" if whole[0] in "-−" else "+"
+    return f"({whole}{sign}{fraction})"
 
 
 SPECS: dict[Kind, Spec] = {
@@ -177,6 +190,13 @@ SPECS: dict[Kind, Spec] = {
         _limit,
         walked=True,
     ),
+    # Written as a sum in brackets, so a minus in front takes the whole number: -(2+1/3)
+    Kind.MIXED: Spec(
+        3,
+        lambda s, _: rf"{s[0]}\frac{{{s[1]}}}{{{s[2]}}}",
+        _mixed_linear,
+        walked=True,
+    ),
     Kind.LIST: Spec(
         0,
         lambda s, _: r"\left\{" + r",\,".join(s) + r"\right\}",
@@ -184,6 +204,47 @@ SPECS: dict[Kind, Spec] = {
         grid=0,
     ),
 }
+
+# ---- a dialect's own line forms ------------------------------------------------------------------
+#
+# The table above is the Nspire's text. A dialect whose line form differs for a kind (the
+# ClassPad's `log(base,value)`, `diff(` and `lim(`) registers what differs; the slots, the
+# drawing and the walking stay the kind's own. `using` names the dialect for the code that
+# writes or reads line text inside it.
+
+_OWN: dict[str, dict[Kind, Spec]] = {}
+_USING: ContextVar[str] = ContextVar("template_dialect", default="")
+
+
+def register(dialect: str, specs: Mapping[Kind, Spec]) -> None:
+    """A dialect's own line forms, by kind. Each must keep the kind's number of slots."""
+    for kind, spec in specs.items():
+        if spec.slots != SPECS[kind].slots or spec.grid != SPECS[kind].grid:
+            msg = f"{dialect}'s {kind} must keep the kind's slots"
+            raise ValueError(msg)
+    _OWN[dialect] = dict(specs)
+
+
+@contextlib.contextmanager
+def using(dialect: str) -> Generator[None]:
+    """Write and read line text as `dialect` does, inside the block ("" is the table above)."""
+    token = _USING.set(dialect)
+    try:
+        yield
+    finally:
+        _USING.reset(token)
+
+
+def spec_of(kind: Kind) -> Spec:
+    """The kind's spec in the dialect in use."""
+    return _OWN.get(_USING.get(), {}).get(kind, SPECS[kind])
+
+
+def specs_in_use() -> list[tuple[Kind, Spec]]:
+    """Every kind with its spec in the dialect in use, in the table's order."""
+    own = _OWN.get(_USING.get(), {})
+    return [(kind, own.get(kind, spec)) for kind, spec in SPECS.items()]
+
 
 # Templates whose slots form a grid: Up and Down move between rows, Backspace steps back a cell.
 # The number is the fixed width (0: chosen when the template is made).

@@ -1399,11 +1399,23 @@ def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None
                     convert_region(text, 0, len(text))
                     == f"x{symbol.text[:1] if symbol.caret else symbol.text} "
                 ), typed
-    buttons = [b for row in palette(lambda _: None, "f", []).controls[1::2] for b in row.controls]  # ty: ignore[unresolved-attribute]
+    rows = palette(lambda _: None, "f", []).controls[1::2]
+    buttons = [b for row in rows for b in row.controls if isinstance(b, ft.TextButton)]  # ty: ignore[unresolved-attribute]
+    # wide: the templates, and ᴇ, shown between two boxes
     templates = sum(1 for _, group in SYMBOL_GROUPS for symbol in group if symbol.caret)
-    assert sum(1 for b in buttons if b.width == TEMPLATE_WIDTH) == templates
-    powers = [b.content.value for b in buttons[8:24]]
-    assert all(label.startswith("□") for label in powers)  # on a box: readable on a phone
+    assert sum(1 for b in buttons if b.width == TEMPLATE_WIDTH) == templates + 1
+    # A power is a box with plain text raised beside it: the superscript characters come from
+    # different fonts, and as labels some did not show on a phone (Simon, 2026-12-04)
+    powers = [b.content.controls for b in buttons[8:24]]
+    assert all(box.value == "□" for box, _ in powers)
+    raised = [lifted.content.value for _, lifted in powers]
+    assert raised[:4] == ["2", "3", "−1", "0"]
+    assert raised[-1] == "(□)"
+    assert not any(char in "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ˣⁿ⁽⁾" for text in raised for char in text)
+    # ᴇ writes a number, so a divider sets it apart from the constants
+    constants = rows[3].controls  # ty: ignore[unresolved-attribute]
+    assert [type(c).__name__ for c in constants] == ["TextButton"] * 3 + ["Container", "TextButton"]
+    assert constants[-1].content.value == "□ᴇ□"
 
 
 def test_a_line_number_hints_at_its_step_and_the_call_window_steps_back() -> None:

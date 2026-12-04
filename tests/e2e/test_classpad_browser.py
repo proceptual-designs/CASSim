@@ -13,11 +13,16 @@ from __future__ import annotations
 import time
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Page, ViewportSize
 
 pytestmark = pytest.mark.e2e
 
 ENTRY = "Type an entry, then EXE (Enter)"
+# Where the soft keyboard's Line key is in Computer view at 1280 by 800: the keys are drawn, with
+# no role or name to find them by. `line_input` fails if the text field does not appear.
+VIEWPORT: ViewportSize = {"width": 1280, "height": 800}
+LINE_KEY = (552, 555)
+FRACTION_KEY = (613, 555)
 # Each flow is the entries a student types into Main, in order, and the results the ClassPad
 # shows. Checked against the engine; [TBC] on ClassPad Manager for the decimals' digits.
 METHODS_FLOWS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -78,6 +83,21 @@ class ClassPadPage:
         assert started, f"the ClassPad did not start: {self.logs}"
         page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
 
+    def line_input(self):
+        """Tap the Line key: Main's entry line becomes the text field these flows type into."""
+        self.page.mouse.click(*LINE_KEY)
+        entry = self.page.get_by_role("textbox", name=ENTRY)
+        entry.wait_for(timeout=15000)
+        return entry
+
+    def type_2d(self, text: str) -> str:
+        """Type into the 2D entry line (a drawing: the page's own keys) and EXE."""
+        before = len(self.lines("RESULT"))
+        self.page.keyboard.type(text, delay=80)
+        self.page.keyboard.press("Enter")
+        assert self.wait(lambda: len(self.lines("RESULT")) > before, 120), self.logs
+        return self.lines("RESULT")[-1]
+
     def lines(self, kind: str) -> list[str]:
         prefix = f"CASSIM: {kind} "
         return [line.removeprefix(prefix) for line in self.logs if line.startswith(prefix)]
@@ -111,10 +131,10 @@ class ClassPadPage:
 def test_methods_flows_in_main(browser: Browser, site) -> None:
     """FR-CPD-005, FR-PROF-013: the ClassPad opens on the testing site and Main calculates the
     Methods flows, typed as a student would."""
-    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page = browser.new_page(viewport=VIEWPORT)
     try:
         app = ClassPadPage(page, site[1])
-        entry = page.get_by_role("textbox", name=ENTRY)
+        entry = app.line_input()
         for flow, steps in METHODS_FLOWS.items():
             for text, expected in steps:
                 assert app.type_into(entry, text, "RESULT") == expected, f"{flow}: {text}"
@@ -122,9 +142,46 @@ def test_methods_flows_in_main(browser: Browser, site) -> None:
         page.close()
 
 
+def test_the_2d_entry_line_takes_the_computers_keys(browser: Browser, site) -> None:
+    """FR-DEV-001, FR-CALC-004: Main starts with template input, a drawing with no text field;
+    typed keys reach it, `/` between numbers is kept as typed, and Enter is EXE."""
+    page = browser.new_page(viewport=VIEWPORT)
+    try:
+        app = ClassPadPage(page, site[1])
+        assert page.get_by_role("textbox", name=ENTRY).count() == 0
+        assert app.type_2d("7*6") == "42"
+        assert app.type_2d("1/4+1/4") == "1/2"
+        assert app.type_2d("ans+1") == "3/2"
+        assert app.type_2d("+1") == "5/2"  # an operator first works on ans
+        # Tab goes to the fraction's next box and stays the page's: the keys after it still
+        # reach the entry line (it moved the browser's focus too: Simon, 2026-12-04)
+        page.mouse.click(*FRACTION_KEY)
+        page.keyboard.type("1", delay=80)
+        page.keyboard.press("Tab")
+        assert app.type_2d("4") == "1/4"
+        assert app.type_2d("7*6") == "42"
+    finally:
+        page.close()
+
+
+def test_tab_stays_the_calculators_in_handheld_view(browser: Browser, site) -> None:
+    """FR-DEV-001: in Handheld view on a computer, Tab does not take the keys away from the
+    entry line (on a page without the site's key script it did: Simon, 2026-12-04)."""
+    page = browser.new_page(viewport={"width": 430, "height": 900})
+    try:
+        app = ClassPadPage(page, site[1])
+        page.keyboard.type("1", delay=80)
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        assert app.type_2d("2") == "12"
+        assert app.type_2d("7*6") == "42"
+    finally:
+        page.close()
+
+
 def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
     """FR-CPD-005: Graph & Table draws the cubic, and G-Solve finds its maximum and minimum."""
-    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page = browser.new_page(viewport=VIEWPORT)
     try:
         app = ClassPadPage(page, site[1])
         page.get_by_role("button", name="Graph & Table").click()

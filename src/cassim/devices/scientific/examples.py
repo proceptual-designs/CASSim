@@ -64,6 +64,8 @@ def missing(index: int, layout: Layout, modes: tuple[str, ...] | None = None) ->
     """Why the calculator behind these keys cannot show the example ("" when it can). `modes`
     are the modes switched on (the layout's own, and TABLE when that extra is on)."""
     title = EXAMPLES[index][0]
+    if layout.dialect == "ti":  # its statistics are in the data editor, its keys its own
+        return f"The examples are in the fx-82's keys: there are none for the {layout.title} yet."
     if title.startswith("Table") and "TABLE" not in (layout.modes if modes is None else modes):
         if offers_table(layout):
             return "TABLE is an extra mode: switch it on in CASSim ▸ Settings first."

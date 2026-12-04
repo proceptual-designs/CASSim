@@ -229,6 +229,39 @@ def _menu_bar_item(
     )
 
 
+def popup_items(
+    sections: Sequence[Section], run: Callable[[str], None], theme: Theme
+) -> list[ft.PopupMenuItem]:
+    """The same items for a `PopupMenuButton`, whose button can be any control: plain text in
+    the title on a calculator's skin, where a menu bar's button would not sit in the line."""
+    marked = any(item.mark for section in sections for item in section)
+    items: list[ft.PopupMenuItem] = []
+    for number, section in enumerate(sections):
+        if number:
+            items.append(ft.PopupMenuItem())  # drawn as a divider
+        for item in section:
+            glyph = MARKS[item.mark] if item.mark and item.on else ""
+            mark = ft.Text(glyph, size=13, style=ft.TextStyle(font_family_fallback=MARK_FONTS))
+            row: list[ft.Control] = [ft.Container(mark, width=16)] if marked else []
+            row.append(ft.Text(item.label, size=14, expand=True))
+            if item.shortcut:
+                row.append(ft.Text(item.shortcut, size=12, color=theme.menu_hint))
+            action = item.action
+            items.append(
+                ft.PopupMenuItem(
+                    content=ft.Semantics(
+                        content=ft.Row(row, spacing=8, tooltip=item.hint or None),
+                        label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
+                    ),
+                    on_click=lambda _, action=action: run(action),
+                    disabled=not item.enabled,
+                    height=36,
+                    data=action,
+                )
+            )
+    return items
+
+
 def fill_cassim_menu(
     menu: ft.SubmenuButton,
     offers: BrowserOffers,

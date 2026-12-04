@@ -961,6 +961,8 @@ def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson,
             return MS_LESSONS + MS_EXTRA
         case "sharp":
             return SHARP_LESSONS + SHARP_EXTRA
+        case "ti":
+            return ()  # the TI MultiView's lessons need its own keys and captures (PLAN.md MS)
     return tuple(
         lesson for lesson in LESSONS if not lesson.needs_mode or lesson.needs_mode in modes
     )
@@ -970,7 +972,7 @@ def layout_state(layout: layouts.Layout, *, table: bool = False) -> ScientificSt
     """A fresh calculator behind this layout's keys (with the TABLE extra when `table`)."""
     state = ScientificState()
     modes = layouts.modes_for(layout, table=table)
-    state.use_layout(modes, linear=layout.linear, dialect=layout.dialect)
+    state.use_layout(modes, linear=layout.linear, dialect=layout.dialect, model=layout.id)
     state.reset()
     return state
 

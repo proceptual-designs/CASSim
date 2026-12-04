@@ -3,8 +3,9 @@
 The tabs and key positions follow the device: digest section 2.4, checked against videos for
 Math1 and Math3 (`cp-video-notes.md` in the evidence repository). Each key puts its text into the
 entry line at the caret, in the spelling the ClassPad dialect reads: `ⅈ` for the i key, `ⅇ^(` for
-`e^■`, `abs(` for `|■|`. Templates (2D input) come later; until then the Line key is greyed and a
-template key types its line form.
+`e^■`, `abs(` for `|■|`. That is line input, which the Line key turns on; with it off (as the
+device starts) Main's entry line takes templates, and `entry.TEMPLATES` says which key puts in
+which. The Graph Editor's lines are always typed in line form.
 
 The math sets share a top row (Line, fraction, √, π, ⇒) and a bottom row (back, copy, paste, ans,
 EXE). Nothing here imports Flet.
@@ -25,7 +26,7 @@ SETTINGS, MENU, MAIN, RESIZE, SWAP, ROTATE, ESC = (
 )  # fmt: skip
 # Keys for what CASSim does not build yet: Main has one window, so Resize and Swap do nothing,
 # and Rotate waits for the views to turn. They are drawn greyed.
-NOT_BUILT = frozenset({LINE, RESIZE, SWAP, ROTATE})
+NOT_BUILT = frozenset({RESIZE, SWAP, ROTATE})
 
 
 @dataclass(frozen=True)
@@ -65,8 +66,8 @@ def _letter(letter: str) -> Key:
 
 
 _TOP = (
-    Key("Line", action=LINE, tip="Template (2D) input comes later: entries are typed in line form"),
-    _key("■/■", "/", "Fraction: typed as /"),
+    Key("Line", action=LINE, tip="Line input: type entries as text, or with templates when off"),
+    _key("■/■", "/", "Fraction (a / in line input)"),
     _key("√■", "√(", "Square root"),
     _key("π"),
     _key("⇒", tip="Store: value⇒name"),
@@ -99,9 +100,9 @@ MATH1 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
         ),
         (
-            # The mixed fraction template (ClassPad emulator check 1, D1-math1-keyboard): greyed
-            # until 2D input, as its line form is not known
-            Key("■■/■", tip="Mixed fraction: comes with 2D input"),
+            # The mixed number template (ClassPad emulator check 1, D1-math1-keyboard). Its
+            # line form on the device is not known: CASSim writes it as a sum, (2+1/3)
+            Key("■■/■", "(+/)", back=3, tip="Mixed number"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
             _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
             _pair("{ }"),
@@ -112,7 +113,6 @@ MATH1 = Keyboard(
     ),
 )
 
-_MATRIX_TIP = "Matrix template, typed in line form"  # check 1, D1-math2-keyboard
 MATH2 = Keyboard(
     "Math2",
     (
@@ -135,9 +135,14 @@ MATH2 = Keyboard(
             _key("lim", "lim(", "Limit: lim(expression,variable,point)"),
         ),
         (
-            Key("[■ ■]", "[[,]]", back=3, tip=_MATRIX_TIP),
-            Key("[■;■]", "[[][]]", back=4, tip=_MATRIX_TIP),
-            Key("[■■;■■]", "[[,][,]]", back=6, tip=_MATRIX_TIP),
+            Key("[■ ■]", "[[,]]", back=3, tip="1×2 row matrix; in a matrix, adds a column"),
+            Key("[■;■]", "[[][]]", back=4, tip="2×1 column matrix; in a matrix, adds a row"),
+            Key(
+                "[■■;■■]",
+                "[[,][,]]",
+                back=6,
+                tip="2×2 square matrix; in a matrix, adds a row and a column",
+            ),
             _key("Σ", "Σ(", "Sum: Σ(expression,variable,lower,upper)"),
             _key("Π", "Π(", "Product: Π(expression,variable,lower,upper)"),
         ),
@@ -162,8 +167,8 @@ MATH3 = Keyboard(
             _key("dSlv", "dSolve(", "dSolve(equation,x,y) or with conditions"),
             _key("'", tip="Prime: y'"),
             # The piecewise brace, a 2D template (How Do I book p. 53 and its screens; a video's
-            # blurred `"` was this key). Greyed until 2D input: its line form is not known.
-            Key("{■■", tip="Piecewise function: comes with 2D input"),
+            # blurred `"` was this key). Greyed: its line form is not known.
+            Key("{■■", tip="Piecewise function: not built yet"),
             _key("|", tip="With: expression|condition"),
         ),
         (_key("<"), _key(">"), _pair("( )"), _pair("{ }"), _pair("[ ]")),
@@ -248,12 +253,55 @@ NUMBER = Keyboard(
     ),
 )
 
-NAMES = ("Math1", "Math2", "Math3", "Trig", "Var", "abc", "Number")
+_SEQUENCE_TIP = "Sequences come with the Sequence application"
+_TRANSFORM_TIP = "Not in CASSim's ClassPad yet"
+
+
+def _later(label: str, tip: str) -> Key:
+    """A key the device has and CASSim does not yet: it keeps its place, greyed."""
+    return Key(label, tip=tip)
+
+
+# The Advance keyboard (check 1, D1-advance-keyboard): the sequence terms and the transforms are
+# on the device only so far.
+ADVANCE = Keyboard(
+    "Advance",
+    (
+        (
+            _TOP[0],
+            _key("int", "int(", "The integer part"),
+            _key("!", tip="Factorial"),
+            _key("nPr", "nPr(", "Permutations"),
+            _key("nCr", "nCr(", "Combinations"),
+        ),
+        (
+            _later("aₙ", _SEQUENCE_TIP),
+            _later("bₙ", _SEQUENCE_TIP),
+            _later("cₙ", _SEQUENCE_TIP),
+            _key("rSlv", "rSolve(", "Solve a recurrence relation"),
+        ),
+        (_later("ₙ₊₁", _SEQUENCE_TIP), _later("ₙ₊₂", _SEQUENCE_TIP), _letter("n")),
+        (
+            _later("ℱ", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("ℱ⁻¹", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("ℒ", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("ℒ⁻¹", _TRANSFORM_TIP),  # noqa: RUF001
+            _later("Γ", _TRANSFORM_TIP),
+        ),
+        (_later("δ", _TRANSFORM_TIP), _later("δ(n)", _TRANSFORM_TIP), _later("H", _TRANSFORM_TIP)),
+        _BOTTOM,
+    ),
+)
+
+CATALOG = "Catalog"  # a list, not a grid of keys (`catalog_list.py`)
+PAGE_ONE = 6  # the tabs before ▼: Math1 to abc
+NAMES = ("Math1", "Math2", "Math3", "Trig", "Var", "abc", CATALOG, "Advance", "Number")
 
 
 def keyboard(name: str, *, capitals: bool = False) -> Keyboard:
     """The keyboard on tab `name`; Var and abc show capitals after CAPS."""
-    fixed = {"Math1": MATH1, "Math2": MATH2, "Math3": MATH3, "Trig": TRIG, "Number": NUMBER}
+    fixed = {"Math1": MATH1, "Math2": MATH2, "Math3": MATH3, "Trig": TRIG, "Number": NUMBER,
+             "Advance": ADVANCE}  # fmt: skip
     if name in fixed:
         return fixed[name]
     if name == "Var":

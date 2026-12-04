@@ -43,6 +43,10 @@ class Token:
     sup: str = ""  # shown raised in natural display (x², x⁻¹)
 
 
+# The TI MultiView's seven memory variables, on one key pressed again for the next.
+TI_VARIABLES = ("x", "y", "z", "t", "a", "b", "c")
+
+
 def _tokens() -> dict[str, Token]:
     table: dict[str, Token] = {digit: Token("digit", digit) for digit in "0123456789"}
     table["."] = Token("dot", ".")
@@ -55,11 +59,16 @@ def _tokens() -> dict[str, Token]:
     for name in (
         "sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹", "sinh", "cosh", "tanh", "sinh⁻¹",
         "cosh⁻¹", "tanh⁻¹", "log", "ln", "Pol", "Rec", "GCD", "LCM", "Rnd", "RanInt#",
+        "randint", "R▸Pr", "R▸Pθ", "P▸Rx", "P▸Ry",
+        # the TI-34 MultiView's math, log and trig menus
+        "lcm", "gcd", "abs", "round", "iPart", "fPart", "min", "max", "remainder", "³√", "10^",
+        "e^",
     ):  # fmt: skip
         table[f"{name}("] = Token("func", f"{name}(")
-    for name, text in (("π", "π"), ("e", "e"), ("Ran#", "Ran#"), ("ten", "10")):
+    table["int÷"] = Token("op", " int÷ ")  # the TI-34's integer divide: quotient and remainder
+    for name, text in (("π", "π"), ("e", "e"), ("Ran#", "Ran#"), ("rand", "rand"), ("ten", "10")):
         table[name] = Token("const", text)
-    for name in ("A", "B", "C", "D", "E", "F", "M", "X", "Y", "Ans", "PreAns"):
+    for name in ("A", "B", "C", "D", "E", "F", "M", "X", "Y", "Ans", "PreAns", *TI_VARIABLES):
         table[name] = Token("var", name)
     for name in (
         "n", "x̄", "σx", "sx", "ȳ", "σy", "sy", "Σx", "Σx²", "Σy", "Σy²", "Σxy", "minX", "maxX",
@@ -68,6 +77,13 @@ def _tokens() -> dict[str, Token]:
         table[name] = Token("statvar", name)
     for name, text in (("regA", "A"), ("regB", "B"), ("regC", "C")):
         table[name] = Token("statvar", text)
+    # the TI MultiView's StatVars, where their names differ; a and b are the regression line's
+    for name in ("Sx", "Sy", "MinX", "MaxX", "MinY", "MaxY", "Med"):
+        table[name] = Token("statvar", name)
+    for name, text in (("stat_a", "a"), ("stat_b", "b")):
+        table[name] = Token("statvar", text)
+    for name in ("x′", "y′"):  # noqa: RUF001 (its predicted x and y, with prime marks)
+        table[f"{name}("] = Token("func", f"{name}(")
     for name, text in (("x̂", "x̂"), ("ŷ", "ŷ"), ("x̂1", "x̂₁"), ("x̂2", "x̂₂")):
         table[name] = Token("estimator", text)
     table["²"] = Token("postfix", "²", sup="2")
@@ -76,7 +92,12 @@ def _tokens() -> dict[str, Token]:
     table["!"] = Token("postfix", "!")
     table["%"] = Token("postfix", "%")
     table["dms"] = Token("postfix", "°")
+    table["min"] = Token("postfix", "′")  # noqa: RUF001 (the TI MultiView's minutes mark)
+    table["sec"] = Token("postfix", "″")
     table["deg"] = Token("postfix", "°")
+    # The TI MultiView's conversions, typed at the end of an entry: enter shows the answer so
+    for name, text in (("▸%", "▸%"), ("▸FD", "▸F◂▸D"), ("▸Un/d", "▸n/d◂▸Un/d"), ("▸DMS", "▸DMS")):
+        table[name] = Token("postfix", text)
     table["rad"] = Token("postfix", "ʳ")
     table["gra"] = Token("postfix", "ᵍ")
     for rel in ("=", "≠", ">", "≥", "<", "≤"):

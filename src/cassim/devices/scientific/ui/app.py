@@ -18,7 +18,17 @@ import flet as ft
 
 from cassim.app import about
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
-from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, Panel, fill_cassim_menu
+from cassim.app.cassim_menu import (
+    STANDARD_VIEWS,
+    VIEW_SHORTCUTS,
+    AppMenu,
+    Item,
+    Panel,
+    cassim_sections,
+    fill_cassim_menu,
+    menu_bar_controls,
+    popup_items,
+)
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
@@ -133,6 +143,15 @@ def _shortcut_names() -> dict[str, str]:
 SHORTCUTS = _shortcut_names()
 
 
+# A menu bar that draws nothing of its own: only its buttons show
+_PLAIN_MENU = ft.MenuStyle(
+    bgcolor=ft.Colors.TRANSPARENT,
+    elevation=0,
+    padding=0,
+    shadow_color=ft.Colors.TRANSPARENT,
+)
+
+
 class ScientificApp:
     """The mounted CASSim Scientific app."""
 
@@ -240,17 +259,29 @@ class ScientificApp:
                 name = str(menu.content)
                 menu.on_open = lambda _, name=name: self.open_menus.add(name)
                 menu.on_close = lambda _, name=name: self.open_menus.discard(name)
+        # The calculator whose keys show: a menu of them all in the bar, and the same menu in
+        # the title on the calculator, which also has the CASSim menu (Simon, 2026-12-04: with
+        # six calculators, stepping through them one click at a time was slow)
         self.model_label = ft.Text("fx-82", size=12, weight=ft.FontWeight.W_600)
-        self.model_icon = ft.Icon(ft.Icons.SYNC, size=14)
-        self.model_chip = ft.Container(
-            ft.Row([self.model_icon, self.model_label], spacing=4, tight=True),
-            padding=ft.Padding.symmetric(horizontal=10, vertical=4),
-            border_radius=6,
-            tooltip="Calculator keys: click for the next calculator "
-            "(" + ", ".join(layout.series for layout in LAYOUTS) + ")",
-            on_click=lambda _: self.cycle_layout(),
-            ink=False,  # not focusable: Tab and Enter must not land on it
+        self.model_icon = ft.Icon(ft.Icons.ARROW_DROP_DOWN, size=16)
+        self.model_menu = ft.SubmenuButton(
+            content=ft.Row([self.model_label, self.model_icon], spacing=2, tight=True),
+            tooltip="Calculator keys: choose a calculator",
         )
+        self.model_menu.on_open = lambda _: self.open_menus.add("calculators")
+        self.model_menu.on_close = lambda _: self.open_menus.discard("calculators")
+        # In the title they are popup menus, whose buttons are the title's own plain text
+        self._model_menus_for: tuple[str, object] | None = None
+        self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
+        self.badge_model = ft.PopupMenuButton(
+            tooltip="Calculator keys: choose a calculator", menu_padding=0
+        )
+        for popup in (self.badge_cassim, self.badge_model):
+            name = f"popup {id(popup)}"
+            popup.on_open = lambda _, name=name: self.open_menus.add(name)
+            popup.on_cancel = lambda _, name=name: self.open_menus.discard(name)
+            popup.on_select = lambda _, name=name: self.open_menus.discard(name)
+        self.refresh_cassim_menu()
         self.mode_chip = self._chip("COMP", "Calculation mode: click for the MODE menu (Ctrl+M)")
         self.mode_chip.on_click = lambda _: self.on_key(k.MODE)
         self.angle_chip = self._chip("Deg", "Angle unit: click to change")
@@ -274,9 +305,10 @@ class ScientificApp:
             ft.Row(
                 [
                     ft.MenuBar(controls=[self.cassim_menu, self.doc_menu]),
+                    ft.MenuBar(controls=[self.model_menu], style=_PLAIN_MENU),
                     *(
                         self._tap_area(chip)
-                        for chip in (self.model_chip, self.mode_chip, self.angle_chip, self.io_chip)
+                        for chip in (self.mode_chip, self.angle_chip, self.io_chip)
                     ),
                     ft.Container(expand=True),
                     self.panel_button,
@@ -419,18 +451,20 @@ class ScientificApp:
         rows: list[ft.Control] = [self._top_block(inner)]
         rows.extend(self._key_row(row, inner) for row in layout.rows)
         subtitle = "TWO-LINE DISPLAY" if layout.linear else "NATURAL DISPLAY"
+
+        def title(text: str) -> ft.Text:
+            return ft.Text(text, size=13 * s, weight=ft.FontWeight.BOLD, color=skin.badge)
+
+        # It reads as plain text, "CASSim Scientific (fx-82)": CASSim is the CASSim menu and
+        # the name in brackets the menu of calculators
+        self.badge_cassim.content = title("CASSim")
+        self.badge_model.content = title(layout.series)
         badge = ft.Row(
             [
-                ft.Container(
-                    ft.Text(
-                        f"CASSim Scientific ({layout.series})",
-                        size=13 * s,
-                        weight=ft.FontWeight.BOLD,
-                        color=skin.badge,
-                    ),
-                    tooltip="Click for the next calculator's keys",
-                    on_click=lambda _: self.cycle_layout(),
-                    ink=False,  # not focusable: Tab and Enter must not land on it
+                ft.Row(
+                    [self.badge_cassim, title(" Scientific ("), self.badge_model, title(")")],
+                    spacing=0,
+                    tight=True,
                 ),
                 ft.Text(subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub),
             ],
@@ -499,16 +533,38 @@ class ScientificApp:
             )
             if label
         )
-        face = ft.Container(
-            ft.Text(
-                key.face,
-                size=(12 if len(key.face) > 3 else 14) * s,  # noqa: PLR2004
+
+        def label(value: str, size: float, *, italic: bool = False) -> ft.Text:
+            return ft.Text(
+                value,
+                size=size * s,
                 weight=ft.FontWeight.W_600,
                 color=text,
                 no_wrap=True,
+                italic=italic,
                 font_family=FONT if key.style in ("num", "eq") else None,
-                style=ft.TextStyle(font_family_fallback=FALLBACK),
-            ),
+                style=ft.TextStyle(font_family_fallback=FALLBACK, height=1.0 if italic else None),
+            )
+
+        marks = key.face.split()
+        if key.id == "VAR" and len(marks) == 3:  # noqa: PLR2004
+            # The TI key: x with yzt raised and abc lowered beside it, as it is printed
+            small = [
+                ft.Text(m, size=8 * s, weight=ft.FontWeight.W_600, color=text) for m in marks[1:]
+            ]
+            for mark in small:
+                mark.style = ft.TextStyle(height=1.0)
+            drawn: ft.Control = ft.Row(
+                [label(marks[0], 16, italic=True), ft.Column([*small], spacing=0, tight=True)],
+                spacing=1.5 * s,
+                tight=True,
+                alignment=ft.MainAxisAlignment.CENTER,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+        else:
+            drawn = label(key.face, 12 if len(key.face) > 3 else 14)  # noqa: PLR2004
+        face = ft.Container(
+            drawn,
             width=w,
             height=h,
             alignment=ft.Alignment.CENTER,
@@ -887,11 +943,20 @@ class ScientificApp:
             label.value = text
             label.color = skin.bar_text
             _safe_update(chip)
-        self.model_chip.bgcolor = skin.chip
-        self.model_chip.border = ft.Border.all(1, self.theme.chip_edge)
+        self.model_menu.style = ft.ButtonStyle(
+            bgcolor=skin.chip,
+            side=ft.BorderSide(1, self.theme.chip_edge),
+            shape=ft.RoundedRectangleBorder(radius=6),
+            padding=ft.Padding.only(left=10, right=4),
+            visual_density=ft.VisualDensity.COMPACT,
+        )
         self.model_label.value = self.layout.series
         self.model_label.color = self.model_icon.color = skin.bar_text
-        _safe_update(self.model_chip)
+        showing = (self.layout.id, self.theme)
+        if showing != self._model_menus_for:  # not on every key: an open menu keeps its items
+            self._model_menus_for = showing
+            self._fill_model_menus()
+        _safe_update(self.model_menu)
         for item in (self.panel_button, self.hide_button):
             if isinstance(item, ft.IconButton):
                 item.icon_color = skin.bar_text
@@ -1030,7 +1095,11 @@ class ScientificApp:
         await self._load_state()
         layout = self.layout
         self.state.use_layout(
-            self._modes(layout), linear=layout.linear, dialect=layout.dialect, switch_display=False
+            self._modes(layout),
+            linear=layout.linear,
+            dialect=layout.dialect,
+            model=layout.id,
+            switch_display=False,
         )
         self.page.controls.clear()
         self.page.add(self.root)
@@ -1062,6 +1131,20 @@ class ScientificApp:
         panel, Avoid cutout appears on an installed phone, and it has keyboard shortcuts."""
         facts = self._menu_facts()
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
+        if hasattr(self, "badge_cassim"):  # the same menu, in the title on the calculator
+            self.badge_cassim.items = popup_items(
+                cassim_sections(self.offers, facts), self.cassim_action, self.theme
+            )
+            _safe_update(self.badge_cassim)
+
+    def _fill_model_menus(self) -> None:
+        """The calculators, ● by the one whose keys show, in the bar's menu and the title's."""
+        section = tuple(
+            Item(layout.series, layout.id, mark="radio", on=layout is self.layout)
+            for layout in LAYOUTS
+        )
+        self.model_menu.controls = menu_bar_controls([section], self.set_layout, self.theme)
+        self.badge_model.items = popup_items([section], self.set_layout, self.theme)
 
     def _menu_facts(self) -> AppMenu:
         return AppMenu(
@@ -1414,6 +1497,23 @@ class ScientificApp:
             _safe_update(self.panel)
             return
         lessons = self.lessons
+        if not lessons:  # the TI MultiView's lessons are not written yet
+            self.panel.content = ft.Column(
+                [
+                    self._panel_text("Tutorials", size=16, bold=True),
+                    self._panel_text(
+                        f"There are no tutorials for the {self.layout.title} yet.", muted=True
+                    ),
+                ],
+                spacing=10,
+                tight=True,
+            )
+            self.panel.padding = 16
+            self.panel.bgcolor = skin.panel
+            self.panel.border = ft.Border.all(1, skin.panel_edge)
+            self.panel.border_radius = 12
+            _safe_update(self.panel)
+            return
         lesson = self.lesson
         picker = ft.Dropdown(
             value=lesson.id,
@@ -1715,6 +1815,7 @@ class ScientificApp:
             self._modes(layout),
             linear=layout.linear,
             dialect=layout.dialect,
+            model=layout.id,
             switch_display=switch_display,
         )
         if changed:
@@ -2197,7 +2298,11 @@ class ScientificApp:
                 "Fix" if disp == "Fix" else "Sci" if disp == "Sci" else "Eng" if disp == "Eng"
                 else "Norm"
             )  # fmt: skip
-            new.digits = int(digits)
+            # a format chosen here has its digits (the TI's FLOAT, kept if untouched, trims)
+            new.digits, new.trim = (
+                int(digits),
+                setup.trim and (new.disp, int(digits)) == (setup.disp, setup.digits),
+            )
             new.fraction = "ab/c" if fraction.value == "ab/c" else "d/c"
             new.comma = point.value == "comma"
             self.state.set_frequency(on=bool(frequency.value))
@@ -2286,17 +2391,12 @@ class ScientificApp:
             on_preview=self.apply_theme,
         )
 
-    def cycle_layout(self) -> None:
-        """The next calculator's keys (the chip in the menu bar, or the title on the calculator)."""
-        index = next(i for i, layout in enumerate(LAYOUTS) if layout is self.layout)
-        self.set_layout(LAYOUTS[(index + 1) % len(LAYOUTS)].id)
-
     def set_layout(self, layout_id: str, *, save: bool = True) -> None:
         """Show another calculator's keys. A lesson in progress ends first."""
         layout = LAYOUTS_BY_ID.get(layout_id, layouts.DEFAULT)
         if self.session is not None:
             self.stop_lesson()
-        lesson_id = self.lesson.id
+        lesson_id = self.lesson.id if self.lessons else ""
         self.layout = layout
         self.lesson_index = next(
             (i for i, lesson in enumerate(self.lessons) if lesson.id == lesson_id), 0

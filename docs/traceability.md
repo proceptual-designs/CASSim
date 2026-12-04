@@ -119,7 +119,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
 | FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 1 more |
-| FR-CALC-004 | Must | `tests/app/test_history_cache.py`, `tests/app/test_history_mouse.py`, `tests/app/test_math_canvas.py` and 19 more |
+| FR-CALC-004 | Must | `tests/app/test_history_cache.py`, `tests/app/test_history_mouse.py`, `tests/app/test_math_canvas.py` and 21 more |
 | FR-CALC-005 | Must | `tests/app/test_calculator_menus.py`, `tests/app/test_history_mouse.py`, `tests/app/test_menus.py` and 5 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_warning_triangle.py`, `tests/unit/test_cas_papers.py` and 2 more |
@@ -127,7 +127,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DOC-002 | Must | `tests/app/test_documents.py`, `tests/device/test_document.py` |
 | FR-DOC-003 | Must | `tests/app/test_autosave.py`, `tests/app/test_stub_pages.py`, `tests/device/test_serialize.py` and 4 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
-| FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py` |
+| FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-DOC-008 | Must | `tests/app/test_variable_sidebar.py`, `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py` and 5 more |
 | FR-DOC-010 | Should | `tests/app/test_documents.py`, `tests/app/test_library.py`, `tests/app/test_pseudocode_view.py` and 4 more |
 | FR-DOC-009 | Must | `tests/app/test_sheet_view.py`, `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py` |
@@ -154,7 +154,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-006 | Must | `tests/app/test_computer_columns.py`, `tests/device/test_sheet_scene.py`, `tests/unit/test_graph_page.py` and 2 more |
 | FR-GRAPH-008 | Should | `tests/unit/test_graph_actions.py` |
 | FR-NOTE-001 | Should | `tests/app/test_notes_page.py` |
-| FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/app/test_menus.py`, `tests/app/test_soft_keys.py` and 5 more |
+| FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/app/test_menus.py`, `tests/app/test_soft_keys.py` and 7 more |
 | FR-DEV-002 | Must | `tests/app/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
 | FR-DEV-004 | Must | `tests/app/test_full_screen.py`, `tests/app/test_history_cache.py`, `tests/app/test_layout.py` and 8 more |
 | FR-DEV-005 | Should | `tests/app/test_history_cache.py`, `tests/app/test_keypad_refresh.py`, `tests/app/test_keypad_shapes.py` and 4 more |
@@ -260,10 +260,10 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-FNC-008 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
 | FR-FX-FNC-009 | Must | `tests/devices/scientific/test_scientific_calc.py` |
 | FR-FX-STA-001 | Must | `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-STA-002 | Must | `tests/devices/scientific/test_scientific_stat.py` |
+| FR-FX-STA-002 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-003 | Must | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-STA-005 | Must | `tests/devices/scientific/test_scientific_stat.py` |
+| FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
+| FR-FX-STA-005 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-006 | Must | `tests/devices/scientific/test_scientific_stat.py` |
 | FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 1 more |
 | FR-FX-TUT-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
@@ -281,7 +281,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-002 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-003 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_ti.py`, `tests/devices/scientific/test_scientific_ti34.py` and 4 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | NFR-PERF-006 | Should | `tests/app/test_key_time.py`, `tests/app/test_sheet_view.py`, `tests/device/test_sheet_scene.py` |

@@ -21,8 +21,10 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Next
 
-- **ClassPad:** 2D (natural) input; the Catalog and Advance keyboards; the rest of Graph & Table (other graph types, the other sheets, Link Trace, the summary table); share links; then the Statistics, Spreadsheet, Sequence and Financial applications
+- **ClassPad:** share links, the Catalog and Advance keyboards and template (2D) input (on the testing site now); the rest of Graph & Table (other graph types, the other sheets, Link Trace, the summary table); then the Statistics, Spreadsheet, Sequence and Financial applications
+- **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
 - Smaller single-app sites: each holds only what its app needs
+- **Scientific:** the TI-30XS MultiView and TI-34 MultiView keys (on the testing site now), then their table, constant and ▸simp, and lessons in their keys
 - **Nspire:** more of Graphs (scatter plots, relations and the equation templates, parametric, polar and sequence graphs) and more of Notes
 - Checking on real iPhones, iPads and Chromebooks
 
