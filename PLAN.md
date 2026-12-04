@@ -88,7 +88,8 @@ cassim/
     classpad/               [placeholder] M8: DEVICE (in the all-in-one bundle from 0.3.0); dialect/ (syntax, conventions,
                             catalogue, format, numbers (SymPy-free), errors, settings; registered, not the default);
                             main.py (Main's history and recalculation); graph_table.py, gsolve.py, number_table.py, zooms.py, sketch.py
-                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); ui/ (Main and Graph & Table, the skin)
+                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); lessons.py (its tutorial lessons, SDD-17);
+                            ui/ (Main and Graph & Table, the skin; tutorials.py: a lesson's run on the app and the Tutorials panel)
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and

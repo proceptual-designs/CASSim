@@ -32,6 +32,15 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **Sketch** draws points, lines, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
 - **The table** shows x and each drawn graph's values; Table Input sets the start, end and step.
 
+## Tutorials
+
+**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. The first four lessons are a first calculation, the last answer, storing a value, and finding solve in the Action menu.
+
+- **Guide me** takes one step at a time: the key to press next has a ring round it, and a key that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's.
+- **Show me** plays the lesson's keys for you, and **Test me** sets a problem and checks your answer.
+- A lesson works in a document of its own. Your work is put aside when a lesson starts and comes back when you press **End**.
+- The lessons' keys have not yet been checked on a ClassPad.
+
 ## Views, documents and settings
 
 - The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.

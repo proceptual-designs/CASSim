@@ -177,3 +177,23 @@ def test_test_me_lets_every_key_run_and_checks_the_answer() -> None:
     app.tutorials.check()
     assert app.tutorials.shown.feedback_ok
     assert app.glow == ""
+
+
+def test_the_panel_sits_beside_the_device_and_the_device_gives_it_room() -> None:
+    """SDD-17 section 3.1: the Handheld device at the left, the panel at its right."""
+    app = started(line=False)
+    page: Any = app.page
+    page.width, page.height = 1400, 900
+    app.relayout()
+    wide = app.plan.px(100)
+    app.tutorials.toggle()
+    assert app.tutorials.beside
+    assert app.plan.px(100) <= wide
+    row = app.root.content.controls[-1]  # ty: ignore[unresolved-attribute]
+    assert row.controls[-1] is app.tutorials.box
+    page.width = 500  # a narrow window: the panel goes beneath
+    app.relayout()
+    assert not app.tutorials.beside
+    assert app.tutorials.box.height is not None
+    app.tutorials.toggle()
+    assert not app.tutorials.box.visible

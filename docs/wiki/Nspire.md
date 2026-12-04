@@ -25,6 +25,10 @@ Fractions, roots, powers and other templates appear as you would write them on p
 
 [[Menus]] lists what is in each one, and [[Keys and shortcuts]] lists the keys.
 
+## Tutorials
+
+**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. The first four lessons are a first calculation, the last answer, storing a value, and finding Solve in the menu. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The lessons' keys have not yet been checked on a TI-Nspire.
+
 ## The pages
 
 A Problem can hold any mix of these pages, and they share the Problem's variables: a list typed on a Calculator page can be a spreadsheet column and a plot, and a change on one page shows on the others.
