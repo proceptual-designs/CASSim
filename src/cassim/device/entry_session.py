@@ -136,6 +136,8 @@ class EntrySession[Extra = None]:
         actions.update(
             {
                 "home_key": self._move_key("home"),
+                "select_left": lambda arg: self._select_side("row", arg),
+                "select_right": lambda arg: self._select_side("col", arg),
                 "escape": lambda _: self._moved(_nothing),
                 "select_cells": self.select_cells,
                 "grid_add": self.add_grid_line,
@@ -174,6 +176,16 @@ class EntrySession[Extra = None]:
     def move(self, name: str) -> None:
         """An editor movement by its action name (`left`, `select_word_right`, `up`, ...)."""
         self._moved(getattr(self._editor, name))
+
+    def _select_side(self, axis: str, arg: str) -> None:
+        """Shift+Left or shift+Right. With the `grid` argument (the handheld keypad's shift,
+        then an arrow) in a matrix cell it selects the cursor's whole row (Left) or column
+        (Right), as `select_cells` does (Simon, on a CX II, 2026-12-05); anywhere else, and
+        always from a computer keyboard, it extends the selection by one node."""
+        if arg == "grid" and self._editor.in_matrix:
+            self._moved(lambda: self._editor.select_cells(axis))
+        else:
+            self.move("select_left" if axis == "row" else "select_right")
 
     def select_cells(self, spec: str) -> None:
         """`row:-1`, `row:1`, `col:-1` or `col:1`: select (then grow) a matrix's rows or columns."""
@@ -239,8 +251,10 @@ class EntrySession[Extra = None]:
         self.edit("other", lambda: self._editor.insert_template(Kind(kind), size))
 
     def add_grid_line(self, axis: str) -> None:
-        """alt+Return (`row`) or shift+Return (`col`) in a matrix or piecewise template."""
-        self.edit("other", lambda: self._editor.add_grid_line(axis))
+        """alt+Return (`row`) or shift+Return (`col`) in a matrix or piecewise template.
+        Anywhere else it does nothing, and leaves no undo step."""
+        if self._editor.can_add_grid_line(axis):
+            self.edit("other", lambda: self._editor.add_grid_line(axis))
 
     def power(self, exponent: str) -> None:
         """A key that opens an exponent already holding `exponent` (x squared)."""
@@ -264,7 +278,8 @@ class EntrySession[Extra = None]:
         editor = self._editor
         row = editor.row()
         before = row[editor.pos - 1] if editor.pos and editor.anchor is None else None
-        if isinstance(before, Template) and not editor.selected:
+        # selected rows or columns of a matrix go in one press, whatever is before the cursor
+        if isinstance(before, Template) and not editor.selected and editor.cell_sel is None:
             editor.backspace()  # highlights it
         editor.backspace()
 
