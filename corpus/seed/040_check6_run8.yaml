@@ -1,0 +1,217 @@
+# Emulator check 6 run 8: the Calculator rows of part A (R8-A2 to R8-A9). Captured on the
+# simulator 2026-12-04 by Claude Cowork; build 6.0.3.374, handheld page size, Radian, Auto,
+# Rectangular, Float 8. Transcribed from docs/testing/emulator-calc9-results.md (in the evidence
+# repository, decision 0039). Each case is one Problem, as on the device, so the n counter runs on
+# from line to line. Warning triangles are checked in tests/unit/test_cas_run8.py, since a case
+# cannot say whether a row has one. Human review pending.
+schema_version: 1
+cases:
+- id: c6r8.cas.typed-quotients
+  course: specialist
+  settings: &spec
+    angle: radian
+    calc: auto
+    domain: rectangular
+    digits: float8
+  tier: 2
+  tags:
+  - algebra
+  steps:
+  - in: (x^2-4)/(x-2)
+    out: x+2
+    compare: text
+    note: TI shows the warning triangle (domain of the result).
+  - in: x/x
+    out: '1'
+    compare: text
+    note: TI shows the warning triangle (domain of the result); seen alone on a page too (R8-FU-2).
+  - in: 1/x+1/x^2
+    out: 1/x+1/x^2
+    compare: text
+    note: Unchanged, with no triangle.
+  - in: (x^2+x)/x
+    out: x+1
+    compare: text
+    note: TI shows the warning triangle.
+  - in: (x+1)/(x^2-1)
+    out: 1/(x-1)
+    compare: text
+    note: TI shows the warning triangle.
+  provenance: &prov
+    source: simulator
+    simulator_version: TI-Nspire CX CAS Premium Teacher Software 6.0.3.374, handheld page size (emulator
+      check 6, run 8)
+    captured: '2026-12-04'
+    reviewed_by: claude (transcribed from docs/testing/emulator-calc9-results.md); human review pending
+    evidence: ../docs/testing/pages-shots-8/R8-A2-results-top.png, ../docs/testing/pages-shots-8/R8-A2-results-bottom.png
+  status: pass
+- id: c6r8.cas.derivatives-of-quotients
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: derivative(x/(x+1),x)
+    out: 1/(x+1)^2
+    compare: text
+    note: TI shows the warning triangle.
+  - in: derivative((x^2-1)/(x+1),x)
+    out: '1'
+    compare: text
+    note: TI shows the warning triangle.
+  - in: derivative(1/x+1/x^2,x)
+    out: -1/x^2-2/x^3
+    compare: text
+    note: No triangle, and the terms are not put over one denominator.
+  - in: derivative(tan(x),x)
+    out: 1/(cos(x))^2
+    compare: canonical
+    note: TI shows the warning triangle and writes the cosine squared in brackets, `(cos(x))²`;
+      CASSim writes `cos(x)^2`.
+  - in: derivative(sqrt(x)/x,x)
+    out: -1/(2*x^(3/2))
+    compare: text
+    note: No triangle.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A3-results-top.png, ../docs/testing/pages-shots-8/R8-A3-results-bottom.png
+  status: pass
+- id: c6r8.cas.tcollect-pythagorean
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - trigonometry
+  steps:
+  - in: tCollect(sin(x)^2+cos(x)^2)
+    out: '1'
+    compare: text
+    note: TI shows the warning triangle.
+  - in: tCollect(2*sin(x)*cos(x))
+    out: sin(2*x)
+    compare: text
+    note: No triangle.
+  - in: tCollect((sin(x)+cos(x))^2)
+    out: sin(2*x)+1
+    compare: text
+    note: TI shows the warning triangle.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A4-tcollect.png
+  status: pass
+- id: c6r8.cas.extrema-of-unbounded-functions
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: fMax(x^2,x)
+    out: x=-∞ or x=∞
+    compare: text
+  - in: fMin(-x^2,x)
+    out: x=-∞ or x=∞
+    compare: text
+  - in: fMax(x^3,x)
+    out: x=∞
+    compare: text
+  - in: fMin(exp(x),x)
+    out: x=-∞
+    compare: text
+    note: The least value, 0, is only approached towards -∞.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A5-fmax-fmin.png
+  status: pass
+- id: c6r8.cas.extrema-of-squared-trig
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  - trigonometry
+  steps:
+  - in: fMin(sin(x)^2,x)
+    out: x=-∞ or x=@n2*π or x=∞
+    compare: text
+    note: The squared functions use up two arbitrary integers and show x=-∞ and x=∞.
+  - in: fMax(cos(x)^2,x)
+    out: x=-∞ or x=@n4*π or x=∞
+    compare: text
+  - in: fMax(sin(x)^2,x)
+    out: x=-∞ or x=(2*@n5-1)*π/2 or x=∞
+    compare: text
+  - in: fMin(cos(2x),x)
+    out: x=(2*@n7-1)*π/2
+    compare: text
+    note: No ±∞ here.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A6-fmin-fmax-trig-top.png, ../docs/testing/pages-shots-8/R8-A6-fmin-fmax-trig-bottom.png
+  status: pass
+- id: c6r8.cas.solution-families
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - solve
+  - trigonometry
+  steps:
+  - in: solve(cos(x)=1/2,x)
+    out: x=(6*@n1-1)*π/3 or x=(6*@n1+1)*π/3
+    compare: text
+  - in: solve(sin(x)=1,x)
+    out: x=2*@n2*π+π/2
+    compare: text
+  - in: solve(cos(x)=-1,x)
+    out: x=(2*@n3-1)*π
+    compare: text
+  - in: solve(sin(2x)=0,x)
+    out: x=@n4*π/2
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A7-solve-trig-top.png, ../docs/testing/pages-shots-8/R8-A7-solve-trig-bottom.png
+  status: pass
+- id: c6r8.cas.combined-logarithms
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - logarithms
+  steps:
+  - in: ln(2)+ln(3)
+    out: ln(6)
+    compare: text
+  - in: 2*ln(3)-ln(2)
+    out: ln(9/2)
+    compare: text
+  - in: ln(5)/2+ln(3)/3
+    out: ln(1125)/6
+    compare: text
+  - in: log(2)+log(5)
+    out: '1'
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A8-logs-top.png, ../docs/testing/pages-shots-8/R8-A8-logs.png
+  status: pass
+- id: c6r8.cas.solve-with-a-parameter-bound
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - solve
+  steps:
+  - in: solve(x^2=4,x)|0<x<a
+    out: x=2 and a>2
+    compare: text
+    note: TI shows the warning triangle (the condition may not have been used).
+  - in: solve(x^2=4,x)|x>0 and x<5
+    out: x=2
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-8/R8-A9-solve-conditions.png
+  status: pass

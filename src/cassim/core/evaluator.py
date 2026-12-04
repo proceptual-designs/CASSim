@@ -739,6 +739,13 @@ class Evaluator:
         op = _ELEMENTWISE.get(node.op, node.op)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
+        if (
+            op == "/"
+            and isinstance(left, Expr)
+            and isinstance(right, Expr)
+            and cas.division_widens_domain(left.raw, right.raw)
+        ):
+            self.warn(errors.DOMAIN_WIDER)  # `x/x` is 1, with the warning (emulator run 8, R8-A2)
         if op in cas.ARITHMETIC:
             return _combine(op, left, right)
         if op in ("and", "or", "xor"):
