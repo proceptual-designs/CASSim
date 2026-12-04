@@ -168,10 +168,11 @@ def with_comma(seq: Seq) -> Seq:
     )
 
 
-def ten_digits(seq: Seq) -> Seq:
-    """A decimal below 1 cut to ten digits with its leading 0, as the two-line EL-531 and HP 10s
-    show one: 0.774596669, not 0.7745966692 (emulator checks 1 and 2: their r, and the HP's
-    cos 30° 0.866025403)."""
+def ten_digits(seq: Seq, *, rounded: bool = False) -> Seq:
+    """A decimal below 1 in ten digits with its leading 0, as the EL-531, HP 10s and TI MultiView
+    show one: 0.774596669, not 0.7745966692 (emulator checks 1 and 2: their r). The HP cuts the
+    last digit off (cos 30° is 0.866025403, check 1); the TI rounds it (0.866025404, SmartView
+    A7) when `rounded`."""
     if len(seq) != 1 or not isinstance(seq[0], Text):
         return seq
     text = seq[0].text
@@ -179,6 +180,11 @@ def ten_digits(seq: Seq) -> Seq:
     whole, _, rest = text.removeprefix(sign).partition(".")
     if whole != "0" or len(rest) <= 9 or not rest.isdigit():  # noqa: PLR2004
         return seq
+    if rounded:
+        nine = Decimal(f"0.{rest}").quantize(Decimal("1e-9"), ROUND_HALF_UP)
+        if nine >= 1:
+            return (Text(f"{sign}1"),)
+        rest = f"{nine:f}"[2:]
     cut = rest[:9].rstrip("0")
     return (Text(f"{sign}0.{cut}" if cut else "0"),)
 
@@ -345,6 +351,8 @@ def show(  # noqa: PLR0911, PLR0913
     if isinstance(value, Pair):
         first = to_text(show(value.first, setup))
         second = to_text(show(value.second, setup))
+        if value.first_name == "q":  # the TI-34's int÷: 3r2 (TI-SmartView, F1)
+            return (Text(f"{first}r{second}"),)
         return (Text(f"{value.first_name}={first}, {value.second_name}={second}"),)
     as_mixed = setup.fraction == "ab/c" if mixed is None else mixed
     x = float(value)

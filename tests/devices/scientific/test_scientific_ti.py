@@ -132,7 +132,7 @@ def test_recall_lists_the_variables_and_inserts_one() -> None:
 
 def test_clear_var_clears_the_seven_variables() -> None:
     state = press(ti(), "15", "STO", "VAR", k.EQ, SECOND, "VAR")
-    assert state.display().title == "CLEAR VAR"
+    assert state.display().title == "Clear Var"
     press(state, "1")
     assert float(state.variables["x"]) == 0
 
@@ -150,8 +150,9 @@ def test_the_mode_screen_sets_radians_and_scientific_notation() -> None:
 def test_fixed_places_from_the_mode_screen() -> None:
     state = press(ti(), k.MODE, k.DOWN, k.DOWN, k.RIGHT, k.RIGHT, k.RIGHT, k.EQ, SECOND, k.MODE)
     assert (state.setup.disp, state.setup.digits) == ("Fix", 2)
-    assert answer(press(state, "1", k.DIV, "3", k.EQ)) == "1⌟3"  # an exact fraction stays
-    assert answer(press(state, k.SD)) == "0.33"
+    # ÷ gives a decimal first, in FIX 2 as anywhere; ◂▸ gives the fraction (SmartView, A2)
+    assert answer(press(state, "2", k.DIV, "3", k.EQ)) == "0.67"
+    assert answer(press(state, k.SD)) == "2⌟3"
 
 
 def test_classic_shows_one_line() -> None:
@@ -209,11 +210,13 @@ def test_hyperbolic_sine() -> None:
 
 def test_errors_use_the_guidebook_names() -> None:
     state = press(ti(), "1", k.DIV, "0", k.EQ)
-    assert state.display().title == "ERROR: DIVIDE BY 0"
+    assert state.display().title == "DIVIDE BY 0"
+    assert state.display().footer == "Error"  # a second line, as on SmartView (A9)
     press(state, k.AC)
     assert state.screen == "calc"
+    assert len(state.editor.items) == 3  # clear goes back to the entry, kept
     state = press(ti(), SECOND, k.X2, k.NEG, "4", k.EQ)
-    assert state.display().title == "ERROR: DOMAIN"
+    assert state.display().title == "DOMAIN"
 
 
 def test_reset_asks_first() -> None:

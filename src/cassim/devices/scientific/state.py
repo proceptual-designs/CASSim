@@ -50,7 +50,7 @@ from cassim.devices.scientific.engine import (
     regression,
     two_var,
 )
-from cassim.devices.scientific.layout import Seq, to_text
+from cassim.devices.scientific.layout import Seq, Text, to_text
 from cassim.devices.scientific.layouts import Dialect
 from cassim.devices.scientific.parser import Context, Pair, Value, evaluate, number
 from cassim.devices.scientific.values import CalcError, Exact, Number
@@ -216,6 +216,7 @@ class ScientificState:
     ti_model: str = ""  # the TI layout's id: the TI-34 MultiView's menus and settings differ
     ti_ops: dict[int, list[Item]] = field(default_factory=dict)  # the TI-34's op1 and op2
     ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed
+    ti_op_count: tuple[int, int] = (0, 0)  # the op last used and how many times in a row (n=)
     ti_menu_at: int = 0  # the line a TI menu's cursor is on
     ti_lists: list[list[Number]] = field(default_factory=lambda: [[], [], []])  # L1, L2, L3
     ti_data_cursor: tuple[int, int] = (0, 0)  # (row, list) in the TI data editor
@@ -606,10 +607,10 @@ class ScientificState:
         (the fx-82's and SX-II's default) and LineIO show a decimal first, or a fraction when the
         entry has one (emulator check 1: 1÷200 is 0.005, 1/3+1/4 is 7/12)."""
         items = self.editor.items
+        if self.dialect == "ti":
+            return ti.prefers_exact(self, items)
         if any(isinstance(item, Tok) and item.id == "dms" for item in items):
             return False
-        if self.dialect == "ti" and ti.has_decimal(items):
-            return False  # the TI MultiView: a decimal typed in gives a decimal answer
         if self.setup.natural_output:
             return True
         return any(
@@ -680,8 +681,8 @@ class ScientificState:
         if key == k.AC:
             self.error = ""
             self._back_from_error()
-            if self.screen == "calc":
-                self._clear_entry()
+            if self.screen == "calc" and self.dialect != "ti":
+                self._clear_entry()  # the TI MultiView's clear goes back to the entry, kept
         elif key in (k.LEFT, k.RIGHT, k.DEL):
             self.error = ""
             self._back_from_error()
@@ -1846,6 +1847,16 @@ class ScientificState:
             return ()
         if self.form == "fact":
             return self.fact
+        if self.dialect == "ti" and self.ti_op_count[1]:
+            # the TI-34 counts op1 and op2 in a row: 6×2 n=2 12 (TI-SmartView, F2)
+            return (Text(f"n={self.ti_op_count[1]}  "), *self._answer())
+        return self._answer()
+
+    def _answer(self) -> Seq:
+        if self.result is None:
+            return ()
+        if self.form == "fact":
+            return self.fact
         result = self.result
         if self.dialect == "ms" and isinstance(result, Pair):
             result = result.first  # the HP 10s shows r (or x); RCL F gives the other
@@ -1858,8 +1869,8 @@ class ScientificState:
             prefer_exact=self._prefer_exact(),
             degree_marks=self.dialect == "ms",
         )
-        if self.dialect in ("ms", "sharp"):
-            shown = fmt.ten_digits(shown)
+        if self.dialect in ("ms", "sharp", "ti"):
+            shown = fmt.ten_digits(shown, rounded=self.dialect == "ti")  # 0.333333333
         if self.dialect == "ms" and not self.setup.comma:
             shown = fmt.with_thousands(shown)  # 1,150. on the HP 10s (emulator check 2, C1)
         return fmt.with_comma(shown) if self.setup.comma else shown
@@ -1892,7 +1903,8 @@ class ScientificState:
             case "message":
                 return Display("message", title=self.message[0], footer=self.message[1])
             case "error" if self.dialect == "ti":
-                return Display("message", title=f"ERROR: {self.error}", footer="clear: back")
+                # DIVIDE BY 0 over Error, as TI-SmartView shows them (check of 2026-12-05, A9)
+                return Display("message", title=self.error, footer="Error")
             case "error":
                 footer = "[AC] :Cancel  [◀][▶] :Goto"
                 return Display("message", title=self.error, footer=footer)
