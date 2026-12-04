@@ -70,7 +70,8 @@ cassim/
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
-                            in math_metrics.json, decision 0038), wizard, clipboard, the Profile type; and, until slice 3.0,
+                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17),
+                            wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
   src/cassim/app/            FLET: the shell only (decision 0032): main.py owns Home and lazily mounts the selected device;
