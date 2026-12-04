@@ -1067,9 +1067,23 @@ class ScientificApp:
 
     def _tutorials_height(self) -> float:
         """The Tutorials box's height in the column: what was chosen, but no taller than the
-        window (the chosen height is kept, as the panes keep theirs)."""
-        room = float(self.page.height or 800) - 2 * TITLE_HEIGHT
+        room the panes above leave in the window, so its grip stays in reach (the chosen
+        height is kept, as the panes keep theirs)."""
+        room = float(self.page.height or 800) - (BAR_HEIGHT if self.menu_visible else 0) - 32
+        for shown, pane in (
+            (self.display_open, self.display_pane),
+            (self.keylog_open, self.keylog_pane),
+        ):
+            if shown:
+                tall = TITLE_HEIGHT if pane.collapsed else min(pane.height, pane.maximum)
+                room -= tall + 12  # the pane and the gap under it
         return max(TUTORIALS_MIN, min(self.tutorials_height, room))
+
+    def _fit_tutorials(self) -> None:
+        """The panes above changed, or the window did: the Tutorials box takes what is left."""
+        if self.side_shown and not self.tutorials_collapsed and self.panel.height is not None:
+            self.panel.height = self._tutorials_height()
+            _safe_update(self.panel)
 
     def _resize_tutorials(self, event: ft.DragUpdateEvent) -> None:
         if event.global_delta is None:
@@ -1081,6 +1095,7 @@ class ScientificApp:
 
     def _side_resized(self) -> None:
         """A pane was collapsed, expanded or dragged taller: the larger display follows."""
+        self._fit_tutorials()
         self._size_big_lcd()
         self._draw_lcd()
         self._schedule_prefs()
@@ -1330,6 +1345,7 @@ class ScientificApp:
             pane.maximum = max(pane.minimum, room - TITLE_HEIGHT)
             if not pane.collapsed:
                 pane.container.height = min(pane.height, pane.maximum)
+        self._fit_tutorials()
         self._size_big_lcd()
         self.splitter_area.height = room - 24  # the grip can be taken anywhere down the column
         self.body.controls = [self.calculator, self.splitter, self.side]
@@ -1660,7 +1676,7 @@ class ScientificApp:
         if self.side_shown and self.tutorials_collapsed:
             del controls[1:]  # collapsed: the title row only
         if self.side_shown and not self.tutorials_collapsed:
-            self.tutorials_grip_icon.color = skin.panel_edge
+            self.tutorials_grip_icon.color = skin.panel_muted
             self.panel.height = self._tutorials_height()
             self.panel.content = ft.Stack(
                 [

@@ -1246,9 +1246,15 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     assert isinstance(stack, ft.Stack)
     assert stack.controls[1] is app.tutorials_grip
     assert stack.controls[0].scroll is ft.ScrollMode.AUTO
+    # no taller than the room under the panes, so the grip stays in the window
+    fits = app.panel.height
+    assert ui.TUTORIALS_MIN < fits < ui.TUTORIALS_HEIGHT
+    assert fits == 900 - ui.BAR_HEIGHT - 32 - (180 + 12) - (app.keylog_pane.height + 12)
+    app.keylog_pane.toggle_collapsed()  # room freed above: the box takes it, up to its height
     assert app.panel.height == ui.TUTORIALS_HEIGHT
     app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-120.0)))
     assert app.panel.height == ui.TUTORIALS_HEIGHT - 120
+    app.keylog_pane.toggle_collapsed()
     app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-900.0)))
     assert app.panel.height == ui.TUTORIALS_MIN
     app.toggle_tutorials_collapsed()
