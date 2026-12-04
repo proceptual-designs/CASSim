@@ -395,19 +395,33 @@ Batch 23 (`028_app_templates_all.yaml`, `029_more_regressions.yaml`): every Equa
 
 Results in `emulator-calc8-results.md`. What CASSim now follows:
 - **Warning triangles** (CASSim's own wording; tested in `tests/unit/test_cas_run7.py`):
-  - *Domain of the result*: shown when putting the result over one denominator cancels a factor in a variable. The device appears to use the product of the denominators, so `(x²-1)/(x-1)` (now `x+1`) and `d/dx((x+1)/(x-1))` warn, and `d/dx(ln(x²-1))` does not. Also on `expand` without a variable when it divides a term out, and on `tCollect` when it multiplies a sum out first. The rule comes from about ten examples, triangle or none; more may break it.
+  - *Domain of the result*: shown when putting the result over one denominator cancels a factor in a variable. The device appears to use the product of the denominators, so `(x²-1)/(x-1)` (now `x+1`) and `d/dx((x+1)/(x-1))` warn, and `d/dx(ln(x²-1))` does not. Also on `expand` without a variable when it divides a term out. Run 8 widened this rule (decision 0045; see "Check 6, run 8" below); the `tCollect` guess "when it multiplies a sum out first" is replaced.
   - *More solutions*: on a `solve` that returns unsolved.
   - *Condition*: on a solving command whose `|` condition is not a variable compared with a constant (`|0<x<h/2`).
-- **Families:** a family that merges two (cos(x)=0) is written `(2·n1-1)·π/2`; one family keeps the sum form (`n1·π+π/4`).
+- **Families:** a family that merges two (cos(x)=0) is written `(2·n1-1)·π/2`; one family keeps the sum form (`n1·π+π/4`), unless it is symmetric about 0 (run 8).
 - **fMin and fMax:**
   - Of a single sine or cosine, they solve f = its extreme value, with no `(-1)^n` condition: `(4·n1+1)·π/2`, `2·n1·π`.
   - A sum such as sin+cos keeps the condition (run 6).
-  - An extremum approached towards ±∞ is `x=-∞`. `fMax(x^2,x)` giving `x=-∞ or x=∞` follows from that and is not seen on the device.
+  - An extremum approached towards ±∞ is `x=-∞`. `fMax(x^2,x)` giving `x=-∞ or x=∞` follows from that (seen in run 8).
 - **Logarithms:** logs of fractions in a sum are combined (`ln(9/2)/8`), and so is an equation's number side (`t=150·ln(59/40)`).
 - **Still different:**
-  - `fMin(cos(x)^2,x)`: the device adds `x=-∞ or … or x=∞` (xfail).
+  - (`fMin(cos(x)^2,x)` with `x=-∞ or … or x=∞` now matches: run 8.)
   - The order of the three terms of `∫₀² 1/(x³+x+2)dx` and of `expand`'s terms.
   - The unsolved equation is echoed; the device rearranges it.
+
+### Check 6, run 8 (`040_check6_run8.yaml`, 2026-12-04)
+
+Results in `emulator-calc9-results.md` (part A and the follow-up). Decision 0045 records the rules; the triangles are tested in `tests/unit/test_cas_run8.py`. What CASSim now follows:
+- **Domain triangle:** shown when the working cancels a factor that could be zero, clears a denominator in the unknown to solve, or uses sin²+cos²=1.
+  - Typed: `x/x` (1), `(x²+x)/x`, `(x+1)/(x²-1)` and `1/f1(x)` with f1 a quotient warn; `1/x+1/x²` does not.
+  - Derivatives: `d/dx(x/(x+1))`, `d/dx(tan(x))` (now `1/cos(x)^2`) and `d/dx(t/√(t²+k))` warn; `d/dx(1/x+1/x²)` (now `-1/x^2-2/x^3`, not over one denominator) and `d/dx(√x/x)` do not.
+  - solve: an equation with the unknown in a polynomial denominator warns (`solve(1/20=(100+2·t)/(3000+20·t),t)`), an exponential quotient does not.
+  - tCollect: even powers of both sin(u) and cos(u) once multiplied out (`sin²+cos²`, `(sin+cos)²`); `2·sin·cos` does not.
+- **fMin and fMax:** an end at ±∞ where the extreme value is only approached (`fMin(ⅇ^x,x)` is `x=-∞`). A squared sine or cosine gives `x=-∞ or x=<family> or x=∞` and uses up two integers. An offset half a step from 0 goes below it: `(2·n-1)·π/2`.
+- **Families:** solutions symmetric about 0 are factored: `(6·n1-1)·π/3 or (6·n1+1)·π/3` for cos(x)=1/2, `(2·n1-1)·π` for cos(x)=-1. The n counter runs on through the Problem, counting integers an answer uses without showing.
+- **Logarithms:** `log(2)+log(5)` is 1; logarithms in one base combine as ln does.
+- **solve with a parameter bound:** `solve(x^2=4,x)|0<x<a` is `x=2 and a>2`.
+- **Still different:** CASSim writes `cos(x)^2` where the device writes `(cos(x))²`, and `log(6)` as `ln(6)/ln(10)` where the device writes `log₁₀(6)`.
 
 ### Check 6, run 7: data pages (2026-11-27)
 
