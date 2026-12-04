@@ -3,8 +3,10 @@ own address under cassim.app, and the builds and deploys that come from it."""
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -116,6 +118,17 @@ def test_a_preview_is_uploaded_not_deployed() -> None:
     assert command[3:5] == ["versions", "upload"]
     assert "deploy" not in command
     assert command[command.index("--preview-alias") + 1] == "feat-x"
+
+
+def test_the_build_tools_print_utf8_on_any_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The size report names `CASSimᵝ`, which a Windows console's cp1252 cannot print: the
+    preview build once failed there after building (2026-12-05)."""
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", out)
+    publish.utf8_output()
+    print("bundle all (CASSimᵝ)")
+    out.flush()
+    assert "CASSimᵝ".encode() in out.buffer.getvalue()
 
 
 def test_the_help_site_is_built_by_its_own_tool() -> None:
