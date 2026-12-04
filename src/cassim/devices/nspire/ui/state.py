@@ -33,6 +33,7 @@ from cassim.devices.nspire.pages import (
     graph_analyze,
     graph_axis,
     graph_context,
+    graph_drag,
     graph_table,
     graph_tools,
 )
@@ -733,8 +734,12 @@ class AppState:
             return  # an axis label is typed over, the table has the key, or a selection
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
-        elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
-            return  # a zoom tool or a trace has the key
+        elif (
+            graph_drag.key(graphs, binding)
+            or graph_tools.key(graphs, binding)
+            or graph_analyze.key(graphs, binding)
+        ):
+            return  # a curve held by the keypad's pointer, a zoom tool or a trace has the key
         elif binding.action == "graphs_submit":
             self._graphs_submit(graphs, binding.arg)
         elif binding.action in ("place", "extend"):
@@ -1059,6 +1064,12 @@ class AppState:
             self._open_menu(binding.arg)
         elif binding.action == "wizard":
             self._open_wizard(binding.arg)
+        elif (
+            binding.action == "select"
+            and (graphs := self.graphs) is not None
+            and graph_drag.held_index(graphs) is not None
+        ):
+            return False  # the centre key lets a held curve go
         else:
             return binding.action in _MENU_ONLY  # a menu click with no menu open does nothing
         return True

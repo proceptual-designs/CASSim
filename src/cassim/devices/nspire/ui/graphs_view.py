@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import time
 from collections.abc import Callable, Sequence
@@ -13,7 +14,7 @@ import flet.canvas as cv
 from cassim.app.context_menu import context_menu_region
 from cassim.app.math_canvas import HIT, PAD, MathLine
 from cassim.app.repaint import repaint_boundary
-from cassim.app.scene_canvas import canvas, scene_colours
+from cassim.app.scene_canvas import canvas, layer_shapes, scene_colours
 from cassim.app.theme import Theme
 from cassim.core.results import latex_for_markdown
 from cassim.device.editor import format_target
@@ -24,6 +25,7 @@ from cassim.devices.nspire.pages import (
     graph_analyze,
     graph_axis,
     graph_context,
+    graph_tools,
 )
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
@@ -35,6 +37,7 @@ from cassim.devices.nspire.pages.graphs import (
 )
 from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.graph.sampling import Viewport, Window
+from cassim.graph.scene import Layer
 
 _FUNCTION_HEIGHT = 52
 _ERROR_HEIGHT = 16
@@ -105,6 +108,7 @@ class GraphsView:
         self._width = 320.0
         self._height = 200.0
         self._plot_height = 100.0
+        self._plot_top = 0.0  # the entry line's height above the plot
         self._tool_active = False
         self._origin = (160.0, 50.0)  # the origin on the plot, in pixels
         self._axis_at = (0.0, 0.0)  # where an axis drag was at its last step (R6-A1)
@@ -175,7 +179,8 @@ class GraphsView:
         else:
             self.table.refresh(graphs, 0, height)
         self._width, self._height = max(width, 120), max(height, 100)
-        self._tool_active = graphs.tools.tool is not None
+        # a held curve has the plot as a tool does: no handles, no mark over its prompt
+        self._tool_active = graphs.tools.tool is not None or graphs.tools.grab is not None
         self._graphs = graphs
         scale = self.scale()
         controls: list[ft.Control] = []
@@ -266,6 +271,7 @@ class GraphsView:
                 controls_height += _ERROR_HEIGHT * scale
         self.functions.controls = controls
         self.functions.spacing = _CONTROL_SPACING * scale
+        self._plot_top = controls_height + _CONTROL_SPACING * scale * max(len(controls) - 1, 0)
         self._plot_height = max(self._height - controls_height, 100)
         self.draw_plot(graphs)
 
@@ -301,12 +307,58 @@ class GraphsView:
 
     def _restack(self, graphs: Graphs, outer: list[ft.Control]) -> None:
         opener = [] if graphs.entry_visible or self._tool_active else [self._entry_opener()]
-        self._stack.controls = [self._isolated, *outer, *opener]
+        # By touch, while a region is drawn, a finger takes the whole plot: the rectangle
+        # follows it while it is down, and where it lifts (or taps) is the second corner
+        region = (
+            [self._region_cover()] if self.touch() and graph_tools.drawing_region(graphs) else []
+        )
+        self._stack.controls = [self._isolated, *outer, *opener, *region]
+
+    def _region_cover(self) -> ft.Control:
+        def move(event: ft.DragUpdateEvent) -> None:
+            graphs = self._graphs
+            if graphs is None:
+                return
+            graph_tools.region_to(graphs, event.local_position.x, event.local_position.y)
+            self._redraw_tool_layer(graphs)
+
+        def lift(_: ft.DragEndEvent) -> None:
+            graphs = self._graphs
+            pointer = None if graphs is None else graphs.tools.pointer
+            if pointer is not None:
+                self._act("graphs", f"tap:{pointer[0]:.17g},{pointer[1]:.17g}")
+
+        return ft.GestureDetector(
+            content=ft.Container(bgcolor=HIT),
+            left=0,
+            top=0,
+            width=self._width,
+            height=self._plot_height,
+            on_tap_up=self._tap,
+            on_pan_start=lambda event: move(cast("ft.DragUpdateEvent", event)),
+            on_pan_update=move,
+            on_pan_end=lift,
+            drag_interval=16,
+        )
 
     def _hover(self, event: ft.HoverEvent) -> None:
-        """A mouse over the plot: a curve under it gets a handle there (`_curve_hover`)."""
+        """A mouse over the plot: a curve under it gets a handle there (`_curve_hover`); with
+        an Analyze Graph item on, its dotted line follows the mouse."""
         graphs = self._graphs
         position = event.local_position
+        if (
+            graphs is not None
+            and position is not None
+            and not self.touch()
+            and graphs.tools.tool is graph_tools.Tool.ANALYZE
+        ):
+            graph_analyze.hover(graphs, position.x, position.y)
+            self._redraw_tool_layer(graphs)
+            return
+        if graphs is not None and position is not None and graph_tools.drawing_region(graphs):
+            graph_tools.region_to(graphs, position.x, position.y)  # the rectangle follows
+            self._redraw_tool_layer(graphs)
+            return
         if self.touch() or self._tool_active or graphs is None or self._held is not None:
             return
         if position is None:
@@ -328,6 +380,32 @@ class GraphsView:
         self._curve_hover = found
         _, outer = self._handles(graphs)
         self._restack(graphs, outer)
+
+    def _redraw_tool_layer(self, graphs: Graphs) -> None:
+        """Send the plot's top layer alone (the Analyze Graph line and prompt): a whole drawing
+        for each mouse move would resample every curve."""
+        ft.context.disable_auto_update()
+        drawing = self._drawing
+        if drawing is None or not drawing.controls:
+            return
+        top = cast("cv.Canvas", drawing.controls[-1])
+        viewport = Viewport(graphs.window, self._width, self._plot_height)
+        layer = Layer("tool", graphs.tool_shapes(viewport))
+        top.shapes = layer_shapes(layer, graph_colours(self.theme), self.text_scale())
+        with contextlib.suppress(RuntimeError):  # not on a page (the tests' stand-in)
+            top.update()
+
+    def click_at(self, x: float, y: float) -> bool:
+        """A click by the keypad's pointer at (x, y) in the view's frame. On the plot it is a
+        tool's tap, or with no tool on it takes hold of the curve under it (or lets one go);
+        on the entry line or the table it is left to the centre key's `select`."""
+        graphs = self._graphs
+        x_plot, y_plot = x, y - self._plot_top
+        if graphs is None or not (0 <= x_plot <= self._width and 0 <= y_plot <= self._plot_height):
+            return False
+        verb = "tap" if graphs.tools.tool is not None else "grab"
+        self._act("graphs", f"{verb}:{x_plot:.17g},{y_plot:.17g}")
+        return True
 
     def _entry_opener(self) -> ft.Control:
         """The mark at the plot's lower left that brings the hidden entry line back (the
@@ -565,6 +643,7 @@ class GraphsView:
                 graphs.show_end_values,
                 (graphs.x_scale, graphs.y_scale),
                 graph_axis.digits(graphs),
+                text_scale=self.text_scale(),
             )
             for name, label in named.items():
                 box = graph_axis.box(label, self.text_scale())

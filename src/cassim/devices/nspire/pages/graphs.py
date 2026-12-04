@@ -20,6 +20,7 @@ from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
     graph_axis,
+    graph_drag,
     graph_table,
     graph_tools,
     notes,
@@ -272,8 +273,13 @@ class Graphs:
             msg = f"no graph function at index {index}"
             raise IndexError(msg)
         self.active_index = index
-        editor = self.functions[index].editing.editor
+        entry = self.functions[index]
+        editor = entry.editing.editor
         editor.complete_brackets()
+        if editor.linear().strip() != entry.expression:
+            # A function entered is a page step too, so ctrl+Z takes back the latest change:
+            # undoing an earlier curve drag took the functions entered after it off the page.
+            self.remember(entering=index)
         self.submit(index, editor.linear())
 
     def submit(self, index: int, expression: str) -> None:
@@ -471,6 +477,7 @@ class Graphs:
                                 scales,
                                 typed,
                                 graph_axis.digits(self),
+                                text_scale=self.text_scale,
                             )
                             if self.show_axes
                             else ()
@@ -489,17 +496,20 @@ class Graphs:
                 ),
                 Layer("text", self._text_shapes(viewport)),
                 Layer("analysis", graph_analyze.object_shapes(self, viewport)),
-                Layer(
-                    "tool",
-                    (
-                        *graph_tools.shapes(self, viewport, function_colour),
-                        *graph_analyze.tool_shapes(self, viewport),
-                        *graph_axis.edit_shapes(self, viewport),
-                    ),
-                ),
+                Layer("tool", self.tool_shapes(viewport)),
             ),
         )
         return scene
+
+    def tool_shapes(self, viewport: Viewport) -> tuple[Shape, ...]:
+        """The scene's top layer: what a tool, a held curve or an axis value being typed shows.
+        The view redraws it alone while the mouse moves an Analyze Graph line."""
+        return (
+            *graph_tools.shapes(self, viewport, function_colour),
+            *graph_analyze.tool_shapes(self, viewport),
+            *graph_drag.grab_shapes(self, viewport, function_colour),
+            *graph_axis.edit_shapes(self, viewport),
+        )
 
     def _curve_shapes(
         self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
@@ -512,8 +522,9 @@ class Graphs:
             return ()
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
         colour = function_colour(entry.name)
-        if not entry.visible:
-            colour = "axis"
+        held = graph_drag.held_index(self)
+        if not entry.visible or (held is not None and self.functions[held] is entry):
+            colour = "axis"  # hidden, or held by the pointer: drawn grey where it was
         elif ("graph", entry.name) in self.selected:
             colour = "grid"
         mesh = ROUGH if rough else FINE
@@ -540,11 +551,33 @@ class Graphs:
 
     # ---- the page's own undo steps --------------------------------------------------------
 
-    def remember(self) -> None:
-        """Keep the graphs and what is on the plot before a change that ctrl+Z takes back."""
-        self._history.append(dump_graphs(self))
+    def remember(self, *, entering: int | None = None) -> None:
+        """Keep the graphs and what is on the plot before a change that ctrl+Z takes back.
+        `entering`: the function about to be entered, kept as it was before it was typed in."""
+        step = self._snapshot()
+        if entering is not None:
+            name, before = self.functions[entering].name, self.functions[entering].expression
+            kept = []
+            for saved in step["functions"]:
+                if saved["name"] != name:
+                    kept.append(saved)
+                elif before:  # the old text, not the typed one; a new function is left out
+                    kept.append({**saved, "nodes": None})  # (an empty entry again)
+            step["functions"] = kept
+            step["entering"] = name
+        self._history.append(step)
         del self._history[:-_PAGE_UNDO_DEPTH]
         self._future.clear()
+
+    def _snapshot(self) -> dict[str, Any]:
+        """The page as saved, with every entry's name in order (empty ones too) and the next
+        name: an undo step puts back the same entries, so an empty f4 does not come back as f5
+        and the next function entered is named as before (Simon, 2026-12-05)."""
+        return {
+            **dump_graphs(self),
+            "entries": [entry.name for entry in self.functions],
+            "next_name": self._next_name,
+        }
 
     @property
     def can_undo(self) -> bool:
@@ -564,13 +597,36 @@ class Graphs:
     def _step(self, source: list[dict[str, Any]], target: list[dict[str, Any]]) -> bool:
         if not source:
             return False
-        target.append(dump_graphs(self))
+        target.append(self._snapshot())
         data = source.pop()
         self.selected.clear()
         _restore_functions(self, data.get("functions"))
+        self._restore_entries(data)
         _load_objects(self, data)
         self.active_index = min(self.active_index, len(self.functions) - 1)
+        entered = data.get("entering")
+        names = [entry.name for entry in self.functions]
+        if entered in names:  # a function's entry taken back: the line shows it as it was
+            self.active_index = names.index(entered)
+            self.entry_shown = True
         return True
+
+    def _restore_entries(self, data: dict[str, Any]) -> None:
+        """The entries an undo step kept, in order, with their names: the functions just put
+        back, and empty entries for the rest (not the next free name, which skipped ahead)."""
+        names, next_name = data.get("entries"), data.get("next_name")
+        if not isinstance(names, list) or not names:
+            return
+        restored = {entry.name: entry for entry in self.functions}
+        self.functions = [
+            restored.get(name) or self._entry(name)
+            for name in names
+            if isinstance(name, str) and _FUNCTION_RE.fullmatch(name)
+        ]
+        if isinstance(next_name, int) and not isinstance(next_name, bool):
+            self._next_name = next_name
+        if not self.functions:
+            self._new_empty_entry()
 
     def delete_all(self) -> None:
         """Actions > Delete all, once confirmed (R8-B5): every graph, its label and everything

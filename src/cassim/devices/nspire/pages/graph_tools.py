@@ -81,6 +81,16 @@ _WINDOW_NAMES = ("xmin", "xmax", "ymin", "ymax")
 
 
 @dataclass
+class Grab:
+    """A curve taken hold of by the keypad's pointer and click (`graph_drag.grab`): which
+    function, where on the plot it was taken, and where the arrows have moved that point to."""
+
+    index: int
+    start: tuple[float, float]
+    at: tuple[float, float]
+
+
+@dataclass
 class ToolState:
     """What the page's current tool is doing. None of it is saved with the document."""
 
@@ -98,6 +108,7 @@ class ToolState:
     message: str = ""  # why the last analysis found nothing
     # A dialog an Actions tool wants opened: ("attributes", name) or ("text", "x,y")
     request: tuple[str, str] | None = None
+    grab: Grab | None = None  # a curve held by the pointer, moved by the arrows
 
 
 def coordinate_text(value: float | None, digits: str = graph_axis.DEFAULT_DIGITS) -> str:
@@ -160,6 +171,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
     state.typed = ""
     state.corner = None
     state.message = ""
+    state.grab = None  # a held curve is let go, unchanged
     graphs.selected.clear()  # choosing a tool drops a Region selection (R8-FU-3)
     if tool in TRACE_TOOLS:
         indices = plotted(graphs)
@@ -194,6 +206,7 @@ def leave(graphs: Graphs) -> None:
     state.picked = []
     state.bounds = []
     state.message = ""
+    state.grab = None
 
 
 def trace_step(graphs: Graphs) -> float:
@@ -385,6 +398,19 @@ def _action_click(graphs: Graphs, x: float, y: float, point: tuple[float, float]
             state.tool = None  # the selection waits for del; Esc or a tool drops it
 
 
+def drawing_region(graphs: Graphs) -> bool:
+    """Select > Region has its first corner: the rectangle follows the pointer to the second."""
+    state = graphs.tools
+    return state.tool is Tool.REGION and state.corner is not None
+
+
+def region_to(graphs: Graphs, x: float, y: float) -> None:
+    """The mouse, or a finger that is down, at screen point (x, y) while a region is drawn: the
+    dashed rectangle goes from the first corner to there (Simon, 2026-12-05)."""
+    if drawing_region(graphs):
+        graphs.tools.pointer = (x, y)
+
+
 def prompt(graphs: Graphs) -> str:
     state = graphs.tools
     if state.tool is Tool.ZOOM_BOX:
@@ -423,7 +449,7 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
             x, y = state.pointer
             cx, cy = window.to_screen(*state.corner, width, height)
             found.append(
-                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dotted=True))
+                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dashed=True))
             )
         return tuple(found)
     if state.tool in ZOOM_TOOLS:
@@ -437,7 +463,12 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
             found.append(
                 Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dashed=True))
             )
-        found.append(Label(min(x + 8, width - 70), min(y + 8, height - 16), prompt(graphs), 11))
+        scale = graphs.text_scale  # the view draws text this much larger: it stays on the plot
+        found.append(
+            Label(
+                min(x + 8, width - 70 * scale), min(y + 8, height - 16 * scale), prompt(graphs), 11
+            )
+        )
         return tuple(found)
     if state.tool not in TRACE_TOOLS or state.trace_x is None:
         return ()
@@ -453,7 +484,14 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
             found.append(Dots((point,), colour(entry.name), 9))
     current = graphs.functions[state.trace_index]
     found.append(
-        Label(width - 4, height - 18, readout(graphs), 13, colour(current.name), Align.RIGHT)
+        Label(
+            width - 4,
+            height - 18 * graphs.text_scale,  # drawn larger on a touch screen: kept on the plot
+            readout(graphs),
+            13,
+            colour(current.name),
+            Align.RIGHT,
+        )
     )
     return tuple(found)
 
@@ -608,6 +646,11 @@ def perform(graphs: Graphs, argument: str) -> None:
 
         which, x0, y0, x1, y1 = rest.split(",")
         graph_drag.drag_curve(graphs, int(which), (float(x0), float(y0)), (float(x1), float(y1)))
+    elif verb == "grab":  # the keypad's pointer clicked on the plot with no tool on
+        from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
+
+        x, y = (float(value) for value in rest.split(","))
+        graph_drag.grab(graphs, x, y)
     elif verb == "delete_all":
         graphs.delete_all()
     elif verb in (

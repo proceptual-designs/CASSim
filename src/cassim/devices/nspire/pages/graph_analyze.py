@@ -3,10 +3,16 @@
 An item asks `graph?` when it needs one graph and the page has several (graphs2 D14), then
 `lower bound?` and `upper bound?` with a dotted vertical line at the pointer (dy/dx asks
 `position?`). A bound is set by a tap, by Enter at the pointer (Left and Right move it) or by a
-typed number and Enter (R5-D33). The result stays on the page as an object that keeps only its
-graphs' names and its bounds, so it is worked out again from the function each time the page is
-drawn: a marked point moves when the function is redefined, and an integral's shading and value
-follow it (R5-D32, R5-D33). The tool stays on for another go until Esc.
+typed number and Enter (R5-D33). By the keys `graph?` is answered as on the device: Up and Down
+choose, Enter takes. A tap or click answers it and sets the lower bound (or the position) at
+once, so a Zero takes two clicks, not three (Simon, 2026-12-05): it takes the graph nearest it
+(two for Intersection and Bounded Area), and with a mouse the dotted line follows the pointer
+and the prompt names the graph a click would take.
+
+The result stays on the page as an object that keeps only its graphs' names and its bounds, so
+it is worked out again from the function each time the page is drawn: a marked point moves
+when the function is redefined, and an integral's shading and value follow it (R5-D32,
+R5-D33). The tool stays on for another go until Esc.
 """
 
 from __future__ import annotations
@@ -305,8 +311,38 @@ def _enter(graphs: Graphs, pointer_x: float) -> None:
     _set_bound(graphs, to_graph(graphs, pointer_x, 0)[0])
 
 
+def _nearest(graphs: Graphs, gx: float, gy: float) -> list[int]:
+    """The plotted graphs not yet picked that have a value at gx, nearest (gx, gy) first."""
+    state = graphs.tools
+    found: list[tuple[float, int]] = []
+    for index in plotted(graphs):
+        entry = graphs.functions[index]
+        function = _function(graphs, entry.name)
+        try:
+            value = function(gx) if function is not None else math.nan
+        except ArithmeticError, ValueError, TypeError:
+            continue
+        if math.isfinite(value) and entry.name not in state.picked:
+            found.append((abs(value - gy), index))
+    return [index for _, index in sorted(found)]
+
+
+def hover(graphs: Graphs, x: float, y: float) -> None:
+    """The mouse over the plot: the dotted line follows it, and while `graph?` is asked the
+    prompt names the graph nearest it, the one a click takes."""
+    state = graphs.tools
+    if state.tool is not Tool.ANALYZE or state.message:
+        return
+    state.pointer = (x, y)
+    if len(state.picked) < _SPEC[state.analysis][1]:
+        nearest = _nearest(graphs, *to_graph(graphs, x, y))
+        if nearest:
+            state.trace_index = nearest[0]
+
+
 def click(graphs: Graphs, x: float, y: float) -> None:
-    """A tap: the graph nearest the tap when `graph?` is asked, else a bound at its x."""
+    """A tap: a bound at its x. While `graph?` is asked it first takes the graph nearest the
+    tap (or the two nearest, for an item on two graphs), then sets the bound in the same tap."""
     state = graphs.tools
     if state.message:  # a tap closes the no-result dialog and does nothing else
         state.message = ""
@@ -314,22 +350,12 @@ def click(graphs: Graphs, x: float, y: float) -> None:
     state.pointer = (x, y)
     state.typed = ""
     gx, gy = to_graph(graphs, x, y)
-    if len(state.picked) < _SPEC[state.analysis][1]:
-        best: tuple[float, str] | None = None
-        for index in plotted(graphs):
-            entry = graphs.functions[index]
-            function = _function(graphs, entry.name)
-            try:
-                value = function(gx) if function is not None else math.nan
-            except ArithmeticError, ValueError, TypeError:
-                continue
-            if math.isfinite(value) and entry.name not in state.picked:
-                distance = abs(value - gy)
-                if best is None or distance < best[0]:
-                    best = (distance, entry.name)
-        if best is not None:
-            _choose_graph(graphs, best[1])
-        return
+    needed = _SPEC[state.analysis][1]
+    if len(state.picked) < needed:
+        for index in _nearest(graphs, gx, gy)[: needed - len(state.picked)]:
+            _choose_graph(graphs, graphs.functions[index].name)
+        if len(state.picked) < needed:
+            return  # no graph has a value here
     _set_bound(graphs, gx)
 
 
@@ -434,7 +460,7 @@ def object_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
         found.append(
             Label(
                 mx,
-                max(min(my - 18, height - 16), 0),
+                max(min(my - 18, height - 16 * graphs.text_scale), 0),
                 coordinate_text(outcome.value, graphs.label_digits),
                 13,
                 "ink",
@@ -476,11 +502,11 @@ def tool_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     width, height = viewport.width, viewport.height
     if state.message:
         return _message_dialog(state.message, width, height)
-    found: list[Shape] = [Label(4, height - 18, prompt(graphs), 12)]
-    picking = len(state.picked) < _SPEC[state.analysis][1]
-    if not picking and not state.message:
-        x = (state.pointer or (width / 2, height / 2))[0]
-        found.append(Segments(((x, 0), (x, height)), Stroke("ink", 1, dashed=True)))
+    # drawn larger on a touch screen (`text_scale`): raised to match, so it stays on the plot
+    found: list[Shape] = [Label(4, height - 18 * graphs.text_scale, prompt(graphs), 12)]
+    # the line shows while `graph?` is asked too: a tap there also sets the lower bound
+    x = (state.pointer or (width / 2, height / 2))[0]
+    found.append(Segments(((x, 0), (x, height)), Stroke("ink", 1, dashed=True)))
     found.extend(
         Dots((viewport.window.to_screen(bound, 0, width, height),), "ink", 6)
         for bound in state.bounds

@@ -855,6 +855,8 @@ class CalculatorView:
             self.statistics_view.control
         ]:
             return self.statistics_view.click_at(x, y)
+        if self.state.graphs is not None and self.body.controls == [self.graphs_view.control]:
+            return self.graphs_view.click_at(x, y)
         return self.history_click(x, y)
 
     def _pane_click(self, sheet: Spreadsheet, x: float, y: float) -> bool:
