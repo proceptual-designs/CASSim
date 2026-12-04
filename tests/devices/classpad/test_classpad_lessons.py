@@ -14,10 +14,16 @@ from tests.devices.classpad.test_classpad_main import started, type_entry
 from cassim.app import sizes
 from cassim.device import lessons as L
 from cassim.device.lessons import Key, Menu, Mode, Type
+from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
 from cassim.devices.classpad import menus
-from cassim.devices.classpad.ui.app import ClassPadApp
+from cassim.devices.classpad.ui.app import VIEW_FIELDS, ClassPadApp
 from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
+
+# The places a lesson may tap, and the dialog fields it may fill (`ClassPadApp.tap_tool`)
+TAPS = {"View Window", "Table input", "Table", "Graph", "OK", "Main", "Graph & Table"}
+TAPS |= {"Standard", "Decimal", "Real", "Cplx", "Rad", "Deg", "Gra"}
+FIELDS = {*VIEW_FIELDS, "Start", "End", "Step"}
 
 
 def opened(lesson: L.Lesson, mode: Mode = Mode.GUIDE, *, line: bool = False) -> ClassPadApp:
@@ -63,12 +69,20 @@ def test_every_lessons_route_runs_and_gives_what_it_says(lesson: L.Lesson, line:
 @pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
 def test_every_act_resolves_and_every_challenge_can_be_passed(lesson: L.Lesson) -> None:
     app = opened(lesson, Mode.TEST)
-    for act in L.route(lesson):
+    for act in (*L.route(lesson), *lesson.challenge.answer):
         match act:
             case Key(name):
                 assert find_key(app, name) is not None
+            case L.Soft(tab, label):
+                assert any(k.label == label for row in kb.keyboard(tab).rows for k in row)
+            case Menu(path) if path[0] == C.ANALYSIS:
+                assert C.gsolve_path(C.graph_action(path)) == path
             case Menu(path):
                 assert menus.enabled(C.menu_item(path))
+            case L.Tap(name):
+                assert name in TAPS
+            case L.Fill(name, _):
+                assert name in FIELDS
             case _:
                 assert isinstance(act, Type)
     assert not run_of(app).session.check()  # not passed by doing nothing
@@ -214,3 +228,140 @@ def test_the_panel_sits_beside_the_device_and_the_device_gives_it_room() -> None
     assert app.tutorials.box.height is not None
     app.tutorials.toggle()
     assert not app.tutorials.box.visible
+
+
+# ---- Graph & Table, taps and dialogs ----------------------------------------------------------
+
+
+def dialog(app: ClassPadApp) -> Any:
+    page: Any = app.page
+    return page.dialogs[-1] if page.dialogs else None
+
+
+def test_a_tap_is_judged_and_the_wanted_one_glows() -> None:
+    """FR-FX-TUT-003: a status word, a toolbar button or an application is a step's target."""
+    app = opened(C.SET_UP)
+    run = run_of(app)
+    assert app.glow == "Standard"
+    app.tap_status("angle")  # Rad is not the step's word: nothing changes
+    assert run.session.hint == "Tap Standard."
+    assert str(app.calculator.settings.angle) == "radian"
+    assert app.status_boxes["format"].border is not None  # the word to tap has a ring
+    app.tap_status("format")
+    assert app.status_words["format"].value == "Decimal"
+    assert run.session.step == 1
+
+
+def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -> None:
+    app = opened(C.GRAPH_AND_WINDOW)
+    run = run_of(app)
+    for act in L.route(C.GRAPH_AND_WINDOW, 3):
+        do(app, act)
+    assert run.session.step == 3
+    app.tap_tool("Table input")  # not the step's button
+    assert dialog(app) is None
+    assert app.glow == "View Window"
+    app.tap_tool("View Window")
+    fields = app.lesson_fields
+    fields["xmax"].value = "5"  # out of the route's order: kept for later
+    app._fields_changed()
+    assert run.session.done_acts == 1
+    fields["xmin"].value = "−5"  # the (−) key's sign
+    app._fields_changed()
+    assert run.session.step == 4  # both of the step's fields are done
+    app.dialog_ok()  # ymin and ymax are still to do: the dialog stays
+    assert dialog(app) is not None
+    assert run.session.hint == "Put -5 in ymin."
+    fields["xmin"].value = "-4"  # a field done already, changed again
+    fields["ymin"].value, fields["ymax"].value = "-5", "10"
+    app._fields_changed()
+    app.dialog_ok()
+    assert run.session.hint == "Put -5 in xmin."
+    fields["xmin"].value = "-5"
+    app.dialog_ok()
+    assert dialog(app) is None
+    assert run.session.finished
+    assert run.holds("window=-5,5,-5,10")
+
+
+def test_cancel_goes_back_to_the_step_that_opened_the_dialog() -> None:
+    app = opened(C.GRAPH_AND_WINDOW)
+    run = run_of(app)
+    for act in (*L.route(C.GRAPH_AND_WINDOW, 3), L.Tap("View Window")):
+        do(app, act)
+    app.fill_field("xmin", "-5")
+    app.fill_field("xmax", "5")
+    assert run.session.step == 4
+    dialog(app).actions[1].on_click(None)  # Cancel
+    assert dialog(app) is None
+    assert (run.session.step, run.session.done_acts) == (3, 0)
+    assert app.glow == "View Window"
+
+
+def test_a_g_solve_item_is_judged_and_the_answer_finishes_the_step() -> None:
+    app = opened(C.TURNING_POINT)
+    run = run_of(app)
+    assert app.app_name == "graph"
+    app.choose_gsolve("root")  # Min is the step's
+    assert app.analysis is None
+    assert run.session.hint == "Choose Analysis ▸ G-Solve ▸ Min from the menu."
+    app.choose_gsolve("min")
+    assert run.session.step == 1
+    app.choose_gsolve("root")
+    app.press(find_key(app, "▶") or kb.Key("?"))
+    assert run.holds("readout=xc=3 yc=0")
+    assert run.session.step == 3
+
+
+def test_a_soft_key_glows_on_its_keyboards_tab_first() -> None:
+    app = opened(C.DEFINE_A_FUNCTION)
+    run = run_of(app)
+    assert app.glow == "Math3"
+    app.press(kb.Key("Define", "Define "))  # pressed without its keyboard showing: refused
+    assert run.session.hint == "On the Math3 keyboard, press Define."
+    app.show_keyboard("Math3")
+    assert app.glow == "Define"
+    tap(app, "Define")
+    assert run.session.step == 1
+
+
+def test_back_replays_a_graph_lessons_taps_dialogs_and_exe() -> None:
+    app = opened(C.GRAPH_AND_WINDOW)
+    for act in L.route(C.GRAPH_AND_WINDOW):
+        do(app, act)
+    run = run_of(app)
+    assert run.session.finished
+    app.tutorials.back()
+    page: Any = app.page
+    page.run_tasks()
+    run = run_of(app)
+    assert run.session.step == 4
+    assert dialog(app) is not None  # the replay opened View Window and filled x
+    assert app.lesson_fields["xmin"].value == "-5"
+    assert app.graph.named("y1").compiled is not None
+    assert app.graph_line == "y2"
+
+
+@pytest.mark.parametrize("lesson", [C.GRAPH_AND_WINDOW, C.TABLE_OF_VALUES], ids=lambda x: x.id)
+def test_show_me_plays_a_graph_lesson_to_the_end(
+    lesson: L.Lesson, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Show me does each act through the gate, waiting for the graph to be drawn."""
+    monkeypatch.setattr("cassim.devices.classpad.ui.tutorials.STEP_SECONDS", 0.0)
+    app = started(line=True)
+    page: Any = app.page
+
+    def run_task(handler: Any, *args: object) -> None:
+        try:
+            asyncio.get_running_loop().create_task(handler(*args))
+        except RuntimeError:  # no loop yet: the test runs it
+            page.tasks.append(handler(*args))
+
+    page.run_task = run_task
+    app.tutorials.toggle()
+    app.tutorials.set_mode(Mode.SHOW)
+    asyncio.run(app.tutorials._start(lesson))
+    run = run_of(app)
+    assert run.session.finished
+    assert run.session.mode is Mode.SHOW
+    assert app.tutorials.shown.feedback.startswith("That is the whole lesson")
