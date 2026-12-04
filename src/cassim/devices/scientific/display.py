@@ -168,6 +168,33 @@ def with_comma(seq: Seq) -> Seq:
     )
 
 
+def ten_digits(seq: Seq) -> Seq:
+    """A decimal below 1 cut to ten digits with its leading 0, as the two-line EL-531 and HP 10s
+    show one: 0.774596669, not 0.7745966692 (emulator checks 1 and 2: their r, and the HP's
+    cos 30° 0.866025403)."""
+    if len(seq) != 1 or not isinstance(seq[0], Text):
+        return seq
+    text = seq[0].text
+    sign = "−" if text.startswith("−") else ""
+    whole, _, rest = text.removeprefix(sign).partition(".")
+    if whole != "0" or len(rest) <= 9 or not rest.isdigit():  # noqa: PLR2004
+        return seq
+    cut = rest[:9].rstrip("0")
+    return (Text(f"{sign}0.{cut}" if cut else "0"),)
+
+
+def with_thousands(seq: Seq) -> Seq:
+    """A plain decimal answer with a separator between thousands (1,150 on the HP 10s)."""
+    if len(seq) != 1 or not isinstance(seq[0], Text):
+        return seq
+    text = seq[0].text
+    sign = "−" if text.startswith("−") else ""
+    whole, point, rest = text.removeprefix(sign).partition(".")
+    if not whole.isdigit() or len(whole) < 4:  # noqa: PLR2004
+        return seq
+    return (Text(f"{sign}{int(whole):,}{point}{rest}"),)
+
+
 def _fixed(d: Decimal, places: int) -> str:
     return _plain(d.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP), trim=False)
 

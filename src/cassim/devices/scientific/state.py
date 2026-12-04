@@ -495,7 +495,9 @@ class ScientificState:
             self.screen = "error"
             return
         if isinstance(value, Pair):
-            self.variables["X"], self.variables["Y"] = value.first, value.second
+            # Pol( and Rec( fill X and Y; on the HP 10s E and F (emulator check 2, C7 and C8)
+            first, second = ("E", "F") if self.dialect == "ms" else ("X", "Y")
+            self.variables[first], self.variables[second] = value.first, value.second
             self._set_ans(value.first)
         elif not isinstance(value, bool):
             self._set_ans(number(value))
@@ -1087,6 +1089,8 @@ class ScientificState:
             return True
         if key == k.FRAC and plain:
             if self.showing_result:
+                if self.dialect == "sharp" and not self._shows_exact():
+                    self.mixed = None  # the EL-531 goes back to the mixed form (check 2, D3)
                 self._toggle_sd(mixed=False)
             else:
                 self._insert_token("⌟")
@@ -1842,8 +1846,11 @@ class ScientificState:
             return ()
         if self.form == "fact":
             return self.fact
+        result = self.result
+        if self.dialect == "ms" and isinstance(result, Pair):
+            result = result.first  # the HP 10s shows r (or x); RCL F gives the other
         shown = fmt.show(
-            self.result,
+            result,
             self.setup,
             self.form,
             mixed=self.mixed,
@@ -1851,6 +1858,10 @@ class ScientificState:
             prefer_exact=self._prefer_exact(),
             degree_marks=self.dialect == "ms",
         )
+        if self.dialect in ("ms", "sharp"):
+            shown = fmt.ten_digits(shown)
+        if self.dialect == "ms" and not self.setup.comma:
+            shown = fmt.with_thousands(shown)  # 1,150. on the HP 10s (emulator check 2, C1)
         return fmt.with_comma(shown) if self.setup.comma else shown
 
     def answer_text(self) -> str:
