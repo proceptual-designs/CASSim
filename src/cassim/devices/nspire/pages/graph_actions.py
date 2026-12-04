@@ -1,14 +1,14 @@
 """The Graphs page's Actions menu (FR-GRAPH-007), without Flet: Attributes, Text, Coordinates and
-Equations, Calculate, and dragging points, text and labels (emulator check 6, run 7: R7-B2, R7-B8
-and R7-B10).
+Equations, Calculate, Hide/Show, Select Region, and dragging points, text and labels (emulator
+check 6, run 7: R7-B2, R7-B8 and R7-B10; run 8: R8-B2, R8-B5, R8-B7 and R8-FU-3). A curve's own
+drag is in `graph_drag`.
 
 Attributes keep, for each function, the rows the device's attribute panel shows: line weight,
 line style, label style, continuous or discrete, and for a discrete graph its step and number of
 points. CASSim asks for them in a dialog rather than the device's panel of icons. Text,
 coordinate labels and Calculate results are text objects at a point in graph units, so they stay
 where they were put when the window moves. A kept point, text or a curve's label can be dragged
-to move it; a drag on a curve moves the plane, not the curve (the device translates the
-function: R7-B2).
+to move it. A graph's label shows from the start, in label style 3 (R8-B2).
 """
 
 from __future__ import annotations
@@ -112,6 +112,18 @@ class TextObject:
 # ---- labels ---------------------------------------------------------------------------------
 
 
+def label_latex(entry: FunctionEntry, style: int) -> str:
+    """A graph's typeset label in its label style (R7-B8), drawn as soon as the graph is entered
+    (R8-B2: `f1(x)=x²`, style 3 of 5)."""
+    name = rf"\mathbf{{{entry.name}}}"
+    return {
+        1: name,
+        2: f"{name}(x)",
+        4: f"y={name}(x)",
+        5: f"y={entry.latex}",
+    }.get(style, f"{name}(x)={entry.latex}")
+
+
 def label_text(entry: FunctionEntry, style: int) -> str:
     """A graph's label in each of the five label styles (R7-B8)."""
     name, expression = entry.name, entry.expression
@@ -132,15 +144,17 @@ def _viewport(graphs: Graphs) -> Viewport:
     return Viewport(graphs.window, width, height)
 
 
-def curve_at(graphs: Graphs, x: float, y: float, near: float = NEAR_PIXELS) -> int | None:
+def curve_at(
+    graphs: Graphs, x: float, y: float, near: float = NEAR_PIXELS, *, hidden: bool = False
+) -> int | None:
     """The plotted function whose curve passes within `near` pixels of screen point (x, y),
-    above or below it."""
+    above or below it; with `hidden`, a hidden one too (Hide/Show shows them)."""
     viewport = _viewport(graphs)
     window = viewport.window
     gx = window.x_min + x * (window.x_max - window.x_min) / viewport.width
     best: tuple[float, int] | None = None
     for index, entry in enumerate(graphs.functions):
-        if not entry.visible or entry.compiled is None:
+        if not (entry.visible or hidden) or entry.compiled is None:
             continue
         try:
             value = float(entry.compiled(gx))
@@ -329,7 +343,7 @@ def _int(text: str | None) -> int:
 
 def coordinates_text(graphs: Graphs, x: float, y: float) -> str | None:
     """What Coordinates and Equations labels at screen point (x, y): a kept or analysed point's
-    coordinates, or a curve's equation (R7-B10); None if nothing is there."""
+    coordinates (R7-B10); None if nothing is there. A function's curve gets nothing (R8-B7)."""
     from cassim.devices.nspire.pages.graph_tools import coordinate_text  # noqa: PLC0415
 
     viewport = _viewport(graphs)
@@ -338,11 +352,49 @@ def coordinates_text(graphs: Graphs, x: float, y: float) -> str | None:
         if math.hypot(sx - x, sy - y) <= NEAR_PIXELS:
             digits = graphs.label_digits
             return f"({coordinate_text(point[0], digits)}, {coordinate_text(point[1], digits)})"
-    index = curve_at(graphs, x, y)
-    if index is None:
-        return None
-    entry = graphs.functions[index]
-    return label_text(entry, DEFAULT_LABEL_STYLE)
+    return None
+
+
+def region_objects(
+    graphs: Graphs, corner: tuple[float, float], other: tuple[float, float]
+) -> set[tuple[str, str]]:
+    """What Select > Region takes with the rectangle from `corner` to `other` (graph units):
+    every whole object it touches, a graph whose curve crosses it, text that starts in it and
+    a kept point in it (R8-FU-3)."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    left, right = sorted((corner[0], other[0]))
+    bottom, top = sorted((corner[1], other[1]))
+
+    def inside(x: float, y: float) -> bool:
+        return left <= x <= right and bottom <= y <= top
+
+    found: set[tuple[str, str]] = set()
+    samples = 60
+    for entry in graphs.functions:
+        if not entry.visible or entry.compiled is None:
+            continue
+        values = []
+        for n in range(samples + 1):
+            gx = left + (right - left) * n / samples
+            try:
+                values.append(float(entry.compiled(gx)))
+            except ArithmeticError, TypeError, ValueError:
+                continue
+        values = [value for value in values if math.isfinite(value)]
+        # in the box, or crossing it between two samples
+        if any(bottom <= v <= top for v in values) or (
+            values and min(values) < bottom and max(values) > top
+        ):
+            found.add(("graph", entry.name))
+    for index, item in enumerate(graphs.texts):
+        if inside(item.x, item.y):
+            found.add(("text", str(index)))
+    for index, item in enumerate(graphs.objects):
+        outcome = graph_analyze.result(graphs, item)
+        if outcome is not None and outcome.point is not None and inside(*outcome.point):
+            found.add(("point", str(index)))
+    return found
 
 
 def marked_points(graphs: Graphs) -> list[tuple[float, float]]:

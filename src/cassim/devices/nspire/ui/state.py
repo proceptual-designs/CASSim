@@ -180,7 +180,9 @@ SHEET_MENUS = frozenset({"menu_sheet", "sheet_cell", "sheet_block", "sheet_name"
 
 
 def _graphs_actions_menu() -> MenuItem:
-    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8)."""
+    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8).
+    Set Conditions and Redefine are live on the device (run 8, R8-B5, R8-FU-3) but not built:
+    CASSim has no conditional attributes or geometry points yet."""
 
     def tool(label: str, name: str, key: str) -> MenuItem:
         return MenuItem(label, "graphs", f"tool:{name}", key=key)
@@ -194,15 +196,15 @@ def _graphs_actions_menu() -> MenuItem:
                 "Select",
                 key="2",
                 items=(
-                    todo("Region", "1"),
+                    tool("Region", "region", "1"),
                     MenuItem("Image", key="2", enabled=False),
                     MenuItem("Grid", key="3", enabled=False),
                 ),
             ),
-            todo("Hide/show", "3"),
+            tool("Hide/show", "hide_show", "3"),
             tool("Attributes", "attributes", "4"),
             todo("Set conditions", "5"),
-            todo("Delete all", "6"),
+            MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             tool("Text", "text", "7"),
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
@@ -316,6 +318,8 @@ class AppState:
         # Set by the GUI: runs the given step at once, or after asking, when it would throw away
         # unsaved changes (a new document)
         self.ask_discard: Callable[[Callable[[], None]], None] | None = None
+        # set by the GUI: a yes-or-no question (title, message, the action's label, then what)
+        self.ask_confirm: Callable[[str, str, str, Callable[[], None]], None] | None = None
         self.on_new_document: Callable[[], None] | None = None  # set by the GUI
         self.gate: Gate | None = None  # set while a tutorial lesson is open
         self._gated = False  # inside a binding the gate has already let through
@@ -629,8 +633,12 @@ class AppState:
             self.retain_sheets()
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
-        if graph_axis.key(graphs, binding) or self._graph_table_key(graphs, binding):
-            return  # an axis label is being typed over, or the table has the key
+        if (
+            graph_axis.key(graphs, binding)
+            or self._graph_table_key(graphs, binding)
+            or self._graphs_selection_key(graphs, binding)
+        ):
+            return  # an axis label is typed over, the table has the key, or a selection
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
@@ -785,6 +793,9 @@ class AppState:
             if self.show_wizard is not None:
                 self.show_wizard(dialogs[argument](graphs))
             return
+        if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
+            self._ask_delete_all(graphs)
+            return
         if (
             graph_context.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
@@ -793,6 +804,28 @@ class AppState:
             return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)
+
+    @staticmethod
+    def _graphs_selection_key(graphs: Graphs, binding: Binding) -> bool:
+        """With a Region selection the keypad's del deletes it and Esc lets it go (R8-FU-3)."""
+        if not graphs.selected or binding.action not in ("backspace", "escape"):
+            return False
+        if binding.action == "backspace":
+            graphs.delete_selected()
+        graphs.selected.clear()
+        return True
+
+    def _ask_delete_all(self, graphs: Graphs) -> None:
+        if self.ask_confirm is None:
+            graphs.delete_all()
+            return
+        self.ask_confirm(
+            "Delete everything on this page?",
+            "Every graph, label, text and point on this Graphs page is removed. "
+            "Undo brings them back.",
+            "Delete all",
+            graphs.delete_all,
+        )
 
     def _graphs_display_action(self, graphs: Graphs, binding: Binding) -> None:
         if binding.action == "graphs_toggle":
@@ -834,6 +867,10 @@ class AppState:
         graphs.gesture(dx, dy, factor, x, y, axis)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
+        # With the entry line hidden the page's own steps (a curve drag, Delete all) come first
+        undo = binding.action == "undo"
+        if not graphs.entry_shown and (graphs.undo() if undo else graphs.redo()):
+            return
         if graphs.functions:
             editing = graphs.functions[graphs.active_index].editing
             can_step = editing.can_undo if binding.action == "undo" else editing.can_redo
@@ -843,6 +880,8 @@ class AppState:
                 graphs.entry_shown = True
                 graphs.edit(binding)
                 return
+        if graphs.undo() if undo else graphs.redo():
+            return
         self._page_undo(binding.action)
 
     def _graphs_submit(self, graphs: Graphs, argument: str) -> None:

@@ -115,6 +115,11 @@ class GraphsView:
         self._handle_controls: dict[tuple[str, str], ft.GestureDetector] = {}
         self._anchors: dict[tuple[str, str], tuple[float, float]] = {}
         self._label_boxes: dict[str, _Box] = {}
+        # With a mouse, the curve under the pointer gets a handle there, so a drag that starts
+        # on it rewrites the function (R8-B3, `graph_drag`): which, and where. Not by touch,
+        # where a pan that began on a curve rewrote it (Simon, 2026-11-29).
+        self._curve_hover: tuple[int, float, float] | None = None
+        self._curve_to: tuple[float, float] | None = None
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
         # Kept between redraws, so a zoom step sends new points and label positions only: a new
@@ -152,6 +157,8 @@ class GraphsView:
             on_long_press_start=self._context,
             on_long_press_down=self._finger_down,
             on_long_press_cancel=self._finger_off,
+            on_hover=self._hover,
+            hover_interval=50,
             drag_interval=16,
             expand=True,
         )
@@ -288,10 +295,39 @@ class GraphsView:
         self._viewer.content = self._painted
         self._viewer.width, self._viewer.height = self._width, self._plot_height
         self._isolated.content = self._viewer
-        opener = [] if graphs.entry_visible or self._tool_active else [self._entry_opener()]
-        self._stack.controls = [self._isolated, *outer, *opener]
+        self._restack(graphs, outer)
         self._stack.width, self._stack.height = self._width, self._plot_height
         self.plot.content = self._stack
+
+    def _restack(self, graphs: Graphs, outer: list[ft.Control]) -> None:
+        opener = [] if graphs.entry_visible or self._tool_active else [self._entry_opener()]
+        self._stack.controls = [self._isolated, *outer, *opener]
+
+    def _hover(self, event: ft.HoverEvent) -> None:
+        """A mouse over the plot: a curve under it gets a handle there (`_curve_hover`)."""
+        graphs = self._graphs
+        position = event.local_position
+        if self.touch() or self._tool_active or graphs is None or self._held is not None:
+            return
+        if position is None:
+            return
+        index = graph_actions.curve_at(graphs, position.x, position.y)
+        found = None if index is None else (index, position.x, position.y)
+        held = self._curve_hover
+        if found is None and held is None:
+            ft.context.disable_auto_update()
+            return
+        if (
+            found is not None
+            and held is not None
+            and found[0] == held[0]
+            and math.hypot(found[1] - held[1], found[2] - held[2]) < graph_actions.NEAR_PIXELS / 2
+        ):
+            ft.context.disable_auto_update()
+            return
+        self._curve_hover = found
+        _, outer = self._handles(graphs)
+        self._restack(graphs, outer)
 
     def _entry_opener(self) -> ft.Control:
         """The mark at the plot's lower left that brings the hidden entry line back (the
@@ -455,7 +491,9 @@ class GraphsView:
                 continue
             x, y = point
             colour = colours[function_colour(entry.name)]
-            latex = rf"\mathbf{{{entry.name}}}(x)={entry.latex}"
+            found_style = graphs.attributes.get(entry.name)
+            style = found_style.label if found_style else graph_actions.DEFAULT_LABEL_STYLE
+            latex = graph_actions.label_latex(entry, style)
             size = _LABEL_SIZE * max(self.scale(), self.text_scale())
             key = (latex, colour, size)
             found = self._labels.get(entry.name)
@@ -532,6 +570,7 @@ class GraphsView:
                 box = graph_axis.box(label, self.text_scale())
                 boxes["axis_label", name] = _finger_sized(box) if touch else box
         anchors: dict[tuple[str, str], tuple[float, float]] = {}
+        self._curve_handle(graphs, boxes, anchors)
         for name, box in self._label_boxes.items():
             boxes["drag_label", name] = _finger_sized(box) if touch else box
             anchors["drag_label", name] = box[:2]  # the corner of the label
@@ -565,6 +604,22 @@ class GraphsView:
                 shown[key] = (left, top, right - left, bottom - top)
         return shown
 
+    def _curve_handle(
+        self,
+        graphs: Graphs,
+        boxes: dict[tuple[str, str], _Box],
+        anchors: dict[tuple[str, str], tuple[float, float]],
+    ) -> None:
+        """The handle on the curve under the mouse (`_curve_hover`). Added before the labels',
+        texts' and points', so one of those over the curve keeps its own handle."""
+        hover = self._curve_hover
+        if hover is None or self.touch() or not 0 <= hover[0] < len(graphs.functions):
+            return
+        reach = graph_actions.NEAR_PIXELS
+        index, x, y = hover
+        boxes["drag_curve", str(index)] = (x - reach, y - reach, 2 * reach, 2 * reach)
+        anchors["drag_curve", str(index)] = (x, y)
+
     def _handles(self, graphs: Graphs) -> tuple[list[ft.Control], list[ft.Control]]:
         """The handles as they are now: those that go inside the viewer (the axes'), then those
         that go over it. One being dragged keeps its control, so the drag goes on while the
@@ -587,7 +642,10 @@ class GraphsView:
         handle = ft.GestureDetector(
             content=ft.Container(bgcolor=HIT),
             drag_interval=16,
-            mouse_cursor=ft.MouseCursor.CONTEXT_MENU,  # as the region under it
+            # as the region under it; a curve shows the device's four-way move cursor (R8-B3)
+            mouse_cursor=ft.MouseCursor.MOVE
+            if key[0] == "drag_curve"
+            else ft.MouseCursor.CONTEXT_MENU,
             exclude_from_semantics=True,
         )
 
@@ -642,12 +700,20 @@ class GraphsView:
             factor = axis_drag_factor(which[0], self._origin, self._axis_at, (x, y))
             self._axis_at = (x, y)
             self._gesture(0, 0, factor, *self._origin, axis=which[0])
+        elif kind == "drag_curve":  # the function is rewritten when the drag ends
+            self._curve_to = (x, y)
         else:
             self._act("graphs", f"{kind}:{which},{x:.17g},{y:.17g}")
 
     def _handle_end(self, _: ft.DragEndEvent) -> None:
         ft.context.disable_auto_update()  # see `_live_update`
-        self._held = None
+        held, self._held = self._held, None
+        to, self._curve_to = self._curve_to, None
+        if held is not None and held[0][0] == "drag_curve" and to is not None:
+            (_kind, which), (x0, y0), _start = held
+            self._curve_hover = None
+            points = ",".join(format(value, ".17g") for value in (x0, y0, *to))
+            self._act("graphs", f"drag_curve:{which},{points}")
 
     def _label_point(
         self, function: Callable[[float], float], window: Window
@@ -720,11 +786,19 @@ class GraphsView:
             "axis": "axis",
             "axis_label": "axis",
             "drag_label": f"label:{which}",
+            "drag_curve": f"graph:{self._curve_name(which)}",
             "drag_text": f"text:{which}",
             "drag_point": f"point:{which}",
             "drag_pointlabel": f"point:{which}",
         }[kind]
         self._act("context_menu", graph_context.PREFIX + target)
+
+    def _curve_name(self, which: str) -> str:
+        graphs = self._graphs
+        index = int(which) if which.isdigit() else -1
+        if graphs is None or not 0 <= index < len(graphs.functions):
+            return ""
+        return graphs.functions[index].name
 
     def _gesture(  # noqa: PLR0913
         self, dx: float, dy: float, factor: float, x: float, y: float, *, axis: str = ""
