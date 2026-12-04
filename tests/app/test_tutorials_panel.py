@@ -9,9 +9,11 @@ from typing import Any
 import flet as ft
 
 from cassim.app import tutorials_panel as panel
-from cassim.app.theme import DARK
+from cassim.app.theme import DARK, THEMES
 from cassim.device import lessons as L
 from cassim.device.lessons import Key, Mode, Session, Step, Type
+from cassim.devices.classpad import lessons as classpad_lessons
+from cassim.devices.nspire import lessons as nspire_lessons
 
 
 class Calc:
@@ -67,8 +69,9 @@ LESSONS = (lesson("first", "A first calculation"), lesson("second", "Fix a mista
 
 def texts(control: object) -> list[str]:
     found = []
-    if isinstance(control, ft.Text) and isinstance(control.value, str):
-        found.append(control.value)
+    if isinstance(control, ft.Text):  # words with keycaps are spans, read as their words
+        value = control.value or control.semantics_label
+        found.extend([value] if value else [])
     for name in ("content", "controls"):
         child = getattr(control, name, None)
         for item in child if isinstance(child, list) else [child] if child is not None else []:
@@ -89,13 +92,13 @@ def buttons(control: object) -> dict[str, Any]:
     return found
 
 
-def built(shown: panel.Shown, calls: list[object] | None = None) -> ft.Control:
+def built_actions(calls: list[object] | None = None) -> panel.Actions:
     log = calls if calls is not None else []
 
     def said(name: str) -> Any:
         return lambda *args: log.append((name, *args))
 
-    actions = panel.Actions(
+    return panel.Actions(
         pick=said("pick"),
         mode=said("mode"),
         speed=said("speed"),
@@ -107,6 +110,10 @@ def built(shown: panel.Shown, calls: list[object] | None = None) -> ft.Control:
         go_on=lambda: log.append("go on"),
         close=lambda: log.append("close"),
     )
+
+
+def built(shown: panel.Shown, calls: list[object] | None = None) -> ft.Control:
+    actions = built_actions(calls)
     look = panel.Look(
         DARK,
         "ClassPad",
@@ -158,7 +165,7 @@ def test_a_step_shows_what_to_do_why_what_is_next_and_the_expected_screen() -> N
     assert said[5:9] == ["Step 2 of 2", "Press enter.", "Next", "enter"]
     assert said[9:11] == ["The screen should then show", "3"]
     session.allow(Key("9"))
-    assert "Press enter." in texts(built(shown))[11:]  # the hint, under the step
+    assert "Press enter." in texts(built(shown))[11:]  # the hint, under the step, its key a cap
     calls: list[object] = []
     found = buttons(built(shown, calls))
     for label in ("Back", "Restart", "End"):
@@ -195,7 +202,7 @@ def test_test_me_shows_the_problem_and_feedback() -> None:
     said = texts(view)
     assert "Work out 2 + 5." in said
     assert "Step 1 of 2" not in said
-    assert said[-1] == "Not yet: the answer should be 7."
+    assert said[-3:] == ["Not yet: the answer should be 7.", "Check my answer", "End test"]
     found = buttons(view)
     found["Check my answer"](None)
     found["End test"](None)
@@ -205,3 +212,119 @@ def test_test_me_shows_the_problem_and_feedback() -> None:
 def test_a_device_with_no_lessons_says_so() -> None:
     said = texts(built(panel.Shown((), L.Progress())))
     assert said == ["Tutorials", "0 of 0 done", "There are no tutorials for the ClassPad yet."]
+
+
+def test_key_names_in_a_lessons_words_are_keycaps() -> None:
+    """Simon, 2026-12-05: keys stand out in the words ("[ctrl] then [esc]"), drawn on a key's
+    face from the theme, so they read in Dark, Light and High contrast alike."""
+    for theme in THEMES.values():
+        drawn = panel.words("A wrong key? [ctrl] then [esc] undoes it.", theme)
+        assert drawn.semantics_label == "A wrong key? ctrl then esc undoes it."
+        caps = [(span.text or "", span.style) for span in drawn.spans or [] if span.style]
+        assert [text.strip(chr(0xA0)) for text, _ in caps] == ["ctrl", "esc"]
+        fill, ink = theme.key_styles["nav"]
+        assert {(style.bgcolor, style.color) for _, style in caps} == {(fill, ink)}
+        assert all(style.weight == ft.FontWeight.BOLD for _, style in caps)
+        assert fill not in {theme.home_card, theme.background}  # it shows on the panel
+    assert panel.words("No keys.", DARK).value == "No keys."
+    assert panel.words(r"Type \[1,2\]", DARK).value == "Type [1,2]"
+
+
+def test_every_lessons_words_mark_their_keys_cleanly() -> None:
+    """Every square bracket in a lesson's words opens or closes a key's name, and each name is
+    short, as a key's is."""
+    for lesson in (*nspire_lessons.LESSONS, *classpad_lessons.LESSONS):
+        said = [lesson.problem, lesson.challenge.problem, lesson.challenge.hint]
+        said += [part for step in lesson.steps for part in (step.say, step.why)]
+        for words in said:
+            assert not {"[", "]"} & set(L.unmarked(words)), (lesson.id, words)
+            for run in L.marked(words):
+                assert not run.key or 0 < len(run.text) <= 8, (lesson.id, run.text)
+    keyed = [
+        step.say
+        for lesson in nspire_lessons.LESSONS
+        for step in lesson.steps
+        if any(run.key for run in L.marked(step.say))
+    ]
+    assert len(keyed) > 20  # the lessons do mark their keys
+
+
+def test_an_expected_screen_is_drawn_by_the_device_when_it_is_maths() -> None:
+    """The expected result is drawn as the device's history draws it; a status line or a
+    message stays as words."""
+    asked: list[str] = []
+
+    def expected(text: str) -> ft.Control | None:
+        asked.append(text)
+        return ft.Text(f"drawn {text}")
+
+    assert panel.drawn_as_maths("1/2")
+    assert panel.drawn_as_maths("x=-2 or x=3")
+    assert panel.drawn_as_maths("{x=-1-2·ⅈ,x=-1+2·ⅈ}")
+    assert not panel.drawn_as_maths("RAD AUTO REAL")
+    assert not panel.drawn_as_maths("No Solution")
+    assert not panel.drawn_as_maths("xc=1   yc=-4")
+    calc = Calc()
+    calc.line = "1+2"
+    session = Session(LESSONS[0], calc)
+    session.settled()
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "ClassPad", lambda target: "enter", expected=expected)
+    view = panel.build(shown, built_actions(), look)
+    assert asked == ["3"]
+    assert "drawn 3" in texts(view)
+
+
+def test_the_buttons_stay_at_the_foot_while_the_words_scroll() -> None:
+    """The words are in a column that scrolls; the buttons are the last row, outside it."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    view = built(shown)
+    assert isinstance(view, ft.Column)
+    middle, foot = view.controls[-2], view.controls[-1]
+    assert isinstance(middle, ft.Column)
+    assert middle.scroll == ft.ScrollMode.AUTO
+    assert middle.expand
+    assert list(buttons(foot)) == ["Back", "Restart", "End"]
+
+
+def test_the_frame_keeps_its_size_within_the_room() -> None:
+    resized: list[str] = []
+    frame = panel.Frame(on_resized=lambda: resized.append("laid out"))
+    frame.place(beside=True, width=500, height=700)
+    assert (frame.width, frame.height) == (panel.WIDTH, 700)  # the column's full height
+    frame.chosen_width, frame.chosen_height = 900, 300
+    assert (frame.width, frame.height) == (500, 300)  # no wider than the room
+    frame.chosen_width, frame.chosen_height = 10, 10
+    assert (frame.width, frame.height) == (panel.MIN_WIDTH, panel.MIN_HEIGHT)
+    frame.place(beside=False, width=380, height=400)
+    assert (frame.width, frame.height) == (380, panel.BELOW_HEIGHT)
+    frame.fill(ft.Text("lesson"), DARK)
+    assert (frame.box.width, frame.box.height) == (380, panel.BELOW_HEIGHT)
+    assert isinstance(frame.box.content, ft.Stack)
+    assert frame.box.content.controls[-1] is frame.grip  # the grip in the corner
+    assert frame.grip.on_pan_update is not None
+    assert frame.grip.on_pan_end is not None
+    frame.resize_by(0, 40)
+    assert frame.box.height == panel.BELOW_HEIGHT + 40
+    frame.on_resized()
+    assert resized == ["laid out"]
+
+
+def test_beneath_the_device_only_the_title_stays_put() -> None:
+    """A short box beneath the device (a phone): the choices scroll with the words, and in a
+    lesson the locked choices give way to the lesson's name, so its step shows."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    look = panel.Look(DARK, "ClassPad", lambda target: "1", compact=True)
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    view = panel.build(shown, built_actions(), look)
+    assert isinstance(view, ft.Column)
+    assert len(view.controls) == 3  # the title, the scrolling words, the buttons
+    said = texts(view.controls[1])
+    assert said[:3] == ["Getting started: A first calculation", "Step 1 of 2", "Type the sum."]
+    assert "Guide me" not in texts(view)
+    before = panel.build(panel.Shown(LESSONS, L.Progress()), built_actions(), look)
+    assert isinstance(before, ft.Column)
+    assert "Guide me" in texts(before.controls[1])  # before a lesson they scroll with it

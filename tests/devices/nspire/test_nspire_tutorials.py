@@ -5,23 +5,44 @@ and the student's put aside."""
 from __future__ import annotations
 
 import flet as ft
+import flet.canvas as cv
+import pytest
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
+from cassim.device.editor_ast import result_row
+from cassim.device.keys import keypad_units
 from cassim.device.lessons import Mode as LessonMode
-from cassim.devices.nspire import lessons
+from cassim.device.templates import Kind
+from cassim.devices.nspire import keymap, lessons
 from cassim.devices.nspire.pages.calculator import calculator_of
+from cassim.devices.nspire.ui import tutorials
+from cassim.devices.nspire.ui.layout import MARGIN, PHYSICAL_RATIO, STATUS_H, handheld_width
 from cassim.devices.nspire.ui.state import Mode
 
 
 def texts(control: object) -> list[str]:
     found = []
-    if isinstance(control, ft.Text) and isinstance(control.value, str):
-        found.append(control.value)
+    if isinstance(control, ft.Text):  # words with keycaps are spans, read as their words
+        value = control.value or control.semantics_label
+        found.extend([value] if value else [])
     for name in ("content", "controls"):
         child = getattr(control, name, None)
         for item in child if isinstance(child, list) else [child] if child is not None else []:
             found.extend(texts(item))
     return found
+
+
+UNITS = keypad_units(keymap.KEYPAD)
+
+
+def found(control: object, kind: type) -> list:
+    """Every control of `kind` in the tree under `control`."""
+    hits = [control] if isinstance(control, kind) else []
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child] if child is not None else []:
+            hits.extend(found(item, kind))
+    return hits
 
 
 def typed(app: object, text: str) -> None:
@@ -60,6 +81,82 @@ def test_the_handheld_gives_room_to_the_panel_and_a_narrow_window_puts_it_beneat
     narrow.show_dialog("panel:tutorials")
     assert not narrow.tutorials.beside
     assert isinstance(narrow.frame.controls[1], ft.Column)
+
+
+@pytest.mark.parametrize(("width", "height"), [(1366, 768), (1920, 1080)])
+def test_the_lesson_is_the_handhelds_neighbour_and_keeps_its_size(width: int, height: int) -> None:
+    """Simon, 2026-12-05: the lesson sits right beside the handheld, not across the window, and
+    is one size whatever the step says, so its buttons do not jump (SDD-17 section 3)."""
+    app, _ = handheld_app(width, height)
+    app.show_dialog("panel:tutorials")
+    row = app.frame.controls[1]
+    assert isinstance(row, ft.Row)
+    assert row.alignment == ft.MainAxisAlignment.CENTER  # the two centred together
+    assert app.plan is not None
+    assert app.layout.width == pytest.approx(handheld_width(app.plan, *UNITS) + 2)
+    assert not app.layout.expand  # the handheld's own width: no gap before the lesson
+    assert app.plan.pad_scale == pytest.approx(app.plan.scale * PHYSICAL_RATIO)
+    box = app.tutorials.box
+    size = (box.width, box.height)
+    assert size == (tutorials.panel.WIDTH, height - 2 * MARGIN - STATUS_H)  # the column's height
+    app.tutorials.start()
+    typed(app, "1/3+1/6")
+    app.refresh()
+    assert (box.width, box.height) == size
+
+
+def test_the_lesson_box_is_resized_by_its_grip() -> None:
+    """As the Scientific app's Tutorials box: a drag of the corner grip, kept within the room;
+    the handheld fits what is left when the grip is let go."""
+    app, _ = handheld_app(800, 900)  # narrow enough that the handheld's width counts
+    app.show_dialog("panel:tutorials")
+    frame = app.tutorials.frame
+    assert app.plan is not None
+    before = app.plan.scale
+    tall = frame.height
+    frame.resize_by(40, -120)
+    assert (frame.box.width, frame.box.height) == (tutorials.panel.WIDTH + 40, tall - 120)
+    frame.on_resized()  # the grip let go
+    assert app.plan.scale < before  # a wider lesson leaves the handheld less room
+    frame.resize_by(5000, 5000)
+    assert frame.width <= tutorials.panel.MAX_WIDTH
+    assert frame.height == tall  # no taller than the column
+    narrow, _ = handheld_app(600, 900)
+    narrow.show_dialog("panel:tutorials")
+    below = narrow.tutorials.frame
+    assert (below.box.width, below.box.height) == (600 - 2 * MARGIN, tutorials.panel.BELOW_HEIGHT)
+    below.resize_by(0, 60)
+    assert below.box.height == tutorials.panel.BELOW_HEIGHT + 60
+
+
+def test_an_expected_result_is_drawn_as_the_history_draws_it() -> None:
+    """Simon, 2026-12-05: the expected 1/2 is a stacked fraction, as on the screen above it."""
+    app, _ = handheld_app(1366, 768)
+    drawn = app.tutorials.expected("1/2")
+    assert isinstance(drawn, cv.Canvas)
+    assert drawn.height is not None
+    line = app.tutorials.expected("12")
+    assert isinstance(line, cv.Canvas)
+    assert line.height is not None
+    assert drawn.height > line.height  # taller than a line: stacked
+    assert [node.kind for node in result_row("1/2") or ()] == [Kind.FRACTION]  # ty: ignore[unresolved-attribute]
+    assert app.tutorials.expected("Done") is None  # a message stays as text
+
+
+def test_a_lesson_starts_with_its_keys_as_keycaps() -> None:
+    app, _ = handheld_app(1366, 768)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("first-calculation")
+    app.tutorials.start()
+    typed(app, "1/3+1/6")
+    app.refresh()
+    caps = [
+        span.text.strip(chr(0xA0))
+        for text in found(app.tutorials.box, ft.Text)
+        for span in text.spans or []
+        if span.style is not None and span.style.bgcolor
+    ]
+    assert caps == ["enter"]  # "Press [enter]."
 
 
 def test_a_lesson_runs_in_its_own_document_and_the_students_comes_back() -> None:

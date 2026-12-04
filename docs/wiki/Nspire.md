@@ -27,7 +27,7 @@ Fractions, roots, powers and other templates appear as you would write them on p
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**.
+**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter.
 
 The lessons:
 

@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim.app import tutorials_panel as panel
+from cassim.app.math_canvas import draw
+from cassim.device.editor_ast import result_row
 from cassim.device.keys import Binding
 from cassim.device.lessons import Fill, Key, Menu, Mode, Progress, Tap, Target, Type, Waiting
 from cassim.devices.nspire import lessons
@@ -26,8 +28,8 @@ if TYPE_CHECKING:
 
 PROGRESS_KEY = "tutorials"  # under the Nspire's own storage prefix
 BESIDE_MIN = 760  # px of window width from which the panel sits beside the handheld
-BELOW_HEIGHT = 230  # px the panel takes under the handheld in a narrower window
-GAP = 12
+GAP = panel.GAP
+EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
 # Characters no key types itself: the key that opens the list they are chosen from
 _LISTED = {
@@ -55,7 +57,7 @@ class Tutorials:
         self.stash: Document | None = None  # the student's document, during a lesson
         self.view_before: View | None = None  # the view to return to when Tutorials goes off
         self.playing = 0  # bumped to stop a Show me playback
-        self.box = ft.Container(visible=False, padding=16, border_radius=12)
+        self.frame = panel.Frame(on_resized=self._resized)
         self.actions = panel.Actions(
             pick=self.pick,
             mode=self.set_mode,
@@ -70,6 +72,17 @@ class Tutorials:
         )
 
     # -- on and off -----------------------------------------------------------------------------
+
+    @property
+    def box(self) -> ft.Container:
+        """The panel's box, beside or beneath the handheld."""
+        return self.frame.box
+
+    def _resized(self) -> None:
+        """The panel's grip was let go: the handheld fits the room the panel now leaves."""
+        self.app.shape = None
+        self.app.arrange()
+        self.app.refresh()
 
     @property
     def beside(self) -> bool:
@@ -118,17 +131,21 @@ class Tutorials:
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
         theme = self.app.theme
-        look = panel.Look(theme, "Nspire", self.target_text, width=self._width())
-        self.box.content = ft.Column(
-            [panel.build(self.shown, self.actions, look)], scroll=ft.ScrollMode.AUTO
+        look = panel.Look(
+            theme,
+            "Nspire",
+            self.target_text,
+            expected=self.expected,
+            width=self.frame.width,
+            compact=not self.frame.beside,
         )
-        self.box.bgcolor = theme.home_card
-        self.box.border = ft.Border.all(1, theme.chip_edge)
-        self.box.width = self._width() if self.beside else None
-        self.box.height = None if self.beside else BELOW_HEIGHT
+        self.frame.fill(panel.build(self.shown, self.actions, look), theme)
 
-    def _width(self) -> float:
-        return panel.WIDTH if self.beside else max(240.0, (self.app.page.width or 360) - 2 * GAP)
+    def expected(self, text: str) -> ft.Control | None:
+        """A step's expected screen drawn as the history draws a result (fractions stacked,
+        powers raised), or None when the text is not maths the history would draw."""
+        row = result_row(text)
+        return None if row is None else draw(list(row), self.app.theme, EXPECTED_SIZE)
 
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key's name, a menu path with its numbers, or the

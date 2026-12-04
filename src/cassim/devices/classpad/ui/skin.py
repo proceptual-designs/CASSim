@@ -51,6 +51,7 @@ BAR_H = 44  # px, not scaled: CASSim's own bar above the device (CASSim and Doc 
 MARGIN = 8  # px, not scaled: round the device in the window
 PHONE_MARGIN = 2  # px: a phone has no room to spare
 LEAST_SCREEN = 360  # a phone's screen gives up height to this, then the device scales down
+MIN_DEVICE_W = 300  # px the device keeps beside a lesson; the Tutorials panel takes the rest
 
 GLASS_W = SCREEN_W + 2 * BEZEL
 GLASS_H = SCREEN_H + ICON_H + 2 * BEZEL

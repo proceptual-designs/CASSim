@@ -43,6 +43,7 @@ How they work:
 
 - **Guide me** takes one step at a time: the key, keyboard, status bar word or toolbar button to use next has a ring round it, and anything that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's, and so is typing in View Window's and Table Input's boxes; OK waits until the boxes hold what the step asks for.
 - **Show me** plays the lesson for you, and **Test me** sets a problem and checks your answer.
+- The keys a step names are drawn like keys, and the screen it expects is drawn as the calculator draws it. The lesson keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter.
 - A lesson works in a document of its own. Your work is put aside when a lesson starts and comes back when you press **End**.
 - The first four lessons' keys have been checked on ClassPad Manager; the others not yet.
 

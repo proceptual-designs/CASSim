@@ -55,7 +55,9 @@ A lesson is shown in **Handheld view** (section 14, items 1 and 2), in one arran
 +----------------------------+-----------------------------------------------+
 ```
 
-- The handheld takes the width its height allows (the Nspire's `handheld_plan`, the ClassPad's `skin` plan), and the panel takes the rest, at least 360 px (the Scientific app's `SIDE_MIN`).
+- **Next to each other (Simon, 2026-12-05).** The handheld and the panel sit side by side, 12 px apart, and are centred in the window together, so the eyes and the pointer move little between them. The handheld's column is its own width, not the rest of the window.
+- **The handheld in its own proportions (2026-12-05).** Handheld view away from a phone draws the Nspire as the CX II is: the keys a little wider than the screen and about two and a half times as tall (the keypad drawn at 1.2 times the screen's scale, `layout.PHYSICAL_RATIO`), the whole scaled as one to the room the panel leaves, whether Tutorials is on or off. A dragged splitter between the screen and the keys still sets its own share; a phone keeps the screen and the keys each full width. The ClassPad's skin already scales the whole device as one (`skin.plan`).
+- **The panel's size (2026-12-05).** The panel is 340 px wide and as tall as the column beside the handheld, and keeps that size whatever the step says, so its buttons never move. It is resized as the Scientific app's Tutorials box is, by a grip in its bottom-right corner (`tutorials_panel.Frame`): beside the handheld the grip sets the width (280 to 640 px, leaving the Nspire at least 360 px and the ClassPad 300 px) and the height (200 px up to the column's); the handheld refits when the grip is let go. The size is kept for the visit.
 - Tablet view, which puts the keys beside the screen, is not used: the device reads as one object and the panel has a column of its own.
 - The handheld is on the left by default. The Nspire's "keypad first" setting does not apply to this layout. A setting to put the lesson on the left can follow if left-handed students ask.
 
@@ -72,12 +74,16 @@ A lesson is shown in **Handheld view** (section 14, items 1 and 2), in one arran
 
 ### 3.3 Small windows
 
-- **A window too narrow for both** (under 760 px wide) **and a phone:** the panel goes beneath the handheld (section 14, item 1). A panel that slides over the device is to be tried later, and with it the strip this section first proposed for a phone (two lines above the device: the instruction and the target, ◀ ▶, and a button for the whole panel).
+- **A window too narrow for both** (under 760 px wide) **and a phone:** the panel goes beneath the handheld (section 14, item 1), the window's width and 230 px tall; its grip sets the height, up to half the room, and the handheld scales to what is left. In so short a box only the title row stays put: the lesson list and the modes scroll with the words, and during a lesson they give way to the lesson's name (they are locked then), so the step's words show above the buttons. A panel that slides over the device is to be tried later, and with it the strip this section first proposed for a phone (two lines above the device: the instruction and the target, ◀ ▶, and a button for the whole panel).
 - Every control is at least 48 px high and works by touch (SDD-15 section 8.2).
 
 ### 3.4 The panel
 
 The panel's parts, in order, are the Scientific panel's: the title and close button; the lesson list (grouped by category, a ✓ on finished lessons) when no lesson is open; then for an open lesson the title and step counter, the three mode buttons, the instruction, the target, the reason, the expected screen or result, the hint line, and Back, Restart and (in Show me) the speed. Colours are theme tokens only. The panel is built once in the shell (section 9) so that all three apps show the same one.
+
+- **Three parts (2026-12-05).** The title, the lesson list, the modes and the speed are at the top; the step's words, the target, the expected screen, the hint and the feedback are in the middle, which scrolls when they are longer than the box; the buttons (Start lesson; Check my answer and End test; or Back, Restart and End) are the bottom row, outside the scrolling part, so they stay put.
+- **Keys in the words.** A lesson writes a key's name in square brackets, `Press [ctrl] then [esc]`, and the panel draws it as a keycap: bold, in the colours of the handheld's light keys (SDD-15 section 7.2). A screen reader hears the words without the brackets. A bracket meant as itself is written `\[`. The session's own hints mark the key they name (`Press [enter].`, a chord as `[ctrl] then [enter]`) and keep typed text as it is (`cassim.device.lessons.marked`, `literal`, `key_marks`). Every lesson of both devices marks its keys, and a test checks that every bracket opens or closes a short key name.
+- **The expected screen as maths.** The device draws a step's `expect` as its history draws a result (`result_row` and `math_canvas.draw`): `1/2` stacked, powers raised, roots and brackets as on the screen. Words the screen shows as they are (a status line such as `RAD AUTO REAL`, a message, a readout set out with wide spaces) stay as text (`tutorials_panel.drawn_as_maths`).
 
 ## 4. The devices differ from a keypad
 

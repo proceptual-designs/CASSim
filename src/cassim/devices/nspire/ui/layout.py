@@ -37,6 +37,12 @@ def keypad_size(width_units: float, height_units: float) -> tuple[int, int]:
 
 
 DEFAULT_RATIO = 0.8  # the keypad's scale relative to the screen's until the splitter is used
+# Handheld view away from a phone draws the CX II as it is: its keys a little wider than its
+# screen and about two and a half times as tall (the handheld is about 86 mm by 190 mm, its
+# screen 65 mm by 49 mm, the keys below it about 80 mm by 118 mm). The keypad's scale is this
+# many times the screen's, and the two scale together to the window.
+PHYSICAL_RATIO = 1.2
+MIN_HANDHELD_W = 360  # px the handheld keeps beside a lesson; the panel takes the rest
 MIN_SHARE, MAX_SHARE = 0.15, 0.8  # the splitter's range: the keypad's share of the room
 MIN_ZOOM, MAX_ZOOM = 0.5, 2.0
 SPLITTER = 10  # px: the draggable bar between the screen and the keypad
@@ -68,6 +74,7 @@ class Sizing:
     margin: float = MARGIN
     splitter: bool = True  # a phone has no splitter, only half a gap between the parts
     side: bool | None = None  # keypad beside the screen (Tablet), under it (Handheld), or the best
+    physical: bool = False  # Handheld view on a computer: the device's own proportions
 
     @property
     def between(self) -> float:
@@ -120,6 +127,8 @@ def handheld_plan(
             return room_w - sizing.beside, pad_w0, SCREEN_W, room_h, pad_h0, SCREEN_H
         return room_h - sizing.between, pad_h0, SCREEN_H, room_w, pad_w0, SCREEN_W
 
+    if sizing.share is None and sizing.physical and sizing.side is not True:
+        return _physical(room_w, room_h - sizing.between, pad_w0, pad_h0, zoom)
     if sizing.share is None:
         side_fit, top_fit = (_fill(frame(side)) for side in (True, False))
         side = side_fit > top_fit if sizing.side is None else sizing.side
@@ -142,6 +151,25 @@ def handheld_plan(
         share,
         extent,
     )
+
+
+def _physical(room_w: float, along: float, pad_w: int, pad_h: int, zoom: float) -> HandheldPlan:
+    """The screen above the keys in the handheld's own proportions (`PHYSICAL_RATIO`), the whole
+    scaled as one to the room, as large as it fits."""
+    along = max(along, 1)
+    wide = max(SCREEN_W, pad_w * PHYSICAL_RATIO)
+    tall = SCREEN_H + pad_h * PHYSICAL_RATIO
+    scale = max(MIN_SCALE, min(MAX_SCALE, room_w / wide, along / tall))
+    share = pad_h * scale * PHYSICAL_RATIO / along
+    return HandheldPlan(False, scale * zoom, scale * PHYSICAL_RATIO * zoom, share, along)
+
+
+def handheld_width(plan: HandheldPlan, width_units: float, height_units: float) -> float:
+    """The width the handheld is drawn at: its screen's, or its keypad's when that is wider (or
+    the two side by side)."""
+    screen = SCREEN_W * plan.scale
+    keys = keypad_size(width_units, height_units)[0] * plan.pad_scale
+    return screen + keys + GAP + SIDE_SPLITTER if plan.side_by_side else max(screen, keys)
 
 
 Frame = tuple[float, int, int, float, int, int]  # along, pad, screen; across, pad, screen

@@ -398,12 +398,8 @@ class ClassPadApp:
         or beside it."""
         self.device = self.view != sizes.COMPUTER
         self.laid_out_for_touch = self.offers.touch
-        width, height = self.page.width, self.page.height
         lesson = self.tutorials
-        if lesson.on and lesson.beside:  # the device takes the room the panel leaves
-            width = max(1, (width or 0) - tutorials.panel.WIDTH - tutorials.GAP)
-        elif lesson.on:
-            height = max(1, (height or 0) - tutorials.BELOW_HEIGHT - tutorials.GAP)
+        width, height = self._room_beside_lesson()
         self.plan = skin.plan(self.view, width, height, touch=self.laid_out_for_touch)
         self._style_menus()
         self._style_cassim_menus()
@@ -509,6 +505,23 @@ class ClassPadApp:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             expand=True,
         )
+
+    def _room_beside_lesson(self) -> tuple[float | None, float | None]:
+        """The window's room for the device: all of it, or with Tutorials on what the panel
+        leaves beside the device, or beneath it in a narrow window (SDD-17 section 3)."""
+        width, height = self.page.width, self.page.height
+        lesson = self.tutorials
+        if not lesson.on:
+            return width, height
+        frame, gap = lesson.frame, tutorials.GAP
+        compact = sizes.page_is_phone(self.page) or self.laid_out_for_touch  # no bar above
+        room_h = (height or 0) - 2 * skin.MARGIN - (0 if compact else skin.BAR_H)
+        if lesson.beside:
+            room_w = (width or 0) - 2 * skin.MARGIN - gap - skin.MIN_DEVICE_W
+            frame.place(beside=True, width=room_w, height=room_h)
+            return max(1, (width or 0) - frame.width - gap), height
+        frame.place(beside=False, width=(width or 0) - 2 * skin.MARGIN, height=room_h / 2)
+        return width, max(1, (height or 0) - frame.height - gap)
 
     def _style_cassim_menus(self) -> None:
         """CASSim's own menus: small on the body on a phone or tablet, ordinary in the bar
