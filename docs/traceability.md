@@ -235,36 +235,36 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-MOD-004 | Should | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
 | FR-FX-CFG-001 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_stat.py` |
 | FR-FX-CFG-002 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-CFG-003 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
+| FR-FX-CFG-003 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-CFG-004 | Must | `tests/devices/scientific/test_scientific_calc.py` |
 | FR-FX-CFG-005 | Must | `tests/devices/scientific/test_scientific_stat.py` |
 | FR-FX-CFG-006 | Must | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_stat.py` |
 | FR-FX-CFG-007 | Should | `tests/devices/scientific/test_scientific_check1.py` |
 | FR-FX-DSP-001 | Must | `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-DSP-002 | Must | `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-DSP-002 | Must | `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-DSP-003 | Must | `tests/devices/scientific/test_scientific_calc.py` |
-| FR-FX-DSP-004 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_keys.py` |
-| FR-FX-DSP-005 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_values.py` |
-| FR-FX-DSP-006 | Must | `tests/devices/scientific/test_scientific_calc.py` |
+| FR-FX-DSP-004 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_keys.py` |
+| FR-FX-DSP-005 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_ti_smartview.py` and 1 more |
+| FR-FX-DSP-006 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-DSP-007 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
-| FR-FX-DSP-008 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
+| FR-FX-DSP-008 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-DSP-009 | Must | `tests/devices/scientific/test_scientific_calc.py` |
-| FR-FX-MEM-001 | Must | `tests/devices/scientific/test_scientific_calc.py` |
+| FR-FX-MEM-001 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-MEM-002 | Must | `tests/devices/scientific/test_scientific_calc.py` |
 | FR-FX-MEM-003 | Must | `tests/devices/scientific/test_scientific_calc.py` |
 | FR-FX-FNC-001 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_values.py` |
-| FR-FX-FNC-002 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
+| FR-FX-FNC-002 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-FNC-003 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_values.py` |
 | FR-FX-FNC-004 | Must | `tests/devices/scientific/test_scientific_calc.py` |
-| FR-FX-FNC-005 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
-| FR-FX-FNC-006 | Must | `tests/devices/scientific/test_scientific_calc.py` |
+| FR-FX-FNC-005 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py` |
+| FR-FX-FNC-006 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-FNC-007 | Must | `tests/devices/scientific/test_scientific_calc.py` |
-| FR-FX-FNC-008 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py` |
+| FR-FX-FNC-008 | Must | `tests/devices/scientific/test_scientific_calc.py`, `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py` |
 | FR-FX-FNC-009 | Must | `tests/devices/scientific/test_scientific_calc.py` |
-| FR-FX-STA-001 | Must | `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-STA-002 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
-| FR-FX-STA-003 | Must | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
+| FR-FX-STA-001 | Must | `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_stat.py` |
+| FR-FX-STA-002 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py`, `tests/devices/scientific/test_scientific_ti_smartview.py` |
+| FR-FX-STA-003 | Must | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_smartview.py` |
+| FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-005 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-006 | Must | `tests/devices/scientific/test_scientific_stat.py` |
 | FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 2 more |
@@ -283,9 +283,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-002 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-003 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_ti.py`, `tests/devices/scientific/test_scientific_ti34.py` and 4 more |
+| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_ti.py`, `tests/devices/scientific/test_scientific_ti34.py` and 5 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | NFR-PERF-006 | Should | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py`, `tests/devices/nspire/test_sheet_view.py` |
 | NFR-PERF-007 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | NFR-PERF-004 | Must | `tests/e2e/test_pwa.py`, `tests/unit/test_classpad_dialect.py` |

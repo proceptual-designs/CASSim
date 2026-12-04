@@ -8,7 +8,7 @@ data when CALC was pressed, as on the calculator.
 
 Read from TI's guidebooks (`references/scientific/` in the evidence repository); behaviour only,
 in CASSim's own words (decision 0028). List formulas (the TI-30XS) and list conversions (the
-TI-34) are not built. Not yet checked on TI-SmartView.
+TI-34) are not built. Checked on TI-SmartView 2.1.3 (decision 0046).
 
 Pure Python: no Flet.
 """
@@ -30,19 +30,20 @@ if TYPE_CHECKING:
 
 LISTS = ("L1", "L2", "L3")
 MAX_ITEMS = 42  # the guidebook: each list holds up to 42 items
-MAX_FREQUENCY = 99  # FRQ DOMAIN above this, or below 0
+# FRQ DOMAIN below 0; TI-SmartView took a frequency of 100 (2026-12-05, D6), so no upper limit
 GRID_ROWS = 3  # list rows the screen shows at once
 TI34 = "ti34"
 
 # What StatVars lists, with the token each choice types (`editor.TOKENS`).
 ONE_VAR = (("n", "n"), ("x̄", "x̄"), ("Sx", "Sx"), ("σx", "σx"), ("Σx", "Σx"), ("Σx²", "Σx²"))
-QUARTILES = (("MinX", "MinX"), ("Q1", "Q1"), ("Med", "Med"), ("Q3", "Q3"), ("MaxX", "MaxX"))
+QUARTILES = (("minX", "MinX"), ("Q1", "Q1"), ("Med", "Med"), ("Q3", "Q3"), ("maxX", "MaxX"))
 TWO_VAR = (
     ("n", "n"), ("x̄", "x̄"), ("Sx", "Sx"), ("σx", "σx"), ("ȳ", "ȳ"), ("Sy", "Sy"), ("σy", "σy"),
     ("Σx", "Σx"), ("Σx²", "Σx²"), ("Σy", "Σy"), ("Σy²", "Σy²"), ("Σxy", "Σxy"), ("a", "stat_a"),
     ("b", "stat_b"), ("r", "r"), ("x′", "x′("), ("y′", "y′("),  # noqa: RUF001 (prime marks)
 )  # fmt: skip
-EXTREMES = (("MinX", "MinX"), ("MaxX", "MaxX"), ("MinY", "MinY"), ("MaxY", "MaxY"))
+EXTREMES = (("minX", "MinX"), ("maxX", "MaxX"), ("minY", "MinY"), ("maxY", "MaxY"))
+NUMBERS = "123456789ABCDEFGHIJKL"  # StatVars numbers its items past 9 with letters
 PREDICTORS = ("x′(", "y′(")  # noqa: RUF001
 
 
@@ -268,7 +269,7 @@ def _one_var(state: ScientificState) -> dict[str, float]:
     weights = [1.0] * len(xs) if frq == 0 else _floats(state.ti_lists[frq - 1])
     if not xs or len(weights) != len(xs):
         raise _stat_error()
-    if any(not 0 <= w <= MAX_FREQUENCY for w in weights):
+    if any(w < 0 for w in weights):
         raise _stat_error("FRQ DOMAIN")
     n = math.fsum(weights)
     if n <= 0:
@@ -289,10 +290,22 @@ def _one_var(state: ScientificState) -> dict[str, float]:
         found |= {"Sx": one.sx, "MinX": one.min_x, "Q1": one.q1, "Med": one.median,
                   "Q3": one.q3, "MaxX": one.max_x}  # fmt: skip
     else:
-        used = [x for x, w in zip(xs, weights, strict=True) if w > 0]
-        found |= {"MinX": min(used), "Q1": math.nan, "Med": math.nan, "Q3": math.nan,
-                  "MaxX": max(used)}  # fmt: skip
+        used = sorted((x, w) for x, w in zip(xs, weights, strict=True) if w > 0)
+        found |= {"MinX": used[0][0], "Q1": _at(used, n / 4), "Med": _at(used, n / 2),
+                  "Q3": _at(used, 3 * n / 4), "MaxX": used[-1][0]}  # fmt: skip
     return found
+
+
+def _at(weighted: list[tuple[float, float]], position: float) -> float:
+    """The value the running total of the frequencies first reaches `position` at: the
+    quartiles for frequencies that are not whole numbers. TI-SmartView gave Q1 2, Med 3 and Q3 3
+    for 2, 3, 4 with frequencies 1.5, 2, 1 (2026-12-05, D5); a reading of that one case."""
+    total = 0.0
+    for x, w in weighted:
+        total += w
+        if total >= position:
+            return x
+    return weighted[-1][0]
 
 
 def _two_var(state: ScientificState) -> tuple[dict[str, float], tuple[float, float] | None]:
@@ -382,8 +395,8 @@ def menu(state: ScientificState, name: str) -> MenuSpec | None:
         case "ti_statvars":
             entries = stat_vars(state)
             options = tuple(
-                f"{i}:{_shown(state, label, token)}"
-                for i, (label, token) in enumerate(entries, start=1)
+                f"{NUMBERS[i]}:{_shown(state, label, token)}"
+                for i, (label, token) in enumerate(entries)
             )
             tokens = tuple(token for _, token in entries)
             return MenuSpec("StatVars", options, lambda n: _pick_var(state, tokens[n - 1]))

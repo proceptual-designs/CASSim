@@ -60,7 +60,7 @@ def test_names_are_classes_of_calculator() -> None:
         "Abacus SX-II series",
         "Sharp EL-531 series",
         "HP 10s series",
-        "T-30XS series",
+        "T-30X series",  # the TI-30XS and TI-30XB (decision 0046)
         "T-34 series",
     ]
     assert L.DEFAULT is L.FX82

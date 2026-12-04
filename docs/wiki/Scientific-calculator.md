@@ -1,6 +1,6 @@
 # Scientific calculator
 
-CASSim Scientific is a natural-display scientific calculator of the kind used in Australian schools for Years 7–10, VCE General Mathematics and the non-CAS parts of Methods and Specialist. Its keys can follow the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series, the HP 10s series, the TI-30XS MultiView or the TI-34 MultiView (the TI keys are new and partly built), so what students practise here carries over to their own calculator: see [[Choosing your calculator]].
+CASSim Scientific is a natural-display scientific calculator of the kind used in Australian schools for Years 7–10, VCE General Mathematics and the non-CAS parts of Methods and Specialist. Its keys can follow the Casio fx-82 series (the default), the Abacus SX-II series, the Sharp EL-531 series, the HP 10s series, the TI-30X MultiView (TI-30XS and TI-30XB) or the TI-34 MultiView (the TI keys are new and partly built), so what students practise here carries over to their own calculator: see [[Choosing your calculator]].
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://scientific.cassim.app/>, which opens straight into it.
 
@@ -12,12 +12,15 @@ This page describes the fx-82 series keys. On the other calculators the keys and
 
 Each key does what its face says. The small yellow label above a key is its **SHIFT** function and the red label is its **ALPHA** function: press SHIFT or ALPHA first, then the key. S or A lights at the top of the screen while one is waiting.
 
-**hyp** opens a list of the hyperbolic functions (sinh, cosh, tanh and their inverses). While the list shows, hyp lights up, `hyp` shows at the top of the screen and the sin, cos and tan keys read sinh, cosh and tanh: press one of them, or the number in the list. Press hyp again to cancel. The real calculator keeps its key names; CASSim renames them to help you learn, and **CASSim ▸ Settings…** can turn this off.
+**hyp** opens a list of the hyperbolic functions (sinh, cosh, tanh and their inverses): press the number of the one you want (sin, cos and tan do nothing while the list shows, as on the real calculator). Press hyp again to cancel.
+
+**ALPHA x³** types `:`, to put several calculations on one line (3+3:3×3). = works out the first, with `Disp` lit at the top of the screen; = again works out the next, and after the last the first again.
 
 - **MODE** chooses 1 COMP (calculations), 2 STAT (statistics) or 3 VERIF (true or false). With the TABLE extra on (see below), 4 is TABLE (a table of values). **SHIFT MODE** opens SETUP.
 - **SHIFT 9** (CLR) resets the setup, clears the memories, or both. Press = to confirm or AC to cancel.
 - **SHIFT AC** (OFF) switches the calculator off; **ON** (or `o` on the keyboard) switches it on again.
 - The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations and ◀ ▶ let you edit the last one.
+- **SHIFT .** (Ran#) gives a random number in thousandths: a decimal such as 0.766 in LineO, and a fraction such as 383/500 in MathO (S⇔D gives the decimal).
 
 ## Answers
 
@@ -25,12 +28,12 @@ After a reset the calculator is in MthIO-LineO, as the fx-82 and SX-II are: you 
 
 **%** divides by 100. To increase 250 by 15%, type 250 + 250 × 15 SHIFT ( (%) =, which gives 287.5. (250 + 15% gives 250.15, as on the real calculator.)
 
-SETUP sets Norm 1 or Norm 2, a fixed number of decimal places (Fix) or significant figures (Sci), degrees, radians or gradians, and natural or linear display. **ENG** shows the answer with a power of ten that is a multiple of 3; press it again for the next one, or SHIFT ENG to go the other way. **° ' "** turns the answer into degrees, minutes and seconds and back; an answer worked out from degrees, minutes and seconds (such as 2°20'30" + 39'30") comes in them already. **SHIFT ° ' "** (FACT) writes a whole number as a product of primes.
+SETUP sets Norm 1 or Norm 2, a fixed number of decimal places (Fix) or significant figures (Sci), degrees, radians or gradians, and natural or linear display. **ENG** shows the answer with a power of ten that is a multiple of 3; press it again for the next one, or SHIFT ENG to go the other way. **° ' "** turns the answer into degrees, minutes and seconds and back; an answer worked out from degrees, minutes and seconds (such as 2°20'30" + 39'30", which gives 3°0'0") comes in them already. **SHIFT ° ' "** (FACT) writes a whole number as a product of primes.
 
 ## Statistics
 
 1. Press MODE, 2 (STAT), then 1 for one variable or 2 for a straight line (3–8 are the curved fits).
-2. Type each value and press =. Use the arrow keys to move between columns. DEL deletes a row and SHIFT DEL inserts one.
+2. Type each value and press =. Use the arrow keys to move between columns. DEL deletes a row. To insert one, put the cursor on the row it should go above and press SHIFT 1, 3 (Edit), 1 (Ins): the new row holds 0. Edit ▸ 2 (Del-A) deletes all the data.
 3. Press AC to go back to the calculation screen. The data stays until you leave STAT mode.
 4. Press SHIFT 1 for the STAT menu: Sum, Var (n, x̄, σx, sx…), MinMax (min, Q1, median, Q3, max) and, for two variables, Reg (A, B, r, x̂, ŷ). Choose an item, then press =.
 

@@ -80,8 +80,8 @@ def digits(text: str) -> tuple[str, ...]:
         ((S, k.TAN, "1", k.EQ), "45"),
         ((S, k.SIN, "0", k.DOT, "5", k.EQ), "30"),
         ((k.SIN, "2", "0", k.EQ), "0.3420201433"),
-        ((k.HYP, k.SIN, "1", k.EQ), "1.175201194"),
-        ((k.HYP, S, k.COS, "1", k.EQ), "0"),
+        ((k.HYP, "1", "1", k.EQ), "1.175201194"),
+        ((k.HYP, "5", "1", k.EQ), "0"),
         # combinatorics and number theory (FR-FX-FNC-005, -007)
         (("5", S, k.MUL, "2", k.EQ), "20"),
         (("5", S, k.DIV, "2", k.EQ), "10"),
@@ -130,13 +130,13 @@ def test_dms() -> None:
     """FR-FX-DSP-008: entering ° ' " and showing an answer in them. An entry of ° ' " values
     and + − × ÷ answers in ° ' " (manual; emulator check 1, B6); ° ' " then switches it."""
     state = press("1", "2", k.DMS, "3", "4", k.DMS, "5", "6", k.DMS, k.EQ)
-    assert state.answer_text() == "12°34°56°"
+    assert state.answer_text() == "12°34′56″"  # noqa: RUF001
     state.press(k.DMS)
     assert state.answer_text() == "12.58222222"
     sum_ = ("2", k.DMS, "2", "0", k.DMS, "3", "0", k.DMS, k.ADD, "0", k.DMS, "3", "9", k.DMS)
-    assert answer(*sum_, "3", "0", k.DMS, k.EQ) == "3°0°0°"
+    assert answer(*sum_, "3", "0", k.DMS, k.EQ) == "3°0′0″"  # noqa: RUF001
     assert answer(k.SIN, "3", "0", k.DMS, "0", k.DMS, k.RPAREN, k.EQ) == "0.5"
-    assert answer("2", k.DOT, "2", "5", k.EQ, k.DMS) == "2°15°0°"
+    assert answer("2", k.DOT, "2", "5", k.EQ, k.DMS) == "2°15′0″"  # noqa: RUF001
 
 
 def test_fact() -> None:

@@ -748,9 +748,11 @@ class ScientificApp:
         width = (BASE_WIDTH - 28) * s - 22 * s
         renderer = Renderer(ink, ink)
         ann_names = (
-            "S", "A", "M", "STO", "RCL", "hyp", "STAT", "D", "R", "G", "FIX", "SCI", "Math"
+            "S", "A", "M", "STO", "RCL", "hyp", "STAT", "D", "R", "G", "FIX", "SCI", "Math", "Disp"
         )  # fmt: skip
         marks = {"S": self.shown_layout.shift_mark, "A": self.shown_layout.alpha_mark}
+        if self.shown_layout.dialect == "sharp":
+            marks["hyp"] = "HYP"  # as the EL-531 spells it (emulator check 2, D8)
         annunciators = ft.Row(
             [
                 ft.Text(
@@ -760,7 +762,7 @@ class ScientificApp:
                     color=ink if lit.get(name) else skin.lcd_dim,
                 )
                 for name in ann_names
-                if name not in ("D", "R", "G") or lit.get(name)
+                if name not in ("D", "R", "G", "Disp") or lit.get(name)
             ]
             + [
                 ft.Container(expand=True),

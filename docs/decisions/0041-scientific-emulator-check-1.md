@@ -1,6 +1,6 @@
 # 0041: CASSim Scientific follows its emulator check; exact answers and TABLE are extras
 
-Status: accepted 2026-11-27 (Simon). Requirements: FR-FX-CFG-001, FR-FX-DSP-005, FR-FX-DSP-008, FR-FX-FNC-002, FR-FX-FNC-005, FR-FX-FNC-008, FR-FX-MOD-003, FR-FX-MOD-004, FR-FX-UI-005, FR-FX-UI-008 (new). Changes SDD-14 (sections 1, 4, 4.2, 5.1, 7 and 8), SDD-15 (sections 1 and 6) and the SRS rows named here.
+Status: accepted 2026-11-27 (Simon). Changed in part by decision 0046 (2026-12-05, emulator check 2): Ran# in MathO (item 5), the hyp menu on the fx-82 and SX-II (item 4), and the HP 10s percent rule (item 1). Requirements: FR-FX-CFG-001, FR-FX-DSP-005, FR-FX-DSP-008, FR-FX-FNC-002, FR-FX-FNC-005, FR-FX-FNC-008, FR-FX-MOD-003, FR-FX-MOD-004, FR-FX-UI-005, FR-FX-UI-008 (new). Changes SDD-14 (sections 1, 4, 4.2, 5.1, 7 and 8), SDD-15 (sections 1 and 6) and the SRS rows named here.
 
 ## Context
 

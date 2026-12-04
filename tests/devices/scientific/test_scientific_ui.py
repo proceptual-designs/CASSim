@@ -1008,16 +1008,24 @@ def _face(app: ScientificApp, key_id: str) -> str:
 
 
 def test_hyp_lights_and_renames_the_trig_keys() -> None:
-    """FR-FX-UI-008: while hyp waits it is lit and sin, cos, tan read sinh, cosh, tanh (their
-    SHIFT legends too); a setting turns the names off; hyp is not lit afterwards."""
+    """FR-FX-UI-008: on the HP 10s, while hyp waits it is lit and sin, cos, tan read sinh, cosh,
+    tanh (their SHIFT legends too); a setting turns the names off; hyp is not lit afterwards. The
+    fx-82's hyp menu lights nothing (emulator check 2, A12)."""
     app, _, page = started()
+    plain_fill = app.key_controls[k.HYP].bgcolor
+    app.on_key(k.HYP)
+    assert not app.state.hyp_waiting
+    assert app.key_controls[k.HYP].bgcolor == plain_fill
+    assert _face(app, k.SIN) == "sin"
+    app.on_key(k.AC)
+    app.set_layout("hp10s")
     plain_fill = app.key_controls[k.HYP].bgcolor
     app.on_key(k.HYP)
     assert app.state.hyp_waiting
     assert app.key_controls[k.HYP].bgcolor != plain_fill
     assert [_face(app, key) for key in (k.SIN, k.COS, k.TAN)] == ["sinh", "cosh", "tanh"]
     assert app.legend_controls[k.SIN].value == "sinh⁻¹"
-    app.on_key(k.SIN)  # picks sinh from the menu
+    app.on_key(k.SIN)  # sinh
     assert not app.state.hyp_waiting
     assert _face(app, k.SIN) == "sin"
     assert app.legend_controls[k.SIN].value == "sin⁻¹"
