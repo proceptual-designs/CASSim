@@ -13,7 +13,7 @@ from cassim.app.theme import DARK, THEMES, contrast
 from cassim.core.session import Session
 from cassim.device.editor import Kind
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages import graph_actions, graph_tools
+from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, Graphs
 from cassim.devices.nspire.ui.graphs_view import (
@@ -803,3 +803,96 @@ def test_a_drag_from_an_axis_end_value_does_not_rescale() -> None:
     assert handle.on_horizontal_drag_update is None
     assert handle.on_vertical_drag_update is None
     assert handle.on_pan_update is None
+
+
+def test_a_keypad_pointer_click_on_the_plot_grabs_or_taps() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05): a click by the keypad's pointer on the plot, in the
+    view's frame, is a grab with no tool on and a tool's tap with one; the entry line above
+    the plot is left to the centre key's select."""
+    view, graphs, actions = _drawn("x^2")
+    top = view._plot_top
+    assert top > 0  # the entry line is above the plot
+    assert view.click_at(100, top + 50)
+    assert actions[-1] == ("graphs", "grab:100,50")
+    assert not view.click_at(100, top / 2)
+    graphs.tools.tool = graph_tools.Tool.ZOOM_IN
+    view.refresh(graphs, 400, 440)
+    assert view.click_at(100, top + 50)
+    assert actions[-1] == ("graphs", "tap:100,50")
+
+
+def test_with_analyze_graph_on_the_line_follows_the_mouse() -> None:
+    """FR-GRAPH-003 (Simon, 2026-12-05): the dotted line follows the mouse and only the top
+    layer is sent again; by touch there is no hover."""
+    view, graphs, actions = _drawn("x^2")
+    state = graphs.tools
+    graph_analyze.start(graphs, "zero")
+    view.refresh(graphs, 400, 440)
+    _hover(view, 123, 40)
+    assert state.pointer == (123, 40)
+    drawing = view._drawing
+    assert drawing is not None
+    top = cast("cv.Canvas", drawing.controls[-1])
+    lines = [shape for shape in top.shapes if isinstance(shape, cv.Points)]
+    xs = {
+        point.x if isinstance(point, ft.Offset) else point[0]
+        for shape in lines
+        for point in shape.points or ()
+    }
+    assert 123 in xs
+    assert not actions  # nothing goes through the app for a mouse move
+    view.touch = lambda: True
+    _hover(view, 200, 40)
+    assert state.pointer == (123, 40)
+
+
+def _region_box(view: GraphsView) -> tuple[float, float, float, float] | None:
+    drawing = view._drawing
+    assert drawing is not None
+    top = cast("cv.Canvas", drawing.controls[-1])
+    found = [shape for shape in top.shapes if isinstance(shape, cv.Rect)]
+    if not found:
+        return None
+    rect = found[0]
+    assert rect.paint is not None
+    assert rect.paint.stroke_dash_pattern  # dashed
+    return (rect.x, rect.y, rect.width, rect.height)
+
+
+def test_a_region_being_drawn_follows_the_mouse() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05): after Select > Region's first corner a dashed
+    rectangle goes from it to the mouse until the second corner sets it."""
+    view, graphs, actions = _drawn("x^2")
+    graph_tools.perform(graphs, "tool:region")
+    graph_tools.perform(graphs, "tap:100,50")
+    view.refresh(graphs, 400, 440)
+    _hover(view, 160, 90)
+    assert _region_box(view) == pytest.approx((100, 50, 60, 40))
+    _hover(view, 60, 30)
+    assert _region_box(view) == pytest.approx((60, 30, 40, 20))
+    assert not actions
+
+
+def test_by_touch_a_region_follows_the_finger_and_ends_where_it_lifts() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05): by touch the rectangle follows the finger while it is
+    down, and where it lifts is the second corner."""
+    view, graphs, actions = _drawn("x^2")
+    view.touch = lambda: True
+    graph_tools.perform(graphs, "tool:region")
+    view.refresh(graphs, 400, 440)
+    assert not any(
+        isinstance(c, ft.GestureDetector) and c.on_pan_end is not None and c.left == 0
+        for c in view._stack.controls
+    )
+    graph_tools.perform(graphs, "tap:100,50")
+    view.refresh(graphs, 400, 440)
+    cover = view._stack.controls[-1]
+    assert isinstance(cover, ft.GestureDetector)
+    assert cover.on_pan_update is not None
+    assert cover.on_pan_end is not None
+    move: Callable[..., object] = cover.on_pan_update
+    lift: Callable[..., object] = cover.on_pan_end
+    move(SimpleNamespace(local_position=ft.Offset(150, 120)))
+    assert _region_box(view) == pytest.approx((100, 50, 50, 70))
+    lift(SimpleNamespace())
+    assert actions[-1] == ("graphs", "tap:150,120")

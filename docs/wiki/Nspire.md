@@ -46,7 +46,7 @@ A Problem can hold any mix of these pages, and they share the Problem's variable
 | Page | What you can do |
 |---|---|
 | Calculator | Algebra, calculus, matrices, lists, probability, statistics and finance, with 2D templates |
-| Graphs | Graph functions `f1` to `f99`; Window / zoom; Trace; Analyze graph (zero, minimum, maximum, intersection, inflection, dy/dx, integral and bounded area); a split-screen table of values (Ctrl+T, or **Menu ▸ Table**). Drag to pan, and pinch or use the mouse wheel to zoom |
+| Graphs | Graph functions `f1` to `f99`; Window / zoom; Trace; Analyze graph (zero, minimum, maximum, intersection, inflection, dy/dx, integral and bounded area); a split-screen table of values (Ctrl+T, or **Menu ▸ Table**). Drag to pan, and pinch or use the mouse wheel to zoom. With a mouse, drag a curve to move or stretch it; on the keypad, put the pointer on a curve, click the centre key, move it with the arrows and click again (Esc puts it back). In Analyze graph, click once for the lower bound and once for the upper, or type them |
 | Lists & Spreadsheet | Columns that are lists, formulas, statistics calculations and tests from the sheet, Quick graph and Summary plot. **Menu ▸ Data ▸ Import/export** reads and writes CSV and XLSX files |
 | Data & Statistics | Dot plots, box plots, histograms, normal probability plots, scatter and xy-line plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths |
 | Notes | Text, and Math Boxes that work out maths in the Problem (below) |

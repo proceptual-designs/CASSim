@@ -13,22 +13,37 @@ begins. A sine translates when the grabbed x is nearer a zero than a maximum or 
 parabola when the grab is within `VERTEX_REACH` pixels of its vertex. The device moves the curve
 while the pointer moves; CASSim rewrites it once, when the drag ends, and only with a mouse: on
 a touch screen a drag that starts on a curve still moves the plane (Simon, 2026-11-29).
+
+The keypad does the same (Simon, 2026-12-05; guessed from the device's touchpad, to be checked
+in emulator check 6, run 9, part G): with the keypad's pointer on a curve, a click of the centre
+key takes hold of it (`grab`), the arrows move the point taken, by the zoom pointer's step, and
+the curve follows by the same rule as a mouse drag, drawn as it will be; a click, Enter or the
+centre key lets it go as one undo step, and Esc puts it back.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from cassim.core import ast
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
+from cassim.devices.nspire.pages import graph_actions
+from cassim.devices.nspire.pages.graph_tools import Grab
+from cassim.graph.sampling import sample_function
+from cassim.graph.scene import Dots, Label, Shape, Stroke
 
 if TYPE_CHECKING:
+    from cassim.device.keys import Binding
     from cassim.devices.nspire.pages.graphs import Graphs
+    from cassim.graph.sampling import Viewport
 
 VERTEX_REACH = 20.0  # px from a parabola's vertex where a drag translates it (a guess)
+GRAB_REACH = 12.0  # px from a curve where the keypad's pointer takes it (a guess)
+_POINTER_STEPS = 160  # an arrow moves a held curve's point 1/160 of the plot, as the zoom pointer
 _MINUS = ("-", "−")
 
 
@@ -199,11 +214,27 @@ def _translated_text(expression: str, dx: float, dy: float) -> str | None:
     return f"{text}{_added(round(dy, 2))}" if round(dy, 2) else text
 
 
+type Moved = Sine | Parabola | Line | tuple[float, float]  # a family, or any function's (dx, dy)
+
+
 def dragged(  # noqa: PLR0913, PLR0917
     graphs: Graphs, expression: str, x0: float, y0: float, x1: float, y1: float
 ) -> str | None:
     """What a function becomes when its curve is grabbed at screen point (x0, y0) and let go at
     (x1, y1); None when it does not change."""
+    moved = _moved(graphs, expression, x0, y0, x1, y1)
+    if moved is None:
+        return None
+    if isinstance(moved, tuple):
+        return _translated_text(expression, *moved)
+    return moved.text()
+
+
+def _moved(  # noqa: PLR0913, PLR0917
+    graphs: Graphs, expression: str, x0: float, y0: float, x1: float, y1: float
+) -> Moved | None:
+    """The function's family with its new numbers, or the shift of any other function; None
+    when it does not change."""
     (gx0, gy0), (gx1, gy1) = _graph_point(graphs, x0, y0), _graph_point(graphs, x1, y1)
     found = family(expression)
     if isinstance(found, Sine):
@@ -219,7 +250,7 @@ def dragged(  # noqa: PLR0913, PLR0917
             if (gy0 - found.k) * (gy1 - found.k) > 0:
                 a = round(found.a * (gy1 - found.k) / (gy0 - found.k), 2)
             moved = Sine(a, b or found.b, found.h, found.k)
-        return None if moved == found else moved.text()
+        return None if moved == found else moved
     if isinstance(found, Parabola):
         vx, vy = graphs.window.to_screen(found.h, found.k, *graphs.viewport_size)
         if math.hypot(x0 - vx, y0 - vy) <= VERTEX_REACH:
@@ -228,13 +259,27 @@ def dragged(  # noqa: PLR0913, PLR0917
             span = (gx1 - found.h) ** 2
             a = round((gy1 - found.k) / span, 2) if span > 0 else found.a
             moved = Parabola(a or found.a, found.h, found.k)
-        return None if moved == found else moved.text()
+        return None if moved == found else moved
     if isinstance(found, Line):
         moved = Line(found.m, round(found.c - found.m * (gx1 - gx0) + gy1 - gy0, 2))
-        return None if moved == found else moved.text()
+        return None if moved == found else moved
     if abs(gx1 - gx0) < 0.005 and abs(gy1 - gy0) < 0.005:  # noqa: PLR2004
         return None
-    return _translated_text(expression, gx1 - gx0, gy1 - gy0)
+    return gx1 - gx0, gy1 - gy0
+
+
+def _moved_function(function: Callable[[float], float], moved: Moved) -> Callable[[float], float]:
+    """The moved curve as a function, worked out here (no engine): drawn while a curve is held."""
+    match moved:
+        case Sine(a, b, h, k):
+            return lambda x: a * math.sin(b * (x - h)) + k
+        case Parabola(a, h, k):
+            return lambda x: a * (x - h) ** 2 + k
+        case Line(m, c):
+            return lambda x: m * x + c
+        case (dx, dy):
+            shift, rise = round(dx, 2), round(dy, 2)
+            return lambda x: function(x - shift) + rise
 
 
 def drag_curve(
@@ -250,3 +295,77 @@ def drag_curve(
     if text is not None:
         graphs.remember()
         graphs.submit(index, text)
+
+
+# ---- the keypad's pointer and arrows ----------------------------------------------------------
+
+
+def grab(graphs: Graphs, x: float, y: float) -> bool:
+    """A click by the keypad's pointer at screen point (x, y) with no tool on: on a curve it
+    takes hold of it; while one is held it lets it go. False when there is nothing to take."""
+    state = graphs.tools
+    if state.grab is not None:
+        drop(graphs)
+        return True
+    index = graph_actions.curve_at(graphs, x, y, GRAB_REACH)
+    if index is None or not graphs.functions[index].expression:
+        return False
+    state.grab = Grab(index, (x, y), (x, y))
+    return True
+
+
+def drop(graphs: Graphs) -> None:
+    """Let the held curve go: its function is rewritten, as one undo step."""
+    held, graphs.tools.grab = graphs.tools.grab, None
+    if held is not None and held.at != held.start:
+        drag_curve(graphs, held.index, held.start, held.at)
+
+
+def key(graphs: Graphs, binding: Binding) -> bool:
+    """A key while a curve is held: the arrows move it, Enter or the centre key lets it go, Esc
+    puts it back. Every other key waits until it is let go. False when no curve is held."""
+    state = graphs.tools
+    held = state.grab
+    if held is None:
+        return False
+    action = binding.action
+    width, height = graphs.viewport_size
+    step = width / _POINTER_STEPS
+    moves = {"left": (-step, 0.0), "right": (step, 0.0), "up": (0.0, -step), "down": (0.0, step)}
+    if action in moves:
+        dx, dy = moves[action]
+        x, y = held.at
+        held.at = (min(max(x + dx, 0.0), width), min(max(y + dy, 0.0), height))
+    elif action in ("enter", "select"):
+        drop(graphs)
+    elif action == "escape":
+        state.grab = None
+    return True
+
+
+def held_index(graphs: Graphs) -> int | None:
+    """The function whose curve is held, if one is."""
+    held = graphs.tools.grab
+    return held.index if held is not None and 0 <= held.index < len(graphs.functions) else None
+
+
+def grab_shapes(
+    graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]
+) -> tuple[Shape, ...]:
+    """While a curve is held: the curve where it will go, the point held, and the new function
+    at the lower left (the old curve is drawn grey by the page)."""
+    held = graphs.tools.grab
+    if held is None or not 0 <= held.index < len(graphs.functions):
+        return ()
+    entry = graphs.functions[held.index]
+    found: list[Shape] = []
+    moved = _moved(graphs, entry.expression, *held.start, *held.at)
+    if moved is not None and entry.compiled is not None:
+        weight = (graphs.attributes.get(entry.name) or graph_actions.Attributes()).weight
+        stroke = Stroke(colour(entry.name), graph_actions.WEIGHT_PIXELS[weight])
+        function = _moved_function(entry.compiled, moved)
+        found.extend(sample_function(function, viewport, stroke=stroke))
+    found.append(Dots((held.at,), "ink", 7))
+    text = dragged(graphs, entry.expression, *held.start, *held.at) or entry.expression
+    found.append(Label(4, viewport.height - 18 * graphs.text_scale, f"{entry.name}(x)={text}", 12))
+    return tuple(found)

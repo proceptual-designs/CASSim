@@ -252,3 +252,101 @@ def test_a_minimum_at_a_bound_is_the_bound_point() -> None:
     bound(state, 1)
     bound(state, 3)
     assert labels(graphs, "analysis") == ["(1,1)"]
+
+
+def screen_y(y: float) -> float:
+    return (20 / 3 - y) * HEIGHT / (40 / 3)  # the Standard window's y from -6.67 to 6.67
+
+
+def test_with_several_graphs_a_zero_takes_two_clicks() -> None:
+    """FR-GRAPH-003 (Simon, 2026-12-05): with three graphs a Zero took three clicks (the graph,
+    then each bound). The first click takes the graph nearest it and is the lower bound."""
+    state, graphs = page("x^2-4", "x+1", "x^3")
+    pick(state, "6", "1")
+    assert labels(graphs, "tool") == ["graph? f1"]
+    tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
+    assert tool is not None
+    assert any(isinstance(shape, Segments) and shape.stroke.dashed for shape in tool.shapes)
+    state.run_action("graphs", f"tap:{screen_x(1.5)},{screen_y(-1.75)}")  # on f1
+    assert graphs.tools.picked == ["f1"]
+    assert labels(graphs, "tool") == ["upper bound?"]
+    bound(state, 3)
+    assert labels(graphs, "analysis") == ["(2,0)"]
+    assert labels(graphs, "tool") == ["graph? f1"]  # the next go asks again
+    state.run_action("graphs", f"tap:{screen_x(-2)},{screen_y(-1)}")  # on f2
+    bound(state, 0)
+    assert labels(graphs, "analysis") == ["(2,0)", "(-1,0)"]
+
+
+def test_by_the_keys_graph_is_still_answered_first() -> None:
+    """graphs2 D14: Down chooses the next graph and Enter takes it; then the bounds."""
+    state, graphs = page("x^2-4", "x+1")
+    pick(state, "6", "1")
+    state.key_event("ArrowDown")
+    assert labels(graphs, "tool") == ["graph? f2"]
+    state.key_event("Enter")
+    assert graphs.tools.picked == ["f2"]
+    assert labels(graphs, "tool") == ["lower bound?"]
+    for key in ("-", "3", "Enter", "0", "Enter"):
+        state.key_event(key)
+    assert labels(graphs, "analysis") == ["(-1,0)"]
+
+
+def test_the_mouse_moves_the_line_and_names_the_graph_a_click_takes() -> None:
+    """FR-GRAPH-003: over the plot the dotted line follows the mouse, and `graph?` names the
+    graph nearest it; a hover sets no bound."""
+    state, graphs = page("x^2-4", "x+1")
+    pick(state, "6", "1")
+    x = screen_x(-2)
+    graph_analyze.hover(graphs, x, screen_y(-1))
+    assert labels(graphs, "tool") == ["graph? f2"]
+    tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
+    assert tool is not None
+    lines = [shape for shape in tool.shapes if isinstance(shape, Segments)]
+    assert lines[0].points[0][0] == x
+    assert not graphs.tools.picked
+    assert not graphs.tools.bounds
+
+
+def test_intersection_of_two_of_three_graphs_takes_two_clicks() -> None:
+    """FR-GRAPH-003: a click near where two of three graphs meet takes both and the lower bound."""
+    state, graphs = page("x^2", "x+2", "-5")
+    pick(state, "6", "4")
+    state.run_action("graphs", f"tap:{screen_x(1.5)},{screen_y(3.4)}")
+    assert sorted(graphs.tools.picked) == ["f1", "f2"]
+    bound(state, 3)
+    assert labels(graphs, "analysis") == ["(2,4)"]
+
+
+def test_a_dydx_with_several_graphs_takes_one_click() -> None:
+    state, graphs = page("x^2", "x+2")
+    pick(state, "6", "6")
+    state.run_action("graphs", f"tap:{screen_x(1)},{screen_y(1)}")
+    assert labels(graphs, "analysis") == ["dy/dx=2"]
+
+
+@pytest.mark.parametrize("text_scale", [1.0, 1.6, 2.2])
+def test_the_prompt_and_the_lowest_labels_stay_on_the_plot(text_scale: float) -> None:
+    """Simon, 2026-12-05: in Tablet view the plot's text is drawn larger (`text_scale`) and the
+    prompt at the lower left was cut off by the plot's bottom edge; so were the trace's readout
+    and the y axis's lowest value."""
+    state, graphs = page("x^2-4")
+    graphs.text_scale = text_scale
+
+    def bottoms(layer: str) -> list[float]:
+        found = graphs.scene(WIDTH, HEIGHT).layer(layer)
+        assert found is not None
+        return [
+            shape.y + 1.2 * shape.size * text_scale  # about a line of Roboto
+            for shape in found.shapes
+            if isinstance(shape, Label)
+        ]
+
+    pick(state, "6", "1")
+    assert bottoms("tool")
+    assert max(bottoms("tool")) <= HEIGHT
+    assert max(bottoms("grid")) <= HEIGHT
+    state.key_event("Escape")
+    pick(state, "5", "1")  # Trace > Graph trace
+    assert graphs.tools.tool is Tool.TRACE
+    assert max(bottoms("tool")) <= HEIGHT
