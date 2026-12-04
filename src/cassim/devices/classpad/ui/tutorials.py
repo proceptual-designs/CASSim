@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import math
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -21,12 +22,15 @@ from cassim.core.settings import PRESETS
 from cassim.device.lessons import (
     ESCAPE,
     Act,
+    Fill,
     Key,
     Lesson,
     Menu,
     Mode,
     Progress,
     Session,
+    Soft,
+    Tap,
     Target,
     Type,
     Verdict,
@@ -35,7 +39,7 @@ from cassim.device.lessons import (
     same_entry,
     typed_so_far,
 )
-from cassim.devices.classpad import document, lessons
+from cassim.devices.classpad import document, gsolve, lessons, number_table
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -58,13 +62,59 @@ _MOVES = ("Arrow", "Home", "End", "shift+Arrow", "shift+Home", "shift+End", "ctr
 # The session reads an entry with the computer's operators; the keys and the panel show the
 # device's. The device shows / for ÷ (ClassPad tutorials check, CT1 and CT4).
 _DEVICE_CHARS = {"*": "×", "-": "−"}
+# The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`)
+MAIN, GRAPH = "main", "graph"
+# The taps that open a dialog a lesson fills in
+_OPENERS = frozenset({"View Window", "Table input"})
 
 
-_BRACKETS = "()"
+def _kept(text: str) -> list[bool]:
+    """Which characters of `plain(text)` a loose comparison keeps: not the brackets a 2D
+    template writes (`((1)/(3))`, `x^(3)`), nor a `*` the parser puts before a letter or a
+    bracket (`2x` read back as `2*x`)."""
+    return [
+        char not in "()"
+        and not (char == "*" and text[at + 1 : at + 2].isalpha())
+        and not (char == "*" and text[at + 1 : at + 2] == "(")
+        for at, char in enumerate(text)
+    ]
 
 
 def _bare(text: str) -> str:
-    return "".join(char for char in text if char not in _BRACKETS)
+    """An entry as a loose comparison reads it (`_kept`)."""
+    text = plain(text)
+    return "".join(char for char, keep in zip(text, _kept(text), strict=True) if keep)
+
+
+# A dialog's field as the panel names it, where the dialog's own label is shared (View Window
+# has a `max` for x and one for y)
+_SHOWN_FIELDS = {
+    "xmax": "x max",
+    "xscale": "x scale",
+    "xdot": "x dot",
+    "ymax": "y max",
+    "yscale": "y scale",
+    "ydot": "y dot",
+    "tθmax": "tθ max",
+    "tθstep": "tθ step",
+}
+
+
+def field_name(field: str) -> str:
+    """A dialog's field, as the panel names it."""
+    return _SHOWN_FIELDS.get(field, field)
+
+
+def _same_field(values: dict[str, str], wanted: Fill) -> bool:
+    return wanted.field in values and plain(values[wanted.field]) == plain(wanted.text)
+
+
+def _close(numbers: tuple[float, ...], text: str) -> bool:
+    """Whether `numbers` are the comma-separated numbers in `text`."""
+    wanted = [float(part) for part in text.split(",")]
+    return len(wanted) == len(numbers) and all(
+        math.isclose(got, want, abs_tol=1e-9) for got, want in zip(numbers, wanted, strict=True)
+    )
 
 
 def _safe_update(control: ft.Control) -> None:
@@ -75,7 +125,7 @@ def _safe_update(control: ft.Control) -> None:
 def find_key(app: ClassPadApp, label: str) -> kb.Key | None:
     """The key labelled `label`: on the soft keyboard showing, else the keypad or a hard key."""
     board = kb.keyboard(app.keyboard_name, capitals=app.capitals)
-    rows = (*board.rows, *kb.KEYPAD.rows, kb.HARD_KEYS)
+    rows = (*board.rows, *kb.KEYPAD.rows, kb.HARD_KEYS, kb.ICON_PANEL)
     return next((key for row in rows for key in row if key.label == label), None)
 
 
@@ -90,6 +140,8 @@ class LessonRun:
         self._types = False
         self._harmless = False
         self._chosen: Menu | None = None  # the step's menu item, chosen: its key runs next
+        self._pending = False  # an act let through has not finished running
+        self._filled: list[Fill] = []  # the open dialog's fields done, checked again at OK
 
     # -- the gate (the app asks before a key or a menu item runs) -------------------------------
 
@@ -98,11 +150,20 @@ class LessonRun:
             act, self._chosen = self._chosen, None
         self._act, self._types, self._harmless = act, types, harmless
         self._verdict = self.session.allow(act)
-        return self._verdict is not Verdict.REFUSED
+        self._pending = self._verdict is not Verdict.REFUSED
+        return self._pending
 
     def allow(self, key: kb.Key) -> bool:
-        """A soft, keypad or hard key."""
-        act = Key(ESCAPE) if key.action == kb.ESC else Key(key.label)
+        """A soft, keypad or hard key. A soft key the step names by its keyboard is that
+        `Soft` act when its keyboard is showing."""
+        act: Act = Key(ESCAPE) if key.action == kb.ESC else Key(key.label)
+        wanted = self.session.next_act
+        if (
+            isinstance(wanted, Soft)
+            and key.label == wanted.label
+            and self.app.keyboard_name == wanted.tab
+        ):
+            act = wanted
         types = not key.action or key.action in _EDITS
         return self._judge(act, types=types, harmless=key.action in _HARMLESS)
 
@@ -139,28 +200,81 @@ class LessonRun:
         session.allow(Menu(("something else",)))
         return False
 
+    def tap(self, name: str) -> bool:
+        """A tap on a named place: a toolbar button, a status bar word, an application."""
+        if name in _OPENERS:
+            self._filled = []
+        return self._judge(Tap(name), types=False, harmless=False)
+
+    def chose(self, path: tuple[str, ...]) -> bool:
+        """An item of the Graph window's menus, by its path (`Analysis`, `G-Solve`, `Root`)."""
+        return self._judge(Menu(path), types=False, harmless=False)
+
+    def filled(self, values: dict[str, str]) -> None:
+        """A field of the open dialog changed: each field the route wants next that now
+        holds its text is done, in the route's order."""
+        session = self.session
+        while session.mode is not Mode.TEST and not session.finished:
+            wanted = session.next_act
+            if not isinstance(wanted, Fill) or not _same_field(values, wanted):
+                return
+            session.allow(wanted)
+            session.acted(wanted, Verdict.NEXT)
+            self._filled.append(wanted)
+
+    def confirm(self, values: dict[str, str]) -> bool:
+        """OK in the open dialog: it closes only when every field the route wants holds its
+        text and OK is the route's next act."""
+        session = self.session
+        if session.mode is not Mode.TEST and not session.finished:
+            self.filled(values)
+            wanted = session.next_act
+            undone = next((f for f in self._filled if not _same_field(values, f)), None)
+            missing = undone or (wanted if isinstance(wanted, Fill) else None)
+            if missing is not None:
+                session.hint = f"Put {missing.text} in {field_name(missing.field)}."
+                return False
+        return self._judge(Tap("OK"), types=False, harmless=False)
+
+    def cancelled(self) -> None:
+        """Cancel in the open dialog, as Esc: back to the step that opened it."""
+        session = self.session
+        self._filled = []
+        if session.mode is Mode.TEST or session.finished:
+            return
+        session.acted(Key(ESCAPE), Verdict.HARMLESS)
+        while session.step > 0 and isinstance(session.lesson.steps[session.step].do[0], Fill):
+            session.step -= 1
+        session.done_acts = 0
+
     def ran(self) -> None:
+        self._pending = False
         self.session.acted(self._act, self._verdict)
 
     def settled(self) -> None:
-        """A result has arrived, or the entry changed without a key: see what is finished."""
-        self.session.settled()
+        """A result has arrived, or the entry changed without a key: see what is finished
+        (not while an act let through is still running: it finishes when it has run)."""
+        if not self._pending:
+            self.session.settled()
 
     # -- the calculator, as the session sees it -------------------------------------------------
 
     def entry(self) -> str:
         """The entry line as EXE would send it: an operator first works on `ans`."""
+        if self.app.app_name == GRAPH:  # the Graph Editor's selected line
+            return self.app.field.value or ""
         text = self.app.entry_text()
         if text[:1] and text[0] in CLASSPAD.syntax.ans_before:
             return "ans" + text
         return text
 
     def same_entry(self, got: str, wanted: str) -> bool:
-        """The same text, the brackets aside: the 2D line's fraction writes `((1)/(3))`."""
+        """The same text, read loosely (`_kept`): the 2D line's fraction writes `((1)/(3))`."""
         return same_entry(got, wanted) or same_entry(_bare(got), _bare(wanted))
 
     def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
-        """The plain rule; when a template's brackets break it, the texts without brackets."""
+        """The plain rule; when a template's brackets or a `*` the parser added break it, the
+        texts read loosely (`_kept`)."""
         have = typed_so_far(got, wanted, after)
         if have is not None:
             return have
@@ -168,16 +282,17 @@ class LessonRun:
         if bare is None:
             return None
         at = 0  # `bare` characters of `wanted`, counted in `wanted` with its brackets
-        for at, char in enumerate(plain(wanted)):
-            if bare == 0 and char not in _BRACKETS:
+        text = plain(wanted)
+        for at, keep in enumerate(_kept(text)):
+            if bare == 0 and keep:
                 return at
-            bare -= char not in _BRACKETS
+            bare -= keep
         return at + 1
 
     def after_cursor(self) -> str:
         app = self.app
-        if app.line_input:
-            return (app.entry.value or "")[max(app.selection) :]
+        if app.line_input or app.app_name == GRAPH:
+            return (app.field.value or "")[max(app.selection) :]
         return app.entry2d.around_selection()[2]
 
     def result(self) -> str | None:
@@ -190,19 +305,58 @@ class LessonRun:
         return last.error or last.text
 
     def same_value(self, got: str, expected: str) -> bool:
-        """The engine writes a value one way, so the texts are compared, spaces aside; the
-        lessons' tests prove each expected text against the engine."""
-        return "".join(got.split()) == "".join(expected.split())
+        """The engine writes a value one way, so the texts are compared, spaces and the
+        multiplication sign's spelling aside (the device draws `6·x`, the engine writes
+        `6*x`); the lessons' tests prove each expected text against the engine."""
+        return plain(got) == plain(expected)
 
     def holds(self, check: str) -> bool:
-        """A check on what Main shows: `ans=text` (the last result) or `history=n` (n lines)."""
-        name, _, value = check.partition("=")
+        """Checks on the document, joined by `;` (the `lessons` module lists them)."""
+        return all(self._holds(*part.partition("=")[::2]) for part in check.split(";"))
+
+    def _holds(self, name: str, value: str) -> bool:  # noqa: PLR0911 (one answer a check)
+        app = self.app
         if name == "ans":
             return self.same_value(self.result() or "", value)
         if name == "history":
-            return len(self.app.area.pairs) == int(value)
+            return len(app.area.pairs) == int(value)
+        if name == "status":
+            return " ".join(basic_format.status_words(app.calculator.settings)[1:]) == value
+        if name == "line":
+            return app.app_name == GRAPH and app.graph_line == value
+        if name == "drawn":
+            function = app.graph.named(value)
+            return function.checked and bool(function.expression) and function.compiled is not None
+        if name == "window":
+            w = app.graph.window
+            return _close((w.x_min, w.x_max, w.y_min, w.y_max), value)
+        if name == "table":
+            t = app.table_input
+            return app.lower == "table" and _close((t.start, t.end, t.step), value)
+        if name == "cell":
+            return app.lower == "table" and self._cell() == value
+        if name == "readout":
+            return plain(self._readout()) == plain(value)
+        if name in {function.name for function in app.graph.functions}:
+            return same_entry(app.graph.named(name).expression, value)
         msg = f"no check named {name!r}"
         raise LookupError(msg)
+
+    def _cell(self) -> str:
+        """The table's selected value in full, as its foot line shows it."""
+        app = self.app
+        columns, cursor = app._table_columns(), app.table_cursor
+        if not 0 <= cursor.column < len(columns):
+            return ""
+        values = columns[cursor.column].values
+        return number_table.full_text(values[cursor.row]) if cursor.row < len(values) else ""
+
+    def _readout(self) -> str:
+        """The line under the graph while G-Solve shows an answer ("" when none shows)."""
+        analysis = self.app.analysis
+        if analysis is None or not analysis.found:
+            return ""
+        return gsolve.readout(analysis.action, analysis.found[analysis.index])
 
     def harmless(self, act: Act) -> bool:
         return self._harmless
@@ -223,11 +377,26 @@ class LessonRun:
                     msg = f"no key labelled {name!r}"
                     raise LookupError(msg)
                 app.press(key)
+            case Soft(tab, label):
+                app.show_keyboard(tab)
+                key = find_key(app, label)
+                if key is None:
+                    msg = f"no key labelled {label!r} on {tab}"
+                    raise LookupError(msg)
+                app.press(key)
+            case Menu(path) if path[:1] == (lessons.ANALYSIS,):
+                app.choose_gsolve(lessons.graph_action(path))
             case Menu(path):
                 app.insert_command(lessons.menu_item(path))
             case Type(text):
                 app.set_entry_text(text)
                 self.session.settled()
+            case Tap("OK"):
+                app.dialog_ok()
+            case Tap(name):
+                app.tap_tool(name)
+            case Fill(name, text):
+                app.fill_field(name, text)
             case _:
                 msg = f"the ClassPad's lessons have no act {act!r}"
                 raise LookupError(msg)
@@ -244,6 +413,7 @@ class Tutorials:
         self.run: LessonRun | None = None
         self.stash: str | None = None  # the student's document, during a lesson
         self.stash_name = ""
+        self.stash_app = MAIN  # the application the student was in
         self.view_before: str | None = None  # the view to return to when Tutorials goes off
         self.playing = 0  # bumped to stop a Show me playback
         self.box = ft.Container(visible=False, padding=16, border_radius=12)
@@ -332,8 +502,12 @@ class Tutorials:
                 return " ▸ ".join(path)
             case Type():
                 return _DEVICE_CHARS.get(target.char, target.char)
-            case Key(name):
+            case Key(name) | Tap(name):
                 return name
+            case Soft(tab, label):
+                return f"{tab} ▸ {label}"
+            case Fill(name, text):
+                return f"{field_name(name)}: {text}"
             case _:
                 return str(target.act)
 
@@ -345,8 +519,10 @@ class Tutorials:
         if target is None:
             return ""
         match target.act:
-            case Key(name):
+            case Key(name) | Tap(name):
                 return name
+            case Soft(tab, label):  # its keyboard's tab, then the key
+                return label if self.app.keyboard_name == tab else tab
             case Type():
                 return self._typing_key(target.char)
             case _:
@@ -388,7 +564,11 @@ class Tutorials:
         app = self.app
         app.gate = None
         settings = basic_format.from_core(PRESETS[lesson.start.course])
-        await app.open_document(document.Saved(document.UNTITLED, settings, ()))
+        graphs = tuple(document.Graph(name, value) for name, value in lesson.start.data)
+        await app.open_document(document.Saved(document.UNTITLED, settings, (), graphs=graphs))
+        app.lower, app.table_active, app.editor_focused = "graph", False, False
+        app.graph_line = "y1"
+        app.show_app(GRAPH if lessons.GRAPH_PAGE in lesson.start.pages else MAIN)
         self.run = LessonRun(app, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
         app.gate = self.run
@@ -405,6 +585,7 @@ class Tutorials:
         app = self.app
         app.keep_now()  # the student's work as it is, before the lesson takes the screen
         self.stash, self.stash_name = app.dump_document(), app.doc_name
+        self.stash_app = app.app_name
         self.shown.progress.lesson = lesson.id
         self.shown.feedback = ""
         await self._open(lesson)
@@ -424,16 +605,16 @@ class Tutorials:
         self.shown.feedback = ""
         stash, self.stash = self.stash, None
         if stash is not None:
-            app.page.run_task(self._restore, stash, self.stash_name)
+            app.page.run_task(self._restore, stash, self.stash_name, self.stash_app)
         app.refresh()
 
-    async def _restore(self, stash: str, name: str) -> None:
+    async def _restore(self, stash: str, name: str, app_name: str = MAIN) -> None:
         app = self.app
         while app.busy:  # a calculation of the lesson's, still running
             await asyncio.sleep(0.05)
         await app.open_document(document.loads(stash))
         app.doc_name = name
-        app.refresh()
+        app.show_app(app_name)  # the application the student was in
 
     def _finished(self) -> None:
         run = self.run
@@ -461,7 +642,7 @@ class Tutorials:
         app.gate = None  # the replay is not the student's: nothing is judged
         for act in todo:
             if act == Key(lessons.EXE):
-                await app.calculate_entry()
+                await app.exe_now()
             else:
                 new.perform(act)
         app.gate = new

@@ -79,6 +79,7 @@ from cassim.devices.classpad.graph_table import (
     Scales,
     curve_colour,
 )
+from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
@@ -195,6 +196,8 @@ class ClassPadApp:
         self.doc_name, self.autosaved = document.UNTITLED, ""
         self.restored = False  # the document kept for a reload has been read back
         self.tutorials = tutorials.Tutorials(self)
+        self.lesson_fields: dict[str, ft.TextField] = {}  # a dialog a lesson fills in
+        self.lesson_ok: Callable[[], None] | None = None  # and its OK
         self.saved = SavedDocuments(
             self.page,
             shell,
@@ -781,7 +784,7 @@ class ClassPadApp:
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
         tools = (
             [
-                self._tool("View Window", self.open_view_window, icon=ft.Icons.TUNE),
+                self._tool("View Window", lambda: self.tap_tool("View Window"), icon=ft.Icons.TUNE),
                 self._tool("Zoom in", lambda: self.zoom_action("zoom_in"), icon=ft.Icons.ZOOM_IN),
                 self._tool(
                     "Zoom out", lambda: self.zoom_action("zoom_out"), icon=ft.Icons.ZOOM_OUT
@@ -792,17 +795,19 @@ class ClassPadApp:
                     icon=ft.Icons.CROP_FREE,
                 ),
                 self._tool("Trace", self.start_trace, icon=ft.Icons.TIMELINE),
-                self._tool("Table input", self.open_table_input, icon=ft.Icons.EDIT_NOTE),
+                self._tool(
+                    "Table input", lambda: self.tap_tool("Table input"), icon=ft.Icons.EDIT_NOTE
+                ),
                 self._tool(
                     "Graph" if self.lower == "table" else "Table",
-                    self.toggle_table,
+                    lambda: self.tap_tool("Graph" if self.lower == "table" else "Table"),
                     icon=ft.Icons.SHOW_CHART if self.lower == "table" else ft.Icons.TABLE_CHART,
                 ),
             ]
             if graph
             else [
                 self._tool(
-                    "0.5 ⇄ ½: Standard or Decimal", lambda: self.toggle("format"), text="0.5⇄½"
+                    "0.5 ⇄ ½: Standard or Decimal", lambda: self.tap_status("format"), text="0.5⇄½"
                 ),
                 self._tool("Drag and drop (not built yet)", None, icon=ft.Icons.PAN_TOOL),
                 self._tool(
@@ -838,7 +843,9 @@ class ClassPadApp:
             padding=ft.Padding.symmetric(horizontal=px(4)),
             alignment=ft.Alignment.CENTER,
             bgcolor=theme.screen,
-            border=ft.Border.all(1, theme.chip_edge),
+            border=ft.Border.all(px(2.5), theme.panel_accent)
+            if tip == self.glow
+            else ft.Border.all(1, theme.chip_edge),
             border_radius=px(3),
             tooltip=tip,
             on_click=(lambda _: act()) if act else None,
@@ -862,9 +869,10 @@ class ClassPadApp:
                 dense=True,
                 expand=True,
                 keyboard_type=self._keyboard_type(),
-                on_submit=lambda event, name=name: self.define_graph(
+                on_submit=lambda event, name=name: self._graph_submit(
                     name, event.control.value or ""
                 ),
+                on_change=lambda _: self._lesson_moved(),
                 on_blur=lambda event, name=name: self._graph_left(name, event.control.value),
                 on_focus=lambda _, name=name: self._graph_focus(name),
                 on_selection_change=self._selected,
@@ -990,10 +998,15 @@ class ClassPadApp:
                 padding=ft.Padding.symmetric(horizontal=px(3)),
                 alignment=ft.Alignment.CENTER_LEFT,
                 bgcolor=theme.key,
-                border=ft.Border.all(px(2), theme.chip_edge if name else theme.menu_disabled),
+                border=ft.Border.all(
+                    px(2.5) if label == self.glow else px(2),
+                    theme.panel_accent
+                    if label == self.glow
+                    else (theme.chip_edge if name else theme.menu_disabled),
+                ),
                 border_radius=px(6),
                 tooltip=None if name else "Not in CASSim's ClassPad yet",
-                on_click=(lambda _, name=name: self.show_app(name)) if name else None,
+                on_click=(lambda _, label=label: self.tap_tool(label)) if name else None,
                 ink=False,
             )
 
@@ -1140,6 +1153,16 @@ class ClassPadApp:
         if function.checked and expression != function.expression:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
         self.page.run_task(self._define_graph, name, expression)
+
+    def _graph_submit(self, name: str, expression: str) -> None:
+        """A computer's Enter in a Graph Editor line: EXE, if a lesson open lets it."""
+        gate = self.gate
+        if gate is not None and not gate.allow_computer("Enter"):
+            self.refresh()
+            return
+        self.define_graph(name, expression)
+        if gate is not None:
+            gate.ran()
 
     async def _define_graph(self, name: str, expression: str) -> None:
         function = self.graph.named(name)
@@ -1370,7 +1393,7 @@ class ClassPadApp:
                 content=second,
                 disabled=not first,
                 tooltip=None if first else "Not in CASSim's ClassPad yet",
-                on_click=lambda _, a=first: self.start_gsolve(a),
+                on_click=lambda _, a=first: self.choose_gsolve(a),
             )
             if first == "intersection":
                 self.intersection_items.append(item)
@@ -1705,6 +1728,17 @@ class ClassPadApp:
         w = self.graph.window
         self.analysis = Analysis("trace", name, given=((w.x_min + w.x_max) / 2,))
         self.refresh()
+
+    def choose_gsolve(self, action: str) -> None:
+        """A G-Solve item chosen from the menu, if a lesson open lets it."""
+        gate = self.gate
+        if gate is not None and not gate.chose(gsolve_path(action)):
+            self.refresh()
+            return
+        self.start_gsolve(action)
+        if gate is not None:
+            gate.ran()
+            self._lesson_moved()
 
     def start_gsolve(self, action: str) -> None:
         """A G-Solve item. With more graphs drawn than it needs, it first asks which: ▲ and ▼
@@ -2137,6 +2171,103 @@ class ClassPadApp:
         _safe_update(self.doc_label)
         self._autosave()
 
+    # ---- taps a lesson can ask for (`ui.tutorials`) ---------------------------------------------
+
+    def tap_tool(self, name: str) -> None:
+        """A tap on a named place (a toolbar button, a status bar word, an application on the
+        menu), if a lesson open lets it."""
+        status = dict(
+            zip(basic_format.status_words(self.calculator.settings), _STATUS_ITEMS, strict=True)
+        )
+        tools: dict[str, Callable[[], object]] = {
+            "View Window": self.open_view_window,
+            "Table input": self.open_table_input,
+            "Table": self.toggle_table,
+            "Graph": self.toggle_table,
+            **{label: lambda name=app: self.show_app(name) for app, label in APP_LABELS.items()},
+            **{
+                word: lambda item=item: self.toggle(item)
+                for word, item in status.items()
+                if item != "assistant"  # Alg: Assistant is not built
+            },
+        }
+        tool = tools.get(name)
+        if tool is None:
+            msg = f"nothing to tap named {name!r}"
+            raise LookupError(msg)
+        gate = self.gate
+        if gate is not None and not gate.tap(name):
+            self.refresh()
+            return
+        tool()
+        if gate is not None:
+            gate.ran()
+            self._lesson_moved()
+
+    def _lesson_dialog(self, fields: dict[str, ft.TextField], ok: Callable[[], None]) -> None:
+        """A dialog a lesson fills in (View Window, Table Input): its fields by name, each
+        reported to the lesson as it changes, and its OK."""
+        self.lesson_fields, self.lesson_ok = fields, ok
+        for field in fields.values():
+            field.on_change = lambda _: self._fields_changed()
+
+    def _fields_changed(self) -> None:
+        if self.gate is not None:
+            self.gate.filled(self._field_values())
+            self._lesson_moved()
+
+    def _field_values(self) -> dict[str, str]:
+        return {name: field.value or "" for name, field in self.lesson_fields.items()}
+
+    def fill_field(self, name: str, text: str) -> None:
+        """Put `text` in the open dialog's field `name` (Show me, and Back's replay)."""
+        field = self.lesson_fields[name]
+        field.value = text
+        _safe_update(field)
+        self._fields_changed()
+
+    def dialog_ok(self) -> None:
+        """The open dialog's OK (Show me, and Back's replay)."""
+        if self.lesson_ok is not None:
+            self.lesson_ok()
+
+    def _dialog_confirmed(self) -> bool:
+        """OK in a dialog a lesson fills in: whether the lesson lets it close."""
+        gate = self.gate
+        if gate is None or gate.confirm(self._field_values()):
+            return True
+        self.refresh()
+        return False
+
+    def _dialog_closed(self, *, ok: bool) -> None:
+        """The dialog has gone: by OK (the lesson's step moves on) or by Cancel (as Esc)."""
+        self.lesson_fields, self.lesson_ok = {}, None
+        gate = self.gate
+        if gate is None:
+            return
+        if ok:
+            gate.ran()
+        else:
+            gate.cancelled()
+        self._lesson_moved()
+
+    def _cancel_dialog(self) -> None:
+        self.page.pop_dialog()
+        self._dialog_closed(ok=False)
+
+    async def exe_now(self) -> None:
+        """EXE, awaited: Back's replay of a lesson's earlier steps. In Graph & Table the line
+        is stored and drawn and the next one selected; in Main the entry is calculated."""
+        if self.app_name != GRAPH_APP:
+            await self.calculate_entry()
+            return
+        name = self.graph_line
+        function = self.graph.named(name)
+        function.expression = (self.field.value or "").strip()
+        source, error = await self.calculator.define_graph(name, function.expression)
+        function.define(source, error)
+        self._graph_line(1)
+
     # ---- the number table (Graph & Table's Table window; `number_table`) ------------------------
 
     def _on_table(self) -> bool:
@@ -2298,6 +2429,8 @@ class ClassPadApp:
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
+            if not self._dialog_confirmed():
+                return
             self.page.pop_dialog()
             self.table_input, self.table_cursor = table_input, TableCursor()
             self.table_typed = {}  # a new range: the typed x values go
@@ -2305,16 +2438,18 @@ class ClassPadApp:
             self.lower, self.table_active, self.analysis = "table", True, None
             if self.app_name != GRAPH_APP:
                 self.show_app(GRAPH_APP)
-                return
-            self.refresh()
+            else:
+                self.refresh()
+            self._dialog_closed(ok=True)
 
         fields["Step"].on_submit = done
+        self._lesson_dialog(fields, lambda: done(None))
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(number_table.TITLE),
             content=ft.Column([ft.Row(list(fields.values())), problem], tight=True),
             actions=[
-                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("Cancel", on_click=lambda _: self._cancel_dialog()),
                 ft.TextButton("OK", on_click=done),
             ],
         )
@@ -2369,10 +2504,13 @@ class ClassPadApp:
                 problem.color = self.theme.error
                 _safe_update(dialog)
                 return
+            if not self._dialog_confirmed():
+                return
             self.page.pop_dialog()
             self.graph.theta = (t_min, t_max, t_step)
             self.original_window, self.original_scales = window, new_scales
             self.set_window(window, new_scales)
+            self._dialog_closed(ok=True)
 
         def initial(_: object) -> None:
             d = DEFAULT_WINDOW
@@ -2394,10 +2532,16 @@ class ClassPadApp:
             content=ft.Column([*(self._field_row(row) for row in fields), problem], tight=True),
             actions=[
                 ft.TextButton("Default", on_click=initial),
-                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("Cancel", on_click=lambda _: self._cancel_dialog()),
                 ft.TextButton("OK", on_click=done),
             ],
         )
+        names = (VIEW_FIELDS[:4], VIEW_FIELDS[4:8], VIEW_FIELDS[8:])
+        self._lesson_dialog(
+            {name: field for row, labels in zip(fields, names, strict=True)
+             for name, field in zip(labels, row, strict=True)},
+            lambda: done(None),
+        )  # fmt: skip
         self.page.show_dialog(dialog)
         return dialog
 
@@ -2707,7 +2851,7 @@ class ClassPadApp:
             padding=ft.Padding.symmetric(horizontal=8, vertical=3),
             border_radius=4,
             tooltip=_STATUS_TIPS[item],
-            on_click=None if item == "assistant" else lambda _, item=item: self.toggle(item),
+            on_click=None if item == "assistant" else lambda _, item=item: self.tap_status(item),
             ink=False,
         )
         return box
@@ -2908,6 +3052,9 @@ class ClassPadApp:
         rows = [self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)]
         self.tutorials.draw()
         self.glow = self.tutorials.glowing()
+        for item in _STATUS_ITEMS:  # a lesson's word to tap glows as its keys do
+            on = bool(self.glow) and self.status_words[item].value == self.glow
+            self.status_boxes[item].border = ft.Border.all(2, theme.panel_accent) if on else None
         self._style_entry()
         self._draw_entry(update=False)
         if self.device and self.editing is None:  # the entry line is the history's last line
@@ -3066,7 +3213,7 @@ class ClassPadApp:
 
         def tab(name: str) -> ft.Control:
             shown = name == self.keyboard_name
-            return self._key_box(
+            box = self._key_box(
                 ft.Text(
                     name,
                     size=px(11) if self.device else 12,
@@ -3079,6 +3226,9 @@ class ClassPadApp:
                 bgcolor=theme.ctrl_on if shown else theme.key,
                 tip=f"The {name} keyboard",
             )
+            if name == self.glow:  # a lesson's key is on this keyboard
+                box.border = ft.Border.all(px(2.5) if self.device else 3, theme.panel_accent)
+            return box
 
         tabs = [tab(name) for name in names]
         if self.device:  # the tabs' other page, as the device's arrows give it
@@ -3693,7 +3843,7 @@ class ClassPadApp:
         elif action == "keyboard":
             self.toggle_keyboard()
         elif action == "view_window":
-            self.open_view_window()
+            self.tap_tool("View Window")
 
     def _default_setup(self) -> None:
         self.calculator.settings = basic_format.default_settings()
@@ -3845,6 +3995,13 @@ class ClassPadApp:
         self._set_entry(text, field=self.entry)
         self.execute()
 
+    def tap_status(self, item: str) -> None:
+        """A tap on a status bar word (or the toolbar's 0.5⇄½): the setting changes."""
+        words = dict(
+            zip(_STATUS_ITEMS, basic_format.status_words(self.calculator.settings), strict=True)
+        )
+        self.tap_tool(words[item])
+
     def toggle(self, item: str) -> None:
         """A status bar word: the setting changes for the entries that follow."""
         self.calculator.settings = basic_format.toggled(self.calculator.settings, item)
@@ -3885,8 +4042,9 @@ class ClassPadApp:
             await self._execute(text, None)
 
     def set_entry_text(self, text: str) -> None:
-        """Make the entry line read `text` (Show me's typing)."""
-        self._set_entry(text, field=self.entry)
+        """Make the line the keys type into read `text` (Show me's typing): Main's entry line,
+        or the Graph Editor's selected line."""
+        self._set_entry(text)
 
     def _in_lesson(self) -> bool:
         """Whether a lesson open keeps this from running (not a key, not an Action item)."""
@@ -4162,6 +4320,20 @@ _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_te
 
 _SAME_SPOT = 2.0  # pixels: Line's second tap closer than this to the first is not an end
 _THETA_ROW = 2  # View Window's tθ row, written in decimals
+# View Window's fields as a lesson names them: the device's labels, with x or y on each max
+VIEW_FIELDS = (
+    "xmin",
+    "xmax",
+    "xscale",
+    "xdot",
+    "ymin",
+    "ymax",
+    "yscale",
+    "ydot",
+    "tθmin",
+    "tθmax",
+    "tθstep",
+)
 _LONE_X = re.compile(r"(?<![A-Za-z])x(?![A-Za-z])")  # the variable x, not in a name
 _NUMBER_THEN_NAME = re.compile(r"(?<=[0-9])(?=[A-Za-z(])")  # where `3x` gets its `·`
 _VALUE_KEYS = frozenset("0123456789.−-")  # the keys that open Enter Value on the graph
