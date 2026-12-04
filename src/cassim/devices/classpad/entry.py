@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 # `power:2` is a power already holding 2, with the cursor after it; `exp` is ⅇ to a power.
 TEMPLATES: dict[str, str] = {
     "■/■": "fraction",
-    "■■/■": "mixed",
+    "■°■'■\"": "dms",
     "√■": "root",
     "■^■": "power",
     "e^■": "exp",
@@ -223,7 +223,8 @@ class Entry2D:
         """A computer's key. False when it is not the entry line's (the app has others)."""
         binding = KEYMAP.get(name)
         if binding is not None:
-            return self.session.perform(binding)
+            with using(NAME):  # the arrows walk the boxes the ClassPad's templates say they do
+                return self.session.perform(binding)
         if len(name) == 1:
             self.session.insert(name)
             return True

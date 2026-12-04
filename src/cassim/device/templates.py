@@ -40,7 +40,6 @@ class Kind(StrEnum):
     PRODUCT = "product"  # variable, lower, upper, expression
     LIMIT = "limit"  # variable, point, direction (+ or -, may be empty), expression
     LIST = "list"  # the elements of {a, b, c}; typing a comma starts the next one
-    MIXED = "mixed"  # a mixed number: whole part, numerator, denominator
 
 
 type Writer = Callable[[list[str], int], str]  # slots' text (Tab order) and a grid's columns
@@ -106,16 +105,6 @@ def _limit(s: list[str], _cols: int) -> str:
     text = s[2].strip().replace("−", "-")
     direction = "," + {"+": "1", "-": "-1"}.get(text, text) if text else ""
     return f"limit({s[3]},{s[0]},{s[1]}{direction})"
-
-
-def _mixed_linear(s: list[str], _: int) -> str:
-    """A mixed number as a sum. A negative whole part takes the fraction with it (-2 1/3 is
-    -2-1/3), and an empty one leaves the fraction alone."""
-    whole, fraction = s[0].strip(), f"(({s[1]})/({s[2]}))"
-    if not whole:
-        return fraction
-    sign = "-" if whole[0] in "-−" else "+"
-    return f"({whole}{sign}{fraction})"
 
 
 SPECS: dict[Kind, Spec] = {
@@ -188,13 +177,6 @@ SPECS: dict[Kind, Spec] = {
         4,
         lambda s, _: rf"\lim_{{{s[0]}\to {s[1]}^{{{s[2]}}}}}{s[3]}",
         _limit,
-        walked=True,
-    ),
-    # Written as a sum in brackets, so a minus in front takes the whole number: -(2+1/3)
-    Kind.MIXED: Spec(
-        3,
-        lambda s, _: rf"{s[0]}\frac{{{s[1]}}}{{{s[2]}}}",
-        _mixed_linear,
         walked=True,
     ),
     Kind.LIST: Spec(
