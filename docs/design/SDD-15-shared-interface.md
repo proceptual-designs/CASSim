@@ -95,6 +95,7 @@ There is one theme choice for the whole of CASSim, saved shell-wide as `theme_na
 
 - `cassim.app.theme.Theme` holds the shared tokens: page, panels, text, accent, menus, error, attention, warning, success and focus.
 - An app's own tokens go in a skin derived from the shared theme under the same preset names. That covers Scientific's chassis, LCD and key faces, and the Nspire's key styles.
+- A key's name in a lesson's words (the Tutorials panel, SDD-17 section 3.4) is drawn as a keycap: bold, in the colours of the handheld's light keys (`key_styles["nav"]`, its fill and text), which stand out on the panel in every preset. No other key styling is used in running text.
 - No literal colours in UI code: every colour comes from a token. The tokens to add first are `attention`, `warning`, `success`, `chip_edge` and `line_highlight` (section 10).
 - The whole app follows the theme, including its toolbars and top bar.
 - A test checks every token with `contrast()` in each preset: at least 4.5 : 1 for text and 3 : 1 for borders and focus rings.
@@ -116,7 +117,7 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 |---|---|---|---|---|
 | Computer | Keyboard and mouse first: the toolbar, side panels, resizable columns, a large work area | Sidebar, workspace, optional keypad | Code and Console beside Run controls, Symbols and Trace, with a splitter | Calculator beside the tutorials, with menu bar and chips |
 | Tablet | Handheld with two columns side by side, with targets sized for touch | Display beside keypad | The two columns, without the splitter | Calculator beside the tutorials |
-| Handheld | One column: the device as it looks, scaled to fit | Display above keypad | Columns stacked in reading order | Calculator only, with tutorials below |
+| Handheld | One column: the device as it looks, scaled to fit | Display above keypad, in the CX II's own proportions away from a phone (SDD-17 section 3.1) | Columns stacked in reading order | Calculator only, with tutorials below |
 
 All three views work by touch, mouse and keyboard. An app that cannot sensibly offer a view leaves it out of the menu.
 
