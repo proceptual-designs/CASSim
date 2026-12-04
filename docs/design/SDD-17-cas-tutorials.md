@@ -196,6 +196,7 @@ In Test me the gate is open: every act runs, nothing glows, and the challenge's 
 ### 6.4 Back, Restart and Show me
 
 - **Show me** performs the route's acts through the same gate, at 0.5× to 2×, waiting for each result. A menu opens visibly and the item is highlighted before it is chosen, so the student sees where it was.
+  - *To revisit (Simon, 2026-12-05):* in the Calculator and Main, a `Type` step's text is written into the entry line a whole line at a time. It should instead press the keys one by one, with the glow on each, at the chosen speed, as a student would type it. Graphs, dialogs and the other pages are to be looked at separately.
 - **Back** returns to the start of the step, or of the one before. The lesson's document is rebuilt from `Start` and the route is replayed without drawing up to that step. This is the Scientific app's method, and it is exact; it costs one engine evaluation per earlier result, so lessons are kept short (section 12: at most about four results a lesson).
 - **Restart** is Back to step 1.
 
