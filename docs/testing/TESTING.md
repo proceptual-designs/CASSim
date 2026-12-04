@@ -12,14 +12,31 @@ CI runs once per batch PR (AGENTS.md, "Development workflow"), so the complete c
 During development, run the narrowest test that can fail because of the change, then widen to the
 affected boundary. Pre-commit runs Ruff and Ty only.
 
-Before a feature branch merges into local `main`, run the same checks CI runs:
+Before a feature branch merges into local `main`, run the checks its change needs; before
+`main` is pushed as a batch, run every check on it:
 
 ```powershell
-uv run python -m tools.local_ci             # python group, then the browser tests the change needs
-                                            # (none, CI's list or the whole suite); records the pass
-uv run python -m tools.local_ci --full-e2e  # the whole browser suite, whatever changed
-uv run python -m tools.local_ci --status    # has HEAD's tree passed?
+uv run python -m tools.local_ci             # what the change needs (it says what, and why);
+                                            # records the pass
+uv run python -m tools.local_ci --full      # every check, whatever changed
+uv run python -m tools.local_ci --full-e2e  # the whole browser suite too
+uv run python -m tools.local_ci --status    # has HEAD's tree passed, and was it a scoped pass?
 ```
+
+What a run does (2026-12-04):
+
+| Where | What changed | It runs |
+|---|---|---|
+| a branch | only files inside the ClassPad, Scientific or Pseudocode plug-ins (`src/cassim/devices/<name>/`, its tests), with or without docs | **scoped**: Ruff, Ty, traceability; the test files that use that device, the tests of the whole repository (`test_architecture`, `test_interface_rules`), the tests that read docs if docs changed; that device's browser tests. No coverage |
+| a branch | anything else: the core, shared `device` or `app` code, the Nspire, tools, dependencies, tests' helpers | every python check with coverage, and the browser tests the change needs (none, CI's list or the whole suite) |
+| `main` | anything | the same as the row above: `main` is what is pushed |
+
+A scoped pass is recorded as scoped. It lets the branch merge into local `main`; the pre-push
+hook wants a full pass of the tree being pushed, so a batch always has one run of everything
+before GitHub sees it. Devices never import each other (`tests/test_architecture.py`), which is
+why a change inside one cannot break another; a fault that crosses them all the same shows at
+the batch's full run, not at the branch. The table of devices is `DEVICES` in
+`tools/local_ci.py`; a new device plug-in is added there with its browser tests.
 
 On this machine `local_ci` runs the browser tests on two workers (pytest-xdist, a test file to
 each at a time): the whole suite takes about 17 minutes rather than about 40 (2026-12-02). The
