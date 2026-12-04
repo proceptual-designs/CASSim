@@ -535,6 +535,11 @@ def test_the_three_box_key_enters_degrees_minutes_and_seconds() -> None:
     assert last(app) == ("dms(21,0,36)", "21.01")
     key(app, *"dms(3,5,6)", "Enter")  # the function typed in line form
     assert last(app)[1] == "3.085"
+    # the keypad's own arrows too (seen on a phone, 2026-12-04: ▶ left the template)
+    tap(app, dms.label, "3", "▶", "5", "▶", "6")
+    assert app.entry_text() == "dms(3,5,6)"
+    tap(app, "◀", "◀", "◀", "◀", "1")  # back through the minutes to the degrees
+    assert app.entry_text() == "dms(31,5,6)"
 
 
 def test_a_long_2d_entry_moves_only_when_its_cursor_nears_an_edge(
