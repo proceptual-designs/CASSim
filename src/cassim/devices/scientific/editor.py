@@ -104,6 +104,7 @@ def _tokens() -> dict[str, Token]:
         table[rel] = Token("rel", rel)
     table["→"] = Token("store", "→")  # shown after STO (Ans→A); not something to calculate
     table[";"] = Token("sep", ";")  # the fx-82MS family's frequency mark in x;f DT
+    table[":"] = Token("sep", ":")  # the fx-82's multi-statement mark: = runs one at a time
     table["⌟"] = Token("fracsep", "⌟")  # a linear calculator's a b/c mark (2⌟3, 1⌟2⌟3)
     return table
 

@@ -175,6 +175,8 @@ class ScientificState:
     showing_result: bool = False
     history: list[HistoryEntry] = field(default_factory=list)
     history_index: int = 0
+    statements: list[list[Item]] = field(default_factory=list)  # an entry split at its colons
+    statement_at: int = 0  # the statement shown, while `statements` has more than one
     shift: bool = False
     alpha: bool = False
     hyp: bool = False
@@ -330,6 +332,9 @@ class ScientificState:
                 self._store(name) if storing else self._recall(name)
                 return
         if key == k.EQ:
+            if self.showing_result and len(self.statements) > 1:
+                self._next_statement()
+                return
             self.execute()
             return
         if key == k.AC:
@@ -435,6 +440,7 @@ class ScientificState:
         self.note = ""
         if self.showing_result:
             continuing = action_continues(action)
+            self.statements = []
             self.editor = Editor()
             if continuing:
                 self.editor.insert("Ans")
@@ -451,10 +457,31 @@ class ScientificState:
                 return
         then()
 
+    def _next_statement(self) -> None:
+        """= on a multi-statement's answer: the next statement, then the first again (fx-82
+        emulator, check 2 A10)."""
+        self.statement_at = (self.statement_at + 1) % len(self.statements)
+        self.editor = Editor(copy.deepcopy(self.statements[self.statement_at]))
+        self._run()
+
     def execute(self) -> None:
-        """= : evaluate the entry."""
+        """= : evaluate the entry; an entry with colons runs its first statement."""
         if self.editor.is_empty():
             return
+        parts = split_statements(self.editor.items)
+        if len(parts) > 1:
+            if any(not part for part in parts):
+                self.error = v.syntax_error().message
+                self.screen = "error"
+                return
+            self.statements, self.statement_at = parts, 0
+            self.editor = Editor(copy.deepcopy(parts[0]))
+        else:
+            self.statements = []
+        self._run()
+
+    def _run(self) -> None:
+        """Evaluate the entry (one statement) and show its answer."""
         self.percent_base = None
         try:
             items = fold_fraction_marks(self.editor.items)
@@ -495,7 +522,10 @@ class ScientificState:
         self.screen = "calc"
 
     def _resume(self, *, at_end: bool) -> None:
-        """◀ ▶ after an answer: edit the entry again."""
+        """◀ ▶ after an answer: edit the entry again (the whole of a multi-statement)."""
+        if len(self.statements) > 1:
+            self.editor = Editor(join_statements(self.statements))
+        self.statements = []
         self.showing_result = False
         self.result = None
         if at_end:
@@ -516,11 +546,13 @@ class ScientificState:
         if not 0 <= index < len(self.history):
             return
         self.history_index = index
+        self.statements = []
         entry = self.history[index]
         self.editor = Editor(copy.deepcopy(entry.items))
         self._show(entry.value)
 
     def _clear_entry(self) -> None:
+        self.statements = []
         self.editor = Editor()
         self.result = None
         self.showing_result = False
@@ -1799,6 +1831,7 @@ class ScientificState:
             "FIX": self.setup.disp == "Fix",
             "SCI": self.setup.disp == "Sci",
             "Math": self.setup.input == "math",
+            "Disp": in_history and self.statement_at < len(self.statements) - 1,
             "▲": in_history and self.history_index > 0,
             "▼": in_history and self.history_index < len(self.history) - 1,
         }
@@ -2194,11 +2227,32 @@ _SHIFTED: dict[str, Action] = {
 }
 _ALPHA: dict[str, Action] = {
     **{key: _tok(name) for key, name in k.VARIABLE_KEYS.items()},
+    k.X3: _tok(":"),  # the fx-82's multi-statement colon
     k.DOT: _tok("RanInt#("),
     k.EXP: _tok("e"),
     k.MUL: _tok("GCD("),
     k.DIV: _tok("LCM("),
 }
+
+
+def split_statements(items: list[Item]) -> list[list[Item]]:
+    """An entry cut at its colons (multi-statements); one part when it has none."""
+    parts: list[list[Item]] = [[]]
+    for item in items:
+        if isinstance(item, Tok) and item.id == ":":
+            parts.append([])
+        else:
+            parts[-1].append(item)
+    return parts
+
+
+def join_statements(parts: list[list[Item]]) -> list[Item]:
+    joined: list[Item] = []
+    for index, part in enumerate(parts):
+        if index:
+            joined.append(Tok(":"))
+        joined.extend(copy.deepcopy(part))
+    return joined
 
 
 def key_action(key: str, *, shift: bool, alpha: bool, hyp: bool) -> Action | None:

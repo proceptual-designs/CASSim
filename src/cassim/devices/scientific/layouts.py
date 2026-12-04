@@ -155,7 +155,7 @@ FX82 = Layout(
         ),
         (
             std(k.ABS, "Abs"),
-            std(k.X3, "x³"),
+            std(k.X3, "x³", alpha_label=":"),
             std(k.XINV, "x⁻¹"),
             LKey("FACTORIAL", "x!", (SHIFT, k.XINV), name="Factorial"),
         ),
