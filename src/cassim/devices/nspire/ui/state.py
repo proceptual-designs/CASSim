@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
@@ -21,7 +21,13 @@ from cassim.devices.nspire import keymap as nspire
 from cassim.devices.nspire import statistics_menus
 from cassim.devices.nspire.document import Document as NspireDocument
 from cassim.devices.nspire.document import PageKind
-from cassim.devices.nspire.menus import entry_context, history_context, todo
+from cassim.devices.nspire.menus import (
+    RECALL_DEFINITION,
+    call_paste,
+    entry_context,
+    history_context,
+    todo,
+)
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
@@ -41,7 +47,7 @@ from cassim.devices.nspire.pages.spreadsheet import (
 )
 from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, statistics_of
 from cassim.devices.nspire.screen import Screen, render
-from cassim.doc.document import Document
+from cassim.doc.document import Document, Page
 from cassim.graph.sampling import Window
 from cassim.stats.plots import PlotType
 
@@ -50,11 +56,9 @@ if TYPE_CHECKING:
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 _GRAPH_GESTURE_FIELDS = 5
-# The physical keyboard's ctrl with an arrow, Backspace or Delete acts by word while something
-# is being typed. With nothing typed the arrows change page, and the others do nothing.
+# The physical keyboard's ctrl with Backspace or Delete acts by word while something is being
+# typed, and does nothing otherwise. (ctrl with an arrow always changes page: the keymap.)
 _WORD_KEYS: dict[str, Action | None] = {
-    "word_left": "prev_page",
-    "word_right": "next_page",
     "delete_word_left": None,
     "delete_word_right": None,
 }
@@ -888,6 +892,14 @@ class AppState:
             self.clipboard_out(self.document.clipboard.text)
         self._open_sheet_wizard(sheet)
 
+    def _move_first(self, action: str) -> bool:
+        """Undo or redo of a page move (ctrl with an arrow) that came after the last change on
+        this page: it goes before the page's own steps (emulator run 8, R8-D2 H1 i)."""
+        calculator = calculator_of(self.document.current)
+        if calculator is None or calculator.error is not None or calculator.pending is not None:
+            return False
+        return self.document.move_first(_page_undo_state, redo=action == "redo")
+
     def _page_undo(self, action: str) -> bool:
         """Undo or redo with nothing left to step in the entry line falls through to the document
         (emulator run S7 f: ctrl+Z on a fresh page undoes the page insert, ctrl+Y brings it back).
@@ -957,7 +969,7 @@ class AppState:
                             "menu_sheet",
                             "menu_graphs",
                         }
-                        or (name == "menu" and self.graphs is not None)
+                        or name == "menu"  # built afresh each time (Recall definition)
                         or name.startswith("sheet_")
                         or name.startswith(graph_context.PREFIX)
                     )
@@ -1051,10 +1063,48 @@ class AppState:
             )
         if built is not None:
             return built()
-        root = self._variables_menu() if name == "variables" else self.profile.menus.get(name)
+        root = self._variables_menu() if name == "variables" else self._profile_menu(name)
         if self.sheet is not None and root is not None and name in SHEET_MENUS:
             root = self.sheet.adjust_menu(root)
         return root
+
+    def _profile_menu(self, name: str) -> MenuItem | None:
+        root = self.profile.menus.get(name)
+        return self._with_definitions(root) if name == "menu" and root is not None else root
+
+    def _with_definitions(self, root: MenuItem) -> MenuItem:
+        """The Calculator's Menu with Actions ▸ Recall Definition listing this Problem's
+        functions. Only functions are offered, not variables, lists or matrices, and choosing one
+        pastes `Define f(x)=…` without running it (emulator run 8, R8-D2 item 5)."""
+        calculator = calculator_of(self.document.current)
+        if calculator is None:
+            return root
+        rows = sorted(
+            (row for row in calculator.session.variables() if row.is_function and row.source),
+            key=lambda row: row.name.casefold(),
+        )
+        recall = MenuItem(
+            RECALL_DEFINITION,
+            key="2",
+            jump=True,
+            items=tuple(
+                MenuItem(
+                    row.text,
+                    "insert_linear",
+                    "Define " + row.source.replace(":=", "=", 1),
+                    hint="function",
+                )
+                for row in rows
+            )
+            or (MenuItem("(none)", "escape"),),
+        )
+
+        def swap(item: MenuItem) -> MenuItem:
+            if item.label == RECALL_DEFINITION and not item.items:
+                return recall
+            return replace(item, items=tuple(swap(child) for child in item.items))
+
+        return swap(root)
 
     def _calculator_context(self) -> MenuItem | None:
         """The Calculator's context menu: a history line's while one is picked, else the entry
@@ -1658,13 +1708,10 @@ class AppState:
                     ),
                 ),
             )
-        # On a Graphs entry line a function comes with both brackets and the cursor between
-        # them, `f9()` (emulator run 7, R7-B11).
-        call = (lambda name: ("insert_linear", f"{name}({MARK})")) if graphs else None
+        # A function comes with both brackets and the cursor between them, `f9()`, as on a
+        # Graphs entry line (emulator run 7, R7-B11) and as the menus paste functions (run 8)
         items = tuple(
-            MenuItem(row.text, *call(row.name), hint="function")
-            if row.is_function and call is not None
-            else MenuItem(row.text, "insert", f"{row.name}(", hint="function")
+            MenuItem(row.text, "insert_linear", call_paste(row.name), hint="function")
             if row.is_function
             else MenuItem(row.name, "insert", row.name, hint=f"{row.name} = {row.text}")
             for row in rows
@@ -1720,6 +1767,8 @@ class AppState:
             self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
+        if binding.action in ("undo", "redo"):
+            return self._move_first(binding.action)
         document = self.document
         kind = (
             PageKind(binding.arg or PageKind.CALCULATOR)
@@ -1734,8 +1783,8 @@ class AppState:
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
             "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
             "delete_page": document.delete_page,
-            "next_page": document.next_page,
-            "prev_page": lambda: document.next_page(-1),
+            "next_page": lambda: document.turn_page(1, _page_undo_state),
+            "prev_page": lambda: document.turn_page(-1, _page_undo_state),
             "move_page": lambda: document.move_page(document.page + steps),
             "move_problem": lambda: document.move_problem(document.problem + steps),
             "undo_pages": document.undo,
@@ -1765,3 +1814,11 @@ class AppState:
             return True
         self.run(cased)
         return True
+
+
+def _page_undo_state(page: Page) -> object:
+    """A Calculator page's own undo state (how many undo steps it has), for telling whether it has
+    changed since a page move; None on other pages, whose moves are undone after their own
+    steps, as before."""
+    calculator = calculator_of(page)
+    return None if calculator is None else calculator.entry.depth

@@ -371,7 +371,7 @@ class Spreadsheet:
         self.rows_shown, self.columns_shown = 5, 4  # set by the view from its size
         # The cell being edited: `editor` is the entry session's editor while a cell is open.
         # The sheet keeps no undo inside a cell, and an operator typed first gets no `Ans`.
-        self._entry = EntrySession(clipboard, EntryRules(cells_paste=True, undo=False))
+        self._entry = EntrySession(clipboard, EntryRules(cells_paste=True, undo=False, nspire=True))
         self.editor: Editor | None = None
         self.entry_nodes: dict[tuple[Key, str], Row] = {}
         self.selected = False  # the whole of `editing` is selected: a key typed replaces it

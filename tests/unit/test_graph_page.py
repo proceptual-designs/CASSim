@@ -984,9 +984,10 @@ def test_a_picked_label_is_framed_and_an_open_one_shows_what_is_typed() -> None:
     assert graphs.axis_edit is None
 
 
-def test_ctrl_with_an_arrow_or_a_delete_key_acts_by_word_while_typing() -> None:
-    """The physical keyboard, as in any text box (Simon, 2026-11-30). With nothing typed
-    ctrl+Left and ctrl+Right change page, as they did."""
+def test_ctrl_with_a_delete_key_acts_by_word_while_typing() -> None:
+    """The physical keyboard's ctrl with Backspace or Delete, as in any text box (Simon,
+    2026-11-30). ctrl+Left and ctrl+Right change page even while typing: on the Teacher Software
+    they are not word moves (emulator run 8, R8-D2 H7 b)."""
     state = AppState()
     calculator = calculator_of(state.document.current)
     assert calculator is not None
@@ -994,7 +995,11 @@ def test_ctrl_with_an_arrow_or_a_delete_key_acts_by_word_while_typing() -> None:
     assert state.binding_for("Backspace", ctrl=True) is None
     for character in "sin(x)+cos":
         state.key_event(character)
-    state.key_event("ArrowLeft", ctrl=True)
+    assert state.binding_for("ArrowLeft", ctrl=True) == Binding("prev_page")
+    assert state.binding_for("ArrowRight", ctrl=True) == Binding("next_page")
+    state.key_event("ArrowLeft")
+    state.key_event("ArrowLeft")
+    state.key_event("ArrowLeft")
     state.key_event("y")
     assert calculator.editor.linear() == "sin(x)+ycos"
     state.key_event("Backspace", ctrl=True)  # the word to the left: y

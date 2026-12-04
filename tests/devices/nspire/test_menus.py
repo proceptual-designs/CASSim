@@ -109,7 +109,7 @@ def test_menu_item_types_a_command() -> None:
     for key in ("F2", "3", "1"):  # Menu > 3 Algebra > 1 Solve, as on the handheld
         state.key_event(key)
     assert calculator_of(state.document.current) is not None
-    assert calculator_on(state.document.current).editor.linear() == "solve("
+    assert calculator_on(state.document.current).editor.linear() == "solve()"
 
 
 def test_settings_item_asks_for_the_dialog() -> None:
@@ -173,7 +173,7 @@ def test_a_click_opens_a_submenu_and_runs_a_leaf() -> None:
     assert view.panels[0].rows[2].selected
     state.run_action("menu_pick", "1:0")  # Solve
     assert state.screen().menu is None
-    assert _calculator(state).editor.linear() == "solve("
+    assert _calculator(state).editor.linear() == "solve()"
 
 
 @pytest.mark.parametrize(
@@ -305,10 +305,10 @@ def test_menu_keys_follow_the_handheld() -> None:
     routes = {
         ("4", "3"): "∫(,)",  # the definite-integral template (empty limits: indefinite)
         ("4", "4"): "limit(,,)",  # the limit template
-        ("2", "8", "1"): "round(",
-        ("6", "3", "3"): "mean(",
-        ("8", "2", "5"): "tvmFV(",
-        ("7", "3"): "det(",
+        ("2", "8", "1"): "round()",
+        ("6", "3", "3"): "mean()",
+        ("8", "2", "5"): "tvmFV()",
+        ("7", "3"): "det()",
     }
     for route, typed in routes.items():
         state = AppState()
@@ -551,7 +551,7 @@ def test_grid_menus_move_in_two_dimensions() -> None:
     for key in ("right", "down"):  # to cos⁻¹
         state.press_keypad(key)
     state.press_keypad("enter")
-    assert _calculator(state).editor.linear() == "cos⁻¹("
+    assert _calculator(state).editor.linear() == "cos⁻¹()"
 
 
 @pytest.mark.parametrize(
@@ -642,7 +642,7 @@ def test_keypad_trig_and_ctrl_layers() -> None:
     state.press_keypad("var")  # sto→
     state.press_keypad("shift")
     state.press_keypad("a")  # a capital
-    assert _calculator(state).editor.linear() == "sin(→A"
+    assert _calculator(state).editor.linear() == "sin(→A)"
     state.press_keypad("ctrl")
     state.press_keypad("del")  # clear
     assert _calculator(state).editor.linear() == ""
@@ -674,7 +674,7 @@ def test_complete_square_menu_inserts_the_command() -> None:
     state = AppState()
     for key in ("F2", "3", "5"):  # Algebra > 5 Complete the Square
         state.key_event(key)
-    assert _calculator(state).editor.linear() == "completeSquare("
+    assert _calculator(state).editor.linear() == "completeSquare()"
 
 
 def test_unimplemented_convert_submenu_stays_greyed() -> None:
@@ -693,14 +693,14 @@ def test_unimplemented_convert_submenu_stays_greyed() -> None:
 @pytest.mark.parametrize(
     ("route", "typed"),
     [
-        (("4", "F", "1"), "nDerivative("),  # no dialog on the device
-        (("4", "F", "3"), "nInt("),
-        (("6", "3", "9"), "stDevPop("),  # List Math is flat
-        (("6", "4", "5"), "seq("),
-        (("6", "4", "9"), "mat▶list("),
+        (("4", "F", "1"), "nDerivative()"),  # no dialog on the device
+        (("4", "F", "3"), "nInt()"),
+        (("6", "3", "9"), "stDevPop()"),  # List Math is flat
+        (("6", "4", "5"), "seq()"),
+        (("6", "4", "9"), "mat▶list()"),
         (("7", "C", "6"), "▶Cylind"),
-        (("7", "B", "4"), "eigVl("),
-        (("7", "8", "1"), "dim("),
+        (("7", "B", "4"), "eigVl()"),
+        (("7", "8", "1"), "dim()"),
     ],
 )
 def test_routes_checked_on_the_simulator(route: tuple[str, ...], typed: str) -> None:

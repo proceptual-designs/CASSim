@@ -14,7 +14,7 @@ from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
 from cassim.device.editor_ast import row_from_text
 from cassim.device.engine import RemoteSession, graph_compile_op
-from cassim.device.entry_session import EntrySession
+from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import (
     graph_actions,
@@ -216,7 +216,7 @@ class Graphs:
         return self._viewport_width, self._viewport_height
 
     def _entry(self, name: str) -> FunctionEntry:
-        return FunctionEntry(name, EntrySession(self.clipboard))
+        return FunctionEntry(name, EntrySession(self.clipboard, EntryRules(nspire=True)))
 
     def _next_function_name(self, reserved: tuple[str, ...]) -> str:
         numbers = [

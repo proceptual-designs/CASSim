@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from cassim.core.compat import finance as fin
+from cassim.device.editor import MARK
 from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
@@ -23,14 +24,23 @@ from cassim.devices.nspire.statistics import INTERVALS, TESTS, command_wizard
 from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS
 
 NOT_YET = "Not in CASSim yet"
+RECALL_DEFINITION = "Recall definition"
 STUB_PAGE = "Adds a placeholder: this page type is not built yet"
 
 
 def fn(label: str, name: str, key: str = "") -> MenuItem:
-    """A leaf that types `name(`, with its syntax hint (`√` is the root template)."""
+    """A leaf that types `name()` with the cursor between the brackets, as the device's menus
+    and Catalog paste a function (emulator run 8: Solve gives `solve()`, Get Mode `getMode()`,
+    Polynomial Tools `polyGcd()`); a `)` typed at the end then steps over the pasted one
+    (`Editor.step_over_closers`). With its syntax hint; `√` is the root template."""
     if name == "√":
         return MenuItem(label, "template", "root", key=key, hint=FUNCTIONS[name])
-    return MenuItem(label, "insert", f"{name}(", key=key, hint=FUNCTIONS[name])
+    return MenuItem(label, "insert_linear", call_paste(name), key=key, hint=FUNCTIONS[name])
+
+
+def call_paste(name: str) -> str:
+    """What a menu pastes for function `name`: both brackets, the cursor (`MARK`) inside."""
+    return f"{name}({MARK})"
 
 
 def cmd(label: str, name: str, key: str = "") -> MenuItem:
@@ -406,7 +416,7 @@ MENU = MenuItem(
             "Actions",
             "1",
             cmd("Define", "Define", "1"),
-            todo("Recall definition", "2"),
+            todo(RECALL_DEFINITION, "2"),  # the Problem's functions: `AppState`
             cmd("Delete variable", "DelVar", "3"),
             cmd("Clear a-z…", "ClearAZ", "4"),
             MenuItem("Clear history", "clear", "history", key="5"),
