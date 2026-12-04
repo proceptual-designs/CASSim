@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from typing import cast
 
 import flet as ft
-from tests.app.test_computer_columns import descendants
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_computer_columns import descendants
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.devices.nspire.ui.state import Mode, System
 

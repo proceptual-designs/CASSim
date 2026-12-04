@@ -256,7 +256,11 @@ def test_browser_tests_use_two_workers_here_and_one_on_github(
             ("classpad", "scientific"),
         ),
         (["src/cassim/devices/classpad/entry.py", "src/cassim/device/editor.py"], None),
-        (["src/cassim/devices/nspire/menus.py"], None),  # most of the tests are the Nspire's
+        (["src/cassim/devices/nspire/menus.py"], ("nspire",)),
+        (["tests/devices/nspire/test_state.py"], ("nspire",)),
+        (["tests/e2e/test_sheet_browser.py"], None),  # shared by several: every check
+        (["tests/e2e/test_classpad_browser.py"], ("classpad",)),
+        (["src/cassim/app/cassim_menu.py"], None),
         (["src/cassim/core/parser.py"], None),
         (["tools/local_ci.py"], None),
         (["pyproject.toml", "src/cassim/devices/classpad/entry.py"], None),
@@ -285,6 +289,10 @@ def test_a_scoped_run_has_the_devices_tests_the_whole_repository_ones_and_its_br
     assert scope.browser == ("tests/e2e/test_classpad_browser.py",)
     for name in (*scope.tests, *scope.browser):
         assert (root / name).is_file(), name
+    nspire = local_ci.device_scope(["src/cassim/devices/nspire/menus.py"], root)
+    assert nspire is not None
+    assert "tests/devices/nspire/test_menus.py" in nspire.tests
+    assert not any(name.startswith("tests/devices/scientific/") for name in nspire.tests)
     with_prose = local_ci.device_scope(
         ["src/cassim/devices/classpad/entry.py", "docs/wiki/ClassPad.md"], root
     )
@@ -309,7 +317,9 @@ def test_every_devices_browser_tests_exist() -> None:
     for device in local_ci.DEVICES:
         assert (root / "src" / "cassim" / "devices" / device.name).is_dir()
         for name in device.browser:
-            assert (root / name).is_file(), name
+            path, _, test = name.partition("::")
+            assert (root / path).is_file(), name
+            assert not test or f"def {test}(" in (root / path).read_text(encoding="utf-8"), name
 
 
 def test_a_scoped_pass_lets_a_branch_merge_but_not_be_pushed(repo: Path) -> None:

@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import flet as ft
 import pytest
-from tests.app.test_status_click import walk
+from tests.devices.nspire.test_status_click import walk
 
 from cassim.device.keys import Action
 from cassim.devices.nspire.ui.state import AppState, Mode

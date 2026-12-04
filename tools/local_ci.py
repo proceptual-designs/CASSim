@@ -15,12 +15,13 @@ pass, since the tree is the same.
     uv run python -m tools.local_ci --full-e2e      # the whole browser suite, not CI's list
     uv run python -m tools.local_ci --status        # has HEAD's tree passed, and how?
 
-On a feature branch whose changes are all inside one device plug-in (ClassPad, Scientific or
-Pseudocode; `DEVICES`), with or without docs, a run is scoped (2026-12-04): the quick checks,
+On a feature branch whose changes are all inside one device plug-in (Nspire, ClassPad,
+Scientific or Pseudocode; `DEVICES`), with or without docs, a run is scoped (2026-12-04): the
+quick checks,
 then only the tests that use that device and the ones that read the whole repository, and that
 device's browser tests. Devices never import each other (`tests/test_architecture.py`), so a
 change inside one cannot break another. Anything else changed (the core, the shared device
-and app code, the Nspire, the tools, the dependencies) runs every check, as does `main`, a
+and app code, the tools, the dependencies) runs every check, as does `main`, a
 named group, and `--full`. A scoped pass is recorded as such: it lets a branch merge into local
 `main`, but the pre-push hook wants a full pass of the tree being pushed, so GitHub never gets
 a batch that only had scoped checks. Coverage is measured in full runs only.
@@ -135,7 +136,8 @@ class Device:
 
 
 def _device(name: str, *more_own: str, browser: tuple[str, ...]) -> Device:
-    own = [rf"src/cassim/devices/{name}/", rf"tests/devices/{name}/", *more_own, *browser]
+    files = [test.partition("::")[0] for test in browser if "::" not in test]  # its own files
+    own = [rf"src/cassim/devices/{name}/", rf"tests/devices/{name}/", *more_own, *files]
     return Device(
         name,
         re.compile("^(" + "|".join(own) + ")"),
@@ -144,9 +146,18 @@ def _device(name: str, *more_own: str, browser: tuple[str, ...]) -> Device:
     )
 
 
-# The Nspire is not here: its tests are most of `tests/app` and `tests/flows`, so a change to
-# it runs everything.
+# The Nspire is the device most tests of the shared code use, so its scoped run is still most
+# of the suite; its browser tests are the Nspire ones of CI's list.
 DEVICES: tuple[Device, ...] = (
+    _device(
+        "nspire",
+        browser=(
+            "tests/e2e/test_autosave_browser.py::test_the_document_comes_back_after_a_reload",
+            "tests/e2e/test_key_repeat_browser.py",
+            "tests/e2e/test_sheet_browser.py::test_right_click_context_menus",
+            "tests/e2e/test_sheet_browser.py::test_long_press_still_opens_the_cell_menu",
+        ),
+    ),
     _device(
         "classpad",
         r"tests/unit/test_classpad_dialect\.py$",

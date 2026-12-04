@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import flet as ft
 import pytest
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 from tools import publish
 
 from cassim.device.keys import keypad_units

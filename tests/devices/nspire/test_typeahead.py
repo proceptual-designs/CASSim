@@ -5,7 +5,7 @@ keeps them, instead of being lost (the flows browser test lost a sheet's typing 
 import asyncio
 from types import SimpleNamespace
 
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.devices.nspire.pages.calculator import calculator_on
 

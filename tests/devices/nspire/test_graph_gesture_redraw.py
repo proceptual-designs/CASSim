@@ -6,7 +6,7 @@ and one redraw at a time draws the plot alone."""
 import asyncio
 
 import flet as ft
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.graph.sampling import Window
 

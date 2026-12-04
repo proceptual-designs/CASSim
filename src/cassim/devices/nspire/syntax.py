@@ -3,7 +3,8 @@
 Shown beside menu and catalog items. Where the device's Catalog hint was read (Teacher Software,
 2026-11-08, `docs/testing/emulator-menus-results.md` part 5) it is copied as shown, first form
 only; the rest follow the Reference Guide in short form. `[ ]` marks an optional argument.
-Only commands the engine knows are listed, and a test checks that (`tests/app/test_menus.py`).
+Only commands the engine knows are listed, and a test checks that
+(`tests/devices/nspire/test_menus.py`).
 """
 
 _TVM = "[PpY], [CpY], [PmtAt]"

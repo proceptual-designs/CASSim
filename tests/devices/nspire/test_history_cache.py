@@ -3,7 +3,7 @@
 
 from dataclasses import replace
 
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages.calculator import calculator_of
