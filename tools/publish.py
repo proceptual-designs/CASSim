@@ -28,6 +28,7 @@ import argparse
 import compileall
 import functools
 import hashlib
+import io
 import json
 import py_compile
 import re
@@ -1351,7 +1352,16 @@ def build_site(site: Site, dist: Path | None = None) -> Path:
     return dist
 
 
+def utf8_output() -> None:
+    """Print UTF-8 whatever the console's code page: the size report names products such as
+    `CASSimᵝ`, which a Windows console's cp1252 cannot encode."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> None:
+    utf8_output()
     parser = argparse.ArgumentParser(description=__doc__)
     known = bundles()
     parser.add_argument("--site", help="build this site's Worker (cassim.sites) into build/<it>")

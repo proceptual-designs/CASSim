@@ -1,6 +1,6 @@
 """Upload a preview of the working copy for checking on a phone, tablet or Chromebook.
 
-    python -m tools.preview [--alias NAME] [--no-build]
+    uv run --group web python -m tools.preview [--alias NAME] [--no-build]
 
 Builds the testing site (as beta.cassim.app has it) from this worktree and uploads it as a
 preview version of the beta Worker (`wrangler versions upload --preview-alias`, decision 0043).
@@ -16,6 +16,7 @@ and CLOUDFLARE_ACCOUNT_ID in the environment). Uses no GitHub Actions minutes.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -64,6 +65,11 @@ def main() -> None:
     parser.add_argument("--alias", help="the preview's name (default: from the branch)")
     parser.add_argument("--no-build", action="store_true", help="upload the last build again")
     args = parser.parse_args()
+    publish.utf8_output()
+    if not args.no_build and importlib.util.find_spec("flet") is None:
+        raise SystemExit(
+            "Flet is not installed here: run `uv run --group web python -m tools.preview`"
+        )
     branch = current_branch()
     alias = alias_for(args.alias or branch)
     if not args.no_build:
