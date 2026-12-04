@@ -738,6 +738,11 @@ class ScientificState:
                 )
                 options = tuple(f"{i}:{rel}" for i, rel in enumerate(order, start=1))
                 return MenuSpec("", options, self._insert_from(order))
+            case "stat" if self.back == "stat_editor":
+                # from the data table: Edit instead of the results (fx-82 emulator, check 2 A9)
+                return MenuSpec("", ("1:Type", "2:Data", "3:Edit"), self._pick_stat)
+            case "stat_edit":
+                return MenuSpec("", ("1:Ins", "2:Del-A"), self._pick_stat_edit)
             case "stat":
                 options = ["1:Type", "2:Data", "3:Sum", "4:Var"]
                 options += ["5:MinMax"] if self.stat_type == "1-VAR" else ["5:Reg", "6:MinMax"]
@@ -880,6 +885,8 @@ class ScientificState:
             case 2:
                 self.screen = "stat_editor"
                 self.stat_entry = Editor()
+            case 3 if self.back == "stat_editor":
+                self.menu = "stat_edit"
             case 3:
                 self.menu = "stat_sum"
             case 4:
@@ -888,6 +895,23 @@ class ScientificState:
                 self.menu = "stat_minmax" if self.stat_type == "1-VAR" else "stat_reg"
             case 6:
                 self.menu = "stat_minmax"
+
+    def _pick_stat_edit(self, n: int) -> None:
+        """Edit ▸ Ins puts a row holding 0 above the cursor; Del-A deletes every row."""
+        row, col = self.stat_cursor
+        if n == 1:
+            if row < len(self.stat_rows) and len(self.stat_rows) < MAX_STAT_ROWS:
+                inserted = self._blank_row()
+                inserted[: len(self.stat_columns()) - self.has_frequency] = [v.ZERO] * (
+                    len(self.stat_columns()) - self.has_frequency
+                )
+                self.stat_rows.insert(row, inserted)
+        else:
+            self.stat_rows = []
+            row = col = 0
+        self.screen = "stat_editor"
+        self.stat_entry = Editor()
+        self._move_stat(row, col)
 
     def _after_setup(self) -> None:
         if self.mode == "STAT" and self.back == "stat_editor":
@@ -1300,9 +1324,8 @@ class ScientificState:
             return
         if key == k.DEL:
             if shift:
-                if row < len(self.stat_rows) and len(self.stat_rows) < MAX_STAT_ROWS:
-                    self.stat_rows.insert(row, self._blank_row())
-            elif not entry.is_empty():
+                return  # SHIFT DEL does nothing; Edit ▸ Ins inserts (check 2, A9)
+            if not entry.is_empty():
                 entry.delete()
             elif row < len(self.stat_rows):
                 del self.stat_rows[row]
