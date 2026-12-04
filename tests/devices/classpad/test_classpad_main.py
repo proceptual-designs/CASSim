@@ -215,13 +215,21 @@ def type_entry(app: ClassPadApp, text: str) -> None:
 def test_the_view_shows_entries_results_and_the_basic_format() -> None:
     app = started()
     type_entry(app, "solve(x^2-x-6=0,x)")
-    type_entry(app, "1+")
     assert [(p.entry, p.text, p.error) for p in app.area.pairs] == [
         ("solve(x^2-x-6=0,x)", "{x=-2,x=3}", None),
-        ("1+", "Invalid Syntax", "Invalid Syntax"),
     ]
-    assert len(app.history.controls) == 2
+    assert len(app.history.controls) == 1
     assert app.entry.value == ""
+    # An error is a dialog; the entry stays, not run, and the history gains nothing (ClassPad
+    # check 2, G3, G11, K2)
+    type_entry(app, "1+")
+    assert len(app.area.pairs) == 1
+    assert app.entry.value == "1+"
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("Error", "Invalid Syntax")
+    type_entry(app, "Define r(x)=r(x-1)")
+    assert app.entry.value == "Define r(x)=r(x-1)"
+    assert shell.notices[-1] == ("Error", "Circular Reference")
     words = [app.status_words[item].value for item in ("assistant", "format", "domain", "angle")]
     assert words == ["Alg", "Standard", "Real", "Rad"]
     app.toggle("angle")
@@ -428,6 +436,38 @@ def leaves(items: Sequence[menus.Item]) -> list[menus.Item]:
     for item in items:
         found += leaves(item.items) if item.items else [item]
     return found
+
+
+def test_the_action_menus_lists_are_the_emulators() -> None:
+    """ClassPad check 2, G7 and H8: the submenus' items in the emulator's order and labels."""
+
+    def labels(*path: str) -> list[str]:
+        items = menus.ACTION
+        for label in path:
+            items = next(item for item in items if item.label == label).items
+        return [item.label for item in items]
+
+    assert labels("Command") == ["Define", "DispStat", "Clear_a_z", "DelVar", "Clear All Variables"]
+    assert labels("List", "Statistics")[5:7] == ["Q₁", "Q₃"]
+    assert "⊿list" in labels("List", "Calculation")
+    assert labels("Financial", "Compound Interest") == [
+        "cmpdN", "cmpdIR", "cmpdPV", "cmpdPmt", "cmpdFV",
+    ]  # fmt: skip
+    assert labels("Financial", "Cash Flow") == ["cashNPV", "cashIRR", "cashPBP", "cashNFV"]
+    assert labels("Financial", "Bond Calculation") == [
+        "bondPriceDate", "bondYieldDate", "bondPriceTerm", "bondYieldTerm",
+    ]  # fmt: skip
+    assert labels("Transformation")[0] == "approx"  # the tutorials check, CT3
+    assert labels("Advanced")[0] == "solve"  # CT7
+
+
+def test_action_clear_all_variables_asks_as_edits_does() -> None:
+    app = started()
+    command = next(item for item in menus.ACTION if item.label == "Command")
+    app.insert_command(command.items[-1])
+    page: Any = app.page
+    assert page.dialogs[-1].title.value == "Clear All Variables"
+    assert app.entry.value == ""
 
 
 def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:

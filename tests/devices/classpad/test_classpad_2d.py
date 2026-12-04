@@ -165,8 +165,10 @@ def test_the_fraction_key_never_takes_the_term_before_it_and_x_squared_types_tex
     assert app.entry_text() == "3^(-1)"
     tap(app, "Clear", "1", "■/■", "2")
     assert app.entry_text() == "1*((2)/())"
-    tap(app, "EXE")
-    assert last(app)[1] == "Invalid Syntax"
+    tap(app, "EXE")  # an error dialog, and the entry stays
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("Error", "Invalid Syntax")
+    assert app.entry_text() == "1*((2)/())"
     tap(app, "Clear", "■/■", "1", "▶", "2")  # ▶ from the top leaves the fraction
     assert app.entry_text() == "((1)/())2"
     tap(app, "Clear", "■/■", "1", "▼", "2")

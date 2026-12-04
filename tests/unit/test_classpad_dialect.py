@@ -31,14 +31,22 @@ def test_the_classpad_is_registered_beside_the_nspire_which_stays_the_default() 
         ("0.09132454269", "normal1", "0.09132454269"),  # digest 3.2: 10 significant digits
         ("16.666666666667", "normal1", "16.66666667"),
         ("0.001666666666667", "normal1", "1.666666667ᴇ-3"),  # below 10⁻²: exponent form
-        ("0.001666666666667", "normal2", "0.001666666667"),  # Normal 2 waits until 10⁻⁹
+        # Normal 2 waits until 10⁻⁹, and cuts the digits to 13 characters (check 2, G1)
+        ("0.001666666666667", "normal2", "0.00166666666"),
+        ("0.0006666666666667", "normal2", "0.00066666666"),
+        ("0.000911881965555", "normal2", "0.00091188196"),
+        ("0.3333333333333", "normal2", "0.3333333333"),
         ("25000000000", "normal1", "2.5ᴇ+10"),  # from 10¹⁰, with the sign
         ("0.5", "normal1", "0.5"),  # no trailing point
         ("16.666666666667", "fix3", "16.667"),
         ("0.0016666", "fix3", "0.002"),
         ("16.666666666667", "sci3", "1.67ᴇ+1"),
         ("25000000000", "sci3", "2.50ᴇ+10"),
-        ("1" + "0" * 30, "fix2", "1.00ᴇ+30"),  # Fix from 10¹⁰: exponent form, not an error
+        # Fix from 10¹⁰: Normal 1's exponent form, no fixed decimals (check 2, G1)
+        ("1" + "0" * 30, "fix2", "1ᴇ+30"),
+        ("9999999999.6", "fix2", "1ᴇ+10"),
+        ("10000000000", "sci3", "1.00ᴇ+10"),
+        ("0.000666666666667", "sci3", "6.67ᴇ-4"),
         ("9999999999.6", "normal1", "1ᴇ+10"),  # the form follows the rounded value
         ("0.00999999999999", "normal1", "0.01"),
     ],
@@ -457,3 +465,11 @@ def test_the_classpads_piecewise_dms_proper_fractions_and_factor_order() -> None
     assert session.eval("factor(x^2-5x+6)").text == "(x-2)*(x-3)"
     session.settings = basic_format.settings({"format": "decimal"})
     assert session.eval("dms(3,5,6)").text == "3.085"
+
+
+def test_a_negative_zero_keeps_its_sign_in_fix() -> None:
+    """ClassPad check 2, G1: -0.0016666 in Fix 2 is `-0.00`."""
+    session = Session(
+        basic_format.settings({"format": "decimal", "number_format": "fix2"}), dialect=CLASSPAD
+    )
+    assert session.eval("-0.0016666").text == "-0.00"

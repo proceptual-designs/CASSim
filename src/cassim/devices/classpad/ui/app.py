@@ -3387,6 +3387,9 @@ class ClassPadApp:
         if self.gate is not None and not self.gate.choice(item):
             self.refresh()  # not the step's item: the panel says which is
             return
+        if item.command == menus.CLEAR_VARIABLES:  # Action > Command's last item is Edit's
+            self.edit_action("clear_variables")
+            return
         self.press(kb.Key(item.label, item.text))
 
     def interact(self, command: str) -> None:
@@ -3527,7 +3530,14 @@ class ClassPadApp:
     async def _execute(self, text: str, editing: int | None) -> None:
         try:
             if editing is None:
-                await self.area.submit(text, self.calculator, line=self.line_input)
+                pair = await self.area.submit(
+                    text, self.calculator, line=self.line_input, refused=True
+                )
+                if pair.error is not None:
+                    # an error dialog; the entry stays in the entry line, not run (check 2, G3)
+                    self.shell.notice("Error", pair.error)
+                    if pair not in self.area.pairs:
+                        return
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
             self._set_entry("", field=self.entry)
