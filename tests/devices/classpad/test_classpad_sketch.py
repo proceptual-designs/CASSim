@@ -9,7 +9,7 @@ import pytest
 from cassim.devices.classpad import sketch
 from cassim.devices.classpad.sketch import Mark
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Segments
+from cassim.graph.scene import Fill, Label, Segments
 
 
 def test_the_tangent_and_its_equation() -> None:
@@ -17,7 +17,10 @@ def test_the_tangent_and_its_equation() -> None:
     assert found is not None
     mark, text = found
     assert (mark.kind, mark.slope, mark.at) == ("line", 1, -3)
-    assert text == "y=1·x-3"
+    assert text == "y=x-3"  # no `1·` (check 2, row I21)
+    normal = sketch.tangent(lambda x: x**2 - x - 2, 1, normal=True)
+    assert normal is not None
+    assert normal[1] == "y=-x-1"
 
 
 def test_the_normal_and_a_flat_tangents_normal() -> None:
@@ -49,19 +52,44 @@ def test_the_sketch_layer_in_pixels() -> None:
         Mark("line", slope=0, at=1),
     ]
     layer = sketch.layer(marks, window, 200, 100)
-    (segments,) = layer.shapes
+    segments, dot = layer.shapes
     assert isinstance(segments, Segments)
-    assert (100 - 3, 50) in segments.points  # the point's cross
+    assert segments.stroke.colour == "sketch"  # the device's green ink
+    assert isinstance(dot, Fill)  # a point is a tiny dot (follow-up 4)
+    assert (99, 49) in dot.points
     assert (150, 0) in segments.points  # the segment's end
     assert (120, 100) in segments.points  # x = 2, bottom
     assert (0, 40) in segments.points  # y = 1 at the left
     assert sketch.layer([], window, 200, 100).shapes == ()
 
 
-def test_the_menu_greys_what_is_not_built() -> None:
+def test_the_menu_is_the_devices_and_nothing_is_greyed() -> None:
     labels = [label for label, _ in sketch.MENU]
-    assert labels[0] == "Cls"
-    assert [label for label, action in sketch.MENU if not action] == ["Text", "Circle"]
+    assert labels == [
+        "Cls", "Plot", "Line", "Text", "Tangent", "Normal", "Inverse", "Circle", "Vertical",
+        "Horizontal",
+    ]  # fmt: skip
+    assert all(action for _, action in sketch.MENU)
+
+
+def test_a_circle_and_text_and_what_a_new_window_keeps() -> None:
+    window = Window(-10, 10, -5, 5)
+    circle = Mark("circle", x=0, y=0, x2=1, y2=0)  # 10 px across
+    (ring,) = sketch.layer([circle], window, 200, 100).shapes
+    assert isinstance(ring, Segments)
+    assert all(math.hypot(x - 100, y - 50) == pytest.approx(10) for x, y in ring.points)
+    (words,) = sketch.layer([Mark("text", x=0, y=0, text="A")], window, 200, 100).shapes
+    assert isinstance(words, Label)
+    assert words.text == "A"
+    marks = [
+        Mark("segment", x2=1, y2=1),
+        Mark("line", slope=1),
+        Mark("point"),
+        sketch.inverse(lambda y: y, window, name="y1"),
+    ]
+    kept = sketch.kept_through(marks, lambda _: lambda y: 2 * y, Window(-1, 1, -1, 1))
+    assert [m.kind for m in kept] == ["line", "point", "curve"]  # the segment went
+    assert kept[-1].points[-1] == (2, 1)  # the inverse sampled again for the new window
 
 
 def test_inverse_is_x_as_the_function_of_y_with_gaps_where_undefined() -> None:

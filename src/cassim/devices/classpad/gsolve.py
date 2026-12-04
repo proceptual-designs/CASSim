@@ -3,13 +3,16 @@
 G-Solve works across the View Window, not between bounds the user picks as the Nspire's Analyze
 Graph does: Root, Max, Min, Inflection, Intersection and x-Cal find every answer from left to
 right, the first is shown, and ▶ and ◀ step to the next and the one before (user's guide,
-Graph & Table chapter). y-Intercept and y-Cal have one answer; fMax and fMin find the greatest
-or least value across the window, and ∫dx the integral between two typed x values. The answers
-come from `cassim.graph.analysis`, each found near a sign change or a turning point seen by
-sampling the window.
+Graph & Table chapter; emulator check 2, rows I2-I7). y-Intercept and y-Cal have one answer;
+fMax and fMin ask nothing: they find the greatest or least value across the window's x range,
+and are labelled Max and Min (row I5). ∫dx is the integral between two x values chosen with the
+pointer or typed. The answers come from `cassim.graph.analysis`, each found near a sign change
+or a turning point seen by sampling the window.
 
-The readout under the graph (`xc=`, `yc=`, `∫dx=`) and its numbers in Normal 1 are our reading
-of the guide [TBC]: to check on the emulator. Nothing here imports Flet or SymPy.
+The readout under the graph is `xc=… yc=…` with eight significant digits, seven for a negative
+number (`xc=-1.732051`, `xc=1.7320508`; row I2), and ∫dx's is `Lower=… Upper=…` then `∫dx=…`.
+Trace starts at the window's middle and moves two dots a press (0.1 in the default window; row
+I9). Nothing here imports Flet or SymPy.
 """
 
 from __future__ import annotations
@@ -39,9 +42,8 @@ _SAME = 1e-7  # answers closer than this share of the window's width are one ans
 _SHOW_AS_ZERO = 1e-10  # a coordinate this small is written 0 (a root's y, rounding noise)
 _EXACT = 1e-13  # roots are found to this share of their size: ten digits show exactly
 
-# The G-Solve submenu (Analysis ▸ G-Solve), in the guide's order: (action, label, needs)
-# where needs is "" (nothing), "two" (a second graph), "x" (an x value), "y" (a y value)
-# or "range" (a lower and an upper x).
+# The G-Solve items: (action, label, needs) where needs is "" (nothing), "two" (a second
+# graph), "x" (an x value), "y" (a y value) or "range" (a lower and an upper x).
 ITEMS: tuple[tuple[str, str, str], ...] = (
     ("root", "Root", ""),
     ("max", "Max", ""),
@@ -58,24 +60,34 @@ ITEMS: tuple[tuple[str, str, str], ...] = (
 NEEDS = {action: needs for action, _, needs in ITEMS}
 LABELS = {action: label for action, label, _ in ITEMS}
 
-# The G-Solve menu as the user's guide groups it: x-Cal/y-Cal and Integral are submenus. An item
-# is (action, label), with "" for one not built (greyed); a submenu is (label, its items). The
-# order is our reading [TBC: check 2, row I1].
+# What shows at the right above the readout, where it is not the menu's label (row I5)
+SHOWN = {"fmax": "Max", "fmin": "Min"}
+# The G-Solve menu in the emulator's order (check 2, row I1): x-Cal/y-Cal and Integral are
+# submenus. An item is (action, label), with "" for one not built (greyed); a submenu is (label,
+# its items). Intersection is greyed while fewer than two graphs are drawn.
 type MenuItem = tuple[str, str] | tuple[str, tuple[tuple[str, str], ...]]
 MENU: tuple[MenuItem, ...] = (
+    ("x-Cal/y-Cal", (("x_cal", "x-Cal"), ("y_cal", "y-Cal"))),
     ("root", "Root"),
-    ("max", "Max"),
     ("min", "Min"),
-    ("fmax", "fMax"),
+    ("max", "Max"),
     ("fmin", "fMin"),
+    ("fmax", "fMax"),
     ("y_intercept", "y-Intercept"),
     ("intersection", "Intersection"),
-    ("x-Cal/y-Cal", (("x_cal", "x-Cal"), ("y_cal", "y-Cal"))),
-    ("Integral", (("integral", "∫dx"), ("", "Root"), ("", "Intersection"))),
+    ("Integral", (("integral", "∫dx"), ("", "∫dx Root"), ("", "∫dx Intersection"))),
     ("inflection", "Inflection"),
     ("", "Distance"),
     ("", "π∫f(x)²dx"),
 )
+# The device's words on its dialogs and prompts (check 2, rows I4, I5, I6 and I9): short
+# functional labels, kept in the device's case
+ENTER_VALUE = "Enter Value"  # the dialog a typed number opens
+X_VALUE, Y_VALUE = "x-value", "y-value"
+LOWER, UPPER = "Lower", "Upper"  # ∫dx's prompts and fields
+ERROR_TITLE, NOT_FOUND = "ERROR!", "Not Found"  # no root, no y-intercept, …
+READOUT_DIGITS = 8  # significant digits in `xc=` and `yc=`; one fewer for a negative number
+TRACE_DOTS = 2  # Trace's step: two of the window's dots a press (row I9)
 
 
 @dataclass(frozen=True)
@@ -122,9 +134,9 @@ def solve(
         return []
 
 
-def trace_step(window: Window, width: float) -> float:
-    """Trace's step in x: one pixel of the graph's width, as the device moves a dot at a time."""
-    return (window.x_max - window.x_min) / max(width, 1.0)
+def trace_step(window: Window, dots_across: float) -> float:
+    """Trace's step in x: two of the window's `dots_across` dots (0.1 in the default window)."""
+    return TRACE_DOTS * (window.x_max - window.x_min) / max(dots_across, 1.0)
 
 
 def trace_point(function: Function, x: float) -> Found | None:
@@ -134,17 +146,27 @@ def trace_point(function: Function, x: float) -> Found | None:
 
 
 def readout(action: str, found: Found) -> str:
-    """The line under the graph for an answer: `xc=… yc=…`, or `∫dx=…` [TBC]."""
+    """The line under the graph for an answer: `xc=… yc=…`; for ∫dx two lines, the bounds and
+    then `∫dx=…` (row I5)."""
     if action == "integral" and found.value is not None:
-        return f"∫dx={number(found.value)}"
+        bounds = f"Lower={number(found.lower or 0.0)}   Upper={number(found.upper or 0.0)}"
+        return f"{bounds}\n∫dx={number(found.value)}"
     return f"xc={number(found.x)}   yc={number(found.y)}"
 
 
+def point_label(found: Found) -> str:
+    """The coordinates beside the cross: `(-1,2)` (rows I3 and I6)."""
+    return f"({number(found.x)},{number(found.y)})"
+
+
 def number(value: float) -> str:
-    """A coordinate in Normal 1: ten significant digits, `ᴇ` below 10⁻² and from 10¹⁰."""
+    """A coordinate as the readout writes it: eight significant digits, seven for a negative
+    number (the sign takes a place), in Normal 1's form: `ᴇ` below 10⁻² and from 10¹⁰ [TBC:
+    the emulator showed digits only between 0.1 and 1000]."""
     if abs(value) < _SHOW_AS_ZERO:
         return "0"
-    text = decimal_text(Decimal(repr(abs(value))), "normal1")
+    digits = READOUT_DIGITS - (value < 0)
+    text = decimal_text(Decimal(repr(abs(value))), f"float{digits}")
     return f"-{text}" if value < 0 else text
 
 

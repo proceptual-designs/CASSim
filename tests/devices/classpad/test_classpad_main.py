@@ -28,7 +28,14 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.wizard import Wizard
 from cassim.devices import load
-from cassim.devices.classpad import catalog_list, document, keyboards, menus, number_table
+from cassim.devices.classpad import (
+    catalog_list,
+    document,
+    keyboards,
+    menus,
+    number_table,
+    sequences,
+)
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
@@ -39,7 +46,7 @@ from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import encode_text
 from cassim.graph.sampling import Viewport, Window
-from cassim.graph.scene import Fill, Label, Segments
+from cassim.graph.scene import Align, Fill, Label, Segments
 
 
 def calculator() -> Calculator:
@@ -1224,7 +1231,7 @@ def test_view_window_sets_the_ranges_and_refuses_a_bad_one() -> None:
     dialog = app.open_view_window()
     content: Any = dialog.content
     rows = content.controls
-    xmin, xmax = rows[0].controls
+    xmin, xmax, _, _ = rows[0].controls
     xmin.value, xmax.value = "-2", "-5"
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
@@ -1308,11 +1315,14 @@ def readout(app: ClassPadApp) -> str:
 
 
 def title(app: ClassPadApp) -> str:
-    """The command's name at the graph's top while it runs ("Root", "Trace")."""
+    """The command's name at the right above the readout while it runs ("Root"), or the graph
+    at the top left for Trace (which has no name there)."""
     scene = app._with_analysis(app.graph.scene(300, 200))
     layer = scene.layer("analysis")
     assert layer is not None
-    return next(shape.text for shape in layer.shapes if isinstance(shape, Label))
+    labels = [shape for shape in layer.shapes if isinstance(shape, Label)]
+    right = [shape.text for shape in labels if shape.align == Align.RIGHT and shape.text]
+    return right[0] if right else labels[0].text
 
 
 def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
@@ -1322,10 +1332,14 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     assert [bool(item.disabled) for item in items] == [False, False, False, True]
     solve: Any = items[2]
     labels = [item.content for item in solve.controls]
-    assert labels[:3] == ["Root", "Max", "Min"]
-    assert "x-Cal/y-Cal" in labels  # submenus, as the user's guide groups them
-    assert "Integral" in labels
+    assert labels == [  # the emulator's order (check 2, row I1)
+        "x-Cal/y-Cal", "Root", "Min", "Max", "fMin", "fMax", "y-Intercept", "Intersection",
+        "Integral", "Inflection", "Distance", "π∫f(x)²dx",
+    ]  # fmt: skip
+    cal: Any = solve.controls[0]
+    assert [item.content for item in cal.controls] == ["x-Cal", "y-Cal"]
     integral: Any = solve.controls[labels.index("Integral")]
+    assert [item.content for item in integral.controls] == ["∫dx", "∫dx Root", "∫dx Intersection"]
     assert [bool(item.disabled) for item in integral.controls] == [False, True, True]
     assert solve.controls[labels.index("Distance")].disabled  # not built yet
 
@@ -1335,12 +1349,13 @@ def test_g_solve_root_shows_each_root_in_turn_and_esc_stops() -> None:
     define(app, "y1", "x^3-3x")
     app.start_gsolve("root")
     assert app.app_name == "graph"
-    assert readout(app) == "xc=-1.732050808   yc=0"
+    assert readout(app) == "xc=-1.732051   yc=0"  # check 2, row I2
+    assert title(app) == "Root"
     app.press(hard("▶"))
     assert readout(app) == "xc=0   yc=0"
     app.press(hard("▶"))
     app.press(hard("▶"))  # past the last: stays on it
-    assert readout(app) == "xc=1.732050808   yc=0"
+    assert readout(app) == "xc=1.7320508   yc=0"
     app.press(hard("◀"))
     assert readout(app) == "xc=0   yc=0"
     app.press(hard("Esc"))
@@ -1388,7 +1403,7 @@ def test_the_integral_asks_for_its_bounds() -> None:
     lower.value, upper.value = "0", "3"
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
-    assert readout(app) == "∫dx=9"
+    assert readout(app) == "Lower=0   Upper=3\n∫dx=9"
     scene = app._with_analysis(app.graph.scene(300, 200))
     layer = scene.layer("analysis")
     assert layer is not None
@@ -1403,9 +1418,16 @@ def test_no_graph_no_answer_and_a_changed_graph_stop_analysis() -> None:
     assert shell.notices[-1][0] == "Trace"
     define(app, "y1", "x^2+1")
     app.start_gsolve("root")
-    assert readout(app) == "No Solution"
+    assert app.analysis is None
+    page: Any = app.page
+    (dialog,) = page.dialogs  # check 2, row I4: ERROR! / Not Found
+    assert (dialog.title.value, dialog.content.value) == ("ERROR!", "Not Found")
+    page.pop_dialog()
     define(app, "y1", "x^2-1")
-    assert app.analysis is None  # the graph changed
+    app.start_gsolve("root")
+    define(app, "y1", "x^2-4")
+    assert app.analysis is not None  # the answer stays till the graph is drawn again (I11)
+    assert not app.analysis.active  # but the editor has the keys
     app.start_gsolve("root")
     app.zoom_action("zoom_in")
     assert app.analysis is None  # the window changed
@@ -1478,7 +1500,8 @@ def test_a_drag_and_a_pinch_move_the_window_once_the_fingers_lift() -> None:
     assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span / 2)
 
 
-def test_a_tap_is_not_a_move_and_moves_traces_cursor() -> None:
+def test_a_tap_is_not_a_move_and_does_nothing_in_trace() -> None:
+    """Check 2, row I10: in Trace a tap and a drag do nothing."""
     app = started()
     define(app, "y1", "x^2")
     app.start_trace()
@@ -1489,8 +1512,7 @@ def test_a_tap_is_not_a_move_and_moves_traces_cursor() -> None:
     width = float(app.graph_stack.width or 0)
     app._graph_tap(event(local_position=point(width / 4, 10)))
     assert app.analysis is not None
-    expected = before.x_min + (before.x_max - before.x_min) / 4
-    assert app.analysis.given[0] == pytest.approx(expected)
+    assert app.analysis.given[0] == 0
 
 
 def test_the_wheel_zooms_but_not_during_trace_or_g_solve() -> None:
@@ -1503,7 +1525,7 @@ def test_the_wheel_zooms_but_not_during_trace_or_g_solve() -> None:
     app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
     assert app.graph.window.x_max - app.graph.window.x_min == pytest.approx(span * math.e)
     app.start_trace()
-    assert title(app) == "Trace"
+    assert title(app) == "y1=x^3-3·x"  # the graph at the top left
     before = app.graph.window
     app._graph_wheel(event(scroll_delta=point(0, 600), local_position=point(50, 50)))
     app._graph_live_start(event(pointer_count=1, local_focal_point=point(10, 10)))
@@ -1640,10 +1662,12 @@ def test_a_tap_selects_a_cell_and_the_wheel_scrolls() -> None:
     row_h = number_table.ROW_H
     app._table_tap(event(local_position=point(5, row_h * 3 + 2)))  # x column, third row
     assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)
-    app._table_wheel(event(scroll_delta=point(0, 100)))
+    app._table_wheel(event(scroll_delta=point(0, 100)))  # the rows scroll, not the selection
+    assert (app.table_cursor.row, app.table_cursor.top) == (2, 1)
+    # A drag selects the cell where it ends (check 2, row I20)
+    app._table_dragged(event(local_position=point(5, row_h * 5 + 2)))
+    app._table_drag_end(event())
     assert app.table_cursor.row == 5
-    app._table_dragged(event(local_delta=point(0, -row_h * 2.5)))  # a finger pushes the rows up
-    assert app.table_cursor.row == 7
 
 
 def test_table_input_refuses_a_bad_range_and_is_saved_with_the_document() -> None:
@@ -1768,7 +1792,7 @@ def test_quick_trig_follows_the_angle_and_auto_fits_y() -> None:
     define(app, "y1", "x^2")
     app.set_window(Window(-2, 2, -1, 1))
     app.zoom_action("auto")
-    assert app.graph.window.y_max > 4
+    assert app.graph.window.y_max == pytest.approx(4)  # no padding (check 2, row I12)
 
 
 def test_box_zooms_into_the_box_dragged_and_esc_leaves_it() -> None:
@@ -1804,7 +1828,7 @@ def test_a_zoom_too_far_keeps_the_window_and_factor_checks_both_ways() -> None:
     assert app.zoom_factors == (2.0, 2.0)  # Zoom Out by it would give no window
     x_field.value = ""
     ok.on_click(None)
-    assert content.controls[1].value == "xFact is empty"
+    assert content.controls[1].value == "xFactor is empty"
     app.zoom_factors = (1e150, 1e150)
     before = app.graph.window
     app.zoom_action("zoom_out")
@@ -1851,13 +1875,20 @@ def test_sketch_tangent_draws_the_line_and_shows_its_equation() -> None:
     sketch_menu: Any = app.analysis_menu.controls[1]
     labels = [item.content for item in sketch_menu.controls]
     assert labels[:3] == ["Cls", "Plot", "Line"]
-    dialog = app.start_sketch("tangent")
-    assert dialog is not None
+    assert app.start_sketch("tangent") is None  # a pointer first (check 2, row I21)
+    assert title(app) == "Tangent"
+    app.press(hard("1"))  # a number opens Enter Value
+    page: Any = app.page
+    dialog = page.dialogs[-1]
     content: Any = dialog.content
-    content.controls[0].value = "1"
+    assert content.controls[0].controls[0].value == "1"
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
-    assert app.sketch_message == "y=1·x-3"
+    assert readout(app) == "xc=1   yc=-2"
+    assert app.sketches == []  # a live line till EXE
+    app.press(hard("EXE"))
+    assert app.analysis is None
+    assert app.sketch_message == "y=x-3"
     assert len(app.sketches) == 1
     assert app.graph_layers["sketch"].shapes  # drawn on its own layer
     app.start_sketch("cls")
@@ -1883,20 +1914,20 @@ def test_plot_and_line_take_taps_and_a_new_window_clears_them() -> None:
     app.sketch_value("vertical", 2)
     app.sketch_value("horizontal", 1)
     assert len(app.sketches) == 4
-    app.zoom_action("zoom_in")
-    assert app.sketches == []
+    app.zoom_action("zoom_in")  # the Line segment goes, the rest stay (check 2, row I21)
+    assert [mark.kind for mark in app.sketches] == ["point", "vertical", "line"]
 
 
 def test_a_waiting_sketch_tool_ends_with_trace_esc_or_another_tool() -> None:
     app = started()
     define(app, "y1", "x")
     app.start_sketch("plot")
-    assert app.sketch_message == "Plot"  # what it waits for
+    assert app.sketch_tool == "plot"  # `Plot` shows at the right while it waits
     app.start_trace()
     assert app.sketch_tool is None
     width, height = app._drawn_size()
     app._graph_tap(event(local_position=point(width / 4, height / 2)))
-    assert app.sketches == []  # the tap moved Trace's cursor
+    assert app.sketches == []  # a tap in Trace does nothing
     app.end_analysis()
     app.start_sketch("line")
     app.on_key(key_event("Escape"))
@@ -2017,7 +2048,7 @@ def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
     content.controls[0].controls[0].value = ""
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
-    assert content.controls[1].value == "x is empty"
+    assert content.controls[1].value == "x-value is empty"
 
 
 def test_course_presets_are_the_nspires_in_the_classpads_words() -> None:
@@ -2078,15 +2109,18 @@ def test_the_second_tab_page_is_catalog_advance_and_number() -> None:
     assert len(phone.keyboard_tabs.controls) == 4  # three tabs and ▲
 
 
-def test_the_advance_keyboard_has_the_device_rows_and_greys_what_is_not_built() -> None:
+def test_every_advance_key_works() -> None:
+    """Check 2, row J7: every key on the Advance keyboard works; CASSim types the transforms'
+    line forms (it cannot work them out yet)."""
     rows = [[key.label for key in row] for row in keyboards.ADVANCE.rows]
     assert rows[0] == ["Line", "int", "!", "nPr", "nCr"]
     assert rows[1] == ["aₙ", "bₙ", "cₙ", "rSlv"]
-    assert rows[2] == ["ₙ₊₁", "ₙ₊₂", "n"]
+    assert rows[2] == ["₊₁", "₊₂", "n"]
     assert rows[-1] == ["⌫", "Copy", "Paste", "ans", "EXE"]
-    greyed = {key.label for row in keyboards.ADVANCE.rows for key in row if not key.enabled}
-    assert {"aₙ", "ₙ₊₁", "Γ", "H"} <= greyed
-    assert not {"int", "!", "nPr", "nCr", "rSlv", "n"} & greyed
+    assert all(key.enabled for row in keyboards.ADVANCE.rows for key in row)
+    texts = {key.label: key.text for row in keyboards.ADVANCE.rows for key in row}
+    shown = (texts["aₙ"], texts["₊₁"], texts["Γ"], texts["H"])
+    assert shown == ("aₙ", "₊₁", "gamma(", "heaviside(")
 
 
 def test_advance_keys_type_commands_that_calculate() -> None:
@@ -2102,28 +2136,79 @@ def test_advance_keys_type_commands_that_calculate() -> None:
     assert app.area.pairs[-1].text == "120"
 
 
-def test_the_catalog_is_alphabetical_with_functions_bracketed() -> None:
-    """Digest 2.4: functions are listed with an opening bracket and commands without."""
+def test_rsolve_reads_the_advance_keyboards_sequence_terms() -> None:
+    """Check 2, row J8: `rSolve(aₙ₊₁=2aₙ, a₁=1)`, typed with aₙ, ₊₁ and the Catalog's a₁."""
+    assert sequences.as_calls("rSolve(aₙ₊₁=2aₙ, a₁=1)") == "rSolve(a(n+1)=2a(n), a(1)=1)"
+    assert sequences.as_calls("bₙ₊₂+c₁₀") == "b(n+2)+c(10)"
+    assert sequences.as_calls("x+1") == "x+1"
+    app = started()
+    app.show_keyboard("Advance")
+    press(app, "rSlv", "aₙ", "₊₁")
+    app.show_keyboard("Number")
+    press(app, "=", "2")
+    app.show_keyboard("Advance")
+    press(app, "aₙ")
+    app.show_keyboard("Number")
+    press(app, ",")
+    app.show_keyboard("Catalog")
+    a1 = next(entry for entry in catalog_list.entries() if entry.name == "a₁")
+    app.tap_catalog(a1)
+    app.input_catalog()
+    app.show_keyboard("Number")
+    press(app, "=", "1", ")", "EXE")
+    page: Any = app.page
+    page.run_tasks()
+    assert app.area.pairs[-1].text == "{a(n)=2^(n-1)}"  # the device writes {aₙ=2ⁿ⁻¹}
+
+
+def test_the_catalog_order_follows_the_device() -> None:
+    """Check 2, rows J3 and J4: case ignored, subscripts as their letters and before letters, a
+    leading space ignored, symbols and Greek starts at the end in the device's order."""
     names = [entry.name for entry in catalog_list.entries()]
-    assert names == sorted(names, key=str.casefold)
     assert len(names) == len({name.casefold() for name in names})
-    assert {"solve(", "expand(", "sin(", "Define", "and"} <= set(names)
-    functions = catalog_list.listed("Func")
-    commands = catalog_list.listed("Cmd")
-    assert all(entry.function for entry in functions)
-    assert not any(entry.function for entry in commands)
-    assert len(functions) + len(commands) == len(names)
+    assert names[:5] == ["a₀", "a₁", "a₂", "abs(", "absExpand("]
+    pairs = (
+        ("amortSumPrn(", "aₙ"), ("aₙ₊₂", " and"), (" and", "andConnect("), ("sin(", "sin⁻¹("),
+        ("sin⁻¹(", "sinh("), ("seq(", "sequence("),
+    )  # fmt: skip
+    for earlier, later in pairs:
+        assert names.index(earlier) < names.index(later), (earlier, later)
+    symbols = names[names.index("+") :]
+    assert symbols[:3] == ["+", "−", "×"]
+    assert symbols[-4:] == ["√(", "Σ(", "Π(", "∫("]
+    assert all(not name.lstrip()[:1].isascii() or not name.lstrip()[:1].isalpha()
+               for name in symbols)  # fmt: skip
+    assert catalog_list.FORMS == ("All", "Func", "Cmd", "Sys", "User")
+    forms = {form: catalog_list.listed(form) for form in catalog_list.FORMS[1:]}
+    assert all(entry.function for entry in forms["Func"])
+    assert not any(entry.function for entry in forms["Cmd"])
+    assert {entry.name for entry in forms["Sys"]} >= {"ans", "aₙ", "aₙ₊₁", "a₁"}
+    assert sum(len(lines) for lines in forms.values()) == len(names)  # no Form overlaps
+    user = catalog_list.user_entries(["g", "f"])
+    assert [entry.name for entry in catalog_list.listed("User", user)] == ["f(", "g("]
+    assert "f(" in [entry.name for entry in catalog_list.listed("All", user)]
 
 
-def test_a_catalog_letter_jumps_along_the_list() -> None:
-    from_s = catalog_list.listed("All", "S")
-    assert from_s[0].name[:1].casefold() == "s"
-    assert from_s[-1] == catalog_list.entries()[-1]  # the list runs on to its end
-    assert catalog_list.listed("All", "") == catalog_list.entries()
-    assert catalog_list.letters(0) == "ABCDEF"
-    assert catalog_list.letters(catalog_list.pages() - 1) == "UVWXYZ"
-    shown = "".join(catalog_list.letters(page) for page in range(catalog_list.pages()))
-    assert set(shown) == set(catalog_list.LETTERS)
+def test_a_catalog_letter_scrolls_the_whole_list_and_selects_its_first_name() -> None:
+    """Check 2, row J2: pages A-F, G-L, M-R, S-X and Y Z *; a letter scrolls to its first
+    name and selects it; the names above stay."""
+    assert [catalog_list.letters(page) for page in range(catalog_list.pages())] == [
+        "ABCDEF", "GHIJKL", "MNOPQR", "STUVWX", "YZ*",
+    ]  # fmt: skip
+    app = started()
+    app.show_keyboard("Catalog")
+    lines = app._catalog_lines()
+    app.jump_catalog("S")
+    at = next(i for i, entry in enumerate(lines) if entry.name.casefold().startswith("s"))
+    assert app.catalog_chosen == lines[at].name
+    assert len(app.catalog_view.controls) == len(lines)  # not shortened
+    page: Any = app.page
+    scroll = page.tasks[-1]
+    assert scroll.cr_frame.f_locals["offset"] == at * app._catalog_line_h()
+    page.run_tasks()
+    app.jump_catalog("*")
+    assert app.catalog_chosen == "+"
+    page.run_tasks()
 
 
 def test_a_catalog_name_cassim_lacks_is_listed_but_cannot_be_typed() -> None:
@@ -2161,30 +2246,30 @@ def test_catalog_input_types_the_selected_name_and_a_second_tap_does_too() -> No
     assert app.entry.value == "factor("
 
 
-def test_the_catalog_form_cycles_and_a_letter_tapped_twice_goes_back_to_the_top() -> None:
+def test_the_catalog_form_cycles_and_goes_back_to_the_top() -> None:
     app = started()
+    page: Any = app.page
     app.show_keyboard("Catalog")
     assert app.catalog_form == "All"
-    app.next_catalog_form()
-    assert app.catalog_form == "Func"
-    app.next_catalog_form()
-    app.next_catalog_form()
-    assert app.catalog_form == "All"
-    app.jump_catalog("S")
-    assert app.catalog_letter == "S"
-    app.jump_catalog("S")
-    assert app.catalog_letter == ""
+    for form in ("Func", "Cmd", "Sys", "User", "All"):
+        app.next_catalog_form()
+        assert app.catalog_form == form
+        assert page.tasks[-1].cr_frame.f_locals["offset"] == 0
+    page.run_tasks()
     app.turn_catalog_letters(-1)
-    assert catalog_list.letters(app.catalog_page) == "UVWXYZ"
+    assert catalog_list.letters(app.catalog_page) == "YZ*"
 
 
-def test_catalog_commands_are_typed_without_a_bracket() -> None:
-    """`Define(` is not the ClassPad's syntax: the Catalog lists and types the command."""
+def test_catalog_commands_are_typed_with_a_space() -> None:
+    """Check 2, row J11 and follow-up 6: `Define `, `DelVar `, `Clear_a_z ` but `DispStat`;
+    system variables with nothing after them."""
     by_name = {entry.name: entry for entry in catalog_list.entries()}
     assert "Define(" not in by_name
     assert by_name["Define"].text == "Define "
-    assert {"DispStat", "Clear_a_z", "DelVar"} <= set(by_name)
-    assert all(name[:1].isascii() for name in by_name)
+    assert by_name["DelVar"].text == "DelVar "
+    assert by_name["Clear_a_z"].text == "Clear_a_z "
+    assert by_name["DispStat"].text == "DispStat"
+    assert by_name["ans"].text == "ans"
     app = started()
     app.show_keyboard("Catalog")
     app.tap_catalog(by_name["Define"])
@@ -2194,22 +2279,36 @@ def test_catalog_commands_are_typed_without_a_bracket() -> None:
     page: Any = app.page
     page.run_tasks()
     assert app.area.pairs[-1].error is None
+    app.next_catalog_form()
+    app.next_catalog_form()
+    app.next_catalog_form()
+    app.next_catalog_form()  # User: the functions defined
+    page.run_tasks()
+    assert [entry.name for entry in app._catalog_lines()] == ["g("]
 
 
 def test_the_catalog_lists_the_advance_keyboards_functions() -> None:
     names = {entry.name for entry in catalog_list.entries()}
     assert {"int(", "nPr(", "nCr(", "rSolve("} <= names
+    assert "gamma(" not in names  # typed by its key, but not worked out: not listed
 
 
-def test_the_catalog_keeps_its_list_and_forgets_a_selection_a_jump_hides() -> None:
+def test_the_catalog_keeps_its_state_through_the_keyboards() -> None:
+    """Check 2, row J6: Form, letter, selection and list are kept when the keyboard changes or
+    is hidden, and it reopens on the Catalog."""
     app = started()
     app.show_keyboard("Catalog")
     view = app.catalog_view
-    first = catalog_list.entries()[0]
+    app.next_catalog_form()
+    app.next_catalog_form()  # Cmd
+    first = app._catalog_lines()[0]
     app.tap_catalog(first)
+    app.show_keyboard("Math1")
+    app.show_keyboard("Catalog")
+    app.toggle_keyboard()
+    app.toggle_keyboard()
+    kept = (app.keyboard_name, app.catalog_form, app.catalog_chosen)
+    assert kept == ("Catalog", "Cmd", first.name)
     assert app.catalog_view is view  # the same list, so its scroll place is kept
-    assert view.controls
-    app.jump_catalog("S")
-    assert app.catalog_chosen == ""
-    app.input_catalog()
-    assert app.entry.value == ""
+    page: Any = app.page
+    page.run_tasks()
