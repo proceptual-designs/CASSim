@@ -277,6 +277,9 @@ class ScientificApp:
             tooltip="Calculator keys: choose a calculator", menu_padding=0
         )
         for popup in (self.badge_cassim, self.badge_model):
+            # No opening animation: over the calculator's keys it was slow and jerky, and the
+            # same menus in the bar open at once (Simon, 2026-12-04)
+            popup.popup_animation_style = ft.AnimationStyle(duration=0, reverse_duration=0)
             name = f"popup {id(popup)}"
             popup.on_open = lambda _, name=name: self.open_menus.add(name)
             popup.on_cancel = lambda _, name=name: self.open_menus.discard(name)
