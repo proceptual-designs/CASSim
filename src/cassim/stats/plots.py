@@ -81,6 +81,18 @@ class PlotData:
     plot_value: float | None = None
     window: tuple[float, float, float, float] | None = None
     selected: frozenset[int] = frozenset()  # list rows drawn selected (shared across plots)
+    # More X lists (Add X Variable): one plot each, stacked on the shared x axis
+    more_x: tuple[tuple[str, tuple[DataValue, ...]], ...] = ()
+    # More Y lists (Add Y Variable): one scatter plot each against the X list, in its colour
+    more_y: tuple[tuple[str, tuple[DataValue, ...]], ...] = ()
+    # a regression for each of `more_y`: its points and its label
+    more_regressions: tuple[tuple[tuple[NumericPoint, ...], str], ...] = ()
+    # the spacing of the x and y ticks: None is automatic
+    scales: tuple[float | None, float | None] = (None, None)
+    hidden_label: str = ""  # the axis value being typed over, left out of the drawing
+    # the names of stacked plots' lists, written beside each (kept when the axis names are not)
+    stacked_names: tuple[str, ...] = ()
+    text_scale: float = 1.0  # how much larger the plot's text is drawn than its scene gives
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +102,7 @@ class PlottedPoint:
     y: float
     screen_x: float
     screen_y: float
+    series: int = 0  # which list of its axis: 0 the first, 1 the first added, ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +124,27 @@ class _Area:
 
 
 _COLOURS = ("curve1", "curve4", "curve3", "curve2", "curve5", "curve6")
+
+
+def series_colour(index: int) -> str:
+    """The colour of the `index`th list on an axis (0 is the first)."""
+    return _COLOURS[index % len(_COLOURS)]
+
+
+# The marks' lines: dark and bold, as the device draws a box plot (a filled box with a black
+# outline, median and whiskers: emulator run 8, R8-C5), on every theme's light plot
+INK_LINE = Stroke("ink", 2.0)
+MEDIAN_LINE = Stroke("ink", 2.5)
+BAR_EDGE = Stroke("ink", 1.2)
+BOX_FILL = 0.85
+# Below a numeric plot: its axis values, and under them the axis's box of list names, both
+# larger when the plot's text is (a touch screen)
+BOTTOM_MARGIN = 38.0
+
+
+def _margin(data: PlotData) -> float:
+    """Room for the axis values (about 18 pixels of text) and the box (20) under them."""
+    return BOTTOM_MARGIN + 34 * (data.text_scale - 1)
 
 
 def _finite(values: tuple[DataValue, ...]) -> tuple[float, ...]:
@@ -147,12 +181,19 @@ def _area(
     size: tuple[float, float],
     xvalues: tuple[float, ...],
     yvalues: tuple[float, ...],
-    window: tuple[float, float, float, float] | None,
+    data: PlotData,
     *,
     residual_plot: bool = False,
 ) -> _Area:
+    """The plot's area, and its window: `data`'s, or one about the values."""
     width, height = size
-    left, right, top, bottom = 48.0, max(width - 14.0, 64.0), 16.0, max(height - 34.0, 48.0)
+    window = data.window
+    left, right, top, bottom = (
+        48.0,
+        max(width - 14.0, 64.0),
+        16.0,
+        max(height - _margin(data), 48.0),
+    )
     if residual_plot:
         bottom = top + (bottom - top) * 0.64
     xmin, xmax = _bounds(xvalues)
@@ -166,73 +207,236 @@ def _area(
     return _Area(left, top, right, bottom, xmin, xmax, ymin, ymax)
 
 
-def _axes(area: _Area, xname: str, yname: str, *, y_ticks: bool = True) -> Layer:
-    grid: list[Point] = []
-    labels: list[Label] = []
-    for step in range(5):
-        x = area.left + (area.right - area.left) * step / 4
-        y = area.top + (area.bottom - area.top) * step / 4
-        grid.extend(((x, area.top), (x, area.bottom), (area.left, y), (area.right, y)))
-        labels.append(
-            Label(
-                x,
-                area.bottom + 3,
-                _shown(area.xmin + (area.xmax - area.xmin) * step / 4),
-                10,
-                "axis",
-                Align.CENTRE,
-            )
-        )
-        if y_ticks:
-            labels.append(
-                Label(
-                    area.left - 5,
-                    y - 6,
-                    _shown(area.ymax - (area.ymax - area.ymin) * step / 4),
-                    10,
-                    "axis",
-                    Align.RIGHT,
+# The values of a plot's axes that can be typed over (as on a Graphs page): the ends of each
+# axis set the window, and the first tick value shown sets the spacing of that axis's ticks.
+AXIS_VALUES = ("xmin", "xmax", "xscale", "ymin", "ymax", "yscale")
+MIN_TICKS = 2  # a spacing giving fewer ticks than this, or more than MAX_TICKS, is not used
+MAX_TICKS = 60
+_TICK_LABEL = 10.0  # the axis values' text size
+_TICK_LENGTH = 3.0
+
+
+def axis_step(scale: float | None, minimum: float, maximum: float) -> float:
+    """The spacing of an axis's ticks: the one set for it, or a 1-2-5 step giving about ten
+    (R8-C5: a window of 0.3 to 8.7 is ticked every 1)."""
+    span = maximum - minimum
+    if scale is not None and scale > 0 and MIN_TICKS <= span / scale <= MAX_TICKS:
+        return scale
+    if not (math.isfinite(span) and span > 0):
+        return 1.0
+    target = span / 10
+    magnitude = 10.0 ** math.floor(math.log10(target))
+    return next(m * magnitude for m in (1, 2, 5, 10) if target <= m * magnitude * (1 + 1e-9))
+
+
+def axis_ticks(scale: float | None, minimum: float, maximum: float) -> tuple[float, ...]:
+    step = axis_step(scale, minimum, maximum)
+    first = math.ceil(minimum / step - 1e-9)
+    last = math.floor(maximum / step + 1e-9)
+    return tuple(round(n * step, 12) + 0.0 for n in range(first, last + 1))
+
+
+def _label_width(text: str, size: float = _TICK_LABEL) -> float:
+    return 0.62 * size * max(len(text), 1) + 4
+
+
+def _editable(data: PlotData) -> frozenset[str]:
+    """Which axis values of the plot can be typed over: none on category axes or a normal
+    probability plot; the x axis's on a one-variable plot; a histogram's y axis starts at 0."""
+    categorical = data.force_categorical_x or any(isinstance(value, str) for value in data.x)
+    if categorical or data.plot_type in (
+        PlotType.DOT_CHART,
+        PlotType.BAR,
+        PlotType.PIE,
+        PlotType.NORMAL_PROBABILITY,
+    ):
+        return frozenset()
+    if data.plot_type is PlotType.HISTOGRAM:
+        return frozenset(("xmin", "xmax", "xscale", "ymax", "yscale"))
+    if data.plot_type is PlotType.BOX or not data.y:
+        return frozenset(("xmin", "xmax", "xscale"))
+    return frozenset(AXIS_VALUES)
+
+
+def _axis_labels(
+    area: _Area,
+    scales: tuple[float | None, float | None],
+    editable: frozenset[str],
+    *,
+    y_ticks: bool,
+    text_scale: float = 1.0,
+) -> list[tuple[str, Label]]:
+    """The axes' values, each with its name if it can be typed over ("" if not): the ends
+    first, then the tick values that have room between them as drawn (`text_scale`)."""
+    found: list[tuple[str, Label]] = []
+    taken: list[tuple[float, float]] = []
+
+    def free(low: float, high: float) -> bool:
+        return all(high + 3 <= a or low >= b + 3 for a, b in taken)
+
+    label_y = area.bottom + _TICK_LENGTH + 1
+    for name, value, align in (("xmin", area.xmin, Align.LEFT), ("xmax", area.xmax, Align.RIGHT)):
+        if name in editable:
+            text = _shown(value)
+            width = _label_width(text) * text_scale
+            x = area.left if align is Align.LEFT else area.right
+            found.append((name, Label(x, label_y, text, _TICK_LABEL, "ink", align)))
+            taken.append((x, x + width) if align is Align.LEFT else (x - width, x))
+    named = "xscale" not in editable
+    for value in axis_ticks(scales[0], area.xmin, area.xmax):
+        text = _shown(value)
+        x, _ = area.point(value, area.ymin)
+        width = _label_width(text) * text_scale
+        if free(x - width / 2, x + width / 2) and area.left - 30 <= x - width / 2:
+            name = "" if named else "xscale"
+            named = True
+            found.append((name, Label(x, label_y, text, _TICK_LABEL, "axis", Align.CENTRE)))
+            taken.append((x - width / 2, x + width / 2))
+    if not y_ticks:
+        return found
+    taken = []
+    height = 1.35 * _TICK_LABEL * text_scale
+    label_x = area.left - 5
+    for name, value in (("ymax", area.ymax), ("ymin", area.ymin)):
+        if name in editable:
+            _, y = area.point(area.xmin, value)
+            found.append(
+                (
+                    name,
+                    Label(label_x, y - height / 2, _shown(value), _TICK_LABEL, "ink", Align.RIGHT),
                 )
             )
+            taken.append((y - height / 2, y + height / 2))
+    named = "yscale" not in editable
+    for value in axis_ticks(scales[1], area.ymin, area.ymax):
+        _, y = area.point(area.xmin, value)
+        if free(y - height / 2, y + height / 2):
+            name = "" if named else "yscale"
+            named = True
+            found.append(
+                (
+                    name,
+                    Label(label_x, y - height / 2, _shown(value), _TICK_LABEL, "axis", Align.RIGHT),
+                )
+            )
+            taken.append((y - height / 2, y + height / 2))
+    return found
+
+
+def _axes(
+    area: _Area, xname: str, yname: str, *, y_ticks: bool = True, data: PlotData | None = None
+) -> Layer:
+    """The axis lines with their ticks, a light line across the plot at each tick, the values
+    (`_axis_labels`) and the axis names."""
+    data = data or PlotData()
+    scales = data.scales
+    grid: list[Point] = []
+    marks: list[Point] = [(area.left, area.bottom), (area.right, area.bottom)]
+    for value in axis_ticks(scales[0], area.xmin, area.xmax):
+        x, _ = area.point(value, area.ymin)
+        grid.extend(((x, area.top), (x, area.bottom)))
+        marks.extend(((x, area.bottom), (x, area.bottom + _TICK_LENGTH)))
+    if y_ticks:
+        marks.extend(((area.left, area.top), (area.left, area.bottom)))
+        for value in axis_ticks(scales[1], area.ymin, area.ymax):
+            _, y = area.point(area.xmin, value)
+            grid.extend(((area.left, y), (area.right, y)))
+            marks.extend(((area.left - _TICK_LENGTH, y), (area.left, y)))
+    labels = [
+        label
+        for name, label in _axis_labels(
+            area, scales, _editable(data), y_ticks=y_ticks, text_scale=data.text_scale
+        )
+        if not name or name != data.hidden_label
+    ]
     labels.extend(
         (
             Label((area.left + area.right) / 2, area.bottom + 17, xname, 12, "ink", Align.CENTRE),
             *((Label(area.left + 2, area.top + 2, yname, 11, "axis"),) if yname else ()),
         )
     )
-    return Layer("axes", (Segments(tuple(grid), Stroke("grid")), *labels))
+    return Layer(
+        "axes",
+        (
+            Segments(tuple(grid), Stroke("grid", 0.6, dotted=True)),
+            Segments(tuple(marks), Stroke("ink", 1.2)),
+            *labels,
+        ),
+    )
+
+
+def axis_labels(data: PlotData, width: float, height: float) -> dict[str, Label]:
+    """The plot's axis values that can be typed over, by name (`AXIS_VALUES`), where they are
+    drawn; none for a plot with category axes."""
+    drawn = _drawn_area(data, width, height)
+    if drawn is None:
+        return {}
+    area, _ = drawn
+    found = _axis_labels(
+        area, data.scales, _editable(data), y_ticks=_y_ticks(data), text_scale=data.text_scale
+    )
+    return {name: label for name, label in found if name}
+
+
+def axis_window(data: PlotData, width: float, height: float) -> tuple[float, float, float, float]:
+    """The window the plot is drawn on: the one set, or the automatic one."""
+    drawn = _drawn_area(data, width, height)
+    if drawn is None:
+        return data.window or (0.0, 1.0, 0.0, 1.0)
+    area, _ = drawn
+    return area.xmin, area.xmax, area.ymin, area.ymax
+
+
+def _y_ticks(data: PlotData) -> bool:
+    return data.plot_type is PlotType.HISTOGRAM or (
+        bool(data.y) and data.plot_type is not PlotType.BOX
+    )
 
 
 def _map_points(points: tuple[NumericPoint, ...], area: _Area) -> tuple[Point, ...]:
     return tuple(area.point(x, y) for x, y in points)
 
 
-def _scatter_rows(data: PlotData) -> tuple[tuple[int, float, float], ...]:
+def _scatter_rows(
+    data: PlotData, y: tuple[DataValue, ...] | None = None
+) -> tuple[tuple[int, float, float], ...]:
     return tuple(
         (index, x, y)
-        for index, (x, y) in enumerate(zip(data.x, data.y, strict=False))
+        for index, (x, y) in enumerate(zip(data.x, data.y if y is None else y, strict=False))
         if isinstance(x, float) and math.isfinite(x) and isinstance(y, float) and math.isfinite(y)
     )
+
+
+def _scatter_series(data: PlotData) -> tuple[tuple[tuple[int, float, float], ...], ...]:
+    """The rows of each scatter plot: the Y list's, then each added Y list's (Add Y Variable)."""
+    return (_scatter_rows(data), *(_scatter_rows(data, values) for _, values in data.more_y))
 
 
 def _scatter_area(
     data: PlotData, width: float, height: float
 ) -> tuple[tuple[tuple[int, float, float], ...], _Area]:
-    rows = _scatter_rows(data)
+    """Every scatter plot's rows, and the area they share."""
+    series = _scatter_series(data)
+    rows = tuple(row for found in series for row in found)
     area = _area(
         (width, height),
         tuple(x for _, x, _ in rows),
         tuple(y for _, _, y in rows),
-        data.window,
+        data,
         residual_plot=data.residual_plot,
     )
     return rows, area
 
 
 def scatter_points(data: PlotData, width: float, height: float) -> tuple[PlottedPoint, ...]:
-    """Return scatter points in scene pixels, retaining their source-list row indices."""
-    rows, area = _scatter_area(data, width, height)
-    return tuple(PlottedPoint(index, x, y, *area.point(x, y)) for index, x, y in rows)
+    """Return scatter points in scene pixels, retaining their source-list row indices and which
+    Y list they are of."""
+    _, area = _scatter_area(data, width, height)
+    return tuple(
+        PlottedPoint(index, x, y, *area.point(x, y), series)
+        for series, rows in enumerate(_scatter_series(data))
+        for index, x, y in rows
+    )
 
 
 def scatter_data_at(
@@ -249,30 +453,45 @@ def scatter_data_at(
     return x, y
 
 
+def _x_lists(data: PlotData) -> tuple[tuple[str, tuple[DataValue, ...]], ...]:
+    """The X list and each added X list (Add X Variable): one stacked plot each."""
+    return ((data.x_name, data.x), *data.more_x)
+
+
+def _all_x(data: PlotData) -> tuple[float, ...]:
+    return tuple(value for _, values in _x_lists(data) for value in _finite(values))
+
+
+def _bands(area: _Area, count: int) -> tuple[tuple[float, float], ...]:
+    """The top and bottom of each of `count` stacked plots, the first at the top."""
+    band = (area.bottom - area.top) / max(count, 1)
+    return tuple((area.top + band * n, area.top + band * (n + 1)) for n in range(max(count, 1)))
+
+
 def _dot_layout(
     data: PlotData, width: float, height: float
 ) -> tuple[tuple[PlottedPoint, ...], _Area]:
-    rows = tuple(
-        sorted(
+    xmin, xmax = data.window[:2] if data.window is not None else _bounds(_all_x(data))
+    area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
+    lists = _x_lists(data)
+    points = []
+    for series, ((_, values), (top, bottom)) in enumerate(
+        zip(lists, _bands(area, len(lists)), strict=True)
+    ):
+        rows = sorted(
             (
                 (index, value)
-                for index, value in enumerate(data.x)
+                for index, value in enumerate(values)
                 if isinstance(value, float) and math.isfinite(value)
             ),
             key=lambda row: row[1],
         )
-    )
-    values = tuple(value for _, value in rows)
-    xmin, xmax = data.window[:2] if data.window is not None else _bounds(values)
-    area = _Area(
-        48, 16, max(width - 14, 64), max(height - 34, 48), xmin, xmax, 0, max(len(rows), 1)
-    )
-    counts: dict[float, int] = {}
-    points = []
-    for index, value in rows:
-        counts[value] = counts.get(value, 0) + 1
-        y = counts[value] - 0.5
-        points.append(PlottedPoint(index, value, y, *area.point(value, y)))
+        band = replace(area, top=top, bottom=bottom, ymax=max(len(rows), 1))
+        counts: dict[float, int] = {}
+        for index, value in rows:
+            counts[value] = counts.get(value, 0) + 1
+            y = counts[value] - 0.5
+            points.append(PlottedPoint(index, value, y, *band.point(value, y), series))
     return tuple(points), area
 
 
@@ -306,7 +525,7 @@ def _drawn_area(data: PlotData, width: float, height: float) -> tuple[_Area, boo
         PlotType.NORMAL_PROBABILITY,
     ):
         return None
-    values = _finite(data.x)
+    values = _all_x(data)
     if not values:
         return None
     if data.plot_type is PlotType.HISTOGRAM:
@@ -316,7 +535,9 @@ def _drawn_area(data: PlotData, width: float, height: float) -> tuple[_Area, boo
         xmin, xmax = (
             data.window[:2] if data.window is not None else _bounds(values, margin=BOX_MARGIN)
         )
-        return _Area(48, 16, max(width - 14, 64), max(height - 34, 48), xmin, xmax, 0, 1), False
+        return _Area(
+            48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1
+        ), False
     if data.y:
         rows, area = _scatter_area(data, width, height)
         return (area, True) if rows else None
@@ -446,19 +667,60 @@ def _selected_dots(points: tuple[PlottedPoint, ...], selected: frozenset[int]) -
     return (Dots(chosen, "selection", size=9),) if chosen else ()
 
 
+def _swatch(x: float, y: float, colour: str) -> Fill:
+    """A small square of a list's colour, before its name."""
+    return Fill(((x, y), (x + 9, y), (x + 9, y + 9), (x, y + 9)), colour, 1.0)
+
+
+def _band_names(
+    data: PlotData, area: _Area, lists: tuple[tuple[str, object], ...]
+) -> tuple[Shape, ...]:
+    """With several X lists, each stacked plot's list name at its top left after a square of its
+    colour, and a light line between the plots."""
+    if len(lists) < 2:  # noqa: PLR2004
+        return ()
+    bands = _bands(area, len(lists))
+    names = data.stacked_names or tuple(name for name, _ in lists)
+    shapes: list[Shape] = [
+        Segments(
+            tuple(point for top, _ in bands[1:] for point in ((area.left, top), (area.right, top))),
+            Stroke("grid"),
+        )
+    ]
+    for n, (name, (top, _)) in enumerate(zip(names, bands, strict=False)):
+        shapes.append(_swatch(area.left + 4, top + 6, series_colour(n)))
+        shapes.append(Label(area.left + 17, top + 3, name, 11, "ink"))
+    return tuple(shapes)
+
+
 def _dot_plot(data: PlotData, width: float, height: float) -> Scene:
     points, area = _dot_layout(data, width, height)
     if not points:
         return _empty(width, height, data.x_name, data.y_name)
-    axis = _axes(area, data.x_name, "", y_ticks=False)
-    shapes: list[Polyline | Dots] = [
-        Dots(tuple((point.screen_x, point.screen_y) for point in points), size=7),
+    axis = _axes(area, _names(data.x_name, data.more_x), "", y_ticks=False, data=data)
+    lists = _x_lists(data)
+    shapes: list[Shape] = [
+        *_band_names(data, area, lists),
+        *(
+            Dots(
+                tuple((p.screen_x, p.screen_y) for p in points if p.series == series),
+                series_colour(series),
+                size=7,
+            )
+            for series in range(len(lists))
+            if any(p.series == series for p in points)
+        ),
         *_selected_dots(points, data.selected),
     ]
     if data.plot_value is not None:
         x, _ = area.point(data.plot_value, 0)
         shapes.append(Polyline(((x, area.top), (x, area.bottom)), Stroke("curve2", 2)))
     return Scene(width, height, (axis, Layer("data", tuple(shapes))))
+
+
+def _names(first: str, more: tuple[tuple[str, object], ...]) -> str:
+    """An axis's name with several lists on it: theirs, in order."""
+    return ", ".join((first, *(name for name, _ in more))) if first else ""
 
 
 def _histogram_bins(data: PlotData) -> tuple[tuple[float, float, float], ...]:
@@ -505,7 +767,7 @@ def _histogram_area(
         (width, height),
         (bins[0][0], max(right for _, right, _ in bins)),
         tuple(amount for _, _, amount in bins),
-        data.window,
+        data,
     )
 
 
@@ -519,8 +781,8 @@ def _histogram(data: PlotData, width: float, height: float) -> Scene:
     for left, right, amount in bins:
         x0, y0 = area.point(left, 0)
         x1, y1 = area.point(right, amount)
-        shapes.append(Fill(((x0, y0), (x1, y0), (x1, y1), (x0, y1)), "curve1", 0.65))
-        shapes.append(Box(x0, y1, x1 - x0, y0 - y1, Stroke("axis", 0.8)))
+        shapes.append(Fill(((x0, y0), (x1, y0), (x1, y1), (x0, y1)), "curve1", BOX_FILL))
+        shapes.append(Box(x0, y1, x1 - x0, y0 - y1, BAR_EDGE))
     title = data.summary_name or data.histogram_scale
     if data.normal_pdf:
         shapes.append(Polyline(_map_points(data.normal_pdf, area), Stroke("curve4", 2)))
@@ -537,7 +799,11 @@ def _histogram(data: PlotData, width: float, height: float) -> Scene:
     return Scene(
         width,
         height,
-        (_axes(area, data.x_name, title), Layer("data", tuple(shapes)), Layer("labels", labels)),
+        (
+            _axes(area, data.x_name, title, data=data),
+            Layer("data", tuple(shapes)),
+            Layer("labels", labels),
+        ),
     )
 
 
@@ -556,54 +822,89 @@ def _quartiles(values: tuple[float, ...]) -> tuple[float, float, float, float, f
     )
 
 
-def _box_plot(data: PlotData, width: float, height: float) -> Scene:
-    values = _finite(data.x or data.y)
-    if not values:
-        return _empty(width, height, data.x_name or data.y_name, "")
-    low, q1, median, q3, high = _quartiles(values)
+def _whisker_ends(values: tuple[float, ...], extend: bool) -> tuple[float, float]:
+    """Where the whiskers end: the data's ends, or the last values inside the fences 1.5 IQR
+    past the quartiles when outliers are shown."""
+    low, q1, _, q3, high = _quartiles(values)
+    if extend:
+        return low, high
     iqr = q3 - q1
     lower_fence, upper_fence = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-    lower = (
-        low if data.extend_whiskers else min((v for v in values if v >= lower_fence), default=low)
+    return (
+        min((v for v in values if v >= lower_fence), default=low),
+        max((v for v in values if v <= upper_fence), default=high),
     )
-    upper = (
-        high if data.extend_whiskers else max((v for v in values if v <= upper_fence), default=high)
+
+
+def _box_plot(data: PlotData, width: float, height: float) -> Scene:
+    """A box plot for the X list, and one under it for each added X list, on one x axis."""
+    lists = (
+        tuple((name, _finite(values)) for name, values in _x_lists(data))
+        if data.x
+        else ((data.y_name, _finite(data.y)),)
     )
-    xmin, xmax = data.window[:2] if data.window is not None else _bounds(values, margin=BOX_MARGIN)
-    area = _Area(48, 16, max(width - 14, 64), max(height - 34, 48), xmin, xmax, 0, 1)
-    y = (area.top + area.bottom) / 2
-    box_left, _ = area.point(q1, 0.5)
-    box_right, _ = area.point(q3, 0.5)
-    low_x, _ = area.point(lower, 0.5)
-    high_x, _ = area.point(upper, 0.5)
-    median_x, _ = area.point(median, 0.5)
-    shapes: list[Fill | Box | Segments | Dots] = [
-        Segments(((low_x, y), (box_left, y), (box_right, y), (high_x, y))),
-        Segments(((low_x, y - 8), (low_x, y + 8), (high_x, y - 8), (high_x, y + 8))),
-        Fill(
-            ((box_left, y - 15), (box_right, y - 15), (box_right, y + 15), (box_left, y + 15)),
-            "curve1",
-            0.3,
-        ),
-        Box(box_left, y - 15, box_right - box_left, 30, Stroke("curve1", 1.5)),
-        Segments(((median_x, y - 15), (median_x, y + 15)), Stroke("curve1", 2)),
-    ]
-    outliers = tuple(area.point(value, 0.5) for value in values if value < lower or value > upper)
-    if outliers:
-        shapes.append(Dots(outliers, "curve2", 6))
+    every = tuple(value for _, values in lists for value in values)
+    if not every:
+        return _empty(width, height, data.x_name or data.y_name, "")
+    xmin, xmax = data.window[:2] if data.window is not None else _bounds(every, margin=BOX_MARGIN)
+    area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
+    shapes: list[Shape] = list(_band_names(data, area, lists))
+    labels: list[Shape] = []
+    for series, ((_, values), (top, bottom)) in enumerate(
+        zip(lists, _bands(area, len(lists)), strict=True)
+    ):
+        if not values:
+            continue
+        _, q1, median, q3, _ = _quartiles(values)
+        lower, upper = _whisker_ends(values, data.extend_whiskers)
+        y = (top + bottom) / 2
+        # as tall as the device's (about two fifths of the plot, R8-C5)
+        half = max(6.0, min((bottom - top) * 0.2, 40.0))
+        box_left, _ = area.point(q1, 0.5)
+        box_right, _ = area.point(q3, 0.5)
+        low_x, _ = area.point(lower, 0.5)
+        high_x, _ = area.point(upper, 0.5)
+        median_x, _ = area.point(median, 0.5)
+        corners = (
+            (box_left, y - half),
+            (box_right, y - half),
+            (box_right, y + half),
+            (box_left, y + half),
+        )
+        shapes.extend(
+            (
+                Segments(((low_x, y), (box_left, y), (box_right, y), (high_x, y)), INK_LINE),
+                Fill(corners, series_colour(series), BOX_FILL),
+                Box(box_left, y - half, box_right - box_left, 2 * half, INK_LINE),
+                Segments(((median_x, y - half), (median_x, y + half)), MEDIAN_LINE),
+            )
+        )
+        outliers = tuple(area.point(v, 0.5)[0] for v in values if v < lower or v > upper)
+        if outliers:
+            shapes.append(Dots(tuple((x, y) for x in outliers), "curve2", 7))
+        if len(lists) == 1:  # one box has room for its quartiles
+            labels.extend(
+                (
+                    Label(box_left, y - half - 15, f"Q₁: {_shown(q1)}", 10, "axis"),
+                    Label(
+                        median_x,
+                        y + half + 3,
+                        f"Median: {_shown(median)}",
+                        10,
+                        "axis",
+                        Align.CENTRE,
+                    ),
+                    Label(box_right, y - half - 15, f"Q₃: {_shown(q3)}", 10, "axis", Align.RIGHT),
+                )
+            )
     if data.plot_value is not None:
         value_x, _ = area.point(data.plot_value, 0)
         shapes.append(Segments(((value_x, area.top), (value_x, area.bottom)), Stroke("curve2", 2)))
-    axis = _axes(area, data.x_name or data.y_name, "", y_ticks=False)
-    labels = Layer(
-        "labels",
-        (
-            Label(box_left, y - 32, f"Q₁: {_shown(q1)}", 10, "axis"),
-            Label(median_x, y + 18, f"Median: {_shown(median)}", 10, "axis", Align.CENTRE),
-            Label(box_right, y - 32, f"Q₃: {_shown(q3)}", 10, "axis", Align.RIGHT),
-        ),
+    name = _names(data.x_name, data.more_x) if data.x else data.y_name
+    axis = _axes(area, name, "", y_ticks=False, data=data)
+    return Scene(
+        width, height, (axis, Layer("data", tuple(shapes)), Layer("labels", tuple(labels)))
     )
-    return Scene(width, height, (axis, Layer("data", tuple(shapes)), labels))
 
 
 def _grouped_numeric(data: PlotData, width: float, height: float) -> Scene:
@@ -651,19 +952,8 @@ def _grouped_numeric(data: PlotData, width: float, height: float) -> Scene:
             )
             shapes.append(Dots(dots, _COLOURS[index % len(_COLOURS)], 6))
         elif group:
-            low, q1, median, q3, high = _quartiles(group)
-            iqr = q3 - q1
-            lower_fence, upper_fence = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-            lower = (
-                low
-                if data.extend_whiskers
-                else min((v for v in group if v >= lower_fence), default=low)
-            )
-            upper = (
-                high
-                if data.extend_whiskers
-                else max((v for v in group if v <= upper_fence), default=high)
-            )
+            _, q1, median, q3, _ = _quartiles(group)
+            lower, upper = _whisker_ends(group, data.extend_whiskers)
             low_y, _ = area.point(0, lower)
             high_y, _ = area.point(0, upper)
             q1_y, _ = area.point(0, q1)
@@ -672,14 +962,9 @@ def _grouped_numeric(data: PlotData, width: float, height: float) -> Scene:
             box_width = band * 0.48
             shapes.extend(
                 (
-                    Segments(((centre, low_y), (centre, q1_y), (centre, q3_y), (centre, high_y))),
                     Segments(
-                        (
-                            (centre - box_width / 3, low_y),
-                            (centre + box_width / 3, low_y),
-                            (centre - box_width / 3, high_y),
-                            (centre + box_width / 3, high_y),
-                        )
+                        ((centre, low_y), (centre, q1_y), (centre, q3_y), (centre, high_y)),
+                        INK_LINE,
                     ),
                     Fill(
                         (
@@ -689,18 +974,12 @@ def _grouped_numeric(data: PlotData, width: float, height: float) -> Scene:
                             (centre - box_width / 2, q3_y),
                         ),
                         _COLOURS[index % len(_COLOURS)],
-                        0.3,
+                        BOX_FILL,
                     ),
-                    Box(
-                        centre - box_width / 2,
-                        q3_y,
-                        box_width,
-                        q1_y - q3_y,
-                        Stroke(_COLOURS[index % len(_COLOURS)], 1.5),
-                    ),
+                    Box(centre - box_width / 2, q3_y, box_width, q1_y - q3_y, INK_LINE),
                     Segments(
                         ((centre - box_width / 2, median_y), (centre + box_width / 2, median_y)),
-                        Stroke(_COLOURS[index % len(_COLOURS)], 2),
+                        MEDIAN_LINE,
                     ),
                 )
             )
@@ -737,18 +1016,18 @@ def _normal_probability(data: PlotData, width: float, height: float) -> Scene:
         (width, height),
         values,
         tuple(y for _, y in points),
-        data.window,
+        data,
     )
     return Scene(
         width,
         height,
         (
-            _axes(area, data.x_name, "Expected z"),
+            _axes(area, data.x_name, "Expected z", data=data),
             Layer(
                 "data",
                 (
                     Dots(_map_points(points, area), size=6),
-                    *((Polyline(_map_points(line, area), Stroke("curve2", 1.5)),) if line else ()),
+                    *((Polyline(_map_points(line, area), Stroke("curve2", 2)),) if line else ()),
                 ),
             ),
             Layer(
@@ -768,47 +1047,70 @@ def _normal_probability(data: PlotData, width: float, height: float) -> Scene:
     )
 
 
-def _scatter(data: PlotData, width: float, height: float) -> Scene:
-    pairs = tuple(
-        (x, y)
-        for x, y in zip(data.x, data.y, strict=False)
-        if isinstance(x, float) and isinstance(y, float)
-    )
-    if not pairs:
-        return _empty(width, height, data.x_name, data.y_name)
-    xs, ys = tuple(x for x, _ in pairs), tuple(y for _, y in pairs)
-    area = _area((width, height), xs, ys, data.window, residual_plot=data.residual_plot)
-    dots = Dots(_map_points(pairs, area), size=7)
-    shapes: list[Polyline | Dots] = []
-    if data.connect_points or data.plot_type is PlotType.XY_LINE:
-        shapes.append(Polyline(_map_points(pairs, area), Stroke("curve1", 2.5)))
-    shapes.append(dots)
-    shapes.extend(_selected_dots(scatter_points(data, width, height), data.selected))
+def _scatter_overlays(data: PlotData, area: _Area) -> tuple[list[Polyline], list[Shape]]:
+    """A scatter plot's lines over its points (regressions, a function, a normal curve, a
+    plotted value) and their labels, one under another at the top left."""
+    shapes: list[Polyline] = []
+    labels: list[Shape] = []
+    line = area.top + 4
     if data.regression:
-        shapes.append(Polyline(_map_points(data.regression, area), Stroke("curve2", 2)))
+        shapes.append(Polyline(_map_points(data.regression, area), Stroke("curve2", 2.5)))
+    if data.regression_label:
+        labels.append(Label(area.left + 4, line, data.regression_label, 11, "curve2"))
+        line += 14
+    # an added Y list's regression: in its colour, its equation after a square of that colour
+    for n, ((points, label), (name, _)) in enumerate(
+        zip(data.more_regressions, data.more_y, strict=False), start=1
+    ):
+        if points:
+            shapes.append(Polyline(_map_points(points, area), Stroke(series_colour(n), 2.5)))
+        if label:
+            labels.append(_swatch(area.left + 4, line + 3, series_colour(n)))
+            labels.append(Label(area.left + 18, line, f"{name}: {label}", 11, "ink"))
+            line += 14
     if data.function:
         shapes.append(Polyline(_map_points(data.function, area), Stroke("curve3", 2)))
     if data.normal_pdf:
         shapes.append(Polyline(_map_points(data.normal_pdf, area), Stroke("curve4", 2)))
-    labels = []
-    if data.regression_label:
-        labels.append(Label(area.left + 4, area.top + 4, data.regression_label, 11, "curve2"))
+    if data.function_label:
+        labels.append(Label(area.left + 4, line, data.function_label, 11, "curve3"))
+        line += 14
     if data.residual_squares is not None:
         labels.append(
-            Label(
-                area.left + 4,
-                area.top + 31,
-                f"Σres² = {_shown(data.residual_squares)}",
-                11,
-                "curve2",
-            )
+            Label(area.left + 4, line, f"Σres² = {_shown(data.residual_squares)}", 11, "curve2")
         )
-    if data.function_label:
-        labels.append(Label(area.left + 4, area.top + 18, data.function_label, 11, "curve3"))
     if data.plot_value is not None:
         x, _ = area.point(data.plot_value, area.ymin)
         shapes.append(Polyline(((x, area.top), (x, area.bottom)), Stroke("curve4", 2)))
-    layers: list[Layer] = [_axes(area, data.x_name, data.y_name), Layer("data", tuple(shapes))]
+    return shapes, labels
+
+
+def _scatter(data: PlotData, width: float, height: float) -> Scene:
+    """A scatter plot of each Y list against the X list, each in its colour (Add Y Variable),
+    with the overlays of the first and a regression line for each."""
+    series = _scatter_series(data)
+    if not any(series):
+        return _empty(width, height, data.x_name, data.y_name)
+    rows, area = _scatter_area(data, width, height)
+    xs = tuple(x for _, x, _ in rows)
+    shapes: list[Polyline | Dots] = []
+    for n, found in enumerate(series):
+        pairs = tuple((x, y) for _, x, y in found)
+        if pairs and (data.connect_points or data.plot_type is PlotType.XY_LINE):
+            shapes.append(Polyline(_map_points(pairs, area), Stroke(series_colour(n), 2.5)))
+    shapes.extend(
+        Dots(_map_points(tuple((x, y) for _, x, y in found), area), series_colour(n), size=7)
+        for n, found in enumerate(series)
+        if found
+    )
+    shapes.extend(_selected_dots(scatter_points(data, width, height), data.selected))
+    overlays, labels = _scatter_overlays(data, area)
+    shapes.extend(overlays)
+    y_name = _names(data.y_name, data.more_y)
+    layers: list[Layer] = [
+        _axes(area, data.x_name, y_name, data=data),
+        Layer("data", tuple(shapes)),
+    ]
     if labels:
         layers.append(Layer("labels", tuple(labels)))
     if data.residual_plot and data.residuals:
@@ -981,9 +1283,7 @@ def _bar_or_dots(data: PlotData, size: tuple[float, float], categories: _Categor
                         0.7,
                     )
                 )
-                shapes.append(
-                    Box(centre - bar_width / 2, y, bar_width, bottom - y, Stroke("axis", 0.7))
-                )
+                shapes.append(Box(centre - bar_width / 2, y, bar_width, bottom - y, BAR_EDGE))
                 if count == 0:
                     shapes.append(
                         Segments(
@@ -1061,7 +1361,7 @@ def _pie(data: PlotData, size: tuple[float, float], categories: _CategoryData) -
         )
         colour = _COLOURS[index % len(_COLOURS)]
         shapes.append(Fill(tuple(points), colour, 0.75))
-        shapes.append(Polyline(tuple(points[1:]), Stroke("axis", 1)))
+        shapes.append(Polyline(tuple(points[1:]), BAR_EDGE))
         middle = (angle + end) / 2
         lx, ly = cx + (radius + 18) * math.cos(middle), cy + (radius + 18) * math.sin(middle)
         shapes.append(Label(lx, ly, category, 10, "ink", Align.CENTRE))

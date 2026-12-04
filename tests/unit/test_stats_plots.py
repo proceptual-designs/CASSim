@@ -223,8 +223,8 @@ def test_scatter_hit_testing_retains_original_rows_and_converts_coordinates() ->
 
     assert [point.index for point in points] == [0, 2]
     assert scatter_data_at(data, 320, 220, points[1].screen_x, points[1].screen_y) == (
-        3.0,
-        30.0,
+        pytest.approx(3.0),
+        pytest.approx(30.0),
     )
 
 

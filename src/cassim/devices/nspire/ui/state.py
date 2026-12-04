@@ -47,6 +47,8 @@ from cassim.devices.nspire.pages.spreadsheet import (
     spreadsheet_of,
 )
 from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, statistics_of
+from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_key
+from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
 from cassim.devices.nspire.screen import Screen, render
 from cassim.doc.document import Document, Page
 from cassim.graph.sampling import Window
@@ -511,6 +513,8 @@ class AppState:
             self._drop_shade_pages(owner)
             self._place_shade_pages(owner)
             return
+        if statistics.undo() if action == "undo" else statistics.redo():
+            return  # the page's own steps (a variable, the window...) come first
         self._page_undo(action)
         self.retain_sheets()
 
@@ -712,6 +716,8 @@ class AppState:
                 self.clipboard_out(self.document.clipboard.text)
 
     def _statistics_key(self, statistics: Statistics, binding: Binding) -> None:
+        if statistics_axis_key(statistics, binding):
+            return  # an axis value is typed over
         if binding.action == "statistics":
             self._statistics_action(statistics, binding.arg)
         elif binding.action == "context_menu":
@@ -1473,8 +1479,13 @@ class AppState:
                     ),
                 ),
             )
-        if name.startswith("statistics_context_"):
-            return self._statistics_context_menu(name.removeprefix("statistics_context_"))
+        if name.startswith(("statistics_context_", "statistics_add_")):
+            # an axis's or a mark's context menu, or the lists Add X or Y Variable offers
+            return (
+                statistics_menus.add_list(statistics, name[-1])
+                if name in ("statistics_add_x", "statistics_add_y")
+                else self._statistics_context_menu(name.removeprefix("statistics_context_"))
+            )
         if name != "menu_statistics":
             return None
         plot_types = tuple(
@@ -1502,13 +1513,7 @@ class AppState:
                             enabled=has_y
                             and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
                         ),
-                        MenuItem(
-                            "Add X variable",
-                            "open_menu",
-                            "statistics_x",
-                            key="5",
-                            enabled=bool(statistics.lists),
-                        ),
+                        statistics_menus.add_variable(statistics, "x", "5"),
                         MenuItem(
                             "Add X summary list",
                             "open_menu",
@@ -1516,15 +1521,9 @@ class AppState:
                             key="6",
                             enabled=categorical and bool(statistics.numeric_lists),
                         ),
-                        MenuItem("Remove X variable", "statistics", "x:", key="7", enabled=has_x),
-                        MenuItem(
-                            "Add Y variable",
-                            "open_menu",
-                            "statistics_y",
-                            key="8",
-                            enabled=bool(statistics.numeric_lists),
-                        ),
-                        MenuItem("Remove Y variable", "statistics", "y:", key="9", enabled=has_y),
+                        statistics_menus.remove_variable(statistics, "x", "7"),
+                        statistics_menus.add_variable(statistics, "y", "8"),
+                        statistics_menus.remove_variable(statistics, "y", "9"),
                         MenuItem(
                             "Force categorical X"
                             if not statistics.categorical_x
@@ -1532,7 +1531,7 @@ class AppState:
                             "statistics",
                             "toggle-force-x",
                             key="B",
-                            enabled=has_x,
+                            enabled=has_x and not statistics.more_x,
                         ),
                         MenuItem(
                             "Split categories by variable",
@@ -1740,23 +1739,20 @@ class AppState:
             "Zoom",
             items=(MenuItem("Zoom - data", "statistics", "zoom-data"),),
         )
+        # an axis's box: Add and Remove for its lists (a guess at the device's items, R9-H6)
         if target == "x":
             return MenuItem(
                 "X axis",
                 items=(
+                    statistics_menus.add_variable(statistics, "x"),
+                    statistics_menus.remove_variable(statistics, "x"),
                     MenuItem(
                         "Force categorical X"
                         if not statistics.categorical_x
                         else "Force numeric X",
                         "statistics",
                         "toggle-force-x",
-                        enabled=bool(statistics.x_name),
-                    ),
-                    MenuItem(
-                        "Remove X variable",
-                        "statistics",
-                        "x:",
-                        enabled=bool(statistics.x_name),
+                        enabled=bool(statistics.x_name) and not statistics.more_x,
                     ),
                     zoom,
                 ),
@@ -1765,12 +1761,8 @@ class AppState:
             return MenuItem(
                 "Y axis",
                 items=(
-                    MenuItem(
-                        "Remove Y variable",
-                        "statistics",
-                        "y:",
-                        enabled=bool(statistics.y_name),
-                    ),
+                    statistics_menus.add_variable(statistics, "y"),
+                    statistics_menus.remove_variable(statistics, "y"),
                     zoom,
                 ),
             )
@@ -1787,6 +1779,9 @@ class AppState:
         return MenuItem("Point" if target == "point" else "Plot", items=items)
 
     def _statistics_action(self, statistics: Statistics, action: str) -> None:
+        if statistics_axis_tap(statistics, action):
+            return  # a click on an axis value, or off the one picked
+        statistics.axis_edit = None
         name, _, argument = action.partition(":")
         if name == "wizard":
             wizard = statistics.wizard(argument)
