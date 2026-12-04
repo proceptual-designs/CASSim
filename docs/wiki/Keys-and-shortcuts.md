@@ -90,7 +90,8 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **esc**: undo; shift then **esc**: redo
 - ctrl then **Z** or **Y**: undo or redo; ctrl then **C**, **X** or **V**: copy, cut or paste
 - ctrl then **▲**: Page sorter; ctrl then **◀** or **▶**: previous or next page
-- shift then **◀** or **▶**: select part of an entry; shift then **tab**: previous slot
+- shift then **◀** or **▶**: select part of an entry; shift then **tab**: previous slot. In a matrix, shift then **◀** selects the row the cursor is in and shift then **▶** its column; **del** then removes it, and ctrl then **C** copies it
+- shift then **enter** in a matrix: add an empty column to the right (there is no keypad key for a new row yet; on a computer it is Alt+Enter)
 - ctrl then **7** or **1**: first history row or back to the entry line; ctrl then **8** or **2**: start or end of the entry
 - **var**: variables menu; ctrl then **var**: store arrow `→`; ctrl then **del**: clear the entry
 - **templates**: template grid; ctrl then **templates**: `:=`

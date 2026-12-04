@@ -38,8 +38,11 @@ HANDHELD: Keymap = {
     "menu": Binding("open_menu", "menu"),
     "tab": Binding("tab"),
     "shift+tab": Binding("shift_tab"),
-    "shift+left": Binding("select_left"),
-    "shift+right": Binding("select_right"),
+    # In a matrix cell the keypad's shift, then left selects the cursor's row and shift, then
+    # right its column; elsewhere they select a character at a time (Simon, on a CX II,
+    # 2026-12-05). A computer's shift+Left and shift+Right do not take the `grid` argument.
+    "shift+left": Binding("select_left", "grid"),
+    "shift+right": Binding("select_right", "grid"),
     "var": Binding("open_menu", "variables"),
     "ctrl+var": Binding("insert", "→"),
     "ctrl+shift": Binding("caps"),  # the shift key's ctrl layer, CAPS
@@ -56,6 +59,9 @@ HANDHELD: Keymap = {
     "enter": Binding("enter"),
     "return": Binding("select"),  # ⏎ does nothing on a Calculator page (results M3)
     "ctrl+enter": Binding("approximate"),
+    # shift, then enter adds a column to a matrix, as a computer's shift+Enter does; elsewhere
+    # it does nothing (Simon, on a CX II, 2026-12-05). No keypad route adds a row yet.
+    "shift+enter": Binding("grid_add", "col"),
     "plus": Binding("insert", "+"),
     "shift+plus": Binding("template", "integral"),
     "minus": Binding("insert", "-"),

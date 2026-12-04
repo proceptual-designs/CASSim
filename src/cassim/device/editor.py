@@ -222,12 +222,20 @@ class Editor:
             return False
         return row.count(opener) <= row.count(char)
 
+    def can_add_grid_line(self, axis: str) -> bool:
+        """Whether `add_grid_line(axis)` would change anything: a row in a matrix, piecewise or
+        system template, a column in a matrix only."""
+        if not self.path or self._parent().kind not in GRIDS:
+            return False
+        return axis == "row" or (axis == "col" and self._parent().kind is Kind.MATRIX)
+
     def add_grid_line(self, axis: str) -> None:
         """alt+Return (`row`) or shift+Return (`col`) in a matrix: an empty row below the
         cursor's row, or an empty column to the right of its column; the cursor stays in its
         cell (emulator run 8, R8-D1 F5 T8 c). In a piecewise or system template `row` adds a
-        row below and the cursor goes to its first box (R8-D2 T7)."""
-        if not self.path or self._parent().kind not in GRIDS:
+        row below and the cursor goes to its first box (R8-D2 T7). The handheld's shift, then
+        enter adds a column too (Simon, on a CX II, 2026-12-05)."""
+        if not self.can_add_grid_line(axis):
             return
         grid = self._parent()
         index, slot = self.path[-1]
@@ -238,8 +246,6 @@ class Editor:
             if grid.kind is not Kind.MATRIX:
                 self.path[-1] = (index, at)
                 self.pos = 0
-            return
-        if axis != "col" or grid.kind is not Kind.MATRIX:
             return
         rows = len(grid.slots) // grid.cols
         for line in reversed(range(rows)):
@@ -449,6 +455,11 @@ class Editor:
             for i in range(len(grid.slots))
             if low <= (i // grid.cols if axis == "row" else i % grid.cols) <= high
         ]
+
+    @property
+    def in_matrix(self) -> bool:
+        """Whether the cursor is in a cell of a matrix (not deeper, in a template in a cell)."""
+        return self._grid() is not None
 
     def _grid(self) -> Template | None:
         """The matrix whose cell the cursor is in, if it is in one."""

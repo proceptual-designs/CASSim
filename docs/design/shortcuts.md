@@ -51,6 +51,9 @@ Mac users substitute Cmd for ctrl. "Hand" is the handheld keypad (in CASSim, Han
 | alt+Enter | Add a row | | ✓ | A, B, C | Run 8 (R8-D1 F5 T8 c): from the last cell an empty row is added **below** and the cursor stays in its cell (S6 had read "above"). In a piecewise or system template it adds a row below and the cursor moves to its first box (R8-D2 T7). CASSim adds the row below the cursor's row from any cell |
 | shift+Return | Add a column | ✓ | | A | Run 8: from the last cell an empty column is added to the **right**, the cursor stays (S6 had read "to the left"). CASSim adds it right of the cursor's column from any cell |
 | shift+Enter | Add a column | | ✓ | A, B, C | As shift+Return (run 8) |
+| keypad shift, enter | Add a column | ✓ | | Simon | Simon on a real CX II (2026-12-05): shift then enter adds a column (S6 b saw it on the emulator's keypad too). CASSim binds it to the same action as the computer's shift+Enter; outside a matrix it does nothing, as before. Cowork to confirm on the handheld view (check 6 run 9, R9-D3) |
+| keypad shift, ◀ / ▶ | Select the cursor's row / column | ✓ | | Simon | Simon on a real CX II (2026-12-05): "shift left and right select the row and column resp." CASSim: in a matrix cell, shift then ◀ selects the cursor's row and shift then ▶ its column (`select_cells`, decision 0024); del removes it, copy takes it as a matrix; a second press keeps the same selection. Outside a matrix they select a node at a time. The computer's shift+Left/Right are unchanged. Which row or column, what a second press does and what del does: Cowork (R9-D4) |
+| keypad: add a row | Unknown | ? | | Simon | Simon (2026-12-05) did not find a keypad route that adds a row; CASSim has none (the computer's alt+Enter stays). Cowork to look for one (R9-D3) |
 | Tab | Next cell, row by row; past the last cell leaves | ✓ | ✓ | emulator | Confirmed (T8b) |
 
 ## 4. Editing, document and page
