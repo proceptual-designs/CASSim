@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Settings
+from cassim.core.settings import Angle, Calc, Domain, Settings, updated
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
@@ -270,6 +270,39 @@ def _graph_entry_menu() -> MenuItem:
     )
 
 
+@dataclass
+class Form:
+    """A dialog open over the page (a menu item's dialog, Window Settings, Document Settings), as
+    a tutorial lesson sees it: its title, its boxes and what OK does with their values. The GUI
+    draws it; `show` and `press` are the GUI's own (put a value in a box, press OK), so Show me
+    fills the dialog the student can see. Without a GUI, OK is `finish`."""
+
+    title: str
+    fields: tuple[Field, ...]
+    finish: Callable[[dict[str, str]], list[str]]  # OK with these values: the problems, if any
+    show: Callable[[str, str], None] | None = None
+    press: Callable[[], None] | None = None
+
+    def defaults(self) -> dict[str, str]:
+        return {field.name: field.default for field in self.fields}
+
+    def field(self, label: str) -> Field:
+        """The box with this label; a lesson names boxes as the dialog shows them."""
+        found = next((field for field in self.fields if field.label == label), None)
+        if found is None:
+            msg = f"the {self.title} dialog has no box {label!r}"
+            raise LookupError(msg)
+        return found
+
+
+def _choices(enum: type[StrEnum]) -> tuple[tuple[str, str], ...]:
+    return tuple((member.value, member.name.title()) for member in enum)
+
+
+# Document Settings' choices a lesson can name, as the dialog shows them ("Radian", "Auto")
+_SETTING_CHOICES = {"angle": _choices(Angle), "calc": _choices(Calc), "domain": _choices(Domain)}
+
+
 class Gate(Protocol):
     """A tutorial lesson's say over what runs (SDD-17 section 6.1)."""
 
@@ -283,6 +316,19 @@ class Gate(Protocol):
 
     def ran(self, binding: Binding) -> None:
         """The binding `allow` let through has run."""
+        ...
+
+    def refuse_form(self, form: Form, values: dict[str, str]) -> str:
+        """A dialog's OK: "" when it may go ahead, else what to change (the dialog stays open
+        and shows it)."""
+        ...
+
+    def filled_form(self, form: Form) -> None:
+        """A dialog the gate let go ahead has done its work."""
+        ...
+
+    def closed_form(self, form: Form) -> None:
+        """A dialog was closed without OK (Cancel, Esc)."""
         ...
 
 
@@ -333,6 +379,7 @@ class AppState:
         self.on_new_document: Callable[[], None] | None = None  # set by the GUI
         self.gate: Gate | None = None  # set while a tutorial lesson is open
         self._gated = False  # inside a binding the gate has already let through
+        self.form: Form | None = None  # the dialog open over the page, for a lesson's `Fill`
         self.pad_scale = 1.0  # the keypad's own scale: the screen's times the splitter's ratio
         self.scale = 1.0  # Handheld mode draws everything this many times larger (FR-DEV-004)
 
@@ -835,8 +882,7 @@ class AppState:
             "dialog:settings": graph_axis.settings_wizard,
         }
         if argument in dialogs:
-            if self.show_wizard is not None:
-                self.show_wizard(dialogs[argument](graphs))
+            self._show_wizard(dialogs[argument](graphs))
             return
         if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
             self._ask_delete_all(graphs)
@@ -1829,11 +1875,81 @@ class AppState:
 
     def _open_wizard(self, name: str) -> None:
         wizard = self.profile.wizards.get(name)
-        if wizard is not None and self.show_wizard is not None:
+        if wizard is not None:
+            self._show_wizard(wizard)
+
+    def _show_wizard(self, wizard: Wizard) -> None:
+        """Open a command's dialog, kept as the open `form` for a lesson."""
+        self.form = Form(
+            wizard.title, wizard.fields, lambda values: self._finish_wizard(wizard, values)
+        )
+        if self.show_wizard is not None:
             self.show_wizard(wizard)
+
+    def settings_form(self) -> Form:
+        """Document Settings as a dialog of boxes: the angle, the calculation mode, real or
+        complex and the display digits, each a choice. OK applies them to every Problem."""
+        current = self.document.settings
+        names = (("angle", "Angle"), ("calc", "Calculation mode"), ("domain", "Real or complex"))
+        fields = tuple(
+            Field(name, label, str(getattr(current, name)), choices=_SETTING_CHOICES[name])
+            for name, label in names
+        )
+        return Form("Document settings", fields, self._apply_settings)
+
+    def _apply_settings(self, values: dict[str, str]) -> list[str]:
+        """Document Settings' OK: the changes go to every Problem (FR-DOC-002)."""
+        self.document.use(updated(self.document.settings, values))
+        return []
+
+    def form_refusal(self, values: dict[str, str]) -> str:
+        """Why a lesson will not let the open dialog's OK go ahead with these values ("" when it
+        will, or when no lesson is open)."""
+        form, gate = self.form, self.gate
+        if gate is None or form is None:
+            return ""
+        return gate.refuse_form(form, values)
+
+    def wizard_problems(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
+        """What keeps a dialog's OK from going ahead: a box that will not do, or in a lesson
+        the gate's hint. The dialog stays open and shows them."""
+        refusal = self.form_refusal(values)
+        return wizard.problems(values) or ([refusal] if refusal else [])
+
+    def finish_form(self, values: dict[str, str]) -> list[str]:
+        """OK in the open dialog. In a lesson the gate judges the values first, and what it lets
+        go ahead runs as one act; a refusal keeps the dialog open with the gate's hint."""
+        form, gate = self.form, self.gate
+        if form is None:
+            return []
+        refusal = self.form_refusal(values)
+        if refusal:
+            return [refusal]
+        self.form = None
+        gated, self._gated = self._gated, gate is not None
+        try:
+            problems = form.finish(values)
+        finally:
+            self._gated = gated
+        if problems:
+            self.form = form  # a box will not do: the dialog stays open
+        elif gate is not None:
+            gate.filled_form(form)
+        return problems
+
+    def close_form(self) -> None:
+        """The open dialog was closed without OK."""
+        form, self.form = self.form, None
+        if form is not None and self.gate is not None:
+            self.gate.closed_form(form)
 
     def finish_wizard(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
         """Paste what a dialog built. Returns the problems instead if a field will not do."""
+        if self.form is not None and self.form.title == wizard.title:
+            return self.finish_form(values)
+        return self._finish_wizard(wizard, values)
+
+    def _finish_wizard(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
         problems = wizard.problems(values)
         if not problems:
             if self._statistics_wizard is not None and self._statistics_wizard[2] is wizard:
@@ -1898,7 +2014,7 @@ class AppState:
             "move_problem": lambda: document.move_problem(document.problem + steps),
             "undo_pages": document.undo,
             "redo_pages": document.redo,
-            "dialog": lambda: self.show_dialog and self.show_dialog(binding.arg),
+            "dialog": lambda: self._dialog(binding.arg),
             "new_document": self.new_document,
         }
         if binding.action in ("add_page", "add_problem") and not binding.arg:
@@ -1911,6 +2027,13 @@ class AppState:
         action()
         self.retain_sheets()
         return True
+
+    def _dialog(self, name: str) -> None:
+        """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""
+        if name == "document_settings":
+            self.form = self.settings_form()
+        if self.show_dialog is not None:
+            self.show_dialog(name)
 
     def _perform(self, keyboard: Keyboard, name: str) -> bool:
         binding = keyboard.press(name)

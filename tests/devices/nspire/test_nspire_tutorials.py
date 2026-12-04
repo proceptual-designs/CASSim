@@ -128,7 +128,7 @@ def test_finishing_a_lesson_is_remembered_and_back_replays_to_the_step() -> None
     assert "Lesson complete" in texts(app.tutorials.box)
     assert app.tutorials.shown.progress.finished == {lessons.LAST_ANSWER.id}
     app.tutorials.stop()
-    assert "1 of 4 done" in texts(app.tutorials.box)
+    assert f"1 of {len(lessons.LESSONS)} done" in texts(app.tutorials.box)
 
 
 def test_test_me_leaves_the_keys_free_and_checks_the_answer() -> None:
@@ -183,3 +183,49 @@ def test_the_next_key_is_ringed_on_the_keypad() -> None:
     assert ringed(app) == ["enter"]
     app.tutorials.stop()
     assert ringed(app) == []
+
+
+def test_show_me_fills_the_dialog_the_student_sees_and_presses_its_ok() -> None:
+    """SDD-17 section 6.4 for a dialog: the boxes are filled where the student can see them."""
+    app, page = handheld_app(1200, 800)
+    dialogs: list[ft.AlertDialog] = []
+    page.show_dialog = dialogs.append
+    page.pop_dialog = dialogs.pop
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.DISTRIBUTIONS.id)
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    for act in lessons.DISTRIBUTIONS.steps[0].do:
+        run.perform(act)
+    assert len(dialogs) == 1
+    title = dialogs[0].title
+    assert isinstance(title, ft.Text)
+    assert title.value == "Normal Cdf"
+    target = run.session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target) == "Lower Bound: -1"
+    assert app.tutorials.glowing() == ""
+    for act in lessons.DISTRIBUTIONS.steps[1].do:
+        run.perform(act)
+    assert dialogs == []
+    assert run.result() == "0.68268949"
+    assert run.session.step == 2
+
+
+def test_the_doc_key_glows_for_a_doc_menu_and_right_to_leave_a_power() -> None:
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.SET_UP.id)
+    app.tutorials.start()
+    typed(app, "1/3")
+    app.press("enter")
+    assert app.tutorials.glowing() == "doc"
+    app.tutorials.stop()
+    app.tutorials.pick(lessons.GRAPH_AND_WINDOW.id)
+    app.tutorials.start()
+    for key in ("x", "pow", "2"):
+        app.press(key)
+    assert app.tutorials.glowing() == "right"
+    app.press("right")
+    assert app.tutorials.glowing() == "minus"

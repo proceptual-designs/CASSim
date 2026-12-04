@@ -1664,20 +1664,42 @@ def settings_dialog(
         ),
     ]
 
+    problems = ft.Text("", color=theme.problem_text, size=12)
+
     def apply() -> None:
         changes = {name: field.value for name, field in fields.items() if field.value}
-        state.document.use(updated(current, changes))
+        form = state.form
+        if form is not None and form.title == "Document settings":
+            # The boxes a lesson can name go through the open form, so its gate can judge them
+            found = state.finish_form({f.name: changes.get(f.name, "") for f in form.fields})
+            if found:
+                problems.value = "\n".join(found)
+                problems.update()
+                return
+        state.document.use(updated(state.document.settings, changes))
         page.pop_dialog()
         on_change()
+
+    def show(name: str, value: str) -> None:
+        fields[name].value = value
+        page.update()
+
+    def closed(_: object) -> None:
+        state.close_form()
+
+    form = state.form
+    if form is not None and form.title == "Document settings":
+        form.show, form.press = show, apply
 
     page.show_dialog(
         ft.AlertDialog(
             title=ft.Text("Document settings"),
-            content=ft.Column(controls, tight=True, spacing=12),
+            content=ft.Column([*controls, problems], tight=True, spacing=12),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: page.pop_dialog()),
-                ft.TextButton("OK", on_click=apply),
+                ft.TextButton("OK", on_click=lambda _: apply()),
             ],
+            on_dismiss=closed,
         )
     )
 
@@ -1835,11 +1857,35 @@ class _WizardClosing:
         self.closed = True
         self.page.pop_dialog()
 
+    def cancel(self) -> None:
+        self.close()
+        self.state.close_form()
+
     def dismissed(self) -> None:
+        if not self.closed:
+            self.state.close_form()
         if not self.closed and self.wizard.back:
             self.closed = True
             self.state.escape_wizard(self.wizard)
             self.on_change()
+
+
+def _lesson_hooks(
+    page: ft.Page,
+    state: AppState,
+    wizard: Wizard,
+    boxes: dict[str, WizardFieldControl],
+    ok: Callable[[], None],
+) -> None:
+    """Let a lesson's Show me put values in the boxes and press OK (SDD-17 section 6.4)."""
+
+    def show(name: str, value: str) -> None:
+        _set_wizard_value(boxes[name], value)
+        page.update()
+
+    form = state.form
+    if form is not None and form.title == wizard.title:
+        form.show, form.press = show, ok
 
 
 def wizard_dialog(
@@ -1911,13 +1957,15 @@ def wizard_dialog(
     closing = _WizardClosing(page, state, wizard, on_change)
 
     def ok() -> None:
-        found = wizard.problems(values())
+        found = state.wizard_problems(wizard, values())
         if found:
             report("\n".join(found))
             return
         closing.close()
         state.finish_wizard(wizard, values())
         on_change()
+
+    _lesson_hooks(page, state, wizard, boxes, ok)
 
     first = next((box for box in boxes.values() if isinstance(box, ft.TextField)), None)
     if first is not None:
@@ -1929,7 +1977,7 @@ def wizard_dialog(
     )
     actions: list[ft.Control] = [
         ft.TextButton("OK", on_click=lambda _: ok()),
-        ft.TextButton("Cancel", on_click=lambda _: closing.close()),
+        ft.TextButton("Cancel", on_click=lambda _: closing.cancel()),
     ]
     if live is not None:
         actions.insert(0, ft.TextButton("Calculate", on_click=lambda _: calculate(focused[0])))

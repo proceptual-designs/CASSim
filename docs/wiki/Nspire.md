@@ -27,7 +27,17 @@ Fractions, roots, powers and other templates appear as you would write them on p
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. The first four lessons are a first calculation, the last answer, storing a value, and finding Solve in the menu. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The lessons' keys were checked on the TI-Nspire Teacher Software in December 2026.
+**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**.
+
+The lessons:
+
+- **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
+- **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, complex solutions (Specialist).
+- **Calculus:** differentiate and find a gradient, a definite integral.
+- **Graphs:** graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values. These start on a Graphs page.
+- **Probability:** normal and binomial probabilities, with the distribution dialogs.
+
+A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked on the TI-Nspire Teacher Software in December 2026; the others have not been checked there yet.
 
 ## The pages
 
