@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 import pytest
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.device.keys import Binding
 from cassim.devices.nspire.ui import app as nspire_app

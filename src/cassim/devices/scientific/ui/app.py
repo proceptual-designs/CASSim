@@ -158,6 +158,9 @@ _PLAIN_MENU = ft.MenuStyle(
 class ScientificApp:
     """The mounted CASSim Scientific app."""
 
+    debug = False  # `#/scientific/debug` prints what shows, for the end-to-end tests
+    debug_line = ""
+
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
         self.page = shell.page
@@ -997,6 +1000,21 @@ class ScientificApp:
         self._paint_bar()
         self._draw_panel()
         self._draw_keylog()
+        if self.debug:
+            self._report()
+
+    def _report(self) -> None:
+        """`#/scientific/debug`: print what shows when it changes, for the browser tests (the
+        page is a drawing with nothing to read)."""
+        session = self.session
+        step = "-" if session is None else "done" if session.is_complete else session.step_index
+        line = (
+            f"CASSIM: SCI model={self.layout.id} view={self.view} step={step}"
+            f" answer={self.state.answer_text()}"
+        )
+        if line != self.debug_line:
+            self.debug_line = line
+            print(line, flush=True)
 
     def _draw_keylog(self) -> None:
         """The key press history: each key as a small keycap, a line per calculation."""
@@ -1155,9 +1173,12 @@ class ScientificApp:
         )
         self.page.controls.clear()
         self.page.add(self.root)
+        # The route only (`#/scientific/debug`): a preview's host is named after its branch
+        self.debug = "debug" in (getattr(self.page, "url", "") or "").partition("#")[2]
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
+        print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it
 
     def unmount(self) -> None:
         self.demo_run += 1

@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import flet as ft
 import pytest
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.app import main as app_main
 from cassim.app.appearance import Appearance

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import flet as ft
-from tests.app.test_splitter_drag import FakePage
+from tests.devices.nspire.test_splitter_drag import FakePage
 
 from cassim.app.shell import Shell
 from cassim.device.keys import Action, Binding

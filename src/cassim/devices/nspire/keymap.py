@@ -207,7 +207,7 @@ _ALPHA = 5 / 9  # nine letter keys across the five-unit keypad
 _LETTER_H = 0.75  # the letter keys are shorter than the others
 _RETURN_TAB = 0.3  # how far return's upright rises into the row above (Simon, 2026-11-14)
 # Letter widths of return's foot: a symmetric L, its foot as long as its upright is tall
-# (tests/app/test_keypad_shapes.py checks the two, in pixels)
+# (tests/devices/nspire/test_keypad_shapes.py checks the two, in pixels)
 _RETURN_FOOT = 1.3
 _OUTLINED = frozenset("xyz")  # the usual variable names stand out
 # The accent key, in the place of the handheld's flag key. The keypad draws it as a flag icon

@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import flet as ft
 import pytest
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.app.shell import BrowserOffers
 from cassim.device import pointer as pointer_module

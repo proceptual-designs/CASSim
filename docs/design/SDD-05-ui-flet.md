@@ -126,4 +126,4 @@ from `cassim.bundle.DEVICES`, so unbuilt choices stay visible without becoming p
 - `app/main.py` (about 650 lines) and `devices/nspire/ui/views.py` (about 780) mix several concerns; the split is a recorded follow-up (PLAN.md A2, A3).
 - Dragging the splitter rebuilds the screen and keys and feels slow (PLAN.md note, 2026-11-08).
 - Tablet mode is not built. Graphs has an initial function-plotting view with pointer pan and anchored zoom; Lists & Spreadsheet and Data & Statistics have their own views. Notes remains a stub: `Screen.stub` carries the page type's name (from `Profile.pages`) and the view draws a notice in place of the history and entry line.
-- Tested headless (`tests/app/`) and in Chromium (`tests/e2e/`). Safari, iOS and Chromebook are not (`docs/testing/browsers.md`).
+- Tested headless (`tests/app/`, `tests/devices/`) and in Chromium (`tests/e2e/`). Safari, iOS and Chromebook are not (`docs/testing/browsers.md`).

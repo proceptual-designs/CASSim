@@ -5,7 +5,7 @@ hidden text box takes the focus), and what is typed there reaches the calculator
 from types import SimpleNamespace
 from typing import Any
 
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages.calculator import calculator_on
