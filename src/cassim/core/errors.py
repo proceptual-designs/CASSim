@@ -44,6 +44,8 @@ INVALID_INPUT = -11
 NOT_A_FUNCTION = -12
 # Ours: a Python exception that no TI error covers, a bug in CASSim (see `internal`).
 INTERNAL = -13
+# A function defined in terms of itself: the ClassPad refuses it at Define (its check 2, G3).
+CIRCULAR = -14
 NON_REAL = 800  # TI's number for a non-real result in Real mode
 
 

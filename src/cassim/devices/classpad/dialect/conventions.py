@@ -34,6 +34,7 @@ CONVENTIONS = Conventions(
     surds_after_variables=True,  # [TBC]
     integers_before_pi=False,  # `2·π·constn(1)`, `360·constn(1)` (emulator check 1, trig-general)
     positive_first_beside_exponential=True,  # [TBC]
+    factors_by_root=True,  # `(x+1)·(x-1)` (ClassPad check 2, K11)
     negative_sum_out=False,  # `-x/2+3/2` (ClassPad emulator check 1, F5b)
     bracketed_rows=True,  # `[[1,3][2,4]]` (digest 3.3)
     # `constn(1)` for an arbitrary integer and `const(1)` for an arbitrary constant (digest 5).

@@ -56,8 +56,8 @@ _EDITS = frozenset({kb.BACKSPACE, kb.PASTE, kb.CLEAR, kb.CUT, kb.UNDO})
 _HARMLESS = frozenset({kb.LEFT, kb.RIGHT, kb.KEYBOARD, kb.CAPS, kb.COPY, kb.LINE, kb.SHIFT})
 _MOVES = ("Arrow", "Home", "End", "shift+Arrow", "shift+Home", "shift+End", "ctrl+c", "ctrl+a")
 # The session reads an entry with the computer's operators; the keys and the panel show the
-# device's
-_DEVICE_CHARS = {"*": "×", "/": "÷", "-": "−"}
+# device's. The device shows / for ÷ (ClassPad tutorials check, CT1 and CT4).
+_DEVICE_CHARS = {"*": "×", "-": "−"}
 
 
 _BRACKETS = "()"

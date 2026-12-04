@@ -83,15 +83,32 @@ def test_another_key_does_not_run_and_the_wanted_one_does() -> None:
     tap(app, "EXE")  # not yet: the entry is to be typed first
     assert run.session.hint == "Type 1/3+1/6"
     assert app.glow == "1"
-    tap(app, "1", "÷", "3", "+", "1", "÷", "6")  # the device's own ÷
+    tap(app, "1", "÷", "3", "+", "1", "÷", "6")  # the device's ÷ key types / (CT1)
     assert run.session.step == 1
     assert app.glow == "EXE"
     tap(app, "7")  # typing when EXE is wanted
-    assert run.entry() == "1÷3+1÷6"
+    assert run.entry() == "1/3+1/6"
     assert run.session.hint == "Press EXE."
     tap(app, "EXE")
     assert app.area.pairs[-1].text == "1/2"
     assert run.session.step == 2
+
+
+def test_the_minus_and_divide_keys_write_ans_on_an_empty_line_as_the_lessons_say() -> None:
+    """The ClassPad tutorials check (CT4 and "also seen"): ÷ on an empty line writes `ans/`
+    and − writes `ans−`, at once."""
+    app = opened(C.LAST_ANSWER)
+    run = run_of(app)
+    tap(app, "1", "2", "×", "1", "5", "EXE")
+    tap(app, "÷")
+    assert app.entry_text() == "ans/"
+    tap(app, "9", "EXE")
+    assert app.area.pairs[-1].text == "20"
+    tap(app, "−", "6")
+    assert app.entry_text() == "ans−6"
+    tap(app, "EXE")
+    assert app.area.pairs[-1].text == "14"
+    assert "÷" not in run.session.hint
 
 
 def test_a_computers_keys_are_judged_as_the_devices() -> None:

@@ -59,6 +59,7 @@ class EntryRules:
     # copied cells, which have text but no nodes, paste as their text
     cells_paste: bool = False
     undo: bool = True  # keep undo steps (a sheet cell has no undo of its own)
+    editor_type: type[Editor] = Editor  # a device's own editor, if it has one (the ClassPad)
 
 
 def _nothing() -> None:
@@ -89,7 +90,7 @@ class EntrySession[Extra = None]:
         self._keep = keep
         self._restore_extra = restore
         self._on_key = on_key
-        self.editor = Editor()
+        self.editor = rules.editor_type()
         self._undo: list[Snapshot[Extra]] = []
         self._redo: list[Snapshot[Extra]] = []
         self._group: str | None = None  # the kind of edit in progress, for undo grouping
@@ -109,7 +110,7 @@ class EntrySession[Extra = None]:
 
     def reset(self) -> Editor:
         """A fresh, empty entry line with no undo: the new editor."""
-        self.editor = Editor()
+        self.editor = self.rules.editor_type()
         self.forget_undo()
         return self._editor
 

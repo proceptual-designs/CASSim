@@ -50,8 +50,9 @@ class Syntax:
     conditions_pick_families: bool = False
     # Round brackets left open are closed at the end of the line: `(2` is 2 (the ClassPad)
     closes_brackets: bool = False
-    # Above zero, a typed decimal is a fraction in Auto mode (the ClassPad's Standard), the
-    # nearest one with a denominator up to this: `0.234` is `117/500`. Zero: a decimal is a float.
+    # Above zero, a typed decimal is a fraction in Auto mode (the ClassPad's Standard): exact, or
+    # a near one (`cas.near_fraction`); the device holds this many significant digits. Zero: a
+    # decimal is a float.
     decimal_fractions: int = 0
     # An unknown run of letters is single-letter variables: `ab` is `a·b` when no `ab` is stored
     # and it is not a built-in name or one of `whole_names` (the ClassPad's Var keyboard).
@@ -63,6 +64,13 @@ class Syntax:
     constant_names: tuple[tuple[str, str], ...] = ()
     # A line that starts with one of these operators starts with `ans` (the ClassPad)
     ans_before: str = ""
+    # Each entry numbers its arbitrary constants from 1 again, `constn(1)`, `const(1)` (the
+    # ClassPad); otherwise they go on from the last ones the Problem showed (the Nspire)
+    constants_restart: bool = False
+    # An empty or unclosed argument is `ans`: `sin()` and `sin(` are sin(ans) (the ClassPad)
+    empty_argument_is_ans: bool = False
+    # Define refuses a function that calls itself, even through another (the ClassPad)
+    refuses_circular: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )

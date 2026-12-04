@@ -43,6 +43,7 @@ class Pair:
     latex: str = ""
     error: str | None = None
     full: str = ""  # the result at full precision: what `ans` stands for after it
+    line: bool = False  # typed with Line on: the history shows it as text (check 2, K8)
 
     def show(self, result: Result) -> None:
         self.text, self.latex, self.error = result.text, result.latex, result.error
@@ -142,9 +143,9 @@ class MainArea:
 
     pairs: list[Pair] = field(default_factory=list)
 
-    async def submit(self, entry: str, calculator: Calculator) -> Pair:
-        """Calculate a new entry at the end of the history."""
-        pair = Pair(entry)
+    async def submit(self, entry: str, calculator: Calculator, *, line: bool = False) -> Pair:
+        """Calculate a new entry at the end of the history; `line` if typed with Line on."""
+        pair = Pair(entry, line=line)
         pair.show(await calculator.evaluate(entry))
         self.pairs.append(pair)
         del self.pairs[:-LIMIT]

@@ -67,7 +67,8 @@ class Session:
             if self._ans is None:
                 return Result("", "", None, None)
             line = "ans"
-        counters = replace(self._arbitrary)
+        fresh = self.dialect.syntax.constants_restart  # the ClassPad (check 2, H4a, H4e)
+        counters = cas.ArbitraryConstants() if fresh else replace(self._arbitrary)
         try:
             tree: ast.Line = self.dialect.parse(line)
             evaluator = Evaluator(

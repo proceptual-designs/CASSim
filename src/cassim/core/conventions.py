@@ -35,6 +35,8 @@ class Conventions:
     integers_before_pi: bool = False
     # beside an exponential a sum starts with a positive term: `(1-x)·ⅇ^(-x)`
     positive_first_beside_exponential: bool = False
+    # linear factors in order of their roots: `(x+1)·(x-1)`, `(x+3)·(2·x-1)`
+    factors_by_root: bool = False
     # a sum led by a negative power of a variable is written `-(x-1)`
     negative_sum_out: bool = False
     # a matrix written with each row in brackets, `[[1,2][3,4]]`, not `[1,2;3,4]`

@@ -271,6 +271,14 @@ def test_standard_mode_turns_a_typed_decimal_into_a_fraction() -> None:
         "999999999/99999999901",
         "5*x^(3/2)/2",
     ]
+    # ClassPad check 2, H1: thirteen 3s stay exact; fifteen digits give the device's fraction
+    assert session.eval("0.3333333333333").text == "3333333333333/10000000000000"
+    assert session.eval("0.123456789012345").text == "6858705/55555511"
+    assert session.eval("0.1+0.2").text == "3/10"
+    assert session.eval("1.5x+0.25").text == "3*x/2+1/4"
+    assert session.eval("sin(0.5)").text == "sin(1/2)"
+    assert session.eval("2/4ᴇ10").text == "1/20000000000"  # ᴇ binds before ÷ (G2)
+    assert session.eval("9999999999.6").text == "49999999998/5"
     session.settings = basic_format.settings({"format": "decimal"})
     assert session.eval("0.234+0.0716").text == "0.3056"
     assert Session(dialect=NSPIRE).eval("0.234+0.0716").text == "0.3056"
@@ -370,3 +378,82 @@ def test_inv_poisson_cdf_agrees_with_poisson_cdf_and_is_quick_for_a_large_rate()
     started = time.perf_counter()
     assert 5000 < int(session.eval("invPoissonCDf(0.999,5000)").text) < 5300
     assert time.perf_counter() - started < 1
+
+
+def test_each_entry_numbers_its_arbitrary_constants_from_one() -> None:
+    """ClassPad check 2, H4: a second solve or dSolve starts at constn(1) and const(1) again;
+    a tie between offsets takes the negative one."""
+    session = classpad()
+    first = session.eval("solve(sin(x)=1/2,x)").text
+    assert first == "{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}"
+    assert session.eval("solve(sin(x)=1/2,x)").text == first
+    assert session.eval("solve(cos(x)=0,x)").text == "{x=π*constn(1)-π/2}"
+    assert session.eval("solve(tan(x)=1,x)").text == "{x=π*constn(1)+π/4}"
+    assert session.eval("dSolve(y'=y,x,y)").text == "{y=const(1)*ⅇ^x}"
+    assert session.eval("dSolve(y'=y,x,y)").text == "{y=const(1)*ⅇ^x}"
+    nspire = Session(dialect=NSPIRE)
+    nspire.eval("solve(sin(x)=1/2,x)")
+    assert "@n2" in nspire.eval("solve(sin(x)=1/2,x)").text  # the Nspire goes on counting
+
+
+def test_conditions_on_solutions_as_the_classpad_applies_them() -> None:
+    """ClassPad check 2, H5: a condition that bounds no family is kept beside it, joined by
+    `and`; one that leaves nothing is No Solution, and so is a false list of equations."""
+    session = classpad()
+    assert session.eval("solve(sin(x)=1/2,x)|x>0").text == (
+        "{x>0 and x=2*π*constn(1)+π/6,x>0 and x=2*π*constn(2)+5*π/6}"
+    )
+    assert session.eval("solve(sin(x)=1/2,x)|0<=x<=4pi").text == (
+        "{x=π/6,x=5*π/6,x=13*π/6,x=17*π/6}"
+    )
+    assert session.eval("solve(cos(x)=1/2,x)|-pi<x<pi").text == "{x=-π/3,x=π/3}"
+    assert session.eval("ans|x>5").text == "No Solution"
+    assert session.eval("x^2|{x=3}").text == "9"
+    assert session.eval("{x=2}|{x=3}").text == "No Solution"
+    assert session.eval("solve(x^2=4,x)|x>0").text == "{x=2}"
+
+
+def test_an_empty_or_unclosed_argument_is_ans() -> None:
+    """ClassPad check 2, H7: `sin(` and `sin()` are sin(ans), and ans is 0 before a result."""
+    session = classpad()
+    assert session.eval("sin(").text == "0"
+    assert session.eval("7").text == "7"
+    assert session.eval("cos()").text == "cos(7)"
+    assert session.eval("sin(").text == "sin(cos(7))"
+    assert Session(dialect=NSPIRE).eval("sin()").error is not None
+
+
+def test_define_refuses_a_function_that_calls_itself() -> None:
+    """ClassPad check 2, G3 and follow-up 1: Circular Reference at Define, directly, through
+    another function or in a piecewise branch; a refused redefinition leaves none."""
+    session = classpad()
+    assert session.eval("Define r(x)=r(x-1)").error == "Circular Reference"
+    assert session.eval("Define r(x)=piecewise(x<0,0,r(x-1))").error == "Circular Reference"
+    assert session.eval("Define p(x)=q(x-1)").text == "done"
+    assert session.eval("Define q(x)=p(x)").error == "Circular Reference"
+    assert session.eval("DelVar p").text == "done"
+    assert session.eval("p(1)").text == "p(1)"
+    assert session.eval("Define r(x)=x").text == "done"
+    assert session.eval("Define r(x)=r(x-1)+1").error == "Circular Reference"
+    assert session.eval("r(5)").text == "r(5)"  # the old r went with it
+    assert Session(dialect=NSPIRE).eval("Define r(x)=r(x-1)").text == "Done"
+
+
+def test_the_classpads_piecewise_dms_proper_fractions_and_factor_order() -> None:
+    """ClassPad check 2: piecewise(condition, value, otherwise) (G9a, K14); dms exact in
+    Standard (K17); propFrac puts a negative's fraction first (K23); factor's linear factors
+    in order of their roots (K11)."""
+    session = classpad()
+    assert session.eval("piecewise(x<0,x^2,piecewise(x≥0,x,1/0))").text == "Undefined"
+    assert session.eval("piecewise(2>0,5,6)").text == "5"
+    assert session.eval("piecewise(2<0,5,6)").text == "6"
+    assert session.eval("dms(3,5,6)").text == "617/200"
+    assert session.eval("dms(2,30,0)").text == "5/2"
+    assert session.eval("propFrac(7/3)").text == "2+1/3"
+    assert session.eval("propFrac(1.2)").text == "1+1/5"
+    assert session.eval("propFrac(-7/3)").text == "-1/3-2"
+    assert session.eval("propFrac(-1/3)").text == "-1/3"
+    assert session.eval("factor(x^2-1)").text == "(x+1)*(x-1)"
+    assert session.eval("factor(x^2-5x+6)").text == "(x-2)*(x-3)"
+    session.settings = basic_format.settings({"format": "decimal"})
+    assert session.eval("dms(3,5,6)").text == "3.085"

@@ -24,6 +24,10 @@ LEFT, RIGHT, UP, DOWN = "left", "right", "up", "down"
 SETTINGS, MENU, MAIN, RESIZE, SWAP, ROTATE, ESC = (
     "settings", "menu", "main", "resize", "swap", "rotate", "esc"
 )  # fmt: skip
+# Keys that write `ans` in front of themselves on an empty line, in both kinds of input (check 2,
+# K16; the tutorials check, CT4 and "also seen"): the operators, minus included. The fraction key
+# and x² do not, but with Line on the fraction key types `/` and so does (G9e).
+ANS_KEYS = frozenset({"+", "−", "×", "÷", "^"})
 # Keys for what CASSim does not build yet: Main has one window, so Resize and Swap do nothing,
 # and Rotate waits for the views to turn. They are drawn greyed.
 NOT_BUILT = frozenset({RESIZE, SWAP, ROTATE})
@@ -65,6 +69,10 @@ def _letter(letter: str) -> Key:
     return Key(letter, letter, italic=True, tip="A single-letter variable")
 
 
+# The keypad's and Number's ÷ types `/`: the device shows no ÷ glyph (check 2, G2; CT1, CT4)
+_DIVIDE = Key("÷", "/", tip="Divide (shown /)")
+_MINUS = Key("−", "−", tip="Minus; on an empty line, ans−")
+
 _TOP = (
     Key("Line", action=LINE, tip="Line input: type entries as text, or with templates when off"),
     _key("■/■", "/", "Fraction (a / in line input)"),
@@ -96,7 +104,7 @@ MATH1 = Keyboard(
             _key("|■|", "abs(", "Absolute value"),
             _key("x²", "^2", "Square"),
             _key("x⁻¹", "^(-1)", "Reciprocal"),
-            _key("log₁₀(■)", "log(", "Logarithm to base 10"),
+            _key("log₁₀(■)", "log(10,", "Logarithm to base 10: log(10,value)"),
             _key("solve(", tip="solve(equation,variable)"),
         ),
         (
@@ -167,9 +175,10 @@ MATH3 = Keyboard(
             _key("solve(", tip="solve(equation,variable)"),
             _key("dSlv", "dSolve(", "dSolve(equation,x,y) or with conditions"),
             _key("'", tip="Prime: y'"),
-            # The piecewise brace, a 2D template (How Do I book p. 53 and its screens; a video's
-            # blurred `"` was this key). Greyed: its line form is not known.
-            Key("{■■", tip="Piecewise function: not built yet"),
+            # The piecewise brace: rows of {expression, condition}, an empty condition being
+            # "otherwise"; pressed inside one it adds a row; with Line on it types `piecewise(`,
+            # the condition first (check 2, K14, G9a)
+            Key("{■■", "piecewise(", tip="Piecewise: piecewise(condition,value,otherwise)"),
             _key("|", tip="With: expression|condition"),
         ),
         (_key("<"), _key(">"), _pair("( )"), _pair("{ }"), _pair("[ ]")),
@@ -236,20 +245,20 @@ def _abc(capitals: bool) -> Keyboard:
     )
 
 
-NUMBER = Keyboard(
+NUMBER = Keyboard(  # as the keypad, operators down the right (check 2, G10a)
     "Number",
     (
-        (_key("7"), _key("8"), _key("9"), _key("("), _key(")")),
-        (_key("4"), _key("5"), _key("6"), _key("×"), _key("÷")),
-        (_key("1"), _key("2"), _key("3"), _key("+"), _key("−")),
+        (_key("="), _letter("x"), _letter("y"), _letter("z"), _key("^")),
+        (_key("("), _key("7"), _key("8"), _key("9"), _DIVIDE),
+        (_key(")"), _key("4"), _key("5"), _key("6"), _key("×")),
+        (_key(","), _key("1"), _key("2"), _key("3"), _MINUS),
         (
+            _key("(−)", "−", "Negative"),
             _key("0"),
             _key("."),
-            _key("EXP", "ᴇ", "Times ten to the power"),
-            _key("(−)", "−"),
-            _key(","),
+            _key("ᴇ", "ᴇ", "Times ten to the power (EXP)"),
+            _key("+"),
         ),
-        (_letter("x"), _letter("y"), _letter("z"), _key("^"), _key("=")),
         _BOTTOM,
     ),
 )
@@ -338,9 +347,9 @@ HARD_KEYS = (
 KEYPAD = Keyboard(
     "Keypad",
     (
-        (_key("="), _letter("x"), _letter("y"), _letter("z"), _key("^"), _key("÷")),
+        (_key("="), _letter("x"), _letter("y"), _letter("z"), _key("^"), _DIVIDE),
         (_key("("), _key("7"), _key("8"), _key("9"), _key("×")),
-        (_key(")"), _key("4"), _key("5"), _key("6"), _key("−")),
+        (_key(")"), _key("4"), _key("5"), _key("6"), _MINUS),
         (_key(","), _key("1"), _key("2"), _key("3"), _key("+")),
         (
             _key("(−)", "−", "Negative"),
@@ -380,10 +389,14 @@ def _clamp(text: str, start: int, end: int) -> tuple[int, int]:
     return low, high
 
 
-def typed(text: str, start: int, end: int, key: Key) -> tuple[str, int]:
-    """`text` with the selection [start, end) replaced by the key's text, and the new caret."""
+def typed(text: str, start: int, end: int, key: Key, *, ans: bool = False) -> tuple[str, int]:
+    """`text` with the selection [start, end) replaced by the key's text, and the new caret.
+    With `ans` (Main's entry line) an operator key on an empty line writes `ans` before it."""
     start, end = _clamp(text, start, end)
-    return text[:start] + key.text + text[end:], start + len(key.text) - key.back
+    written = key.text
+    if ans and not text and (key.label in ANS_KEYS or key.text == "/"):
+        written = "ans" + written
+    return text[:start] + written + text[end:], start + len(written) - key.back
 
 
 def backspace(text: str, start: int, end: int) -> tuple[str, int]:

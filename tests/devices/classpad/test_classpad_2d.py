@@ -136,7 +136,7 @@ def test_main_starts_with_template_input_and_the_line_key_swaps_it() -> None:
     app = started(line=False)
     assert app.entry_line is app.math_entry
     assert not app.line_input
-    tap(app, "1", "■/■", "2")
+    tap(app, "■/■", "1", "▼", "2")
     assert app.entry_text() == "((1)/(2))"
     tap(app, "Line")
     assert app.line_input
@@ -144,30 +144,45 @@ def test_main_starts_with_template_input_and_the_line_key_swaps_it() -> None:
     assert app.entry.value == "((1)/(2))"
     tap(app, "Line")
     assert not app.line_input
-    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FRACTION]
+    # text typed or kept with Line on stays text with it off (ClassPad check 2, K9)
+    assert "".join(map(str, app.entry2d.editor.root)) == "((1)/(2))"
     tap(app, "EXE")
     assert last(app) == ("((1)/(2))", "1/2")
     assert app.entry_text() == ""
 
 
-def test_the_fraction_key_takes_the_term_before_it_and_a_root_is_left_with_the_arrow() -> None:
+def test_the_fraction_key_never_takes_the_term_before_it_and_x_squared_types_text() -> None:
+    """ClassPad check 2, K2 and K3: the fraction key puts a new empty fraction after the term,
+    the cursor in its top (EXE then says Invalid Syntax); x² and x⁻¹ type `^2` and `^(-1)`."""
     app = started(line=False)
     tap(app, "√■", "1", "6")
     key(app, "Arrow Right", "+", "x")
     tap(app, "x²")
-    assert app.entry_text() == "√(16)+x^(2)"
-    key(app, "+", "1")  # x² leaves the exponent
-    assert app.entry_text() == "√(16)+x^(2)+1"
+    assert app.entry_text() == "√(16)+x^2"
+    key(app, "+", "1")
+    assert app.entry_text() == "√(16)+x^2+1"
+    tap(app, "Clear", "3", "x⁻¹")
+    assert app.entry_text() == "3^(-1)"
+    tap(app, "Clear", "1", "■/■", "2")
+    assert app.entry_text() == "1*((2)/())"
+    tap(app, "EXE")
+    assert last(app)[1] == "Invalid Syntax"
+    tap(app, "Clear", "■/■", "1", "▶", "2")  # ▶ from the top leaves the fraction
+    assert app.entry_text() == "((1)/())2"
+    tap(app, "Clear", "■/■", "1", "▼", "2")
+    assert app.entry_text() == "((1)/(2))"
 
 
 def test_math1s_logarithm_and_nth_root_templates() -> None:
     app = started(line=False)
     tap(app, "log■(■)", "2")
-    key(app, "Tab", "8", "Enter")
+    key(app, "Arrow Right", "8", "Enter")
     assert last(app) == ("log(2,8)", "3")
     tap(app, "ⁿ√■", "3")
-    key(app, "Tab", "8", "Enter")
+    key(app, "Arrow Right", "8", "Enter")
     assert last(app) == ("root(8,3)", "2")
+    tap(app, "log₁₀(■)", "1", "0", "0", "EXE")  # it types log(10, (check 2, K3)
+    assert last(app) == ("log(10,100", "2")  # the bracket left open is closed
     tap(app, "|■|", "(−)", "3", "EXE")
     assert last(app) == ("abs(−3)", "3")
 
@@ -177,43 +192,66 @@ def test_math2s_calculus_templates_calculate() -> None:
     app = started(line=False)
     app.show_keyboard("Math2")
     tap(app, "d/d■")
-    key(app, "x", "Tab", "x", "shift+6", "3", "Enter")
-    assert last(app) == ("diff(x^(3),x)", "3*x^2")
+    key(app, "x", "Arrow Right", "x", "shift+6", "3", "Enter")
+    assert last(app) == ("diff(x^3,x)", "3*x^2")
     tap(app, "d²/d■²")
-    key(app, "x", "Tab", "x", "shift+6", "3", "Enter")
-    assert last(app) == ("diff(x^(3),x,2)", "6*x")
+    key(app, "x", "Arrow Right", "x", "shift+6", "3", "Enter")
+    assert last(app) == ("diff(x^3,x,2)", "6*x")
+    # ClassPad check 2, K4: the integral starts in the integrand, ▶ goes to the variable and
+    # then out; the bounds are reached only by a tap
     tap(app, "∫")
-    key(app, "0", "Tab", "1", "Tab", "x", "Tab", "x", "Enter")
+    key(app, "x", "Arrow Right", "x", "Arrow Right", "+", "1")
+    assert app.entry_text() == "∫(x,x)+1"
+    tap(app, "Clear", "∫")
+    editor = app.entry2d.editor
+    app._place_entry([(0, 0)], 0, extend=False)  # a tap on the lower bound
+    key(app, "0")
+    app._place_entry([(0, 1)], 0, extend=False)
+    key(app, "1")
+    app._place_entry([(0, 2)], 0, extend=False)
+    key(app, "x", "Arrow Right", "x", "Enter")
     assert last(app) == ("∫(x,x,0,1)", "1/2")
+    assert editor.root == [] or app.entry_text() == ""
     tap(app, "∫")  # the bounds left empty: an indefinite integral
-    key(app, "Tab", "Tab", "x", "Tab", "x", "Enter")
+    key(app, "x", "Arrow Right", "x", "Enter")
     assert last(app) == ("∫(x,x)", "x^2/2")
-    tap(app, "lim")
-    key(app, "x", "Tab", "2", "Tab", "Tab", "x", "Enter")
+    tap(app, "lim")  # variable, point, expression: no direction box (K4, K5)
+    key(app, "x", "Arrow Right", "2", "Arrow Right", "x", "Enter")
     assert last(app) == ("lim(x,x,2)", "2")
-    tap(app, "Σ")
-    key(app, "k", "Tab", "1", "Tab", "5", "Tab", "k", "Enter")
+    tap(app, "Σ")  # variable, lower, expression: ▶ passes the upper bound (K4)
+    key(app, "k", "Arrow Right", "1", "Arrow Right", "k", "Arrow Left", "Arrow Left")
+    key(app, "Arrow Left")
+    assert app.entry2d.editor.path[-1][1] == 1  # ◀ back through them the same way
+    tap(app, "Clear", "Σ")
+    key(app, "k", "Arrow Right", "1")
+    app._place_entry([(0, 2)], 0, extend=False)  # the upper bound by a tap
+    key(app, "5", "Arrow Right", "k", "Enter")
     assert last(app) == ("Σ(k,k,1,5)", "15")
     tap(app, "Π")
-    key(app, "k", "Tab", "1", "Tab", "5", "Tab", "k", "Enter")
+    key(app, "k", "Arrow Right", "1")
+    app._place_entry([(0, 2)], 0, extend=False)
+    key(app, "5", "Arrow Right", "k", "Enter")
     assert last(app) == ("Π(k,k,1,5)", "120")
 
 
 def test_a_matrix_key_puts_in_a_grid_of_boxes() -> None:
     app = started(line=False)
     app.show_keyboard("Math2")
-    tap(app, "[■■;■■]")
-    key(app, "1", "Tab", "2", "Tab", "3", "Tab", "4")
+    tap(app, "[■■;■■]")  # ▶ along a row, then out of the matrix (ClassPad check 2, K4)
+    key(app, "1", "Arrow Right", "2", "Arrow Right", "5")
+    assert app.entry_text() == "[[1,2][,]]5"
+    tap(app, "Clear", "[■■;■■]")
+    key(app, "1", "Arrow Right", "2", "Arrow Down", "4", "Arrow Left", "Arrow Left", "3")
     assert app.entry_text() == "[[1,2][3,4]]"
     key(app, "Enter")
     assert last(app)[1] == "[[1,2][3,4]]"
     tap(app, "[■ ■]")
-    key(app, "1", "Tab", "2")
+    key(app, "1", "Arrow Right", "2")
     assert app.entry_text() == "[[1,2]]"
     tap(app, "Clear")
     tap(app, "[■;■]")
-    key(app, "1", "Tab", "2")
-    assert app.entry_text() == "[[1][2]]"
+    key(app, "1", "Arrow Right", "2")  # ▶ from the top cell leaves
+    assert app.entry_text() == "[[1][]]2"
 
 
 def test_a_key_with_no_template_types_its_text_and_a_pair_leaves_the_cursor_inside() -> None:
@@ -240,12 +278,19 @@ def test_a_computers_keys_type_into_the_2d_line() -> None:
     """FR-DEV-001: letters, digits and symbols type; Backspace, the arrows, Home and End edit;
     Enter is EXE. A `^` opens an exponent."""
     app = started(line=False)
-    key(app, "x", "shift+6", "2", "Arrow Right", "-", "1")
-    assert app.entry_text() == "x^(2)-1"
+    key(app, "x", "shift+6", "2", "-", "1")  # `^` and `/` type text (ClassPad check 2, K21)
+    assert app.entry_text() == "x^2-1"
     key(app, "Backspace", "4", "Home", "3")
-    assert app.entry_text() == "3x^(2)-4"
-    key(app, "Enter")
-    assert last(app)[0] == "3x^(2)-4"
+    assert app.entry_text() == "3x^2-4"
+    key(app, "End", "/", "2")
+    assert app.entry_text() == "3x^2-4/2"
+    tap(app, "Clear")
+    tap(app, "■/■")
+    key(app, "1", "Tab", "2", "shift+Tab", "7")  # Tab and Shift+Tab do nothing
+    assert app.entry_text() == "((127)/())"
+    tap(app, "Clear")
+    key(app, "3", "x", "shift+6", "2", "Enter")
+    assert last(app)[0] == "3x^2"
     key(app, "F5", "Shift")  # keys with no meaning here are ignored
     assert app.entry_text() == ""
 
@@ -287,11 +332,11 @@ def test_edit_menu_items_act_on_the_2d_line() -> None:
 
 def test_interactive_takes_the_2d_selection_or_the_place_of_the_cursor() -> None:
     app = started(line=False)
-    key(app, "x", "shift+6", "2", "Arrow Right", "-", "1")
+    key(app, "x", "shift+6", "2", "-", "1")
     app.edit_action("select_all")
     app.interact("factor")
     app.page.run_tasks()  # ty: ignore[unresolved-attribute]
-    assert last(app) == ("factor(x^(2)-1)", "(x-1)*(x+1)")
+    assert last(app) == ("factor(x^(2)-1)", "(x+1)*(x-1)")  # in this order (check 2, K11)
     key(app, "2", "×")
     key(app, "x", "+", "x")
     key(app, "shift+Arrow Left", "shift+Arrow Left", "shift+Arrow Left")
@@ -302,7 +347,7 @@ def test_interactive_takes_the_2d_selection_or_the_place_of_the_cursor() -> None
 
 def test_changing_a_history_entry_brings_it_back_as_templates() -> None:
     app = started(line=False)
-    tap(app, "1", "■/■", "2", "EXE")
+    tap(app, "■/■", "1", "▼", "2", "EXE")
     key(app, "5", "Enter")
     app.start_editing(0)
     assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FRACTION]
@@ -314,9 +359,9 @@ def test_changing_a_history_entry_brings_it_back_as_templates() -> None:
 def test_up_and_down_move_in_a_template_and_through_the_history_outside_one() -> None:
     app = started(line=False)
     key(app, "7", "Enter")
-    tap(app, "1", "■/■")  # the cursor is in the denominator
+    tap(app, "■/■", "1", "▼")  # the cursor is in the denominator
     key(app, "Arrow Up", "2")
-    assert app.entry_text() == "((21)/())"  # at the numerator's start
+    assert app.entry_text() == "((21)/())"  # back in the numerator, at the same place
     assert app.editing is None
     tap(app, "Clear")
     key(app, "Arrow Up")
@@ -330,13 +375,18 @@ def test_the_history_draws_entries_as_maths_with_template_input_and_as_text_with
     None
 ):
     app = started(line=False)
-    tap(app, "1", "■/■", "2", "EXE")
+    tap(app, "■/■", "1", "▼", "2", "EXE")
     key(app, *"Define f(x)=x", "Enter")
     pairs = app.area.pairs
     assert isinstance(app._typed(pairs[0], 14, 15), cv.Canvas)
     assert isinstance(app._typed(pairs[1], 14, 15), ft.Text)  # not an expression: as typed
     tap(app, "Line")
-    assert isinstance(app._typed(pairs[0], 14, 15), ft.Text)
+    # how it was entered counts, not the Line key now (ClassPad check 2, K8)
+    assert isinstance(app._typed(pairs[0], 14, 15), cv.Canvas)
+    type_entry(app, "1/2")
+    assert isinstance(app._typed(app.area.pairs[-1], 14, 15), ft.Text)
+    tap(app, "Line")
+    assert isinstance(app._typed(app.area.pairs[-1], 14, 15), ft.Text)
 
 
 def test_a_tap_in_the_drawn_line_places_the_cursor_and_a_long_press_selects() -> None:
@@ -370,8 +420,15 @@ def test_an_operator_first_puts_ans_in_front_as_the_device_shows() -> None:
     assert app.entry_text() == "ans+1"
     key(app, "Enter")
     assert last(app) == ("ans+1", "x^2+1")
-    key(app, "-", "1")  # not for a minus: it is the negative sign too (digest 3.3)
+    key(app, "-", "1")  # a computer's minus: the negative sign too (digest 3.3)
     assert app.entry_text() == "-1"
+    tap(app, "Clear", "−", "1")  # the minus key writes ans (check 2, K16; tutorials check)
+    assert app.entry_text() == "ans−1"
+    tap(app, "Clear", "(−)", "1")
+    assert app.entry_text() == "−1"
+    for label, shown in (("×", "ans×"), ("÷", "ans/"), ("^", "ans^"), ("■/■", "((□)/())")):
+        tap(app, "Clear", label)
+        assert app.entry_text().replace("((", "((□", 1) == shown
 
 
 def test_line_input_keeps_ans_in_the_history_too() -> None:
@@ -381,16 +438,26 @@ def test_line_input_keeps_ans_in_the_history_too() -> None:
     assert last(app) == ("ans*2", "10")
 
 
-def test_the_power_key_raises_ans_on_an_empty_line_and_waits_for_a_base_after_an_operator() -> None:
-    """On an empty line the last answer is raised. After an operator the cursor stays before
-    the power for the base; after a term it goes straight to the exponent."""
+def test_the_power_key_starts_in_the_exponent_and_the_keypads_caret_is_text() -> None:
+    """ClassPad check 2, K15, K18 and follow-up 7: the power key starts in the exponent, with
+    no ans even on an empty line; ◀ from the exponent's start goes to where the base is typed.
+    The keypad's ^ types text, `ans^` on an empty line."""
     app = started(line=False)
-    tap(app, "■^■")  # an empty line: the last answer is raised, and shows at once
+    key(app, "5", "Enter")
+    tap(app, "■^■")
     key(app, "3")
-    assert app.entry_text() == "ans^(3)"
+    assert app.entry_text() == "^(3)"
+    tap(app, "Clear", "■^■", "◀", "2")
+    assert app.entry_text() == "2^()"
+    tap(app, "Clear", "■^■", "x", "◀", "2", "◀", "◀", "3")
+    assert app.entry_text() == "3^(2x)"
+    tap(app, "Clear", "^", "3")
+    assert app.entry_text() == "ans^3"
+    key(app, "Enter")
+    assert last(app) == ("ans^3", "125")
     tap(app, "Clear")
     key(app, "2", "+")
-    tap(app, "■^■")
+    tap(app, "■^■", "◀")
     key(app, "y", "Arrow Right", "2")
     assert app.entry_text() == "2+y^(2)"
     tap(app, "Clear")
@@ -487,17 +554,17 @@ def test_a_matrix_key_in_a_matrix_makes_it_bigger() -> None:
     app = started(line=False)
     app.show_keyboard("Math2")
     tap(app, "[■■;■■]")
-    key(app, "1", "Tab", "2")
-    tap(app, "[■■;■■]")  # 3 by 3
+    key(app, "1", "Arrow Right", "2")
+    tap(app, "[■■;■■]")  # 3 by 3; the cursor goes to the new row's first cell (K6)
     key(app, "9")
-    assert app.entry_text() == "[[1,29,][,,][,,]]"
+    assert app.entry_text() == "[[1,2,][,,][9,,]]"
     tap(app, "Clear")
-    tap(app, "[■ ■]", "[■ ■]", "[■ ■]")  # 1 by 4
-    key(app, "Tab", "Tab", "Tab", "7")
+    tap(app, "[■ ■]", "[■ ■]", "[■ ■]")  # 1 by 4; the cursor in the new column's cell (K22)
+    key(app, "7")
     assert app.entry_text() == "[[,,,7]]"
     tap(app, "Clear")
-    tap(app, "[■;■]", "[■;■]", "[■;■]")  # 4 by 1
-    key(app, "1", "Tab", "2", "Tab", "3", "Tab", "4", "Enter")
+    tap(app, "[■;■]", "[■;■]", "[■;■]")  # 4 by 1, the cursor in the new row
+    key(app, "4", "Arrow Up", "3", "Arrow Up", "2", "Arrow Up", "1", "Enter")
     assert last(app)[1] == "[[1][2][3][4]]"
     tap(app, "[■ ■]", "[■;■]")  # 2 by 2 from a row and a row more
     assert app.entry_text() == "[[,][,]]"
@@ -509,9 +576,9 @@ def test_a_matrix_key_outside_a_matrix_still_starts_a_new_one() -> None:
     app = started(line=False)
     app.show_keyboard("Math2")
     tap(app, "[■ ■]")
-    key(app, "1", "Tab", "2", "Arrow Right", "+")
+    key(app, "1", "Arrow Right", "2", "Arrow Right", "+")
     tap(app, "[■ ■]")
-    key(app, "3", "Tab", "4")
+    key(app, "3", "Arrow Right", "4")
     assert app.entry_text() == "[[1,2]]+[[3,4]]"
 
 
@@ -524,17 +591,23 @@ def test_the_three_box_key_enters_degrees_minutes_and_seconds() -> None:
     tap(app, dms.label)
     key(app, "3", "Arrow Right", "5", "Arrow Right", "6")  # the arrows go through the boxes
     assert app.entry_text() == "dms(3,5,6)"
-    key(app, "Arrow Right", "+", "1", "Enter")
-    assert last(app) == ("dms(3,5,6)+1", "4.085")
+    key(app, "Enter")  # exact in Standard (ClassPad check 2, K17)
+    assert last(app) == ("dms(3,5,6)", "617/200")
     tap(app, dms.label)
-    key(app, "3", "Tab", "3", "0", "Enter")
-    assert last(app) == ("dms(3,30)", "3.5")
+    key(app, "3", "Enter")  # empty boxes count 0
+    assert last(app) == ("dms(3)", "3")
     tap(app, dms.label)
-    key(app, "2", "Tab", "Tab", "3", "6", "Arrow Left", "Arrow Left", "Arrow Left", "Arrow Left")
-    key(app, "1", "Enter")  # back through the empty minutes box to the degrees
-    assert last(app) == ("dms(21,0,36)", "21.01")
+    key(app, "2", "Arrow Right", "3", "0", "Enter")
+    assert last(app) == ("dms(2,30)", "5/2")
+    tap(app, dms.label)
+    key(app, "2", "Arrow Right", "Arrow Right", "3", "6", "Arrow Left", "Arrow Left", "Arrow Left")
+    key(app, "Arrow Left", "1", "Enter")  # back through the empty minutes box to the degrees
+    assert last(app) == ("dms(21,0,36)", "2101/100")
     key(app, *"dms(3,5,6)", "Enter")  # the function typed in line form
-    assert last(app)[1] == "3.085"
+    assert last(app)[1] == "617/200"
+    tap(app, "Line", dms.label)  # with Line on the key types dms( (K17)
+    assert app.entry.value == "dms("
+    tap(app, "Clear", "Line")
     # the keypad's own arrows too (seen on a phone, 2026-12-04: ▶ left the template)
     tap(app, dms.label, "3", "▶", "5", "▶", "6")
     assert app.entry_text() == "dms(3,5,6)"
@@ -575,9 +648,9 @@ def test_a_matrix_grows_from_inside_a_template_in_its_cell() -> None:
     app.show_keyboard("Math2")
     tap(app, "[■■;■■]", "■/■")
     key(app, "1")
-    tap(app, "[■ ■]")  # the cursor is in the fraction's top: the matrix still gains a column
-    key(app, "5")
-    assert app.entry_text() == "[[((15)/()),,][,,]]"
+    tap(app, "[■ ■]")  # the cursor is in the fraction's top: the matrix still gains a column,
+    key(app, "5")  # and the cursor goes to its new cell (ClassPad check 2, K22)
+    assert app.entry_text() == "[[((1)/()),,5][,,]]"
 
 
 def test_the_entry_lines_room_allows_for_the_keypad_panel_and_a_hand_scroll_is_kept() -> None:
@@ -591,3 +664,49 @@ def test_the_entry_lines_room_allows_for_the_keypad_panel_and_a_hand_scroll_is_k
     app.toggle_line_input()
     app.toggle_line_input()  # the row is back on the page, unscrolled: it is scrolled again
     assert app.entry_offset > 0
+
+
+# ---- ClassPad check 2, part K (the emulator, 2026-12-04) ---------------------------------------
+
+
+def test_backspace_at_the_start_of_a_box_steps_out_and_leaves_the_template() -> None:
+    """K7: in an empty root, Backspace moves before the root; the next ones delete what is
+    before it; the root stays. After a template, the first press highlights it."""
+    app = started(line=False)
+    key(app, "1", "+")
+    tap(app, "√■", "⌫", "⌫")
+    assert app.entry_text() == "1√()"
+    tap(app, "⌫")
+    assert app.entry_text() == "√()"
+    tap(app, "Clear", "1", "+", "√■", "4", "▶", "⌫")
+    assert app.entry2d.editor.selected  # highlighted first
+    tap(app, "⌫")
+    assert app.entry_text() == "1+"
+
+
+def test_the_piecewise_key_makes_rows_of_expression_and_condition() -> None:
+    """K14 and G9a: rows of {expression, condition}; ▶ goes expression, condition, out; ▼ to
+    the next row; an empty last condition is "otherwise"; the key inside adds a row; with Line
+    on it types `piecewise(`, the condition first."""
+    app = started(line=False)
+    app.show_keyboard("Math3")
+    tap(app, "{■■")
+    key(app, "x", "Arrow Right", "x", ">", "0", "Arrow Down", "Arrow Left")  # ▼: same column
+    tap(app, "(−)")
+    key(app, "x")
+    assert app.entry_text() == "piecewise(x>0,x,−x)"
+    key(app, "Enter")
+    assert last(app)[0] == "piecewise(x>0,x,−x)"
+    tap(app, "{■■")
+    key(app, "x", "^", "2", "Arrow Right", "x", "<", "0", "Arrow Down", "Arrow Left", "x")
+    key(app, "Arrow Right")
+    key(app, "x", ">", "=", "0")
+    assert app.entry_text() == "piecewise(x<0,x^2,piecewise(x>=0,x,1/0))"
+    key(app, "Enter")
+    assert last(app)[1] == "Undefined"  # G9a, with x unassigned
+    tap(app, "{■■", "{■■")  # the key inside adds a row
+    grid = app.entry2d.editor.root[0]
+    assert isinstance(grid, Template)
+    assert len(grid.slots) == 6
+    tap(app, "Clear", "Line", "{■■")
+    assert app.entry.value == "piecewise("

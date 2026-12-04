@@ -56,7 +56,7 @@ FIRST_CALCULATION = Lesson(
             "Type 1/3+1/6 in the entry line.",
             (Type("1/3+1/6"),),
             Entry("1/3+1/6"),
-            why="The ÷ key and the fraction key on Math1 both do it.",
+            why="The ÷ key types /, as the calculator shows it; Math1's fraction key stacks it.",
         ),
         Step(
             "Press EXE.",
@@ -97,10 +97,10 @@ LAST_ANSWER = Lesson(
         Step("Type 12×15.", (Type("12×15"),), Entry("12×15")),
         Step("Press EXE.", (Key(EXE),), Result("180"), expect="180"),
         Step(
-            "Type ÷9. The calculator works on ans, the last answer.",
+            "Press ÷, then 9. The calculator writes ans/ for you: ans is the last answer.",
             (Type("ans/9"),),
             Entry("ans/9"),
-            why="An operator typed on an empty line works on the last answer.",
+            why="An operator key on an empty line writes ans in front of itself, − too.",
         ),
         Step("Press EXE.", (Key(EXE),), Result("20"), expect="20"),
     ),

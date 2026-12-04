@@ -2621,9 +2621,10 @@ class ClassPadApp:
         )
 
     def _typed(self, pair: Pair, text_size: float, maths_size: float) -> ft.Control:
-        """A history entry as it was typed: drawn as maths with template input, as text with
-        line input or when the shared tree does not read it (`Define f(x)=...`)."""
-        row = None if self.line_input else result_row(pair.entry, CLASSPAD.name)
+        """A history entry as it was typed: drawn as maths when made with template input, as
+        text when typed with Line on (whatever Line is now: ClassPad check 2, K8) or when the
+        shared tree does not read it (`Define f(x)=...`)."""
+        row = None if pair.line else result_row(pair.entry, CLASSPAD.name)
         if row is None:
             return ft.Text(pair.entry, size=text_size, color=self.theme.screen_text)
         return draw(list(row), self.theme, maths_size)
@@ -2962,10 +2963,15 @@ class ClassPadApp:
         return (self.entry.value or "") if self.line_input else self.entry2d.text()
 
     def toggle_line_input(self) -> None:
-        """The Line key: line input on or off. What is in the entry line stays."""
+        """The Line key: line input on or off. What is in the entry line stays, and what was
+        typed with Line on stays text with it off (ClassPad check 2, K9)."""
         text = self.entry_text()
         self.line_input = not self.line_input
-        self._set_entry(text, field=self.entry)
+        if self.line_input:
+            self._set_entry(text, field=self.entry)
+        else:
+            self.entry2d.load(text, as_text=True)
+            self._draw_entry()
         self._relayout()
 
     def _set_entry(
@@ -3090,7 +3096,8 @@ class ClassPadApp:
         if key.action == kb.BACKSPACE:
             self._set_entry(*kb.backspace(text, *self.selection))
         else:
-            self._set_entry(*kb.typed(text, *self.selection, key))
+            main = self.field is self.entry  # not a Graph Editor line
+            self._set_entry(*kb.typed(text, *self.selection, key, ans=main))
         self.page.run_task(self._focus)
 
     def _press_2d(self, key: kb.Key) -> None:
@@ -3520,7 +3527,7 @@ class ClassPadApp:
     async def _execute(self, text: str, editing: int | None) -> None:
         try:
             if editing is None:
-                await self.area.submit(text, self.calculator)
+                await self.area.submit(text, self.calculator, line=self.line_input)
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
             self._set_entry("", field=self.entry)

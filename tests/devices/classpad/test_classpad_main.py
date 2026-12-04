@@ -305,7 +305,15 @@ def test_keys_type_at_the_caret_and_backspace_deletes() -> None:
     math2 = {key.label: key for row in keyboards.keyboard("Math2").rows for key in row}
     assert keyboards.typed("", 0, 0, math2["[■;■]"]) == ("[[][]]", 2)  # in the first row
     math3 = {key.label: key for row in keyboards.keyboard("Math3").rows for key in row}
-    assert not math3["{■■"].enabled  # the piecewise brace: a 2D template, greyed for now
+    assert math3["{■■"].text == "piecewise("  # with Line on (ClassPad check 2, K14)
+    # An operator key on Main's empty line writes ans before it, minus and ÷ (shown /) too
+    # (check 2, K16; the tutorials check, CT4)
+    number = {key.label: key for row in keyboards.keyboard("Number").rows for key in row}
+    assert keyboards.typed("", 0, 0, number["÷"], ans=True) == ("ans/", 4)
+    assert keyboards.typed("", 0, 0, number["−"], ans=True) == ("ans−", 4)
+    assert keyboards.typed("", 0, 0, number["(−)"], ans=True) == ("−", 1)
+    assert keyboards.typed("", 0, 0, number["÷"]) == ("/", 1)  # a Graph Editor line: no ans
+    assert keyboards.typed("2", 1, 1, number["−"], ans=True) == ("2−", 2)
 
 
 # Entries typed with keys only: (keyboard, keys) pairs, where a key not on the keyboard is typed as
@@ -348,7 +356,7 @@ KEYED = [
     ([("Trig", "cosh"), "0)"], "1"),
     ([("Trig", "sinh⁻¹"), "0)"], "0"),
     (
-        [("Number", "2"), ("Number", "EXP"), ("Number", "3"), ("Number", "÷"), ("Number", "8")],
+        [("Number", "2"), ("Number", "ᴇ"), ("Number", "3"), ("Number", "÷"), ("Number", "8")],
         "250",
     ),
     ([("Number", "(−)"), ("Number", "3"), ("Number", "×"), ("Number", "4")], "-12"),
