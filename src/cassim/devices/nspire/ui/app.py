@@ -306,7 +306,7 @@ class App:
         self._wire_state(shell, state)
         self.variable_undo: list[VariableDeletion] = []
         self.variable_redo: list[VariableDeletion] = []
-        state.ask_discard = self.ask_discard
+        state.ask_discard, state.ask_confirm = self.ask_discard, self.ask_confirm
         state.on_new_document = self.on_new_document
 
     def unmount(self) -> None:
@@ -970,7 +970,12 @@ class App:
                 self.rough_for_now()
             self.redraw_plot_soon()
             return
-        if action == "graphs" and arg.startswith("drag_") and self.state.graphs is not None:
+        if (
+            action == "graphs"
+            and arg.startswith("drag_")
+            and not arg.startswith("drag_curve")  # a curve dragged: its function changed
+            and self.state.graphs is not None
+        ):
             self.redraw_plot_soon()  # a point, text or label being moved: only the plot changes
             return
         self.refresh()
@@ -1449,6 +1454,15 @@ class App:
             self.refresh()
 
         self.documents.ask_discard(go)
+
+    def ask_confirm(self, title: str, message: str, action: str, then: Callable[[], None]) -> None:
+        """A yes-or-no question from the page (Graphs > Delete all); `then` once confirmed."""
+
+        async def accept() -> None:
+            then()
+            self.refresh()
+
+        self.shell.confirm(title, message, action, accept)
 
     def on_new_document(self) -> None:
         """A new document is saved nowhere, and has nothing to lose yet."""

@@ -172,22 +172,26 @@ class Document:
         self.problem, self.page = index, 0
         return page
 
-    def add_page(self, kind: str | None = None) -> Page:
-        """Insert a page after the current one in the same Problem, and go to it."""
+    def add_page(self, kind: str | None = None, *, remember: bool = True) -> Page:
+        """Insert a page after the current one in the same Problem, and go to it. Without
+        `remember` it is not an undo step of the document's (a page's own undo removes it)."""
         if not self.can_add_page():
             msg = f"a Problem holds at most {MAX_PAGES} pages"
             raise ValueError(msg)
-        self._remember()
+        if remember:
+            self._remember()
         problem = self.problems[self.problem]
         page = problem.new_page(kind or self.types.default.kind)
         self.page += 1
         problem.pages.insert(self.page, page)
         return page
 
-    def delete_page(self) -> None:
+    def delete_page(self, *, remember: bool = True) -> None:
         """Remove the current page. Removing the last page of a Problem removes the Problem,
-        and a document is never left empty: its last page is replaced by a blank default page."""
-        self._remember()
+        and a document is never left empty: its last page is replaced by a blank default page.
+        Without `remember` it is not an undo step of the document's."""
+        if remember:
+            self._remember()
         problem = self.problems[self.problem]
         del problem.pages[self.page]
         if problem.pages:

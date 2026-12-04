@@ -301,8 +301,8 @@ def test_box_plot_and_histogram_context_menus() -> None:
     assert _rows(state)[-4:] == [
         ("Window settings…", True),
         ("Zoom - data", True),
-        ("Zoom - in", False),
-        ("Zoom - out", False),
+        ("Zoom - in", True),  # click tools since run 8 (R8-C5)
+        ("Zoom - out", True),
     ]
     state.menu = None
     state.run_action("context_menu", "statistics_context_box")
@@ -619,3 +619,115 @@ def test_a_plots_text_is_drawn_larger_when_asked() -> None:
     size[0] = 1.5
     view.refresh(statistics, 320, 220)
     assert smallest() == 1.5 * plain
+
+
+# ---- emulator run 8 (R8-C4, R8-C5, R8-C7) ----------------------------------------------------
+
+
+def _categories(statistics: Statistics) -> list[str]:
+    return [
+        shape.text
+        for layer in statistics.scene(320, 220).layers
+        for shape in layer.shapes
+        if isinstance(shape, Label) and shape.text in {"a", "b", "c"}
+    ]
+
+
+def test_sort_orders_follow_first_appearance_frequency_and_the_alphabet() -> None:
+    """FR-STAT-001 (R8-FU-4): cat3 = {b,a,a,a,c,c}: alphabetical when first chosen; List Order
+    b, a, c (first appearance); Value Order a, c, b (most frequent first); Alpha Order a, b, c.
+    The menu is Actions > 7 Sort, with no mark on the current order (R8-C4)."""
+    state = AppState()
+    state.run_action("add_page", "statistics")
+    statistics = state.statistics
+    assert statistics is not None
+    _eval(cast("Session", statistics.session), 'cat3:={"b","a","a","a","c","c"}')
+    statistics.update()
+    statistics.perform("x:cat3")
+    statistics.perform("plot:Bar Chart")
+    assert _categories(statistics) == ["a", "b", "c"]
+    state.run_action("open_menu", "menu_statistics")
+    assert state.menu is not None
+    actions = state.menu.root.items[2]
+    assert [(item.key, item.label, item.enabled) for item in actions.items] == [
+        ("1", "Remove", False),
+        ("2", "Hide text", False),
+        ("3", "Insert text", False),
+        ("4", "Insert slider", False),
+        ("5", "Select all points", False),
+        ("6", "Select image", False),
+        ("7", "Sort", True),
+    ]
+    orders = actions.items[6].items
+    assert [item.label for item in orders] == ["List order", "Value order", "Alpha order"]
+    state.menu = None
+    wanted = (["b", "a", "c"], ["a", "c", "b"], ["a", "b", "c"])
+    for item, expected in zip(orders, wanted, strict=True):
+        statistics.perform(item.arg)
+        assert _categories(statistics) == expected
+
+
+def test_a_box_plots_window_has_x_only_and_zoom_in_and_out_are_click_tools() -> None:
+    """FR-STAT-001 (R8-C5): Window Settings has XMin and XMax only, the data's range padded by
+    a tenth (xs = 1..8 gives 0.3 and 8.7); Zoom - In and Out wait for a click and zoom by 2
+    about it, until Esc."""
+    state = _d1_page("Dot Plot")
+    statistics = state.statistics
+    assert statistics is not None
+    statistics.perform("x:xs")
+    statistics.perform("plot:Box Plot")
+    wizard = statistics.wizard("window")
+    assert [(f.label, f.default) for f in wizard.fields] == [("XMin", "0.3"), ("XMax", "8.7")]
+    assert statistics.finish_wizard("window", {"xmin": "0", "xmax": "20"}) == []
+    assert statistics.window is not None
+    assert statistics.window[:2] == (0.0, 20.0)
+    state.run_action("open_menu", "menu_statistics")
+    assert state.menu is not None
+    zoom = state.menu.root.items[4]
+    assert [(item.label, item.enabled) for item in zoom.items] == [
+        ("Window settings…", True),
+        ("Zoom - data", True),
+        ("Zoom - in", True),
+        ("Zoom - out", True),
+    ]
+    state.menu = None
+    state.run_action("statistics", "zoom-tool:in")
+    assert statistics.zoom_tool == "in"
+    state.run_action("escape")
+    assert statistics.zoom_tool == ""
+
+
+def test_a_new_page_draws_a_dot_for_each_row_of_the_longest_list() -> None:
+    """FR-STAT-001 (R8-C7): with b, ys (8 values) and a1 (3 values) the caption is a1, there
+    are 8 dots, and only 3 carry labels (a1's values)."""
+    session = Session()
+    _eval(session, "b:={4,6,8}")
+    _eval(session, "ys:={2.1,3.9,6.2,7.8,10.1,12.2,13.8,16.1}")
+    _eval(session, "a1:={5,7,9}")
+    statistics = Statistics(session)
+    shapes = [shape for layer in statistics.scene(320, 220).layers for shape in layer.shapes]
+    labels = [shape.text for shape in shapes if isinstance(shape, Label)]
+    assert labels == ["Caption: a1", "5", "7", "9"]
+    (dots,) = [shape for shape in shapes if not isinstance(shape, Label)]
+    assert len(cast("Any", dots).points) == 8
+
+
+def test_with_zoom_in_on_a_click_zooms_by_two_about_it() -> None:
+    """R8-C5: a click on the plot at about x = 5.53 halved the width (8.4 to 4.2) about it."""
+    session = Session()
+    _eval(session, "xs:={1,2,3,4,5,6,7,8}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("plot:Box Plot")
+    actions: list[tuple[str, str]] = []
+    view = StatisticsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1)
+    view.refresh(statistics, 320, 220)
+    statistics.perform("zoom-tool:in")
+    assert view.click_at(200, 100)
+    ((action, argument),) = actions
+    assert action == "statistics"
+    assert argument.startswith("zoom:")
+    assert float(argument.split(",")[2]) == 0.5
+    statistics.perform(argument)
+    assert statistics.window is not None
+    assert statistics.window[1] - statistics.window[0] == pytest.approx(4.2)

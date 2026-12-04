@@ -41,7 +41,7 @@ from cassim.devices.nspire.pages.spreadsheet import (
 )
 from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, statistics_of
 from cassim.devices.nspire.screen import Screen, render
-from cassim.doc.document import Document
+from cassim.doc.document import Document, Page
 from cassim.graph.sampling import Window
 from cassim.stats.plots import PlotType
 
@@ -175,12 +175,20 @@ class System:
 MATH_SIZES = {"Small": 16, "Normal": 20, "Large": 26}
 
 
+def statistics_shade(page: Page) -> object:
+    """The shaded test a Data & Statistics page was made to show, if it was."""
+    model = statistics_of(page)
+    return model.shade if model is not None else None
+
+
 # The sheet's Menu and context menus, which grey items by what is selected (sheet5).
 SHEET_MENUS = frozenset({"menu_sheet", "sheet_cell", "sheet_block", "sheet_name", "sheet_column"})
 
 
 def _graphs_actions_menu() -> MenuItem:
-    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8)."""
+    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8).
+    Set Conditions and Redefine are live on the device (run 8, R8-B5, R8-FU-3) but not built:
+    CASSim has no conditional attributes or geometry points yet."""
 
     def tool(label: str, name: str, key: str) -> MenuItem:
         return MenuItem(label, "graphs", f"tool:{name}", key=key)
@@ -194,15 +202,15 @@ def _graphs_actions_menu() -> MenuItem:
                 "Select",
                 key="2",
                 items=(
-                    todo("Region", "1"),
+                    tool("Region", "region", "1"),
                     MenuItem("Image", key="2", enabled=False),
                     MenuItem("Grid", key="3", enabled=False),
                 ),
             ),
-            todo("Hide/show", "3"),
+            tool("Hide/show", "hide_show", "3"),
             tool("Attributes", "attributes", "4"),
             todo("Set conditions", "5"),
-            todo("Delete all", "6"),
+            MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             tool("Text", "text", "7"),
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
@@ -316,6 +324,8 @@ class AppState:
         # Set by the GUI: runs the given step at once, or after asking, when it would throw away
         # unsaved changes (a new document)
         self.ask_discard: Callable[[Callable[[], None]], None] | None = None
+        # set by the GUI: a yes-or-no question (title, message, the action's label, then what)
+        self.ask_confirm: Callable[[str, str, str, Callable[[], None]], None] | None = None
         self.on_new_document: Callable[[], None] | None = None  # set by the GUI
         self.gate: Gate | None = None  # set while a tutorial lesson is open
         self._gated = False  # inside a binding the gate has already let through
@@ -406,17 +416,51 @@ class AppState:
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
-        after it, showing the shade alone; the sheet stays on screen (emulator run 7, R7-C4)."""
+        after it, showing the shade alone, and the view goes there (emulator run 7, R7-C4; run
+        8, R8-C8). The sheet's undo takes the page away again (`_drop_shade_pages`)."""
         document = self.document
         while sheet.shade_pages:
             plot = sheet.shade_pages.pop(0)
             if not document.can_add_page():
                 continue
-            here = (document.problem, document.page)
-            model = statistics_of(document.add_page(PageKind.STATISTICS))
+            model = statistics_of(document.add_page(PageKind.STATISTICS, remember=False))
             if model is not None:
                 model.shade = plot
-            document.go(*here)
+                model.shade_owner = sheet
+
+    def _drop_shade_pages(self, sheet: Spreadsheet) -> None:
+        """Take away the shade pages the sheet's undo has reached (R8-FU-5: the fourth ctrl+Z,
+        one step after the test's results); the view goes back to the sheet."""
+        document = self.document
+        while sheet.unplaced_shades:
+            plot = sheet.unplaced_shades.pop(0)
+            for p, problem in enumerate(document.problems):
+                pages = problem.pages
+                found = next(
+                    (q for q, page in enumerate(pages) if statistics_shade(page) is plot), None
+                )
+                if found is None:
+                    continue
+                home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
+                document.go(p, found)
+                document.delete_page(remember=False)
+                if home is not None:
+                    document.go(p, home - (1 if home > found else 0))
+                break
+
+    def _statistics_undo(self, statistics: Statistics, action: str) -> None:
+        """ctrl+Z on a page made for a shaded test steps its sheet back first (R8-FU-5: the
+        press on the shade page took the test's results away); else the document's."""
+        owner = statistics.shade_owner
+        if isinstance(owner, Spreadsheet) and (
+            owner.can_undo if action == "undo" else owner.can_redo
+        ):
+            (owner.undo if action == "undo" else owner.redo)()
+            self._drop_shade_pages(owner)
+            self._place_shade_pages(owner)
+            return
+        self._page_undo(action)
+        self.retain_sheets()
 
     def retain_sheets(self) -> None:
         """After pages are added, deleted, moved or brought back: each Problem's engine keeps
@@ -624,13 +668,18 @@ class AppState:
             # Tab opens the x axis's variable list, shift+Tab the y axis's (emulator run 7,
             # R7-C9: Tab, then Tab again for y), as a click on its box does
             self._open_menu("statistics_x" if binding.action == "tab" else "statistics_y")
+        elif binding.action == "escape" and statistics.zoom_tool:
+            statistics.perform("zoom-tool:")  # leaves Zoom - In or Out (R8-C5)
         elif binding.action in ("undo", "redo"):
-            self._page_undo(binding.action)
-            self.retain_sheets()
+            self._statistics_undo(statistics, binding.action)
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
-        if graph_axis.key(graphs, binding) or self._graph_table_key(graphs, binding):
-            return  # an axis label is being typed over, or the table has the key
+        if (
+            graph_axis.key(graphs, binding)
+            or self._graph_table_key(graphs, binding)
+            or self._graphs_selection_key(graphs, binding)
+        ):
+            return  # an axis label is typed over, the table has the key, or a selection
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
@@ -785,6 +834,9 @@ class AppState:
             if self.show_wizard is not None:
                 self.show_wizard(dialogs[argument](graphs))
             return
+        if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
+            self._ask_delete_all(graphs)
+            return
         if (
             graph_context.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
@@ -793,6 +845,28 @@ class AppState:
             return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)
+
+    @staticmethod
+    def _graphs_selection_key(graphs: Graphs, binding: Binding) -> bool:
+        """With a Region selection the keypad's del deletes it and Esc lets it go (R8-FU-3)."""
+        if not graphs.selected or binding.action not in ("backspace", "escape"):
+            return False
+        if binding.action == "backspace":
+            graphs.delete_selected()
+        graphs.selected.clear()
+        return True
+
+    def _ask_delete_all(self, graphs: Graphs) -> None:
+        if self.ask_confirm is None:
+            graphs.delete_all()
+            return
+        self.ask_confirm(
+            "Delete everything on this page?",
+            "Every graph, label, text and point on this Graphs page is removed. "
+            "Undo brings them back.",
+            "Delete all",
+            graphs.delete_all,
+        )
 
     def _graphs_display_action(self, graphs: Graphs, binding: Binding) -> None:
         if binding.action == "graphs_toggle":
@@ -834,6 +908,10 @@ class AppState:
         graphs.gesture(dx, dy, factor, x, y, axis)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
+        # With the entry line hidden the page's own steps (a curve drag, Delete all) come first
+        undo = binding.action == "undo"
+        if not graphs.entry_shown and (graphs.undo() if undo else graphs.redo()):
+            return
         if graphs.functions:
             editing = graphs.functions[graphs.active_index].editing
             can_step = editing.can_undo if binding.action == "undo" else editing.can_redo
@@ -843,6 +921,8 @@ class AppState:
                 graphs.entry_shown = True
                 graphs.edit(binding)
                 return
+        if graphs.undo() if undo else graphs.redo():
+            return
         self._page_undo(binding.action)
 
     def _graphs_submit(self, graphs: Graphs, argument: str) -> None:
@@ -884,6 +964,8 @@ class AppState:
                 self.retain_sheets()
                 return
         sheet.perform(binding)
+        if undo:
+            self._drop_shade_pages(sheet)
         if binding.action in ("copy", "cut") and self.clipboard_out is not None:
             self.clipboard_out(self.document.clipboard.text)
         self._open_sheet_wizard(sheet)
@@ -1405,13 +1487,25 @@ class AppState:
                 MenuItem(
                     "Actions",
                     key="3",
+                    # numbered as on the device (emulator run 8, R8-C4); only Sort is built.
+                    # Sort shows no mark on the current order, as the device's does not.
                     items=(
+                        MenuItem("Remove", key="1", enabled=False),
+                        MenuItem("Hide text", key="2", enabled=False),
+                        MenuItem("Insert text", key="3", enabled=False),
+                        MenuItem("Insert slider", key="4", enabled=False),
+                        MenuItem("Select all points", key="5", enabled=False),
+                        MenuItem("Select image", key="6", enabled=False),
                         MenuItem(
-                            "Category order",
-                            key="1",
+                            "Sort",
+                            key="7",
                             items=tuple(
-                                MenuItem(order, "statistics", f"sort-order:{order}")
-                                for order in ("List Order", "Value Order", "Alpha Order")
+                                MenuItem(label, "statistics", f"sort-order:{order}", key=key)
+                                for key, label, order in (
+                                    ("1", "List order", "List Order"),
+                                    ("2", "Value order", "Value Order"),
+                                    ("3", "Alpha order", "Alpha Order"),
+                                )
                             ),
                             enabled=categorical or bool(statistics.summary_name),
                         ),
@@ -1508,6 +1602,21 @@ class AppState:
                             "zoom-data",
                             key="2",
                             enabled=has_x,
+                        ),
+                        # click tools, zooming by 2 about the click (emulator run 8, R8-C5)
+                        MenuItem(
+                            "Zoom - in",
+                            "statistics",
+                            "zoom-tool:in",
+                            key="3",
+                            enabled=not categorical_chart,
+                        ),
+                        MenuItem(
+                            "Zoom - out",
+                            "statistics",
+                            "zoom-tool:out",
+                            key="4",
+                            enabled=not categorical_chart,
                         ),
                     ),
                 ),

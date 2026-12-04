@@ -123,7 +123,14 @@ def _shown(value: float) -> str:
     return f"{value:.4g}"
 
 
-def _bounds(values: tuple[float, ...], *, include_zero: bool = False) -> tuple[float, float]:
+# A box plot's automatic window pads the data's range by a tenth at each end (emulator run 8,
+# R8-C5: 1 to 8 is shown on 0.3 to 8.7); other plots keep a twentieth.
+BOX_MARGIN = 0.1
+
+
+def _bounds(
+    values: tuple[float, ...], *, include_zero: bool = False, margin: float = 0.05
+) -> tuple[float, float]:
     if not values:
         return (0.0, 1.0)
     low, high = min(values), max(values)
@@ -132,7 +139,7 @@ def _bounds(values: tuple[float, ...], *, include_zero: bool = False) -> tuple[f
     if low == high:
         pad = max(abs(low) * 0.05, 0.5)
         return low - pad, high + pad
-    pad = (high - low) * 0.05
+    pad = (high - low) * margin
     return low - pad, high + pad
 
 
@@ -306,7 +313,9 @@ def _drawn_area(data: PlotData, width: float, height: float) -> tuple[_Area, boo
         bins = _histogram_bins(_distribution_data(data))
         return (_histogram_area(bins, width, height, data), True) if bins else None
     if data.plot_type is PlotType.BOX:
-        xmin, xmax = data.window[:2] if data.window is not None else _bounds(values)
+        xmin, xmax = (
+            data.window[:2] if data.window is not None else _bounds(values, margin=BOX_MARGIN)
+        )
         return _Area(48, 16, max(width - 14, 64), max(height - 34, 48), xmin, xmax, 0, 1), False
     if data.y:
         rows, area = _scatter_area(data, width, height)
@@ -560,7 +569,7 @@ def _box_plot(data: PlotData, width: float, height: float) -> Scene:
     upper = (
         high if data.extend_whiskers else max((v for v in values if v <= upper_fence), default=high)
     )
-    xmin, xmax = data.window[:2] if data.window is not None else _bounds(values)
+    xmin, xmax = data.window[:2] if data.window is not None else _bounds(values, margin=BOX_MARGIN)
     area = _Area(48, 16, max(width - 14, 64), max(height - 34, 48), xmin, xmax, 0, 1)
     y = (area.top + area.bottom) / 2
     box_left, _ = area.point(q1, 0.5)

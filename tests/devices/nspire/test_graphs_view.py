@@ -746,3 +746,60 @@ def test_the_axis_values_have_click_targets_inside_the_viewer() -> None:
     view.refresh(graphs, 400, 440)
     assert ("axis_label", "xmax") not in view._handle_controls
     assert ("axis_label", "xscale") in view._handle_controls
+
+
+def _hover(view: GraphsView, x: float, y: float) -> None:
+    view._hover(cast("ft.HoverEvent", SimpleNamespace(local_position=ft.Offset(x, y))))
+
+
+def test_with_a_mouse_a_drag_that_starts_on_a_curve_rewrites_it() -> None:
+    """FR-GRAPH-008 (R8-B3): the mouse over a curve gives it a handle there; a drag from it
+    sends where it was grabbed and where it was let go, once, when it ends."""
+    view, graphs, actions = _drawn("x^2")
+    on_curve = graphs.window.to_screen(3, 9, 400, view._plot_height)
+    _hover(view, *on_curve)
+    assert _handle_at(view, *on_curve) == ("drag_curve", "0")
+    _drag(view, on_curve, (on_curve[0] + 20, on_curve[1] + 10))
+    ((action, argument),) = actions
+    assert action == "graphs"
+    verb, _, rest = argument.partition(":")
+    assert verb == "drag_curve"
+    which, *points = rest.split(",")
+    assert which == "0"
+    assert [float(v) for v in points] == pytest.approx(
+        [on_curve[0], on_curve[1], on_curve[0] + 20, on_curve[1] + 10]
+    )
+
+
+def test_by_touch_a_curve_gets_no_handle() -> None:
+    """Simon, 2026-11-29: on a touch screen a pan that began on a curve rewrote it."""
+    view, graphs, _ = _drawn("x^2")
+    view.touch = lambda: True
+    on_curve = graphs.window.to_screen(3, 9, 400, view._plot_height)
+    _hover(view, *on_curve)
+    view.draw_plot(graphs)
+    assert _handle_at(view, *on_curve) != ("drag_curve", "0")
+
+
+def test_a_label_follows_its_label_style() -> None:
+    """R8-B2: the full `f1(x)=…` from the start; Attributes' label style 1 is `f1` alone."""
+    view, graphs, _ = _drawn("x^2")
+    label = view._labels["f1"][1]
+    assert isinstance(label.content, ft.Markdown)
+    assert "(x)=" in label.content.value
+    graphs.attributes["f1"] = graph_actions.Attributes(label=1)
+    view.refresh(graphs, 400, 440)
+    label = view._labels["f1"][1]
+    assert isinstance(label.content, ft.Markdown)
+    assert "(x)" not in label.content.value
+
+
+def test_a_drag_from_an_axis_end_value_does_not_rescale() -> None:
+    """R8-B1: a drag that starts on the number at an axis's end leaves the scale alone (its
+    handle takes clicks only, so the drag goes to the plane)."""
+    view, _, _ = _drawn("x^2")
+    key = next(key for key in view._handle_controls if key[0] == "axis_label")
+    handle = view._handle_controls[key]
+    assert handle.on_horizontal_drag_update is None
+    assert handle.on_vertical_drag_update is None
+    assert handle.on_pan_update is None

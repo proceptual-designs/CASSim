@@ -2,7 +2,7 @@
 
 From stats4 R5-G2 (a right-click, a long press or ctrl+menu): a box plot, a histogram bar, and a
 regression line or its equation label, with the Zoom and Color submenus. Numbers and grey items
-are as recorded; actions CASSim has not built (Zoom In and Out, colours, Variable Bin Width,
+are as recorded; actions CASSim has not built (colours, Variable Bin Width,
 Shade Under Function, Graph Trace) stay grey so the numbering matches the device.
 """
 
@@ -30,8 +30,8 @@ def zoom(key: str) -> MenuItem:
         items=(
             MenuItem("Window settings…", "statistics", "wizard:window", key="1"),
             _item("Zoom - data", "zoom-data", "2"),
-            _grey("Zoom - in", "3"),
-            _grey("Zoom - out", "4"),
+            _item("Zoom - in", "zoom-tool:in", "3"),
+            _item("Zoom - out", "zoom-tool:out", "4"),
         ),
     )
 

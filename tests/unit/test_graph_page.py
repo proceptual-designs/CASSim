@@ -824,7 +824,12 @@ def test_the_context_menu_is_for_what_was_clicked() -> None:
         "7 Erase geometry trace",
         "8 Pin",
     ]
-    assert [label for _, label, enabled in opened("plot") if enabled] == ["Window / zoom", "Text"]
+    assert [label for _, label, enabled in opened("plot") if enabled] == [
+        "Hide/show",
+        "Window / zoom",
+        "Text",
+        "Delete all",
+    ]
     assert [key for key, _, _ in opened("axis")] == list("1234567")
     assert [label for _, label, enabled in opened("axis") if enabled] == ["Window / zoom"]
     graph = opened("graph:f1")
@@ -832,6 +837,7 @@ def test_the_context_menu_is_for_what_was_clicked() -> None:
     assert [label for _, label, enabled in graph if enabled] == [
         "Attributes",
         "Hide",
+        "Delete",
         "Edit relation",
         "Trace",
         "Analyze graph",

@@ -40,11 +40,11 @@ def _plot() -> MenuItem:
         "Graphs",
         items=(
             _grey("Recent", "1"),
-            _grey("Hide/show", "2"),
+            MenuItem("Hide/show", "graphs", "tool:hide_show", key="2"),
             _grey("Select", "3"),
             replace(graph_tools.window_zoom_menu(), key="4"),
             MenuItem("Text", "graphs", "tool:text", key="5"),
-            _grey("Delete all", "6"),
+            MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             _grey("Erase geometry trace", "7"),
             _grey("Pin", "8"),
         ),
@@ -77,7 +77,7 @@ def _graph(graphs: Graphs, name: str) -> MenuItem | None:
             _grey("Label", "2"),
             MenuItem("Attributes", "graphs", f"attributes_of:{name}", key="3"),
             MenuItem("Hide", "graphs_toggle", name, key="4"),
-            _grey("Delete", "5"),
+            MenuItem("Delete", "graphs", f"delete_graph:{name}", key="5"),
             MenuItem("Edit relation", "graphs_select", str(index), key="6"),
             replace(graph_tools.trace_menu(), key="7"),
             replace(graph_analyze.menu(), key="8"),
@@ -129,10 +129,16 @@ def perform(graphs: Graphs, argument: str) -> bool:
             graphs.tools.request = ("attributes", rest)
     elif verb == "delete_text":
         if rest.isdigit() and int(rest) < len(graphs.texts):
+            graphs.remember()
             del graphs.texts[int(rest)]
     elif verb == "delete_object":
         if rest.isdigit() and int(rest) < len(graphs.objects):
+            graphs.remember()
             del graphs.objects[int(rest)]
+    elif verb == "delete_graph":  # with its label and points; ctrl+Z brings it back
+        if any(entry.name == rest and entry.expression for entry in graphs.functions):
+            graphs.selected = {("graph", rest)}
+            graphs.delete_selected()
     else:
         return False
     return True
