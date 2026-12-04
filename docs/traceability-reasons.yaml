@@ -50,8 +50,6 @@ FR-SYN-010: "not built (M7c to M7f: pages, translation, editor, trace UI); the M
 FR-SYN-012: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-EDT-001: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-EDT-005: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
-FR-CPD-003: "M8 or M9 (device profiles); only the M2 guard applies now"
-FR-CPD-004: "M8 or M9 (device profiles); only the M2 guard applies now"
 FR-HPP-001: "M8 or M9 (device profiles); only the M2 guard applies now"
 FR-HPP-002: "M8 or M9 (device profiles); only the M2 guard applies now"
 NFR-PERF-001: "measured and reported by tools/loadtime.py (decision 0027), not asserted (SRS: no fixed budgets)"
