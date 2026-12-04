@@ -1239,7 +1239,18 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     width = app.side.width
     app._drag_split(SimpleNamespace(global_delta=SimpleNamespace(x=100.0, y=0.0)))
     assert app.side.width == pytest.approx(width - 100)
+    # the Tutorials box resizes by its corner grip too, and a long lesson scrolls in it
+    stack = app.panel.content
+    assert isinstance(stack, ft.Stack)
+    assert stack.controls[1] is app.tutorials_grip
+    assert stack.controls[0].scroll is ft.ScrollMode.AUTO
+    assert app.panel.height == ui.TUTORIALS_HEIGHT
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-120.0)))
+    assert app.panel.height == ui.TUTORIALS_HEIGHT - 120
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-900.0)))
+    assert app.panel.height == ui.TUTORIALS_MIN
     app.toggle_tutorials_collapsed()
+    assert app.panel.height is None  # collapsed: its title only
     column = app.panel.content
     assert isinstance(column, ft.Column)
     assert len(column.controls) == 1  # the tutorials' title row only
@@ -1247,6 +1258,7 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     prefs = json.loads(shell.store[ui.PREFS_KEY])
     assert prefs["side_width"] == pytest.approx(width - 100)
     assert prefs["display_height"] == 180.0
+    assert prefs["tutorials_height"] == ui.TUTORIALS_MIN
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
     assert not app.side_shown  # nothing left for the column: the old layout
