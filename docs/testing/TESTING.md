@@ -69,7 +69,7 @@ from this map:
 | `doc/`, autosave or storage | matching app/device document tests | autosave/reload e2e and relevant PWA/offline e2e |
 | `sheet/`, `graph/` or `stats/` | matching unit and device tests | corresponding sheet/statistics browser test when rendering or controls change |
 | `runtime/` | matching `tests/runtime/` file | browser coverage when the Code UI is involved |
-| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | `tests/e2e/test_scientific_browser.py` (keys by keyboard and mouse, the title's menus, a lesson's steps; it reads the app's `#/scientific/debug` lines, 2026-12-04), and a manual browser check for how it looks; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
+| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; the emulator rows in `test_scientific_check1.py`, `test_scientific_check2.py` and `test_scientific_ti_smartview.py`; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | `tests/e2e/test_scientific_browser.py` (keys by keyboard and mouse, the title's menus, a lesson's steps; it reads the app's `#/scientific/debug` lines, 2026-12-04), and a manual browser check for how it looks; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
 | publishing, PWA, worker or Pyodide | matching tool/unit tests | full e2e suite |
 
 Run a single e2e file when the browser path is local, for example:
@@ -490,6 +490,15 @@ Results in the evidence repository, `emulator-data8-results.md` (R8-C1 to C8, FU
   - A box plot's Window Settings has XMin and XMax only, the data's range padded by a tenth (also the drawn default); Zoom - In and Zoom - Out are click tools zooming by 2 about the click, until Esc.
   - A new Data & Statistics page draws a dot for each row of the longest list; dots past the caption list's length have no label.
   - Stat Calculations' 1st Result Column is the column after the cursor's even when it holds something.
+
+### CASSim Scientific: emulator check 2 and TI-SmartView (2026-12-04 and 05)
+
+Results in the evidence repository: `emulator-scientific2-results.md` (the fx-82AU PLUS II, SX-II MATRIXn, HP 10s and EL-531TH emulators, parts A to D) and `emulator-ti-multiview-results.md` (TI-SmartView 2.1.3: the TI-30XS and TI-34 MultiView, and the TI-30X models compared). Decision 0046 records what CASSim now follows; the rows are tested in `tests/devices/scientific/test_scientific_check2.py` and `test_scientific_ti_smartview.py`.
+- **fx-82 and SX-II:** a ° ' " answer is `3°0′0″`; Ran# is a fraction first in MathO; the hyp menu takes only numbers and lights nothing; in the STAT table SHIFT DEL does nothing and SHIFT 1 3 1 (Edit ▸ Ins) inserts a row holding 0; multi-statements with ALPHA x³ (`:`) run one statement per =, with `Disp` lit (fx-82).
+- **HP 10s:** Pol( and Rec( go to E and F; answers of 1,000 and more have a separator (`1,150`); a decimal below 1 has nine decimal places, the last digit cut (`0.866025403`); the percent rule is the fx-82MS family's (125 + 10 % is 1,350).
+- **EL-531:** a decimal below 1 has nine decimal places (`0.774596669`); a b/c on a decimal answer goes back to the mixed form; ANS is ALPHA =.
+- **TI MultiView:** ÷ gives a decimal and n/d a fraction; the TI-30XS keeps surds, π and exact trig values, the TI-34 only π; decimals below 1 round to nine places; errors read `DIVIDE BY 0` over `Error`, mode does nothing on them and clear returns to the entry; `Recall Var`, `Clear Var`; StatVars `minX` and numbers `A:` to `L:`; quartiles for frequencies that are not whole; a frequency of 100 is taken; int÷ shows `3r2`; op1 and op2 count `n=`. The TI-30XB is the TI-30XS on SmartView, so the layout is one generic T-30X.
+- **Still different** (decision 0046): the HP's `Rec(2,60)` x of `0.999999999` (CASSim 1); the TI's inverse video, indicator line, four-row data editor and foot line; ◂▸ making a new history line on the TI; the TI-34's MANSIMP, list conversions and formulas, the TI-30XS table and K. The EL-531's and HP's trailing point after a whole number (`150.`) is not shown. Rows left for check 3 are in `emulator-scientific3-brief.md` in the evidence repository.
 
 ### Review fixes (2026-11-02)
 
