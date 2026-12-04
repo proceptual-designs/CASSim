@@ -10,9 +10,66 @@ device implements.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
+
+# ---- key names in a lesson's words --------------------------------------------------------------
+
+# A lesson's words mark a key name in square brackets ("press [ctrl] then [esc]"), and the panel
+# draws it as a keycap (SDD-17 section 3.4). A bracket meant as itself is written `\[` or `\]`,
+# as the session's hints write what is to be typed or put in a box.
+_MARKUP = re.compile(r"\\([\[\]\\])|\[([^\[\]\\\n]+)\]")
+
+
+@dataclass(frozen=True)
+class Run:
+    """A piece of a lesson's words: plain text, or a key's name."""
+
+    text: str
+    key: bool = False
+
+
+def marked(text: str) -> tuple[Run, ...]:
+    """`text` in runs: the key names its square brackets mark, and the words between them."""
+    runs: list[Run] = []
+    words = ""
+    at = 0
+    for found in _MARKUP.finditer(text):
+        words += text[at : found.start()]
+        at = found.end()
+        if found.group(1) is not None:
+            words += found.group(1)
+            continue
+        if words:
+            runs.append(Run(words))
+            words = ""
+        runs.append(Run(found.group(2), key=True))
+    words += text[at:]
+    if words:
+        runs.append(Run(words))
+    return tuple(runs)
+
+
+def unmarked(text: str) -> str:
+    """`text` as words alone, the brackets gone: for a screen reader and for comparisons."""
+    return "".join(run.text for run in marked(text))
+
+
+def literal(text: str) -> str:
+    """`text` with its brackets kept as brackets, not read as a key's name."""
+    return re.sub(r"([\[\]\\])", r"\\\1", text)
+
+
+def key_marks(name: str) -> str:
+    """A key's name marked as one ("[enter]"); a chord such as `ctrl+enter` is pressed one key
+    then the other, as on the handheld ("[ctrl] then [enter]")."""
+    parts = name.split("+")
+    if len(parts) == 1 or not all(parts):  # "+" alone is the plus key
+        return f"[{literal(name)}]"
+    return " then ".join(f"[{literal(part)}]" for part in parts)
+
 
 # ---- what a step may ask for --------------------------------------------------------------------
 
@@ -339,17 +396,17 @@ class Session:
         hint = "Wait for the answer."
         match wanted:
             case Key(name):
-                hint = f"Press {name}."
+                hint = f"Press {key_marks(name)}."
             case Soft(tab, label):
-                hint = f"On the {tab} keyboard, press {label}."
+                hint = f"On the {tab} keyboard, press {key_marks(label)}."
             case Menu(path):
-                hint = "Choose " + " ▸ ".join(path) + " from the menu."
+                hint = "Choose " + literal(" ▸ ".join(path)) + " from the menu."
             case Type(text):
-                hint = f"Type {text}"
+                hint = f"Type {literal(text)}"
             case Tap(target):
-                hint = f"Tap {target}."
+                hint = f"Tap {literal(target)}."
             case Fill(name, text):
-                hint = f"Put {text} in {name}."
+                hint = f"Put {literal(text)} in {literal(name)}."
             case Point(x, y):
                 hint = f"Tap the graph near ({x:g}, {y:g})."
             case None:

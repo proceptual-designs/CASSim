@@ -116,10 +116,10 @@ FIRST_CALCULATION = Lesson(
             "Type 1/3+1/6 in the entry line.",
             (Type("1/3+1/6"),),
             Entry("1/3+1/6"),
-            why="The ÷ key types /, as the calculator shows it; Math1's fraction key stacks it.",
+            why="The [÷] key types /, as the calculator shows it; Math1's fraction key stacks it.",
         ),
         Step(
-            "Press EXE.",
+            "Press [EXE].",
             (Key(EXE),),
             Result("1/2"),
             why="In Standard mode an exact entry gives an exact answer.",
@@ -137,7 +137,7 @@ FIRST_CALCULATION = Lesson(
             Entry("approx(ans)"),
             why="ans is the last answer. It has a key on the Math1 keyboard.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("0.5"), expect="0.5"),
+        Step("Press [EXE].", (Key(EXE),), Result("0.5"), expect="0.5"),
     ),
     challenge=Challenge(
         "Work out 3/4 − 1/8 as an exact fraction.",
@@ -155,14 +155,14 @@ LAST_ANSWER = Lesson(
     start=_START,
     steps=(
         Step("Type 12×15.", (Type("12×15"),), Entry("12×15")),
-        Step("Press EXE.", (Key(EXE),), Result("180"), expect="180"),
+        Step("Press [EXE].", (Key(EXE),), Result("180"), expect="180"),
         Step(
-            "Press ÷, then 9. The calculator writes ans/ for you: ans is the last answer.",
+            "Press [÷], then [9]. The calculator writes ans/ for you: ans is the last answer.",
             (Type("ans/9"),),
             Entry("ans/9"),
             why="An operator key on an empty line writes ans in front of itself, − too.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("20"), expect="20"),
+        Step("Press [EXE].", (Key(EXE),), Result("20"), expect="20"),
     ),
     challenge=Challenge(
         "Work out 7×8, then subtract 6 from the answer. Use the last answer.",
@@ -183,11 +183,11 @@ STORE_A_VALUE = Lesson(
             "Type 5⇒a.",
             (Type("5⇒a"),),
             Entry("5⇒a"),
-            why="⇒ (on Math1) stores what is on its left in the name on its right.",
+            why="[⇒] (on Math1) stores what is on its left in the name on its right.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("5"), expect="5"),
+        Step("Press [EXE].", (Key(EXE),), Result("5"), expect="5"),
         Step("Type 2×a+1.", (Type("2×a+1"),), Entry("2×a+1")),
-        Step("Press EXE.", (Key(EXE),), Result("11"), expect="11"),
+        Step("Press [EXE].", (Key(EXE),), Result("11"), expect="11"),
         Step(
             "Choose Action, Command, then DelVar.",
             (Menu((ACTION, "Command", "DelVar")),),
@@ -195,7 +195,7 @@ STORE_A_VALUE = Lesson(
             why="A stored value stays until it is deleted, and changes later answers.",
         ),
         Step("Type a.", (Type("DelVar a"),), Entry("DelVar a")),
-        Step("Press EXE.", (Key(EXE),), Result("done"), expect="done"),
+        Step("Press [EXE].", (Key(EXE),), Result("done"), expect="done"),
     ),
     challenge=Challenge(
         "Store 12 as b, then work out b/4.",
@@ -223,7 +223,7 @@ SOLVE_FROM_THE_MENU = Lesson(
             (Type("solve(x+5=2,x)"),),
             Entry("solve(x+5=2,x)"),
         ),
-        Step("Press EXE.", (Key(EXE),), Result("{x=-3}"), expect="{x=-3}"),
+        Step("Press [EXE].", (Key(EXE),), Result("{x=-3}"), expect="{x=-3}"),
     ),
     challenge=Challenge(
         "Solve 2x + 1 = 7 for x.",
@@ -246,7 +246,7 @@ SET_UP = Lesson(
             why="Standard gives exact answers such as 1/3; Decimal gives decimals.",
         ),
         Step("Type 1/3.", (Type("1/3"),), Entry("1/3")),
-        Step("Press EXE.", (Key(EXE),), Result("0.3333333333"), expect="0.3333333333"),
+        Step("Press [EXE].", (Key(EXE),), Result("0.3333333333"), expect="0.3333333333"),
         Step(
             "Tap Decimal to go back to Standard.",
             (Tap("Decimal"),),
@@ -259,7 +259,7 @@ SET_UP = Lesson(
             "says whether answers may be complex.",
         ),
         Step("Type sin(30).", (Type("sin(30)"),), Entry("sin(30)")),
-        Step("Press EXE.", (Key(EXE),), Result("1/2"), expect="1/2"),
+        Step("Press [EXE].", (Key(EXE),), Result("1/2"), expect="1/2"),
     ),
     challenge=Challenge(
         "Set the calculator up for General Maths: decimal answers and angles in degrees.",
@@ -278,16 +278,16 @@ FIX_A_MISTAKE = Lesson(
     start=_START,
     steps=(
         Step("Type 15×12.", (Type("15×12"),), Entry("15×12")),
-        Step("Press EXE.", (Key(EXE),), Result("180"), expect="180"),
+        Step("Press [EXE].", (Key(EXE),), Result("180"), expect="180"),
         Step(
-            "Press ▲. The entry comes back into the entry line, to be changed.",
+            "Press [▲]. The entry comes back into the entry line, to be changed.",
             (Key(UP),),
             Entry("15×12"),
             why="Tapping the entry in the history does the same.",
         ),
-        Step("Delete the 2 with ⌫ and type 3.", (Type("15×13"),), Entry("15×13")),
+        Step("Delete the 2 with [⌫] and type 3.", (Type("15×13"),), Entry("15×13")),
         Step(
-            "Press EXE.",
+            "Press [EXE].",
             (Key(EXE),),
             Result("195"),
             why="The entry is worked out again in its place: the history still has one line.",
@@ -298,7 +298,7 @@ FIX_A_MISTAKE = Lesson(
         "Work out 7×8, then change it to 7×9 in its place, so the history has one line.",
         "ans=63;history=1",
         answer=(Type("7×8"), Key(EXE), Key(UP), Type("7×9"), Key(EXE)),
-        hint="▲ brings the last entry back to be changed.",
+        hint="[▲] brings the last entry back to be changed.",
     ),
 )
 
@@ -321,14 +321,14 @@ SOLVE_AN_EQUATION = Lesson(
             (Type("solve(x^2-x-6=0,x)"),),
             Entry("solve(x^2-x-6=0,x)"),
         ),
-        Step("Press EXE.", (Key(EXE),), Result("{x=-2,x=3}"), expect="{x=-2,x=3}"),
+        Step("Press [EXE].", (Key(EXE),), Result("{x=-2,x=3}"), expect="{x=-2,x=3}"),
         Step(
             "Type the same again with |x>0 at the end.",
             (Type("solve(x^2-x-6=0,x)|x>0"),),
             Entry("solve(x^2-x-6=0,x)|x>0"),
-            why="| (with, on Math3) adds a condition: only solutions with x>0 are kept.",
+            why="[|] (with, on Math3) adds a condition: only solutions with x>0 are kept.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("{x=3}"), expect="{x=3}"),
+        Step("Press [EXE].", (Key(EXE),), Result("{x=3}"), expect="{x=3}"),
     ),
     challenge=Challenge(
         "Solve 2x² + x − 3 = 0 for x.",
@@ -346,29 +346,29 @@ DEFINE_A_FUNCTION = Lesson(
     start=_START,
     steps=(
         Step(
-            "Show the Math3 keyboard and press Define.",
+            "Show the Math3 keyboard and press [Define].",
             (Soft("Math3", "Define"),),
             Entry("Define "),
         ),
         Step(
-            "Type f(x)=x^2-3x. The f key is on Math3 too.",
+            "Type f(x)=x^2-3x. The [f] key is on Math3 too.",
             (Type("Define f(x)=x^2-3x"),),
             Entry("Define f(x)=x^2-3x"),
         ),
         Step(
-            "Press EXE.",
+            "Press [EXE].",
             (Key(EXE),),
             Result("done"),
             why="f stays defined, for every later entry, until it is deleted.",
             expect="done",
         ),
-        Step("Type f(2) and press EXE.", (Type("f(2)"), Key(EXE)), Result("-2"), expect="-2"),
+        Step("Type f(2) and press [EXE].", (Type("f(2)"), Key(EXE)), Result("-2"), expect="-2"),
         Step(
             "Type solve(f(x)=4,x).",
             (Type("solve(f(x)=4,x)"),),
             Entry("solve(f(x)=4,x)"),
         ),
-        Step("Press EXE.", (Key(EXE),), Result("{x=-1,x=4}"), expect="{x=-1,x=4}"),
+        Step("Press [EXE].", (Key(EXE),), Result("{x=-1,x=4}"), expect="{x=-1,x=4}"),
     ),
     challenge=Challenge(
         "Define p(x) = 2x + 1, then work out p(5).",
@@ -391,7 +391,7 @@ EXPAND_AND_FACTORISE = Lesson(
             Entry("expand("),
         ),
         Step("Type (x+3)^2)", (Type("expand((x+3)^2)"),), Entry("expand((x+3)^2)")),
-        Step("Press EXE.", (Key(EXE),), Result("x^2+6·x+9"), expect="x^2+6·x+9"),
+        Step("Press [EXE].", (Key(EXE),), Result("x^2+6·x+9"), expect="x^2+6·x+9"),
         Step(
             "Choose Action, Transformation, factor, then factor.",
             (Menu((ACTION, "Transformation", "factor", "factor")),),
@@ -399,7 +399,7 @@ EXPAND_AND_FACTORISE = Lesson(
             why="factor has a submenu: rFactor factorises over the reals, with surds.",
         ),
         Step("Type x^2-x-6)", (Type("factor(x^2-x-6)"),), Entry("factor(x^2-x-6)")),
-        Step("Press EXE.", (Key(EXE),), Result("(x+2)·(x-3)"), expect="(x+2)·(x-3)"),
+        Step("Press [EXE].", (Key(EXE),), Result("(x+2)·(x-3)"), expect="(x+2)·(x-3)"),
     ),
     challenge=Challenge(
         "Expand (x − 2)(x + 5).",
@@ -420,21 +420,21 @@ DIFFERENTIATE = Lesson(
             "Choose Action, Calculation, then diff.",
             (Menu((ACTION, "Calculation", "diff")),),
             Entry("diff("),
-            why="Math2's d/d■ key gives the same as a template.",
+            why="Math2's [d/d■] key gives the same as a template.",
         ),
         Step(
             "Type the expression, a comma, the variable and the bracket: x^3-2x,x)",
             (Type("diff(x^3-2x,x)"),),
             Entry("diff(x^3-2x,x)"),
         ),
-        Step("Press EXE.", (Key(EXE),), Result("3·x^2-2"), expect="3·x^2-2"),
+        Step("Press [EXE].", (Key(EXE),), Result("3·x^2-2"), expect="3·x^2-2"),
         Step(
             "Type ans|x=2.",
             (Type("ans|x=2"),),
             Entry("ans|x=2"),
-            why="| (with, on Math3) puts x=2 into the derivative: the gradient at x=2.",
+            why="[|] (with, on Math3) puts x=2 into the derivative: the gradient at x=2.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("10"), expect="10"),
+        Step("Press [EXE].", (Key(EXE),), Result("10"), expect="10"),
     ),
     challenge=Challenge(
         "Find the gradient of y = x² + 4x where x = 1.",
@@ -454,7 +454,7 @@ DEFINITE_INTEGRAL = Lesson(
         Step(
             "Choose Action, Calculation, then ∫.",
             (Menu((ACTION, "Calculation", "∫")),),
-            why="Math2's ∫ key gives the same.",
+            why="Math2's [∫] key gives the same.",
         ),
         Step(
             "Fill it in: the expression 1/x, the variable x, then the bounds 1 and 2. "
@@ -462,14 +462,14 @@ DEFINITE_INTEGRAL = Lesson(
             (Type("∫(1/x,x,1,2)"),),
             Entry("∫(1/x,x,1,2)"),
         ),
-        Step("Press EXE.", (Key(EXE),), Result("ln(2)"), expect="ln(2)"),
+        Step("Press [EXE].", (Key(EXE),), Result("ln(2)"), expect="ln(2)"),
         Step(
             "Choose Action, Transformation, then approx.",
             (Menu((ACTION, "Transformation", "approx")),),
             Entry("approx("),
         ),
         Step("Type ans and close the bracket: ans)", (Type("approx(ans)"),), Entry("approx(ans)")),
-        Step("Press EXE.", (Key(EXE),), Result("0.6931471806"), expect="0.6931471806"),
+        Step("Press [EXE].", (Key(EXE),), Result("0.6931471806"), expect="0.6931471806"),
     ),
     challenge=Challenge(
         "Find the exact value of the integral of x² from 0 to 3.",
@@ -489,13 +489,13 @@ GRAPH_AND_WINDOW = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press Menu, then tap Graph & Table.",
+            "Press [Menu], then tap Graph & Table.",
             (Key("Menu"), Tap("Graph & Table")),
             why="The Graph Editor is above, the graph below.",
         ),
         Step("y1's line is selected. Type x^2-4.", (Type("x^2-4"),), Entry("x^2-4")),
         Step(
-            "Press EXE. y1 is stored, ticked and drawn.",
+            "Press [EXE]. y1 is stored, ticked and drawn.",
             (Key(EXE),),
             Holds("drawn=y1"),
             why="A ticked line is drawn; tap its box to hide it.",
@@ -554,10 +554,10 @@ TURNING_POINT = Lesson(
             expect="xc=-1   yc=0",
         ),
         Step(
-            "Press ▶ for the next root.",
+            "Press [▶] for the next root.",
             (Key(RIGHT),),
             Holds("readout=xc=3 yc=0"),
-            why="◀ goes back to the one before.",
+            why="[◀] goes back to the one before.",
             expect="xc=3   yc=0",
         ),
         Step(
@@ -571,7 +571,7 @@ TURNING_POINT = Lesson(
         "Change y1 to x² − 6x + 5 and find its turning point.",
         "readout=xc=3 yc=-4",
         answer=(Type("x^2-6x+5"), Key(EXE), Menu(gsolve_path("min"))),
-        hint="Type the new rule in y1's line and press EXE first.",
+        hint="Type the new rule in y1's line and press [EXE] first.",
     ),
 )
 
@@ -584,13 +584,13 @@ WHERE_GRAPHS_MEET = Lesson(
     start=Start(pages=(GRAPH_PAGE,), data=(("y1", "x^2-2"),)),
     steps=(
         Step(
-            "Press ▼ to select y2's line.",
+            "Press [▼] to select y2's line.",
             (Key(DOWN),),
             Holds("line=y2"),
             why="Tapping the line does the same.",
         ),
         Step("Type x.", (Type("x"),), Entry("x")),
-        Step("Press EXE.", (Key(EXE),), Holds("drawn=y2")),
+        Step("Press [EXE].", (Key(EXE),), Holds("drawn=y2")),
         Step(
             "Choose Analysis, G-Solve, then Intersection.",
             (Menu(gsolve_path("intersection")),),
@@ -599,7 +599,7 @@ WHERE_GRAPHS_MEET = Lesson(
             expect="xc=-1   yc=-1",
         ),
         Step(
-            "Press ▶ for the next point.",
+            "Press [▶] for the next point.",
             (Key(RIGHT),),
             Holds("readout=xc=2 yc=2"),
             expect="xc=2   yc=2",
@@ -634,7 +634,7 @@ TABLE_OF_VALUES = Lesson(
             why="The table shows in place of the graph; the toolbar's last button swaps them.",
         ),
         Step(
-            "y1's first value is selected. Press ▼ to x = 1.",
+            "y1's first value is selected. Press [▼] to x = 1.",
             (Key(DOWN),),
             Holds("cell=-4"),
             why="The selected value is written in full under the table. y1 is least at x = 1: "
@@ -642,7 +642,7 @@ TABLE_OF_VALUES = Lesson(
             expect="-4",
         ),
         Step(
-            "Press ▼ twice more, to x = 3.",
+            "Press [▼] twice more, to x = 3.",
             (Key(DOWN), Key(DOWN)),
             Holds("cell=0"),
             why="y1 is 0 at x = 3: an x-intercept.",
@@ -682,7 +682,7 @@ DISTRIBUTIONS = Lesson(
             Entry("normCDf(90,110,15,100)"),
             why="The lower bound, the upper bound, then σ before μ.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("0.4950149249"), expect="0.4950149249"),
+        Step("Press [EXE].", (Key(EXE),), Result("0.4950149249"), expect="0.4950149249"),
         Step(
             "Choose Action, Distribution/Inv. Dist, Discrete, then binomialCDf.",
             (Menu((ACTION, "Distribution/Inv. Dist", "Discrete", "binomialCDf")),),
@@ -694,7 +694,7 @@ DISTRIBUTIONS = Lesson(
             Entry("binomialCDf(0,3,10,0.2)"),
             why="From 0 to 3 successes, then the number of trials and the probability.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("0.8791261184"), expect="0.8791261184"),
+        Step("Press [EXE].", (Key(EXE),), Result("0.8791261184"), expect="0.8791261184"),
     ),
     challenge=Challenge(
         "Y is binomial with 20 trials and p = 0.3. Find Pr(Y = 5).",
@@ -722,9 +722,9 @@ SIMULTANEOUS = Lesson(
             "{2x+y=7,x-y=2},{x,y})",
             (Type("solve({2x+y=7,x-y=2},{x,y})"),),
             Entry("solve({2x+y=7,x-y=2},{x,y})"),
-            why="Each equation needs its own = sign. Math3 has the { } key.",
+            why="Each equation needs its own = sign. Math3 has the [{ }] key.",
         ),
-        Step("Press EXE.", (Key(EXE),), Result("{x=3,y=1}"), expect="{x=3,y=1}"),
+        Step("Press [EXE].", (Key(EXE),), Result("{x=3,y=1}"), expect="{x=3,y=1}"),
     ),
     challenge=Challenge(
         "Solve x + y = 5 and x − y = 1 together.",
@@ -747,7 +747,7 @@ COMPLEX_SOLUTIONS = Lesson(
             Entry("solve(x^2+2x+5=0,x)"),
         ),
         Step(
-            "Press EXE.",
+            "Press [EXE].",
             (Key(EXE),),
             Result("No Solution"),
             why="In Real mode only real solutions are given, and there are none.",
@@ -756,11 +756,11 @@ COMPLEX_SOLUTIONS = Lesson(
         Step(
             "Tap Real on the status bar. It changes to Cplx.",
             (Tap("Real"),),
-            why="Cplx lets answers be complex. The i key is on Math2.",
+            why="Cplx lets answers be complex. The [i] key is on Math2.",
         ),
-        Step("Press ▲ to bring the entry back.", (Key(UP),), Entry("solve(x^2+2x+5=0,x)")),
+        Step("Press [▲] to bring the entry back.", (Key(UP),), Entry("solve(x^2+2x+5=0,x)")),
         Step(
-            "Press EXE.",
+            "Press [EXE].",
             (Key(EXE),),
             Result("{x=-1-2·ⅈ,x=-1+2·ⅈ}"),
             why="The entry is worked out again, now in Complex mode.",

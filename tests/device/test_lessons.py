@@ -112,7 +112,7 @@ def test_another_act_is_refused_with_a_hint_and_changes_nothing() -> None:
     session.settled()
     assert session.step == 1
     assert do(session, toy, Menu(("Store", "a"))) is Verdict.REFUSED
-    assert session.hint == "Press enter."
+    assert session.hint == "Press [enter]."
     assert toy.values == {}
     assert do(session, toy, Key("left")) is Verdict.HARMLESS  # a caret move runs; the step waits
     assert session.step == 1
@@ -235,7 +235,35 @@ def test_a_hint_names_each_kind_of_target() -> None:
         assert session.allow(Key("9")) is Verdict.REFUSED
         return session.hint
 
-    assert hint(L.Soft("Math1", "solve(")) == "On the Math1 keyboard, press solve(."
+    assert hint(L.Soft("Math1", "solve(")) == "On the Math1 keyboard, press [solve(]."
+    assert hint(L.Key("ctrl+enter")) == "Press [ctrl] then [enter]."  # one key, then the other
+    assert hint(L.Key("+")) == "Press [+]."
     assert hint(L.Tap("Graph & Table")) == "Tap Graph & Table."
     assert hint(L.Fill("Lower", "0")) == "Put 0 in Lower."
+    assert hint(L.Fill("a", "[1,2]")) == r"Put \[1,2\] in a."  # a typed bracket is no key
+    assert L.unmarked(hint(L.Fill("a", "[1,2]"))) == "Put [1,2] in a."
     assert hint(L.Point(1, 2.5)) == "Tap the graph near (1, 2.5)."
+
+
+def test_a_lessons_words_mark_key_names_in_square_brackets() -> None:
+    r"""SDD-17 section 3.4: `[ctrl]` is a key; `\[` is a bracket."""
+    runs = L.marked("A wrong key? [ctrl] then [esc] undoes it.")
+    assert runs == (
+        L.Run("A wrong key? "),
+        L.Run("ctrl", key=True),
+        L.Run(" then "),
+        L.Run("esc", key=True),
+        L.Run(" undoes it."),
+    )
+    assert L.marked("Press [EXE]") == (L.Run("Press "), L.Run("EXE", key=True))
+    assert L.marked(r"Type \[1,2\] then [enter].") == (
+        L.Run("Type [1,2] then "),
+        L.Run("enter", key=True),
+        L.Run("."),
+    )
+    assert L.marked("No keys here.") == (L.Run("No keys here."),)
+    assert L.marked("") == ()
+    assert L.unmarked("[ctrl] then [esc]") == "ctrl then esc"
+    assert L.literal(r"a[1]\b") == r"a\[1\]\\b"
+    assert L.unmarked(L.literal(r"a[1]\b")) == r"a[1]\b"
+    assert L.key_marks("ctrl+esc") == "[ctrl] then [esc]"

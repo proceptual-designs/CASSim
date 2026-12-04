@@ -35,6 +35,7 @@ from cassim.device.lessons import (
     Tap,
     Type,
     Verdict,
+    literal,
     plain,
     same_entry,
     typed_so_far,
@@ -324,7 +325,7 @@ class LessonRun:
         for field in form.fields:
             want = wanted.get(field.name, field.default)
             if not _same_box(field, values.get(field.name, ""), want):
-                session.hint = f"Put {want} in {field.label}."
+                session.hint = f"Put {literal(want)} in {literal(field.label)}."
                 return session.hint
         session.hint = ""
         return ""
@@ -557,7 +558,7 @@ class LessonRun:
         return self._menu_open() or self._binding.action in _HARMLESS
 
     def types(self, act: Act) -> bool:
-        """An edit of the entry line. Undo (ctrl then esc, or ctrl Z) takes back one typing step
+        """An edit of the entry line. Undo ([ctrl] then [esc], or ctrl Z) takes back one typing step
         (emulator run 8, R8-FU-6) and is an edit while there is typing on the line; on an empty
         line it would take back an earlier step's answer, so it is refused there."""
         action = self._binding.action
@@ -584,11 +585,11 @@ FIRST_CALCULATION = Lesson(
             "Type 1/3+1/6 in the entry line.",
             (Type("1/3+1/6"),),
             Entry("1/3+1/6"),
-            why="The ÷ key types a slash on one line; after enter the history draws the "
+            why="The [÷] key types a slash on one line; after [enter] the history draws the "
             "fractions stacked.",
         ),
         Step(
-            "Press enter.",
+            "Press [enter].",
             (Key("enter"),),
             Result("1/2"),
             why="In Auto mode an exact entry gives an exact answer.",
@@ -598,13 +599,14 @@ FIRST_CALCULATION = Lesson(
             "Type 1/3+1/6 again.",
             (Type("1/3+1/6"),),
             Entry("1/3+1/6"),
-            why="A wrong key? ctrl then esc undoes it; del deletes the key before the cursor.",
+            why="A wrong key? [ctrl] then [esc] undoes it; [del] deletes the key before the "
+            "cursor.",
         ),
         Step(
-            "Press ctrl, then enter, for the decimal answer.",
+            "Press [ctrl], then enter, for the decimal answer.",
             (Key("ctrl+enter"),),
             Result("0.5"),
-            why="ctrl enter (≈) gives a decimal whatever the mode.",
+            why="[ctrl] then [enter] (≈) gives a decimal whatever the mode.",
             expect="0.5",
         ),
     ),
@@ -625,16 +627,16 @@ LAST_ANSWER = Lesson(
     checked=_CHECKED,
     steps=(
         Step("Type 12*15.", (Type("12*15"),), Entry("12*15")),
-        Step("Press enter.", (Key("enter"),), Result("180"), expect="180"),
+        Step("Press [enter].", (Key("enter"),), Result("180"), expect="180"),
         Step(
-            "Press ÷. On an empty line the calculator writes Ans in front.",
+            "Press [÷]. On an empty line the calculator writes Ans in front.",
             (Key("div"),),
             Entry("Ans/"),
             why="An operator typed first on a line works on the last answer, Ans.",
         ),
         Step("Type 9.", (Type("Ans/9"),), Entry("Ans/9")),
         Step(
-            "Press enter.",
+            "Press [enter].",
             (Key("enter"),),
             Result("20"),
             why="The history shows 180/9: Ans is replaced by the value it had.",
@@ -661,21 +663,21 @@ STORE_A_VALUE = Lesson(
             "Type a:=5.",
             (Type("a:=5"),),
             Entry("a:=5"),
-            why=":= (ctrl, then the templates key) stores what is on its right in the name on "
-            "its left.",
+            why=":= ([ctrl], then the templates key [▦]) stores what is on its right in the "
+            "name on its left.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("5"), expect="5"),
+        Step("Press [enter].", (Key("enter"),), Result("5"), expect="5"),
         Step("Type 2*a+1.", (Type("2*a+1"),), Entry("2*a+1")),
-        Step("Press enter.", (Key("enter"),), Result("11"), expect="11"),
+        Step("Press [enter].", (Key("enter"),), Result("11"), expect="11"),
         Step(
-            "Press menu, then choose Actions, then Delete variable.",
+            "Press [menu], then choose Actions, then Delete variable.",
             (Key("menu"), Menu(("Actions", "Delete variable"))),
             Entry("DelVar "),
             why="A stored value stays until it is deleted, and changes later answers. The menu "
             "types DelVar and a space.",
         ),
         Step("Type a.", (Type("DelVar a"),), Entry("DelVar a")),
-        Step("Press enter.", (Key("enter"),), Result("Done"), expect="Done"),
+        Step("Press [enter].", (Key("enter"),), Result("Done"), expect="Done"),
     ),
     challenge=Challenge(
         "Store 12 as b, then work out b/4.",
@@ -707,7 +709,7 @@ SOLVE_FROM_THE_MENU = Lesson(
             Entry("solve(x+5=2,x)"),
             why="A ) typed now steps over the bracket that is already there.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("x=-3"), expect="x=-3"),
+        Step("Press [enter].", (Key("enter"),), Result("x=-3"), expect="x=-3"),
     ),
     challenge=Challenge(
         "Solve 2x + 1 = 7 for x.",
@@ -726,7 +728,7 @@ SET_UP = Lesson(
     start=Start(course="general"),
     steps=(
         Step(
-            "Type 1/3 and press enter.",
+            "Type 1/3 and press [enter].",
             (Type("1/3"), Key("enter")),
             Result("0.33333333"),
             why="The status line at the top reads DEG APPROX REAL. In Approximate mode every "
@@ -734,7 +736,7 @@ SET_UP = Lesson(
             expect="0.33333333",
         ),
         Step(
-            "Press doc, then choose Settings & status, then Document settings.",
+            "Press [doc], then choose Settings & status, then Document settings.",
             (Key("doc"), Menu(("Settings & status", "Document settings…"))),
             Holds("form=Document settings"),
             why="The settings belong to the document, so they travel with it.",
@@ -748,7 +750,7 @@ SET_UP = Lesson(
             expect="RAD AUTO REAL",
         ),
         Step(
-            "Type 1/3 and press enter again.",
+            "Type 1/3 and press [enter] again.",
             (Type("1/3"), Key("enter")),
             Result("1/3"),
             why="In Auto mode an exact entry gives an exact answer. The earlier line keeps its "
@@ -781,23 +783,26 @@ FIX_A_MISTAKE = Lesson(
     start=_START,
     steps=(
         Step(
-            "Type 25*4 and press enter.", (Type("25*4"), Key("enter")), Result("100"), expect="100"
+            "Type 25*4 and press [enter].",
+            (Type("25*4"), Key("enter")),
+            Result("100"),
+            expect="100",
         ),
         Step(
-            "Press ▲ twice, then enter.",
+            "Press [▲] twice, then [enter].",
             (Key("up"), Key("up"), Key("enter")),
             Entry("25*4"),
-            why="The first ▲ picks the answer and the second the entry above it; enter copies "
+            why="The first [▲] picks the answer and the second the entry above it; [enter] copies "
             "the picked line down to the entry line.",
         ),
         Step(
-            "Press del to delete the 4, then type 8.",
+            "Press [del] to delete the 4, then type 8.",
             (Type("25*8"),),
             Entry("25*8"),
-            why="del deletes what is before the cursor. ◀ and ▶ move the cursor to a mistake "
+            why="[del] deletes what is before the cursor. [◀] and [▶] move the cursor to a mistake "
             "further back.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("200"), expect="200"),
+        Step("Press [enter].", (Key("enter"),), Result("200"), expect="200"),
     ),
     challenge=Challenge(
         "Work out 12×7, then bring it down from the history and change it to 12×9.",
@@ -824,7 +829,7 @@ SOLVE_AN_EQUATION = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Algebra, then Solve.",
+            "Press [menu], then choose Algebra, then Solve.",
             (Key("menu"), Menu(("Algebra", "Solve"))),
             Entry("solve()"),
         ),
@@ -832,17 +837,17 @@ SOLVE_AN_EQUATION = Lesson(
             "Type the equation, a comma and x: x^2-x-6=0,x",
             (Type("solve(x^2-x-6=0,x)"),),
             Entry("solve(x^2-x-6=0,x)"),
-            why="After the 2 of the power, press ▶ to come back down before typing −x.",
+            why="After the 2 of the power, press [▶] to come back down before typing −x.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("x=-2 or x=3"), expect="x=-2 or x=3"),
+        Step("Press [enter].", (Key("enter"),), Result("x=-2 or x=3"), expect="x=-2 or x=3"),
         Step(
-            "Press ▲ twice and enter to bring the entry down, then type |x>0 at its end.",
+            "Press [▲] twice and [enter] to bring the entry down, then type |x>0 at its end.",
             (Key("up"), Key("up"), Key("enter"), Type("solve(x^2-x-6=0,x)|x>0")),
             Entry("solve(x^2-x-6=0,x)|x>0"),
-            why="| (ctrl then =, the last symbol) means 'such that': the condition after it "
+            why="| ([ctrl] then [=], the last symbol) means 'such that': the condition after it "
             "restricts the domain.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("x=3"), expect="x=3"),
+        Step("Press [enter].", (Key("enter"),), Result("x=3"), expect="x=3"),
     ),
     challenge=Challenge(
         "Solve x² = 9 for x < 0.",
@@ -861,21 +866,23 @@ DEFINE_A_FUNCTION = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Actions, then Define.",
+            "Press [menu], then choose Actions, then Define.",
             (Key("menu"), Menu(("Actions", "Define"))),
             Entry("Define "),
         ),
         Step(
-            "Type f(x)=x^2-3x and press enter.",
+            "Type f(x)=x^2-3x and press [enter].",
             (Type("Define f(x)=x^2-3x"), Key("enter")),
             Result("Done"),
-            why="Define keeps the rule under the name f until it is deleted. Press ▶ after "
+            why="Define keeps the rule under the name f until it is deleted. Press [▶] after "
             "the 2 of the power.",
             expect="Done",
         ),
-        Step("Type f(2) and press enter.", (Type("f(2)"), Key("enter")), Result("-2"), expect="-2"),
         Step(
-            "Type f(x+h) and press enter.",
+            "Type f(2) and press [enter].", (Type("f(2)"), Key("enter")), Result("-2"), expect="-2"
+        ),
+        Step(
+            "Type f(x+h) and press [enter].",
             (Type("f(x+h)"), Key("enter")),
             Result("(h+x)^2-3*h-3*x"),
             why="A function takes an expression as readily as a number, as in first principles.",
@@ -898,23 +905,23 @@ EXPAND_AND_FACTORISE = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Algebra, then Expand.",
+            "Press [menu], then choose Algebra, then Expand.",
             (Key("menu"), Menu(("Algebra", "Expand"))),
             Entry("expand()"),
         ),
         Step(
-            "Type (x+2)(x-5) and press enter.",
+            "Type (x+2)(x-5) and press [enter].",
             (Type("expand((x+2)(x-5))"), Key("enter")),
             Result("x^2-3*x-10"),
             expect="x^2-3*x-10",
         ),
         Step(
-            "Press menu, then choose Algebra, then Factor.",
+            "Press [menu], then choose Algebra, then Factor.",
             (Key("menu"), Menu(("Algebra", "Factor"))),
             Entry("factor()"),
         ),
         Step(
-            "Type x^2-x-6 and press enter.",
+            "Type x^2-x-6 and press [enter].",
             (Type("factor(x^2-x-6)"), Key("enter")),
             Result("(x-3)*(x+2)"),
             why="Factor works over the rationals. A quadratic with irrational roots comes back "
@@ -938,18 +945,18 @@ DIFFERENTIATE = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Calculus, then Derivative.",
+            "Press [menu], then choose Calculus, then Derivative.",
             (Key("menu"), Menu(("Calculus", "Derivative"))),
             why="The derivative template comes with the cursor in its small box, for the variable.",
         ),
         Step(
-            "Type x, press tab, then type x^3-2x.",
+            "Type x, press [tab], then type x^3-2x.",
             (Type("x"), Key("tab"), Type("x^3-2x")),
-            why="tab moves from one box of a template to the next.",
+            why="[tab] moves from one box of a template to the next.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("3*x^2-2"), expect="3*x^2-2"),
+        Step("Press [enter].", (Key("enter"),), Result("3*x^2-2"), expect="3*x^2-2"),
         Step(
-            "Press menu, then choose Calculus, then Derivative at a point.",
+            "Press [menu], then choose Calculus, then Derivative at a point.",
             (Key("menu"), Menu(("Calculus", "Derivative at a point…"))),
             Holds("form=Derivative at a point"),
         ),
@@ -959,7 +966,7 @@ DIFFERENTIATE = Lesson(
             why="The variable is x already. The template comes back with |x=2 after it.",
         ),
         Step(
-            "Type x^3-2x in the box and press enter.",
+            "Type x^3-2x in the box and press [enter].",
             (Type("x^3-2x"), Key("enter")),
             Result("10"),
             why="The gradient of the curve at x = 2.",
@@ -982,12 +989,12 @@ DEFINITE_INTEGRAL = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Calculus, then Integral.",
+            "Press [menu], then choose Calculus, then Integral.",
             (Key("menu"), Menu(("Calculus", "Integral"))),
             why="The integral template comes with the cursor in the lower bound.",
         ),
         Step(
-            "Type 0, tab, 4, tab, x*(4-x), tab, x.",
+            "Type 0, [tab], 4, [tab], x*(4-x), [tab], x.",
             (
                 Type("0"),
                 Key("tab"),
@@ -999,12 +1006,12 @@ DEFINITE_INTEGRAL = Lesson(
             ),
             why="Type the × between x and the bracket: x(4−x) would be read as a function x.",
         ),
-        Step("Press enter.", (Key("enter"),), Result("32/3"), expect="32/3"),
+        Step("Press [enter].", (Key("enter"),), Result("32/3"), expect="32/3"),
         Step(
-            "Press ▲ twice and enter to bring the integral down, then ctrl and enter.",
+            "Press [▲] twice and [enter] to bring the integral down, then [ctrl] and [enter].",
             (Key("up"), Key("up"), Key("enter"), Key("ctrl+enter")),
             Result("10.666667"),
-            why="ctrl enter gives the decimal form of the same integral.",
+            why="[ctrl] then [enter] gives the decimal form of the same integral.",
             expect="10.666667",
         ),
     ),
@@ -1038,14 +1045,14 @@ GRAPH_AND_WINDOW = Lesson(
     start=_GRAPHS,
     steps=(
         Step(
-            "On the entry line f1(x)=, type x^2-4x-5 and press enter.",
+            "On the entry line f1(x)=, type x^2-4x-5 and press [enter].",
             (Type("x^2-4x-5"), Key("enter")),
             Holds("graph:f1"),
-            why="After the 2 of the power, press ▶ to come back down. Enter draws the graph "
-            "and hides the entry line; tab brings it back.",
+            why="After the 2 of the power, press [▶] to come back down. [enter] draws the graph "
+            "and hides the entry line; [tab] brings it back.",
         ),
         Step(
-            "Press menu, then choose Window / zoom, then Window settings.",
+            "Press [menu], then choose Window / zoom, then Window settings.",
             (Key("menu"), Menu(("Window / zoom", "Window Settings…"))),
             Holds("form=Window settings"),
         ),
@@ -1090,37 +1097,37 @@ TURNING_POINT = Lesson(
     start=_PARABOLA,
     steps=(
         Step(
-            "Press menu, then choose Analyze graph, then Minimum.",
+            "Press [menu], then choose Analyze graph, then Minimum.",
             (Key("menu"), Menu(("Analyze graph", "Minimum"))),
             why="The calculator asks for a lower bound and an upper bound that fence the "
             "turning point in.",
         ),
         Step(
-            "Type 0 and press enter, then type 4 and press enter.",
+            "Type 0 and press [enter], then type 4 and press [enter].",
             (Key("0"), Key("enter"), Key("4"), Key("enter")),
             Holds("point=(2,-9)"),
             why="A tap on the graph sets a bound too.",
             expect="(2,-9)",
         ),
         Step(
-            "Press menu, then choose Analyze graph, then Zero.",
+            "Press [menu], then choose Analyze graph, then Zero.",
             (Key("menu"), Menu(("Analyze graph", "Zero"))),
         ),
         Step(
-            "Type 4 and press enter, then type 6 and press enter.",
+            "Type 4 and press [enter], then type 6 and press [enter].",
             (Key("4"), Key("enter"), Key("6"), Key("enter")),
             Holds("point=(5,0)"),
             expect="(5,0)",
         ),
         Step(
-            "Press menu, then choose Trace, then Graph trace.",
+            "Press [menu], then choose Trace, then Graph trace.",
             (Key("menu"), Menu(("Trace", "Graph trace"))),
         ),
         Step(
-            "Type 0 and press enter, then press enter again.",
+            "Type 0 and press [enter], then press [enter] again.",
             (Key("0"), Key("enter"), Key("enter")),
             Holds("point=(0,-5)"),
-            why="A typed x takes the trace there; the second enter leaves the point on the "
+            why="A typed x takes the trace there; the second [enter] leaves the point on the "
             "graph: the y-intercept.",
             expect="(0,-5)",
         ),
@@ -1150,21 +1157,21 @@ WHERE_GRAPHS_MEET = Lesson(
     start=Start(pages=("graphs",), data=(("f1", "x^2"), ("f2", "x+2"))),
     steps=(
         Step(
-            "Press menu, then choose Analyze graph, then Intersection.",
+            "Press [menu], then choose Analyze graph, then Intersection.",
             (Key("menu"), Menu(("Analyze graph", "Intersection"))),
             why="With two graphs on the page it takes both. With more, it asks which.",
         ),
         Step(
-            "Type 0 and press enter, then type 3 and press enter.",
+            "Type 0 and press [enter], then type 3 and press [enter].",
             (Key("0"), Key("enter"), Key("3"), Key("enter")),
             Holds("point=(2,4)"),
             expect="(2,4)",
         ),
         Step(
-            "The tool stays on: type −2 and press enter, then 0 and enter.",
+            "The tool stays on: type −2 and press [enter], then 0 and [enter].",
             (Key("minus"), Key("2"), Key("enter"), Key("0"), Key("enter")),
             Holds("point=(-1,1)"),
-            why="Esc puts the tool away.",
+            why="[esc] puts the tool away.",
             expect="(-1,1)",
         ),
     ),
@@ -1191,13 +1198,13 @@ TABLE_OF_VALUES = Lesson(
     start=_PARABOLA,
     steps=(
         Step(
-            "Press ctrl, then T.",
+            "Press [ctrl], then [T].",
             (Key("ctrl+t"),),
             Holds("table"),
             why="The table sits beside the graph: x from 0 in steps of 1, with f1's values.",
         ),
         Step(
-            "Press menu, then choose Table, then Edit table settings.",
+            "Press [menu], then choose Table, then Edit table settings.",
             (Key("menu"), Menu(("Table", "Edit table settings…"))),
             Holds("form=Table"),
         ),
@@ -1205,7 +1212,7 @@ TABLE_OF_VALUES = Lesson(
             "Set Table start to -2 and Table step to 0.5, then press OK.",
             (Fill("Table start", "-2"), Fill("Table step", "0.5"), Tap("OK")),
             Holds("table=-2,0.5"),
-            why="▲ and ▼ move along the table; it goes on past the rows on show.",
+            why="[▲] and [▼] move along the table; it goes on past the rows on show.",
         ),
     ),
     challenge=Challenge(
@@ -1231,7 +1238,7 @@ DISTRIBUTIONS = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Probability, Distributions, Normal Cdf.",
+            "Press [menu], then choose Probability, Distributions, Normal Cdf.",
             (Key("menu"), Menu(("Probability", "Distributions", "Normal Cdf…"))),
             Holds("form=Normal Cdf"),
             why="Cdf is for a range of values; Pdf is the height of the curve at one value.",
@@ -1244,7 +1251,7 @@ DISTRIBUTIONS = Lesson(
             expect="0.68268949",
         ),
         Step(
-            "Press menu, then choose Probability, Distributions, Binomial Pdf.",
+            "Press [menu], then choose Probability, Distributions, Binomial Pdf.",
             (Key("menu"), Menu(("Probability", "Distributions", "Binomial Pdf…"))),
             Holds("form=Binomial Pdf"),
         ),
@@ -1285,7 +1292,7 @@ SIMULTANEOUS = Lesson(
     start=_START,
     steps=(
         Step(
-            "Press menu, then choose Algebra, Solve system of equations, then Solve system "
+            "Press [menu], then choose Algebra, Solve system of equations, then Solve system "
             "of equations.",
             (
                 Key("menu"),
@@ -1304,12 +1311,12 @@ SIMULTANEOUS = Lesson(
             (Tap("OK"),),
         ),
         Step(
-            "Type x+y=5, press tab, then type x-y=1.",
+            "Type x+y=5, press [tab], then type x-y=1.",
             (Type("x+y=5"), Key("tab"), Type("x-y=1")),
-            why="tab moves to the next equation.",
+            why="[tab] moves to the next equation.",
         ),
         Step(
-            "Press enter.",
+            "Press [enter].",
             (Key("enter"),),
             Result("x=3 and y=2"),
             why="Typing solve(x+y=5 and x-y=1,{x,y}) gives the same.",
@@ -1332,36 +1339,37 @@ COMPLEX_SOLUTIONS = Lesson(
     start=Start(course="specialist"),
     steps=(
         Step(
-            "Type solve(z^2+2z+5=0,z) and press enter.",
+            "Type solve(z^2+2z+5=0,z) and press [enter].",
             (Type("solve(z^2+2z+5=0,z)"), Key("enter")),
             Result("false"),
             why="solve looks for real solutions only, and there are none.",
             expect="false",
         ),
         Step(
-            "Press menu, then choose Algebra, Complex, then Solve.",
+            "Press [menu], then choose Algebra, Complex, then Solve.",
             (Key("menu"), Menu(("Algebra", "Complex", "Solve"))),
             Entry("cSolve()"),
         ),
         Step(
-            "Type z^2+2z+5=0,z and press enter.",
+            "Type z^2+2z+5=0,z and press [enter].",
             (Type("cSolve(z^2+2z+5=0,z)"), Key("enter")),
             Result("z=-1+2*ⅈ or z=-1-2*ⅈ"),
             why="cSolve gives the complex solutions too.",
             expect="z=-1+2*ⅈ or z=-1-2*ⅈ",
         ),
         Step(
-            "Type 1+ⅈ, then press menu and choose Number, Complex number tools, Convert to polar.",
+            "Type 1+ⅈ, then press [menu] and choose Number, Complex number tools, Convert to "
+            "polar.",
             (
                 Type("1+ⅈ"),
                 Key("menu"),
                 Menu(("Number", "Complex number tools", "Convert to polar")),
             ),
             Entry("1+ⅈ▶Polar"),
-            why="ⅈ is on the π key's list.",
+            why="ⅈ is on the [π] key's list.",
         ),
         Step(
-            "Press enter.",
+            "Press [enter].",
             (Key("enter"),),
             Result("ⅇ^(ⅈ*π/4)*√(2)"),
             why="In Radian mode the polar form is r·ⅇ^(ⅈθ): here r = √2 and θ = π/4.",

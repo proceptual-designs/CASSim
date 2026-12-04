@@ -85,7 +85,7 @@ def test_lessons_are_short_and_tagged() -> None:
 def test_another_key_does_not_run_and_the_wanted_one_does() -> None:
     state, run = opened(N.SOLVE_FROM_THE_MENU)
     state.run(HANDHELD["enter"])
-    assert run.session.hint == "Press menu."
+    assert run.session.hint == "Press [menu]."
     assert state.menu is None
     state.run(HANDHELD["menu"])
     assert state.menu is not None
@@ -142,7 +142,7 @@ def test_the_doc_menu_is_found_by_its_labels() -> None:
     state.run(HANDHELD["enter"])
     assert N.menu_key(state, ("Settings & status", "Document settings…")) == "doc"
     state.run(HANDHELD["menu"])  # not this step's key
-    assert run.session.hint == "Press doc."
+    assert run.session.hint == "Press [doc]."
     for key in ("doc", "7", "2"):
         state.press_keypad(key)
     assert state.form is not None
@@ -192,7 +192,7 @@ def test_typing_into_a_template_box_is_judged_box_by_box() -> None:
     assert run.entry() == "x"
     assert run.session.next_act == Key("tab")
     state.press_keypad("enter")  # not yet
-    assert run.session.hint == "Press tab."
+    assert run.session.hint == "Press [tab]."
     state.press_keypad("tab")
     assert run.entry() == ""
     assert run.session.target() == L.Target(Type("x^3-2x"), "x")
