@@ -10,12 +10,12 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 
 Type an entry and press **EXE** (or Enter). Each entry and its result stay in the history, and the last 30 are kept.
 
-- **Templates (2D input).** The entry line starts with template input, as on the device. The fraction, root, power, logarithm, nth root and absolute value keys (Math1) and the derivative, integral, limit, sum, product and matrix keys (Math2) put in a template with empty boxes: type in a box, and move to the next with ▶ or Tab. Leave the integral's bounds empty for an indefinite integral. The fraction key takes the term before it as the top. The power key after a term goes to the exponent. Tap in the line to put the cursor there; hold to select up to there.
-- **Bigger matrices, and degrees, minutes and seconds.** A matrix key pressed with the cursor inside a matrix makes that matrix bigger: the row matrix key adds a column, the column matrix key adds a row, and the 2×2 key adds one of each, so a 3×3 is the 2×2 key twice. The three-box key (Math1) takes degrees, minutes and seconds, 3°5′6″, and gives the angle in degrees alone (3.085); in line input it is `dms(3,5,6)`. On an empty line the power key raises the last answer, shown as `ans` at once.
-- **Line input.** The keyboard's **Line** key swaps the entry line for a line of text, where the same keys type their line form, such as `diff(` or `log(`; press it again for templates. What is in the line stays. The history shows entries as maths with templates and as typed with line input.
+- **Templates (2D input).** The entry line starts with template input, as on the device. The fraction, root, power, logarithm, nth root and absolute value keys (Math1) and the derivative, integral, limit, sum, product and matrix keys (Math2) put in a template with empty boxes: type in a box, and move on with ▶, or down with ▼, as on the device (Tab does nothing). The integral starts in the expression; tap a bound to fill it, or leave the bounds empty for an indefinite integral. The fraction key puts an empty fraction, cursor in the top, and the power key starts in the exponent (◀ goes back to type the base). x² and x⁻¹ type `^2` and `^(-1)`. The piecewise key (Math3) makes rows of an expression and its condition; press it again inside to add a row. Tap in the line to put the cursor there; hold to select up to there.
+- **Bigger matrices, and degrees, minutes and seconds.** A matrix key pressed with the cursor inside a matrix makes that matrix bigger: the row matrix key adds a column, the column matrix key adds a row, and the 2×2 key adds one of each, so a 3×3 is the 2×2 key twice. The three-box key (Math1) takes degrees, minutes and seconds, 3°5′6″, and gives the angle in degrees alone (617/200, or 3.085 in Decimal); in line input it is `dms(3,5,6)`.
+- **Line input.** The keyboard's **Line** key swaps the entry line for a line of text, where the same keys type their line form, such as `diff(` or `log(`; press it again for templates. What is in the line stays. The history shows each entry as it was entered: as maths if made with templates, as typed if made with line input.
 - **Changing an entry.** Tap or click an entry above, change it and press EXE: that entry is calculated again, and so is every entry below it.
-- **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it: the calculator writes `ans` in front, as the device does.
-- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands, and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` for powers (▶ leaves the exponent), `sqrt(`, `pi` for π and `@e` for e.
+- **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it: the calculator writes `ans` in front, as the device does; on the keypad +, −, ×, ÷ and ^ write it at once on an empty line. An empty bracket, as in `sin()`, also means `ans`. An entry with an error shows a message and stays in the entry line to be put right.
+- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands, and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` and `/` type themselves, `sqrt(`, `pi` for π and `@e` for e.
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 
@@ -26,11 +26,11 @@ Some commands are spelt as the ClassPad spells them, not as the Nspire does: `di
 Choose Graph & Table from the icon panel's **Menu**.
 
 - **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE to draw it; tick or untick a line to show or hide it. Each line can be used in Main too: `y1(2.5)`.
-- **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Auto, Original, Square, Round, Integer, Previous and the quick windows. Drag, pinch or use the mouse wheel to move and zoom.
-- **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point.
-- **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window.
-- **Sketch** draws points, lines, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
-- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step.
+- **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Zoom In and Out, Auto, Original (the window last set in View Window), Square, Round, Integer, Previous, Initialize and the Quick windows. Drag, pinch or use the mouse wheel to move and zoom.
+- **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point. Type a number to go to that x.
+- **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window. With more than one graph, choose the graph with ▲ and ▼ and press EXE. For ∫dx, move the pointer to the lower bound and press EXE, then the upper, or type the bounds.
+- **Sketch** draws points, lines, text, circles, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
+- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step. Type a number on an x cell to change that row's x.
 
 ## Tutorials
 
@@ -51,7 +51,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
 - The piecewise template, and a template for simultaneous equations (type `{x+y=1,x-y=0}` for now).
-- The Catalog's system variables and Program commands, and the Advance keyboard's sequence terms and transforms (greyed there).
-- Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and Sketch's Text and Circle.
+- The Catalog's Program commands (greyed there), and working out the Advance keyboard's transforms (Fourier, Laplace, gamma, delta, Heaviside).
+- Graph & Table's other graph types (parametric, polar, x = and inequalities), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

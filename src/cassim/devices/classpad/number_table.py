@@ -2,28 +2,34 @@
 
 Table Input gives the x values: a start, an end and a step. The table has a column of x and one
 for each ticked y= graph in the Graph Editor, in the editor's order. A cell is written short, to
-fit its column; the selected cell is written in full at the foot of the table.
+fit its column; the selected cell is written in full at the foot of the table, with no name
+before it (the graph's function shows at the top of the table instead).
 
-Our guesses, to check on the emulator (check 2, rows I13 and I14) [TBC]: Table Input starts at
--3, 3 and 1; at most 999 rows; a cell shows six significant digits; a value that is not a real
-number shows `Undefined`. Nothing here imports Flet or SymPy.
+From the emulator (check 2, rows I13, I14 and I20): Table Input starts at 1, 5 and 1; a cell
+holds six characters, sign included (`99.912`, `-0.037`, `0.0123`), and a value of a million or
+more is `1.0ᴇ+6` (two significant digits); a number typed with an x cell selected replaces that
+row's x. Still our guesses [TBC]: at most 999 rows; a small value (below 0.001) also goes to the
+ᴇ form; a negative ᴇ value keeps its two digits (`-1.2ᴇ+8`, seven characters); the foot's full
+value has 15 significant digits; a value that is not a real number shows `Undefined`. Nothing
+here imports Flet or SymPy.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from cassim.devices.classpad.dialect.numbers import decimal_text
-from cassim.graph.scene import Align, Box, Label, Layer, Point, Scene, Segments, Shape, Stroke
+from cassim.graph.scene import Align, Box, Fill, Label, Layer, Point, Scene, Segments, Shape, Stroke
 
 type Function = Callable[[float], float]
 
 TITLE = "Table Input"  # the dialog, as the device names it
 MOST_ROWS = 999  # [TBC]
-CELL_DIGITS = 6  # [TBC] significant digits in a cell
+CELL_WIDTH = 6  # characters in a cell, sign included (check 2, row I13)
+FULL_DIGITS = 15  # significant digits at the foot (row I14: `997071.569812474`)
 UNDEFINED = "Undefined"
 _SHOW_AS_ZERO = 1e-12  # x values built from a step: 0.1·3-0.3 is shown 0
 
@@ -32,8 +38,8 @@ _SHOW_AS_ZERO = 1e-12  # x values built from a step: 0.1·3-0.3 is shown 0
 class TableInput:
     """Table Input's start, end and step."""
 
-    start: float = -3.0
-    end: float = 3.0
+    start: float = 1.0
+    end: float = 5.0
     step: float = 1.0
 
     def __post_init__(self) -> None:
@@ -73,33 +79,59 @@ class Column:
     values: tuple[float | None, ...]
 
 
-def columns(table_input: TableInput, graphs: Sequence[tuple[str, Function]]) -> list[Column]:
-    """The x column, then one for each graph given (name and function), in order."""
+def columns(
+    table_input: TableInput,
+    graphs: Sequence[tuple[str, Function]],
+    typed: Mapping[int, float] | None = None,
+) -> list[Column]:
+    """The x column, then one for each graph given (name and function), in order. `typed`
+    holds the x values typed over rows (row: x)."""
     xs = table_input.xs()
+    for row, x in (typed or {}).items():
+        if 0 <= row < len(xs):
+            xs[row] = x
     found = [Column("x", tuple(xs))]
     found.extend(Column(name, tuple(_value(function, x) for x in xs)) for name, function in graphs)
     return found
 
 
-def cell_text(value: float | None, digits: int = CELL_DIGITS) -> str:
-    """A value as a cell shows it: `digits` significant digits in Normal 1's form."""
+def cell_text(value: float | None, width: int = CELL_WIDTH) -> str:
+    """A value as a cell shows it: as many decimal places as `width` characters hold (the sign
+    and point included), or `1.2ᴇ+6` when the whole part does not leave room for them."""
     if value is None:
         return UNDEFINED
     if value == 0:
         return "0"
     size = Decimal(repr(abs(value)))
-    shown = size.quantize(Decimal(1).scaleb(size.adjusted() - digits + 1), ROUND_HALF_UP)
-    if shown >= Decimal(10) ** digits:  # more whole digits than the cell holds: 1.23457ᴇ+8
-        mantissa, exponent = decimal_text(size, f"sci{digits}").split("ᴇ")
-        text = f"{mantissa.rstrip('0').rstrip('.')}ᴇ{exponent}"
+    room = width - (value < 0)
+    whole = max(1, size.adjusted() + 1)  # digits before the point
+    places = room - whole - 1
+    small = size < _SMALLEST_PLAIN
+    if whole >= room or small:
+        text = decimal_text(size, "sci2")
     else:
-        text = decimal_text(size, f"float{digits}")
+        rounded = size.quantize(Decimal(1).scaleb(-max(0, places)), ROUND_HALF_UP)
+        if rounded.adjusted() + 1 > whole:  # 99999.7 rounds up to a digit more: ᴇ form
+            text = decimal_text(size, "sci2")
+        else:
+            text = format(rounded, "f")
+            text = text.rstrip("0").rstrip(".") if "." in text else text
+    if text == "0":
+        return "0"
     return f"-{text}" if value < 0 else text
 
 
+_SMALLEST_PLAIN = Decimal("0.001")  # [TBC] below this a cell is in the ᴇ form
+
+
 def full_text(value: float | None) -> str:
-    """The selected cell's value, in full (ten digits), for the foot of the table."""
-    return cell_text(value, 10)
+    """The selected cell's value in full (15 significant digits), for the foot of the table."""
+    if value is None:
+        return UNDEFINED
+    if value == 0:
+        return "0"
+    text = decimal_text(Decimal(repr(abs(value))), f"float{FULL_DIGITS}")
+    return f"-{text}" if value < 0 else text
 
 
 def _value(function: Function, x: float) -> float | None:
@@ -129,6 +161,10 @@ class TableCursor:
         self.row = max(0, min(rows - 1, self.row + down))
         self.column = max(0, min(columns - 1, self.column + across))
 
+    def scroll(self, rows: int, shown: int, count: int) -> None:
+        """Scroll the rows by `rows` without moving the selection (the wheel; row I20)."""
+        self.top = max(0, min(max(0, count - shown), self.top + rows))
+
     def keep_in_view(self, shown: int) -> None:
         """Scroll so the selected row is among the `shown` rows."""
         if self.row < self.top:
@@ -142,12 +178,20 @@ def shown_rows(height: float, scale: float = 1.0) -> int:
     return max(1, int(height / (ROW_H * scale)) - 2)
 
 
-def table_scene(
-    table: Sequence[Column], cursor: TableCursor, width: float, height: float, scale: float = 1.0
+def table_scene(  # noqa: PLR0913 (the table, its cursor and size, and the function)
+    table: Sequence[Column],
+    cursor: TableCursor,
+    width: float,
+    height: float,
+    scale: float = 1.0,
+    *,
+    function: tuple[str, str] = ("", "ink"),
 ) -> Scene:
     """The table: the heads, the rows from `cursor.top`, and the foot line with the selected
-    cell in full. Layers: `grid` (lines and heads), `cells` (one label a column, a row a line,
-    as the Nspire's sheet: spike A) and `cursor` (the selected cell's box and the foot)."""
+    cell in full. `function` (`y1=x^3-3·x` and its colour) shows over the heads while a
+    graph's cell is selected (row I14). Layers: `grid` (lines and heads), `cells` (one label a
+    column, a row a line, as the Nspire's sheet: spike A) and `cursor` (the selected cell's box
+    and the foot)."""
     row_h = ROW_H * scale
     size = 12 * scale
     shown = shown_rows(height, scale)
@@ -178,8 +222,10 @@ def table_scene(
             marks.append(box)
         chosen = table[cursor.column]
         value = chosen.values[cursor.row]
-        foot = f"{chosen.name}={full_text(value)}"
-        marks.append(Label(_PAD, height - row_h + 2 * scale, foot, size, "ink"))
+        marks.append(Label(_PAD, height - row_h + 2 * scale, full_text(value), size, "ink"))
+        if function[0] and cursor.column > 0:
+            marks.append(Fill(((0, 0), (width, 0), (width, row_h), (0, row_h)), "screen", 1.0))
+            marks.append(Label(_PAD, 2 * scale, function[0], size, function[1]))
     return Scene(
         width,
         height,

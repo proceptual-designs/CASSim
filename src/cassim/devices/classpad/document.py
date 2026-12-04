@@ -9,6 +9,7 @@ variable comes from the engine and a file never holds a stale answer. Nothing he
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -39,6 +40,7 @@ class Saved:
     graphs: tuple[Graph, ...] = ()  # the Graph Editor's entries that hold an expression
     window: tuple[float, float, float, float] | None = None  # x min, x max, y min, y max
     table: tuple[float, float, float] | None = None  # Table Input: start, end, step
+    scales: tuple[float, float] | None = None  # View Window's x and y scales
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     window: tuple[float, float, float, float] | None = None,
     *,
     table: tuple[float, float, float] | None = None,
+    scales: tuple[float, float] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -76,6 +79,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["window"] = list(window)
     if table is not None:
         graph_table["table_input"] = list(table)
+    if scales is not None:
+        graph_table["scales"] = list(scales)
     document["graph_table"] = graph_table
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
@@ -126,7 +131,24 @@ def loads(text: str) -> Saved:
         graphs,
         window,
         _table_input(part),
+        _scales(part),
     )
+
+
+def _scales(part: object) -> tuple[float, float] | None:
+    """View Window's scales, if the document has them (older ones do not: scale 1)."""
+    scales = part.get("scales") if isinstance(part, dict) else None
+    if scales is None:
+        return None
+    if not (
+        isinstance(scales, list)
+        and len(scales) == 2  # noqa: PLR2004 (x and y)
+        and all(isinstance(v, int | float) and not isinstance(v, bool) for v in scales)
+        and all(0 < v < math.inf for v in scales)
+    ):
+        msg = "the View Window's scales are damaged"
+        raise DocumentFileError(msg)
+    return float(scales[0]), float(scales[1])
 
 
 def _name(name: object) -> str:

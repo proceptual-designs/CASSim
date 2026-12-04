@@ -25,6 +25,7 @@ from cassim.device.wizard import Field, Wizard
 
 __all__ = [
     "ACTION",
+    "CLEAR_VARIABLES",
     "EDIT",
     "EXPRESSION_FIELD",
     "INTERACTIVE",
@@ -50,8 +51,9 @@ class Item:
     items: tuple[Item, ...] = ()
 
 
-# Labels that differ from the command typed: the product is drawn ∏ (book p. 18)
-_LABELS = {"Π": "∏"}
+# Labels that differ from the command typed: the product is drawn ∏ (book p. 18); the
+# quartiles and the list differences as the emulator writes them (check 2, G7e)
+_LABELS = {"Π": "∏", "Q1": "Q₁", "Q3": "Q₃", "ΔList": "⊿list"}
 
 
 def _c(name: str, text: str = "") -> Item:
@@ -140,21 +142,21 @@ _DISTRIBUTION = _menu(
         ),
     ),
 )
-# The submenus as the emulator shows them (check 1, C0-interactive-financial-submenu); which
-# command sits in which is read from the names, not yet seen [?]
+# The submenus and their commands in the emulator's order (check 1, C0; check 2, G7k and H8)
 _FINANCIAL = _menu(
     "Financial",
     _menu("Simple Interest", *_commands("simpInt simpFV")),
-    _menu("Compound Interest", *_commands("cmpdFV cmpdIR cmpdN cmpdPmt cmpdPV")),
-    _menu("Cash Flow", *_commands("cashIRR cashNFV cashNPV cashPBP")),
+    _menu("Compound Interest", *_commands("cmpdN cmpdIR cmpdPV cmpdPmt cmpdFV")),
+    _menu("Cash Flow", *_commands("cashNPV cashIRR cashPBP cashNFV")),
     _menu("Amortization", *_commands("amortBal amortInt amortPrn amortSumInt amortSumPrn")),
     _menu("Interest Conversion", *_commands("convEff convNom")),
     _menu("Cost/Sell/Margin", *_commands("priceCost priceSell priceMargin")),
     _c("dayCount"),
     _menu(
-        "Bond Calculation", *_commands("bondPriceDate bondPriceTerm bondYieldDate bondYieldTerm")
+        "Bond Calculation", *_commands("bondPriceDate bondYieldDate bondPriceTerm bondYieldTerm")
     ),
 )
+CLEAR_VARIABLES = "Clear All Variables"  # an item that does Edit's, not a command it types
 _BEFORE = (_TRANSFORMATION, _ADVANCED, _CALCULATION, _COMPLEX, _LIST, _MATRIX, _VECTOR, _EQUATION)
 _AFTER = (_DISTRIBUTION, _FINANCIAL)
 
@@ -167,13 +169,15 @@ ACTION = (
         _c("Define", "Define "),
         *_commands("DispStat Clear_a_z"),
         _c("DelVar", "DelVar "),  # a command, not a function: a space, as Define
+        # Edit's Clear All Variables, at the end of the list (check 2, G7l)
+        Item(CLEAR_VARIABLES, command=CLEAR_VARIABLES),
     ),
 )
 # Interactive has the same submenus, its own Assistant, and Define (a dialog) last (book p. 24).
 INTERACTIVE = (*_BEFORE, _INTERACTIVE_ASSISTANT, *_AFTER, _c("Define"))
 
 # Commands the menus offer that are words of the language, not catalog functions.
-WORDS = frozenset({"and", "or", "xor", "not", "Define", "DelVar"})
+WORDS = frozenset({"and", "or", "xor", "not", "Define", "DelVar", CLEAR_VARIABLES})
 # The menus' commands the ClassPad dialect has. Kept here, not read from the catalog, because
 # loading the catalog loads SymPy, which the UI leaves to the engine; a test keeps it in step.
 READY = frozenset(
@@ -285,8 +289,10 @@ EDIT = (
     Choice("Clear All Variables", "clear_variables", rule=True),
     Choice("Clear All", "clear_all"),
 )
-# The Graph window's Zoom and Analysis menus (digest, Graph & Table, pp. 96 and 103-105); the
-# items not built yet keep their places, greyed. Separators wait for the emulator check.
+# The Graph window's Zoom and Analysis menus (digest, Graph & Table, pp. 96 and 103-105; the
+# emulator's order, check 2, rows I1, I12 and I15); the items not built yet keep their places,
+# greyed. The Quick items sit in a Quick submenu at the end of Zoom (`QUICK_MENU`).
+QUICK_MENU = "Quick"
 ZOOM = (  # `classpad.zooms`
     Choice("Box", "box"),
     Choice("Factor", "factor"),
@@ -303,7 +309,7 @@ ZOOM = (  # `classpad.zooms`
     Choice("Quick log(x)", "quick_log"),
     Choice("Quick e^x", "quick_exp"),
     Choice("Quick x^2", "quick_x2"),
-    Choice("Quick −x^2", "quick_minus_x2"),
+    Choice("Quick -x^2", "quick_minus_x2"),
     Choice("Quick Standard", "quick_standard"),
 )
 ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU`)

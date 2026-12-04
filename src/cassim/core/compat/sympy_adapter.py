@@ -7,7 +7,7 @@ from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, localcontext
 from fractions import Fraction
 from itertools import pairwise
 from typing import Any
@@ -229,14 +229,62 @@ def fraction(numerator: int, denominator: int) -> Raw:
     return sp.Rational(numerator, denominator)
 
 
-def decimal(text: str, *, exact: bool, limit: int = 0) -> Raw:
-    """Read a decimal literal: as a fraction in Exact mode, otherwise as a float. With a `limit`,
-    the fraction is the nearest one whose denominator is no larger."""
+def decimal(text: str, *, exact: bool, digits: int = 0) -> Raw:
+    """Read a decimal literal: as a fraction in Exact mode, otherwise as a float. With `digits`,
+    the fraction is a near one, as the ClassPad's Standard mode makes it (`near_fraction`)."""
     plain = text.replace("ᴇ", "e")
-    if exact and limit:
-        nearest = Fraction(plain).limit_denominator(limit)
-        return sp.Rational(nearest.numerator, nearest.denominator)
+    if exact and digits:
+        near = near_fraction(plain, digits)
+        return sp.Rational(near.numerator, near.denominator)
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
+
+
+_NEAR = Fraction(1, 10**14)  # how near a fraction must be (relative)
+
+
+def near_fraction(text: str, digits: int) -> Fraction:
+    """The fraction the ClassPad's Standard mode makes of a typed decimal (SDD-16 4.2).
+
+    Our reading of five emulator values, not a known algorithm: the first convergent of the
+    decimal's continued fraction within 10⁻¹⁴ of it (relative), else the decimal exactly:
+    `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is `3333333333333/10¹³` and
+    `0.234` is `117/500`. A decimal of `digits` (15) or more significant digits is worked in
+    `digits`-digit arithmetic, each step trying the current term rounded to the nearest whole
+    number: that gives the device's `6858705/55555511` for `0.123456789012345`, which no exact
+    reading gives (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
+    """
+    exact = Fraction(text)
+    if exact == 0:
+        return exact
+    sign, exact = (-1 if exact < 0 else 1), abs(exact)
+    typed = Decimal(text.lstrip("+-")).normalize()
+
+    def near(found: Fraction) -> bool:
+        return abs(found - exact) <= _NEAR * exact
+
+    h0, h1, k0, k1 = 0, 1, 1, 0  # the convergents before this one
+    if len(typed.as_tuple().digits) < digits:
+        x = exact
+        while True:
+            term = x.numerator // x.denominator
+            h0, h1, k0, k1 = h1, term * h1 + h0, k1, term * k1 + k0
+            if near(Fraction(h1, k1)) or x == term:
+                return sign * Fraction(h1, k1)
+            x = 1 / (x - term)
+    with localcontext() as context:
+        context.prec, context.rounding = digits, ROUND_HALF_UP
+        y = +typed
+        for _ in range(100):
+            term = int(y.to_integral_value(rounding=ROUND_FLOOR))
+            rounded = int(y.to_integral_value(rounding=ROUND_HALF_UP))
+            tried = Fraction(rounded * h1 + h0, rounded * k1 + k0)
+            if near(tried):
+                return sign * tried
+            h0, h1, k0, k1 = h1, term * h1 + h0, k1, term * k1 + k0
+            if y == term:
+                return sign * Fraction(h1, k1)
+            y = 1 / (y - term)
+    return sign * exact
 
 
 def approximate(raw: Raw) -> Raw:
@@ -774,6 +822,26 @@ def _split_quotient(raw: Raw) -> tuple[Raw, Raw]:
     return _unevaluated_product(top), _unevaluated_product(bottom)
 
 
+def _linear_factors_by_root(factors: list[Raw]) -> list[Raw]:
+    """A product of linear factors in one variable in order of their roots, lowest first:
+    `(x+1)·(x-1)` (ClassPad check 2, K11). Any other product keeps its order."""
+    numbers = [f for f in factors if not f.free_symbols]
+    rest = [f for f in factors if f.free_symbols]
+    symbols = set().union(*(f.free_symbols for f in rest)) if rest else set()
+    if len(rest) < 2 or len(symbols) != 1:  # noqa: PLR2004
+        return factors
+    (variable,) = symbols
+    roots: list[tuple[float, Raw]] = []
+    for factor in rest:
+        if not isinstance(factor, sp.Add) or sp.degree(factor, variable) != 1:
+            return factors
+        found = sp.solve(factor, variable)
+        if len(found) != 1 or not found[0].is_real:
+            return factors
+        roots.append((float(found[0]), factor))
+    return [*numbers, *(factor for _, factor in sorted(roots, key=lambda pair: pair[0]))]
+
+
 def _surds_after_variables(factors: list[Raw]) -> list[Raw]:
     """A product's factors with any surd (√3) moved after the last factor with a variable:
     TI writes `h^3*√(3)` (emulator check 6, K4). Products with no variable keep their order."""
@@ -904,6 +972,8 @@ class _Printer:
             factors = _integers_before_pi(factors)
         if conventions.surds_after_variables:
             factors = _surds_after_variables(factors)
+        if conventions.factors_by_root:
+            factors = _linear_factors_by_root(factors)
         exponential = conventions.positive_first_beside_exponential and any(
             isinstance(f, sp.exp) for f in factors
         )
@@ -977,7 +1047,11 @@ class _Printer:
     def _logic(self, op: str, raw: Raw) -> ast.Expr:
         if op == "and" and (chain := self._chain(raw)) is not None:
             return chain
-        first, *rest = _ordered(op, raw.args)
+        ordered = _ordered(op, raw.args)
+        if op == "and" and self._conventions.arbitrary_calls:
+            # the ClassPad keeps a condition before a family: `x>0 and x=2·π·constn(1)+π/6`
+            ordered.sort(key=has_arbitrary_integer)
+        first, *rest = ordered
         result = self.node(first)
         for arg in rest:
             result = ast.Binary(op, result, self.node(arg))
@@ -1511,7 +1585,7 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
 
 def separate_families(parts: Sequence[Raw]) -> list[Raw]:
     """Solutions `x=offset+step·n` written as the ClassPad writes them: the offset in
-    (-step/2, step/2], in order of offset, and each family with an integer of its own,
+    [-step/2, step/2), in order of offset, and each family with an integer of its own,
     `{x=2·π·constn(1)-π/3,x=2·π·constn(2)+π/3}` (ClassPad emulator check 1, F2 and F10). Parts
     that are not such families are returned unchanged."""
     families = []
@@ -1534,7 +1608,7 @@ def separate_families(parts: Sequence[Raw]) -> list[Raw]:
             or not offset.is_number
         ):
             return list(parts)
-        offset -= sp.ceiling(ratio - sp.Rational(1, 2)) * step
+        offset -= sp.floor(ratio + sp.Rational(1, 2)) * step  # `π·constn(1)-π/2` (H4c)
         families.append((offset, step, integer, part.lhs))
     families.sort(key=lambda family: float(family[0]))
     written, used = [], set()
@@ -1566,6 +1640,34 @@ def has_arbitrary_integer(raw: Raw) -> bool:
 
 
 _MOST_PICKED = 1000
+
+
+def kept_with(relations: Sequence[Raw], solution: Raw) -> Raw:
+    """`x>0 and x=2·π·n+π/6`: conditions kept before a solution they do not decide, in that
+    order (ClassPad check 2, H5b)."""
+    return sp.And(*relations, solution)
+
+
+def in_order_of_value[T](found: list[T]) -> list[T]:
+    """Solutions `x=300`, `x=60` in order of value, `x=60`, `x=300`, when each is a number;
+    otherwise as they are."""
+    keys = []
+    for item in found:
+        raw = getattr(item, "raw", None)
+        if not isinstance(raw, sp.Eq) or not raw.rhs.is_number or not raw.rhs.is_real:
+            return found
+        keys.append(float(raw.rhs))
+    return [item for _, item in sorted(zip(keys, found, strict=True), key=lambda pair: pair[0])]
+
+
+def solution_meets(solution: Raw, relations: Sequence[Raw]) -> bool | None:
+    """Whether a solution `x=π/3` meets the conditions on x (None if it cannot be told)."""
+    if not isinstance(solution, sp.Eq) or not solution.lhs.is_Symbol:
+        return None
+    held = [truth(relation.subs(solution.lhs, solution.rhs)) for relation in relations]
+    if any(h is False for h in held):
+        return False
+    return True if all(h is True for h in held) else None
 
 
 def family_values(equation: Raw, relations: Sequence[Raw]) -> list[Raw] | None:

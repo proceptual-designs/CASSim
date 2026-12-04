@@ -153,11 +153,12 @@ def test_the_2d_entry_line_takes_the_computers_keys(browser: Browser, site) -> N
         assert app.type_2d("1/4+1/4") == "1/2"
         assert app.type_2d("ans+1") == "3/2"
         assert app.type_2d("+1") == "5/2"  # an operator first works on ans
-        # Tab goes to the fraction's next box and stays the page's: the keys after it still
-        # reach the entry line (it moved the browser's focus too: Simon, 2026-12-04)
+        # Tab does nothing, as on the ClassPad (check 2, K21), and stays the page's: the keys
+        # after it still reach the entry line (it moved the browser's focus: Simon, 2026-12-04)
         page.mouse.click(*FRACTION_KEY)
         page.keyboard.type("1", delay=80)
         page.keyboard.press("Tab")
+        page.keyboard.press("ArrowDown")
         assert app.type_2d("4") == "1/4"
         assert app.type_2d("7*6") == "42"
     finally:

@@ -206,12 +206,41 @@ def _log(host: Host, args: list[Value]) -> Value:
 
 @eager("dms", 1, 3, into=CATALOG)
 def _dms(_host: Host, args: list[Value]) -> Value:
-    """`dms(degrees[,minutes][,seconds])`: the degrees-only value, `dms(3,5,6)` is 3.085 (the
-    user guide's example; minutes and seconds left out are 0). A decimal: a guess, check 2 K17."""
+    """`dms(degrees[,minutes][,seconds])`: the degrees-only value, exact in Standard:
+    `dms(3,5,6)` is 617/200 and `dms(2,30,0)` is 5/2; minutes and seconds left out are 0
+    (ClassPad check 2, K17 and G9b). Decimal mode gives 3.085."""
     total = raw_of(args[0])
     for value, part in zip(args[1:], (60, 3600), strict=False):
         total = total + raw_of(value) / part
-    return Expr(cas.approximate(total))
+    return Expr(total)
+
+
+@lazy("piecewise", 2, 3, into=CATALOG)
+def _piecewise(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`piecewise(condition, value[, otherwise])`: the condition first, and a second row
+    nested as the otherwise, `piecewise(x<0,x^2,piecewise(x≥0,x,1/0))` (ClassPad check 2, G9a
+    and K14). The shared function takes the value first."""
+    run = _shared("piecewise").run
+    return run(host, (args[1], args[0], *args[2:]))  # ty: ignore
+
+
+_SHARED_PROP_FRAC = _shared("propFrac")
+
+
+@eager("propFrac", 1, 2, into=CATALOG)
+def _prop_frac(host: Host, args: list[Value]) -> Value:
+    """As the shared `propFrac`, but a negative number has its fraction first: `propFrac(-7/3)`
+    is `-1/3-2`, while `propFrac(7/3)` is `2+1/3` (ClassPad check 2, K23)."""
+
+    def proper(value: Value) -> Value:
+        raw = raw_of(value)
+        if not (raw.is_Rational and not raw.is_Integer and raw < -1):
+            run = _SHARED_PROP_FRAC.run
+            return run(host, [value])  # ty: ignore
+        whole, rest = cas.proper_fraction_text(-raw)
+        return Shown(Expr(raw), f"-{host.text(Expr(rest))}-{host.text(Expr(whole))}")
+
+    return map_value(proper, args[0])
 
 
 @eager("simplify", 1, into=CATALOG)
