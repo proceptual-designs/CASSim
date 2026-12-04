@@ -16,7 +16,7 @@ import flet as ft
 
 from cassim.app import tutorials_panel as panel
 from cassim.device.keys import Binding
-from cassim.device.lessons import Key, Menu, Mode, Progress, Target, Type, Waiting
+from cassim.device.lessons import Fill, Key, Menu, Mode, Progress, Tap, Target, Type, Waiting
 from cassim.devices.nspire import lessons
 from cassim.devices.nspire.ui.state import Mode as View
 
@@ -29,6 +29,13 @@ BESIDE_MIN = 760  # px of window width from which the panel sits beside the hand
 BELOW_HEIGHT = 230  # px the panel takes under the handheld in a narrower window
 GAP = 12
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
+# Characters no key types itself: the key that opens the list they are chosen from
+_LISTED = {
+    **dict.fromkeys("|<>≠≤≥", "ctrl+="),  # the relations
+    **dict.fromkeys("πⅈⅇ∞θ", "pi"),  # the π key's symbols
+    "{": "ctrl+)",
+    "[": "ctrl+(",
+}
 
 
 def _safe_update(control: ft.Control) -> None:
@@ -126,20 +133,24 @@ class Tutorials:
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key's name, a menu path with its numbers, or the
         next character to type."""
-        act = target.act
+        act, run, state = target.act, self.run, self.app.state
         match act:
+            case Menu(path) if state.menu is None or not state.menu.open:
+                text = lessons.menu_key(state, path)
             case Menu(path):
-                state = self.app.state
-                if state.menu is None or not state.menu.open:
-                    return "menu"
                 numbers = lessons.menu_numbers(state, path)
-                return "  ".join(f"{n} {label}" for n, label in zip(numbers, path, strict=True))
+                text = "  ".join(f"{n} {label}" for n, label in zip(numbers, path, strict=True))
             case Type():
-                return target.char
+                text = "▶" if run is not None and self._leave(run, target) else target.char
+            case Fill(field, value):
+                text = f"{field}: {value}"
+            case Tap(name):
+                text = name
             case Key(name):
-                return name.replace("+", " ")
+                text = name.replace("+", " ")
             case _:
-                return str(act)
+                text = str(act)
+        return text
 
     def glowing(self) -> str:
         """The keypad key that should glow now ("" for none)."""
@@ -150,19 +161,30 @@ class Tutorials:
         match target.act:
             case Key(name):
                 return name
-            case Menu():
+            case Menu(path):
                 state = self.app.state
-                return "" if state.menu is not None and state.menu.open else "menu"
+                if state.menu is not None and state.menu.open:
+                    return ""
+                return lessons.menu_key(state, path)
             case Type():
-                return self._typing_key(target.char)
+                assert run is not None
+                return "right" if self._leave(run, target) else self._typing_key(target.char)
             case _:
-                return ""
+                return ""  # a dialog's box or button: the panel names it
+
+    @staticmethod
+    def _leave(run: lessons.LessonRun, target: Target) -> bool:
+        """Whether the cursor must come down out of an exponent before the next character:
+        it is still up there and the next character is an operator, a bracket or a sign."""
+        return run.nested() and bool(target.char) and not target.char.isalnum()
 
     def _typing_key(self, char: str) -> str:
         """The keypad key that types `char` ("" when none does: it is typed on a computer)."""
         names = {key.name for row in self.app.state.keypad for key in row}
         if char in names:
             return char
+        if char in _LISTED:
+            return _LISTED[char]
         name = lessons.key_name(Binding("insert", char)) if char else ""
         return name if name.rpartition("+")[2] in names else ""
 
