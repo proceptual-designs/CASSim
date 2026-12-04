@@ -311,3 +311,91 @@ def test_a_tap_on_the_graph_makes_it_the_active_window() -> None:
     assert app.active_window == "editor"
     app._graph_tap(SimpleNamespace(local_position=None))  # ty: ignore[invalid-argument-type]
     assert app.active_window == "graph"
+
+
+def _arrows_keep_the_graph(app: ClassPadApp) -> list[str]:
+    """Press the computer's and the skin's arrows several times, after a closing menu gave the
+    focus back to a Graph Editor line; the graph keeps the window. The readouts seen."""
+    app._graph_focused(app.graph_line)  # what a menu closing does (Simon, 2026-12-05)
+    line = app.graph_line
+    seen = []
+    for press in ("Arrow Right", "Arrow Right", "Arrow Left", "▶", "▶", "◀", "▼", "▲"):
+        if press.startswith("Arrow"):
+            app.on_key(key_event(press))
+        else:
+            press_skin(app, press)
+        assert app.analysis is not None
+        assert app.analysis.active, press
+        assert app.active_window == "graph", press
+        assert not app.editor_focused
+        assert app.graph_line in (line, app.analysis.name)
+        seen.append(readout(app))
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("item", "graphs"),
+    [
+        ("root", ("x^3-3x",)),
+        ("min", ("x^3-3x",)),
+        ("max", ("x^3-3x",)),
+        ("y_intercept", ("x^2-1",)),
+        ("inflection", ("x^3-3x",)),
+        ("intersection", ("x^2", "x+2")),
+    ],
+)
+def test_g_solves_answers_keep_the_arrow_keys(item: str, graphs: tuple[str, ...]) -> None:
+    """FR-GRAPH-003: after a G-Solve answer ◀ ▶ step through the answers and ▲ ▼ change
+    graph, a couple of presses or many, and the Graph Editor never takes the keys (Simon,
+    2026-12-05: "using the arrows goes back to the function input after a couple of taps")."""
+    app = handheld(line=True)
+    app.show_app("graph")
+    for n, expression in enumerate(graphs, start=1):
+        define(app, f"y{n}", expression)
+    app.show_graph()
+    app.start_gsolve(item)
+    assert app.analysis is not None
+    if app.analysis.action == "pick":
+        app.press(hard("EXE"))
+    seen = _arrows_keep_the_graph(app)
+    assert all(seen)
+    if item in ("root", "intersection"):
+        assert len(set(seen)) > 1  # ◀ ▶ went to another answer
+
+
+def test_trace_and_the_integrals_pointer_keep_the_arrow_keys() -> None:
+    app = handheld(line=True)
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    define(app, "y2", "x")
+    app.start_trace()
+    seen = _arrows_keep_the_graph(app)
+    assert seen[0] != seen[1]  # ▶ moved the pointer
+    app.press(hard("Esc"))
+    app.start_gsolve("integral")
+    app.press(hard("EXE"))  # y1 picked: ∫dx's pointer for Lower
+    _arrows_keep_the_graph(app)
+    app.press(hard("EXE"))  # Lower fixed
+    app.press(hard("▶"))
+    app.press(hard("EXE"))  # Upper: the answer
+    assert app.analysis is not None
+    assert app.analysis.found
+    _arrows_keep_the_graph(app)
+
+
+def test_the_arrows_on_the_graph_with_nothing_on_it_leave_the_graph_editor_alone() -> None:
+    """A G-Solve that finds nothing ends; the arrows then do nothing, and the Graph Editor's
+    line stays as it was [TBC: the device may scroll the graph; check 3, row O19]."""
+    app = handheld(line=True)
+    app.show_app("graph")
+    define(app, "y1", "x^2+1")
+    app.show_graph()
+    app.start_gsolve("root")
+    page: Any = app.page
+    page.pop_dialog()  # ERROR! Not Found
+    assert app.analysis is None
+    line = app.graph_line
+    press_skin(app, "▲", "▼", "◀", "▶")
+    app.on_key(key_event("Arrow Up"))
+    assert app.graph_line == line
+    assert app.active_window == "graph"

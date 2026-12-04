@@ -4037,7 +4037,7 @@ class ClassPadApp:
         analysing = self.analysis is not None and self.analysis.active
         if analysing and self.app_name == GRAPH_APP and self._analysis_key(action):
             return True
-        if self._on_table() and self._table_key(action):
+        if (self._on_table() and self._table_key(action)) or self._graph_has_arrows(action):
             return True
         if self.box_zoom and action in (kb.ESC, kb.CLEAR):
             self.end_box_zoom()
@@ -4066,6 +4066,17 @@ class ClassPadApp:
             return False
         handler()
         return True
+
+    def _graph_has_arrows(self, action: str) -> bool:
+        """A cursor key while the graph is the active window and nothing on it takes them (a
+        G-Solve that found nothing, say): it does nothing [TBC: the device may scroll the
+        graph; check 3, part O]. It never moves the Graph Editor's line or its caret, which
+        took the window from the graph (Simon, 2026-12-05)."""
+        return (
+            action in (kb.LEFT, kb.RIGHT, kb.UP, kb.DOWN)
+            and self.app_name == GRAPH_APP
+            and self.active_window == menus.GRAPH_WINDOW
+        )
 
     def _clear_key(self) -> None:
         """Clear: Break during a calculation, else an empty entry line."""
