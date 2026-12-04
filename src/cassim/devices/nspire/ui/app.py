@@ -12,7 +12,7 @@ import json
 import os
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 
 import flet as ft
@@ -49,6 +49,7 @@ from cassim.devices.nspire.document import loads
 from cassim.devices.nspire.pages import PAGES
 from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
 from cassim.devices.nspire.runner import Runner, Status
+from cassim.devices.nspire.ui import tutorials
 from cassim.devices.nspire.ui.keypad import STICK_KEY, Keypad
 from cassim.devices.nspire.ui.layout import (
     COMPUTER_COLUMN_PADDING,
@@ -171,11 +172,13 @@ def nspire_menu(
     phone: bool = False,
     use_cutout: bool = True,
     home: bool = False,
-    keypad: bool = False,
+    shown: Collection[str] = (),
 ) -> AppMenu:
     """What the Nspire puts in the CASSim menu: its three views, the Keypad (a panel only in
-    Computer view; Tablet and Handheld always have it), and the cutout on an installed phone."""
+    Computer view; Tablet and Handheld always have it), Tutorials (with it on, only Handheld
+    view: SDD-17 section 14), and the cutout on an installed phone."""
     handheld = view.device
+    keypad, tutorials = "keypad" in shown, "tutorials" in shown  # the panels that are on
     return AppMenu(
         home=home,
         views=NSPIRE_VIEWS,
@@ -188,7 +191,9 @@ def nspire_menu(
                 enabled=not handheld,
                 hint="In Computer view" if handheld else "",
             ),
+            Panel("tutorials", "Tutorials", shown=tutorials),
         ),
+        only_view=Mode.HANDHELD.value if tutorials else "",
         phone=phone,
         cutout=use_cutout if handheld else None,
     )
@@ -237,9 +242,7 @@ class App:
         self.sheet_line = ""  # the debug SHEET line last printed
         self.sheet_selection_line = ""
         self.plan: HandheldPlan | None = None  # the last Handheld arrangement
-        self.shape: tuple[Mode, bool, bool, bool, bool, bool, bool] | None = (
-            None  # what the layout is built from
-        )
+        self.shape: tuple[object, ...] | None = None  # what the layout is built from
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
         # a splitter redraw (`resizing`) or a graph redraw (`plot_queued`) is queued: further drag
         # or pinch steps only add up
@@ -273,6 +276,7 @@ class App:
         )
         self.toolbar = ft.Column(spacing=4)
         self.layout = ft.Container(expand=True)
+        self.tutorials = tutorials.Tutorials(self)
         self.computer_panels: dict[str, ft.Container] = {}
         self.computer_row: ft.Row | None = None
         self.dragged_column: str | None = None  # a column whose header is being dragged
@@ -395,8 +399,8 @@ class App:
     def autosave(self) -> None:
         """Save the document AUTOSAVE_DELAY after the last change, so a reload or crash loses
         nothing (FR-DOC-003). Each change pushes the save back; one save task waits for it."""
-        if self.starting:
-            return
+        if self.starting or self.tutorials.run is not None:
+            return  # a lesson's document is never saved: the student's own is put aside
         self.save_at = time.monotonic() + AUTOSAVE_DELAY
         if not self.save_waiting:
             self.save_waiting = True
@@ -412,6 +416,8 @@ class App:
         """Autosave the document at once, if it changed since the last autosave, and update the
         unsaved-changes marker. This is the working state only: the named copy changes only on
         Save (FR-DOC-010)."""
+        if self.tutorials.run is not None:
+            return
         data = to_dict(self.state.document)
         text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         if text != self.saved:
@@ -483,6 +489,7 @@ class App:
         always in Handheld, whatever start view was saved; with nothing saved, the window's size
         picks the view (and keeps picking it as the window changes, until a view is chosen)."""
         self.appearance_error = await self.shell.load_appearance()
+        await self.tutorials.load()
         saved = await self.shell.read(SYSTEM_KEY)
         if saved is not None:
             self.state.system = System.loads(saved)
@@ -543,6 +550,8 @@ class App:
         self.autosave()
         self.view.refresh()
         self.view.show_pointer(self.pointer)
+        self.tutorials.draw()
+        self.keypad.glow = self.tutorials.glowing()
         self.keypad.refresh()
         if self.state.mode is Mode.COMPUTER:  # the sidebar is not shown in Tablet or Handheld
             self.sidebar.refresh()
@@ -1128,7 +1137,14 @@ class App:
                     phone=self.phone,
                     use_cutout=self.use_cutout,
                     home=self.shell.home is not None,
-                    keypad=self.state.system.computer_keypad,
+                    shown=[
+                        name
+                        for name, on in (
+                            ("keypad", self.state.system.computer_keypad),
+                            ("tutorials", self.tutorials.on),
+                        )
+                        if on
+                    ],
                 ),
             ),
         )
@@ -1143,6 +1159,8 @@ class App:
     def set_mode(self, mode: Mode) -> None:
         if mode is Mode.COMPUTER and self.phone:
             return  # no room on a phone for Computer view and the on-screen keyboard
+        if self.tutorials.on and mode is not Mode.HANDHELD:
+            return  # greyed while Tutorials is on
         self.first_visit = False
         self.state.mode = mode
         self.arrange()
@@ -1371,6 +1389,7 @@ class App:
             "view:handheld": lambda: self.set_mode(Mode.HANDHELD),
             "view:tablet": lambda: self.set_mode(Mode.TABLET),
             "panel:keypad": self.toggle_keypad,
+            "panel:tutorials": self.tutorials.toggle,
             "settings": lambda: self.open_system_settings("Settings"),
             "appearance": self.open_appearance,
             "save": self.documents.save,
@@ -1627,10 +1646,29 @@ class App:
         view = self.view.control
         state = self.state
         system = state.system
-        self.frame.controls = [self.toolbar, self.layout]
         share = system.keypad_share or None  # 0 is auto; a phone always uses it
         margin = PHONE_MARGIN if phone else MARGIN
         width, height = self.handheld_room(phone=phone, full=full, margin=margin)
+        # With Tutorials on, the lesson has the room beside the handheld, or beneath it in a
+        # narrow window (SDD-17 section 3)
+        lesson = self.tutorials
+        beside = lesson.on and lesson.beside
+        if beside and width is not None:
+            width = max(1, width - tutorials.panel.WIDTH - tutorials.GAP)
+        elif lesson.on and height is not None:
+            height = max(1, height - tutorials.BELOW_HEIGHT - tutorials.GAP)
+        if beside:
+            body: ft.Control = ft.Row(
+                [self.layout, lesson.box],
+                spacing=tutorials.GAP,
+                expand=True,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            )
+        elif lesson.on:
+            body = ft.Column([self.layout, lesson.box], spacing=tutorials.GAP, expand=True)
+        else:
+            body = self.layout
+        self.frame.controls = [self.toolbar, body]
         self.frame.spacing = 0  # the toolbar holds only the status line
         units = keypad_units(state.keypad)
         sizing = Sizing(
@@ -1653,7 +1691,16 @@ class App:
         # Tablet with the keypad moved left; not on a phone, which has no bar to move it back
         first = plan.side_by_side and system.keypad_first and not phone
         controls = plan.side_by_side and system.computer_column_controls  # the bar's arrows
-        shape = (state.mode, plan.side_by_side, phone, system.zoom > 1, full, first, controls)
+        shape = (
+            state.mode,
+            plan.side_by_side,
+            phone,
+            system.zoom > 1,
+            full,
+            first,
+            controls,
+            (lesson.on, beside),
+        )
         if shape == self.shape:
             self.size_splitter(plan)
             return
