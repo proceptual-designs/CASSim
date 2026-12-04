@@ -1,0 +1,310 @@
+"""Tutorials in the Nspire app (SDD-17 sections 3, 6 and 7): the panel beside the handheld, the
+lesson's own document with the student's put aside, Show me's playback, and stored progress.
+
+The lessons and the gate are `cassim.devices.nspire.lessons`; the panel is the shared
+`cassim.app.tutorials_panel`. This module joins them to the app.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+from typing import TYPE_CHECKING
+
+import flet as ft
+
+from cassim.app import tutorials_panel as panel
+from cassim.device.keys import Binding
+from cassim.device.lessons import Key, Menu, Mode, Progress, Target, Type, Waiting
+from cassim.devices.nspire import lessons
+from cassim.devices.nspire.ui.state import Mode as View
+
+if TYPE_CHECKING:
+    from cassim.devices.nspire.ui.app import App
+    from cassim.doc.document import Document
+
+PROGRESS_KEY = "tutorials"  # under the Nspire's own storage prefix
+BESIDE_MIN = 760  # px of window width from which the panel sits beside the handheld
+BELOW_HEIGHT = 230  # px the panel takes under the handheld in a narrower window
+GAP = 12
+STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
+
+
+def _safe_update(control: ft.Control) -> None:
+    with contextlib.suppress(RuntimeError, AssertionError):  # not on a page yet
+        control.update()
+
+
+class Tutorials:
+    """The Tutorials panel's state in one app: whether it is on, the lesson open, the student's
+    document while it is put aside."""
+
+    def __init__(self, app: App) -> None:
+        self.app = app
+        self.on = False
+        self.shown = panel.Shown(lessons.LESSONS, Progress())
+        self.run: lessons.LessonRun | None = None
+        self.stash: Document | None = None  # the student's document, during a lesson
+        self.view_before: View | None = None  # the view to return to when Tutorials goes off
+        self.playing = 0  # bumped to stop a Show me playback
+        self.box = ft.Container(visible=False, padding=16, border_radius=12)
+        self.actions = panel.Actions(
+            pick=self.pick,
+            mode=self.set_mode,
+            speed=self.set_speed,
+            start=self.start,
+            stop=self.stop,
+            back=self.back,
+            restart=self.restart,
+            check=self.check,
+            go_on=self.go_on,
+            close=self.toggle,
+        )
+
+    # -- on and off -----------------------------------------------------------------------------
+
+    @property
+    def beside(self) -> bool:
+        """Whether there is room for the panel beside the handheld (else it goes beneath)."""
+        return not self.app.phone and (self.app.page.width or 0) >= BESIDE_MIN
+
+    def toggle(self) -> None:
+        """CASSim > Tutorials. On: the handheld layout, with the lesson beside it. Off: the
+        view the student was in, and their own document if a lesson was open."""
+        app = self.app
+        if self.on:
+            if self.run is not None:
+                self.stop()
+            self.on = False
+            if self.view_before is not None and not app.phone:
+                app.state.mode = self.view_before
+        else:
+            self.on = True
+            self.view_before = app.state.mode
+            app.state.mode = View.HANDHELD
+        self.box.visible = self.on
+        app.shape = None
+        app.arrange()
+        app.refresh()
+
+    async def load(self) -> None:
+        """Stored progress, read once when the app starts."""
+        text = await self.app.shell.read(PROGRESS_KEY)
+        if text:
+            with contextlib.suppress(ValueError):
+                self.shown.progress = Progress.from_dict(json.loads(text))
+
+    def _save(self) -> None:
+        self.app.shell.write(PROGRESS_KEY, json.dumps(self.shown.progress.to_dict()))
+
+    # -- drawing --------------------------------------------------------------------------------
+
+    def draw(self) -> None:
+        """Draw the panel for what is shown now (called with every refresh of the app)."""
+        if not self.on:
+            return
+        run = self.run
+        if run is not None:
+            run.settled()  # an answer may have arrived from the engine
+            session = run.session
+            if session.finished and session.mode is not Mode.TEST:
+                self._finished()
+        theme = self.app.theme
+        look = panel.Look(theme, "Nspire", self.target_text, width=self._width())
+        self.box.content = ft.Column(
+            [panel.build(self.shown, self.actions, look)], scroll=ft.ScrollMode.AUTO
+        )
+        self.box.bgcolor = theme.home_card
+        self.box.border = ft.Border.all(1, theme.chip_edge)
+        self.box.width = self._width() if self.beside else None
+        self.box.height = None if self.beside else BELOW_HEIGHT
+
+    def _width(self) -> float:
+        return panel.WIDTH if self.beside else max(240.0, (self.app.page.width or 360) - 2 * GAP)
+
+    def target_text(self, target: Target) -> str:
+        """What the panel's Next box says: the key's name, a menu path with its numbers, or the
+        next character to type."""
+        act = target.act
+        match act:
+            case Menu(path):
+                state = self.app.state
+                if state.menu is None or not state.menu.open:
+                    return "menu"
+                numbers = lessons.menu_numbers(state, path)
+                return "  ".join(f"{n} {label}" for n, label in zip(numbers, path, strict=True))
+            case Type():
+                return target.char
+            case Key(name):
+                return name.replace("+", " ")
+            case _:
+                return str(act)
+
+    def glowing(self) -> str:
+        """The keypad key that should glow now ("" for none)."""
+        run = self.run
+        target = run.session.target() if run is not None else None
+        if target is None:
+            return ""
+        match target.act:
+            case Key(name):
+                return name
+            case Menu():
+                state = self.app.state
+                return "" if state.menu is not None and state.menu.open else "menu"
+            case Type():
+                return self._typing_key(target.char)
+            case _:
+                return ""
+
+    def _typing_key(self, char: str) -> str:
+        """The keypad key that types `char` ("" when none does: it is typed on a computer)."""
+        names = {key.name for row in self.app.state.keypad for key in row}
+        if char in names:
+            return char
+        name = lessons.key_name(Binding("insert", char)) if char else ""
+        return name if name.rpartition("+")[2] in names else ""
+
+    # -- the panel's actions --------------------------------------------------------------------
+
+    def pick(self, lesson_id: str) -> None:
+        self.shown.progress.lesson = lesson_id
+        self._changed()
+
+    def set_mode(self, mode: Mode) -> None:
+        self.shown.progress.mode = mode
+        self._changed()
+
+    def set_speed(self, speed: float) -> None:
+        self.shown.progress.speed = speed
+        self._changed()
+
+    def _changed(self) -> None:
+        self.shown.feedback = ""
+        self._save()
+        self.draw()
+        _safe_update(self.box)
+
+    def _open(self) -> None:
+        """Put the lesson's start document on the calculator, with the gate on."""
+        app = self.app
+        lesson = panel.lesson_shown(self.shown)
+        assert lesson is not None
+        app.state.gate = None
+        app.state.menu = None
+        app.replace(lessons.start_document(app.state, lesson.start))
+        self.run = lessons.LessonRun(app.state, lesson, self.shown.progress.mode)
+        self.shown.session = self.run.session
+        app.state.gate = self.run
+
+    def start(self) -> None:
+        """Start, Play or Start test: the student's document is put aside until the end."""
+        app = self.app
+        if app.busy or self.run is not None:
+            return
+        lesson = panel.lesson_shown(self.shown)
+        if lesson is None:
+            return
+        app.save_now()  # the student's work as it is, before the lesson takes the screen
+        self.stash = app.state.document
+        self.shown.progress.lesson = lesson.id
+        self.shown.feedback = ""
+        self._open()
+        self._save()
+        app.refresh()
+        if self.shown.progress.mode is Mode.SHOW:
+            self.playing += 1
+            app.page.run_task(self._play, self.playing)
+
+    def stop(self) -> None:
+        """End: the gate goes, and the student's own document comes back."""
+        app = self.app
+        self.playing += 1
+        app.state.gate = None
+        app.state.menu = None
+        self.run = None
+        self.shown.session = None
+        self.shown.feedback = ""
+        if self.stash is not None:
+            app.replace(self.stash)
+            self.stash = None
+        app.refresh()
+
+    def _finished(self) -> None:
+        run = self.run
+        if run is None or run.session.lesson.id in self.shown.progress.finished:
+            return
+        self.shown.progress.finished.add(run.session.lesson.id)
+        self._save()
+
+    def back(self) -> None:
+        """Back: the lesson's document is built again and the earlier steps replayed unseen."""
+        run = self.run
+        if run is None or self.app.busy:
+            return
+        self.playing += 1
+        todo = run.session.back()
+        step = run.session.step
+        self._open()
+        new = self.run
+        assert new is not None
+        for act in todo:
+            new.perform(act)
+        new.session.step, new.session.done_acts = step, 0
+        self.app.refresh()
+
+    def restart(self) -> None:
+        if self.run is None or self.app.busy:
+            return
+        self.playing += 1
+        self._open()
+        self.app.refresh()
+        if self.shown.progress.mode is Mode.SHOW:
+            self.app.page.run_task(self._play, self.playing)
+
+    def check(self) -> None:
+        run = self.run
+        if run is None:
+            return
+        passed = run.session.check()
+        self.shown.feedback_ok = passed
+        self.shown.feedback = (
+            "That is right. Well done."
+            if passed
+            else "Not yet. " + (run.session.lesson.challenge.hint or "Check your working.")
+        )
+        if passed:
+            self._finished()
+        self.app.refresh()
+
+    def go_on(self) -> None:
+        if self.run is not None:
+            self.run.session.go_on()
+            self.app.refresh()
+
+    async def _play(self, token: int) -> None:
+        """Show me: the route's acts one at a time, each after a pause, waiting for answers."""
+        while token == self.playing and self.run is not None:
+            run, app = self.run, self.app
+            session = run.session
+            if session.waiting is Waiting.FINISHED:
+                self.shown.feedback, self.shown.feedback_ok = (
+                    "That is the whole lesson. Try Guide me next.",
+                    True,
+                )
+                app.refresh()
+                return
+            await asyncio.sleep(STEP_SECONDS / self.shown.progress.speed)
+            if token != self.playing or self.run is not run:
+                return
+            if app.busy or session.waiting is Waiting.RESULT:
+                continue  # the engine has not answered yet
+            if session.waiting is Waiting.DIFFERS:
+                session.go_on()
+            act = session.next_act
+            if act is None:
+                run.settled()
+            else:
+                run.perform(act)
+            app.refresh()

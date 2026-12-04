@@ -70,13 +70,14 @@ cassim/
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
-                            in math_metrics.json, decision 0038), wizard, clipboard, the Profile type; and, until slice 3.0,
+                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17),
+                            wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
   src/cassim/app/            FLET: the shell only (decision 0032): main.py owns Home and lazily mounts the selected device;
                             home.py draws the all-in-one chooser without importing device UI; shell.py is what a device's UI
                             may use (storage, files, clipboard, links, notices, About, install and full screen, the engine
-                            worker); math_canvas.py (maths lines painted on a canvas from device/math_layout.py, decision 0038); saved.py (Open, Save and
+                            worker); math_canvas.py (maths lines painted on a canvas from device/math_layout.py, decision 0038); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); saved.py (Open, Save and
                             Save As on documents kept by name in the app's storage, for any device, decision 0033);
                             sizes.py (phone, narrow, dialog width and touch sizes, SDD-15 8.2); panes.py (boxed
                             panes that collapse, resize and hide: Pseudocode, Scientific);
@@ -87,11 +88,13 @@ cassim/
     classpad/               [placeholder] M8: DEVICE (in the all-in-one bundle from 0.3.0); dialect/ (syntax, conventions,
                             catalogue, format, numbers (SymPy-free), errors, settings; registered, not the default);
                             main.py (Main's history and recalculation); graph_table.py, gsolve.py, number_table.py, zooms.py, sketch.py
-                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); ui/ (Main and Graph & Table, the skin)
+                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); lessons.py (its tutorial lessons, SDD-17);
+                            ui/ (Main and Graph & Table, the skin; tutorials.py: a lesson's run on the app and the Tutorials panel)
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
-                            Graphs models); screen.py, runner.py, document.py; ui/ (FLET: app.py joins state.py to views.py,
+                            Graphs models); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
+                            on the app's state, SDD-17); ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),

@@ -106,6 +106,7 @@ class AppMenu:
     shortcuts: bool = False
     settings: bool = True
     fullscreen: bool = True
+    only_view: str = ""  # a view id: the others are greyed while Tutorials is on (SDD-17)
 
 
 HOME_MENU = AppMenu(settings=False, fullscreen=False)
@@ -113,6 +114,9 @@ HOME_MENU = AppMenu(settings=False, fullscreen=False)
 
 def offline_label(offers: BrowserOffers) -> str:
     return OFFLINE_LABELS.get(offers.offline_state, OFFLINE_LABELS["unsupported"])
+
+
+WHILE_TUTORIALS = "Not while Tutorials is on"
 
 
 def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
@@ -124,11 +128,15 @@ def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
         Item(
             f"{v.label} view",
             f"view:{v.id}",
-            enabled=v.phone or not phone,
+            enabled=(v.phone or not phone) and app.only_view in ("", v.id),
             mark="radio",
             on=v.id == app.view,
             shortcut=v.shortcut,
-            hint="" if v.phone or not phone else NOT_ON_A_PHONE,
+            hint=(
+                NOT_ON_A_PHONE
+                if phone and not v.phone
+                else ("" if app.only_view in ("", v.id) else WHILE_TUTORIALS)
+            ),
         )
         for v in app.views
     ]

@@ -1,0 +1,185 @@
+# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-005, FR-FX-TUT-006
+"""Tutorials in the Nspire app (SDD-17 sections 3, 6 and 7): the panel, the lesson's own document
+and the student's put aside."""
+
+from __future__ import annotations
+
+import flet as ft
+from tests.devices.nspire.test_splitter_drag import handheld_app
+
+from cassim.device.lessons import Mode as LessonMode
+from cassim.devices.nspire import lessons
+from cassim.devices.nspire.pages.calculator import calculator_of
+from cassim.devices.nspire.ui.state import Mode
+
+
+def texts(control: object) -> list[str]:
+    found = []
+    if isinstance(control, ft.Text) and isinstance(control.value, str):
+        found.append(control.value)
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child] if child is not None else []:
+            found.extend(texts(item))
+    return found
+
+
+def typed(app: object, text: str) -> None:
+    app.state.run_action("insert_linear", text)  # ty: ignore[unresolved-attribute]
+
+
+def test_tutorials_goes_to_handheld_view_and_back_to_the_view_before() -> None:
+    """Section 3.2 and section 14 item 2: with Tutorials on only Handheld view is available."""
+    app, _ = handheld_app(1200, 800)
+    app.set_mode(Mode.COMPUTER)
+    app.show_dialog("panel:tutorials")
+    assert app.tutorials.on
+    assert app.state.mode is Mode.HANDHELD
+    assert app.tutorials.box.visible
+    assert app.tutorials.beside  # a wide window: the lesson is beside the handheld
+    assert "Tutorials" in texts(app.tutorials.box)
+    app.show_dialog("view:tablet")
+    assert app.state.mode is Mode.HANDHELD  # greyed: it does nothing
+    app.show_dialog("panel:tutorials")
+    assert not app.tutorials.on
+    assert app.state.mode is Mode.COMPUTER
+
+
+def test_the_handheld_gives_room_to_the_panel_and_a_narrow_window_puts_it_beneath() -> None:
+    app, _ = handheld_app(1200, 800)
+    app.set_mode(Mode.HANDHELD)
+    assert app.plan is not None
+    alone = app.plan.scale
+    app.show_dialog("panel:tutorials")
+    assert app.plan is not None
+    assert app.plan.scale <= alone
+    row = app.frame.controls[1]
+    assert isinstance(row, ft.Row)
+    assert row.controls[1] is app.tutorials.box
+    narrow, _ = handheld_app(600, 900)
+    narrow.show_dialog("panel:tutorials")
+    assert not narrow.tutorials.beside
+    assert isinstance(narrow.frame.controls[1], ft.Column)
+
+
+def test_a_lesson_runs_in_its_own_document_and_the_students_comes_back() -> None:
+    """Section 7: the student's document is put aside, never saved over, and restored."""
+    app, _ = handheld_app(1200, 800)
+    typed(app, "7*6")
+    app.state.run_action("enter")
+    mine = app.state.document
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    assert app.state.document is not mine
+    calculator = calculator_of(app.state.document.current)
+    assert calculator is not None
+    assert calculator.history == []
+    assert app.state.gate is app.tutorials.run
+    saved = app.saved
+    typed(app, "1/3+1/6")
+    app.refresh()
+    assert app.saved == saved  # the lesson's document is not autosaved
+    assert "Step 2 of 4" in texts(app.tutorials.box)
+    app.state.run_action("enter")
+    app.refresh()
+    assert "Step 3 of 4" in texts(app.tutorials.box)
+    app.tutorials.stop()
+    assert app.state.document is mine
+    assert app.state.gate is None
+    assert "Start lesson" in texts(app.tutorials.box)
+
+
+def test_another_key_is_refused_with_a_hint_in_the_panel_and_the_key_glows() -> None:
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.SOLVE_FROM_THE_MENU.id)
+    app.tutorials.start()
+    assert app.tutorials.glowing() == "menu"
+    app.state.run_action("enter")
+    app.refresh()
+    assert "Press menu." in texts(app.tutorials.box)
+    app.press("menu")
+    assert app.state.menu is not None
+    assert "3 Algebra  1 Solve" in texts(app.tutorials.box)
+
+
+def test_finishing_a_lesson_is_remembered_and_back_replays_to_the_step() -> None:
+    """FR-FX-TUT-006: progress goes to the app's own storage."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.LAST_ANSWER.id)
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    for act in lessons.LAST_ANSWER.steps[0].do + lessons.LAST_ANSWER.steps[1].do:
+        run.perform(act)
+    app.refresh()
+    assert run.session.step == 2
+    app.tutorials.back()  # at the step's start: to the one before, with step 1 replayed
+    again = app.tutorials.run
+    assert again is not None
+    assert again.session.step == 1
+    assert again.entry() == "12*15"
+    for step in lessons.LAST_ANSWER.steps[1:]:
+        for act in step.do:
+            again.perform(act)
+    app.refresh()
+    assert "Lesson complete" in texts(app.tutorials.box)
+    assert app.tutorials.shown.progress.finished == {lessons.LAST_ANSWER.id}
+    app.tutorials.stop()
+    assert "1 of 4 done" in texts(app.tutorials.box)
+
+
+def test_test_me_leaves_the_keys_free_and_checks_the_answer() -> None:
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.set_mode(LessonMode.TEST)
+    app.tutorials.start()
+    app.tutorials.check()
+    assert any(text.startswith("Not yet.") for text in texts(app.tutorials.box))
+    typed(app, "3/4-1/8")
+    app.state.run_action("enter")
+    app.tutorials.check()
+    assert "That is right. Well done." in texts(app.tutorials.box)
+
+
+def ringed(app: object) -> list[str]:
+    """The keypad keys drawn with the lesson's ring."""
+    keypad = app.keypad  # ty: ignore[unresolved-attribute]
+    accent = keypad.theme.panel_accent
+    found = []
+    for row, keys in zip(keypad.control.controls, keypad.state.keypad, strict=True):
+        for control, key in zip(row.controls, keys, strict=True):
+            box = control
+            while box is not None and not isinstance(box, ft.Container):
+                box = getattr(box, "content", None)
+            border = getattr(box, "border", None)
+            if border is not None and border.top is not None and border.top.color == accent:
+                found.append(key.name)
+    return found
+
+
+def test_the_next_key_is_ringed_on_the_keypad() -> None:
+    """Section 5.3: the key to press, then for a typing step the key that types what is
+    missing, and for ctrl enter the modifier first."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    assert ringed(app) == []
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    assert ringed(app) == ["1"]
+    app.press("1")
+    assert ringed(app) == ["div"]
+    typed(app, "/3+1/6")
+    app.refresh()
+    assert ringed(app) == ["enter"]
+    app.press("enter")
+    typed(app, "1/3+1/6")
+    app.refresh()
+    assert ringed(app) == ["ctrl"]
+    app.press("ctrl")
+    assert ringed(app) == ["enter"]
+    app.tutorials.stop()
+    assert ringed(app) == []

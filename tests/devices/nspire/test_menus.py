@@ -795,19 +795,31 @@ def nspire_rows(**facts: Any) -> list[tuple[str, str, str, bool, bool]]:
 def test_the_nspire_numbers_the_shared_sections_and_rules_them_off() -> None:
     """SDD-15 section 4: the shared sections as a numbered panel; each section after the
     first starts with a rule, and ● marks the current view."""
-    assert nspire_rows(view=Mode.COMPUTER, keypad=True) == [
+    assert nspire_rows(view=Mode.COMPUTER, shown=["keypad"]) == [
         ("1", "Computer view", "●", False, True),
         ("2", "Tablet view", "", False, True),
         ("3", "Handheld view", "", False, True),
         ("4", "Keypad", "✓", False, True),
-        ("5", "Fullscreen", "", False, False),
-        ("6", "Settings…", "", True, True),
-        ("7", "Appearance…", "", False, True),
-        ("8", "Install CASSim…", "", True, False),
-        ("9", "Check for updates", "", False, True),
-        ("A", "Offline: unknown", "", False, True),
-        ("B", "Help (wiki)…", "", True, True),
-        ("C", "About CASSim…", "", False, True),
+        ("5", "Tutorials", "", False, True),
+        ("6", "Fullscreen", "", False, False),
+        ("7", "Settings…", "", True, True),
+        ("8", "Appearance…", "", False, True),
+        ("9", "Install CASSim…", "", True, False),
+        ("A", "Check for updates", "", False, True),
+        ("B", "Offline: unknown", "", False, True),
+        ("C", "Help (wiki)…", "", True, True),
+        ("D", "About CASSim…", "", False, True),
+    ]
+
+
+def test_with_tutorials_on_only_handheld_view_can_be_chosen() -> None:
+    """SDD-17 section 14 item 2: the other views are greyed, with the reason."""
+    rows = {row[1]: row for row in nspire_rows(view=Mode.HANDHELD, shown=["tutorials"])}
+    assert rows["Tutorials"][2] == "✓"
+    assert [rows[f"{name} view"][4] for name in ("Computer", "Tablet", "Handheld")] == [
+        False,
+        False,
+        True,
     ]
 
 
