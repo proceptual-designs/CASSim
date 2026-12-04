@@ -26,6 +26,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 - Smaller single-app sites: each holds only what its app needs
 - **Scientific:** the TI-30XS MultiView and TI-34 MultiView keys (on the testing site now), then their table, constant and ▸simp, and lessons in their keys
 - **Nspire:** more of Graphs (scatter plots, relations and the equation templates, parametric, polar and sequence graphs) and more of Notes
+- **Nspire Data & Statistics:** several lists on an axis (stacked box and dot plots, several scatter plots), axis ends and tick spacing typed in place, and bolder box plots (on the testing site once merged)
 - Checking on real iPhones, iPads and Chromebooks
 
 ## Later (planned, not started)

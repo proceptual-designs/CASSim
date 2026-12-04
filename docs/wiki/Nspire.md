@@ -48,7 +48,7 @@ A Problem can hold any mix of these pages, and they share the Problem's variable
 | Calculator | Algebra, calculus, matrices, lists, probability, statistics and finance, with 2D templates |
 | Graphs | Graph functions `f1` to `f99`; Window / zoom; Trace; Analyze graph (zero, minimum, maximum, intersection, inflection, dy/dx, integral and bounded area); a split-screen table of values (Ctrl+T, or **Menu ▸ Table**). Drag to pan, and pinch or use the mouse wheel to zoom |
 | Lists & Spreadsheet | Columns that are lists, formulas, statistics calculations and tests from the sheet, Quick graph and Summary plot. **Menu ▸ Data ▸ Import/export** reads and writes CSV and XLSX files |
-| Data & Statistics | Dot plots, box plots, histograms, normal probability plots, scatter and xy-line plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths |
+| Data & Statistics | Dot plots, box plots, histograms, normal probability plots, scatter and xy-line plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths. **Plot properties ▸ Add X variable** stacks a dot or box plot for each list on one axis, and **Add Y variable** draws a scatter plot for each list. Click a value at the end of an axis, or the first tick value, then click it again to type a new end or tick spacing |
 | Notes | Text, and Math Boxes that work out maths in the Problem (below) |
 
 Greyed menu items are on the handheld but not in CASSim yet. [[What works and what does not yet]] lists what is missing.
