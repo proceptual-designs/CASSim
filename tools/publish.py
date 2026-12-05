@@ -67,7 +67,17 @@ RUNTIME_PACKAGES = ["msgpack", "pyyaml"]
 REPATH_VERSION = "0.9.0"  # Flet's one pure-Python dependency that Pyodide does not ship
 THEME = "#1e1e1e"
 ACCENT = "#6aa9ff"
-DESCRIPTION = "A browser simulation of a CAS calculator for VCE mathematics."
+DESCRIPTION = "Free calculator and programming apps for school mathematics, in the browser."
+# A single-app site's own description, by its device (decision 0048)
+DESCRIPTIONS = {
+    "nspire": "CASSim Noether, a TI-Nspire CX CAS-style calculator for VCE mathematics, in the "
+    "browser.",
+    "classpad": "CASSim Cauchy, a Casio ClassPad II-style calculator for VCE mathematics, in the "
+    "browser.",
+    "prime": "CASSim Pascal, an HP Prime-style calculator for VCE mathematics, in the browser.",
+    "pseudocode": "CASSim Pseudocode & Python: write, run and trace algorithms, in the browser.",
+    "scientific": "CASSim Scientific: the scientific calculators schools use, in the browser.",
+}
 ALWAYS_BLOCK_BROWSER_SHORTCUTS = frozenset(
     {
         "ctrl+g",
@@ -1052,11 +1062,18 @@ def write_dev_icons(assets: Path = APP_ASSETS) -> None:
     )
 
 
+def description(bundle: Bundle) -> str:
+    """The site's description: a single-app site's own, else the shared one."""
+    if bundle.name != "all" and len(bundle.devices) == 1:
+        return DESCRIPTIONS.get(bundle.devices[0], DESCRIPTION)
+    return DESCRIPTION
+
+
 def write_manifest(dist: Path, bundle: Bundle) -> None:
     manifest = {
         "name": bundle.product,
         "short_name": bundle.product,
-        "description": DESCRIPTION,
+        "description": description(bundle),
         "start_url": "./",
         "scope": "./",
         "display": "standalone",
@@ -1095,7 +1112,10 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
         text,
     )
     text = re.sub(
-        r'(<meta name="description" content=")[^"]*"', rf'\g<1>{DESCRIPTION}"', text, count=1
+        r'(<meta name="description" content=")[^"]*"',
+        rf'\g<1>{description(bundle)}"',
+        text,
+        count=1,
     )
     (dist / "manifest.json").unlink(missing_ok=True)
     text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)

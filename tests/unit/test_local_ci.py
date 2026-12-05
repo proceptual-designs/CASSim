@@ -249,7 +249,7 @@ def test_browser_tests_use_two_workers_here_and_one_on_github(
     ("changed", "devices"),
     [
         (["src/cassim/devices/classpad/entry.py"], ("classpad",)),
-        (["src/cassim/devices/classpad/entry.py", "docs/wiki/ClassPad.md"], ("classpad",)),
+        (["src/cassim/devices/classpad/entry.py", "docs/wiki/Cauchy.md"], ("classpad",)),
         (["tests/devices/scientific/test_scientific_ui.py"], ("scientific",)),
         (
             ["src/cassim/devices/classpad/ui/app.py", "src/cassim/devices/scientific/keys.py"],
@@ -294,7 +294,7 @@ def test_a_scoped_run_has_the_devices_tests_the_whole_repository_ones_and_its_br
     assert "tests/devices/nspire/test_menus.py" in nspire.tests
     assert not any(name.startswith("tests/devices/scientific/") for name in nspire.tests)
     with_prose = local_ci.device_scope(
-        ["src/cassim/devices/classpad/entry.py", "docs/wiki/ClassPad.md"], root
+        ["src/cassim/devices/classpad/entry.py", "docs/wiki/Cauchy.md"], root
     )
     assert with_prose is not None
     assert "tests/unit/test_wiki_site.py" in with_prose.tests  # what reads the prose

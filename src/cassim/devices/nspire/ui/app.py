@@ -135,7 +135,7 @@ COMPUTER_PANEL_NAMES = {
 
 # The keys of the two texts kept in browser storage, after the device's prefix (`cassim.`).
 AUTOSAVE_KEY = "autosave"
-HELP_PAGE = "Nspire.html"  # the Nspire's page on the help site
+HELP_PAGE = "Noether.html"  # docs/wiki/Noether.md, its page on the help site
 SYSTEM_KEY = "system"
 # The document is saved this long after the last change, not on every key (decision 0031): saving
 # writes the whole document, and with sheet data that is too slow to do per key.
@@ -361,7 +361,7 @@ class App:
         the settings of the recovered document."""
         self.starting = True  # refresh callbacks can run before the autosave has been recovered
         page = self.page
-        page.title = about.product_name()
+        page.title = f"{about.product_name()} Noether"
         page.fonts = {SYMBOL_FONT: SYMBOL_FONT_FILE}
         page.theme_mode = ft.ThemeMode.DARK
         page.bgcolor = self.theme.background
@@ -724,6 +724,9 @@ class App:
         self.refresh()
 
     def press(self, name: str) -> None:
+        if self.busy and not self.typeahead and self._latch(name):
+            self.refresh()  # [ctrl] lights at once while the engine works: it runs nothing
+            return
         if self.busy:
             if name == "esc":
                 self.typeahead.clear()
@@ -735,6 +738,17 @@ class App:
         self.pointer.hide()  # a key press puts the pointer away
         self.state.press_keypad(name)
         self.refresh()
+
+    def _latch(self, name: str) -> bool:
+        """Whether `name` is a keypad modifier that only latches now ([ctrl] or [shift], not
+        a pair such as ctrl then shift that is a key of its own); it is pressed if so. Queued
+        behind other keys it would change them, so it waits with them instead."""
+        keys = self.state.keypad_keys
+        pending = keys.pending
+        if name not in keys.modifiers or (pending and f"{pending}+{name}" in keys.keymap):
+            return False
+        self.state.press_keypad(name)
+        return True
 
     def hold_keypad_arrow(self, name: str, down: bool) -> None:
         if not down:

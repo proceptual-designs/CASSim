@@ -380,6 +380,11 @@ class Gate(Protocol):
         """A box of the open dialog has a new value (typed, chosen, or put there by Show me)."""
         ...
 
+    def latched(self) -> None:
+        """A keypad modifier ([ctrl], [shift]) was pressed: it runs nothing, so it is never
+        refused, and a refusal's hint from before it no longer applies."""
+        ...
+
 
 class AppState:
     """Everything the views draw. A profile supplies the keymaps and keypad (FR-DEV-007)."""
@@ -638,7 +643,9 @@ class AppState:
         return self.profile.pages.get(str(kind), str(kind))
 
     def press_keypad(self, name: str) -> None:
-        self._perform(self.keypad_keys, name)
+        ran = self._perform(self.keypad_keys, name)
+        if not ran and name in self.keypad_keys.modifiers and self.gate is not None:
+            self.gate.latched()  # ctrl waits for the next key: it is part of the step's key
 
     def key_event(
         self,

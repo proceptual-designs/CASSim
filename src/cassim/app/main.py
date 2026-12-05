@@ -54,7 +54,7 @@ def startup_device(
     if not available:
         msg = "the build contains no devices"
         raise RuntimeError(msg)
-    direct = requested or direct_device(route)
+    direct = devices.ALIASES.get(requested, requested) if requested else direct_device(route)
     if direct in available:
         return direct
     shared = shared_device(route)
@@ -66,11 +66,13 @@ def startup_device(
 
 
 def direct_device(route: str) -> str | None:
-    """Read an app route such as `/app/pseudocode` or `/pseudocode`."""
+    """Read an app route such as `/app/pseudocode` or `/pseudocode`. An app's own name is the
+    same as its id (`/app/noether` is `/app/nspire`; decision 0048)."""
     parts = [part for part in route.lstrip("/").split("/") if part]
     if not parts:
         return None
-    return parts[1] if len(parts) == APP_ROUTE_PARTS and parts[0] == "app" else parts[0]
+    found = parts[1] if len(parts) == APP_ROUTE_PARTS and parts[0] == "app" else parts[0]
+    return devices.ALIASES.get(found, found)
 
 
 class Application:
@@ -91,6 +93,8 @@ class Application:
         self.shell = shell or Shell(page)
         self.bundle_name = bundle_name
         requested = self.options.get("app")
+        if isinstance(requested, str):
+            requested = self.options["app"] = devices.ALIASES.get(requested, requested)
         if requested in getattr(bundle, "PREVIEW", ()) and requested not in available:
             available = (*available, str(requested))  # a device being built, opened by name
         self.available = available

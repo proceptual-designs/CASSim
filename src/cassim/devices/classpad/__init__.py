@@ -1,11 +1,11 @@
-"""The Casio ClassPad II (fx-CP400): M8, SDD-16.
+"""Cauchy, CASSim's Casio ClassPad II-style (fx-CP400) app: M8, SDD-16.
 
 - `dialect/`: its CAS dialect (slice 8d): syntax, catalogue, settings, writing and errors.
 - `main`: the Main application's model, a history of entries and results (slice 8e).
 - `ui/`: its Flet views, imported only by the shell.
 
 It is in the all-in-one bundle (`cassim.bundle.DEVICES`) from 0.3.0: Home opens it on the
-testing and stable sites (FR-PROF-013), and it has a site of its own, classpad.cassim.app
+testing and stable sites (FR-PROF-013), and it has a site of its own, cauchy.cassim.app
 (`cassim.sites`, decision 0043).
 """
 
@@ -17,7 +17,7 @@ from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.entry import KEYMAP
 from cassim.doc.document import PageType, PageTypes
 
-HELP_PAGE = "ClassPad.html"  # docs/wiki/ClassPad.md
+HELP_PAGE = "Cauchy.html"  # docs/wiki/Cauchy.md
 
 
 def status(settings: object) -> str:
@@ -41,7 +41,7 @@ PAGES = PageTypes("classpad", (PageType("main", "Main"),))
 
 DEVICE = Device(
     id="classpad",
-    title="ClassPad",
+    title="Cauchy",  # CASSim's own name (decision 0048)
     profile=PROFILE,
     pages=PAGES,
     engine=Engine("cassim.device.engine", ("sympy", "mpmath"), dialect="classpad"),

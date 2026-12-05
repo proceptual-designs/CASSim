@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Any, Literal, cast
 
+from cassim import devices
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import ti, ti_data
@@ -2155,7 +2156,7 @@ class ScientificState:
             raise DocumentFileError(msg)
         device = data.get("device", "nspire")
         if device != DEVICE_ID:
-            msg = f"this document is for the {device} app, not CASSim Scientific"
+            msg = f"this document is for {devices.app_name(device)}, not CASSim Scientific"
             raise DocumentFileError(msg)
         self.from_dict(data.get("calculator"))
         name = data.get("name", "Untitled")

@@ -1,8 +1,9 @@
 # CASSim
 
 A free, installable family of calculator and programming apps that runs entirely in your browser.
-The current all-in-one build contains Nspire, ClassPad, Pseudocode & Python and Scientific
-apps, with Prime available as a future choice.
+The current all-in-one build contains Noether (TI-Nspire CX CAS-style), Cauchy (Casio ClassPad
+II-style), Pseudocode & Python and Scientific apps, with Pascal (HP Prime-style) planned.
+Checked against the calculators it follows, so practice carries over, with the extras a screen allows.
 
 **Try it: <https://cassim.app/>** (installable as an app; works offline after setup).
 
@@ -10,24 +11,28 @@ apps, with Prime available as a future choice.
 |---|---|---|
 | CASSim (stable) | <https://cassim.app/> | The released all-in-one app. |
 | CASSim (beta) | <https://beta.cassim.app/> | The newest all-in-one build, updated on every merge. May break. |
-| One app alone | <https://nspire.cassim.app/>, <https://classpad.cassim.app/>, <https://pseudo.cassim.app/>, <https://scientific.cassim.app/> | Each app on its own, released with the stable site. |
+| One app alone | <https://noether.cassim.app/>, <https://cauchy.cassim.app/>, <https://pseudo.cassim.app/>, <https://scientific.cassim.app/> | Each app on its own, released with the stable site. |
 | Help | <https://help.cassim.app/> | The user guide; the app's Help link opens it. |
 
 Built for the VCE Mathematics courses, but should be more generally useful.
 Usable on a desktop, laptop, netbook (Chromebook), tablet or a phone.
 
-> **Status: in development.** The all-in-one Home shell is working. Nspire has Calculator, Graphs,
+> **Status: in development.** The all-in-one Home shell is working. Noether has Calculator, Graphs,
 > Lists & Spreadsheet and Data & Statistics; Pseudocode has an integrated editor, run/step and
 > trace-table app. Python execution, translation, Notes and later profiles are still in progress.
 > See [PLAN.md](PLAN.md) and [docs/SRS.md](docs/SRS.md).
 
-CASSim is an independently made simulator for educational purposes.
-Each calculator app's behaviour, layout and menu structure is designed to be familiar to users of
-that calculator without being an exact copy. The first calculator is the TI-Nspire CX CAS; future
-devices keep their own behaviour and corpus.
-It is not affiliated with, endorsed by or sponsored by Texas Instruments. 
-It is not an approved exam calculator and must not be used in assessments that require an approved device. 
-TI-Nspire is a trademark of Texas Instruments.
+CASSim's apps are checked against the calculators they follow, so that using them feels
+familiar and what students practise carries over to the real thing. Where a screen, keyboard
+or touch can do something better, CASSim takes the advantage. The first calculator is the
+TI-Nspire CX CAS; future devices keep their own behaviour and corpus.
+
+CASSim is an independent educational simulator. It is not affiliated with, endorsed by or
+sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an
+approved exam calculator: do not use it in an assessment that requires an approved device.
+TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co.,
+Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and are used
+only to say which calculator an app or layout follows.
 
 ### Design and IP
 
@@ -47,9 +52,9 @@ projects. Wolfram Language and Mathematica are trademarks of Wolfram Research.
 
 - **Home chooser** for the all-in-one app, opened on every launch, with disabled future
   choices.
-- **Nspire calculator app** with an Nspire-like keypad, numbered menus, 2D templates (fractions, roots,
+- **Noether, the TI-Nspire CX CAS-style calculator**, with a TI-Nspire-like keypad, numbered menus, 2D templates (fractions, roots,
   piecewise, systems, calculus) and the document, problem and page model.
-- **Nspire CAS engine** (SymPy and mpmath through Pyodide) that parses TI syntax with a real tokenizer
+- **Noether's CAS engine** (SymPy and mpmath through Pyodide) that parses TI syntax with a real tokenizer
   and parser. Results are judged by symbolic and numeric equality, not TI's exact text.
 - **Data and graph pages** for spreadsheets, statistics, charts and function plotting, sharing the
   Problem's variables.
@@ -107,14 +112,15 @@ instead; this works on the published sites and on a local build of `tools.publis
 
 | Link | Opens |
 |---|---|
-| `https://cassim.app/#/app/nspire` | the Nspire calculator |
-| `https://cassim.app/#/app/classpad` | the ClassPad |
+| `https://cassim.app/#/app/noether` | Noether |
+| `https://cassim.app/#/app/cauchy` | Cauchy |
 | `https://cassim.app/#/app/pseudocode` | Pseudocode & Python |
 | `https://cassim.app/` | Home |
 
-The short forms `#/nspire` and `#/pseudocode` work too, and beta.cassim.app takes the same
-links. A share link (`#/doc=...`) opens the app its document belongs to. A link naming an app that
-is not in the bundle shows Home; a single-app site (nspire.cassim.app and the others) ignores the
+The short forms `#/noether` and `#/pseudocode` work too, and beta.cassim.app takes the same
+links. The device ids still work as names (`#/app/nspire`, `#/app/classpad`), so older links open
+the same apps. A share link (`#/doc=...`) opens the app its document belongs to. A link naming an app that
+is not in the bundle shows Home; a single-app site (noether.cassim.app and the others) ignores the
 link and opens its one app. Developer `#/debug` routes open the first app for the browser tests.
 
 ## Builds
@@ -125,7 +131,7 @@ serve it below a sub-path. Users can install it as an app (PWA); once the offlin
 appears, it works offline. Clearing browser storage removes the offline installation.
 
 The stable and beta sites are the all-in-one app. The build also produces a bundle for each app
-alone (CASSim-TIN, CASSim-CP, CASSim-pseudo and CASSim-Sci); CASSim-Prime is a future build. See
+alone (CASSim Noether, CASSim Cauchy, CASSim-pseudo and CASSim-Sci); CASSim Pascal is a future build. See
 [PLAN.md](PLAN.md) sections 14 and 15 for the sites and releases.
 
 ## Publishing
@@ -140,7 +146,7 @@ under cassim.app (decision 0043). The sites are listed once, in `src/cassim/site
 | beta.cassim.app (testing) | `cassim-beta` | `python -m tools.publish --site cassim-beta` | a merge to `main` that changes the app |
 | help.cassim.app | `cassim-help` | `python -m tools.wiki_site`, from `docs/wiki/` | a merge to `main` that changes the help |
 | cassim.app (stable) | `cassim` | `python -m tools.publish --site cassim` | a push to the `release` branch |
-| nspire.cassim.app, classpad.cassim.app, pseudo.cassim.app, scientific.cassim.app | `cassim-nspire` and so on | `python -m tools.publish --site cassim-nspire` and so on | a push to the `release` branch |
+| noether.cassim.app, cauchy.cassim.app, pseudo.cassim.app, scientific.cassim.app | `cassim-noether` and so on | `python -m tools.publish --site cassim-noether` and so on | a push to the `release` branch |
 
 `tools.publish --site` writes the Worker's `wrangler.json` beside the built files, with its
 address as a custom domain: Cloudflare makes the DNS record and certificate on the first deploy.
@@ -188,6 +194,14 @@ template, limited to this account and the cassim.app zone; if the first deploy c
 domain, add the zone's DNS Edit) and `CLOUDFLARE_ACCOUNT_ID`. A Redirect Rule sends
 `www.cassim.app` to `cassim.app`.
 
+**Short addresses and retired sites (decision 0048).** `n.cassim.app` and `c.cassim.app` are
+Redirect Rules, like `www`, to `https://noether.cassim.app/` and `https://cauchy.cassim.app/`; they
+are made by hand in the Cloudflare dashboard, not deployed (the steps are in
+[decision 0048](docs/decisions/0048-app-names.md)). The old single-app sites, nspire.cassim.app
+and classpad.cassim.app, are not built any more and get no redirect: after the first release
+deploys `cassim-noether` and `cassim-cauchy`, delete the old Workers and their custom domains
+(`npx wrangler delete --name cassim-nspire`, then `--name cassim-classpad`). Ask Simon first.
+
 ## Development
 
 ```
@@ -220,4 +234,4 @@ Released under the [MIT licence](LICENSE), copyright (c) 2026 Simon Tyler and CA
 notices for Flet, Pyodide, SymPy, mpmath, CodeMirror, Flutter and the bundled fonts are in the
 app's About dialog; Flutter's full list is `assets/NOTICES` on each site.
 
-No TI logos, artwork or ROM content are included. 
+No TI, Casio or HP logos, artwork or ROM content are included. 

@@ -1,6 +1,6 @@
 # The views
 
-This page describes the Nspire app's three views. Handheld and Tablet show the calculator itself; Computer gives a larger layout for a keyboard and mouse. All three work by touch. The Pseudocode & Python and Scientific apps have the same three views, described on their own pages.
+This page describes Noether's three views. Handheld and Tablet show the calculator itself; Computer gives a larger layout for a keyboard and mouse. All three work by touch. The Pseudocode & Python and Scientific apps have the same three views, described on their own pages.
 
 ## Handheld
 

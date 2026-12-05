@@ -1,10 +1,10 @@
 # Documents and sharing
 
-This page covers the Nspire app's documents: Problems and pages, moving between pages, saving, files and share links. The other apps save in the same way; their own pages say what they keep.
+This page covers Noether's documents: Problems and pages, moving between pages, saving, files and share links. The other apps save in the same way; their own pages say what they keep.
 
 ## Problems and pages
 
-A **document** holds Problems; a Problem holds pages. Variables belong to a Problem, so a new Problem starts clean, and all the pages of a Problem share its variables. [[Nspire calculator|Nspire]] says what each kind of page does.
+A **document** holds Problems; a Problem holds pages. Variables belong to a Problem, so a new Problem starts clean, and all the pages of a Problem share its variables. [[Noether]] says what each kind of page does.
 
 - **Doc ▸ File ▸ New document** (Ctrl+N) opens on the **Add a page** list. The application you choose becomes page 1.1; closing the list leaves a blank Calculator page.
 - Add a page with Ctrl+I (on the keypad: ctrl then **doc**), or **Doc ▸ Insert**.

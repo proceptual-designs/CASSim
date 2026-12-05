@@ -1,4 +1,4 @@
-# SDD-16. ClassPad device (CASSim-CP)
+# SDD-16. ClassPad device (Cauchy)
 
 Status: plan, agreed with Simon 2026-11-30 (engine, interaction, model and first scope). Nothing is built yet. Requirements: FR-CPD-001 to FR-CPD-005, FR-PROF-001 to FR-PROF-009, NFR-LEG-005, NFR-LEG-006, NFR-LEG-008. Milestone M8 (PLAN.md). The device as a whole is Could (SRS 4.12).
 Conventions: clean room (decision 0028). Behaviour, menu structure, names, syntax and key or tab layouts follow the device; prose, artwork, icons and fonts are CASSim's own.
@@ -7,7 +7,7 @@ Conventions: clean room (decision 0028). Behaviour, menu structure, names, synta
 
 ## 1. Purpose and decisions
 
-The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (classpad.cassim.app, Worker `cassim-classpad`, bundle `cp`; PLAN.md section 15). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
+The `classpad` device is a Casio ClassPad CAS calculator in the all-in-one app and on its own site (cauchy.cassim.app, Worker `cassim-cauchy`, bundle `cp`; PLAN.md section 15; the app is called Cauchy, decision 0048). It lets a VCE student or teacher who uses a ClassPad do the same Methods, Specialist and General work as on the Nspire device, with the ClassPad's own syntax, menus and answer forms.
 
 Decisions (Simon, 2026-11-30):
 
