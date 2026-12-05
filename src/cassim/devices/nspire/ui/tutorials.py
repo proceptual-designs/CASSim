@@ -134,7 +134,9 @@ class Tutorials:
         state = self.app.state
         # Over the handheld the lesson steps aside while a menu or a dialog is on its screen
         self.frame.screen_busy(
-            (state.menu is not None and state.menu.open) or state.form is not None
+            (state.menu is not None and state.menu.open)
+            or state.form is not None
+            or state.screen_form is not None
         )
         theme = self.app.theme
         look = panel.Look(

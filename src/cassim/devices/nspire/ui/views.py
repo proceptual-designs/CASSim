@@ -14,6 +14,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
+from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.press import pressable
 from cassim.app.theme import DARK, Theme
@@ -35,7 +36,7 @@ from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H
 from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.sheet_view import SheetView
-from cassim.devices.nspire.ui.state import MATH_SIZES, SORTER, AppState, Mode
+from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
 from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.devices.nspire.ui.template_icons import HEIGHT as ICON_H
 from cassim.devices.nspire.ui.template_icons import ICONS, Icon, Slot, Stroke
@@ -546,9 +547,7 @@ class CalculatorView:
     def _form_layer(self) -> None:
         """A dialog on the screen (Handheld and Tablet views, decision 0047), over the page."""
         self.form_layer = ft.Container(visible=False, expand=True)
-        self._form_focus: tuple[int, int] | None = None  # the dialog and box last scrolled to
-        self._form_due = False
-        self._form_rows: ft.Column | None = None  # the dialog's rows, which scroll
+        self.form_scroll = screen_form.FormScroll()  # where its rows are scrolled to
 
     def refresh(self) -> None:
         self._refresh()
@@ -560,17 +559,11 @@ class CalculatorView:
         self.form_layer.visible = form is not None
         if form is None:
             self.form_layer.content = None
-            self._form_focus = None
             return
-        look = screen_form.Look(
-            self.theme, self.state.px, self.body_size(), touch=self.touch_screen
+        look = screen_form.Look(self.theme, self.state.px, self.body_size())
+        self.form_layer.content = screen_form.draw(
+            form, look, lambda arg: self.on_action("form", arg), self.form_scroll
         )
-        self.form_layer.content, self._form_rows = screen_form.draw(
-            form, look, lambda arg: self.on_action("form", arg)
-        )
-        here = (id(form), form.focus)
-        self._form_due = here != self._form_focus
-        self._form_focus = here
 
     def _refresh(self) -> None:
         screen = self.state.screen()
@@ -1020,11 +1013,7 @@ class CalculatorView:
 
     def follow_selection(self) -> None:
         """Steer the history after the page update: to its end (the entry line) when that is
-        due, to the picked line, or, for a line picked by a click, back where the view was. An
-        on-screen dialog's rows scroll to its focused box."""
-        if self._form_due:
-            self._form_due = False
-            self._follow_form()
+        due, to the picked line, or, for a line picked by a click, back where the view was."""
         to_end, self._to_end = self._to_end and self._calculator_shown, False
         keep = self._keep if self._held is not None and not self._follow else None
         due = [strip for strip in self._strips.values() if strip.due]
@@ -1046,13 +1035,6 @@ class CalculatorView:
             page.run_task(self.history.scroll_to, offset=keep, duration=0)
         else:
             page.run_task(self.history.scroll_to, scroll_key=_scroll_key())
-
-    def _follow_form(self) -> None:
-        rows = self._form_rows
-        if rows is None:
-            return
-        with contextlib.suppress(RuntimeError):  # not on a page (the tests' stand-in page)
-            rows.page.run_task(rows.scroll_to, scroll_key=screen_form.focus_key(), duration=0)
 
     async def _scroll_to_end(self) -> None:
         """To the end, and again a moment later: the first can run before the new last line is
@@ -1565,14 +1547,19 @@ class CalculatorView:
         if any(other.mark for other in panel.rows) or any(
             other.label.startswith(("✓", "●")) for other in panel.rows
         ):
-            parts.insert(1, label_text(row.mark, size=px(11), color=colour, width=px(10)))
+            mark = (
+                mark_control(row.mark, px(10), colour)
+                if row.mark in GLYPH_MARKS or not row.mark
+                else label_text(row.mark, size=px(11), color=colour, width=px(10))
+            )
+            parts.insert(1, mark)
         if wide and is_shortcut(row.hint):
             hint_colour = colour if on else theme.menu_hint
             parts.append(ft.Text(row.hint, size=px(11), color=hint_colour, no_wrap=True))
         if row.submenu:
             parts.append(label_text("▶", size=px(10), color=colour))
         line = ft.Container(
-            ft.Row(parts, spacing=px(4)),
+            ft.Row(parts, spacing=px(4), vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=(theme.accent if active and row.enabled else theme.key) if on else None,
             padding=ft.Padding.symmetric(horizontal=px(4)),
             height=px(LIST_ROW_H),  # fixed, so a pointer click can find the row
@@ -1741,8 +1728,11 @@ def system_settings_dialog(
     system = state.system
     start = ft.Dropdown(
         label="Start in",
-        value=system.start_mode.value,
-        options=[ft.DropdownOption(key=m.value, text=m.name.title()) for m in Mode],
+        value=system.start_mode.value if system.start_mode else AUTO_VIEW,
+        options=[
+            ft.DropdownOption(key=AUTO_VIEW, text="By window size"),
+            *(ft.DropdownOption(key=m.value, text=m.name.title()) for m in Mode),
+        ],
         width=240,
     )
     size = ft.Dropdown(
@@ -1784,7 +1774,8 @@ def system_settings_dialog(
     )
 
     def apply() -> None:
-        system.start_mode = Mode(start.value or system.start_mode)
+        chosen = start.value or AUTO_VIEW
+        system.start_mode = None if chosen == AUTO_VIEW else Mode(chosen)
         system.letters = letters.value or system.letters
         system.touchpad_pointer = steer.value == "touchpad"
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)

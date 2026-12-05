@@ -717,6 +717,8 @@ def _texts(control: object) -> list[str]:
     found = []
     if isinstance(control, ft.Text) and isinstance(control.value, str):
         found.append(control.value)
+    if isinstance(control, ft.Container) and control.data in ("✓", "●", ""):
+        found.append(control.data)  # a menu's mark, drawn as an icon
     for name in ("content", "controls"):
         child = getattr(control, name, None)
         for item in child if isinstance(child, list) else [child] if child is not None else []:
@@ -742,7 +744,7 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     app, _, page = started()
     assert app.model_label.value == "fx-82"
     assert [item.content for item in app.model_menu.controls] == [x.series for x in LAYOUTS]
-    marks = [item.leading.content.value for item in app.model_menu.controls]
+    marks = [mark(item) for item in app.model_menu.controls]
     assert marks == ["●", "", "", "", "", ""]
     assert [_texts(item) for item in app.badge_model.items] == [
         ["●" if x is LAYOUTS[0] else "", x.series] for x in LAYOUTS
@@ -751,7 +753,7 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     app.badge_model.items[4].on_click(None)
     assert app.layout is target
     assert app.model_label.value == app.badge_model.content.value == target.series
-    assert app.model_menu.controls[4].leading.content.value == "●"
+    assert mark(app.model_menu.controls[4]) == "●"
     app.model_menu.controls[1].on_click(None)
     assert app.layout is LAYOUTS[1]
     title = app.calculator.content.controls[0].controls[0]
@@ -787,7 +789,7 @@ def menu_item(app: ScientificApp, label: str) -> Any:
 
 def mark(item: Any) -> str:
     """The ✓ or ● drawn before a menu item's label ("" when off)."""
-    return item.leading.content.value
+    return item.leading.data
 
 
 def test_a_phone_hides_the_tutorials_and_fills_the_screen() -> None:

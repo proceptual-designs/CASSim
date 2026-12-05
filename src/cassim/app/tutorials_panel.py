@@ -589,6 +589,18 @@ class Frame:
         elif not busy and self._screen_busy and self._back_after:
             self.revealed, self._back_after = True, False
         self._screen_busy = busy
+        self.tab.top = self.tab_top()
+
+    def tab_top(self) -> float:
+        """Where the tab goes, from the top of the box's parent: at the foot of the device's
+        screen, but never below the room (a short or narrow window put it under the screen);
+        and while a menu or dialog is open on the screen, at the screen's top, clear of the
+        buttons at their foot (Simon, 2026-12-05: the tab covered a dialog's Cancel)."""
+        top = self.inset[0]
+        if self._screen_busy:
+            return top
+        lowest = max(0.0, min(self.cover, self.room_height) - TOUCH_TARGET - 6)
+        return top + lowest
 
     def _slide(self) -> None:
         out = not self.beside and not self.revealed
@@ -649,6 +661,6 @@ class Frame:
         self.tab.border = ft.Border.all(1, theme.panel_accent)
         self.tab.border_radius = ft.BorderRadius.only(top_left=12, bottom_left=12)
         self.tab.right = right
-        self.tab.top = top + max(0.0, self.cover - TOUCH_TARGET - 6)
+        self.tab.top = self.tab_top()
         self.box.offset = ft.Offset(1.08, 0) if over and not self.revealed else ft.Offset(0, 0)
         self.tab.visible = self.box.visible and over and not self.revealed

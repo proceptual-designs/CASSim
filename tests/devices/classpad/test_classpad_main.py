@@ -121,6 +121,9 @@ class FakePage(SimpleNamespace):
         super().__init__(
             width=1200, height=800, controls=[], title="", padding=0, bgcolor="",
             theme_mode=None, on_keyboard_event=None, on_resize=None, fonts={},
+            # The view named in the address, as the browser tests do: these tests were written
+            # for Computer view, and a large window now opens in Tablet (Simon, 2026-12-05)
+            url="https://cassim.test/#/classpad/computer",
         )  # fmt: skip
         self.tasks: list[Coroutine[Any, Any, Any]] = []
         self.dialogs: list[ft.AlertDialog] = []
@@ -969,8 +972,9 @@ def test_a_document_too_big_for_a_link_offers_a_file() -> None:
 
 
 def sized(width: int, height: int) -> ClassPadApp:
+    """The app opened in a window of this size, with no view named: the size picks it."""
     shell = FakeShell()
-    shell.page.width, shell.page.height = width, height
+    shell.page.width, shell.page.height, shell.page.url = width, height, "https://cassim.test/"
     app = ClassPadApp(shell)  # ty: ignore[invalid-argument-type]
     asyncio.run(app.start())
     app.toggle_line_input()  # these tests type in line form, as `started` does
@@ -985,7 +989,8 @@ def hard(label: str) -> keyboards.Key:
 
 
 def test_the_window_picks_the_view_until_one_is_chosen() -> None:
-    assert sized(1200, 800).view == "computer"
+    # Tablet on a large window: Computer view only when chosen (Simon, 2026-12-05)
+    assert sized(1200, 800).view == "tablet"
     phone = sized(360, 740)
     assert phone.view == "handheld"
     phone.page.width, phone.page.height = 740, 360  # turned on its side
@@ -1144,6 +1149,7 @@ def test_the_graph_editors_black_labels_show_on_the_dark_panel() -> None:
     """y5 and y10 are drawn in the screen's black: on the device's light screen they stay
     black, and in Computer view, on CASSim's panel, they take the panel's text colour."""
     app = sized(1200, 800)
+    app.cassim_action("view:computer")
     app.show_app("graph")
     theme = app.theme
     assert app.view == "computer"

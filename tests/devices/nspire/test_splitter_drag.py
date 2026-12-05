@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import flet as ft
+import pytest
 
 from cassim.app.shell import Shell
 from cassim.devices.nspire import DEVICE
@@ -45,11 +46,11 @@ def handheld_app(width: float = 1200, height: float = 700) -> tuple[App, FakePag
 
 def test_many_drag_steps_make_one_redraw() -> None:
     app, page = handheld_app()
-    redraws: list[float] = []
+    redraws: list[float | None] = []
     redraw = app.resize_now
-    app.resize_now = lambda: (redraws.append(app.state.system.keypad_share), redraw())[1]  # ty: ignore[invalid-assignment]
+    app.resize_now = lambda: (redraws.append(app.handheld_share), redraw())[1]  # ty: ignore[invalid-assignment]
     for share in (0.30, 0.32, 0.34, 0.36, 0.38):
-        app.state.system.keypad_share = share
+        app.handheld_share = share
         app.resize_soon()
     assert len(page.tasks) == 1  # the later steps only moved the share
     page.run_queued()
@@ -60,19 +61,74 @@ def test_many_drag_steps_make_one_redraw() -> None:
 
 
 def test_a_redraw_rebuilds_only_the_part_whose_scale_changed() -> None:
-    """Here (Tablet view: the keypad beside the screen) the screen is limited by the height of
-    the window, so the splitter changes only the keys' scale: the history is not drawn again."""
-    app, page = handheld_app(1200, 700)
-    app.state.mode = Mode.TABLET
-    app.state.system.keypad_share = 0.2
+    """Here (Handheld view, its splitter dragged) the screen is limited by the width of the
+    window, so the splitter changes only the keys' scale: the history is not drawn again."""
+    app, page = handheld_app(640, 1400)
+    app.handheld_share = 0.2
     app.resize_now()
     screen_scale = app.state.scale
     view_refreshes: list[int] = []
     app.view.refresh = lambda: view_refreshes.append(1)  # ty: ignore[invalid-assignment]
     keys = app.keypad.control.controls
-    app.state.system.keypad_share = 0.22
+    app.handheld_share = 0.22
     app.resize_now()
     assert app.state.scale == screen_scale
     assert view_refreshes == []
     assert app.keypad.control.controls is not keys  # the keys were drawn at their new scale
     assert page.updates >= 2
+
+
+def test_handheld_view_always_opens_in_the_devices_shape() -> None:
+    """Simon, 2026-12-05: Handheld view opens with the screen as wide as the keys, whatever an
+    earlier drag of its splitter chose (the share was kept with the settings and, once dragged,
+    Handheld view never had the device's shape again). A drag now lasts until the view changes."""
+    from cassim.device.keys import keypad_units  # noqa: PLC0415
+    from cassim.devices.nspire.ui.layout import physical_ratio  # noqa: PLC0415
+
+    app, _ = handheld_app(1366, 768)
+    plan = app.plan
+    assert plan is not None
+    units = keypad_units(app.state.keypad)
+    assert plan.pad_scale == pytest.approx(plan.scale * physical_ratio(units[0]))
+    app.split_drag_start(600, 300)
+    app.split_drag_to(600, 360)  # the bar 60 px down: the keys smaller
+    app.resize_now()
+    assert app.handheld_share is not None
+    assert app.plan is not None
+    assert app.plan.pad_scale != pytest.approx(app.plan.scale * physical_ratio(units[0]))
+    app.set_mode(Mode.TABLET)
+    app.set_mode(Mode.HANDHELD)
+    assert app.handheld_share is None
+    assert app.plan.pad_scale == pytest.approx(app.plan.scale * physical_ratio(units[0]))
+    assert "keypad_share" not in app.state.system.dumps()  # not kept with the settings
+
+
+def test_tablets_corner_grip_resizes_the_screen_and_is_kept_for_the_visit() -> None:
+    """Simon, 2026-12-05: a grip at the screen's bottom-right corner in Tablet view makes the
+    screen longer (more lines) or wider, the keys taking the rest; the corner follows the
+    pointer one for one, and the size stays while the app is open."""
+    from cassim.device.keys import keypad_units  # noqa: PLC0415
+    from cassim.devices.nspire.ui.layout import tablet_corner  # noqa: PLC0415
+
+    app, _ = handheld_app(1366, 768)
+    app.set_mode(Mode.TABLET)
+    units = keypad_units(app.state.keypad)
+    plan = app.plan
+    assert plan is not None
+    corner, height = tablet_corner(plan, *units), plan.screen_h
+    assert app.view.control.height == pytest.approx(height)
+    app.screen_drag_start(800, 700)
+    app.screen_drag_to(780, 690)
+    app.screen_drag_to(740, 600)  # positions from the drag's start: 60 left, 100 up
+    app.resize_now()
+    assert app.plan is not None
+    assert tablet_corner(app.plan, *units) == pytest.approx(corner - 60, abs=0.5)
+    assert app.plan.screen_h == pytest.approx(max(height - 100, 240 * app.plan.scale))
+    assert app.view.control.height == pytest.approx(app.plan.screen_h)
+    chosen = app.tablet_screen
+    app.set_mode(Mode.COMPUTER)
+    app.set_mode(Mode.TABLET)
+    assert app.tablet_screen == chosen  # kept for the visit
+    app.reset_split()  # a double-click on the grip
+    assert app.tablet_screen == (None, None)
+    assert app.plan.screen_h == pytest.approx(height)

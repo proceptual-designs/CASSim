@@ -114,11 +114,29 @@ class Mode(StrEnum):
         return self is not Mode.COMPUTER
 
 
+AUTO_VIEW = "auto"  # Settings' Start in: by the window's size
+
+
+def _start_view(data: dict[str, object]) -> Mode | None:
+    """The saved Start in. A `start_view` is the setting itself; an older save has only
+    `start_mode`, whose computer was the default written with every other setting, so it counts
+    as not chosen; Tablet or Handheld there was a choice."""
+    if "start_view" in data:
+        value = data["start_view"]
+        return Mode(value) if isinstance(value, str) and value in tuple(Mode) else None
+    value = data.get("start_mode")
+    if isinstance(value, str) and value in (Mode.TABLET, Mode.HANDHELD):
+        return Mode(value)
+    return None
+
+
 @dataclass
 class System:
     """System Settings: how the app looks, apart from the document (FR-DOC-002)."""
 
-    start_mode: Mode = Mode.COMPUTER
+    # The view Settings' Start in chose; None: by the window's size, Tablet on a large window
+    # and Handheld on a phone (Simon, 2026-12-05: Computer view only when chosen)
+    start_mode: Mode | None = None
     math_size: int = 20  # LaTeX size in the entry and history
     computer_keypad: bool = False  # Computer mode shows the keypad beside the screen
     touchpad_pointer: bool = False  # the centre key steers as a touchpad, not a joystick
@@ -127,14 +145,18 @@ class System:
     computer_keypad_width: float = 320.0
     computer_column_controls: bool = False
     computer_column_headers: bool = False  # a header on each column, to drag it by
-    keypad_share: float = 0.0  # Handheld: the keypad's share of the room (splitter); 0 is auto
     keypad_first: bool = False  # Tablet: the keypad left of the screen
     zoom: float = 1.0  # everything larger or smaller than the fitted size
     letters: str = ""  # keypad letter layout, a name in `Profile.keypads` ("" is the default)
     # The colour theme is shared by every app: `Shell.appearance` (SDD-15 section 7).
 
     def dumps(self) -> str:
-        return json.dumps(asdict(self))
+        data = asdict(self)
+        # `start_view`, not `start_mode`: a saved `start_mode` of computer was the old default,
+        # written with any other setting, so it cannot tell a choice of Computer view
+        del data["start_mode"]
+        data["start_view"] = self.start_mode.value if self.start_mode else None
+        return json.dumps(data)
 
     @classmethod
     def loads(cls, text: str) -> System:
@@ -142,7 +164,7 @@ class System:
         system = cls()
         try:
             data = json.loads(text)
-            system.start_mode = Mode(data["start_mode"])
+            system.start_mode = _start_view(data)
             size = data["math_size"]
             system.math_size = size if size in MATH_SIZES.values() else system.math_size
             system.computer_keypad = data.get("computer_keypad") is True
@@ -168,14 +190,13 @@ class System:
                     if name == "computer_sidebar_width":
                         value = max(value, COMPUTER_MIN_SIDEBAR)
                     setattr(system, name, float(value))
-            for name, low, high in (("keypad_share", 0.0, 0.8), ("zoom", 0.5, 2.0)):
-                value = data.get(name)
-                ok = isinstance(value, int | float) and not isinstance(value, bool)
-                if ok and low <= value <= high:
-                    setattr(system, name, float(value))
+            value = data.get("zoom")
+            ok = isinstance(value, int | float) and not isinstance(value, bool)
+            if ok and 0.5 <= value <= 2.0:  # noqa: PLR2004 (the zoom's range)
+                system.zoom = float(value)
             letters = data.get("letters", "")
             system.letters = letters if isinstance(letters, str) else ""
-        except ValueError, KeyError, TypeError:
+        except ValueError, KeyError, TypeError, AttributeError:
             return cls()
         return system
 

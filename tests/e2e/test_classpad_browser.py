@@ -68,14 +68,15 @@ METHODS_FLOWS: dict[str, tuple[tuple[str, str], ...]] = {
 class ClassPadPage:
     """The ClassPad with its debug lines, typed into as a person would."""
 
-    def __init__(self, page: Page, url: str) -> None:
+    def __init__(self, page: Page, url: str, view: str = "computer") -> None:
+        """`view` is named in the address (Tablet is the first view on a large window)."""
         self.page = page
         self.logs: list[str] = []
         page.on(
             "console",
             lambda m: self.logs.append(m.text) if m.text.startswith("CASSIM:") else None,
         )
-        page.goto(url + "#/classpad/debug", wait_until="load")
+        page.goto(url + f"#/classpad/debug/{view}", wait_until="load")
         # The app's READY (its document recovered) and the engine's, before any typing
         started = self.wait(
             lambda: "CASSIM: READY" in self.logs and "CASSIM: ENGINE READY" in self.logs, 150
@@ -170,7 +171,7 @@ def test_tab_stays_the_calculators_in_handheld_view(browser: Browser, site) -> N
     entry line (on a page without the site's key script it did: Simon, 2026-12-04)."""
     page = browser.new_page(viewport={"width": 430, "height": 900})
     try:
-        app = ClassPadPage(page, site[1])
+        app = ClassPadPage(page, site[1], "handheld")
         page.keyboard.type("1", delay=80)
         page.keyboard.press("Tab")
         page.keyboard.press("Tab")

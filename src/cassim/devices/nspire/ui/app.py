@@ -36,7 +36,7 @@ from cassim.app.keyboard import (
 from cassim.app.repaint import repaint_boundary
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
-from cassim.app.sizes import is_landscape, page_is_phone, repick_view
+from cassim.app.sizes import is_landscape, page_is_phone, repick_view, route_view
 from cassim.core.results import VariableInfo
 from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
@@ -74,6 +74,8 @@ from cassim.devices.nspire.ui.layout import (
     handheld_width,
     keypad_size,
     starting_mode,
+    tablet_corner,
+    tablet_width_for,
 )
 from cassim.devices.nspire.ui.sidebar import Sidebar
 from cassim.devices.nspire.ui.soft_keys import SENTINEL, TYPING_ACTIONS, keys_for
@@ -241,11 +243,11 @@ class App:
         # `#/debug/keytime` shows what each redraw cost in the status line, to measure typing on a
         # Chromebook or phone with no tools (decision 0035 stage 4)
         self.keytime = "keytime" in (page.url or "")
-        self.sheet_line = ""  # the debug SHEET line last printed
-        self.sheet_selection_line = ""
+        self.sheet_line = self.sheet_selection_line = ""  # the debug SHEET lines last printed
         self.plan: HandheldPlan | None = None  # the last Handheld arrangement
         self.shape: tuple[object, ...] | None = None  # what the layout is built from
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
+        self._init_splits()
         # a splitter redraw (`resizing`) or a graph redraw (`plot_queued`) is queued: further drag
         # or pinch steps only add up
         self.resizing = self.plot_queued = self.settling = False
@@ -369,8 +371,12 @@ class App:
         # Pick the view before the first draw, so the page never shows one view and then swaps
         await self.recover_system()
         self.apply_theme()
+        named = route_view(page.url)  # `#/.../computer`: the browser tests' known view
+        if view is None and named is not None and not (self.phone and named == Mode.COMPUTER):
+            view = Mode(named)
         if view is not None:
             self.state.mode = view
+            self.first_visit = False
         self.arrange()
         # The page's key event never reports Shift on its own, so a listener tracks it for
         # shift+click (decision 0019).
@@ -497,8 +503,11 @@ class App:
         if saved is not None:
             self.state.system = System.loads(saved)
             start = self.state.system.start_mode
+            self.first_visit = start is None  # the window's size picks it until one is chosen
             self.state.mode = (
-                starting_mode(self.page.width, self.page.height) if self.phone else start
+                starting_mode(self.page.width, self.page.height)
+                if self.phone or start is None
+                else start
             )
         else:
             self.first_visit = True
@@ -1173,6 +1182,8 @@ class App:
         if self.tutorials.on and mode is not Mode.HANDHELD:
             return  # greyed while Tutorials is on
         self.first_visit = False
+        if mode is Mode.HANDHELD and self.state.mode is not Mode.HANDHELD:
+            self.handheld_share = None  # Handheld view always opens in the device's shape
         self.state.mode = mode
         self.state.screen_form_elsewhere()  # a dialog on the screen moves to Computer's own
         self.arrange()
@@ -1667,7 +1678,6 @@ class App:
         view = self.view.control
         state = self.state
         system = state.system
-        share = system.keypad_share or None  # 0 is auto; a phone always uses it
         margin = PHONE_MARGIN if phone else MARGIN
         width, height = self.handheld_room(phone=phone, full=full, margin=margin)
         lesson = self.tutorials
@@ -1676,24 +1686,14 @@ class App:
         self.frame.controls = [self.toolbar, body]
         self.frame.spacing = 0  # the toolbar holds only the status line
         units = keypad_units(state.keypad)
-        sizing = Sizing(
-            None if phone else share,
-            system.zoom,
-            FULL_RESERVE if full else STATUS_H,
-            margin,
-            not phone,
-            side=state.mode is Mode.TABLET,
-            # Handheld view draws the device in its own proportions, except on a phone, where
-            # the screen and the keys each take the full width (SDD-17 section 3.1)
-            physical=state.mode is Mode.HANDHELD and not phone,
-        )
+        sizing = self._sizing(phone=phone, full=full, margin=margin)
         plan = handheld_plan(width, height, units[0], units[1], sizing)
+        self.plan, self.sizing, self.room = plan, sizing, (width, height)
         sizing = replace(sizing, bar=0) if full else sizing
-        self.plan = plan
         state.scale, state.pad_scale = plan.scale, plan.pad_scale
-        view.width = state.px(SCREEN_W)
-        view.height = (
-            full_screen_height(plan, height, units[1], sizing) if full else state.px(SCREEN_H)
+        view.width, view.height = (
+            state.px(SCREEN_W),
+            self._screen_height(plan, sizing, height, units[1], full=full),
         )
         view.expand = False
         if beside and system.zoom <= 1:  # the handheld's own width, the lesson right beside it
@@ -1729,15 +1729,29 @@ class App:
             return
         self.shape = shape
         # each repaints alone: a key press does not repaint the screen, nor a graph the keys
-        parts: list[ft.Control] = [repaint_boundary(view), repaint_boundary(self.keypad.control)]
+        screen: ft.Control = (  # Tablet: with the screen's corner grip
+            ft.Stack([repaint_boundary(view), self.screen_grip()])
+            if plan.side_by_side and not phone
+            else repaint_boundary(view)
+        )
+        parts: list[ft.Control] = [screen, repaint_boundary(self.keypad.control)]
         if not phone:
             parts.insert(1, self.splitter(plan))
         if first:  # Tablet with the keypad moved left of the screen
             parts.reverse()
         gap = GAP / 2
-        self.layout.alignment = ft.Alignment.CENTER
+        # Tablet: the screen and the keys from the top, so the screen's corner grip follows the
+        # pointer down as the screen grows
+        self.layout.alignment = (
+            ft.Alignment.TOP_CENTER if plan.side_by_side else ft.Alignment.CENTER
+        )
         self.layout.content = (
-            ft.Row(parts, spacing=gap, alignment=ft.MainAxisAlignment.CENTER)
+            ft.Row(
+                parts,
+                spacing=gap,
+                alignment=ft.MainAxisAlignment.CENTER,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            )
             if plan.side_by_side
             else ft.Column(
                 parts,
@@ -1751,6 +1765,42 @@ class App:
                 [ft.Row([self.layout.content], scroll=ft.ScrollMode.AUTO)],
                 scroll=ft.ScrollMode.AUTO,
             )
+
+    def _init_splits(self) -> None:
+        """The splits chosen for the visit, not kept with the settings: Handheld's keypad share
+        (None: the device's shape, as every time Handheld view opens) and Tablet's screen width
+        and height (None: the default split), Simon 2026-12-05."""
+        self.handheld_share: float | None = None
+        self.tablet_screen: tuple[float | None, float | None] = (None, None)
+        self._drag_from: tuple[float, float, float, float] | None = None
+        self.sizing: Sizing = Sizing()  # the last arrangement's, and its room, for drags
+        self.room: tuple[float | None, float | None] = (None, None)
+        self._width_from = 0.0  # Tablet: the screen's width when a drag of the bar started
+
+    def _sizing(self, *, phone: bool, full: bool, margin: float) -> Sizing:
+        state = self.state
+        return Sizing(
+            None if phone else self.handheld_share,
+            state.system.zoom,
+            FULL_RESERVE if full else STATUS_H,
+            margin,
+            not phone,
+            side=state.mode is Mode.TABLET,
+            # Handheld view draws the device in its own proportions, except on a phone, where
+            # the screen and the keys each take the full width (SDD-17 section 3.1)
+            physical=state.mode is Mode.HANDHELD and not phone,
+            screen_w=self.tablet_screen[0],
+            screen_h=self.tablet_screen[1],
+        )
+
+    def _screen_height(
+        self, plan: HandheldPlan, sizing: Sizing, height: float | None, rows: float, *, full: bool
+    ) -> float:
+        """The screen's height: Tablet's as chosen (or as tall as the keys), else its scale's
+        240 lines, or in full screen the height the keys leave."""
+        if plan.screen_h and not (full and self.tablet_screen[1] is None):
+            return plan.screen_h
+        return full_screen_height(plan, height, rows, sizing) if full else self.state.px(SCREEN_H)
 
     def _with_lesson(
         self, width: float | None, height: float | None, margin: float
@@ -2120,9 +2170,67 @@ class App:
         order.insert(order.index(target) + (1 if after else 0), source)
         self.on_system_change()
 
+    def screen_grip(self) -> ft.Control:
+        """Tablet: the grip at the screen's bottom-right corner. A drag makes the screen wider or
+        narrower (the keys take the rest of the row) and taller or shorter (more lines or fewer),
+        the corner following the pointer; a double-click goes back to the default split. The
+        size is kept for the visit (Simon, 2026-12-05)."""
+        theme = self.theme
+        return ft.GestureDetector(
+            ft.Container(
+                ft.Icon(ft.Icons.SOUTH_EAST, size=14, color=theme.key_label),
+                width=22,
+                height=22,
+                alignment=ft.Alignment.BOTTOM_RIGHT,
+                tooltip="Drag to resize the screen; double-click to reset",
+            ),
+            mouse_cursor=ft.MouseCursor.RESIZE_UP_LEFT_DOWN_RIGHT,
+            on_pan_start=lambda e: self.screen_drag_start(e.global_position.x, e.global_position.y),
+            on_pan_update=lambda e: self.screen_drag_to(e.global_position.x, e.global_position.y),
+            on_pan_end=lambda _: self._end_drag(),
+            on_double_tap=lambda _: self.reset_split(),
+            right=0,
+            bottom=0,
+        )
+
+    def screen_drag_start(self, x: float, y: float) -> None:
+        plan = self.plan
+        if plan is None:
+            return
+        corner = tablet_corner(plan, *keypad_units(self.state.keypad))
+        self._drag_from = (x, y, corner, plan.screen_h or self.state.px(SCREEN_H))
+
+    def screen_drag_to(self, x: float, y: float) -> None:
+        """The corner grip is at (x, y): the screen's corner follows it (from where the drag
+        started: a pan's `global_delta` counts from the start, see the tutorial panel's grip)."""
+        if self._drag_from is None:
+            self.screen_drag_start(x, y)
+            return
+        x0, y0, corner, height = self._drag_from
+        zoom = max(self.state.system.zoom, 0.01)
+        chosen_w = self.tablet_screen[0]
+        width, room_h = self.room
+        if not self.state.system.keypad_first and width and room_h:
+            chosen_w = tablet_width_for(
+                corner + (x - x0), width, room_h, *keypad_units(self.state.keypad), self.sizing
+            )
+        self.tablet_screen = (chosen_w, (height + (y - y0)) / zoom)
+        self.resize_soon()
+
+    def _end_drag(self) -> None:
+        self._drag_from = None
+
+    def reset_split(self) -> None:
+        """The default split again: Handheld's device shape, Tablet's first split."""
+        if self.state.mode is Mode.TABLET:
+            self.tablet_screen = (None, None)
+        else:
+            self.handheld_share = None
+        self.resize_now()
+
     def splitter(self, plan: HandheldPlan) -> ft.Control:
         """The bar between the screen and the keypad: drag it to give the screen or the keys more
-        of the window, double-click it to go back to the default (kept with the settings)."""
+        of the window, double-click it to go back to the default (kept for the visit)."""
         side = plan.side_by_side
         theme = self.theme
         grip = ft.Container(
@@ -2132,25 +2240,17 @@ class App:
             bgcolor=theme.key_label,
         )
 
+        def start(e: ft.DragStartEvent) -> None:
+            self.split_drag_start(e.global_position.x, e.global_position.y)
+
         def drag(e: ft.DragUpdateEvent) -> None:
-            if e.global_delta is None or self.plan is None:
-                return
-            delta = e.global_delta.x if self.plan.side_by_side else e.global_delta.y
-            # Dragging towards the screen grows the keypad: the keypad is on the right or at the
-            # bottom, or (Tablet, moved) on the left
-            if self.plan.side_by_side and self.state.system.keypad_first:
-                delta = -delta
-            room = self.plan.extent * max(self.state.system.zoom, 0.01)
-            current = self.state.system.keypad_share or self.plan.share
-            self.state.system.keypad_share = clamp_share(current - delta / room)
-            self.resize_soon()
+            self.split_drag_to(e.global_position.x, e.global_position.y)
 
         def reset(_: object) -> None:
-            self.state.system.keypad_share = 0.0
-            self.on_system_change()
+            self.reset_split()
 
         def done(_: object) -> None:
-            self.shell.write(SYSTEM_KEY, self.state.system.dumps())
+            self._end_drag()
 
         if side:  # Tablet: < | > round the grip swap the screen and the keypad
             first = self.state.system.keypad_first
@@ -2182,8 +2282,10 @@ class App:
             else ft.MouseCursor.RESIZE_UP_DOWN,
             on_double_tap=reset,
             drag_interval=30,
+            on_horizontal_drag_start=start if side else None,
             on_horizontal_drag_update=drag if side else None,
             on_horizontal_drag_end=done if side else None,
+            on_vertical_drag_start=None if side else start,
             on_vertical_drag_update=None if side else drag,
             on_vertical_drag_end=None if side else done,
         )
@@ -2193,6 +2295,37 @@ class App:
         self.holder = ft.Container(detector)  # a column would shrink the bar to its grip
         self.size_splitter(plan)
         return self.holder
+
+    def split_drag_start(self, x: float, y: float) -> None:
+        plan = self.plan
+        if plan is None:
+            return
+        if plan.side_by_side:
+            self.screen_drag_start(x, y)
+            self._width_from = SCREEN_W * plan.scale / max(self.state.system.zoom, 0.01)
+        else:
+            self._drag_from = (x, y, self.handheld_share or plan.share, 0.0)
+
+    def split_drag_to(self, x: float, y: float) -> None:
+        """The bar between the screen and the keys is at (x, y), from where the drag started.
+        Handheld: the keypad's share of the room. Tablet: the screen's width (its right edge
+        follows the bar; with the keys moved left of it, its left edge)."""
+        plan = self.plan
+        if plan is None:
+            return
+        if self._drag_from is None:
+            self.split_drag_start(x, y)
+            return
+        x0, y0, start, _ = self._drag_from
+        if plan.side_by_side and not self.state.system.keypad_first:
+            self.screen_drag_to(x, y0)
+            return
+        if plan.side_by_side:
+            self.tablet_screen = (self._width_from - (x - x0), self.tablet_screen[1])
+        else:
+            room = plan.extent * max(self.state.system.zoom, 0.01)
+            self.handheld_share = clamp_share(start - (y - y0) / room)
+        self.resize_soon()
 
     def swap_keypad(self) -> None:
         """Tablet: put the keypad on the other side of the screen (kept with the settings)."""

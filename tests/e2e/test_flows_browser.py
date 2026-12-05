@@ -32,13 +32,15 @@ FLOWS = [flow for flow in load_flows() if flow.get("browser")]
 class AppPage:
     """A page with the app running, and the results it has printed so far."""
 
-    def __init__(self, page: Page, url: str) -> None:
+    def __init__(self, page: Page, url: str, view: str = "computer") -> None:
+        """`view` is named in the address: the app's own first view depends on the window
+        (Tablet on a large one since 2026-12-05), and the tests click where a view draws."""
         self.page = page
         self.logs: list[str] = []
         page.on(
             "console", lambda m: self.logs.append(m.text) if m.text.startswith("CASSIM:") else None
         )
-        page.goto(url + "#/debug", wait_until="load")
+        page.goto(url + f"#/debug/{view}", wait_until="load")
         self.wait(lambda: "CASSIM: READY" in self.logs, "READY")  # not ENGINE READY
         page.mouse.click(600, 150)  # focus the calculator
 
