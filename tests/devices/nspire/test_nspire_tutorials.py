@@ -526,3 +526,43 @@ def test_ctrl_behind_waiting_keys_waits_with_them() -> None:
     assert app.state.pending == ""
     assert list(app.typeahead) == ["2", "ctrl"]
     app.starting = False
+
+
+COMBO_STEPS = [
+    (lesson, number, act.name)
+    for lesson in lessons.LESSONS
+    for number, step in enumerate(lesson.steps)
+    for act in step.do
+    if isinstance(act, lessons.Key) and "+" in act.name
+]
+
+
+@pytest.mark.parametrize(
+    ("lesson", "number", "combo"),
+    COMBO_STEPS,
+    ids=[f"{lesson.id}-{number}-{combo}" for lesson, number, combo in COMBO_STEPS],
+)
+def test_every_combination_a_lesson_asks_for_can_be_pressed_key_by_key(
+    lesson: object, number: int, combo: str
+) -> None:
+    """FR-FX-TUT-003: a step that asks for [ctrl] then a key takes the two keypad taps, and
+    the [ctrl] tap is never refused."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    for step in lesson.steps[:number]:  # ty: ignore[unresolved-attribute]
+        for act in step.do:
+            run.perform(act)
+    acts = lesson.steps[number].do  # ty: ignore[unresolved-attribute]
+    for act in acts[: acts.index(lessons.Key(combo))]:
+        run.perform(act)
+    app.refresh()
+    modifier, key = combo.split("+")
+    app.press(modifier)
+    assert run.session.hint == ""
+    app.press(key)
+    assert run.session.hint == ""
+    assert run.session.step > number or run.session.finished
