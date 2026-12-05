@@ -433,18 +433,19 @@ class Tutorials:
             check=self.check,
             go_on=self.go_on,
             close=self.toggle,
+            tuck=lambda: self.frame.reveal(False),
         )
 
     # -- on and off -----------------------------------------------------------------------------
 
     @property
     def box(self) -> ft.Container:
-        """The panel's box, beside or beneath the device."""
+        """The panel's box, beside or over the device."""
         return self.frame.box
 
     @property
     def beside(self) -> bool:
-        """Whether there is room for the panel beside the device (else it goes beneath)."""
+        """Whether there is room for the panel beside the device (else it goes over it)."""
         page = self.app.page
         return not sizes.page_is_phone(page) and (page.width or 0) >= BESIDE_MIN
 
@@ -458,12 +459,12 @@ class Tutorials:
             if self.run is not None:
                 self.stop()
             self.on = False
-            self.box.visible = False
+            self.frame.visible = False
             if self.view_before is not None:
                 app.view = self.view_before
         else:
             self.on = True
-            self.box.visible = True
+            self.frame.visible = True
             self.view_before = app.view
             app.view = sizes.HANDHELD
         app.relayout()
@@ -499,7 +500,9 @@ class Tutorials:
             width=self.frame.width,
             compact=not self.frame.beside,
         )
-        self.frame.fill(panel.build(self.shown, self.actions, look), theme)
+        self.frame.fill(
+            panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
+        )
 
     def expected(self, text: str) -> ft.Control | None:
         """A step's expected screen drawn as the history draws a result (fractions stacked,
@@ -608,10 +611,14 @@ class Tutorials:
             await self._play(self.playing)
 
     def stop(self) -> None:
-        """End: the gate goes, and the student's own document comes back."""
+        """End (and Tutorials off): the gate goes, a dialog the lesson opened closes, and the
+        student's own document comes back."""
         app = self.app
         self.playing += 1
         app.gate = None
+        if app.lesson_ok is not None:  # View Window or Table input, open for the lesson
+            app.lesson_fields, app.lesson_ok = {}, None
+            app.page.pop_dialog()
         self.run = None
         self.shown.session = None
         self.shown.feedback = ""

@@ -8,19 +8,18 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Any, cast
 
 import flet as ft
 import flet.canvas as cv
 
-from cassim.app import scene_canvas
+from cassim.app import scene_canvas, screen_form
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.press import pressable
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
 from cassim.core.results import latex_for_markdown
-from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, updated
+from cassim.core.settings import updated
 from cassim.device import math_layout
 from cassim.device.editor import Editor, cursor_offset, estimated_width, format_target
 from cassim.device.editor_ast import text_ems
@@ -411,8 +410,7 @@ class CalculatorView:
         self.on_setting = on_setting
         self.theme = theme
         self.on_action = on_action
-        self.shift = shift
-        self._follow = False
+        self.shift, self._follow = shift, False
         self.status = ft.Row(spacing=8, tight=True)
         self.title = ft.Text(size=12, color=theme.title_text)
         # The entry line sits in the list with a blank line under it, so the end of the list always
@@ -431,6 +429,7 @@ class CalculatorView:
         self.entry = ft.Container(padding=ft.Padding.symmetric(horizontal=6, vertical=2))
         self.error = ft.Container(visible=False, alignment=ft.Alignment.CENTER, expand=True)
         self.menu = ft.Container(visible=False, alignment=ft.Alignment.TOP_LEFT, expand=True)
+        self._form_layer()
         # A one-finger drag on an open menu scrolls it (a CASSim touch feature; the device has
         # none). The detector wraps the lasting menu layer, so a drag outlives each redraw.
         self._drag = DragSteps()
@@ -531,7 +530,12 @@ class CalculatorView:
         self.pointer = pointer_mark(self._pointer_scale, theme)
         self.control = ft.Container(
             ft.Column(
-                [title_bar, ft.Stack([body, self.error, menu_layer, self.pointer], expand=True)],
+                [
+                    title_bar,
+                    ft.Stack(
+                        [body, self.error, menu_layer, self.form_layer, self.pointer], expand=True
+                    ),
+                ],
                 spacing=0,
             ),
             bgcolor=theme.screen,
@@ -539,7 +543,36 @@ class CalculatorView:
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
 
+    def _form_layer(self) -> None:
+        """A dialog on the screen (Handheld and Tablet views, decision 0047), over the page."""
+        self.form_layer = ft.Container(visible=False, expand=True)
+        self._form_focus: tuple[int, int] | None = None  # the dialog and box last scrolled to
+        self._form_due = False
+        self._form_rows: ft.Column | None = None  # the dialog's rows, which scroll
+
     def refresh(self) -> None:
+        self._refresh()
+        self._screen_form()
+
+    def _screen_form(self) -> None:
+        """The dialog open on the screen, if any, drawn over the page."""
+        form = self.state.screen_form
+        self.form_layer.visible = form is not None
+        if form is None:
+            self.form_layer.content = None
+            self._form_focus = None
+            return
+        look = screen_form.Look(
+            self.theme, self.state.px, self.body_size(), touch=self.touch_screen
+        )
+        self.form_layer.content, self._form_rows = screen_form.draw(
+            form, look, lambda arg: self.on_action("form", arg)
+        )
+        here = (id(form), form.focus)
+        self._form_due = here != self._form_focus
+        self._form_focus = here
+
+    def _refresh(self) -> None:
         screen = self.state.screen()
         self.title.value = screen.title
         size = self.state.px(12)
@@ -987,7 +1020,11 @@ class CalculatorView:
 
     def follow_selection(self) -> None:
         """Steer the history after the page update: to its end (the entry line) when that is
-        due, to the picked line, or, for a line picked by a click, back where the view was."""
+        due, to the picked line, or, for a line picked by a click, back where the view was. An
+        on-screen dialog's rows scroll to its focused box."""
+        if self._form_due:
+            self._form_due = False
+            self._follow_form()
         to_end, self._to_end = self._to_end and self._calculator_shown, False
         keep = self._keep if self._held is not None and not self._follow else None
         due = [strip for strip in self._strips.values() if strip.due]
@@ -1009,6 +1046,13 @@ class CalculatorView:
             page.run_task(self.history.scroll_to, offset=keep, duration=0)
         else:
             page.run_task(self.history.scroll_to, scroll_key=_scroll_key())
+
+    def _follow_form(self) -> None:
+        rows = self._form_rows
+        if rows is None:
+            return
+        with contextlib.suppress(RuntimeError):  # not on a page (the tests' stand-in page)
+            rows.page.run_task(rows.scroll_to, scroll_key=screen_form.focus_key(), duration=0)
 
     async def _scroll_to_end(self) -> None:
         """To the end, and again a moment later: the first can run before the new last line is
@@ -1634,37 +1678,16 @@ def settings_dialog(
     page: ft.Page, state: AppState, on_change: Callable[[], None], theme: Theme = DARK
 ) -> None:
     """Document Settings (FR-DOC-002): choices apply to every Problem when OK is pressed."""
-    current = state.document.settings
     fields: dict[str, ft.Dropdown] = {}
-
-    def dropdown(label: str, name: str, options: list[tuple[str, str]], value: str) -> ft.Control:
-        dropdown = ft.Dropdown(
-            label=label,
-            value=value,
-            options=[ft.DropdownOption(key=key, text=text) for key, text in options],
+    controls: list[ft.Control] = []
+    for box in state.settings_form().fields:  # the boxes the on-screen dialog has too
+        fields[box.name] = ft.Dropdown(
+            label=box.label,
+            value=box.default,
+            options=[ft.DropdownOption(key=key, text=text) for key, text in box.choices],
             width=240,
         )
-        fields[name] = dropdown
-        return dropdown
-
-    def enum_options(enum: type[StrEnum]) -> list[tuple[str, str]]:
-        return [(member.value, member.name.title()) for member in enum]
-
-    digits = [f"float{n}" for n in range(1, 13)] + [f"fix{n}" for n in range(0, 10)]
-    controls = [
-        dropdown("Angle", "angle", enum_options(Angle), current.angle),
-        dropdown("Calculation mode", "calc", enum_options(Calc), current.calc),
-        dropdown("Real or complex", "domain", enum_options(Domain), current.domain),
-        dropdown("Display digits", "digits", [(d, d.title()) for d in digits], current.digits),
-        dropdown("Letter case", "case", enum_options(Case), current.case),
-        dropdown("Results as keyboard text", "ascii", enum_options(Ascii), current.ascii),
-        dropdown(
-            "Join conditions with",
-            "logic",
-            [("words", "and, or"), ("symbols", "∧, ∨")],
-            current.logic,
-        ),
-    ]
+        controls.append(fields[box.name])
 
     problems = ft.Text("", color=theme.problem_text, size=12)
 

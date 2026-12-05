@@ -171,6 +171,7 @@ class Start:
     course: str = "methods"
     pages: tuple[str, ...] = ("calculator",)
     data: tuple[tuple[str, str], ...] = ()  # (name, value) pairs: variables, columns, functions
+    window: tuple[float, float, float, float] | None = None  # a graph's: x min, x max, y min, y max
 
 
 @dataclass(frozen=True)

@@ -43,9 +43,10 @@ from cassim.device.lessons import (
 from cassim.device.templates import Kind
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.keymap import HANDHELD
-from cassim.devices.nspire.pages import PageKind, graph_analyze
+from cassim.devices.nspire.pages import PageKind, graph_analyze, graph_tools
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 
 if TYPE_CHECKING:
@@ -65,6 +66,7 @@ _HARMLESS = frozenset(
     {"left", "right", "up", "down", "home", "end", "caps", "copy", "select_all", "select_left"}
     | {"select_right", "select_to_end", "select_to_start", "select_word_left", "select_word_right"}
 )
+_CASSIM_MENU = Binding("open_menu", "cassim")  # the CASSim key
 _MENUS = ("menu", "doc")  # the menus a `Menu` act's labels are looked up in, in this order
 # Templates whose boxes a lesson fills one at a time (Tab between them): a `Type` act builds the
 # box the cursor is in. A power or a fraction is part of what is typed, not a box of its own.
@@ -166,6 +168,8 @@ def start_document(state: AppState, start: Start) -> Document:
         document.add_page(kind, remember=False)
     document.go(0, 0)
     graphs = graphs_of(problem.pages[0])
+    if graphs is not None and start.window is not None:
+        graphs.set_window(Window(*start.window))
     if graphs is not None and start.data:
         for name, expression in start.data:
             index = next(i for i, entry in enumerate(graphs.functions) if entry.name == name)
@@ -248,12 +252,30 @@ def _marked(graphs: Graphs, wanted: list[float]) -> bool:
     return False
 
 
+class DialogSession(Session):
+    """The shared session, with a dialog's boxes done one at a time: a `Fill` is done once its
+    box holds the step's text (the student's typing or Show me's), in the route's order, so the
+    panel names the next box and Show me goes on to it. Back from part way through a dialog's
+    boxes goes back past the dialog, to the step that opened it, as from its start."""
+
+    def back(self) -> list[Act]:
+        step = self.current
+        if step is not None and all(isinstance(a, Fill) for a in step.do[: self.done_acts]):
+            self.done_acts = 0
+        return super().back()
+
+
+def _dialog_start(step: Step) -> int:
+    """Where a step's dialog acts (its boxes and OK) begin."""
+    return next((n for n, act in enumerate(step.do) if isinstance(act, (Fill, Tap))), 0)
+
+
 class LessonRun:
     """One lesson open on the app: the app's gate, and the session's view of the calculator."""
 
     def __init__(self, state: AppState, lesson: Lesson, mode: Mode = Mode.GUIDE) -> None:
         self.state = state
-        self.session = Session(lesson, self, mode)
+        self.session = DialogSession(lesson, self, mode)
         self._binding = Binding("escape")  # the binding being judged
         self._verdict = Verdict.HARMLESS
         self._act: Act = Key("esc")
@@ -288,9 +310,20 @@ class LessonRun:
             return True
         if isinstance(wanted, Type) and binding.action in _TYPING:
             return True
+        if self._cassim_item(binding):  # SDD-17 section 6.1: Tutorials off, a view, Help...
+            self._act, self._verdict = Key("cassim"), Verdict.HARMLESS
+            return True
         session.allow(Menu(("another item",)))  # refused: sets the hint
         self._act, self._verdict = Key("esc"), Verdict.HARMLESS  # back to the step's start
         return False
+
+    def _cassim_item(self, binding: Binding) -> bool:
+        """Whether `binding` is an item of CASSim's own menu, which the gate never judges
+        (Simon, 2026-12-05: Tutorials could not be turned off from the CASSim key in a lesson)."""
+        menu = self.state.cassim_menu
+        return menu is not None and any(
+            item.action == binding.action and item.arg == binding.arg for item in menu().items
+        )
 
     def ran(self, binding: Binding) -> None:
         self.session.acted(self._act, self._verdict)
@@ -344,11 +377,24 @@ class LessonRun:
         chosen again."""
         session = self.session
         self._filled = {}
-        if session.mode is Mode.TEST or not self._dialog_acts():
+        step = session.current
+        if session.mode is Mode.TEST or step is None or not self._dialog_acts():
             return
-        if session.done_acts == 0 and session.step > 0:
+        if _dialog_start(step) == 0 and session.step > 0:
             session.step -= 1
         session.done_acts, session.hint = 0, ""
+
+    def changed_form(self, form: Form, values: dict[str, str]) -> None:
+        """A box of the open dialog has a new value: the step's boxes that now hold their text,
+        in the route's order, are done (so the panel and Show me go on to the next)."""
+        session = self.session
+        if session.mode is Mode.TEST:
+            return
+        while isinstance(act := session.next_act, Fill):
+            field = next((f for f in form.fields if f.label == act.field), None)
+            if field is None or not _same_box(field, values.get(field.name, ""), act.text):
+                return
+            session.done_acts += 1
 
     # -- the calculator, as the session sees it ------------------------------------------------
 
@@ -490,7 +536,10 @@ class LessonRun:
                     value = choice
             self._filled[field.name] = value
             if form.show is not None:
-                form.show(field.name, value)
+                form.show(field.name, value)  # an on-screen dialog reports it (changed_form)
+            # The box is done, so Show me goes on to the next (it repeated this one for ever:
+            # "stuck after the first number", Simon 2026-12-05)
+            self.changed_form(form, {**form.defaults(), **self._filled})
             return
         if act.target != "OK":
             msg = f"the {form.title} dialog has no button {act.target!r}"
@@ -555,7 +604,23 @@ class LessonRun:
         raise LookupError(msg)
 
     def harmless(self, act: Act) -> bool:
-        return self._menu_open() or self._binding.action in _HARMLESS
+        return (
+            self._menu_open()
+            or self._binding.action in _HARMLESS
+            or self._binding == _CASSIM_MENU  # CASSim's own menu is outside the gate
+            or self._bound_tap()
+        )
+
+    def _bound_tap(self) -> bool:
+        """A click or tap on the graph while Analyze Graph asks for a bound: another way to
+        the same point as typing it, which the step's check judges (Simon, 2026-12-05)."""
+        binding, graphs = self._binding, self.state.graphs
+        return (
+            binding.action == "graphs"
+            and binding.arg.startswith("tap:")
+            and graphs is not None
+            and graphs.tools.tool is graph_tools.Tool.ANALYZE
+        )
 
     def types(self, act: Act) -> bool:
         """An edit of the entry line. Undo ([ctrl] then [esc], or ctrl Z) takes back one typing step
@@ -1034,7 +1099,9 @@ DEFINITE_INTEGRAL = Lesson(
 )
 
 _GRAPHS = Start(pages=("graphs",))
-_PARABOLA = Start(pages=("graphs",), data=(("f1", "x^2-4*x-5"),))
+# The window shows the turning point (2, -9) and the intercepts at -1, 5 and -5 (Simon,
+# 2026-12-05: the standard window cut the minimum off)
+_PARABOLA = Start(pages=("graphs",), data=(("f1", "x^2-4*x-5"),), window=(-4, 8, -12, 10))
 
 GRAPH_AND_WINDOW = Lesson(
     id="graph-window",
@@ -1106,7 +1173,8 @@ TURNING_POINT = Lesson(
             "Type 0 and press [enter], then type 4 and press [enter].",
             (Key("0"), Key("enter"), Key("4"), Key("enter")),
             Holds("point=(2,-9)"),
-            why="A tap on the graph sets a bound too.",
+            why="The pointer works too: instead of typing, click or tap the graph once to the "
+            "left of the turning point and once to its right.",
             expect="(2,-9)",
         ),
         Step(
@@ -1117,6 +1185,7 @@ TURNING_POINT = Lesson(
             "Type 4 and press [enter], then type 6 and press [enter].",
             (Key("4"), Key("enter"), Key("6"), Key("enter")),
             Holds("point=(5,0)"),
+            why="Or click or tap the graph either side of the intercept.",
             expect="(5,0)",
         ),
         Step(

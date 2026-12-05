@@ -219,3 +219,37 @@ def test_a_dialog_closed_without_ok_takes_the_lesson_back_to_where_it_opened() -
     assert run.session.next_act == Key("menu")
     state.run(HANDHELD["menu"])
     assert run.session.next_act == Menu(("Probability", "Distributions", "Normal Cdf…"))
+
+
+def test_the_turning_point_lesson_starts_with_the_minimum_and_intercepts_in_view() -> None:
+    """Simon, 2026-12-05: the standard window cut off the minimum (2, -9). The lesson's start
+    window shows it and the intercepts at x = -1 and 5 and y = -5, with room round them."""
+    state, _ = opened(N.TURNING_POINT)
+    graphs = state.graphs
+    assert graphs is not None
+    window = graphs.window
+    for x, y in ((2, -9), (-1, 0), (5, 0), (0, -5)):
+        assert window.x_min < x < window.x_max
+        assert window.y_min < y < window.y_max
+        assert min(y - window.y_min, window.y_max - y) >= 1  # not on the edge
+
+
+def test_the_turning_point_bounds_can_be_set_by_clicking_the_graph() -> None:
+    """The step says the pointer works too (the two-click picker, decision 0034 item 11): a
+    click or tap on the graph either side of the minimum passes the gate and finishes it."""
+    lesson = N.TURNING_POINT
+    state, run = opened(lesson)
+    assert "click or tap the graph" in lesson.steps[1].why
+    for act in lesson.steps[0].do:
+        run.perform(act)
+    assert run.session.step == 1
+    graphs = state.graphs
+    assert graphs is not None
+    width, height = 400.0, 300.0
+    graphs.scene(width, height)
+    for x in (0.5, 3.5):  # left of the turning point, then right of it
+        px, py = graphs.window.to_screen(x, x * x - 4 * x - 5, width, height)
+        state.run_action("graphs", f"tap:{px:.17g},{py:.17g}")
+        assert run.session.hint == ""  # not refused
+    assert run.session.step == 2  # the minimum is marked: the step is done
+    assert run.holds("point=(2,-9)")

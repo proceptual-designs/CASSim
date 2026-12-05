@@ -66,7 +66,7 @@ def test_tutorials_goes_to_handheld_view_and_back_to_the_view_before() -> None:
     assert app.state.mode is Mode.COMPUTER
 
 
-def test_the_handheld_gives_room_to_the_panel_and_a_narrow_window_puts_it_beneath() -> None:
+def test_the_handheld_gives_room_to_the_panel_and_a_narrow_window_puts_it_over() -> None:
     app, _ = handheld_app(1200, 800)
     app.set_mode(Mode.HANDHELD)
     assert app.plan is not None
@@ -77,10 +77,59 @@ def test_the_handheld_gives_room_to_the_panel_and_a_narrow_window_puts_it_beneat
     row = app.frame.controls[1]
     assert isinstance(row, ft.Row)
     assert row.controls[1] is app.tutorials.box
-    narrow, _ = handheld_app(600, 900)
+    narrow, page = handheld_app(600, 900)
+    page.overlay, page.controls = [], []
     narrow.show_dialog("panel:tutorials")
     assert not narrow.tutorials.beside
-    assert isinstance(narrow.frame.controls[1], ft.Column)
+    assert narrow.frame.controls[1] is narrow.layout  # the handheld's own layout, untouched
+    frame = narrow.tutorials.frame
+    assert page.overlay == [frame.box, frame.tab]  # the lesson floats over it
+    narrow.show_dialog("panel:tutorials")
+    assert page.overlay == []
+    narrow.show_dialog("panel:tutorials")
+    narrow.unmount()
+    assert page.overlay == []  # Home: nothing of the lesson's is left over the page
+
+
+@pytest.mark.parametrize(("width", "height"), [(412, 860), (600, 900)])
+def test_on_a_phone_the_handheld_keeps_its_fit_and_the_lesson_covers_only_the_screen(
+    width: int, height: int
+) -> None:
+    """SDD-17 section 3.3 (Simon, 2026-12-05: "the handheld gets squished too small"): the
+    handheld is as large as with Tutorials off, and the lesson slides over its screen from the
+    right, its tab at the screen's foot, leaving every key free."""
+    alone, _ = handheld_app(width, height)
+    assert alone.plan is not None
+    app, page = handheld_app(width, height)
+    page.overlay = []
+    app.show_dialog("panel:tutorials")
+    assert app.plan is not None
+    assert app.plan.scale == alone.plan.scale
+    assert app.plan.pad_scale == alone.plan.pad_scale
+    frame = app.tutorials.frame
+    assert page.overlay == [frame.box, frame.tab]
+    top, right = frame.inset
+    padding = app.outer.padding
+    assert isinstance(padding, ft.Padding)
+    assert top == padding.top + STATUS_H  # the room's top, under the status line
+    assert right == padding.right
+    assert (frame.box.top, frame.box.right) == (top, right)
+    screen = app.view.control.height
+    assert screen is not None
+    assert screen <= frame.cover < screen + (height - screen) / 2  # down to the screen's foot
+    assert frame.box.height == max(frame.cover, tutorials.panel.MIN_OVER)
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    app.tutorials.frame.reveal(False)
+    app.refresh()
+    assert frame.tab.visible
+    assert texts(frame.tab)[:3] == ["1/4", "Next", "1"]
+    app.press("menu")  # a menu on the screen: the lesson had been tucked away, it stays
+    assert not frame.revealed
+    app.press("esc")
+    frame.reveal(True)
+    app.refresh()
+    assert not frame.tab.visible
 
 
 @pytest.mark.parametrize(("width", "height"), [(1366, 768), (1920, 1080)])
@@ -114,7 +163,7 @@ def test_the_lesson_box_is_resized_by_its_grip() -> None:
     assert app.plan is not None
     before = app.plan.scale
     tall = frame.height
-    frame.resize_by(40, -120)
+    frame.resize_by(20, -120)  # beside: the two are centred, so the width grows twice
     assert (frame.box.width, frame.box.height) == (tutorials.panel.WIDTH + 40, tall - 120)
     frame.on_resized()  # the grip let go
     assert app.plan.scale < before  # a wider lesson leaves the handheld less room
@@ -123,10 +172,95 @@ def test_the_lesson_box_is_resized_by_its_grip() -> None:
     assert frame.height == tall  # no taller than the column
     narrow, _ = handheld_app(600, 900)
     narrow.show_dialog("panel:tutorials")
-    below = narrow.tutorials.frame
-    assert (below.box.width, below.box.height) == (600 - 2 * MARGIN, tutorials.panel.BELOW_HEIGHT)
-    below.resize_by(0, 60)
-    assert below.box.height == tutorials.panel.BELOW_HEIGHT + 60
+    over = narrow.tutorials.frame
+    tall = over.height
+    assert over.box.width == tutorials.panel.OVER_WIDTH
+    over.resize_by(0, 60)
+    assert over.box.height == tall + 60
+
+
+# ---- closing Tutorials gives the calculator back (Simon, 2026-12-05) ---------------------------
+
+CLOSES = {
+    "the ✕": lambda app: app.tutorials.actions.close(),
+    "the CASSim menu": lambda app: app.show_dialog("panel:tutorials"),
+}
+
+
+def close_by_the_cassim_key(app: object) -> None:
+    """CASSim key, then Tutorials, on the handheld: the menu a student uses in a lesson."""
+    app.press_cassim()  # ty: ignore[unresolved-attribute]
+    state = app.state  # ty: ignore[unresolved-attribute]
+    assert state.menu is not None
+    assert state.menu.open  # the gate lets CASSim's own menu open (SDD-17 section 6.1)
+    labels = [item.label for item in state.menu.root.items]
+    app.press(str(labels.index("Tutorials") + 1))  # ty: ignore[unresolved-attribute]
+    app.refresh()  # ty: ignore[unresolved-attribute]
+
+
+CLOSES["the CASSim key"] = close_by_the_cassim_key
+
+
+def usable(app: object) -> None:
+    """The student's calculator works: their document, no gate, no dialog, keys that type and
+    calculate, and the view laid out for the window."""
+    state = app.state  # ty: ignore[unresolved-attribute]
+    assert not app.tutorials.on  # ty: ignore[unresolved-attribute]
+    assert state.gate is None
+    assert state.form is None
+    assert state.menu is None
+    for key in ("7", "times", "6", "enter"):
+        app.press(key)  # ty: ignore[unresolved-attribute]
+    calculator = calculator_of(state.document.current)
+    assert calculator is not None
+    assert calculator.history[-1].result.text == "42"
+
+
+@pytest.mark.parametrize("close", CLOSES, ids=list(CLOSES))
+@pytest.mark.parametrize(
+    ("lesson", "steps"),
+    [
+        (lessons.FIRST_CALCULATION, 1),
+        (lessons.GRAPH_AND_WINDOW, 2),  # Window settings open
+        (lessons.DISTRIBUTIONS, 1),  # Normal Cdf open
+    ],
+    ids=["calculator", "graphs-dialog", "distribution-dialog"],
+)
+@pytest.mark.parametrize("view", [Mode.COMPUTER, Mode.HANDHELD, Mode.TABLET])
+def test_closing_tutorials_part_way_through_a_lesson_gives_the_calculator_back(
+    close: str, lesson: object, steps: int, view: Mode
+) -> None:
+    """Simon, 2026-12-05: closing the tutorial by its ✕ or in the CASSim menu left the CAS
+    unusable. From Computer view the calculator came back squeezed into the handheld's width
+    (the layout kept the width it had beside the lesson), a dialog the lesson had opened stayed
+    open over the student's document, and in a lesson the CASSim key was refused."""
+    app, page = handheld_app(1366, 768)
+    dialogs: list[ft.AlertDialog] = []
+    page.show_dialog = dialogs.append
+    page.pop_dialog = lambda: dialogs.pop() if dialogs else None
+    typed(app, "1+1")
+    app.state.run_action("enter")
+    mine = app.state.document
+    app.set_mode(view)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    for step in lesson.steps[:steps]:  # ty: ignore[unresolved-attribute]
+        for act in step.do:
+            run.perform(act)
+    app.refresh()
+    if close == "the CASSim key" and app.state.form is not None:
+        return  # a dialog has the keys: the CASSim key is not reachable behind it
+    CLOSES[close](app)
+    assert app.state.document is mine
+    assert app.state.mode is view
+    assert dialogs == []  # the lesson's dialog closed with it
+    if view is Mode.COMPUTER:
+        assert app.layout.width is None
+        assert app.layout.expand  # the whole window again
+    usable(app)
 
 
 def test_an_expected_result_is_drawn_as_the_history_draws_it() -> None:
@@ -283,7 +417,8 @@ def test_the_next_key_is_ringed_on_the_keypad() -> None:
 
 
 def test_show_me_fills_the_dialog_the_student_sees_and_presses_its_ok() -> None:
-    """SDD-17 section 6.4 for a dialog: the boxes are filled where the student can see them."""
+    """SDD-17 section 6.4 for a dialog: the boxes are filled where the student can see them,
+    on the handheld's screen (decision 0047), and the panel goes on from box to box."""
     app, page = handheld_app(1200, 800)
     dialogs: list[ft.AlertDialog] = []
     page.show_dialog = dialogs.append
@@ -295,17 +430,28 @@ def test_show_me_fills_the_dialog_the_student_sees_and_presses_its_ok() -> None:
     assert run is not None
     for act in lessons.DISTRIBUTIONS.steps[0].do:
         run.perform(act)
-    assert len(dialogs) == 1
-    title = dialogs[0].title
-    assert isinstance(title, ft.Text)
-    assert title.value == "Normal Cdf"
+    app.refresh()
+    assert dialogs == []  # no Flet dialog: it is on the screen
+    form = app.state.screen_form
+    assert form is not None
+    assert form.title == "Normal Cdf"
+    assert app.view.form_layer.visible
+    assert "Normal Cdf" in texts(app.view.form_layer)
     target = run.session.target()
     assert target is not None
     assert app.tutorials.target_text(target) == "Lower Bound: -1"
     assert app.tutorials.glowing() == ""
-    for act in lessons.DISTRIBUTIONS.steps[1].do:
-        run.perform(act)
-    assert dialogs == []
+    first, second, ok = lessons.DISTRIBUTIONS.steps[1].do
+    run.perform(first)
+    assert form.value("lower") == "-1"
+    target = run.session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target) == "Upper Bound: 1"  # on to the next box
+    run.perform(second)
+    run.perform(ok)
+    app.refresh()
+    assert app.state.screen_form is None
+    assert not app.view.form_layer.visible
     assert run.result() == "0.68268949"
     assert run.session.step == 2
 
