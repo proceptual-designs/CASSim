@@ -82,9 +82,11 @@ def test_computer_column_order_and_widths_are_system_settings() -> None:
 def test_older_narrow_sidebar_is_clamped_and_column_controls_persist() -> None:
     old = System.loads('{"start_mode":"computer","math_size":20,"computer_sidebar_width":230}')
     assert old.computer_sidebar_width == 300
-    assert not old.computer_column_controls
-    old.computer_column_controls = True
-    assert System.loads(old.dumps()).computer_column_controls
+    assert not old.computer_column_headers
+    old.computer_column_headers = True
+    assert System.loads(old.dumps()).computer_column_headers
+    # the keyboard column controls were a setting of their own: on, they turn this one on
+    assert System.loads('{"math_size":20,"computer_column_controls":true}').computer_column_headers
 
 
 def test_invalid_computer_column_settings_use_safe_defaults() -> None:

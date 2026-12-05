@@ -1713,7 +1713,7 @@ class App:
         self._overlay_lesson(lesson.on and not beside)
         # Tablet with the keypad moved left; not on a phone, which has no bar to move it back
         first = plan.side_by_side and system.keypad_first and not phone
-        controls = plan.side_by_side and system.computer_column_controls  # the bar's arrows
+        controls = plan.side_by_side and system.computer_column_headers  # the bar's arrows
         shape = (
             state.mode,
             plan.side_by_side,
@@ -1933,7 +1933,7 @@ class App:
         )
 
     def _column_header(self, name: str) -> ft.Control:
-        """A column's header (Settings: Show column headers): drag it by its name to move the
+        """A column's header (Settings: Column headers and buttons): drag it by its name to move the
         column, and a bar shows where it will go."""
         theme = self.theme
         title = COMPUTER_PANEL_NAMES[name]
@@ -1978,7 +1978,7 @@ class App:
         against the line, so the two are mirror images round it."""
         icon = ft.Icons.CHEVRON_LEFT if step < 0 else ft.Icons.CHEVRON_RIGHT
         colour = self.theme.key_label
-        if self.state.system.computer_column_controls:
+        if self.state.system.computer_column_headers:
             return ft.IconButton(
                 icon=ft.Semantics(label=tip, content=ft.Icon(icon)),
                 tooltip=tip,
@@ -2029,7 +2029,7 @@ class App:
 
         # The line's parts have fixed heights: a bar made only of parts that stretch broke the
         # layout so that typed keys stopped reaching a sheet (the flows browser test)
-        room = max(height - (48 if self.state.system.computer_column_controls else 0), 1)
+        room = max(height - (48 if self.state.system.computer_column_headers else 0), 1)
         half = max((room - COLUMN_ARROW_H) / 2, 1)
 
         def line(length: float) -> ft.Container:
@@ -2071,7 +2071,7 @@ class App:
             ),
         )
         controls: list[ft.Control] = []
-        if self.state.system.computer_column_controls:
+        if self.state.system.computer_column_headers:
             controls.extend(
                 [
                     ft.IconButton(
