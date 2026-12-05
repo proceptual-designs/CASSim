@@ -549,6 +549,7 @@ class AppState:
                     continue
                 home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
                 document.go(p, found)
+                document.forget_page(document.current)  # no document undo brings it back
                 document.delete_page(remember=False)
                 if home is not None:
                     document.go(p, home - (1 if home > found else 0))
@@ -1093,7 +1094,22 @@ class AppState:
         calculator = calculator_of(self.document.current)
         if calculator is None or calculator.error is not None or calculator.pending is not None:
             return False
-        return self.document.move_first(_page_undo_state, redo=action == "redo")
+        moved = self.document.move_first(_page_undo_state, redo=action == "redo")
+        if moved:
+            self._end_typing_group()
+        return moved
+
+    def _turn_page(self, step: int) -> None:
+        """ctrl with an arrow: an undo step of the document's (`Document.turn_page`)."""
+        self.document.turn_page(step, _page_undo_state)
+        self._end_typing_group()
+
+    def _end_typing_group(self) -> None:
+        """Typing on the page arrived at is an undo step of its own, not more of the run typed
+        before the page was left, so that undo takes it back before the page move."""
+        calculator = calculator_of(self.document.current)
+        if calculator is not None:
+            calculator.entry.end_group()
 
     def _page_undo(self, action: str) -> bool:
         """Undo or redo with nothing left to step in the entry line falls through to the document
@@ -2214,8 +2230,8 @@ class AppState:
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
             "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
             "delete_page": document.delete_page,
-            "next_page": lambda: document.turn_page(1, _page_undo_state),
-            "prev_page": lambda: document.turn_page(-1, _page_undo_state),
+            "next_page": lambda: self._turn_page(1),
+            "prev_page": lambda: self._turn_page(-1),
             "move_page": lambda: document.move_page(document.page + steps),
             "move_problem": lambda: document.move_problem(document.problem + steps),
             "undo_pages": document.undo,

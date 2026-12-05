@@ -51,7 +51,7 @@ by the Caps Lock key (Flet reports it as `Caps Lock`) and by the keypad's ctrl t
 handheld's CAPS, `ctrl+shift` in the keymap; `Keyboard.press` now lets a bound modifier pair through
 instead of replacing the pending modifier). With the lock on, a typed letter swaps case, so Shift
 still gives a small letter as on a PC. The title bar shows `CAPS`. Checked in the browser (key press
-on, `aNS`, key press off, `b`) and by `tests/app/test_state.py` and the `methods-caps-lock` flow.
+on, `aNS`, key press off, `b`) and by `tests/devices/nspire/test_state.py` and the `methods-caps-lock` flow.
 
 Limits: the lock is tracked from its own key presses, so it is wrong if it was already on when the
 page loaded, or was toggled while the window was not focused. The page could read the real state

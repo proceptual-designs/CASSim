@@ -2453,6 +2453,26 @@ def test_undo_takes_a_shaded_tests_results_then_its_page():
     assert len(pages) == 3
 
 
+def test_a_shade_page_the_sheets_undo_took_away_does_not_come_back_with_the_documents():
+    """FR-DOC-009: a document step taken while the shade page was there (here a new page) is
+    undone without the shade page, whose results the sheet's undo has already taken away."""
+    state, sheet = _four_shaded_tests()
+    state.run_action("add_page", "calculator")
+    state.document.go(0, 1)
+    keys(state, "undo")
+    sheet.update()
+    keys(state, "undo")
+    pages = state.document.problems[0].pages
+    assert not any(isinstance(page.model, Statistics) for page in pages)
+    assert state.document.undo()  # the new page goes
+    assert len(pages) == 2
+    assert not any(isinstance(page.model, Statistics) for page in pages)
+    assert state.document.current.model is sheet
+    assert state.document.redo()  # and comes back, still without the shade page
+    assert len(pages) == 3
+    assert not any(isinstance(page.model, Statistics) for page in pages)
+
+
 def test_undo_on_the_sheet_reaches_the_shade_page_too():
     """R8-FU-5 from the sheet: the results first, then the shade page."""
     state, sheet = _four_shaded_tests()
