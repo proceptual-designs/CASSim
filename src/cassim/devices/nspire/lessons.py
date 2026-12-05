@@ -43,9 +43,10 @@ from cassim.device.lessons import (
 from cassim.device.templates import Kind
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.keymap import HANDHELD
-from cassim.devices.nspire.pages import PageKind, graph_analyze
+from cassim.devices.nspire.pages import PageKind, graph_analyze, graph_tools
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 
 if TYPE_CHECKING:
@@ -65,6 +66,7 @@ _HARMLESS = frozenset(
     {"left", "right", "up", "down", "home", "end", "caps", "copy", "select_all", "select_left"}
     | {"select_right", "select_to_end", "select_to_start", "select_word_left", "select_word_right"}
 )
+_CASSIM_MENU = Binding("open_menu", "cassim")  # the CASSim key
 _MENUS = ("menu", "doc")  # the menus a `Menu` act's labels are looked up in, in this order
 # Templates whose boxes a lesson fills one at a time (Tab between them): a `Type` act builds the
 # box the cursor is in. A power or a fraction is part of what is typed, not a box of its own.
@@ -166,6 +168,8 @@ def start_document(state: AppState, start: Start) -> Document:
         document.add_page(kind, remember=False)
     document.go(0, 0)
     graphs = graphs_of(problem.pages[0])
+    if graphs is not None and start.window is not None:
+        graphs.set_window(Window(*start.window))
     if graphs is not None and start.data:
         for name, expression in start.data:
             index = next(i for i, entry in enumerate(graphs.functions) if entry.name == name)
@@ -288,9 +292,20 @@ class LessonRun:
             return True
         if isinstance(wanted, Type) and binding.action in _TYPING:
             return True
+        if self._cassim_item(binding):  # SDD-17 section 6.1: Tutorials off, a view, Help...
+            self._act, self._verdict = Key("cassim"), Verdict.HARMLESS
+            return True
         session.allow(Menu(("another item",)))  # refused: sets the hint
         self._act, self._verdict = Key("esc"), Verdict.HARMLESS  # back to the step's start
         return False
+
+    def _cassim_item(self, binding: Binding) -> bool:
+        """Whether `binding` is an item of CASSim's own menu, which the gate never judges
+        (Simon, 2026-12-05: Tutorials could not be turned off from the CASSim key in a lesson)."""
+        menu = self.state.cassim_menu
+        return menu is not None and any(
+            item.action == binding.action and item.arg == binding.arg for item in menu().items
+        )
 
     def ran(self, binding: Binding) -> None:
         self.session.acted(self._act, self._verdict)
@@ -555,7 +570,23 @@ class LessonRun:
         raise LookupError(msg)
 
     def harmless(self, act: Act) -> bool:
-        return self._menu_open() or self._binding.action in _HARMLESS
+        return (
+            self._menu_open()
+            or self._binding.action in _HARMLESS
+            or self._binding == _CASSIM_MENU  # CASSim's own menu is outside the gate
+            or self._bound_tap()
+        )
+
+    def _bound_tap(self) -> bool:
+        """A click or tap on the graph while Analyze Graph asks for a bound: another way to
+        the same point as typing it, which the step's check judges (Simon, 2026-12-05)."""
+        binding, graphs = self._binding, self.state.graphs
+        return (
+            binding.action == "graphs"
+            and binding.arg.startswith("tap:")
+            and graphs is not None
+            and graphs.tools.tool is graph_tools.Tool.ANALYZE
+        )
 
     def types(self, act: Act) -> bool:
         """An edit of the entry line. Undo ([ctrl] then [esc], or ctrl Z) takes back one typing step
@@ -1034,7 +1065,9 @@ DEFINITE_INTEGRAL = Lesson(
 )
 
 _GRAPHS = Start(pages=("graphs",))
-_PARABOLA = Start(pages=("graphs",), data=(("f1", "x^2-4*x-5"),))
+# The window shows the turning point (2, -9) and the intercepts at -1, 5 and -5 (Simon,
+# 2026-12-05: the standard window cut the minimum off)
+_PARABOLA = Start(pages=("graphs",), data=(("f1", "x^2-4*x-5"),), window=(-4, 8, -12, 10))
 
 GRAPH_AND_WINDOW = Lesson(
     id="graph-window",
@@ -1106,7 +1139,8 @@ TURNING_POINT = Lesson(
             "Type 0 and press [enter], then type 4 and press [enter].",
             (Key("0"), Key("enter"), Key("4"), Key("enter")),
             Holds("point=(2,-9)"),
-            why="A tap on the graph sets a bound too.",
+            why="The pointer works too: instead of typing, click or tap the graph once to the "
+            "left of the turning point and once to its right.",
             expect="(2,-9)",
         ),
         Step(
@@ -1117,6 +1151,7 @@ TURNING_POINT = Lesson(
             "Type 4 and press [enter], then type 6 and press [enter].",
             (Key("4"), Key("enter"), Key("6"), Key("enter")),
             Holds("point=(5,0)"),
+            why="Or click or tap the graph either side of the intercept.",
             expect="(5,0)",
         ),
         Step(

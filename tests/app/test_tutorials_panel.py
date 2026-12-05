@@ -4,6 +4,8 @@ buttons ask for."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import flet as ft
@@ -227,6 +229,32 @@ def test_key_names_in_a_lessons_words_are_keycaps() -> None:
         assert all(style.weight == ft.FontWeight.BOLD for _, style in caps)
         assert fill not in {theme.home_card, theme.background}  # it shows on the panel
     assert panel.words("No keys.", DARK).value == "No keys."
+
+
+def test_keycaps_on_neighbouring_lines_and_side_by_side_never_touch() -> None:
+    """Simon, 2026-12-05: in Fix a mistake the [▲] of one line and the [enter] of the next
+    almost merged. A line with keycaps is taller than a cap's face, by a ratio of the text's
+    size, so the gap holds in every theme and at any text scale; two caps with nothing
+    between them get a thin space."""
+    for theme in THEMES.values():
+        for size in (11, 13, 14, 20):
+            drawn = panel.words("The first [▲] picks it; [enter] copies it.", theme, size=size)
+            assert drawn.style is not None
+            assert drawn.style.height == panel.KEYCAP_LINE
+            caps = [span.style for span in drawn.spans or [] if span.style]
+            assert caps
+            assert all(style.height == 1.0 for style in caps)  # the face: one line of text
+            gap = (panel.KEYCAP_LINE - 1.0) * size  # px between the faces of two lines
+            assert gap >= 0.5 * size
+    side = panel.words("Press [ctrl][enter].", DARK)
+    texts_ = [span.text for span in side.spans or []]
+    assert texts_[1:4] == [
+        chr(0xA0) + "ctrl" + chr(0xA0),
+        chr(0x2009),
+        chr(0xA0) + "enter" + chr(0xA0),
+    ]
+    assert side.spans is not None
+    assert side.spans[2].style is None  # the gap is not a key's face
     assert panel.words(r"Type \[1,2\]", DARK).value == "Type [1,2]"
 
 
@@ -298,22 +326,135 @@ def test_the_frame_keeps_its_size_within_the_room() -> None:
     assert (frame.width, frame.height) == (500, 300)  # no wider than the room
     frame.chosen_width, frame.chosen_height = 10, 10
     assert (frame.width, frame.height) == (panel.MIN_WIDTH, panel.MIN_HEIGHT)
-    frame.place(beside=False, width=380, height=400)
-    assert (frame.width, frame.height) == (380, panel.BELOW_HEIGHT)
+    frame.place(beside=False, width=380, height=700, cover=300)
+    assert (frame.width, frame.height) == (380, 300)  # over the device: its screen
     frame.fill(ft.Text("lesson"), DARK)
-    assert (frame.box.width, frame.box.height) == (380, panel.BELOW_HEIGHT)
+    assert (frame.box.width, frame.box.height) == (380, 300)
     assert isinstance(frame.box.content, ft.Stack)
     assert frame.box.content.controls[-1] is frame.grip  # the grip in the corner
+    assert frame.grip.on_pan_start is not None
     assert frame.grip.on_pan_update is not None
     assert frame.grip.on_pan_end is not None
     frame.resize_by(0, 40)
-    assert frame.box.height == panel.BELOW_HEIGHT + 40
+    assert frame.box.height == 340
     frame.on_resized()
     assert resized == ["laid out"]
+    frame.place(beside=False, width=900, height=700, cover=100)
+    assert (frame.width, frame.height) == (panel.OVER_WIDTH, 340)  # the height chosen stays
+    frame.chosen_over = None
+    assert frame.height == panel.MIN_OVER  # a short screen: the least height
 
 
-def test_beneath_the_device_only_the_title_stays_put() -> None:
-    """A short box beneath the device (a phone): the choices scroll with the words, and in a
+def pan(frame: panel.Frame, path: Sequence[tuple[float, float]]) -> None:
+    """A drag of the grip through `path` as Flet reports it: positions, and a `global_delta`
+    that counts from the start of the drag (Flet's pan, as `call_window` found)."""
+    x0, y0 = path[0]
+    start: Any = frame.grip.on_pan_start
+    update: Any = frame.grip.on_pan_update
+    start(
+        ft.DragStartEvent(
+            name="pan_start", control=frame.grip, kind=ft.PointerDeviceType.MOUSE,
+            local_position=ft.Offset(0, 0), global_position=ft.Offset(x0, y0),
+        )
+    )  # fmt: skip
+    for x, y in path[1:]:
+        update(
+            ft.DragUpdateEvent(
+                name="pan_update", control=frame.grip,
+                local_position=ft.Offset(0, 0), global_position=ft.Offset(x, y),
+                global_delta=ft.Offset(x - x0, y - y0), local_delta=ft.Offset(x - x0, y - y0),
+            )
+        )  # fmt: skip
+
+
+def test_the_grip_follows_the_pointer_one_to_one() -> None:
+    """Simon, 2026-12-05: the box grew about ten times faster than the mouse or a finger moved.
+    Its size now comes from where the pointer is against where the drag started, however
+    many updates come between, so the edge stays under the pointer."""
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=True, width=900, height=700)
+    frame.fill(ft.Text("lesson"), DARK)
+    width, height = frame.width, frame.height - 300
+    frame.chosen_height = height
+    steps = [(1000 + 3 * i, 500 + 2 * i) for i in range(21)]  # 60 px right, 40 px down
+    pan(frame, steps)
+    # Beside the device the two are centred together: the box grows at both sides, so its
+    # width changes by twice the move for its right edge to follow the pointer
+    assert frame.box.width == width + 2 * 60
+    assert frame.box.height == height + 40  # its top stays: the bottom edge follows 1:1
+    pan(frame, [(1000, 500), (990, 480), (1000, 500)])  # there and back: no drift
+    assert (frame.box.width, frame.box.height) == (width + 120, height + 40)
+    assert panel.resized(100, 10) == 110
+    assert panel.resized(100, 10, centred=True) == 120
+    over = panel.Frame(on_resized=lambda: None)
+    over.place(beside=False, width=400, height=800, cover=300)
+    pan(over, [(380, 290), *((380, 290 + i) for i in range(1, 51))])
+    assert over.height == 350  # over the device: the height only, 1:1
+
+
+def test_over_the_device_the_box_slides_out_to_a_tab_with_the_step() -> None:
+    """SDD-17 section 3.3 (Simon, 2026-12-05): on a phone the device keeps its full fit and the
+    lesson slides in from the right over its screen; tucked away, a tab at the right edge
+    shows the step and what to press next, and a tap brings the box back. A menu or dialog on
+    the screen sends the box aside until it closes."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Nspire", lambda target: "enter", compact=True)
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=False, width=400, height=800, cover=320)
+    frame.visible = True
+    calls: list[object] = []
+    actions = built_actions(calls)
+    tucked = replace(actions, tuck=lambda: frame.reveal(False))
+    frame.fill(panel.build(shown, tucked, look), DARK, panel.strip(shown, look))
+    layer = frame.layered(ft.Text("device"))
+    assert isinstance(layer, ft.Stack)
+    assert layer.controls[1:] == [frame.box, frame.tab]
+    assert (frame.box.right, frame.box.top) == (0, 0)  # at the right edge, over the screen
+    assert frame.box.offset == ft.Offset(0, 0)
+    assert not frame.tab.visible
+    assert frame.tab.top is not None
+    assert frame.tab.top + panel.TOUCH_TARGET <= 320  # the tab sits on the screen, not a key
+    buttons(frame.box)["Show the calculator's screen"](None)
+    assert not frame.revealed
+    assert frame.box.offset is not None
+    assert frame.box.offset.x > 1  # slid out past the right edge
+    assert frame.tab.visible
+    said = texts(frame.tab)
+    assert said[:3] == ["1/2", "Next", "enter"]
+    buttons(frame.tab)["Show the lesson"](None)
+    assert frame.revealed
+    assert not frame.tab.visible
+    frame.screen_busy(True)  # a menu opens on the screen: the box goes aside
+    assert not frame.revealed
+    frame.screen_busy(True)
+    frame.screen_busy(False)  # and comes back when it closes
+    assert frame.revealed
+    frame.reveal(False)
+    frame.screen_busy(True)
+    frame.screen_busy(False)  # the student had tucked it away: it stays away
+    assert not frame.revealed
+    frame.visible = False
+    assert not frame.tab.visible  # Tutorials off: no tab either
+    frame.visible = True
+    assert frame.revealed  # on again: the lesson in view
+
+
+def test_beside_the_device_the_box_never_slides_and_the_tab_says_tutorials() -> None:
+    look = panel.Look(DARK, "Nspire", lambda target: "enter", compact=True)
+    beside = panel.Frame(on_resized=lambda: None)
+    beside.place(beside=True, width=500, height=700)
+    beside.screen_busy(True)
+    assert beside.shown  # beside the device it never moves
+    beside.fill(ft.Text("lesson"), DARK)
+    assert (beside.box.right, beside.box.top) == (None, None)
+    no_lesson = panel.strip(panel.Shown(LESSONS, L.Progress()), look)
+    assert texts(ft.Row(no_lesson)) == ["Tutorials"]
+
+
+def test_over_the_device_only_the_title_stays_put() -> None:
+    """A short box over the device (a phone): the choices scroll with the words, and in a
     lesson the locked choices give way to the lesson's name, so its step shows."""
     calc = Calc()
     session = Session(LESSONS[0], calc)

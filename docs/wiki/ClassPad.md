@@ -34,7 +34,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. There are 18 lessons:
+**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 18 lessons:
 
 - **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, and finding solve in the Action menu.
 - **Methods and Specialist:** solving an equation, defining a function, expanding and factorising, simultaneous equations, differentiating and finding a gradient, a definite integral, graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values, normal and binomial probabilities, and (Specialist) complex solutions.

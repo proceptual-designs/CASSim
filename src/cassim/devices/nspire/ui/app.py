@@ -319,6 +319,7 @@ class App:
         self.page.on_keyboard_event = None
         self.page.on_resize = None
         self.page.on_app_lifecycle_state_change = None
+        self._overlay_lesson(over=False)  # the lesson's box, floating over a narrow window
         self.page.controls.clear()
 
     def _wire_state(self, shell: Shell, state: AppState) -> None:
@@ -1694,6 +1695,18 @@ class App:
         if beside and system.zoom <= 1:  # the handheld's own width, the lesson right beside it
             self.layout.width = handheld_width(plan, *units) + 2
             self.layout.expand = False
+        if lesson.on and not beside and width is not None and height is not None:
+            # Over the handheld, the lesson covers its screen and leaves the keys free
+            room_h = height - 2 * margin - STATUS_H
+            screen_h = view.height or 0
+            pad_h = keypad_size(*units)[1] * plan.pad_scale
+            content = screen_h + sizing.between + pad_h
+            lesson.frame.cover = max(0.0, (room_h - content) / 2) + screen_h
+            padding = self.outer.padding
+            top = padding.top if isinstance(padding, ft.Padding) else margin
+            right = padding.right if isinstance(padding, ft.Padding) else margin
+            lesson.frame.inset = (top + (0 if full else STATUS_H), right)
+        self._overlay_lesson(lesson.on and not beside)
         # Tablet with the keypad moved left; not on a phone, which has no bar to move it back
         first = plan.side_by_side and system.keypad_first and not phone
         controls = plan.side_by_side and system.computer_column_controls  # the bar's arrows
@@ -1738,10 +1751,11 @@ class App:
     def _with_lesson(
         self, width: float | None, height: float | None, margin: float
     ) -> tuple[float | None, float | None, ft.Control]:
-        """With Tutorials on, the lesson has the room beside the handheld, or beneath it in a
-        narrow window (SDD-17 section 3): the room left for the handheld, and the two together.
-        Beside it, the lesson is the handheld's neighbour, the two centred together, so the eyes
-        and the pointer move little between them."""
+        """With Tutorials on, the lesson has the room beside the handheld, or in a narrow window
+        or on a phone it goes over the handheld, which keeps all the room (SDD-17 section 3):
+        the room left for the handheld, and the two together. Beside it, the lesson is the
+        handheld's neighbour, the two centred together, so the eyes and the pointer move little
+        between them."""
         lesson = self.tutorials
         beside = lesson.on and lesson.beside
         frame = lesson.frame
@@ -1752,8 +1766,7 @@ class App:
                 frame.place(beside=True, width=room_w, height=room_h)
                 width = max(1, width - frame.width - tutorials.GAP)
             else:
-                frame.place(beside=False, width=width - 2 * margin, height=room_h / 2)
-                height = max(1, height - frame.height - tutorials.GAP)
+                frame.place(beside=False, width=width - 2 * margin, height=room_h, cover=room_h / 2)
         self.layout.width = None
         self.layout.expand = True
         if beside:
@@ -1765,24 +1778,39 @@ class App:
                 vertical_alignment=ft.CrossAxisAlignment.START,
             )
         elif lesson.on:
-            body = ft.Column(
-                [self.layout, lesson.box],
-                spacing=tutorials.GAP,
-                expand=True,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            )
+            body = self.layout  # the lesson floats over it, in the page's overlay
         else:
             body = self.layout
         return width, height, body
+
+    def _overlay_lesson(self, over: bool) -> None:
+        """Over the handheld (a narrow window, a phone) the lesson's box and tab float in the
+        page's overlay, so the handheld's own layout is untouched by them: in a Stack round the
+        handheld Flet drew its screen and keys on top of each other."""
+        overlay = getattr(self.page, "overlay", None)
+        if overlay is None:
+            return  # the tests' stand-in page
+        frame = self.tutorials.frame
+        for control in (frame.box, frame.tab):
+            if over and control not in overlay:
+                overlay.append(control)
+            elif not over and control in overlay:
+                overlay.remove(control)
 
     def _arrange_computer(self) -> None:
         state = self.state
         system = state.system
         view = self.view.control
         self.shape = None
+        self._overlay_lesson(over=False)
         self.outer.padding = MARGIN
         self.frame.spacing = 0
         self.frame.controls = [self.layout]
+        # Handheld view beside the Tutorials panel gave the layout the handheld's own width:
+        # Computer view takes the whole window again (Simon, 2026-12-05: closing Tutorials from
+        # Computer view left the calculator squeezed into the handheld's width)
+        self.layout.width = None
+        self.layout.expand = True
         state.scale = state.pad_scale = system.zoom
         self.layout.alignment = None
         view.width = None

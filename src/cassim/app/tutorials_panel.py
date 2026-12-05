@@ -32,13 +32,18 @@ if TYPE_CHECKING:
 WIDTH = 340  # the panel's width beside a device until its grip is dragged, in pixels
 MIN_WIDTH, MAX_WIDTH = 280.0, 640.0
 MIN_HEIGHT = 200.0  # beside a device
-BELOW_HEIGHT = 230.0  # beneath a device (a narrow window, a phone) until its grip is dragged
-MIN_BELOW = 150.0
+OVER_WIDTH = 420.0  # the most the box takes over a device (a narrow window, a phone)
+MIN_OVER = 240.0  # over a device: the least height, when its screen is shorter
 GAP = 12  # between the device and the panel
 SPEEDS = (0.5, 1.0, 1.5, 2.0)  # Show me's, as the Scientific app's
 _MODES = ((Mode.GUIDE, "Guide me"), (Mode.SHOW, "Show me"), (Mode.TEST, "Test me"))
 _START = {Mode.GUIDE: "Start lesson", Mode.SHOW: "Play lesson", Mode.TEST: "Start test"}
 _KEYCAP_PAD = chr(0xA0)  # a no-break space each side of a key's name, inside its cap
+_KEYCAP_APART = chr(0x2009)  # a thin space between two caps with nothing between them
+# A line holding keycaps is this many times the text's size tall, while each cap's face stays
+# one size tall, so the caps of two lines never touch ("▲" over "enter" in Fix a mistake almost
+# merged at 1.2, Simon 2026-12-05). Both scale with the text, so this holds at any text scale.
+KEYCAP_LINE = 1.75
 _WORDS = re.compile(r"[A-Za-z]+( [A-Za-z]+)+")  # "RAD AUTO REAL", "No Solution": not maths
 
 
@@ -56,6 +61,7 @@ class Actions:
     check: Callable[[], None]  # Test me's Check my answer
     go_on: Callable[[], None]  # past a result that differs from the lesson's
     close: Callable[[], None]  # hide the panel
+    tuck: Callable[[], None] | None = None  # over a device: slide the box out to its tab
 
 
 @dataclass
@@ -86,7 +92,7 @@ class Look:
     target_text: Callable[[Target], str]
     expected: Callable[[str], ft.Control | None] | None = None
     width: float = WIDTH
-    compact: bool = False  # beneath the device, in a short box
+    compact: bool = False  # over the device, in a short box
 
 
 def drawn_as_maths(text: str) -> bool:
@@ -98,9 +104,10 @@ def drawn_as_maths(text: str) -> bool:
 
 def keycap(theme: Theme) -> ft.TextStyle:
     """How a key's name looks in a lesson's words: bold on a key's face, as the handheld's own
-    light keys (esc, tab, menu) are drawn, so it reads as a key in every theme."""
+    light keys (esc, tab, menu) are drawn, so it reads as a key in every theme. Its face is one
+    line of text tall (`height=1`), inside a taller line (`KEYCAP_LINE`)."""
     fill, ink = theme.key_styles.get("nav", (theme.key, theme.key_text))
-    return ft.TextStyle(weight=ft.FontWeight.BOLD, color=ink, bgcolor=fill)
+    return ft.TextStyle(weight=ft.FontWeight.BOLD, color=ink, bgcolor=fill, height=1.0)
 
 
 def words(
@@ -119,17 +126,21 @@ def words(
     if not any(run.key for run in runs):
         return ft.Text(plain, size=size, color=color, weight=weight)
     cap = keycap(theme)
-    spans = [
-        ft.TextSpan(f"{_KEYCAP_PAD}{run.text}{_KEYCAP_PAD}", style=cap)
-        if run.key
-        else ft.TextSpan(run.text)
-        for run in runs
-    ]
+    spans: list[ft.TextSpan] = []
+    for at, run in enumerate(runs):
+        if run.key and at and runs[at - 1].key:  # two caps side by side: a gap between
+            spans.append(ft.TextSpan(_KEYCAP_APART))
+        spans.append(
+            ft.TextSpan(f"{_KEYCAP_PAD}{run.text}{_KEYCAP_PAD}", style=cap)
+            if run.key
+            else ft.TextSpan(run.text)
+        )
     return ft.Text(
         spans=spans,
         size=size,
         color=color,
         weight=weight,
+        style=ft.TextStyle(height=KEYCAP_LINE),
         semantics_label=plain,
     )
 
@@ -168,9 +179,27 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
 
     lessons, progress, session = shown.lessons, shown.progress, shown.session
     lesson = lesson_shown(shown)
+    tuck = (
+        [
+            ft.Semantics(
+                content=pressable(
+                    ft.Container(
+                        ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=theme.panel_accent),
+                        padding=6,
+                        tooltip="Show the calculator's screen",
+                    ),
+                    actions.tuck,
+                ),
+                label="Show the calculator's screen",
+                button=True,
+            )
+        ]
+        if actions.tuck is not None and look.compact
+        else [ft.Icon(ft.Icons.SCHOOL_OUTLINED, size=18, color=theme.panel_accent)]
+    )
     title = ft.Row(
         [
-            ft.Icon(ft.Icons.SCHOOL_OUTLINED, size=18, color=theme.panel_accent),
+            *tuck,
             text("Tutorials", size=15, bold=True),
             ft.Container(expand=True),
             text(
@@ -279,7 +308,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
             )
         )
     if look.compact:
-        # Beneath the device the box is short: only the title stays put, the choices scroll
+        # Over the device the box is short: only the title stays put, the choices scroll
         # with the words, and during a lesson the locked choices give way to its name
         chosen = [text(f"{lesson.category}: {lesson.title}", size=12, muted=True)]
         body = [*(top[1:] if session is None else chosen), *body]
@@ -366,6 +395,44 @@ def _step(
     return body
 
 
+def strip(shown: Shown, look: Look) -> list[ft.Control]:
+    """What the tab shows while the box is out of the way over a device: the step and what to
+    press next, so the student can go on pressing keys with the screen in view."""
+    theme = look.theme
+    session = shown.session
+    muted = ft.Text("Tutorials", size=12, color=theme.panel_text)
+    if session is None or session.mode is Mode.TEST:
+        return [muted]
+    step = session.current
+    if step is None:
+        return [ft.Text("Lesson complete", size=12, color=theme.panel_text)]
+    count = ft.Text(
+        f"{session.step + 1}/{len(session.lesson.steps)}",
+        size=12,
+        color=theme.menu_hint,
+        semantics_label=f"Step {session.step + 1} of {len(session.lesson.steps)}",
+    )
+    target = session.target()
+    if target is None:
+        return [count]
+    return [
+        count,
+        ft.Text("Next", size=12, color=theme.menu_hint),
+        ft.Container(
+            ft.Text(
+                look.target_text(target),
+                size=12,
+                color=theme.panel_accent,
+                weight=ft.FontWeight.BOLD,
+                no_wrap=True,
+            ),
+            border=ft.Border.all(1.5, theme.panel_accent),
+            border_radius=6,
+            padding=ft.Padding.symmetric(horizontal=6, vertical=1),
+        ),
+    ]
+
+
 # ---- the box the panel sits in ------------------------------------------------------------------
 
 
@@ -374,21 +441,41 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+def resized(start: float, moved: float, *, centred: bool = False) -> float:
+    """A side's length after the grip has moved `moved` px from where the drag started, so the
+    box's edge stays under the pointer. A box centred with its neighbour (beside a device, the
+    two centred together) grows at both sides, so its width changes by twice the move."""
+    return start + (2 * moved if centred else moved)
+
+
 class Frame:
     """The panel's box: a fixed size, which the student changes by dragging its corner grip, as
-    the Scientific app's Tutorials box resizes. Beside a device the grip sets the width and the
-    height (at first the column's full height, beside the handheld); beneath one, the height.
-    The size chosen is kept for the visit. The device says where the box goes with `place` and
-    lays itself out again by `on_resized` when a drag ends."""
+    the Scientific app's Tutorials box resizes. The device says where the box goes with `place`
+    and lays itself out again by `on_resized` when a drag ends.
+
+    Beside a device the grip sets the width and the height (at first the column's full height,
+    beside the handheld). In a narrow window or on a phone the box goes *over* the device
+    (SDD-17 section 3.3): the device keeps its full fit, and the box slides in from the right
+    edge over the device's screen, leaving the keys free; hidden, a tab at the right edge shows
+    the step and the next key, and a tap on it brings the box back. The grip then sets the
+    height. The sizes chosen are kept for the visit."""
 
     def __init__(self, on_resized: Callable[[], None]) -> None:
         self.on_resized = on_resized
         self.beside = True
         self.room_width = float(WIDTH)  # the most the box may take, from `place`
         self.room_height = 600.0
+        self.cover = 0.0  # over the device: the height of its screen, which the box covers
+        # Over the device: where its room starts from the top of the box's parent, and how far
+        # in from that parent's right edge (0, 0 in `layered`'s Stack; more in a page overlay)
+        self.inset: tuple[float, float] = (0.0, 0.0)
         self.chosen_width: float | None = None  # by the grip; None for the default
         self.chosen_height: float | None = None  # beside a device
-        self.chosen_below: float | None = None  # beneath one
+        self.chosen_over: float | None = None  # over one
+        self.revealed = True  # over the device: the box is in, not only its tab
+        self._screen_busy = False  # a menu or dialog on the device's screen
+        self._back_after = False  # the box stepped aside for it, and comes back after
+        self._drag_from: tuple[float, float, float, float] | None = None
         self.box = ft.Container(visible=False, padding=16, border_radius=12)
         self.grip_icon = ft.Icon(ft.Icons.DRAG_HANDLE, size=15)
         self.grip = ft.GestureDetector(
@@ -400,23 +487,28 @@ class Frame:
                 tooltip="Resize Tutorials",
             ),
             mouse_cursor=ft.MouseCursor.RESIZE_UP_LEFT_DOWN_RIGHT,
+            on_pan_start=self._drag_start,
             on_pan_update=self._drag,
             on_pan_end=lambda _: self.on_resized(),
             right=0,
             bottom=0,
         )
+        self.tab_content = ft.Row(spacing=6, tight=True)
+        self.tab = ft.Container(visible=False, right=0, top=0)  # filled by `fill`
 
-    def place(self, *, beside: bool, width: float, height: float) -> None:
+    def place(self, *, beside: bool, width: float, height: float, cover: float = 0.0) -> None:
         """Where the box goes: beside the device in a column `height` tall, taking at most
-        `width`; or beneath it, `width` wide and at most `height` tall."""
+        `width`; or over it, in the device's room `width` by `height`, covering its screen,
+        which is `cover` tall from the top of the room."""
         self.beside = beside
         self.room_width = max(1.0, width)
         self.room_height = max(1.0, height)
+        self.cover = max(0.0, cover)
 
     @property
     def width(self) -> float:
         if not self.beside:
-            return self.room_width
+            return min(self.room_width, OVER_WIDTH)
         most = max(MIN_WIDTH, min(MAX_WIDTH, self.room_width))
         return max(MIN_WIDTH, min(most, self.chosen_width or WIDTH))
 
@@ -424,28 +516,139 @@ class Frame:
     def height(self) -> float:
         if self.beside:
             return max(MIN_HEIGHT, min(self.room_height, self.chosen_height or self.room_height))
-        most = max(MIN_BELOW, self.room_height)
-        return max(MIN_BELOW, min(most, self.chosen_below or BELOW_HEIGHT))
+        most = max(MIN_OVER, self.room_height)
+        return max(MIN_OVER, min(most, self.chosen_over or max(self.cover, MIN_OVER)))
+
+    @property
+    def visible(self) -> bool:
+        """Whether Tutorials is on: the box (or over a device, its tab) is on the page."""
+        return bool(self.box.visible)
+
+    @visible.setter
+    def visible(self, on: bool) -> None:
+        self.box.visible = on
+        if on:
+            self.revealed, self._back_after = True, False  # Tutorials on: the lesson in view
+        self.tab.visible = on and not self.beside and not self.revealed
+
+    @property
+    def shown(self) -> bool:
+        """Whether the box is in view: always beside a device; over one, when revealed."""
+        return self.beside or self.revealed
+
+    # -- the grip ---------------------------------------------------------------------------
+
+    def _drag_start(self, event: ft.DragStartEvent) -> None:
+        at = event.global_position
+        self.start_drag(at.x, at.y)
 
     def _drag(self, event: ft.DragUpdateEvent) -> None:
-        if event.global_delta is not None:
-            self.resize_by(event.global_delta.x, event.global_delta.y)
+        # From positions: a pan's `global_delta` counts from the start of the drag, so adding
+        # it at every update grew the box many times faster than the pointer moved (Simon,
+        # 2026-12-05)
+        at = event.global_position
+        self.drag_to(at.x, at.y)
 
-    def resize_by(self, across: float, down: float) -> None:
-        """The grip moved: beside a device the box takes the width and height, beneath one the
-        height, within the room."""
+    def start_drag(self, x: float, y: float) -> None:
+        self._drag_from = (x, y, self.width, self.height)
+
+    def drag_to(self, x: float, y: float) -> None:
+        """The grip is at (x, y): the box's corner follows it, within the room."""
+        if self._drag_from is None:
+            self.start_drag(x, y)
+            return
+        x0, y0, width, height = self._drag_from
         if self.beside:
-            self.chosen_width = self.width + across
-            self.chosen_height = self.height + down
+            self.chosen_width = resized(width, x - x0, centred=True)
+            self.chosen_height = resized(height, y - y0)
         else:
-            self.chosen_below = self.height + down
-        self.box.width, self.box.height = self.width, self.height
+            self.chosen_over = resized(height, y - y0)
+        self._size()
         _safe_update(self.box)
 
-    def fill(self, content: ft.Control, theme: Theme) -> None:
-        """Put the panel's content in the box at its size, with the grip at its corner."""
+    def resize_by(self, across: float, down: float) -> None:
+        """The grip moved by (across, down) from where a drag started."""
+        self.start_drag(0, 0)
+        self.drag_to(across, down)
+        self._drag_from = None
+
+    # -- over the device --------------------------------------------------------------------
+
+    def reveal(self, shown: bool | None = None) -> None:
+        """Over the device: slide the box in (or out; the other way when `shown` is None)."""
+        self.revealed = not self.revealed if shown is None else shown
+        self._back_after = False
+        self._slide()
+
+    def screen_busy(self, busy: bool) -> None:
+        """A menu or a dialog is open on the device's screen (or has closed): over the device
+        the box steps aside so the student can see it, and comes back when it closes, unless
+        the student moved the box meanwhile. The tab names what to choose."""
+        if busy and not self._screen_busy and self.revealed and not self.beside:
+            self.revealed, self._back_after = False, True
+        elif not busy and self._screen_busy and self._back_after:
+            self.revealed, self._back_after = True, False
+        self._screen_busy = busy
+
+    def _slide(self) -> None:
+        out = not self.beside and not self.revealed
+        self.box.offset = ft.Offset(1.08, 0) if out else ft.Offset(0, 0)
+        self.tab.visible = self.box.visible and out
+        for control in (self.box, self.tab):
+            _safe_update(control)
+
+    def layered(self, device: ft.Control) -> ft.Control:
+        """Over the device: the device with the box and its tab above it. The stack gives the
+        device all its room, so the device must not also ask to expand (an `expand` inside a
+        Stack is a Flutter layout error that drew the handheld broken)."""
+        device.expand = False
+        base = ft.Container(device, left=0, top=0, right=0, bottom=0)
+        return ft.Stack([base, self.box, self.tab], expand=True)
+
+    # -- drawing ----------------------------------------------------------------------------
+
+    def _size(self) -> None:
+        self.box.width, self.box.height = self.width, self.height
+
+    def fill(self, content: ft.Control, theme: Theme, strip: Sequence[ft.Control] = ()) -> None:
+        """Put the panel's content in the box at its size, with the grip at its corner; over
+        the device, `strip` is what the tab shows while the box is out of the way."""
         self.grip_icon.color = theme.menu_hint
         self.box.content = ft.Stack([content, self.grip], expand=True)
         self.box.bgcolor = theme.home_card
         self.box.border = ft.Border.all(1, theme.chip_edge)
-        self.box.width, self.box.height = self.width, self.height
+        self._size()
+        over = not self.beside
+        # Positioned only over the device (in a Stack); beside it the box is a Row's child
+        top, right = self.inset
+        self.box.right, self.box.top = (right, top) if over else (None, None)
+        self.box.animate_offset = ft.Animation(180, ft.AnimationCurve.EASE_OUT) if over else None
+        self.box.shadow = (
+            ft.BoxShadow(blur_radius=12, color=ft.Colors.with_opacity(0.4, ft.Colors.BLACK))
+            if over
+            else None
+        )
+        self.tab_content.controls = [
+            ft.Icon(ft.Icons.CHEVRON_LEFT, size=18, color=theme.panel_accent),
+            *strip,
+        ]
+        self.tab.content = ft.Semantics(
+            content=pressable(
+                ft.Container(
+                    self.tab_content,
+                    height=TOUCH_TARGET,
+                    padding=ft.Padding.only(left=6, right=10),
+                    alignment=ft.Alignment.CENTER_LEFT,
+                ),
+                lambda: self.reveal(True),
+            ),
+            label="Show the lesson",
+            button=True,
+        )
+        self.tab.bgcolor = theme.home_card
+        self.tab.border = ft.Border.all(1, theme.panel_accent)
+        self.tab.border_radius = ft.BorderRadius.only(top_left=12, bottom_left=12)
+        self.tab.right = right
+        self.tab.top = top + max(0.0, self.cover - TOUCH_TARGET - 6)
+        self.box.offset = ft.Offset(1.08, 0) if over and not self.revealed else ft.Offset(0, 0)
+        self.tab.visible = self.box.visible and over and not self.revealed

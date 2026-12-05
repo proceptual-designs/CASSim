@@ -534,19 +534,26 @@ class ClassPadApp:
                     vertical_alignment=ft.CrossAxisAlignment.START,
                 )
             ]
-        elif lesson.on:
-            shown.append(ft.Container(lesson.box, padding=ft.Padding.only(top=tutorials.GAP)))
-        self.root.content = ft.Column(
+        column = ft.Column(
             [*above, *shown],
             spacing=0,
             scroll=ft.ScrollMode.AUTO if plan.scrolls else None,  # a drag is the graph's
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             expand=True,
         )
+        self.root.content = column
+        if lesson.on and not lesson.beside:
+            # Over the device (SDD-17 section 3.3): the lesson covers the screen down to the
+            # soft keyboard, which stays free with the keys below it
+            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            screen = skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - skin.STATUS_H
+            lesson.frame.cover = (skin.BAR_H if above else 0) + px(screen - keyboard)
+            self.root.content = lesson.frame.layered(column)
 
     def _room_beside_lesson(self) -> tuple[float | None, float | None]:
         """The window's room for the device: all of it, or with Tutorials on what the panel
-        leaves beside the device, or beneath it in a narrow window (SDD-17 section 3)."""
+        leaves beside the device; in a narrow window the panel goes over the device, which
+        keeps all of it (SDD-17 section 3)."""
         width, height = self.page.width, self.page.height
         lesson = self.tutorials
         if not lesson.on:
@@ -558,8 +565,8 @@ class ClassPadApp:
             room_w = (width or 0) - 2 * skin.MARGIN - gap - skin.MIN_DEVICE_W
             frame.place(beside=True, width=room_w, height=room_h)
             return max(1, (width or 0) - frame.width - gap), height
-        frame.place(beside=False, width=(width or 0) - 2 * skin.MARGIN, height=room_h / 2)
-        return width, max(1, (height or 0) - frame.height - gap)
+        frame.place(beside=False, width=(width or 0) - 2 * skin.MARGIN, height=room_h)
+        return width, height
 
     def _style_cassim_menus(self) -> None:
         """CASSim's own menus: small on the body on a phone or tablet, ordinary in the bar

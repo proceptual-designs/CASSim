@@ -69,13 +69,14 @@ class Tutorials:
             check=self.check,
             go_on=self.go_on,
             close=self.toggle,
+            tuck=lambda: self.frame.reveal(False),
         )
 
     # -- on and off -----------------------------------------------------------------------------
 
     @property
     def box(self) -> ft.Container:
-        """The panel's box, beside or beneath the handheld."""
+        """The panel's box, beside or over the handheld."""
         return self.frame.box
 
     def _resized(self) -> None:
@@ -86,7 +87,7 @@ class Tutorials:
 
     @property
     def beside(self) -> bool:
-        """Whether there is room for the panel beside the handheld (else it goes beneath)."""
+        """Whether there is room for the panel beside the handheld (else it goes over it)."""
         return not self.app.phone and (self.app.page.width or 0) >= BESIDE_MIN
 
     def toggle(self) -> None:
@@ -103,7 +104,7 @@ class Tutorials:
             self.on = True
             self.view_before = app.state.mode
             app.state.mode = View.HANDHELD
-        self.box.visible = self.on
+        self.frame.visible = self.on
         app.shape = None
         app.arrange()
         app.refresh()
@@ -130,6 +131,11 @@ class Tutorials:
             session = run.session
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
+        state = self.app.state
+        # Over the handheld the lesson steps aside while a menu or a dialog is on its screen
+        self.frame.screen_busy(
+            (state.menu is not None and state.menu.open) or state.form is not None
+        )
         theme = self.app.theme
         look = panel.Look(
             theme,
@@ -139,7 +145,9 @@ class Tutorials:
             width=self.frame.width,
             compact=not self.frame.beside,
         )
-        self.frame.fill(panel.build(self.shown, self.actions, look), theme)
+        self.frame.fill(
+            panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
+        )
 
     def expected(self, text: str) -> ft.Control | None:
         """A step's expected screen drawn as the history draws a result (fractions stacked,
@@ -257,10 +265,15 @@ class Tutorials:
             app.page.run_task(self._play, self.playing)
 
     def stop(self) -> None:
-        """End: the gate goes, and the student's own document comes back."""
+        """End (and Tutorials off): the gate goes, a dialog the lesson opened closes, and the
+        student's own document comes back. A dialog left open belonged to the lesson's document:
+        its OK would act on a page that is gone, and it kept the calculator's keys."""
         app = self.app
         self.playing += 1
         app.state.gate = None
+        if app.state.form is not None:
+            app.state.form = None
+            app.page.pop_dialog()  # None when the dialog is drawn on the calculator's screen
         app.state.menu = None
         self.run = None
         self.shown.session = None

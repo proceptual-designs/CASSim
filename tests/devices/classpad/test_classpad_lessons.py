@@ -376,3 +376,69 @@ def test_show_me_plays_a_graph_lesson_to_the_end(
     assert run.session.finished
     assert run.session.mode is Mode.SHOW
     assert app.tutorials.shown.feedback.startswith("That is the whole lesson")
+
+
+# ---- closing Tutorials gives the calculator back (Simon, 2026-12-05) ---------------------------
+
+
+@pytest.mark.parametrize("close", ["the ✕", "the CASSim menu"])
+@pytest.mark.parametrize(
+    ("lesson", "acts"),
+    [
+        (C.FIRST_CALCULATION, L.route(C.FIRST_CALCULATION, 1)),
+        (C.GRAPH_AND_WINDOW, (*L.route(C.GRAPH_AND_WINDOW, 3), L.Tap("View Window"))),
+    ],
+    ids=["main", "view-window-open"],
+)
+@pytest.mark.parametrize("view", [sizes.COMPUTER, sizes.HANDHELD])
+def test_closing_tutorials_part_way_through_a_lesson_gives_the_calculator_back(
+    close: str, lesson: L.Lesson, acts: tuple[L.Act, ...], view: str
+) -> None:
+    """As the Nspire's: the ✕ or CASSim ▸ Tutorials part way through a lesson brings back the
+    student's view and document, closes a dialog the lesson had opened, and the keys work."""
+    app = started(line=False)
+    type_entry(app, "2+2")
+    kept = app.dump_document()
+    app.set_view(view, chosen=True)
+    app.tutorials.toggle()
+    app.tutorials.pick(lesson.id)
+    asyncio.run(app.tutorials._start(lesson))
+    for act in acts:
+        do(app, act)
+    if close == "the ✕":
+        app.tutorials.actions.close()
+    else:
+        app.cassim_action("panel:tutorials")  # CASSim ▸ Tutorials
+    page: Any = app.page
+    page.run_tasks()
+    assert not app.tutorials.on
+    assert app.view == view
+    assert dialog(app) is None  # the lesson's View Window closed with it
+    assert (app.gate, app.lesson_ok, app.lesson_fields) == (None, None, {})
+    assert app.dump_document() == kept
+    type_entry(app, "6*7")
+    assert app.area.pairs[-1].text == "42"
+
+
+def test_on_a_phone_the_device_keeps_its_fit_and_the_lesson_goes_over_it() -> None:
+    """SDD-17 section 3.3: the lesson slides over the device's screen from the right, down to
+    the soft keyboard, and the device is drawn as large as with Tutorials off."""
+    app = started(line=False)
+    page: Any = app.page
+    page.width, page.height = 412, 860
+    app.relayout()
+    alone = app.plan.scale
+    app.tutorials.toggle()
+    assert not app.tutorials.beside
+    assert app.plan.scale == alone
+    layer = app.root.content
+    assert isinstance(layer, ft.Stack)
+    frame = app.tutorials.frame
+    assert layer.controls[1:] == [frame.box, frame.tab]
+    assert 0 < frame.cover < 860 / 2 + 200
+    frame.reveal(False)
+    app.refresh()
+    assert frame.tab.visible
+    app.tutorials.toggle()
+    assert not frame.tab.visible
+    assert not isinstance(app.root.content, ft.Stack)
