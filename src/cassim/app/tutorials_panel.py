@@ -88,7 +88,7 @@ class Look:
     maths, stacked fractions and all (None, or a None from it, for plain text)."""
 
     theme: Theme
-    device: str  # the device's name, for "There are no tutorials for the ... yet."
+    device: str  # the device's name, for "There are no tutorials for ... yet."
     target_text: Callable[[Target], str]
     expected: Callable[[str], ft.Control | None] | None = None
     width: float = WIDTH
@@ -224,7 +224,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
     )
     if lesson is None:
         return ft.Column(
-            [title, text(f"There are no tutorials for the {device} yet.", muted=True)],
+            [title, text(f"There are no tutorials for {device} yet.", muted=True)],
             spacing=10,
             tight=True,
         )

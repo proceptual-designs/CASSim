@@ -17,6 +17,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from cassim import devices
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import COLOURS, NORMAL, STYLES
 from cassim.devices.classpad.main import LIMIT
@@ -130,7 +131,7 @@ def loads(text: str) -> Saved:
         raise DocumentFileError(msg)
     device = data.get("device", "nspire")
     if device != DEVICE_ID:
-        msg = f"this document is for the {device} app, not the ClassPad"
+        msg = f"this document is for {devices.app_name(device)}, not Cauchy"
         raise DocumentFileError(msg)
     schema = data.get("schema")
     if not isinstance(schema, int) or schema > SCHEMA:

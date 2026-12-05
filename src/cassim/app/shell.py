@@ -121,7 +121,7 @@ def about_dialog(page: ft.Page) -> None:
     )
     page.show_dialog(
         ft.AlertDialog(
-            title=ft.Text(f"About {about.product_name()}"),
+            title=ft.Text(f"About {about.installed_name()}"),
             content=body,
             actions=[ft.TextButton("OK", on_click=lambda _: page.pop_dialog())],
         )
@@ -417,13 +417,13 @@ class Shell:
 
         async def show_steps() -> None:
             self.notice(
-                f"Uninstall {about.product_name()}",
-                UNINSTALL_STEPS.format(product=about.product_name()),
+                f"Uninstall {about.installed_name()}",
+                UNINSTALL_STEPS.format(product=about.installed_name()),
             )
 
         self.confirm(
-            f"Uninstall {about.product_name()}?",
-            f"{about.product_name()} stays usable in the browser at the same address.",
+            f"Uninstall {about.installed_name()}?",
+            f"{about.installed_name()} stays usable in the browser at the same address.",
             "Continue",
             show_steps,
         )

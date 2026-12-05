@@ -8,12 +8,14 @@ from importlib import metadata
 
 from cassim import bundle, devices, sites
 
+# The standard disclaimer (decision 0048), as the README and the help's Home page have it
 DISCLAIMER = (
-    "CASSim simulates handheld calculators, including computer algebra systems (CAS), for "
-    "teaching and learning. It is not affiliated with, endorsed by or sponsored by any company "
-    "or curriculum authority.\n"
-    "It is not an approved exam calculator: do not use it in an assessment that requires an "
-    "approved device."
+    "CASSim is an independent educational simulator. It is not affiliated with, endorsed by or "
+    "sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an "
+    "approved exam calculator: do not use it in an assessment that requires an approved device.\n"
+    "TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer "
+    "Co., Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and "
+    "are used only to say which calculator an app or layout follows."
 )
 
 PRIVACY = (
@@ -106,6 +108,16 @@ SHOWN = (("CASSim", "cassim"), ("Flet", "flet"), ("SymPy", "sympy"), ("mpmath", 
 def product_name() -> str:
     """The all-in-one testing site marks its product as beta; stable/device sites do not."""
     return "CASSimᵝ" if bundle.SOURCE == "CASSim-calc" else "CASSim"
+
+
+def installed_name() -> str:
+    """What the installed app is called: a single-app site's own name (`CASSim Noether`, as its
+    manifest has it), else `product_name`. Uninstall and About name the app by it."""
+    if bundle.NAME != "all":
+        for site in devices.SITES.values():
+            if site.bundle == bundle.NAME:
+                return site.product
+    return product_name()
 
 
 def _version(package: str) -> str:

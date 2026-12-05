@@ -3,6 +3,10 @@
 Date: 2026-12-03. Status: accepted (Simon). Supersedes the Cloudflare Pages hosting in PLAN.md
 section 14 (2026-11-13) and the site names in section 15.1.
 
+Amended by [0048](0048-app-names.md): the Nspire and ClassPad single-app sites are now
+`noether.cassim.app` (`cassim-noether`) and `cauchy.cassim.app` (`cassim-cauchy`), and Prime's
+will be `pascal.cassim.app` (`cassim-pascal`).
+
 ## Decision
 
 1. **Addresses.** CASSim owns `cassim.app`. The sites are:
@@ -11,8 +15,8 @@ section 14 (2026-11-13) and the site names in section 15.1.
    |---|---|---|---|
    | `cassim.app` | stable, every app | `cassim` | a push to `release` |
    | `beta.cassim.app` | testing, every app (beta icons) | `cassim-beta` | a push to `main` that changes the app |
-   | `nspire.cassim.app` | the Nspire alone | `cassim-nspire` | with stable |
-   | `classpad.cassim.app` | the ClassPad alone | `cassim-classpad` | with stable |
+   | `noether.cassim.app` | Noether alone (was `nspire.cassim.app`, `cassim-nspire`; 0048) | `cassim-noether` | with stable |
+   | `cauchy.cassim.app` | Cauchy alone (was `classpad.cassim.app`, `cassim-classpad`; 0048) | `cassim-cauchy` | with stable |
    | `pseudo.cassim.app` | Pseudocode & Python alone | `cassim-pseudo` | with stable |
    | `scientific.cassim.app` | the Scientific calculator alone | `cassim-scientific` | with stable |
    | `help.cassim.app` | the help pages | `cassim-help` | a push to `main` that changes them |

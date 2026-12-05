@@ -8,8 +8,8 @@ Open <https://cassim.app/> in a recent version of Chrome, Safari, Edge or Firefo
 
 CASSim opens to its Home screen, where you choose an app. To go straight to one, use or bookmark its link:
 
-- Nspire calculator: <https://cassim.app/#/app/nspire>
-- ClassPad: <https://cassim.app/#/app/classpad>
+- Noether: <https://cassim.app/#/app/noether>
+- Cauchy: <https://cassim.app/#/app/cauchy>
 - Pseudocode & Python: <https://cassim.app/#/app/pseudocode>
 - Scientific calculator: <https://cassim.app/#/app/scientific>
 
@@ -32,6 +32,7 @@ Use the same device and browser profile; clearing browser storage can remove the
 
 ## Your first steps
 
-- **Nspire:** choose **Add Calculator** from the list of applications, type `solve(x^2-2=0,x)` and press Enter. More in [[Nspire calculator|Nspire]].
+- **Noether:** choose **Add Calculator** from the list of applications, type `solve(x^2-2=0,x)` and press Enter. More in [[Noether]].
+- **Cauchy:** in Main, type `solve(x^2-2=0,x)` and press **EXE**. More in [[Cauchy]].
 - **Pseudocode & Python:** choose a program from **Examples** and press **Run**. More in [[Pseudocode & Python|Pseudocode]].
 - **Scientific:** type 2 ÷ 3 + 3 ÷ 4 and press =, or open **Tutorials** for a guided lesson. More in [[Scientific calculator]].
