@@ -172,3 +172,10 @@ def test_the_scan_is_fine_enough_for_roots_a_sample_apart() -> None:
     a, b = 3.0, 3.0 + spacing / 3
     found = first_zero(lambda x: (x - a) * (x - b), 0.013, 10.013)
     assert found == pytest.approx(a, abs=1e-6) or found == pytest.approx(b, abs=1e-6)
+
+
+def test_a_zero_hidden_beside_a_zero_on_the_bound_is_the_leftmost() -> None:
+    """Hypothesis found it (2026-12-05): zeros at -0.0625 and at the upper bound 0, closer
+    than the sample spacing, so no sample shows the sign change; the left one is wanted."""
+    found = first_zero(lambda x: (x + 0.0625) * x, -13.0, 0.0)
+    assert found == pytest.approx(-0.0625, abs=1e-12)

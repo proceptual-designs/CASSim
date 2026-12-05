@@ -260,8 +260,10 @@ def _dips(points: list[tuple[float, float | None]], index: int) -> bool:
     if y is None:
         return False
     neighbours = [points[n][1] for n in (index - 1, index + 1) if 0 <= n < len(points)]
-    return all(
-        other is not None and other != 0 and (other < 0) == (y < 0) and abs(y) <= abs(other)
+    # A neighbour that is exactly zero is a zero of its own; it does not stop this sample being
+    # a dip, since two zeros can sit between two samples (one of them on the sample).
+    return y != 0 and all(
+        other is not None and (other == 0 or ((other < 0) == (y < 0) and abs(y) <= abs(other)))
         for other in neighbours
     )
 
@@ -285,6 +287,15 @@ def _look(
             return None  # a pole or a jump
     left = points[max(index - 1, 0)][0]
     right = points[min(index + 1, len(points) - 1)][0]
+    # Two zeros between neighbouring samples hide their sign change: the graph crosses and
+    # comes back. Its far side shows as a value of the other sign at the least of sign·f.
+    sign = 1.0 if (points[index][1] or 0.0) > 0 else -1.0
+    far, value = _golden(lambda t: sign * function(t), left, right, 1e-15)
+    if value < 0:
+        try:
+            return find_zero(function, left, far, tolerance=tolerance)
+        except ArithmeticError, ValueError:
+            pass
     return _touch(function, left, right, size)
 
 
