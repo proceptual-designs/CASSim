@@ -109,7 +109,17 @@ def field_name(field: str) -> str:
 
 
 def _same_field(values: dict[str, str], wanted: Fill) -> bool:
-    return wanted.field in values and plain(values[wanted.field]) == plain(wanted.text)
+    """Whether a field holds what the step wants: the same text, or the same number (`-5.0`
+    for `-5`), the (−) key's sign read as a minus."""
+    if wanted.field not in values:
+        return False
+    got, text = plain(values[wanted.field]), plain(wanted.text)
+    if got == text:
+        return True
+    try:
+        return math.isclose(float(got), float(text), abs_tol=1e-12)
+    except ValueError:
+        return False
 
 
 def _close(numbers: tuple[float, ...], text: str) -> bool:
@@ -491,6 +501,8 @@ class Tutorials:
             session = run.session
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
+        # Over the device the lesson steps aside while a dialog is on its screen
+        self.frame.screen_busy(self.app.screen_form is not None)
         theme = self.app.theme
         look = panel.Look(
             theme,
@@ -540,6 +552,20 @@ class Tutorials:
                 return label if self.app.keyboard_name == tab else tab
             case Type():
                 return self._typing_key(target.char)
+            case _:
+                return ""
+
+    def form_glow(self) -> str:
+        """What glows on a dialog on the screen: the box a `Fill` wants, or OK ("" for none)."""
+        run = self.run
+        target = run.session.target() if run is not None else None
+        if target is None:
+            return ""
+        match target.act:
+            case Fill(name, _):
+                return name
+            case Tap("OK"):
+                return "OK"
             case _:
                 return ""
 
@@ -616,9 +642,7 @@ class Tutorials:
         app = self.app
         self.playing += 1
         app.gate = None
-        if app.lesson_ok is not None:  # View Window or Table input, open for the lesson
-            app.lesson_fields, app.lesson_ok = {}, None
-            app.page.pop_dialog()
+        app.close_screen_form()  # View Window or Table Input, open for the lesson
         self.run = None
         self.shown.session = None
         self.shown.feedback = ""

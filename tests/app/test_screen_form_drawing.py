@@ -247,3 +247,27 @@ def test_the_keyboard_button_is_on_every_touch_screen_dialog() -> None:
         if isinstance(c, ft.Container)
         and c.tooltip in ("Type with the system keyboard", "For a text box")
     ]
+
+
+def test_what_a_lesson_points_at_is_ringed_in_the_lessons_colour() -> None:
+    """The ClassPad's lessons ring the box a step wants filled, then OK (check CCP2), in the
+    colour its keys glow in; the focused box keeps the focus ring."""
+    theme = THEMES["Dark"]
+    form = opened()
+
+    def edges(glow: str) -> list[object]:
+        layer = draw(form, Look(theme, px(), (320, 222), glow=glow), lambda _: None, FormScroll())
+        return [
+            c.border
+            for c, _ in walk(layer)
+            if isinstance(c, ft.Container)
+            and isinstance(c.border, ft.Border)
+            and c.border.top.color == theme.panel_accent
+            and c.border.top.width >= 2  # thick: a plain edge may share the colour
+        ]
+
+    assert edges("") == []
+    assert len(edges("OK")) == 1
+    assert len(edges("pv")) == 1
+    form.focus_field("pv")
+    assert edges("pv") == []  # the focus ring shows where the keys type

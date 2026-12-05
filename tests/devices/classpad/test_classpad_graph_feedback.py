@@ -160,7 +160,7 @@ def test_the_axes_are_named_and_graph_format_turns_the_names_off() -> None:
     (its default; user's guide p. 36). Off, they go, and a document keeps the setting."""
     app = started()
     assert scene_labels(app) == ["x", "y", "O"]
-    dialog = app.open_graph_format()
+    dialog: Any = app.open_graph_format()
     content: Any = dialog.content
     content.controls[0].value = False
     ok: Any = dialog.actions[-1]
@@ -245,8 +245,8 @@ def test_style_settings_sets_a_lines_type_and_colour_and_the_graph_draws_it() ->
     define(app, "y1", "x^2")
     assert app.graph_styles["y1"].content is not None  # a line with an expression has one
     assert app.graph_styles["y2"].content is None
-    dialog = app.open_style("y1")
-    plot, colour = dialog.content.controls  # ty: ignore[unresolved-attribute]
+    dialog: Any = app.open_style("y1")
+    plot, colour = dialog.content.controls
     assert [o.key for o in plot.options] == list(STYLES)
     assert [o.key for o in colour.options] == list(COLOURS)
     assert (plot.value, colour.value) == ("Normal", "Blue")

@@ -77,12 +77,15 @@ class FormScroll:
 class Look:
     """How the dialog is drawn: the theme, the screen's scale (`px`), the room it has on the
     screen (the screen's width and height under its title bar), and whether fingers are used:
-    only then is the keyboard button drawn (Simon, 2026-12-05: not on a computer)."""
+    only then is the keyboard button drawn (Simon, 2026-12-05: not on a computer); and what a
+    lesson points at (`glow`: a box's name or a button's), ringed in the lesson's colour as its
+    keys are (the ClassPad's lessons; the Nspire's ring nothing in a dialog)."""
 
     theme: Theme
     px: Callable[[float], float]
     room: tuple[float, float]
     touch: bool = True
+    glow: str = ""
 
 
 def _lines(text: str, width: float, size: float) -> int:
@@ -427,7 +430,7 @@ def _row(
                     spacing=px(4),
                     tight=True,
                 ),
-                border=_edge(theme, px, focused=focused, light=False),
+                border=_edge(theme, px, focused=focused, light=False, glows=look.glow == box.name),
                 border_radius=px(3),
                 padding=ft.Padding.symmetric(horizontal=px(3)),
             ),
@@ -457,10 +460,18 @@ def _row(
 
 
 def _edge(
-    theme: Theme, px: Callable[[float], float], *, focused: bool, light: bool = True
+    theme: Theme,
+    px: Callable[[float], float],
+    *,
+    focused: bool,
+    light: bool = True,
+    glows: bool = False,
 ) -> ft.Border:
     """A box's or a button's edge: thick in the accent when it has the focus (the accent on a
-    light box, the lighter menu accent on the dialog's dark ground)."""
+    light box, the lighter menu accent on the dialog's dark ground); else, when a lesson points
+    at it, thick in the lesson's colour."""
+    if glows and not focused:
+        return ft.Border.all(max(2.0, px(2.5)), theme.panel_accent)
     if not focused:
         return ft.Border.all(1, theme.key_label)
     return ft.Border.all(max(2.0, px(2.5)), theme.accent if light else theme.menu_accent)
@@ -504,7 +515,7 @@ def _box(
             inside,
             height=px(BOX),
             bgcolor=theme.screen,
-            border=_edge(theme, px, focused=focused),
+            border=_edge(theme, px, focused=focused, glows=look.glow == box.name),
             border_radius=px(3),
             padding=ft.Padding.symmetric(horizontal=px(4)),
             alignment=ft.Alignment.CENTER_LEFT,
@@ -626,7 +637,7 @@ def _buttons(form: ScreenForm, look: Look, act: Callable[[str], None]) -> ft.Con
                 ft.Container(
                     ft.Text(name, size=px(VALUE), color=theme.key_text),
                     bgcolor=theme.key,
-                    border=_edge(theme, px, focused=focused, light=False),
+                    border=_edge(theme, px, focused=focused, light=False, glows=look.glow == name),
                     border_radius=px(4),
                     padding=ft.Padding.symmetric(horizontal=px(10)),
                     height=px(BUTTON),

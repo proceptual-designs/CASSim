@@ -252,7 +252,7 @@ def test_integer_quick_zooms_set_scales_and_previous_swaps() -> None:
 def test_the_view_window_holds_scales_dots_and_t_theta_and_original_returns_to_it() -> None:
     """Row I0 and follow-up 3."""
     app = started()
-    dialog = app.open_view_window()
+    dialog: Any = app.open_view_window()
     content: Any = dialog.content
     x_row, y_row, t_row = (row.controls for row in content.controls[:3])
     assert [f.label for f in x_row] == ["xmin", "max", "scale", "dot"]
@@ -269,7 +269,7 @@ def test_the_view_window_holds_scales_dots_and_t_theta_and_original_returns_to_i
     app.zoom_action("zoom_in")
     app.zoom_action("original")
     assert app.graph.window == Window(-3, 3, -5, 5)
-    dialog = app.open_view_window()
+    dialog: Any = app.open_view_window()
     again: Any = dialog.content
     x_row = again.controls[0].controls
     x_row[3].value = "0.1"  # a new dot, the max unchanged: the max follows
@@ -282,7 +282,7 @@ def test_the_view_window_holds_scales_dots_and_t_theta_and_original_returns_to_i
 def test_factor_and_box_are_the_devices() -> None:
     """Rows I16 and I19: the Factor dialog's names; Box's solid rectangle; a tap ends Box."""
     app = started()
-    dialog = app.open_zoom_factor()
+    dialog: Any = app.open_zoom_factor()
     title: Any = dialog.title
     assert title.value == "Factor"
     content: Any = dialog.content
