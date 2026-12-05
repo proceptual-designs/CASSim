@@ -32,7 +32,7 @@ from cassim.graph.analysis import (
     find_intersection,
     find_maximum,
     find_minimum,
-    find_zero,
+    first_zero,
     integral,
 )
 from cassim.graph.scene import Align, Box, Dots, Fill, Label, Segments, Shape, Stroke
@@ -61,7 +61,6 @@ _SPEC = {name: (label, graphs, bounds) for name, label, graphs, bounds in ITEMS}
 _SPEC["point"] = ("Point", 1, 1)
 _POINTER_STEPS = 160  # 2 handheld px a press, as the zoom pointer (R6-A6)
 _SHADE_POINTS = 80
-_ZERO_RESIDUAL = 1e-9
 _MIN_FILL_POINTS = 2
 _EDGE = 1e-6  # a turning point this close to a bound (as a share of the span) is the bound
 _TINY = 1e-8  # a found coordinate this small is shown as 0, as the device does
@@ -141,14 +140,8 @@ def _function(graphs: Graphs, name: str) -> Function | None:
 
 
 def _zero(function: Function, lower: float, upper: float) -> tuple[float, float]:
-    try:
-        return find_zero(function, lower, upper), 0.0
-    except (ArithmeticError, ValueError) as error:
-        # a zero that touches the axis (x^2 at 0) has no sign change: look for |f| = 0
-        x, y = find_minimum(lambda t: abs(function(t)), lower, upper)
-        if y > _ZERO_RESIDUAL:
-            raise ValueError(str(error)) from error
-        return x, 0.0
+    """The leftmost zero between the bounds, a crossing or a touch (x² at 0): `first_zero`."""
+    return first_zero(function, lower, upper), 0.0
 
 
 def _at_bound(
