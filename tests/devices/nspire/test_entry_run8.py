@@ -238,6 +238,22 @@ def test_typing_after_a_page_move_is_undone_before_the_move() -> None:
     assert state.document.page == 1
 
 
+def test_typing_more_digits_after_leaving_and_coming_back_is_undone_before_the_move() -> None:
+    """FR-DOC-002: `12`, ctrl+Right, ctrl+Left, `3`; ctrl+Z takes back the `3` first, though
+    digits typed in a run are otherwise one undo step."""
+    state = AppState()
+    state.run_action("add_page", "calculator")
+    state.key_event("ArrowLeft", ctrl=True)
+    _type(state, "12")
+    state.key_event("ArrowRight", ctrl=True)
+    state.key_event("ArrowLeft", ctrl=True)
+    _type(state, "3")
+    assert _calculator(state).editor.linear() == "123"
+    state.key_event("z", ctrl=True)
+    assert state.document.page == 0
+    assert _calculator(state).editor.linear() == "12"
+
+
 def test_ctrl_8_and_ctrl_2_go_to_the_start_and_end_of_the_line() -> None:
     """R8-D2 H7 b."""
     state = AppState()

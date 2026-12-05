@@ -172,6 +172,14 @@ PROSE = re.compile(r"^(docs/|[^/]+\.md$|LICENSE$)")
 READS_PROSE = re.compile(r"""["'/]docs["'/ ]|\.md["']""")  # a path in the test's own code
 # Tests of the whole repository (its layout, its interface rules, its bundles), in every run
 ALWAYS = ("tests/test_architecture.py", "tests/test_interface_rules.py")
+# Tests that reach every device without naming its package: the device registry
+# (`devices.load()`, `SITES`), the bundles and sites, and the Home shell. Whole-repository
+# tests too, so every scoped run has them.
+REGISTRY = re.compile(
+    r"from cassim import [^\n]*\b(bundle|devices|sites)\b"
+    r"|from tools import [^\n]*\bpublish\b"
+    r"|from cassim\.app(\.home import| import [^\n]*\bhome\b)"
+)
 QUICK_STEPS = 5  # of PYTHON_STEPS: sync, Ruff twice, Ty, traceability
 
 
@@ -206,8 +214,10 @@ def device_scope(changed: list[str], root: Path | None = None) -> Scope | None:
         if name.startswith("tests/e2e/") or name in tests:
             continue
         text = path.read_text(encoding="utf-8")
-        if any(d.used.search(text) or d.own.match(name) for d in devices) or (
-            prose and READS_PROSE.search(text)
+        if (
+            REGISTRY.search(text)
+            or any(d.used.search(text) or d.own.match(name) for d in devices)
+            or (prose and READS_PROSE.search(text))
         ):
             tests.append(name)
     browser = tuple(test for device in devices for test in device.browser)

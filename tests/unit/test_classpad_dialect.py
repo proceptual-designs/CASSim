@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import pytest
 
+from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import default_dialect, dialect_named
 from cassim.core.session import Session, same_value
 from cassim.core.settings import Angle, Calc, Domain
@@ -419,6 +420,22 @@ def test_conditions_on_solutions_as_the_classpad_applies_them() -> None:
     assert session.eval("x^2|{x=3}").text == "9"
     assert session.eval("{x=2}|{x=3}").text == "No Solution"
     assert session.eval("solve(x^2=4,x)|x>0").text == "{x=2}"
+
+
+def test_a_solve_the_conditions_cannot_pick_from_leaves_no_trace_of_the_first_attempt() -> None:
+    """FR-CPD-002: `solve(...)|conditions` solves without the conditions first, to pick from a
+    family; when nothing can be picked it solves again, and the first attempt's warnings and
+    arbitrary constants are not kept."""
+    session = classpad()
+    result = session.eval("solve(sin(x)*(x-2)=0,x)|x>0 and y>2")
+    assert result.text == "solve((x-2)*sin(x)=0,x)"
+    assert "Solved numerically: there may be other solutions" not in result.warnings
+    counters = cas.ArbitraryConstants()
+    with cas.arbitrary_constants(counters):
+        before = cas.arbitrary_snapshot()
+        cas.fresh_integers(2)
+        cas.restore_arbitrary(before)
+        assert str(cas.fresh_integer()) == "@n1"  # the thrown-away attempt used none up
 
 
 def test_an_empty_or_unclosed_argument_is_ans() -> None:

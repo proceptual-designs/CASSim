@@ -608,10 +608,13 @@ class ScientificState:
         (the fx-82's and SX-II's default) and LineIO show a decimal first, or a fraction when the
         entry has one (emulator check 1: 1÷200 is 0.005, 1/3+1/4 is 7/12)."""
         items = self.editor.items
-        if self.dialect == "ti":
+        if self.dialect == "ti" and self.setup.natural_output:
+            # MATHPRINT; an angle in ° stays exact there (SmartView H1: sin(30°) is 1/2)
             return ti.prefers_exact(self, items)
         if any(isinstance(item, Tok) and item.id == "dms" for item in items):
             return False
+        if self.dialect == "ti" and ti.has_decimal(items):
+            return False  # TI CLASSIC: a decimal typed in gives a decimal answer
         if self.setup.natural_output:
             return True
         return any(

@@ -101,6 +101,16 @@ def test_classic_still_ends_a_fraction_at_an_operator() -> None:
     assert state.answer_text() == "1"
 
 
+def test_classic_shows_decimals_unless_a_fraction_is_typed() -> None:
+    """FR-FX-UI-005: CLASSIC has no surds or exact trig values (sin(30°) is 0.5, √8 a decimal);
+    a fraction typed with n/d still gives a fraction."""
+    state = press(L.TI30XS, classic(), "TI_TRIG", "1", "30", k.RPAREN, k.EQ)
+    assert state.answer_text() == "0.5"
+    state = press(L.TI30XS, classic(), SECOND, k.X2, "8", k.EQ)
+    assert state.answer_text() == "2.828427125"
+    assert press(L.TI30XS, classic(), "1", k.FRAC, "3", k.EQ).answer_text() == "1⌟3"
+
+
 # ---- f◂▸d on an answer ------------------------------------------------------------------------
 
 

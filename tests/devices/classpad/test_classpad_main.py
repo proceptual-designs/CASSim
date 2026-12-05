@@ -2207,6 +2207,8 @@ def test_rsolve_reads_the_advance_keyboards_sequence_terms() -> None:
     assert sequences.as_calls("rSolve(aₙ₊₁=2aₙ, a₁=1)") == "rSolve(a(n+1)=2a(n), a(1)=1)"
     assert sequences.as_calls("bₙ₊₂+c₁₀") == "b(n+2)+c(10)"
     assert sequences.as_calls("x+1") == "x+1"
+    # FR-CPD-002: after a letter a term is a factor (`ab` is a·b), not part of a name
+    assert sequences.as_calls("ab₁+xaₙ") == "a*b(1)+x*a(n)"
     app = started()
     app.show_keyboard("Advance")
     press(app, "rSlv", "aₙ", "₊₁")

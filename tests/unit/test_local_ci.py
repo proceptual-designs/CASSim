@@ -301,6 +301,22 @@ def test_a_scoped_run_has_the_devices_tests_the_whole_repository_ones_and_its_br
     assert "tests/unit/test_wiki_site.py" not in scope.tests
 
 
+@pytest.mark.parametrize("device", [device.name for device in local_ci.DEVICES])
+def test_a_scoped_run_has_the_tests_of_the_device_registry_bundles_and_sites(device: str) -> None:
+    """Tests that reach a device through `devices.load()`, `SITES` or the bundles (not by
+    naming its package) are whole-repository tests, so every scoped run has them."""
+    root = Path(__file__).parents[2]
+    scope = local_ci.device_scope([f"src/cassim/devices/{device}/x.py"], root)
+    assert scope is not None
+    for name in (
+        "tests/device/test_devices.py",
+        "tests/unit/test_sites.py",
+        "tests/unit/test_bundles.py",
+        "tests/app/test_home.py",
+    ):
+        assert name in scope.tests, (device, name)
+
+
 def test_a_scoped_run_keeps_the_quick_checks_and_leaves_out_coverage() -> None:
     scope = local_ci.Scope(("classpad",), ("tests/a.py",), ("tests/e2e/b.py",))
     python, browser = local_ci.scoped_steps(scope)

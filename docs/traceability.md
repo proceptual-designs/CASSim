@@ -225,7 +225,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EDT-004 | Should | `tests/app/test_pseudocode_view.py` |
 | FR-EDT-006 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_main.py` |
-| FR-CPD-002 | Could | `tests/corpus/test_classpad_corpus.py`, `tests/unit/test_classpad_dialect.py` |
+| FR-CPD-002 | Could | `tests/corpus/test_classpad_corpus.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/unit/test_classpad_dialect.py` |
 | FR-CPD-003 | Could | `tests/devices/classpad/test_classpad_graph_feedback.py` |
 | FR-CPD-004 | Could | `tests/devices/classpad/test_classpad_graph_feedback.py` |
 | FR-CPD-005 | Could | `tests/devices/classpad/test_classpad_main.py`, `tests/e2e/test_classpad_browser.py` |
