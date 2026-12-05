@@ -472,3 +472,57 @@ def test_the_doc_key_glows_for_a_doc_menu_and_right_to_leave_a_power() -> None:
     assert app.tutorials.glowing() == "right"
     app.press("right")
     assert app.tutorials.glowing() == "minus"
+
+
+def _at_ctrl_enter(app: object) -> lessons.LessonRun:
+    """The definite-integral lesson at its last step, the integral brought down."""
+    app.show_dialog("panel:tutorials")  # ty: ignore[unresolved-attribute]
+    app.tutorials.pick(lessons.DEFINITE_INTEGRAL.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.start()  # ty: ignore[unresolved-attribute]
+    run = app.tutorials.run  # ty: ignore[unresolved-attribute]
+    assert run is not None
+    for step in lessons.DEFINITE_INTEGRAL.steps[:3]:
+        for act in step.do:
+            run.perform(act)
+    for key in ("up", "up", "enter"):
+        app.press(key)  # ty: ignore[unresolved-attribute]
+    return run
+
+
+def test_ctrl_clears_a_refused_keys_hint_and_ctrl_enter_finishes_the_step() -> None:
+    """FR-FX-TUT-003 (Simon, 2026-12-06): [ctrl] only latches, so it is never refused; the
+    hint a wrong [enter] left goes when it is pressed, and [ctrl] then [enter] goes on."""
+    app, _ = handheld_app(1200, 800)
+    run = _at_ctrl_enter(app)
+    app.press("enter")  # plain enter: not the step's key
+    assert run.session.hint == "Press [ctrl] then [enter]."
+    app.press("ctrl")
+    assert (run.session.hint, app.state.pending) == ("", "ctrl")
+    app.press("enter")
+    assert run.session.finished
+
+
+def test_ctrl_pressed_while_the_engine_works_lights_at_once() -> None:
+    """A [ctrl] tapped while an answer is worked out latches straight away (it used to wait
+    unseen, so a second tap undid it and the [enter] after was refused)."""
+    app, _ = handheld_app(1200, 800)
+    run = _at_ctrl_enter(app)
+    app.starting = True  # busy
+    app.press("ctrl")
+    assert app.state.pending == "ctrl"
+    assert not app.typeahead
+    app.press("enter")  # waits for the engine, with ctrl
+    app.starting = False
+    app.drain_typeahead()
+    assert run.session.finished
+
+
+def test_ctrl_behind_waiting_keys_waits_with_them() -> None:
+    """Queued behind other keys, [ctrl] waits its turn, so it does not change them."""
+    app, _ = handheld_app(1200, 800)
+    app.starting = True
+    app.press("2")
+    app.press("ctrl")
+    assert app.state.pending == ""
+    assert list(app.typeahead) == ["2", "ctrl"]
+    app.starting = False

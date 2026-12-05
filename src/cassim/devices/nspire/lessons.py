@@ -328,6 +328,11 @@ class LessonRun:
     def ran(self, binding: Binding) -> None:
         self.session.acted(self._act, self._verdict)
 
+    def latched(self) -> None:
+        """[ctrl] or [shift] waits for the next key, so it is never refused; a hint left by a
+        refused key goes (Simon, 2026-12-06: [ctrl] seemed refused at ctrl enter)."""
+        self.session.hint = ""
+
     def settled(self) -> None:
         """A result has arrived, or the document changed without a key: see what is finished."""
         self.session.settled()
