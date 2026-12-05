@@ -184,7 +184,7 @@ def test_several_y_lists_are_scatter_plots_in_their_own_colours() -> None:
     lines = [shape for shape in shapes if isinstance(shape, Polyline)]
     assert [line.stroke.colour for line in lines] == ["curve2", "curve4"]
     texts = [shape.text for shape in shapes if isinstance(shape, Label)]
-    assert "y = a" in texts
+    assert "ys: y = a" in texts  # the first says whose it is too (TIN25)
     assert "zs: y = b" in texts
     _, _, ymin, ymax = axis_window(data, 320, 220)
     assert ymin <= 2
