@@ -351,7 +351,8 @@ DEFINE_A_FUNCTION = Lesson(
             Entry("Define "),
         ),
         Step(
-            "Type f(x)=x^2-3x. The [f] key is on Math3 too.",
+            "Type f(x)=x^2-3x. The [f] key is on Math3 too. The [(] key puts in both brackets, so "
+            "press [▶] to leave them before you type =.",
             (Type("Define f(x)=x^2-3x"),),
             Entry("Define f(x)=x^2-3x"),
         ),
@@ -364,7 +365,7 @@ DEFINE_A_FUNCTION = Lesson(
         ),
         Step("Type f(2) and press [EXE].", (Type("f(2)"), Key(EXE)), Result("-2"), expect="-2"),
         Step(
-            "Type solve(f(x)=4,x).",
+            "Type solve(f(x)=4,x), pressing [▶] to leave f's brackets after its x.",
             (Type("solve(f(x)=4,x)"),),
             Entry("solve(f(x)=4,x)"),
         ),
@@ -458,7 +459,7 @@ DEFINITE_INTEGRAL = Lesson(
         ),
         Step(
             "Fill it in: the expression 1/x, the variable x, then the bounds 1 and 2. "
-            "In 2D input, tap a bound's box to type in it.",
+            "In 2D input, [▲] and [▼] go to the upper and lower bounds, or tap a bound's box.",
             (Type("∫(1/x,x,1,2)"),),
             Entry("∫(1/x,x,1,2)"),
         ),
