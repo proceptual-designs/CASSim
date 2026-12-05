@@ -24,7 +24,7 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 
 | Setting | What it controls |
 |---|---|
-| Start in | The view CASSim opens in: Handheld, Tablet or Computer ([[The views|The two views]]) |
+| Start in | The view CASSim opens in: By window size (Tablet on a larger screen, Handheld on a phone; the first choice), Handheld, Tablet or Computer ([[The views|The two views]]) |
 | Maths size | How large the maths is drawn |
 | Zoom | Scales everything on screen |
 | Keypad letters | ABC or QWERTY |
