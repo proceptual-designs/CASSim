@@ -871,6 +871,9 @@ class App:
         state = self.state
         if self.typing_dialog is not None and self.typing_dialog.open:
             return  # keys typed into a dialog's boxes are not calculator keys
+        form = state.screen_form
+        if form is not None and form.keyboard:
+            return  # the on-screen dialog's box is a text field for now: it has the keys
         self.shift = e.shift
         binding = state.binding_for(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
         if binding is None:
@@ -1170,6 +1173,7 @@ class App:
             return  # greyed while Tutorials is on
         self.first_visit = False
         self.state.mode = mode
+        self.state.screen_form_elsewhere()  # a dialog on the screen moves to Computer's own
         self.arrange()
         self.refresh()
 

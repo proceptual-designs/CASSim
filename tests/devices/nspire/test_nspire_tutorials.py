@@ -283,7 +283,8 @@ def test_the_next_key_is_ringed_on_the_keypad() -> None:
 
 
 def test_show_me_fills_the_dialog_the_student_sees_and_presses_its_ok() -> None:
-    """SDD-17 section 6.4 for a dialog: the boxes are filled where the student can see them."""
+    """SDD-17 section 6.4 for a dialog: the boxes are filled where the student can see them,
+    on the handheld's screen (decision 0047), and the panel goes on from box to box."""
     app, page = handheld_app(1200, 800)
     dialogs: list[ft.AlertDialog] = []
     page.show_dialog = dialogs.append
@@ -295,17 +296,28 @@ def test_show_me_fills_the_dialog_the_student_sees_and_presses_its_ok() -> None:
     assert run is not None
     for act in lessons.DISTRIBUTIONS.steps[0].do:
         run.perform(act)
-    assert len(dialogs) == 1
-    title = dialogs[0].title
-    assert isinstance(title, ft.Text)
-    assert title.value == "Normal Cdf"
+    app.refresh()
+    assert dialogs == []  # no Flet dialog: it is on the screen
+    form = app.state.screen_form
+    assert form is not None
+    assert form.title == "Normal Cdf"
+    assert app.view.form_layer.visible
+    assert "Normal Cdf" in texts(app.view.form_layer)
     target = run.session.target()
     assert target is not None
     assert app.tutorials.target_text(target) == "Lower Bound: -1"
     assert app.tutorials.glowing() == ""
-    for act in lessons.DISTRIBUTIONS.steps[1].do:
-        run.perform(act)
-    assert dialogs == []
+    first, second, ok = lessons.DISTRIBUTIONS.steps[1].do
+    run.perform(first)
+    assert form.value("lower") == "-1"
+    target = run.session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target) == "Upper Bound: 1"  # on to the next box
+    run.perform(second)
+    run.perform(ok)
+    app.refresh()
+    assert app.state.screen_form is None
+    assert not app.view.form_layer.visible
     assert run.result() == "0.68268949"
     assert run.session.step == 2
 
