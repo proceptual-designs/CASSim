@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim import devices
 from cassim.app import about
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import HOME_MENU, fill_cassim_menu
@@ -21,20 +22,13 @@ if TYPE_CHECKING:
 WELCOME = "Hi! Choose a CAS Calculator or other tool to start"
 # The last is PLAN.md's MS2, a later app: listed so that it is seen to be coming.
 APP_CHOICES = ("nspire", "classpad", "prime", "pseudocode", "scientific", "scientific_advanced")
-APP_NAMES = {
-    "nspire": "Nspire",
-    "classpad": "Classpad",
-    "prime": "Prime",
-    "pseudocode": "Pseudocode & Python",
-    "scientific": "Scientific",
-    "scientific_advanced": "Advanced scientific",
-}
+# CASSim's own app names (decision 0048), and for a CAS app the calculator it follows as its
+# hint. The Scientific hint says it has several models: the long list does not fit a phone.
+APP_NAMES = {**devices.NAMES, "scientific_advanced": "Advanced scientific"}
 APP_HINTS = {
-    "nspire": "Handheld graphing and CAS",
-    "classpad": "ClassPad CAS calculator",
-    "prime": "Prime calculator",
+    **devices.STYLES,
     "pseudocode": "Write and trace algorithms",
-    "scientific": "Scientific calculator",
+    "scientific": "Six calculator models to choose from",
     "scientific_advanced": "Complex numbers, vectors and solvers",
 }
 APP_GLYPHS = {

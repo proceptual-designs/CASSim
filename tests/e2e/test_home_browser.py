@@ -42,16 +42,16 @@ def test_home_chooses_an_app_and_a_reload_returns_home(browser: Browser, site) -
         assert wait_for_log(page, logs, "CASSIM: HOME"), "Home never drew"
         enable_semantics(page)
         expect(page.get_by_text(WELCOME)).to_be_attached()
-        nspire = page.get_by_role("button", name=re.compile("Nspire"))
-        classpad = page.get_by_role("button", name=re.compile("Classpad"))
+        nspire = page.get_by_role("button", name=re.compile("Noether"))
+        classpad = page.get_by_role("button", name=re.compile("Cauchy"))
         pseudocode = page.get_by_role("button", name=re.compile("^Pseudocode"))
         expect(nspire).to_be_enabled()
-        expect(classpad).to_be_enabled()  # the ClassPad is in the bundle (0.3.0)
+        expect(classpad).to_be_enabled()  # Cauchy is in the bundle (0.3.0)
         expect(pseudocode).to_be_enabled()
         assert not any(line == "CASSIM: UI" for line in logs)
 
         nspire.click()
-        assert wait_for_log(page, logs, "CASSIM: READY"), "Nspire did not open"
+        assert wait_for_log(page, logs, "CASSIM: READY"), "Noether did not open"
         logs.clear()
         page.goto(site[1], wait_until="load")
         assert wait_for_log(page, logs, "CASSIM: HOME"), "a new launch did not open Home"
@@ -78,7 +78,7 @@ def test_home_settings_share_the_cassim_appearance(browser: Browser, site) -> No
         expect(page.get_by_text("Customise colours")).to_be_attached()
         page.get_by_role("button", name="Light", exact=True).click()
         page.get_by_role("button", name="Save", exact=True).click()
-        nspire = page.get_by_role("button", name=re.compile("Nspire"))
+        nspire = page.get_by_role("button", name=re.compile("Noether"))
         expect(nspire).to_be_attached()
         bounds = nspire.bounding_box()
         assert bounds is not None
@@ -98,7 +98,7 @@ def test_home_settings_share_the_cassim_appearance(browser: Browser, site) -> No
 
 
 def test_pseudocode_code_view_has_a_home_menu(browser: Browser, site) -> None:
-    """FR-PROF-016: Pseudocode returns through Home and can open Nspire."""
+    """FR-PROF-016: Pseudocode returns through Home and can open Noether."""
     page = browser.new_page(viewport={"width": 1100, "height": 760})
     logs: list[str] = []
     page.on(
@@ -132,9 +132,9 @@ def test_pseudocode_code_view_has_a_home_menu(browser: Browser, site) -> None:
         page.get_by_role("button", name="Home", exact=True).click()
         assert wait_for_log(page, logs, "CASSIM: HOME", seconds=10), "Home did not reopen"
         enable_semantics(page)
-        page.get_by_role("button", name=re.compile("Nspire")).click()
+        page.get_by_role("button", name=re.compile("Noether")).click()
         assert wait_for_log(page, logs, "CASSIM: READY", seconds=60), (
-            "Nspire did not open from Home"
+            "Noether did not open from Home"
         )
     finally:
         page.close()

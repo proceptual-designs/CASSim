@@ -135,7 +135,7 @@ COMPUTER_PANEL_NAMES = {
 
 # The keys of the two texts kept in browser storage, after the device's prefix (`cassim.`).
 AUTOSAVE_KEY = "autosave"
-HELP_PAGE = "Nspire.html"  # the Nspire's page on the help site
+HELP_PAGE = "Noether.html"  # docs/wiki/Noether.md, its page on the help site
 SYSTEM_KEY = "system"
 # The document is saved this long after the last change, not on every key (decision 0031): saving
 # writes the whole document, and with sheet data that is too slow to do per key.
@@ -361,7 +361,7 @@ class App:
         the settings of the recovered document."""
         self.starting = True  # refresh callbacks can run before the autosave has been recovered
         page = self.page
-        page.title = about.product_name()
+        page.title = f"{about.product_name()} Noether"
         page.fonts = {SYMBOL_FONT: SYMBOL_FONT_FILE}
         page.theme_mode = ft.ThemeMode.DARK
         page.bgcolor = self.theme.background

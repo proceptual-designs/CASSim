@@ -1,6 +1,6 @@
 # Keys and shortcuts
 
-This page lists the Nspire app's keys: the computer keyboard first, then the on-screen keypad. The Scientific app's keys are on [[Scientific calculator]].
+This page lists Noether's keys: the computer keyboard first, then the on-screen keypad. The Scientific app's keys are on [[Scientific calculator]].
 
 ## On a computer keyboard
 
@@ -18,7 +18,7 @@ This page lists the Nspire app's keys: the computer keyboard first, then the on-
 | Ctrl+Alt+I | Add a Problem (choose its first page's type) |
 | Alt+Shift+C, Alt+Shift+T, Alt+Shift+H | Computer, Tablet or Handheld view |
 | Alt+Left, Alt+Right | Previous and next page |
-| Ctrl+Left, Ctrl+Right | Previous and next page (also while you are typing, as on the Nspire). Ctrl+Z goes back over a page change |
+| Ctrl+Left, Ctrl+Right | Previous and next page (also while you are typing, as on the TI-Nspire). Ctrl+Z goes back over a page change |
 | Ctrl+Backspace, Ctrl+Delete | Delete the word to the left or right |
 | Ctrl+Up | Page sorter |
 | Ctrl+L | Variables menu |
@@ -28,7 +28,7 @@ This page lists the Nspire app's keys: the computer keyboard first, then the on-
 | Ctrl+F4, Shift+F4 | Add a page or a Problem, as the keypad's ctrl then **doc** and shift then **doc** (most browsers keep Ctrl+F4 to close the tab: use Ctrl+I) |
 | Ctrl+F2 | Context menu, as the keypad's ctrl then **menu** |
 | Alt+Enter, Shift+Enter | In a matrix, add an empty row below or an empty column to the right; in a piecewise or system template, add a row |
-| Insert | Nothing: typing always inserts, as on the Nspire |
+| Insert | Nothing: typing always inserts, as on the TI-Nspire |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste |
 | Ctrl+A | Select the whole entry |
 | Tab, Shift+Tab | Next, previous field or template slot |
@@ -85,7 +85,7 @@ different from the on-screen keypad's ctrl key; browser or system gestures may v
 | Ctrl+Enter | In a Math Box, show its answer as a decimal |
 | Esc | In an empty Math Box, remove it |
 
-While you type text on a Notes page, the usual text-editing keys work on the text. More in [[Nspire calculator|Nspire]].
+While you type text on a Notes page, the usual text-editing keys work on the text. More in [[Noether]].
 
 ## On the on-screen keypad
 

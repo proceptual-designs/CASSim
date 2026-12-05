@@ -82,3 +82,21 @@ def test_pseudocode_python_tables_fit_the_page(tmp_path: Path) -> None:
     assert "table.code-pair th:first-child { width: 55%; }" in (tmp_path / "style.css").read_text(
         encoding="utf-8"
     )
+
+
+def test_a_renamed_page_redirects_from_its_old_address(tmp_path: Path) -> None:
+    """Decision 0048: the Nspire and ClassPad pages are now Noether and Cauchy; a link or
+    bookmark to the old page is sent on to the new one."""
+    wiki_site.build(tmp_path)
+    for old, new in (("Nspire.html", "Noether.html"), ("ClassPad.html", "Cauchy.html")):
+        text = (tmp_path / old).read_text(encoding="utf-8")
+        assert f'<meta http-equiv="refresh" content="0; url={new}">' in text
+        assert f'<a href="{new}">' in text
+        assert (tmp_path / new).exists()
+
+
+def test_a_redirect_to_a_missing_page_or_from_a_live_one_stops_the_build(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="does not exist"):
+        wiki_site.write_redirects(tmp_path, {"index.html"}, {"Old.html": "New.html"})
+    with pytest.raises(ValueError, match="still a page"):
+        wiki_site.write_redirects(tmp_path, {"Old.html", "New.html"}, {"Old.html": "New.html"})

@@ -1,10 +1,12 @@
-# ClassPad
+# Cauchy
 
-CASSim's ClassPad app is a simulator of the Casio fx-CP400 ClassPad II for VCE Mathematical Methods and Specialist Mathematics. It has the calculator's **Main** and **Graph & Table** applications, with its menus, keyboards and settings arranged as on the device.
+> Cauchy is CASSim's own app, styled on the Casio ClassPad II. It is not made or endorsed by Casio, and it is not an approved exam calculator. ClassPad is a trademark of Casio Computer Co., Ltd.
 
-Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://classpad.cassim.app/>, which opens straight into it.
+Cauchy is CASSim's Casio ClassPad II-style calculator: a simulator of the Casio fx-CP400 ClassPad II for VCE Mathematical Methods and Specialist Mathematics. It has the calculator's **Main** and **Graph & Table** applications, with its menus, keyboards and settings arranged as on the device.
 
-> The ClassPad app is new (version 0.3.0) and is an independent simulator: it is not made or endorsed by Casio, and it is not an approved exam calculator. Its answers are checked against Casio's ClassPad Manager software, but some answer forms are still being checked; see [[What works and what does not yet]].
+Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://cauchy.cassim.app/>, which opens straight into it.
+
+Cauchy is new (version 0.3.0). CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
 
 ## Main
 
@@ -19,7 +21,7 @@ Type an entry and press **EXE** (or Enter). Each entry and its result stay in th
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 
-Some commands are spelt as the ClassPad spells them, not as the Nspire does: `diff(` for a derivative, `∫(` for an integral, `approx(` for a decimal, and in the distributions the standard deviation comes before the mean (`normCDf(-1,1,1,0)`).
+Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: `diff(` for a derivative, `∫(` for an integral, `approx(` for a decimal, and in the distributions the standard deviation comes before the mean (`normCDf(-1,1,1,0)`).
 
 ## Graph & Table
 
@@ -46,7 +48,7 @@ How they work:
 - **Show me** plays the lesson for you, and **Test me** sets a problem and checks your answer.
 - The keys a step names are drawn like keys, and the screen it expects is drawn as the calculator draws it. The lesson keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter.
 - A lesson works in a document of its own. Your work is put aside when a lesson starts and comes back when you press **End**.
-- The first four lessons' keys have been checked on ClassPad Manager; the others not yet.
+- The first four lessons' keys have been checked against the ClassPad II; the others not yet.
 
 ## Views, documents and settings
 

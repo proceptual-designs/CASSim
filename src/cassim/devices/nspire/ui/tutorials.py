@@ -141,7 +141,7 @@ class Tutorials:
         theme = self.app.theme
         look = panel.Look(
             theme,
-            "Nspire",
+            "Noether",
             self.target_text,
             expected=self.expected,
             width=self.frame.width,

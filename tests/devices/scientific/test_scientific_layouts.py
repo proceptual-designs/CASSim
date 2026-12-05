@@ -54,14 +54,15 @@ def test_every_layout_reaches_the_essentials(layout: L.Layout) -> None:
 
 
 def test_names_are_classes_of_calculator() -> None:
-    """Each layout is named for its class of calculator, not one model."""
+    """Each layout is named for its class of calculator, not one model: by its series, or as
+    TI sells it (decision 0048)."""
     assert [layout.title for layout in L.LAYOUTS] == [
         "Casio fx-82 series",
         "Abacus SX-II series",
         "Sharp EL-531 series",
         "HP 10s series",
-        "T-30X series",  # the TI-30XS and TI-30XB (decision 0046)
-        "T-34 series",
+        "TI-30X MultiView",  # the TI-30XS and TI-30XB (decision 0046)
+        "TI-34 MultiView",
     ]
     assert L.DEFAULT is L.FX82
 

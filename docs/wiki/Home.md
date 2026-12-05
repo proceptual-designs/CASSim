@@ -1,14 +1,17 @@
 # CASSim
 
-CASSim is a set of free calculator simulators for school maths, made for educational purposes. It runs in your browser on a laptop, Chromebook, tablet or phone. There is nothing to sign up for, and your work stays on your device. It has three apps:
+CASSim is a set of free calculator simulators for school maths, made for educational purposes. It runs in your browser on a laptop, Chromebook, tablet or phone. There is nothing to sign up for, and your work stays on your device. It has four apps:
 
 | App | What it is | Help |
 |---|---|---|
-| **Nspire** | A simulator of the TI-Nspire CX CAS, for VCE Mathematical Methods and Specialist Mathematics | [[Nspire]] |
+| **Noether** | CASSim's TI-Nspire CX CAS-style calculator, for VCE Mathematical Methods and Specialist Mathematics | [[Noether]] |
+| **Cauchy** | CASSim's Casio ClassPad II-style calculator, for VCE Mathematical Methods and Specialist Mathematics | [[Cauchy]] |
 | **Pseudocode & Python** | Run VCE Maths pseudocode with trace tables, and translate it to and from Python | [[Pseudocode]] |
 | **Scientific** | A scientific calculator with the keys of the fx-82, SX-II, EL-531 or 10s series, and interactive tutorials | [[Scientific calculator]] |
 
-> **CASSim is an independent educational simulator.** It is not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, Abacus, Sharp or HP, and it is not an approved exam calculator: do not use it in an assessment that requires an approved device. TI-Nspire is a trademark of Texas Instruments; the other calculator names belong to their makers and are used only to say which keys a layout follows.
+Pascal, an HP Prime-style calculator, is planned. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage.
+
+> **CASSim is an independent educational simulator.** It is not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an approved exam calculator: do not use it in an assessment that requires an approved device. TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co., Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and are used only to say which calculator an app or layout follows.
 
 CASSim is still being built. See [[What works and what does not yet]] before you rely on it.
 
@@ -20,9 +23,9 @@ Open <https://cassim.app/>. It opens to a Home screen where you choose an app. E
 
 **Getting going:** [[Getting started]], [[Which site to use]], [[What works and what does not yet]], [[Roadmap]], [[Reporting a problem]]
 
-**Nspire:** [[Nspire calculator|Nspire]], [[The views|The two views]], [[Keys and shortcuts]], [[Menus]], [[Settings]], [[Documents and sharing]], [[Text interface]]
+**Noether:** [[Noether]], [[The views|The two views]], [[Keys and shortcuts]], [[Menus]], [[Settings]], [[Documents and sharing]], [[Text interface]]
 
-**ClassPad:** [[ClassPad]]
+**Cauchy:** [[Cauchy]]
 
 **Pseudocode & Python:** [[Pseudocode & Python|Pseudocode]], [[Pseudocode syntax]], [[Pseudocode algorithms]]
 

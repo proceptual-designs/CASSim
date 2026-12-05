@@ -1,8 +1,10 @@
-# Nspire calculator
+# Noether
 
-CASSim's Nspire app simulates the TI-Nspire CX CAS for VCE Mathematical Methods and Specialist Mathematics. This page covers a first calculation, where the menus are, and what each kind of page does. It is not affiliated with Texas Instruments and is not an approved exam calculator.
+> Noether is CASSim's own app, styled on the TI-Nspire CX CAS. It is not made or endorsed by Texas Instruments, and it is not an approved exam calculator. TI-Nspire is a trademark of Texas Instruments.
 
-Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://nspire.cassim.app/>, which opens straight into it.
+Noether is CASSim's TI-Nspire CX CAS-style calculator, for VCE Mathematical Methods and Specialist Mathematics. This page covers a first calculation, where the menus are, and what each kind of page does.
+
+Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://noether.cassim.app/>, which opens straight into it.
 
 ## A new document
 
@@ -41,7 +43,7 @@ The lessons:
 - **Graphs:** graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values. These start on a Graphs page.
 - **Probability:** normal and binomial probabilities, with the distribution dialogs.
 
-A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked on the TI-Nspire Teacher Software in December 2026; the others have not been checked there yet.
+A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked against the TI-Nspire CX CAS in December 2026; the others have not been checked yet.
 
 ## The pages
 

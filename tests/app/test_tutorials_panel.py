@@ -118,7 +118,7 @@ def built(shown: panel.Shown, calls: list[object] | None = None) -> ft.Control:
     actions = built_actions(calls)
     look = panel.Look(
         DARK,
-        "ClassPad",
+        "Cauchy",
         lambda target: target.char or str(getattr(target.act, "name", target.act)),
     )
     return panel.build(shown, actions, look)
@@ -213,7 +213,7 @@ def test_test_me_shows_the_problem_and_feedback() -> None:
 
 def test_a_device_with_no_lessons_says_so() -> None:
     said = texts(built(panel.Shown((), L.Progress())))
-    assert said == ["Tutorials", "0 of 0 done", "There are no tutorials for the ClassPad yet."]
+    assert said == ["Tutorials", "0 of 0 done", "There are no tutorials for Cauchy yet."]
 
 
 def test_key_names_in_a_lessons_words_are_keycaps() -> None:
@@ -297,7 +297,7 @@ def test_an_expected_screen_is_drawn_by_the_device_when_it_is_maths() -> None:
     session = Session(LESSONS[0], calc)
     session.settled()
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
-    look = panel.Look(DARK, "ClassPad", lambda target: "enter", expected=expected)
+    look = panel.Look(DARK, "Cauchy", lambda target: "enter", expected=expected)
     view = panel.build(shown, built_actions(), look)
     assert asked == ["3"]
     assert "drawn 3" in texts(view)
@@ -400,7 +400,7 @@ def test_over_the_device_the_box_slides_out_to_a_tab_with_the_step() -> None:
     calc = Calc()
     session = Session(LESSONS[0], calc)
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
-    look = panel.Look(DARK, "Nspire", lambda target: "enter", compact=True)
+    look = panel.Look(DARK, "Noether", lambda target: "enter", compact=True)
     frame = panel.Frame(on_resized=lambda: None)
     frame.place(beside=False, width=400, height=800, cover=320)
     frame.visible = True

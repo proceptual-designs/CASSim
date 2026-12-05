@@ -48,8 +48,8 @@ def test_all_and_one_bundle_per_built_device() -> None:
     assert publish.product_for_site(found["all"], "CASSim-calc") == "CASSimᵝ"
     assert publish.product_for_site(found["all"], "CASSim-app") == "CASSim"
     assert found["tin"].devices == ("nspire",)
-    assert found["tin"].product == "CASSim-TIN"
-    assert publish.product_for_site(found["tin"], "CASSim-TIN") == "CASSim-TIN"
+    assert found["tin"].product == "CASSim Noether"
+    assert publish.product_for_site(found["tin"], "CASSim Noether") == "CASSim Noether"
 
 
 def test_browser_shortcut_guards_cover_each_bundled_device() -> None:
@@ -248,7 +248,7 @@ def test_a_bundle_copies_only_its_devices_and_writes_its_own_list(tmp_path: Path
     fake.mkdir()
     try:
         (fake / "__init__.py").write_text("", encoding="utf-8")
-        publish.copy_package(tmp_path, publish.bundles()["tin"], ui=False, source="CASSim-TIN")
+        publish.copy_package(tmp_path, publish.bundles()["tin"], ui=False, source="CASSim Noether")
     finally:
         (fake / "__init__.py").unlink()
         fake.rmdir()
@@ -260,7 +260,7 @@ def test_a_bundle_copies_only_its_devices_and_writes_its_own_list(tmp_path: Path
     text = (copied / "bundle.py").read_text(encoding="utf-8")
     assert "NAME = 'tin'" in text
     assert "DEVICES = ('nspire',)" in text
-    assert "SOURCE = 'CASSim-TIN'" in text
+    assert "SOURCE = 'CASSim Noether'" in text
 
 
 def test_the_ui_build_keeps_the_views(tmp_path: Path) -> None:
