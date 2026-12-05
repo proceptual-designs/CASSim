@@ -52,8 +52,8 @@ Mac users substitute Cmd for ctrl. "Hand" is the handheld keypad (in CASSim, Han
 | shift+Return | Add a column | ✓ | | A | Run 8: from the last cell an empty column is added to the **right**, the cursor stays (S6 had read "to the left"). CASSim adds it right of the cursor's column from any cell |
 | shift+Enter | Add a column | | ✓ | A, B, C | As shift+Return (run 8) |
 | keypad shift, enter | Add a column | ✓ | | Simon | Simon on a real CX II (2026-12-05): shift then enter adds a column (S6 b saw it on the emulator's keypad too). CASSim binds it to the same action as the computer's shift+Enter; outside a matrix it does nothing, as before. Cowork to confirm on the handheld view (check 6 run 9, R9-D3) |
-| keypad shift, ◀ / ▶ | Select the cursor's row / column | ✓ | | Simon | Simon on a real CX II (2026-12-05): "shift left and right select the row and column resp." CASSim: in a matrix cell, shift then ◀ selects the cursor's row and shift then ▶ its column (`select_cells`, decision 0024); del removes it, copy takes it as a matrix; a second press keeps the same selection. Outside a matrix they select a node at a time. The computer's shift+Left/Right are unchanged. Which row or column, what a second press does and what del does: Cowork (R9-D4) |
-| keypad: add a row | Unknown | ? | | Simon | Simon (2026-12-05) did not find a keypad route that adds a row; CASSim has none (the computer's alt+Enter stays). Cowork to look for one (R9-D3) |
+| keypad shift, ◀ / ▶ | Select a step, in a matrix too | ✓ | | Simon | Simon on a real CX II (2026-12-05) found they select the cursor's row and column in a matrix, and CASSim did that for a few hours; the same day he took it out again ("Shift-arrow selects in the normal way"). Rows and columns are the computer's shift+Up/Down and alt+shift+Left/Right (decision 0024) |
+| keypad ⏎ (return) | Add a row below | ✓ | | TI help | TI's help ("Inserting a Row or Column into a Matrix", TI-Nspire 4.2): on the handheld the return key adds a row and shift, enter a column. CASSim: in a matrix, piecewise or system template (Calculator, or a Graphs entry line) ⏎ does what alt+Enter does; elsewhere it chooses in a menu and does nothing on a page, as before. Not yet seen on the emulator: Cowork to confirm |
 | Tab | Next cell, row by row; past the last cell leaves | ✓ | ✓ | emulator | Confirmed (T8b) |
 
 ## 4. Editing, document and page
@@ -61,7 +61,7 @@ Mac users substitute Cmd for ctrl. "Hand" is the handheld keypad (in CASSim, Han
 |---|---|---|---|---|
 | ctrl+C, ctrl+X, ctrl+V | Copy, cut, paste | A, B, C | M2d | Confirmed (S7): paste keeps the 2D template |
 | ctrl+Z, ctrl+Y | Undo, redo | A, B, C | M2d | Confirmed (S7 d): entry-line undo grouped by operator (`ab+c` is 3 steps: `ab`, `+`, `c`); a template insert and each slot entry are separate steps; with an empty undo history ctrl+Z falls through and undoes the page insert. Keypad ctrl then esc is undo too (run 8, R8-FU-6: 7 of 7), as are keypad ctrl Z and ctrl Y (R8-D2 H1 k). A page move with ctrl+Left or ctrl+Right is an undo step of its own, undone before the steps on the page from before it (R8-D2 H1 i) |
-| shift+Esc | Redo (hand) | B | M2d, Could | Differs (S7): no redo; redo is ctrl+Y |
+| shift+Esc | Redo (hand) | B | M2d, Could | Differs (S7): the emulator's computer shift+Escape does not redo; redo is ctrl+Y. CASSim's does, as the keypad's shift, esc does (keyboard parity, below) |
 | ctrl+I | Insert page | A, B, C | M2c | Used in the capture runs |
 | ctrl+Left / ctrl+Right | Previous / next page | emulator | FR-DOC-001 | Run 8 (R8-D2 H7 b): previous and next page even while typing, as the keypad's ctrl ◀ ▶; not word moves |
 | Insert | Nothing | emulator | | Simon (2026-12-04): there is no overwrite mode; typing always inserts |
@@ -129,6 +129,18 @@ The handheld's blue ctrl layer and shift layer are drawn from the keypad (FR-DEV
 - Doc > 4 Insert > 1 Problem / 3 Calculator and Doc > 7 Settings & Status > 2 Document Settings follow the routes used on the simulator. The Calculator Menu follows the handheld's numbering (M2f, decision 0022; unverified), and every row can be clicked or tapped.
 - Keypad keys added in M2f (decision 0022): var, ctrl+var `→`, ctrl+del clear, ctrl+= relations, trig, templates, catalog, ctrl+catalog symbols, eˣ/ln, 10ˣ/log, ctrl+esc undo, ctrl+doc add page, ctrl+▲ sorter, ctrl+◀/▶ pages, ?!▸, π▸, shift+letter capitals. Computer: ctrl+L variables, ctrl+↑ sorter.
 - CASSim additions: keypad shift+doc and computer ctrl+alt+I open the new Problem page-type picker.
+- Keyboard parity (Simon, 2026-12-05: "Keyboard control should work the same as keypad control
+  where reasonable"): a computer key that stands for a keypad key (`KEYPAD_KEYS` in
+  `devices/nspire/keymap.py`: F2 menu, F4 doc, Enter, Escape, Tab, Backspace del, the arrows)
+  also takes that key's ctrl and shift layers when the computer keymap has no chord of its own.
+  New from this: ctrl+F4 add page and shift+F4 add problem (as ctrl, doc and shift, doc),
+  ctrl+F2 context menu (ctrl, menu), ctrl+Escape undo and shift+Escape redo (ctrl, esc and
+  shift, esc). The computer's own chords come first (ctrl+Backspace deletes a word; the
+  keypad's ctrl, del clears). Browsers and systems keep some: Chrome's ctrl+F4 closes the tab
+  and Windows' ctrl+Escape opens the Start menu. A press of Ctrl or Shift on its own is not a
+  sticky modifier as the keypad's is: Flet reports key-downs only and never a bare modifier,
+  so CASSim cannot see it (and a lone Ctrl is also part of ctrl+click, ctrl+wheel and
+  ctrl+Tab, which would leave it waiting).
   The doc key shows `+problem` in orange when shift is pending instead of the blue `+page`.
   Ctrl+alt can overlap AltGr on some layouts; browser and platform shortcuts can also intercept keys.
 - Use the arrow keys to move around palette grids; Enter chooses the highlighted item.
