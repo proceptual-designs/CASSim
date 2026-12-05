@@ -31,6 +31,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window. With more than one graph, choose the graph with ▲ and ▼ and press EXE. For ∫dx, move the pointer to the lower bound and press EXE, then the upper, or type the bounds.
 - **Sketch** draws points, lines, text, circles, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
 - **The table** shows x and each drawn graph's values; Table Input sets the start, end and step. Type a number on an x cell to change that row's x.
+- **Dialogs.** View Window, Table Input, Factor, Enter Value, Style Settings, Graph Format and the Interactive menu's dialogs open on the calculator's screen in the Handheld and Tablet views, above the soft keyboard, as on the ClassPad. Type into them with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. Tap a box to move to it; **EXE** goes on to the next box, **Esc** is Cancel, and on a computer **Tab** moves on and **Enter** is OK. On a touch screen the small keyboard button in the dialog lets you type with the system keyboard instead. In the Computer view the dialogs open in the middle of the window. Basic Format still opens in the middle of the window in every view.
 
 ## Tutorials
 
@@ -41,7 +42,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 
 How they work:
 
-- **Guide me** takes one step at a time: the key, keyboard, status bar word or toolbar button to use next has a ring round it, and anything that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's, and so is typing in View Window's and Table Input's boxes; OK waits until the boxes hold what the step asks for.
+- **Guide me** takes one step at a time: the key, keyboard, status bar word or toolbar button to use next has a ring round it, and anything that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's, and so is typing in View Window's and Table Input's boxes, which open on the calculator's screen beside the lesson; the box to fill, then OK, has the ring. OK waits until the boxes hold what the step asks for, and the dialog says which box to change.
 - **Show me** plays the lesson for you, and **Test me** sets a problem and checks your answer.
 - The keys a step names are drawn like keys, and the screen it expects is drawn as the calculator draws it. The lesson keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter.
 - A lesson works in a document of its own. Your work is put aside when a lesson starts and comes back when you press **End**.

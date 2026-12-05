@@ -1284,7 +1284,7 @@ def test_the_graphs_and_window_are_saved_with_the_document() -> None:
 
 def test_view_window_sets_the_ranges_and_refuses_a_bad_one() -> None:
     app = started()
-    dialog = app.open_view_window()
+    dialog: Any = app.open_view_window()
     content: Any = dialog.content
     rows = content.controls
     xmin, xmax, _, _ = rows[0].controls
@@ -1299,7 +1299,7 @@ def test_view_window_sets_the_ranges_and_refuses_a_bad_one() -> None:
 
 def test_the_menu_key_switches_between_main_and_graph_and_table() -> None:
     app = started()
-    dialog = app.open_app_menu()
+    dialog: Any = app.open_app_menu()
     content: Any = dialog.content
     content.controls[1].on_click(None)
     assert app.app_name == "graph"
@@ -1453,7 +1453,7 @@ def test_intersection_needs_two_graphs() -> None:
 def test_the_integral_asks_for_its_bounds() -> None:
     app = started()
     define(app, "y1", "x^2")
-    dialog = app.ask_gsolve("integral", "y1", "range")
+    dialog: Any = app.ask_gsolve("integral", "y1", "range")
     content: Any = dialog.content
     lower, upper = content.controls[0].controls
     lower.value, upper.value = "0", "3"
@@ -1715,7 +1715,7 @@ def test_the_cursor_keys_move_the_tables_cursor_and_send_little() -> None:
 def test_a_tap_selects_a_cell_and_the_wheel_scrolls() -> None:
     app = started()
     define(app, "y1", "x^3")
-    dialog = app.open_table_input()
+    dialog: Any = app.open_table_input()
     content: Any = dialog.content
     start, end, step = content.controls[0].controls
     start.value, end.value, step.value = "0", "40", "1"
@@ -1738,7 +1738,7 @@ def test_table_input_refuses_a_bad_range_and_is_saved_with_the_document() -> Non
     store: dict[str, str] = {}
     app = started(store)
     define(app, "y1", "x")
-    dialog = app.open_table_input()
+    dialog: Any = app.open_table_input()
     content: Any = dialog.content
     start, end, step = content.controls[0].controls
     start.value, end.value, step.value = "1", "2", "0"
@@ -1801,7 +1801,7 @@ def test_the_table_works_its_cells_out_once_for_a_cursor_move() -> None:
 
 def test_table_input_names_the_field_and_the_button_says_what_it_shows() -> None:
     app = started()
-    dialog = app.open_table_input()
+    dialog: Any = app.open_table_input()
     content: Any = dialog.content
     content.controls[0].controls[2].value = ""
     ok: Any = dialog.actions[-1]
@@ -1833,7 +1833,7 @@ def test_previous_and_original_go_back() -> None:
 
 def test_factor_sets_zoom_ins_factors_and_refuses_zero() -> None:
     app = started()
-    dialog = app.open_zoom_factor()
+    dialog: Any = app.open_zoom_factor()
     content: Any = dialog.content
     x_field, y_field = content.controls[0].controls
     ok: Any = dialog.actions[-1]
@@ -1884,7 +1884,7 @@ def test_box_zooms_into_the_box_dragged_and_esc_leaves_it() -> None:
 
 def test_a_zoom_too_far_keeps_the_window_and_factor_checks_both_ways() -> None:
     app = started()
-    dialog = app.open_zoom_factor()
+    dialog: Any = app.open_zoom_factor()
     content: Any = dialog.content
     x_field, y_field = content.controls[0].controls
     x_field.value, y_field.value = "1E308", "2"
@@ -2109,7 +2109,7 @@ def test_the_table_ends_box_zoom_and_dialog_messages_keep_their_case() -> None:
     assert not app.box_zoom
     app.toggle_table()
     assert app.graph_canvas.content is app.graph_gestures  # a drag pans again
-    dialog = app.ask_gsolve("y_cal", "y1", "x")
+    dialog: Any = app.ask_gsolve("y_cal", "y1", "x")
     content: Any = dialog.content
     content.controls[0].controls[0].value = ""
     ok: Any = dialog.actions[-1]

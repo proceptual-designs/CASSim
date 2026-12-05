@@ -15,6 +15,7 @@ from tests.devices.classpad.test_classpad_main import started, type_entry
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
 from cassim.device import lessons as L
+from cassim.device.keys import Binding
 from cassim.device.lessons import Key, Menu, Mode, Type
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
@@ -245,8 +246,10 @@ def test_the_panel_sits_beside_the_device_and_the_device_gives_it_room() -> None
 
 
 def dialog(app: ClassPadApp) -> Any:
+    """The dialog open: on the device's screen, since a lesson is in Handheld view."""
     page: Any = app.page
-    return page.dialogs[-1] if page.dialogs else None
+    assert not page.dialogs  # not Flet's
+    return app.screen_form
 
 
 def test_a_tap_is_judged_and_the_wanted_one_glows() -> None:
@@ -273,22 +276,21 @@ def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -
     assert dialog(app) is None
     assert app.glow == "View Window"
     app.tap_tool("View Window")
-    fields = app.lesson_fields
-    fields["xmax"].value = "5"  # out of the route's order: kept for later
-    app._fields_changed()
+    form = dialog(app)
+    form.set("xmax", "5")  # out of the route's order: kept for later
     assert run.session.done_acts == 1
-    fields["xmin"].value = "−5"  # the (−) key's sign
-    app._fields_changed()
+    form.set("xmin", "−5")  # the (−) key's sign
     assert run.session.step == 4  # both of the step's fields are done
     app.dialog_ok()  # ymin and ymax are still to do: the dialog stays
-    assert dialog(app) is not None
+    assert dialog(app) is form
     assert run.session.hint == "Put -5 in ymin."
-    fields["xmin"].value = "-4"  # a field done already, changed again
-    fields["ymin"].value, fields["ymax"].value = "-5", "10"
-    app._fields_changed()
+    assert form.problems == "Put -5 in ymin."  # in the dialog too, where the student looks
+    form.set("xmin", "-4")  # a field done already, changed again
+    form.set("ymin", "-5")
+    form.set("ymax", "10")
     app.dialog_ok()
-    assert run.session.hint == "Put -5 in xmin."
-    fields["xmin"].value = "-5"
+    assert run.session.hint == form.problems == "Put -5 in xmin."
+    form.set("xmin", "-5")
     app.dialog_ok()
     assert dialog(app) is None
     assert run.session.finished
@@ -303,7 +305,7 @@ def test_cancel_goes_back_to_the_step_that_opened_the_dialog() -> None:
     app.fill_field("xmin", "-5")
     app.fill_field("xmax", "5")
     assert run.session.step == 4
-    dialog(app).actions[1].on_click(None)  # Cancel
+    app.form_key(Binding("form", "press:Cancel"))
     assert dialog(app) is None
     assert (run.session.step, run.session.done_acts) == (3, 0)
     assert app.glow == "View Window"
@@ -348,7 +350,7 @@ def test_back_replays_a_graph_lessons_taps_dialogs_and_exe() -> None:
     run = run_of(app)
     assert run.session.step == 4
     assert dialog(app) is not None  # the replay opened View Window and filled x
-    assert app.lesson_fields["xmin"].value == "-5"
+    assert dialog(app).value("xmin") == "-5"
     assert app.graph.named("y1").compiled is not None
     assert app.graph_line == "y2"
 
@@ -414,7 +416,7 @@ def test_closing_tutorials_part_way_through_a_lesson_gives_the_calculator_back(
     assert not app.tutorials.on
     assert app.view == view
     assert dialog(app) is None  # the lesson's View Window closed with it
-    assert (app.gate, app.lesson_ok, app.lesson_fields) == (None, None, {})
+    assert (app.gate, app.screen_form) == (None, None)
     assert app.dump_document() == kept
     type_entry(app, "6*7")
     assert app.area.pairs[-1].text == "42"

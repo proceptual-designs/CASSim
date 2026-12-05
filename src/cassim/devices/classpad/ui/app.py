@@ -51,6 +51,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app import about, sizes
+from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
 from cassim.app.keyboard import key_name
@@ -59,8 +60,12 @@ from cassim.app.press import pressable
 from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
+from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
+from cassim.device.keys import Binding
+from cassim.device.screen_form import CANCEL, ESCAPE, OK, ScreenForm
+from cassim.device.wizard import Field
 from cassim.devices.classpad import (
     HELP_PAGE,
     catalog_list,
@@ -112,6 +117,7 @@ if TYPE_CHECKING:
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
     from cassim.core.settings import Settings
+    from cassim.device.keys import Action
     from cassim.device.wizard import Wizard
 
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
@@ -213,8 +219,14 @@ class ClassPadApp:
         self.doc_name, self.autosaved = document.UNTITLED, ""
         self.restored = False  # the document kept for a reload has been read back
         self.tutorials = tutorials.Tutorials(self)
-        self.lesson_fields: dict[str, ft.TextField] = {}  # a dialog a lesson fills in
-        self.lesson_ok: Callable[[], None] | None = None  # and its OK
+        # A calculator's dialog on the device's screen (Handheld and Tablet; decision 0047),
+        # where its rows are scrolled to, what opens it in Computer view's dialog with what was
+        # typed, and whether a lesson fills it in (View Window, Table Input)
+        self.screen_form: ScreenForm | None = None
+        self.form_scroll = form_view.FormScroll()
+        self.form_layer = ft.Container(visible=False, left=0, top=0, right=0)
+        self._reopen: Callable[[dict[str, str]], object] | None = None
+        self.lesson_form = False
         self.saved = SavedDocuments(
             self.page,
             shell,
@@ -455,22 +467,30 @@ class ClassPadApp:
         self.history.padding = ft.Padding.symmetric(horizontal=px(4), vertical=px(2))
         self.history.spacing = px(2)
         self.status_bar.spacing = px(10)
+        # A dialog on the screen lies over the menu bar, toolbar and work area, leaving the
+        # soft keyboard free to type into it (`classpad-shots/I0-default-window-top.png`)
         screen = ft.Container(
-            ft.Column(
+            ft.Stack(
                 [
-                    self.device_menu_row,
-                    self.device_toolbar,
-                    self.body,
-                    self.keyboard_panel,
-                    ft.Container(
-                        self.status_bar,
-                        height=px(skin.STATUS_H),
-                        alignment=ft.Alignment.CENTER_LEFT,
-                        padding=ft.Padding.symmetric(horizontal=px(4)),
-                        border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
+                    ft.Column(
+                        [
+                            self.device_menu_row,
+                            self.device_toolbar,
+                            self.body,
+                            self.keyboard_panel,
+                            ft.Container(
+                                self.status_bar,
+                                height=px(skin.STATUS_H),
+                                alignment=ft.Alignment.CENTER_LEFT,
+                                padding=ft.Padding.symmetric(horizontal=px(4)),
+                                border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
+                            ),
+                        ],
+                        spacing=0,
                     ),
+                    self.form_layer,
                 ],
-                spacing=0,
+                fit=ft.StackFit.EXPAND,
             ),
             width=px(skin.SCREEN_W),
             height=px(plan.screen_h),
@@ -1455,29 +1475,36 @@ class ClassPadApp:
     def _drawn_functions(self) -> list[tuple[str, Callable[[float], float]]]:
         return [(f.name, f.compiled) for _, f in self.graph.drawn() if f.compiled is not None]
 
-    def open_zoom_factor(self) -> ft.AlertDialog:
+    def open_zoom_factor(self, values: dict[str, str] | None = None) -> ft.AlertDialog | ScreenForm:
         """Factor: the x and y factors Zoom In and Zoom Out use."""
+        names = zooms.FACTOR_FIELDS
+        typed = {
+            name: window_text(value) for name, value in zip(names, self.zoom_factors, strict=True)
+        }
+        typed.update(values or {})
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                x, y = (_field_value(name, values[name]) for name in names)
+                for zoom_in in (True, False):  # refuses a factor that gives no window
+                    zooms.by_factor(self.graph.window, x, y, zoom_in=zoom_in)
+            except ValueError as error:
+                return _sentence(str(error))
+            return lambda: setattr(self, "zoom_factors", (x, y))
+
+        if self.device:
+            fields = tuple(Field(name, name, typed[name]) for name in names)
+            return self._open_screen(
+                zooms.FACTOR_TITLE, fields, check, elsewhere=self.open_zoom_factor
+            )
         fields = [
-            ft.TextField(label=name, value=window_text(value), dense=True, width=110)
-            for name, value in zip(zooms.FACTOR_FIELDS, self.zoom_factors, strict=True)
+            ft.TextField(label=name, value=typed[name], dense=True, width=110) for name in names
         ]
         problem = ft.Text("", size=12)
 
         def done(_: object) -> None:
-            try:
-                x, y = (
-                    _field_value(name, field.value or "")
-                    for name, field in zip(zooms.FACTOR_FIELDS, fields, strict=True)
-                )
-                for zoom_in in (True, False):  # refuses a factor that gives no window
-                    zooms.by_factor(self.graph.window, x, y, zoom_in=zoom_in)
-            except ValueError as error:
-                problem.value = _sentence(str(error))
-                problem.color = self.theme.error
-                _safe_update(dialog)
-                return
-            self.page.pop_dialog()
-            self.zoom_factors = (x, y)
+            values = {name: field.value or "" for name, field in zip(names, fields, strict=True)}
+            self._flet_ok(problem, values, check)
 
         fields[-1].on_submit = done
         dialog = ft.AlertDialog(
@@ -1608,7 +1635,7 @@ class ClassPadApp:
             ],
         )
 
-    def start_sketch(self, action: str) -> ft.AlertDialog | None:
+    def start_sketch(self, action: str) -> ft.AlertDialog | ScreenForm | None:
         """A Sketch item: Cls clears; Tangent and Normal show a pointer and a live line; Plot,
         Line, Circle and Text wait for taps; Inverse draws at once; the rest ask for a value."""
         self.sketch_tool, self.sketch_taps = None, []
@@ -1636,7 +1663,7 @@ class ClassPadApp:
         self.refresh()
         return self._ask_sketch(action)
 
-    def _ask_sketch(self, action: str) -> ft.AlertDialog:
+    def _ask_sketch(self, action: str) -> ft.AlertDialog | ScreenForm:
         """The value Vertical (x) or Horizontal (y) needs."""
         label = gsolve.X_VALUE if sketch.NEEDS[action] == "x" else gsolve.Y_VALUE
         return self.enter_value((label,), lambda values: self.sketch_value(action, values[0]))
@@ -1768,11 +1795,34 @@ class ClassPadApp:
         *,
         typed: str = "",
         values: tuple[str, ...] = (),
-    ) -> ft.AlertDialog:
+    ) -> ft.AlertDialog | ScreenForm:
         """The device's Enter Value dialog: a field for each label, the first holding what was
         typed. OK (or Enter on a computer's keyboard) takes the numbers; the device's hard EXE
-        does not (check 2, Part I notes)."""
+        does not (check 2, Part I notes): on the screen it goes on to the next box."""
         starts = values or (typed, *("" for _ in labels[1:]))
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                given = tuple(_field_value(label, values[label]) for label in labels)
+            except ValueError as error:
+                return _sentence(str(error))
+            return lambda: then(given)
+
+        if self.device:
+            fields = tuple(
+                Field(label, label, start) for label, start in zip(labels, starts, strict=True)
+            )
+            form = self._open_screen(
+                gsolve.ENTER_VALUE,
+                fields,
+                check,
+                elsewhere=lambda kept: self.enter_value(
+                    labels, then, values=tuple(kept.get(label, "") for label in labels)
+                ),
+            )
+            if typed:  # the key that opened it goes on typing after it
+                form.selected, form.cursor = False, len(typed)
+            return form
         fields = [
             ft.TextField(label=label, value=start, dense=True, width=140, autofocus=index == 0)
             for index, (label, start) in enumerate(zip(labels, starts, strict=True))
@@ -1780,18 +1830,8 @@ class ClassPadApp:
         problem = ft.Text("", size=12)
 
         def done(_: object) -> None:
-            try:
-                given = tuple(
-                    _field_value(label, f.value or "")
-                    for label, f in zip(labels, fields, strict=True)
-                )
-            except ValueError as error:
-                problem.value = _sentence(str(error))
-                problem.color = self.theme.error
-                _safe_update(dialog)
-                return
-            self.page.pop_dialog()
-            then(given)
+            values = {label: f.value or "" for label, f in zip(labels, fields, strict=True)}
+            self._flet_ok(problem, values, check)
 
         fields[-1].on_submit = done
         dialog = ft.AlertDialog(
@@ -1806,8 +1846,15 @@ class ClassPadApp:
         self.page.show_dialog(dialog)
         return dialog
 
-    def enter_text(self, then: Callable[[str], None]) -> ft.AlertDialog:
+    def enter_text(self, then: Callable[[str], None]) -> ft.AlertDialog | ScreenForm:
         """Sketch ▸ Text's words [TBC: how the device asks for them]."""
+        if self.device:
+            return self._open_screen(
+                sketch.LABELS["text"],
+                (Field("text", "Text"),),
+                lambda values: lambda: then(values["text"]),
+                elsewhere=lambda _: self.enter_text(then),
+            )
         field = ft.TextField(label="Text", dense=True, width=220, autofocus=True)
 
         def done(_: object) -> None:
@@ -2007,7 +2054,7 @@ class ClassPadApp:
             print(f"CASSIM: GRAPH {gsolve.NOT_FOUND}", flush=True)
         return dialog
 
-    def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog:
+    def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog | ScreenForm:
         """The values a G-Solve item needs, in Enter Value: x (y-Cal), y (x-Cal), or a lower
         and an upper x (∫dx, when a number is typed at its pointer)."""
         labels = {
@@ -2399,44 +2446,217 @@ class ClassPadApp:
             gate.ran()
             self._lesson_moved()
 
-    def _lesson_dialog(self, fields: dict[str, ft.TextField], ok: Callable[[], None]) -> None:
-        """A dialog a lesson fills in (View Window, Table Input): its fields by name, each
-        reported to the lesson as it changes, and its OK."""
-        self.lesson_fields, self.lesson_ok = fields, ok
-        for field in fields.values():
-            field.on_change = lambda _: self._fields_changed()
+    # ---- the calculator's dialogs: on the device's screen, or Flet's in Computer view ----------
+    # Each dialog has a check: it reads the boxes' values and gives why OK will not go ahead, or
+    # what OK then does. In Handheld and Tablet the dialog is a `ScreenForm` on the screen
+    # (decision 0047, SDD-15 section 9.6), typed into by the device's keys; in Computer view it
+    # is Flet's own. A lesson's dialog (View Window, Table Input) tells the lesson of each change
+    # and lets it judge OK; the lesson's hint is then shown in the dialog itself too, where the
+    # student is looking (Simon, 2026-12-05: OK seemed to do nothing, its hint being under the
+    # dialog).
 
-    def _fields_changed(self) -> None:
+    def _open_screen(  # noqa: PLR0913 (the dialog, then what each button does)
+        self,
+        title: str,
+        fields: tuple[Field, ...],
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        *,
+        buttons: tuple[str, ...] = (OK, CANCEL),
+        other: Callable[[str, ScreenForm], object] | None = None,
+        elsewhere: Callable[[dict[str, str]], object] | None = None,
+        lesson: bool = False,
+        copies: Sequence[tuple[str, str]] = (),
+    ) -> ScreenForm:
+        """Open a dialog on the screen. OK goes through `check` (and a lesson's gate); Cancel
+        and Esc close it; any other button is `other`'s. `elsewhere` opens it as Computer
+        view's dialog with what was typed, when the view changes with it open."""
+
+        def press(name: str) -> None:
+            if name in (CANCEL, ESCAPE):
+                self._close_screen(form)
+                if lesson:
+                    self._dialog_closed(ok=False)
+            elif name == OK:
+                self._screen_ok(form, check, lesson=lesson)
+            elif other is not None:
+                other(name, form)
+            self._draw_screen_form()
+
+        form = ScreenForm(title, fields, press, buttons=buttons, copies=copies)
+        if lesson:
+            form.on_change = self._fields_changed
+        self.screen_form, self._reopen, self.lesson_form = form, elsewhere, lesson
+        self._draw_screen_form()
+        self.tutorials.draw()  # over the device, the lesson steps aside
+        return form
+
+    def _screen_ok(
+        self,
+        form: ScreenForm,
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        *,
+        lesson: bool,
+    ) -> None:
+        values = dict(form.values)
+        done = check(values)
+        if not isinstance(done, str) and lesson:
+            done = self._lesson_refusal(values) or done
+        if isinstance(done, str):
+            form.problems = done
+            return
+        self._close_screen(form)
+        done()
+        if lesson:
+            self._dialog_closed(ok=True)
+
+    def _flet_ok(
+        self,
+        problem: ft.Text,
+        values: dict[str, str],
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        *,
+        lesson: bool = False,
+    ) -> None:
+        """OK in Computer view's dialog: as on the screen, with the message under the boxes."""
+        done = check(values)
+        if not isinstance(done, str) and lesson:
+            done = self._lesson_refusal(values) or done
+        if isinstance(done, str):
+            problem.value = done
+            problem.color = self.theme.error
+            _safe_update(problem)
+            return
+        self.page.pop_dialog()
+        done()
+        if lesson:
+            self._dialog_closed(ok=True)
+
+    def _close_screen(self, form: ScreenForm) -> None:
+        if self.screen_form is form:
+            self.screen_form, self._reopen, self.lesson_form = None, None, False
+            self._draw_screen_form()
+            self.tutorials.draw()
+
+    def close_screen_form(self) -> None:
+        """Close the dialog on the screen, if one is open, as nothing (a lesson ending)."""
+        if self.screen_form is not None:
+            self._close_screen(self.screen_form)
+
+    def _draw_screen_form(self) -> None:
+        """The dialog open on the screen, if any, over the menu bar, toolbar and work area: the
+        soft keyboard stays below it, as on the device."""
+        form, layer = self.screen_form, self.form_layer
+        shown = form is not None and self.device
+        layer.visible = shown
+        if form is None or not shown:
+            layer.content = None
+        else:
+            px = self.plan.px
+            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            room = (px(skin.SCREEN_W), px(self.plan.screen_h - skin.STATUS_H - keyboard))
+            layer.height = room[1]
+            look = form_view.Look(
+                self.theme, px, room, touch=self.offers.touch, glow=self.tutorials.form_glow()
+            )
+            layer.content = form_view.draw(
+                form, look, lambda arg: self.form_key(Binding("form", arg)), self.form_scroll
+            )
+        _safe_update(layer)
+
+    def form_key(self, binding: Binding) -> None:
+        """A key, or a tap's action, for the dialog on the screen."""
+        form = self.screen_form
+        if form is None:
+            return
+        form.key(binding)
+        self._draw_screen_form()
+
+    def _form_press(self, key: kb.Key) -> None:
+        """A key of the device for the dialog on the screen: a typing key types in the focused
+        box, ◀ ▶ move its cursor, ▲ ▼ go to the box above or below, ⌫ and Clear delete, Esc is
+        Cancel. EXE goes on to the next box, as on the device (check 2, FU3a), and presses the
+        button that has the focus. Keyboard shows or hides the soft keyboard; the other icon
+        panel keys wait for the dialog to close."""
+        form = self.screen_form
+        if form is None:
+            return
+        action = key.action
+        if action == kb.KEYBOARD:
+            self.toggle_keyboard()
+            self._draw_screen_form()  # the dialog has the room the keyboard leaves
+        elif action == kb.CAPS:
+            self.capitals = not self.capitals
+            self.refresh()
+        elif action == kb.EXE:
+            self.form_key(Binding("enter" if form.box is None else "tab"))
+        elif action in _FORM_KEYS:
+            self.form_key(Binding(_FORM_KEYS[action]))
+        elif not action and key.text:
+            text = key.text
+            if key.back:
+                text = text[: len(text) - key.back] + MARK + text[len(text) - key.back :]
+            self.form_key(Binding("insert", text))
+
+    def _form_computer_key(self, event: ft.KeyboardEvent) -> None:
+        """A computer's key for the dialog on the screen (SDD-15 section 9.6): Tab and
+        shift+Tab go round it, Enter is OK, Esc is Cancel, and a character types."""
+        form = self.screen_form
+        if form is None or form.keyboard:
+            return  # the system keyboard's text field has the keys
+        key = event.key
+        if key.startswith("Numpad ") and key[7:].isdigit():
+            key = key[7:]
+        name = key_name(key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta)
+        if name is None:
+            return
+        if name in _FORM_COMPUTER_KEYS:
+            self.form_key(Binding(_FORM_COMPUTER_KEYS[name]))
+        elif len(name) == 1:
+            self.form_key(Binding("insert", name))
+
+    def _screen_elsewhere(self) -> None:
+        """The view has changed to Computer: a dialog on the screen becomes Computer view's
+        own, with what was typed in it."""
+        form, reopen = self.screen_form, self._reopen
+        if form is None or self.device:
+            return
+        self.screen_form, self._reopen, self.lesson_form = None, None, False
+        self.form_layer.visible, self.form_layer.content = False, None
+        if reopen is not None:
+            reopen(dict(form.values))
+
+    def _fields_changed(self, values: dict[str, str]) -> None:
+        """A box of a lesson's dialog changed: the lesson sees whether a field it wants is
+        done."""
         if self.gate is not None:
-            self.gate.filled(self._field_values())
+            self.gate.filled(values)
             self._lesson_moved()
-
-    def _field_values(self) -> dict[str, str]:
-        return {name: field.value or "" for name, field in self.lesson_fields.items()}
 
     def fill_field(self, name: str, text: str) -> None:
         """Put `text` in the open dialog's field `name` (Show me, and Back's replay)."""
-        field = self.lesson_fields[name]
-        field.value = text
-        _safe_update(field)
-        self._fields_changed()
+        form = self.screen_form
+        if form is None:
+            return
+        form.set(name, text, focus=True)
+        self._draw_screen_form()
 
     def dialog_ok(self) -> None:
         """The open dialog's OK (Show me, and Back's replay)."""
-        if self.lesson_ok is not None:
-            self.lesson_ok()
+        form = self.screen_form
+        if form is not None:
+            form.press(OK)
 
-    def _dialog_confirmed(self) -> bool:
-        """OK in a dialog a lesson fills in: whether the lesson lets it close."""
+    def _lesson_refusal(self, values: dict[str, str]) -> str:
+        """OK in a dialog a lesson fills in: why the lesson keeps it open ("" when it lets it
+        close)."""
         gate = self.gate
-        if gate is None or gate.confirm(self._field_values()):
-            return True
+        if gate is None or gate.confirm(values):
+            return ""
         self.refresh()
-        return False
+        return gate.session.hint or "Not yet: the lesson panel says what to do."
 
     def _dialog_closed(self, *, ok: bool) -> None:
         """The dialog has gone: by OK (the lesson's step moves on) or by Cancel (as Esc)."""
-        self.lesson_fields, self.lesson_ok = {}, None
         gate = self.gate
         if gate is None:
             return
@@ -2601,41 +2821,39 @@ class ClassPadApp:
         if at is not None:
             self._select_cell(*at)
 
-    def open_table_input(self) -> ft.AlertDialog:
+    def open_table_input(self, values: dict[str, str] | None = None) -> ft.AlertDialog | ScreenForm:
         """Table Input: the start, end and step of x."""
         names = ("Start", "End", "Step")
         now = self.table_input
-        fields = {
-            name: ft.TextField(label=name, value=window_text(value), dense=True, width=110)
+        typed = {
+            name: window_text(value)
             for name, value in zip(names, (now.start, now.end, now.step), strict=True)
+        }
+        typed.update(values or {})
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                table_input = TableInput(*(_field_value(name, values[name]) for name in names))
+            except ValueError as error:
+                return _sentence(str(error))
+            return lambda: self._use_table_input(table_input)
+
+        if self.device:
+            fields = tuple(Field(name, name, typed[name]) for name in names)
+            return self._open_screen(
+                number_table.TITLE, fields, check, elsewhere=self.open_table_input, lesson=True
+            )
+        fields = {
+            name: ft.TextField(label=name, value=typed[name], dense=True, width=110)
+            for name in names
         }
         problem = ft.Text("", size=12)
 
         def done(_: object) -> None:
-            try:
-                values = [_field_value(name, fields[name].value or "") for name in names]
-                table_input = TableInput(*values)
-            except ValueError as error:
-                problem.value = _sentence(str(error))
-                problem.color = self.theme.error
-                _safe_update(dialog)
-                return
-            if not self._dialog_confirmed():
-                return
-            self.page.pop_dialog()
-            self.table_input, self.table_cursor = table_input, TableCursor()
-            self.table_typed = {}  # a new range: the typed x values go
-            self.box_zoom, self.box_from = False, None
-            self.lower, self.table_active, self.analysis = "table", True, None
-            self.editor_focused = False
-            if self.app_name != GRAPH_APP:
-                self.show_app(GRAPH_APP)
-            else:
-                self.refresh()
-            self._dialog_closed(ok=True)
+            values = {name: field.value or "" for name, field in fields.items()}
+            self._flet_ok(problem, values, check, lesson=True)
 
         fields["Step"].on_submit = done
-        self._lesson_dialog(fields, lambda: done(None))
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(number_table.TITLE),
@@ -2648,94 +2866,95 @@ class ClassPadApp:
         self.page.show_dialog(dialog)
         return dialog
 
-    def open_view_window(self) -> ft.AlertDialog:
+    def _use_table_input(self, table_input: TableInput) -> None:
+        """Table Input's OK: the table of the new range, in the lower half."""
+        self.table_input, self.table_cursor = table_input, TableCursor()
+        self.table_typed = {}  # a new range: the typed x values go
+        self.box_zoom, self.box_from = False, None
+        self.lower, self.table_active, self.analysis = "table", True, None
+        self.editor_focused = False
+        if self.app_name != GRAPH_APP:
+            self.show_app(GRAPH_APP)
+        else:
+            self.refresh()
+
+    def open_view_window(self, values: dict[str, str] | None = None) -> ft.AlertDialog | ScreenForm:
         """View Window, as the device's (check 2, row I0): x min, max, scale and dot; the same
-        for y; tθ min, max and step. A dot is the window's width over the graph's 308 dots (184
-        up): a dot changed with the max left as it was sets the max [TBC: the device's rule].
-        Default puts the factory values back; OK draws the graph in the new window, which Zoom
-        ▸ Original then returns to."""
+        for y; tθ min, max and step, with OK, Cancel and Default. A dot is the window's width
+        over the graph's 308 dots (184 up): a dot changed with the max left as it was sets the
+        max [TBC: the device's rule]. Default puts the factory values back; OK draws the graph
+        in the new window, which Zoom ▸ Original then returns to."""
         w, scales, theta = self.graph.window, self.graph.scales, self.graph.theta
-        x_dot, y_dot = zooms.dots(w)
-        rows = (
-            (("xmin", w.x_min), ("max", w.x_max), ("scale", scales.x), ("dot", x_dot)),
-            (("ymin", w.y_min), ("max", w.y_max), ("scale", scales.y), ("dot", y_dot)),
-            (("tθmin", theta[0]), ("max", theta[1]), ("step", theta[2])),
-        )
-        fields: list[list[ft.TextField]] = []
-        for at, row in enumerate(rows):
-            theta_row = at == _THETA_ROW
-            fields.append([
-                ft.TextField(label=label, value=_view_text(value, theta=theta_row), dense=True,
-                             width=110)
-                for label, value in row
-            ])  # fmt: skip
-        shown = [[field.value for field in row] for row in fields]
+        shown = _view_texts(w, scales, theta)
+        typed = {**shown, **(values or {})}
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                window, new_scales, new_theta = _view_window(values, shown)
+            except ValueError as error:
+                return _sentence(str(error))
+            return lambda: self._use_view_window(window, new_scales, new_theta)
+
+        def initial() -> dict[str, str]:
+            shown.update(_view_texts(DEFAULT_WINDOW, DEFAULT_SCALES, DEFAULT_THETA))
+            return dict(shown)
+
+        if self.device:
+
+            def other(name: str, form: ScreenForm) -> None:
+                if name == DEFAULT:
+                    for field, value in initial().items():
+                        form.set(field, value)
+                    form.problems = ""
+
+            fields = tuple(
+                Field(name, label, typed[name])
+                for name, label in zip(VIEW_FIELDS, _VIEW_LABELS, strict=True)
+            )
+            return self._open_screen(
+                "View Window",
+                fields,
+                check,
+                buttons=(OK, CANCEL, DEFAULT),
+                other=other,
+                elsewhere=self.open_view_window,
+                lesson=True,
+            )
+        boxes = {
+            name: ft.TextField(label=label, value=typed[name], dense=True, width=110)
+            for name, label in zip(VIEW_FIELDS, _VIEW_LABELS, strict=True)
+        }
+        rows = [[boxes[name] for name in row] for row in _VIEW_ROWS]
         problem = ft.Text("", size=12)
 
-        def numbers(row: int) -> list[float]:
-            return [_field_value(str(f.label or ""), f.value or "") for f in fields[row]]
-
-        def axis(row: int, dots: int) -> tuple[float, float, float]:
-            low, high, scale, dot = numbers(row)
-            if fields[row][3].value != shown[row][3] and fields[row][1].value == shown[row][1]:
-                high = low + dot * dots  # the dot was changed: it sets the max
-            return low, high, scale
-
         def done(_: object) -> None:
-            try:
-                x_min, x_max, x_scale = axis(0, zooms.DOTS_ACROSS)
-                y_min, y_max, y_scale = axis(1, zooms.DOTS_DOWN)
-                window = Window(x_min, x_max, y_min, y_max)
-                new_scales = Scales(x_scale, y_scale)
-                t_min, t_max, t_step = numbers(2)
-                if not (t_min < t_max and t_step > 0):
-                    msg = "tθ needs min below max and a step more than 0"
-                    raise ValueError(msg)
-            except ValueError as error:
-                problem.value = _sentence(str(error))
-                problem.color = self.theme.error
-                _safe_update(dialog)
-                return
-            if not self._dialog_confirmed():
-                return
-            self.page.pop_dialog()
-            self.graph.theta = (t_min, t_max, t_step)
-            self.original_window, self.original_scales = window, new_scales
-            self.set_window(window, new_scales)
-            self._dialog_closed(ok=True)
+            values = {name: box.value or "" for name, box in boxes.items()}
+            self._flet_ok(problem, values, check, lesson=True)
 
-        def initial(_: object) -> None:
-            d = DEFAULT_WINDOW
-            dx, dy = zooms.dots(d)
-            values = (
-                (d.x_min, d.x_max, DEFAULT_SCALES.x, dx),
-                (d.y_min, d.y_max, DEFAULT_SCALES.y, dy),
-                DEFAULT_THETA,
-            )
-            for at, (row, row_values) in enumerate(zip(fields, values, strict=True)):
-                for field, value in zip(row, row_values, strict=True):
-                    field.value = _view_text(value, theta=at == _THETA_ROW)
-            shown[:] = [[field.value for field in row] for row in fields]
+        def reset(_: object) -> None:
+            for name, value in initial().items():
+                boxes[name].value = value
             _safe_update(dialog)
 
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text("View Window"),
-            content=ft.Column([*(self._field_row(row) for row in fields), problem], tight=True),
+            content=ft.Column([*(self._field_row(row) for row in rows), problem], tight=True),
             actions=[
-                ft.TextButton("Default", on_click=initial),
+                ft.TextButton(DEFAULT, on_click=reset),
                 ft.TextButton("Cancel", on_click=lambda _: self._cancel_dialog()),
                 ft.TextButton("OK", on_click=done),
             ],
         )
-        names = (VIEW_FIELDS[:4], VIEW_FIELDS[4:8], VIEW_FIELDS[8:])
-        self._lesson_dialog(
-            {name: field for row, labels in zip(fields, names, strict=True)
-             for name, field in zip(labels, row, strict=True)},
-            lambda: done(None),
-        )  # fmt: skip
         self.page.show_dialog(dialog)
         return dialog
+
+    def _use_view_window(self, window: Window, scales: Scales, theta: tuple[float, ...]) -> None:
+        """View Window's OK: the graph drawn in the new window, which Original returns to."""
+        t_min, t_max, t_step = theta
+        self.graph.theta = (t_min, t_max, t_step)
+        self.original_window, self.original_scales = window, scales
+        self.set_window(window, scales)
 
     @staticmethod
     def _field_row(row: Sequence[ft.TextField]) -> ft.Row:
@@ -2965,6 +3184,7 @@ class ClassPadApp:
         self.view = view
         self.view_chosen = self.view_chosen or chosen
         self._relayout()
+        self._screen_elsewhere()  # a dialog on the screen moves to Computer view's own
 
     def relayout(self) -> None:
         self._relayout()
@@ -3094,6 +3314,9 @@ class ClassPadApp:
         """A computer's keys during Trace or G-Solve: the arrows and Esc, as the device's.
         A dialog's keys are its own (an arrow in View Window's field moves the caret only)."""
         if self._dialog_open():
+            return
+        if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
+            self._form_computer_key(event)
             return
         action = _ANALYSIS_KEYS.get(event.key)
         if action == kb.ESC and self.box_zoom:
@@ -3289,6 +3512,7 @@ class ClassPadApp:
             )
         self.doc_label.value = self.doc_name + ("*" if self.saved.dirty() else "")
         self.doc_label.color = theme.panel_text
+        self._draw_screen_form()  # a lesson's ring on it follows the step
         _safe_update(self.root)
         self._autosave()
 
@@ -3889,18 +4113,42 @@ class ClassPadApp:
         box.content = cv.Canvas(layer_shapes(sample, colours), width=width, height=height)
         box.width = width
 
-    def open_style(self, name: str) -> ft.AlertDialog:
+    def open_style(
+        self, name: str, values: dict[str, str] | None = None
+    ) -> ft.AlertDialog | ScreenForm:
         """Style Settings for a Graph Editor line: its Graph Plot (line type) and Line Color,
         drawn in the graph from OK (user's guide p. 98)."""
         function = self.graph.named(name)
+        if self.device:
+            fields = (
+                Field(
+                    "plot",
+                    menus.GRAPH_PLOT,
+                    function.style,
+                    choices=tuple((style, style) for style in STYLES),
+                ),
+                Field(
+                    "colour",
+                    menus.LINE_COLOR,
+                    self.graph.colour_name(name),
+                    choices=tuple((colour, colour) for colour in COLOURS),
+                ),
+            )
+            return self._open_screen(
+                menus.STYLE_SETTINGS,
+                fields,
+                lambda chosen: lambda: self.set_style(name, chosen["plot"], chosen["colour"]),
+                elsewhere=lambda kept: self.open_style(name, kept),
+            )
+        values = values or {}
         plot = ft.Dropdown(
             label=menus.GRAPH_PLOT,
-            value=function.style,
+            value=values.get("plot", function.style),
             options=[ft.dropdown.Option(style) for style in STYLES],
         )
         colour = ft.Dropdown(
             label=menus.LINE_COLOR,
-            value=self.graph.colour_name(name),
+            value=values.get("colour", self.graph.colour_name(name)),
             options=[ft.dropdown.Option(c) for c in COLOURS],
         )
 
@@ -3949,6 +4197,9 @@ class ClassPadApp:
         keypad key does its second function, or nothing if it has none here."""
         pressed = self._shifted(key)
         if pressed is None:
+            return
+        if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
+            self._form_press(pressed)
             return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
@@ -4243,10 +4494,28 @@ class ClassPadApp:
         elif action == "graph_format":
             self.open_graph_format()
 
-    def open_graph_format(self) -> ft.AlertDialog:
+    def open_graph_format(
+        self, values: dict[str, str] | None = None
+    ) -> ft.AlertDialog | ScreenForm:
         """⚙ ▸ Graph Format: Labels, the axes' names on the graph (on at first, as on the
         device: user's guide p. 36). The device's other settings there are not built yet."""
-        labels = ft.Checkbox(label=menus.LABELS, value=self.graph_labels_on)
+        on = (values or {}).get("labels", "1" if self.graph_labels_on else "0")
+        if self.device:
+
+            def check(chosen: dict[str, str]) -> Callable[[], object]:
+                def done() -> None:
+                    self.graph_labels_on = chosen["labels"] == "1"
+                    self.refresh()
+
+                return done
+
+            return self._open_screen(
+                menus.GRAPH_FORMAT,
+                (Field("labels", menus.LABELS, on, toggle=True),),
+                check,
+                elsewhere=self.open_graph_format,
+            )
+        labels = ft.Checkbox(label=menus.LABELS, value=on == "1")
 
         def done(_: object) -> None:
             self.page.pop_dialog()
@@ -4362,8 +4631,30 @@ class ClassPadApp:
             values[menus.EXPRESSION_FIELD] = expression
         self.open_dialog(wizard, values)
 
-    def open_dialog(self, wizard: Wizard, values: dict[str, str]) -> ft.AlertDialog:
+    def open_dialog(self, wizard: Wizard, values: dict[str, str]) -> ft.AlertDialog | ScreenForm:
         """An Interactive dialog: a box (or a choice) per field; OK runs the command."""
+        if self.device:
+
+            def check(chosen: dict[str, str]) -> str | Callable[[], object]:
+                problems = wizard.problems(chosen)
+                if problems:
+                    return "\n".join(problems)
+                text, start, end = self.interacting
+                return lambda: self.run_entry(
+                    menus.placed(text, start, end, menus.built(wizard, chosen))
+                )
+
+            fields = tuple(
+                dataclasses.replace(field, default=values.get(field.name, field.default))
+                for field in wizard.fields
+            )
+            return self._open_screen(
+                wizard.title,
+                fields,
+                check,
+                elsewhere=lambda kept: self.open_dialog(wizard, kept),
+                copies=wizard.copies,
+            )
         self.dialog_values = {}
         for field in wizard.fields:
             if field.choices:
@@ -4757,6 +5048,13 @@ VIEW_FIELDS = (
     "tθmax",
     "tθstep",
 )
+# and as the dialog labels them (the device's), in its rows: x, y and tθ
+_VIEW_LABELS = (
+    *("xmin", "max", "scale", "dot"),
+    *("ymin", "max", "scale", "dot"),
+    *("tθmin", "max", "step"),
+)
+_VIEW_ROWS = (VIEW_FIELDS[:4], VIEW_FIELDS[4:8], VIEW_FIELDS[8:])
 _LONE_X = re.compile(r"(?<![A-Za-z])x(?![A-Za-z])")  # the variable x, not in a name
 _NUMBER_THEN_NAME = re.compile(r"(?<=[0-9])(?=[A-Za-z(])")  # where `3x` gets its `·`
 _BRACKETED_POWER = re.compile(r"\^\(([0-9.]+|[A-Za-z])\)")  # a power of one number or letter
@@ -4785,6 +5083,46 @@ def _view_text(value: float, *, theta: bool = False) -> str:
     return f"{value:.14g}" if theta else window_text(value)
 
 
+def _view_texts(window: Window, scales: Scales, theta: tuple[float, ...]) -> dict[str, str]:
+    """View Window's fields for a window, its scales and tθ, by name (`VIEW_FIELDS`)."""
+    x_dot, y_dot = zooms.dots(window)
+    values = (
+        *(window.x_min, window.x_max, scales.x, x_dot),
+        *(window.y_min, window.y_max, scales.y, y_dot),
+        *theta,
+    )
+    return {
+        name: _view_text(value, theta=name.startswith("tθ"))
+        for name, value in zip(VIEW_FIELDS, values, strict=True)
+    }
+
+
+def _view_window(
+    values: dict[str, str], shown: dict[str, str]
+) -> tuple[Window, Scales, tuple[float, float, float]]:
+    """View Window's fields read: the window, its scales and tθ, or a ValueError naming the
+    field that will not do. A dot changed with its max as `shown` sets the max."""
+    labels = dict(zip(VIEW_FIELDS, _VIEW_LABELS, strict=True))
+
+    def number(name: str) -> float:
+        return _field_value(labels[name], values[name])
+
+    def axis(row: tuple[str, ...], dots: int) -> tuple[float, float, float]:
+        low, high, scale, dot = (number(name) for name in row)
+        if values[row[3]] != shown[row[3]] and values[row[1]] == shown[row[1]]:
+            high = low + dot * dots  # the dot was changed: it sets the max
+        return low, high, scale
+
+    x_min, x_max, x_scale = axis(_VIEW_ROWS[0], zooms.DOTS_ACROSS)
+    y_min, y_max, y_scale = axis(_VIEW_ROWS[1], zooms.DOTS_DOWN)
+    window = Window(x_min, x_max, y_min, y_max)
+    t_min, t_max, t_step = (number(name) for name in _VIEW_ROWS[2])
+    if not (t_min < t_max and t_step > 0):
+        msg = "tθ needs min below max and a step more than 0"
+        raise ValueError(msg)
+    return window, Scales(x_scale, y_scale), (t_min, t_max, t_step)
+
+
 def _field_value(name: str, text: str) -> float:
     """A dialog field's number (Table Input, G-Solve), or a message naming the field."""
     try:
@@ -4806,6 +5144,35 @@ _ANALYSIS_KEYS = {
     "Escape": kb.ESC,
     "Enter": kb.EXE,
 }
+
+
+# A dialog on the screen: the device's keys (`kb` actions) and a computer's (`key_name`), as the
+# shared dialog's key actions (`cassim.device.screen_form`)
+_FORM_KEYS: dict[str, Action] = {
+    kb.BACKSPACE: "backspace",
+    kb.CLEAR: "clear",
+    kb.LEFT: "left",
+    kb.RIGHT: "right",
+    kb.UP: "up",
+    kb.DOWN: "down",
+    kb.ESC: "escape",
+}
+_FORM_COMPUTER_KEYS: dict[str, Action] = {
+    "Tab": "tab",
+    "shift+Tab": "shift_tab",
+    "Enter": "enter",
+    "Escape": "escape",
+    "Backspace": "backspace",
+    "Delete": "delete",
+    "ArrowLeft": "left",
+    "ArrowRight": "right",
+    "ArrowUp": "up",
+    "ArrowDown": "down",
+    "Home": "home",
+    "End": "end",
+    "ctrl+a": "select_all",
+}
+DEFAULT = "Default"  # View Window's third button, after OK and Cancel (check 2, I0)
 
 
 def _graph_colours(theme: Theme) -> dict[str, str]:
