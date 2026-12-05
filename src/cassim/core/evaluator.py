@@ -715,11 +715,16 @@ class Evaluator:
         if picks and self._solved_for(node.left):
             # The ClassPad solves first and then picks what meets the conditions: `x>0` is kept
             # beside a family it does not bound (ClassPad check 2, H5b)
+            warnings, non_real = list(self.warnings), self._non_real
+            counters = cas.arbitrary_snapshot()
             solved = self._bound_value(node.left, bindings, [])
             if _has_family(solved):
                 picked = self._picked(solved, relations)
                 if picked is not None:
                     return picked
+            # Not picked: solved again with the conditions in force, as if for the first time
+            self.warnings[:], self._non_real = warnings, non_real
+            cas.restore_arbitrary(counters)
         value = self._bound_value(node.left, bindings, relations)
         # Then into the result: `impDif(eqn,x,y)|x=4 and y=-2` differentiates first, and a user
         # function's result `eq(z)|a=-8` has the Problem's `a` in it (emulator check 6, K5, K6).

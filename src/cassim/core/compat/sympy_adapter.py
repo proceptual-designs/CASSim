@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, localcontext
 from fractions import Fraction
 from itertools import pairwise
@@ -155,6 +155,20 @@ def arbitrary_constants(counters: ArbitraryConstants) -> Generator[None]:
         yield
     finally:
         _ARBITRARY.reset(token)
+
+
+def arbitrary_snapshot() -> ArbitraryConstants | None:
+    """A copy of the entry's counters, to go back to with `restore_arbitrary`."""
+    counters = _ARBITRARY.get()
+    return None if counters is None else replace(counters)
+
+
+def restore_arbitrary(snapshot: ArbitraryConstants | None) -> None:
+    """Put the entry's counters back as `arbitrary_snapshot` found them: an attempt that is
+    thrown away uses up no constants."""
+    counters = _ARBITRARY.get()
+    if counters is not None and snapshot is not None:
+        counters.c, counters.n, counters.held = snapshot.c, snapshot.n, snapshot.held
 
 
 def _fresh(kind: str) -> int:
