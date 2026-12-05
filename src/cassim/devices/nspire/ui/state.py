@@ -1124,9 +1124,9 @@ class AppState:
         elif (
             binding.action == "select"
             and (graphs := self.graphs) is not None
-            and graph_drag.held_index(graphs) is not None
+            and graphs.tools.grab is not None
         ):
-            return False  # the centre key lets a held curve go
+            return False  # the centre key lets what the pointer holds go (a label too: TIN-G7)
         else:
             return binding.action in _MENU_ONLY  # a menu click with no menu open does nothing
         return True

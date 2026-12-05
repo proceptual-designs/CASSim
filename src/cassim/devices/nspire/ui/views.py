@@ -8,6 +8,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from math import cos, pi, sin
 from typing import Any, cast
 
 import flet as ft
@@ -241,10 +242,57 @@ def is_shortcut(hint: str) -> bool:
     return bool(hint) and _SHORTCUT.fullmatch(hint.strip()) is not None
 
 
-def pointer_mark(scale: float, theme: Theme) -> ft.Container:
+def _double_arrow(turn: float) -> tuple[tuple[float, float], ...]:
+    """A double-headed arrow through (8, 8), turned `turn` radians from left-right."""
+    flat = ((0, 8), (4, 4), (4, 6.5), (12, 6.5), (12, 4), (16, 8), (12, 12), (12, 9.5))
+    flat += ((4, 9.5), (4, 12))
+    c, s = cos(turn), sin(turn)
+    return tuple((8 + (x - 8) * c - (y - 8) * s, 8 + (x - 8) * s + (y - 8) * c) for x, y in flat)
+
+
+# The pointer's other shapes, as the mouse's cursors over the Graphs page (`graph_drag.hover`):
+# outline and the point a click goes to, in handheld pixels. CASSim's own drawings.
+POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, float]]] = {
+    "move": (
+        (
+            (8, 0),
+            (11.5, 3.5),
+            (9.5, 3.5),
+            (9.5, 6.5),
+            (12.5, 6.5),
+            (12.5, 4.5),
+            (16, 8),
+            (12.5, 11.5),
+            (12.5, 9.5),
+            (9.5, 9.5),
+            (9.5, 12.5),
+            (11.5, 12.5),
+            (8, 16),
+            (4.5, 12.5),
+            (6.5, 12.5),
+            (6.5, 9.5),
+            (3.5, 9.5),
+            (3.5, 11.5),
+            (0, 8),
+            (3.5, 4.5),
+            (3.5, 6.5),
+            (6.5, 6.5),
+            (6.5, 3.5),
+            (4.5, 3.5),
+        ),
+        (8, 8),
+    ),
+    "slide": (_double_arrow(0), (8, 8)),
+    "stretch": (_double_arrow(-pi / 4), (8, 8)),
+}
+
+
+def pointer_mark(scale: float, theme: Theme, shape: str = "") -> ft.Container:
     """The pointer's arrow, hidden until the centre key moves it. Its tip is the place a click
-    goes to; a short glide between steps keeps the motion smooth at a low step rate."""
-    (x, y), *rest = POINTER_SHAPE
+    goes to; a short glide between steps keeps the motion smooth at a low step rate. On a
+    Graphs page it can take another `shape` (`POINTER_SHAPES`), centred on that place."""
+    points = POINTER_SHAPES[shape][0] if shape in POINTER_SHAPES else POINTER_SHAPE
+    (x, y), *rest = points
     outline: list[cv.Path.PathElement] = [cv.Path.MoveTo(x * scale, y * scale)]
     outline.extend(cv.Path.LineTo(x * scale, y * scale) for x, y in rest)
     outline.append(cv.Path.Close())
@@ -261,7 +309,7 @@ def pointer_mark(scale: float, theme: Theme) -> ft.Container:
                 ),
             ),
         ],
-        width=11 * scale,
+        width=(16 if shape in POINTER_SHAPES else 11) * scale,
         height=16 * scale,
     )
     return ft.Container(
@@ -398,6 +446,7 @@ class CalculatorView:
 
     _strips: dict[str, Strip]  # long lines scrolled sideways: "entry", "recall"
     touch_screen = False  # fingers are used (the App says): plots get larger text and handles
+    pointer_shape = ""  # the pointer's arrow, or what a drag from it does (`POINTER_SHAPES`)
 
     def __init__(
         self,
@@ -527,8 +576,8 @@ class CalculatorView:
         self.body = body
         # The pointer the keypad's centre key moves. Its place is in pixels of this layer, the
         # body's own frame under the title bar, which is also the sheet's frame.
-        self._pointer_scale = state.px(1)
-        self.pointer = pointer_mark(self._pointer_scale, theme)
+        self._pointer_drawn = (state.px(1), "")  # the scale and shape the arrow is drawn at
+        self.pointer = pointer_mark(state.px(1), theme)
         self.control = ft.Container(
             ft.Column(
                 [
@@ -859,11 +908,26 @@ class CalculatorView:
         """Put the arrow's tip at the pointer's place, or hide it."""
         mark = self.pointer
         scale = self.state.px(1)
-        if pointer.visible and scale != self._pointer_scale:  # zoomed: redraw the arrow
-            mark.content = pointer_mark(scale, self.theme).content
-            self._pointer_scale = scale
+        shape = self.pointer_shape if pointer.visible else ""
+        if pointer.visible and (scale, shape) != self._pointer_drawn:
+            mark.content = pointer_mark(scale, self.theme, shape).content  # zoomed, or reshaped
+            self._pointer_drawn = (scale, shape)
         mark.visible = pointer.visible
-        mark.left, mark.top = pointer.x, pointer.y
+        hot_x, hot_y = POINTER_SHAPES[shape][1] if shape in POINTER_SHAPES else (0.0, 0.0)
+        mark.left, mark.top = pointer.x - hot_x * scale, pointer.y - hot_y * scale
+
+    def pointer_moved(self, x: float, y: float, *, moved: bool = True) -> None:
+        """The keypad's pointer is at (`x`, `y`) in the body's frame, as `click_at`. A Graphs
+        page takes it as a mouse moving there (`GraphsView.pointer_at`), and says what shape
+        the arrow takes; anywhere else it is the plain arrow."""
+        shape = ""
+        if (
+            self._menu_view is None
+            and self.state.graphs is not None
+            and self.body.controls == [self.graphs_view.control]
+        ):
+            shape = self.graphs_view.pointer_at(x, y, moved=moved)
+        self.pointer_shape = shape
 
     def click_at(self, x: float, y: float) -> bool:
         """A click by the keypad's pointer at (`x`, `y`) in the body's frame. Returns whether the

@@ -10,17 +10,18 @@ decimal places, with trailing zeros dropped, and those rounded values are what i
 
 Guessed, not seen on the device (decision 0034, item 9): where translating ends and stretching
 begins. A sine translates when the grabbed x is nearer a zero than a maximum or minimum, and a
-parabola when the grab is within `VERTEX_REACH` pixels of its vertex. The device moves the curve
-while the pointer moves; CASSim rewrites it once, when the drag ends, and only with a mouse: on
-a touch screen a drag that starts on a curve still moves the plane (Simon, 2026-11-29).
+parabola when the grab is within `VERTEX_REACH` pixels of its vertex. The curve is drawn where it
+will go while it is held (grey where it was), and its function is rewritten once, when it is let
+go.
 
-The keypad does the same (Simon, 2026-12-05; guessed from the device's touchpad, to be checked
-in emulator check 6, run 9, part G): with the keypad's pointer on a curve, a click of the centre
-key takes hold of it (`grab`), the arrows move the point taken, by the zoom pointer's step, and
-the curve follows by the same rule as a mouse drag, drawn as it will be; a click, Enter or the
-centre key lets it go as one undo step, and Esc puts it back. The keypad takes a label, a
-point or text the same way (`graph_pick` decides what is under the pointer), and a setting in
-CASSim's Settings turns curve dragging off (`Graphs.drag_curves`; decision 0034, items 13-16).
+Every pointer works the same way, through `press`, `move`, `release` and `cancel` below (Simon,
+2026-12-05: "the keypad mouse/touchpad needs to work more like a real mouse - can we combine the
+code?"; decision 0034, items 20-23): the mouse drags what is under it; a finger drags a label, a
+point or text at once, but a curve only after a hold of half a second (a quick drag pans); the
+keypad's pointer takes hold with a click of the centre key, drags it as the pointer moves, and a
+second click lets it go (the arrows move it a step, Esc puts it back). `graph_pick` decides what
+is under the pointer, and a setting in CASSim's Settings turns curve dragging off
+(`Graphs.drag_curves`; decision 0034, items 13-16).
 """
 
 from __future__ import annotations
@@ -330,38 +331,132 @@ def drag_curve(
         graphs.submit(index, text)
 
 
-# ---- the keypad's pointer and arrows ----------------------------------------------------------
+# ---- one pointer: the mouse, a finger and the keypad's pointer ---------------------------------
+#
+# Simon (2026-12-05): "In general, the keypad mouse/touchpad needs to work more like a real mouse
+# - can we combine the code?" Every pointer goes through these: `hover` says what a press at a
+# place would take, `press` takes hold of it, `move` takes it with the pointer, `release` lets it
+# go as one undo step and `cancel` (Esc) puts it back. The view calls them for the mouse and a
+# finger while a drag goes; the keypad's pointer holds from one click to the next.
+
+PLANE = "plane"  # the keypad's click on nothing takes the plane: moving the pointer pans it
+REACHES = {
+    "mouse": graph_pick.MOUSE,
+    "touch": graph_pick.TOUCH,
+    "hold": graph_pick.TOUCH,
+    "keypad": graph_pick.KEYPAD,
+}
+# What `hover` reports: what a drag from there does
+MOVE, STRETCH, SLIDE = "move", "stretch", "slide"
 
 
-def grab(graphs: Graphs, x: float, y: float) -> bool:
-    """A click by the keypad's pointer at screen point (x, y) with no tool on: it takes hold of
-    what `graph_pick` finds there (a curve, while dragging graphs is on; a point's label, a
-    point, text or a curve's label); while one is held it lets it go. False when there is
-    nothing to take."""
+def target(graphs: Graphs, x: float, y: float, by: str) -> graph_pick.Target | None:
+    """What a press by pointer `by` at screen point (x, y) takes (`graph_pick`'s rule). By touch
+    a curve is taken only after a hold (`hold`): a quick drag from one pans the plane (Simon,
+    2026-11-29 and 2026-12-05)."""
+    kinds = graph_pick.drag_kinds(graphs, touch=by == "touch")
+    return graph_pick.drag_target(graphs, x, y, REACHES.get(by, graph_pick.MOUSE), kinds)
+
+
+def hover(graphs: Graphs, x: float, y: float, by: str = "mouse") -> str:
+    """What a press here would do: `move` (a label, text, a point's label, a curve that is
+    translated), `stretch` (a curve grabbed where a drag stretches it, R8-B3), `slide` (a kept
+    point, which slides along its curve), or "" (nothing: a drag pans the plane)."""
+    found = target(graphs, x, y, by)
+    if found is None:
+        return ""
+    if found.kind == graph_pick.POINT:
+        return SLIDE
+    if found.kind == graph_pick.CURVE and stretches(graphs, int(found.which), x, y):
+        return STRETCH
+    return MOVE
+
+
+def press(graphs: Graphs, x: float, y: float, by: str = "mouse", *, plane: bool = False) -> bool:
+    """Pointer `by` goes down at screen point (x, y): take hold of what is there (a curve,
+    while dragging graphs is on; a point's label, a point, text or a curve's label). With
+    nothing there, take the plane if `plane`. False when nothing is taken."""
     state = graphs.tools
-    if state.grab is not None:
-        drop(graphs)
+    state.grab = None
+    found = target(graphs, x, y, by)
+    if found is None:
+        if plane:
+            state.grab = Grab(-1, (x, y), (x, y), (PLANE, ""), window=graphs.window, by=by)
+        return plane
+    if found.kind != graph_pick.CURVE:
+        anchor = found.anchor
+        offset = (anchor[0] - x, anchor[1] - y)
+        state.grab = Grab(-1, anchor, anchor, (found.kind, found.which), offset=offset, by=by)
         return True
-    kinds = graph_pick.drag_kinds(graphs, touch=False)
-    target = graph_pick.drag_target(graphs, x, y, graph_pick.KEYPAD, kinds)
-    if target is None:
-        return False
-    if target.kind != graph_pick.CURVE:
-        state.grab = Grab(-1, target.anchor, target.anchor, (target.kind, target.which))
-        return True
-    index = int(target.which)
+    index = int(found.which)
     if not graphs.functions[index].expression:
         return False
-    state.grab = Grab(index, (x, y), (x, y))
+    state.grab = Grab(index, (x, y), (x, y), by=by)
     return True
 
 
-def drop(graphs: Graphs) -> None:
+def _put(graphs: Graphs, held: Grab, x: float, y: float) -> None:
+    """The held thing to screen point (x, y) (kept on the plot): a curve's point, or another
+    thing's anchor, which moves at once (the first move is the undo step)."""
+    width, height = graphs.viewport_size
+    held.at = (min(max(x, 0.0), width), min(max(y, 0.0), height))
+    if held.target is not None:
+        if not held.moved:
+            graphs.remember()  # the whole move is one undo step
+            held.moved = True
+        move_object(graphs, held.target, *held.at)
+
+
+def move(graphs: Graphs, x: float, y: float) -> None:
+    """The pointer is at screen point (x, y) while it holds something: the thing follows it
+    (a curve is drawn where it will go); the plane pans with it."""
+    held = graphs.tools.grab
+    if held is None:
+        return
+    if held.target is not None and held.target[0] == PLANE:
+        dx, dy = x - held.at[0], y - held.at[1]
+        held.at = (x, y)
+        if dx or dy:
+            held.moved = True
+            graphs.gesture(dx, dy, 1.0, x, y)
+        return
+    _put(graphs, held, x + held.offset[0], y + held.offset[1])
+
+
+def release(graphs: Graphs) -> None:
     """Let what is held go: a curve's function is rewritten, as one undo step (a point, a
-    label or text has already moved, step by step, in one undo step)."""
+    label or text has already moved, in one undo step; the plane has already panned)."""
     held, graphs.tools.grab = graphs.tools.grab, None
     if held is not None and held.target is None and held.at != held.start:
         drag_curve(graphs, held.index, held.start, held.at)
+
+
+def cancel(graphs: Graphs) -> None:
+    """Esc: put what is held back where it was."""
+    held, graphs.tools.grab = graphs.tools.grab, None
+    if held is None or held.target is None:
+        return  # a curve is rewritten only when it is let go
+    if held.target[0] == PLANE:
+        if held.window is not None:
+            graphs.window = held.window
+    elif held.moved:
+        graphs.take_back()
+
+
+def grab(graphs: Graphs, x: float, y: float) -> bool:
+    """A click by the keypad's pointer at screen point (x, y) with no tool on: as the device's
+    click, it takes hold of what is there (`press`), or of the plane on empty space or on a
+    worked-out point (a guess, decision 0034 item 22); a click while one is held lets it go.
+    Moving the pointer then drags it, as a mouse would."""
+    if graphs.tools.grab is not None:
+        release(graphs)
+        return True
+    return press(graphs, x, y, "keypad", plane=True)
+
+
+def drop(graphs: Graphs) -> None:
+    """Let what is held go (`release`)."""
+    release(graphs)
 
 
 def move_object(graphs: Graphs, target: tuple[str, str], x: float, y: float) -> None:
@@ -379,31 +474,28 @@ def move_object(graphs: Graphs, target: tuple[str, str], x: float, y: float) -> 
 
 
 def key(graphs: Graphs, binding: Binding) -> bool:
-    """A key while something is held: the arrows move it, Enter or the centre key lets it go,
-    Esc puts it back. Every other key waits until it is let go. False when nothing is held."""
-    state = graphs.tools
-    held = state.grab
+    """A key while something is held: the arrows move it a step (the plane pans), Enter or the
+    centre key lets it go, Esc puts it back. Every other key waits until it is let go. False
+    when nothing is held."""
+    held = graphs.tools.grab
     if held is None:
         return False
     action = binding.action
-    width, height = graphs.viewport_size
+    width, _ = graphs.viewport_size
     step = width / _POINTER_STEPS
     moves = {"left": (-step, 0.0), "right": (step, 0.0), "up": (0.0, -step), "down": (0.0, step)}
     if action in moves:
         dx, dy = moves[action]
-        x, y = held.at
-        held.at = (min(max(x + dx, 0.0), width), min(max(y + dy, 0.0), height))
-        if held.target is not None:
-            if not held.moved:
-                graphs.remember()  # the whole move is one undo step
-                held.moved = True
-            move_object(graphs, held.target, *held.at)
+        if held.target is not None and held.target[0] == PLANE:
+            held.moved = True
+            graphs.gesture(dx, dy, 1.0, *held.at)
+        else:
+            held.offset = (held.offset[0] + dx, held.offset[1] + dy)
+            _put(graphs, held, held.at[0] + dx, held.at[1] + dy)
     elif action in ("enter", "select"):
-        drop(graphs)
+        release(graphs)
     elif action == "escape":
-        state.grab = None
-        if held.target is not None and held.moved:
-            graphs.take_back()
+        cancel(graphs)
     return True
 
 
@@ -420,6 +512,8 @@ def grab_shapes(
     at the lower left (the old curve is drawn grey by the page)."""
     held = graphs.tools.grab
     if held is not None and held.target is not None:
+        if held.target[0] == PLANE:
+            return ()
         return (Dots((held.at,), "ink", 7),)  # the thing itself is drawn where it now is
     if held is None or not 0 <= held.index < len(graphs.functions):
         return ()

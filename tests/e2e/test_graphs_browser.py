@@ -121,3 +121,61 @@ def test_window_zoom_and_trace_menus_work_in_the_browser(
         timeout=10000
     )
     app.page.close()
+
+
+def test_the_mouse_cursor_shows_what_a_drag_would_do(
+    browser: Browser, site: tuple[Path, str]
+) -> None:
+    """TIN-G4, FR-GRAPH-008 (Simon, 2026-12-05): over x^2 in Computer view, the vertex shows
+    the four-way arrow (a drag moves the curve), the arm the diagonal one (a drag stretches it),
+    the label the four-way arrow, a traced point left-right, and empty space the plot's own
+    cursor (its right-click is CASSim's menu). A right-click on what a drag moves is CASSim's
+    menu too, not the browser's. Places are for this window: the plot runs from (340, 37) to
+    (1084, 648), with the origin at (712, 343)."""
+    _, url = site
+    app = AppPage(browser.new_page(viewport={"width": 1100, "height": 700}), url)
+    app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
+    for key in ("F4", "4", "4"):
+        app.press(key)
+    app.page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
+    expect(app.page.get_by_text("f1(x) =")).to_be_visible(timeout=30000)
+    app.type_text("x^2")
+    app.press("ArrowRight")
+    app.press("Enter")
+    expect(app.page.get_by_text("Plotting…")).to_be_hidden(timeout=30000)
+    for key in ("F2", "5", "1", *("Right",) * 5, "Enter", "Escape"):  # a traced point at (1, 1)
+        app.press(key)
+        app.page.wait_for_timeout(600)
+    app.page.wait_for_timeout(1500)  # the point is drawn on the plot, not in the page's text
+    app.page.evaluate("""() => {
+      window.contextResults = [];
+      window.addEventListener("contextmenu", e => {
+        setTimeout(() => window.contextResults.push(e.defaultPrevented), 0);
+      }, true);
+    }""")
+
+    def cursor_at(x: float, y: float, expected: str) -> None:
+        """Move there as a hand does, a few small moves (the page hears a mouse move at most
+        every 50 ms, so the last of a quick sweep can be missed), until the cursor shows."""
+        found = ""
+        for step in range(10):
+            app.page.mouse.move(x - 4 + step % 2, y - 4)
+            app.page.wait_for_timeout(100)
+            app.page.mouse.move(x, y)
+            app.page.wait_for_timeout(400)
+            found = app.page.evaluate(
+                "() => getComputedStyle(document.querySelector('flutter-view')).cursor"
+            )
+            if found == expected:
+                return
+        raise AssertionError(f"{expected} wanted at ({x}, {y}), {found} shown")
+
+    cursor_at(712, 343, "move")  # the vertex
+    cursor_at(656, 240, "nesw-resize")  # the arm, x = -1.5
+    cursor_at(600, 500, "context-menu")  # empty space
+    cursor_at(749, 297, "ew-resize")  # the traced point (1, 1)
+    cursor_at(820, 143, "move")  # the label
+    app.page.mouse.click(820, 143, button="right")
+    app.page.wait_for_function("() => window.contextResults.length > 0")
+    assert app.page.evaluate("() => window.contextResults[0]")  # CASSim's menu, not the browser's
+    app.page.close()

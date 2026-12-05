@@ -350,13 +350,16 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   };
   // Flutter marks its context-menu hit regions with this cursor. Decide on pointerdown, before
   // the worker opens a menu and changes the cursor; cancelling later from Python is too late.
+  // What a drag moves on a Graphs page shows a move or resize cursor instead, and has a CASSim
+  // menu too (a splitter shows one as well, and has no menu of the browser's worth keeping).
+  var contextCursors = new Set(["context-menu", "move", "nesw-resize", "ew-resize"]);
   var contextClick = null;
   window.addEventListener("pointerdown", function (e) {
     contextClick = null;
     if (e.button !== 2 || !e.composedPath().some(function (n) {
       return n instanceof Element && n.tagName === "FLUTTER-VIEW";
     })) return;
-    contextClick = {custom: getComputedStyle(e.target).cursor === "context-menu",
+    contextClick = {custom: contextCursors.has(getComputedStyle(e.target).cursor),
       browser: e.ctrlKey};
     // The physical Ctrl+right-click is for the browser, not the calculator.
     if (contextClick.browser) e.stopPropagation();

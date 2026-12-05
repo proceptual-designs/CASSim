@@ -405,3 +405,97 @@ def test_the_hidden_text_box_is_on_the_page_only_in_computer_view_by_touch(monke
     touch[0] = False  # a mouse and keyboard
     app.refresh()
     assert not any(control is app.sink_box for control in app.toolbar.controls)
+
+
+def graphs_app() -> tuple[Any, Any, Any]:
+    """Handheld view with a Graphs page showing x^2 on the standard window."""
+    from cassim.graph.sampling import Window  # noqa: PLC0415
+
+    app, page = handheld_app()
+    app.state.run_action("add_page", "graphs")
+    app.refresh()
+    graphs = app.state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.set_window(Window(-10, 10, -10, 10))
+    app.refresh()
+    return app, page, graphs
+
+
+def point_at(app: Any, x: float, y: float) -> None:
+    """Show the pointer and put its tip at (`x`, `y`) on the plot (the view's frame is the
+    plot's, lower by the entry line)."""
+    app.on_stick("start", 0, 0)
+    app.page.tasks.clear()
+    app.pointer.x, app.pointer.y = x, y + app.view.graphs_view._plot_top
+
+
+def test_in_handheld_view_the_pointer_takes_a_label_moves_it_and_lets_it_go():
+    """TIN-G7, FR-GRAPH-008 (Simon, 2026-12-05: "the keypad mouse/touchpad needs to work more
+    like a real mouse"): a click of the centre key on a label takes hold of it; moving the
+    pointer drags it; the arrows move it a step; the centre key lets it go, with the pointer
+    showing or hidden; ctrl+Z puts it back. Handheld view is scaled: the pointer's place is
+    in the view's frame, as the plot's handles are."""
+    app, page, graphs = graphs_app()
+    assert app.state.scale != 1
+    left, top, _, _ = app.view.graphs_view._label_boxes["f1"]
+    point_at(app, left + 5, top + 5)
+    assert app.view.pointer_shape == ""  # it has not moved over the label yet
+    app.pointer_moved()
+    assert app.view.pointer_shape == "move"  # a click and a move here would move the label
+    app.on_stick("tap", 0, 0)
+    held = graphs.tools.grab
+    assert held is not None
+    assert held.target == ("label", "f1")
+    app.pointer.x += 30  # the pointer moves: the label goes with it
+    app.pointer_moved()
+    page.tasks.clear()
+    placed = graphs.window.to_screen(*graphs.label_places["f1"], *graphs.viewport_size)
+    assert placed[0] == pytest.approx(left + 30)
+    for _ in range(4):
+        app.press("right")  # a step each; the pointer hides
+    assert not app.pointer.visible
+    assert graphs.tools.grab is not None
+    app.on_stick("tap", 0, 0)  # the centre key with the pointer hidden: its select lets go
+    assert graphs.tools.grab is None
+    moved = graphs.window.to_screen(*graphs.label_places["f1"], *graphs.viewport_size)
+    assert moved[0] > placed[0]
+    app.state.run_action("undo", "")
+    assert "f1" not in graphs.label_places
+
+
+def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
+    """FR-GRAPH-008: a click on the parabola's arm takes it (the arrow shows the stretch), the
+    curve follows the pointer and is rewritten at the next click; a click on empty space takes
+    the plane, which pans as the pointer moves, and Esc puts it back (decision 0034 item 22)."""
+    app, page, graphs = graphs_app()
+    width, height = graphs.viewport_size
+    arm = graphs.window.to_screen(-2.5, 6.25, width, height)  # the left arm: no label there
+    point_at(app, *arm)
+    app.pointer_moved()
+    assert app.view.pointer_shape == "stretch"
+    app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is not None
+    assert graphs.tools.grab.target is None  # the curve
+    app.pointer.y -= 10
+    app.pointer_moved()
+    page.tasks.clear()
+    assert graphs.tools.grab.at[1] == pytest.approx(arm[1] - 10)
+    assert graphs.functions[0].expression == "x^2"  # rewritten when it is let go
+    app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is None
+    assert graphs.functions[0].expression.endswith("*x^2")  # stretched
+    window = graphs.window
+    point_at(app, 30, height - 20)  # empty space
+    app.pointer_moved()
+    assert app.view.pointer_shape == ""
+    app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is not None
+    assert graphs.tools.grab.target == ("plane", "")
+    app.pointer.x += 20
+    app.pointer_moved()
+    page.tasks.clear()
+    assert graphs.window.x_min < window.x_min  # the plane moved right with the pointer
+    app.press("esc")
+    assert graphs.tools.grab is None
+    assert graphs.window == window

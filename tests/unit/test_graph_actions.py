@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.device.keys import Binding
@@ -506,9 +508,12 @@ def test_the_keypad_pointer_grabs_a_curve_and_the_arrows_move_it() -> None:
 def test_a_held_curve_is_let_go_by_a_click_or_put_back_by_esc() -> None:
     """FR-GRAPH-008: a second pointer click, or the centre key with the pointer hidden (its
     select), lets the curve go; Esc puts it back unchanged; a click off every curve takes
-    nothing; other keys wait while a curve is held."""
+    no curve (it takes the plane: decision 0034 item 22); other keys wait while a curve is
+    held."""
     state, graphs = _graphs_state("2sin(x)")
-    assert not graph_drag.grab(graphs, *graphs.window.to_screen(0, 5, 400, 400))
+    assert graph_drag.grab(graphs, *graphs.window.to_screen(0, 5, 400, 400))
+    assert graph_drag.held_index(graphs) is None
+    state.key_event("Escape")
     _grab_at(graphs, 0, 0)  # a zero: translated
     state.key_event("Arrow Right")
     state.key_event("8")  # waits
@@ -530,3 +535,57 @@ def test_a_held_curve_is_let_go_by_a_click_or_put_back_by_esc() -> None:
     graph_tools.perform(graphs, "tool:in")  # choosing a tool lets a held curve go, unchanged
     assert graph_drag.held_index(graphs) is None
     assert graphs.functions[0].expression == "2*sin(x+0.12)-0.5"
+
+
+def test_every_pointer_says_what_a_press_would_take() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05: one code for the mouse, a finger and the keypad's
+    pointer): over the vertex a drag moves the parabola, on its arm it stretches it, over a
+    kept point it slides it, over a label it moves it, and over empty space or a zero it takes
+    nothing (a drag pans). By touch a curve is taken only after a hold."""
+    _, graphs = _graphs_state("x^2")
+    vertex = graphs.window.to_screen(0, 0, 400, 400)
+    arm = graphs.window.to_screen(-3, 9, 400, 400)
+    assert graph_drag.hover(graphs, *vertex) == graph_drag.MOVE
+    assert graph_drag.hover(graphs, *arm) == graph_drag.STRETCH
+    assert graph_drag.hover(graphs, *arm, "keypad") == graph_drag.STRETCH
+    assert graph_drag.hover(graphs, *arm, "touch") == ""
+    assert graph_drag.hover(graphs, *arm, "hold") == graph_drag.STRETCH
+    assert graph_drag.hover(graphs, 20, 380) == ""
+    graphs.objects.append(AnalysisObject("point", ("f1",), (-2.0,)))
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-1.0, 1.0)))
+    graphs.scene(400, 400)
+    assert graph_drag.hover(graphs, *graphs.window.to_screen(-2, 4, 400, 400)) == "slide"
+    assert graph_drag.hover(graphs, *vertex) == ""
+    assert not graph_drag.press(graphs, *vertex, "mouse")
+    assert graphs.tools.grab is None
+
+
+def test_a_mouse_drag_holds_the_curve_drawn_where_it_will_go_and_esc_puts_things_back() -> None:
+    """FR-GRAPH-008: a press, moves and a release by the mouse rewrite the curve once, as the
+    keypad's click, pointer and click do; while it is held it is drawn where it will go. Esc
+    while a label is held puts it back, and while the plane is held puts the window back."""
+    state, graphs = _graphs_state("x^2")
+    vertex = graphs.window.to_screen(0, 0, 400, 400)
+    graph_tools.perform(graphs, f"press:mouse,{vertex[0]},{vertex[1]}")
+    graph_tools.perform(graphs, f"move:{vertex[0] + 10},{vertex[1] - 20}")
+    graph_tools.perform(graphs, f"move:{vertex[0] + 20},{vertex[1] - 40}")
+    tool = graphs.scene(400, 400).layer("tool")
+    assert tool is not None
+    assert [s.text for s in tool.shapes if isinstance(s, Label)] == ["f1(x)=(x-1)^2+2"]
+    graph_tools.perform(graphs, "release:")
+    assert graphs.functions[0].expression == "(x-1)^2+2"
+    graphs.label_boxes["f1"] = (100.0, 140.0, 80.0, 20.0)
+    graph_tools.perform(graphs, "press:mouse,110,150")
+    graph_tools.perform(graphs, "move:150,170")
+    assert "f1" in graphs.label_places
+    state.key_event("Escape")
+    assert graphs.tools.grab is None
+    assert "f1" not in graphs.label_places
+    window = graphs.window
+    assert graph_drag.grab(graphs, 20, 380)  # the keypad's click on empty space: the plane
+    graph_drag.move(graphs, 40, 380)
+    assert graphs.window.x_min == pytest.approx(window.x_min - 1)  # 20 px is 1 here
+    state.key_event("Arrow Right")  # a step pans it on
+    assert graphs.window.x_min < window.x_min - 1
+    state.key_event("Escape")
+    assert graphs.window == window

@@ -82,17 +82,23 @@ _WINDOW_NAMES = ("xmin", "xmax", "ymin", "ymax")
 
 @dataclass
 class Grab:
-    """What the keypad's pointer and click took hold of (`graph_drag.grab`): a curve (which
-    function, where on the plot it was taken, and where the arrows have moved that point to)
-    or another thing on the plot."""
+    """What a pointer took hold of (`graph_drag.press`): the mouse or a finger while it drags,
+    the keypad's pointer from one click to the next. A curve: which function, where on the
+    plot it was taken, and where that point is now. Another thing: where its anchor was and
+    is now. The plane: where the pointer was and is now."""
 
     index: int
     start: tuple[float, float]
     at: tuple[float, float]
     # Not a curve: a point, a point's label, text or a curve's label (`graph_pick` kind,
-    # which); `index` is then -1. It moves as the arrows go; `moved` once it has.
+    # which), or the plane (`graph_drag.PLANE`); `index` is then -1. `moved` once it has.
     target: tuple[str, str] | None = None
     moved: bool = False
+    # Where the held point is from the pointer: it keeps that offset as the pointer moves
+    # (the arrows add their steps to it)
+    offset: tuple[float, float] = (0.0, 0.0)
+    window: Window | None = None  # the plane: the window when it was taken (Esc puts it back)
+    by: str = "keypad"  # the pointer that holds it: "keypad", "mouse", "touch" or "hold"
 
 
 @dataclass
@@ -113,7 +119,7 @@ class ToolState:
     message: str = ""  # why the last analysis found nothing
     # A dialog an Actions tool wants opened: ("attributes", name) or ("text", "x,y")
     request: tuple[str, str] | None = None
-    grab: Grab | None = None  # a curve held by the pointer, moved by the arrows
+    grab: Grab | None = None  # what a pointer holds (`graph_drag`)
 
 
 def coordinate_text(value: float | None, digits: str = graph_axis.DEFAULT_DIGITS) -> str:
@@ -634,6 +640,24 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
             graph_actions.place_label(graphs, which, float(x), float(y))
 
 
+def _pointer(graphs: Graphs, verb: str, rest: str) -> None:
+    """A pointer on the plot (`graph_drag`): `grab:x,y` (the keypad's click with no tool on),
+    `press:mouse,x,y` (a drag starts; `mouse`, `touch` or `hold`, a finger held still first),
+    `move:x,y`, `release:` and `cancel:`."""
+    from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
+
+    if verb == "release":
+        graph_drag.release(graphs)
+    elif verb == "cancel":
+        graph_drag.cancel(graphs)
+    elif verb == "press":
+        by, x, y = rest.split(",")
+        graph_drag.press(graphs, float(x), float(y), by)
+    else:
+        x, y = (float(value) for value in rest.split(","))
+        (graph_drag.grab if verb == "grab" else graph_drag.move)(graphs, x, y)
+
+
 def perform(graphs: Graphs, argument: str) -> None:
     """A `graphs` action that is not a dialog: `zoom:fit`, `tool:trace`, `tap:x,y`,
     `window:a,b,c,d`, `trace_step:0.5` or `escape`."""
@@ -655,11 +679,8 @@ def perform(graphs: Graphs, argument: str) -> None:
 
         which, x0, y0, x1, y1 = rest.split(",")
         graph_drag.drag_curve(graphs, int(which), (float(x0), float(y0)), (float(x1), float(y1)))
-    elif verb == "grab":  # the keypad's pointer clicked on the plot with no tool on
-        from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
-
-        x, y = (float(value) for value in rest.split(","))
-        graph_drag.grab(graphs, x, y)
+    elif verb in ("grab", "press", "move", "release", "cancel"):
+        _pointer(graphs, verb, rest)
     elif verb in (
         "drag_begin",  # a point, text or label starts moving: one undo step
         "delete_all",

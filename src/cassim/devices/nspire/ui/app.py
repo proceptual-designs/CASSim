@@ -783,6 +783,8 @@ class App:
                     # no hit test on this page, or its sizes not in yet: select as before
                     self.state.press_keypad(STICK_KEY)
                 self.refresh()
+                self.view.pointer_moved(*place, moved=False)  # the arrow for what it now holds
+                self.show_pointer()
             return
         if event == "start":
             pointer.touchpad = self.state.system.touchpad_pointer
@@ -800,6 +802,13 @@ class App:
         else:
             pointer.release()
 
+    def pointer_moved(self) -> None:
+        """The pointer moved: a page that follows it (a Graphs page: what the pointer holds goes
+        with it, and the arrow shows what a click there would take) is told, as of a mouse."""
+        pointer = self.pointer
+        if pointer.visible and not self.busy:
+            self.view.pointer_moved(pointer.x, pointer.y)
+
     def show_pointer(self) -> None:
         """Send only the arrow: a whole refresh per step would be far too slow on a phone."""
         self.view.show_pointer(self.pointer)
@@ -815,6 +824,7 @@ class App:
                 await asyncio.sleep(POINTER_TICK)
                 now = time.monotonic()
                 if self.pointer.step(now - last):
+                    self.pointer_moved()
                     self.show_pointer()
                 last = now
             self.show_pointer()  # hidden by a key press between steps
@@ -985,13 +995,18 @@ class App:
                 self.rough_for_now()
             self.redraw_plot_soon()
             return
+        graphs = self.state.graphs
         if (
             action == "graphs"
-            and arg.startswith("drag_")
+            and arg.startswith(("drag_", "move:"))
             and not arg.startswith("drag_curve")  # a curve dragged: its function changed
-            and self.state.graphs is not None
+            and graphs is not None
         ):
-            self.redraw_plot_soon()  # a point, text or label being moved: only the plot changes
+            # a point, text, label or held curve being moved: only the plot changes
+            held = graphs.tools.grab
+            if held is not None and held.target is not None and held.target[0] == "plane":
+                self.rough_for_now()  # the keypad's pointer pans the plane
+            self.redraw_plot_soon()
             return
         self.refresh()
         self.offer_keyboard(action)
