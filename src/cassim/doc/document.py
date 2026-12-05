@@ -112,9 +112,10 @@ class _Layout:
     problems: tuple[tuple[Problem, tuple[Page, ...]], ...]
     problem: int
     page: int
-    # A page move's step: the page it arrived on (its id) and that page's own undo state then.
-    # It is undone before the page's own steps only if the page has not changed since.
-    mark: tuple[int, object] | None = None
+    # A page move's step: the page it arrived on (the page itself: an id can be reused once a
+    # page is freed) and that page's own undo state then. It is undone before the page's own
+    # steps only if the page has not changed since.
+    mark: tuple[Page, object] | None = None
 
 
 def _without(layout: _Layout, page: Page) -> _Layout:
@@ -272,19 +273,20 @@ class Document:
         before = self._layout()
         self.next_page(step)
         if (before.problem, before.page) != (self.problem, self.page):
-            self._undo.append(replace(before, mark=(id(self.current), state(self.current))))
+            self._undo.append(replace(before, mark=(self.current, state(self.current))))
             self._redo.clear()
 
     def move_first(self, state: Callable[[Page], object], *, redo: bool = False) -> bool:
         """Undo (or redo) the last page move if nothing has changed on this page since it: a
         page move is undone before the page's own steps from before it. False if not."""
         source, target = (self._redo, self._undo) if redo else (self._undo, self._redo)
-        here = (id(self.current), state(self.current))
-        if not source or here[1] is None or source[-1].mark != here:
+        here = state(self.current)
+        mark = source[-1].mark if source else None
+        if here is None or mark is None or mark[0] is not self.current or mark[1] != here:
             return False
         before = self._layout()
         self._restore(source.pop())
-        target.append(replace(before, mark=(id(self.current), state(self.current))))
+        target.append(replace(before, mark=(self.current, state(self.current))))
         return True
 
     def move_page(self, to: int) -> None:

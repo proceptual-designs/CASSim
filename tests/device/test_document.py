@@ -1,6 +1,8 @@
 # Requirements traced here: FR-SCOPE-002
 """Documents, Problems and Pages (FR-DOC-001, FR-DOC-002)."""
 
+import gc
+
 import pytest
 
 from cassim.device.keys import Binding
@@ -150,3 +152,25 @@ def test_a_forgotten_page_is_left_out_of_every_undo_step() -> None:
     assert document.current is first
     assert document.redo()
     assert document.problems[0].pages == [first, last]
+
+
+def test_a_page_moves_undo_mark_is_never_taken_for_a_new_page() -> None:
+    """FR-DOC-002: a page move is undone first only while its own page is showing; a new page
+    made at the address of that page, once it has gone, is not it."""
+
+    def state(_page: object) -> int:
+        return 0
+
+    for _ in range(20):
+        document = Document()
+        document.add_page(remember=False)
+        document.go(0, 0)
+        document.turn_page(1, state)  # the mark is on 1.2
+        address = id(document.current)
+        document.forget_page(document.current)
+        document.delete_page(remember=False)
+        gc.collect()
+        for _ in range(5):
+            if id(document.add_page(remember=False)) == address:
+                break
+        assert not document.move_first(state)
