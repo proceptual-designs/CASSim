@@ -210,10 +210,11 @@ def test_one_tap_opens_a_choice_boxs_list_and_a_tap_on_an_option_sets_it() -> No
     assert first.listing
 
 
-def test_the_keyboard_button_is_there_wherever_a_dialog_is_on_the_screen() -> None:
-    """TIN-D4: the button that hands a box to the system keyboard was drawn on a touch screen
-    only (and only while a text box had the focus), so Simon saw none. It is now always at the
-    dialog's foot, small, off until pressed, and greyed while the focus is not in a text box."""
+def test_the_keyboard_button_is_on_every_touch_screen_dialog() -> None:
+    """TIN-D4: the button that hands a box to the system keyboard was drawn only while a text
+    box had the focus, so Simon saw none. On a touch screen it is now always at the dialog's
+    foot, small, off until pressed, and greyed while the focus is not in a text box; on a
+    computer it is not drawn (Simon, 2026-12-05: "Keep it there? -- No")."""
     actions: list[str] = []
     form = opened()
     layer = draw(form, look(), actions.append, FormScroll())
@@ -237,3 +238,12 @@ def test_the_keyboard_button_is_there_wherever_a_dialog_is_on_the_screen() -> No
     assert not any(
         isinstance(c, ft.GestureDetector) and c.content is greyed[0] for c, _ in walk(layer)
     )
+    form.focus_field("n")  # a text box: still no button on a computer
+    computer = Look(THEMES["Dark"], px(), (320, 222), touch=False)
+    layer = draw(form, computer, actions.append, FormScroll())
+    assert not [
+        c
+        for c, _ in walk(layer)
+        if isinstance(c, ft.Container)
+        and c.tooltip in ("Type with the system keyboard", "For a text box")
+    ]

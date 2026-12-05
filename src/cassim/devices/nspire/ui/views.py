@@ -560,7 +560,9 @@ class CalculatorView:
         if form is None:
             self.form_layer.content = None
             return
-        look = screen_form.Look(self.theme, self.state.px, self.body_size())
+        look = screen_form.Look(
+            self.theme, self.state.px, self.body_size(), touch=self.touch_screen
+        )
         self.form_layer.content = screen_form.draw(
             form, look, lambda arg: self.on_action("form", arg), self.form_scroll
         )

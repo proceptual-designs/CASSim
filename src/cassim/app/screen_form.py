@@ -75,12 +75,14 @@ class FormScroll:
 
 @dataclass(frozen=True)
 class Look:
-    """How the dialog is drawn: the theme, the screen's scale (`px`) and the room it has on the
-    screen (the screen's width and height under its title bar)."""
+    """How the dialog is drawn: the theme, the screen's scale (`px`), the room it has on the
+    screen (the screen's width and height under its title bar), and whether fingers are used:
+    only then is the keyboard button drawn (Simon, 2026-12-05: not on a computer)."""
 
     theme: Theme
     px: Callable[[float], float]
     room: tuple[float, float]
+    touch: bool = True
 
 
 def _lines(text: str, width: float, size: float) -> int:
@@ -651,4 +653,5 @@ def _buttons(form: ScreenForm, look: Look, act: Callable[[str], None]) -> ft.Con
         tooltip="Type with the system keyboard" if typing else "For a text box",
     )
     keyboard: ft.Control = pressable(key, lambda: act("keyboard")) if typing else key
-    return ft.Row([keyboard, ft.Container(expand=True), *buttons], spacing=px(6), height=px(BUTTON))
+    left = [keyboard] if look.touch else []  # a computer's own keyboard types into the boxes
+    return ft.Row([*left, ft.Container(expand=True), *buttons], spacing=px(6), height=px(BUTTON))
