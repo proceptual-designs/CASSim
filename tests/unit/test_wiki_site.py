@@ -92,6 +92,7 @@ def test_a_renamed_page_redirects_from_its_old_address(tmp_path: Path) -> None:
         text = (tmp_path / old).read_text(encoding="utf-8")
         assert f'<meta http-equiv="refresh" content="0; url={new}">' in text
         assert f'<a href="{new}">' in text
+        assert f'location.replace("{new}" + location.hash)' in text  # keeps #section
         assert (tmp_path / new).exists()
 
 

@@ -122,7 +122,7 @@ WHILE_TUTORIALS = "Not while Tutorials is on"
 
 def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
     """The menu's sections, in the fixed order; empty ones are left out (Home has no View)."""
-    product = about.product_name()
+    product = about.installed_name()  # the site's own name on a single-app site
     phone = app.phone
     navigate = (Item("Home", "home"),) if app.home else ()
     show: list[Item] = [

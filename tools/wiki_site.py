@@ -71,6 +71,7 @@ REDIRECT = """<!doctype html>
 <title>Moved · CASSim help</title>
 <meta name="robots" content="noindex">
 <link rel="canonical" href="{target}">
+<script>location.replace("{target}" + location.hash)</script>
 <meta http-equiv="refresh" content="0; url={target}">
 </head>
 <body>

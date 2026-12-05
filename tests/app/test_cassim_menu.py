@@ -307,3 +307,12 @@ def test_a_ready_update_asks_first_when_work_is_unsaved() -> None:
     shell = RecordingShell(BrowserOffers(update_ready=True), unsaved=True)
     Shell.activate_update(cast("Shell", shell))
     assert shell.done == [("confirm", "Reload CASSim?", "Reload")]
+
+
+def test_a_single_app_site_names_itself_in_the_menu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decision 0048: on noether.cassim.app the menu's Install, Uninstall and About items use
+    the installed name, as the dialogs they open do."""
+    monkeypatch.setattr(about, "installed_name", lambda: "CASSim Noether")
+    (*_, the_app, help_items) = cassim_sections(BrowserOffers(installed=True), APP)
+    assert the_app[0].label == "Uninstall CASSim Noether…"
+    assert help_items[-1].label == "About CASSim Noether…"

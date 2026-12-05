@@ -59,6 +59,7 @@ CASSim has no users yet, so there is no moved-site notice or export banner.
 1. `cassim-noether` and `cassim-cauchy` replace `cassim-nspire` and `cassim-classpad` in `cassim.devices.SITES`; nothing builds the old Workers any more.
 2. There is no redirect from nspire.cassim.app or classpad.cassim.app.
 3. cassim.app and beta.cassim.app are not affected.
+4. A stable rollback by a manual Deploy run with `ref` set to a tag from before this change deploys every site that tag lists, so it would make `cassim-nspire` and `cassim-classpad` again. Roll the new sites back with `wrangler rollback --name cassim-noether` (or `cassim-cauchy`) instead, or delete the two old Workers again after such a run.
 
 ## Manual steps in Cloudflare (Simon)
 
