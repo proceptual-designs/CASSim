@@ -92,7 +92,14 @@ def draw(form: ScreenForm, look: Look, act: Callable[[str], None]) -> tuple[ft.C
     layer = ft.Stack(
         [
             ft.Container(outside, left=0, top=0, right=0, bottom=0),
-            ft.Container(ft.GestureDetector(content=dialog, on_tap=lambda _: None)),
+            ft.Container(
+                ft.GestureDetector(content=dialog, on_tap=lambda _: None),
+                alignment=ft.Alignment.CENTER,
+                left=0,
+                top=0,
+                right=0,
+                bottom=0,
+            ),
         ],
         alignment=ft.Alignment.CENTER,
         expand=True,
@@ -133,7 +140,7 @@ def _row(
                     ],
                     spacing=px(4),
                 ),
-                border=_edge(theme, px, focused=focused),
+                border=_edge(theme, px, focused=focused, light=False),
                 border_radius=px(3),
                 padding=ft.Padding.symmetric(horizontal=px(3)),
             ),
@@ -155,8 +162,14 @@ def _row(
     )
 
 
-def _edge(theme: Theme, px: Callable[[float], float], *, focused: bool) -> ft.Border:
-    return ft.Border.all(px(2) if focused else 1, theme.menu_accent if focused else theme.key_label)
+def _edge(
+    theme: Theme, px: Callable[[float], float], *, focused: bool, light: bool = True
+) -> ft.Border:
+    """A box's or a button's edge: thick in the accent when it has the focus (the accent on a
+    light box, the lighter menu accent on the dialog's dark ground)."""
+    if not focused:
+        return ft.Border.all(1, theme.key_label)
+    return ft.Border.all(max(2.0, px(2.5)), theme.accent if light else theme.menu_accent)
 
 
 def _box(
@@ -284,7 +297,7 @@ def _buttons(form: ScreenForm, look: Look, act: Callable[[str], None]) -> ft.Con
                 ft.Container(
                     ft.Text(name, size=px(VALUE), color=theme.key_text),
                     bgcolor=theme.key,
-                    border=_edge(theme, px, focused=focused),
+                    border=_edge(theme, px, focused=focused, light=False),
                     border_radius=px(4),
                     padding=ft.Padding.symmetric(horizontal=px(10), vertical=px(2)),
                 ),

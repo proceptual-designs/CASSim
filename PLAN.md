@@ -70,14 +70,16 @@ cassim/
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
-                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17),
+                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), the dialog drawn on
+                            a device's screen (screen_form.py, decision 0047),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
   src/cassim/app/            FLET: the shell only (decision 0032): main.py owns Home and lazily mounts the selected device;
                             home.py draws the all-in-one chooser without importing device UI; shell.py is what a device's UI
                             may use (storage, files, clipboard, links, notices, About, install and full screen, the engine
-                            worker); math_canvas.py (maths lines painted on a canvas from device/math_layout.py, decision 0038); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); saved.py (Open, Save and
+                            worker); math_canvas.py (maths lines painted on a canvas from device/math_layout.py, decision 0038); screen_form.py (a device's
+                            dialog drawn on its screen, decision 0047); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); saved.py (Open, Save and
                             Save As on documents kept by name in the app's storage, for any device, decision 0033);
                             sizes.py (phone, narrow, dialog width and touch sizes, SDD-15 8.2); panes.py (boxed
                             panes that collapse, resize and hide: Pseudocode, Scientific);

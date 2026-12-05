@@ -135,7 +135,7 @@ The constants, the tests and the dialog width rule live in `cassim.app.sizes`. A
 
 - Every control works by tap. Nothing needs hover, right-click or a modifier key: a hover hint also shows on long press, and a context menu also opens on long press.
 - Touch targets are at least 48 px in Tablet and Handheld (Material), and at least 40 px in Computer, where the hit area may be larger than what is drawn. That includes splitters, resize grips and drag handles.
-- Typing in a text box on a touch screen brings up the on-screen keyboard (the Nspire's `soft_keys.py` does this today).
+- Typing in a text box on a touch screen brings up the on-screen keyboard (the Nspire's `soft_keys.py` does this today). A calculator's own dialogs in Handheld and Tablet are the exception: they are on the device's screen and its keys type into them (section 9.6).
 
 ### 8.4 Choosing the view
 
@@ -195,6 +195,15 @@ The app supplies only its noun ("document", "program", "calculation") and its fi
 ### 9.5 Running code
 
 The Pseudocode & Python runner is sandboxed, so Run runs at once, with no permission prompt (decision 0040). No user code runs as Python: a Pseudocode program, a Python program (translated to pseudocode first) and a Console line all go through CASSim's own interpreter. Code that arrives from Open, Import, an example or a share link never runs by itself: it waits for Run. Stop must end a run within 1 s.
+
+### 9.6 A calculator's dialogs on its screen (decision 0047, Simon 2026-12-05)
+
+In Handheld and Tablet views a calculator's own dialogs (a menu command's dialog, Document settings, Window settings, Table settings and the rest) open inside the device's screen, over the page, as on the handheld; in Computer view they are Flet `AlertDialog`s as in section 9.1. CASSim's own dialogs (Settings, Appearance, Open, Save as, the questions) stay Flet's in every view.
+
+- **One implementation for every device.** `cassim.device.screen_form.ScreenForm` is the dialog as data: its boxes (the `Field`s a `Wizard` has: text, choice or toggle), their values, the focus, the text cursor and the message of a box that will not do; keys arrive as the device's `Binding`s and the buttons call back to the owner. `cassim.app.screen_form.draw` draws it from the shared theme: the title in the accent, a row per box (label, then box), the message in `problem_text`, the buttons at the foot in the device's order (the Nspire's OK, Cancel; Calculate first in a live dialog). It is sized to the screen (300 screen pixels wide when there is room) and its rows scroll inside it, following the focus.
+- **No system keyboard.** The boxes are drawn, not Flutter text fields, so nothing takes the browser's focus and a phone or tablet keeps its keyboard down. The device's keypad and the computer's keyboard type into the focused box. On a touch screen a small keyboard button turns the focused box into a text field for the system keyboard, until it is pressed again; it is never on by itself.
+- **Keys.** Tab and shift+Tab go round the boxes and the buttons; the focus arriving at a text box selects its text, so typing replaces it; ◀ ▶ Home End move the cursor; del and Delete delete; clear empties the box; ▲ ▼ (and ◀ ▶ on a choice) change a choice box, ▲ ▼ move between text boxes; space flips a toggle; Enter is OK, or the focused button, or Calculate in a live dialog's box; Esc closes an open choice list, else is Cancel (or back to the dialog before, where there is one). A tap focuses a box; a second tap on a choice box opens its list, and a tap on an option picks it. The dialog is modal: a tap outside it does nothing.
+- **What does not change.** Each dialog's boxes, defaults, checks and what OK pastes or sets are the same as in Computer view; only where it is drawn and how it is typed into differ.
 
 ## 10. Where the code differs (2026-11-26)
 

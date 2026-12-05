@@ -25,6 +25,10 @@ Fractions, roots, powers and other templates appear as you would write them on p
 
 [[Menus]] lists what is in each one, and [[Keys and shortcuts]] lists the keys.
 
+## Dialogs
+
+A menu item that asks for values (Normal Cdf…, Derivative at a point…, Window settings…, Document settings…) opens a dialog. In the Handheld and Tablet views it opens on the calculator's screen, as on the handheld, and you type into it with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. **tab** moves to the next box, **enter** is OK and **esc** is Cancel; **▲** and **▼** change a box with a list of choices, and a tap on a box moves to it. On a touch screen the small keyboard button in the dialog lets you type into the box with the system keyboard instead. In the Computer view the dialogs open in the middle of the window.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter.
