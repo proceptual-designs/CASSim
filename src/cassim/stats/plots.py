@@ -1055,7 +1055,14 @@ def _scatter_overlays(data: PlotData, area: _Area) -> tuple[list[Polyline], list
     line = area.top + 4
     if data.regression:
         shapes.append(Polyline(_map_points(data.regression, area), Stroke("curve2", 2.5)))
-    if data.regression_label:
+    if data.regression_label and data.more_y and data.y_name:
+        # with added Y lists, the first equation says whose it is too, after a square of its
+        # points' colour (Simon, 2026-12-05: "make it clear which data it comes from")
+        labels.append(_swatch(area.left + 4, line + 3, series_colour(0)))
+        text = f"{data.y_name}: {data.regression_label}"
+        labels.append(Label(area.left + 18, line, text, 11, "curve2"))
+        line += 14
+    elif data.regression_label:
         labels.append(Label(area.left + 4, line, data.regression_label, 11, "curve2"))
         line += 14
     # an added Y list's regression: in its colour, its equation after a square of that colour
