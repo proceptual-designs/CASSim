@@ -117,6 +117,31 @@ class _Layout:
     mark: tuple[int, object] | None = None
 
 
+def _without(layout: _Layout, page: Page) -> _Layout:
+    """`layout` with `page` taken out; where it was at stays on the same page, or on the one
+    `delete_page` would go to. A Problem left with no pages is left out."""
+    problems: list[tuple[Problem, tuple[Page, ...]]] = []
+    at_problem, at_page = layout.problem, layout.page
+    for p, (problem, pages) in enumerate(layout.problems):
+        q = next((q for q, each in enumerate(pages) if each is page), None)
+        if q is None:
+            problems.append((problem, pages))
+            continue
+        kept = pages[:q] + pages[q + 1 :]
+        if kept:
+            problems.append((problem, kept))
+            if p == layout.problem and q <= layout.page:
+                at_page = layout.page - 1 if q < layout.page else min(q, len(kept) - 1)
+        elif p < layout.problem:
+            at_problem -= 1
+        elif p == layout.problem:
+            at_page = 0
+    if not problems:
+        return layout  # never a document with no pages
+    at_problem = min(at_problem, len(problems) - 1)
+    return replace(layout, problems=tuple(problems), problem=at_problem, page=at_page)
+
+
 class Document:
     """The pages in order, grouped by Problem, and which page is showing."""
 
@@ -207,6 +232,13 @@ class Document:
             return
         self.problem = min(self.problem, len(self.problems) - 1)
         self.page = min(self.page, len(self.problems[self.problem].pages) - 1)
+
+    def forget_page(self, page: Page) -> None:
+        """Take `page` out of the undo and redo history: a page removed by another's undo (a
+        shaded test's page, `delete_page(remember=False)`) does not come back with the
+        document's own steps."""
+        for stack in (self._undo, self._redo):
+            stack[:] = [_without(layout, page) for layout in stack]
 
     def delete_problem(self) -> None:
         self._remember()

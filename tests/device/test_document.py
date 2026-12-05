@@ -127,3 +127,26 @@ def test_document_settings_reach_every_problem() -> None:
 def test_go_rejects_a_missing_page() -> None:
     with pytest.raises(IndexError):
         Document().go(0, 3)
+
+
+def test_a_forgotten_page_is_left_out_of_every_undo_step() -> None:
+    """FR-DOC-002: a page taken away by another's undo (`forget_page`) is not brought back by
+    the document's undo or redo, which keep their place on the other pages."""
+    document = Document()
+    first = document.current
+    document.add_page()  # 1.2
+    gone = document.current
+    document.add_page()  # 1.3: undo step with 1.1, 1.2 at 1.2
+    last = document.current
+    document.add_problem()  # undo step with 1.1-1.3 at 1.3
+    document.go(0, 1)
+    document.forget_page(gone)
+    document.delete_page(remember=False)
+    assert document.undo()  # the Problem goes; still at 1.3, now the second page
+    assert document.problems[0].pages == [first, last]
+    assert document.current is last
+    assert document.undo()  # 1.3 goes; the step was at the forgotten page, so 1.1
+    assert document.problems[0].pages == [first]
+    assert document.current is first
+    assert document.redo()
+    assert document.problems[0].pages == [first, last]

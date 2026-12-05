@@ -549,6 +549,7 @@ class AppState:
                     continue
                 home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
                 document.go(p, found)
+                document.forget_page(document.current)  # no document undo brings it back
                 document.delete_page(remember=False)
                 if home is not None:
                     document.go(p, home - (1 if home > found else 0))
