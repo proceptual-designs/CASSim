@@ -30,8 +30,7 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 | Keypad letters | ABC or QWERTY |
 | Centre key pointer | Joystick or Touchpad: how the round key in the middle of the arrows moves the pointer ([[Keys and shortcuts]]) |
 | Drag graphs to change their functions | On (the default): on a Graphs page a drag on a curve, with a mouse or the keypad's pointer, moves or stretches it and rewrites its function. Off: a drag on a curve moves the plane, as by touch; labels, points and text still move |
-| Show keyboard-accessible column controls | In Computer view, lets Tab reach the column arrows and resize buttons |
-| Show column headers | In Computer view, gives each column a header you can drag to move it |
+| Column headers and buttons (Computer view only) | Gives each column a header you can drag to move it, and makes the column arrows and resize buttons reachable with Tab. It changes nothing in Handheld or Tablet view |
 
 The dialog also has an **Appearance…** button.
 

@@ -105,7 +105,7 @@ def test_column_controls_can_be_enabled_from_system_settings(
     page = app.page
     for key in ("F4", "7", "3"):
         app.press(key)
-    checkbox = page.get_by_role("checkbox", name="Show keyboard-accessible column controls")
+    checkbox = page.get_by_role("checkbox", name="Column headers and buttons (Computer view only)")
     checkbox.focus()
     page.keyboard.press("Space")
     expect(checkbox).to_be_checked()

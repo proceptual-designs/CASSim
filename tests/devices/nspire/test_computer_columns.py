@@ -190,7 +190,7 @@ def test_arrows_on_each_resize_bar_move_the_columns_across_it() -> None:
     handler(None)
     assert list(app.computer_panels) == ["workspace", "sidebar"]
 
-    app.state.system.computer_column_controls = True
+    app.state.system.computer_column_headers = True
     app.arrange()
     assert app.computer_row is not None
     buttons = [c for c in descendants(app.computer_row) if isinstance(c, ft.IconButton)]
@@ -272,7 +272,7 @@ def test_system_settings_enables_column_controls() -> None:
     assert ok.on_click is not None
     handler = cast("Callable[[], object]", ok.on_click)
     handler()
-    assert state.system.computer_column_controls
+    assert state.system.computer_column_headers
     assert state.system.touchpad_pointer
     assert System.loads(state.system.dumps()).touchpad_pointer  # kept with the settings
     assert changed == [True]

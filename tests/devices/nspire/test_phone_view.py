@@ -144,7 +144,7 @@ def test_tablets_bar_fits_its_arrows_and_follows_the_keyboard_setting() -> None:
     assert SIDE_SPLITTER >= 2 * COLUMN_ARROW_W + 4  # < and > either side of the 4 px grip
     app, _ = handheld_app(1200, 800)
     app.set_mode(Mode.TABLET)
-    app.state.system.computer_column_controls = True
+    app.state.system.computer_column_headers = True
     app.on_system_change()
     row = app.layout.content
     assert row is not None

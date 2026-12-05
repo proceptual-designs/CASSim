@@ -1771,13 +1771,14 @@ def system_settings_dialog(
         value=system.drag_graphs,
         tooltip="Off: a drag on a curve moves the plane; labels and points still move",
     )
-    column_controls = ft.Checkbox(
-        label="Show keyboard-accessible column controls",
-        value=system.computer_column_controls,
-    )
+    # Simon, 2026-12-05: one setting for the column headers and the keyboard's column buttons,
+    # and clear that it is for Computer view only
     column_headers = ft.Checkbox(
-        label="Show column headers (drag a column by its name)",
+        label="Column headers and buttons (Computer view only)",
         value=system.computer_column_headers,
+        tooltip=(
+            "A header on each column to drag it by, and move and resize buttons that Tab reaches"
+        ),
     )
 
     def apply() -> None:
@@ -1788,7 +1789,6 @@ def system_settings_dialog(
         system.drag_graphs = bool(drag_graphs.value)
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)
         system.zoom = round((zoom.value or 100) / 100, 2)
-        system.computer_column_controls = bool(column_controls.value)
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
@@ -1802,7 +1802,6 @@ def system_settings_dialog(
                 zoom_row,
                 letters,
                 steer,
-                column_controls,
                 column_headers,
                 drag_graphs,
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())

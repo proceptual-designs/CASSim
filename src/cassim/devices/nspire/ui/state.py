@@ -144,8 +144,9 @@ class System:
     computer_column_order: list[str] = field(default_factory=lambda: list(COMPUTER_COLUMNS))
     computer_sidebar_width: float = COMPUTER_MIN_SIDEBAR
     computer_keypad_width: float = 320.0
-    computer_column_controls: bool = False
-    computer_column_headers: bool = False  # a header on each column, to drag it by
+    # Computer view: a header on each column, to drag it by, and the bars' arrows and resize
+    # buttons as buttons that Tab reaches (one setting, Simon 2026-12-05)
+    computer_column_headers: bool = False
     keypad_first: bool = False  # Tablet: the keypad left of the screen
     zoom: float = 1.0  # everything larger or smaller than the fitted size
     letters: str = ""  # keypad letter layout, a name in `Profile.keypads` ("" is the default)
@@ -171,8 +172,11 @@ class System:
             system.computer_keypad = data.get("computer_keypad") is True
             system.touchpad_pointer = data.get("touchpad_pointer") is True
             system.drag_graphs = data.get("drag_graphs") is not False
-            system.computer_column_controls = data.get("computer_column_controls") is True
-            system.computer_column_headers = data.get("computer_column_headers") is True
+            # either of the two settings this one replaced turns it on
+            system.computer_column_headers = any(
+                data.get(name) is True
+                for name in ("computer_column_headers", "computer_column_controls")
+            )
             system.keypad_first = data.get("keypad_first") is True
             order = data.get("computer_column_order")
             if (
