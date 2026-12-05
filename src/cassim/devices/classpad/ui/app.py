@@ -1193,7 +1193,7 @@ class ClassPadApp:
                     else (theme.chip_edge if name else theme.menu_disabled),
                 ),
                 border_radius=px(6),
-                tooltip=None if name else "Not in CASSim's ClassPad yet",
+                tooltip=None if name else "Not in Cauchy yet",
                 on_click=(lambda _, label=label: self.tap_tool(label)) if name else None,
                 ink=False,
             )
@@ -1580,7 +1580,7 @@ class ClassPadApp:
                 ft.MenuItemButton(
                     content=choice.label,
                     disabled=not choice.action,
-                    tooltip=None if choice.action else "Not in CASSim's ClassPad yet",
+                    tooltip=None if choice.action else "Not in Cauchy yet",
                     on_click=lambda _: self.start_trace(),
                 )
             )
@@ -1604,7 +1604,7 @@ class ClassPadApp:
             item = ft.MenuItemButton(
                 content=second,
                 disabled=not first,
-                tooltip=None if first else "Not in CASSim's ClassPad yet",
+                tooltip=None if first else "Not in Cauchy yet",
                 on_click=lambda _, a=first: self.choose_gsolve(a),
             )
             if first == "intersection":
@@ -1628,7 +1628,7 @@ class ClassPadApp:
                 ft.MenuItemButton(
                     content=label,
                     disabled=not action,
-                    tooltip=None if action else "Not in CASSim's ClassPad yet",
+                    tooltip=None if action else "Not in Cauchy yet",
                     on_click=lambda _, a=action: self.start_sketch(a),
                 )
                 for label, action in sketch.MENU
@@ -3231,7 +3231,7 @@ class ClassPadApp:
                 ft.MenuItemButton(
                     content=item.label,
                     disabled=not ready,
-                    tooltip=None if ready else "Not in CASSim's ClassPad yet",
+                    tooltip=None if ready else "Not in Cauchy yet",
                     on_click=lambda _, item=item: pick(item),
                 )
             )
@@ -3256,7 +3256,7 @@ class ClassPadApp:
                 ft.MenuItemButton(
                     content=choice.label,
                     disabled=not choice.action,
-                    tooltip=None if choice.action else "Not in CASSim's ClassPad yet",
+                    tooltip=None if choice.action else "Not in Cauchy yet",
                     on_click=lambda _, action=choice.action: pick(action),
                 )
             )
@@ -3283,7 +3283,7 @@ class ClassPadApp:
         # The route only (`#/classpad/debug`): a preview's host is named after its branch
         route = (getattr(self.page, "url", "") or "").partition("#")[2]
         self.debug = "debug" in route
-        self.page.title = f"{about.product_name()} ClassPad"
+        self.page.title = f"{about.product_name()} Cauchy"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
         self.page.on_resize = lambda _: self._resized()
@@ -3765,7 +3765,7 @@ class ClassPadApp:
                 ),
                 bgcolor=theme.ctrl_on if entry.name == self.catalog_chosen else None,
                 padding=ft.Padding.symmetric(horizontal=6, vertical=2),
-                tooltip=None if entry.built else "Not in CASSim's ClassPad yet",
+                tooltip=None if entry.built else "Not in Cauchy yet",
                 on_click=(lambda _, entry=entry: self.tap_catalog(entry)) if entry.built else None,
             )
             for entry in self._catalog_lines()
@@ -4484,7 +4484,7 @@ class ClassPadApp:
         elif action == "default_setup":
             self.confirm(
                 _label(menus.SETTINGS, action),
-                "Put every setting back to the ClassPad's defaults?",
+                "Put every setting back to Cauchy's defaults?",
                 self._default_setup,
             )
         elif action == "keyboard":

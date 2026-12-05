@@ -7,9 +7,9 @@
 - [[Roadmap]]
 - [[Reporting a problem]]
 
-**Nspire**
+**Noether**
 
-- [[Nspire calculator|Nspire]]
+- [[Noether]]
 - [[The views|The two views]]
 - [[Keys and shortcuts]]
 - [[Menus]]
@@ -17,9 +17,9 @@
 - [[Documents and sharing]]
 - [[Text interface]]
 
-**ClassPad**
+**Cauchy**
 
-- [[ClassPad]]
+- [[Cauchy]]
 
 **Pseudocode & Python**
 

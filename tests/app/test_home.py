@@ -35,14 +35,32 @@ def fragment(device: str) -> str:
 def test_home_lists_all_choices_and_only_enables_bundled_apps() -> None:
     choices = home_choices(("nspire", "pseudocode"))
     assert [choice.title for choice in choices] == [
-        "Nspire",
-        "Classpad",
-        "Prime",
+        "Noether",
+        "Cauchy",
+        "Pascal",
         "Pseudocode & Python",
         "Scientific",
         "Advanced scientific",
     ]
     assert [choice.available for choice in choices] == [True, False, False, True, False, False]
+
+
+def test_home_names_each_cas_app_by_its_own_name_and_the_calculator_it_follows() -> None:
+    """NFR-LEG-002, decision 0048: a CAS app's tile has CASSim's own name; the maker's product
+    name is only in its hint, which says the app is in that calculator's style."""
+    choices = {choice.id: choice for choice in home_choices(("nspire", "classpad"))}
+    expected = {
+        "nspire": ("Noether", "TI-Nspire CX CAS-style"),
+        "classpad": ("Cauchy", "Casio ClassPad II-style"),
+        "prime": ("Pascal", "HP Prime-style"),
+    }
+    for device_id, (name, hint) in expected.items():
+        assert (choices[device_id].title, choices[device_id].hint) == (name, hint)
+        assert hint.endswith("-style")
+    for choice in choices.values():
+        for maker_name in ("Nspire", "ClassPad", "Classpad", "Prime", "TI-", "Casio", "HP "):
+            assert maker_name not in choice.title
+    assert "Six calculator models" in choices["scientific"].hint
 
 
 def test_home_uses_the_published_app_icon() -> None:
@@ -78,7 +96,7 @@ def test_light_home_cards_are_not_coloured_like_dark_keypad_keys() -> None:
     shell = FakeShell()
     home = Home(cast(Any, shell), lambda _item: None)
     home.card_width = 560
-    choice = HomeChoice("nspire", "Nspire", "Handheld graphing and CAS", True)
+    choice = HomeChoice("nspire", "Noether", "TI-Nspire CX CAS-style", True)
 
     home.appearance = Appearance("Dark")
     dark = cast(ft.Button, home._card(choice))
@@ -106,6 +124,30 @@ def test_single_device_bundles_bypass_home() -> None:
 @pytest.mark.parametrize("route", ["/pseudocode", "/app/pseudocode"])
 def test_direct_app_route_opens_that_device(route: str) -> None:
     assert startup_device(route, "all", ("nspire", "pseudocode")) == "pseudocode"
+
+
+@pytest.mark.parametrize(
+    ("route", "device_id"),
+    [
+        ("/app/noether", "nspire"),
+        ("/noether", "nspire"),
+        ("/app/nspire", "nspire"),
+        ("/nspire", "nspire"),
+        ("/app/cauchy", "classpad"),
+        ("/cauchy", "classpad"),
+        ("/app/classpad", "classpad"),
+        ("/classpad", "classpad"),
+        ("/app/sci", "scientific"),
+    ],
+)
+def test_an_app_link_takes_the_apps_name_or_its_id(route: str, device_id: str) -> None:
+    """Decision 0048: `#/app/noether` and `#/cauchy` open the app, and the old links still do."""
+    available = ("nspire", "classpad", "scientific")
+    assert startup_device(route, "all", available) == device_id
+
+
+def test_the_app_option_takes_the_apps_name_too() -> None:
+    assert startup_device("/", "all", ("nspire", "classpad"), "cauchy") == "classpad"
 
 
 def test_direct_app_option_opens_that_device() -> None:

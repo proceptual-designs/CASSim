@@ -21,11 +21,23 @@ def test_every_device_in_the_bundle_loads_and_names_itself() -> None:
 def test_the_nspire_is_the_first_device() -> None:
     """FR-PROF-002."""
     nspire = devices.load("nspire")
-    assert nspire.title == "TI-Nspire CX CAS"
+    assert nspire.title == "Noether"  # CASSim's own name (decision 0048)
+    assert nspire.profile.name == "TI-Nspire CX CAS"  # the calculator it follows
     assert str(nspire.pages.default.kind) == "calculator"
     assert nspire.engine is not None
     assert importlib.util.find_spec(nspire.engine.module) is not None
     assert nspire.storage == "cassim."
+
+
+@pytest.mark.parametrize(
+    ("name", "device_id"),
+    [("noether", "nspire"), ("cauchy", "classpad"), ("sci", "scientific"), ("nspire", "nspire")],
+)
+def test_a_device_loads_by_its_apps_name_too(name: str, device_id: str) -> None:
+    """Decision 0048: an app's own name is an alias of its device id."""
+    assert devices.load(name).id == device_id
+    assert devices.app_name(device_id) == devices.NAMES[device_id]
+    assert devices.app_name("abacus") == "abacus"
 
 
 def test_an_unknown_device_is_refused() -> None:

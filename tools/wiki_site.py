@@ -7,9 +7,11 @@
 `[[text|Page name]]` links to `Page-name.html`. A link to a page that does not exist stops the
 build. Every page carries the CASSim icon (the app's own favicon and touch icons), a header
 that links back to the app, its headings as anchors, and links to the pages before and after it
-in the sidebar's order. The colours follow the app's Dark theme, with a light version for a
-browser set to light. The site is deployed to its own Cloudflare Pages project, and the app's
-Help link points at it (`cassim.app.about.WIKI_URL`).
+in the sidebar's order. A renamed page leaves a small page at its old address that sends the
+browser on to the new one (`RENAMED`), so old links and bookmarks still work. The colours
+follow the app's Dark theme, with a light version for a browser set to light. The site is
+deployed to its own Cloudflare Worker, and the app's Help link points at it
+(`cassim.app.about.WIKI_URL`).
 """
 
 from __future__ import annotations
@@ -57,6 +59,25 @@ ICONS = {
     "apple-touch-icon.png": ASSETS / "icons" / "apple-touch-icon-192.png",
 }
 APP_URL = sites.STABLE.url  # `cassim.app.about.STABLE_URL`
+# Pages that have moved: old file -> new file, each given a page that redirects
+RENAMED = {
+    "Nspire.html": "Noether.html",  # decision 0048: the apps have their own names
+    "ClassPad.html": "Cauchy.html",
+}
+REDIRECT = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moved · CASSim help</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="{target}">
+<meta http-equiv="refresh" content="0; url={target}">
+</head>
+<body>
+<p>This page has moved to <a href="{target}">{target}</a>.</p>
+</body>
+</html>
+"""
 HEADING = re.compile(r"<h([23])>(.*?)</h\1>", re.S)
 TAG = re.compile(r"<[^>]+>")
 
@@ -344,8 +365,26 @@ def pager(name: str, order: list[str], titles: dict[str, str]) -> str:
     return "".join(parts)
 
 
-def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
-    """Write the site into `dist` (replaced) and return the pages written."""
+def write_redirects(dist: Path, known: set[str], renamed: dict[str, str]) -> list[Path]:
+    """A page at each old address that sends the browser to the page's new one. A redirect to
+    a page that does not exist, or from one that still does, stops the build."""
+    written = []
+    for old, new in renamed.items():
+        if new not in known:
+            raise ValueError(f"{old} redirects to {new}, a page that does not exist")
+        if old in known:
+            raise ValueError(f"{old} is still a page, so it cannot redirect to {new}")
+        out = dist / old
+        out.write_text(REDIRECT.format(target=new), encoding="utf-8", newline="\n")
+        written.append(out)
+    return written
+
+
+def build(
+    dist: Path = DEFAULT_DIST, source: Path = SOURCE, renamed: dict[str, str] | None = None
+) -> list[Path]:
+    """Write the site into `dist` (replaced) and return the pages written (not the redirects
+    for renamed pages, `RENAMED` unless `renamed` is given)."""
     pages = sorted(p for p in source.glob("*.md") if not p.stem.startswith("_"))
     known = {file_name(p.stem) for p in pages}
     md = MarkdownIt("commonmark", {"html": False}).enable("table")
@@ -383,6 +422,7 @@ def build(dist: Path = DEFAULT_DIST, source: Path = SOURCE) -> list[Path]:
             newline="\n",
         )
         written.append(out)
+    write_redirects(dist, known, RENAMED if renamed is None else renamed)
     # The help site's Worker (`cassim.sites.HELP`), deployed with `wrangler deploy --config`
     config = json.dumps(sites.worker_config(sites.HELP), indent=2) + "\n"
     (dist / sites.CONFIG).write_text(config, encoding="utf-8", newline="\n")

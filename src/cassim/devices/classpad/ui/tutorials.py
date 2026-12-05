@@ -506,7 +506,7 @@ class Tutorials:
         theme = self.app.theme
         look = panel.Look(
             theme,
-            "ClassPad",
+            "Cauchy",
             self.target_text,
             expected=self.expected,
             width=self.frame.width,

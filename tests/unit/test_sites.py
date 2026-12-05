@@ -23,10 +23,25 @@ def test_the_sites_are_at_the_addresses_chosen() -> None:
     assert sites.BETA.url == "https://beta.cassim.app/"
     assert sites.HELP.url == "https://help.cassim.app/"
     hosts = {device_id: site.host for device_id, site in devices.SITES.items()}
-    assert hosts["nspire"] == "nspire.cassim.app"
-    assert hosts["classpad"] == "classpad.cassim.app"
+    assert hosts["nspire"] == "noether.cassim.app"
+    assert hosts["classpad"] == "cauchy.cassim.app"
+    assert hosts["prime"] == "pascal.cassim.app"
     assert hosts["pseudocode"] == "pseudo.cassim.app"
     assert hosts["scientific"] == "scientific.cassim.app"
+
+
+def test_a_single_app_site_is_named_for_cassims_app_not_the_calculator() -> None:
+    """NFR-LEG-002, decision 0048: a site's address, Worker and installed name use the app's own
+    name; the maker's product name is never CASSim's own."""
+    for site in devices.SITES.values():
+        for maker_name in ("nspire", "classpad", "prime"):
+            assert maker_name not in site.host
+            assert maker_name not in site.worker
+            assert maker_name not in site.product.lower()
+    products = {device_id: site.product for device_id, site in devices.SITES.items()}
+    assert products["nspire"] == "CASSim Noether"
+    assert products["classpad"] == "CASSim Cauchy"
+    assert products["prime"] == "CASSim Pascal"
 
 
 def test_every_site_has_its_own_worker_and_address() -> None:
@@ -43,7 +58,7 @@ def test_a_stable_deploy_builds_cassim_app_and_a_site_for_each_app() -> None:
     assert [site.worker for site in stable[1:]] == [
         devices.SITES[device_id].worker for device_id in bundle.DEVICES
     ]
-    assert "cassim-classpad" in {site.worker for site in stable}
+    assert {"cassim-noether", "cassim-cauchy"} <= {site.worker for site in stable}
     assert publish.deployed_sites("testing") == [sites.BETA]
     assert all(site.bundle in publish.bundles() for site in stable)
 

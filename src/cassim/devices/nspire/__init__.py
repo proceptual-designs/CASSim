@@ -8,7 +8,7 @@ from cassim.devices.nspire.pages import PAGES
 
 DEVICE = Device(
     id=ID,
-    title=PROFILE.name,
+    title="Noether",  # CASSim's own name; PROFILE.name says which calculator it follows
     profile=PROFILE,
     pages=PAGES,
     # The CAS engine is `core/` as it stands (decision 0032 item 7); SymPy needs mpmath.

@@ -586,16 +586,17 @@ the SRS.
 
 ### 15.1 Devices, bundles and sites
 
-| Device id (package `devices/<id>/`) | Bundle | Product name | Site (Worker) | When |
+| Device id (package `devices/<id>/`) | Bundle | Product name (app name, decision 0048) | Site (Worker) | When |
 |---|---|---|---|---|
 | every built device, with the Home chooser | `all` | CASSim | cassim.app (`cassim`), beta.cassim.app (`cassim-beta`) | live with Nspire, Pseudocode & Python, Scientific and ClassPad (0.3.0) |
-| `nspire` | `tin` | CASSim-TIN | nspire.cassim.app (`cassim-nspire`) | M2x |
+| `nspire` | `tin` | CASSim Noether (Noether) | noether.cassim.app (`cassim-noether`) | M2x |
 | `pseudocode` | `pseudo` | CASSim-pseudo | pseudo.cassim.app (`cassim-pseudo`) | M5 |
 | `scientific` | `sci` | CASSim-Sci | scientific.cassim.app (`cassim-scientific`) | SDD-14 |
-| `classpad` | `cp` | CASSim-CP | classpad.cassim.app (`cassim-classpad`) | M8; from 0.3.0 |
-| `prime` | `prime` | CASSim-Prime | prime.cassim.app (`cassim-prime`) | M9, if go |
+| `classpad` | `cp` | CASSim Cauchy (Cauchy) | cauchy.cassim.app (`cassim-cauchy`) | M8; from 0.3.0 |
+| `prime` | `prime` | CASSim Pascal (Pascal) | pascal.cassim.app (`cassim-pascal`) | M9, if go |
 
 - Ids and package names in the code are the long ones; bundle and site names are the short ones.
+- The CAS apps have CASSim's own names, Noether, Cauchy and Pascal (decision 0048): Home, the titles, the help and the single-app sites use them, and the calculator each follows is named only to describe it. The ids (`nspire`, `classpad`, `prime`) stay, since saved documents and share links carry them, and `#/app/noether` and `#/app/cauchy` open the apps as `#/app/nspire` and `#/app/classpad` do.
 - Single-device sites are **stable only**: they deploy on a release, like cassim.app. Testing happens on beta.cassim.app, which holds every device.
 - A single-device site's icon carries its Home symbol where the testing icon carries β (ℕ for the Nspire, < > for Pseudocode & Python, a flask for Scientific; `tools.publish.draw_mark`), so each installed app is distinct from the all-in-one app and from the others (2026-11-25).
 - The help site (help.cassim.app) stays one site, with a section per device, and lists every site.

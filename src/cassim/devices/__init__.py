@@ -49,19 +49,49 @@ class Device:
 # (FR-PROF-009), so this table cannot live in the device packages. `bundle` is the short name
 # `tools.publish --bundle` knows it by.
 SITES: dict[str, Site] = {
-    "nspire": device_site("nspire", "tin", "CASSim-TIN"),
+    "nspire": device_site("noether", "tin", "CASSim Noether"),
     "pseudocode": device_site("pseudo", "pseudo", "CASSim-pseudo"),
     "scientific": device_site("scientific", "sci", "CASSim-Sci"),
-    "classpad": device_site("classpad", "cp", "CASSim-CP"),
-    "prime": device_site("prime", "prime", "CASSim-Prime"),
+    "classpad": device_site("cauchy", "cp", "CASSim Cauchy"),
+    "prime": device_site("pascal", "prime", "CASSim Pascal"),
 }
+
+# What CASSim calls each device's app (decision 0048): its own name, never the maker's product
+# name, which is used only to say which calculator an app follows (`STYLES`). The ids stay as
+# they are, since saved documents and share links carry them.
+NAMES: dict[str, str] = {
+    "nspire": "Noether",
+    "classpad": "Cauchy",
+    "prime": "Pascal",
+    "pseudocode": "Pseudocode & Python",
+    "scientific": "Scientific",
+}
+# The calculator each CAS app follows, as Home's hint and the help pages describe it
+STYLES: dict[str, str] = {
+    "nspire": "TI-Nspire CX CAS-style",
+    "classpad": "Casio ClassPad II-style",
+    "prime": "HP Prime-style",
+}
+# Other spellings `load` accepts, as in the `#/app/<id>` and `#/<id>` links
+ALIASES: dict[str, str] = {
+    "sci": "scientific",
+    "fx": "scientific",
+    "noether": "nspire",
+    "cauchy": "classpad",
+    "pascal": "prime",
+}
+
+
+def app_name(device_id: object) -> str:
+    """What CASSim calls the app for this device id, as a message names it; an id it does not
+    know (from a file) is shown as it is."""
+    return NAMES.get(str(device_id), str(device_id))
 
 
 def load(device_id: str) -> Device:
     """The device with this id. Its package is imported here, by name, and nowhere else in the
     shell, so a bundle holds only the devices it lists (`cassim.bundle`)."""
-    if device_id in ("sci", "fx"):
-        device_id = "scientific"
+    device_id = ALIASES.get(device_id, device_id)
     if device_id not in SITES:
         msg = f"{device_id!r} is not a device"
         raise ValueError(msg)

@@ -801,7 +801,7 @@ def test_a_document_file_holds_the_basic_format_and_the_entries() -> None:
     [
         ("{", "not valid JSON"),
         ('{"format":"other"}', "not a CASSim document"),
-        ('{"format":"cassim-document","device":"nspire","schema":5}', "for the nspire app"),
+        ('{"format":"cassim-document","device":"nspire","schema":5}', "for Noether, not Cauchy"),
         ('{"format":"cassim-document","device":"classpad","schema":99,"main":{}}', "newer"),
         ('{"format":"cassim-document","device":"classpad","schema":1,"main":{"entries":[1]}}',
          "entries are damaged"),

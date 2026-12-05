@@ -494,7 +494,7 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
     shell.picked = json.dumps({"format": "cassim-document", "schema": 5, "device": "nspire"})
     app.import_file()
     page.run_tasks()
-    assert "nspire" in shell.notices[-1][1]
+    assert "for Noether" in shell.notices[-1][1]  # the app by its own name (decision 0048)
     page.drop_tasks()
 
 

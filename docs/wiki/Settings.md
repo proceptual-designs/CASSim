@@ -1,6 +1,6 @@
 # Settings
 
-The Nspire app has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers Appearance and About, which every CASSim app shares.
+Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers Appearance and About, which every CASSim app shares.
 
 ## Document settings
 

@@ -19,13 +19,18 @@ from cassim.devices.pseudocode.ui import app as pseudocode
 
 
 def test_disclaimer_says_what_nfr_leg_002_requires() -> None:
-    """NFR-LEG-002 and NFR-LEG-005: not affiliated with or endorsed by any company (TI, Casio, HP
-    included); not an approved exam calculator."""
+    """NFR-LEG-002 and NFR-LEG-005: not affiliated with, endorsed by or sponsored by the makers
+    it follows (Texas Instruments, Casio and HP named); not an approved exam calculator; the
+    makers' marks are theirs (decision 0048)."""
     text = about.DISCLAIMER
-    assert text.startswith("CASSim simulates handheld calculators")
-    assert "not affiliated with, endorsed by or sponsored by any company" in text
-    assert "curriculum authority" in text
+    assert text.startswith("CASSim is an independent educational simulator.")
+    assert "not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, " in text
+    for maker in ("Texas Instruments", "Casio", "HP", "Sharp", "Abacus"):
+        assert maker in text
     assert "not an approved exam calculator" in text
+    assert "TI-Nspire is a trademark of Texas Instruments" in text
+    assert "ClassPad is a trademark of Casio Computer Co., Ltd." in text
+    assert "HP Prime is a trademark of HP" in text
 
 
 def test_privacy_and_licence_statements() -> None:
@@ -56,13 +61,13 @@ def test_the_about_box_says_which_edition_it_is(monkeypatch: pytest.MonkeyPatch)
     assert about.STABLE_URL in about.edition()
     monkeypatch.setattr(about.bundle, "SOURCE", "CASSim-app")
     assert about.edition() == (
-        "Released version, with every app: TI-Nspire CX CAS, Pseudocode & Python, "
-        "CASSim Scientific and ClassPad."
+        "Released version, with every app: Noether, Pseudocode & Python, "
+        "CASSim Scientific and Cauchy."
     )
     monkeypatch.setattr(about.bundle, "SOURCE", "Development")
     assert about.edition().startswith("Development copy")
     for bundle_name, source, device in (
-        ("tin", "CASSim-TIN", ("nspire",)),
+        ("tin", "CASSim Noether", ("nspire",)),
         ("pseudo", "CASSim-pseudo", ("pseudocode",)),
     ):
         monkeypatch.setattr(about.bundle, "NAME", bundle_name)
@@ -71,6 +76,23 @@ def test_the_about_box_says_which_edition_it_is(monkeypatch: pytest.MonkeyPatch)
         assert about.edition().startswith("Single-app version: this copy has only ")
         assert about.STABLE_URL in about.edition()
     assert "Pseudocode & Python" in about.edition()
+
+
+def test_a_single_app_site_names_itself_by_its_installed_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Uninstall and About name a single-app site as its manifest does (decision 0048); the
+    CASSim menu keeps its name."""
+    assert about.installed_name() == "CASSim"
+    for name, source, installed in (
+        ("tin", "CASSim Noether", "CASSim Noether"),
+        ("cp", "CASSim Cauchy", "CASSim Cauchy"),
+        ("sci", "CASSim-Sci", "CASSim-Sci"),
+    ):
+        monkeypatch.setattr(about.bundle, "NAME", name)
+        monkeypatch.setattr(about.bundle, "SOURCE", source)
+        assert about.installed_name() == installed
+        assert about.product_name() == "CASSim"
 
 
 def test_notices_follow_the_build(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,7 +195,7 @@ def test_help_opens_the_current_apps_page_on_the_wiki() -> None:
         Shell.help(shell, page)  # ty: ignore[invalid-argument-type]
     assert opened == [
         about.WIKI_URL,
-        about.WIKI_URL + "Nspire.html",
+        about.WIKI_URL + "Noether.html",
         about.WIKI_URL + "Pseudocode.html",
     ]
     for page in (nspire.HELP_PAGE, pseudocode.HELP_PAGE):

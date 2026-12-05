@@ -5,7 +5,7 @@ name: Deploy
 #                app, or a manual run
 #   cassim       cassim.app, stable: a push to the release branch (`git push origin main:release`),
 #                or a manual run with target "stable"
-#   cassim-nspire, cassim-classpad, cassim-pseudo, cassim-scientific: <app>.cassim.app, each app
+#   cassim-noether, cassim-cauchy, cassim-pseudo, cassim-scientific: <app>.cassim.app, each app
 #                alone, stable only: with cassim (one for each device in `cassim.bundle.DEVICES`)
 #   cassim-help  help.cassim.app, the help pages: a push to main that changes docs/wiki, its tool
 #                or the sites table, or a manual run
