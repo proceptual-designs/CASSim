@@ -284,6 +284,19 @@ def test_other_curves_are_translated_and_a_drag_is_one_undo_step() -> None:
     assert graphs.functions[0].expression == "ln(x-1)"
 
 
+def test_repeated_drags_keep_the_function_short() -> None:
+    """Simon, 2026-12-05: "repeated transformations need to simplify their function
+    expression, otherwise it gets crazy". The shift goes into an x-h already there and the rise
+    into the number at the end (decision 0034, item 19)."""
+    graphs = graphs_with("ln(x)")
+    assert _drag(graphs, (1, 0), (2, 0.5)) == "ln(x-1)+0.5"
+    assert _drag(graphs, (2, 0.5), (3, 1)) == "ln(x-2)+1"
+    assert _drag(graphs, (3, 1), (1, 0)) == "ln(x)"
+    graphs.submit(0, "x^3-2*x")
+    assert _drag(graphs, (0, 0), (1, 1)) == "(x-1)^3-2*(x-1)+1"
+    assert _drag(graphs, (1, 1), (3, 0)) == "(x-3)^3-2*(x-3)"
+
+
 def test_hide_show_greys_hidden_graphs_while_on_and_hides_them_after() -> None:
     """R8-B5: with Hide/Show on a click turns a graph grey (hidden); after Esc it is gone, and
     choosing Hide/Show again shows it grey, where a click brings it back."""
