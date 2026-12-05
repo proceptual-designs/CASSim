@@ -201,7 +201,7 @@ class ClassPadApp:
         )
         self.shift = False  # Shift waits for the next hard key
         width, height = self.page.width, self.page.height
-        self.view = sizes.starting_view(width, height)
+        self.view = sizes.starting_view(width, height, fallback=sizes.TABLET)
         self.view_chosen = False  # the size picks the view until the person chooses one
         self.landscape = sizes.is_landscape(width, height)
         self.keypad_shown = False  # the keypad panel in Computer view
@@ -2987,7 +2987,7 @@ class ClassPadApp:
         if self.tutorials.on:
             pass  # Tutorials keeps the Handheld view
         elif sizes.repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
-            view = sizes.starting_view(width, height)
+            view = sizes.starting_view(width, height, fallback=sizes.TABLET)
             if view != self.view:
                 self.set_view(view, chosen=False)
                 return
@@ -3078,6 +3078,9 @@ class ClassPadApp:
         chosen = None if settings is None else basic_format.from_core(settings)
         await self._restore(chosen)
         await self.tutorials.load()
+        named = sizes.route_view(route)  # `#/classpad/debug/computer`: the tests' known view
+        if named is not None and not (named == sizes.COMPUTER and sizes.page_is_phone(self.page)):
+            self.set_view(named, chosen=True)
         self.refresh()
         self.offer_shared(chosen)
         print("CASSIM: READY", flush=True)  # the end-to-end tests wait for it

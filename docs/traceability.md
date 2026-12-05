@@ -155,7 +155,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 7 more |
 | FR-DEV-002 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
-| FR-DEV-003 | Should | `tests/devices/nspire/test_screen_dialogs.py` |
+| FR-DEV-003 | Should | `tests/app/test_screen_form_drawing.py`, `tests/devices/nspire/test_screen_dialogs.py` |
 | FR-DEV-004 | Must | `tests/device/test_screen_form.py`, `tests/devices/nspire/test_full_screen.py`, `tests/devices/nspire/test_history_cache.py` and 10 more |
 | FR-DEV-005 | Should | `tests/device/test_accents.py`, `tests/device/test_pointer.py`, `tests/device/test_screen.py` and 6 more |
 | FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/e2e/test_theme_browser.py`, `tests/test_interface_rules.py` |
@@ -163,7 +163,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DEV-006 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/devices/nspire/test_state.py` |
 | FR-DEV-007 | Should | `tests/device/test_calculator.py`, `tests/device/test_screen_form.py`, `tests/devices/nspire/test_matrix_keypad.py` and 5 more |
 | FR-DEV-008 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_calculator_menus.py` and 2 more |
-| FR-DEV-009 | Should | `tests/device/test_screen_form.py`, `tests/device/test_wizard.py`, `tests/devices/nspire/test_screen_dialogs.py` |
+| FR-DEV-009 | Should | `tests/app/test_screen_form_drawing.py`, `tests/device/test_screen_form.py`, `tests/device/test_wizard.py` and 1 more |
 | FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` and 1 more |
 | FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py`, `tests/unit/test_bundles.py` |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
@@ -295,7 +295,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
 | NFR-USE-002 | Should | `tests/e2e/test_sidebar_browser.py` |
-| NFR-USE-003 | Should | `tests/app/test_appearance.py` |
+| NFR-USE-003 | Should | `tests/app/test_appearance.py`, `tests/app/test_screen_form_drawing.py` |
 | NFR-PORT-002 | Must | `tests/app/test_math_canvas.py` |
 | NFR-PORT-003 | Should | `tests/app/test_sizes.py`, `tests/devices/nspire/test_layout.py` |
 | NFR-MAINT-002 | Must | `tests/test_architecture.py` |

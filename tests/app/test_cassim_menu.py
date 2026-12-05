@@ -18,8 +18,10 @@ from cassim.app.cassim_menu import (
     View,
     cassim_button_content,
     cassim_sections,
+    mark_control,
     menu_bar_controls,
     needs_attention_tooltip,
+    popup_items,
 )
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.theme import DARK
@@ -178,12 +180,10 @@ def test_a_menu_bar_has_dividers_marks_and_greyed_items() -> None:
     controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), run.append, DARK)
     assert sum(isinstance(c, ft.Divider) for c in controls) == 4
     items = [c for c in controls if isinstance(c, ft.MenuItemButton)]
-    marks = {
-        cast("str", i.content): cast("Any", i.leading).content.value for i in items if i.leading
-    }
-    assert marks["Computer view"] == "●"
-    assert marks["Handheld view"] == ""  # a blank of the same width keeps labels in line
-    assert marks["Keypad"] == "✓"
+    marks = {cast("str", i.content): cast("Any", i.leading).content for i in items if i.leading}
+    assert cast("ft.Icon", marks["Computer view"]).icon == ft.Icons.CIRCLE
+    assert marks["Handheld view"] is None  # a blank of the same width keeps labels in line
+    assert cast("ft.Icon", marks["Keypad"]).icon == ft.Icons.CHECK
     install = next(i for i in items if i.content == "Install CASSim…")
     assert install.on_click is None  # greyed
     about_item = next(i for i in items if i.content == "About CASSim…")
@@ -193,13 +193,23 @@ def test_a_menu_bar_has_dividers_marks_and_greyed_items() -> None:
     assert cast("ft.Text", help_item.trailing).value == "F1"
 
 
-def test_menu_marks_use_the_bundled_symbols_font() -> None:
-    """On a Pixel 6 Flutter's own font fallback drew ✓ as an empty box: the marks name the
-    bundled Noto Sans Symbols 2, as each app registers it."""
+def test_menu_marks_are_icons_centred_on_the_labels_line() -> None:
+    """Simon, 2026-12-05: the ● was not centred on its label. As a glyph of the symbols font
+    (Flutter's own fallback drew ✓ as a box on a Pixel 6) it sat high, that font's metrics not
+    being the label's; the marks are now icons, centred in a box of the label's line height,
+    in every app's menu bar and popup and in the Nspire's numbered menu."""
     controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
     for item in (c for c in controls if isinstance(c, ft.MenuItemButton) and c.leading):
-        glyph = cast("Any", item.leading).content
-        assert glyph.style.font_family_fallback == ["Symbols", "CASSim Symbols"]
+        box = cast("ft.Container", item.leading)
+        assert box.alignment == ft.Alignment.CENTER
+        assert box.width == box.height
+    for glyph, icon in (("✓", ft.Icons.CHECK), ("●", ft.Icons.CIRCLE), ("radio", ft.Icons.CIRCLE)):
+        box = mark_control(glyph, 12)
+        assert cast("ft.Icon", box.content).icon == icon
+        assert box.alignment == ft.Alignment.CENTER
+    popup = popup_items(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
+    rows = [cast("Any", p.content).content for p in popup if p.content is not None]
+    assert all(r.vertical_alignment == ft.CrossAxisAlignment.CENTER for r in rows)
 
 
 def test_nspire_menu_marks_use_the_bundled_symbols_font() -> None:

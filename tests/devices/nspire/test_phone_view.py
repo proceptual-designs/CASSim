@@ -51,7 +51,20 @@ def test_the_view_is_chosen_before_the_first_draw() -> None:
     assert recovered_mode(412, 915, Mode.COMPUTER) is Mode.HANDHELD  # a phone, whatever is saved
     assert recovered_mode(412, 915, None) is Mode.HANDHELD
     assert recovered_mode(1200, 800, Mode.HANDHELD) is Mode.HANDHELD
-    assert recovered_mode(1200, 800, None) is Mode.COMPUTER
+    assert recovered_mode(1200, 800, Mode.COMPUTER) is Mode.COMPUTER  # chosen in Settings
+    # Nothing chosen: Tablet on a large window, Computer view only when chosen (Simon, 2026-12-05)
+    assert recovered_mode(1200, 800, None) is Mode.TABLET
+
+
+def test_an_older_saved_computer_view_counts_as_not_chosen() -> None:
+    """Before 2026-12-05 every save of the settings wrote `start_mode`, computer by default, so
+    a saved computer there cannot tell a choice: it counts as not chosen. Tablet or Handheld
+    there was a choice; the newer `start_view` is the setting itself."""
+    old = '{"start_mode": "computer", "math_size": 20}'
+    assert System.loads(old).start_mode is None
+    assert System.loads(old.replace("computer", "tablet")).start_mode is Mode.TABLET
+    assert System.loads(System(start_mode=Mode.COMPUTER).dumps()).start_mode is Mode.COMPUTER
+    assert System.loads(System().dumps()).start_mode is None
 
 
 def test_a_phone_follows_its_orientation() -> None:
@@ -101,7 +114,7 @@ def test_tablets_bar_resizes_and_its_arrows_swap_the_keypad_and_screen() -> None
     app.set_mode(Mode.TABLET)
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert cast("ft.Screenshot", row.controls[0]).content is app.view.control
+    assert screen_of(row.controls[0]) is app.view.control
     arrows = {
         c.tooltip: c
         for c in descendants(row)
@@ -114,7 +127,14 @@ def test_tablets_bar_resizes_and_its_arrows_swap_the_keypad_and_screen() -> None
     assert app.state.system.keypad_first
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert cast("ft.Screenshot", row.controls[-1]).content is app.view.control  # keypad on the left
+    assert screen_of(row.controls[-1]) is app.view.control  # keypad on the left
+
+
+def screen_of(part: ft.Control) -> ft.Control | None:
+    """Tablet's screen part: the screen, with its corner grip over it."""
+    if isinstance(part, ft.Stack):
+        part = part.controls[0]
+    return cast("ft.Screenshot", part).content
 
 
 def test_tablets_bar_fits_its_arrows_and_follows_the_keyboard_setting() -> None:

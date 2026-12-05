@@ -56,12 +56,27 @@ COMPUTER, TABLET, HANDHELD = "computer", "tablet", "handheld"
 VIEWS = (COMPUTER, TABLET, HANDHELD)
 
 
-def starting_view(width: float | None, height: float | None, saved: str | None = None) -> str:
+def starting_view(
+    width: float | None,
+    height: float | None,
+    saved: str | None = None,
+    *,
+    fallback: str = COMPUTER,
+) -> str:
     """The view to open in (SDD-15 sections 8.2 and 8.4): on a phone, Handheld upright and Tablet
-    on its side, whatever was saved; elsewhere the saved Start in, or Computer."""
+    on its side, whatever was saved; elsewhere the saved Start in, or `fallback`. A calculator
+    (the Nspire, the ClassPad) falls back to Tablet: Computer view does not look like the device
+    a student practises on, so it is there only when chosen (Simon, 2026-12-05)."""
     if is_phone(width, height):
         return TABLET if width and height and width > height else HANDHELD
-    return saved if saved in VIEWS else COMPUTER
+    return saved if saved in VIEWS else fallback
+
+
+def route_view(route: str | None) -> str | None:
+    """A view named in the address (`#/nspire/debug/computer`), which the browser tests use to
+    start in a known view whatever the window's size."""
+    fragment = (route or "").partition("#")[2] or (route or "")
+    return next((part for part in fragment.split("/") if part in VIEWS), None)
 
 
 def repick_view(

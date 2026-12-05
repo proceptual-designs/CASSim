@@ -469,3 +469,27 @@ def test_over_the_device_only_the_title_stays_put() -> None:
     before = panel.build(panel.Shown(LESSONS, L.Progress()), built_actions(), look)
     assert isinstance(before, ft.Column)
     assert "Guide me" in texts(before.controls[1])  # before a lesson they scroll with it
+
+
+def test_the_tab_stays_in_the_room_and_clear_of_a_dialogs_buttons() -> None:
+    """Simon, 2026-12-05: on a very narrow or short window the tucked tab fell below the screen;
+    and with a dialog open (the lesson stepped aside) the tab covered its Cancel button. The tab
+    keeps inside the room, and while a menu or dialog is on the screen it goes to the screen's
+    top, away from the buttons at a dialog's foot."""
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.inset = (20.0, 4.0)
+    frame.place(beside=False, width=320, height=200, cover=900)  # a screen taller than the room
+    frame.visible = True
+    frame.reveal(False)
+    frame.fill(ft.Text("lesson"), DARK)
+    assert frame.tab.top is not None
+    assert frame.tab.top + panel.TOUCH_TARGET <= 20 + 200
+    frame.place(beside=False, width=320, height=600, cover=240)
+    frame.fill(ft.Text("lesson"), DARK)
+    assert frame.tab.top == 20 + 240 - panel.TOUCH_TARGET - 6  # at the screen's foot
+    frame.screen_busy(busy=True)  # a dialog opened
+    frame.fill(ft.Text("lesson"), DARK)
+    assert frame.tab.top == 20  # at the screen's top
+    frame.screen_busy(busy=False)
+    frame.fill(ft.Text("lesson"), DARK)
+    assert frame.tab.top == 20 + 240 - panel.TOUCH_TARGET - 6

@@ -2,20 +2,30 @@
 
 `draw` turns a `cassim.device.screen_form.ScreenForm` into the controls a device lays over its
 screen in Handheld and Tablet views: a box over the dimmed page with the dialog's title, a row
-per box (its label, then the box), the message of a box that will not do, and the buttons. It
-is sized to the screen and scrolls inside when its rows do not fit.
+per box (its label, then the box), the message of a box that will not do, and the buttons.
 
 The boxes are drawn, not Flutter text fields, so nothing takes the browser's focus and a phone
 keeps its own keyboard down: the device's keys type into them. Every tap is an action of the
 device's `form` binding (`tap:<n>`, `pick:<value>`, `press:<button>`, `keyboard`, `text:<v>`),
-passed to `act`. On a touch screen a small keyboard button turns the focused box into a text
-field the system keyboard types into, for whoever wants it; it is off until pressed.
+passed to `act`. A small keyboard button at the foot turns the focused text box into a text
+field the system keyboard types into, for whoever wants it; it is off until pressed, and greyed
+while the focus is not in a text box.
+
+Every part has a fixed height (`measure`), so the dialog is as tall as its rows and no taller,
+and when the rows do not fit the screen they scroll by CASSim's own arithmetic: the rows move
+inside a clipped window, a scroll bar at the right with ▲ and ▼ shows where they are and steps
+them (as the handheld's does), and a drag or the mouse wheel moves them too. Nothing is scrolled
+by Flutter, so a redraw (every key) keeps the place, which `FormScroll` holds between redraws.
+
+A choice box's open list is drawn over the rows below it, never pushing them down, or above the
+box when there is no room below; it scrolls when it is long (Simon, 2026-12-05).
 """
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 import flet as ft
 
@@ -29,92 +39,366 @@ if TYPE_CHECKING:
     from cassim.device.screen_form import ScreenForm
     from cassim.device.wizard import Field
 
-FOCUS_KEY = "screen-form-focus"  # the focused row, for `scroll_to`
-WIDTH = 300  # the dialog's width, in the device's screen pixels, when the screen has room
+# Sizes in the device's screen pixels (`Look.px` scales them)
+WIDTH = 300  # the dialog's width when the screen has room
 EDGE = 6  # the least room left round the dialog
-ROW = 24  # a row's height
+PAD = 6  # inside the dialog's edge
+SPACE = 4  # between the title, the rows, the message and the buttons
+ROW = 24  # a row's height (two lines of label: `ROW_TWO`)
+ROW_GAP = 4  # between rows
+LINE = 15  # a line of label-sized text
+ROW_TWO = 2 * LINE  # a row whose label takes two lines
+BOX = ROW - 4  # a box's height, and an option's in an open list
+BUTTON = ROW  # the buttons' row
+TITLE_H = 21
+BAR = 14  # the scroll bar's width, and its arrows' height
+BAR_GAP = 3  # between the rows and the scroll bar
 LABEL = 11  # text sizes
 VALUE = 12
 TITLE = 13
-LIST_ROWS = 6  # options a choice box's open list shows before it scrolls
+LIST_ROWS = 6  # options an open list shows before it scrolls
+LABEL_SHARE = 0.42  # of a row's width, for its label
+GLYPH = 0.55  # a character's width, as a share of its text size (for wrapping labels)
+BORDER = 1  # the dialog's edge, in window pixels (not scaled)
 
 
-def focus_key() -> ft.ScrollKey:
-    """The key `scroll_to` finds the focused row by (Flet's stubs hide ScrollKey's argument)."""
-    return cast("Any", ft.ScrollKey)(value=FOCUS_KEY)
+@dataclass
+class FormScroll:
+    """Where a dialog's rows are scrolled to, in window pixels, kept by the device between
+    redraws; and the dialog and focus it was last drawn for, so the rows follow the focus only
+    when it moves."""
+
+    offset: float = 0.0
+    form: int = 0
+    focus: int = -1
 
 
 @dataclass(frozen=True)
 class Look:
-    """How the dialog is drawn: the theme, the screen's scale (`px`), the room it has on the
-    screen and whether to offer the system keyboard."""
+    """How the dialog is drawn: the theme, the screen's scale (`px`) and the room it has on the
+    screen (the screen's width and height under its title bar)."""
 
     theme: Theme
     px: Callable[[float], float]
-    room: tuple[float, float]  # the screen's width and height under its title bar
-    touch: bool = False
+    room: tuple[float, float]
 
 
-def draw(form: ScreenForm, look: Look, act: Callable[[str], None]) -> tuple[ft.Control, ft.Column]:
-    """The dialog over the dimmed screen, and its rows (which scroll to the focused box). Taps
-    on the dimmed part do nothing: the dialog is modal, as on the handheld."""
-    theme, px = look.theme, look.px
-    width = max(px(160), min(px(WIDTH), look.room[0] - 2 * px(EDGE)))
-    rows: list[ft.Control] = []
+def _lines(text: str, width: float, size: float) -> int:
+    """How many lines `text` takes at `size` in `width` (an estimate, on the safe side)."""
+    per_line = max(1, int(width / (size * GLYPH)))
+    return sum(max(1, -(-len(part) // per_line)) for part in text.split("\n"))
+
+
+@dataclass(frozen=True)
+class Measure:
+    """The dialog's sizes, in window pixels: every part has a fixed height, so these are what
+    is drawn. `tops` are the rows' tops within the rows (the hint is the first row when there
+    is one); `view` is how much of the rows shows, less than `content` when they scroll."""
+
+    width: float
+    label: float  # a label's width
+    rows: tuple[float, ...]  # each row's height
+    tops: tuple[float, ...]
+    content: float  # the rows' height
+    view: float  # the window the rows show in
+    problems: float  # the message's height (0 for none)
+    height: float  # the dialog's
+    rows_top: float  # from the dialog's top to the rows' window
+    hint: bool  # the first row is the hint
+
+    @property
+    def scrolls(self) -> bool:
+        return self.content > self.view + 0.5
+
+    @property
+    def most(self) -> float:
+        """The furthest the rows scroll."""
+        return max(0.0, self.content - self.view)
+
+    def row_of(self, box: int) -> int:
+        return box + (1 if self.hint else 0)
+
+    def follow(self, box: int, offset: float) -> float:
+        """The offset that shows box `box`'s row whole, moving as little as it can."""
+        row = self.row_of(box)
+        top, bottom = self.tops[row], self.tops[row] + self.rows[row]
+        offset = min(offset, top)
+        offset = max(offset, bottom - self.view)
+        return max(0.0, min(self.most, offset))
+
+    def thumb(self, offset: float, track: float, least: float) -> tuple[float, float]:
+        """The scroll bar's thumb: its top in the track and its height."""
+        if not self.scrolls:
+            return 0.0, track
+        height = max(least, min(track, track * self.view / self.content))
+        return (track - height) * max(0.0, min(1.0, offset / self.most)), height
+
+
+def measure(form: ScreenForm, look: Look) -> Measure:
+    """The sizes of `form`'s dialog on a screen with `look.room` (see `Measure`)."""
+    px = look.px
+    room_w, room_h = look.room
+    width = max(px(160), min(px(WIDTH), room_w - 2 * px(EDGE)))
+    inner = width - 2 * px(PAD) - 2 * BORDER
+    rows: list[float] = []
     if form.hint:
-        rows.append(ft.Text(form.hint, size=px(LABEL), italic=True, color=theme.title_text))
+        rows.append(px(LINE) * _lines(form.hint, inner, px(LABEL)))
+    label = (inner - px(BAR) - px(BAR_GAP)) * LABEL_SHARE
     for box in form.fields:
-        rows.append(_row(form, box, look, act, width))
-    body = ft.Column(rows, spacing=px(4), scroll=ft.ScrollMode.AUTO, tight=True)
-    parts: list[ft.Control] = [_title(form.title, look), ft.Container(body, expand=True)]
+        two = not box.toggle and _lines(box.label, label, px(LABEL)) > 1
+        rows.append(px(ROW_TWO) if two else px(ROW))
+    tops: list[float] = []
+    at = 0.0
+    for height in rows:
+        tops.append(at)
+        at += height + px(ROW_GAP)
+    content = max(0.0, at - px(ROW_GAP))
+    problems = px(LINE) * _lines(form.problems, inner, px(LABEL)) if form.problems else 0.0
+    rows_top = BORDER + px(PAD) + px(TITLE_H) + px(SPACE)
+    below = px(SPACE) + (problems + px(SPACE) if problems else 0.0) + px(BUTTON) + px(PAD) + BORDER
+    most = max(px(ROW), room_h - 2 * px(EDGE) - rows_top - below)
+    view = min(content, most)
+    return Measure(
+        width,
+        label,
+        tuple(rows),
+        tuple(tops),
+        content,
+        view,
+        problems,
+        rows_top + view + below,
+        rows_top,
+        bool(form.hint),
+    )
+
+
+@dataclass(frozen=True)
+class ListBox:
+    """Where a choice box's open list goes on the screen's room (from its top left): over the
+    rows below the box, or above the box when there is not room below (`up`)."""
+
+    left: float
+    top: float
+    width: float
+    height: float
+    up: bool
+
+
+def list_box(form: ScreenForm, sizes: Measure, look: Look, offset: float) -> ListBox | None:
+    """The open list of the focused choice box. It lies over the rows, never moving them, under
+    the box, or over it when there is more room above; it scrolls when the screen is short. It
+    is placed on the whole screen, not in the dialog, so a tap reaches it even past the dialog's
+    edge."""
+    box = form.box
+    if not form.listing or box is None or not box.choices:
+        return None
+    px = look.px
+    room_w, room_h = look.room
+    dialog_left, dialog_top = (room_w - sizes.width) / 2, (room_h - sizes.height) / 2
+    row = sizes.row_of(form.focus)
+    row_top = dialog_top + sizes.rows_top + sizes.tops[row] - offset
+    box_top = row_top + (sizes.rows[row] - px(BOX)) / 2
+    box_bottom = box_top + px(BOX)
+    left = dialog_left + BORDER + px(PAD) + sizes.label + px(4)
+    right = dialog_left + sizes.width - BORDER - px(PAD)
+    if sizes.scrolls:
+        right -= px(BAR) + px(BAR_GAP)
+    wanted = min(len(box.choices), LIST_ROWS) * px(BOX) + px(4)
+    below = room_h - px(EDGE) / 2 - box_bottom
+    above = box_top - px(EDGE) / 2
+    if wanted <= below or below >= above:
+        return ListBox(left, box_bottom, right - left, min(wanted, max(px(BOX), below)), up=False)
+    height = min(wanted, max(px(BOX), above))
+    return ListBox(left, box_top - height, right - left, height, up=True)
+
+
+def draw(
+    form: ScreenForm, look: Look, act: Callable[[str], None], scroll: FormScroll
+) -> ft.Control:
+    """The dialog over the dimmed screen. Taps on the dimmed part do nothing: the dialog is
+    modal, as on the handheld. `scroll` keeps the rows' place between redraws, and follows the
+    focus when it moves to another box."""
+    theme, px = look.theme, look.px
+    sizes = measure(form, look)
+    here = (id(form), form.focus)
+    if (scroll.form, scroll.focus) != here:
+        if scroll.form != here[0]:
+            scroll.offset = 0.0
+        if form.box is not None:
+            scroll.offset = sizes.follow(form.focus, scroll.offset)
+        scroll.form, scroll.focus = here
+    scroll.offset = max(0.0, min(sizes.most, scroll.offset))
+    rows = _rows(form, look, act, sizes)
+    body = _Scroller(rows, sizes, look, scroll)
+    parts: list[ft.Control] = [_title(form.title, look), body.control]
     if form.problems:
-        parts.append(ft.Text(form.problems, size=px(LABEL), color=theme.problem_text))
+        parts.append(
+            ft.Container(
+                ft.Text(form.problems, size=px(LABEL), color=theme.dialog_problem_text),
+                height=sizes.problems,
+                alignment=ft.Alignment.TOP_LEFT,
+            )
+        )
     parts.append(_buttons(form, look, act))
-    rows_height = (len(form.fields) + bool(form.hint)) * px(ROW + 4)
-    if form.listing:
-        rows_height += px(ROW) * LIST_ROWS
-    natural = px(TITLE + 14) + rows_height + px(ROW + 16) + (px(28) if form.problems else 0)
-    height = min(natural, look.room[1] - 2 * px(EDGE))
     dialog = ft.Container(
-        ft.Column(parts, spacing=px(4)),
-        width=width,
-        height=height,
+        ft.Column(parts, spacing=px(SPACE), tight=True),
+        width=sizes.width,
+        height=sizes.height,
         bgcolor=theme.title_bar,
-        padding=px(6),
+        padding=ft.Padding.symmetric(horizontal=px(PAD), vertical=px(PAD)),
         border_radius=px(6),
-        border=ft.Border.all(1, theme.key_label),
+        border=ft.Border.all(BORDER, theme.key_label),
         shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.5, theme.shadow)),
     )
     outside = ft.GestureDetector(  # not a clickable Container: those take Tab's focus
         content=ft.Container(bgcolor=ft.Colors.with_opacity(0.19, theme.shadow), expand=True),
         on_tap=lambda _: None,
     )
-    layer = ft.Stack(
-        [
-            ft.Container(outside, left=0, top=0, right=0, bottom=0),
-            ft.Container(
-                ft.GestureDetector(content=dialog, on_tap=lambda _: None),
-                alignment=ft.Alignment.CENTER,
-                left=0,
-                top=0,
-                right=0,
-                bottom=0,
+    layers: list[ft.Control] = [
+        ft.Container(outside, left=0, top=0, right=0, bottom=0),
+        ft.Container(
+            ft.GestureDetector(content=dialog, on_tap=lambda _: None),
+            alignment=ft.Alignment.CENTER,
+            left=0,
+            top=0,
+            right=0,
+            bottom=0,
+        ),
+    ]
+    listing = list_box(form, sizes, look, scroll.offset)
+    if listing is not None:
+        body.listing = _options(form, look, act, listing)
+        layers.append(body.listing)
+    return ft.Stack(layers, alignment=ft.Alignment.CENTER, expand=True)
+
+
+class _Scroller:
+    """The rows' window: the rows moved up by the offset inside a clipped box, and, when they do
+    not all fit, the scroll bar at the right with ▲ and ▼ (tap to step a row), its thumb showing
+    where they are. A drag on the rows or the mouse wheel moves them too."""
+
+    def __init__(self, rows: ft.Control, sizes: Measure, look: Look, scroll: FormScroll) -> None:
+        self.sizes, self.look, self.scroll = sizes, look, scroll
+        px = look.px
+        self.listing: ft.Container | None = None
+        self.rows = ft.Container(rows, left=0, right=0, top=-scroll.offset)
+        window = ft.Stack(
+            [self.rows], height=sizes.view, clip_behavior=ft.ClipBehavior.HARD_EDGE, expand=True
+        )
+        self.track = max(px(4), sizes.view - 2 * px(BAR) - 2)
+        self.thumb = ft.Container(
+            left=0, right=0, bgcolor=look.theme.key_label, border_radius=px(BAR) / 3
+        )
+        self._place_thumb()
+        self._drag_from: tuple[float, float] | None = None
+        if not sizes.scrolls:
+            self.control: ft.Control = ft.Container(window, height=sizes.view)
+            return
+        moved = ft.GestureDetector(
+            content=window,
+            on_vertical_drag_start=lambda e: self.drag_start(e.global_position.y),
+            on_vertical_drag_update=lambda e: self.drag_to(e.global_position.y),
+            on_scroll=lambda e: self.scroll_by(e.scroll_delta.y if e.scroll_delta else 0.0),
+            expand=True,
+        )
+        bar = ft.Column(
+            [
+                self._arrow("▲", -1),
+                ft.Container(
+                    ft.Stack([self.thumb]),
+                    height=self.track,
+                    bgcolor=ft.Colors.with_opacity(0.25, look.theme.shadow),
+                    border_radius=px(BAR) / 3,
+                ),
+                self._arrow("▼", 1),
+            ],
+            spacing=1,
+            width=px(BAR),
+            tight=True,
+        )
+        self.control = ft.Container(
+            ft.Row(
+                [moved, bar], spacing=px(BAR_GAP), vertical_alignment=ft.CrossAxisAlignment.START
             ),
-        ],
-        alignment=ft.Alignment.CENTER,
-        expand=True,
-    )
-    return layer, body
+            height=sizes.view,
+        )
+
+    def _arrow(self, mark: str, step: int) -> ft.Control:
+        px, theme = self.look.px, self.look.theme
+        return pressable(
+            ft.Container(
+                ft.Text(mark, size=px(BAR - 3), color=theme.key_text),
+                width=px(BAR),
+                height=px(BAR),
+                alignment=ft.Alignment.CENTER,
+                bgcolor=theme.key,
+                border_radius=px(2),
+                tooltip="Scroll up" if step < 0 else "Scroll down",
+            ),
+            lambda: self.scroll_by(step * self.look.px(ROW + ROW_GAP)),
+        )
+
+    def _place_thumb(self) -> None:
+        top, height = self.sizes.thumb(self.scroll.offset, self.track, self.look.px(6))
+        self.thumb.top, self.thumb.height = top, height
+
+    def scroll_to(self, offset: float) -> None:
+        """Show the rows from `offset` down (the open list goes with its box)."""
+        offset = max(0.0, min(self.sizes.most, offset))
+        moved, self.scroll.offset = offset - self.scroll.offset, offset
+        self.rows.top = -offset
+        self._place_thumb()
+        controls = [self.rows, self.thumb]
+        if self.listing is not None and moved:
+            self.listing.top = (self.listing.top or 0.0) - moved
+            controls.append(self.listing)
+        for control in controls:
+            with contextlib.suppress(RuntimeError):  # not on a page (the tests)
+                control.update()
+
+    def scroll_by(self, delta: float) -> None:
+        self.scroll_to(self.scroll.offset + delta)
+
+    def drag_start(self, y: float) -> None:
+        self._drag_from = (y, self.scroll.offset)
+
+    def drag_to(self, y: float) -> None:
+        """A drag on the rows: they follow the finger (from where the drag started)."""
+        if self._drag_from is None:
+            self.drag_start(y)
+            return
+        start, offset = self._drag_from
+        self.scroll_to(offset - (y - start))
 
 
 def _title(text: str, look: Look) -> ft.Control:
     theme, px = look.theme, look.px
     return ft.Container(
-        ft.Text(text, size=px(TITLE), weight=ft.FontWeight.BOLD, color=theme.accent_text),
+        ft.Text(
+            text, size=px(TITLE), weight=ft.FontWeight.BOLD, color=theme.accent_text, no_wrap=True
+        ),
         bgcolor=theme.accent,
-        padding=ft.Padding.symmetric(horizontal=px(6), vertical=px(2)),
+        height=px(TITLE_H),
+        padding=ft.Padding.symmetric(horizontal=px(6)),
+        alignment=ft.Alignment.CENTER_LEFT,
         border_radius=px(4),
     )
+
+
+def _rows(form: ScreenForm, look: Look, act: Callable[[str], None], sizes: Measure) -> ft.Column:
+    theme, px = look.theme, look.px
+    rows: list[ft.Control] = []
+    if form.hint:
+        rows.append(
+            ft.Container(
+                ft.Text(form.hint, size=px(LABEL), italic=True, color=theme.title_text),
+                height=sizes.rows[0],
+                alignment=ft.Alignment.TOP_LEFT,
+            )
+        )
+    for box in form.fields:
+        rows.append(_row(form, box, look, act, sizes))
+    return ft.Column(rows, spacing=px(ROW_GAP), tight=True)
 
 
 def _row(
@@ -122,13 +406,13 @@ def _row(
     box: Field,
     look: Look,
     act: Callable[[str], None],
-    width: float,
+    sizes: Measure,
 ) -> ft.Control:
     """A box's row: its label and the box, or a toggle with its label after it."""
     theme, px = look.theme, look.px
     index = form.fields.index(box)
     focused = form.focus == index
-    tap = lambda: act(f"tap:{index}")  # noqa: E731
+    height = sizes.rows[sizes.row_of(index)]
     if box.toggle:
         mark = "☑" if form.value(box.name) == "1" else "☐"
         content: ft.Control = pressable(
@@ -139,26 +423,34 @@ def _row(
                         ft.Text(box.label, size=px(LABEL), color=theme.title_text),
                     ],
                     spacing=px(4),
+                    tight=True,
                 ),
                 border=_edge(theme, px, focused=focused, light=False),
                 border_radius=px(3),
                 padding=ft.Padding.symmetric(horizontal=px(3)),
             ),
-            tap,
+            lambda: act(f"tap:{index}"),
         )
-        return ft.Container(content, key=focus_key() if focused else None)
-    label_width = (width - px(12)) * 0.42
+        return ft.Container(content, height=height, alignment=ft.Alignment.CENTER_LEFT)
     label = ft.Container(
-        ft.Text(box.label, size=px(LABEL), color=theme.title_text),
-        width=label_width,
+        ft.Text(
+            box.label,
+            size=px(LABEL),
+            color=theme.title_text,
+            max_lines=2,
+            overflow=ft.TextOverflow.ELLIPSIS,
+        ),
+        width=sizes.label,
         alignment=ft.Alignment.CENTER_LEFT,
     )
     field = _box(form, box, look, act, focused=focused)
-    row: list[ft.Control] = [ft.Row([label, ft.Container(field, expand=True)], spacing=px(4))]
-    if focused and form.listing and box.choices:
-        row.append(_options(form, box, look, act, label_width))
     return ft.Container(
-        ft.Column(row, spacing=px(2), tight=True), key=focus_key() if focused else None
+        ft.Row(
+            [label, ft.Container(field, expand=True)],
+            spacing=px(4),
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
+        height=height,
     )
 
 
@@ -184,7 +476,7 @@ def _box(
     index = form.fields.index(box)
     if focused and form.keyboard and not box.choices:
         return _system_box(form, box, look, act)
-    if box.choices:
+    if box.choices:  # a ▾ says a tap opens its list
         inside: ft.Control = ft.Row(
             [
                 ft.Text(
@@ -195,7 +487,11 @@ def _box(
                     overflow=ft.TextOverflow.ELLIPSIS,
                     expand=True,
                 ),
-                ft.Text("▾", size=px(VALUE), color=theme.screen_text),
+                ft.Text(
+                    "▴" if focused and form.listing else "▾",
+                    size=px(VALUE),
+                    color=theme.screen_text,
+                ),
             ],
             spacing=px(2),
         )
@@ -204,7 +500,7 @@ def _box(
     return pressable(
         ft.Container(
             inside,
-            height=px(ROW - 4),
+            height=px(BOX),
             bgcolor=theme.screen,
             border=_edge(theme, px, focused=focused),
             border_radius=px(3),
@@ -241,7 +537,7 @@ def _system_box(form: ScreenForm, box: Field, look: Look, act: Callable[[str], N
         autofocus=True,
         dense=True,
         text_size=px(VALUE),
-        height=px(ROW + 4),
+        height=px(ROW),
         content_padding=ft.Padding.symmetric(horizontal=px(4)),
         # Straight into the model, with no redraw: a redraw would build the field again and
         # take the keyboard's focus from it at every letter
@@ -251,10 +547,13 @@ def _system_box(form: ScreenForm, box: Field, look: Look, act: Callable[[str], N
 
 
 def _options(
-    form: ScreenForm, box: Field, look: Look, act: Callable[[str], None], indent: float
-) -> ft.Control:
-    """A choice box's open list, under it: a tap picks an option."""
+    form: ScreenForm, look: Look, act: Callable[[str], None], where: ListBox
+) -> ft.Container:
+    """A choice box's open list, over the rows (`list_box` says where): a tap picks an option.
+    The options are dark text on the screen's light ground, the one chosen in the accent."""
     theme, px = look.theme, look.px
+    box = form.box
+    assert box is not None
     value = form.value(box.name)
     items: list[ft.Control] = [
         pressable(
@@ -262,31 +561,59 @@ def _options(
                 ft.Text(
                     label,
                     size=px(VALUE),
-                    color=theme.accent_text if choice == value else theme.title_text,
+                    color=theme.accent_text if choice == value else theme.screen_text,
+                    no_wrap=True,
                 ),
-                bgcolor=theme.accent if choice == value else None,
-                padding=ft.Padding.symmetric(horizontal=px(4), vertical=px(1)),
-                height=px(ROW - 4),
+                bgcolor=theme.accent if choice == value else theme.screen,
+                padding=ft.Padding.symmetric(horizontal=px(4)),
+                height=px(BOX),
+                alignment=ft.Alignment.CENTER_LEFT,
             ),
             lambda choice=choice: act(f"pick:{choice}"),
         )
         for choice, label in box.choices
     ]
-    shown = min(len(items), LIST_ROWS)
+    # Its own window, scrolled by a drag or the wheel, opening with the chosen option in view
+    view = max(px(BOX), where.height - px(4) - 2)
+    total = len(items) * px(BOX)
+    most = max(0.0, total - view)
+    chosen = next((n for n, (choice, _) in enumerate(box.choices) if choice == value), 0)
+    shift = [max(0.0, min(most, chosen * px(BOX) - (view - px(BOX)) / 2))]
+    column = ft.Container(ft.Column(items, spacing=0, tight=True), left=0, right=0, top=-shift[0])
+    dragged: list[float] = [0.0, 0.0]
+
+    def move_to(offset: float) -> None:
+        shift[0] = max(0.0, min(most, offset))
+        column.top = -shift[0]
+        with contextlib.suppress(RuntimeError):  # not on a page (the tests)
+            column.update()
+
+    def drag_start(y: float) -> None:
+        dragged[:] = [y, shift[0]]
+
+    window = ft.GestureDetector(
+        content=ft.Stack([column], clip_behavior=ft.ClipBehavior.HARD_EDGE),
+        on_vertical_drag_start=lambda e: drag_start(e.global_position.y),
+        on_vertical_drag_update=lambda e: move_to(dragged[1] - (e.global_position.y - dragged[0])),
+        on_scroll=lambda e: move_to(shift[0] + (e.scroll_delta.y if e.scroll_delta else 0.0)),
+    )
     return ft.Container(
-        ft.Column(items, spacing=0, scroll=ft.ScrollMode.AUTO),
-        height=shown * px(ROW - 4) + px(4),
-        margin=ft.Margin.only(left=indent + px(4)),
+        window,
+        left=where.left,
+        top=where.top,
+        width=where.width,
+        height=where.height,
         bgcolor=theme.screen,
         border=ft.Border.all(1, theme.key_label),
         border_radius=px(3),
-        padding=px(2),
+        padding=ft.Padding.symmetric(vertical=px(2)),
+        shadow=ft.BoxShadow(blur_radius=6, color=ft.Colors.with_opacity(0.4, theme.shadow)),
     )
 
 
 def _buttons(form: ScreenForm, look: Look, act: Callable[[str], None]) -> ft.Control:
-    """The dialog's buttons at its foot, right-aligned in the device's order; on a touch screen
-    a keyboard button at the left."""
+    """The dialog's buttons at its foot, right-aligned in the device's order, and the keyboard
+    button at the left: small, off until pressed, greyed while the focus is not in a text box."""
     theme, px = look.theme, look.px
     start = len(form.fields)
     buttons: list[ft.Control] = []
@@ -299,23 +626,29 @@ def _buttons(form: ScreenForm, look: Look, act: Callable[[str], None]) -> ft.Con
                     bgcolor=theme.key,
                     border=_edge(theme, px, focused=focused, light=False),
                     border_radius=px(4),
-                    padding=ft.Padding.symmetric(horizontal=px(10), vertical=px(2)),
+                    padding=ft.Padding.symmetric(horizontal=px(10)),
+                    height=px(BUTTON),
+                    alignment=ft.Alignment.CENTER,
                 ),
                 lambda name=name: act(f"press:{name}"),
             )
         )
-    extra: list[ft.Control] = []
-    if look.touch and form.box is not None and not form.box.choices and not form.box.toggle:
-        extra.append(
-            pressable(
-                ft.Container(
-                    ft.Icon(ft.Icons.KEYBOARD, size=px(14), color=theme.key_text),
-                    bgcolor=theme.accent if form.keyboard else theme.key,
-                    border_radius=px(4),
-                    padding=ft.Padding.symmetric(horizontal=px(6), vertical=px(2)),
-                    tooltip="Type with the system keyboard",
-                ),
-                lambda: act("keyboard"),
-            )
-        )
-    return ft.Row([*extra, ft.Container(expand=True), *buttons], spacing=px(6))
+    box = form.box
+    typing = box is not None and not box.choices and not box.toggle
+    key = ft.Container(
+        ft.Icon(
+            ft.Icons.KEYBOARD,
+            size=px(13),
+            color=(theme.accent_text if form.keyboard else theme.key_text)
+            if typing
+            else theme.menu_disabled,
+        ),
+        bgcolor=theme.accent if form.keyboard and typing else theme.key,
+        border_radius=px(4),
+        padding=ft.Padding.symmetric(horizontal=px(5)),
+        height=px(BUTTON),
+        alignment=ft.Alignment.CENTER,
+        tooltip="Type with the system keyboard" if typing else "For a text box",
+    )
+    keyboard: ft.Control = pressable(key, lambda: act("keyboard")) if typing else key
+    return ft.Row([keyboard, ft.Container(expand=True), *buttons], spacing=px(6), height=px(BUTTON))

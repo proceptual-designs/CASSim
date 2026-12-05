@@ -16,7 +16,7 @@ from cassim.device.templates import Kind
 from cassim.devices.nspire import keymap, lessons
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.ui import tutorials
-from cassim.devices.nspire.ui.layout import MARGIN, PHYSICAL_RATIO, STATUS_H, handheld_width
+from cassim.devices.nspire.ui.layout import MARGIN, STATUS_H, handheld_width, physical_ratio
 from cassim.devices.nspire.ui.state import Mode
 
 
@@ -144,7 +144,7 @@ def test_the_lesson_is_the_handhelds_neighbour_and_keeps_its_size(width: int, he
     assert app.plan is not None
     assert app.layout.width == pytest.approx(handheld_width(app.plan, *UNITS) + 2)
     assert not app.layout.expand  # the handheld's own width: no gap before the lesson
-    assert app.plan.pad_scale == pytest.approx(app.plan.scale * PHYSICAL_RATIO)
+    assert app.plan.pad_scale == pytest.approx(app.plan.scale * physical_ratio(UNITS[0]))
     box = app.tutorials.box
     size = (box.width, box.height)
     assert size == (tutorials.panel.WIDTH, height - 2 * MARGIN - STATUS_H)  # the column's height
@@ -157,7 +157,7 @@ def test_the_lesson_is_the_handhelds_neighbour_and_keeps_its_size(width: int, he
 def test_the_lesson_box_is_resized_by_its_grip() -> None:
     """As the Scientific app's Tutorials box: a drag of the corner grip, kept within the room;
     the handheld fits what is left when the grip is let go."""
-    app, _ = handheld_app(800, 900)  # narrow enough that the handheld's width counts
+    app, _ = handheld_app(800, 1400)  # narrow enough that the handheld's width counts
     app.show_dialog("panel:tutorials")
     frame = app.tutorials.frame
     assert app.plan is not None
