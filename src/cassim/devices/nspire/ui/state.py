@@ -59,6 +59,7 @@ if TYPE_CHECKING:
     from cassim.core.session import Session
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
+RETURN = Binding("select", "return")  # the keypad's small ⏎ key
 _GRAPH_GESTURE_FIELDS = 5
 # The physical keyboard's ctrl with Backspace or Delete acts by word while something is being
 # typed, and does nothing otherwise. (ctrl with an arrow always changes page: the keymap.)
@@ -69,8 +70,8 @@ _WORD_KEYS: dict[str, Action | None] = {
 _GRAPH_EDITOR_ACTIONS = frozenset(
     {
         "accent", "backspace", "clear", "copy", "cut", "delete", "down", "end", "escape",
-        "home", "home_key", "insert", "insert_linear", "left", "paste", "power", "right",
-        "select_all", "select_cells", "select_left", "select_right", "select_to_end",
+        "grid_add", "home", "home_key", "insert", "insert_linear", "left", "paste", "power",
+        "right", "select_all", "select_cells", "select_left", "select_right", "select_to_end",
         "select_to_start", "select_word_left", "select_word_right", "shift_tab", "tab",
         "template", "up", "word_left", "word_right",
     }
@@ -1131,9 +1132,26 @@ class AppState:
             and graph_drag.held_index(graphs) is not None
         ):
             return False  # the centre key lets a held curve go
+        elif binding == RETURN and self._can_add_row():
+            self._run(Binding("grid_add", "row"))  # the keypad's return, as alt+Enter
         else:
             return binding.action in _MENU_ONLY  # a menu click with no menu open does nothing
         return True
+
+    def _can_add_row(self) -> bool:
+        """Whether the entry line being typed in (a Calculator page's, or a Graphs page's
+        while it shows) has its cursor in a matrix, piecewise or system template."""
+        graphs = self.graphs
+        if graphs is not None:
+            if not graphs.functions or not graphs.entry_visible:
+                return False
+            editor = graphs.functions[graphs.active_index].editing.editor
+        else:
+            calculator = calculator_of(self.document.current)
+            if calculator is None:
+                return False
+            editor = calculator.editor
+        return editor.can_add_grid_line("row")
 
     def _active_menu_key(self, binding: Binding) -> None:
         assert self.menu is not None

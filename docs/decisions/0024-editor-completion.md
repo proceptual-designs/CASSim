@@ -14,7 +14,7 @@ action takes a count (`list:4`).
 
 **Rows and columns of a matrix** (`Editor.cell_sel`, `select_cells`). Shift+Up/Down selects the row the
 cursor is in, then grows it a row at a time; Alt+Shift+Left/Right does the same for columns. The
-handheld has no such keys, so these are CASSim's own and are on the Computer keymap only. (On a real CX II the keypad's shift then left selects the cursor's row and shift then right its column (Simon, 2026-12-05), so the Handheld keymap does that in a matrix cell; a computer's shift+Left/Right still select a node at a time.) Selected
+handheld has no such keys, so these are CASSim's own and are on the Computer keymap only. (On a real CX II the keypad's shift then left selects the cursor's row and shift then right its column; the Handheld keymap did that for a few hours on 2026-12-05 until Simon took it out: shift with an arrow selects a node at a time on both keyboards.) Selected
 cells are highlighted. Copy and cut take a matrix of the selected rows or columns, and pasting a matrix
 of the same shape over a selection fills those cells (otherwise it nests, as any paste does).
 Backspace or Delete removes the selected rows or columns (or only empties them if that would leave

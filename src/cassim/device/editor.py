@@ -456,11 +456,6 @@ class Editor:
             if low <= (i // grid.cols if axis == "row" else i % grid.cols) <= high
         ]
 
-    @property
-    def in_matrix(self) -> bool:
-        """Whether the cursor is in a cell of a matrix (not deeper, in a template in a cell)."""
-        return self._grid() is not None
-
     def _grid(self) -> Template | None:
         """The matrix whose cell the cursor is in, if it is in one."""
         if not self.path:
