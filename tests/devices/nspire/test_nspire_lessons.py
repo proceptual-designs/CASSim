@@ -1,0 +1,255 @@
+# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005
+"""The Nspire's lessons run on the engine from start to end, and its gate (SDD-17 section 10)."""
+
+from __future__ import annotations
+
+import pytest
+
+from cassim.device import lessons as L
+from cassim.device.lessons import Fill, Key, Menu, Mode, Tap, Type
+from cassim.devices.nspire import lessons as N
+from cassim.devices.nspire.keymap import HANDHELD
+from cassim.devices.nspire.ui.state import AppState
+
+
+def opened(lesson: L.Lesson, mode: Mode = Mode.GUIDE) -> tuple[AppState, N.LessonRun]:
+    state = AppState()
+    state.replace_document(N.start_document(state, lesson.start))
+    run = N.LessonRun(state, lesson, mode)
+    state.gate = run
+    return state, run
+
+
+def resolves(act: L.Act, state: AppState) -> None:
+    """The act names what the device has, as it is at that moment: a key on the keypad, a
+    menu item that can be chosen (with its numbers), a box of the open dialog."""
+    match act:
+        case Menu(path):
+            assert N.menu_numbers(state, path)
+            assert N.bindings(act, state)
+        case Fill(field):
+            assert state.form is not None
+            assert state.form.field(field)
+        case Tap(target):
+            assert state.form is not None
+            assert target == "OK"
+        case _:
+            assert N.bindings(act, state)
+
+
+@pytest.mark.parametrize("lesson", N.LESSONS, ids=lambda lesson: lesson.id)
+def test_every_lessons_route_runs_and_gives_what_it_says(lesson: L.Lesson) -> None:
+    """The lessons are true: each act names something the device has, each step finishes on
+    its route, and each stated screen is the engine's own answer."""
+    state, run = opened(lesson)
+    for number, step in enumerate(lesson.steps):
+        assert run.session.step == number, step.say
+        for act in step.do:
+            if not isinstance(act, Menu):  # a menu's items are looked up once it is open
+                resolves(act, state)
+            run.perform(act)
+        if isinstance(step.done, L.Result):
+            assert run.same_value(run.result() or "", step.expect), step.say
+    assert run.session.finished
+    assert run.session.waiting is L.Waiting.FINISHED
+
+
+@pytest.mark.parametrize("lesson", N.LESSONS, ids=lambda lesson: lesson.id)
+def test_every_menu_path_resolves_where_the_route_uses_it(lesson: L.Lesson) -> None:
+    state, run = opened(lesson, Mode.TEST)
+    for act in L.route(lesson):
+        resolves(act, state)
+        run.perform(act)
+
+
+@pytest.mark.parametrize("lesson", N.LESSONS, ids=lambda lesson: lesson.id)
+def test_every_challenge_can_be_passed_and_is_not_passed_at_the_start(lesson: L.Lesson) -> None:
+    _, run = opened(lesson, Mode.TEST)
+    assert not run.session.check()  # not passed by doing nothing
+    for act in lesson.challenge.answer:
+        run.perform(act)
+    assert run.session.check()
+
+
+def test_lessons_are_short_and_tagged() -> None:
+    """SDD-17 section 12: three to seven steps, at most about four results, and a course."""
+    ids = [lesson.id for lesson in N.LESSONS]
+    assert len(ids) == len(set(ids))
+    for lesson in N.LESSONS:
+        assert 3 <= len(lesson.steps) <= 7, lesson.id
+        assert sum(isinstance(step.done, L.Result) for step in lesson.steps) <= 4, lesson.id
+        assert lesson.course
+        assert set(lesson.course) <= {"methods", "specialist", "general"}
+
+
+def test_another_key_does_not_run_and_the_wanted_one_does() -> None:
+    state, run = opened(N.SOLVE_FROM_THE_MENU)
+    state.run(HANDHELD["enter"])
+    assert run.session.hint == "Press [menu]."
+    assert state.menu is None
+    state.run(HANDHELD["menu"])
+    assert state.menu is not None
+    assert run.session.next_act == Menu(("Algebra", "Solve"))
+    assert N.menu_numbers(state, ("Algebra", "Solve")) == ["3", "1"]
+
+
+def test_the_menu_is_free_to_move_in_but_only_the_steps_item_runs() -> None:
+    state, run = opened(N.SOLVE_FROM_THE_MENU)
+    state.run(HANDHELD["menu"])
+    state.run(HANDHELD["down"])  # moving in the menu is harmless
+    assert state.menu is not None
+    for key in ("4", "1"):  # Calculus, Derivative: not the step's item
+        state.press_keypad(key)
+    assert state.menu is None
+    assert run.entry() == ""  # it did not run
+    assert run.session.hint == "Choose Algebra ▸ Solve from the menu."
+    assert run.session.next_act == Menu(("Algebra", "Solve"))  # the menu may be opened again
+    for key in ("menu", "3", "1"):
+        state.press_keypad(key)
+    assert run.entry() == "solve()"
+    assert run.session.step == 2
+    assert run.session.target() == L.Target(Type("solve(x+5=2,x)"), "x")
+
+
+def test_typing_is_free_key_by_key() -> None:
+    state, run = opened(N.FIRST_CALCULATION)
+    for key in ("1", "div", "3", "+", "1", "div", "6"):
+        state.press_keypad(key)
+    assert run.session.step == 1
+    state.run(HANDHELD["enter"])
+    assert run.session.step == 2
+
+
+def test_a_power_typed_key_by_key_stays_on_the_route() -> None:
+    """The line writes a power as `x^(2)`: its brackets are the template's, so the lesson
+    reads past them, and asks for ▶ while the cursor is still up in the exponent."""
+    state, run = opened(N.SOLVE_AN_EQUATION)
+    for key in ("menu", "3", "1", "x", "pow", "2"):
+        state.press_keypad(key)
+    assert run.entry() == "solve(x^(2))"
+    assert run.typed_so_far(run.entry(), "solve(x^2-x-6=0,x)", run.after_cursor()) == 9
+    assert run.nested()
+    state.press_keypad("right")
+    assert not run.nested()
+    for key in ("minus", "x", "minus", "6", "=", "0", ",", "x", ")"):
+        state.press_keypad(key)
+    assert run.session.step == 2  # the typed ) stepped over the pasted one
+
+
+def test_the_doc_menu_is_found_by_its_labels() -> None:
+    state, run = opened(N.SET_UP)
+    run.perform(Type("1/3"))
+    state.run(HANDHELD["enter"])
+    assert N.menu_key(state, ("Settings & status", "Document settings…")) == "doc"
+    state.run(HANDHELD["menu"])  # not this step's key
+    assert run.session.hint == "Press [doc]."
+    for key in ("doc", "7", "2"):
+        state.press_keypad(key)
+    assert state.form is not None
+    assert state.form.title == "Document settings"
+    assert run.session.step == 2
+
+
+def test_a_dialog_with_the_wrong_value_stays_open_with_a_hint() -> None:
+    """SDD-17 section 6.1 for a dialog: OK goes ahead only with the step's values; a box the
+    step does not name keeps the dialog's own value."""
+    state, run = opened(N.DISTRIBUTIONS)
+    run.perform(Key("menu"))
+    run.perform(Menu(("Probability", "Distributions", "Normal Cdf…")))
+    form = state.form
+    assert form is not None
+    values = {**form.defaults(), "lower": "-1", "upper": "2"}
+    assert state.finish_form(values) == ["Put 1 in Upper Bound."]
+    assert state.form is form  # still open
+    assert run.result() == ""
+    values["upper"], values["sigma"] = "1", "2"
+    assert state.finish_form(values) == ["Put 1 in σ."]
+    values["sigma"] = "1"
+    assert state.finish_form(values) == []
+    assert state.form is None
+    assert run.result() == "0.68268949"
+    assert run.session.step == 2
+
+
+def test_a_dialog_refusal_in_test_me_is_never_made() -> None:
+    state, _ = opened(N.DISTRIBUTIONS, Mode.TEST)
+    state.run(HANDHELD["menu"])
+    state.press_keypad("5")
+    state.press_keypad("5")
+    state.press_keypad("2")
+    assert state.form is not None
+    assert state.finish_form({**state.form.defaults(), "upper": "3"}) == []
+
+
+def test_typing_into_a_template_box_is_judged_box_by_box() -> None:
+    """A derivative's boxes are filled one at a time: the lesson reads the box the cursor is
+    in, and tab moves on."""
+    state, run = opened(N.DIFFERENTIATE)
+    for key in ("menu", "4", "1"):
+        state.press_keypad(key)
+    assert run.session.step == 1
+    state.press_keypad("x")
+    assert run.entry() == "x"
+    assert run.session.next_act == Key("tab")
+    state.press_keypad("enter")  # not yet
+    assert run.session.hint == "Press [tab]."
+    state.press_keypad("tab")
+    assert run.entry() == ""
+    assert run.session.target() == L.Target(Type("x^3-2x"), "x")
+
+
+def test_a_graphs_page_lesson_starts_with_its_graphs_drawn() -> None:
+    state, run = opened(N.WHERE_GRAPHS_MEET)
+    graphs = state.graphs
+    assert graphs is not None
+    assert [entry.expression for entry in graphs.functions if entry.expression] == ["x^2", "x+2"]
+    assert run.holds("graph:f1 & graph:f2")
+    assert not run.holds("point=(2,4)")
+    with pytest.raises(LookupError):
+        run.holds("colour=red")
+
+
+def test_a_dialog_closed_without_ok_takes_the_lesson_back_to_where_it_opened() -> None:
+    state, run = opened(N.DISTRIBUTIONS)
+    run.perform(Key("menu"))
+    run.perform(Menu(("Probability", "Distributions", "Normal Cdf…")))
+    assert run.session.step == 1  # the dialog is open: fill it in
+    state.close_form()  # Cancel
+    assert run.session.step == 0
+    assert run.session.next_act == Key("menu")
+    state.run(HANDHELD["menu"])
+    assert run.session.next_act == Menu(("Probability", "Distributions", "Normal Cdf…"))
+
+
+def test_the_turning_point_lesson_starts_with_the_minimum_and_intercepts_in_view() -> None:
+    """Simon, 2026-12-05: the standard window cut off the minimum (2, -9). The lesson's start
+    window shows it and the intercepts at x = -1 and 5 and y = -5, with room round them."""
+    state, _ = opened(N.TURNING_POINT)
+    graphs = state.graphs
+    assert graphs is not None
+    window = graphs.window
+    for x, y in ((2, -9), (-1, 0), (5, 0), (0, -5)):
+        assert window.x_min < x < window.x_max
+        assert window.y_min < y < window.y_max
+        assert min(y - window.y_min, window.y_max - y) >= 1  # not on the edge
+
+
+def test_the_turning_point_bounds_can_be_set_by_clicking_the_graph() -> None:
+    """The step says the pointer works too (the two-click picker, decision 0034 item 11): a
+    click or tap on the graph either side of the minimum passes the gate and finishes it."""
+    lesson = N.TURNING_POINT
+    state, run = opened(lesson)
+    assert "click or tap the graph" in lesson.steps[1].why
+    for act in lesson.steps[0].do:
+        run.perform(act)
+    assert run.session.step == 1
+    graphs = state.graphs
+    assert graphs is not None
+    width, height = 400.0, 300.0
+    graphs.scene(width, height)
+    for x in (0.5, 3.5):  # left of the turning point, then right of it
+        px, py = graphs.window.to_screen(x, x * x - 4 * x - 5, width, height)
+        state.run_action("graphs", f"tap:{px:.17g},{py:.17g}")
+        assert run.session.hint == ""  # not refused
+    assert run.session.step == 2  # the minimum is marked: the step is done
+    assert run.holds("point=(2,-9)")

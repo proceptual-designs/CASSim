@@ -68,14 +68,15 @@ METHODS_FLOWS: dict[str, tuple[tuple[str, str], ...]] = {
 class ClassPadPage:
     """The ClassPad with its debug lines, typed into as a person would."""
 
-    def __init__(self, page: Page, url: str) -> None:
+    def __init__(self, page: Page, url: str, view: str = "computer") -> None:
+        """`view` is named in the address (Tablet is the first view on a large window)."""
         self.page = page
         self.logs: list[str] = []
         page.on(
             "console",
             lambda m: self.logs.append(m.text) if m.text.startswith("CASSIM:") else None,
         )
-        page.goto(url + "#/classpad/debug", wait_until="load")
+        page.goto(url + f"#/classpad/debug/{view}", wait_until="load")
         # The app's READY (its document recovered) and the engine's, before any typing
         started = self.wait(
             lambda: "CASSIM: READY" in self.logs and "CASSIM: ENGINE READY" in self.logs, 150
@@ -153,11 +154,12 @@ def test_the_2d_entry_line_takes_the_computers_keys(browser: Browser, site) -> N
         assert app.type_2d("1/4+1/4") == "1/2"
         assert app.type_2d("ans+1") == "3/2"
         assert app.type_2d("+1") == "5/2"  # an operator first works on ans
-        # Tab goes to the fraction's next box and stays the page's: the keys after it still
-        # reach the entry line (it moved the browser's focus too: Simon, 2026-12-04)
+        # Tab does nothing, as on the ClassPad (check 2, K21), and stays the page's: the keys
+        # after it still reach the entry line (it moved the browser's focus: Simon, 2026-12-04)
         page.mouse.click(*FRACTION_KEY)
         page.keyboard.type("1", delay=80)
         page.keyboard.press("Tab")
+        page.keyboard.press("ArrowDown")
         assert app.type_2d("4") == "1/4"
         assert app.type_2d("7*6") == "42"
     finally:
@@ -169,7 +171,7 @@ def test_tab_stays_the_calculators_in_handheld_view(browser: Browser, site) -> N
     entry line (on a page without the site's key script it did: Simon, 2026-12-04)."""
     page = browser.new_page(viewport={"width": 430, "height": 900})
     try:
-        app = ClassPadPage(page, site[1])
+        app = ClassPadPage(page, site[1], "handheld")
         page.keyboard.type("1", delay=80)
         page.keyboard.press("Tab")
         page.keyboard.press("Tab")
@@ -180,16 +182,26 @@ def test_tab_stays_the_calculators_in_handheld_view(browser: Browser, site) -> N
 
 
 def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
-    """FR-CPD-005: Graph & Table draws the cubic, and G-Solve finds its maximum and minimum."""
+    """FR-CPD-005, FR-CALC-004: Graph & Table draws the cubic typed into the Graph Editor's 2D
+    line, and G-Solve (Analysis, the graph window's menu) finds its maximum and minimum."""
     page = browser.new_page(viewport=VIEWPORT)
     try:
         app = ClassPadPage(page, site[1])
         page.get_by_role("button", name="Graph & Table").click()
-        y1 = page.get_by_role("textbox").first
-        assert app.type_into(y1, "x^3-3x", "DEFINED") == "y1 ok"  # compiled: it is drawn
+        before = len(app.lines("DEFINED"))
+        # The editor is active, so y1 takes the keys. Playwright's typed `^` arrives as the 6
+        # key without Shift, so the caret is pressed as a person does
+        page.keyboard.type("x", delay=80)
+        page.keyboard.press("Shift+Digit6")
+        page.keyboard.type("3-3x", delay=80)
+        page.keyboard.press("Enter")
+        assert app.wait(lambda: len(app.lines("DEFINED")) > before), app.logs
+        assert app.lines("DEFINED")[-1] == "y1 ok"  # compiled: it is drawn
+        page.get_by_role("button", name="Draw", exact=True).click()  # the graph is active
         for item, expected in (("Max", "xc=-1   yc=2"), ("Min", "xc=1   yc=-2")):
             before = len(app.lines("GRAPH"))
-            page.get_by_role("button", name="G-Solve").click()
+            page.get_by_role("button", name="Analysis").click()
+            page.get_by_role("button", name="G-Solve").hover()  # a submenu opens on hover
             page.get_by_role("button", name=item, exact=True).click()
             assert app.wait(lambda b=before: len(app.lines("GRAPH")) > b), app.logs
             assert app.lines("GRAPH")[-1] == expected, item

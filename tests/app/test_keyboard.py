@@ -6,7 +6,7 @@ from typing import cast
 
 import flet as ft
 import pytest
-from tests.app.test_splitter_drag import handheld_app
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.app.keyboard import key_name, repeat_interval
 from cassim.devices.nspire.pages.calculator import calculator_on

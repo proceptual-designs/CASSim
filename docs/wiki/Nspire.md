@@ -25,6 +25,24 @@ Fractions, roots, powers and other templates appear as you would write them on p
 
 [[Menus]] lists what is in each one, and [[Keys and shortcuts]] lists the keys.
 
+## Dialogs
+
+A menu item that asks for values (Normal Cdf…, Derivative at a point…, Window settings…, Document settings…) opens a dialog. In the Handheld and Tablet views it opens on the calculator's screen, as on the handheld, and you type into it with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. **tab** moves to the next box, **enter** is OK and **esc** is Cancel; **▲** and **▼** change a box with a list of choices, and a tap on a box moves to it. On a touch screen the small keyboard button in the dialog lets you type into the box with the system keyboard instead. In the Computer view the dialogs open in the middle of the window.
+
+## Tutorials
+
+**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. It also steps aside by itself while a menu or dialog is open. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
+
+The lessons:
+
+- **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
+- **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, complex solutions (Specialist).
+- **Calculus:** differentiate and find a gradient, a definite integral.
+- **Graphs:** graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values. These start on a Graphs page.
+- **Probability:** normal and binomial probabilities, with the distribution dialogs.
+
+A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked on the TI-Nspire Teacher Software in December 2026; the others have not been checked there yet.
+
 ## The pages
 
 A Problem can hold any mix of these pages, and they share the Problem's variables: a list typed on a Calculator page can be a spreadsheet column and a plot, and a change on one page shows on the others.
@@ -32,9 +50,9 @@ A Problem can hold any mix of these pages, and they share the Problem's variable
 | Page | What you can do |
 |---|---|
 | Calculator | Algebra, calculus, matrices, lists, probability, statistics and finance, with 2D templates |
-| Graphs | Graph functions `f1` to `f99`; Window / zoom; Trace; Analyze graph (zero, minimum, maximum, intersection, inflection, dy/dx, integral and bounded area); a split-screen table of values (Ctrl+T, or **Menu ▸ Table**). Drag to pan, and pinch or use the mouse wheel to zoom |
+| Graphs | Graph functions `f1` to `f99`; Window / zoom; Trace; Analyze graph (zero, minimum, maximum, intersection, inflection, dy/dx, integral and bounded area); a split-screen table of values (Ctrl+T, or **Menu ▸ Table**). Drag to pan, and pinch or use the mouse wheel to zoom. With a mouse, drag a curve to move or stretch it (the pointer shows a four-way arrow where a drag moves it and a diagonal one where it stretches; **CASSim ▸ Settings…** can turn this off); by touch, hold a finger on the curve for half a second, then drag (a hold without a drag opens the curve's menu). The keypad's pointer works as a mouse: its arrow takes the same shapes, a click of the centre key takes hold of what is under it, moving the pointer drags it, and a second click lets it go (the arrows move it a step; Esc puts it back). A click on empty space takes hold of the plane, so moving the pointer pans it. Drag a label, a point's coordinates or text to put it somewhere else, even with a tool on, and ctrl+Z puts it back. A drag that starts on a worked-out point (a zero, a minimum) pans, even on an axis. In Analyze graph, click once for the lower bound and once for the upper (the region between them is shaded as you go), or type them; for Intersection or Bounded area with more than two graphs, click the two graphs first (one click where they cross takes both) |
 | Lists & Spreadsheet | Columns that are lists, formulas, statistics calculations and tests from the sheet, Quick graph and Summary plot. **Menu ▸ Data ▸ Import/export** reads and writes CSV and XLSX files |
-| Data & Statistics | Dot plots, box plots, histograms, normal probability plots, scatter and xy-line plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths |
+| Data & Statistics | Dot plots, box plots, histograms, normal probability plots, scatter and xy-line plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths. **Plot properties ▸ Add X variable** stacks a dot or box plot for each list on one axis, and **Add Y variable** draws a scatter plot for each list. Click a value at the end of an axis, or the first tick value, then click it again to type a new end or tick spacing |
 | Notes | Text, and Math Boxes that work out maths in the Problem (below) |
 
 Greyed menu items are on the handheld but not in CASSim yet. [[What works and what does not yet]] lists what is missing.

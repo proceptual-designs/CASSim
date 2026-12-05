@@ -88,6 +88,8 @@ def _solve(host: Host, args: tuple[ast.Expr, ...], *, complex_roots: bool) -> Va
     symbols = [cas.symbol(name) for name in names]
     if len(symbols) > 1:  # `solve(eq1 and eq2, {x,y})` is the same system as `{eq1, eq2}`
         equations = [part for equation in equations for part in cas.conjuncts(equation)]
+    if any(cas.has_polynomial_denominator(equation, symbols) for equation in equations):
+        host.warn(errors.DOMAIN_WIDER)  # its denominators are cleared (emulator run 8, R8-A1)
     if len(equations) == 1 and len(symbols) == 1:
         condition = cas.solve_equation(
             equations[0],

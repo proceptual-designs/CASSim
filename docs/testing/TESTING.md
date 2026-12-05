@@ -12,14 +12,37 @@ CI runs once per batch PR (AGENTS.md, "Development workflow"), so the complete c
 During development, run the narrowest test that can fail because of the change, then widen to the
 affected boundary. Pre-commit runs Ruff and Ty only.
 
-Before a feature branch merges into local `main`, run the same checks CI runs:
+Before a feature branch merges into local `main`, run the checks its change needs; before
+`main` is pushed as a batch, run every check on it:
 
 ```powershell
-uv run python -m tools.local_ci             # python group, then the browser tests the change needs
-                                            # (none, CI's list or the whole suite); records the pass
-uv run python -m tools.local_ci --full-e2e  # the whole browser suite, whatever changed
-uv run python -m tools.local_ci --status    # has HEAD's tree passed?
+uv run python -m tools.local_ci             # what the change needs (it says what, and why);
+                                            # records the pass
+uv run python -m tools.local_ci --full      # every check, whatever changed
+uv run python -m tools.local_ci --full-e2e  # the whole browser suite too
+uv run python -m tools.local_ci --status    # has HEAD's tree passed, and was it a scoped pass?
 ```
+
+What a run does (2026-12-04):
+
+| Where | What changed | It runs |
+|---|---|---|
+| a branch | only files inside one device plug-in: Nspire, ClassPad, Scientific or Pseudocode (`src/cassim/devices/<name>/`, its tests), with or without docs | **scoped**: Ruff, Ty, traceability; the test files that use that device, the tests of the whole repository (`test_architecture`, `test_interface_rules`), the tests that read docs if docs changed; that device's browser tests. No coverage |
+| a branch | anything else: the core, shared `device` or `app` code, tools, dependencies, browser tests shared by several devices | every python check with coverage, and the browser tests the change needs (none, CI's list or the whole suite) |
+| `main` | anything | the same as the row above: `main` is what is pushed |
+
+A scoped pass is recorded as scoped. It lets the branch merge into local `main`; the pre-push
+hook wants a full pass of the tree being pushed, so a batch always has one run of everything
+before GitHub sees it. Devices never import each other (`tests/test_architecture.py`), which is
+why a change inside one cannot break another; a fault that crosses them all the same shows at
+the batch's full run, not at the branch. The table of devices is `DEVICES` in
+`tools/local_ci.py`; a new device plug-in is added there with its browser tests.
+
+Where tests live (2026-12-04): a device's own tests are in `tests/devices/<name>/` (the Nspire's
+moved there from `tests/app/`); `tests/app/` keeps the shared app code's (Home, About, the
+CASSim menu, Appearance, panes, sizes, the maths canvas). Many tests of shared code in
+`tests/device/` and `tests/unit/` still use the Nspire as their example device, so an Nspire
+change runs them too: see the follow-up in `PLAN.md` section 12 before adding more.
 
 On this machine `local_ci` runs the browser tests on two workers (pytest-xdist, a test file to
 each at a time): the whole suite takes about 17 minutes rather than about 40 (2026-12-02). The
@@ -42,11 +65,11 @@ from this map:
 |---|---|---|
 | `core/` maths, parser, formatting, settings | matching `tests/unit/` file | corpus replay, plus flows when the public Session behaviour changes |
 | `device/` or a Nspire page model | matching `tests/device/` file | `tests/flows/` and the matching browser flow/page |
-| `app/` or Nspire UI | matching `tests/app/` file | matching `tests/e2e/` file; all e2e for shared shell or startup work |
+| `app/` (shared) | matching `tests/app/` file | matching `tests/e2e/` file; all e2e for shared shell or startup work |
 | `doc/`, autosave or storage | matching app/device document tests | autosave/reload e2e and relevant PWA/offline e2e |
 | `sheet/`, `graph/` or `stats/` | matching unit and device tests | corresponding sheet/statistics browser test when rendering or controls change |
 | `runtime/` | matching `tests/runtime/` file | browser coverage when the Code UI is involved |
-| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | a manual browser check until an fx e2e test exists; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
+| `devices/scientific/` (CASSim Scientific) | `tests/devices/scientific/` (keys, values, calc, stat, files, tutorials, layouts, ui; the emulator rows in `test_scientific_check1.py`, `test_scientific_check2.py` and `test_scientific_ti_smartview.py`; `test_scientific_ui.py` also lays the app out at four simulated phone sizes and checks the calculator and every dialog fit) | `tests/e2e/test_scientific_browser.py` (keys by keyboard and mouse, the title's menus, a lesson's steps; it reads the app's `#/scientific/debug` lines, 2026-12-04), and a manual browser check for how it looks; Flet draws to a canvas, so overflow is tested in the layout tests, not the browser |
 | publishing, PWA, worker or Pyodide | matching tool/unit tests | full e2e suite |
 
 Run a single e2e file when the browser path is local, for example:
@@ -337,6 +360,7 @@ Screens other than the Calculator are recorded in a top-level `app_cases` list (
 - Spreadsheet: whole-column reference is `a[]`; naming column A `d` and using `d` in a formula raises a "Conflict Detected" dialog. Statistics results are decimals. Quartiles use the median-of-halves rule (Q1 of {1,4,9,16,25,36,49,64} is 6.5, Q3 is 42.5).
 - Spreadsheet selection (FR-SHEET-004 to FR-SHEET-008): without Shift, an arrow replaces a range with the adjacent single cell. Shift+arrows grow or shrink an inclusive rectangular range; physical Shift and latched keypad Shift are equivalent. A mouse click collapses to one cell, while a drag in either direction selects the rectangle between its endpoints. Reaching a row or column heading through range extension gives whole-row or whole-column selection. These requirements apply in grid-navigation mode: Shift+Left and Shift+Right while editing ordinary cell text select text instead. While a formula is being edited and a reference is accepted at the caret, pointing or selecting cells inserts a reference there; extending the selection updates that reference in place and leaves the destination cell fixed.
 - Graphs: coordinates are labelled to three significant figures (decision 0034; first recorded as 2 decimal places); Intersection with two graphs goes straight to the bounds prompt; Integral accepts typed bounds and asks "graph?" when several graphs exist.
+- Entry line and history (emulator run 8 and the tutorials check, 2026-12-04; `tests/devices/nspire/test_entry_run8.py`): the ÷ key types `/` on one line and the history draws it stacked; an operator first on a line writes `Ans` at once (`Ans/`, `Ans−`) and the history shows the value (`180/9`); a menu or the Catalog pastes a function with both brackets and the cursor inside (`solve()`), and a typed `)` steps over the pasted one; keypad ctrl then esc undoes; ctrl+Left/Right change page even while typing and are undo steps; alt+Return adds a matrix row below and shift+Return a column to the right; Recall Definition offers only functions; Left goes into a fraction's numerator; the Insert key does nothing.
 
 ### Batches 17 to 19 (`019` to `021`)
 
@@ -371,32 +395,46 @@ Batch 23 (`028_app_templates_all.yaml`, `029_more_regressions.yaml`): every Equa
 
 Results in `emulator-calc8-results.md`. What CASSim now follows:
 - **Warning triangles** (CASSim's own wording; tested in `tests/unit/test_cas_run7.py`):
-  - *Domain of the result*: shown when putting the result over one denominator cancels a factor in a variable. The device appears to use the product of the denominators, so `(x²-1)/(x-1)` (now `x+1`) and `d/dx((x+1)/(x-1))` warn, and `d/dx(ln(x²-1))` does not. Also on `expand` without a variable when it divides a term out, and on `tCollect` when it multiplies a sum out first. The rule comes from about ten examples, triangle or none; more may break it.
+  - *Domain of the result*: shown when putting the result over one denominator cancels a factor in a variable. The device appears to use the product of the denominators, so `(x²-1)/(x-1)` (now `x+1`) and `d/dx((x+1)/(x-1))` warn, and `d/dx(ln(x²-1))` does not. Also on `expand` without a variable when it divides a term out. Run 8 widened this rule (decision 0045; see "Check 6, run 8" below); the `tCollect` guess "when it multiplies a sum out first" is replaced.
   - *More solutions*: on a `solve` that returns unsolved.
   - *Condition*: on a solving command whose `|` condition is not a variable compared with a constant (`|0<x<h/2`).
-- **Families:** a family that merges two (cos(x)=0) is written `(2·n1-1)·π/2`; one family keeps the sum form (`n1·π+π/4`).
+- **Families:** a family that merges two (cos(x)=0) is written `(2·n1-1)·π/2`; one family keeps the sum form (`n1·π+π/4`), unless it is symmetric about 0 (run 8).
 - **fMin and fMax:**
   - Of a single sine or cosine, they solve f = its extreme value, with no `(-1)^n` condition: `(4·n1+1)·π/2`, `2·n1·π`.
   - A sum such as sin+cos keeps the condition (run 6).
-  - An extremum approached towards ±∞ is `x=-∞`. `fMax(x^2,x)` giving `x=-∞ or x=∞` follows from that and is not seen on the device.
+  - An extremum approached towards ±∞ is `x=-∞`. `fMax(x^2,x)` giving `x=-∞ or x=∞` follows from that (seen in run 8).
 - **Logarithms:** logs of fractions in a sum are combined (`ln(9/2)/8`), and so is an equation's number side (`t=150·ln(59/40)`).
 - **Still different:**
-  - `fMin(cos(x)^2,x)`: the device adds `x=-∞ or … or x=∞` (xfail).
+  - (`fMin(cos(x)^2,x)` with `x=-∞ or … or x=∞` now matches: run 8.)
   - The order of the three terms of `∫₀² 1/(x³+x+2)dx` and of `expand`'s terms.
   - The unsolved equation is echoed; the device rearranges it.
+
+### Check 6, run 8 (`040_check6_run8.yaml`, 2026-12-04)
+
+Results in `emulator-calc9-results.md` (part A and the follow-up). Decision 0045 records the rules; the triangles are tested in `tests/unit/test_cas_run8.py`. What CASSim now follows:
+- **Domain triangle:** shown when the working cancels a factor that could be zero, clears a denominator in the unknown to solve, or uses sin²+cos²=1.
+  - Typed: `x/x` (1), `(x²+x)/x`, `(x+1)/(x²-1)` and `1/f1(x)` with f1 a quotient warn; `1/x+1/x²` does not.
+  - Derivatives: `d/dx(x/(x+1))`, `d/dx(tan(x))` (now `1/cos(x)^2`) and `d/dx(t/√(t²+k))` warn; `d/dx(1/x+1/x²)` (now `-1/x^2-2/x^3`, not over one denominator) and `d/dx(√x/x)` do not.
+  - solve: an equation with the unknown in a polynomial denominator warns (`solve(1/20=(100+2·t)/(3000+20·t),t)`), an exponential quotient does not.
+  - tCollect: even powers of both sin(u) and cos(u) once multiplied out (`sin²+cos²`, `(sin+cos)²`); `2·sin·cos` does not.
+- **fMin and fMax:** an end at ±∞ where the extreme value is only approached (`fMin(ⅇ^x,x)` is `x=-∞`). A squared sine or cosine gives `x=-∞ or x=<family> or x=∞` and uses up two integers. An offset half a step from 0 goes below it: `(2·n-1)·π/2`.
+- **Families:** solutions symmetric about 0 are factored: `(6·n1-1)·π/3 or (6·n1+1)·π/3` for cos(x)=1/2, `(2·n1-1)·π` for cos(x)=-1. The n counter runs on through the Problem, counting integers an answer uses without showing.
+- **Logarithms:** `log(2)+log(5)` is 1; logarithms in one base combine as ln does.
+- **solve with a parameter bound:** `solve(x^2=4,x)|0<x<a` is `x=2 and a>2`.
+- **Still different:** CASSim writes `cos(x)^2` where the device writes `(cos(x))²`, and `log(6)` as `ln(6)/ln(10)` where the device writes `log₁₀(6)`.
 
 ### Check 6, run 7: data pages (2026-11-27)
 
 Results in `emulator-stats6-results.md` and `emulator-sheet7-results.md`. What CASSim now follows:
 - **A dragged point** is stored to about a ten-thousandth of its axis's range, rounded up to a power of ten: 40.06 and 567.8 on a window of 0 to 100 by 0 to 1000, and 6.949 on run 6's small window. Points selected with it move by the same rounded shift.
-- **A shaded test on a full 2×2 page** goes on a new Data & Statistics page after it, showing the shade alone; the 2×2 page keeps its panes.
+- **A shaded test on a full 2×2 page** goes on a new Data & Statistics page after it, showing the shade alone; the 2×2 page keeps its panes (run 8: the view goes to the new page, and undo can remove it).
 - **A new Data & Statistics page** chooses no variable. It shows the alphabetically first list as labelled dots under `Caption: name`, and Tab opens the x axis's list (shift+Tab the y axis's), starting at the first list.
 - **The 2-Sample z Test from lists** has the rows x̄1, x̄2, sx1, sx2, n1, n2, then σ1 and σ2 last.
-- **Quick Graph on the sheet's Menu** is grey for a single cell.
+- **Quick Graph on the sheet's Menu** is grey for a single cell (run 8: only for a cell with no list; live on a data cell).
 
 Still open:
-- Run 7 saw Summary Plot grey for a single cell, but run 5 saw it live.
-- ctrl+Z after a shaded test takes two presses on the device, the first only showing the shade's page.
+- Run 7 saw Summary Plot grey for a single cell, but run 5 saw it live (run 8: live for every selection).
+- ctrl+Z after a shaded test takes two presses on the device, the first only showing the shade's page (run 8: settled; see below).
 - The device's 2-Sample z Test p-value differs from the exact value in the 7th figure (0.52708913 against 0.52708926); CASSim keeps the exact value.
 - Delete Row through a results table, Insert Cell and whole-column paste were seen but not compared.
 
@@ -422,12 +460,45 @@ FR-GRAPH-008; tested in `tests/unit/test_graph_actions.py`.
 - **Actions menu**, numbered as on the device:
   - Pointer, Attributes, Text, Coordinates and Equations, and Calculate work;
   - Select, Hide/Show, Set Conditions, Delete all and Redefine keep their places, greyed.
-- **Attributes** come in a dialog with the panel's rows: line weight, line style, label style 1 to 5, continuous or discrete, number of points. A discrete graph's step is the window's width over points + 1, which gives the device's 0.769231 for 25 points on -10 to 10. A label is drawn once a label style is chosen; the device shows one from the start.
-- **A drag that starts on a curve** translates it by two significant figures (`2·sin(x-0.91)-0.044`), applied when the drag ends; the device moves the curve as you drag.
+- **Attributes** come in a dialog with the panel's rows: line weight, line style, label style 1 to 5, continuous or discrete, number of points. A discrete graph's step is the window's width over points + 1, which gives the device's 0.769231 for 25 points on -10 to 10 (run 8 confirmed 0.5 ↔ 39 points and 10 points ↔ 1.81818). The label follows the label style and shows from entry (run 8).
+- **A drag that starts on a curve** translates it by two significant figures (`2·sin(x-0.91)-0.044`), applied when the drag ends; the device moves the curve as you drag. (Removed 2026-11-29; back with a mouse after run 8, below.)
 - **Graph Entry/Edit:**
   - lists every entry type and every Equation Template form in its place, greyed except Function, since CASSim cannot plot relations yet;
   - the device puts an empty template in the entry line as `e1`.
-- **Coordinates and Equations** labels a kept or analysed point with its coordinates, and a curve with its equation, as fixed text.
+- **Coordinates and Equations** labels a kept or analysed point with its coordinates as fixed text (run 8: on a curve it does nothing; the guess that it labels the equation is gone).
+
+### Check 6, run 8: Graphs (2026-12-04)
+
+Results in the evidence repository, `emulator-graphs8-results.md` (R8-B1 to B7, FU-3); FR-GRAPH-008, tested in `tests/unit/test_graph_actions.py` and `tests/devices/nspire/test_graphs_view.py`.
+- **Confirmed:** both axes scale about the origin in the Handheld and Computer page sizes (CASSim keeps its one-axis drag, Simon 2026-11-30); a drag from an axis's end value does not rescale (in CASSim it pans); a discrete step is the width over points + 1; Calculate on `2·a` gives `6`.
+- **Now followed:**
+  - A graph's label shows as soon as it is entered, `f1(x)=x²` (label style 3 of 5), typeset, and follows the label style; the scene no longer draws a second, plain label.
+  - With a mouse, a drag that starts on a curve rewrites the function when the drag ends, with numbers to two decimal places (trailing zeros dropped). From a sine's zero or a parabola's vertex it translates (`2·sin(x-0.73)+0.4`, `(x-2.01)²-1.2`); near a sine's maximum or minimum, or on a parabola's arm, it stretches so the grabbed point follows the pointer (`1.7·sin(1.13·x)` about the zero and centre line, `1.71·(x-2.01)²-1.2` about the vertex). A line keeps its form; anything else has x replaced by (x-h). By touch a drag on a curve still moves the plane (Simon, 2026-11-29). Guessed: a sine translates when the grab is nearer a zero than an extremum (in x), a parabola within 20 px of its vertex.
+  - Actions > Hide/Show: a click hides or shows a graph; hidden graphs are grey while the tool is on and gone after Esc. Delete all asks first (CASSim's own wording) and removes every graph, label, text and point; the window stays; ctrl+Z brings them back. Select > Region: two clicks give the rectangle; every whole graph, text or point it touches is selected (selected graphs pale); the keypad's del deletes the selection, and Esc or choosing a tool drops it. A graph's context menu Delete works too. These are the page's own undo steps.
+  - Coordinates and Equations does nothing on a function's curve.
+- **Still different:** Set Conditions (Show When, Line Color, Fill Color, a palette of 15) and Redefine (moving a geometry point) stay greyed: CASSim has no conditional attributes or geometry points. Equation Templates (a circle's centre form on rows e1, e2…) stay greyed: the entry line plots functions only. Calculate does not ask which `a` (the device asks for a value on the page or L for the stored variable) and places its answer at once rather than letting it follow the pointer. The Attributes dialog's Cancel and OK stand for the panel's Esc and Return. Each move between pages is not an undo step in CASSim.
+
+### Check 6, run 8: data pages (2026-12-04)
+
+Results in the evidence repository, `emulator-data8-results.md` (R8-C1 to C8, FU-4, FU-5, FU-10); tested in `tests/device/test_spreadsheet_page.py` and `tests/device/test_statistics_page.py`.
+- **Confirmed:** Quick Graph of two columns makes a split pane that one ctrl+Z removes; the 2-Sample z Test from Stats has x̄1, x̄2, n1, n2, σ1, σ2 and no sx rows; a new Data & Statistics page captions the alphabetically first list, labelled with its values; the t Test's List is the column under the cursor.
+- **Now followed:**
+  - The Data menu greys by selection as R8-C1's table: Quick Graph live for a data cell of a list, the name cell and whole columns (grey for a cell of a column with no list and for a block); Clear Data grey on the name cell; two whole columns grey Generate Sequence, Data Capture, Fill, Random, List Math, List Operations and Insert. Up from a name cell selects the whole column.
+  - Insert Row inserts a whole sheet row: a results table's labels move down with the data, and its value column (one formula) stays, so labels and values end up off by one (run 6's note that the labels stay was wrong).
+  - Data & Statistics Actions are numbered as on the device; 7 Sort holds List order (first appearance), Value order (most frequent first) and Alpha order; alphabetical when first chosen; no mark on the current order.
+  - A fourth shaded test on a 2×2 page: the view goes to its new page; ctrl+Z (on the sheet or the new page) takes the test's results away, and the next ctrl+Z the page.
+  - A box plot's Window Settings has XMin and XMax only, the data's range padded by a tenth (also the drawn default); Zoom - In and Zoom - Out are click tools zooming by 2 about the click, until Esc.
+  - A new Data & Statistics page draws a dot for each row of the longest list; dots past the caption list's length have no label.
+  - Stat Calculations' 1st Result Column is the column after the cursor's even when it holds something.
+
+### CASSim Scientific: emulator check 2 and TI-SmartView (2026-12-04 and 05)
+
+Results in the evidence repository: `emulator-scientific2-results.md` (the fx-82AU PLUS II, SX-II MATRIXn, HP 10s and EL-531TH emulators, parts A to D) and `emulator-ti-multiview-results.md` (TI-SmartView 2.1.3: the TI-30XS and TI-34 MultiView, and the TI-30X models compared). Decision 0046 records what CASSim now follows; the rows are tested in `tests/devices/scientific/test_scientific_check2.py` and `test_scientific_ti_smartview.py`.
+- **fx-82 and SX-II:** a ° ' " answer is `3°0′0″`; Ran# is a fraction first in MathO; the hyp menu takes only numbers and lights nothing; in the STAT table SHIFT DEL does nothing and SHIFT 1 3 1 (Edit ▸ Ins) inserts a row holding 0; multi-statements with ALPHA x³ (`:`) run one statement per =, with `Disp` lit (fx-82).
+- **HP 10s:** Pol( and Rec( go to E and F; answers of 1,000 and more have a separator (`1,150`); a decimal below 1 has nine decimal places, the last digit cut (`0.866025403`); the percent rule is the fx-82MS family's (125 + 10 % is 1,350).
+- **EL-531:** a decimal below 1 has nine decimal places (`0.774596669`); a b/c on a decimal answer goes back to the mixed form; ANS is ALPHA =.
+- **TI MultiView:** ÷ gives a decimal and n/d a fraction; the TI-30XS keeps surds, π and exact trig values, the TI-34 only π; decimals below 1 round to nine places; errors read `DIVIDE BY 0` over `Error`, mode does nothing on them and clear returns to the entry; `Recall Var`, `Clear Var`; StatVars `minX` and numbers `A:` to `L:`; quartiles for frequencies that are not whole; a frequency of 100 is taken; int÷ shows `3r2`; op1 and op2 count `n=`. The TI-30XB is the TI-30XS on SmartView, so the layout is one generic T-30X.
+- **Still different** (decision 0046): the HP's `Rec(2,60)` x of `0.999999999` (CASSim 1); the TI's inverse video, indicator line, four-row data editor and foot line; ◂▸ making a new history line on the TI; the TI-34's MANSIMP, list conversions and formulas, the TI-30XS table and K. The EL-531's and HP's trailing point after a whole number (`150.`) is not shown. Rows left for check 3 are in `emulator-scientific3-brief.md` in the evidence repository.
 
 ### Review fixes (2026-11-02)
 

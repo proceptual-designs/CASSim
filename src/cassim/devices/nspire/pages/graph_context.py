@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from cassim.device.menu import MenuItem
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
+from cassim.devices.nspire.pages import graph_analyze, graph_pick, graph_tools
 
 if TYPE_CHECKING:
     from cassim.devices.nspire.pages.graphs import Graphs
@@ -26,13 +26,23 @@ def _grey(label: str, key: str) -> MenuItem:
     return MenuItem(label, key=key, enabled=False)
 
 
-def target_at(graphs: Graphs, x: float, y: float, near: float = graph_actions.NEAR_PIXELS) -> str:
-    """What is at screen point (x, y), for a click that no handle took: `graph:f1` on a curve
-    (within `near` pixels: a finger needs more than a mouse), `plot` on empty space."""
-    index = graph_actions.curve_at(graphs, x, y, near)
-    if index is None:
+def target_at(
+    graphs: Graphs, x: float, y: float, reach: graph_pick.Reach = graph_pick.MOUSE
+) -> str:
+    """What is at screen point (x, y) by `graph_pick`'s rule (a finger reaches further than a
+    mouse): `graph:f1`, `label:f1`, `text:0`, `point:0` (a point or its label), `axis`, or
+    `plot` on empty space."""
+    found = graph_pick.pick(graphs, x, y, reach)
+    if found is None:
         return "plot"
-    return f"graph:{graphs.functions[index].name}"
+    kind, which = found.kind, found.which
+    if kind == graph_pick.CURVE:
+        return f"graph:{graphs.functions[int(which)].name}"
+    if kind in (graph_pick.POINT, graph_pick.POINT_LABEL):
+        return f"point:{which}"
+    if kind in (graph_pick.AXIS, graph_pick.AXIS_VALUE):
+        return "axis"
+    return f"{kind}:{which}"
 
 
 def _plot() -> MenuItem:
@@ -40,11 +50,11 @@ def _plot() -> MenuItem:
         "Graphs",
         items=(
             _grey("Recent", "1"),
-            _grey("Hide/show", "2"),
+            MenuItem("Hide/show", "graphs", "tool:hide_show", key="2"),
             _grey("Select", "3"),
             replace(graph_tools.window_zoom_menu(), key="4"),
             MenuItem("Text", "graphs", "tool:text", key="5"),
-            _grey("Delete all", "6"),
+            MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             _grey("Erase geometry trace", "7"),
             _grey("Pin", "8"),
         ),
@@ -77,7 +87,7 @@ def _graph(graphs: Graphs, name: str) -> MenuItem | None:
             _grey("Label", "2"),
             MenuItem("Attributes", "graphs", f"attributes_of:{name}", key="3"),
             MenuItem("Hide", "graphs_toggle", name, key="4"),
-            _grey("Delete", "5"),
+            MenuItem("Delete", "graphs", f"delete_graph:{name}", key="5"),
             MenuItem("Edit relation", "graphs_select", str(index), key="6"),
             replace(graph_tools.trace_menu(), key="7"),
             replace(graph_analyze.menu(), key="8"),
@@ -129,10 +139,16 @@ def perform(graphs: Graphs, argument: str) -> bool:
             graphs.tools.request = ("attributes", rest)
     elif verb == "delete_text":
         if rest.isdigit() and int(rest) < len(graphs.texts):
+            graphs.remember()
             del graphs.texts[int(rest)]
     elif verb == "delete_object":
         if rest.isdigit() and int(rest) < len(graphs.objects):
+            graphs.remember()
             del graphs.objects[int(rest)]
+    elif verb == "delete_graph":  # with its label and points; ctrl+Z brings it back
+        if any(entry.name == rest and entry.expression for entry in graphs.functions):
+            graphs.selected = {("graph", rest)}
+            graphs.delete_selected()
     else:
         return False
     return True

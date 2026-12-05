@@ -1,16 +1,22 @@
 """The Graph window's Zoom menu (SDD-16 section 5; the user's guide, "Zooming the Graph Window").
 
-Each zoom gives a new View Window from the one shown. A "dot" is one of the device's screen dots:
-the Graph window is `DOTS_ACROSS` by `dots_down` of them whatever CASSim's view, so Integer and
-Round give the device's windows on a computer too.
+Each zoom gives a new View Window from the one shown, and some give new scales too. A "dot" is
+one of the device's screen dots: the half-screen Graph window is `DOTS_ACROSS` by `DOTS_DOWN` of
+them whatever CASSim's view (emulator check 2, row I17: Integer gives -154..154 by -92..92, and the
+default window's dot is 15.4/308 = 9.2/184 = 0.05), so Square, Integer and Round give the
+device's windows on a computer too.
 
-Our readings, to check on the emulator (check 2, row I12) [TBC]:
-- Auto keeps x and fits y to the values drawn, padded by a tenth (as the Nspire's Fit);
-- Original is the window last set in View Window (or the default);
+What the emulator showed (check 2, rows I12, I16, I18, I19 and follow-up 3):
+- Auto keeps x and fits y to the graphs' least and greatest values across it, with no padding
+  (`x^3-3x` on the default window gives y from -433.433 to 433.433);
+- Original is the window last set in View Window (not the factory one);
 - Square keeps y and gives x the same size of dot, about the middle of x;
-- Round rounds x min and x max to the place of a dot's size;
-- the Quick windows are the guide's table as we read it (its layout is lost in the text), and
-  Quick Trig's x is ±7.7 times its scale (π/2 in Radian, 90 in Degree, 100 in Grad).
+- Integer makes each dot 1, about the middle, with scales of 10;
+- Zoom In and Out act at once about the middle, by Factor's xFactor and yFactor (2 and 2);
+- the Quick windows and their scales are the emulator's (`QUICK`); Quick Trig's x is ±7.7 times
+  its scale (π/2 in Radian, 90 in Degree).
+Still our reading [TBC]: Round rounds x min and x max to the place of a dot's size; Quick Trig in
+Grad (100 a scale, from the other two).
 """
 
 from __future__ import annotations
@@ -18,34 +24,38 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable
 
+from cassim.devices.classpad.graph_table import Scales
 from cassim.graph.sampling import Window
-from cassim.graph.zoom import zoom_box, zoom_fit
+from cassim.graph.zoom import zoom_box
 
 type Function = Callable[[float], float]
 
-DOTS_ACROSS = 309  # [TBC] the Graph window's width in screen dots (half-screen view)
+DOTS_ACROSS = 308  # the Graph window's width in screen dots (half-screen view; check 2, I17)
+DOTS_DOWN = 184  # and its height
 DEFAULT_FACTOR = 2.0  # Zoom In and Out, until Factor sets another
-FACTOR_TITLE = "Zoom Factor"  # [TBC] the Factor dialog's title and fields (check 2, row I12)
-FACTOR_FIELDS = ("xFact", "yFact")
+FACTOR_TITLE = "Factor"  # the Factor dialog's title and fields (check 2, row I16)
+FACTOR_FIELDS = ("xFactor", "yFactor")
+INTEGER_SCALE = 10.0  # Integer's scales (check 2, row I17)
 
-# (x min, x max, y min, y max) for the Quick zooms; Quick Trig's x depends on the angle
-QUICK: dict[str, tuple[float, float, float, float]] = {
-    "quick_log": (-2.2, 13.4, -4.6, 4.6),
-    "quick_exp": (-7.7, 2.2, -1.4, 9.0),
-    "quick_x2": (-7.7, 7.7, -12.0, 80.0),
-    "quick_minus_x2": (-7.7, 7.7, -80.0, 12.0),
-    "quick_standard": (-10.0, 10.0, -10.0, 10.0),
+# The Quick zooms' windows and scales (check 2, rows I12 and I18); Quick Trig's x follows the angle
+QUICK: dict[str, tuple[Window, Scales]] = {
+    "quick_log": (Window(-2.0, 13.4, -4.6, 4.6), Scales(2.0, 1.0)),
+    "quick_exp": (Window(-2.2, 2.2, -1.4, 9.0), Scales(1.0, 1.0)),
+    "quick_x2": (Window(-7.7, 7.7, -12.0, 80.0), Scales(2.0, 5.0)),
+    "quick_minus_x2": (Window(-7.7, 7.7, -80.0, 12.0), Scales(2.0, 5.0)),
+    "quick_standard": (Window(-10.0, 10.0, -10.0, 10.0), Scales(1.0, 1.0)),
 }
 _TRIG_SCALE = {"radian": math.pi / 2, "degree": 90.0, "gradian": 100.0}
 _TRIG_Y = 2.1
 
 
-def quick(name: str, angle: str = "radian") -> Window:
-    """A Quick zoom's window."""
+def quick(name: str, angle: str = "radian") -> tuple[Window, Scales]:
+    """A Quick zoom's window and scales."""
     if name == "quick_trig":
-        half = 7.7 * _TRIG_SCALE.get(angle, _TRIG_SCALE["radian"])
-        return Window(-half, half, -_TRIG_Y, _TRIG_Y)
-    return Window(*QUICK[name])
+        scale = _TRIG_SCALE.get(angle, _TRIG_SCALE["radian"])
+        half = 7.7 * scale
+        return Window(-half, half, -_TRIG_Y, _TRIG_Y), Scales(scale, 1.0)
+    return QUICK[name]
 
 
 def by_factor(window: Window, x_factor: float, y_factor: float, *, zoom_in: bool) -> Window:
@@ -60,24 +70,42 @@ def by_factor(window: Window, x_factor: float, y_factor: float, *, zoom_in: bool
 
 
 def auto(window: Window, functions: Iterable[Function]) -> Window:
-    """Auto: x kept, y fitted to the graphs' values across it."""
-    return zoom_fit(window, functions, DOTS_ACROSS)
+    """Auto: x kept, y from the graphs' least to their greatest value at the window's dots, with
+    no padding. The window stays when there is nothing to fit (or a flat line)."""
+    low, high = math.inf, -math.inf
+    dot = (window.x_max - window.x_min) / DOTS_ACROSS
+    for function in functions:
+        for i in range(DOTS_ACROSS + 1):
+            try:
+                y = float(function(window.x_min + i * dot))
+            except ArithmeticError, ValueError, TypeError, IndexError:
+                continue
+            if math.isfinite(y):
+                low, high = min(low, y), max(high, y)
+    if not (math.isfinite(low) and math.isfinite(high)) or low >= high:
+        return window
+    return Window(window.x_min, window.x_max, low, high)
 
 
-def square(window: Window, dots_down: float) -> Window:
+def square(window: Window) -> Window:
     """Square: y kept, x given y's dot size, about x's middle."""
-    y_dot = (window.y_max - window.y_min) / dots_down
+    y_dot = (window.y_max - window.y_min) / DOTS_DOWN
     half = y_dot * DOTS_ACROSS / 2
     middle = (window.x_min + window.x_max) / 2
-    return Window(middle - half, middle + half, window.y_min, window.y_max)
+    return Window(_tidy(middle - half), _tidy(middle + half), window.y_min, window.y_max)
 
 
-def integer(window: Window, dots_down: float) -> Window:
+def _tidy(value: float) -> float:
+    """A bound to 15 significant digits, as View Window shows it: -7.7, not -7.699999999999999."""
+    return float(f"{value:.15g}")
+
+
+def integer(window: Window) -> Window:
     """Integer: each dot is 1 across and up, about the window's middle (whole-number
     coordinates as the pointer moves)."""
     x_mid = round((window.x_min + window.x_max) / 2)
     y_mid = round((window.y_min + window.y_max) / 2)
-    x_half, y_half = DOTS_ACROSS / 2, dots_down / 2
+    x_half, y_half = DOTS_ACROSS / 2, DOTS_DOWN / 2
     return Window(x_mid - x_half, x_mid + x_half, y_mid - y_half, y_mid + y_half)
 
 
@@ -89,6 +117,11 @@ def rounded(window: Window) -> Window:
     if x_min >= x_max:
         return window
     return Window(x_min, x_max, window.y_min, window.y_max)
+
+
+def dots(window: Window) -> tuple[float, float]:
+    """The size of a dot across and up: View Window's `dot` fields."""
+    return (window.x_max - window.x_min) / DOTS_ACROSS, (window.y_max - window.y_min) / DOTS_DOWN
 
 
 def box(window: Window, width: float, height: float, start: tuple[float, float],

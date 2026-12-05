@@ -8,19 +8,20 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
+from math import cos, pi, sin
 from typing import Any, cast
 
 import flet as ft
 import flet.canvas as cv
 
-from cassim.app import scene_canvas
+from cassim.app import scene_canvas, screen_form
+from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.press import pressable
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
 from cassim.core.results import latex_for_markdown
-from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, updated
+from cassim.core.settings import updated
 from cassim.device import math_layout
 from cassim.device.editor import Editor, cursor_offset, estimated_width, format_target
 from cassim.device.editor_ast import text_ems
@@ -36,7 +37,7 @@ from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H
 from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.sheet_view import SheetView
-from cassim.devices.nspire.ui.state import MATH_SIZES, SORTER, AppState, Mode
+from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
 from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.devices.nspire.ui.template_icons import HEIGHT as ICON_H
 from cassim.devices.nspire.ui.template_icons import ICONS, Icon, Slot, Stroke
@@ -241,10 +242,57 @@ def is_shortcut(hint: str) -> bool:
     return bool(hint) and _SHORTCUT.fullmatch(hint.strip()) is not None
 
 
-def pointer_mark(scale: float, theme: Theme) -> ft.Container:
+def _double_arrow(turn: float) -> tuple[tuple[float, float], ...]:
+    """A double-headed arrow through (8, 8), turned `turn` radians from left-right."""
+    flat = ((0, 8), (4, 4), (4, 6.5), (12, 6.5), (12, 4), (16, 8), (12, 12), (12, 9.5))
+    flat += ((4, 9.5), (4, 12))
+    c, s = cos(turn), sin(turn)
+    return tuple((8 + (x - 8) * c - (y - 8) * s, 8 + (x - 8) * s + (y - 8) * c) for x, y in flat)
+
+
+# The pointer's other shapes, as the mouse's cursors over the Graphs page (`graph_drag.hover`):
+# outline and the point a click goes to, in handheld pixels. CASSim's own drawings.
+POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, float]]] = {
+    "move": (
+        (
+            (8, 0),
+            (11.5, 3.5),
+            (9.5, 3.5),
+            (9.5, 6.5),
+            (12.5, 6.5),
+            (12.5, 4.5),
+            (16, 8),
+            (12.5, 11.5),
+            (12.5, 9.5),
+            (9.5, 9.5),
+            (9.5, 12.5),
+            (11.5, 12.5),
+            (8, 16),
+            (4.5, 12.5),
+            (6.5, 12.5),
+            (6.5, 9.5),
+            (3.5, 9.5),
+            (3.5, 11.5),
+            (0, 8),
+            (3.5, 4.5),
+            (3.5, 6.5),
+            (6.5, 6.5),
+            (6.5, 3.5),
+            (4.5, 3.5),
+        ),
+        (8, 8),
+    ),
+    "slide": (_double_arrow(0), (8, 8)),
+    "stretch": (_double_arrow(-pi / 4), (8, 8)),
+}
+
+
+def pointer_mark(scale: float, theme: Theme, shape: str = "") -> ft.Container:
     """The pointer's arrow, hidden until the centre key moves it. Its tip is the place a click
-    goes to; a short glide between steps keeps the motion smooth at a low step rate."""
-    (x, y), *rest = POINTER_SHAPE
+    goes to; a short glide between steps keeps the motion smooth at a low step rate. On a
+    Graphs page it can take another `shape` (`POINTER_SHAPES`), centred on that place."""
+    points = POINTER_SHAPES[shape][0] if shape in POINTER_SHAPES else POINTER_SHAPE
+    (x, y), *rest = points
     outline: list[cv.Path.PathElement] = [cv.Path.MoveTo(x * scale, y * scale)]
     outline.extend(cv.Path.LineTo(x * scale, y * scale) for x, y in rest)
     outline.append(cv.Path.Close())
@@ -261,7 +309,7 @@ def pointer_mark(scale: float, theme: Theme) -> ft.Container:
                 ),
             ),
         ],
-        width=11 * scale,
+        width=(16 if shape in POINTER_SHAPES else 11) * scale,
         height=16 * scale,
     )
     return ft.Container(
@@ -398,6 +446,7 @@ class CalculatorView:
 
     _strips: dict[str, Strip]  # long lines scrolled sideways: "entry", "recall"
     touch_screen = False  # fingers are used (the App says): plots get larger text and handles
+    pointer_shape = ""  # the pointer's arrow, or what a drag from it does (`POINTER_SHAPES`)
 
     def __init__(
         self,
@@ -411,8 +460,7 @@ class CalculatorView:
         self.on_setting = on_setting
         self.theme = theme
         self.on_action = on_action
-        self.shift = shift
-        self._follow = False
+        self.shift, self._follow = shift, False
         self.status = ft.Row(spacing=8, tight=True)
         self.title = ft.Text(size=12, color=theme.title_text)
         # The entry line sits in the list with a blank line under it, so the end of the list always
@@ -431,6 +479,7 @@ class CalculatorView:
         self.entry = ft.Container(padding=ft.Padding.symmetric(horizontal=6, vertical=2))
         self.error = ft.Container(visible=False, alignment=ft.Alignment.CENTER, expand=True)
         self.menu = ft.Container(visible=False, alignment=ft.Alignment.TOP_LEFT, expand=True)
+        self._form_layer()
         # A one-finger drag on an open menu scrolls it (a CASSim touch feature; the device has
         # none). The detector wraps the lasting menu layer, so a drag outlives each redraw.
         self._drag = DragSteps()
@@ -527,11 +576,16 @@ class CalculatorView:
         self.body = body
         # The pointer the keypad's centre key moves. Its place is in pixels of this layer, the
         # body's own frame under the title bar, which is also the sheet's frame.
-        self._pointer_scale = state.px(1)
-        self.pointer = pointer_mark(self._pointer_scale, theme)
+        self._pointer_drawn = (state.px(1), "")  # the scale and shape the arrow is drawn at
+        self.pointer = pointer_mark(state.px(1), theme)
         self.control = ft.Container(
             ft.Column(
-                [title_bar, ft.Stack([body, self.error, menu_layer, self.pointer], expand=True)],
+                [
+                    title_bar,
+                    ft.Stack(
+                        [body, self.error, menu_layer, self.form_layer, self.pointer], expand=True
+                    ),
+                ],
                 spacing=0,
             ),
             bgcolor=theme.screen,
@@ -539,7 +593,30 @@ class CalculatorView:
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
 
+    def _form_layer(self) -> None:
+        """A dialog on the screen (Handheld and Tablet views, decision 0047), over the page."""
+        self.form_layer = ft.Container(visible=False, expand=True)
+        self.form_scroll = screen_form.FormScroll()  # where its rows are scrolled to
+
     def refresh(self) -> None:
+        self._refresh()
+        self._screen_form()
+
+    def _screen_form(self) -> None:
+        """The dialog open on the screen, if any, drawn over the page."""
+        form = self.state.screen_form
+        self.form_layer.visible = form is not None
+        if form is None:
+            self.form_layer.content = None
+            return
+        look = screen_form.Look(
+            self.theme, self.state.px, self.body_size(), touch=self.touch_screen
+        )
+        self.form_layer.content = screen_form.draw(
+            form, look, lambda arg: self.on_action("form", arg), self.form_scroll
+        )
+
+    def _refresh(self) -> None:
         screen = self.state.screen()
         self.title.value = screen.title
         size = self.state.px(12)
@@ -833,11 +910,26 @@ class CalculatorView:
         """Put the arrow's tip at the pointer's place, or hide it."""
         mark = self.pointer
         scale = self.state.px(1)
-        if pointer.visible and scale != self._pointer_scale:  # zoomed: redraw the arrow
-            mark.content = pointer_mark(scale, self.theme).content
-            self._pointer_scale = scale
+        shape = self.pointer_shape if pointer.visible else ""
+        if pointer.visible and (scale, shape) != self._pointer_drawn:
+            mark.content = pointer_mark(scale, self.theme, shape).content  # zoomed, or reshaped
+            self._pointer_drawn = (scale, shape)
         mark.visible = pointer.visible
-        mark.left, mark.top = pointer.x, pointer.y
+        hot_x, hot_y = POINTER_SHAPES[shape][1] if shape in POINTER_SHAPES else (0.0, 0.0)
+        mark.left, mark.top = pointer.x - hot_x * scale, pointer.y - hot_y * scale
+
+    def pointer_moved(self, x: float, y: float, *, moved: bool = True) -> None:
+        """The keypad's pointer is at (`x`, `y`) in the body's frame, as `click_at`. A Graphs
+        page takes it as a mouse moving there (`GraphsView.pointer_at`), and says what shape
+        the arrow takes; anywhere else it is the plain arrow."""
+        shape = ""
+        if (
+            self._menu_view is None
+            and self.state.graphs is not None
+            and self.body.controls == [self.graphs_view.control]
+        ):
+            shape = self.graphs_view.pointer_at(x, y, moved=moved)
+        self.pointer_shape = shape
 
     def click_at(self, x: float, y: float) -> bool:
         """A click by the keypad's pointer at (`x`, `y`) in the body's frame. Returns whether the
@@ -855,6 +947,8 @@ class CalculatorView:
             self.statistics_view.control
         ]:
             return self.statistics_view.click_at(x, y)
+        if self.state.graphs is not None and self.body.controls == [self.graphs_view.control]:
+            return self.graphs_view.click_at(x, y)
         return self.history_click(x, y)
 
     def _pane_click(self, sheet: Spreadsheet, x: float, y: float) -> bool:
@@ -1100,6 +1194,7 @@ class CalculatorView:
             theme, on_action, lambda: state.scale, lambda: state.math_size, self._graph_extend
         )
         view.text_scale, view.touch = self.plot_text_scale, self.touch
+        view.drag_curves = lambda: state.system.drag_graphs
         return view
 
     def plot_text_scale(self) -> float:
@@ -1519,14 +1614,19 @@ class CalculatorView:
         if any(other.mark for other in panel.rows) or any(
             other.label.startswith(("✓", "●")) for other in panel.rows
         ):
-            parts.insert(1, label_text(row.mark, size=px(11), color=colour, width=px(10)))
+            mark = (
+                mark_control(row.mark, px(10), colour)
+                if row.mark in GLYPH_MARKS or not row.mark
+                else label_text(row.mark, size=px(11), color=colour, width=px(10))
+            )
+            parts.insert(1, mark)
         if wide and is_shortcut(row.hint):
             hint_colour = colour if on else theme.menu_hint
             parts.append(ft.Text(row.hint, size=px(11), color=hint_colour, no_wrap=True))
         if row.submenu:
             parts.append(label_text("▶", size=px(10), color=colour))
         line = ft.Container(
-            ft.Row(parts, spacing=px(4)),
+            ft.Row(parts, spacing=px(4), vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=(theme.accent if active and row.enabled else theme.key) if on else None,
             padding=ft.Padding.symmetric(horizontal=px(4)),
             height=px(LIST_ROW_H),  # fixed, so a pointer click can find the row
@@ -1632,52 +1732,53 @@ def settings_dialog(
     page: ft.Page, state: AppState, on_change: Callable[[], None], theme: Theme = DARK
 ) -> None:
     """Document Settings (FR-DOC-002): choices apply to every Problem when OK is pressed."""
-    current = state.document.settings
     fields: dict[str, ft.Dropdown] = {}
-
-    def dropdown(label: str, name: str, options: list[tuple[str, str]], value: str) -> ft.Control:
-        dropdown = ft.Dropdown(
-            label=label,
-            value=value,
-            options=[ft.DropdownOption(key=key, text=text) for key, text in options],
+    controls: list[ft.Control] = []
+    for box in state.settings_form().fields:  # the boxes the on-screen dialog has too
+        fields[box.name] = ft.Dropdown(
+            label=box.label,
+            value=box.default,
+            options=[ft.DropdownOption(key=key, text=text) for key, text in box.choices],
             width=240,
         )
-        fields[name] = dropdown
-        return dropdown
+        controls.append(fields[box.name])
 
-    def enum_options(enum: type[StrEnum]) -> list[tuple[str, str]]:
-        return [(member.value, member.name.title()) for member in enum]
-
-    digits = [f"float{n}" for n in range(1, 13)] + [f"fix{n}" for n in range(0, 10)]
-    controls = [
-        dropdown("Angle", "angle", enum_options(Angle), current.angle),
-        dropdown("Calculation mode", "calc", enum_options(Calc), current.calc),
-        dropdown("Real or complex", "domain", enum_options(Domain), current.domain),
-        dropdown("Display digits", "digits", [(d, d.title()) for d in digits], current.digits),
-        dropdown("Letter case", "case", enum_options(Case), current.case),
-        dropdown("Results as keyboard text", "ascii", enum_options(Ascii), current.ascii),
-        dropdown(
-            "Join conditions with",
-            "logic",
-            [("words", "and, or"), ("symbols", "∧, ∨")],
-            current.logic,
-        ),
-    ]
+    problems = ft.Text("", color=theme.problem_text, size=12)
 
     def apply() -> None:
         changes = {name: field.value for name, field in fields.items() if field.value}
-        state.document.use(updated(current, changes))
+        form = state.form
+        if form is not None and form.title == "Document settings":
+            # The boxes a lesson can name go through the open form, so its gate can judge them
+            found = state.finish_form({f.name: changes.get(f.name, "") for f in form.fields})
+            if found:
+                problems.value = "\n".join(found)
+                problems.update()
+                return
+        state.document.use(updated(state.document.settings, changes))
         page.pop_dialog()
         on_change()
+
+    def show(name: str, value: str) -> None:
+        fields[name].value = value
+        page.update()
+
+    def closed(_: object) -> None:
+        state.close_form()
+
+    form = state.form
+    if form is not None and form.title == "Document settings":
+        form.show, form.press = show, apply
 
     page.show_dialog(
         ft.AlertDialog(
             title=ft.Text("Document settings"),
-            content=ft.Column(controls, tight=True, spacing=12),
+            content=ft.Column([*controls, problems], tight=True, spacing=12),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: page.pop_dialog()),
-                ft.TextButton("OK", on_click=apply),
+                ft.TextButton("OK", on_click=lambda _: apply()),
             ],
+            on_dismiss=closed,
         )
     )
 
@@ -1694,8 +1795,11 @@ def system_settings_dialog(
     system = state.system
     start = ft.Dropdown(
         label="Start in",
-        value=system.start_mode.value,
-        options=[ft.DropdownOption(key=m.value, text=m.name.title()) for m in Mode],
+        value=system.start_mode.value if system.start_mode else AUTO_VIEW,
+        options=[
+            ft.DropdownOption(key=AUTO_VIEW, text="By window size"),
+            *(ft.DropdownOption(key=m.value, text=m.name.title()) for m in Mode),
+        ],
         width=240,
     )
     size = ft.Dropdown(
@@ -1727,22 +1831,30 @@ def system_settings_dialog(
         ],
         width=240,
     )
-    column_controls = ft.Checkbox(
-        label="Show keyboard-accessible column controls",
-        value=system.computer_column_controls,
+    # Simon, 2026-12-05: "Can we have a setting to disable dragging graphs!"
+    drag_graphs = ft.Checkbox(
+        label="Drag graphs to change their functions",
+        value=system.drag_graphs,
+        tooltip="Off: a drag on a curve moves the plane; labels and points still move",
     )
+    # Simon, 2026-12-05: one setting for the column headers and the keyboard's column buttons,
+    # and clear that it is for Computer view only
     column_headers = ft.Checkbox(
-        label="Show column headers (drag a column by its name)",
+        label="Column headers and buttons (Computer view only)",
         value=system.computer_column_headers,
+        tooltip=(
+            "A header on each column to drag it by, and move and resize buttons that Tab reaches"
+        ),
     )
 
     def apply() -> None:
-        system.start_mode = Mode(start.value or system.start_mode)
+        chosen = start.value or AUTO_VIEW
+        system.start_mode = None if chosen == AUTO_VIEW else Mode(chosen)
         system.letters = letters.value or system.letters
         system.touchpad_pointer = steer.value == "touchpad"
+        system.drag_graphs = bool(drag_graphs.value)
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)
         system.zoom = round((zoom.value or 100) / 100, 2)
-        system.computer_column_controls = bool(column_controls.value)
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
@@ -1756,8 +1868,8 @@ def system_settings_dialog(
                 zoom_row,
                 letters,
                 steer,
-                column_controls,
                 column_headers,
+                drag_graphs,
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())
                 if on_appearance is not None
                 else ft.Container(),
@@ -1835,11 +1947,35 @@ class _WizardClosing:
         self.closed = True
         self.page.pop_dialog()
 
+    def cancel(self) -> None:
+        self.close()
+        self.state.close_form()
+
     def dismissed(self) -> None:
+        if not self.closed:
+            self.state.close_form()
         if not self.closed and self.wizard.back:
             self.closed = True
             self.state.escape_wizard(self.wizard)
             self.on_change()
+
+
+def _lesson_hooks(
+    page: ft.Page,
+    state: AppState,
+    wizard: Wizard,
+    boxes: dict[str, WizardFieldControl],
+    ok: Callable[[], None],
+) -> None:
+    """Let a lesson's Show me put values in the boxes and press OK (SDD-17 section 6.4)."""
+
+    def show(name: str, value: str) -> None:
+        _set_wizard_value(boxes[name], value)
+        page.update()
+
+    form = state.form
+    if form is not None and form.title == wizard.title:
+        form.show, form.press = show, ok
 
 
 def wizard_dialog(
@@ -1911,13 +2047,15 @@ def wizard_dialog(
     closing = _WizardClosing(page, state, wizard, on_change)
 
     def ok() -> None:
-        found = wizard.problems(values())
+        found = state.wizard_problems(wizard, values())
         if found:
             report("\n".join(found))
             return
         closing.close()
         state.finish_wizard(wizard, values())
         on_change()
+
+    _lesson_hooks(page, state, wizard, boxes, ok)
 
     first = next((box for box in boxes.values() if isinstance(box, ft.TextField)), None)
     if first is not None:
@@ -1929,7 +2067,7 @@ def wizard_dialog(
     )
     actions: list[ft.Control] = [
         ft.TextButton("OK", on_click=lambda _: ok()),
-        ft.TextButton("Cancel", on_click=lambda _: closing.close()),
+        ft.TextButton("Cancel", on_click=lambda _: closing.cancel()),
     ]
     if live is not None:
         actions.insert(0, ft.TextButton("Calculate", on_click=lambda _: calculate(focused[0])))

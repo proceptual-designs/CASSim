@@ -168,6 +168,39 @@ def with_comma(seq: Seq) -> Seq:
     )
 
 
+def ten_digits(seq: Seq, *, rounded: bool = False) -> Seq:
+    """A decimal below 1 in ten digits with its leading 0, as the EL-531, HP 10s and TI MultiView
+    show one: 0.774596669, not 0.7745966692 (emulator checks 1 and 2: their r). The HP cuts the
+    last digit off (cos 30° is 0.866025403, check 1); the TI rounds it (0.866025404, SmartView
+    A7) when `rounded`."""
+    if len(seq) != 1 or not isinstance(seq[0], Text):
+        return seq
+    text = seq[0].text
+    sign = "−" if text.startswith("−") else ""
+    whole, _, rest = text.removeprefix(sign).partition(".")
+    if whole != "0" or len(rest) <= 9 or not rest.isdigit():  # noqa: PLR2004
+        return seq
+    if rounded:
+        nine = Decimal(f"0.{rest}").quantize(Decimal("1e-9"), ROUND_HALF_UP)
+        if nine >= 1:
+            return (Text(f"{sign}1"),)
+        rest = f"{nine:f}"[2:]
+    cut = rest[:9].rstrip("0")
+    return (Text(f"{sign}0.{cut}" if cut else "0"),)
+
+
+def with_thousands(seq: Seq) -> Seq:
+    """A plain decimal answer with a separator between thousands (1,150 on the HP 10s)."""
+    if len(seq) != 1 or not isinstance(seq[0], Text):
+        return seq
+    text = seq[0].text
+    sign = "−" if text.startswith("−") else ""
+    whole, point, rest = text.removeprefix(sign).partition(".")
+    if not whole.isdigit() or len(whole) < 4:  # noqa: PLR2004
+        return seq
+    return (Text(f"{sign}{int(whole):,}{point}{rest}"),)
+
+
 def _fixed(d: Decimal, places: int) -> str:
     return _plain(d.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP), trim=False)
 
@@ -279,8 +312,10 @@ def exact(value: Number, setup: Setup, *, mixed: bool) -> Seq | None:
     return None if q is None else fraction(q, setup, mixed=mixed)
 
 
-def dms(x: float) -> Seq:
-    """Degrees, minutes and seconds (FR-FX-DSP-008)."""
+def dms(x: float, *, degree_marks: bool = False) -> Seq:
+    """Degrees, minutes and seconds (FR-FX-DSP-008): 3°0'0", as the fx-82, SX-II, EL-531 and TI
+    MultiView show it (emulator check 2, A3). `degree_marks` puts ° after all three, as the HP
+    10s showed in check 1 (B6)."""
     sign = "−" if x < 0 else ""
     total = Decimal(repr(abs(x))) * 3600
     seconds_total = _significant(total, 12) if total else Decimal(0)
@@ -293,7 +328,8 @@ def dms(x: float) -> Seq:
     if minutes >= 60:  # noqa: PLR2004
         minutes -= 60
         degrees += 1
-    return (Text(f"{sign}{int(degrees)}°{int(minutes)}°{_plain(seconds)}°"),)
+    minute, second = ("°", "°") if degree_marks else ("′", "″")  # noqa: RUF001
+    return (Text(f"{sign}{int(degrees)}°{int(minutes)}{minute}{_plain(seconds)}{second}"),)
 
 
 def show(  # noqa: PLR0911, PLR0913
@@ -304,6 +340,7 @@ def show(  # noqa: PLR0911, PLR0913
     mixed: bool | None = None,
     eng: int | None = None,
     prefer_exact: bool = True,
+    degree_marks: bool = False,
 ) -> Seq:
     """The answer line for a value. `form` follows S⇔D, ° ' " and ENG; `mixed` follows
     SHIFT S⇔D (None means the SETUP fraction setting)."""
@@ -314,11 +351,13 @@ def show(  # noqa: PLR0911, PLR0913
     if isinstance(value, Pair):
         first = to_text(show(value.first, setup))
         second = to_text(show(value.second, setup))
+        if value.first_name == "q":  # the TI-34's int÷: 3r2 (TI-SmartView, F1)
+            return (Text(f"{first}r{second}"),)
         return (Text(f"{value.first_name}={first}, {value.second_name}={second}"),)
     as_mixed = setup.fraction == "ab/c" if mixed is None else mixed
     x = float(value)
     if form == "dms":
-        return dms(x)
+        return dms(x, degree_marks=degree_marks)
     if form == "eng":
         return decimal(x, setup, eng=eng if eng is not None else engineering_exponent(x))
     if form == "percent":  # the TI MultiView's ▸%: 1/5 is 20%

@@ -28,6 +28,7 @@ import argparse
 import compileall
 import functools
 import hashlib
+import io
 import json
 import py_compile
 import re
@@ -349,13 +350,16 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   };
   // Flutter marks its context-menu hit regions with this cursor. Decide on pointerdown, before
   // the worker opens a menu and changes the cursor; cancelling later from Python is too late.
+  // What a drag moves on a Graphs page shows a move or resize cursor instead, and has a CASSim
+  // menu too (a splitter shows one as well, and has no menu of the browser's worth keeping).
+  var contextCursors = new Set(["context-menu", "move", "nesw-resize", "ew-resize"]);
   var contextClick = null;
   window.addEventListener("pointerdown", function (e) {
     contextClick = null;
     if (e.button !== 2 || !e.composedPath().some(function (n) {
       return n instanceof Element && n.tagName === "FLUTTER-VIEW";
     })) return;
-    contextClick = {custom: getComputedStyle(e.target).cursor === "context-menu",
+    contextClick = {custom: contextCursors.has(getComputedStyle(e.target).cursor),
       browser: e.ctrlKey};
     // The physical Ctrl+right-click is for the browser, not the calculator.
     if (contextClick.browser) e.stopPropagation();
@@ -1351,7 +1355,16 @@ def build_site(site: Site, dist: Path | None = None) -> Path:
     return dist
 
 
+def utf8_output() -> None:
+    """Print UTF-8 whatever the console's code page: the size report names products such as
+    `CASSimᵝ`, which a Windows console's cp1252 cannot encode."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> None:
+    utf8_output()
     parser = argparse.ArgumentParser(description=__doc__)
     known = bundles()
     parser.add_argument("--site", help="build this site's Worker (cassim.sites) into build/<it>")

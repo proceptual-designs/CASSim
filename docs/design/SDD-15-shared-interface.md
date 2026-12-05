@@ -83,7 +83,7 @@ A setting appears in one place only. Remembered states:
 
 | Remembered per browser | Saved in the document | Not remembered |
 |---|---|---|
-| The theme and colour changes; Start in; which panels show (keypad, tutorials, sidebar), except on a phone; how the Nspire's centre key steers the pointer; column splits and zoom; editor preferences; the calculator model; the Scientific app's TABLE extra and hyp names | Maths settings (angle, number mode, display format, the Scientific app's exact-surds extra); trace orientation; which page is open | Fullscreen; open menus; collapsed panes; a view chosen during a session |
+| The theme and colour changes; Start in; which panels show (keypad, tutorials, sidebar), except on a phone; how the Nspire's centre key steers the pointer and whether a drag on a Graphs curve rewrites it; column splits and zoom; editor preferences; the calculator model; the Scientific app's TABLE extra and hyp names | Maths settings (angle, number mode, display format, the Scientific app's exact-surds extra); trace orientation; which page is open | Fullscreen; open menus; collapsed panes; a view chosen during a session |
 
 ## 7. Colour schemes
 
@@ -95,6 +95,7 @@ There is one theme choice for the whole of CASSim, saved shell-wide as `theme_na
 
 - `cassim.app.theme.Theme` holds the shared tokens: page, panels, text, accent, menus, error, attention, warning, success and focus.
 - An app's own tokens go in a skin derived from the shared theme under the same preset names. That covers Scientific's chassis, LCD and key faces, and the Nspire's key styles.
+- A key's name in a lesson's words (the Tutorials panel, SDD-17 section 3.4) is drawn as a keycap: bold, in the colours of the handheld's light keys (`key_styles["nav"]`, its fill and text), which stand out on the panel in every preset. No other key styling is used in running text.
 - No literal colours in UI code: every colour comes from a token. The tokens to add first are `attention`, `warning`, `success`, `chip_edge` and `line_highlight` (section 10).
 - The whole app follows the theme, including its toolbars and top bar.
 - A test checks every token with `contrast()` in each preset: at least 4.5 : 1 for text and 3 : 1 for borders and focus rings.
@@ -115,8 +116,8 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 | View | What it is | Nspire | Pseudocode & Python | Scientific |
 |---|---|---|---|---|
 | Computer | Keyboard and mouse first: the toolbar, side panels, resizable columns, a large work area | Sidebar, workspace, optional keypad | Code and Console beside Run controls, Symbols and Trace, with a splitter | Calculator beside the tutorials, with menu bar and chips |
-| Tablet | Handheld with two columns side by side, with targets sized for touch | Display beside keypad | The two columns, without the splitter | Calculator beside the tutorials |
-| Handheld | One column: the device as it looks, scaled to fit | Display above keypad | Columns stacked in reading order | Calculator only, with tutorials below |
+| Tablet | Handheld with two columns side by side, with targets sized for touch | Display beside keypad, at first as tall as the keys (more lines than the handheld's); a grip at the display's bottom-right corner makes it wider or narrower and taller or shorter, the keys taking the rest, the corner following the pointer, kept for the visit (Simon, 2026-12-05) | The two columns, without the splitter | Calculator beside the tutorials |
+| Handheld | One column: the device as it looks, scaled to fit | Display above keypad, the display as wide as the keys, every time the view opens, away from a phone (SDD-17 section 3.1; Simon, 2026-12-05); a splitter drag lasts until the view changes and is not saved | Columns stacked in reading order | Calculator only, with tutorials below |
 
 All three views work by touch, mouse and keyboard. An app that cannot sensibly offer a view leaves it out of the menu.
 
@@ -134,11 +135,13 @@ The constants, the tests and the dialog width rule live in `cassim.app.sizes`. A
 
 - Every control works by tap. Nothing needs hover, right-click or a modifier key: a hover hint also shows on long press, and a context menu also opens on long press.
 - Touch targets are at least 48 px in Tablet and Handheld (Material), and at least 40 px in Computer, where the hit area may be larger than what is drawn. That includes splitters, resize grips and drag handles.
-- Typing in a text box on a touch screen brings up the on-screen keyboard (the Nspire's `soft_keys.py` does this today).
+- Typing in a text box on a touch screen brings up the on-screen keyboard (the Nspire's `soft_keys.py` does this today). A calculator's own dialogs in Handheld and Tablet are the exception: they are on the device's screen and its keys type into them (section 9.6).
 
 ### 8.4 Choosing the view
 
 On the first visit the screen size picks the view, and keeps picking it on resize until the person chooses one. After that, Settings ▸ Start in decides which view each launch opens in. A view chosen during a session lasts until the app is closed and is not saved.
+
+**A calculator starts in Tablet or Handheld (Simon, 2026-12-05).** The Nspire and the ClassPad open in Tablet view on a large window and in Handheld on a phone (Tablet on its side): Computer view does not look like the device a student practises on, so it opens only when chosen, from the CASSim menu for the session or, in the Nspire, by Settings ▸ Start in, whose first choice is now *By window size*. The Nspire tells a choice from the old default this way: its settings now keep `start_view` (null when not chosen); an older save has only `start_mode`, written with every setting and `computer` by default, so a saved `computer` there counts as not chosen, while `tablet` or `handheld` there was a choice. The Scientific app is different and keeps its views and default: it always shows the handheld, with the display and the key-press history beside it, its display never apart from the keys. Pseudocode & Python keeps Computer. The browser tests name the view in the address (`#/debug/computer`, `#/classpad/debug/handheld`, read by `cassim.app.sizes.route_view`) rather than relying on the window's size.
 
 ## 9. Dialogs and wording
 
@@ -194,6 +197,18 @@ The app supplies only its noun ("document", "program", "calculation") and its fi
 ### 9.5 Running code
 
 The Pseudocode & Python runner is sandboxed, so Run runs at once, with no permission prompt (decision 0040). No user code runs as Python: a Pseudocode program, a Python program (translated to pseudocode first) and a Console line all go through CASSim's own interpreter. Code that arrives from Open, Import, an example or a share link never runs by itself: it waits for Run. Stop must end a run within 1 s.
+
+### 9.6 A calculator's dialogs on its screen (decision 0047, Simon 2026-12-05)
+
+In Handheld and Tablet views a calculator's own dialogs (a menu command's dialog, Document settings, Window settings, Table settings and the rest) open inside the device's screen, over the page, as on the handheld; in Computer view they are Flet `AlertDialog`s as in section 9.1. CASSim's own dialogs (Settings, Appearance, Open, Save as, the questions) stay Flet's in every view.
+
+- **One implementation for every device.** `cassim.device.screen_form.ScreenForm` is the dialog as data: its boxes (the `Field`s a `Wizard` has: text, choice or toggle), their values, the focus, the text cursor and the message of a box that will not do; keys arrive as the device's `Binding`s and the buttons call back to the owner. `cassim.app.screen_form.draw` draws it from the shared theme: the title in the accent, a row per box (label, then box), the message in `dialog_problem_text` straight under the rows, the buttons at the foot in the device's order (the Nspire's OK, Cancel; Calculate first in a live dialog). It is sized to the screen (300 screen pixels wide when there is room). Every part has a fixed height (`measure`), so the dialog is as tall as its parts, with no blank above the message (Simon, 2026-12-05).
+- **Scrolling (Simon, 2026-12-05).** When the rows do not fit, they scroll by CASSim's own arithmetic inside a clipped window, following the focus and keeping their place at every redraw (a key typed in a low box of the Finance Solver had sent them back to the top). A scroll bar at the right shows where they are, with ▲ and ▼ at its ends as on the handheld: a tap steps a row; a drag on the rows and the mouse wheel move them too.
+- **Choice boxes (Simon's choice, 2026-12-05).** A choice box shows ▾ (▴ while open). One tap opens its list; a tap on an option sets it and closes the list. The open list lies over the rows below the box, never pushing them down, or over the rows above when there is more room there; it keeps inside the screen, scrolls when long and opens with the chosen option in view. Its options are the screen's text on the screen's ground, the chosen one in the accent: 4.5:1 or more in every theme. The keypad route is unchanged: ▲ ▼ (◀ ▶) change the value, and Enter or Esc close an open list.
+- **No system keyboard.** The boxes are drawn, not Flutter text fields, so nothing takes the browser's focus and a phone or tablet keeps its keyboard down. The device's keypad and the computer's keyboard type into the focused box. A small keyboard button at the dialog's foot turns the focused text box into a text field for the system keyboard, until it is pressed again; it is never on by itself, and it is greyed while the focus is not in a text box. It is on every touch screen's dialog, whatever has the focus (Simon, 2026-12-05: drawn only while a text box had the focus, he saw none), and not on a computer, whose own keyboard types into the boxes (Simon, 2026-12-05).
+- **Keys.** Tab and shift+Tab go round the boxes and the buttons; the focus arriving at a text box selects its text, so typing replaces it; ◀ ▶ Home End move the cursor; del and Delete delete; clear empties the box; ▲ ▼ (and ◀ ▶ on a choice) change a choice box, ▲ ▼ move between text boxes; space flips a toggle; Enter is OK, or the focused button, or Calculate in a live dialog's box; Esc closes an open choice list, else is Cancel (or back to the dialog before, where there is one). A tap focuses a box (on a choice box it also opens the list), and a tap on an option picks it. The dialog is modal: a tap outside it does nothing.
+- **What does not change.** Each dialog's boxes, defaults, checks and what OK pastes or sets are the same as in Computer view; only where it is drawn and how it is typed into differ.
+- **Devices.** The Nspire draws it over the page under the screen's title bar. The ClassPad (decision 0047 item 10, SDD-16 section 5.3) draws it over the menu bar, toolbar and work area, above the soft keyboard, with OK, Cancel (and View Window's Default) in its order; its EXE goes on to the next box, as the device's does. A lesson's target in the dialog (the box a step fills, then OK) can be ringed in the lesson's colour (`Look.glow`): the ClassPad's lessons do this, the Nspire's do not.
 
 ## 10. Where the code differs (2026-11-26)
 

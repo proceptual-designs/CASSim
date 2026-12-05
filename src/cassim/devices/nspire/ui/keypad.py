@@ -68,6 +68,9 @@ class Keypad:
         self.needs_attention = False
         self.attention_tooltip = "CASSim menu"
         self.theme = theme
+        # A tutorial's next key, by its keymap name (`enter`, `ctrl+enter`): it is ringed, the
+        # modifier first and then the key (SDD-17 section 5.3)
+        self.glow = ""
         self.control = ft.Column(spacing=KEY_GAP, tight=True)
         self._look: tuple[object, ...] | None = None
         self.refresh()
@@ -87,6 +90,7 @@ class Keypad:
             self.installable,
             self.needs_attention,
             self.theme,
+            self.glow,
         )
         if look == self._look:
             return
@@ -213,6 +217,8 @@ class Keypad:
         stick = key.name == STICK_KEY and self.on_stick is not None
         held_arrow = key.name in {"left", "right", "up", "down"} and bool(self.on_arrow_hold)
         outline = theme.shift_outline if key.name == "shift" else theme.key_outline
+        modifier, _, plain = self.glow.rpartition("+")
+        glowing = key.name == (modifier if modifier and state.pending != modifier else plain)
         box = ft.Container(
             ft.Column(
                 body,
@@ -225,7 +231,9 @@ class Keypad:
             height=height,
             alignment=ft.Alignment.CENTER,
             bgcolor=fill,
-            border=ft.Border.all(state.kpx(2), outline)
+            border=ft.Border.all(state.kpx(2.5), theme.panel_accent)
+            if glowing and self.glow
+            else ft.Border.all(state.kpx(2), outline)
             if key.outline or key.name == "shift"
             else ft.Border.all(state.kpx(1), theme.key_edge)
             if theme.key_edge != theme.background

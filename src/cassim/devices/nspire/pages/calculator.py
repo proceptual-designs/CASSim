@@ -26,7 +26,7 @@ from cassim.device.editor import (
     substitute_ans,
 )
 from cassim.device.editor import Row as EditorRow
-from cassim.device.editor_ast import row_from_text
+from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.recall import full_selection
@@ -86,7 +86,7 @@ class Calculator:
         # evaluations, Clear History and deleted pairs; an operator typed first gets `Ans`.
         self.entry: EntrySession[tuple[Entry, ...]] = EntrySession(
             self.clipboard,
-            EntryRules(ans_prefix=True),
+            EntryRules(ans_prefix=True, nspire=True),
             keep=lambda: tuple(self.history),
             restore=self._restore_history,
             on_key=self._unpick,
@@ -147,6 +147,9 @@ class Calculator:
                 "clear": lambda arg: arg == "history" and _done(self.clear_history()),
                 "copy": lambda _: self.recall is not None and _done(self._copy_recalled()),
                 "cut": lambda _: self.recall is not None and _done(self._copy_recalled()),
+                # shift+Up and shift+Down do nothing to a picked history row: no selection of
+                # several lines, and the row stays picked (emulator run 8, R8-FU-9)
+                "select_cells": lambda _: self.recall is not None,
                 "up": lambda _: _done(self._vertical(up=True)),
                 "down": lambda _: _done(self._vertical(up=False)),
                 "enter": lambda _: _done(self._enter(approximate=False)),
@@ -442,8 +445,10 @@ class Calculator:
         previous = self._ans_entry()
         if previous is not None:
             shown.root = substitute_ans(shown.root, previous.result.full or previous.result.text)
+        written = linear_text(shown.root) if shown.root != self.editor.root else text
+        shown.root = _stacked(shown.root)
         entry = Entry(
-            linear_text(shown.root) if shown.root != self.editor.root else text,
+            written,
             shown.latex(cursor=False),
             result,
             approximate,
@@ -460,6 +465,25 @@ class Calculator:
 def _done(_: object = None) -> bool:
     """For an action table: the key was taken (whatever the action returned)."""
     return True
+
+
+def _has_slash(row: EditorRow) -> bool:
+    """Whether `row`, or a slot of a template in it, has a typed `/`."""
+    return any(
+        node == "/" or (isinstance(node, Template) and any(_has_slash(s) for s in node.slots))
+        for node in row
+    )
+
+
+def _stacked(row: EditorRow) -> EditorRow:
+    """The entry as the history draws it: a typed `/` is drawn as a stacked fraction once the
+    entry is run (`1/3+1/6` and `180/9`: emulator run 8, tutorials T1, T2 and T6), through the
+    parser so the value cannot change. An entry the parser cannot read (a statement such as
+    `Define`) stays as typed."""
+    if not _has_slash(row):
+        return row
+    tree = result_row(linear_text(row))
+    return row if tree is None else copy.deepcopy(list(tree))
 
 
 def _has_empty_template(row: EditorRow) -> bool:

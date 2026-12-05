@@ -1,5 +1,6 @@
-"""The Graphs page's Actions: Attributes, Text, Coordinates and Equations, Calculate, and dragging
-points, text and labels (emulator check 6, run 7: R7-B2, R7-B8, R7-B9 and R7-B10).
+"""The Graphs page's Actions: Attributes, Text, Coordinates and Equations, Calculate, Hide/Show,
+Delete all, Select Region, and dragging points, text, labels and curves (emulator check 6, run 7:
+R7-B2, R7-B8, R7-B9 and R7-B10; run 8: R8-B2 to R8-B7 and R8-FU-3).
 
 Requirements: FR-GRAPH-008.
 """
@@ -8,9 +9,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
-from cassim.devices.nspire.pages import graph_actions, graph_tools
+from cassim.device.keys import Binding
+from cassim.devices.nspire.pages import graph_actions, graph_context, graph_drag, graph_tools
 from cassim.devices.nspire.pages import graphs as graphs_page
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import Graphs, dump_graphs
@@ -82,7 +86,8 @@ def test_a_redefined_function_gets_its_label_back_beside_the_curve() -> None:
 
 
 def test_attributes_change_how_a_graph_is_drawn_and_are_saved() -> None:
-    """R7-B8: thick and dashed; discrete as 25 points; the label in style 5, y=x+1."""
+    """R7-B8: thick and dashed; discrete as 25 points; the label in style 5, y=x+1 (the view
+    typesets it; the scene draws no second label)."""
     graphs = graphs_with("x+1")
     values = {"weight": "2", "style": "2", "label": "5", "discrete": "0", "points": "25"}
     graph_tools.perform(graphs, f"attributes:f1:{json.dumps(values)}")
@@ -91,7 +96,9 @@ def test_attributes_change_how_a_graph_is_drawn_and_are_saved() -> None:
     lines = [shape for shape in curves.shapes if isinstance(shape, Polyline)]
     assert lines
     assert (lines[0].stroke.width, lines[0].stroke.dashed) == (4.5, True)
-    assert [s.text for s in curves.shapes if isinstance(s, Label)] == ["y=x+1"]
+    assert not [s for s in curves.shapes if isinstance(s, Label)]
+    entry = graphs.functions[0]
+    assert graph_actions.label_latex(entry, graphs.attributes["f1"].label) == f"y={entry.latex}"
     values["discrete"] = "1"
     graph_tools.perform(graphs, f"attributes:f1:{json.dumps(values)}")
     curves = graphs.scene(400, 400).layer("curves")
@@ -117,8 +124,9 @@ def test_attributes_dialog_lists_the_devices_rows() -> None:
 
 
 def test_text_coordinates_and_calculate_put_text_on_the_page() -> None:
-    """R7-B10: Text places typed text; Coordinates and Equations labels a kept point with its
-    coordinates and a curve with its equation; Calculate works an expression out beside it."""
+    """R7-B10: Text places typed text; Calculate works an expression out beside it. R8-B7:
+    Coordinates and Equations on a function's curve does nothing (run 7's guess, the curve's
+    equation, was wrong); on a kept point it labels the coordinates."""
     graphs = graphs_with("x^2")
     graph_tools.perform(graphs, "tool:text")
     graph_tools.perform(graphs, "tap:300,100")
@@ -129,10 +137,13 @@ def test_text_coordinates_and_calculate_put_text_on_the_page() -> None:
     assert [item.text for item in graphs.texts] == ["3+4", "7"]
     graph_tools.perform(graphs, "tool:coordinates")
     graph_tools.perform(graphs, "tap:200,200")  # on x² at the origin
-    assert graphs.texts[-1].text == "f1(x)=x^2"
+    assert [item.text for item in graphs.texts] == ["3+4", "7"]
+    graphs.objects.append(AnalysisObject("point", ("f1",), (1.0,)))  # (1, 1): screen (220, 180)
+    graph_tools.perform(graphs, "tap:220,180")
+    assert graphs.texts[-1].text == "(1, 1)"
     text = graphs.scene(400, 400).layer("text")
     assert text is not None
-    assert [s.text for s in text.shapes if isinstance(s, Label)] == ["3+4", "7", "f1(x)=x^2"]
+    assert [s.text for s in text.shapes if isinstance(s, Label)] == ["3+4", "7", "(1, 1)"]
 
 
 def test_the_graphs_menu_has_actions_and_graph_entry_numbered_as_on_the_device() -> None:
@@ -144,14 +155,19 @@ def test_the_graphs_menu_has_actions_and_graph_entry_numbered_as_on_the_device()
     assert [(item.key, item.label, item.enabled) for item in actions.items] == [
         ("1", "Pointer", True),
         ("2", "Select", True),
-        ("3", "Hide/show", False),
+        ("3", "Hide/show", True),
         ("4", "Attributes", True),
         ("5", "Set conditions", False),
-        ("6", "Delete all", False),
+        ("6", "Delete all", True),
         ("7", "Text", True),
         ("8", "Coordinates and equations", True),
         ("9", "Calculate", True),
         ("A", "Redefine", False),
+    ]
+    assert [(item.label, item.enabled) for item in actions.items[1].items] == [
+        ("Region", True),
+        ("Image", False),
+        ("Grid", False),
     ]
     templates = entry.items[2]
     assert templates.label == "Equation templates"
@@ -199,3 +215,377 @@ def test_attributes_problems_show_in_the_dialog_and_a_loaded_step_is_kept() -> N
     graph_actions.apply_attributes(graphs, "f1", {"weight": "2", "discrete": "1", "points": "40"})
     assert graphs.attributes["f1"].step == 0.5
     assert graphs.attributes["f1"].weight == 2
+
+
+def test_a_label_shows_as_soon_as_a_graph_is_entered() -> None:
+    """R8-B2: `f1(x)=x²` beside the curve straight after Enter, label style 3 of 5; Attributes
+    can change it (style 1 is the name alone)."""
+    graphs = graphs_with("x^2")
+    entry = graphs.functions[0]
+    assert graph_actions.label_latex(entry, graph_actions.DEFAULT_LABEL_STYLE) == (
+        rf"\mathbf{{f1}}(x)={entry.latex}"
+    )
+    assert graph_actions.label_latex(entry, 1) == r"\mathbf{f1}"
+
+
+def test_dragged_coefficients_are_rounded_to_two_decimal_places() -> None:
+    """R8-B3: 0.73, 6.82, 2.77 (a hundredth, not two significant figures); a trailing zero is
+    dropped (0.4, 1.2, 1.7)."""
+    assert [graph_drag.shown(v) for v in (0.7349, 6.8213, 0.4, 1.2, 1.70, 2.0, -0.004)] == [
+        "0.73",
+        "6.82",
+        "0.4",
+        "1.2",
+        "1.7",
+        "2",
+        "0",
+    ]
+
+
+def _drag(graphs: Graphs, start: tuple[float, float], end: tuple[float, float]) -> str:
+    """Drag function f1's curve from graph point `start` to `end`; its new expression."""
+    window, (width, height) = graphs.window, graphs.viewport_size
+    x0, y0 = window.to_screen(*start, width, height)
+    x1, y1 = window.to_screen(*end, width, height)
+    graph_tools.perform(graphs, f"drag_curve:0,{x0!r},{y0!r},{x1!r},{y1!r}")
+    return graphs.functions[0].expression
+
+
+def test_a_curve_grabbed_at_a_zero_or_the_vertex_is_translated() -> None:
+    """R8-B3: 2·sin(x) grabbed at the zero x = -2π and moved (0.73, 0.4) is 2·sin(x-0.73)+0.4;
+    again by (0.22, 1.5) from 2·sin(x-6.82)+2.77 gives 2·sin(x-7.04)+4.27; x² grabbed at its
+    vertex and moved to (2.01, -1.2) is (x-2.01)²-1.2."""
+    graphs = graphs_with("2*sin(x)")
+    assert _drag(graphs, (-6.28, 0), (-5.55, 0.4)) == "2*sin(x-0.73)+0.4"
+    graphs.submit(0, "2*sin(x-6.82)+2.77")
+    assert _drag(graphs, (6.82, 2.77), (7.04, 4.27)) == "2*sin(x-7.04)+4.27"
+    graphs.submit(0, "x^2")
+    assert _drag(graphs, (0, 0), (2.01, -1.2)) == "(x-2.01)^2-1.2"
+
+
+def test_a_curve_grabbed_near_an_extremum_or_on_an_arm_is_stretched() -> None:
+    """R8-B3: 2·sin(x) grabbed near its minimum (-7.85, -2) and let go at (-6.95, -1.7) is
+    1.7·sin(1.13·x); (x-2.01)²-1.2 grabbed on its arm and pulled up is stretched about its
+    vertex, 1.71·(x-2.01)²-1.2."""
+    graphs = graphs_with("2*sin(x)")
+    assert _drag(graphs, (-7.85, -2), (-6.95, -1.7)) == "1.7*sin(1.13*x)"
+    graphs.submit(0, "(x-2.01)^2-1.2")
+    assert _drag(graphs, (3.4, 0.732), (3.4, 2.1)) == "1.71*(x-2.01)^2-1.2"
+
+
+def test_other_curves_are_translated_and_a_drag_is_one_undo_step() -> None:
+    """A line keeps its form; anything else has x replaced by (x-h) (R7-B2). ctrl+Z on the page
+    puts the function back (R8-B3: undone each time)."""
+    graphs = graphs_with("x+1")
+    assert _drag(graphs, (3, 4), (4, 4.5)) == "x+0.5"
+    graphs.submit(0, "ln(x)")
+    assert _drag(graphs, (1, 0), (2, 0)) == "ln(x-1)"
+    assert graphs.undo()
+    assert graphs.functions[0].expression == "ln(x)"
+    assert graphs.redo()
+    assert graphs.functions[0].expression == "ln(x-1)"
+
+
+def test_repeated_drags_keep_the_function_short() -> None:
+    """Simon, 2026-12-05: "repeated transformations need to simplify their function
+    expression, otherwise it gets crazy". The shift goes into an x-h already there and the rise
+    into the number at the end (decision 0034, item 19)."""
+    graphs = graphs_with("ln(x)")
+    assert _drag(graphs, (1, 0), (2, 0.5)) == "ln(x-1)+0.5"
+    assert _drag(graphs, (2, 0.5), (3, 1)) == "ln(x-2)+1"
+    assert _drag(graphs, (3, 1), (1, 0)) == "ln(x)"
+    graphs.submit(0, "x^3-2*x")
+    assert _drag(graphs, (0, 0), (1, 1)) == "(x-1)^3-2*(x-1)+1"
+    assert _drag(graphs, (1, 1), (3, 0)) == "(x-3)^3-2*(x-3)"
+
+
+def test_hide_show_greys_hidden_graphs_while_on_and_hides_them_after() -> None:
+    """R8-B5: with Hide/Show on a click turns a graph grey (hidden); after Esc it is gone, and
+    choosing Hide/Show again shows it grey, where a click brings it back."""
+    graphs = graphs_with("x+1")
+    graph_tools.perform(graphs, "tool:hide_show")
+    on_line = graphs.window.to_screen(3, 4, 400, 400)
+    graph_tools.perform(graphs, f"tap:{on_line[0]},{on_line[1]}")
+    assert not graphs.functions[0].visible
+    curves = graphs.scene(400, 400).layer("curves")
+    assert curves is not None
+    assert {shape.stroke.colour for shape in curves.shapes if isinstance(shape, Polyline)} == {
+        "axis"
+    }
+    graph_tools.perform(graphs, "escape")
+    curves = graphs.scene(400, 400).layer("curves")
+    assert curves is not None
+    assert not curves.shapes
+    graph_tools.perform(graphs, "tool:hide_show")
+    graph_tools.perform(graphs, f"tap:{on_line[0]},{on_line[1]}")
+    assert graphs.functions[0].visible
+
+
+def test_delete_all_asks_first_and_undo_brings_everything_back() -> None:
+    """R8-B5: Delete all asks; Yes removes every graph and label, the window stays; ctrl+Z
+    restores them."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.submit(1, "2*sin(x)")
+    graphs.texts.append(graph_actions.TextObject(1, 2, "note"))
+    asked: list[tuple[str, str]] = []
+
+    def ask(title: str, _message: str, action: str, then) -> None:
+        asked.append((title, action))
+        then()
+
+    state.ask_confirm = ask
+    graphs.entry_shown = False
+    state.run_action("graphs", "ask:delete_all")
+    assert asked == [("Delete everything on this page?", "Delete all")]
+    assert [entry.expression for entry in graphs.functions] == [""]
+    assert not graphs.texts
+    state.run_action("undo", "")
+    assert [entry.expression for entry in graphs.functions if entry.expression] == [
+        "x^2",
+        "2*sin(x)",
+    ]
+    assert [item.text for item in graphs.texts] == ["note"]
+
+
+def test_select_region_takes_what_the_rectangle_touches_and_del_deletes_it() -> None:
+    """R8-FU-3: click, move, click draws the rectangle; every whole object it touches is
+    selected (a short piece of f2 is enough); the keypad's del deletes the selection, and
+    choosing a tool drops it."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2-4")
+    graphs.submit(1, "x+1")
+    graphs.window = Window(-10, 10, -10, 10)
+    graphs.scene(400, 400)
+    graph_tools.perform(graphs, "tool:region")
+    for corner in ((-4.7, -3), (-4.4, -4)):  # crosses x+1 only
+        x, y = graphs.window.to_screen(*corner, 400, 400)
+        graph_tools.perform(graphs, f"tap:{x},{y}")
+    assert graphs.selected == {("graph", "f2")}
+    curves = graphs.scene(400, 400).layer("curves")
+    assert curves is not None
+    assert "grid" in {shape.stroke.colour for shape in curves.shapes if isinstance(shape, Polyline)}
+    state.run_action("backspace", "whole")
+    assert [entry.name for entry in graphs.functions if entry.expression] == ["f1"]
+    assert graphs.undo()
+    assert [entry.name for entry in graphs.functions if entry.expression] == ["f1", "f2"]
+    graphs.selected = {("graph", "f1")}
+    graph_tools.perform(graphs, "tool:attributes")
+    assert not graphs.selected
+
+
+def test_a_graphs_context_menu_deletes_it_and_hide_show_and_delete_all_are_live() -> None:
+    graphs = graphs_with("x^2", "x+1")
+    menu = graph_context.menu(graphs, "graph:f1")
+    assert menu is not None
+    delete = next(item for item in menu.items if item.label == "Delete")
+    assert delete.enabled
+    graph_context.perform(graphs, delete.arg)
+    assert [entry.name for entry in graphs.functions if entry.expression] == ["f2"]
+    plot = graph_context.menu(graphs, "plot")
+    assert plot is not None
+    live = {item.label for item in plot.items if item.enabled}
+    assert {"Hide/show", "Delete all"} <= live
+
+
+def _graphs_state(*expressions: str) -> tuple[AppState, Graphs]:
+    """A Graphs page with these functions entered from the entry line, as a person would."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    for number, expression in enumerate(expressions):
+        if number:
+            state.run_action("tab", "")
+        for character in expression:
+            state.run_action("insert", character)
+        state.run_action("enter", "")
+    graphs.window = Window(-10, 10, -10, 10)
+    graphs.scene(400, 400)
+    return state, graphs
+
+
+def _names(graphs: Graphs) -> list[tuple[str, str]]:
+    return [(entry.name, entry.expression) for entry in graphs.functions]
+
+
+def test_undoing_a_curve_drag_keeps_the_entries_and_their_names() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05): after a drag and ctrl+Z the empty entry was f5, not f4,
+    so adding a graph skipped names; the entries are as they were, and the next one is f4."""
+    state, graphs = _graphs_state("x^2", "2sin(x)", "x+1")
+    assert _names(graphs)[-1] == ("f4", "")
+    _drag(graphs, (0, 0), (1, 1))
+    state.run_action("undo", "")
+    assert [name for name, _ in _names(graphs)] == ["f1", "f2", "f3", "f4"]
+    state.run_action("tab", "")
+    assert graphs.functions[graphs.active_index].name == "f4"
+    state.run_action("redo", "")
+    state.run_action("undo", "")
+    assert [name for name, _ in _names(graphs)] == ["f1", "f2", "f3", "f4"]
+
+
+def test_undoing_a_drag_does_not_take_away_functions_entered_after_it() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05): f1 dragged, then f2 and f3 entered: ctrl+Z took f2 and
+    f3 off the page with the drag. Entering a function is a step of its own, so ctrl+Z takes
+    back f3, then f2 (each shown in the entry line as it was), then the drag."""
+    state, graphs = _graphs_state("x^2")
+    _drag(graphs, (0, 0), (1, 1))
+    assert graphs.functions[0].expression == "(x-1)^2+1"
+    graphs.entry_shown = True
+    for expression in ("x+1", "x-1"):
+        state.run_action("tab", "")
+        for character in expression:
+            state.run_action("insert", character)
+        state.run_action("enter", "")
+    assert _names(graphs) == [("f1", "(x-1)^2+1"), ("f2", "x+1"), ("f3", "x-1"), ("f4", "")]
+    state.run_action("undo", "")
+    assert _names(graphs) == [("f1", "(x-1)^2+1"), ("f2", "x+1"), ("f3", "")]
+    assert graphs.entry_visible
+    assert graphs.functions[graphs.active_index].name == "f3"
+    graphs.entry_shown = False
+    state.run_action("undo", "")
+    assert _names(graphs) == [("f1", "(x-1)^2+1"), ("f2", "")]
+    graphs.entry_shown = False
+    state.run_action("undo", "")
+    assert _names(graphs) == [("f1", "x^(2)"), ("f2", "")]
+    state.run_action("redo", "")
+    state.run_action("redo", "")
+    assert _names(graphs) == [("f1", "(x-1)^2+1"), ("f2", "x+1"), ("f3", "")]
+
+
+def test_a_redefined_function_is_put_back_as_it_was() -> None:
+    """FR-GRAPH-008: ctrl+Z after f1 is typed over brings back its old definition."""
+    state, graphs = _graphs_state("x^2")
+    state.run_action("graphs_select", "0")
+    graphs.entry_shown = True
+    graphs.functions[0].editing.editor.clear()
+    for character in "x+3":
+        state.run_action("insert", character)
+    state.run_action("enter", "")
+    assert graphs.functions[0].expression == "x+3"
+    state.run_action("undo", "")
+    assert graphs.functions[0].expression == "x^(2)"
+    assert graphs.functions[0].editing.editor.linear() == "x^(2)"
+
+
+def _grab_at(graphs: Graphs, x: float, y: float) -> tuple[float, float]:
+    point = graphs.window.to_screen(x, y, *graphs.viewport_size)
+    graph_tools.perform(graphs, f"grab:{point[0]!r},{point[1]!r}")
+    return point
+
+
+def test_the_keypad_pointer_grabs_a_curve_and_the_arrows_move_it() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05): with the keypad's pointer on a curve, the centre key
+    takes hold of it; the arrows move the point taken by the zoom pointer's step (2.5 px on a
+    400 px plot, 0.125 a press here); the curve is drawn where it will go, the old one grey,
+    with the new function at the lower left; Enter lets go, as one undo step."""
+    state, graphs = _graphs_state("x^2")
+    _grab_at(graphs, 0, 0)  # the vertex: translated, as a mouse drag
+    assert graph_drag.held_index(graphs) == 0
+    for key in ("Arrow Right",) * 8 + ("Arrow Up",) * 4:
+        state.key_event(key)
+    scene = graphs.scene(400, 400)
+    tool, curves = scene.layer("tool"), scene.layer("curves")
+    assert tool is not None
+    assert curves is not None
+    assert {s.stroke.colour for s in curves.shapes if isinstance(s, Polyline)} == {"axis"}
+    assert any(isinstance(s, Polyline) and s.stroke.colour == "graph_blue" for s in tool.shapes)
+    assert [s.text for s in tool.shapes if isinstance(s, Label)] == ["f1(x)=(x-1)^2+0.5"]
+    assert graphs.functions[0].expression == "x^(2)"  # not yet
+    state.key_event("Enter")
+    assert graph_drag.held_index(graphs) is None
+    assert graphs.functions[0].expression == "(x-1)^2+0.5"
+    state.run_action("undo", "")
+    assert graphs.functions[0].expression == "x^(2)"
+
+
+def test_a_held_curve_is_let_go_by_a_click_or_put_back_by_esc() -> None:
+    """FR-GRAPH-008: a second pointer click, or the centre key with the pointer hidden (its
+    select), lets the curve go; Esc puts it back unchanged; a click off every curve takes
+    no curve (it takes the plane: decision 0034 item 22); other keys wait while a curve is
+    held."""
+    state, graphs = _graphs_state("2sin(x)")
+    assert graph_drag.grab(graphs, *graphs.window.to_screen(0, 5, 400, 400))
+    assert graph_drag.held_index(graphs) is None
+    state.key_event("Escape")
+    _grab_at(graphs, 0, 0)  # a zero: translated
+    state.key_event("Arrow Right")
+    state.key_event("8")  # waits
+    state.key_event("Escape")
+    assert graph_drag.held_index(graphs) is None
+    assert graphs.functions[0].expression == "2sin(x)"
+    point = _grab_at(graphs, 0, 0)
+    for _ in range(4):
+        state.key_event("Arrow Down")
+    graph_tools.perform(graphs, f"grab:{point[0]},{point[1]}")  # a click anywhere lets go
+    assert graphs.functions[0].expression == "2*sin(x)-0.5"
+    _grab_at(graphs, 0, -0.5)
+    state.key_event("Arrow Left")
+    state.run(Binding("select"))  # the centre key with the pointer hidden
+    assert graph_drag.held_index(graphs) is None
+    assert graphs.functions[0].expression == "2*sin(x+0.12)-0.5"
+    _grab_at(graphs, -0.12, -0.5)
+    state.key_event("Arrow Up")
+    graph_tools.perform(graphs, "tool:in")  # choosing a tool lets a held curve go, unchanged
+    assert graph_drag.held_index(graphs) is None
+    assert graphs.functions[0].expression == "2*sin(x+0.12)-0.5"
+
+
+def test_every_pointer_says_what_a_press_would_take() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05: one code for the mouse, a finger and the keypad's
+    pointer): over the vertex a drag moves the parabola, on its arm it stretches it, over a
+    kept point it slides it, over a label it moves it, and over empty space or a zero it takes
+    nothing (a drag pans). By touch a curve is taken only after a hold."""
+    _, graphs = _graphs_state("x^2")
+    vertex = graphs.window.to_screen(0, 0, 400, 400)
+    arm = graphs.window.to_screen(-3, 9, 400, 400)
+    assert graph_drag.hover(graphs, *vertex) == graph_drag.MOVE
+    assert graph_drag.hover(graphs, *arm) == graph_drag.STRETCH
+    assert graph_drag.hover(graphs, *arm, "keypad") == graph_drag.STRETCH
+    assert graph_drag.hover(graphs, *arm, "touch") == ""
+    assert graph_drag.hover(graphs, *arm, "hold") == graph_drag.STRETCH
+    assert graph_drag.hover(graphs, 20, 380) == ""
+    graphs.objects.append(AnalysisObject("point", ("f1",), (-2.0,)))
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-1.0, 1.0)))
+    graphs.scene(400, 400)
+    assert graph_drag.hover(graphs, *graphs.window.to_screen(-2, 4, 400, 400)) == "slide"
+    assert graph_drag.hover(graphs, *vertex) == ""
+    assert not graph_drag.press(graphs, *vertex, "mouse")
+    assert graphs.tools.grab is None
+
+
+def test_a_mouse_drag_holds_the_curve_drawn_where_it_will_go_and_esc_puts_things_back() -> None:
+    """FR-GRAPH-008: a press, moves and a release by the mouse rewrite the curve once, as the
+    keypad's click, pointer and click do; while it is held it is drawn where it will go. Esc
+    while a label is held puts it back, and while the plane is held puts the window back."""
+    state, graphs = _graphs_state("x^2")
+    vertex = graphs.window.to_screen(0, 0, 400, 400)
+    graph_tools.perform(graphs, f"press:mouse,{vertex[0]},{vertex[1]}")
+    graph_tools.perform(graphs, f"move:{vertex[0] + 10},{vertex[1] - 20}")
+    graph_tools.perform(graphs, f"move:{vertex[0] + 20},{vertex[1] - 40}")
+    tool = graphs.scene(400, 400).layer("tool")
+    assert tool is not None
+    assert [s.text for s in tool.shapes if isinstance(s, Label)] == ["f1(x)=(x-1)^2+2"]
+    graph_tools.perform(graphs, "release:")
+    assert graphs.functions[0].expression == "(x-1)^2+2"
+    graphs.label_boxes["f1"] = (100.0, 140.0, 80.0, 20.0)
+    graph_tools.perform(graphs, "press:mouse,110,150")
+    graph_tools.perform(graphs, "move:150,170")
+    assert "f1" in graphs.label_places
+    state.key_event("Escape")
+    assert graphs.tools.grab is None
+    assert "f1" not in graphs.label_places
+    window = graphs.window
+    assert graph_drag.grab(graphs, 20, 380)  # the keypad's click on empty space: the plane
+    graph_drag.move(graphs, 40, 380)
+    assert graphs.window.x_min == pytest.approx(window.x_min - 1)  # 20 px is 1 here
+    state.key_event("Arrow Right")  # a step pans it on
+    assert graphs.window.x_min < window.x_min - 1
+    state.key_event("Escape")
+    assert graphs.window == window

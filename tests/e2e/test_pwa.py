@@ -570,7 +570,7 @@ def test_cancel_ends_a_long_calculation_and_keeps_variables(
                 page.keyboard.type(char)
         page.keyboard.press("Enter")
 
-    page.goto(url + "#/debug", wait_until="load")
+    page.goto(url + "#/debug/computer", wait_until="load")
     wait("READY")
     page.mouse.click(600, 120)
     enter("a:=5")

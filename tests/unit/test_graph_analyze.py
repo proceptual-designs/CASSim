@@ -13,7 +13,8 @@ from cassim.devices.nspire.pages.graph_tools import Tool
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
-from cassim.graph.scene import Dots, Fill, Label, Segments
+from cassim.graph.sampling import Viewport
+from cassim.graph.scene import Dots, Fill, Label, Polyline, Segments
 
 WIDTH, HEIGHT = 318.0, 212.0
 
@@ -252,3 +253,145 @@ def test_a_minimum_at_a_bound_is_the_bound_point() -> None:
     bound(state, 1)
     bound(state, 3)
     assert labels(graphs, "analysis") == ["(1,1)"]
+
+
+def screen_y(y: float) -> float:
+    return (20 / 3 - y) * HEIGHT / (40 / 3)  # the Standard window's y from -6.67 to 6.67
+
+
+def test_with_several_graphs_a_zero_takes_two_clicks() -> None:
+    """FR-GRAPH-003 (Simon, 2026-12-05): with three graphs a Zero took three clicks (the graph,
+    then each bound). The first click takes the graph nearest it and is the lower bound."""
+    state, graphs = page("x^2-4", "x+1", "x^3")
+    pick(state, "6", "1")
+    assert labels(graphs, "tool") == ["graph? f1"]
+    tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
+    assert tool is not None
+    assert any(isinstance(shape, Segments) and shape.stroke.dashed for shape in tool.shapes)
+    state.run_action("graphs", f"tap:{screen_x(1.5)},{screen_y(-1.75)}")  # on f1
+    assert graphs.tools.picked == ["f1"]
+    assert labels(graphs, "tool") == ["upper bound?"]
+    bound(state, 3)
+    assert labels(graphs, "analysis") == ["(2,0)"]
+    assert labels(graphs, "tool") == ["graph? f1"]  # the next go asks again
+    state.run_action("graphs", f"tap:{screen_x(-2)},{screen_y(-1)}")  # on f2
+    bound(state, 0)
+    assert labels(graphs, "analysis") == ["(2,0)", "(-1,0)"]
+
+
+def test_by_the_keys_graph_is_still_answered_first() -> None:
+    """graphs2 D14: Down chooses the next graph and Enter takes it; then the bounds."""
+    state, graphs = page("x^2-4", "x+1")
+    pick(state, "6", "1")
+    state.key_event("ArrowDown")
+    assert labels(graphs, "tool") == ["graph? f2"]
+    state.key_event("Enter")
+    assert graphs.tools.picked == ["f2"]
+    assert labels(graphs, "tool") == ["lower bound?"]
+    for key in ("-", "3", "Enter", "0", "Enter"):
+        state.key_event(key)
+    assert labels(graphs, "analysis") == ["(-1,0)"]
+
+
+def test_the_mouse_moves_the_line_and_names_the_graph_a_click_takes() -> None:
+    """FR-GRAPH-003: over the plot the dotted line follows the mouse, and `graph?` names the
+    graph nearest it; a hover sets no bound."""
+    state, graphs = page("x^2-4", "x+1")
+    pick(state, "6", "1")
+    x = screen_x(-2)
+    graph_analyze.hover(graphs, x, screen_y(-1))
+    assert labels(graphs, "tool") == ["graph? f2"]
+    tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
+    assert tool is not None
+    lines = [shape for shape in tool.shapes if isinstance(shape, Segments) and shape.stroke.dashed]
+    assert lines[0].points[0][0] == x
+    assert not graphs.tools.picked
+    assert not graphs.tools.bounds
+
+
+def test_intersection_of_two_of_three_graphs_takes_three_clicks_at_a_crossing() -> None:
+    """FR-GRAPH-003 (Simon, 2026-12-05: "intersection should take 3 or 4 clicks, the first 1 or
+    2 to select the graphs and then the region"): a click where two of three graphs meet takes
+    both, and sets no bound; two more set the region."""
+    state, graphs = page("x^2", "x+2", "-5")
+    pick(state, "6", "4")
+    state.run_action("graphs", f"tap:{screen_x(1.98)},{screen_y(4.1)}")
+    assert sorted(graphs.tools.picked) == ["f1", "f2"]
+    assert graphs.tools.bounds == []
+    assert graph_analyze.prompt(graphs) == "lower bound?"
+    bound(state, 0)
+    bound(state, 3)
+    assert labels(graphs, "analysis") == ["(2,4)"]
+
+
+def test_intersection_of_two_of_three_graphs_takes_four_clicks() -> None:
+    """The first click takes the graph nearest it (`graph?`), the second the next (`2nd
+    graph?`, as the device asks: R6-A8); each chosen graph is drawn thick."""
+    state, graphs = page("x^2", "x+2", "-5")
+    pick(state, "6", "4")
+    assert graph_analyze.prompt(graphs).startswith("graph?")
+    state.run_action("graphs", f"tap:{screen_x(-3)},{screen_y(9)}")  # on x^2 only
+    assert graphs.tools.picked == ["f1"]
+    assert graph_analyze.prompt(graphs).startswith("2nd graph?")
+    thick = [
+        shape
+        for shape in graph_analyze.tool_shapes(graphs, Viewport(graphs.window, WIDTH, HEIGHT))
+        if isinstance(shape, Polyline) and shape.stroke.width >= 5
+    ]
+    assert thick  # the chosen graph
+    state.run_action("graphs", f"tap:{screen_x(-3)},{screen_y(-1)}")  # on x+2
+    assert graphs.tools.picked == ["f1", "f2"]
+    assert graphs.tools.bounds == []
+    bound(state, 0)
+    bound(state, 3)
+    assert labels(graphs, "analysis") == ["(2,4)"]
+
+
+def test_after_the_lower_bound_the_region_is_shaded_not_dotted() -> None:
+    """Simon, 2026-12-05: "I don't like the dot on the first click - showing the region
+    selected would be useful": a band from the lower bound's dashed line to the pointer."""
+    state, graphs = page("x^2-4")
+    pick(state, "6", "1")
+    bound(state, 1)
+    graph_analyze.hover(graphs, screen_x(3), 50)
+    shapes = graph_analyze.tool_shapes(graphs, Viewport(graphs.window, WIDTH, HEIGHT))
+    assert not [shape for shape in shapes if isinstance(shape, Dots)]
+    (band,) = [shape for shape in shapes if isinstance(shape, Fill)]
+    xs = sorted({round(x, 6) for x, _ in band.points})
+    assert xs == [round(screen_x(1), 6), round(screen_x(3), 6)]
+    dashed = [shape for shape in shapes if isinstance(shape, Segments) and shape.stroke.dashed]
+    assert len(dashed) == 2  # the lower bound's line and the pointer's
+
+
+def test_a_dydx_with_several_graphs_takes_one_click() -> None:
+    state, graphs = page("x^2", "x+2")
+    pick(state, "6", "6")
+    state.run_action("graphs", f"tap:{screen_x(1)},{screen_y(1)}")
+    assert labels(graphs, "analysis") == ["dy/dx=2"]
+
+
+@pytest.mark.parametrize("text_scale", [1.0, 1.6, 2.2])
+def test_the_prompt_and_the_lowest_labels_stay_on_the_plot(text_scale: float) -> None:
+    """Simon, 2026-12-05: in Tablet view the plot's text is drawn larger (`text_scale`) and the
+    prompt at the lower left was cut off by the plot's bottom edge; so were the trace's readout
+    and the y axis's lowest value."""
+    state, graphs = page("x^2-4")
+    graphs.text_scale = text_scale
+
+    def bottoms(layer: str) -> list[float]:
+        found = graphs.scene(WIDTH, HEIGHT).layer(layer)
+        assert found is not None
+        return [
+            shape.y + 1.2 * shape.size * text_scale  # about a line of Roboto
+            for shape in found.shapes
+            if isinstance(shape, Label)
+        ]
+
+    pick(state, "6", "1")
+    assert bottoms("tool")
+    assert max(bottoms("tool")) <= HEIGHT
+    assert max(bottoms("grid")) <= HEIGHT
+    state.key_event("Escape")
+    pick(state, "5", "1")  # Trace > Graph trace
+    assert graphs.tools.tool is Tool.TRACE
+    assert max(bottoms("tool")) <= HEIGHT

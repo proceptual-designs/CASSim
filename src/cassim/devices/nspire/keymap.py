@@ -38,6 +38,8 @@ HANDHELD: Keymap = {
     "menu": Binding("open_menu", "menu"),
     "tab": Binding("tab"),
     "shift+tab": Binding("shift_tab"),
+    # shift, then an arrow extends the selection a step, in a matrix too (Simon, 2026-12-05:
+    # selecting the cursor's row or column with them was taken out again)
     "shift+left": Binding("select_left"),
     "shift+right": Binding("select_right"),
     "var": Binding("open_menu", "variables"),
@@ -54,8 +56,14 @@ HANDHELD: Keymap = {
     "catalog": Binding("open_menu", "catalog"),
     "ctrl+catalog": Binding("open_menu", "symbols"),
     "enter": Binding("enter"),
-    "return": Binding("select"),  # ⏎ does nothing on a Calculator page (results M3)
+    # ⏎ chooses in a menu. In a matrix, piecewise or system template it adds a row below, as a
+    # computer's alt+Enter does (TI's help, "Inserting a Row or Column into a Matrix"; not yet
+    # seen on the emulator); elsewhere on a Calculator page it does nothing (results M3).
+    "return": Binding("select", "return"),
     "ctrl+enter": Binding("approximate"),
+    # shift, then enter adds a column to a matrix, as a computer's shift+Enter does; elsewhere
+    # it does nothing (Simon, on a CX II, 2026-12-05).
+    "shift+enter": Binding("grid_add", "col"),
     "plus": Binding("insert", "+"),
     "shift+plus": Binding("template", "integral"),
     "minus": Binding("insert", "-"),
@@ -70,7 +78,7 @@ HANDHELD: Keymap = {
     "square": Binding("power", "2"),
     "ctrl+square": Binding("template", "root"),
     "exp": Binding("insert", "ⅇ^"),
-    "ctrl+exp": Binding("insert", "ln("),
+    "ctrl+exp": Binding("insert_linear", f"ln({MARK})"),  # as the menus paste a function
     "10x": Binding("insert", "10^"),
     "ctrl+10x": Binding("template", "log"),  # log with a base slot first
     "ctrl+(": Binding("insert_linear", f"[{MARK}]"),  # a bracket pair, cursor inside
@@ -83,12 +91,12 @@ HANDHELD: Keymap = {
     "EE": Binding("insert", "ᴇ"),
     "punct": Binding("open_menu", "punctuation"),
     "accent": Binding("accent"),  # the flag key's place: cycles the letter's accents
-    "pi": Binding("open_menu", "symbols"),
+    "pi": Binding("open_menu", "symbols"),  # the π ⅈ ∞ ⅇ θ pop-up (run 8, R8-D2 H7 a)
     "ctrl+c": Binding("copy"),  # as on the handheld: ctrl, then the letter
     "ctrl+x": Binding("cut"),
     "ctrl+v": Binding("paste"),
     "ctrl+z": Binding("undo"),  # TI's shortcut sheet lists both for the handheld; a computer's
-    "ctrl+y": Binding("redo"),  # shift+Escape is not redo on the emulator (S7 g)
+    "ctrl+y": Binding("redo"),  # the emulator's shift+Escape is not redo (S7 g); CASSim's is
     "ctrl+8": Binding("home"),
     "ctrl+2": Binding("end"),
     "ctrl+7": Binding("first_line"),  # the first history row (S5 b)
@@ -125,10 +133,10 @@ COMPUTER: Keymap = {
     "alt+shift+ArrowRight": Binding("select_cells", "col:1"),
     "ctrl+shift+ArrowLeft": Binding("select_word_left"),
     "ctrl+shift+ArrowRight": Binding("select_word_right"),
-    # by word while something is being typed, as in any text box (Simon, 2026-11-30); with
-    # nothing typed they change page, as the keypad's ctrl with an arrow does (`binding_for`)
-    "ctrl+ArrowLeft": Binding("word_left"),
-    "ctrl+ArrowRight": Binding("word_right"),
+    # the previous and next page, as the keypad's ctrl with an arrow, even while something is
+    # typed: they are not word moves (emulator run 8, R8-D2 H7 b)
+    "ctrl+ArrowLeft": Binding("prev_page"),
+    "ctrl+ArrowRight": Binding("next_page"),
     "ctrl+Backspace": Binding("delete_word_left"),
     "ctrl+Delete": Binding("delete_word_right"),
     "shift+Home": Binding("select_to_start"),
@@ -157,6 +165,10 @@ COMPUTER: Keymap = {
     "Delete": Binding("delete"),
     "Enter": Binding("enter"),
     "ctrl+Enter": Binding("approximate"),
+    # In a matrix: an empty row below, an empty column to the right; in a piecewise or system
+    # template a row below (emulator run 8, R8-D1 F5 T8 c, R8-D2 T7)
+    "alt+Enter": Binding("grid_add", "row"),
+    "shift+Enter": Binding("grid_add", "col"),
     "ctrl+/": Binding("template", "fraction"),
     "ctrl+z": Binding("undo"),
     "ctrl+y": Binding("redo"),
@@ -207,7 +219,7 @@ _ALPHA = 5 / 9  # nine letter keys across the five-unit keypad
 _LETTER_H = 0.75  # the letter keys are shorter than the others
 _RETURN_TAB = 0.3  # how far return's upright rises into the row above (Simon, 2026-11-14)
 # Letter widths of return's foot: a symmetric L, its foot as long as its upright is tall
-# (tests/app/test_keypad_shapes.py checks the two, in pixels)
+# (tests/devices/nspire/test_keypad_shapes.py checks the two, in pixels)
 _RETURN_FOOT = 1.3
 _OUTLINED = frozenset("xyz")  # the usual variable names stand out
 # The accent key, in the place of the handheld's flag key. The keypad draws it as a flag icon
@@ -349,6 +361,37 @@ def _shortcuts(keymap: Keymap) -> Keymap:
 # bind a chord already they agree (tests/unit/test_keymap_shortcuts.py).
 HANDHELD = {**_shortcuts(COMPUTER), **HANDHELD}
 COMPUTER = {**_shortcuts(HANDHELD), **COMPUTER}
+
+# The computer keys that stand for a keypad key. Each also takes that key's ctrl and shift
+# layers where the computer keymap has nothing of its own for the chord: ctrl+F4 adds a page as
+# ctrl, then doc does, shift+Escape redoes as shift, then esc (Simon, 2026-12-05: "Keyboard
+# control should work the same as keypad control where reasonable"). A browser or the system
+# may keep some chords (ctrl+F4 closes a tab, ctrl+Escape opens the Windows Start menu).
+KEYPAD_KEYS = {
+    "F2": "menu",
+    "F4": "doc",
+    "Enter": "enter",
+    "Escape": "esc",
+    "Tab": "tab",
+    "Backspace": "del",
+    "ArrowLeft": "left",
+    "ArrowRight": "right",
+    "ArrowUp": "up",
+    "ArrowDown": "down",
+}
+
+
+def _keypad_layers(computer: Keymap, handheld: Keymap) -> Keymap:
+    """The ctrl and shift layers of the keypad keys in `KEYPAD_KEYS`, as computer chords."""
+    return {
+        f"{layer}+{key}": handheld[f"{layer}+{pad}"]
+        for key, pad in KEYPAD_KEYS.items()
+        for layer in MODIFIERS
+        if f"{layer}+{pad}" in handheld and f"{layer}+{key}" not in computer
+    }
+
+
+COMPUTER = {**COMPUTER, **_keypad_layers(COMPUTER, HANDHELD)}
 
 PROFILE = Profile(
     "TI-Nspire CX CAS",

@@ -213,7 +213,7 @@ def test_0307_intersection_left_to_right() -> None:
         pytest.approx((-0.618034, 0.381966), abs=5e-7),
         pytest.approx((1.618034, 2.618034), abs=5e-7),
     ]
-    assert gsolve.readout("intersection", found[0]) == "xc=-0.6180339887   yc=0.3819660113"
+    assert gsolve.readout("intersection", found[0]) == "xc=-0.618034   yc=0.38196601"
 
 
 def cubic(x: float) -> float:
@@ -230,7 +230,7 @@ def test_0308_y_cal_and_x_cal() -> None:
 def test_0309_the_integral_from_1_to_2() -> None:
     (area,) = gsolve.solve("integral", cubic, DEFAULT_WINDOW, given=(1.0, 2.0))
     assert area.value == pytest.approx(-2.25)
-    assert gsolve.readout("integral", area) == "∫dx=-2.25"
+    assert gsolve.readout("integral", area) == "Lower=1   Upper=2\n∫dx=-2.25"
 
 
 def test_0310_the_inflection_of_x_cubed_minus_1() -> None:

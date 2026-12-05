@@ -78,8 +78,10 @@ def _tokens() -> dict[str, Token]:
     for name, text in (("regA", "A"), ("regB", "B"), ("regC", "C")):
         table[name] = Token("statvar", text)
     # the TI MultiView's StatVars, where their names differ; a and b are the regression line's
-    for name in ("Sx", "Sy", "MinX", "MaxX", "MinY", "MaxY", "Med"):
-        table[name] = Token("statvar", name)
+    for name in ("Sx", "Sy", "Med", "MinX", "MaxX", "MinY", "MaxY"):  # minX, as SmartView has it
+        table[name] = Token(
+            "statvar", name[0].lower() + name[1:] if "Min" in name or "Max" in name else name
+        )
     for name, text in (("stat_a", "a"), ("stat_b", "b")):
         table[name] = Token("statvar", text)
     for name in ("x′", "y′"):  # noqa: RUF001 (its predicted x and y, with prime marks)
@@ -104,6 +106,7 @@ def _tokens() -> dict[str, Token]:
         table[rel] = Token("rel", rel)
     table["→"] = Token("store", "→")  # shown after STO (Ans→A); not something to calculate
     table[";"] = Token("sep", ";")  # the fx-82MS family's frequency mark in x;f DT
+    table[":"] = Token("sep", ":")  # the fx-82's multi-statement mark: = runs one at a time
     table["⌟"] = Token("fracsep", "⌟")  # a linear calculator's a b/c mark (2⌟3, 1⌟2⌟3)
     return table
 

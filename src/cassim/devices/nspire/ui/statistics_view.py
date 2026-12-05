@@ -12,11 +12,14 @@ from cassim.app.context_menu import context_menu_region
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
+from cassim.devices.nspire.pages import statistics_axis
 from cassim.devices.nspire.pages.statistics import Statistics
 from cassim.graph.scene import Box, Dots, Fill, Label, Layer, Polyline
 from cassim.stats.plots import PlottedPoint, PlotType
 
 AXIS_LABEL_HEIGHT = 20
+AXIS_TEXT_SIZE = 13  # an axis's list name or prompt: larger than the plot's values (Simon)
+PROMPT = "Click to add variable"
 AXIS_HIT_MARGIN = 28
 AXIS_VERTICAL_MARGIN = 8
 POINT_HIT_RADIUS = 12
@@ -26,7 +29,8 @@ WHEEL_ZOOM_STEP = 600  # scroll pixels for a zoom by a factor of e, as on a Grap
 
 
 def statistics_colours(theme: Theme) -> dict[str, str]:
-    return scene_colours(theme)
+    # "paper" is behind an axis value being typed over, as on a Graphs page
+    return {**scene_colours(theme), "paper": theme.screen}
 
 
 class StatisticsView:
@@ -49,16 +53,25 @@ class StatisticsView:
         self._chart_height = 180.0
         self._selected_point: int | None = None
         self._drag_index: int | None = None
+        self._drag_series = 0  # which list of its axis the dragged point is of
         self._drag_value: tuple[float, float] | None = None
         self._pinch_scale: float | None = None  # while two fingers zoom, the last scale
+        # An axis's box: its lists' names, or the prompt to choose one, in the screen's text
+        # colour in a box with a dark edge, so it reads on every theme (Simon, 2026-12-05)
+        style = ft.ButtonStyle(
+            padding=ft.Padding.symmetric(horizontal=6),
+            color=theme.screen_text,
+            side=ft.BorderSide(1, theme.sheet_axis),
+            shape=ft.RoundedRectangleBorder(radius=3),
+        )
         self.x_button = ft.TextButton(
-            content=ft.Text("Click to add variable", size=11, no_wrap=True),
-            style=ft.ButtonStyle(padding=0),
+            content=self._axis_text(""),
+            style=style,
             on_click=lambda _: self._menu("statistics_x"),
         )
         self.y_button = ft.TextButton(
-            content=ft.Text("Click to add variable", size=11, no_wrap=True),
-            style=ft.ButtonStyle(padding=0),
+            content=self._axis_text(""),
+            style=style,
             on_click=lambda _: self._menu("statistics_y"),
         )
         self._x_axis_gesture = ft.GestureDetector(
@@ -116,12 +129,30 @@ class StatisticsView:
             expand=True,
         )
 
+    def _axis_text(self, name: str) -> ft.Text:
+        return ft.Text(
+            name or PROMPT,
+            size=AXIS_TEXT_SIZE * self.text_scale(),
+            color=self.theme.screen_text,
+            no_wrap=True,
+            overflow=ft.TextOverflow.ELLIPSIS,
+            text_align=ft.TextAlign.CENTER,
+        )
+
+    def _axis_width(self, text: str, room: float) -> float:
+        """An axis box's width: about its text's, within `room`."""
+        return max(min(0.6 * AXIS_TEXT_SIZE * self.text_scale() * len(text) + 16, room), 40)
+
     def refresh(self, statistics: Statistics, width: float, height: float) -> None:
         self.statistics = statistics
         scale = self.scale()
         text_scale = self.text_scale()
         self._width, self._height = max(width, 120), max(height, 100)
-        self._chart_height = max(self._height - 18 * scale, 64 * scale)
+        # the plot, above the message line (one line of 11-point text and its padding)
+        self._chart_height = max(self._height - 22 * scale, 64 * scale)
+        # where the axis values are, for picking one (`statistics_axis`)
+        statistics.viewport_size = (self._width, self._chart_height)
+        statistics.text_scale = text_scale
         scene = statistics.scene(self._width, self._chart_height, axis_labels=False)
         controls: list[ft.Control] = []
         for layer in scene.layers:
@@ -138,33 +169,28 @@ class StatisticsView:
                 self._layers[layer.name] = kept
             controls.append(kept[1])
 
-        self.x_button.content = ft.Text(
-            statistics.x_name or "Click to add variable",
-            size=11,
-            no_wrap=True,
-            overflow=ft.TextOverflow.ELLIPSIS,
-        )
-        self._x_axis_gesture.width = min(200, self._width - 16)
-        self._x_axis_gesture.height = AXIS_LABEL_HEIGHT
+        box_height = AXIS_LABEL_HEIGHT * text_scale
+        x_text = ", ".join(statistics.x_names)  # several lists: all their names
+        self.x_button.content = self._axis_text(x_text)
+        self._x_axis_gesture.width = self._axis_width(x_text or PROMPT, min(260, self._width - 16))
+        self._x_axis_gesture.height = box_height
         self._x_axis_gesture.left = (self._width - self._x_axis_gesture.width) / 2
-        self._x_axis_gesture.top = max(self._chart_height - AXIS_LABEL_HEIGHT, 0)
+        self._x_axis_gesture.top = max(self._chart_height - box_height - 1, 0)
         self.x_button.width = self._x_axis_gesture.width
-        self.x_button.height = AXIS_LABEL_HEIGHT
+        self.x_button.height = box_height
 
-        label_length = min(max(self._chart_height - 24, 80), 180)
-        self.y_button.content = ft.Text(
-            statistics.y_name or "Click to add variable",
-            size=11,
-            no_wrap=True,
-            overflow=ft.TextOverflow.ELLIPSIS,
+        y_text = ", ".join(statistics.y_names)
+        label_length = self._axis_width(
+            y_text or PROMPT, min(max(self._chart_height - 24, 80), 220)
         )
+        self.y_button.content = self._axis_text(y_text)
         self._y_axis_gesture.width = label_length
-        self._y_axis_gesture.height = AXIS_LABEL_HEIGHT
-        self._y_axis_gesture.left = -(label_length - AXIS_LABEL_HEIGHT) / 2
-        self._y_axis_gesture.top = (self._chart_height - AXIS_LABEL_HEIGHT) / 2
+        self._y_axis_gesture.height = box_height
+        self._y_axis_gesture.left = -(label_length - box_height) / 2
+        self._y_axis_gesture.top = (self._chart_height - box_height) / 2
         self._y_axis_gesture.rotate = ft.Rotate(angle=-math.pi / 2)
         self.y_button.width = label_length
-        self.y_button.height = AXIS_LABEL_HEIGHT
+        self.y_button.height = box_height
 
         self._context_region.visible = True
         self._context_region.left = 0
@@ -190,6 +216,16 @@ class StatisticsView:
 
     def click_at(self, x: float, y: float) -> bool:
         """Route axis labels and data points; the device pointer uses the same hit testing."""
+        statistics = self.statistics
+        if statistics is not None and statistics.zoom_tool:  # Zoom - In or Out (R8-C5)
+            self._zoom(0.5 if statistics.zoom_tool == "in" else 2.0, x, y)
+            return True
+        if statistics is not None:
+            # an axis value is picked, or opened to be typed over; a click off it lets it go
+            name = statistics_axis.label_at(statistics, x, y, 3 * self.scale())
+            if name or statistics.axis_edit is not None:
+                self.on_action("statistics", f"axis_tap:{name}")
+                return True
         target = self._axis_target(x, y)
         if target == "x":
             self._menu("statistics_x")
@@ -354,6 +390,7 @@ class StatisticsView:
     def _pan_start(self, x: float, y: float) -> None:
         point = self._point_at(x, y)
         self._drag_index = point.index if point is not None else None
+        self._drag_series = point.series if point is not None else 0
         self._drag_value = None
         if point is not None:
             self._select_point(point.index, point.x, point.y)
@@ -378,7 +415,9 @@ class StatisticsView:
             and self._drag_value is not None
             and self.statistics is not None
         ):
-            expression = self.statistics.drag_expression(self._drag_index, *self._drag_value)
+            expression = self.statistics.drag_expression(
+                self._drag_index, *self._drag_value, series=self._drag_series
+            )
             if expression is not None:
                 self.on_action("statistics_eval", expression)
         self._drag_index = None

@@ -97,14 +97,17 @@ def labels(
     show_end_values: bool,
     scales: tuple[float | None, float | None],
     digits: str = DEFAULT_DIGITS,
+    *,
+    text_scale: float = 1.0,
 ) -> dict[str, Label]:
     """The labels that can be edited, by name: the four ends and the two first ticks, those
-    that are drawn."""
+    that are drawn. `text_scale`: how much larger the view draws text, so the lowest stays on
+    the plot."""
     window, width, height = viewport.window, viewport.width, viewport.height
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     found: dict[str, Label] = {}
     if window.y_min <= 0 <= window.y_max:
-        label_y = min(max(origin_y + 4, 0), height - 12)
+        label_y = min(max(origin_y + 4, 0), height - 12 * text_scale)
         minimum, maximum = _format_end_values(window.x_min, window.x_max, digits)
         if show_end_values:
             found["xmin"] = Label(2, label_y, minimum, 10, "axis")
@@ -123,7 +126,9 @@ def labels(
         minimum, maximum = _format_end_values(window.y_min, window.y_max, digits)
         if show_end_values:
             found["ymax"] = Label(label_x, 1, maximum, 10, "axis", Align.RIGHT)
-            found["ymin"] = Label(label_x, height - 12, minimum, 10, "axis", Align.RIGHT)
+            found["ymin"] = Label(
+                label_x, height - 12 * text_scale, minimum, 10, "axis", Align.RIGHT
+            )
         marks = ticks(scales[1], window.y_min, window.y_max)
         positive = (
             next((value for value in marks if 0 < value < window.y_max), None)
@@ -138,12 +143,14 @@ def labels(
     return found
 
 
-def axis_shapes(
+def axis_shapes(  # noqa: PLR0913
     viewport: Viewport,
     show_end_values: bool,
     scales: tuple[float | None, float | None] = (None, None),
     hidden: str = "",
     digits: str = DEFAULT_DIGITS,
+    *,
+    text_scale: float = 1.0,
 ) -> list[Shape]:
     """The axes with their ticks and labels. `hidden` names a label left out: the one being
     typed over."""
@@ -152,7 +159,9 @@ def axis_shapes(
     segments: list[tuple[float, float]] = []
     named = {
         name: label
-        for name, label in labels(viewport, show_end_values, scales, digits).items()
+        for name, label in labels(
+            viewport, show_end_values, scales, digits, text_scale=text_scale
+        ).items()
         if name != hidden
     }
     found: list[Shape] = []  # in the order they have always been drawn
@@ -393,7 +402,13 @@ def edit_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     edit = graphs.axis_edit
     if edit is None or not graphs.show_axes:
         return ()
-    label = labels(viewport, graphs.show_end_values, _scales(graphs), digits(graphs)).get(edit.name)
+    label = labels(
+        viewport,
+        graphs.show_end_values,
+        _scales(graphs),
+        digits(graphs),
+        text_scale=graphs.text_scale,
+    ).get(edit.name)
     if label is None:
         return ()
     if edit.editing:  # the value selected until a key is typed, then a cursor after it

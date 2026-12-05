@@ -6,6 +6,7 @@ wording where the guide has none for the condition.
 
 from cassim.core.errors import (
     CAS_RESTRICTED,
+    CIRCULAR,
     DATA_TYPE,
     DIMENSION,
     DIMENSION_MISMATCH,
@@ -58,4 +59,5 @@ MESSAGES: dict[int, str] = {
     VARIABLE_IN_USE: "Variable in Use",
     INVALID_INPUT: "Not Appropriate Numerical Value Input",
     NON_REAL: "Non-Real in Calc",
+    CIRCULAR: "Circular Reference",  # at Define (check 2, G3)
 }

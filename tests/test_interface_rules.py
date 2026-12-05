@@ -30,6 +30,7 @@ PROPER = (
     "Data & Statistics",
     "Graph & Table",  # the ClassPad's application and its window (SDD-16 section 5)
     "View Window",
+    "Computer view",  # a view's name (SDD-15 section 8), as in "(Computer view only)"
     "Vernier DataQuest",
     "Program Editor",
     "Press-to-Test",

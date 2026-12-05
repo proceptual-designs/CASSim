@@ -84,7 +84,7 @@ def test_two_variable_statistics_predict_x(layout: L.Layout) -> None:
     assert state.screen == "calc"
     press(layout, state, *STAT)
     assert options(state)[-1] == "3:StatVars"
-    ups = 6 if layout is L.TI30XS else 2  # the TI-30XS lists MinX to MaxY last
+    ups = 6 if layout is L.TI30XS else 2  # the TI-30XS lists minX to maxY last
     press(layout, state, "3", *([k.UP] * ups), k.EQ, "45", k.RPAREN, k.EQ)
     assert state.answer_text() == "15"
 
@@ -140,7 +140,8 @@ def test_quartiles_follow_the_school_convention() -> None:
     press(layout, state, *STAT, "1", k.DOWN, k.DOWN, k.EQ)
     found = dict(line.split(":")[1].split("=") for line in state.menu_spec().options)
     assert (found["Q1"], found["Med"], found["Q3"]) == ("6.5", "20.5", "42.5")
-    assert (found["MinX"], found["MaxX"]) == ("1", "64")
+    assert (found["minX"], found["maxX"]) == ("1", "64")  # lower-case m (SmartView D3)
+    assert state.menu_spec().options[9].startswith("A:Q3")  # past 9, letters
     other = press(L.TI34, layout_state(L.TI34), "DATA", *column("1", "4", "9"))
     press(L.TI34, other, *STAT, "1", k.DOWN, k.DOWN, k.EQ)
     assert [line.split(":")[1].split("=")[0] for line in options(other)] == [
@@ -151,10 +152,10 @@ def test_quartiles_follow_the_school_convention() -> None:
 @BOTH
 def test_statistics_need_data(layout: L.Layout) -> None:
     state = press(layout, layout_state(layout), *STAT, "1", k.DOWN, k.DOWN, k.EQ)
-    assert state.display().title == "ERROR: STAT"
+    assert state.display().title == "STAT"
     press(layout, state, k.AC, "DATA", *column("1", "2"), k.RIGHT, *column("5"))
     press(layout, state, *STAT, "2", k.DOWN, k.DOWN, k.EQ)  # lists of unequal length
-    assert state.display().title == "ERROR: STAT"
+    assert state.display().title == "STAT"
 
 
 @BOTH
@@ -179,7 +180,7 @@ def test_clearing_and_deleting(layout: L.Layout) -> None:
 @BOTH
 def test_a_wrong_entry_is_an_error_and_clear_returns_to_the_lists(layout: L.Layout) -> None:
     state = press(layout, layout_state(layout), "DATA", "1", k.DIV, "0", k.EQ)
-    assert state.display().title == "ERROR: DIVIDE BY 0"
+    assert state.display().title == "DIVIDE BY 0"
     assert press(layout, state, k.AC).screen == "ti_data"
 
 

@@ -1,5 +1,6 @@
 """AST to Value, mode-aware."""
 
+import dataclasses
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import reduce
@@ -368,8 +369,29 @@ class Evaluator:
     def _define(self, statement: ast.Define) -> Value:
         if statement.visibility is not None:
             raise _unsupported(statement.visibility)
+        if self._syntax.refuses_circular and isinstance(statement.target, ast.Call):
+            self._refuse_circular(statement.target, statement.body)
         self._assign(statement.target, statement.body)
         return Void()
+
+    def _refuse_circular(self, target: ast.Call, body: ast.Expr) -> None:
+        """The ClassPad's Define refuses a function that calls itself, directly, through
+        others (p calls q calls p) or in a branch of a piecewise; a refused redefinition
+        leaves the name with no definition (ClassPad check 2, G3 and follow-up 1)."""
+        name = self._key(target.func)
+        seen: set[str] = set()
+        waiting = [self._key(called) for called in _called(body)]
+        while waiting:
+            called = waiting.pop()
+            if called == name:
+                self._scope.delete(name)
+                raise TIError(errors.CIRCULAR)
+            if called in seen:
+                continue
+            seen.add(called)
+            stored = self._scope.get(called)
+            if isinstance(stored, Function):
+                waiting.extend(self._key(more) for more in _called(stored.body))
 
     def _command(self, statement: ast.Command) -> Value:
         if statement.name == "DelVar":
@@ -422,9 +444,9 @@ class Evaluator:
             return Expr(cas.integer(int(text[2:], 16)))
         if "." not in text and "ᴇ" not in text:
             return Expr(cas.integer(int(text)))
-        limit = self._syntax.decimal_fractions
-        if limit and self._settings.calc == "auto":
-            return Expr(cas.decimal(text, exact=True, limit=limit))
+        digits = self._syntax.decimal_fractions
+        if digits and self._settings.calc == "auto":
+            return Expr(cas.decimal(text, exact=True, digits=digits))
         return Expr(cas.decimal(text, exact=self._settings.calc == "exact"))
 
     def _dms(self, node: ast.Dms) -> Value:
@@ -526,6 +548,11 @@ class Evaluator:
             return self._unresolved(name, node)
         if entry.cas and self._settings.cas_mode != CasMode.ON:
             raise TIError(errors.CAS_RESTRICTED)
+        if not node.args and entry.low == 1 and self._syntax.empty_argument_is_ans:
+            # `sin()` and `sin(` are sin(ans), and ans is 0 before any result (check 2, H7)
+            node = ast.Call(
+                node.func, (ast.Name("ans") if self._ans is not None else ast.Number("0"),)
+            )
         if len(node.args) < entry.low:
             raise TIError(errors.TOO_FEW_ARGUMENTS, hint=_takes(entry.name, entry.low, entry.high))
         if entry.high is not None and len(node.args) > entry.high:
@@ -684,39 +711,73 @@ class Evaluator:
         ):
             # `solve(…)|0<x<h/2` (emulator run 7, R7-A1d)
             self.warn(errors.CONSTRAINT_IGNORED)
-        mark = len(self._constraints)
-        self._constraints.extend(relations)
-        self._substitutions.append(bindings)
-        try:
-            with self.bound(bindings):
-                value = self.expr(node.left)
-        finally:
-            del self._constraints[mark:]
-            self._substitutions.pop()
+        picks = self._syntax.conditions_pick_families and bool(relations)
+        if picks and self._solved_for(node.left):
+            # The ClassPad solves first and then picks what meets the conditions: `x>0` is kept
+            # beside a family it does not bound (ClassPad check 2, H5b)
+            warnings, non_real = list(self.warnings), self._non_real
+            counters = cas.arbitrary_snapshot()
+            solved = self._bound_value(node.left, bindings, [])
+            if _has_family(solved):
+                picked = self._picked(solved, relations)
+                if picked is not None:
+                    return picked
+            # Not picked: solved again with the conditions in force, as if for the first time
+            self.warnings[:], self._non_real = warnings, non_real
+            cas.restore_arbitrary(counters)
+        value = self._bound_value(node.left, bindings, relations)
         # Then into the result: `impDif(eqn,x,y)|x=4 and y=-2` differentiates first, and a user
         # function's result `eq(z)|a=-8` has the Problem's `a` in it (emulator check 6, K5, K6).
         # A variable a solving command solves for is its own: `solve(x^2=4,x)|x=2` is
         # `x=-2 or x=2` (emulator run 6, R6-B7).
         own = self._solved_for(node.left)
         value = _apply_bindings({k: v for k, v in bindings.items() if k not in own}, value)
-        if self._syntax.conditions_pick_families and relations:
-            return self._picked(value, relations)
+        if self._false_condition and _all_false(value):
+            return Shown(Bool(value=False), self._false_condition)  # `{x=2}|{x=3}` (H5e)
+        if picks:
+            picked = self._picked(value, relations)
+            return value if picked is None else picked
         return value
 
-    def _picked(self, value: Value, relations: list[Raw]) -> Value:
-        """A list of families `{x=2·π·constn(1)-π/3,…}` with only its members that meet the
-        conditions, `{x=-π/3,x=π/3}`; any other value unchanged."""
+    def _bound_value(
+        self, node: ast.Expr, bindings: dict[str, Value], relations: list[Raw]
+    ) -> Value:
+        """`node` worked out with the `|` values bound and the conditions in force."""
+        mark = len(self._constraints)
+        self._constraints.extend(relations)
+        self._substitutions.append(bindings)
+        try:
+            with self.bound(bindings):
+                return self.expr(node)
+        finally:
+            del self._constraints[mark:]
+            self._substitutions.pop()
+
+    def _picked(self, value: Value, relations: list[Raw]) -> Value | None:
+        """A list of solutions with only the ones that meet the conditions (the ClassPad):
+        a family's members, `{x=2·π·constn(1)-π/3,…}|-π≤x≤π` is `{x=-π/3,x=π/3}`; a family the
+        conditions do not bound joined to them, `{x>0 and x=2·π·constn(1)+π/6,…}`; a single
+        solution kept or left out. None when an item cannot be decided."""
         if not isinstance(value, ListValue) or not value.items:
             return value  # `{}|x>0` is `{}`: nothing was left out
         found: list[Value] = []
         for item in value.items:
-            members = cas.family_values(item.raw, relations) if isinstance(item, Expr) else None
-            if members is None:
-                return value
-            found.extend(Expr(member) for member in members)
+            if not isinstance(item, Expr):
+                return None
+            members = cas.family_values(item.raw, relations)
+            if members is not None:
+                found.extend(Expr(member) for member in members)
+            elif cas.has_arbitrary_integer(item.raw):
+                found.append(Expr(cas.kept_with(relations, item.raw)))
+            else:
+                held = cas.solution_meets(item.raw, relations)
+                if held is None:
+                    return None
+                if held:
+                    found.append(item)
         if not found and self._false_condition:
             return Shown(Bool(value=False), self._false_condition)
-        return ListValue(tuple(found))
+        return ListValue(tuple(cas.in_order_of_value(found)))
 
     def _solved_for(self, node: ast.Expr) -> set[str]:
         """The variables a call to a solving command names (its second argument)."""
@@ -739,6 +800,13 @@ class Evaluator:
         op = _ELEMENTWISE.get(node.op, node.op)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
+        if (
+            op == "/"
+            and isinstance(left, Expr)
+            and isinstance(right, Expr)
+            and cas.division_widens_domain(left.raw, right.raw)
+        ):
+            self.warn(errors.DOMAIN_WIDER)  # `x/x` is 1, with the warning (emulator run 8, R8-A2)
         if op in cas.ARITHMETIC:
             return _combine(op, left, right)
         if op in ("and", "or", "xor"):
@@ -777,6 +845,34 @@ class Evaluator:
             raise _unsupported(f"▶{target}")
         args = [] if isinstance(target, ast.Name) else self._arguments(target)
         return run(self, self.expr(node.value), args)
+
+
+def _called(node: object) -> list[str]:
+    """The names of every function called anywhere in `node`."""
+    found: list[str] = []
+    if isinstance(node, ast.Call):
+        found.append(node.func)
+    if isinstance(node, tuple | list):
+        for item in node:
+            found.extend(_called(item))
+    elif dataclasses.is_dataclass(node):
+        for each in dataclasses.fields(node):
+            found.extend(_called(getattr(node, each.name)))
+    return found
+
+
+def _has_family(value: Value) -> bool:
+    """Whether a list of solutions has a family in it, `x=2·π·constn(1)+π/6`."""
+    return isinstance(value, ListValue) and any(
+        isinstance(item, Expr) and cas.has_arbitrary_integer(item.raw) for item in value.items
+    )
+
+
+def _all_false(value: Value) -> bool:
+    """Whether a value is false, or a list of nothing but false: `{3=2}`."""
+    if isinstance(value, ListValue):
+        return bool(value.items) and all(_all_false(item) for item in value.items)
+    return isinstance(value, Bool) and not value.value
 
 
 def _apply_bindings(bindings: dict[str, Value], value: Value) -> Value:

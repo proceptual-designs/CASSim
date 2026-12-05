@@ -4,29 +4,37 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Settings
+from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, updated
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
 from cassim.device.menu import MenuItem, MenuState
 from cassim.device.profile import Profile
+from cassim.device.screen_form import CALCULATE, CANCEL, ESCAPE, OK, ScreenForm
 from cassim.device.sheet_link import link_for
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import keymap as nspire
 from cassim.devices.nspire import statistics_menus
 from cassim.devices.nspire.document import Document as NspireDocument
 from cassim.devices.nspire.document import PageKind
-from cassim.devices.nspire.menus import entry_context, history_context, todo
+from cassim.devices.nspire.menus import (
+    RECALL_DEFINITION,
+    call_paste,
+    entry_context,
+    history_context,
+    todo,
+)
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
     graph_axis,
     graph_context,
+    graph_drag,
     graph_table,
     graph_tools,
 )
@@ -40,8 +48,10 @@ from cassim.devices.nspire.pages.spreadsheet import (
     spreadsheet_of,
 )
 from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, statistics_of
+from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_key
+from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
 from cassim.devices.nspire.screen import Screen, render
-from cassim.doc.document import Document
+from cassim.doc.document import Document, Page
 from cassim.graph.sampling import Window
 from cassim.stats.plots import PlotType
 
@@ -49,20 +59,19 @@ if TYPE_CHECKING:
     from cassim.core.session import Session
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
+RETURN = Binding("select", "return")  # the keypad's small ⏎ key
 _GRAPH_GESTURE_FIELDS = 5
-# The physical keyboard's ctrl with an arrow, Backspace or Delete acts by word while something
-# is being typed. With nothing typed the arrows change page, and the others do nothing.
+# The physical keyboard's ctrl with Backspace or Delete acts by word while something is being
+# typed, and does nothing otherwise. (ctrl with an arrow always changes page: the keymap.)
 _WORD_KEYS: dict[str, Action | None] = {
-    "word_left": "prev_page",
-    "word_right": "next_page",
     "delete_word_left": None,
     "delete_word_right": None,
 }
 _GRAPH_EDITOR_ACTIONS = frozenset(
     {
         "accent", "backspace", "clear", "copy", "cut", "delete", "down", "end", "escape",
-        "home", "home_key", "insert", "insert_linear", "left", "paste", "power", "right",
-        "select_all", "select_cells", "select_left", "select_right", "select_to_end",
+        "grid_add", "home", "home_key", "insert", "insert_linear", "left", "paste", "power",
+        "right", "select_all", "select_cells", "select_left", "select_right", "select_to_end",
         "select_to_start", "select_word_left", "select_word_right", "shift_tab", "tab",
         "template", "up", "word_left", "word_right",
     }
@@ -106,27 +115,51 @@ class Mode(StrEnum):
         return self is not Mode.COMPUTER
 
 
+AUTO_VIEW = "auto"  # Settings' Start in: by the window's size
+
+
+def _start_view(data: dict[str, object]) -> Mode | None:
+    """The saved Start in. A `start_view` is the setting itself; an older save has only
+    `start_mode`, whose computer was the default written with every other setting, so it counts
+    as not chosen; Tablet or Handheld there was a choice."""
+    if "start_view" in data:
+        value = data["start_view"]
+        return Mode(value) if isinstance(value, str) and value in tuple(Mode) else None
+    value = data.get("start_mode")
+    if isinstance(value, str) and value in (Mode.TABLET, Mode.HANDHELD):
+        return Mode(value)
+    return None
+
+
 @dataclass
 class System:
     """System Settings: how the app looks, apart from the document (FR-DOC-002)."""
 
-    start_mode: Mode = Mode.COMPUTER
+    # The view Settings' Start in chose; None: by the window's size, Tablet on a large window
+    # and Handheld on a phone (Simon, 2026-12-05: Computer view only when chosen)
+    start_mode: Mode | None = None
     math_size: int = 20  # LaTeX size in the entry and history
     computer_keypad: bool = False  # Computer mode shows the keypad beside the screen
     touchpad_pointer: bool = False  # the centre key steers as a touchpad, not a joystick
+    drag_graphs: bool = True  # a drag on a Graphs page's curve rewrites its function
     computer_column_order: list[str] = field(default_factory=lambda: list(COMPUTER_COLUMNS))
     computer_sidebar_width: float = COMPUTER_MIN_SIDEBAR
     computer_keypad_width: float = 320.0
-    computer_column_controls: bool = False
-    computer_column_headers: bool = False  # a header on each column, to drag it by
-    keypad_share: float = 0.0  # Handheld: the keypad's share of the room (splitter); 0 is auto
+    # Computer view: a header on each column, to drag it by, and the bars' arrows and resize
+    # buttons as buttons that Tab reaches (one setting, Simon 2026-12-05)
+    computer_column_headers: bool = False
     keypad_first: bool = False  # Tablet: the keypad left of the screen
     zoom: float = 1.0  # everything larger or smaller than the fitted size
     letters: str = ""  # keypad letter layout, a name in `Profile.keypads` ("" is the default)
     # The colour theme is shared by every app: `Shell.appearance` (SDD-15 section 7).
 
     def dumps(self) -> str:
-        return json.dumps(asdict(self))
+        data = asdict(self)
+        # `start_view`, not `start_mode`: a saved `start_mode` of computer was the old default,
+        # written with any other setting, so it cannot tell a choice of Computer view
+        del data["start_mode"]
+        data["start_view"] = self.start_mode.value if self.start_mode else None
+        return json.dumps(data)
 
     @classmethod
     def loads(cls, text: str) -> System:
@@ -134,13 +167,17 @@ class System:
         system = cls()
         try:
             data = json.loads(text)
-            system.start_mode = Mode(data["start_mode"])
+            system.start_mode = _start_view(data)
             size = data["math_size"]
             system.math_size = size if size in MATH_SIZES.values() else system.math_size
             system.computer_keypad = data.get("computer_keypad") is True
             system.touchpad_pointer = data.get("touchpad_pointer") is True
-            system.computer_column_controls = data.get("computer_column_controls") is True
-            system.computer_column_headers = data.get("computer_column_headers") is True
+            system.drag_graphs = data.get("drag_graphs") is not False
+            # either of the two settings this one replaced turns it on
+            system.computer_column_headers = any(
+                data.get(name) is True
+                for name in ("computer_column_headers", "computer_column_controls")
+            )
             system.keypad_first = data.get("keypad_first") is True
             order = data.get("computer_column_order")
             if (
@@ -160,14 +197,13 @@ class System:
                     if name == "computer_sidebar_width":
                         value = max(value, COMPUTER_MIN_SIDEBAR)
                     setattr(system, name, float(value))
-            for name, low, high in (("keypad_share", 0.0, 0.8), ("zoom", 0.5, 2.0)):
-                value = data.get(name)
-                ok = isinstance(value, int | float) and not isinstance(value, bool)
-                if ok and low <= value <= high:
-                    setattr(system, name, float(value))
+            value = data.get("zoom")
+            ok = isinstance(value, int | float) and not isinstance(value, bool)
+            if ok and 0.5 <= value <= 2.0:  # noqa: PLR2004 (the zoom's range)
+                system.zoom = float(value)
             letters = data.get("letters", "")
             system.letters = letters if isinstance(letters, str) else ""
-        except ValueError, KeyError, TypeError:
+        except ValueError, KeyError, TypeError, AttributeError:
             return cls()
         return system
 
@@ -175,12 +211,20 @@ class System:
 MATH_SIZES = {"Small": 16, "Normal": 20, "Large": 26}
 
 
+def statistics_shade(page: Page) -> object:
+    """The shaded test a Data & Statistics page was made to show, if it was."""
+    model = statistics_of(page)
+    return model.shade if model is not None else None
+
+
 # The sheet's Menu and context menus, which grey items by what is selected (sheet5).
 SHEET_MENUS = frozenset({"menu_sheet", "sheet_cell", "sheet_block", "sheet_name", "sheet_column"})
 
 
 def _graphs_actions_menu() -> MenuItem:
-    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8)."""
+    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8).
+    Set Conditions and Redefine are live on the device (run 8, R8-B5, R8-FU-3) but not built:
+    CASSim has no conditional attributes or geometry points yet."""
 
     def tool(label: str, name: str, key: str) -> MenuItem:
         return MenuItem(label, "graphs", f"tool:{name}", key=key)
@@ -194,15 +238,15 @@ def _graphs_actions_menu() -> MenuItem:
                 "Select",
                 key="2",
                 items=(
-                    todo("Region", "1"),
+                    tool("Region", "region", "1"),
                     MenuItem("Image", key="2", enabled=False),
                     MenuItem("Grid", key="3", enabled=False),
                 ),
             ),
-            todo("Hide/show", "3"),
+            tool("Hide/show", "hide_show", "3"),
             tool("Attributes", "attributes", "4"),
             todo("Set conditions", "5"),
-            todo("Delete all", "6"),
+            MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             tool("Text", "text", "7"),
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
@@ -258,6 +302,85 @@ def _graph_entry_menu() -> MenuItem:
     )
 
 
+@dataclass
+class Form:
+    """A dialog open over the page (a menu item's dialog, Window Settings, Document Settings), as
+    a tutorial lesson sees it: its title, its boxes and what OK does with their values. The GUI
+    draws it; `show` and `press` are the GUI's own (put a value in a box, press OK), so Show me
+    fills the dialog the student can see. Without a GUI, OK is `finish`."""
+
+    title: str
+    fields: tuple[Field, ...]
+    finish: Callable[[dict[str, str]], list[str]]  # OK with these values: the problems, if any
+    show: Callable[[str, str], None] | None = None
+    press: Callable[[], None] | None = None
+
+    def defaults(self) -> dict[str, str]:
+        return {field.name: field.default for field in self.fields}
+
+    def field(self, label: str) -> Field:
+        """The box with this label; a lesson names boxes as the dialog shows them."""
+        found = next((field for field in self.fields if field.label == label), None)
+        if found is None:
+            msg = f"the {self.title} dialog has no box {label!r}"
+            raise LookupError(msg)
+        return found
+
+
+def _choices(enum: type[StrEnum]) -> tuple[tuple[str, str], ...]:
+    return tuple((member.value, member.name.title()) for member in enum)
+
+
+_DIGITS = tuple(
+    (d, d.title()) for d in [f"float{n}" for n in range(1, 13)] + [f"fix{n}" for n in range(10)]
+)
+# Document Settings' boxes, as the dialog shows them ("Radian", "Auto"): name, label, choices
+_SETTINGS = (
+    ("angle", "Angle", _choices(Angle)),
+    ("calc", "Calculation mode", _choices(Calc)),
+    ("domain", "Real or complex", _choices(Domain)),
+    ("digits", "Display digits", _DIGITS),
+    ("case", "Letter case", _choices(Case)),
+    ("ascii", "Results as keyboard text", _choices(Ascii)),
+    ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
+)
+# Bindings that go past an on-screen dialog: the CASSim menu's views and dialogs
+_PAST_FORM = frozenset({"dialog"})
+
+
+class Gate(Protocol):
+    """A tutorial lesson's say over what runs (SDD-17 section 6.1)."""
+
+    def allow(self, binding: Binding) -> bool:
+        """Whether a key, tap or menu key may run."""
+        ...
+
+    def choice(self, binding: Binding) -> bool:
+        """Whether the item just chosen from a menu may run (the menu has closed)."""
+        ...
+
+    def ran(self, binding: Binding) -> None:
+        """The binding `allow` let through has run."""
+        ...
+
+    def refuse_form(self, form: Form, values: dict[str, str]) -> str:
+        """A dialog's OK: "" when it may go ahead, else what to change (the dialog stays open
+        and shows it)."""
+        ...
+
+    def filled_form(self, form: Form) -> None:
+        """A dialog the gate let go ahead has done its work."""
+        ...
+
+    def closed_form(self, form: Form) -> None:
+        """A dialog was closed without OK (Cancel, Esc)."""
+        ...
+
+    def changed_form(self, form: Form, values: dict[str, str]) -> None:
+        """A box of the open dialog has a new value (typed, chosen, or put there by Show me)."""
+        ...
+
+
 class AppState:
     """Everything the views draw. A profile supplies the keymaps and keypad (FR-DEV-007)."""
 
@@ -300,7 +423,17 @@ class AppState:
         # Set by the GUI: runs the given step at once, or after asking, when it would throw away
         # unsaved changes (a new document)
         self.ask_discard: Callable[[Callable[[], None]], None] | None = None
+        # set by the GUI: a yes-or-no question (title, message, the action's label, then what)
+        self.ask_confirm: Callable[[str, str, str, Callable[[], None]], None] | None = None
         self.on_new_document: Callable[[], None] | None = None  # set by the GUI
+        self.gate: Gate | None = None  # set while a tutorial lesson is open
+        self._gated = False  # inside a binding the gate has already let through
+        self.form: Form | None = None  # the dialog open over the page, for a lesson's `Fill`
+        # The dialog drawn on the device's screen (Handheld and Tablet views, decision 0047): it
+        # takes every key while it is open. Computer view draws dialogs with Flet instead.
+        self.screen_form: ScreenForm | None = None
+        # Opens the on-screen dialog again with these values in Computer view's own dialog
+        self._reopen: Callable[[dict[str, str]], None] | None = None
         self.pad_scale = 1.0  # the keypad's own scale: the screen's times the splitter's ratio
         self.scale = 1.0  # Handheld mode draws everything this many times larger (FR-DEV-004)
 
@@ -335,6 +468,7 @@ class AppState:
         """Open another document (a new one, a file or the autosave) and close any menu."""
         self.document = document
         self.menu = None
+        self.form = self.screen_form = self._reopen = None  # its dialogs go with it
         self.sorting = False
         self.keypad_keys.pending = ""
 
@@ -388,17 +522,54 @@ class AppState:
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
-        after it, showing the shade alone; the sheet stays on screen (emulator run 7, R7-C4)."""
+        after it, showing the shade alone, and the view goes there (emulator run 7, R7-C4; run
+        8, R8-C8). The sheet's undo takes the page away again (`_drop_shade_pages`)."""
         document = self.document
         while sheet.shade_pages:
             plot = sheet.shade_pages.pop(0)
             if not document.can_add_page():
                 continue
-            here = (document.problem, document.page)
-            model = statistics_of(document.add_page(PageKind.STATISTICS))
+            model = statistics_of(document.add_page(PageKind.STATISTICS, remember=False))
             if model is not None:
                 model.shade = plot
-            document.go(*here)
+                model.shade_owner = sheet
+
+    def _drop_shade_pages(self, sheet: Spreadsheet) -> None:
+        """Take away the shade pages the sheet's undo has reached (R8-FU-5: the fourth ctrl+Z,
+        one step after the test's results); the view goes back to the sheet."""
+        document = self.document
+        while sheet.unplaced_shades:
+            plot = sheet.unplaced_shades.pop(0)
+            for p, problem in enumerate(document.problems):
+                pages = problem.pages
+                found = next(
+                    (q for q, page in enumerate(pages) if statistics_shade(page) is plot), None
+                )
+                if found is None:
+                    continue
+                home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
+                document.go(p, found)
+                document.forget_page(document.current)  # no document undo brings it back
+                document.delete_page(remember=False)
+                if home is not None:
+                    document.go(p, home - (1 if home > found else 0))
+                break
+
+    def _statistics_undo(self, statistics: Statistics, action: str) -> None:
+        """ctrl+Z on a page made for a shaded test steps its sheet back first (R8-FU-5: the
+        press on the shade page took the test's results away); else the document's."""
+        owner = statistics.shade_owner
+        if isinstance(owner, Spreadsheet) and (
+            owner.can_undo if action == "undo" else owner.can_redo
+        ):
+            (owner.undo if action == "undo" else owner.redo)()
+            self._drop_shade_pages(owner)
+            self._place_shade_pages(owner)
+            return
+        if statistics.undo() if action == "undo" else statistics.redo():
+            return  # the page's own steps (a variable, the window...) come first
+        self._page_undo(action)
+        self.retain_sheets()
 
     def retain_sheets(self) -> None:
         """After pages are added, deleted, moved or brought back: each Problem's engine keeps
@@ -408,9 +579,9 @@ class AppState:
             link_for(problem.session).retain(sheets)
 
     def _open_sheet_wizard(self, sheet: Spreadsheet) -> None:
-        if sheet.wizard is not None and self.show_wizard is not None:
+        if sheet.wizard is not None and self.can_present():
             wizard, sheet.wizard = sheet.wizard, None
-            self.show_wizard(wizard)
+            self.present(wizard)
 
     def new_document(self) -> None:
         """A blank document with the current Document Settings, once any unsaved changes have
@@ -542,7 +713,26 @@ class AppState:
         self.run(Binding("paste", text))
 
     def run(self, binding: Binding) -> None:
-        """Do a binding: document actions here, everything else on the current page."""
+        """Do a binding: document actions here, everything else on the current page. A lesson's
+        gate is asked first (SDD-17 section 6.1): what it refuses does not run. While a dialog
+        is open on the screen it takes the keys, past the gate: its OK is judged instead."""
+        if self.screen_form is not None and binding.action not in _PAST_FORM:
+            self.screen_form.key(binding)
+            return
+        gate = self.gate
+        if gate is None or self._gated:
+            self._run(binding)
+            return
+        if not gate.allow(binding):
+            return
+        self._gated = True  # what this binding sets off (a menu's chosen item) is part of it
+        try:
+            self._run(binding)
+        finally:
+            self._gated = False
+        gate.ran(binding)
+
+    def _run(self, binding: Binding) -> None:
         if binding.action in ("delete_word_left", "delete_word_right"):
             # ctrl with Backspace or Delete: the word is selected, then deleted
             left = binding.action == "delete_word_left"
@@ -583,6 +773,8 @@ class AppState:
                 self.clipboard_out(self.document.clipboard.text)
 
     def _statistics_key(self, statistics: Statistics, binding: Binding) -> None:
+        if statistics_axis_key(statistics, binding):
+            return  # an axis value is typed over
         if binding.action == "statistics":
             self._statistics_action(statistics, binding.arg)
         elif binding.action == "context_menu":
@@ -591,17 +783,26 @@ class AppState:
             # Tab opens the x axis's variable list, shift+Tab the y axis's (emulator run 7,
             # R7-C9: Tab, then Tab again for y), as a click on its box does
             self._open_menu("statistics_x" if binding.action == "tab" else "statistics_y")
+        elif binding.action == "escape" and statistics.zoom_tool:
+            statistics.perform("zoom-tool:")  # leaves Zoom - In or Out (R8-C5)
         elif binding.action in ("undo", "redo"):
-            self._page_undo(binding.action)
-            self.retain_sheets()
+            self._statistics_undo(statistics, binding.action)
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
-        if graph_axis.key(graphs, binding) or self._graph_table_key(graphs, binding):
-            return  # an axis label is being typed over, or the table has the key
+        if (
+            graph_axis.key(graphs, binding)
+            or self._graph_table_key(graphs, binding)
+            or self._graphs_selection_key(graphs, binding)
+        ):
+            return  # an axis label is typed over, the table has the key, or a selection
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
-        elif graph_tools.key(graphs, binding) or graph_analyze.key(graphs, binding):
-            return  # a zoom tool or a trace has the key
+        elif (
+            graph_drag.key(graphs, binding)
+            or graph_tools.key(graphs, binding)
+            or graph_analyze.key(graphs, binding)
+        ):
+            return  # a curve held by the keypad's pointer, a zoom tool or a trace has the key
         elif binding.action == "graphs_submit":
             self._graphs_submit(graphs, binding.arg)
         elif binding.action in ("place", "extend"):
@@ -710,7 +911,7 @@ class AppState:
     def _graphs_request(self, graphs: Graphs) -> None:
         """An Actions tool's dialog: Attributes for the graph it took, or the text for Text."""
         request, graphs.tools.request = graphs.tools.request, None
-        if request is None or self.show_wizard is None:
+        if request is None or not self.can_present():
             return
         kind, argument = request
         if kind == "attributes":
@@ -719,7 +920,7 @@ class AppState:
                 return
             found = graphs.attributes.get(argument, graph_actions.Attributes())
             form = graph_actions.attributes_wizard(entry, found)
-            self.show_wizard(
+            self.present(
                 Wizard(
                     form.title,
                     form.fields,
@@ -730,7 +931,7 @@ class AppState:
                 )
             )
         else:
-            self.show_wizard(
+            self.present(
                 Wizard(
                     "Text",
                     (Field("text", "Text"),),
@@ -749,8 +950,10 @@ class AppState:
             "dialog:settings": graph_axis.settings_wizard,
         }
         if argument in dialogs:
-            if self.show_wizard is not None:
-                self.show_wizard(dialogs[argument](graphs))
+            self._show_wizard(dialogs[argument](graphs))
+            return
+        if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
+            self._ask_delete_all(graphs)
             return
         if (
             graph_context.perform(graphs, argument)
@@ -760,6 +963,28 @@ class AppState:
             return
         if not graph_analyze.perform(graphs, argument):
             graph_tools.perform(graphs, argument)
+
+    @staticmethod
+    def _graphs_selection_key(graphs: Graphs, binding: Binding) -> bool:
+        """With a Region selection the keypad's del deletes it and Esc lets it go (R8-FU-3)."""
+        if not graphs.selected or binding.action not in ("backspace", "escape"):
+            return False
+        if binding.action == "backspace":
+            graphs.delete_selected()
+        graphs.selected.clear()
+        return True
+
+    def _ask_delete_all(self, graphs: Graphs) -> None:
+        if self.ask_confirm is None:
+            graphs.delete_all()
+            return
+        self.ask_confirm(
+            "Delete everything on this page?",
+            "Every graph, label, text and point on this Graphs page is removed. "
+            "Undo brings them back.",
+            "Delete all",
+            graphs.delete_all,
+        )
 
     def _graphs_display_action(self, graphs: Graphs, binding: Binding) -> None:
         if binding.action == "graphs_toggle":
@@ -801,6 +1026,10 @@ class AppState:
         graphs.gesture(dx, dy, factor, x, y, axis)
 
     def _graphs_undo(self, graphs: Graphs, binding: Binding) -> None:
+        # With the entry line hidden the page's own steps (a curve drag, Delete all) come first
+        undo = binding.action == "undo"
+        if not graphs.entry_shown and (graphs.undo() if undo else graphs.redo()):
+            return
         if graphs.functions:
             editing = graphs.functions[graphs.active_index].editing
             can_step = editing.can_undo if binding.action == "undo" else editing.can_redo
@@ -810,6 +1039,8 @@ class AppState:
                 graphs.entry_shown = True
                 graphs.edit(binding)
                 return
+        if graphs.undo() if undo else graphs.redo():
+            return
         self._page_undo(binding.action)
 
     def _graphs_submit(self, graphs: Graphs, argument: str) -> None:
@@ -851,9 +1082,34 @@ class AppState:
                 self.retain_sheets()
                 return
         sheet.perform(binding)
+        if undo:
+            self._drop_shade_pages(sheet)
         if binding.action in ("copy", "cut") and self.clipboard_out is not None:
             self.clipboard_out(self.document.clipboard.text)
         self._open_sheet_wizard(sheet)
+
+    def _move_first(self, action: str) -> bool:
+        """Undo or redo of a page move (ctrl with an arrow) that came after the last change on
+        this page: it goes before the page's own steps (emulator run 8, R8-D2 H1 i)."""
+        calculator = calculator_of(self.document.current)
+        if calculator is None or calculator.error is not None or calculator.pending is not None:
+            return False
+        moved = self.document.move_first(_page_undo_state, redo=action == "redo")
+        if moved:
+            self._end_typing_group()
+        return moved
+
+    def _turn_page(self, step: int) -> None:
+        """ctrl with an arrow: an undo step of the document's (`Document.turn_page`)."""
+        self.document.turn_page(step, _page_undo_state)
+        self._end_typing_group()
+
+    def _end_typing_group(self) -> None:
+        """Typing on the page arrived at is an undo step of its own, not more of the run typed
+        before the page was left, so that undo takes it back before the page move."""
+        calculator = calculator_of(self.document.current)
+        if calculator is not None:
+            calculator.entry.end_group()
 
     def _page_undo(self, action: str) -> bool:
         """Undo or redo with nothing left to step in the entry line falls through to the document
@@ -886,9 +1142,32 @@ class AppState:
             self._open_menu(binding.arg)
         elif binding.action == "wizard":
             self._open_wizard(binding.arg)
+        elif (
+            binding.action == "select"
+            and (graphs := self.graphs) is not None
+            and graphs.tools.grab is not None
+        ):
+            return False  # the centre key lets what the pointer holds go (a label too: TIN-G7)
+        elif binding == RETURN and self._can_add_row():
+            self._run(Binding("grid_add", "row"))  # the keypad's return, as alt+Enter
         else:
             return binding.action in _MENU_ONLY  # a menu click with no menu open does nothing
         return True
+
+    def _can_add_row(self) -> bool:
+        """Whether the entry line being typed in (a Calculator page's, or a Graphs page's
+        while it shows) has its cursor in a matrix, piecewise or system template."""
+        graphs = self.graphs
+        if graphs is not None:
+            if not graphs.functions or not graphs.entry_visible:
+                return False
+            editor = graphs.functions[graphs.active_index].editing.editor
+        else:
+            calculator = calculator_of(self.document.current)
+            if calculator is None:
+                return False
+            editor = calculator.editor
+        return editor.can_add_grid_line("row")
 
     def _active_menu_key(self, binding: Binding) -> None:
         assert self.menu is not None
@@ -924,7 +1203,7 @@ class AppState:
                             "menu_sheet",
                             "menu_graphs",
                         }
-                        or (name == "menu" and self.graphs is not None)
+                        or name == "menu"  # built afresh each time (Recall definition)
                         or name.startswith("sheet_")
                         or name.startswith(graph_context.PREFIX)
                     )
@@ -1018,10 +1297,48 @@ class AppState:
             )
         if built is not None:
             return built()
-        root = self._variables_menu() if name == "variables" else self.profile.menus.get(name)
+        root = self._variables_menu() if name == "variables" else self._profile_menu(name)
         if self.sheet is not None and root is not None and name in SHEET_MENUS:
             root = self.sheet.adjust_menu(root)
         return root
+
+    def _profile_menu(self, name: str) -> MenuItem | None:
+        root = self.profile.menus.get(name)
+        return self._with_definitions(root) if name == "menu" and root is not None else root
+
+    def _with_definitions(self, root: MenuItem) -> MenuItem:
+        """The Calculator's Menu with Actions ▸ Recall Definition listing this Problem's
+        functions. Only functions are offered, not variables, lists or matrices, and choosing one
+        pastes `Define f(x)=…` without running it (emulator run 8, R8-D2 item 5)."""
+        calculator = calculator_of(self.document.current)
+        if calculator is None:
+            return root
+        rows = sorted(
+            (row for row in calculator.session.variables() if row.is_function and row.source),
+            key=lambda row: row.name.casefold(),
+        )
+        recall = MenuItem(
+            RECALL_DEFINITION,
+            key="2",
+            jump=True,
+            items=tuple(
+                MenuItem(
+                    row.text,
+                    "insert_linear",
+                    "Define " + row.source.replace(":=", "=", 1),
+                    hint="function",
+                )
+                for row in rows
+            )
+            or (MenuItem("(none)", "escape"),),
+        )
+
+        def swap(item: MenuItem) -> MenuItem:
+            if item.label == RECALL_DEFINITION and not item.items:
+                return recall
+            return replace(item, items=tuple(swap(child) for child in item.items))
+
+        return swap(root)
 
     def _calculator_context(self) -> MenuItem | None:
         """The Calculator's context menu: a history line's while one is picked, else the entry
@@ -1251,8 +1568,13 @@ class AppState:
                     ),
                 ),
             )
-        if name.startswith("statistics_context_"):
-            return self._statistics_context_menu(name.removeprefix("statistics_context_"))
+        if name.startswith(("statistics_context_", "statistics_add_")):
+            # an axis's or a mark's context menu, or the lists Add X or Y Variable offers
+            return (
+                statistics_menus.add_list(statistics, name[-1])
+                if name in ("statistics_add_x", "statistics_add_y")
+                else self._statistics_context_menu(name.removeprefix("statistics_context_"))
+            )
         if name != "menu_statistics":
             return None
         plot_types = tuple(
@@ -1280,13 +1602,7 @@ class AppState:
                             enabled=has_y
                             and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
                         ),
-                        MenuItem(
-                            "Add X variable",
-                            "open_menu",
-                            "statistics_x",
-                            key="5",
-                            enabled=bool(statistics.lists),
-                        ),
+                        statistics_menus.add_variable(statistics, "x", "5"),
                         MenuItem(
                             "Add X summary list",
                             "open_menu",
@@ -1294,15 +1610,9 @@ class AppState:
                             key="6",
                             enabled=categorical and bool(statistics.numeric_lists),
                         ),
-                        MenuItem("Remove X variable", "statistics", "x:", key="7", enabled=has_x),
-                        MenuItem(
-                            "Add Y variable",
-                            "open_menu",
-                            "statistics_y",
-                            key="8",
-                            enabled=bool(statistics.numeric_lists),
-                        ),
-                        MenuItem("Remove Y variable", "statistics", "y:", key="9", enabled=has_y),
+                        statistics_menus.remove_variable(statistics, "x", "7"),
+                        statistics_menus.add_variable(statistics, "y", "8"),
+                        statistics_menus.remove_variable(statistics, "y", "9"),
                         MenuItem(
                             "Force categorical X"
                             if not statistics.categorical_x
@@ -1310,7 +1620,7 @@ class AppState:
                             "statistics",
                             "toggle-force-x",
                             key="B",
-                            enabled=has_x,
+                            enabled=has_x and not statistics.more_x,
                         ),
                         MenuItem(
                             "Split categories by variable",
@@ -1372,13 +1682,25 @@ class AppState:
                 MenuItem(
                     "Actions",
                     key="3",
+                    # numbered as on the device (emulator run 8, R8-C4); only Sort is built.
+                    # Sort shows no mark on the current order, as the device's does not.
                     items=(
+                        MenuItem("Remove", key="1", enabled=False),
+                        MenuItem("Hide text", key="2", enabled=False),
+                        MenuItem("Insert text", key="3", enabled=False),
+                        MenuItem("Insert slider", key="4", enabled=False),
+                        MenuItem("Select all points", key="5", enabled=False),
+                        MenuItem("Select image", key="6", enabled=False),
                         MenuItem(
-                            "Category order",
-                            key="1",
+                            "Sort",
+                            key="7",
                             items=tuple(
-                                MenuItem(order, "statistics", f"sort-order:{order}")
-                                for order in ("List Order", "Value Order", "Alpha Order")
+                                MenuItem(label, "statistics", f"sort-order:{order}", key=key)
+                                for key, label, order in (
+                                    ("1", "List order", "List Order"),
+                                    ("2", "Value order", "Value Order"),
+                                    ("3", "Alpha order", "Alpha Order"),
+                                )
                             ),
                             enabled=categorical or bool(statistics.summary_name),
                         ),
@@ -1476,6 +1798,21 @@ class AppState:
                             key="2",
                             enabled=has_x,
                         ),
+                        # click tools, zooming by 2 about the click (emulator run 8, R8-C5)
+                        MenuItem(
+                            "Zoom - in",
+                            "statistics",
+                            "zoom-tool:in",
+                            key="3",
+                            enabled=not categorical_chart,
+                        ),
+                        MenuItem(
+                            "Zoom - out",
+                            "statistics",
+                            "zoom-tool:out",
+                            key="4",
+                            enabled=not categorical_chart,
+                        ),
                     ),
                 ),
             ),
@@ -1491,23 +1828,20 @@ class AppState:
             "Zoom",
             items=(MenuItem("Zoom - data", "statistics", "zoom-data"),),
         )
+        # an axis's box: Add and Remove for its lists (a guess at the device's items, R9-H6)
         if target == "x":
             return MenuItem(
                 "X axis",
                 items=(
+                    statistics_menus.add_variable(statistics, "x"),
+                    statistics_menus.remove_variable(statistics, "x"),
                     MenuItem(
                         "Force categorical X"
                         if not statistics.categorical_x
                         else "Force numeric X",
                         "statistics",
                         "toggle-force-x",
-                        enabled=bool(statistics.x_name),
-                    ),
-                    MenuItem(
-                        "Remove X variable",
-                        "statistics",
-                        "x:",
-                        enabled=bool(statistics.x_name),
+                        enabled=bool(statistics.x_name) and not statistics.more_x,
                     ),
                     zoom,
                 ),
@@ -1516,12 +1850,8 @@ class AppState:
             return MenuItem(
                 "Y axis",
                 items=(
-                    MenuItem(
-                        "Remove Y variable",
-                        "statistics",
-                        "y:",
-                        enabled=bool(statistics.y_name),
-                    ),
+                    statistics_menus.add_variable(statistics, "y"),
+                    statistics_menus.remove_variable(statistics, "y"),
                     zoom,
                 ),
             )
@@ -1538,12 +1868,14 @@ class AppState:
         return MenuItem("Point" if target == "point" else "Plot", items=items)
 
     def _statistics_action(self, statistics: Statistics, action: str) -> None:
+        if statistics_axis_tap(statistics, action):
+            return  # a click on an axis value, or off the one picked
+        statistics.axis_edit = None
         name, _, argument = action.partition(":")
         if name == "wizard":
             wizard = statistics.wizard(argument)
             self._statistics_wizard = (statistics, argument, wizard)
-            if self.show_wizard is not None:
-                self.show_wizard(wizard)
+            self.present(wizard)
         elif name == "function":
             statistics.perform(f"set-function:{argument}")
         else:
@@ -1625,13 +1957,10 @@ class AppState:
                     ),
                 ),
             )
-        # On a Graphs entry line a function comes with both brackets and the cursor between
-        # them, `f9()` (emulator run 7, R7-B11).
-        call = (lambda name: ("insert_linear", f"{name}({MARK})")) if graphs else None
+        # A function comes with both brackets and the cursor between them, `f9()`, as on a
+        # Graphs entry line (emulator run 7, R7-B11) and as the menus paste functions (run 8)
         items = tuple(
-            MenuItem(row.text, *call(row.name), hint="function")
-            if row.is_function and call is not None
-            else MenuItem(row.text, "insert", f"{row.name}(", hint="function")
+            MenuItem(row.text, "insert_linear", call_paste(row.name), hint="function")
             if row.is_function
             else MenuItem(row.name, "insert", row.name, hint=f"{row.name} = {row.text}")
             for row in rows
@@ -1640,11 +1969,209 @@ class AppState:
 
     def _open_wizard(self, name: str) -> None:
         wizard = self.profile.wizards.get(name)
-        if wizard is not None and self.show_wizard is not None:
+        if wizard is not None:
+            self._show_wizard(wizard)
+
+    def _show_wizard(self, wizard: Wizard) -> None:
+        """Open a command's dialog, kept as the open `form` for a lesson."""
+        self.form = Form(
+            wizard.title, wizard.fields, lambda values: self._finish_wizard(wizard, values)
+        )
+        self.present(wizard)
+
+    def can_present(self) -> bool:
+        """Whether a dialog can be shown: on the screen (Handheld, Tablet), or by the GUI."""
+        return self.mode.device or self.show_wizard is not None
+
+    def present(self, wizard: Wizard) -> None:
+        """Show a command's dialog: on the device's screen in Handheld and Tablet views, as
+        the handheld does (decision 0047); in Computer view the GUI's own dialog."""
+        if self.mode.device:
+            self._screen_wizard(wizard)
+        elif self.show_wizard is not None:
             self.show_wizard(wizard)
+
+    def _screen_wizard(self, wizard: Wizard, values: dict[str, str] | None = None) -> None:
+        """A command's dialog on the screen. OK pastes the command, or shows what will not do;
+        Esc goes back to the dialog before it, where there is one; a live dialog's Enter in a
+        box works that box out (the Finance Solver), as Computer view's dialog does."""
+        live = wizard.calculate
+        extra: dict[str, str] = {}  # values with no box (the field solved last)
+
+        def press(name: str) -> None:
+            all_values = {**extra, **form.values}
+            if name == CALCULATE and live is not None:
+                try:
+                    found = live(all_values, form.calculated)
+                except ValueError as error:
+                    form.problems = str(error)
+                    return
+                extra.update({k: v for k, v in found.items() if k not in form.values})
+                for key in form.values.keys() & found.keys():
+                    form.set(key, found[key])
+                form.problems = ""
+                self.store_wizard(wizard, {**extra, **form.values})
+            elif name == OK:
+                problems = self.wizard_problems(wizard, all_values)
+                if problems:
+                    form.problems = "\n".join(problems)
+                    return
+                self._close_screen(form)
+                self.finish_wizard(wizard, all_values)
+            elif name in (CANCEL, ESCAPE):
+                self._close_screen(form)
+                self.close_form()
+                if name == ESCAPE and wizard.back:
+                    self.escape_wizard(wizard)
+
+        form = ScreenForm(
+            wizard.title,
+            wizard.fields,
+            press,
+            buttons=(CALCULATE, OK, CANCEL) if live is not None else (OK, CANCEL),
+            hint="Press ENTER in a box to calculate it." if live is not None else "",
+            live=live is not None,
+            copies=wizard.copies,
+            values=dict(values or {}),
+        )
+        self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
+
+    def _wizard_elsewhere(self, wizard: Wizard, values: dict[str, str]) -> None:
+        """An on-screen dialog moved to Computer view: the GUI's dialog, with what was typed."""
+        if self.show_wizard is None:
+            return
+        fields = tuple(
+            replace(box, default=values.get(box.name, box.default)) for box in wizard.fields
+        )
+        self.show_wizard(replace(wizard, fields=fields))
+
+    def _open_screen(self, form: ScreenForm, elsewhere: Callable[[dict[str, str]], None]) -> None:
+        """Open `form` on the screen, as the open `Form` a lesson fills where it is one."""
+        self.menu = None
+        self.screen_form, self._reopen = form, elsewhere
+        form.on_change = self._form_changed
+        lesson = self.form
+        if lesson is not None and lesson.title == form.title:
+            lesson.show = lambda name, value: form.set(name, value, focus=True)
+            lesson.press = lambda: form.press(OK)
+
+    def _close_screen(self, form: ScreenForm) -> None:
+        if self.screen_form is form:
+            self.screen_form = self._reopen = None
+
+    def _form_changed(self, values: dict[str, str]) -> None:
+        form, gate = self.form, self.gate
+        screen = self.screen_form
+        same = form is not None and screen is not None and form.title == screen.title
+        if same and gate is not None:
+            assert form is not None
+            gate.changed_form(form, values)
+
+    def screen_form_elsewhere(self) -> None:
+        """The view has changed to Computer: an on-screen dialog becomes the GUI's own."""
+        form, reopen = self.screen_form, self._reopen
+        if form is None or self.mode.device:
+            return
+        self.screen_form = self._reopen = None
+        if reopen is not None:
+            reopen(dict(form.values))
+
+    def settings_form(self) -> Form:
+        """Document Settings as a dialog of boxes, each a choice: the angle, the calculation
+        mode, real or complex, the display digits and the rest. OK applies them to every
+        Problem."""
+        current = self.document.settings
+        fields = tuple(
+            Field(name, label, str(getattr(current, name)), choices=choices)
+            for name, label, choices in _SETTINGS
+        )
+        return Form("Document settings", fields, self._apply_settings)
+
+    def _screen_settings(self, settings: Form) -> None:
+        """Document Settings on the screen: OK applies the choices, as the GUI's dialog does."""
+
+        def press(name: str) -> None:
+            if name == OK:
+                if self.form is settings:  # through the open form, so a lesson's gate judges it
+                    problems = self.finish_form(dict(form.values))
+                    if problems:
+                        form.problems = "\n".join(problems)
+                        return
+                else:
+                    settings.finish(dict(form.values))
+                self._close_screen(form)
+            elif name in (CANCEL, ESCAPE):
+                self._close_screen(form)
+                self.close_form()
+
+        def elsewhere(_: dict[str, str]) -> None:
+            if self.show_dialog is not None:
+                self.show_dialog("document_settings")
+
+        form = ScreenForm(settings.title, settings.fields, press)
+        self._open_screen(form, elsewhere)
+
+    def _apply_settings(self, values: dict[str, str]) -> list[str]:
+        """Document Settings' OK: the changes go to every Problem (FR-DOC-002)."""
+        self.document.use(updated(self.document.settings, values))
+        return []
+
+    def form_refusal(self, values: dict[str, str]) -> str:
+        """Why a lesson will not let the open dialog's OK go ahead with these values ("" when it
+        will, or when no lesson is open)."""
+        form, gate = self.form, self.gate
+        if gate is None or form is None:
+            return ""
+        return gate.refuse_form(form, values)
+
+    def wizard_problems(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
+        """What keeps a dialog's OK from going ahead: a box that will not do, or in a lesson
+        the gate's hint. The dialog stays open and shows them."""
+        refusal = self.form_refusal(values)
+        return wizard.problems(values) or ([refusal] if refusal else [])
+
+    def finish_form(self, values: dict[str, str]) -> list[str]:
+        """OK in the open dialog. In a lesson the gate judges the values first, and what it lets
+        go ahead runs as one act; a refusal keeps the dialog open with the gate's hint."""
+        form, gate = self.form, self.gate
+        if form is None:
+            return []
+        refusal = self.form_refusal(values)
+        if refusal:
+            return [refusal]
+        self.form = None
+        opened = self.screen_form
+        gated, self._gated = self._gated, gate is not None
+        try:
+            problems = form.finish(values)
+        finally:
+            self._gated = gated
+        if problems:
+            self.form = form  # a box will not do: the dialog stays open
+        else:
+            screen = self.screen_form
+            if screen is not None and screen.title == form.title and screen is opened:
+                self.screen_form = self._reopen = None  # OK'd from elsewhere (a test, Show me)
+            if gate is not None:
+                gate.filled_form(form)
+        return problems
+
+    def close_form(self) -> None:
+        """The open dialog was closed without OK."""
+        form, self.form = self.form, None
+        screen = self.screen_form
+        if form is not None and screen is not None and screen.title == form.title:
+            self.screen_form = self._reopen = None
+        if form is not None and self.gate is not None:
+            self.gate.closed_form(form)
 
     def finish_wizard(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
         """Paste what a dialog built. Returns the problems instead if a field will not do."""
+        if self.form is not None and self.form.title == wizard.title:
+            return self.finish_form(values)
+        return self._finish_wizard(wizard, values)
+
+    def _finish_wizard(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
         problems = wizard.problems(values)
         if not problems:
             if self._statistics_wizard is not None and self._statistics_wizard[2] is wizard:
@@ -1683,10 +2210,12 @@ class AppState:
         self._remember_catalog()
         if not self.menu.open:
             self.menu = None
-        if chosen is not None:
+        if chosen is not None and (self.gate is None or self.gate.choice(chosen)):
             self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
+        if binding.action in ("undo", "redo"):
+            return self._move_first(binding.action)
         document = self.document
         kind = (
             PageKind(binding.arg or PageKind.CALCULATOR)
@@ -1701,13 +2230,13 @@ class AppState:
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
             "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
             "delete_page": document.delete_page,
-            "next_page": document.next_page,
-            "prev_page": lambda: document.next_page(-1),
+            "next_page": lambda: self._turn_page(1),
+            "prev_page": lambda: self._turn_page(-1),
             "move_page": lambda: document.move_page(document.page + steps),
             "move_problem": lambda: document.move_problem(document.problem + steps),
             "undo_pages": document.undo,
             "redo_pages": document.redo,
-            "dialog": lambda: self.show_dialog and self.show_dialog(binding.arg),
+            "dialog": lambda: self._dialog(binding.arg),
             "new_document": self.new_document,
         }
         if binding.action in ("add_page", "add_problem") and not binding.arg:
@@ -1721,6 +2250,16 @@ class AppState:
         self.retain_sheets()
         return True
 
+    def _dialog(self, name: str) -> None:
+        """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""
+        if name == "document_settings":
+            self.form = self.settings_form()
+            if self.mode.device:
+                self._screen_settings(self.form)
+                return
+        if self.show_dialog is not None:
+            self.show_dialog(name)
+
     def _perform(self, keyboard: Keyboard, name: str) -> bool:
         binding = keyboard.press(name)
         if binding is None:
@@ -1732,3 +2271,11 @@ class AppState:
             return True
         self.run(cased)
         return True
+
+
+def _page_undo_state(page: Page) -> object:
+    """A Calculator page's own undo state (how many undo steps it has), for telling whether it has
+    changed since a page move; None on other pages, whose moves are undone after their own
+    steps, as before."""
+    calculator = calculator_of(page)
+    return None if calculator is None else calculator.entry.depth

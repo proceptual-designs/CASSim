@@ -1456,7 +1456,7 @@ def stats_sheet():
 
 def test_one_variable_asks_how_many_lists_then_for_the_fields():
     """Check 5 E15; run 4, S1: Num of Lists, then X1 List (this column), Frequency List 1,
-    Category List, Include Categories, 1st Result Column (the next free column)."""
+    Category List, Include Categories, 1st Result Column (the column after the cursor's)."""
     state, sheet = stats_sheet()
     for key in ("4", "1", "1"):  # Menu 4 Statistics, 1 Stat Calculations, 1 One-Variable
         state.run(Binding("open_menu", "menu")) if key == "4" else None
@@ -1476,6 +1476,21 @@ def test_one_variable_asks_how_many_lists_then_for_the_fields():
     sheet.go((D, 1))
     assert column(state, D, [1, 2]) == ["Title", "x̄"]
     assert column(state, E, [1, 2, 7]) == ["One-Variable Statistics", "5.", "8."]
+
+
+def test_the_first_result_column_is_the_next_one_even_when_it_is_used():
+    """FR-SHEET-008 (emulator run 8, R8-C3 and Also seen): Linear Regression from D1 offered
+    e[] although E held results; a t Test's List is the column under the cursor (R8-FU-5)."""
+    state, sheet = stats_sheet()
+    sheet.go((B, 1))
+    state.run(Binding("sheet", "stat:LinRegBx"))
+    defaults = dict((f.label, f.default) for f in state.wizards[-1].fields)
+    assert defaults["1st Result Column"] == "c[]"
+    sheet.go((D, 1))
+    state.run(Binding("sheet", "inference:tTest"))
+    finish_wizard(state)
+    defaults = dict((f.label, f.default) for f in state.wizards[-1].fields)
+    assert (defaults["List"], defaults["1st Result Column"]) == ("d[]", "e[]")
 
 
 def test_two_lists_have_only_the_lists_and_the_result_column():
@@ -1691,11 +1706,19 @@ def data_menu(state):
     return rows
 
 
-def test_quick_graph_is_grey_for_a_block_and_a_single_cell():
-    """FR-SHEET-008 (R5-Q1, R5-S): grey, not a dialog, unless a column is selected."""
+def test_quick_graph_is_grey_for_a_block_and_a_cell_with_no_list():
+    """FR-SHEET-008 (emulator run 8, R8-C1): live for a data cell of a list, its name cell and
+    whole columns; grey for an empty cell of a column with no list and for a block."""
     state, sheet = lists_sheet()
-    sheet.go((A, 1))
+    sheet.go((C, 1))
     assert data_menu(state)["Quick graph"] is False
+    sheet.go((A, 1))
+    assert data_menu(state)["Quick graph"] is True
+    state.run(Binding("sheet", "quick_graph"))
+    (plot,) = sheet.split_statistics
+    assert (plot.x_name, plot.plot_type.value) == ("xs", "Dot Plot")
+    keys(state, "undo")
+    sheet.go((A, 1))
     state.run(Binding("select_cells", "row:1"))  # shift+Down: A1:A2
     assert sheet.selection() is not None
     assert data_menu(state)["Quick graph"] is False
@@ -1726,7 +1749,7 @@ def test_quick_graph_of_one_column_undoes_in_one_step():
     """R5-Q1: a dot plot of d1; ctrl+Z gives the full-width sheet back."""
     state, sheet = lists_sheet()
     sheet.go((B, NAME_ROW))
-    keys(state, "up")  # stays on the name cell
+    keys(state, "up")  # the whole column
     state.run(Binding("sheet", "quick_graph"))
     assert sheet.split_statistics[0].plot_type.value == "Dot Plot"
     keys(state, "undo")
@@ -2060,7 +2083,8 @@ def test_normal_cdf_without_shading_waits_in_the_entry_line():
 
 
 def test_the_data_menu_greys_items_by_what_is_selected():
-    """FR-SHEET-002 (sheet5, R5-Q1 and R5-S): a single cell, a block, a column, the name cell."""
+    """FR-SHEET-002 (sheet5, R5-Q1 and R5-S; run 8, R8-C1): a single cell, a block, the name
+    cell, a whole column and two whole columns."""
     state, sheet = lists_sheet()
     sheet.go((C, 1))
     grey = {label for label, enabled in data_menu(state).items() if not enabled}
@@ -2086,8 +2110,30 @@ def test_the_data_menu_greys_items_by_what_is_selected():
     assert (top["Insert"], top["Statistics"], top["Data"]) == (False, False, True)
 
     sheet.go((A, NAME_ROW))
-    rows = data_menu(state)
-    assert (rows["Fill"], rows["Clear data"], rows["Quick graph"]) == (False, True, True)
+    grey = {label for label, enabled in data_menu(state).items() if not enabled}
+    assert grey == {"Fill", "Clear data"}
+
+    keys(state, "up")  # Up from the name cell selects the whole column
+    assert sheet.whole_columns() == (A, A)
+    grey = {label for label, enabled in data_menu(state).items() if not enabled}
+    assert grey == {"Fill"}
+
+    keys(state, "select_right")  # and column B
+    assert sheet.whole_columns() == (A, B)
+    grey = {label for label, enabled in data_menu(state).items() if not enabled}
+    assert grey == {
+        "Generate sequence…",
+        "Data capture",
+        "Fill",
+        "Random",
+        "List math",
+        "List operations",
+    }
+    state.run(Binding("open_menu", "menu"))
+    assert state.menu is not None
+    top = {row.label: row.enabled for row in state.menu.view().rows}
+    state.menu = None
+    assert (top["Insert"], top["Statistics"]) == (False, True)
 
 
 def test_the_random_list_math_and_list_operations_submenus():
@@ -2298,9 +2344,11 @@ def test_insert_cell_is_grey_in_a_results_column_and_with_a_range():
     assert column(state, C, [1, 2, 3]) == ["2", "4", "4"]
 
 
-def test_insert_row_leaves_test_results_where_they_are():
-    """Run 6, R6-C8: Insert Row with a t Test's results in D and E: the data moves down, the
-    results stay; one ctrl+Z removes the row."""
+def test_insert_row_moves_result_labels_but_not_their_values():
+    """FR-SHEET-002 (emulator run 8, R8-C3 and R8-FU-10; run 6's note that the labels stay was
+    wrong): Insert Row inserts a whole sheet row. The data and the results' label column move
+    down; the value column is one formula, so it stays, and from the new row on each label is
+    beside the next label's value. One ctrl+Z removes the row."""
     state, sheet = stats_sheet()
     state.run(Binding("sheet", "inference:tTest"))
     finish_wizard(state)
@@ -2309,11 +2357,11 @@ def test_insert_row_leaves_test_results_where_they_are():
     sheet.go((C, 2))
     state.run(Binding("sheet", "insert_row"))
     assert column(state, C, [1, 2, 3]) == ["2", "", "4"]
-    assert column(state, D, range(1, 10)) == before_labels
-    assert column(state, D, [1, 8]) == ["Title", "n"]
-    assert column(state, E, [1, 2, 3, 4]) == before_values[:4]
+    assert column(state, D, range(1, 11)) == [before_labels[0], "", *before_labels[1:]]
+    assert column(state, E, range(1, 10)) == before_values
     keys(state, "undo")
     assert column(state, C, [1, 2, 3]) == ["2", "4", "4"]
+    assert column(state, D, range(1, 10)) == before_labels
 
 
 def test_a_sheet_left_before_its_reply_still_saves_what_was_typed():
@@ -2354,22 +2402,85 @@ def test_typed_cells_the_engine_has_not_answered_are_saved_as_typed():
 
 
 def test_a_shaded_test_on_a_full_page_gets_a_page_of_its_own():
-    """FR-STAT-004 (emulator run 7, R7-C4): with the sheet and three shaded panes on the page, a
-    fourth shaded test replaces none of them: a new Data & Statistics page after this one shows
-    its shade alone, and the sheet stays on screen."""
+    """FR-STAT-004 (emulator run 7, R7-C4; run 8, R8-C8): with the sheet and three shaded panes
+    on the page, a fourth shaded test replaces none of them: a new Data & Statistics page after
+    this one shows its shade alone, and the view goes to it."""
+    state, sheet = _four_shaded_tests()
+    shades = [p for p in sheet.panes if isinstance(p, ShadePane)]
+    assert len(shades) == 3
+    pages = state.document.problems[state.document.problem].pages
+    new = state.document.current.model
+    assert isinstance(new, Statistics)
+    assert pages.index(state.document.current) == 2  # after the sheet's page
+    assert new.shade is not None
+    assert new.shade.statistic == pytest.approx(2.2627417, abs=1e-6)  # 33 of 50 against 0.5
+    assert new.scene(300, 200).layers  # it draws the shade, not an empty plot
+
+
+def _four_shaded_tests():
     state = sheet_app()
     sheet = sheet_of(state)
     for column, successes in ((C, "30"), (F, "31"), (J, "32"), (12, "33")):
+        state.document.go(0, 1)  # back on the sheet
         sheet.go((column, 1))
         state.run(Binding("sheet", "inference:zTest_1Prop"))
         finish_wizard(state, p0="0.5", successes=successes, n="50", alternative="1", shade="1")
         state.prepare()
-    shades = [p for p in sheet.panes if isinstance(p, ShadePane)]
-    assert len(shades) == 3
-    pages = state.document.problems[state.document.problem].pages
+    return state, sheet
+
+
+def test_undo_takes_a_shaded_tests_results_then_its_page():
+    """FR-STAT-004, FR-DOC-009 (emulator run 8, R8-C8 and R8-FU-5): ctrl+Z on the new shade page
+    takes the fourth test's results off the sheet and leaves the page; the next ctrl+Z takes the
+    page away and the view goes back to the sheet. The three panes stay. (The device also counts
+    each move between pages as an undo step; CASSim does not.) ctrl+Y puts the page back."""
+    state, sheet = _four_shaded_tests()
+    pages = state.document.problems[0].pages
+    assert len(pages) == 3
+    assert (13, 1) in sheet.cells
+    keys(state, "undo")  # on the shade page
+    assert isinstance(state.document.current.model, Statistics)
+    sheet.update()  # the engine's reply, as the sheet takes it when shown
+    assert (13, 1) not in sheet.cells  # the results have gone
+    assert (J + 1, 1) in sheet.cells  # the third test's stay
+    assert len(pages) == 3
+    keys(state, "undo")
+    assert len(pages) == 2
     assert state.document.current.model is sheet
-    new = pages[state.document.page + 1].model
-    assert isinstance(new, Statistics)
-    assert new.shade is not None
-    assert new.shade.statistic == pytest.approx(2.2627417, abs=1e-6)  # 33 of 50 against 0.5
-    assert new.scene(300, 200).layers  # it draws the shade, not an empty plot
+    assert len([p for p in sheet.panes if isinstance(p, ShadePane)]) == 3
+    keys(state, "redo")
+    state.prepare()
+    assert len(pages) == 3
+
+
+def test_a_shade_page_the_sheets_undo_took_away_does_not_come_back_with_the_documents():
+    """FR-DOC-009: a document step taken while the shade page was there (here a new page) is
+    undone without the shade page, whose results the sheet's undo has already taken away."""
+    state, sheet = _four_shaded_tests()
+    state.run_action("add_page", "calculator")
+    state.document.go(0, 1)
+    keys(state, "undo")
+    sheet.update()
+    keys(state, "undo")
+    pages = state.document.problems[0].pages
+    assert not any(isinstance(page.model, Statistics) for page in pages)
+    assert state.document.undo()  # the new page goes
+    assert len(pages) == 2
+    assert not any(isinstance(page.model, Statistics) for page in pages)
+    assert state.document.current.model is sheet
+    assert state.document.redo()  # and comes back, still without the shade page
+    assert len(pages) == 3
+    assert not any(isinstance(page.model, Statistics) for page in pages)
+
+
+def test_undo_on_the_sheet_reaches_the_shade_page_too():
+    """R8-FU-5 from the sheet: the results first, then the shade page."""
+    state, sheet = _four_shaded_tests()
+    state.document.go(0, 1)
+    keys(state, "undo")
+    sheet.update()
+    assert (13, 1) not in sheet.cells
+    assert len(state.document.problems[0].pages) == 3
+    keys(state, "undo")
+    assert len(state.document.problems[0].pages) == 2
+    assert state.document.current.model is sheet

@@ -50,7 +50,7 @@ from cassim.devices.scientific.engine import (
     regression,
     two_var,
 )
-from cassim.devices.scientific.layout import Seq, to_text
+from cassim.devices.scientific.layout import Seq, Text, to_text
 from cassim.devices.scientific.layouts import Dialect
 from cassim.devices.scientific.parser import Context, Pair, Value, evaluate, number
 from cassim.devices.scientific.values import CalcError, Exact, Number
@@ -175,6 +175,8 @@ class ScientificState:
     showing_result: bool = False
     history: list[HistoryEntry] = field(default_factory=list)
     history_index: int = 0
+    statements: list[list[Item]] = field(default_factory=list)  # an entry split at its colons
+    statement_at: int = 0  # the statement shown, while `statements` has more than one
     shift: bool = False
     alpha: bool = False
     hyp: bool = False
@@ -214,6 +216,7 @@ class ScientificState:
     ti_model: str = ""  # the TI layout's id: the TI-34 MultiView's menus and settings differ
     ti_ops: dict[int, list[Item]] = field(default_factory=dict)  # the TI-34's op1 and op2
     ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed
+    ti_op_count: tuple[int, int] = (0, 0)  # the op last used and how many times in a row (n=)
     ti_menu_at: int = 0  # the line a TI menu's cursor is on
     ti_lists: list[list[Number]] = field(default_factory=lambda: [[], [], []])  # L1, L2, L3
     ti_data_cursor: tuple[int, int] = (0, 0)  # (row, list) in the TI data editor
@@ -254,7 +257,7 @@ class ScientificState:
             return
         match self.screen:
             case "menu":
-                if not (self.menu == "hyp" and self._hyp_menu_key(key, shift=shift)):
+                if not (self.menu == "hyp" and self._hyp_menu_key(key)):
                     self._menu_key(key)
             case "message":
                 if key in (k.AC, k.ON):
@@ -330,6 +333,9 @@ class ScientificState:
                 self._store(name) if storing else self._recall(name)
                 return
         if key == k.EQ:
+            if self.showing_result and len(self.statements) > 1:
+                self._next_statement()
+                return
             self.execute()
             return
         if key == k.AC:
@@ -413,20 +419,19 @@ class ScientificState:
 
     @property
     def hyp_waiting(self) -> bool:
-        """hyp has been pressed and sin, cos or tan will give a hyperbolic function: the keypad
-        lights hyp and names the trig keys sinh, cosh, tanh (FR-FX-UI-008)."""
-        return self.hyp or (self.screen == "menu" and self.menu == "hyp")
+        """hyp has been pressed and the next sin, cos or tan will be hyperbolic (the 10s, EL-531
+        and TI-30XS prefix): the keypad lights hyp and names the trig keys sinh, cosh, tanh
+        (FR-FX-UI-008). The fx-82's and SX-II's hyp menu lists its choices instead, with no mark
+        lit (emulator check 2, A12)."""
+        return self.hyp
 
-    def _hyp_menu_key(self, key: str, *, shift: bool) -> bool:
-        """In the hyp menu, hyp closes it and sin, cos or tan (or SHIFT and one) picks its
-        hyperbolic function, as the relabelled keys say."""
+    def _hyp_menu_key(self, key: str) -> bool:
+        """In the hyp menu only the number keys choose: sin, cos and tan do nothing (emulator
+        check 2, A12), and hyp closes it."""
         if key == k.HYP:
             self._menu_key(k.AC)
             return True
-        if key in (k.SIN, k.COS, k.TAN):
-            self._sx_pick_hyp((k.SIN, k.COS, k.TAN).index(key) + 1 + (3 if shift else 0))
-            return True
-        return False
+        return key in (k.SIN, k.COS, k.TAN)
 
     def _type(self, key: str, *, shift: bool, alpha: bool) -> None:
         action = key_action(key, shift=shift, alpha=alpha, hyp=self.hyp)
@@ -436,6 +441,7 @@ class ScientificState:
         self.note = ""
         if self.showing_result:
             continuing = action_continues(action)
+            self.statements = []
             self.editor = Editor()
             if continuing:
                 self.editor.insert("Ans")
@@ -452,10 +458,31 @@ class ScientificState:
                 return
         then()
 
+    def _next_statement(self) -> None:
+        """= on a multi-statement's answer: the next statement, then the first again (fx-82
+        emulator, check 2 A10)."""
+        self.statement_at = (self.statement_at + 1) % len(self.statements)
+        self.editor = Editor(copy.deepcopy(self.statements[self.statement_at]))
+        self._run()
+
     def execute(self) -> None:
-        """= : evaluate the entry."""
+        """= : evaluate the entry; an entry with colons runs its first statement."""
         if self.editor.is_empty():
             return
+        parts = split_statements(self.editor.items)
+        if len(parts) > 1:
+            if any(not part for part in parts):
+                self.error = v.syntax_error().message
+                self.screen = "error"
+                return
+            self.statements, self.statement_at = parts, 0
+            self.editor = Editor(copy.deepcopy(parts[0]))
+        else:
+            self.statements = []
+        self._run()
+
+    def _run(self) -> None:
+        """Evaluate the entry (one statement) and show its answer."""
         self.percent_base = None
         try:
             items = fold_fraction_marks(self.editor.items)
@@ -469,7 +496,9 @@ class ScientificState:
             self.screen = "error"
             return
         if isinstance(value, Pair):
-            self.variables["X"], self.variables["Y"] = value.first, value.second
+            # Pol( and Rec( fill X and Y; on the HP 10s E and F (emulator check 2, C7 and C8)
+            first, second = ("E", "F") if self.dialect == "ms" else ("X", "Y")
+            self.variables[first], self.variables[second] = value.first, value.second
             self._set_ans(value.first)
         elif not isinstance(value, bool):
             self._set_ans(number(value))
@@ -496,7 +525,10 @@ class ScientificState:
         self.screen = "calc"
 
     def _resume(self, *, at_end: bool) -> None:
-        """◀ ▶ after an answer: edit the entry again."""
+        """◀ ▶ after an answer: edit the entry again (the whole of a multi-statement)."""
+        if len(self.statements) > 1:
+            self.editor = Editor(join_statements(self.statements))
+        self.statements = []
         self.showing_result = False
         self.result = None
         if at_end:
@@ -517,11 +549,13 @@ class ScientificState:
         if not 0 <= index < len(self.history):
             return
         self.history_index = index
+        self.statements = []
         entry = self.history[index]
         self.editor = Editor(copy.deepcopy(entry.items))
         self._show(entry.value)
 
     def _clear_entry(self) -> None:
+        self.statements = []
         self.editor = Editor()
         self.result = None
         self.showing_result = False
@@ -573,10 +607,13 @@ class ScientificState:
         (the fx-82's and SX-II's default) and LineIO show a decimal first, or a fraction when the
         entry has one (emulator check 1: 1÷200 is 0.005, 1/3+1/4 is 7/12)."""
         items = self.editor.items
+        if self.dialect == "ti" and self.setup.natural_output:
+            # MATHPRINT; an angle in ° stays exact there (SmartView H1: sin(30°) is 1/2)
+            return ti.prefers_exact(self, items)
         if any(isinstance(item, Tok) and item.id == "dms" for item in items):
             return False
         if self.dialect == "ti" and ti.has_decimal(items):
-            return False  # the TI MultiView: a decimal typed in gives a decimal answer
+            return False  # TI CLASSIC: a decimal typed in gives a decimal answer
         if self.setup.natural_output:
             return True
         return any(
@@ -647,8 +684,8 @@ class ScientificState:
         if key == k.AC:
             self.error = ""
             self._back_from_error()
-            if self.screen == "calc":
-                self._clear_entry()
+            if self.screen == "calc" and self.dialect != "ti":
+                self._clear_entry()  # the TI MultiView's clear goes back to the entry, kept
         elif key in (k.LEFT, k.RIGHT, k.DEL):
             self.error = ""
             self._back_from_error()
@@ -739,6 +776,11 @@ class ScientificState:
                 )
                 options = tuple(f"{i}:{rel}" for i, rel in enumerate(order, start=1))
                 return MenuSpec("", options, self._insert_from(order))
+            case "stat" if self.back == "stat_editor":
+                # from the data table: Edit instead of the results (fx-82 emulator, check 2 A9)
+                return MenuSpec("", ("1:Type", "2:Data", "3:Edit"), self._pick_stat)
+            case "stat_edit":
+                return MenuSpec("", ("1:Ins", "2:Del-A"), self._pick_stat_edit)
             case "stat":
                 options = ["1:Type", "2:Data", "3:Sum", "4:Var"]
                 options += ["5:MinMax"] if self.stat_type == "1-VAR" else ["5:Reg", "6:MinMax"]
@@ -881,6 +923,8 @@ class ScientificState:
             case 2:
                 self.screen = "stat_editor"
                 self.stat_entry = Editor()
+            case 3 if self.back == "stat_editor":
+                self.menu = "stat_edit"
             case 3:
                 self.menu = "stat_sum"
             case 4:
@@ -889,6 +933,23 @@ class ScientificState:
                 self.menu = "stat_minmax" if self.stat_type == "1-VAR" else "stat_reg"
             case 6:
                 self.menu = "stat_minmax"
+
+    def _pick_stat_edit(self, n: int) -> None:
+        """Edit ▸ Ins puts a row holding 0 above the cursor; Del-A deletes every row."""
+        row, col = self.stat_cursor
+        if n == 1:
+            if row < len(self.stat_rows) and len(self.stat_rows) < MAX_STAT_ROWS:
+                inserted = self._blank_row()
+                inserted[: len(self.stat_columns()) - self.has_frequency] = [v.ZERO] * (
+                    len(self.stat_columns()) - self.has_frequency
+                )
+                self.stat_rows.insert(row, inserted)
+        else:
+            self.stat_rows = []
+            row = col = 0
+        self.screen = "stat_editor"
+        self.stat_entry = Editor()
+        self._move_stat(row, col)
 
     def _after_setup(self) -> None:
         if self.mode == "STAT" and self.back == "stat_editor":
@@ -1032,6 +1093,8 @@ class ScientificState:
             return True
         if key == k.FRAC and plain:
             if self.showing_result:
+                if self.dialect == "sharp" and not self._shows_exact():
+                    self.mixed = None  # the EL-531 goes back to the mixed form (check 2, D3)
                 self._toggle_sd(mixed=False)
             else:
                 self._insert_token("⌟")
@@ -1301,9 +1364,8 @@ class ScientificState:
             return
         if key == k.DEL:
             if shift:
-                if row < len(self.stat_rows) and len(self.stat_rows) < MAX_STAT_ROWS:
-                    self.stat_rows.insert(row, self._blank_row())
-            elif not entry.is_empty():
+                return  # SHIFT DEL does nothing; Edit ▸ Ins inserts (check 2, A9)
+            if not entry.is_empty():
                 entry.delete()
             elif row < len(self.stat_rows):
                 del self.stat_rows[row]
@@ -1769,7 +1831,7 @@ class ScientificState:
             "M": float(self.variables["M"]) != 0,
             "STO": self.sto,
             "RCL": self.rcl,
-            "hyp": self.hyp_waiting,  # CASSim's own mark: hyp is waiting (FR-FX-UI-008)
+            "hyp": self.hyp_waiting,  # the 10s, EL-531 and TI-30XS prefix (FR-FX-UI-008)
             "STAT": self.mode == "STAT",
             "D": self.setup.angle == "DEG",
             "R": self.setup.angle == "RAD",
@@ -1777,6 +1839,7 @@ class ScientificState:
             "FIX": self.setup.disp == "Fix",
             "SCI": self.setup.disp == "Sci",
             "Math": self.setup.input == "math",
+            "Disp": in_history and self.statement_at < len(self.statements) - 1,
             "▲": in_history and self.history_index > 0,
             "▼": in_history and self.history_index < len(self.history) - 1,
         }
@@ -1787,16 +1850,32 @@ class ScientificState:
             return ()
         if self.form == "fact":
             return self.fact
+        if self.dialect == "ti" and self.ti_op_count[1]:
+            # the TI-34 counts op1 and op2 in a row: 6×2 n=2 12 (TI-SmartView, F2)
+            return (Text(f"n={self.ti_op_count[1]}  "), *self._answer())
+        return self._answer()
+
+    def _answer(self) -> Seq:
+        if self.result is None:
+            return ()
+        if self.form == "fact":
+            return self.fact
+        result = self.result
+        if self.dialect == "ms" and isinstance(result, Pair):
+            result = result.first  # the HP 10s shows r (or x); RCL F gives the other
         shown = fmt.show(
-            self.result,
+            result,
             self.setup,
             self.form,
             mixed=self.mixed,
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
+            degree_marks=self.dialect == "ms",
         )
-        if self.dialect == "ti" and self.form == "dms":
-            shown = ti.dms_marks(shown)
+        if self.dialect in ("ms", "sharp", "ti"):
+            shown = fmt.ten_digits(shown, rounded=self.dialect == "ti")  # 0.333333333
+        if self.dialect == "ms" and not self.setup.comma:
+            shown = fmt.with_thousands(shown)  # 1,150. on the HP 10s (emulator check 2, C1)
         return fmt.with_comma(shown) if self.setup.comma else shown
 
     def answer_text(self) -> str:
@@ -1827,7 +1906,8 @@ class ScientificState:
             case "message":
                 return Display("message", title=self.message[0], footer=self.message[1])
             case "error" if self.dialect == "ti":
-                return Display("message", title=f"ERROR: {self.error}", footer="clear: back")
+                # DIVIDE BY 0 over Error, as TI-SmartView shows them (check of 2026-12-05, A9)
+                return Display("message", title=self.error, footer="Error")
             case "error":
                 footer = "[AC] :Cancel  [◀][▶] :Goto"
                 return Display("message", title=self.error, footer=footer)
@@ -2173,11 +2253,32 @@ _SHIFTED: dict[str, Action] = {
 }
 _ALPHA: dict[str, Action] = {
     **{key: _tok(name) for key, name in k.VARIABLE_KEYS.items()},
+    k.X3: _tok(":"),  # the fx-82's multi-statement colon
     k.DOT: _tok("RanInt#("),
     k.EXP: _tok("e"),
     k.MUL: _tok("GCD("),
     k.DIV: _tok("LCM("),
 }
+
+
+def split_statements(items: list[Item]) -> list[list[Item]]:
+    """An entry cut at its colons (multi-statements); one part when it has none."""
+    parts: list[list[Item]] = [[]]
+    for item in items:
+        if isinstance(item, Tok) and item.id == ":":
+            parts.append([])
+        else:
+            parts[-1].append(item)
+    return parts
+
+
+def join_statements(parts: list[list[Item]]) -> list[Item]:
+    joined: list[Item] = []
+    for index, part in enumerate(parts):
+        if index:
+            joined.append(Tok(":"))
+        joined.extend(copy.deepcopy(part))
+    return joined
 
 
 def key_action(key: str, *, shift: bool, alpha: bool, hyp: bool) -> Action | None:

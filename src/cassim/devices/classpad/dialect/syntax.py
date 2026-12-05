@@ -57,12 +57,15 @@ SYNTAX = Syntax(
     conditions_pick_families=True,  # `ans|-π≤x≤π` (ClassPad emulator check 1, F2b)
     closes_brackets=True,  # `(2` is 2 (ClassPad emulator check 1, E4d)
     # Standard turns a typed decimal into a fraction (check 1, E2: `0.234+0.0716` is `191/625`),
-    # a long one into a near fraction: `0.0099999999999` is `999999999/99999999901`, which is
-    # the nearest with a denominator up to 10^11 (our reading of one value; to check further)
-    decimal_fractions=10**11,
+    # a long one into a near fraction: `0.0099999999999` is `999999999/99999999901`, and
+    # `0.123456789012345` is `6858705/55555511` (check 2, H1c, H1d; our reading in near_fraction)
+    decimal_fractions=15,
     single_letter_names=True,  # `ab` is `a·b` [TBC: the Computer view's typing rule]
     whole_names=frozenset({"MinValue", "MaxValue"}),
     constant_names=(("Undefined", "undef"),),  # as the ClassPad writes it (conventions.py)
     ans_before="+*/^×÷·",  # not `-`, which is typed for the (−) key (digest 3.3)
+    constants_restart=True,  # each solve starts at constn(1) (check 2, H4a, H4e)
+    empty_argument_is_ans=True,  # `sin(` and `cos()` take ans (check 2, H7)
+    refuses_circular=True,  # Define r(x)=r(x-1) is Circular Reference (check 2, G3)
     primed_names=True,  # `y'=2y` in dSolve; impDiff's `y'=-x/y` (digest 3.4)
 )

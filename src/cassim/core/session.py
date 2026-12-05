@@ -67,7 +67,8 @@ class Session:
             if self._ans is None:
                 return Result("", "", None, None)
             line = "ans"
-        counters = replace(self._arbitrary)
+        fresh = self.dialect.syntax.constants_restart  # the ClassPad (check 2, H4a, H4e)
+        counters = cas.ArbitraryConstants() if fresh else replace(self._arbitrary)
         try:
             tree: ast.Line = self.dialect.parse(line)
             evaluator = Evaluator(
@@ -106,10 +107,11 @@ class Session:
         if remember and not isinstance(value, Void):
             self._ans = value
         if remember:
-            # Only the constants the answer shows are used up, not those of a discarded attempt.
+            # Only the constants the answer shows are used up, not those of a discarded attempt,
+            # and those an answer holds without showing them (emulator run 8, R8-A6).
             used = _arbitrary_numbers(value)
             self._arbitrary = cas.ArbitraryConstants(
-                max(self._arbitrary.c, used.c), max(self._arbitrary.n, used.n)
+                max(self._arbitrary.c, used.c), max(self._arbitrary.n, used.n, counters.held)
             )
         return Result(text, latex, value, None, full, tuple(evaluator.warnings))
 

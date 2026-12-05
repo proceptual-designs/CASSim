@@ -30,7 +30,7 @@ def evaluate(app: AppPage, text: str) -> str:
 def reopen(app: AppPage, url: str) -> None:
     app.logs.clear()
     app.page.goto("about:blank")
-    app.page.goto(url + "#/debug", wait_until="load")
+    app.page.goto(url + "#/debug/computer", wait_until="load")
     app.wait(lambda: "CASSIM: READY" in app.logs, "READY")
     app.page.mouse.click(600, 150)
 

@@ -81,28 +81,29 @@ def test_integer_divide_gives_quotient_and_remainder() -> None:
     """17589 2nd int÷ 60 enter, then 2nd ans 2nd int÷ 60 enter: 4 hours 53 minutes 9 seconds.
     Only the quotient goes to ans."""
     state = press(ti34(), "17589", SECOND, k.DIV, "60", k.EQ)
-    assert answer(state) == "q=293, r=9"
+    assert answer(state) == "293r9"
     assert float(state.variables["Ans"]) == 293
     press(state, SECOND, k.NEG, SECOND, k.DIV, "60", k.EQ)
-    assert answer(state) == "q=4, r=53"
+    assert answer(state) == "4r53"
 
 
 def test_integer_divide_by_zero() -> None:
     state = press(ti34(), "17", SECOND, k.DIV, "0", k.EQ)
-    assert state.display().title == "ERROR: DIVIDE BY 0"
+    assert state.display().title == "DIVIDE BY 0"
 
 
 def test_stored_operations() -> None:
     """2nd set op1 × 2 + 3 enter; 4 op1 gives 11 and 6 op1 gives 15 at once."""
     state = press(ti34(), SECOND, "OP1", k.MUL, "2", k.ADD, "3", k.EQ)
-    assert answer(press(state, "4", "OP1")) == "11"
-    assert answer(press(state, "6", "OP1")) == "15"
+    assert answer(press(state, "4", "OP1")) == "n=1  11"  # a counter, as on SmartView (F2)
+    assert answer(press(state, "6", "OP1")) == "n=1  15"
+    assert answer(press(state, "OP1")) == "n=2  33"
 
 
 def test_an_operation_applies_again_to_its_answer() -> None:
     """2nd set op2 × 10 enter; 1 op2 op2 op2 gives 1000."""
     state = press(ti34(), SECOND, "OP2", k.MUL, "10", k.EQ, "1", "OP2", "OP2", "OP2")
-    assert answer(state) == "1000"
+    assert answer(state) == "n=3  1000"
 
 
 def test_harrys_savings() -> None:
@@ -110,12 +111,12 @@ def test_harrys_savings() -> None:
     state = press(ti34(), SECOND, "OP1", k.ADD, "15", k.EQ, "0")
     for _ in range(16):
         press(state, "OP1")
-    assert answer(state) == "240"
+    assert answer(state) == "n=16  240"
 
 
 def test_an_operation_not_set_is_an_error() -> None:
     state = press(ti34(), "4", "OP1")
-    assert state.display().title == "ERROR: OP NOT DEFINED"
+    assert state.display().title == "OP NOT DEFINED"
 
 
 def test_the_mode_screen_has_the_ti34s_rows() -> None:

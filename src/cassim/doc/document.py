@@ -12,7 +12,7 @@ gives None is a placeholder for a page that is not built yet.
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from cassim.core.dialect import Dialect, default_dialect
@@ -112,6 +112,35 @@ class _Layout:
     problems: tuple[tuple[Problem, tuple[Page, ...]], ...]
     problem: int
     page: int
+    # A page move's step: the page it arrived on (the page itself: an id can be reused once a
+    # page is freed) and that page's own undo state then. It is undone before the page's own
+    # steps only if the page has not changed since.
+    mark: tuple[Page, object] | None = None
+
+
+def _without(layout: _Layout, page: Page) -> _Layout:
+    """`layout` with `page` taken out; where it was at stays on the same page, or on the one
+    `delete_page` would go to. A Problem left with no pages is left out."""
+    problems: list[tuple[Problem, tuple[Page, ...]]] = []
+    at_problem, at_page = layout.problem, layout.page
+    for p, (problem, pages) in enumerate(layout.problems):
+        q = next((q for q, each in enumerate(pages) if each is page), None)
+        if q is None:
+            problems.append((problem, pages))
+            continue
+        kept = pages[:q] + pages[q + 1 :]
+        if kept:
+            problems.append((problem, kept))
+            if p == layout.problem and q <= layout.page:
+                at_page = layout.page - 1 if q < layout.page else min(q, len(kept) - 1)
+        elif p < layout.problem:
+            at_problem -= 1
+        elif p == layout.problem:
+            at_page = 0
+    if not problems:
+        return layout  # never a document with no pages
+    at_problem = min(at_problem, len(problems) - 1)
+    return replace(layout, problems=tuple(problems), problem=at_problem, page=at_page)
 
 
 class Document:
@@ -172,22 +201,26 @@ class Document:
         self.problem, self.page = index, 0
         return page
 
-    def add_page(self, kind: str | None = None) -> Page:
-        """Insert a page after the current one in the same Problem, and go to it."""
+    def add_page(self, kind: str | None = None, *, remember: bool = True) -> Page:
+        """Insert a page after the current one in the same Problem, and go to it. Without
+        `remember` it is not an undo step of the document's (a page's own undo removes it)."""
         if not self.can_add_page():
             msg = f"a Problem holds at most {MAX_PAGES} pages"
             raise ValueError(msg)
-        self._remember()
+        if remember:
+            self._remember()
         problem = self.problems[self.problem]
         page = problem.new_page(kind or self.types.default.kind)
         self.page += 1
         problem.pages.insert(self.page, page)
         return page
 
-    def delete_page(self) -> None:
+    def delete_page(self, *, remember: bool = True) -> None:
         """Remove the current page. Removing the last page of a Problem removes the Problem,
-        and a document is never left empty: its last page is replaced by a blank default page."""
-        self._remember()
+        and a document is never left empty: its last page is replaced by a blank default page.
+        Without `remember` it is not an undo step of the document's."""
+        if remember:
+            self._remember()
         problem = self.problems[self.problem]
         del problem.pages[self.page]
         if problem.pages:
@@ -200,6 +233,13 @@ class Document:
             return
         self.problem = min(self.problem, len(self.problems) - 1)
         self.page = min(self.page, len(self.problems[self.problem].pages) - 1)
+
+    def forget_page(self, page: Page) -> None:
+        """Take `page` out of the undo and redo history: a page removed by another's undo (a
+        shaded test's page, `delete_page(remember=False)`) does not come back with the
+        document's own steps."""
+        for stack in (self._undo, self._redo):
+            stack[:] = [_without(layout, page) for layout in stack]
 
     def delete_problem(self) -> None:
         self._remember()
@@ -225,6 +265,29 @@ class Document:
         flat = [(p, q) for p, q, _ in self.sorter()]
         at = flat.index((self.problem, self.page)) + step
         self.problem, self.page = flat[max(0, min(at, len(flat) - 1))]
+
+    def turn_page(self, step: int, state: Callable[[Page], object]) -> None:
+        """`next_page`, as an undo step of its own (ctrl with an arrow: emulator run 8, R8-D2
+        H1 i). `state` gives a page's own undo state, so that undo knows whether the page has
+        changed since it was arrived at (`move_first`)."""
+        before = self._layout()
+        self.next_page(step)
+        if (before.problem, before.page) != (self.problem, self.page):
+            self._undo.append(replace(before, mark=(self.current, state(self.current))))
+            self._redo.clear()
+
+    def move_first(self, state: Callable[[Page], object], *, redo: bool = False) -> bool:
+        """Undo (or redo) the last page move if nothing has changed on this page since it: a
+        page move is undone before the page's own steps from before it. False if not."""
+        source, target = (self._redo, self._undo) if redo else (self._undo, self._redo)
+        here = state(self.current)
+        mark = source[-1].mark if source else None
+        if here is None or mark is None or mark[0] is not self.current or mark[1] != here:
+            return False
+        before = self._layout()
+        self._restore(source.pop())
+        target.append(replace(before, mark=(self.current, state(self.current))))
+        return True
 
     def move_page(self, to: int) -> None:
         """Reorder: put the current page at position `to` of its Problem."""

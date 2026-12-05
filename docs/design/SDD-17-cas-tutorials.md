@@ -1,6 +1,6 @@
 # SDD-17. Tutorials for the Nspire and the ClassPad
 
-Status: draft for Simon's review (2026-12-03). Nothing here is built and nothing is agreed yet; section 13 lists what needs a decision. Requirements: none in the SRS yet; section 11 proposes them. It builds on the Scientific tutorials (SDD-14 section 7, FR-FX-TUT-001 to -006, `devices/scientific/tutorials.py`) and on the shared interface (SDD-15 sections 4, 6 and 8).
+Status: agreed with the changes in section 14 (Simon, 2026-12-04); partly built (sections 8.1, 8.2, 12 and 13 say what). Requirements: none in the SRS yet; section 11 proposes them. It builds on the Scientific tutorials (SDD-14 section 7, FR-FX-TUT-001 to -006, `devices/scientific/tutorials.py`) and on the shared interface (SDD-15 sections 4, 6 and 8).
 Conventions: clean room (decision 0028). A lesson's key sequence is the device's behaviour and may match it; every word of a lesson is CASSim's own. No lesson copies a guide's prose, a maker's worked example or an exam question.
 
 ---
@@ -11,7 +11,7 @@ A student who opens the Nspire or the ClassPad for the first time does not know 
 
 The Scientific app already works this way. This design carries its three modes (Guide me, Show me, Test me) to the two CAS devices and settles what has to change, because a CAS calculator is not a row of keys: it has menus, templates, pages, dialogs, a pointer or a stylus, and an engine that answers a moment later.
 
-What Simon asked for (2026-12-03): tutorials for the Nspire and the ClassPad in Tablet view; on a computer the app switches to Tablet view and puts the lesson next to the handheld, as the Scientific tutorials do.
+What Simon asked for (2026-12-03): tutorials for the Nspire and the ClassPad beside the handheld; on a computer the app switches views and puts the lesson next to the handheld, as the Scientific tutorials do. Section 14 settled the view: Handheld view, the only one available while Tutorials is on.
 
 ## 2. What carries over, and what does not
 
@@ -32,7 +32,7 @@ What Simon asked for (2026-12-03): tutorials for the Nspire and the ClassPad in 
 
 ### 3.1 The lesson layout
 
-A lesson is shown in **Tablet view**, in one arrangement for both devices: the handheld as it looks (the screen above its keys, as in Handheld view) at the window's full height on one side, and the lesson panel in the room beside it.
+A lesson is shown in **Handheld view** (section 14, items 1 and 2), in one arrangement for both devices: the handheld as it looks (the screen above its keys) at the window's full height on one side, and the lesson panel in the room beside it.
 
 ```
 +----------------------------------------------------------------------------+
@@ -55,32 +55,37 @@ A lesson is shown in **Tablet view**, in one arrangement for both devices: the h
 +----------------------------+-----------------------------------------------+
 ```
 
-- The handheld takes the width its height allows (the Nspire's `handheld_plan`, the ClassPad's `skin` plan), and the panel takes the rest, at least 360 px (the Scientific app's `SIDE_MIN`).
-- This is not either device's usual Tablet arrangement, which puts the keys beside the screen. With a lesson open, the keys go back under the screen so that the device reads as one object and the panel has a column of its own. Without a lesson, Tablet view is unchanged.
+- **Next to each other (Simon, 2026-12-05).** The handheld and the panel sit side by side, 12 px apart, and are centred in the window together, so the eyes and the pointer move little between them. The handheld's column is its own width, not the rest of the window.
+- **The handheld in its own proportions (2026-12-05).** Handheld view away from a phone draws the Nspire as the CX II is: the screen as wide as the keys (`layout.physical_ratio`; Simon, 2026-12-05, after the keys had been drawn wider than the screen), the whole scaled as one to the room the panel leaves, whether Tutorials is on or off, and every time Handheld view opens, whatever an earlier splitter drag or a saved setting said. A dragged splitter between the screen and the keys sets its own share until the view changes, and is not saved; a phone keeps the screen and the keys each full width. The ClassPad's skin already scales the whole device as one (`skin.plan`).
+- **The panel's size (2026-12-05).** The panel is 340 px wide and as tall as the column beside the handheld, and keeps that size whatever the step says, so its buttons never move. It is resized as the Scientific app's Tutorials box is, by a grip in its bottom-right corner (`tutorials_panel.Frame`): beside the handheld the grip sets the width (280 to 640 px, leaving the Nspire at least 360 px and the ClassPad 300 px) and the height (200 px up to the column's); the handheld refits when the grip is let go. The size is kept for the visit. The box's edge follows the pointer one to one (Simon, 2026-12-05: it had grown about ten times faster than the mouse or a finger, since Flet's pan reports its movement from the start of the drag and each update added all of it again); the size is worked out from where the pointer is against where the drag began, and beside the handheld, where the two are centred together, the width changes by twice the move so the right edge stays under the pointer.
+- **Keys in the words (2026-12-05).** A key's name is drawn as a keycap. A line holding keycaps is 1.75 times the text's size tall while each cap's face stays one line of text tall, so caps on neighbouring lines never touch (the ▲ and enter of Fix a mistake almost merged); two caps with nothing between them get a thin space. Both scale with the text, so this holds at any text size and in every theme.
+- Tablet view, which puts the keys beside the screen, is not used: the device reads as one object and the panel has a column of its own.
 - The handheld is on the left by default. The Nspire's "keypad first" setting does not apply to this layout. A setting to put the lesson on the left can follow if left-handed students ask.
 
 ### 3.2 Entering and leaving
 
 | The student is in | Turning Tutorials on | Turning Tutorials off |
 |---|---|---|
-| Computer view | The app switches to Tablet view and shows the lesson layout. The View section shows ● Tablet view and ✓ Tutorials | The app returns to Computer view |
-| Tablet view | The keys move under the screen and the panel appears beside the handheld | The usual Tablet arrangement returns |
-| Handheld view on a wide window | The app switches to Tablet view, as from Computer | The app returns to Handheld view |
-| Handheld view on a phone (short side under 600 px) | The view stays. The lesson is a strip above the device (section 3.3) | The strip goes |
+| Computer or Tablet view | The app switches to Handheld view with the panel beside the handheld. The View section shows ● Handheld view and ✓ Tutorials | The app returns to the view it was in |
+| Handheld view | The panel appears beside the handheld, or over it in a narrow window or on a phone (section 3.3) | The panel goes |
 
 - Tutorials is a panel in the CASSim menu's View section, as in the Scientific app (SDD-15 section 4: `Panel("tutorials", "Tutorials")`), with the fixed label "Tutorials" and ✓ when on.
-- The view to return to is remembered for the visit only. Choosing a view by hand while a lesson is open closes the panel (the lesson's place is kept) and goes to that view; this keeps the rule that a view choice always does what it says.
+- The view to return to is remembered for the visit only. While Tutorials is on, Computer view and Tablet view are greyed in the CASSim menu (section 14, item 2).
 - A reload during a lesson comes back to the student's own document in the view they were in, with the panel closed; the lesson's place is kept and it offers to continue.
+- **Turning Tutorials off during a lesson** (the ✕, CASSim ▸ Tutorials, or End) ends the lesson first: the gate goes, a dialog the lesson opened closes, the student's document comes back, and the app returns to the view it was in, laid out for the window again (Simon, 2026-12-05: from Computer view the calculator came back squeezed into the handheld's width, and a lesson's open dialog stayed over the student's document). The CASSim key is outside the gate (section 6.1), so CASSim ▸ Tutorials can be reached on the handheld during a lesson.
 
 ### 3.3 Small windows
 
-- **A window too narrow for both** (under about 760 px wide but not a phone): the panel goes below the handheld and the page scrolls, as the Scientific panel does.
-- **A phone:** the device must keep the window, so the lesson is a strip above it, two lines high: the step's instruction and the target's name, with ◀ ▶ for Back and the next hint, and a button that opens the whole panel as a sheet over the screen. The device's plan is given the height that is left. Guide me and Test me work in the strip; Show me opens the sheet's controls first.
+- **A window too narrow for both** (under 760 px wide) **and a phone** (Simon, 2026-12-05, replacing the panel beneath the device, which squeezed the handheld too small): the device keeps its full fit, exactly as with Tutorials off, and the panel slides in from the right edge **over the device's screen**, down to the screen's foot (on the ClassPad, down to the soft keyboard), so every key stays free to press and its ring stays in view. The box is at most 420 px wide and at least 240 px tall; its grip sets the height. ❯ at the left of its title slides it out ("Show the calculator's screen"); then a **tab** at the right edge, at the foot of the screen (or of the room, when the screen reaches below it), shows the step and what to press next (`2/4 Next [doc]`, or a menu path with its numbers), so the student can go on pressing keys with the screen in view, and a tap on the tab slides the box back. When a menu or a dialog opens on the screen the box steps aside by itself and comes back when it closes, unless the student had moved it meanwhile; while it is open the tab moves to the top of the screen, clear of a dialog's buttons at its foot (TIN-T7, Simon 2026-12-05). In so short a box only the title row stays put: the lesson list and the modes scroll with the words, and during a lesson they give way to the lesson's name (they are locked then), so the step's words show above the buttons. On the Nspire the box and tab float in the page's overlay, leaving the handheld's own layout untouched; the ClassPad draws them in a Stack over the device. Not done: dragging the box sideways, or peeking at the screen through it.
 - Every control is at least 48 px high and works by touch (SDD-15 section 8.2).
 
 ### 3.4 The panel
 
 The panel's parts, in order, are the Scientific panel's: the title and close button; the lesson list (grouped by category, a ✓ on finished lessons) when no lesson is open; then for an open lesson the title and step counter, the three mode buttons, the instruction, the target, the reason, the expected screen or result, the hint line, and Back, Restart and (in Show me) the speed. Colours are theme tokens only. The panel is built once in the shell (section 9) so that all three apps show the same one.
+
+- **Three parts (2026-12-05).** The title, the lesson list, the modes and the speed are at the top; the step's words, the target, the expected screen, the hint and the feedback are in the middle, which scrolls when they are longer than the box; the buttons (Start lesson; Check my answer and End test; or Back, Restart and End) are the bottom row, outside the scrolling part, so they stay put.
+- **Keys in the words.** A lesson writes a key's name in square brackets, `Press [ctrl] then [esc]`, and the panel draws it as a keycap: bold, in the colours of the handheld's light keys (SDD-15 section 7.2). A screen reader hears the words without the brackets. A bracket meant as itself is written `\[`. The session's own hints mark the key they name (`Press [enter].`, a chord as `[ctrl] then [enter]`) and keep typed text as it is (`cassim.device.lessons.marked`, `literal`, `key_marks`). Every lesson of both devices marks its keys, and a test checks that every bracket opens or closes a short key name.
+- **The expected screen as maths.** The device draws a step's `expect` as its history draws a result (`result_row` and `math_canvas.draw`): `1/2` stacked, powers raised, roots and brackets as on the screen. Words the screen shows as they are (a status line such as `RAD AUTO REAL`, a message, a readout set out with wide spaces) stay as text (`tutorials_panel.drawn_as_maths`).
 
 ## 4. The devices differ from a keypad
 
@@ -178,7 +183,7 @@ Each device has one place that every key, menu choice and tap passes through bef
 | *This is harmless here* (a caret move, a deletion, or any typing during a `Type` step; scrolling; a hover) | It runs; the step waits |
 | *This is something else* | It does not run. The hint names the target and where it is ("Open the menu first: press the menu key") |
 
-Esc is never blocked and never the wrong key twice: the first Esc closes whatever is open, as on the device, and the lesson returns to the start of the step. Cancel (a long calculation) always works. CASSim's own menus (CASSim, Doc) are outside the gate; Doc's items are greyed during a lesson except Export.
+Esc is never blocked and never the wrong key twice: the first Esc closes whatever is open, as on the device, and the lesson returns to the start of the step. Cancel (a long calculation) always works. CASSim's own menus (CASSim, Doc) are outside the gate; Doc's items are greyed during a lesson except Export. On the Nspire the CASSim key opens its menu during a lesson and its items run (Simon, 2026-12-05: it had been refused, so Tutorials could not be turned off from the handheld). A click or tap on a graph while Analyze Graph asks for a bound is harmless: it is another way to the point the step's check looks for.
 
 In Test me the gate is open: every act runs, nothing glows, and the challenge's check runs when the student presses Check.
 
@@ -193,6 +198,7 @@ In Test me the gate is open: every act runs, nothing glows, and the challenge's 
 ### 6.4 Back, Restart and Show me
 
 - **Show me** performs the route's acts through the same gate, at 0.5× to 2×, waiting for each result. A menu opens visibly and the item is highlighted before it is chosen, so the student sees where it was.
+  - *To revisit (Simon, 2026-12-05):* in the Calculator and Main, a `Type` step's text is written into the entry line a whole line at a time. It should instead press the keys one by one, with the glow on each, at the chosen speed, as a student would type it. Graphs, dialogs and the other pages are to be looked at separately.
 - **Back** returns to the start of the step, or of the one before. The lesson's document is rebuilt from `Start` and the route is replayed without drawing up to that step. This is the Scientific app's method, and it is exact; it costs one engine evaluation per earlier result, so lessons are kept short (section 12: at most about four results a lesson).
 - **Restart** is Back to step 1.
 
@@ -217,6 +223,13 @@ Progress (which lessons are finished, the place in the open one, the mode and th
 - **Glow:** `Keypad` draws a ring on a named key; the menu view marks an item; the page tabs and the screen's toolbar take a ring.
 - **Lesson layout:** `arrange()` gets a third shape beside Tablet's and Handheld's: Handheld's plan in the left column, the panel in the right. The sidebar is not shown (it is Computer view's).
 - **Scope:** Calculator, Graphs, Lists & Spreadsheet and Data & Statistics pages. A lesson may start on a prepared page; inserting a page is its own lesson.
+- **Checked on the emulator (2026-12-04, `nspire-tutorials-results.md` rows T1 to T6 in the evidence repository).** The four Getting started lessons were run on the Teacher Software and brought in step: the ÷ key types a slash and the history stacks it (T1); ÷ on an empty line writes `Ans/` at once and the history shows `180/9`, so Use the last answer presses ÷ as a step of its own and its challenge presses − (T2, T6); `:=` is ctrl then the templates key, and Actions (1) ▸ Delete variable (3) types `DelVar ` (T3); Algebra (3) ▸ Solve (1) types `solve()` with the cursor inside, and the `)` the student types steps over the pasted one (T4). Keypad ctrl then esc is **undo**, not harmless (T5, R8-FU-6): in a typing step the gate lets undo through while there is typing on the line, and refuses it on an empty line, where it would take back an earlier step's answer; menu then esc is harmless and keeps the entry. A keypad key pressed straight after `:=` was dropped twice on the emulator (T3, "Also seen"); no lesson depends on that.
+- **Built (2026-12-05), the Methods and Specialist lessons** (section 12), with what they needed, all in the Nspire package; `device/lessons.py` and the shared panel did not change.
+  - *Dialogs.* A menu item's dialog (a distribution, Derivative at a point, Solve system of equations), Window settings, Table settings and Document settings are open as a `Form` on `AppState` (title, boxes, OK). A step fills it with `Fill(label, text)` acts, a box named by the label the dialog shows, and ends with `Tap("OK")`. In Guide me the student fills the boxes freely; OK goes ahead only when every box the step names holds its value and every other box keeps the dialog's own, else the dialog stays open and says which box to change. What OK pastes runs as one act, past the gate. Show me puts the values in the boxes the student sees and presses OK. A `Fill` is done as soon as its box holds the step's text, in the route's order, so the panel names the next box and Show me goes on to it (it repeated the first box for ever before, 2026-12-05). Cancel or Esc, and Back from part way through the boxes, take the lesson back to the step that opened the dialog. In Handheld view the dialog is on the handheld's screen (decision 0047), so it no longer covers the lesson. Nothing glows in a dialog; the panel names the box and its value.
+  - *Graphs pages.* `Start(pages=("graphs",), data=(("f1", "x^2-4*x-5"),))` begins on a Graphs page with the functions drawn. The checks a step can wait for: `graph:f1` (drawn), `window=xmin,xmax,ymin,ymax`, `point=(x,y)` (Analyze Graph or a trace has marked it, to three figures), `table` and `table=start,step`, `form=Title`, joined by ` & `. Analyze Graph's bounds are typed (`0` enter `4` enter), as the device allows, so no lesson needs `Point`.
+  - *Typing in a template.* In a derivative, integral or system template a `Type` act builds the box the cursor is in, and tab moves on (`Type("x"), Key("tab"), Type("x^3-2x")`). A power's own brackets (`x^(2)` on the line) are read past, and ▶ glows while the cursor is still in an exponent and the next character belongs outside it.
+  - *Glow.* The doc key for a doc-menu path; the key whose list holds a character no key types (ctrl = for `|` `<` `>`, π for `ⅈ`).
+  - Store and use a value's two menu steps are one step now, so every lesson keeps within seven steps; its route is unchanged.
 
 ### 8.2 ClassPad
 
@@ -226,9 +239,21 @@ Progress (which lessons are finished, the place in the open one, the mode and th
 - **Scope:** Main and Graph & Table, which is what is built. Lessons use line input until 2D input is built; a lesson written for line input is reviewed when it arrives.
 - **Stylus steps** (a tap on the graph, Box zoom's drag) use `Point` with a tolerance; Show me draws the pointer's path.
 
+**Built (2026-12-04), a first slice for Main:** the four Getting started lessons (`devices/classpad/lessons.py`) and their run and panel (`ui/tutorials.py`). The gate sits in `press` (soft, keypad and hard keys), the computer's keys in the 2D line, Enter, and the Action menu's `insert_command`; Interactive, New, Open, Save and Import do nothing in Guide me and Show me, and say so in the panel. There is no single `act()` yet: toolbar and status-word taps, the Edit menu, another application and the graph's gestures are not judged, so a student can still leave a lesson's route by them. The ring is on keys only (soft, keypad, hard), not on the keyboard's tabs or the menu bar. Lessons run in 2D input and in line input: an entry is compared with its brackets aside, since the 2D fraction writes `((1)/(3))`; in line input the text field's own typing is not judged. Back rebuilds the start and replays the earlier steps on the engine. The panel sits at the right of the Handheld device, or beneath it in a window narrower than 760 px; the phone strip is slice 6.
+
+**Built (2026-12-05), the rest of the ClassPad's lessons (section 12), with Graph & Table:** Set up for your course and Fix a mistake, and every Methods and Specialist lesson of section 12's ClassPad column: 18 lessons in all (`devices/classpad/lessons.py`). What they needed is in the ClassPad package; the shared model and panel are unchanged.
+
+- **More of the gate.** A tap (`Tap`) on a status bar word (`Standard`, `Real`, `Rad` and the words they change to), a Graph & Table toolbar button (`View Window`, `Table input`, `Table`), the ⚙ menu's View Window, or an application on the Menu screen goes through `ClassPadApp.tap_tool`; a G-Solve item (`Menu(("Analysis", "G-Solve", "Min"))`, resolved against `gsolve.MENU`) through `choose_gsolve`; a soft key a step names with its keyboard (`Soft("Math3", "Define")`) counts only with that keyboard showing. Each is judged, glows (the status word, the toolbar button, the application, or the keyboard's tab and then the key) and is refused with a hint when it is not the step's. Zoom, Trace, Sketch, the Graph Editor's ticks and a tap on a history entry are still not judged.
+- **Dialogs.** View Window and Table Input are filled in by `Fill` acts, named by the dialog's labels (View Window's two `max` fields are `xmax` and `ymax`). A field is done as soon as it holds the step's text, in the route's order, so a step may end with the dialog still open. OK closes the dialog only when every field the route wants holds its text, else the hint names the field; Cancel is Esc, back to the step that opened the dialog. **On the screen (2026-12-05, decision 0047, after Simon's CCP2: OK seemed not to close View Window, and the dialog covered the lesson):** in Handheld view the two dialogs open on the device's screen (SDD-16 section 5.3), where the keys reach them ahead of the gate; the hint for a refused OK shows in the dialog too, the box a `Fill` wants and then OK have the lesson's ring, a value equal as a number (`-5.0`) will do, and over a phone's device the lesson steps aside while the dialog is open.
+- **Checks** (`Holds`, joined by `;`): the status bar's words, the selected Graph Editor line, a graph drawn and its rule, the View Window, Table Input with the table showing, the table's selected value, and G-Solve's readout (the module's docstring lists them).
+- **Start** opens Graph & Table when `pages` has `"graph"`, with the graphs in `data` drawn (`("y1", "x^2-2x-3")`); the student's own application comes back with their document.
+- **Back** replays taps, dialogs and the Graph Editor's EXE (`ClassPadApp.exe_now`). An entry is compared loosely: a template's brackets, and a `*` the 2D line's reading puts before a letter (`2x` read back as `2*x`), are aside.
+
+Where a route is CASSim's reading and not yet the emulator's: Solve simultaneous equations types `solve({…},{…})`, a route the device has, because the 2D brace template is not built (the `{■` key types `{`); Normal and binomial probabilities uses Action's commands and typing, since Interactive's dialogs are not judged in a lesson; Complex solutions leaves compToPol out, to stay short. The routes are rows CT9 to CT27 of `classpad-tutorials-check.md` in the evidence repository. The General lessons wait for the Statistics application.
+
 ### 8.3 Checking a route on the real software
 
-A route is the device's behaviour, so it should be the route the real calculator takes. Each lesson's keys are run once on the makers' software on Simon's machine (the `nspire-solver` and `classpad-solver` skills) before the lesson is listed without a mark; `checked` records when. A lesson not yet checked is still offered, with a quiet note in the panel ("not yet checked on the calculator"), as the help pages say for other unchecked behaviour. Where CASSim's route differs from the device's because something is not built, the lesson is not written yet.
+A route is the device's behaviour, so it should be the route the real calculator takes. Each lesson's keys are run once on the makers' software on Simon's machine (the `nspire-solver` and `classpad-solver` skills, from the emulator check lists in the evidence repository); `checked` records when. A lesson not yet checked is offered as it is, with no note to the student (section 14, item 5); an error found later is fixed then. Where CASSim's route differs from the device's because something is not built, the lesson is not written yet.
 
 ## 9. Where the code goes
 
@@ -275,6 +300,8 @@ Proposed, as Should (the device tutorials are an extra, like Scientific's). They
 
 ## 12. First lessons
 
+**Built for the Nspire (2026-12-05):** all six Getting started lessons and every Methods and Specialist lesson in the table below (`devices/nspire/lessons.py`); the first four Getting started lessons were checked on the emulator (2026-12-04), the rest are in the check list's rows T7 onward. The ClassPad has its four (section 8.2). The General lessons are not written yet (section 14, items 6 and 7).
+
 Short lessons: three to seven steps and at most about four results, so that Back stays quick and a lesson fits a few minutes of a class. Each belongs to a course list; a lesson can be in more than one. Titles are CASSim's own.
 
 **Getting started (both devices, every course)**
@@ -296,7 +323,7 @@ Short lessons: three to seven steps and at most about four results, so that Back
 | Differentiate and find a gradient | The derivative template; the derivative at a point | The `diff` key or Interactive ▸ Calculation |
 | A definite integral | The integral template, exact then decimal | The `∫` key with bounds |
 | Graph a function and set the window | A Graphs page, the entry line, Window settings | The Graph Editor, tick the line, View Window |
-| Find a turning point and the intercepts | Analyze Graph ▸ Maximum, Zero | Analysis ▸ G-Solve ▸ Max, Root, y-Intercept |
+| Find a turning point and the intercepts | Analyze Graph ▸ Minimum, Zero; Trace to x = 0 for the y-intercept | Analysis ▸ G-Solve ▸ Max, Root, y-Intercept |
 | Where two graphs meet | Analyze Graph ▸ Intersection | G-Solve ▸ Intersection, ◀ ▶ for the next |
 | A table of values | The function table | Table Input and the table |
 | Normal and binomial probabilities | The distribution wizards | The distribution commands with Interactive's dialog |
@@ -314,6 +341,8 @@ Short lessons: three to seven steps and at most about four results, so that Back
 
 The list is checked against what each device has built when the lessons are written; a lesson for something not built is left out, not greyed.
 
+**Lesson ids** (the same lesson has the same id on both devices): `set-up-for-your-course`, `first-calculation`, `last-answer`, `fix-a-mistake`, `store-a-value`, `solve-from-the-menu`; `solve-an-equation`, `define-a-function-and-use-it`, `expand-and-factorise`, `solve-simultaneous-equations`, `differentiate-and-find-a-gradient`, `a-definite-integral`, `graph-a-function-and-set-the-window`, `find-a-turning-point-and-the-intercepts`, `where-two-graphs-meet`, `a-table-of-values`, `normal-and-binomial-probabilities`, `complex-solutions` (Specialist only). **ClassPad: all built (2026-12-05, section 8.2).**
+
 ## 13. Build order
 
 | Slice | What | Notes |
@@ -321,7 +350,7 @@ The list is checked against what each device has built when the lessons are writ
 | 1 | `cassim/device/lessons.py`: the model and the session, with tests on a toy device | No UI |
 | 2 | `cassim/app/tutorials_panel.py`: the panel, from the Scientific one's order and wording | Shown in a test harness only |
 | 3 | Nspire: the gate hook, the glow on keys and menu items, the lesson layout and the view switching; the four Getting started lessons | First visible slice; behind Tutorials in the View section |
-| 4 | Nspire: the stash and restore (section 7), then the Methods lessons a few at a time | Each lesson with its route test |
+| 4 | Nspire: the stash and restore (section 7), then the Methods lessons a few at a time | Each lesson with its route test. Built 2026-12-05: every Methods and Specialist lesson of section 12, with dialogs and Graphs pages (section 8.1) |
 | 5 | ClassPad: `act()` with no behaviour change, then as slices 3 and 4 | After the ClassPad's 2D input decision, so lessons are not written twice |
 | 6 | Phone strip; the browser tests; the help pages (`docs/wiki/`), SDD-15 section 8.1's table | |
 | 7 | Routes checked on the makers' software; the Scientific app moved to the shared session and panel | Needs Simon's machine |
@@ -330,7 +359,7 @@ The list is checked against what each device has built when the lessons are writ
 
 Where a line here differs from a section above, this line stands; the section is brought into step when the tutorials are built.
 
-1. **The lesson layout:** as section 3.1. With Tutorials on, Computer and Tablet views show the handheld layout as one column and the lesson as the other. In a narrow window and on a phone the lesson goes beneath the device. That may not be good to use: a panel that slides over the device is to be tried later.
+1. **The lesson layout:** as section 3.1. With Tutorials on, Computer and Tablet views show the handheld layout as one column and the lesson as the other. In a narrow window and on a phone the lesson slides over the device's screen from the right, with a tab that keeps the step and the next key in view while it is out of the way (section 3.3; Simon, 2026-12-05, replacing the lesson beneath the device, which squeezed the handheld too small).
 2. **Views during a lesson:** with Tutorials on, only Handheld view is available; Computer view and Tablet view are greyed in the CASSim menu (this replaces section 3.2's closing of the panel).
 3. **Typing steps are free** (section 5.2): agreed.
 4. **Expected results are written in the lesson and proved by tests** (section 6.3): agreed.

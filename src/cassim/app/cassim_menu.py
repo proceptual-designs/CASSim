@@ -29,6 +29,7 @@ MARKS = {"check": "✓", "radio": "●"}  # drawn before the label when the item
 # Home, Nspire and Pseudocode, "CASSim Symbols" in Scientific). Left to Flutter's own font
 # fallback, ✓ drew as an empty box on Android (Pixel 6, 2026-11-29).
 MARK_FONTS = ["Symbols", "CASSim Symbols"]
+GLYPH_MARKS = {glyph: mark for mark, glyph in MARKS.items()}
 NOT_ON_A_PHONE = "Not on a phone"
 OFFLINE_LABELS = {
     "checking": "Offline: preparing",
@@ -106,6 +107,7 @@ class AppMenu:
     shortcuts: bool = False
     settings: bool = True
     fullscreen: bool = True
+    only_view: str = ""  # a view id: the others are greyed while Tutorials is on (SDD-17)
 
 
 HOME_MENU = AppMenu(settings=False, fullscreen=False)
@@ -113,6 +115,9 @@ HOME_MENU = AppMenu(settings=False, fullscreen=False)
 
 def offline_label(offers: BrowserOffers) -> str:
     return OFFLINE_LABELS.get(offers.offline_state, OFFLINE_LABELS["unsupported"])
+
+
+WHILE_TUTORIALS = "Not while Tutorials is on"
 
 
 def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
@@ -124,11 +129,15 @@ def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
         Item(
             f"{v.label} view",
             f"view:{v.id}",
-            enabled=v.phone or not phone,
+            enabled=(v.phone or not phone) and app.only_view in ("", v.id),
             mark="radio",
             on=v.id == app.view,
             shortcut=v.shortcut,
-            hint="" if v.phone or not phone else NOT_ON_A_PHONE,
+            hint=(
+                NOT_ON_A_PHONE
+                if phone and not v.phone
+                else ("" if app.only_view in ("", v.id) else WHILE_TUTORIALS)
+            ),
         )
         for v in app.views
     ]
@@ -193,6 +202,22 @@ def cassim_button_content(
     return ft.Row([label, dot], spacing=4, tight=True)
 
 
+def mark_control(glyph: str, size: float, colour: str | None = None) -> ft.Container:
+    """The ✓ or ● before an item that is on (or a blank of the same size), drawn as an icon in a
+    box as tall as the label's line and centred in it. As a glyph of the symbols font it sat
+    above the middle of the label, whose font has other metrics (Simon, 2026-12-05)."""
+    mark = GLYPH_MARKS.get(glyph, glyph)
+    icon: ft.Control | None = None
+    if mark == "check":
+        icon = ft.Icon(ft.Icons.CHECK, size=size, color=colour)
+    elif mark == "radio":
+        icon = ft.Icon(ft.Icons.CIRCLE, size=round(size * 0.55, 1), color=colour)
+    glyph = MARKS.get(mark, "")
+    box = ft.Container(icon, width=size + 3, height=size + 3, alignment=ft.Alignment.CENTER)
+    box.data = glyph  # what it shows, for the tests and a screen reader's label
+    return box
+
+
 def menu_bar_controls(
     sections: Sequence[Section], run: Callable[[str], None], theme: Theme
 ) -> list[ft.Control]:
@@ -212,10 +237,7 @@ def _menu_bar_item(
 ) -> ft.MenuItemButton:
     leading = None
     if marked:
-        glyph = MARKS[item.mark] if item.mark and item.on else ""
-        leading = ft.Container(
-            ft.Text(glyph, size=13, style=ft.TextStyle(font_family_fallback=MARK_FONTS)), width=16
-        )
+        leading = mark_control(item.mark if item.mark and item.on else "", 13)
     trailing = ft.Text(item.shortcut, size=12, color=theme.menu_hint) if item.shortcut else None
     action = item.action
     return ft.MenuItemButton(
@@ -240,9 +262,8 @@ def popup_items(
         if number:
             items.append(ft.PopupMenuItem())  # drawn as a divider
         for item in section:
-            glyph = MARKS[item.mark] if item.mark and item.on else ""
-            mark = ft.Text(glyph, size=13, style=ft.TextStyle(font_family_fallback=MARK_FONTS))
-            row: list[ft.Control] = [ft.Container(mark, width=16)] if marked else []
+            mark = mark_control(item.mark if item.mark and item.on else "", 13)
+            row: list[ft.Control] = [mark] if marked else []
             row.append(ft.Text(item.label, size=14, expand=True))
             if item.shortcut:
                 row.append(ft.Text(item.shortcut, size=12, color=theme.menu_hint))
@@ -250,7 +271,12 @@ def popup_items(
             items.append(
                 ft.PopupMenuItem(
                     content=ft.Semantics(
-                        content=ft.Row(row, spacing=8, tooltip=item.hint or None),
+                        content=ft.Row(
+                            row,
+                            spacing=8,
+                            tooltip=item.hint or None,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
                         label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
                     ),
                     on_click=lambda _, action=action: run(action),

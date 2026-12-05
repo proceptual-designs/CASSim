@@ -21,7 +21,7 @@ from cassim.graph.scene import Box, Label
 
 
 def test_table_input_gives_the_x_values_from_start_to_end() -> None:
-    assert TableInput().xs() == [-3, -2, -1, 0, 1, 2, 3]
+    assert TableInput().xs() == [1, 2, 3, 4, 5]  # Start 1, End 5, Step 1 (check 2, row I13)
     assert TableInput(0, 1, 0.1).xs() == pytest.approx([n / 10 for n in range(11)])
     assert TableInput(-0.3, 0.3, 0.1).xs()[3] == 0  # not 5.55e-17
     assert TableInput(0, 1, 0.3).xs() == pytest.approx([0, 0.3, 0.6, 0.9])  # 1 is not reached
@@ -48,25 +48,38 @@ def test_the_columns_are_x_then_each_graph() -> None:
     assert [c.name for c in table] == ["x", "y1", "y3"]
     assert table[1].values == (1, 0, 1)
     assert table[2].values == (None, 0, 1)  # √-1 is not a real number
-    assert columns(TableInput(), [("y1", lambda x: 1 / x)])[1].values[3] is None  # 1/0
+    assert columns(TableInput(-3, 3, 1), [("y1", lambda x: 1 / x)])[1].values[3] is None  # 1/0
+    typed = columns(TableInput(), [("y1", lambda x: x**3 - 3 * x)], {1: 2.5})  # row I14
+    assert typed[0].values == (1, 2.5, 3, 4, 5)
+    assert typed[1].values[1] == pytest.approx(8.125)
 
 
 def test_cells_are_short_and_the_foot_is_full() -> None:
-    assert cell_text(math.pi) == "3.14159"
-    assert cell_text(-2 / 3) == "-0.666667"
-    assert cell_text(123456789) == "1.23457ᴇ+8"  # not 123457000
-    assert cell_text(1e6) == "1ᴇ+6"
-    assert cell_text(999999) == "999999"
-    assert cell_text(0.000125) == "1.25ᴇ-4"
+    """Emulator check 2, rows I13 and I14: six characters a cell, sign and point included, a
+    million or more as `1.0ᴇ+6`; the foot holds the value in full."""
+    x3 = [x**3 - 3 * x for x in (0.0123, 99.9123, 199.8123)]
+    assert [cell_text(x) for x in (0.0123, 99.9123, 199.8123, 299.7123)] == [
+        "0.0123", "99.912", "199.81", "299.71",
+    ]  # fmt: skip
+    assert [cell_text(y) for y in x3] == ["-0.037", "1.0ᴇ+6", "8.0ᴇ+6"]
+    assert cell_text(math.pi) == "3.1416"
+    assert cell_text(-2 / 3) == "-0.667"
+    assert cell_text(123456789) == "1.2ᴇ+8"
+    assert cell_text(999999) == "1.0ᴇ+6"
+    assert cell_text(12345.6) == "12346"
+    assert cell_text(0.000125) == "1.3ᴇ-4"  # [TBC] below 0.001
+    assert (cell_text(110), cell_text(-2), cell_text(8.125)) == ("110", "-2", "8.125")
     assert cell_text(None) == UNDEFINED
     assert cell_text(0.0) == "0"
-    assert full_text(math.pi) == "3.141592654"
+    assert full_text(x3[1]) == "997071.569812474"
+    assert full_text(99.9123) == "99.9123"
+    assert full_text(math.pi) == "3.14159265358979"
 
 
 def test_the_table_scene_has_a_label_a_column_and_the_cursor_on_its_own_layer() -> None:
-    table = columns(TableInput(), [("y1", lambda x: x**2)])
+    table = columns(TableInput(-3, 3, 1), [("y1", lambda x: x**2)])
     cursor = TableCursor(row=2, column=1)
-    scene = table_scene(table, cursor, 200, 200)
+    scene = table_scene(table, cursor, 200, 200, function=("y1=x^2", "curve1"))
     cells = scene.layer("cells")
     assert cells is not None
     texts = [shape.text for shape in cells.shapes if isinstance(shape, Label)]
@@ -75,7 +88,7 @@ def test_the_table_scene_has_a_label_a_column_and_the_cursor_on_its_own_layer() 
     assert marks is not None
     assert any(isinstance(shape, Box) for shape in marks.shapes)
     foot = [shape.text for shape in marks.shapes if isinstance(shape, Label)]
-    assert foot == ["y1=1"]
+    assert foot == ["1", "y1=x^2"]  # the value alone, and the function over the heads
 
 
 def test_the_cursor_moves_inside_the_table_and_scrolls() -> None:
@@ -87,12 +100,16 @@ def test_the_cursor_moves_inside_the_table_and_scrolls() -> None:
     assert shown == 3
     cursor.keep_in_view(shown)
     assert (cursor.row, cursor.top) == (6, 4)
-    scene = table_scene(columns(TableInput(), []), cursor, 100, 100)
+    scene = table_scene(columns(TableInput(-3, 3, 1), []), cursor, 100, 100)
     cells = scene.layer("cells")
     assert cells is not None
     first = cells.shapes[0]
     assert isinstance(first, Label)
     assert first.text == "1\n2\n3"
+    cursor.scroll(-3, shown, 7)  # the wheel: the rows move, the selection stays
+    assert (cursor.row, cursor.top) == (6, 1)
+    cursor.scroll(-5, shown, 7)
+    assert cursor.top == 0
 
 
 def test_a_range_too_wide_to_count_is_refused() -> None:

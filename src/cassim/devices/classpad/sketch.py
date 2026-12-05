@@ -1,53 +1,64 @@
 """Analysis ▸ Sketch: points, lines, tangents and normals drawn over the graphs (SDD-16 section 5;
 the user's guide, "Using the Sketch Menu").
 
-A sketch is kept in the graph's coordinates and drawn on its own layer. Cls clears them, and so
-does anything that draws the graph again (a new window, a graph changed) [TBC: check 2, row I21].
+A sketch is kept in the graph's coordinates and drawn on its own layer, in the sketch ink
+(green, as on the device). Cls clears them. From the emulator (check 2, rows I15, I21, I22 and
+follow-up 4): nothing in the menu is greyed; Tangent and Normal start with a pointer at the
+window's middle and a live line, a typed number moves the pointer (Enter Value), and EXE fixes the
+line and shows its equation, `y=x-3` (no `1·`), in the bar under the graph; Line draws the
+segment between two taps; Plot's tap leaves a tiny dot at once and ends Plot, and a typed number
+asks for x and y; Inverse draws x=f(y) at once with its equation in the bar. Tangents, normals,
+points and the inverse stay through a zoom, a pan or a new View Window; a Line segment goes.
 
-Our readings, to check on the emulator [TBC]: the menu's order is the guide's; Tangent and Normal
-ask for x and show the line's equation as `y=m·x+c`, in Normal 1; Vertical and Horizontal ask
-for the value; Plot and Line take taps on the graph (a point, then the two ends).
+Our readings [TBC]: Vertical and Horizontal ask for the value; Circle takes two taps (the centre,
+then a point on it) and Text a tap then the text; with a slope other than ±1 the equation is
+`y=2·x-3`.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from cassim.devices.classpad.gsolve import number
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Layer, Segments, Shape, Stroke
+from cassim.graph.scene import Fill, Label, Layer, Segments, Shape, Stroke
 
 type Function = Callable[[float], float]
 
-# The Sketch menu, in the guide's order; "" marks an item not built (greyed).
+# The Sketch menu, in the device's order (check 2, row I15); "" would mark one not built.
 MENU: tuple[tuple[str, str], ...] = (
     ("Cls", "cls"),
     ("Plot", "plot"),
     ("Line", "line"),
-    ("Text", ""),
+    ("Text", "text"),
     ("Tangent", "tangent"),
     ("Normal", "normal"),
     ("Inverse", "inverse"),
-    ("Circle", ""),
+    ("Circle", "circle"),
     ("Vertical", "vertical"),
     ("Horizontal", "horizontal"),
 )
-LABELS = dict((action, label) for label, action in MENU if action)
-NEEDS = {"tangent": "x", "normal": "x", "vertical": "x", "horizontal": "y"}  # a typed value
-TAPS = {"plot": 1, "line": 2}  # the taps on the graph each takes
+LABELS = {action: label for label, action in MENU}
+NEEDS = {"vertical": "x", "horizontal": "y"}  # a value asked for at once
+POINTER = frozenset({"tangent", "normal"})  # a pointer and a live line, fixed by EXE
+TAPS = {"plot": 1, "line": 2, "circle": 2, "text": 1}  # the taps on the graph each takes
+KEPT_THROUGH_A_NEW_WINDOW = frozenset({"point", "line", "vertical", "curve", "circle", "text"})
 
 _STEP = 1e-4  # the derivative's step, times (1 + |x|)
-_MARK = 3.0  # a plotted point's half-size in pixels
+_DOT = 1.0  # a plotted point's half-size in pixels: a tiny dot (follow-up 4)
+_ROUND = 48  # sides of a sketched circle
 
 
 @dataclass(frozen=True, slots=True)
 class Mark:
     """One thing sketched: a point, a segment, or a line across the window (a slope, or x=c)."""
 
-    kind: str  # "point", "segment", "line" (y = slope·x + intercept), "vertical" (x = at), or
-    # "curve" (`points`, in the graph's coordinates; a None breaks it)
+    kind: str  # "point", "segment", "line" (y = slope·x + intercept), "vertical" (x = at),
+    # "curve" (`points`, in the graph's coordinates; a None breaks it; `name` the graph it is
+    # the inverse of), "circle" (centre x, y through x2, y2) or "text" (`text` at x, y)
     x: float = 0.0
     y: float = 0.0
     x2: float = 0.0
@@ -55,12 +66,14 @@ class Mark:
     slope: float = 0.0
     at: float = 0.0
     points: tuple[tuple[float, float] | None, ...] = ()
+    name: str = ""
+    text: str = ""
 
 
-def inverse(function: Function, window: Window, steps: int = 320) -> Mark:
+def inverse(function: Function, window: Window, steps: int = 320, name: str = "") -> Mark:
     """Inverse: x = f(y), y across the window, drawn over the graph (the guide's example
-    overlays x = y² − y − 2 on y = x² − x − 2). The sketches go when the window changes, so
-    the curve is sampled once, for this window."""
+    overlays x = y² − y − 2 on y = x² − x − 2), sampled for this window: a new window samples
+    it again (`name` says from which graph)."""
     span = window.x_max - window.x_min
     low, high = window.x_min - span, window.x_max + span  # past these the curve breaks
     points: list[tuple[float, float] | None] = []
@@ -79,7 +92,7 @@ def inverse(function: Function, window: Window, steps: int = 320) -> Mark:
             points.append(None)
         points.append((x, y))
         last = x
-    return Mark("curve", points=tuple(points))
+    return Mark("curve", points=tuple(points), name=name)
 
 
 def slope(function: Function, x: float) -> float | None:
@@ -114,10 +127,11 @@ def tangent(function: Function, x: float, *, normal: bool = False) -> tuple[Mark
 
 
 def equation(m: float, c: float) -> str:
-    """`y=m·x+c` in Normal 1, with a zero part left out."""
+    """`y=m·x+c`, with a zero part left out and no `1·` (`y=x-3`, `y=-x-1`; row I21)."""
     if m == 0:
         return f"y={number(c)}"
-    text = f"y={number(m)}·x"
+    slope = {1.0: "", -1.0: "-"}.get(m, f"{number(m)}·")
+    text = f"y={slope}x"
     if c:
         text += f"+{number(c)}" if c > 0 else f"-{number(-c)}"
     return text
@@ -137,6 +151,19 @@ def _tidy(value: float) -> float:
     return nearest if abs(value - nearest) < 1e-9 * (1 + abs(value)) else value
 
 
+def kept_through(marks: list[Mark], function_of: Callable[[str], Function | None],
+                 window: Window) -> list[Mark]:  # fmt: skip
+    """The sketches after a zoom, a pan or a new View Window: a Line segment goes, an inverse
+    is sampled again for the new window, the rest stay (row I21)."""
+    kept: list[Mark] = []
+    for mark in marks:
+        if mark.kind not in KEPT_THROUGH_A_NEW_WINDOW:
+            continue
+        function = function_of(mark.name) if mark.kind == "curve" and mark.name else None
+        kept.append(inverse(function, window, name=mark.name) if function else mark)
+    return kept
+
+
 def layer(marks: list[Mark], window: Window, width: float, height: float) -> Layer:
     """The sketches in screen pixels, clipped to the window by the canvas."""
     if width <= 0 or height <= 0:
@@ -148,10 +175,21 @@ def layer(marks: list[Mark], window: Window, width: float, height: float) -> Lay
         return (x - window.x_min) * sx, (window.y_max - y) * sy
 
     points: list[tuple[float, float]] = []
+    extra: list[Shape] = []
     for mark in marks:
         if mark.kind == "point":
             x, y = px(mark.x, mark.y)
-            points += [(x - _MARK, y), (x + _MARK, y), (x, y - _MARK), (x, y + _MARK)]
+            square = ((x - _DOT, y - _DOT), (x + _DOT, y - _DOT), (x + _DOT, y + _DOT),
+                      (x - _DOT, y + _DOT))  # fmt: skip
+            extra.append(Fill(square, "sketch", 1.0))
+        elif mark.kind == "text":
+            extra.append(Label(*px(mark.x, mark.y), mark.text, size=12, colour="sketch"))
+        elif mark.kind == "circle":
+            (cx, cy), (ex, ey) = px(mark.x, mark.y), px(mark.x2, mark.y2)
+            r = math.hypot(ex - cx, ey - cy)
+            turns = [2 * math.pi * k / _ROUND for k in range(_ROUND + 1)]
+            ring = [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in turns]
+            points += [p for a, b in itertools.pairwise(ring) for p in (a, b)]
         elif mark.kind == "segment":
             points += [px(mark.x, mark.y), px(mark.x2, mark.y2)]
         elif mark.kind == "vertical":
@@ -168,5 +206,5 @@ def layer(marks: list[Mark], window: Window, width: float, height: float) -> Lay
             ]
     pairs = [points[i : i + 2] for i in range(0, len(points), 2)]
     kept = [p for pair in pairs if all(math.isfinite(v) for q in pair for v in q) for p in pair]
-    shapes: tuple[Shape, ...] = (Segments(tuple(kept), Stroke("ink", 1.0)),) if kept else ()
-    return Layer("sketch", shapes)
+    shapes: tuple[Shape, ...] = (Segments(tuple(kept), Stroke("sketch", 1.0)),) if kept else ()
+    return Layer("sketch", (*shapes, *extra))

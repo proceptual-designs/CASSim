@@ -55,6 +55,9 @@ class Theme:
     graph_green: str = "#1e7b1e"
     graph_orange: str = "#c25400"
     graph_brown: str = "#8b4513"
+    # The ClassPad's other two line colours (Style Settings), darkened to show on the screen
+    graph_cyan: str = "#0a8fa6"
+    graph_yellow: str = "#b59a00"
     # Data & Statistics plots, one colour per plotted series, in order
     plot_1: str = "#4f9dff"
     plot_2: str = "#ff6b6b"
@@ -68,6 +71,9 @@ class Theme:
     on_error: str = "#ffffff"  # text on an error message's colour
     on_error_muted: str = "#ffd0cc"
     problem_text: str = "#ff8a80"  # what is wrong with a dialog's field
+    # The same on an on-screen dialog (decision 0047), whose ground is `title_bar` in every
+    # theme (4.5:1 on it): `problem_text` is for light dialogs in the Light theme
+    dialog_problem_text: str = "#ffa8a0"
     code_background: str = "#282a36"  # behind the code editor (its Dracula colours)
 
     def key_colours(self, style: str) -> tuple[str, str]:

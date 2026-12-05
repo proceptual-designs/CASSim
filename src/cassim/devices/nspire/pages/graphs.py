@@ -14,12 +14,13 @@ from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
 from cassim.device.editor_ast import row_from_text
 from cassim.device.engine import RemoteSession, graph_compile_op
-from cassim.device.entry_session import EntrySession
+from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
     graph_axis,
+    graph_drag,
     graph_table,
     graph_tools,
     notes,
@@ -33,7 +34,7 @@ from cassim.graph.sampling import (
     Window,
     sample_function,
 )
-from cassim.graph.scene import Align, Dots, Label, Layer, Scene, Segments, Stroke
+from cassim.graph.scene import Dots, Label, Layer, Scene, Segments, Stroke
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from cassim.graph.scene import Shape
 
 _FUNCTION_RE = re.compile(r"f([1-9]\d?)$")
+_PAGE_UNDO_DEPTH = 30
 _MAX_FUNCTION_NUMBER = 99
 _WINDOW_FIELDS = 4
 # The device's default colours in order (emulator run 5, R5-D36; f8 is blue again, G-D12h).
@@ -209,6 +211,17 @@ class Graphs:
         self.axis_edit: graph_axis.AxisEdit | None = None  # the axis label picked; not saved
         self.table: graph_table.GraphTable | None = None  # the split-screen table, if shown
         self.text_scale = 1.0  # how much larger the view draws a plot's text
+        # Where the view drew each curve's label (left, top, width, height), for `graph_pick`
+        self.label_boxes: dict[str, tuple[float, float, float, float]] = {}
+        # Whether a drag (or the keypad's grab) on a curve rewrites its function: CASSim's
+        # Settings, "Drag graphs to change them" (Simon, 2026-12-05); set by the view
+        self.drag_curves = True
+        # The page's own undo steps (a curve drag, Delete all, deleting a selection: emulator
+        # run 8, R8-B3 and R8-B5), as saved page data; not saved with the document
+        self._history: list[dict[str, Any]] = []
+        self._future: list[dict[str, Any]] = []
+        # What Select > Region took (R8-FU-3): ("graph", "f1"), ("text", "0"), ("point", "0")
+        self.selected: set[tuple[str, str]] = set()
 
     @property
     def viewport_size(self) -> tuple[float, float]:
@@ -216,7 +229,7 @@ class Graphs:
         return self._viewport_width, self._viewport_height
 
     def _entry(self, name: str) -> FunctionEntry:
-        return FunctionEntry(name, EntrySession(self.clipboard))
+        return FunctionEntry(name, EntrySession(self.clipboard, EntryRules(nspire=True)))
 
     def _next_function_name(self, reserved: tuple[str, ...]) -> str:
         numbers = [
@@ -265,8 +278,13 @@ class Graphs:
             msg = f"no graph function at index {index}"
             raise IndexError(msg)
         self.active_index = index
-        editor = self.functions[index].editing.editor
+        entry = self.functions[index]
+        editor = entry.editing.editor
         editor.complete_brackets()
+        if editor.linear().strip() != entry.expression:
+            # A function entered is a page step too, so ctrl+Z takes back the latest change:
+            # undoing an earlier curve drag took the functions entered after it off the page.
+            self.remember(entering=index)
         self.submit(index, editor.linear())
 
     def submit(self, index: int, expression: str) -> None:
@@ -464,6 +482,7 @@ class Graphs:
                                 scales,
                                 typed,
                                 graph_axis.digits(self),
+                                text_scale=self.text_scale,
                             )
                             if self.show_axes
                             else ()
@@ -475,39 +494,46 @@ class Graphs:
                     tuple(
                         shape
                         for entry in self.functions
-                        if entry.visible and entry.compiled is not None
+                        if (entry.visible or self.tools.tool is graph_tools.Tool.HIDE_SHOW)
+                        and entry.compiled is not None
                         for shape in self._curve_shapes(entry, viewport, rough=rough)
                     ),
                 ),
                 Layer("text", self._text_shapes(viewport)),
                 Layer("analysis", graph_analyze.object_shapes(self, viewport)),
-                Layer(
-                    "tool",
-                    (
-                        *graph_tools.shapes(self, viewport, function_colour),
-                        *graph_analyze.tool_shapes(self, viewport),
-                        *graph_axis.edit_shapes(self, viewport),
-                    ),
-                ),
+                Layer("tool", self.tool_shapes(viewport)),
             ),
         )
         return scene
 
+    def tool_shapes(self, viewport: Viewport) -> tuple[Shape, ...]:
+        """The scene's top layer: what a tool, a held curve or an axis value being typed shows.
+        The view redraws it alone while the mouse moves an Analyze Graph line."""
+        return (
+            *graph_tools.shapes(self, viewport, function_colour),
+            *graph_analyze.tool_shapes(self, viewport, function_colour),
+            *graph_drag.grab_shapes(self, viewport, function_colour),
+            *graph_axis.edit_shapes(self, viewport),
+        )
+
     def _curve_shapes(
         self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
     ) -> tuple[Shape, ...]:
-        """A graph drawn with its attributes: weight, style, discrete points, and its label once
-        a label style has been chosen for it (emulator run 7, R7-B8)."""
+        """A graph drawn with its attributes: weight, style and discrete points (emulator run 7,
+        R7-B8). A hidden graph is grey while Hide/Show is on, and a selected one pale (R8-B5,
+        R8-FU-3). Its label is drawn by the view, typeset, in the label style."""
         compiled = entry.compiled
         if compiled is None:
             return ()
-        found = self.attributes.get(entry.name)
+        found = self.attributes.get(entry.name) or graph_actions.Attributes()
         colour = function_colour(entry.name)
+        held = graph_drag.held_index(self)
+        if not entry.visible or (held is not None and self.functions[held] is entry):
+            colour = "axis"  # hidden, or held by the pointer: drawn grey where it was
+        elif ("graph", entry.name) in self.selected:
+            colour = "grid"
         mesh = ROUGH if rough else FINE
-        if found is None:
-            return sample_function(compiled, viewport, stroke=Stroke(colour, 2), mesh=mesh)
         window = viewport.window
-        shapes: list[Shape] = []
         if found.discrete:
             step = found.step or (window.x_max - window.x_min) / (found.points + 1)
             dots = []
@@ -519,38 +545,145 @@ class Graphs:
                     continue
                 if math.isfinite(y):
                     dots.append(window.to_screen(x, y, viewport.width, viewport.height))
-            shapes.append(Dots(tuple(dots), colour, 2 + 2 * found.weight))
-        else:
-            stroke = Stroke(
-                colour,
-                graph_actions.WEIGHT_PIXELS[found.weight],
-                dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
-                dotted=found.style == 1,
-            )
-            shapes.extend(sample_function(compiled, viewport, stroke=stroke, mesh=mesh))
-        label = self._label(entry, found, viewport)
-        if label is not None:
-            shapes.append(label)
-        return tuple(shapes)
+            return (Dots(tuple(dots), colour, 2 + 2 * found.weight),)
+        stroke = Stroke(
+            colour,
+            graph_actions.WEIGHT_PIXELS[found.weight],
+            dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
+            dotted=found.style == 1,
+        )
+        return tuple(sample_function(compiled, viewport, stroke=stroke, mesh=mesh))
 
-    def _label(
-        self, entry: FunctionEntry, found: graph_actions.Attributes, viewport: Viewport
-    ) -> Label | None:
-        """The graph's label near the right of the window, in its label style."""
-        compiled = entry.compiled
-        window = viewport.window
-        x = window.x_min + 0.8 * (window.x_max - window.x_min)
+    # ---- the page's own undo steps --------------------------------------------------------
+
+    def remember(self, *, entering: int | None = None) -> None:
+        """Keep the graphs and what is on the plot before a change that ctrl+Z takes back.
+        `entering`: the function about to be entered, kept as it was before it was typed in."""
+        step = self._snapshot()
+        if entering is not None:
+            name, before = self.functions[entering].name, self.functions[entering].expression
+            kept = []
+            for saved in step["functions"]:
+                if saved["name"] != name:
+                    kept.append(saved)
+                elif before:  # the old text, not the typed one; a new function is left out
+                    kept.append({**saved, "nodes": None})  # (an empty entry again)
+            step["functions"] = kept
+            step["entering"] = name
+        self._history.append(step)
+        del self._history[:-_PAGE_UNDO_DEPTH]
+        self._future.clear()
+
+    def _snapshot(self) -> dict[str, Any]:
+        """The page as saved, with every entry's name in order (empty ones too) and the next
+        name: an undo step puts back the same entries, so an empty f4 does not come back as f5
+        and the next function entered is named as before (Simon, 2026-12-05)."""
+        return {
+            **dump_graphs(self),
+            "entries": [entry.name for entry in self.functions],
+            "next_name": self._next_name,
+        }
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._history)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._future)
+
+    def undo(self) -> bool:
+        """Take back the page's last own change; False when there is none."""
+        return self._step(self._history, self._future)
+
+    def redo(self) -> bool:
+        return self._step(self._future, self._history)
+
+    def take_back(self) -> None:
+        """Undo the last step and forget it, as if it had not happened (Esc on a held thing)."""
+        if self._step(self._history, self._future):
+            self._future.pop()
+
+    def _step(self, source: list[dict[str, Any]], target: list[dict[str, Any]]) -> bool:
+        if not source:
+            return False
+        target.append(self._snapshot())
+        data = source.pop()
+        self.selected.clear()
+        _restore_functions(self, data.get("functions"))
+        self._restore_entries(data)
+        _load_objects(self, data)
+        self.active_index = min(self.active_index, len(self.functions) - 1)
+        entered = data.get("entering")
+        names = [entry.name for entry in self.functions]
+        if entered in names:  # a function's entry taken back: the line shows it as it was
+            self.active_index = names.index(entered)
+            self.entry_shown = True
+        return True
+
+    def _restore_entries(self, data: dict[str, Any]) -> None:
+        """The entries an undo step kept, in order, with their names: the functions just put
+        back, and empty entries for the rest (not the next free name, which skipped ahead)."""
+        names, next_name = data.get("entries"), data.get("next_name")
+        if not isinstance(names, list) or not names:
+            return
+        restored = {entry.name: entry for entry in self.functions}
+        self.functions = [
+            restored.get(name) or self._entry(name)
+            for name in names
+            if isinstance(name, str) and _FUNCTION_RE.fullmatch(name)
+        ]
+        if isinstance(next_name, int) and not isinstance(next_name, bool):
+            self._next_name = next_name
+        if not self.functions:
+            self._new_empty_entry()
+
+    def delete_all(self) -> None:
+        """Actions > Delete all, once confirmed (R8-B5): every graph, its label and everything
+        put on the plot go; the window and the axes stay. The functions stay defined in the
+        Problem (not checked on the device)."""
+        self.remember()
+        self.functions = []
+        self.attributes.clear()
+        self.label_places.clear()
+        self.texts.clear()
+        self.objects.clear()
+        self.selected.clear()
+        self.tools.tool = None
+        self._new_empty_entry()
+
+    def delete_selected(self) -> bool:
+        """The keypad's del with a Region selection (R8-FU-3): the selected graphs with their
+        labels, texts and kept points go. False when nothing was selected."""
+        if not self.selected:
+            return False
+        self.remember()
+        names = {which for kind, which in self.selected if kind == "graph"}
+        texts = {int(which) for kind, which in self.selected if kind == "text"}
+        points = {int(which) for kind, which in self.selected if kind == "point"}
+        self.functions = [entry for entry in self.functions if entry.name not in names]
+        for name in names:
+            self.attributes.pop(name, None)
+            self.label_places.pop(name, None)
+        self.texts = [item for n, item in enumerate(self.texts) if n not in texts]
+        self.objects = [
+            item
+            for n, item in enumerate(self.objects)
+            if n not in points and not names & set(item.names)
+        ]
+        self.selected.clear()
+        if not any(not entry.expression for entry in self.functions):
+            self._new_empty_entry()
+        self.active_index = min(self.active_index, len(self.functions) - 1)
+        return True
+
+    def _new_empty_entry(self) -> None:
+        """An empty entry row with the next free name, at the end."""
         try:
-            y = float(compiled(x)) if compiled is not None else math.nan
-        except ArithmeticError, TypeError, ValueError:
-            return None
-        if not math.isfinite(y):
-            return None
-        sx, sy = window.to_screen(x, y, viewport.width, viewport.height)
-        if not 0 <= sy <= viewport.height:
-            return None
-        text = graph_actions.label_text(entry, found.label)
-        return Label(sx, max(sy - 20, 0), text, 12, function_colour(entry.name), Align.RIGHT)
+            self.add_function()
+        except ValueError:
+            return
+        self.active_index = len(self.functions) - 1
 
     def _text_shapes(self, viewport: Viewport) -> tuple[Shape, ...]:
         window = viewport.window
@@ -695,11 +828,49 @@ def _saved_digits(saved: object) -> str:
     )
 
 
+def _restore_functions(graphs: Graphs, entries: object, *, loading: bool = False) -> None:
+    """Put back the function entries saved as `dump_graphs` keeps them: from a document, or
+    for an undo step (then an empty list leaves one empty entry)."""
+    from cassim.devices.nspire.pages import load_nodes  # noqa: PLC0415
+
+    if not isinstance(entries, list):
+        return
+    saved_entries: list[tuple[str, str, dict[str, Any]]] = []
+    for saved in entries:
+        if not isinstance(saved, dict):
+            continue
+        name, expression = saved.get("name"), saved.get("expression")
+        if not isinstance(name, str) or not _FUNCTION_RE.fullmatch(name):
+            continue
+        if not isinstance(expression, str):
+            continue
+        saved_entries.append((name, expression, saved))
+    if saved_entries:
+        graphs.functions = [graphs._entry(name) for name, _, _ in saved_entries]
+        graphs._next_name = max(
+            graphs._next_name, max(int(name[1:]) for name, _, _ in saved_entries) + 1
+        )
+    elif not loading:
+        graphs.functions = []
+        graphs._new_empty_entry()
+    for index, (name, expression, saved) in enumerate(saved_entries):
+        entry = graphs.functions[index]
+        graphs.reserve_function_name(name)
+        entry.visible = saved.get("visible") is not False
+        if expression.strip():
+            graphs.submit(index, expression)
+        nodes = saved.get("nodes")
+        if isinstance(nodes, str | list):
+            editor = entry.editing.editor
+            editor.clear()
+            editor.root = load_nodes(nodes)
+            editor.pos = len(editor.root)
+            entry.editing.forget_undo()
+
+
 def load_graphs(
     page_type: PageType, problem: Problem, data: dict[str, Any]
 ) -> Generator[Any, None, Graphs]:
-    from cassim.devices.nspire.pages import load_nodes  # noqa: PLC0415
-
     graphs = new_graphs(problem)
     graphs.show_axes = data.get("show_axes") is not False
     graphs.show_end_values = data.get("show_end_values") is not False
@@ -722,36 +893,7 @@ def load_graphs(
             and bounds[2] < bounds[3]
         ):
             graphs.window = Window(*bounds)
-    entries = data.get("functions")
-    if isinstance(entries, list):
-        saved_entries: list[tuple[str, str, dict[str, Any]]] = []
-        for saved in entries:
-            if not isinstance(saved, dict):
-                continue
-            name, expression = saved.get("name"), saved.get("expression")
-            if not isinstance(name, str) or not _FUNCTION_RE.fullmatch(name):
-                continue
-            if not isinstance(expression, str):
-                continue
-            saved_entries.append((name, expression, saved))
-        if saved_entries:
-            graphs.functions = [graphs._entry(name) for name, _, _ in saved_entries]
-            graphs._next_name = max(
-                graphs._next_name, max(int(name[1:]) for name, _, _ in saved_entries) + 1
-            )
-        for index, (name, expression, saved) in enumerate(saved_entries):
-            entry = graphs.functions[index]
-            graphs.reserve_function_name(name)
-            entry.visible = saved.get("visible") is not False
-            if expression.strip():
-                graphs.submit(index, expression)
-            nodes = saved.get("nodes")
-            if isinstance(nodes, str | list):
-                editor = entry.editing.editor
-                editor.clear()
-                editor.root = load_nodes(nodes)
-                editor.pos = len(editor.root)
-                entry.editing.forget_undo()
+    _restore_functions(graphs, data.get("functions"), loading=True)
     _load_objects(graphs, data)
     _load_active(graphs, data)
     graphs.table = graph_table.GraphTable.load(data.get("table"))

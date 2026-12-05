@@ -90,12 +90,22 @@ def test_frequency_column() -> None:
 
 
 def test_editor_rows() -> None:
-    """FR-FX-STA-001: = moves down, DEL deletes a row, SHIFT DEL inserts one, AC leaves."""
+    """FR-FX-STA-001: = moves down, DEL deletes a row, SHIFT 1 3 1 (Edit ▸ Ins) inserts a row
+    holding 0 above the cursor and SHIFT DEL does nothing (emulator check 2, A9), AC leaves."""
     state = press(k.MODE, "2", "1", *column("5", "7", "9"))
     assert state.display().text() == "X\n2 7\n3 9\n4 "
     press(k.UP, k.UP, k.DEL, state=state)  # delete the 7
     assert [_x(row) for row in state.stat_rows] == [5, 9]
-    press(S, k.DEL, *column("6"), state=state)  # insert a row above the 9
+    press(S, k.DEL, state=state)
+    assert [_x(row) for row in state.stat_rows] == [5, 9]
+    press(S, "1", state=state)
+    assert state.display().options == ("1:Type", "2:Data", "3:Edit")
+    press("3", state=state)
+    assert state.display().options == ("1:Ins", "2:Del-A")
+    press("1", state=state)
+    assert [_x(row) for row in state.stat_rows] == [5, 0, 9]
+    assert state.screen == "stat_editor"
+    press(*column("6"), state=state)  # the new row is typed over
     assert [_x(row) for row in state.stat_rows] == [5, 6, 9]
     press("1", "2", k.AC, state=state)  # AC clears the entry first...
     assert state.screen == "stat_editor"
@@ -112,7 +122,7 @@ def test_stat_menu_only_offers_reg_for_two_variables() -> None:
     state.press(S)
     state.press("1")
     assert state.display().options == ("1:Type", "2:Data", "3:Sum", "4:Var", "5:MinMax")
-    two = press(k.MODE, "2", "2", S, "1")
+    two = press(k.MODE, "2", "2", k.AC, S, "1")
     assert two.display().options[-2:] == ("5:Reg", "6:MinMax")  # as on the fx-82AU PLUS II
     assert press(S, "1").screen == "calc"  # no STAT menu outside STAT mode
 

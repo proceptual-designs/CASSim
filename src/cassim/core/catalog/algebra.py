@@ -45,11 +45,11 @@ eager("tExpand", 1, cas=True)(_rewrite(cas.expand_trig))
 
 @eager("tCollect", 1, cas=True)
 def t_collect(host: Host, args: list[Value]) -> Value:
-    """`tCollect`; multiplying a sum out first gives the domain warning (emulator run 7)."""
+    """`tCollect`; using sin²+cos²=1 gives the domain warning (emulator runs 7 and 8)."""
 
     def collect(value: Value) -> Value:
-        collected, multiplied = cas.collect_trig_with_note(raw_of(value))
-        if multiplied:
+        collected, pythagorean = cas.collect_trig_with_note(raw_of(value))
+        if pythagorean:
             host.warn(errors.DOMAIN_WIDER)
         return Expr(collected)
 

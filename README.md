@@ -150,7 +150,7 @@ address as a custom domain: Cloudflare makes the DNS record and certificate on t
 workflow then builds and publishes both. Edit the help pages in `docs/wiki/`; a `[[Page name]]` link
 to a page that does not exist fails the build.
 
-**Previews.** To try a branch on a phone or tablet before it merges, run `python -m tools.preview`
+**Previews.** To try a branch on a phone or tablet before it merges, run `uv run --group web python -m tools.preview`
 in its worktree. It builds the beta site and uploads it as a preview version of the `cassim-beta`
 Worker, at `https://<branch>-cassim-beta.<account>.workers.dev/` (wrangler prints the address).
 Nothing is deployed and no GitHub Actions minutes are used. It needs Node.js 22 and a Cloudflare

@@ -6,6 +6,7 @@ import pytest
 
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.keymap import COMPUTER, HANDHELD
+from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.ui.state import AppState
 
 
@@ -62,3 +63,56 @@ def test_app_shortcuts_are_available_while_a_menu_is_open(key: str, arg: str) ->
     state.run(COMPUTER[key])
     assert shown == [arg]
     assert state.menu is None
+
+
+# ---- computer keys that stand for keypad keys take its ctrl and shift layers (2026-12-05) ----
+
+
+@pytest.mark.parametrize(
+    ("chord", "keypad"),
+    [
+        ("ctrl+F4", "ctrl+doc"),
+        ("shift+F4", "shift+doc"),
+        ("ctrl+F2", "ctrl+menu"),
+        ("ctrl+Escape", "ctrl+esc"),
+        ("shift+Escape", "shift+esc"),
+        ("ctrl+Enter", "ctrl+enter"),
+        ("shift+Enter", "shift+enter"),
+        ("shift+Tab", "shift+tab"),
+        ("ctrl+ArrowUp", "ctrl+up"),
+        ("ctrl+ArrowLeft", "ctrl+left"),
+    ],
+)
+def test_a_computer_key_takes_its_keypad_keys_layers(chord: str, keypad: str) -> None:
+    """FR-DEV-001: "Keyboard control should work the same as keypad control where reasonable
+    (eg Ctrl-Doc)" (Simon, 2026-12-05)."""
+    assert COMPUTER[chord] == HANDHELD[keypad]
+
+
+def test_the_computer_keymaps_own_chords_come_first() -> None:
+    """ctrl+Backspace deletes a word (the keypad's ctrl, then del clears the line)."""
+    assert COMPUTER["ctrl+Backspace"] != HANDHELD["ctrl+del"]
+    assert COMPUTER["ctrl+Backspace"].action == "delete_word_left"
+    assert "shift+F2" not in COMPUTER  # the keypad's menu has no shift layer
+
+
+def test_shift_f4_adds_a_problem_and_ctrl_f4_a_page() -> None:
+    """Each asks which application, as the keypad's ctrl, then doc and shift, then doc do."""
+    state = AppState()
+    state.key_event("F4", ctrl=True)
+    state.key_event("1")  # Add Calculator
+    state.key_event("F4", shift=True)
+    state.key_event("1")
+    assert [problem for problem, _, _ in state.document.sorter()] == [0, 0, 1]
+
+
+def test_ctrl_escape_undoes_and_shift_escape_redoes() -> None:
+    state = AppState()
+    for key in ("1", "Plus", "2"):
+        state.key_event(key)
+    calculator = calculator_of(state.document.current)
+    assert calculator is not None
+    state.key_event("Escape", ctrl=True)
+    assert calculator.editor.linear() == "1+"
+    state.key_event("Escape", shift=True)
+    assert calculator.editor.linear() == "1+2"

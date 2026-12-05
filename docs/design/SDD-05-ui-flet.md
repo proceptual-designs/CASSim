@@ -102,7 +102,7 @@ or language. A `TranslationError` leaves both unchanged and is shown to the user
 
 ## Dialogs and services
 
-Dialogs are plain `ft.AlertDialog`s opened with `page.show_dialog`. The device model asks for one by name through `AppState.show_dialog` (`document_settings`, `system_settings`, `page_sorter`, `save_file`, `open_file`, `share_link`, `about`, `help`); `App.show_dialog` dispatches. Wizard dialogs are drawn from `Wizard` data. A dialog with text boxes sets `typing_dialog` so the page's key listener does not steal the keys. A shared-link open always asks before replacing the document. Help opens the project wiki through `ft.UrlLauncher`.
+In Computer view dialogs are plain `ft.AlertDialog`s opened with `page.show_dialog`; in Handheld and Tablet views a calculator's dialogs (the wizards, Document settings, the Graphs page's settings) are drawn on the device's screen instead, as `AppState.screen_form` (a `cassim.device.screen_form.ScreenForm`, drawn by `cassim.app.screen_form`, in `CalculatorView.form_layer`), which takes every key while it is open (decision 0047, SDD-15 section 9.6). The device model asks for one by name through `AppState.show_dialog` (`document_settings`, `system_settings`, `page_sorter`, `save_file`, `open_file`, `share_link`, `about`, `help`); `App.show_dialog` dispatches. Wizard dialogs are drawn from `Wizard` data. A dialog with text boxes sets `typing_dialog` so the page's key listener does not steal the keys. A shared-link open always asks before replacing the document. Help opens the project wiki through `ft.UrlLauncher`.
 
 ## Startup
 
@@ -126,4 +126,4 @@ from `cassim.bundle.DEVICES`, so unbuilt choices stay visible without becoming p
 - `app/main.py` (about 650 lines) and `devices/nspire/ui/views.py` (about 780) mix several concerns; the split is a recorded follow-up (PLAN.md A2, A3).
 - Dragging the splitter rebuilds the screen and keys and feels slow (PLAN.md note, 2026-11-08).
 - Tablet mode is not built. Graphs has an initial function-plotting view with pointer pan and anchored zoom; Lists & Spreadsheet and Data & Statistics have their own views. Notes remains a stub: `Screen.stub` carries the page type's name (from `Profile.pages`) and the view draws a notice in place of the history and entry line.
-- Tested headless (`tests/app/`) and in Chromium (`tests/e2e/`). Safari, iOS and Chromebook are not (`docs/testing/browsers.md`).
+- Tested headless (`tests/app/`, `tests/devices/`) and in Chromium (`tests/e2e/`). Safari, iOS and Chromebook are not (`docs/testing/browsers.md`).

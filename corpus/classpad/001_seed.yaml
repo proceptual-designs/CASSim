@@ -313,6 +313,7 @@ cases:
   - in: g(5)
     out: No Solution
     compare: text
+    compare: text
     note: Outside the domain the condition is false, and the ClassPad says No Solution.
   confidence: high
   source_ref: methods-u12 p.29-31 (Define with |1≤x≤4, then f(1), f(5) table)
@@ -1404,6 +1405,7 @@ cases:
   - in: solve(z^2+2z+5=0,z)
     out: No Solution
     compare: text
+    compare: text
     note: 'UNKNOWN: Real-mode result text for no real roots (No Solution? {}?).'
   confidence: high
   source_ref: spec-u34 p.8 (instruction to switch to Complex mode)
@@ -2478,6 +2480,182 @@ cases:
     evidence:
     - classpad/cp.general.finance.effective-rate.png
     note: ClassPad emulator check 1 (Cowork), part A.
+  status: pass
+- id: cp.check2.decimal.fifteen-digits
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: '0.123456789012345'
+    out: '6858705/55555511'
+  - in: '0.3333333333333'
+    out: '3333333333333/10000000000000'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/H1c-15-digit-decimal.png
+    - ../docs/testing/classpad-shots/H1d-thirteen-threes.png
+    note: 'H1c and H1d: a 15-digit decimal gives the device fraction; thirteen 3s stay exact.'
+  status: pass
+- id: cp.check2.constants.restart
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'solve(sin(x)=1/2,x)'
+    out: '{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}'
+  - in: 'solve(sin(x)=1/2,x)'
+    out: '{x=2*π*constn(1)+π/6,x=2*π*constn(2)+5*π/6}'
+  - in: 'solve(cos(x)=0,x)'
+    out: '{x=π*constn(1)-π/2}'
+  - in: 'solve(tan(x)=1,x)'
+    out: '{x=π*constn(1)+π/4}'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/H4a-constn-twice.png
+    - ../docs/testing/classpad-shots/H4c-cos-zero.png
+    - ../docs/testing/classpad-shots/H4d-tan-one.png
+    note: 'H4a, H4c, H4e: constn and const are numbered from 1 in each entry; cos(x)=0 takes -π/2.'
+  status: pass
+- id: cp.check2.conditions.kept-and-false
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'solve(sin(x)=1/2,x)|x>0'
+    out: '{x>0 and x=2*π*constn(1)+π/6,x>0 and x=2*π*constn(2)+5*π/6}'
+  - in: '{x=2}|{x=3}'
+    out: No Solution
+    compare: text
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/H5b-x-gt-0.png
+    - ../docs/testing/classpad-shots/H5e-list-given-list.png
+    note: 'H5a, H5b, H5e: a condition that bounds no family is kept with and; a false list is No Solution.'
+  status: pass
+- id: cp.check2.empty-argument-is-ans
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: '7'
+    out: '7'
+  - in: 'cos()'
+    out: 'cos(7)'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/H7a-sin-open.png
+    - ../docs/testing/classpad-shots/H7b-sin-empty.png
+    note: 'H7: an unclosed or empty argument is ans.'
+  status: pass
+- id: cp.check2.define.circular
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'Define r(x)=r(x-1)'
+    error: true
+    error_contains: Circular Reference
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/G3-recursion-error.png
+    - ../docs/testing/classpad-shots/FU-1-redefine-circular.png
+    note: 'G3 and follow-up 1: Define refuses a function that calls itself.'
+  status: pass
+- id: cp.check2.dms.exact
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'dms(3,5,6)'
+    out: '617/200'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/K17-dms-3-5-6-result.png
+    note: 'K17: dms is exact in Standard.'
+  status: pass
+- id: cp.check2.propfrac
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'propFrac(7/3)'
+    out: '2+1/3'
+  - in: 'propFrac(-7/3)'
+    out: '-1/3-2'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/K23-propfrac-7-3.png
+    - ../docs/testing/classpad-shots/K23-propfrac-neg-7-3.png
+    note: 'K23: propFrac writes the fraction of a negative number first.'
+  status: pass
+- id: cp.check2.factor.order
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'factor(x^2-1)'
+    out: '(x+1)*(x-1)'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/K11-factor-result.png
+    note: 'K11: factor writes linear factors in order of their roots, the larger first.'
+  status: pass
+- id: cp.check2.piecewise.undefined
+  device: classpad
+  app: main
+  course: methods
+  tier: 2
+  steps:
+  - in: 'piecewise(x<0,x^2,piecewise(x≥0,x,1/0))'
+    out: 'Undefined'
+  confidence: high
+  source_ref: ClassPad emulator check 2 (Cowork)
+  provenance:
+    source: simulator
+    captured: '2026-12-04'
+    evidence:
+    - ../docs/testing/classpad-shots/G9a-piecewise-result.png
+    note: 'G9a and K14: a piecewise of an unassigned x with 1/0 as the otherwise is Undefined.'
   status: pass
 app_cases:
 - id: cp.app.graph.gsolve-root-max-min

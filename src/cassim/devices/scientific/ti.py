@@ -5,7 +5,7 @@ settings chosen with the arrows and enter, prb and angle are menus with two tabs
 variables x, y, z, t, a, b and c share one key pressed again for the next, and sto▸ types → so
 that enter stores. Their data editor and statistics are in `ti_data.py`. Everything here was
 read from TI's guidebooks (`references/scientific/` in the evidence repository); behaviour only,
-in CASSim's own words (decision 0028). Not yet checked on TI-SmartView.
+in CASSim's own words (decision 0028), then checked on TI-SmartView 2.1.3 (decision 0046).
 
 `press` sees each key before the shared state does and returns True when it has handled it; the
 menus are `MenuSpec`s like every other calculator's.
@@ -24,7 +24,7 @@ from cassim.devices.scientific import ti_data
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup, decimal
 from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Item, Tmpl, Tok
-from cassim.devices.scientific.layout import Seq, Text, to_text
+from cassim.devices.scientific.layout import to_text
 from cassim.devices.scientific.parser import Pair, evaluate, number
 from cassim.devices.scientific.values import CalcError
 
@@ -209,12 +209,12 @@ def press(  # noqa: PLR0911, PLR0912
     state: ScientificState, key: str, *, shift: bool, alpha: bool = False
 ) -> bool:
     """A key, before the shared state sees it; True when it was handled here."""
-    tapping = state.ti_tap
-    state.ti_tap = -1
+    tapping, state.ti_tap = state.ti_tap, -1
+    counted, state.ti_op_count = state.ti_op_count, (0, 0)
     if _own_screen(state, key, shift=shift):
         return True
-    if key == k.MODE and state.screen != "calc":  # from a menu, an error or a message
-        state.screen, state.error = "calc", ""  # the entry stays, as when mode is pressed on it
+    if key == k.MODE and state.screen != "calc" and _mode_elsewhere(state):
+        return True
     if state.screen == "menu":
         return _menu_cursor(state, key)
     if alpha and state.screen == "calc" and key in ALPHA_VARIABLES:
@@ -283,7 +283,16 @@ def press(  # noqa: PLR0911, PLR0912
             state.message = ("Not built yet", "This key comes in a later CASSim version.")
             state.screen = "message"
             return True
-    return _operations(state, key)
+    return _operations(state, key, counted)
+
+
+def _mode_elsewhere(state: ScientificState) -> bool:
+    """mode from a menu or a message goes on to the settings screen, keeping the entry; on an
+    error it does nothing until clear (TI-SmartView, H3). True when it has done all it does."""
+    if state.screen == "error":
+        return True
+    state.screen, state.error = "calc", ""
+    return False
 
 
 def _menu_cursor(state: ScientificState, key: str) -> bool:
@@ -316,7 +325,7 @@ def menu_lines(state: ScientificState, options: tuple[str, ...]) -> tuple[str, .
     return marked[first : first + 3]
 
 
-def _operations(state: ScientificState, key: str) -> bool:
+def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> bool:
     """The TI-34's int÷, set op1, set op2, op1 and op2."""
     match key:
         case "TI_INTDIV":
@@ -324,7 +333,11 @@ def _operations(state: ScientificState, key: str) -> bool:
         case "TI_SETOP1" | "TI_SETOP2":
             _set_op(state, 1 if key == "TI_SETOP1" else 2)
         case "TI_OP1" | "TI_OP2":
-            _use_op(state, 1 if key == "TI_OP1" else 2)
+            n = 1 if key == "TI_OP1" else 2
+            again = counted[0] == n and state.showing_result
+            _use_op(state, n)
+            if state.showing_result:
+                state.ti_op_count = (n, counted[1] + 1 if again else 1)
         case k.EQ if state.ti_setting_op:
             state.ti_ops[state.ti_setting_op] = copy.deepcopy(state.editor.items)
             state.ti_setting_op = 0
@@ -333,6 +346,42 @@ def _operations(state: ScientificState, key: str) -> bool:
         case _:
             return False
     return True
+
+
+def prefers_exact(state: ScientificState, items: list[Item]) -> bool:
+    """Whether an answer shows exactly first (TI-SmartView, 2026-12-05). A decimal typed in, or
+    the ÷ key, gives a decimal (1÷3 is 0.333333333, 7÷2 is 3.5); n/d and ◂▸ give fractions. The
+    TI-30XS keeps surds, π and exact trig values (√8 is 2√2, sin 60° is √3/2, sin 30° is 1/2);
+    the TI-34 keeps π but shows surds and trig values as decimals (sin 30° is 0.5)."""
+    if has_decimal(items) or _has(items, "÷"):
+        return False
+    if state.ti_model != TI34 or _has_fraction(items) or _has(items, "⁻¹"):
+        return True  # x⁻¹ gives a fraction on the TI-34 too (4 2nd 1/x is 1/4, F6)
+    value = state.result
+    return (
+        isinstance(value, v.Exact)
+        and value.rational is None
+        and all(radicand == 1 and pi > 0 for radicand, pi, _ in value.terms)
+    )
+
+
+def _has(items: list[Item], token: str) -> bool:
+    """Whether an entry has this token anywhere, in a template's slots too."""
+    for item in items:
+        if isinstance(item, Tok) and item.id == token:
+            return True
+        if isinstance(item, Tmpl) and any(_has(slot, token) for slot in item.slots):
+            return True
+    return False
+
+
+def _has_fraction(items: list[Item]) -> bool:
+    for item in items:
+        if isinstance(item, Tmpl) and (
+            item.kind in ("frac", "mixed") or any(_has_fraction(slot) for slot in item.slots)
+        ):
+            return True
+    return False
 
 
 def has_decimal(items: list[Item]) -> bool:
@@ -423,19 +472,6 @@ def _classic(state: ScientificState, key: str, *, shift: bool) -> bool:
     return False
 
 
-def dms_marks(shown: Seq) -> Seq:
-    """An answer in degrees, minutes and seconds with the TI MultiView's minute and second
-    marks (prime and double prime) in place of the other calculators' three degree marks."""
-    out = []
-    for node in shown:
-        item = node
-        if isinstance(node, Text) and node.text.count("°") == 3:  # noqa: PLR2004
-            degrees, minutes, seconds, _ = node.text.split("°")
-            item = Text(f"{degrees}°{minutes}\u2032{seconds}\u2033")
-        out.append(item)
-    return tuple(out)
-
-
 def _start(state: ScientificState, *, continuing: bool) -> None:
     """Begin typing after an answer: a fresh entry, which starts with Ans when `continuing`."""
     if state.showing_result:
@@ -520,9 +556,9 @@ def menu(state: ScientificState, name: str) -> MenuSpec | None:  # noqa: PLR0911
                 f"{i}:{name}={shown(state.variables[name], state.setup)}"
                 for i, name in enumerate(TI_VARIABLES, start=1)
             )
-            return MenuSpec("RECALL VAR", options, insert(TI_VARIABLES))
+            return MenuSpec("Recall Var", options, insert(TI_VARIABLES))
         case "ti_clrvar":
-            return MenuSpec("CLEAR VAR", ("1:Yes", "2:No"), lambda n: _clear_variables(state, n))
+            return MenuSpec("Clear Var", ("1:Yes", "2:No"), lambda n: _clear_variables(state, n))
         case "ti_reset":
             return MenuSpec("RESET", ("1:No", "2:Yes"), lambda n: _reset(state, n))
     return _menu_34(state, name) or ti_data.menu(state, name)

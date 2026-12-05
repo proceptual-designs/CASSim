@@ -31,7 +31,10 @@ if TYPE_CHECKING:
 
     from cassim.core.settings import Settings
 
-LIMIT = 30  # pairs kept, as on the device (SDD-16 section 4.3)
+LIMIT = 30  # pairs kept, as on the device (SDD-16 section 4.3; check 2, G5)
+# An entry that fails is shown in an error dialog and stays in the entry line, not run, with no
+# history line (ClassPad check 2, G3, G11, K2); this one also leaves a history line (FU8)
+IN_HISTORY_ERRORS = frozenset({"Non-Real in Calc"})
 
 
 @dataclass
@@ -43,6 +46,7 @@ class Pair:
     latex: str = ""
     error: str | None = None
     full: str = ""  # the result at full precision: what `ans` stands for after it
+    line: bool = False  # typed with Line on: the history shows it as text (check 2, K8)
 
     def show(self, result: Result) -> None:
         self.text, self.latex, self.error = result.text, result.latex, result.error
@@ -142,10 +146,16 @@ class MainArea:
 
     pairs: list[Pair] = field(default_factory=list)
 
-    async def submit(self, entry: str, calculator: Calculator) -> Pair:
-        """Calculate a new entry at the end of the history."""
-        pair = Pair(entry)
+    async def submit(
+        self, entry: str, calculator: Calculator, *, line: bool = False, refused: bool = False
+    ) -> Pair:
+        """Calculate a new entry at the end of the history; `line` if typed with Line on. With
+        `refused`, one that fails is not added (`IN_HISTORY_ERRORS` aside): the device shows
+        the error and leaves the entry line as it was."""
+        pair = Pair(entry, line=line)
         pair.show(await calculator.evaluate(entry))
+        if refused and pair.error is not None and pair.error not in IN_HISTORY_ERRORS:
+            return pair
         self.pairs.append(pair)
         del self.pairs[:-LIMIT]
         return pair

@@ -253,9 +253,7 @@ cases:
   provenance:
     <<: *prov
     evidence: ../docs/testing/pages-shots-7/R7-A10-fmin-fmax.png
-  status: xfail
-  xfail_reason: TI adds x=-∞ and x=∞ to the family for cos(x)²; the rule is not known from one
-    example, so CASSim gives the family alone
+  status: pass
 - id: c6r7.stats.t-and-chi-square-cdf
   course: methods
   settings:

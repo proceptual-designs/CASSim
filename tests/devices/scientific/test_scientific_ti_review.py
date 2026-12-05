@@ -101,6 +101,16 @@ def test_classic_still_ends_a_fraction_at_an_operator() -> None:
     assert state.answer_text() == "1"
 
 
+def test_classic_shows_decimals_unless_a_fraction_is_typed() -> None:
+    """FR-FX-UI-005: CLASSIC has no surds or exact trig values (sin(30°) is 0.5, √8 a decimal);
+    a fraction typed with n/d still gives a fraction."""
+    state = press(L.TI30XS, classic(), "TI_TRIG", "1", "30", k.RPAREN, k.EQ)
+    assert state.answer_text() == "0.5"
+    state = press(L.TI30XS, classic(), SECOND, k.X2, "8", k.EQ)
+    assert state.answer_text() == "2.828427125"
+    assert press(L.TI30XS, classic(), "1", k.FRAC, "3", k.EQ).answer_text() == "1⌟3"
+
+
 # ---- f◂▸d on an answer ------------------------------------------------------------------------
 
 
@@ -115,13 +125,18 @@ def test_fd_on_a_decimal_answer_gives_the_fraction_and_back() -> None:
     assert state.answer_text() == "1⌟4"
 
 
-def test_fd_on_a_fraction_answer_gives_the_decimal_and_back() -> None:
+def test_fd_on_a_divide_answer_gives_the_fraction_and_back() -> None:
+    """SmartView H2: 1 ÷ 4 is 0.25; f◂▸d gives 1/4, then 0.25 again."""
     state = press(L.TI30XS, fresh(L.TI30XS), "1", k.DIV, "4", k.EQ)
-    assert state.answer_text() == "1⌟4"
-    press(L.TI30XS, state, "TI_FD", k.EQ)
     assert state.answer_text() == "0.25"
     press(L.TI30XS, state, "TI_FD", k.EQ)
     assert state.answer_text() == "1⌟4"
+    press(L.TI30XS, state, "TI_FD", k.EQ)
+    assert state.answer_text() == "0.25"
+    fraction = press(L.TI30XS, fresh(L.TI30XS), "1", k.FRAC, "4", k.EQ)
+    assert fraction.answer_text() == "1⌟4"
+    press(L.TI30XS, fraction, "TI_FD", k.EQ)
+    assert fraction.answer_text() == "0.25"
 
 
 # ---- the degree mark --------------------------------------------------------------------------
@@ -151,14 +166,21 @@ def test_an_angle_in_degrees_answers_as_a_number_until_dms_is_asked_for() -> Non
 
 
 @BOTH
-def test_mode_from_a_menu_or_an_error_opens_the_settings_screen(layout: L.Layout) -> None:
+def test_mode_from_a_menu_opens_the_settings_screen_but_not_from_an_error(
+    layout: L.Layout,
+) -> None:
+    """SmartView H3: mode from a menu opens the settings; on an error it does nothing, and
+    clear returns to the entry."""
     state = press(layout, fresh(layout), "PRB", k.MODE)
     assert state.screen == "ti_mode"
     assert state.display().options[0].startswith("▸[DEG]")
     state = press(layout, fresh(layout), "1", k.DIV, "0", k.EQ)
     assert state.screen == "error"
     press(layout, state, k.MODE)
-    assert state.screen == "ti_mode"
+    assert state.screen == "error"
+    press(layout, state, k.AC)
+    assert state.screen == "calc"
+    assert len(state.editor.items) == 3
 
 
 # ---- a change of calculator -------------------------------------------------------------------

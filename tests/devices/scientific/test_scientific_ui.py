@@ -717,6 +717,8 @@ def _texts(control: object) -> list[str]:
     found = []
     if isinstance(control, ft.Text) and isinstance(control.value, str):
         found.append(control.value)
+    if isinstance(control, ft.Container) and control.data in ("✓", "●", ""):
+        found.append(control.data)  # a menu's mark, drawn as an icon
     for name in ("content", "controls"):
         child = getattr(control, name, None)
         for item in child if isinstance(child, list) else [child] if child is not None else []:
@@ -742,7 +744,7 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     app, _, page = started()
     assert app.model_label.value == "fx-82"
     assert [item.content for item in app.model_menu.controls] == [x.series for x in LAYOUTS]
-    marks = [item.leading.content.value for item in app.model_menu.controls]
+    marks = [mark(item) for item in app.model_menu.controls]
     assert marks == ["●", "", "", "", "", ""]
     assert [_texts(item) for item in app.badge_model.items] == [
         ["●" if x is LAYOUTS[0] else "", x.series] for x in LAYOUTS
@@ -751,11 +753,13 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     app.badge_model.items[4].on_click(None)
     assert app.layout is target
     assert app.model_label.value == app.badge_model.content.value == target.series
-    assert app.model_menu.controls[4].leading.content.value == "●"
+    assert mark(app.model_menu.controls[4]) == "●"
     app.model_menu.controls[1].on_click(None)
     assert app.layout is LAYOUTS[1]
     title = app.calculator.content.controls[0].controls[0]
     assert "".join(_texts(title)) == f"CASSim Scientific ({LAYOUTS[1].series})"
+    for popup in (app.badge_cassim, app.badge_model):  # they open at once, as the bar's do
+        assert popup.popup_animation_style == ft.AnimationStyle(duration=0, reverse_duration=0)
     assert [item.data for item in app.badge_cassim.items if item.data] == [
         item.data for item in app.cassim_menu.controls if isinstance(item, ft.MenuItemButton)
     ]
@@ -785,7 +789,7 @@ def menu_item(app: ScientificApp, label: str) -> Any:
 
 def mark(item: Any) -> str:
     """The ✓ or ● drawn before a menu item's label ("" when off)."""
-    return item.leading.content.value
+    return item.leading.data
 
 
 def test_a_phone_hides_the_tutorials_and_fills_the_screen() -> None:
@@ -1006,16 +1010,24 @@ def _face(app: ScientificApp, key_id: str) -> str:
 
 
 def test_hyp_lights_and_renames_the_trig_keys() -> None:
-    """FR-FX-UI-008: while hyp waits it is lit and sin, cos, tan read sinh, cosh, tanh (their
-    SHIFT legends too); a setting turns the names off; hyp is not lit afterwards."""
+    """FR-FX-UI-008: on the HP 10s, while hyp waits it is lit and sin, cos, tan read sinh, cosh,
+    tanh (their SHIFT legends too); a setting turns the names off; hyp is not lit afterwards. The
+    fx-82's hyp menu lights nothing (emulator check 2, A12)."""
     app, _, page = started()
+    plain_fill = app.key_controls[k.HYP].bgcolor
+    app.on_key(k.HYP)
+    assert not app.state.hyp_waiting
+    assert app.key_controls[k.HYP].bgcolor == plain_fill
+    assert _face(app, k.SIN) == "sin"
+    app.on_key(k.AC)
+    app.set_layout("hp10s")
     plain_fill = app.key_controls[k.HYP].bgcolor
     app.on_key(k.HYP)
     assert app.state.hyp_waiting
     assert app.key_controls[k.HYP].bgcolor != plain_fill
     assert [_face(app, key) for key in (k.SIN, k.COS, k.TAN)] == ["sinh", "cosh", "tanh"]
     assert app.legend_controls[k.SIN].value == "sinh⁻¹"
-    app.on_key(k.SIN)  # picks sinh from the menu
+    app.on_key(k.SIN)  # sinh
     assert not app.state.hyp_waiting
     assert _face(app, k.SIN) == "sin"
     assert app.legend_controls[k.SIN].value == "sin⁻¹"
@@ -1239,7 +1251,24 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     width = app.side.width
     app._drag_split(SimpleNamespace(global_delta=SimpleNamespace(x=100.0, y=0.0)))
     assert app.side.width == pytest.approx(width - 100)
+    # the Tutorials box resizes by its corner grip too, and a long lesson scrolls in it
+    stack = app.panel.content
+    assert isinstance(stack, ft.Stack)
+    assert stack.controls[1] is app.tutorials_grip
+    assert stack.controls[0].scroll is ft.ScrollMode.AUTO
+    # no taller than the room under the panes, so the grip stays in the window
+    fits = app.panel.height
+    assert ui.TUTORIALS_MIN < fits < ui.TUTORIALS_HEIGHT
+    assert fits == 900 - ui.BAR_HEIGHT - 32 - (180 + 12) - (app.keylog_pane.height + 12)
+    app.keylog_pane.toggle_collapsed()  # room freed above: the box takes it, up to its height
+    assert app.panel.height == ui.TUTORIALS_HEIGHT
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-120.0)))
+    assert app.panel.height == ui.TUTORIALS_HEIGHT - 120
+    app.keylog_pane.toggle_collapsed()
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-900.0)))
+    assert app.panel.height == ui.TUTORIALS_MIN
     app.toggle_tutorials_collapsed()
+    assert app.panel.height is None  # collapsed: its title only
     column = app.panel.content
     assert isinstance(column, ft.Column)
     assert len(column.controls) == 1  # the tutorials' title row only
@@ -1247,6 +1276,7 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     prefs = json.loads(shell.store[ui.PREFS_KEY])
     assert prefs["side_width"] == pytest.approx(width - 100)
     assert prefs["display_height"] == 180.0
+    assert prefs["tutorials_height"] == ui.TUTORIALS_MIN
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
     assert not app.side_shown  # nothing left for the column: the old layout

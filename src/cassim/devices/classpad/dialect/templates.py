@@ -1,7 +1,7 @@
 """The ClassPad's line forms for the 2D editor's templates, where they differ from the shared
 table (`cassim.device.templates`): `log(base,value)` has the base first, a derivative is
-`diff(` and a limit is `lim(`. The slots, the drawing and how the cursor walks a template are
-the shared kind's.
+`diff(`, a limit is `lim(` and degrees, minutes and seconds are `dms(`, whose three boxes the
+arrows go through. The slots and the drawing are the shared kind's.
 
 Importing this registers them under the dialect's name; `templates.using("classpad")` then
 writes and reads these forms.
@@ -35,9 +35,36 @@ def _matrix(slots: list[str], cols: int) -> str:
     return "[" + "".join(f"[{row}]" for row in rows) + "]"
 
 
+def _dms(slots: list[str], _cols: int) -> str:
+    """`dms(degrees,minutes,seconds)`: an empty box is 0, and empty ones at the end are left
+    out, as the function's own arguments may be."""
+    parts = [slot.strip() for slot in slots]
+    while len(parts) > 1 and not parts[-1]:
+        parts.pop()
+    return f"dms({','.join(part or '0' for part in parts)})"
+
+
+def _piecewise(slots: list[str], cols: int) -> str:
+    """Rows of (expression, condition) as nested calls with the condition first: an empty last
+    condition is the "otherwise", and with none the last call ends `1/0`, as the ClassPad
+    copies it: `piecewise(x<0,x^2,piecewise(x≥0,x,1/0))` (check 2, G9a and K14)."""
+    rows = [slots[i : i + cols] for i in range(0, len(slots), cols)]
+    text = "1/0"
+    if rows and not rows[-1][1].strip():
+        text = rows.pop()[0]
+    for value, condition in reversed(rows):
+        text = f"piecewise({condition},{value},{text})"
+    return text
+
+
 OWN: dict[Kind, Spec] = {
+    Kind.PIECEWISE: replace(SPECS[Kind.PIECEWISE], linear=_piecewise),
+    # the Math1 key's three boxes: the arrows go through them, and it is the dms function
+    Kind.DMS: replace(SPECS[Kind.DMS], linear=_dms, call=Call("dms", (0, 1, 2)), walked=True),
     Kind.MATRIX: replace(SPECS[Kind.MATRIX], linear=_matrix),
-    Kind.LOG: _called(Kind.LOG, Call("log", (0, 1))),
+    # ▶ goes from the base (or the index) to the value: a guess, as for the derivative's boxes
+    Kind.LOG: replace(_called(Kind.LOG, Call("log", (0, 1))), walked=True),
+    Kind.NTH_ROOT: replace(SPECS[Kind.NTH_ROOT], walked=True),
     Kind.DERIVATIVE2: _called(Kind.DERIVATIVE2, Call("diff", (1, 0, "2"))),
     Kind.DERIVATIVE: _called(Kind.DERIVATIVE, Call("diff", (1, 0))),
     Kind.DERIVATIVE_N: _called(Kind.DERIVATIVE_N, Call("diff", (2, 1, 0))),

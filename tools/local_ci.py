@@ -9,10 +9,22 @@ directory. The pre-push hook (`--verify-push`, installed by `uv run pre-commit i
 to push a commit whose tree has not passed. Merging or rebasing to the same content keeps the
 pass, since the tree is the same.
 
-    uv run python -m tools.local_ci                 # both groups, then record the pass
+    uv run python -m tools.local_ci                 # what the change needs, then record the pass
+    uv run python -m tools.local_ci --full          # every check, whatever changed
     uv run python -m tools.local_ci python          # one group (CI runs one group a job)
     uv run python -m tools.local_ci --full-e2e      # the whole browser suite, not CI's list
-    uv run python -m tools.local_ci --status        # has HEAD's tree passed?
+    uv run python -m tools.local_ci --status        # has HEAD's tree passed, and how?
+
+On a feature branch whose changes are all inside one device plug-in (Nspire, ClassPad,
+Scientific or Pseudocode; `DEVICES`), with or without docs, a run is scoped (2026-12-04): the
+quick checks,
+then only the tests that use that device and the ones that read the whole repository, and that
+device's browser tests. Devices never import each other (`tests/test_architecture.py`), so a
+change inside one cannot break another. Anything else changed (the core, the shared device
+and app code, the tools, the dependencies) runs every check, as does `main`, a
+named group, and `--full`. A scoped pass is recorded as such: it lets a branch merge into local
+`main`, but the pre-push hook wants a full pass of the tree being pushed, so GitHub never gets
+a batch that only had scoped checks. Coverage is measured in full runs only.
 
 The quick checks (Ruff, Ty, traceability) run before pytest, so a slip in them fails a run in
 seconds, not after ten minutes of tests. With no group named, the browser group follows what the
@@ -37,6 +49,7 @@ import re
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import IO, TYPE_CHECKING
@@ -103,11 +116,125 @@ BROWSER_TESTS: tuple[str, ...] = (
     "tests/e2e/test_autosave_browser.py::test_the_document_comes_back_after_a_reload",
     "tests/e2e/test_key_repeat_browser.py",
     "tests/e2e/test_classpad_browser.py",
+    "tests/e2e/test_scientific_browser.py",
     "tests/e2e/test_sheet_browser.py::test_right_click_context_menus",
     "tests/e2e/test_sheet_browser.py::test_long_press_still_opens_the_cell_menu",
 )
 
 GROUPS = ("python", "browser")
+SCOPED = "scoped"  # the mark on a recorded pass that ran only one device's tests
+
+
+@dataclass(frozen=True)
+class Device:
+    """A device plug-in a run can be scoped to: the paths that are its alone, how tests name
+    it, and its browser tests."""
+
+    name: str
+    own: re.Pattern[str]
+    used: re.Pattern[str]  # found in a test file that exercises it
+    browser: tuple[str, ...]
+
+
+def _device(name: str, *more_own: str, browser: tuple[str, ...]) -> Device:
+    files = [test.partition("::")[0] for test in browser if "::" not in test]  # its own files
+    own = [rf"src/cassim/devices/{name}/", rf"tests/devices/{name}/", *more_own, *files]
+    return Device(
+        name,
+        re.compile("^(" + "|".join(own) + ")"),
+        re.compile(rf"cassim\.devices(\.| import .*\b){name}\b"),
+        browser,
+    )
+
+
+# The Nspire is the device most tests of the shared code use, so its scoped run is still most
+# of the suite; its browser tests are the Nspire ones of CI's list.
+DEVICES: tuple[Device, ...] = (
+    _device(
+        "nspire",
+        browser=(
+            "tests/e2e/test_autosave_browser.py::test_the_document_comes_back_after_a_reload",
+            "tests/e2e/test_key_repeat_browser.py",
+            "tests/e2e/test_sheet_browser.py::test_right_click_context_menus",
+            "tests/e2e/test_sheet_browser.py::test_long_press_still_opens_the_cell_menu",
+        ),
+    ),
+    _device(
+        "classpad",
+        r"tests/unit/test_classpad_dialect\.py$",
+        browser=("tests/e2e/test_classpad_browser.py",),
+    ),
+    _device("scientific", browser=("tests/e2e/test_scientific_browser.py",)),
+    _device("pseudocode", browser=("tests/e2e/test_pseudocode_workspace_browser.py",)),
+)
+# Changes that go with any scope: prose. The tests that read it are added to a scoped run.
+PROSE = re.compile(r"^(docs/|[^/]+\.md$|LICENSE$)")
+READS_PROSE = re.compile(r"""["'/]docs["'/ ]|\.md["']""")  # a path in the test's own code
+# Tests of the whole repository (its layout, its interface rules, its bundles), in every run
+ALWAYS = ("tests/test_architecture.py", "tests/test_interface_rules.py")
+# Tests that reach every device without naming its package: the device registry
+# (`devices.load()`, `SITES`), the bundles and sites, and the Home shell. Whole-repository
+# tests too, so every scoped run has them.
+REGISTRY = re.compile(
+    r"from cassim import [^\n]*\b(bundle|devices|sites)\b"
+    r"|from tools import [^\n]*\bpublish\b"
+    r"|from cassim\.app(\.home import| import [^\n]*\bhome\b)"
+)
+QUICK_STEPS = 5  # of PYTHON_STEPS: sync, Ruff twice, Ty, traceability
+
+
+@dataclass(frozen=True)
+class Scope:
+    """A scoped run: the devices it covers, and the tests it runs."""
+
+    devices: tuple[str, ...]
+    tests: tuple[str, ...]
+    browser: tuple[str, ...]
+
+
+def device_scope(changed: list[str], root: Path | None = None) -> Scope | None:
+    """The scoped run a change allows, or None when it needs every check: something changed
+    outside the device plug-ins (and prose), or nothing a device owns changed at all."""
+    devices = []
+    for name in changed:
+        if PROSE.match(name):
+            continue
+        owner = next((device for device in DEVICES if device.own.match(name)), None)
+        if owner is None:
+            return None
+        if owner not in devices:
+            devices.append(owner)
+    if not devices:
+        return None  # prose alone: the python group as before (it is what reads prose)
+    prose = any(PROSE.match(name) for name in changed)
+    tests = list(ALWAYS)
+    folder = (root or Path.cwd()) / "tests"
+    for path in sorted(folder.rglob("test_*.py")):
+        name = path.relative_to(folder.parent).as_posix()
+        if name.startswith("tests/e2e/") or name in tests:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if (
+            REGISTRY.search(text)
+            or any(d.used.search(text) or d.own.match(name) for d in devices)
+            or (prose and READS_PROSE.search(text))
+        ):
+            tests.append(name)
+    browser = tuple(test for device in devices for test in device.browser)
+    return Scope(tuple(device.name for device in devices), tuple(tests), browser)
+
+
+def scoped_steps(scope: Scope) -> tuple[tuple[tuple[str, ...], ...], tuple[tuple[str, ...], ...]]:
+    """The python and the browser steps of a scoped run: the quick checks, the scope's tests
+    with no coverage (a part of the tests cannot meet the floors), and its browser tests."""
+    python = (
+        *PYTHON_STEPS[:QUICK_STEPS],
+        ("uv", "run", "pytest", "-m", "not e2e and not slow", *scope.tests),
+    )
+    browser = (("uv", "run", "pytest", "-m", "e2e", *browser_workers(), *scope.browser),)
+    return python, browser if scope.browser else ()
+
+
 STAMP_NAME = "cassim-local-ci"
 LOCK_NAME = "local_ci.lock"
 SKIP_VARIABLE = "CASSIM_SKIP_LOCAL_CI"
@@ -167,12 +294,14 @@ def _stamp_file() -> Path:
     return Path(_git("rev-parse", "--path-format=absolute", "--git-common-dir")) / STAMP_NAME
 
 
-def _passed_trees() -> set[str]:
+def _passed_trees(*, scoped: bool = False) -> set[str]:
+    """The trees that have passed every check; with `scoped`, those with a scoped pass too."""
     try:
         lines = _stamp_file().read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return set()
-    return {line.split()[0] for line in lines if line.strip()}
+    fields = [line.split() for line in lines if line.strip()]
+    return {parts[0] for parts in fields if scoped or SCOPED not in parts[2:]}
 
 
 def _tree(commit: str) -> str:
@@ -341,11 +470,11 @@ def machine_lock(
             _unlock(handle)
 
 
-def record_pass() -> str:
+def record_pass(*, scoped: bool = False) -> str:
     tree = _tree("HEAD")
-    if tree not in _passed_trees():
+    if tree not in _passed_trees(scoped=scoped):
         with _stamp_file().open("a", encoding="utf-8") as stamp:
-            stamp.write(f"{tree} {_git('rev-parse', 'HEAD')}\n")
+            stamp.write(f"{tree} {_git('rev-parse', 'HEAD')}{' ' + SCOPED if scoped else ''}\n")
     return tree
 
 
@@ -374,10 +503,72 @@ def _push_lines() -> list[str]:
     return sys.stdin.read().splitlines()
 
 
+def _check_push() -> int:
+    if os.environ.get(SKIP_VARIABLE):
+        print(f"local_ci: {SKIP_VARIABLE} is set; push not checked", file=sys.stderr)
+        return 0
+    missing = verify_push(_push_lines())
+    for commit in missing:
+        print(
+            f"local_ci: {commit[:12]} has not passed every check: run"
+            " `uv run python -m tools.local_ci` on main (a scoped pass does not count)",
+            file=sys.stderr,
+        )
+    return 1 if missing else 0
+
+
+def _status() -> int:
+    tree = _tree("HEAD")
+    if tree in _passed_trees():
+        print("HEAD has passed local CI")
+        return 0
+    if tree in _passed_trees(scoped=True):
+        print("HEAD has a scoped pass of local CI: it can merge into main, not be pushed")
+        return 0
+    print("HEAD has not passed local CI")
+    return 1
+
+
+def _plan(*, full: bool) -> tuple[Scope | None, str]:
+    """What an unnamed run does: a scoped run on a branch that allows one, else every python
+    check and the browser tests the change needs. Says which, and why."""
+    against = base()
+    changed = changed_since(against)
+    narrow = None
+    if changed is not None and against == "main" and not full:
+        narrow = device_scope(changed)  # a branch only: main is what gets pushed
+    scope, reason = (
+        ("ci", f"cannot compare with {against}") if changed is None else browser_scope(changed)
+    )
+    tests = {"none": "no browser tests", "ci": "CI's browser list", "full": "the whole suite"}
+    if narrow is None:
+        print(f"local_ci: every python check; {tests[scope]} ({reason})", flush=True)
+    else:
+        print(
+            f"local_ci: scoped to {', '.join(narrow.devices)} (nothing else changed but"
+            f" prose): {len(narrow.tests)} test files, {len(narrow.browser)} browser test"
+            " files; `--full` runs everything",
+            flush=True,
+        )
+    return narrow, scope
+
+
+def _run_scoped(narrow: Scope) -> bool:
+    python, browser = scoped_steps(narrow)
+    if not _run(python):
+        return False
+    if browser:
+        wait_for_memory()
+    return _run(browser)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.local_ci", description=__doc__)
     parser.add_argument("groups", nargs="*", choices=GROUPS, help="default: both")
     parser.add_argument("--full-e2e", action="store_true", help="run the whole browser suite")
+    parser.add_argument(
+        "--full", action="store_true", help="every check, even when a scoped run would do"
+    )
     parser.add_argument("--status", action="store_true", help="say whether HEAD has passed")
     parser.add_argument(
         "--verify-push", action="store_true", help="pre-push hook: refuse untested commits"
@@ -393,41 +584,29 @@ def main(argv: list[str] | None = None) -> int:
         changed = changed_since(args.browser_needed)
         print("true" if changed is None or browser_scope(changed)[0] != "none" else "false")
         return 0
-
     if args.verify_push:
-        if os.environ.get(SKIP_VARIABLE):
-            print(f"local_ci: {SKIP_VARIABLE} is set; push not checked", file=sys.stderr)
-            return 0
-        missing = verify_push(_push_lines())
-        for commit in missing:
-            print(
-                f"local_ci: {commit[:12]} has not passed `uv run python -m tools.local_ci`",
-                file=sys.stderr,
-            )
-        return 1 if missing else 0
+        return _check_push()
     if args.status:
-        passed = _tree("HEAD") in _passed_trees()
-        print("HEAD has passed local CI" if passed else "HEAD has not passed local CI")
-        return 0 if passed else 1
+        return _status()
 
     groups = tuple(args.groups) or GROUPS
-    scope = "ci"
-    if not args.groups and not args.full_e2e:
-        against = base()
-        changed = changed_since(against)
-        scope, reason = (
-            ("ci", f"cannot compare with {against}") if changed is None else browser_scope(changed)
-        )
-        tests = {"none": "no browser tests", "ci": "CI's browser list", "full": "the whole suite"}
-        print(f"local_ci: {tests[scope]} ({reason})", flush=True)
+    narrow, scope = (None, "ci") if args.groups or args.full_e2e else _plan(full=args.full)
     with machine_lock(lock_file()):
         head, clean_before = _git("rev-parse", "HEAD"), _clean()
-        if not run_groups(groups, full_e2e=args.full_e2e, scope=scope):
+        passed = (
+            _run_scoped(narrow)
+            if narrow is not None
+            else run_groups(groups, full_e2e=args.full_e2e, scope=scope)
+        )
+        if not passed:
             return 1
         if set(groups) != set(GROUPS):
             print("\nlocal_ci: passed (one group only, so no pass is recorded)")
         elif not (clean_before and _clean() and _git("rev-parse", "HEAD") == head):
             print("\nlocal_ci: passed, but the working tree has changes, so no pass is recorded")
+        elif narrow is not None:
+            tree = record_pass(scoped=True)[:12]
+            print(f"\nlocal_ci: passed (scoped); recorded tree {tree}: it can merge, not be pushed")
         else:
             print(f"\nlocal_ci: passed; recorded tree {record_pass()[:12]}")
     return 0

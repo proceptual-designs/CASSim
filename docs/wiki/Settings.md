@@ -24,13 +24,13 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 
 | Setting | What it controls |
 |---|---|
-| Start in | The view CASSim opens in: Handheld, Tablet or Computer ([[The views|The two views]]) |
+| Start in | The view CASSim opens in: By window size (Tablet on a larger screen, Handheld on a phone; the first choice), Handheld, Tablet or Computer ([[The views|The two views]]) |
 | Maths size | How large the maths is drawn |
 | Zoom | Scales everything on screen |
 | Keypad letters | ABC or QWERTY |
 | Centre key pointer | Joystick or Touchpad: how the round key in the middle of the arrows moves the pointer ([[Keys and shortcuts]]) |
-| Show keyboard-accessible column controls | In Computer view, lets Tab reach the column arrows and resize buttons |
-| Show column headers | In Computer view, gives each column a header you can drag to move it |
+| Drag graphs to change their functions | On (the default): on a Graphs page a drag on a curve, with a mouse, the keypad's pointer or a finger after a hold, moves or stretches it and rewrites its function. Off: a drag on a curve moves the plane; labels, points and text still move |
+| Column headers and buttons (Computer view only) | Gives each column a header you can drag to move it, and makes the column arrows and resize buttons reachable with Tab. It changes nothing in Handheld or Tablet view |
 
 The dialog also has an **Appearance…** button.
 
