@@ -82,12 +82,17 @@ _WINDOW_NAMES = ("xmin", "xmax", "ymin", "ymax")
 
 @dataclass
 class Grab:
-    """A curve taken hold of by the keypad's pointer and click (`graph_drag.grab`): which
-    function, where on the plot it was taken, and where the arrows have moved that point to."""
+    """What the keypad's pointer and click took hold of (`graph_drag.grab`): a curve (which
+    function, where on the plot it was taken, and where the arrows have moved that point to)
+    or another thing on the plot."""
 
     index: int
     start: tuple[float, float]
     at: tuple[float, float]
+    # Not a curve: a point, a point's label, text or a curve's label (`graph_pick` kind,
+    # which); `index` is then -1. It moves as the arrows go; `moved` once it has.
+    target: tuple[str, str] | None = None
+    moved: bool = False
 
 
 @dataclass
@@ -605,7 +610,11 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
 
     from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
 
-    if verb == "attributes":
+    if verb == "drag_begin":
+        graphs.remember()
+    elif verb == "delete_all":
+        graphs.delete_all()
+    elif verb == "attributes":
         name, _, values = rest.partition(":")
         graph_actions.apply_attributes(graphs, name, json.loads(values))
     elif verb == "text":
@@ -651,9 +660,9 @@ def perform(graphs: Graphs, argument: str) -> None:
 
         x, y = (float(value) for value in rest.split(","))
         graph_drag.grab(graphs, x, y)
-    elif verb == "delete_all":
-        graphs.delete_all()
     elif verb in (
+        "drag_begin",  # a point, text or label starts moving: one undo step
+        "delete_all",
         "attributes",
         "text",
         "drag_point",

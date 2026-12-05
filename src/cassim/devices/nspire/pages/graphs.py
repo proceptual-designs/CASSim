@@ -211,6 +211,11 @@ class Graphs:
         self.axis_edit: graph_axis.AxisEdit | None = None  # the axis label picked; not saved
         self.table: graph_table.GraphTable | None = None  # the split-screen table, if shown
         self.text_scale = 1.0  # how much larger the view draws a plot's text
+        # Where the view drew each curve's label (left, top, width, height), for `graph_pick`
+        self.label_boxes: dict[str, tuple[float, float, float, float]] = {}
+        # Whether a drag (or the keypad's grab) on a curve rewrites its function: CASSim's
+        # Settings, "Drag graphs to change them" (Simon, 2026-12-05); set by the view
+        self.drag_curves = True
         # The page's own undo steps (a curve drag, Delete all, deleting a selection: emulator
         # run 8, R8-B3 and R8-B5), as saved page data; not saved with the document
         self._history: list[dict[str, Any]] = []
@@ -506,7 +511,7 @@ class Graphs:
         The view redraws it alone while the mouse moves an Analyze Graph line."""
         return (
             *graph_tools.shapes(self, viewport, function_colour),
-            *graph_analyze.tool_shapes(self, viewport),
+            *graph_analyze.tool_shapes(self, viewport, function_colour),
             *graph_drag.grab_shapes(self, viewport, function_colour),
             *graph_axis.edit_shapes(self, viewport),
         )
@@ -593,6 +598,11 @@ class Graphs:
 
     def redo(self) -> bool:
         return self._step(self._future, self._history)
+
+    def take_back(self) -> None:
+        """Undo the last step and forget it, as if it had not happened (Esc on a held thing)."""
+        if self._step(self._history, self._future):
+            self._future.pop()
 
     def _step(self, source: list[dict[str, Any]], target: list[dict[str, Any]]) -> bool:
         if not source:

@@ -14,7 +14,7 @@ to move it. A graph's label shows from the start, in label style 3 (R8-B2).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from cassim.device.wizard import Field, Wizard
@@ -148,35 +148,22 @@ def curve_at(
     graphs: Graphs, x: float, y: float, near: float = NEAR_PIXELS, *, hidden: bool = False
 ) -> int | None:
     """The plotted function whose curve passes within `near` pixels of screen point (x, y),
-    above or below it; with `hidden`, a hidden one too (Hide/Show shows them)."""
-    viewport = _viewport(graphs)
-    window = viewport.window
-    gx = window.x_min + x * (window.x_max - window.x_min) / viewport.width
-    best: tuple[float, int] | None = None
-    for index, entry in enumerate(graphs.functions):
-        if not (entry.visible or hidden) or entry.compiled is None:
-            continue
-        try:
-            value = float(entry.compiled(gx))
-        except ArithmeticError, TypeError, ValueError:
-            continue
-        if not math.isfinite(value):
-            continue
-        _, sy = viewport.window.to_screen(gx, value, viewport.width, viewport.height)
-        distance = abs(sy - y)
-        if distance <= near and (best is None or distance < best[0]):
-            best = (distance, index)
-    return best[1] if best is not None else None
+    measured to its line (`graph_pick`); with `hidden`, a hidden one too (Hide/Show)."""
+    from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
+    reach = replace(graph_pick.MOUSE, curve=near)
+    want = graph_pick.Want(frozenset((graph_pick.CURVE,)), hidden=hidden)
+    found = graph_pick.pick(graphs, x, y, reach, want)
+    return None if found is None else int(found.which)
 
 
 def text_at(graphs: Graphs, x: float, y: float) -> int | None:
-    """The text object whose start is within a few pixels of screen point (x, y)."""
-    viewport = _viewport(graphs)
-    for index, item in enumerate(graphs.texts):
-        sx, sy = viewport.window.to_screen(item.x, item.y, viewport.width, viewport.height)
-        if abs(sx - x) <= NEAR_PIXELS * 4 and abs(sy - y) <= NEAR_PIXELS * 2:
-            return index
-    return None
+    """The text object under screen point (x, y), or within a few pixels of it."""
+    from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
+    want = graph_pick.Want(frozenset((graph_pick.TEXT,)))
+    found = graph_pick.pick(graphs, x, y, graph_pick.MOUSE, want)
+    return None if found is None else int(found.which)
 
 
 # ---- dragging what is on the plot ------------------------------------------------------------
@@ -218,10 +205,11 @@ def kept_points(graphs: Graphs) -> list[tuple[int, float, float]]:
 
 def point_at(graphs: Graphs, x: float, y: float) -> int | None:
     """The kept point that can be dragged within reach of screen point (x, y)."""
-    for index, sx, sy in kept_points(graphs):
-        if abs(sx - x) <= POINT_REACH and abs(sy - y) <= POINT_REACH:
-            return index
-    return None
+    from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
+    want = graph_pick.Want(frozenset((graph_pick.POINT,)), fixed_points=False)
+    found = graph_pick.pick(graphs, x, y, graph_pick.MOUSE, want)
+    return None if found is None else int(found.which)
 
 
 def move_point(graphs: Graphs, index: int, x: float) -> None:
@@ -344,15 +332,19 @@ def _int(text: str | None) -> int:
 def coordinates_text(graphs: Graphs, x: float, y: float) -> str | None:
     """What Coordinates and Equations labels at screen point (x, y): a kept or analysed point's
     coordinates (R7-B10); None if nothing is there. A function's curve gets nothing (R8-B7)."""
+    from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
     from cassim.devices.nspire.pages.graph_tools import coordinate_text  # noqa: PLC0415
 
-    viewport = _viewport(graphs)
-    for point in marked_points(graphs):
-        sx, sy = viewport.window.to_screen(*point, viewport.width, viewport.height)
-        if math.hypot(sx - x, sy - y) <= NEAR_PIXELS:
-            digits = graphs.label_digits
-            return f"({coordinate_text(point[0], digits)}, {coordinate_text(point[1], digits)})"
-    return None
+    want = graph_pick.Want(frozenset((graph_pick.POINT,)))
+    found = graph_pick.pick(graphs, x, y, graph_pick.MOUSE, want)
+    if found is None:
+        return None
+    outcome = graph_analyze.result(graphs, graphs.objects[int(found.which)])
+    if outcome is None or outcome.point is None:
+        return None
+    px, py = outcome.point
+    digits = graphs.label_digits
+    return f"({coordinate_text(px, digits)}, {coordinate_text(py, digits)})"
 
 
 def region_objects(

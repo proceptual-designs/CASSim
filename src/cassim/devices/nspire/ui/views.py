@@ -1128,6 +1128,7 @@ class CalculatorView:
             theme, on_action, lambda: state.scale, lambda: state.math_size, self._graph_extend
         )
         view.text_scale, view.touch = self.plot_text_scale, self.touch
+        view.drag_curves = lambda: state.system.drag_graphs
         return view
 
     def plot_text_scale(self) -> float:
@@ -1764,6 +1765,12 @@ def system_settings_dialog(
         ],
         width=240,
     )
+    # Simon, 2026-12-05: "Can we have a setting to disable dragging graphs!"
+    drag_graphs = ft.Checkbox(
+        label="Drag graphs to change their functions",
+        value=system.drag_graphs,
+        tooltip="Off: a drag on a curve moves the plane; labels and points still move",
+    )
     column_controls = ft.Checkbox(
         label="Show keyboard-accessible column controls",
         value=system.computer_column_controls,
@@ -1778,6 +1785,7 @@ def system_settings_dialog(
         system.start_mode = None if chosen == AUTO_VIEW else Mode(chosen)
         system.letters = letters.value or system.letters
         system.touchpad_pointer = steer.value == "touchpad"
+        system.drag_graphs = bool(drag_graphs.value)
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)
         system.zoom = round((zoom.value or 100) / 100, 2)
         system.computer_column_controls = bool(column_controls.value)
@@ -1796,6 +1804,7 @@ def system_settings_dialog(
                 steer,
                 column_controls,
                 column_headers,
+                drag_graphs,
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())
                 if on_appearance is not None
                 else ft.Container(),

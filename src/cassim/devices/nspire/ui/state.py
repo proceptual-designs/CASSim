@@ -140,6 +140,7 @@ class System:
     math_size: int = 20  # LaTeX size in the entry and history
     computer_keypad: bool = False  # Computer mode shows the keypad beside the screen
     touchpad_pointer: bool = False  # the centre key steers as a touchpad, not a joystick
+    drag_graphs: bool = True  # a drag on a Graphs page's curve rewrites its function
     computer_column_order: list[str] = field(default_factory=lambda: list(COMPUTER_COLUMNS))
     computer_sidebar_width: float = COMPUTER_MIN_SIDEBAR
     computer_keypad_width: float = 320.0
@@ -169,6 +170,7 @@ class System:
             system.math_size = size if size in MATH_SIZES.values() else system.math_size
             system.computer_keypad = data.get("computer_keypad") is True
             system.touchpad_pointer = data.get("touchpad_pointer") is True
+            system.drag_graphs = data.get("drag_graphs") is not False
             system.computer_column_controls = data.get("computer_column_controls") is True
             system.computer_column_headers = data.get("computer_column_headers") is True
             system.keypad_first = data.get("keypad_first") is True
