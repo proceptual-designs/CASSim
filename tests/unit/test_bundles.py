@@ -390,3 +390,17 @@ def test_only_the_testing_site_holds_the_devices_being_built() -> None:
     assert "classpad" in stable.devices
     assert testing.devices[: len(stable.devices)] == stable.devices
     assert publish.with_preview(publish.bundles()["tin"]).devices == ("nspire",)
+
+
+def test_each_single_app_site_has_its_own_description() -> None:
+    """Decision 0048: a single-app site's manifest and page describe that app by its own name;
+    the all-in-one sites keep the shared description."""
+    sites = publish.bundles()
+    assert publish.description(sites["all"]) == publish.DESCRIPTION
+    for name, bundle in sites.items():
+        if name == "all":
+            continue
+        (device,) = bundle.devices
+        assert publish.description(bundle) == publish.DESCRIPTIONS[device]
+    assert "Noether" in publish.DESCRIPTIONS["nspire"]
+    assert "Cauchy" in publish.DESCRIPTIONS["classpad"]

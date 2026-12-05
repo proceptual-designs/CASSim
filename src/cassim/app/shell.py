@@ -85,9 +85,9 @@ UPDATE_MESSAGES = {
 def update_message(result: str) -> str:
     if result == "current":
         version = about.bundle.VERSIONS.get("CASSim") or about.version_line({})
-        return f"{about.product_name()} {version} from {about.bundle.SOURCE} is up to date."
+        return f"{about.installed_name()} {version} from {about.bundle.SOURCE} is up to date."
     return UPDATE_MESSAGES.get(result, UPDATE_MESSAGES["offline"]).format(
-        product=about.product_name()
+        product=about.installed_name()
     )
 
 
@@ -480,7 +480,7 @@ class Shell:
         async def reload() -> None:
             self.reload_update()
 
-        product = about.product_name()
+        product = about.installed_name()
         self.confirm(
             f"Reload {product}?",
             "Your work has changes that are not saved. Reloading may lose them.",
