@@ -61,6 +61,13 @@ WALKS: dict[Kind, tuple[int, ...]] = {
     Kind.PRODUCT: (0, 1, 3),
     Kind.LIMIT: (0, 1, 3),
 }
+# The boxes ▲ and ▼ go between (`Editor2D.up`): lower bound, upper bound, and the body that a
+# bound goes back to
+BOUNDS: dict[Kind, tuple[int, int, int]] = {
+    Kind.INTEGRAL: (0, 1, 2),
+    Kind.SUM: (1, 2, 3),
+    Kind.PRODUCT: (1, 2, 3),
+}
 
 # A computer's keys (`cassim.app.keyboard.key_name`) and what each does to the entry line
 KEYMAP: dict[str, Binding] = {
@@ -149,6 +156,38 @@ class ClassPadEditor(Editor):
         else:
             self.path[-1] = (index, after)
             self.pos = 0
+
+    def up(self) -> None:
+        if not self._to_bound(up=True):
+            super().up()
+
+    def down(self) -> None:
+        if not self._to_bound(up=False):
+            super().down()
+
+    def _to_bound(self, *, up: bool) -> bool:
+        """▲ and ▼ in an integral, a sum or a product: from its body ▲ goes to the upper bound
+        and ▼ to the lower, and from a bound the other way goes back to the body, at its end.
+        ▶ passes the bounds on the device (check 2, K4), so they were reached only by a tap
+        (Simon, 2026-12-05, CCP6: "had to use the mouse to get into the integral's limits").
+        A guess: how the device's own ▲ and ▼ move here is to be checked on the emulator."""
+        if not self.path or self.cell_sel is not None:
+            return False
+        index, slot = self.path[-1]
+        bounds = BOUNDS.get(self._parent().kind)
+        if bounds is None:
+            return False
+        lower, upper, body = bounds
+        if slot == (lower if up else upper):
+            target = body
+        elif slot in (lower, upper):
+            return True  # already as far as it goes
+        else:
+            target = upper if up else lower
+        self._unselect()
+        self.path[-1] = (index, target)
+        self.pos = len(self.row())
+        return True
 
     def left(self) -> None:
         if self.cell_sel is not None or self.anchor is not None:

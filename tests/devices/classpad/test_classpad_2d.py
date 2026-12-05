@@ -716,3 +716,19 @@ def test_the_piecewise_key_makes_rows_of_expression_and_condition() -> None:
     assert len(grid.slots) == 6
     tap(app, "Clear", "Line", "{■■")
     assert app.entry.value == "piecewise("
+
+
+def test_up_and_down_reach_an_integrals_and_a_sums_bounds() -> None:
+    """Simon, 2026-12-05 (CCP6): "had to use the mouse to get into the integral's limits". ▶
+    passes the bounds, as on the device (check 2, K4); ▲ and ▼ reach them (a guess)."""
+    app = started(line=False)
+    app.show_keyboard("Math2")
+    tap(app, "∫")
+    key(app, "x", "Arrow Right", "x", "Arrow Left", "Arrow Left")  # back in the integrand
+    key(app, "Arrow Up", "1", "Arrow Down", "Arrow Down", "0")
+    key(app, "Arrow Up", "Arrow Right", "Arrow Right", "Enter")
+    assert last(app) == ("∫(x,x,0,1)", "1/2")
+    tap(app, "Σ")
+    key(app, "k", "Arrow Right", "1", "Arrow Right", "k", "Arrow Up", "5")
+    key(app, "Arrow Down", "Arrow Right", "Enter")
+    assert last(app) == ("Σ(k,k,1,5)", "15")
