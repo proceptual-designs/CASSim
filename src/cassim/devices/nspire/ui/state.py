@@ -9,12 +9,13 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Angle, Calc, Domain, Settings, updated
+from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, updated
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
 from cassim.device.menu import MenuItem, MenuState
 from cassim.device.profile import Profile
+from cassim.device.screen_form import CALCULATE, CANCEL, ESCAPE, OK, ScreenForm
 from cassim.device.sheet_link import link_for
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import keymap as nspire
@@ -302,8 +303,21 @@ def _choices(enum: type[StrEnum]) -> tuple[tuple[str, str], ...]:
     return tuple((member.value, member.name.title()) for member in enum)
 
 
-# Document Settings' choices a lesson can name, as the dialog shows them ("Radian", "Auto")
-_SETTING_CHOICES = {"angle": _choices(Angle), "calc": _choices(Calc), "domain": _choices(Domain)}
+_DIGITS = tuple(
+    (d, d.title()) for d in [f"float{n}" for n in range(1, 13)] + [f"fix{n}" for n in range(10)]
+)
+# Document Settings' boxes, as the dialog shows them ("Radian", "Auto"): name, label, choices
+_SETTINGS = (
+    ("angle", "Angle", _choices(Angle)),
+    ("calc", "Calculation mode", _choices(Calc)),
+    ("domain", "Real or complex", _choices(Domain)),
+    ("digits", "Display digits", _DIGITS),
+    ("case", "Letter case", _choices(Case)),
+    ("ascii", "Results as keyboard text", _choices(Ascii)),
+    ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
+)
+# Bindings that go past an on-screen dialog: the CASSim menu's views and dialogs
+_PAST_FORM = frozenset({"dialog"})
 
 
 class Gate(Protocol):
@@ -332,6 +346,10 @@ class Gate(Protocol):
 
     def closed_form(self, form: Form) -> None:
         """A dialog was closed without OK (Cancel, Esc)."""
+        ...
+
+    def changed_form(self, form: Form, values: dict[str, str]) -> None:
+        """A box of the open dialog has a new value (typed, chosen, or put there by Show me)."""
         ...
 
 
@@ -383,6 +401,11 @@ class AppState:
         self.gate: Gate | None = None  # set while a tutorial lesson is open
         self._gated = False  # inside a binding the gate has already let through
         self.form: Form | None = None  # the dialog open over the page, for a lesson's `Fill`
+        # The dialog drawn on the device's screen (Handheld and Tablet views, decision 0047): it
+        # takes every key while it is open. Computer view draws dialogs with Flet instead.
+        self.screen_form: ScreenForm | None = None
+        # Opens the on-screen dialog again with these values in Computer view's own dialog
+        self._reopen: Callable[[dict[str, str]], None] | None = None
         self.pad_scale = 1.0  # the keypad's own scale: the screen's times the splitter's ratio
         self.scale = 1.0  # Handheld mode draws everything this many times larger (FR-DEV-004)
 
@@ -417,6 +440,7 @@ class AppState:
         """Open another document (a new one, a file or the autosave) and close any menu."""
         self.document = document
         self.menu = None
+        self.form = self.screen_form = self._reopen = None  # its dialogs go with it
         self.sorting = False
         self.keypad_keys.pending = ""
 
@@ -526,9 +550,9 @@ class AppState:
             link_for(problem.session).retain(sheets)
 
     def _open_sheet_wizard(self, sheet: Spreadsheet) -> None:
-        if sheet.wizard is not None and self.show_wizard is not None:
+        if sheet.wizard is not None and self.can_present():
             wizard, sheet.wizard = sheet.wizard, None
-            self.show_wizard(wizard)
+            self.present(wizard)
 
     def new_document(self) -> None:
         """A blank document with the current Document Settings, once any unsaved changes have
@@ -661,7 +685,11 @@ class AppState:
 
     def run(self, binding: Binding) -> None:
         """Do a binding: document actions here, everything else on the current page. A lesson's
-        gate is asked first (SDD-17 section 6.1): what it refuses does not run."""
+        gate is asked first (SDD-17 section 6.1): what it refuses does not run. While a dialog
+        is open on the screen it takes the keys, past the gate: its OK is judged instead."""
+        if self.screen_form is not None and binding.action not in _PAST_FORM:
+            self.screen_form.key(binding)
+            return
         gate = self.gate
         if gate is None or self._gated:
             self._run(binding)
@@ -854,7 +882,7 @@ class AppState:
     def _graphs_request(self, graphs: Graphs) -> None:
         """An Actions tool's dialog: Attributes for the graph it took, or the text for Text."""
         request, graphs.tools.request = graphs.tools.request, None
-        if request is None or self.show_wizard is None:
+        if request is None or not self.can_present():
             return
         kind, argument = request
         if kind == "attributes":
@@ -863,7 +891,7 @@ class AppState:
                 return
             found = graphs.attributes.get(argument, graph_actions.Attributes())
             form = graph_actions.attributes_wizard(entry, found)
-            self.show_wizard(
+            self.present(
                 Wizard(
                     form.title,
                     form.fields,
@@ -874,7 +902,7 @@ class AppState:
                 )
             )
         else:
-            self.show_wizard(
+            self.present(
                 Wizard(
                     "Text",
                     (Field("text", "Text"),),
@@ -1786,8 +1814,7 @@ class AppState:
         if name == "wizard":
             wizard = statistics.wizard(argument)
             self._statistics_wizard = (statistics, argument, wizard)
-            if self.show_wizard is not None:
-                self.show_wizard(wizard)
+            self.present(wizard)
         elif name == "function":
             statistics.perform(f"set-function:{argument}")
         else:
@@ -1889,19 +1916,139 @@ class AppState:
         self.form = Form(
             wizard.title, wizard.fields, lambda values: self._finish_wizard(wizard, values)
         )
-        if self.show_wizard is not None:
+        self.present(wizard)
+
+    def can_present(self) -> bool:
+        """Whether a dialog can be shown: on the screen (Handheld, Tablet), or by the GUI."""
+        return self.mode.device or self.show_wizard is not None
+
+    def present(self, wizard: Wizard) -> None:
+        """Show a command's dialog: on the device's screen in Handheld and Tablet views, as
+        the handheld does (decision 0047); in Computer view the GUI's own dialog."""
+        if self.mode.device:
+            self._screen_wizard(wizard)
+        elif self.show_wizard is not None:
             self.show_wizard(wizard)
 
-    def settings_form(self) -> Form:
-        """Document Settings as a dialog of boxes: the angle, the calculation mode, real or
-        complex and the display digits, each a choice. OK applies them to every Problem."""
-        current = self.document.settings
-        names = (("angle", "Angle"), ("calc", "Calculation mode"), ("domain", "Real or complex"))
+    def _screen_wizard(self, wizard: Wizard, values: dict[str, str] | None = None) -> None:
+        """A command's dialog on the screen. OK pastes the command, or shows what will not do;
+        Esc goes back to the dialog before it, where there is one; a live dialog's Enter in a
+        box works that box out (the Finance Solver), as Computer view's dialog does."""
+        live = wizard.calculate
+        extra: dict[str, str] = {}  # values with no box (the field solved last)
+
+        def press(name: str) -> None:
+            all_values = {**extra, **form.values}
+            if name == CALCULATE and live is not None:
+                try:
+                    found = live(all_values, form.calculated)
+                except ValueError as error:
+                    form.problems = str(error)
+                    return
+                extra.update({k: v for k, v in found.items() if k not in form.values})
+                for key in form.values.keys() & found.keys():
+                    form.set(key, found[key])
+                form.problems = ""
+                self.store_wizard(wizard, {**extra, **form.values})
+            elif name == OK:
+                problems = self.wizard_problems(wizard, all_values)
+                if problems:
+                    form.problems = "\n".join(problems)
+                    return
+                self._close_screen(form)
+                self.finish_wizard(wizard, all_values)
+            elif name in (CANCEL, ESCAPE):
+                self._close_screen(form)
+                self.close_form()
+                if name == ESCAPE and wizard.back:
+                    self.escape_wizard(wizard)
+
+        form = ScreenForm(
+            wizard.title,
+            wizard.fields,
+            press,
+            buttons=(CALCULATE, OK, CANCEL) if live is not None else (OK, CANCEL),
+            hint="Press ENTER in a box to calculate it." if live is not None else "",
+            live=live is not None,
+            copies=wizard.copies,
+            values=dict(values or {}),
+        )
+        self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
+
+    def _wizard_elsewhere(self, wizard: Wizard, values: dict[str, str]) -> None:
+        """An on-screen dialog moved to Computer view: the GUI's dialog, with what was typed."""
+        if self.show_wizard is None:
+            return
         fields = tuple(
-            Field(name, label, str(getattr(current, name)), choices=_SETTING_CHOICES[name])
-            for name, label in names
+            replace(box, default=values.get(box.name, box.default)) for box in wizard.fields
+        )
+        self.show_wizard(replace(wizard, fields=fields))
+
+    def _open_screen(self, form: ScreenForm, elsewhere: Callable[[dict[str, str]], None]) -> None:
+        """Open `form` on the screen, as the open `Form` a lesson fills where it is one."""
+        self.menu = None
+        self.screen_form, self._reopen = form, elsewhere
+        form.on_change = self._form_changed
+        lesson = self.form
+        if lesson is not None and lesson.title == form.title:
+            lesson.show = lambda name, value: form.set(name, value, focus=True)
+            lesson.press = lambda: form.press(OK)
+
+    def _close_screen(self, form: ScreenForm) -> None:
+        if self.screen_form is form:
+            self.screen_form = self._reopen = None
+
+    def _form_changed(self, values: dict[str, str]) -> None:
+        form, gate = self.form, self.gate
+        screen = self.screen_form
+        same = form is not None and screen is not None and form.title == screen.title
+        if same and gate is not None:
+            assert form is not None
+            gate.changed_form(form, values)
+
+    def screen_form_elsewhere(self) -> None:
+        """The view has changed to Computer: an on-screen dialog becomes the GUI's own."""
+        form, reopen = self.screen_form, self._reopen
+        if form is None or self.mode.device:
+            return
+        self.screen_form = self._reopen = None
+        if reopen is not None:
+            reopen(dict(form.values))
+
+    def settings_form(self) -> Form:
+        """Document Settings as a dialog of boxes, each a choice: the angle, the calculation
+        mode, real or complex, the display digits and the rest. OK applies them to every
+        Problem."""
+        current = self.document.settings
+        fields = tuple(
+            Field(name, label, str(getattr(current, name)), choices=choices)
+            for name, label, choices in _SETTINGS
         )
         return Form("Document settings", fields, self._apply_settings)
+
+    def _screen_settings(self, settings: Form) -> None:
+        """Document Settings on the screen: OK applies the choices, as the GUI's dialog does."""
+
+        def press(name: str) -> None:
+            if name == OK:
+                if self.form is settings:  # through the open form, so a lesson's gate judges it
+                    problems = self.finish_form(dict(form.values))
+                    if problems:
+                        form.problems = "\n".join(problems)
+                        return
+                else:
+                    settings.finish(dict(form.values))
+                self._close_screen(form)
+            elif name in (CANCEL, ESCAPE):
+                self._close_screen(form)
+                self.close_form()
+
+        def elsewhere(_: dict[str, str]) -> None:
+            if self.show_dialog is not None:
+                self.show_dialog("document_settings")
+
+        form = ScreenForm(settings.title, settings.fields, press)
+        self._open_screen(form, elsewhere)
 
     def _apply_settings(self, values: dict[str, str]) -> list[str]:
         """Document Settings' OK: the changes go to every Problem (FR-DOC-002)."""
@@ -1932,6 +2079,7 @@ class AppState:
         if refusal:
             return [refusal]
         self.form = None
+        opened = self.screen_form
         gated, self._gated = self._gated, gate is not None
         try:
             problems = form.finish(values)
@@ -1939,13 +2087,20 @@ class AppState:
             self._gated = gated
         if problems:
             self.form = form  # a box will not do: the dialog stays open
-        elif gate is not None:
-            gate.filled_form(form)
+        else:
+            screen = self.screen_form
+            if screen is not None and screen.title == form.title and screen is opened:
+                self.screen_form = self._reopen = None  # OK'd from elsewhere (a test, Show me)
+            if gate is not None:
+                gate.filled_form(form)
         return problems
 
     def close_form(self) -> None:
         """The open dialog was closed without OK."""
         form, self.form = self.form, None
+        screen = self.screen_form
+        if form is not None and screen is not None and screen.title == form.title:
+            self.screen_form = self._reopen = None
         if form is not None and self.gate is not None:
             self.gate.closed_form(form)
 
@@ -2038,6 +2193,9 @@ class AppState:
         """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""
         if name == "document_settings":
             self.form = self.settings_form()
+            if self.mode.device:
+                self._screen_settings(self.form)
+                return
         if self.show_dialog is not None:
             self.show_dialog(name)
 

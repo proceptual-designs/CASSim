@@ -102,7 +102,7 @@ or language. A `TranslationError` leaves both unchanged and is shown to the user
 
 ## Dialogs and services
 
-Dialogs are plain `ft.AlertDialog`s opened with `page.show_dialog`. The device model asks for one by name through `AppState.show_dialog` (`document_settings`, `system_settings`, `page_sorter`, `save_file`, `open_file`, `share_link`, `about`, `help`); `App.show_dialog` dispatches. Wizard dialogs are drawn from `Wizard` data. A dialog with text boxes sets `typing_dialog` so the page's key listener does not steal the keys. A shared-link open always asks before replacing the document. Help opens the project wiki through `ft.UrlLauncher`.
+In Computer view dialogs are plain `ft.AlertDialog`s opened with `page.show_dialog`; in Handheld and Tablet views a calculator's dialogs (the wizards, Document settings, the Graphs page's settings) are drawn on the device's screen instead, as `AppState.screen_form` (a `cassim.device.screen_form.ScreenForm`, drawn by `cassim.app.screen_form`, in `CalculatorView.form_layer`), which takes every key while it is open (decision 0047, SDD-15 section 9.6). The device model asks for one by name through `AppState.show_dialog` (`document_settings`, `system_settings`, `page_sorter`, `save_file`, `open_file`, `share_link`, `about`, `help`); `App.show_dialog` dispatches. Wizard dialogs are drawn from `Wizard` data. A dialog with text boxes sets `typing_dialog` so the page's key listener does not steal the keys. A shared-link open always asks before replacing the document. Help opens the project wiki through `ft.UrlLauncher`.
 
 ## Startup
 

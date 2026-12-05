@@ -252,12 +252,30 @@ def _marked(graphs: Graphs, wanted: list[float]) -> bool:
     return False
 
 
+class DialogSession(Session):
+    """The shared session, with a dialog's boxes done one at a time: a `Fill` is done once its
+    box holds the step's text (the student's typing or Show me's), in the route's order, so the
+    panel names the next box and Show me goes on to it. Back from part way through a dialog's
+    boxes goes back past the dialog, to the step that opened it, as from its start."""
+
+    def back(self) -> list[Act]:
+        step = self.current
+        if step is not None and all(isinstance(a, Fill) for a in step.do[: self.done_acts]):
+            self.done_acts = 0
+        return super().back()
+
+
+def _dialog_start(step: Step) -> int:
+    """Where a step's dialog acts (its boxes and OK) begin."""
+    return next((n for n, act in enumerate(step.do) if isinstance(act, (Fill, Tap))), 0)
+
+
 class LessonRun:
     """One lesson open on the app: the app's gate, and the session's view of the calculator."""
 
     def __init__(self, state: AppState, lesson: Lesson, mode: Mode = Mode.GUIDE) -> None:
         self.state = state
-        self.session = Session(lesson, self, mode)
+        self.session = DialogSession(lesson, self, mode)
         self._binding = Binding("escape")  # the binding being judged
         self._verdict = Verdict.HARMLESS
         self._act: Act = Key("esc")
@@ -359,11 +377,24 @@ class LessonRun:
         chosen again."""
         session = self.session
         self._filled = {}
-        if session.mode is Mode.TEST or not self._dialog_acts():
+        step = session.current
+        if session.mode is Mode.TEST or step is None or not self._dialog_acts():
             return
-        if session.done_acts == 0 and session.step > 0:
+        if _dialog_start(step) == 0 and session.step > 0:
             session.step -= 1
         session.done_acts, session.hint = 0, ""
+
+    def changed_form(self, form: Form, values: dict[str, str]) -> None:
+        """A box of the open dialog has a new value: the step's boxes that now hold their text,
+        in the route's order, are done (so the panel and Show me go on to the next)."""
+        session = self.session
+        if session.mode is Mode.TEST:
+            return
+        while isinstance(act := session.next_act, Fill):
+            field = next((f for f in form.fields if f.label == act.field), None)
+            if field is None or not _same_box(field, values.get(field.name, ""), act.text):
+                return
+            session.done_acts += 1
 
     # -- the calculator, as the session sees it ------------------------------------------------
 
@@ -505,7 +536,10 @@ class LessonRun:
                     value = choice
             self._filled[field.name] = value
             if form.show is not None:
-                form.show(field.name, value)
+                form.show(field.name, value)  # an on-screen dialog reports it (changed_form)
+            # The box is done, so Show me goes on to the next (it repeated this one for ever:
+            # "stuck after the first number", Simon 2026-12-05)
+            self.changed_form(form, {**form.defaults(), **self._filled})
             return
         if act.target != "OK":
             msg = f"the {form.title} dialog has no button {act.target!r}"

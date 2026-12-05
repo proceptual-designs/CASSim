@@ -14,7 +14,7 @@ from typing import Literal
 type Action = Literal[
     "accent", "add_page", "add_problem", "approximate", "backspace", "caps", "clear",
     "context_menu", "copy", "cut", "delete", "delete_page", "dialog", "down", "end", "enter",
-    "escape", "extend", "first_line", "goto", "home", "home_key", "insert", "insert_linear",
+    "escape", "extend", "first_line", "form", "goto", "home", "home_key", "insert", "insert_linear",
     "last_line", "left", "menu_back", "menu_page", "menu_pick", "move_page", "move_problem",
     "new_document", "next_page", "open_menu", "page_down", "page_up", "paste", "place", "power",
     "prev_page", "recall_at", "recall_extend", "recall_place", "recall_token", "recalculate",
