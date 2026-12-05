@@ -13,7 +13,7 @@ from cassim.app.theme import DARK, THEMES, contrast
 from cassim.core.session import Session
 from cassim.device.editor import Kind
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_tools
+from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_pick, graph_tools
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, Graphs
 from cassim.devices.nspire.ui.graphs_view import (
@@ -345,8 +345,10 @@ def test_a_drag_that_starts_on_a_curve_moves_the_plane_not_the_curve() -> None:
 
 
 def _moved(actions: list[tuple[Action, str]]) -> tuple[str, tuple[float, float]]:
-    """The one move sent: what was moved, and to where on the plot."""
-    ((action, argument),) = actions
+    """The one move sent: what was moved, and to where on the plot (after the undo step that
+    a drag's first move asks for)."""
+    assert actions[0] == ("graphs", "drag_begin:")
+    ((action, argument),) = actions[1:]
     assert action == "graphs"
     what, x, y = argument.rsplit(",", 2)
     return what, (float(x), float(y))
@@ -376,13 +378,16 @@ def test_a_drag_on_an_axis_rescales_about_the_origin() -> None:
     assert _handle_at(view, ox + 4, oy) is None
 
 
-def test_a_tool_has_the_whole_plot() -> None:
-    """With a zoom tool or a trace active there are no handles: every drag moves the plane."""
+def test_a_tool_has_the_axes_and_curves_but_labels_still_move() -> None:
+    """With a zoom tool, a trace or Analyze Graph on, a drag on an axis or a curve moves the
+    plane; a label, text or a point's label keeps its handle (Simon, 2026-12-05: "still can't
+    move point labels?": Analyze Graph stays on after its result)."""
     view, graphs, _ = _drawn("x^2")
-    assert view._handle_controls
-    graphs.tools.tool = graph_tools.Tool.ZOOM_IN
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-1.0, 1.0)))
+    graphs.tools.tool = graph_tools.Tool.ANALYZE
+    graphs.tools.analysis = "minimum"
     view.refresh(graphs, 400, 440)
-    assert not view._handle_controls
+    assert {kind for kind, _ in view._handle_controls} == {"drag_label", "drag_pointlabel"}
 
 
 def test_a_handle_being_dragged_keeps_its_control() -> None:
@@ -392,7 +397,8 @@ def test_a_handle_being_dragged_keeps_its_control() -> None:
     graphs.label_places["f1"] = (-5.0, 5.0)
     view.draw_plot(graphs)
     assert view._handle_controls["drag_label", "f1"] is handle
-    assert (handle.left, handle.top) == view._label_boxes["f1"][:2]
+    box = graph_pick.hit_box(view._label_boxes["f1"], graph_pick.MOUSE)
+    assert (handle.left, handle.top) == pytest.approx(box[:2])
 
 
 def test_a_placed_label_is_drawn_there_and_goes_back_when_out_of_the_window() -> None:
@@ -433,7 +439,7 @@ def test_a_text_handle_is_as_long_as_its_text() -> None:
     view.refresh(graphs, 400, 440)
     long, short = (view._handle_controls["drag_text", key] for key in ("0", "1"))
     assert cast("float", long.width) > 200
-    assert cast("float", short.width) == 64
+    assert cast("float", short.width) == graph_pick.MOUSE.least + 2 * graph_pick.MOUSE.box
 
 
 def test_the_drawing_after_a_gesture_is_on_a_viewer_the_page_takes_as_new() -> None:
@@ -649,10 +655,10 @@ def test_a_points_label_is_dragged_by_itself() -> None:
     graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
     view.touch = lambda: True
     view.refresh(graphs, 400, 440)
-    left, top, _, _ = (
-        cast("float", v) for v in _box(view._handle_controls["drag_pointlabel", "0"])
+    ((_, (px, py), (left, top), _),) = graph_analyze.point_labels(
+        graphs, graph_pick.viewport(graphs)
     )
-    assert _handle_at(view, left + 6, top + 6) == ("drag_pointlabel", "0")  # over the point's
+    assert math.hypot(left + 6 - px, top + 6 - py) < graph_pick.TOUCH.point  # in the point's reach
     actions.clear()
     _drag(view, (left + 6, top + 6), (left + 46, top - 24))
     assert _moved(actions) == ("drag_pointlabel:0", pytest.approx((left + 40, top - 30)))

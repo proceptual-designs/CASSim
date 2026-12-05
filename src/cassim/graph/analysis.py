@@ -182,8 +182,10 @@ def _golden(function: Function, lower: float, upper: float, tolerance: float) ->
     right = lower + _INVPHI * (upper - lower)
     f_left, f_right = value(left), value(right)
     best = min((f_left, left), (f_right, right))
-    for _ in range(200):
-        if upper - lower <= tolerance * max(1.0, abs(lower), abs(upper)):
+    # relative to the bounds' size, so a minimum between 0 and 1e-20 is found as well
+    scale = max(abs(lower), abs(upper))
+    for _ in range(300):
+        if upper - lower <= tolerance * scale or not lower < left < right < upper:
             break
         if f_left <= f_right:
             upper, right, f_right = right, left, f_left
