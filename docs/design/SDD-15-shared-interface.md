@@ -83,7 +83,7 @@ A setting appears in one place only. Remembered states:
 
 | Remembered per browser | Saved in the document | Not remembered |
 |---|---|---|
-| The theme and colour changes; Start in; which panels show (keypad, tutorials, sidebar), except on a phone; how the Nspire's centre key steers the pointer; column splits and zoom; editor preferences; the calculator model; the Scientific app's TABLE extra and hyp names | Maths settings (angle, number mode, display format, the Scientific app's exact-surds extra); trace orientation; which page is open | Fullscreen; open menus; collapsed panes; a view chosen during a session |
+| The theme and colour changes; Start in; which panels show (keypad, tutorials, sidebar), except on a phone; how the Nspire's centre key steers the pointer and whether a drag on a Graphs curve rewrites it; column splits and zoom; editor preferences; the calculator model; the Scientific app's TABLE extra and hyp names | Maths settings (angle, number mode, display format, the Scientific app's exact-surds extra); trace orientation; which page is open | Fullscreen; open menus; collapsed panes; a view chosen during a session |
 
 ## 7. Colour schemes
 

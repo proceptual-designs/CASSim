@@ -1,14 +1,42 @@
-"""Headless numerical tools for Trace and Analyze Graph."""
+"""Headless numerical tools for Trace and Analyze Graph.
+
+How an answer between two bounds is found (FR-GRAPH-003; Simon asked for a stable method,
+2026-12-05). Everything here is deterministic: the same function and bounds give the same
+answer, and no answer lies outside the bounds.
+
+- A zero (`first_zero`, and so Zero and Intersection): the bounds are sampled at `SCAN` + 1
+  evenly spaced points. The leftmost place where the sign changes between two samples is refined
+  by Brent's method (`find_zero`: inverse quadratic and secant steps, falling back to bisection,
+  so the bracket always holds the root) to full double precision. A sign change that is not a
+  root, where the function jumps (a step) or runs off to infinity (a pole, tan x), is refused
+  and the next one is tried. Where the graph only touches the axis (x² at 0, two roots closer
+  than the sample spacing) a sample nearer zero than both neighbours is refined by golden
+  section on |f| and kept if |f| is zero to rounding there.
+- A minimum or maximum: the sample with the least (greatest) value, the leftmost of equals, is
+  refined by golden section between its neighbours, so with several turning points between the
+  bounds the lowest (highest) one is found, not whichever golden section would fall into.
+- An inflection: the leftmost sign change of a central second difference, by Brent's method.
+"""
 
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
 type Function = Callable[[float], float]
 type Point = tuple[float, float]
 _MAX_QUADRATURE_DEPTH = 24
+SCAN = 200  # evenly spaced pieces the bounds are sampled in, to see where the answers are
+_EPSILON = sys.float_info.epsilon
+_X_TOLERANCE = 1e-15  # the absolute part of a root's tolerance; the relative part is 2 eps |x|
+_MAX_ITERATIONS = 200  # Brent's method needs about 10 to 60 on a double bracket
+# A sign change is a root only if the function comes this near zero (as a share of its size at
+# the bracket's ends) once the bracket has shrunk to rounding: a jump or a pole does not.
+_JUMP = 1e-3
+_TOUCH = 1e-10  # |f| at a touch, as a share of the largest |f| sampled, that counts as zero
+_INVPHI = (math.sqrt(5) - 1) / 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +65,14 @@ def _evaluate(function: Function, x: float) -> float:
     return value
 
 
+def _value(function: Function, x: float) -> float | None:
+    """f(x), or None where it is not a finite real number."""
+    try:
+        return _evaluate(function, x)
+    except GraphEvaluationError:
+        return None
+
+
 def _validate_interval(lower: float, upper: float, tolerance: float) -> None:
     if not math.isfinite(lower) or not math.isfinite(upper) or lower >= upper:
         msg = "bounds must be finite and increasing"
@@ -46,50 +82,210 @@ def _validate_interval(lower: float, upper: float, tolerance: float) -> None:
         raise ValueError(msg)
 
 
+def _samples(function: Function, lower: float, upper: float) -> list[tuple[float, float | None]]:
+    """(x, f(x)) at SCAN + 1 evenly spaced points from lower to upper, both included."""
+    points = []
+    for index in range(SCAN + 1):
+        x = upper if index == SCAN else lower + (upper - lower) * index / SCAN
+        points.append((x, _value(function, x)))
+    return points
+
+
+def _brent_step(
+    xs: tuple[float, float, float],
+    fs: tuple[float, float, float],
+    steps: tuple[float, float],
+    middle: float,
+    step_tolerance: float,
+) -> tuple[float, float]:
+    """Brent's next step (d) and the one before (e): an interpolation if it is inside the
+    bracket and shrinks it fast enough, else half the bracket."""
+    (a, b, c), (fa, fb, fc), (d, e) = xs, fs, steps
+    if abs(e) < step_tolerance or abs(fa) <= abs(fb):
+        return middle, middle
+    s = fb / fa
+    if a == c:  # the secant
+        p, q = 2 * middle * s, 1 - s
+    else:  # inverse quadratic interpolation
+        q, r = fa / fc, fb / fc
+        p = s * (2 * middle * q * (q - r) - (b - a) * (r - 1))
+        q = (q - 1) * (r - 1) * (s - 1)
+    if p > 0:
+        q = -q
+    else:
+        p = -p
+    if 2 * p < min(3 * middle * q - abs(step_tolerance * q), abs(e * q)):
+        return p / q, d
+    return middle, middle  # too slow or off the bracket: bisect
+
+
 def find_zero(
     function: Function,
     lower: float,
     upper: float,
     *,
-    tolerance: float = 1e-9,
-    max_iterations: int = 128,
+    tolerance: float = _X_TOLERANCE,
+    max_iterations: int = _MAX_ITERATIONS,
 ) -> float:
-    """Refine a sign-changing bracket with bisection and verify the resulting residual."""
+    """The root in a sign-changing bracket, by Brent's method (Brent 1973, `zero`): it keeps a
+    bracket and takes an interpolation step only when it shrinks the bracket fast enough, else
+    it bisects, so it never leaves the bounds and always converges. It stops when the bracket
+    is `tolerance` + 4 eps |x| wide. A sign change that does not come near zero as the bracket
+    shrinks (a jump, a pole) is refused with ArithmeticError."""
     _validate_interval(lower, upper, tolerance)
     if max_iterations < 1:
         msg = "max_iterations must be positive"
         raise ValueError(msg)
-    f_lower = _evaluate(function, lower)
-    f_upper = _evaluate(function, upper)
-    if f_lower == 0:
-        return lower
-    if f_upper == 0:
-        return upper
-    if (f_lower < 0) == (f_upper < 0):
+    a, b = lower, upper
+    fa, fb = _evaluate(function, a), _evaluate(function, b)
+    if fa == 0:
+        return a
+    if fb == 0:
+        return b
+    if (fa < 0) == (fb < 0):
         msg = "bounds do not bracket a zero"
         raise ValueError(msg)
-
+    size = max(abs(fa), abs(fb))
+    c, fc = a, fa
+    d = e = b - a
     for _ in range(max_iterations):
-        midpoint = (lower + upper) / 2
-        f_midpoint = _evaluate(function, midpoint)
-        if f_midpoint == 0:
-            return midpoint
-        if upper - lower <= tolerance:
-            break
-        if (f_lower < 0) != (f_midpoint < 0):
-            upper, f_upper = midpoint, f_midpoint
-        else:
-            lower, f_lower = midpoint, f_midpoint
+        if (fb < 0) == (fc < 0):  # c is kept on the other side of the root from b
+            c, fc = a, fa
+            d = e = b - a
+        if abs(fc) < abs(fb):  # b is the best guess so far
+            a, b, c = b, c, b
+            fa, fb, fc = fb, fc, fb
+        step_tolerance = 2 * _EPSILON * abs(b) + tolerance / 2
+        middle = (c - b) / 2
+        if abs(middle) <= step_tolerance or fb == 0:
+            if fb != 0 and min(abs(fb), abs(fc)) > _JUMP * size:
+                msg = "zero search did not converge to a root"
+                raise ArithmeticError(msg)
+            return b
+        d, e = _brent_step((a, b, c), (fa, fb, fc), (d, e), middle, step_tolerance)
+        a, fa = b, fb
+        b += d if abs(d) > step_tolerance else math.copysign(step_tolerance, middle)
+        fb = _evaluate(function, b)
+    msg = "zero search did not converge within the iteration limit"
+    raise ArithmeticError(msg)
 
-    if upper - lower > tolerance:
-        msg = "zero search did not converge within the iteration limit"
-        raise ArithmeticError(msg)
-    midpoint = (lower + upper) / 2
-    f_midpoint = abs(_evaluate(function, midpoint))
-    if f_midpoint > max(abs(f_lower), abs(f_upper)):  # a pole grows; a root does not
-        msg = "zero search did not converge to a root"
-        raise ArithmeticError(msg)
-    return midpoint
+
+def _golden(function: Function, lower: float, upper: float, tolerance: float) -> Point:
+    """The least value of `function` on [lower, upper] by golden section: (x, f(x)) at the best
+    point it evaluated. Undefined values count as larger than any other."""
+
+    def value(x: float) -> float:
+        found = _value(function, x)
+        return math.inf if found is None else found
+
+    left = upper - _INVPHI * (upper - lower)
+    right = lower + _INVPHI * (upper - lower)
+    f_left, f_right = value(left), value(right)
+    best = min((f_left, left), (f_right, right))
+    # relative to the bounds' size, so a minimum between 0 and 1e-20 is found as well
+    scale = max(abs(lower), abs(upper))
+    for _ in range(300):
+        if upper - lower <= tolerance * scale or not lower < left < right < upper:
+            break
+        if f_left <= f_right:
+            upper, right, f_right = right, left, f_left
+            left = upper - _INVPHI * (upper - lower)
+            f_left = value(left)
+            best = min(best, (f_left, left))
+        else:
+            lower, left, f_left = left, right, f_right
+            right = lower + _INVPHI * (upper - lower)
+            f_right = value(right)
+            best = min(best, (f_right, right))
+    middle = (lower + upper) / 2
+    best = min(best, (value(middle), middle))
+    return best[1], best[0]
+
+
+def _touch(function: Function, lower: float, upper: float, size: float) -> float | None:
+    """A zero where the graph touches the axis between two samples, or None."""
+    x, smallest = _golden(lambda t: abs(function(t)), lower, upper, 1e-15)
+    return x if smallest <= _TOUCH * size else None
+
+
+def first_zero(
+    function: Function,
+    lower: float,
+    upper: float,
+    *,
+    tolerance: float = _X_TOLERANCE,
+    touches: bool = True,
+) -> float:
+    """The leftmost zero between the bounds: a sign change refined by `find_zero`, or with
+    `touches` a place where the graph touches the axis. ValueError if there is none."""
+    _validate_interval(lower, upper, tolerance)
+    points = _samples(function, lower, upper)
+    sizes = [abs(y) for _, y in points if y is not None]
+    if not sizes:
+        msg = "graph function is undefined between the bounds"
+        raise GraphEvaluationError(msg)
+    size = max(sizes)
+    # Where to look, by the left end of each search: a sample that is zero, a sign change
+    # between two samples, and (with `touches`) a sample nearer zero than its neighbours on
+    # the same side of the axis, an end sample included (a touch between it and the bound).
+    looks: list[tuple[float, int, int]] = []  # left end, kind (0 zero, 1 bracket, 2 touch), i
+    for index, (x, y) in enumerate(points):
+        if y is None:
+            continue
+        if y == 0:
+            looks.append((x, 0, index))
+            continue
+        before = points[index - 1][1] if index > 0 else None
+        if before is not None and before != 0 and (before < 0) != (y < 0):
+            looks.append((points[index - 1][0], 1, index))
+        if touches and _dips(points, index):
+            looks.append((points[max(index - 1, 0)][0], 2, index))
+    looks.sort()
+    best: float | None = None
+    for left, kind, index in looks:
+        if best is not None and left > best:
+            break  # every search left starts right of the zero found
+        found = _look(function, points, kind, index, (tolerance, size))
+        if found is not None and (best is None or found < best):
+            best = found
+    if best is None:
+        msg = "no zero between the bounds"
+        raise ValueError(msg)
+    return best
+
+
+def _dips(points: list[tuple[float, float | None]], index: int) -> bool:
+    """Sample `index` is nearer zero than the samples either side, all on one side of 0."""
+    y = points[index][1]
+    if y is None:
+        return False
+    neighbours = [points[n][1] for n in (index - 1, index + 1) if 0 <= n < len(points)]
+    return all(
+        other is not None and other != 0 and (other < 0) == (y < 0) and abs(y) <= abs(other)
+        for other in neighbours
+    )
+
+
+def _look(
+    function: Function,
+    points: list[tuple[float, float | None]],
+    kind: int,
+    index: int,
+    limits: tuple[float, float],
+) -> float | None:
+    """The zero one search finds, or None: a sample that is zero (kind 0), a sign change
+    refined by Brent's method (1), a touch (2)."""
+    tolerance, size = limits
+    if kind == 0:
+        return points[index][0]
+    if kind == 1:
+        try:
+            return find_zero(function, points[index - 1][0], points[index][0], tolerance=tolerance)
+        except ArithmeticError:
+            return None  # a pole or a jump
+    left = points[max(index - 1, 0)][0]
+    right = points[min(index + 1, len(points) - 1)][0]
+    return _touch(function, left, right, size)
 
 
 def derivative(function: Function, x: float) -> float:
@@ -104,48 +300,44 @@ def derivative(function: Function, x: float) -> float:
 def _extremum(
     function: Function, lower: float, upper: float, *, maximum: bool, tolerance: float
 ) -> Point:
+    """The least (greatest) value between the bounds: the best sample, refined between its
+    neighbours by golden section."""
     _validate_interval(lower, upper, tolerance)
-    ratio = (math.sqrt(5) - 1) / 2
-    left = upper - ratio * (upper - lower)
-    right = lower + ratio * (upper - lower)
-    f_left = _evaluate(function, left)
-    f_right = _evaluate(function, right)
-
-    for _ in range(128):
-        if upper - lower <= tolerance:
-            break
-        keep_left = f_left > f_right if maximum else f_left < f_right
-        if keep_left:
-            upper, right, f_right = right, left, f_left
-            left = upper - ratio * (upper - lower)
-            f_left = _evaluate(function, left)
-        else:
-            lower, left, f_left = left, right, f_right
-            right = lower + ratio * (upper - lower)
-            f_right = _evaluate(function, right)
-    x = (lower + upper) / 2
+    sign = -1.0 if maximum else 1.0
+    points = _samples(function, lower, upper)
+    defined = [(sign * y, index) for index, (_, y) in enumerate(points) if y is not None]
+    if not defined:
+        msg = "graph function is undefined between the bounds"
+        raise GraphEvaluationError(msg)
+    best_value, best = min(defined)  # the leftmost of equals
+    left = points[max(best - 1, 0)][0]
+    right = points[min(best + 1, SCAN)][0]
+    x, value = _golden(lambda t: sign * function(t), left, right, tolerance)
+    if value > best_value:  # the sample itself was better (an end, a corner)
+        x = points[best][0]
+    x = min(max(x, lower), upper)
     return x, _evaluate(function, x)
 
 
 def find_minimum(
-    function: Function, lower: float, upper: float, *, tolerance: float = 1e-8
+    function: Function, lower: float, upper: float, *, tolerance: float = 1e-10
 ) -> Point:
-    """Find a single local minimum inside a user-selected interval."""
+    """The least value between the bounds (the lowest of several turning points)."""
     return _extremum(function, lower, upper, maximum=False, tolerance=tolerance)
 
 
 def find_maximum(
-    function: Function, lower: float, upper: float, *, tolerance: float = 1e-8
+    function: Function, lower: float, upper: float, *, tolerance: float = 1e-10
 ) -> Point:
-    """Find a single local maximum inside a user-selected interval."""
+    """The greatest value between the bounds (the highest of several turning points)."""
     return _extremum(function, lower, upper, maximum=True, tolerance=tolerance)
 
 
 def find_intersection(
-    first: Function, second: Function, lower: float, upper: float, *, tolerance: float = 1e-9
+    first: Function, second: Function, lower: float, upper: float, *, tolerance: float = 1e-15
 ) -> Point:
-    """Find one intersection inside a user-selected x interval."""
-    x = find_zero(
+    """The leftmost intersection between the bounds, a crossing or a tangent touch."""
+    x = first_zero(
         lambda value: _evaluate(first, value) - _evaluate(second, value),
         lower,
         upper,
@@ -155,9 +347,9 @@ def find_intersection(
 
 
 def find_inflection(
-    function: Function, lower: float, upper: float, *, tolerance: float = 1e-7
+    function: Function, lower: float, upper: float, *, tolerance: float = 1e-12
 ) -> Point:
-    """Find an inflection by bracketing a sign change in a central second difference."""
+    """The leftmost inflection: where a central second difference changes sign."""
 
     def second_difference(x: float) -> float:
         step = 1e-3 * max(1.0, abs(x))
@@ -167,7 +359,7 @@ def find_inflection(
             + _evaluate(function, x - step)
         ) / step**2
 
-    x = find_zero(second_difference, lower, upper, tolerance=tolerance)
+    x = first_zero(second_difference, lower, upper, tolerance=tolerance, touches=False)
     return x, _evaluate(function, x)
 
 

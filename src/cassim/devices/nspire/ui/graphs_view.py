@@ -23,8 +23,9 @@ from cassim.device.math_layout import lines
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
-    graph_axis,
     graph_context,
+    graph_drag,
+    graph_pick,
     graph_tools,
 )
 from cassim.devices.nspire.pages.graphs import (
@@ -70,7 +71,25 @@ type _Box = tuple[float, float, float, float]  # left, top, width, height on the
 # often than not on a phone: Simon, Pixel 6, 2026-11-30), and a handle is as tall as a fingertip
 TOUCH_AXIS_REACH = 22.0
 TOUCH_AXIS_GAP = 24.0  # round the origin a drag stays a pan
-FINGER = 44.0
+FINGER = graph_pick.FINGER
+# The handle of each kind of thing a drag moves (`graph_pick` kind to the `graphs` verb)
+_HANDLE = {
+    graph_pick.POINT: "drag_point",
+    graph_pick.POINT_LABEL: "drag_pointlabel",
+    graph_pick.TEXT: "drag_text",
+    graph_pick.LABEL: "drag_label",
+    graph_pick.CURVE: "drag_curve",
+}
+# The mouse pointer over what a drag moves (Simon, 2026-12-05: "should the cursor change?"):
+# a four-way arrow for what moves anywhere, left-right for a point that slides along its curve,
+# and the device's diagonal arrow on a curve that a drag stretches (R8-B3)
+_CURSORS = {
+    "drag_point": ft.MouseCursor.RESIZE_LEFT_RIGHT,
+    "drag_pointlabel": ft.MouseCursor.MOVE,
+    "drag_text": ft.MouseCursor.MOVE,
+    "drag_label": ft.MouseCursor.MOVE,
+    "drag_curve": ft.MouseCursor.MOVE,
+}
 
 
 class _At:
@@ -80,11 +99,7 @@ class _At:
         self.local_position = local_position
 
 
-def _finger_sized(box: _Box) -> _Box:
-    """The box grown about its middle to a fingertip's height, and width if it is narrower."""
-    left, top, width, height = box
-    wide, tall = max(width, FINGER), max(height, FINGER)
-    return left - (wide - width) / 2, top - (tall - height) / 2, wide, tall
+_finger_sized = graph_pick.finger_sized
 
 
 class GraphsView:
@@ -105,6 +120,8 @@ class GraphsView:
         # handles are then as large as a fingertip
         self.text_scale: Callable[[], float] = lambda: 1.0
         self.touch: Callable[[], bool] = lambda: False
+        # CASSim's Settings: whether a drag on a curve rewrites its function (default on)
+        self.drag_curves: Callable[[], bool] = lambda: True
         self._width = 320.0
         self._height = 200.0
         self._plot_height = 100.0
@@ -116,6 +133,8 @@ class GraphsView:
         # a drag that starts on an axis, a kept point, text or a curve label belongs to its
         # handle: which is held, where its anchor was on the plot, and where the pointer was
         self._held: tuple[tuple[str, str], tuple[float, float], tuple[float, float]] | None = None
+        self._down: tuple[float, float] | None = None  # where the pointer went down on a handle
+        self._begun = False  # the held thing has moved: its undo step is kept
         self._handle_controls: dict[tuple[str, str], ft.GestureDetector] = {}
         self._anchors: dict[tuple[str, str], tuple[float, float]] = {}
         self._label_boxes: dict[str, _Box] = {}
@@ -123,6 +142,7 @@ class GraphsView:
         # on it rewrites the function (R8-B3, `graph_drag`): which, and where. Not by touch,
         # where a pan that began on a curve rewrote it (Simon, 2026-11-29).
         self._curve_hover: tuple[int, float, float] | None = None
+        self._curve_stretch = False  # a drag from there stretches the curve
         self._curve_to: tuple[float, float] | None = None
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
@@ -280,11 +300,13 @@ class GraphsView:
         changes only the window, so it redraws just this (not the entry line above it)."""
         self._graphs = graphs
         graphs.text_scale = self.text_scale()
+        graphs.drag_curves = self.drag_curves()
         self._origin = graphs.window.to_screen(0, 0, self._width, self._plot_height)
         scene = graphs.scene(self._width, self._plot_height, rough=self.rough)
         colours = graph_colours(self.theme)
         drawing = self._keep_drawing(canvas(scene, colours, self.text_scale()))
         labels = self._curve_labels(graphs, colours)
+        graphs.label_boxes = dict(self._label_boxes)  # where `graph_pick` finds them
         self._context_region.visible = True
         self._context_region.left = 0
         self._context_region.top = 0
@@ -363,8 +385,13 @@ class GraphsView:
             return
         if position is None:
             return
-        index = graph_actions.curve_at(graphs, position.x, position.y)
-        found = None if index is None else (index, position.x, position.y)
+        # The curve that a drag from here would take, by the rule every pointer uses: none
+        # over a label or a point, which keep their own handles, or with dragging graphs off
+        want = graph_pick.Want(graph_pick.drag_kinds(graphs, touch=False), fixed_points=False)
+        target = graph_pick.pick(graphs, position.x, position.y, graph_pick.MOUSE, want)
+        found = None
+        if target is not None and target.kind == graph_pick.CURVE:
+            found = (int(target.which), position.x, position.y)
         held = self._curve_hover
         if found is None and held is None:
             ft.context.disable_auto_update()
@@ -378,6 +405,7 @@ class GraphsView:
             ft.context.disable_auto_update()
             return
         self._curve_hover = found
+        self._curve_stretch = found is not None and graph_drag.stretches(graphs, *found)
         _, outer = self._handles(graphs)
         self._restack(graphs, outer)
 
@@ -414,9 +442,11 @@ class GraphsView:
         side = max(26 * scale, FINGER if self.touch() else 0.0)
         return ft.Container(
             ft.Semantics(
+                # the screen's own text colour: the menu accent was pale on the screen (Simon,
+                # 2026-12-05: "poor contrast")
                 content=ft.Icon(
                     ft.Icons.KEYBOARD_DOUBLE_ARROW_RIGHT,
-                    color=self.theme.menu_accent,
+                    color=self.theme.screen_text,
                     size=18 * scale,
                 ),
                 label="Show the entry line",
@@ -619,61 +649,40 @@ class GraphsView:
     # handles also move with the plot while the page pans or pinches it.
 
     def _handle_boxes(self, graphs: Graphs) -> dict[tuple[str, str], _Box]:
-        """Where each handle goes: (kind, which) to its box on the plot."""
-        if self._tool_active:
-            return {}  # a zoom tool or a trace has the plot: every drag moves the plane
+        """Where each handle goes: (kind, which) to its box on the plot. A handle only catches
+        a drag; which thing the drag then takes is `graph_pick`'s choice where it went down."""
+        if graphs.tools.grab is not None:
+            return {}  # the keypad's pointer holds something: drags move the plane
         boxes: dict[tuple[str, str], _Box] = {}
         width, height = self._width, self._plot_height
-        ox, oy = self._origin
         touch = self.touch()
-        if graphs.show_axes:
-            reach, gap = AXIS_REACH, AXIS_ORIGIN_GAP
-            if touch:
-                reach, gap = TOUCH_AXIS_REACH, TOUCH_AXIS_GAP
-            if 0 <= oy <= height:  # the x axis, either side of the origin
-                boxes["axis", "x-"] = (0, oy - reach, ox - gap, 2 * reach)
-                boxes["axis", "x+"] = (ox + gap, oy - reach, width - ox - gap, 2 * reach)
-            if 0 <= ox <= width:
-                boxes["axis", "y-"] = (ox - reach, 0, 2 * reach, oy - gap)
-                boxes["axis", "y+"] = (ox - reach, oy + gap, 2 * reach, height - oy - gap)
-            # The values at the ends of the axes and at their first ticks: a click picks
-            # one, and a click on the picked one opens it to be typed over (`graph_axis`).
-            named = graph_axis.labels(
-                Viewport(graphs.window, width, height),
-                graphs.show_end_values,
-                (graphs.x_scale, graphs.y_scale),
-                graph_axis.digits(graphs),
-                text_scale=self.text_scale(),
-            )
-            for name, label in named.items():
-                box = graph_axis.box(label, self.text_scale())
-                boxes["axis_label", name] = _finger_sized(box) if touch else box
+        # With a tool on (a zoom, a trace, Analyze Graph), a drag on a label, text or a point
+        # still moves it (Simon, 2026-12-05: "still can't move point labels?": the Analyze
+        # Graph tool stays on after its result); the axes and curves are the tool's
+        if graphs.show_axes and not self._tool_active:
+            self._axis_boxes(boxes)
         anchors: dict[tuple[str, str], tuple[float, float]] = {}
-        self._curve_handle(graphs, boxes, anchors)
-        for name, box in self._label_boxes.items():
-            boxes["drag_label", name] = _finger_sized(box) if touch else box
-            anchors["drag_label", name] = box[:2]  # the corner of the label
-        text_size = _TEXT_SIZE * self.text_scale()
-        for index, item in enumerate(graphs.texts):
-            sx, sy = graphs.window.to_screen(item.x, item.y, width, height)
-            reach = graph_actions.NEAR_PIXELS
-            across = max(8 * reach, 0.6 * text_size * len(item.text) + 2 * reach)
-            box = (sx - reach, sy - reach, across, max(4 * reach, 1.4 * text_size + 2 * reach))
-            boxes["drag_text", str(index)] = _finger_sized(box) if touch else box
-            anchors["drag_text", str(index)] = (sx, sy)  # where the text starts
-        for index, sx, sy in graph_actions.kept_points(graphs):
-            # last: a point on a label or an axis is taken
-            reach = max(graph_actions.POINT_REACH, FINGER / 2 if touch else 0.0)
-            boxes["drag_point", str(index)] = (sx - reach, sy - reach, 2 * reach, 2 * reach)
-            anchors["drag_point", str(index)] = (sx, sy)
-        # A point's label, over its point's handle: a finger on the label took the point,
-        # which slid along its curve, and the label could not be moved off what it covered.
-        size = graph_analyze.POINT_LABEL_SIZE * self.text_scale()
-        for index, _, (lx, ly), text in graph_analyze.point_labels(
-            graphs, Viewport(graphs.window, width, height)
-        ):
-            boxes["drag_pointlabel", str(index)] = (lx, ly, 0.6 * size * len(text), 1.4 * size)
-            anchors["drag_pointlabel", str(index)] = (lx, ly)
+        if not self._tool_active:
+            self._curve_handle(graphs, boxes, anchors)
+        reach = graph_pick.TOUCH if touch else graph_pick.MOUSE
+        # The values at the ends of the axes and at their first ticks: a click picks one, and
+        # a click on the picked one opens it to be typed over (`graph_axis`). Then the labels,
+        # texts and points' labels, as `graph_pick` has them, in the order they are drawn
+        for kind, which, box, anchor in graph_pick.boxes(graphs):
+            if kind == graph_pick.AXIS_VALUE:
+                if not self._tool_active:
+                    boxes["axis_label", which] = _finger_sized(box) if touch else box
+                continue
+            key = (_HANDLE[kind], which)
+            boxes[key] = graph_pick.hit_box(box, reach)
+            anchors[key] = anchor
+        for index, sx, sy, movable in graph_pick.points(graphs):
+            if not movable:
+                continue  # a zero or a maximum stays where it is worked out
+            radius = graph_pick.DOT + reach.point
+            key = ("drag_point", str(index))
+            boxes[key] = (sx - radius, sy - radius, 2 * radius, 2 * radius)
+            anchors[key] = (sx, sy)
         self._anchors = anchors
         shown: dict[tuple[str, str], _Box] = {}
         for key, (x, y, w, h) in boxes.items():  # the part of each that is on the plot
@@ -682,6 +691,20 @@ class GraphsView:
             if right > left and bottom > top:
                 shown[key] = (left, top, right - left, bottom - top)
         return shown
+
+    def _axis_boxes(self, boxes: dict[tuple[str, str], _Box]) -> None:
+        """The axes' handles, either side of the origin (a drag along one rescales it)."""
+        width, height = self._width, self._plot_height
+        ox, oy = self._origin
+        reach, gap = AXIS_REACH, AXIS_ORIGIN_GAP
+        if self.touch():
+            reach, gap = TOUCH_AXIS_REACH, TOUCH_AXIS_GAP
+        if 0 <= oy <= height:  # the x axis, either side of the origin
+            boxes["axis", "x-"] = (0, oy - reach, ox - gap, 2 * reach)
+            boxes["axis", "x+"] = (ox + gap, oy - reach, width - ox - gap, 2 * reach)
+        if 0 <= ox <= width:
+            boxes["axis", "y-"] = (ox - reach, 0, 2 * reach, oy - gap)
+            boxes["axis", "y+"] = (ox - reach, oy + gap, 2 * reach, height - oy - gap)
 
     def _curve_handle(
         self,
@@ -714,6 +737,12 @@ class GraphsView:
                 handle = self._new_handle(key)
                 self._handle_controls[key] = handle
             handle.left, handle.top, handle.width, handle.height = left, top, width, height
+            if key[0] == "drag_curve":
+                handle.mouse_cursor = (
+                    ft.MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT
+                    if self._curve_stretch
+                    else ft.MouseCursor.MOVE
+                )
             (inner if key[0] in ("axis", "axis_label") else outer).append(handle)
         return inner, outer
 
@@ -721,10 +750,8 @@ class GraphsView:
         handle = ft.GestureDetector(
             content=ft.Container(bgcolor=HIT),
             drag_interval=16,
-            # as the region under it; a curve shows the device's four-way move cursor (R8-B3)
-            mouse_cursor=ft.MouseCursor.MOVE
-            if key[0] == "drag_curve"
-            else ft.MouseCursor.CONTEXT_MENU,
+            # what a drag moves shows a move cursor; the axes are as the region under them
+            mouse_cursor=_CURSORS.get(key[0], ft.MouseCursor.CONTEXT_MENU),
             exclude_from_semantics=True,
         )
 
@@ -738,6 +765,7 @@ class GraphsView:
             handle.on_tap = lambda _: self._act("graphs", f"axis_tap:{key[1]}")
             return handle
         if key[0] != "axis":
+            handle.on_pan_down = lambda event: self._handle_down(key, event)
             handle.on_pan_start = start
             handle.on_pan_update = self._handle_update
             handle.on_pan_end = self._handle_end
@@ -751,21 +779,44 @@ class GraphsView:
             handle.on_vertical_drag_end = self._handle_end
         return handle
 
+    def _handle_down(self, key: tuple[str, str], event: ft.DragDownEvent) -> None:
+        """Where the pointer went down on a handle: a drag is known only once it has moved a
+        little (18 px for a finger), and what it takes is what was under it at the start."""
+        ft.context.disable_auto_update()  # see `_live_update`
+        handle = self._handle_controls.get(key)
+        if handle is not None:
+            left, top = cast("float", handle.left), cast("float", handle.top)
+            self._down = (left + event.local_position.x, top + event.local_position.y)
+
     def _handle_start(self, key: tuple[str, str], event: ft.DragStartEvent) -> None:
         ft.context.disable_auto_update()  # see `_live_update`
         handle = self._handle_controls.get(key)
-        if handle is None:
+        graphs = self._graphs
+        down, self._down = self._down, None
+        if handle is None or graphs is None:
             return
         at = (event.global_position.x, event.global_position.y)
+        left, top = cast("float", handle.left), cast("float", handle.top)
+        start = down or (left + event.local_position.x, top + event.local_position.y)
         if key[0] == "axis":  # where on the plot the pointer is
-            left, top = cast("float", handle.left), cast("float", handle.top)
             here = (left + event.local_position.x, top + event.local_position.y)
-        elif key in self._anchors:
-            # where the thing itself is, not its box: at an edge the box is cut to the plot
-            here = self._anchors[key]
         else:
-            return
+            # What the drag takes is `graph_pick`'s choice at the place it started, not
+            # whichever handle is on top there (Simon, 2026-12-05: "the wrong element gets
+            # selected for moving")
+            touch = self.touch()
+            want = graph_pick.Want(graph_pick.drag_kinds(graphs, touch=touch), fixed_points=False)
+            if self._tool_active:
+                want = graph_pick.Want(want.kinds - {graph_pick.CURVE}, fixed_points=False)
+            reach = graph_pick.TOUCH if touch else graph_pick.MOUSE
+            target = graph_pick.pick(graphs, *start, reach, want)
+            if target is None:
+                return
+            key = (_HANDLE[target.kind], target.which)
+            # where the thing itself is, not its box: at an edge the box is cut to the plot
+            here = start if target.kind == graph_pick.CURVE else target.anchor
         self._held = (key, here, at)
+        self._begun = False
         self._axis_at = here
 
     def _handle_update(self, event: ft.DragUpdateEvent) -> None:
@@ -782,6 +833,9 @@ class GraphsView:
         elif kind == "drag_curve":  # the function is rewritten when the drag ends
             self._curve_to = (x, y)
         else:
+            if not self._begun:  # the whole drag is one undo step
+                self._begun = True
+                self._act("graphs", "drag_begin:")
             self._act("graphs", f"{kind}:{which},{x:.17g},{y:.17g}")
 
     def _handle_end(self, _: ft.DragEndEvent) -> None:
@@ -832,34 +886,27 @@ class GraphsView:
         self._finger_until = 0.0  # a long press: no pan comes of it
         target, position = empty, event.local_position
         if self._graphs is not None and position is not None:
-            near = FINGER / 2 if self.touch() else graph_actions.NEAR_PIXELS
-            found = graph_context.target_at(self._graphs, position.x, position.y, near)
+            reach = graph_pick.TOUCH if self.touch() else graph_pick.MOUSE
+            found = graph_context.target_at(self._graphs, position.x, position.y, reach)
             target = empty if found == "plot" else found
         self._act("context_menu", graph_context.PREFIX + target)
 
     def _handle_context(
         self, key: tuple[str, str], event: ft.TapEvent | ft.LongPressStartEvent | None = None
     ) -> None:
-        """A right click or a long press on a handle: the menu of what the handle moves. On an
-        axis's strip a graph under the pointer comes first: a curve that runs along an axis
-        (sin x) would otherwise never get its own menu."""
+        """A right click or a long press on a handle: the menu of what `graph_pick` finds there,
+        as for a drag. On an axis's strip a graph under the pointer comes first: a curve that
+        runs along an axis (sin x) would otherwise never get its own menu."""
         kind, which = key
         self._finger_until = 0.0  # a long press: no pan comes of it
         handle = self._handle_controls.get(key)
         position = None if event is None else event.local_position
-        if kind == "axis" and handle is not None and position is not None:
-            self._context(
-                cast(
-                    "ft.TapEvent",
-                    _At(
-                        ft.Offset(
-                            cast("float", handle.left) + position.x,
-                            cast("float", handle.top) + position.y,
-                        )
-                    ),
-                ),
-                empty="axis",
+        if handle is not None and position is not None:
+            at = ft.Offset(
+                cast("float", handle.left) + position.x, cast("float", handle.top) + position.y
             )
+            empty = "axis" if kind in ("axis", "axis_label") else "plot"
+            self._context(cast("ft.TapEvent", _At(at)), empty=empty)
             return
         target = {
             "axis": "axis",

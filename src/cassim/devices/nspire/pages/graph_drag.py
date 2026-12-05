@@ -18,7 +18,9 @@ The keypad does the same (Simon, 2026-12-05; guessed from the device's touchpad,
 in emulator check 6, run 9, part G): with the keypad's pointer on a curve, a click of the centre
 key takes hold of it (`grab`), the arrows move the point taken, by the zoom pointer's step, and
 the curve follows by the same rule as a mouse drag, drawn as it will be; a click, Enter or the
-centre key lets it go as one undo step, and Esc puts it back.
+centre key lets it go as one undo step, and Esc puts it back. The keypad takes a label, a
+point or text the same way (`graph_pick` decides what is under the pointer), and a setting in
+CASSim's Settings turns curve dragging off (`Graphs.drag_curves`; decision 0034, items 13-16).
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from typing import TYPE_CHECKING
 from cassim.core import ast
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
-from cassim.devices.nspire.pages import graph_actions
+from cassim.devices.nspire.pages import graph_actions, graph_pick
 from cassim.devices.nspire.pages.graph_tools import Grab
 from cassim.graph.sampling import sample_function
 from cassim.graph.scene import Dots, Label, Shape, Stroke
@@ -42,7 +44,6 @@ if TYPE_CHECKING:
     from cassim.graph.sampling import Viewport
 
 VERTEX_REACH = 20.0  # px from a parabola's vertex where a drag translates it (a guess)
-GRAB_REACH = 12.0  # px from a curve where the keypad's pointer takes it (a guess)
 _POINTER_STEPS = 160  # an arrow moves a held curve's point 1/160 of the plot, as the zoom pointer
 _MINUS = ("-", "−")
 
@@ -238,8 +239,7 @@ def _moved(  # noqa: PLR0913, PLR0917
     (gx0, gy0), (gx1, gy1) = _graph_point(graphs, x0, y0), _graph_point(graphs, x1, y1)
     found = family(expression)
     if isinstance(found, Sine):
-        phase = found.b * (gx0 - found.h)
-        if abs(math.sin(phase)) < math.sqrt(0.5):  # nearer a zero: a translation
+        if not _stretched(graphs, found, x0, y0):  # nearer a zero: a translation
             moved: Sine | Parabola | Line = Sine(
                 found.a, found.b, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2)
             )
@@ -252,8 +252,7 @@ def _moved(  # noqa: PLR0913, PLR0917
             moved = Sine(a, b or found.b, found.h, found.k)
         return None if moved == found else moved
     if isinstance(found, Parabola):
-        vx, vy = graphs.window.to_screen(found.h, found.k, *graphs.viewport_size)
-        if math.hypot(x0 - vx, y0 - vy) <= VERTEX_REACH:
+        if not _stretched(graphs, found, x0, y0):
             moved = Parabola(found.a, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2))
         else:  # up and down about the vertex, through the pointer
             span = (gx1 - found.h) ** 2
@@ -266,6 +265,26 @@ def _moved(  # noqa: PLR0913, PLR0917
     if abs(gx1 - gx0) < 0.005 and abs(gy1 - gy0) < 0.005:  # noqa: PLR2004
         return None
     return gx1 - gx0, gy1 - gy0
+
+
+def _stretched(graphs: Graphs, found: Sine | Parabola | Line | None, x: float, y: float) -> bool:
+    """A drag that grabs this curve at screen point (x, y) stretches it (a sine near a maximum
+    or minimum, a parabola on its arm); any other translates it."""
+    if isinstance(found, Sine):
+        gx, _ = _graph_point(graphs, x, y)
+        return abs(math.sin(found.b * (gx - found.h))) >= math.sqrt(0.5)
+    if isinstance(found, Parabola):
+        vx, vy = graphs.window.to_screen(found.h, found.k, *graphs.viewport_size)
+        return math.hypot(x - vx, y - vy) > VERTEX_REACH
+    return False
+
+
+def stretches(graphs: Graphs, index: int, x: float, y: float) -> bool:
+    """Whether grabbing curve `index` at screen point (x, y) would stretch it: the pointer then
+    shows a diagonal arrow, as the device's does (R8-B3), and a four-way one for a move."""
+    if not 0 <= index < len(graphs.functions):
+        return False
+    return _stretched(graphs, family(graphs.functions[index].expression), x, y)
 
 
 def _moved_function(function: Callable[[float], float], moved: Moved) -> Callable[[float], float]:
@@ -286,8 +305,8 @@ def drag_curve(
     graphs: Graphs, index: int, start: tuple[float, float], end: tuple[float, float]
 ) -> None:
     """Rewrite function `index` for a drag of its curve from screen point `start` to `end`."""
-    if not 0 <= index < len(graphs.functions):
-        return
+    if not graphs.drag_curves or not 0 <= index < len(graphs.functions):
+        return  # dragging graphs is off (CASSim's Settings)
     entry = graphs.functions[index]
     if not entry.expression:
         return
@@ -301,29 +320,53 @@ def drag_curve(
 
 
 def grab(graphs: Graphs, x: float, y: float) -> bool:
-    """A click by the keypad's pointer at screen point (x, y) with no tool on: on a curve it
-    takes hold of it; while one is held it lets it go. False when there is nothing to take."""
+    """A click by the keypad's pointer at screen point (x, y) with no tool on: it takes hold of
+    what `graph_pick` finds there (a curve, while dragging graphs is on; a point's label, a
+    point, text or a curve's label); while one is held it lets it go. False when there is
+    nothing to take."""
     state = graphs.tools
     if state.grab is not None:
         drop(graphs)
         return True
-    index = graph_actions.curve_at(graphs, x, y, GRAB_REACH)
-    if index is None or not graphs.functions[index].expression:
+    want = graph_pick.Want(graph_pick.drag_kinds(graphs, touch=False), fixed_points=False)
+    target = graph_pick.pick(graphs, x, y, graph_pick.KEYPAD, want)
+    if target is None:
+        return False
+    if target.kind != graph_pick.CURVE:
+        state.grab = Grab(-1, target.anchor, target.anchor, (target.kind, target.which))
+        return True
+    index = int(target.which)
+    if not graphs.functions[index].expression:
         return False
     state.grab = Grab(index, (x, y), (x, y))
     return True
 
 
 def drop(graphs: Graphs) -> None:
-    """Let the held curve go: its function is rewritten, as one undo step."""
+    """Let what is held go: a curve's function is rewritten, as one undo step (a point, a
+    label or text has already moved, step by step, in one undo step)."""
     held, graphs.tools.grab = graphs.tools.grab, None
-    if held is not None and held.at != held.start:
+    if held is not None and held.target is None and held.at != held.start:
         drag_curve(graphs, held.index, held.start, held.at)
 
 
+def move_object(graphs: Graphs, target: tuple[str, str], x: float, y: float) -> None:
+    """Put a point, a point's label, text or a curve's label (`graph_pick` kind, which) with
+    its anchor at screen point (x, y)."""
+    kind, which = target
+    if kind == graph_pick.POINT:
+        graph_actions.move_point(graphs, int(which), x)
+    elif kind == graph_pick.POINT_LABEL:
+        graph_actions.move_point_label(graphs, int(which), x, y)
+    elif kind == graph_pick.TEXT:
+        graph_actions.move_text(graphs, int(which), x, y)
+    elif kind == graph_pick.LABEL:
+        graph_actions.place_label(graphs, which, x, y)
+
+
 def key(graphs: Graphs, binding: Binding) -> bool:
-    """A key while a curve is held: the arrows move it, Enter or the centre key lets it go, Esc
-    puts it back. Every other key waits until it is let go. False when no curve is held."""
+    """A key while something is held: the arrows move it, Enter or the centre key lets it go,
+    Esc puts it back. Every other key waits until it is let go. False when nothing is held."""
     state = graphs.tools
     held = state.grab
     if held is None:
@@ -336,10 +379,17 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         dx, dy = moves[action]
         x, y = held.at
         held.at = (min(max(x + dx, 0.0), width), min(max(y + dy, 0.0), height))
+        if held.target is not None:
+            if not held.moved:
+                graphs.remember()  # the whole move is one undo step
+                held.moved = True
+            move_object(graphs, held.target, *held.at)
     elif action in ("enter", "select"):
         drop(graphs)
     elif action == "escape":
         state.grab = None
+        if held.target is not None and held.moved:
+            graphs.take_back()
     return True
 
 
@@ -355,6 +405,8 @@ def grab_shapes(
     """While a curve is held: the curve where it will go, the point held, and the new function
     at the lower left (the old curve is drawn grey by the page)."""
     held = graphs.tools.grab
+    if held is not None and held.target is not None:
+        return (Dots((held.at,), "ink", 7),)  # the thing itself is drawn where it now is
     if held is None or not 0 <= held.index < len(graphs.functions):
         return ()
     entry = graphs.functions[held.index]
