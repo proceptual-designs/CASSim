@@ -1129,9 +1129,9 @@ class AppState:
         elif (
             binding.action == "select"
             and (graphs := self.graphs) is not None
-            and graph_drag.held_index(graphs) is not None
+            and graphs.tools.grab is not None
         ):
-            return False  # the centre key lets a held curve go
+            return False  # the centre key lets what the pointer holds go (a label too: TIN-G7)
         elif binding == RETURN and self._can_add_row():
             self._run(Binding("grid_add", "row"))  # the keypad's return, as alt+Enter
         else:

@@ -175,9 +175,15 @@ def test_with_dragging_graphs_off_a_curve_is_not_taken_but_a_label_is() -> None:
     """Simon, 2026-12-05: a setting to turn curve dragging off; labels and points still move."""
     graphs = _graphs([lambda x: 0.0])
     graphs.drag_curves = False
-    assert not graph_drag.grab(graphs, 50, 150)
+    assert not graph_drag.press(graphs, 50, 150, "keypad")
+    assert graph_drag.grab(graphs, 50, 150)  # the keypad's click takes the plane instead
+    assert graphs.tools.grab is not None
+    assert graphs.tools.grab.target == (graph_drag.PLANE, "")
+    graphs.tools.grab = None
     graphs.label_boxes["f1"] = (100.0, 140.0, 80.0, 20.0)
     assert graph_drag.grab(graphs, 110, 150)
+    assert graphs.tools.grab is not None
+    assert graphs.tools.grab.target == ("label", "f1")
     graphs.tools.grab = None
     assert graph_pick.CURVE not in graph_pick.drag_kinds(graphs, touch=False)
     graphs.drag_curves = True
@@ -370,7 +376,11 @@ def test_a_drag_from_a_worked_out_point_takes_nothing_so_it_pans() -> None:
     graphs.objects.append(AnalysisObject("zero", ("f1",), (-2.0, 2.0)))  # (0, 0): (200, 150)
     kinds = graph_pick.drag_kinds(graphs, touch=False)
     assert graph_pick.drag_target(graphs, 201, 149, graph_pick.MOUSE, kinds) is None
-    assert not graph_drag.grab(graphs, 201, 149)
+    assert not graph_drag.press(graphs, 201, 149, "keypad")
+    assert graph_drag.grab(graphs, 201, 149)  # the keypad's click takes the plane there
+    assert graphs.tools.grab is not None
+    assert graphs.tools.grab.target == (graph_drag.PLANE, "")
+    graphs.tools.grab = None
     beside = graph_pick.drag_target(graphs, 260, 90, graph_pick.MOUSE, kinds)
     assert beside is not None
     assert beside.kind == graph_pick.CURVE

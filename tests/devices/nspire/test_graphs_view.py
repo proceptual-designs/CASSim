@@ -13,7 +13,13 @@ from cassim.app.theme import DARK, THEMES, contrast
 from cassim.core.session import Session
 from cassim.device.editor import Kind
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_pick, graph_tools
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_drag,
+    graph_pick,
+    graph_tools,
+)
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, Graphs
 from cassim.devices.nspire.ui.graphs_view import (
@@ -344,27 +350,35 @@ def test_a_drag_that_starts_on_a_curve_moves_the_plane_not_the_curve() -> None:
     assert graphs.functions[0].expression == "x^2"
 
 
-def _moved(actions: list[tuple[Action, str]]) -> tuple[str, tuple[float, float]]:
-    """The one move sent: what was moved, and to where on the plot (after the undo step that
-    a drag's first move asks for)."""
-    assert actions[0] == ("graphs", "drag_begin:")
-    ((action, argument),) = actions[1:]
-    assert action == "graphs"
-    what, x, y = argument.rsplit(",", 2)
-    return what, (float(x), float(y))
+def _moved(graphs: Graphs, actions: list[tuple[Action, str]]) -> tuple[str, tuple[float, float]]:
+    """The one drag sent (FR-GRAPH-008: a press, a move and a release, as every pointer sends),
+    done on the page: what it held, and where that thing's anchor was taken on the plot."""
+    assert [action for action, _ in actions] == ["graphs"] * 3
+    press, move, release = (argument for _, argument in actions)
+    assert press.startswith("press:")
+    assert move.startswith("move:")
+    assert release == "release:"
+    graph_tools.perform(graphs, press)
+    graph_tools.perform(graphs, move)
+    held = graphs.tools.grab
+    assert held is not None
+    assert held.target is not None
+    graph_tools.perform(graphs, release)
+    assert graphs.tools.grab is None
+    return f"drag_{held.target[0]}:{held.target[1]}", held.at
 
 
 def test_a_drag_on_a_label_or_a_kept_point_moves_it() -> None:
     view, graphs, actions = _drawn("x^2")
     left, top = view._label_boxes["f1"][:2]
     _drag(view, (left + 5, top + 4), (left + 45, top + 34))
-    assert _moved(actions) == ("drag_label:f1", pytest.approx((left + 40, top + 30)))
+    assert _moved(graphs, actions) == ("drag_label:f1", pytest.approx((left + 40, top + 30)))
     actions.clear()
     graphs.objects.append(AnalysisObject("point", ("f1",), (1.0,)))
     view.refresh(graphs, 400, 440)  # the point gets its handle
     point = graphs.window.to_screen(1, 1, 400, view._plot_height)
     _drag(view, (point[0] + 3, point[1] - 2), (point[0] + 23, point[1] - 2))
-    assert _moved(actions) == ("drag_point:0", pytest.approx((point[0] + 20, point[1])))
+    assert _moved(graphs, actions) == ("drag_point:0", pytest.approx((point[0] + 20, point[1])))
 
 
 def test_a_drag_on_an_axis_rescales_about_the_origin() -> None:
@@ -423,7 +437,7 @@ def test_a_handle_cut_by_the_edge_still_holds_its_thing_where_it_is() -> None:
     left, top, _, _ = (cast("float", v) for v in _box(view._handle_controls["drag_point", "0"]))
     assert left == 0  # cut at the edge
     _drag(view, (3, top + 4), (23, top + 4))  # 20 px right
-    what, (x, _) = _moved(actions)
+    what, (x, _) = _moved(graphs, actions)
     assert what == "drag_point:0"
     assert x == pytest.approx(25)
 
@@ -661,7 +675,7 @@ def test_a_points_label_is_dragged_by_itself() -> None:
     assert math.hypot(left + 6 - px, top + 6 - py) < graph_pick.TOUCH.point  # in the point's reach
     actions.clear()
     _drag(view, (left + 6, top + 6), (left + 46, top - 24))
-    assert _moved(actions) == ("drag_pointlabel:0", pytest.approx((left + 40, top - 30)))
+    assert _moved(graphs, actions) == ("drag_pointlabel:0", pytest.approx((left + 40, top - 30)))
     graph_tools.perform(graphs, f"drag_pointlabel:0,{left + 40},{top - 30}")
     assert graphs.objects[0].bounds == (2.0,)  # the point has not moved
     assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
@@ -760,21 +774,29 @@ def _hover(view: GraphsView, x: float, y: float) -> None:
 
 def test_with_a_mouse_a_drag_that_starts_on_a_curve_rewrites_it() -> None:
     """FR-GRAPH-008 (R8-B3): the mouse over a curve gives it a handle there; a drag from it
-    sends where it was grabbed and where it was let go, once, when it ends."""
+    presses there, moves, and lets go, as every pointer does (`graph_drag`); the curve is drawn
+    where it will go meanwhile and rewritten when it is let go, as one undo step."""
     view, graphs, actions = _drawn("x^2")
     on_curve = graphs.window.to_screen(3, 9, 400, view._plot_height)
     _hover(view, *on_curve)
     assert _handle_at(view, *on_curve) == ("drag_curve", "0")
     _drag(view, on_curve, (on_curve[0] + 20, on_curve[1] + 10))
-    ((action, argument),) = actions
-    assert action == "graphs"
-    verb, _, rest = argument.partition(":")
-    assert verb == "drag_curve"
-    which, *points = rest.split(",")
-    assert which == "0"
-    assert [float(v) for v in points] == pytest.approx(
-        [on_curve[0], on_curve[1], on_curve[0] + 20, on_curve[1] + 10]
+    press, move, release = (argument for _, argument in actions)
+    assert press == f"press:mouse,{on_curve[0]:.17g},{on_curve[1]:.17g}"
+    assert [float(v) for v in move.removeprefix("move:").split(",")] == pytest.approx(
+        [on_curve[0] + 20, on_curve[1] + 10]
     )
+    assert release == "release:"
+    graph_tools.perform(graphs, press)
+    graph_tools.perform(graphs, move)
+    tool = graphs.scene(400, view._plot_height).layer("tool")
+    assert tool is not None
+    assert any("f1(x)=" in getattr(shape, "text", "") for shape in tool.shapes)
+    assert graphs.functions[0].expression == "x^2"  # not yet
+    graph_tools.perform(graphs, release)
+    assert graphs.functions[0].expression != "x^2"
+    assert graphs.undo()
+    assert graphs.functions[0].expression in ("x^2", "x^(2)")
 
 
 def test_by_touch_a_curve_gets_no_handle() -> None:
@@ -961,7 +983,7 @@ def test_a_label_drag_is_one_undo_step_and_saved_with_the_page() -> None:
         if action == "graphs":
             graph_tools.perform(graphs, argument)
     assert "f1" in graphs.label_places
-    assert [argument for _, argument in actions].count("drag_begin:") == 1
+    assert [argument.partition(":")[0] for _, argument in actions] == ["press", "move", "release"]
     assert graphs.undo()
     assert "f1" not in graphs.label_places
     assert graphs.redo()
@@ -996,4 +1018,108 @@ def test_a_drag_takes_what_was_under_the_pointer_when_it_went_down() -> None:
     )
     assert view._held is not None
     assert view._held[0] == key
-    assert view._held[1] == pytest.approx((left, top))
+    assert view._held[1] == pytest.approx(down)  # the press is where it went down
+    graph_tools.perform(_graphs, _actions[-1][1])
+    held = _graphs.tools.grab
+    assert held is not None
+    assert held.target == ("label", "f1")
+    assert held.at == pytest.approx((left, top))
+
+
+def test_a_drag_from_a_zero_on_an_axis_pans() -> None:
+    """TIN-G9, FR-GRAPH-008 (Simon, 2026-12-05, of a drag from a zero: "this resizes the axis"):
+    the axis's handle is cut round a worked-out point on it, so a drag from the zero goes to the
+    plane; either side of it the axis still rescales."""
+    for touch in (False, True):
+        view, graphs, actions = _drawn("x-2")
+        view.touch = lambda touch=touch: touch
+        graphs.objects.append(AnalysisObject("zero", ("f1",), (0.5, 4.0)))  # (2, 0)
+        view.refresh(graphs, 400, 440)
+        zero = graphs.window.to_screen(2, 0, 400, view._plot_height)
+        assert (_handle_at(view, *zero) or ("",))[0] != "axis"
+        ox, oy = view._origin
+        for start in (zero, (zero[0] - 3, zero[1] - 2)):
+            actions.clear()
+            _drag(view, start, (start[0] + 20, start[1] + 10))  # a pan, by the viewer or a step
+            ((action, argument),) = actions
+            assert action == "graphs_gesture"
+            assert argument.split(",")[:3] == ["20", "10", "1"]
+        near = ox + (zero[0] - ox) * 0.3  # between the origin and the zero, clear of the tick 1
+        assert touch or _handle_at(view, near, oy - 3) == ("axis", "x+")
+        assert ("axis", "x+") in view._handle_controls
+        # beyond it, the next piece (by touch the gap and the cut meet: it is the first)
+        assert _handle_at(view, zero[0] + 60, oy) == ("axis", "x+" if touch else "x+2")
+        assert _handle_at(view, ox - 100, oy) == ("axis", "x-")  # the other side is whole
+        _drag(view, (zero[0] + 60, oy), (zero[0] + 30, oy))  # the far piece still rescales
+        assert actions[-1][0] == "graphs_gesture"
+        assert actions[-1][1].endswith(",x")
+
+
+def _long(view: GraphsView, x: float, y: float) -> None:
+    view._long_press(
+        cast("ft.LongPressStartEvent", SimpleNamespace(local_position=ft.Offset(x, y)))
+    )
+
+
+def _hold_move(view: GraphsView, x: float, y: float) -> None:
+    view._hold_move(
+        cast("ft.LongPressMoveUpdateEvent", SimpleNamespace(local_position=ft.Offset(x, y)))
+    )
+
+
+def test_by_touch_a_hold_on_a_curve_takes_it_and_a_still_hold_opens_its_menu() -> None:
+    """TIN-G6, FR-GRAPH-008 (Simon, 2026-12-05): by touch a quick drag from a curve still pans;
+    a hold of half a second on it takes the curve, which then follows the finger and is
+    rewritten when it lifts, as a mouse drag; a hold that does not move opens the curve's menu
+    when the finger lifts. A hold off every curve opens the menu at once."""
+    view, graphs, actions = _drawn("x^2")
+    view.touch = lambda: True
+    view.refresh(graphs, 400, 440)
+    arm = graphs.window.to_screen(-2.5, 6.25, 400, view._plot_height)
+    _long(view, *arm)
+    assert actions == [("graphs", f"press:hold,{arm[0]:.17g},{arm[1]:.17g}")]
+    graph_tools.perform(graphs, actions[0][1])
+    assert graph_drag.held_index(graphs) == 0
+    _hold_move(view, arm[0] + 2, arm[1] - 2)  # a tremble: not yet a drag
+    assert len(actions) == 1
+    _hold_move(view, arm[0], arm[1] - 30)
+    view._hold_end()
+    assert [argument.partition(":")[0] for _, argument in actions] == ["press", "move", "release"]
+    for _, argument in actions[1:]:
+        graph_tools.perform(graphs, argument)
+    assert graphs.functions[0].expression != "x^2"
+    actions.clear()
+    arm = graphs.window.to_screen(-2.5, graphs.functions[0].compiled(-2.5), 400, 440)  # ty: ignore[call-non-callable]
+    view.refresh(graphs, 400, 440)
+    _long(view, *arm)
+    view._hold_end()  # it did not move
+    assert [argument for _, argument in actions[1:]] == [
+        "cancel:",
+        "graphs_context_graph:f1",
+    ]
+    actions.clear()
+    _long(view, 30, 300)  # off every curve: the plot's menu at once
+    assert actions == [("context_menu", "graphs_context_plot")]
+    view.touch = lambda: False  # with a mouse a long press is the menu, as before
+    actions.clear()
+    _long(view, *arm)
+    assert actions == [("context_menu", "graphs_context_graph:f1")]
+
+
+def test_the_keypad_pointer_is_a_mouse_in_the_views_frame() -> None:
+    """FR-GRAPH-008: the keypad's pointer, in the view's frame (the plot lies under the entry
+    line), shows what a click would take; holding something, it moves it; a click off the
+    plot lets go."""
+    view, graphs, actions = _drawn("x^2")
+    top = view._plot_top
+    left, label_top = view._label_boxes["f1"][:2]
+    assert view.pointer_at(left + 5, top / 2) == ""  # the entry line is above the plot
+    assert view.pointer_at(left + 5, top + label_top + 5) == "move"
+    assert view.pointer_at(30, top + 300) == ""
+    assert not actions
+    graph_tools.perform(graphs, f"grab:{left + 5},{label_top + 5}")
+    view.refresh(graphs, 400, 440)
+    assert view.pointer_at(left + 25, top + label_top + 5) == "move"
+    assert actions == [("graphs", f"move:{left + 25:.17g},{label_top + 5:.17g}")]
+    assert view.click_at(5, top / 2)  # off the plot while holding: lets go
+    assert actions[-1] == ("graphs", "release:")
