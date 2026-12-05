@@ -18,7 +18,9 @@ The keypad does the same (Simon, 2026-12-05; guessed from the device's touchpad,
 in emulator check 6, run 9, part G): with the keypad's pointer on a curve, a click of the centre
 key takes hold of it (`grab`), the arrows move the point taken, by the zoom pointer's step, and
 the curve follows by the same rule as a mouse drag, drawn as it will be; a click, Enter or the
-centre key lets it go as one undo step, and Esc puts it back.
+centre key lets it go as one undo step, and Esc puts it back. The keypad takes a label, a
+point or text the same way (`graph_pick` decides what is under the pointer), and a setting in
+CASSim's Settings turns curve dragging off (`Graphs.drag_curves`; decision 0034, items 13-16).
 """
 
 from __future__ import annotations

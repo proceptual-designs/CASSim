@@ -303,7 +303,7 @@ def test_the_mouse_moves_the_line_and_names_the_graph_a_click_takes() -> None:
     assert labels(graphs, "tool") == ["graph? f2"]
     tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
     assert tool is not None
-    lines = [shape for shape in tool.shapes if isinstance(shape, Segments)]
+    lines = [shape for shape in tool.shapes if isinstance(shape, Segments) and shape.stroke.dashed]
     assert lines[0].points[0][0] == x
     assert not graphs.tools.picked
     assert not graphs.tools.bounds

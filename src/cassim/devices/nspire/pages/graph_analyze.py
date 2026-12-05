@@ -7,7 +7,9 @@ typed number and Enter (R5-D33). By the keys `graph?` is answered as on the devi
 choose, Enter takes. A tap or click answers it and sets the lower bound (or the position) at
 once, so a Zero takes two clicks, not three (Simon, 2026-12-05): it takes the graph nearest it
 (two for Intersection and Bounded Area), and with a mouse the dotted line follows the pointer
-and the prompt names the graph a click would take.
+and the prompt names the graph a click would take. Intersection and Bounded Area with more than
+two graphs take a click for each graph first (`graph?`, `2nd graph?`), then two for the region
+(decision 0034, item 17); after the first bound the region to the pointer is shaded.
 
 The result stays on the page as an object that keeps only its graphs' names and its bounds, so
 it is worked out again from the function each time the page is drawn: a marked point moves
@@ -17,6 +19,7 @@ R5-D33). The tool stays on for another go until Esc.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -555,6 +558,27 @@ def _chosen(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) ->
         entry = graphs.functions[state.trace_index]
         function = _function(graphs, entry.name)
         if function is not None and entry.name not in state.picked:
-            stroke = Stroke(colour(entry.name), 4.0, dashed=True)
-            found.extend(sample_function(function, viewport, stroke=stroke))
+            stroke = Stroke(colour(entry.name), 4.0)
+            for line in sample_function(function, viewport):
+                found.append(Segments(_dashes(line.points), stroke))
     return found
+
+
+def _dashes(
+    points: tuple[tuple[float, float], ...], on: float = 9.0, off: float = 7.0
+) -> tuple[tuple[float, float], ...]:
+    """A curve's points as dashes, `on` px drawn and `off` px left out along it (the canvas
+    starts its dash pattern again on each short piece of a curve, so it drew solid)."""
+    found: list[tuple[float, float]] = []
+    travelled, drawing, start = 0.0, True, points[0] if points else (0.0, 0.0)
+    for (ax, ay), (bx, by) in itertools.pairwise(points):
+        step = math.hypot(bx - ax, by - ay)
+        travelled += step
+        limit = on if drawing else off
+        if travelled >= limit:
+            if drawing:
+                found.extend((start, (bx, by)))
+            drawing, travelled, start = not drawing, 0.0, (bx, by)
+    if drawing and points:
+        found.extend((start, points[-1]))
+    return tuple(found)
