@@ -132,3 +132,22 @@ def test_tablets_corner_grip_resizes_the_screen_and_is_kept_for_the_visit() -> N
     app.reset_split()  # a double-click on the grip
     assert app.tablet_screen == (None, None)
     assert app.plan.screen_h == pytest.approx(height)
+
+
+def test_tablets_corner_grip_is_faint_until_the_pointer_is_over_it() -> None:
+    """Simon, 2026-12-05: "Always visible, but maybe fainter and then made to stand out with
+    mouse/pointer over"."""
+    from cassim.devices.nspire.ui.app import GRIP_FAINT  # noqa: PLC0415
+
+    app, _ = handheld_app(1366, 768)
+    grip = app.screen_grip()
+    assert isinstance(grip, ft.GestureDetector)
+    box = grip.content
+    assert isinstance(box, ft.Container)
+    assert box.opacity == GRIP_FAINT < 1
+    assert grip.on_enter is not None
+    assert grip.on_exit is not None
+    cast("Callable[[object], object]", grip.on_enter)(None)
+    assert box.opacity == 1
+    cast("Callable[[object], object]", grip.on_exit)(None)
+    assert box.opacity == GRIP_FAINT

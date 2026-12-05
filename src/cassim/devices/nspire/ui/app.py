@@ -126,6 +126,7 @@ TYPEAHEAD = 64  # keys kept while the engine works
 COLUMN_HEADER_H = 32  # a column's header, if shown: its name, to drag
 # < and > either side of a resize bar: they fit the bar's width, and are tall for a finger
 COLUMN_ARROW_W, COLUMN_ARROW_H = 11, 40
+GRIP_FAINT = 0.4  # the Tablet screen's corner grip until the pointer is over it
 COMPUTER_PANEL_NAMES = {
     "sidebar": "Controls and pages",
     "workspace": "Calculation",
@@ -2174,16 +2175,27 @@ class App:
         """Tablet: the grip at the screen's bottom-right corner. A drag makes the screen wider or
         narrower (the keys take the rest of the row) and taller or shorter (more lines or fewer),
         the corner following the pointer; a double-click goes back to the default split. The
-        size is kept for the visit (Simon, 2026-12-05)."""
+        size is kept for the visit (Simon, 2026-12-05). It is always there but faint, and
+        stands out while the pointer is over it (Simon, 2026-12-05)."""
         theme = self.theme
+        box = ft.Container(
+            ft.Icon(ft.Icons.SOUTH_EAST, size=14, color=theme.key_label),
+            width=22,
+            height=22,
+            alignment=ft.Alignment.BOTTOM_RIGHT,
+            tooltip="Drag to resize the screen; double-click to reset",
+            opacity=GRIP_FAINT,
+        )
+
+        def shown(opacity: float) -> None:
+            box.opacity = opacity
+            with contextlib.suppress(RuntimeError):  # not on a page (the tests' stand-in page)
+                box.update()
+
         return ft.GestureDetector(
-            ft.Container(
-                ft.Icon(ft.Icons.SOUTH_EAST, size=14, color=theme.key_label),
-                width=22,
-                height=22,
-                alignment=ft.Alignment.BOTTOM_RIGHT,
-                tooltip="Drag to resize the screen; double-click to reset",
-            ),
+            box,
+            on_enter=lambda _: shown(1.0),
+            on_exit=lambda _: shown(GRIP_FAINT),
             mouse_cursor=ft.MouseCursor.RESIZE_UP_LEFT_DOWN_RIGHT,
             on_pan_start=lambda e: self.screen_drag_start(e.global_position.x, e.global_position.y),
             on_pan_update=lambda e: self.screen_drag_to(e.global_position.x, e.global_position.y),
