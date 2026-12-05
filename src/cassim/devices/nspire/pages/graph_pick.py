@@ -314,6 +314,23 @@ def pick(
     return min(found, key=Target.key) if found else None
 
 
+def drag_target(
+    graphs: Graphs, x: float, y: float, reach: Reach, kinds: frozenset[str]
+) -> Target | None:
+    """What a drag from screen point (x, y) takes, of `kinds`. A worked-out point (a zero, a
+    maximum) does not move, and a drag that starts on one takes nothing, not the curve under
+    it, so it pans the plane (Simon, 2026-12-05: "I think move (pan) the graph - although that
+    doesn't match the TI nspire")."""
+    found = pick(graphs, x, y, reach, Want(kinds | {POINT}))
+    if found is not None and found.kind == POINT:
+        fixed = {str(index) for index, _, _, movable in points(graphs) if not movable}
+        if found.which in fixed:
+            return None
+        if POINT not in kinds:
+            found = pick(graphs, x, y, reach, Want(kinds, fixed_points=False))
+    return found
+
+
 def drag_kinds(graphs: Graphs, *, touch: bool) -> frozenset[str]:
     """What a drag can take: a curve only with a mouse or the keypad's pointer, with no tool
     on, and while dragging graphs is on (CASSim's Settings)."""

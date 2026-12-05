@@ -360,3 +360,21 @@ def test_a_pointer_on_a_curve_takes_a_curve_through_that_spot(
     assert found is not None
     assert found.kind == "curve"
     assert found.distance <= 0.75  # this curve, or another through the same spot
+
+
+def test_a_drag_from_a_worked_out_point_takes_nothing_so_it_pans() -> None:
+    """Simon, 2026-12-05: a drag that starts on a zero or a maximum pans the plane ("I think
+    move (pan) the graph"), not the curve under it; beside it the curve is still taken, and a
+    kept point that slides is still taken. The keypad's click takes nothing there either."""
+    graphs = _graphs([lambda x: x])
+    graphs.objects.append(AnalysisObject("zero", ("f1",), (-2.0, 2.0)))  # (0, 0): (200, 150)
+    kinds = graph_pick.drag_kinds(graphs, touch=False)
+    assert graph_pick.drag_target(graphs, 201, 149, graph_pick.MOUSE, kinds) is None
+    assert not graph_drag.grab(graphs, 201, 149)
+    beside = graph_pick.drag_target(graphs, 260, 90, graph_pick.MOUSE, kinds)
+    assert beside is not None
+    assert beside.kind == graph_pick.CURVE
+    graphs.objects.append(AnalysisObject("point", ("f1",), (3.0,)))  # (3, 3): (260, 90)
+    kept = graph_pick.drag_target(graphs, 260, 90, graph_pick.MOUSE, kinds)
+    assert kept is not None
+    assert kept.kind == graph_pick.POINT

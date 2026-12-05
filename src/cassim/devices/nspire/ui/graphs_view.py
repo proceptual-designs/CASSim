@@ -386,9 +386,10 @@ class GraphsView:
         if position is None:
             return
         # The curve that a drag from here would take, by the rule every pointer uses: none
-        # over a label or a point, which keep their own handles, or with dragging graphs off
-        want = graph_pick.Want(graph_pick.drag_kinds(graphs, touch=False), fixed_points=False)
-        target = graph_pick.pick(graphs, position.x, position.y, graph_pick.MOUSE, want)
+        # over a label or a point, which keep their own handles, or with dragging graphs off;
+        # none over a zero or a maximum either, so a drag from one pans the plane
+        kinds = graph_pick.drag_kinds(graphs, touch=False)
+        target = graph_pick.drag_target(graphs, position.x, position.y, graph_pick.MOUSE, kinds)
         found = None
         if target is not None and target.kind == graph_pick.CURVE:
             found = (int(target.which), position.x, position.y)
@@ -805,11 +806,11 @@ class GraphsView:
             # whichever handle is on top there (Simon, 2026-12-05: "the wrong element gets
             # selected for moving")
             touch = self.touch()
-            want = graph_pick.Want(graph_pick.drag_kinds(graphs, touch=touch), fixed_points=False)
+            kinds = graph_pick.drag_kinds(graphs, touch=touch)
             if self._tool_active:
-                want = graph_pick.Want(want.kinds - {graph_pick.CURVE}, fixed_points=False)
+                kinds -= {graph_pick.CURVE}
             reach = graph_pick.TOUCH if touch else graph_pick.MOUSE
-            target = graph_pick.pick(graphs, *start, reach, want)
+            target = graph_pick.drag_target(graphs, *start, reach, kinds)
             if target is None:
                 return
             key = (_HANDLE[target.kind], target.which)

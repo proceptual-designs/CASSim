@@ -193,16 +193,31 @@ def _graph_point(graphs: Graphs, x: float, y: float) -> tuple[float, float]:
 
 
 def _translated_text(expression: str, dx: float, dy: float) -> str | None:
-    """Any function moved by (dx, dy): x becomes (x-dx), and dy is added (R7-B2)."""
+    """Any function moved by (dx, dy): x becomes (x-dx), and dy is added (R7-B2).
+
+    Simon (2026-12-05): "repeated transformations need to simplify their function expression,
+    otherwise it gets crazy". So the numbers are gathered as they go: an `x-h` or `x+h` already
+    there takes the shift into its h (`ln(x-1)` moved 1 right is `ln(x-2)`, not `ln((x-1)-1)`),
+    and a number added at the end takes the rise (`x^3+1` moved up 2 is `x^3+3`)."""
     try:
         tree = parse_expression(expression.replace("²", "^2"))
     except TIError, ValueError:
         return None
     shift = round(dx, 2)
+    body, rise = tree, 0.0  # a number typed at the end is kept as typed if it does not move
+    if round(dy, 2):
+        body, k = _plus_k(tree)
+        rise = round(k + dy, 2)
+
+    def shifted(h: float) -> ast.Expr:
+        return parse_expression(_shifted(round(h, 2)))
 
     def swap(node: ast.Expr) -> ast.Expr:
         if _is_x(node):
-            return parse_expression(f"({_shifted(shift)})") if shift else node
+            return shifted(shift) if shift else node
+        h = _x_minus(node)
+        if h is not None and shift:
+            return shifted(h + shift)
         if isinstance(node, ast.Binary):
             return ast.Binary(node.op, swap(node.left), swap(node.right))
         if isinstance(node, ast.Unary):
@@ -211,8 +226,7 @@ def _translated_text(expression: str, dx: float, dy: float) -> str | None:
             return ast.Call(node.func, tuple(swap(arg) for arg in node.args))
         return node
 
-    text = str(swap(tree))
-    return f"{text}{_added(round(dy, 2))}" if round(dy, 2) else text
+    return f"{swap(body)}{_added(rise)}"
 
 
 type Moved = Sine | Parabola | Line | tuple[float, float]  # a family, or any function's (dx, dy)
@@ -328,8 +342,8 @@ def grab(graphs: Graphs, x: float, y: float) -> bool:
     if state.grab is not None:
         drop(graphs)
         return True
-    want = graph_pick.Want(graph_pick.drag_kinds(graphs, touch=False), fixed_points=False)
-    target = graph_pick.pick(graphs, x, y, graph_pick.KEYPAD, want)
+    kinds = graph_pick.drag_kinds(graphs, touch=False)
+    target = graph_pick.drag_target(graphs, x, y, graph_pick.KEYPAD, kinds)
     if target is None:
         return False
     if target.kind != graph_pick.CURVE:
