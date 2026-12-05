@@ -511,7 +511,7 @@ class Graphs:
         The view redraws it alone while the mouse moves an Analyze Graph line."""
         return (
             *graph_tools.shapes(self, viewport, function_colour),
-            *graph_analyze.tool_shapes(self, viewport),
+            *graph_analyze.tool_shapes(self, viewport, function_colour),
             *graph_drag.grab_shapes(self, viewport, function_colour),
             *graph_axis.edit_shapes(self, viewport),
         )

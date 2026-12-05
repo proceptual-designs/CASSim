@@ -13,7 +13,8 @@ from cassim.devices.nspire.pages.graph_tools import Tool
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
-from cassim.graph.scene import Dots, Fill, Label, Segments
+from cassim.graph.sampling import Viewport
+from cassim.graph.scene import Dots, Fill, Label, Polyline, Segments
 
 WIDTH, HEIGHT = 318.0, 212.0
 
@@ -308,14 +309,58 @@ def test_the_mouse_moves_the_line_and_names_the_graph_a_click_takes() -> None:
     assert not graphs.tools.bounds
 
 
-def test_intersection_of_two_of_three_graphs_takes_two_clicks() -> None:
-    """FR-GRAPH-003: a click near where two of three graphs meet takes both and the lower bound."""
+def test_intersection_of_two_of_three_graphs_takes_three_clicks_at_a_crossing() -> None:
+    """FR-GRAPH-003 (Simon, 2026-12-05: "intersection should take 3 or 4 clicks, the first 1 or
+    2 to select the graphs and then the region"): a click where two of three graphs meet takes
+    both, and sets no bound; two more set the region."""
     state, graphs = page("x^2", "x+2", "-5")
     pick(state, "6", "4")
-    state.run_action("graphs", f"tap:{screen_x(1.5)},{screen_y(3.4)}")
+    state.run_action("graphs", f"tap:{screen_x(1.98)},{screen_y(4.1)}")
     assert sorted(graphs.tools.picked) == ["f1", "f2"]
+    assert graphs.tools.bounds == []
+    assert graph_analyze.prompt(graphs) == "lower bound?"
+    bound(state, 0)
     bound(state, 3)
     assert labels(graphs, "analysis") == ["(2,4)"]
+
+
+def test_intersection_of_two_of_three_graphs_takes_four_clicks() -> None:
+    """The first click takes the graph nearest it (`graph?`), the second the next (`2nd
+    graph?`, as the device asks: R6-A8); each chosen graph is drawn thick."""
+    state, graphs = page("x^2", "x+2", "-5")
+    pick(state, "6", "4")
+    assert graph_analyze.prompt(graphs).startswith("graph?")
+    state.run_action("graphs", f"tap:{screen_x(-3)},{screen_y(9)}")  # on x^2 only
+    assert graphs.tools.picked == ["f1"]
+    assert graph_analyze.prompt(graphs).startswith("2nd graph?")
+    thick = [
+        shape
+        for shape in graph_analyze.tool_shapes(graphs, Viewport(graphs.window, WIDTH, HEIGHT))
+        if isinstance(shape, Polyline) and shape.stroke.width >= 5
+    ]
+    assert thick  # the chosen graph
+    state.run_action("graphs", f"tap:{screen_x(-3)},{screen_y(-1)}")  # on x+2
+    assert graphs.tools.picked == ["f1", "f2"]
+    assert graphs.tools.bounds == []
+    bound(state, 0)
+    bound(state, 3)
+    assert labels(graphs, "analysis") == ["(2,4)"]
+
+
+def test_after_the_lower_bound_the_region_is_shaded_not_dotted() -> None:
+    """Simon, 2026-12-05: "I don't like the dot on the first click - showing the region
+    selected would be useful": a band from the lower bound's dashed line to the pointer."""
+    state, graphs = page("x^2-4")
+    pick(state, "6", "1")
+    bound(state, 1)
+    graph_analyze.hover(graphs, screen_x(3), 50)
+    shapes = graph_analyze.tool_shapes(graphs, Viewport(graphs.window, WIDTH, HEIGHT))
+    assert not [shape for shape in shapes if isinstance(shape, Dots)]
+    (band,) = [shape for shape in shapes if isinstance(shape, Fill)]
+    xs = sorted({round(x, 6) for x, _ in band.points})
+    assert xs == [round(screen_x(1), 6), round(screen_x(3), 6)]
+    dashed = [shape for shape in shapes if isinstance(shape, Segments) and shape.stroke.dashed]
+    assert len(dashed) == 2  # the lower bound's line and the pointer's
 
 
 def test_a_dydx_with_several_graphs_takes_one_click() -> None:

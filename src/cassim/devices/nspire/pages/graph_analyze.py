@@ -35,6 +35,7 @@ from cassim.graph.analysis import (
     first_zero,
     integral,
 )
+from cassim.graph.sampling import sample_function
 from cassim.graph.scene import Align, Box, Dots, Fill, Label, Segments, Shape, Stroke
 from cassim.graph.zoom import parse_window_value
 
@@ -216,7 +217,9 @@ def prompt(graphs: Graphs) -> str:
         return ""  # the dialog shows it
     _, needed, bounds = _SPEC[state.analysis]
     if len(state.picked) < needed:
-        return f"graph? {graphs.functions[state.trace_index].name}"
+        # the device asks `graph?` then `2nd graph?` for Intersection (R6-A8)
+        ask = "2nd graph?" if state.picked else "graph?"
+        return f"{ask} {graphs.functions[state.trace_index].name}"
     text = "position?" if bounds == 1 else "upper bound?" if state.bounds else "lower bound?"
     return f"{text} {state.typed}" if state.typed else text
 
@@ -333,9 +336,15 @@ def hover(graphs: Graphs, x: float, y: float) -> None:
             state.trace_index = nearest[0]
 
 
+_BOTH = 10.0  # px: a click this near two graphs (where they cross) takes both
+
+
 def click(graphs: Graphs, x: float, y: float) -> None:
-    """A tap: a bound at its x. While `graph?` is asked it first takes the graph nearest the
-    tap (or the two nearest, for an item on two graphs), then sets the bound in the same tap."""
+    """A tap: a bound at its x. While `graph?` is asked for an item on one graph it first takes
+    the graph nearest the tap, then sets the lower bound in the same tap (two taps for a Zero).
+    For Intersection and Bounded Area with more than two graphs drawn, a tap only takes the
+    graph nearest it (both, if it is where two cross), and the bounds take two more taps:
+    three or four in all (Simon, 2026-12-05)."""
     state = graphs.tools
     if state.message:  # a tap closes the no-result dialog and does nothing else
         state.message = ""
@@ -345,10 +354,25 @@ def click(graphs: Graphs, x: float, y: float) -> None:
     gx, gy = to_graph(graphs, x, y)
     needed = _SPEC[state.analysis][1]
     if len(state.picked) < needed:
-        for index in _nearest(graphs, gx, gy)[: needed - len(state.picked)]:
-            _choose_graph(graphs, graphs.functions[index].name)
-        if len(state.picked) < needed:
+        nearest = _nearest(graphs, gx, gy)
+        if not nearest:
             return  # no graph has a value here
+        _choose_graph(graphs, graphs.functions[nearest[0]].name)
+        if needed == 1:
+            _set_bound(graphs, gx)  # and the lower bound, in the same tap
+        elif len(nearest) > 1 and len(state.picked) < needed:
+            # where two graphs cross, one tap takes both
+            _, height = graphs.viewport_size
+            per_pixel = (graphs.window.y_max - graphs.window.y_min) / height
+            function = _function(graphs, graphs.functions[nearest[1]].name)
+            try:
+                gap = abs(function(gx) - gy) / per_pixel if function is not None else math.inf
+            except ArithmeticError, ValueError, TypeError:
+                gap = math.inf
+            if gap <= _BOTH:
+                _choose_graph(graphs, graphs.functions[nearest[1]].name)
+        hover(graphs, x, y)  # the prompt names the next graph a tap would take
+        return
     _set_bound(graphs, gx)
 
 
@@ -487,21 +511,50 @@ def _message_dialog(message: str, width: float, height: float) -> tuple[Shape, .
     )
 
 
-def tool_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
-    """The item's prompt at the lower left and the dotted line at the pointer."""
+def tool_shapes(
+    graphs: Graphs, viewport: Viewport, colour: Callable[[str], str] = lambda _: "ink"
+) -> tuple[Shape, ...]:
+    """The item's prompt at the lower left, the dotted line at the pointer, the graphs chosen
+    (drawn thick) and, once the lower bound is set, the region from it to the pointer shaded
+    as it grows (Simon, 2026-12-05: "showing the region selected would be useful"; the
+    device marks the bound with a dot)."""
     state = graphs.tools
     if state.tool is not Tool.ANALYZE:
         return ()
     width, height = viewport.width, viewport.height
     if state.message:
         return _message_dialog(state.message, width, height)
-    # drawn larger on a touch screen (`text_scale`): raised to match, so it stays on the plot
-    found: list[Shape] = [Label(4, height - 18 * graphs.text_scale, prompt(graphs), 12)]
-    # the line shows while `graph?` is asked too: a tap there also sets the lower bound
+    found: list[Shape] = [*_chosen(graphs, viewport, colour)]
     x = (state.pointer or (width / 2, height / 2))[0]
+    for bound in state.bounds[:1]:
+        left, _ = viewport.window.to_screen(bound, 0, width, height)
+        low, high = sorted((left, x))
+        band = ((low, 0.0), (high, 0.0), (high, height), (low, height))
+        found.append(Fill(band, "axis", 0.18))
+        found.append(Segments(((left, 0), (left, height)), Stroke("ink", 1, dashed=True)))
+    # the line shows while `graph?` is asked too: a tap there also sets the lower bound
     found.append(Segments(((x, 0), (x, height)), Stroke("ink", 1, dashed=True)))
-    found.extend(
-        Dots((viewport.window.to_screen(bound, 0, width, height),), "ink", 6)
-        for bound in state.bounds
-    )
+    # drawn larger on a touch screen (`text_scale`): raised to match, so it stays on the plot
+    found.append(Label(4, height - 18 * graphs.text_scale, prompt(graphs), 12))
     return tuple(found)
+
+
+def _chosen(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> list[Shape]:
+    """With more graphs drawn than the item needs: those chosen drawn thick until the result,
+    and dashed the one a tap or Enter would take next."""
+    state = graphs.tools
+    _, needed, _ = _SPEC[state.analysis]
+    if len(plotted(graphs)) <= needed:
+        return []  # nothing to choose between
+    found: list[Shape] = []
+    for name in state.picked:  # they stay thick while the bounds are set
+        function = _function(graphs, name)
+        if function is not None:
+            found.extend(sample_function(function, viewport, stroke=Stroke(colour(name), 5.0)))
+    if len(state.picked) < needed:
+        entry = graphs.functions[state.trace_index]
+        function = _function(graphs, entry.name)
+        if function is not None and entry.name not in state.picked:
+            stroke = Stroke(colour(entry.name), 4.0, dashed=True)
+            found.extend(sample_function(function, viewport, stroke=stroke))
+    return found

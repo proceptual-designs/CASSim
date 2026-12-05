@@ -902,3 +902,98 @@ def test_by_touch_a_region_follows_the_finger_and_ends_where_it_lifts() -> None:
     assert _region_box(view) == pytest.approx((100, 50, 50, 70))
     lift(SimpleNamespace())
     assert actions[-1] == ("graphs", "tap:150,120")
+
+
+@pytest.mark.parametrize("name", list(THEMES))
+def test_the_entry_line_mark_reads_well_on_the_screen_in_every_theme(name: str) -> None:
+    """Simon, 2026-12-05: "The >> arrow at the bottom left of the graph page has poor contrast"
+    (it was the pale menu accent on the screen colour)."""
+    theme = THEMES[name]
+    view = GraphsView(theme, lambda *_: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.submit(0, "x^2")
+    graphs.entry_shown = False
+    view.refresh(graphs, 400, 440)
+    opener = cast("ft.Container", view._stack.controls[-1])
+    icon = cast("ft.Icon", cast("ft.Semantics", opener.content).content)
+    assert contrast(cast("str", icon.color), theme.screen) >= 4.5
+
+
+def test_with_dragging_graphs_off_a_curve_gets_no_handle() -> None:
+    """FR-GRAPH-008 (Simon, 2026-12-05: "a setting to disable dragging graphs"): the mouse over
+    a curve gives it no handle, so a drag from it moves the plane; labels still move."""
+    view, graphs, _actions = _drawn("x^2")
+    view.drag_curves = lambda: False
+    view.refresh(graphs, 400, 440)
+    on_curve = graphs.window.to_screen(3, 9, 400, view._plot_height)
+    _hover(view, *on_curve)
+    assert ("drag_curve", "0") not in view._handle_controls
+    assert ("drag_label", "f1") in view._handle_controls
+    graph_tools.perform(graphs, "drag_curve:0,10,10,40,40")  # and a stray one does nothing
+    assert graphs.functions[0].expression == "x^2"
+
+
+def test_the_pointer_shows_what_a_drag_would_do() -> None:
+    """Simon, 2026-12-05: "should the cursor change to indicate this?": a four-way arrow over
+    a label or a curve a drag moves, the device's diagonal arrow where it stretches (R8-B3), and
+    left-right over a point that slides along its curve."""
+    view, graphs, _ = _drawn("2*sin(x)")
+    assert view._handle_controls["drag_label", "f1"].mouse_cursor == ft.MouseCursor.MOVE
+    height = view._plot_height
+    at_zero = graphs.window.to_screen(0, 0, 400, height)
+    _hover(view, *at_zero)
+    assert view._handle_controls["drag_curve", "0"].mouse_cursor == ft.MouseCursor.MOVE
+    at_top = graphs.window.to_screen(math.pi / 2, 2, 400, height)
+    _hover(view, *at_top)
+    handle = view._handle_controls["drag_curve", "0"]
+    assert handle.mouse_cursor == ft.MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT
+    graphs.objects.append(AnalysisObject("point", ("f1",), (-2.0,)))
+    view.refresh(graphs, 400, 440)
+    assert view._handle_controls["drag_point", "0"].mouse_cursor == ft.MouseCursor.RESIZE_LEFT_RIGHT
+
+
+def test_a_label_drag_is_one_undo_step_and_saved_with_the_page() -> None:
+    """FR-GRAPH-008: a drag of a curve's label asks for one undo step, at its first move."""
+    view, graphs, actions = _drawn("x^2")
+    left, top = view._label_boxes["f1"][:2]
+    _drag(view, (left + 5, top + 4), (left + 45, top + 34))
+    for action, argument in actions:
+        if action == "graphs":
+            graph_tools.perform(graphs, argument)
+    assert "f1" in graphs.label_places
+    assert [argument for _, argument in actions].count("drag_begin:") == 1
+    assert graphs.undo()
+    assert "f1" not in graphs.label_places
+    assert graphs.redo()
+    assert "f1" in graphs.label_places
+
+
+def test_a_drag_takes_what_was_under_the_pointer_when_it_went_down() -> None:
+    """A drag is known only after the pointer has moved a little (18 px for a finger): the
+    thing it takes is the one where it went down, not where it was known as a drag."""
+    view, _graphs, _actions = _drawn("x^2")
+    left, top, _width, _height = view._label_boxes["f1"]
+    key = ("drag_label", "f1")
+    handle = view._handle_controls[key]
+    hl, ht = cast("float", handle.left), cast("float", handle.top)
+    down = (left + 4, top + 4)
+    view._handle_down(
+        key,
+        cast(
+            "ft.DragDownEvent",
+            SimpleNamespace(local_position=ft.Offset(down[0] - hl, down[1] - ht)),
+        ),
+    )
+    view._handle_start(
+        key,
+        cast(
+            "ft.DragStartEvent",
+            SimpleNamespace(
+                local_position=ft.Offset(down[0] - hl + 30, down[1] - ht + 30),  # off the label
+                global_position=ft.Offset(500, 500),
+            ),
+        ),
+    )
+    assert view._held is not None
+    assert view._held[0] == key
+    assert view._held[1] == pytest.approx((left, top))
