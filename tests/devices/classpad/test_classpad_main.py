@@ -159,6 +159,7 @@ class FakeShell:
         self.store = {} if store is None else store  # the app's storage, kept through a reload
         self.exported: list[tuple[str, str]] = []
         self.picked: str | None = None
+        self.asked: list[tuple[str, ...]] = []  # what each file picker offered
         self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
         self.route = ""  # the page's address fragment: `/doc=...` when opened from a link
         self.shared: list[tuple[str, str]] = []  # the Share link dialogs shown: (url, what)
@@ -186,6 +187,7 @@ class FakeShell:
         self.exported.append((name, text))
 
     async def pick_file(self, extensions: tuple[str, ...], title: str = "") -> str | None:
+        self.asked.append(extensions)
         return self.picked
 
     async def load_appearance(self) -> str:
@@ -854,7 +856,9 @@ def test_new_forgets_the_variables() -> None:
     assert app.area.pairs[-1].text == "c"
 
 
-def test_export_and_import_use_cassim_json_files() -> None:
+def test_export_and_import_use_cassim_files() -> None:
+    """FR-DOC-010, decision 0049: Cauchy exports `<name>.c.cassim`; another app's file is
+    refused by that app's name."""
     app = started()
     page: Any = app.page
     shell: Any = app.shell
@@ -862,7 +866,7 @@ def test_export_and_import_use_cassim_json_files() -> None:
     page.run_tasks()
     asyncio.run(app.export_file())
     name, text = shell.exported[-1]
-    assert name == "Untitled.cassim.json"
+    assert name == "Untitled.c.cassim"
     other = started()
     other_shell: Any = other.shell
     other_shell.picked = text
@@ -870,10 +874,13 @@ def test_export_and_import_use_cassim_json_files() -> None:
     other_page: Any = other.page
     other_page.run_tasks()
     assert [p.text for p in other.area.pairs] == ["3"]
+    assert other.doc_name == "Untitled"  # the name inside the file, not the file's ending
+    assert other_shell.asked[-1] == ("cassim", "json")  # new `.c.cassim` and old `.cassim.json`
     other_shell.picked = '{"format":"cassim-document","device":"scientific","schema":1}'
     other.import_file()
     other_page.run_tasks()
     assert other_shell.notices[-1][0] == "Import file"
+    assert "this document is for Scientific, not Cauchy" in other_shell.notices[-1][1]
     assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
 
 

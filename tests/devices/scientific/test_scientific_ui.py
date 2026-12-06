@@ -89,6 +89,7 @@ class FakeShell:
         self.copied: list[str] = []
         self.saved: list[tuple[str, str]] = []
         self.picked: str | None = None
+        self.asked: list[tuple[str, ...]] = []  # what each file picker offered
         self.shared: dict[str, str] = {}  # shell-wide keys, such as the shared theme
         self.appearance = Appearance()
         self.appearance_saved = False
@@ -127,6 +128,7 @@ class FakeShell:
         self.saved.append((name, text))
 
     async def pick_file(self, extensions: tuple[str, ...], title: str = "") -> str | None:
+        self.asked.append(extensions)
         return self.picked
 
     def confirm(self, title: str, message: str, action: str, accept) -> None:
@@ -483,18 +485,20 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
 
     asyncio.run(app.export_file())
     name, text = shell.saved[-1]
-    assert name == "Homework.cassim.json"
+    assert name == "Homework.s.cassim"  # decision 0049
 
     shell.picked = text.replace('"Homework"', '"From a file"')
     app.import_file()
     page.run_tasks()
     assert app.doc_name == "From a file"
+    assert shell.asked[-1] == ("cassim", "json")  # new `.s.cassim` and old `.cassim.json`
     assert app.saved.current.stored is None  # an imported file is saved nowhere here yet
     assert app.state.answer_text() == "5"
     shell.picked = json.dumps({"format": "cassim-document", "schema": 5, "device": "nspire"})
     app.import_file()
     page.run_tasks()
-    assert "for Noether" in shell.notices[-1][1]  # the app by its own name (decision 0048)
+    # the app by its own name (decision 0048), said as Noether and Cauchy say it
+    assert "this document is for Noether, not Scientific" in shell.notices[-1][1]
     page.drop_tasks()
 
 

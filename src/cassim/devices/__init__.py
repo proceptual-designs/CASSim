@@ -66,6 +66,15 @@ NAMES: dict[str, str] = {
     "pseudocode": "Pseudocode & Python",
     "scientific": "Scientific",
 }
+# The letter in an exported calculator document's name, `homework.n.cassim` (decision 0049).
+# Pseudocode & Python exports code (`.pseudo`, `.py`), never a `.cassim` document.
+LETTERS: dict[str, str] = {
+    "nspire": "n",
+    "classpad": "c",
+    "scientific": "s",
+    "prime": "p",
+}
+DOCUMENT_ENDING = ".cassim"  # the same as `cassim.doc.serialize.SUFFIX`
 # The calculator each CAS app follows, as Home's hint and the help pages describe it
 STYLES: dict[str, str] = {
     "nspire": "TI-Nspire CX CAS-style",
@@ -86,6 +95,18 @@ def app_name(device_id: object) -> str:
     """What CASSim calls the app for this device id, as a message names it; an id it does not
     know (from a file) is shown as it is."""
     return NAMES.get(str(device_id), str(device_id))
+
+
+def document_suffix(device_id: str) -> str:
+    """The ending of an exported document of this device: `.n.cassim` for Noether, and plain
+    `.cassim` for a device with no letter (decision 0049)."""
+    letter = LETTERS.get(device_id)
+    return f".{letter}{DOCUMENT_ENDING}" if letter else DOCUMENT_ENDING
+
+
+def export_name(name: str, device_id: str) -> str:
+    """The file name Export suggests for a document called `name`: `homework.n.cassim`."""
+    return f"{name}{document_suffix(device_id)}"
 
 
 def load(device_id: str) -> Device:

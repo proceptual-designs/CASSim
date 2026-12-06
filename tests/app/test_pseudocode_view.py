@@ -975,13 +975,61 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
     assert app.saved.name == "First steps"
 
     asyncio.run(app.export_file())
-    assert shell.downloads[-1] == ("First steps.pseudo.txt", "x ← 1\nprint x\n")
+    header = "// cassim: angle=radian language=pseudocode number=approx version=1"
+    assert shell.downloads[-1] == ("First steps.pseudo", f"{header}\nx ← 1\nprint x\n")
 
     shell.picked = "z ← 3\n"
     app.import_file()
     shell.run_tasks()
     assert app.source() == "z ← 3\n"
     assert app.saved.current.stored is None  # an imported file is saved nowhere here yet
+
+
+def test_export_writes_the_settings_line_and_import_reads_it_back() -> None:
+    """FR-EDT-003, decision 0049: the settings go out as the file's first line, a comment, and
+    come back in on Import; the editor never shows the line and nothing runs."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_language("python")
+    app.set_modes("exact", "degree")
+    app.set_source("print(1)\n")
+    asyncio.run(app.export_file())
+    name, text = shell.downloads[-1]
+    assert name == "untitled.py"
+    assert text == "# cassim: angle=degree language=python number=exact version=1\nprint(1)\n"
+
+    other_shell = StoringShell()
+    other = CodeApp(other_shell)  # ty: ignore[invalid-argument-type]
+    other.saved.fresh()
+    other_shell.picked = text
+    other.import_file()
+    other_shell.run_tasks()
+    assert other.source() == "print(1)\n"  # the line is not in the editor
+    assert (other.language, other.number_mode, other.angle_mode) == ("python", "exact", "degree")
+    assert other.result is None  # nothing ran
+    asyncio.run(other.export_file())
+    assert other_shell.downloads[-1] == ("untitled.py", text)  # it round-trips
+
+
+def test_a_file_with_no_settings_line_opens_with_the_defaults() -> None:
+    """Decision 0049: old `.pseudo.txt` and plain `.py` files still import; a bad line is not an
+    error."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_modes("exact", "degree")
+    shell.picked = "x ← 2\nprint x\n"
+    app.import_file()
+    shell.run_tasks()
+    assert app.source() == "x ← 2\nprint x\n"
+    assert (app.language, app.number_mode, app.angle_mode) == ("pseudocode", "approx", "radian")
+
+    shell.picked = "// cassim: number=fast angle=degree shape=round\nprint 1\n"
+    app.import_file()
+    shell.run_tasks()
+    assert app.source() == "print 1\n"
+    assert (app.language, app.number_mode, app.angle_mode) == ("pseudocode", "approx", "degree")
 
 
 class ThemedShell(DummyShell):

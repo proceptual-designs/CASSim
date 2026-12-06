@@ -82,6 +82,24 @@ UPDATE_MESSAGES = {
 }
 
 
+# File types the picker of every browser knows by their extension. Safari on an iPhone or iPad
+# greys out a file whose extension it does not know (`.cassim`, `.pseudo`) when the picker filters
+# by extension, so it is not asked to filter for those (decision 0049): the app checks what it
+# reads anyway. An iPad's Safari says it is a Mac, so Macs are treated the same way.
+KNOWN_EXTENSIONS = frozenset({"csv", "xlsx", "json", "txt"})
+APPLE_PLATFORMS = (ft.PagePlatform.IOS, ft.PagePlatform.MACOS)
+
+
+def picker_filter(
+    extensions: tuple[str, ...], platform: object, web: bool
+) -> tuple[ft.FilePickerFileType, list[str] | None]:
+    """The file type and extensions to give the browser's file picker for `extensions`: every
+    file in Safari on Apple devices when one of them is a type it may not know, else a filter."""
+    if web and platform in APPLE_PLATFORMS and not set(extensions) <= KNOWN_EXTENSIONS:
+        return ft.FilePickerFileType.ANY, None
+    return ft.FilePickerFileType.CUSTOM, list(extensions)
+
+
 def update_message(result: str) -> str:
     if result == "current":
         version = about.bundle.VERSIONS.get("CASSim") or about.version_line({})
@@ -287,11 +305,16 @@ class Shell:
     async def pick_file_bytes(
         self, extensions: tuple[str, ...], title: str = "Open file"
     ) -> bytes | None:
-        """The bytes of a file the user picks, or None when nothing is picked."""
+        """The bytes of a file the user picks, or None when nothing is picked. The picker
+        offers only `extensions`, except where a browser would grey out the files
+        (`picker_filter`)."""
+        file_type, allowed = picker_filter(
+            extensions, getattr(self.page, "platform", None), bool(getattr(self.page, "web", False))
+        )
         picked = await self.files.pick_files(
             dialog_title=title,
-            file_type=ft.FilePickerFileType.CUSTOM,
-            allowed_extensions=list(extensions),
+            file_type=file_type,
+            allowed_extensions=allowed,
             with_data=True,
         )
         if not picked or picked[0].bytes is None:

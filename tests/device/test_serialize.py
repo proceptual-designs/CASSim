@@ -261,10 +261,11 @@ def test_replay_steps_is_the_public_replay_interface() -> None:
 
 
 def test_open_and_save_use_only_the_native_format() -> None:
-    """FR-DOC-006: Open and Save read and write `.cassim.json` only; `.tns` is never offered."""
-    document = Document()
-    assert serialize.file_name(document).endswith(".cassim.json")
-    assert serialize.OPEN_EXTENSIONS == ("json",)
+    """FR-DOC-006: Import and Export read and write `.cassim` (and the old `.cassim.json`) only
+    (decision 0049); `.tns` is never offered."""
+    assert serialize.SUFFIX == ".cassim"
+    assert serialize.OLD_SUFFIX == ".cassim.json"
+    assert serialize.OPEN_EXTENSIONS == ("cassim", "json")
     assert "tns" not in serialize.OPEN_EXTENSIONS
     with pytest.raises(DocumentFileError):
         serialize.parse("*TIMLP0601")  # the start of a `.tns` file is not a CASSim document

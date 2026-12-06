@@ -126,7 +126,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 5 more |
-| FR-DOC-010 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py` and 6 more |
+| FR-DOC-010 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_devices.py` and 8 more |
 | FR-DOC-009 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-DOC-006 | Would | `tests/device/test_serialize.py`, `tests/devices/nspire/test_documents.py` |
 | FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 8 more |
@@ -221,7 +221,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-SYN-011 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-SYN-013 | Could | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_home_browser.py`, `tests/e2e/test_pseudocode_workspace_browser.py` and 2 more |
 | FR-EDT-002 | Should | `tests/app/test_pseudocode_view.py` |
-| FR-EDT-003 | Should | `tests/app/test_pseudocode_view.py` |
+| FR-EDT-003 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/devices/pseudocode/test_file_header.py` |
 | FR-EDT-004 | Should | `tests/app/test_pseudocode_view.py` |
 | FR-EDT-006 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_main.py` |
