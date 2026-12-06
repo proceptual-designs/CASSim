@@ -208,7 +208,7 @@ def test_system_settings_round_trip_and_fall_back() -> None:
 
 
 def test_file_menu_has_no_tns_entry() -> None:
-    """FR-DOC-006: `.tns` is not built, so nothing offers it; files on disk (`.cassim.json`) come
+    """FR-DOC-006: `.tns` is not built, so nothing offers it; files on disk (`.cassim`) come
     in and go out through Import and Export, while Open and Save use the browser (FR-DOC-010)."""
     file_menu = next(item for item in DOC.items if item.label == "File")
     labels = [item.label for item in file_menu.items]

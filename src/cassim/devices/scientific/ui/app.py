@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim import devices
 from cassim.app import about
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
@@ -52,7 +53,7 @@ from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
 from cassim.devices.scientific.keylog import KeyLog
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
-from cassim.devices.scientific.state import Display, DocumentFileError, ScientificState
+from cassim.devices.scientific.state import DEVICE_ID, Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
     SPEEDS,
     Lesson,
@@ -64,6 +65,7 @@ from cassim.devices.scientific.tutorials import (
 )
 from cassim.devices.scientific.ui.render import FALLBACK, FONT, FONTS, Renderer
 from cassim.devices.scientific.ui.skins import SKINS, Skin, skin_for
+from cassim.doc.serialize import OPEN_EXTENSIONS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -2168,13 +2170,14 @@ class ScientificApp:
         self.saved.save_as()
 
     def import_file(self, _: object = None) -> None:
-        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        """Import file…: open a `.cassim` file (or an old `.cassim.json` one), asking first if
+        work would be lost."""
         self.stop_lesson()
         self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
 
     async def _import_file(self) -> None:
         try:
-            text = await self.shell.pick_file(("json",), "Import a calculation")
+            text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import a calculation")
         except UnicodeDecodeError:
             self.shell.notice("Import file", "That file is not a CASSim document.")
             return
@@ -2193,10 +2196,12 @@ class ScientificApp:
         self._schedule_save()
 
     async def export_file(self, _: object = None) -> None:
-        """Export file…: download the calculation as `.cassim.json`."""
+        """Export file…: download the calculation as `<name>.s.cassim` (decision 0049)."""
         self.stop_lesson()
         await self.shell.save_file(
-            f"{self.doc_name}.cassim.json", self.state.dumps(self.doc_name), "Export calculation"
+            devices.export_name(self.doc_name, DEVICE_ID),
+            self.state.dumps(self.doc_name),
+            "Export calculation",
         )
 
     def open_share_link(self) -> None:

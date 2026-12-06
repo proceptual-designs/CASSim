@@ -2,7 +2,7 @@
 
 `ScientificState.press(key)` takes the key ids of `keys.py`; `display()` describes the LCD for the
 view (and as text for the tests and the tutorials). The state also reads and writes its part of a
-`.cassim.json` file and of a share link (decision 0032 item 4: both name the device).
+`.cassim` file and of a share link (decision 0032 item 4: both name the device).
 
 Pure Python: no Flet.
 """
@@ -2156,7 +2156,8 @@ class ScientificState:
             raise DocumentFileError(msg)
         device = data.get("device", "nspire")
         if device != DEVICE_ID:
-            msg = f"this document is for {devices.app_name(device)}, not CASSim Scientific"
+            here = devices.app_name(DEVICE_ID)
+            msg = f"this document is for {devices.app_name(device)}, not {here}"
             raise DocumentFileError(msg)
         self.from_dict(data.get("calculator"))
         name = data.get("name", "Untitled")

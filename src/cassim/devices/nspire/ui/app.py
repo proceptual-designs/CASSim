@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 
 import flet as ft
 
+from cassim import devices
 from cassim.app import about
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import (
@@ -110,7 +111,6 @@ from cassim.doc.serialize import (
     OPEN_EXTENSIONS,
     DocumentFileError,
     dumps,
-    file_name,
     parse,
     to_dict,
 )
@@ -1523,13 +1523,14 @@ class App:
     # ---- files on disk: Import and Export (FR-DOC-004, FR-DOC-006) ----------------------------
 
     async def export_file(self) -> None:
-        """Download the document as `.cassim.json`."""
+        """Download the document as `<name>.n.cassim` (decision 0049)."""
         document = self.state.document
-        await self.shell.save_file(file_name(document), dumps(document), "Export document")
+        name = devices.export_name(document.name, document.types.device)
+        await self.shell.save_file(name, dumps(document), "Export document")
 
     async def import_file(self) -> None:
-        """Open a `.cassim.json` file. It is not in the browser's library until it is saved,
-        so it shows as unsaved."""
+        """Open a `.cassim` file (or an old `.cassim.json` one). It is not in the browser's
+        library until it is saved, so it shows as unsaved."""
         try:
             text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import document")
             if text is None:

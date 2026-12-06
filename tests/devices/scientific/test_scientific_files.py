@@ -128,7 +128,7 @@ def _fragment(document: object) -> str:
 def test_another_devices_file_is_refused() -> None:
     """FR-PROF-009: nothing changes, and the app that opens it is named (decision 0048)."""
     state = press("4", k.EQ)
-    with pytest.raises(DocumentFileError, match="for Noether, not CASSim Scientific"):
+    with pytest.raises(DocumentFileError, match="for Noether, not Scientific"):
         state.loads(json.dumps({"format": "cassim-document", "schema": 5, "problems": []}))
     assert state.answer_text() == "4"
 

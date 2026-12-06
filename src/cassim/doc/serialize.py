@@ -27,17 +27,15 @@ if TYPE_CHECKING:
 SCHEMA = 5
 FORMAT = "cassim-document"
 FIRST_DEVICE = "nspire"  # files written before files named their device
-SUFFIX = ".cassim.json"
-"""Open and Save read and write only this native format (FR-DOC-006). Foreign formats such as
-`.tns`, if ever supported, belong under File > Import and Export, never Open or Save."""
-OPEN_EXTENSIONS = ("json",)
-"""What the Open dialog offers. Browsers filter on the last extension only, so `.cassim.json`
-files are offered as `json`; anything that is not a CASSim document fails in `parse`."""
-
-
-def file_name(document: Document) -> str:
-    """The name Save gives the document's file."""
-    return f"{document.name}{SUFFIX}"
+SUFFIX = ".cassim"
+"""Import and Export read and write only this native format (FR-DOC-006, decision 0049). Export
+names the app with a letter before it (`homework.n.cassim`, `cassim.devices.export_name`).
+Foreign formats such as `.tns`, if ever supported, are other entries under Import and Export."""
+OLD_SUFFIX = ".cassim.json"  # what Export wrote before decision 0049; Import still takes it
+OPEN_EXTENSIONS = ("cassim", "json")
+"""What Import offers. Browsers filter on the last extension only, so `.n.cassim` files are
+offered as `cassim` and old `.cassim.json` ones as `json`; the app named inside the file decides,
+and anything that is not a CASSim document fails in `parse`."""
 
 
 class DocumentFileError(ValueError):

@@ -62,3 +62,27 @@ def test_a_device_imports_without_flet() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(
+    ("device_id", "name"),
+    [
+        ("nspire", "homework.n.cassim"),
+        ("classpad", "homework.c.cassim"),
+        ("scientific", "homework.s.cassim"),
+        ("prime", "homework.p.cassim"),
+        ("pseudocode", "homework.cassim"),  # it exports code, not documents
+    ],
+)
+def test_an_exported_document_names_its_app_with_a_letter(device_id: str, name: str) -> None:
+    """Decision 0049 (FR-DOC-010): `.cassim`, with the app's letter before it."""
+    assert devices.export_name("homework", device_id) == name
+
+
+def test_each_app_has_its_own_letter() -> None:
+    letters = list(devices.LETTERS.values())
+    assert len(set(letters)) == len(letters)
+    assert set(devices.LETTERS) <= set(devices.NAMES)
+    from cassim.doc.serialize import SUFFIX  # noqa: PLC0415
+
+    assert devices.DOCUMENT_ENDING == SUFFIX

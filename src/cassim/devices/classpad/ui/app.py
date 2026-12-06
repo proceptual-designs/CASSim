@@ -22,7 +22,7 @@ selected line is a 2D line like Main's (`graph_2d`), and a line's style area ope
 Settings. Trace and G-Solve keep the cursor keys until a Graph Editor line is tapped.
 
 The Doc menu is the shared one (SDD-15 section 9.4; decision 0033): Open, Save and Save as keep
-documents by name in the app's storage, Import and Export use `.cassim.json` files, and the work
+documents by name in the app's storage, Import and Export use `.cassim` files, and the work
 is kept through a reload. A document holds the Basic Format and the entries; opening one
 calculates them again (`cassim.devices.classpad.document`).
 
@@ -50,6 +50,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 import flet.canvas as cv
 
+from cassim import devices
 from cassim.app import about, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
@@ -94,7 +95,7 @@ from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
-from cassim.doc.serialize import SUFFIX, DocumentFileError
+from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
 from cassim.graph.scene import (
@@ -4916,13 +4917,14 @@ class ClassPadApp:
             self.saved.save_as()
 
     def import_file(self) -> None:
-        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        """Import file…: open a `.cassim` file (or an old `.cassim.json` one), asking first if
+        work would be lost."""
         if not self.busy and not self._in_lesson():
             self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
 
     async def _import_file(self) -> None:
         try:
-            text = await self.shell.pick_file(("json",), "Import a document")
+            text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import a document")
         except UnicodeDecodeError:
             self.shell.notice("Import file", "That file is not a CASSim document.")
             return
@@ -4996,11 +4998,11 @@ class ClassPadApp:
         )
 
     async def export_file(self) -> None:
-        """Export file…: download the document as `.cassim.json`."""
+        """Export file…: download the document as `<name>.c.cassim` (decision 0049)."""
         if self.busy:  # half calculated: the file would hold part of the document
             return
         await self.shell.save_file(
-            f"{self.doc_name}{SUFFIX}",
+            devices.export_name(self.doc_name, document.DEVICE_ID),
             self._dump(self.doc_name, compact=False),
             "Export document",
         )
