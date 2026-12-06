@@ -147,11 +147,11 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FIN-001 | Must | `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_page.py` |
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 13 more |
-| FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 8 more |
+| FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 9 more |
 | FR-GRAPH-004 | Must | `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py`, `tests/unit/test_graph_sampling.py` |
 | FR-GRAPH-005 | Should | `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-GRAPH-006 | Must | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_computer_columns.py`, `tests/unit/test_graph_page.py` and 2 more |
-| FR-GRAPH-008 | Should | `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_pointer_view.py` and 3 more |
+| FR-GRAPH-008 | Should | `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_pointer_view.py` and 4 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 7 more |
 | FR-DEV-002 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
