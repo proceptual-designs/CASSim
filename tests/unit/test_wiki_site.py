@@ -1,11 +1,13 @@
 """The help site built from `docs/wiki/` (tools/wiki_site.py)."""
 
+import json
 import re
 from pathlib import Path
 
 import pytest
 from tools import wiki_site
 
+from cassim import sites
 from cassim.app import about
 
 
@@ -101,3 +103,13 @@ def test_a_redirect_to_a_missing_page_or_from_a_live_one_stops_the_build(tmp_pat
         wiki_site.write_redirects(tmp_path, {"index.html"}, {"Old.html": "New.html"})
     with pytest.raises(ValueError, match="still a page"):
         wiki_site.write_redirects(tmp_path, {"Old.html", "New.html"}, {"Old.html": "New.html"})
+
+
+def test_the_tutorial_schema_is_published_with_the_pages(tmp_path: Path) -> None:
+    """FR-FX-TUT-007: the tutorial file's JSON Schema is served by the help site, at the
+    address its `$id` gives, and the Writing tutorials page links to it."""
+    wiki_site.build(tmp_path)
+    schema = json.loads((tmp_path / "cassim-tutorial.schema.json").read_text(encoding="utf-8"))
+    assert schema["$id"] == f"{sites.HELP.url.rstrip('/')}/cassim-tutorial.schema.json"
+    page = (tmp_path / "Writing-tutorials.html").read_text(encoding="utf-8")
+    assert 'href="cassim-tutorial.schema.json"' in page

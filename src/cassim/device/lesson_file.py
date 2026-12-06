@@ -73,7 +73,8 @@ _ACT_FIELDS: dict[str, frozenset[str]] = {
     "fill": frozenset({"fill", "text"}),
     "point": frozenset({"point"}),
 }
-_FILE_FIELDS = frozenset({"format", "version", "device", "lessons", "title", "author"})
+# `$schema` names the published schema, for an editor that checks a file as it is written
+_FILE_FIELDS = frozenset({"$schema", "format", "version", "device", "lessons", "title", "author"})
 _LESSON_FIELDS = frozenset(
     {"id", "title", "category", "course", "problem", "start", "steps", "challenge", "checked"}
 )

@@ -10,11 +10,13 @@ from typing import Any
 
 import flet as ft
 import pytest
+from tests.device.test_tutorial_check import wiki_examples
 from tests.devices.classpad.test_classpad_2d import key, tap
 from tests.devices.classpad.test_classpad_main import started, type_entry
 
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
+from cassim.device import lesson_file
 from cassim.device import lessons as L
 from cassim.device.keys import Binding
 from cassim.device.lessons import Key, Menu, Mode, Type
@@ -478,3 +480,9 @@ def test_the_checker_plays_a_cauchy_route_and_finds_where_it_stops() -> None:
     assert play_route(wrong, lambda mode: Played(wrong, mode)) == (
         "step 2: the screen shows '1/2', not '2/3'"
     )
+
+
+def test_the_help_pages_cauchy_example_plays() -> None:
+    """FR-FX-TUT-007: the Cauchy example on the Writing tutorials page is true on the app."""
+    (lesson,) = lesson_file.loads(wiki_examples()["classpad"], "classpad").lessons
+    assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""

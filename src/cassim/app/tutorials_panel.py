@@ -125,7 +125,7 @@ def more_menu(shown: Shown, actions: Actions, theme: Theme) -> ft.Control | None
         ("Import tutorial…", importing, not busy),
         ("Remove this tutorial", remove, mine and not busy),
     ]
-    return ft.PopupMenuButton(
+    button = ft.PopupMenuButton(
         icon=ft.Icons.MORE_HORIZ,
         icon_color=theme.menu_hint,
         icon_size=18,
@@ -141,6 +141,7 @@ def more_menu(shown: Shown, actions: Actions, theme: Theme) -> ft.Control | None
             for label, action, enabled in items
         ],
     )
+    return ft.Semantics(content=button, label="More", button=True)
 
 
 def drawn_as_maths(text: str) -> bool:

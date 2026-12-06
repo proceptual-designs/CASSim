@@ -10,10 +10,15 @@ With `#/classpad/debug` the app prints each result (`CASSIM: RESULT`) and each G
 
 from __future__ import annotations
 
+import json
+import re
 import time
+from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Page, ViewportSize
+from playwright.sync_api import Browser, Page, ViewportSize, expect
+
+from cassim.devices.classpad import lessons
 
 pytestmark = pytest.mark.e2e
 
@@ -205,5 +210,41 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
             page.get_by_role("button", name=item, exact=True).click()
             assert app.wait(lambda b=before: len(app.lines("GRAPH")) > b), app.logs
             assert app.lines("GRAPH")[-1] == expected, item
+    finally:
+        page.close()
+
+
+def test_tutorials_list_the_lessons_and_import_a_tutorial(
+    browser: Browser, site, tmp_path: Path
+) -> None:
+    """FR-FX-TUT-008, FR-FX-TUT-010: the built-in lessons, data files in the build, are listed,
+    and a tutorial file picked with the panel's Import tutorial… joins them (decision 0050)."""
+    count = len(lessons.LESSONS)
+    file = tmp_path / "adding.c.cassim"
+    file.write_text(
+        json.dumps({
+            "format": "cassim-tutorial", "version": 1, "device": "classpad",
+            "lessons": [{
+                "id": "adding", "title": "Adding", "category": "Getting started",
+                "course": ["methods"], "problem": "Work out 1+1.",
+                "steps": [{"say": "Type 1+1.", "do": [{"type": "1+1"}], "done": {"entry": "1+1"}}],
+                "challenge": {"problem": "Work out 2+2.", "check": "ans=4",
+                              "answer": [{"type": "2+2"}, {"key": "EXE"}]},
+            }],
+        }),
+        encoding="utf-8",
+    )  # fmt: skip
+    page = browser.new_page(viewport=VIEWPORT)
+    try:
+        app = ClassPadPage(page, site[1])
+        page.get_by_role("button", name=re.compile("^CASSim")).first.click()
+        page.get_by_role("button", name="Tutorials", exact=True).click()
+        expect(page.get_by_text(f"0 of {count} done")).to_be_attached(timeout=30000)
+        page.get_by_role("button", name="More").click()
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("menuitem", name="Import tutorial…").click()
+        chooser.value.set_files(file)
+        expect(page.get_by_text(f"0 of {count + 1} done")).to_be_attached(timeout=30000)
+        assert app.logs  # the app is still running
     finally:
         page.close()

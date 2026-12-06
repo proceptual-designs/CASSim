@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+from cassim.device import lesson_file
 from cassim.device.lessons import Entry, Holds, Key, Lesson, Menu, Point, Result, Soft, Start, Tap
 from cassim.devices.classpad import lessons as C
 from cassim.devices.nspire import lessons as N
@@ -117,3 +121,25 @@ def test_checking_names_loads_no_engine() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "False"
+
+
+WIKI = Path(__file__).resolve().parents[2] / "docs" / "wiki" / "Writing-tutorials.md"
+
+
+def wiki_examples() -> dict[str, str]:
+    """The Writing tutorials page's complete examples, by the device each is for."""
+    blocks = re.findall(r"```json\n(.*?)```", WIKI.read_text(encoding="utf-8"), re.S)
+    return {json.loads(block)["device"]: block for block in blocks}
+
+
+def test_the_help_pages_examples_import_and_play() -> None:
+    """FR-FX-TUT-007: the examples on the help page are tutorials each app takes; Noether's is
+    played here, Cauchy's in its own tests (it plays with the app's views)."""
+    examples = wiki_examples()
+    assert set(examples) == {"nspire", "classpad"}
+    noether = lesson_file.loads(examples["nspire"], "nspire").lessons
+    assert N.check_tutorial(noether, played=True) == []
+    cauchy = lesson_file.loads(examples["classpad"], "classpad").lessons
+    assert C.check_tutorial(cauchy) == []
+    with_schema = json.loads(examples["nspire"]) | {"$schema": "https://help.cassim.app/x"}
+    assert lesson_file.from_json(with_schema).lessons == noether
