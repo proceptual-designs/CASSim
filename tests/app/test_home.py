@@ -420,3 +420,24 @@ def test_home_shows_the_exact_build(monkeypatch: pytest.MonkeyPatch) -> None:
     column = cast(ft.Column, cast(ft.Container, home.control).content)
     last = cast(ft.Text, column.controls[-1])
     assert last.value.endswith("0.3.0 · 2026-12-03 · 1e6ba40")
+
+
+def test_a_coming_soon_tile_keeps_its_hint() -> None:
+    """Decision 0048 (Simon, 2026-12-07): Pascal's tile says which calculator it will follow,
+    "HP Prime-style – coming soon", not just "Coming soon"."""
+    home = Home(cast(Any, FakeShell()), lambda _item: None)
+    home.card_width = 320
+    card = home._card(HomeChoice("prime", "Pascal", "HP Prime-style", False))
+    texts: list[str] = []
+
+    def walk(control: object) -> None:
+        if isinstance(control, ft.Text) and isinstance(control.value, str):
+            texts.append(control.value)
+        for name in ("content", "controls"):
+            child = getattr(control, name, None)
+            for item in child if isinstance(child, list) else [child]:
+                if item is not None and not isinstance(item, str):
+                    walk(item)
+
+    walk(card)
+    assert "HP Prime-style – coming soon" in texts
