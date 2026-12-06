@@ -45,7 +45,7 @@ from cassim.device.keys import Action, Binding, keypad_units
 from cassim.device.menu import MenuItem
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
-from cassim.devices.nspire.document import loads
+from cassim.devices.nspire.document import check_app, loads
 from cassim.devices.nspire.pages import PAGES
 from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
 from cassim.devices.nspire.runner import Runner, Status
@@ -677,7 +677,9 @@ class App:
         return self.runner is not None and self.runner.status is Status.BUSY
 
     async def read(self, text: str) -> Document:
-        """A document from its text, replayed by whichever engine this app uses."""
+        """A document from its text, replayed by whichever engine this app uses. Another app's
+        document is refused by name first, here, so the worker's load says the same."""
+        check_app(text)
         return loads(text) if self.runner is None else await self.runner.load(text, PAGES)
 
     def replace(self, document: Document) -> None:

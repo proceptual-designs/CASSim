@@ -9,6 +9,7 @@ from cassim.core.settings import Angle
 from cassim.device.keys import Binding
 from cassim.devices.nspire import runner
 from cassim.devices.nspire.document import Document, PageKind, loads
+from cassim.devices.nspire.pages import PAGES
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.doc import serialize
 from cassim.doc.serialize import SCHEMA, DocumentFileError, dumps, migrate, to_dict
@@ -93,8 +94,10 @@ def test_a_file_for_another_device_is_refused() -> None:
     """FR-PROF-009: a build that does not hold the device opens nothing."""
     data = to_dict(sample())
     data["device"] = "classpad"
-    with pytest.raises(DocumentFileError, match="classpad"):
+    with pytest.raises(DocumentFileError, match="for Cauchy, not Noether"):  # decision 0048
         loads(json.dumps(data))
+    with pytest.raises(DocumentFileError, match="classpad"):  # the shared loader, past Noether
+        serialize.loads(json.dumps(data), PAGES)
 
 
 def test_an_unknown_page_kind_is_not_a_page_type() -> None:
