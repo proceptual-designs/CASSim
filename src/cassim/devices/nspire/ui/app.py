@@ -43,6 +43,7 @@ from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
 from cassim.device.engine import LocalEngine, RemoteSession, local_session
 from cassim.device.keys import Action, Binding, keypad_units
+from cassim.device.lesson_file import is_tutorial
 from cassim.device.menu import MenuItem
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
@@ -1530,10 +1531,15 @@ class App:
 
     async def import_file(self) -> None:
         """Open a `.cassim` file (or an old `.cassim.json` one). It is not in the browser's
-        library until it is saved, so it shows as unsaved."""
+        library until it is saved, so it shows as unsaved. A tutorial file goes to the Tutorials
+        panel's My tutorials instead (decision 0050)."""
         try:
             text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import document")
             if text is None:
+                return
+            if is_tutorial(text):
+                await self.tutorials.import_text(text)
+                self.refresh()
                 return
             self.replace(await self.read(text))
             self.remember(Current(None, ""))

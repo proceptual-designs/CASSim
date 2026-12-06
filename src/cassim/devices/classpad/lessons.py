@@ -105,8 +105,9 @@ def gsolve_path(action: str) -> tuple[str, ...]:
 
 # The lessons are data in the tutorial file format (decision 0050), in this package's
 # `lessons.json`, in the order the picker lists them; an imported tutorial is read the same way.
+DEVICE_ID = "classpad"  # the device a tutorial file for this app names
 LESSONS: tuple[Lesson, ...] = load_builtin(
-    (Path(__file__).parent / "lessons.json").read_text(encoding="utf-8"), "classpad"
+    (Path(__file__).parent / "lessons.json").read_text(encoding="utf-8"), DEVICE_ID
 )
 _BY_ID = {lesson.id: lesson for lesson in LESSONS}
 

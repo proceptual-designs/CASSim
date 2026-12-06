@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 
 import pytest
@@ -102,3 +104,16 @@ def test_the_checker_names_what_cauchy_does_not_have(lesson: Lesson, message: st
     problems = C.check_tutorial([lesson])
     assert len(problems) == 1
     assert message in problems[0]
+
+
+def test_checking_names_loads_no_engine() -> None:
+    """Import checks a file in the app's own worker, where there is no SymPy (decision 0027):
+    the names are checked on menus alone."""
+    code = (
+        "import sys\n"
+        "from cassim.devices.nspire import lessons\n"
+        "assert lessons.check_tutorial(lessons.LESSONS) == []\n"
+        "print('sympy' in sys.modules)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "False"

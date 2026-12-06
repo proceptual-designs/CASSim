@@ -65,6 +65,7 @@ from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.keys import Binding
+from cassim.device.lesson_file import is_tutorial
 from cassim.device.screen_form import CANCEL, ESCAPE, OK, ScreenForm
 from cassim.device.wizard import Field
 from cassim.devices.classpad import (
@@ -4929,6 +4930,9 @@ class ClassPadApp:
             self.shell.notice("Import file", "That file is not a CASSim document.")
             return
         if text is None:
+            return
+        if is_tutorial(text):  # a tutorial file: for My tutorials (decision 0050)
+            await self.tutorials.import_text(text)
             return
         try:
             kept = document.loads(text)

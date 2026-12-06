@@ -22,6 +22,7 @@ from cassim.core.parser import parse_expression
 from cassim.core.settings import PRESETS
 from cassim.device.editor import MARK, Template, linear_text
 from cassim.device.editor_ast import normal_form
+from cassim.device.engine import RemoteSession
 from cassim.device.keys import Binding
 from cassim.device.lesson_file import load_builtin
 from cassim.device.lessons import (
@@ -651,8 +652,9 @@ class LessonRun:
 
 # The lessons are data in the tutorial file format (decision 0050), in this package's
 # `lessons.json`, in the order the picker lists them; an imported tutorial is read the same way.
+DEVICE_ID = "nspire"  # the device a tutorial file for this app names
 LESSONS: tuple[Lesson, ...] = load_builtin(
-    (Path(__file__).parent / "lessons.json").read_text(encoding="utf-8"), "nspire"
+    (Path(__file__).parent / "lessons.json").read_text(encoding="utf-8"), DEVICE_ID
 )
 _BY_ID = {lesson.id: lesson for lesson in LESSONS}
 
@@ -686,11 +688,12 @@ CHECK_JOIN = " & "
 
 
 def _state(course: str, page: str) -> AppState:
-    """A fresh app state on a document that starts with `page` (no Flet: `AppState` is the
-    app's model, not its view)."""
+    """A fresh app state on a document that starts with `page`, for its menus alone (no Flet:
+    `AppState` is the app's model, not its view). Its sessions never do maths, so the checker
+    loads no engine: in the browser the engine is in another worker."""
     from cassim.devices.nspire.ui.state import AppState  # noqa: PLC0415 (the view model loads late)
 
-    state = AppState()
+    state = AppState(sessions=lambda settings: RemoteSession(0, settings))
     state.replace_document(start_document(state, Start(course, (page,))))
     return state
 
