@@ -1,22 +1,26 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005, FR-FX-TUT-010
 """The ClassPad's lessons run on the engine from start to end, its gate, and the Tutorials
 panel in the app (SDD-17 sections 8.2 and 10)."""
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 import flet as ft
 import pytest
+from tests.device.test_tutorial_check import wiki_examples
 from tests.devices.classpad.test_classpad_2d import key, tap
 from tests.devices.classpad.test_classpad_main import started, type_entry
 
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
+from cassim.device import lesson_file
 from cassim.device import lessons as L
 from cassim.device.keys import Binding
 from cassim.device.lessons import Key, Menu, Mode, Type
+from cassim.device.tutorial_check import play_route
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
 from cassim.devices.classpad import menus
@@ -444,3 +448,41 @@ def test_on_a_phone_the_device_keeps_its_fit_and_the_lesson_goes_over_it() -> No
     app.tutorials.toggle()
     assert not frame.tab.visible
     assert not isinstance(app.root.content, ft.Stack)
+
+
+class Played:
+    """The checker's runner on the app: each act done as `do` does it (decision 0050)."""
+
+    def __init__(self, lesson: L.Lesson, mode: Mode) -> None:
+        self.app = opened(lesson, mode)
+
+    @property
+    def session(self) -> L.Session:
+        return run_of(self.app).session
+
+    def perform(self, act: L.Act) -> None:
+        do(self.app, act)
+
+    def result(self) -> str | None:
+        return run_of(self.app).result()
+
+    def same_value(self, got: str, expected: str) -> bool:
+        return run_of(self.app).same_value(got, expected)
+
+
+def test_the_checker_plays_a_cauchy_route_and_finds_where_it_stops() -> None:
+    """FR-FX-TUT-008, FR-FX-TUT-010: the checker's player on the ClassPad app."""
+    lesson = C.FIRST_CALCULATION
+    assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""
+    steps = list(lesson.steps)
+    steps[1] = replace(steps[1], done=L.Result("2/3"), expect="2/3")
+    wrong = replace(lesson, steps=tuple(steps))
+    assert play_route(wrong, lambda mode: Played(wrong, mode)) == (
+        "step 2: the screen shows '1/2', not '2/3'"
+    )
+
+
+def test_the_help_pages_cauchy_example_plays() -> None:
+    """FR-FX-TUT-007: the Cauchy example on the Writing tutorials page is true on the app."""
+    (lesson,) = lesson_file.loads(wiki_examples()["classpad"], "classpad").lessons
+    assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""

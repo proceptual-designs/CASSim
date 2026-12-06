@@ -406,6 +406,9 @@ def build(
     (dist / "style.css").write_text(CSS.lstrip(), encoding="utf-8", newline="\n")
     for published, icon in ICONS.items():
         shutil.copyfile(icon, dist / published)
+    # JSON Schemas the pages describe, served beside them (the tutorial file's, decision 0050)
+    for schema in sorted(source.glob("*.schema.json")):
+        shutil.copyfile(schema, dist / schema.name)
     written = []
     for name, text in texts.items():
         nav = md.render(nav_md).replace(f'href="{name}"', f'href="{name}" aria-current="page"')

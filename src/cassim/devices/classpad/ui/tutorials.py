@@ -19,6 +19,7 @@ import flet as ft
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
 from cassim.app.math_canvas import draw
+from cassim.app.my_tutorials import MyTutorials
 from cassim.core.settings import PRESETS
 from cassim.device.editor_ast import result_row
 from cassim.device.lessons import (
@@ -425,6 +426,9 @@ class Tutorials:
         self.app = app
         self.on = False
         self.shown = panel.Shown(lessons.LESSONS, Progress())
+        self.mine = MyTutorials(
+            app.shell, lessons.DEVICE_ID, lessons.check_tutorial, self._imported
+        )
         self.run: LessonRun | None = None
         self.stash: str | None = None  # the student's document, during a lesson
         self.stash_name = ""
@@ -444,6 +448,8 @@ class Tutorials:
             go_on=self.go_on,
             close=self.toggle,
             tuck=lambda: self.frame.reveal(False),
+            import_tutorial=self.import_tutorial,
+            remove=self.remove,
         )
 
     # -- on and off -----------------------------------------------------------------------------
@@ -480,11 +486,13 @@ class Tutorials:
         app.relayout()
 
     async def load(self) -> None:
-        """Stored progress, read once when the app starts."""
+        """Stored progress and My tutorials, read once when the app starts."""
         text = await self.app.shell.read(PROGRESS_KEY)
         if text:
             with contextlib.suppress(ValueError):
                 self.shown.progress = Progress.from_dict(json.loads(text))
+        await self.mine.load()
+        self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
 
     def _save(self) -> None:
         self.app.shell.write(PROGRESS_KEY, json.dumps(self.shown.progress.to_dict()))
@@ -578,6 +586,49 @@ class Tutorials:
                 if not key.action and key.text in (char, wanted):
                     return key.label
         return ""
+
+    # -- My tutorials (decision 0050) -----------------------------------------------------------
+
+    def import_tutorial(self) -> None:
+        """The panel's Import tutorial…: a file picked, checked and kept."""
+        if self.run is None:
+            self.app.page.run_task(self.mine.pick)
+
+    async def import_text(self, text: str) -> None:
+        """A tutorial file opened with Doc > Import file…."""
+        if self.run is None:
+            await self.mine.add(text)
+
+    def _imported(self, new: tuple[str, ...]) -> None:
+        """My tutorials has changed: the list again, and after an import the first new lesson
+        picked, with the panel on to show it."""
+        self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
+        if new:
+            self.shown.progress.lesson = new[0]
+            self.shown.feedback_ok = True
+            self.shown.feedback = (
+                f"{self.mine.title(new[0])} is now in My tutorials."
+                if len(new) == 1
+                else f"{len(new)} tutorials are now in My tutorials."
+            )
+            self._save()
+            if not self.on:
+                self.toggle()
+        self.draw()
+        self.app.refresh()
+
+    def remove(self, lesson_id: str) -> None:
+        """The panel's Remove this tutorial, after asking."""
+        if self.run is None:
+            self.mine.ask_remove(lesson_id, self._removed)
+
+    def _removed(self, lesson_id: str) -> None:
+        progress = self.shown.progress
+        progress.finished.discard(lesson_id)
+        if progress.lesson == lesson_id:
+            progress.lesson = ""
+        self.shown.feedback = ""
+        self._save()
 
     # -- the panel's actions --------------------------------------------------------------------
 

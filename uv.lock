@@ -177,6 +177,7 @@ dev = [
 test = [
     { name = "filelock" },
     { name = "hypothesis" },
+    { name = "jsonschema" },
     { name = "pillow" },
     { name = "playwright" },
     { name = "pytest" },
@@ -215,6 +216,7 @@ dev = [
 test = [
     { name = "filelock", specifier = ">=4.2.5" },
     { name = "hypothesis" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "pillow" },
     { name = "playwright" },
     { name = "pytest" },
