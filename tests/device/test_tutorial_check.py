@@ -1,0 +1,104 @@
+# Requirements traced here: FR-FX-TUT-008, FR-FX-TUT-010
+"""The checker (decision 0050): a tutorial's names against the device, and its route played."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from cassim.device.lessons import Entry, Holds, Key, Lesson, Menu, Point, Result, Soft, Start, Tap
+from cassim.devices.classpad import lessons as C
+from cassim.devices.nspire import lessons as N
+
+
+def with_step(lesson: Lesson, number: int, **change: object) -> Lesson:
+    """`lesson` with its step `number` (from 1) changed."""
+    steps = list(lesson.steps)
+    steps[number - 1] = replace(steps[number - 1], **change)
+    return replace(lesson, steps=tuple(steps))
+
+
+def test_every_built_in_lesson_passes_the_checker() -> None:
+    """FR-FX-TUT-010: the built-in lessons are the checker's first test; the Nspire's are
+    played too (the ClassPad's are played with its views, in its own tests)."""
+    assert N.check_tutorial(N.LESSONS, played=True) == []
+    assert C.check_tutorial(C.LESSONS) == []
+
+
+NSPIRE_BAD = [
+    (with_step(N.FIRST_CALCULATION, 2, do=(Key("kye"),)),
+     "Lesson 1 (A first calculation), step 2: Noether's keypad has no key 'kye'"),
+    (with_step(N.SOLVE_FROM_THE_MENU, 1, do=(Key("menu"), Menu(("Algebra", "Slove")))),
+     "step 1: no menu item 'Algebra ▸ Slove' (at 'Slove')"),
+    (with_step(N.FIRST_CALCULATION, 2, done=Holds("anz=1/2")),
+     "step 2: there is no check 'anz=1/2'"),
+    (with_step(N.FIRST_CALCULATION, 2, done=Holds("history=two")),
+     "step 2: 'history' takes a whole number of lines, not 'two'"),
+    (replace(N.FIRST_CALCULATION, challenge=replace(N.FIRST_CALCULATION.challenge, check="x")),
+     "challenge: there is no check 'x'"),
+    (replace(N.FIRST_CALCULATION, start=Start(pages=("geometry",))),
+     "start: Noether has no page 'geometry' (one of calculator, graphs)"),
+    (with_step(N.FIRST_CALCULATION, 1, do=(Soft("Math1", "√"),)),
+     "step 1: Noether has no soft keyboard"),
+    (with_step(N.FIRST_CALCULATION, 1, do=(Tap("Cancel"),)),
+     "step 1: there is nothing named 'Cancel' to tap (one of OK)"),
+    (with_step(N.FIRST_CALCULATION, 1, do=(Point(1, 2),)),
+     "step 1: Noether's lessons cannot tap the graph yet"),
+    (with_step(N.FIRST_CALCULATION, 2, expect=""),
+     "step 2: a 'result' step needs 'expect'"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("lesson", "message"), NSPIRE_BAD, ids=[m for _, m in NSPIRE_BAD])
+def test_the_checker_names_what_noether_does_not_have(lesson: Lesson, message: str) -> None:
+    problems = N.check_tutorial([lesson])
+    assert len(problems) == 1
+    assert message in problems[0]
+
+
+def test_a_route_that_does_not_finish_is_found_when_played() -> None:
+    lesson = N.FIRST_CALCULATION
+    names_fine = with_step(lesson, 1, do=(Key("2"),))  # types 2, never 1/3+1/6
+    assert N.check_tutorial([names_fine]) == []  # every name is the device's
+    assert N.check_tutorial([names_fine], played=True) == [
+        "Lesson 1 (A first calculation), step 1: the step does not finish when its route is "
+        "followed"
+    ]
+    wrong = with_step(lesson, 2, done=Result("2/3"), expect="2/3")
+    assert N.check_tutorial([wrong], played=True) == [
+        "Lesson 1 (A first calculation), step 2: the screen shows '1/2', not '2/3'"
+    ]
+    easy = replace(lesson, challenge=replace(lesson.challenge, check="history=0"))
+    assert N.check_tutorial([easy], played=True) == [
+        "Lesson 1 (A first calculation), challenge: its check passes before anything is done"
+    ]
+    unpassed = replace(lesson, challenge=replace(lesson.challenge, check="ans=7"))
+    assert N.check_tutorial([unpassed], played=True) == [
+        "Lesson 1 (A first calculation), challenge: the model answer does not pass the check"
+    ]
+    menu_later = with_step(lesson, 1, do=(Menu(("Calculus", "Integral")),), done=Entry("x"))
+    assert "step 1:" in N.check_tutorial([menu_later], played=True)[0]
+
+
+CLASSPAD_BAD = [
+    (with_step(C.FIRST_CALCULATION, 2, do=(Key("ENTER"),)),
+     "step 2: Cauchy has no key labelled 'ENTER'"),
+    (with_step(C.FIRST_CALCULATION, 1, do=(Soft("Math9", "√"),)),
+     "step 1: Cauchy has no soft keyboard 'Math9'"),
+    (with_step(C.FIRST_CALCULATION, 1, do=(Soft("Math1", "kye"),)),
+     "step 1: the Math1 keyboard has no key 'kye'"),
+    (with_step(C.FIRST_CALCULATION, 3, do=(Menu(("Action", "Transformation", "aprox")),)),
+     "step 3: no menu item 'aprox'"),
+    (with_step(C.FIRST_CALCULATION, 2, done=Holds("anz=1/2")),
+     "step 2: there is no check 'anz'"),
+    (replace(C.FIRST_CALCULATION, start=Start(pages=("statistics",))),
+     "start: Cauchy has no page 'statistics' (one of calculator, graph)"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("lesson", "message"), CLASSPAD_BAD, ids=[m for _, m in CLASSPAD_BAD])
+def test_the_checker_names_what_cauchy_does_not_have(lesson: Lesson, message: str) -> None:
+    problems = C.check_tutorial([lesson])
+    assert len(problems) == 1
+    assert message in problems[0]
