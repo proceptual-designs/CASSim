@@ -70,7 +70,7 @@ cassim/
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
-                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), the dialog drawn on
+                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
@@ -90,13 +90,13 @@ cassim/
     classpad/               [placeholder] M8: DEVICE (in the all-in-one bundle from 0.3.0); dialect/ (syntax, conventions,
                             catalogue, format, numbers (SymPy-free), errors, settings; registered, not the default);
                             main.py (Main's history and recalculation); graph_table.py, gsolve.py, number_table.py, zooms.py, sketch.py
-                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); sequences.py (aₙ terms as calls); lessons.py (its tutorial lessons, SDD-17);
+                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); sequences.py (aₙ terms as calls); lessons.py and lessons.json (its tutorial lessons, SDD-17, decision 0050);
                             ui/ (Main and Graph & Table, the skin; tutorials.py: a lesson's run on the app and the Tutorials panel)
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
-                            on the app's state, SDD-17); ui/ (FLET: app.py joins state.py to views.py,
+                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),

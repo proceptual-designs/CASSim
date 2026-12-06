@@ -3,12 +3,18 @@
 A lesson names keys by the keypad's own names (`menu`, `enter`, `ctrl+enter`) and menu items by
 their labels; `LessonRun` turns the bindings that reach `AppState.run` into those acts, asks the
 shared session about each, and answers the session's questions about the calculator.
+
+The lessons themselves are data, in `lessons.json` beside this module, in the tutorial file
+format a teacher's own tutorials use (decision 0050); `VOCABULARY` is what the checker
+(`cassim.device.tutorial_check`) holds a lesson's names against, and `play` plays its route.
 """
 
 from __future__ import annotations
 
 import copy
+import functools
 import math
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cassim.core.errors import TIError
@@ -17,18 +23,14 @@ from cassim.core.settings import PRESETS
 from cassim.device.editor import MARK, Template, linear_text
 from cassim.device.editor_ast import normal_form
 from cassim.device.keys import Binding
+from cassim.device.lesson_file import load_builtin
 from cassim.device.lessons import (
     Act,
-    Challenge,
-    Did,
-    Entry,
     Fill,
-    Holds,
     Key,
     Lesson,
     Menu,
     Mode,
-    Result,
     Session,
     Start,
     Step,
@@ -41,15 +43,19 @@ from cassim.device.lessons import (
     typed_so_far,
 )
 from cassim.device.templates import Kind
+from cassim.device.tutorial_check import Vocabulary, play_route
+from cassim.device.tutorial_check import check_tutorial as check
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.keymap import HANDHELD
-from cassim.devices.nspire.pages import PageKind, graph_analyze, graph_tools
+from cassim.devices.nspire.pages import PageKind, graph_analyze, graph_table, graph_tools
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from cassim.device.editor import Editor, Row
     from cassim.device.menu import MenuItem
     from cassim.device.wizard import Field
@@ -129,7 +135,11 @@ def menu_key(state: AppState, path: tuple[str, ...]) -> str:
 
 def _walk(state: AppState, path: tuple[str, ...]) -> list[tuple[int, MenuItem]]:
     """Each item along `path` with its place in its menu."""
-    item: MenuItem | None = state._menu_root(menu_key(state, path))
+    return _walk_from(state._menu_root(menu_key(state, path)), path)
+
+
+def _walk_from(item: MenuItem | None, path: tuple[str, ...]) -> list[tuple[int, MenuItem]]:
+    """Each item along `path` from the menu `item`, with its place in its menu."""
     found: list[tuple[int, MenuItem]] = []
     for label in path:
         items = item.items if item else ()
@@ -639,841 +649,130 @@ class LessonRun:
 
 # ---- the lessons --------------------------------------------------------------------------------
 
-_START = Start()  # Methods settings and a blank Calculator page
-_CHECKED = "emulator 2026-12-04"  # nspire-tutorials-results.md, rows T1 to T6
+# The lessons are data in the tutorial file format (decision 0050), in this package's
+# `lessons.json`, in the order the picker lists them; an imported tutorial is read the same way.
+LESSONS: tuple[Lesson, ...] = load_builtin(
+    (Path(__file__).parent / "lessons.json").read_text(encoding="utf-8"), "nspire"
+)
+_BY_ID = {lesson.id: lesson for lesson in LESSONS}
 
-FIRST_CALCULATION = Lesson(
-    id="first-calculation",
-    title="A first calculation",
-    category="Getting started",
-    course=("methods", "specialist", "general"),
-    problem="Add two fractions, read the exact answer, then get its decimal form.",
-    start=_START,
-    checked=_CHECKED,
-    steps=(
-        Step(
-            "Type 1/3+1/6 in the entry line.",
-            (Type("1/3+1/6"),),
-            Entry("1/3+1/6"),
-            why="The [÷] key types a slash on one line; after [enter] the history draws the "
-            "fractions stacked.",
-        ),
-        Step(
-            "Press [enter].",
-            (Key("enter"),),
-            Result("1/2"),
-            why="In Auto mode an exact entry gives an exact answer.",
-            expect="1/2",
-        ),
-        Step(
-            "Type 1/3+1/6 again.",
-            (Type("1/3+1/6"),),
-            Entry("1/3+1/6"),
-            why="A wrong key? [ctrl] then [esc] undoes it; [del] deletes the key before the "
-            "cursor.",
-        ),
-        Step(
-            "Press [ctrl], then enter, for the decimal answer.",
-            (Key("ctrl+enter"),),
-            Result("0.5"),
-            why="[ctrl] then [enter] (≈) gives a decimal whatever the mode.",
-            expect="0.5",
-        ),
-    ),
-    challenge=Challenge(
-        "Work out 3/4 − 1/8 as an exact fraction.",
-        "ans=5/8",
-        answer=(Type("3/4-1/8"), Key("enter")),
-    ),
+FIRST_CALCULATION = _BY_ID["first-calculation"]
+LAST_ANSWER = _BY_ID["last-answer"]
+STORE_A_VALUE = _BY_ID["store-a-value"]
+SOLVE_FROM_THE_MENU = _BY_ID["solve-from-the-menu"]
+SET_UP = _BY_ID["set-up"]
+FIX_A_MISTAKE = _BY_ID["fix-a-mistake"]
+SOLVE_AN_EQUATION = _BY_ID["solve-equation"]
+DEFINE_A_FUNCTION = _BY_ID["define-function"]
+EXPAND_AND_FACTORISE = _BY_ID["expand-factorise"]
+DIFFERENTIATE = _BY_ID["differentiate"]
+DEFINITE_INTEGRAL = _BY_ID["definite-integral"]
+GRAPH_AND_WINDOW = _BY_ID["graph-window"]
+TURNING_POINT = _BY_ID["turning-point"]
+WHERE_GRAPHS_MEET = _BY_ID["graphs-meet"]
+TABLE_OF_VALUES = _BY_ID["table-of-values"]
+DISTRIBUTIONS = _BY_ID["normal-binomial"]
+SIMULTANEOUS = _BY_ID["simultaneous"]
+COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
+
+
+# ---- the checker's view of the Nspire (decision 0050) -------------------------------------------
+
+# The named checks `LessonRun.holds` answers: `name=value`, or `setting:field=value` and
+# `graph:f1` with the name after the colon
+CHECKS = ("ans", "history", "form", "window", "point", "table")
+CHECKS_WITH_NAME = ("setting", "graph")
+CHECK_JOIN = " & "
+
+
+def _state(course: str, page: str) -> AppState:
+    """A fresh app state on a document that starts with `page` (no Flet: `AppState` is the
+    app's model, not its view)."""
+    from cassim.devices.nspire.ui.state import AppState  # noqa: PLC0415 (the view model loads late)
+
+    state = AppState()
+    state.replace_document(start_document(state, Start(course, (page,))))
+    return state
+
+
+def _key_problem(name: str) -> str:
+    if name in HANDHELD or len(name) == 1:
+        return ""
+    return f"Noether's keypad has no key {name!r}"
+
+
+def _menu_problem(path: tuple[str, ...], start: Start) -> str:
+    """ "" when `path` names an item in the menus of one of the lesson's pages."""
+    problem = f"no menu has {path[0]!r}" if path else "a menu path is empty"
+    for page in start.pages:
+        if page not in set(PageKind):
+            continue
+        state = _state(start.course, page)
+        graphs = state.graphs
+        walks: list[Callable[[], object]] = [functools.partial(_walk, state, path)]
+        if graphs is not None:  # the menu while the function table has the focus
+            walks.append(functools.partial(_walk_from, graph_table.menu(graphs), path))
+        for walk in walks:
+            try:
+                walk()
+            except LookupError as error:
+                problem = str(error)
+            else:
+                return ""
+    return problem
+
+
+def _check_problem(check: str) -> str:
+    """ "" when every part of a check is one `LessonRun.holds` answers."""
+    from dataclasses import fields  # noqa: PLC0415
+
+    from cassim.core.settings import Settings  # noqa: PLC0415
+
+    settings = {field.name for field in fields(Settings)}
+    for part in check.split(CHECK_JOIN):
+        name, _, value = part.strip().partition("=")
+        kind, colon, detail = name.partition(":")
+        if colon and kind == "setting" and detail in settings and value:
+            continue
+        if colon and kind == "graph" and detail:
+            continue
+        if not colon and name in CHECKS and (value or name == "table"):
+            if name == "history" and not value.isdigit():
+                return f"'history' takes a whole number of lines, not {value!r}"
+            continue
+        known = ", ".join([*CHECKS, "setting:<name>", "graph:<name>"])
+        return f"there is no check {part.strip()!r} (checks are {known}, joined by '&')"
+    return ""
+
+
+VOCABULARY = Vocabulary(
+    app="Noether",
+    key=_key_problem,
+    menu=_menu_problem,
+    check=_check_problem,
+    pages=frozenset({PageKind.CALCULATOR.value, PageKind.GRAPHS.value}),
+    taps=frozenset({"OK"}),
 )
 
-LAST_ANSWER = Lesson(
-    id="last-answer",
-    title="Use the last answer",
-    category="Getting started",
-    course=("methods", "specialist", "general"),
-    problem="Work out 12×15, then divide the answer by 9 without typing it again.",
-    start=_START,
-    checked=_CHECKED,
-    steps=(
-        Step("Type 12*15.", (Type("12*15"),), Entry("12*15")),
-        Step("Press [enter].", (Key("enter"),), Result("180"), expect="180"),
-        Step(
-            "Press [÷]. On an empty line the calculator writes Ans in front.",
-            (Key("div"),),
-            Entry("Ans/"),
-            why="An operator typed first on a line works on the last answer, Ans.",
-        ),
-        Step("Type 9.", (Type("Ans/9"),), Entry("Ans/9")),
-        Step(
-            "Press [enter].",
-            (Key("enter"),),
-            Result("20"),
-            why="The history shows 180/9: Ans is replaced by the value it had.",
-            expect="20",
-        ),
-    ),
-    challenge=Challenge(
-        "Work out 7×8, then subtract 6 from the answer. Use the last answer.",
-        "ans=50",
-        answer=(Type("7*8"), Key("enter"), Key("minus"), Type("Ans-6"), Key("enter")),
-    ),
-)
 
-STORE_A_VALUE = Lesson(
-    id="store-a-value",
-    title="Store and use a value",
-    category="Getting started",
-    course=("methods", "specialist", "general"),
-    problem="Store 5 as a, use it, then delete it.",
-    start=_START,
-    checked=_CHECKED,
-    steps=(
-        Step(
-            "Type a:=5.",
-            (Type("a:=5"),),
-            Entry("a:=5"),
-            why=":= ([ctrl], then the templates key [▦]) stores what is on its right in the "
-            "name on its left.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("5"), expect="5"),
-        Step("Type 2*a+1.", (Type("2*a+1"),), Entry("2*a+1")),
-        Step("Press [enter].", (Key("enter"),), Result("11"), expect="11"),
-        Step(
-            "Press [menu], then choose Actions, then Delete variable.",
-            (Key("menu"), Menu(("Actions", "Delete variable"))),
-            Entry("DelVar "),
-            why="A stored value stays until it is deleted, and changes later answers. The menu "
-            "types DelVar and a space.",
-        ),
-        Step("Type a.", (Type("DelVar a"),), Entry("DelVar a")),
-        Step("Press [enter].", (Key("enter"),), Result("Done"), expect="Done"),
-    ),
-    challenge=Challenge(
-        "Store 12 as b, then work out b/4.",
-        "ans=3",
-        answer=(Type("b:=12"), Key("enter"), Type("b/4"), Key("enter")),
-    ),
-)
+def open_lesson(lesson: Lesson, mode: Mode = Mode.GUIDE) -> LessonRun:
+    """`lesson` open on a fresh app state with its gate on, as Tutorials opens it, with no
+    view: what the checker plays and the route-running tests drive."""
+    from cassim.devices.nspire.ui.state import AppState  # noqa: PLC0415
 
-SOLVE_FROM_THE_MENU = Lesson(
-    id="solve-from-the-menu",
-    title="Find a command in the menu",
-    category="Getting started",
-    course=("methods", "specialist"),
-    problem="Solve x + 5 = 2 with the Solve command from the menu.",
-    start=_START,
-    checked=_CHECKED,
-    steps=(
-        Step("Open the menu.", (Key("menu"),), Did()),
-        Step(
-            "Choose Algebra, then Solve.",
-            (Menu(("Algebra", "Solve")),),
-            Entry("solve()"),
-            why="The menu types the command with both brackets and the cursor between them, "
-            "so its spelling is right.",
-        ),
-        Step(
-            "Type the equation, a comma and the variable: x+5=2,x",
-            (Type("solve(x+5=2,x)"),),
-            Entry("solve(x+5=2,x)"),
-            why="A ) typed now steps over the bracket that is already there.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("x=-3"), expect="x=-3"),
-    ),
-    challenge=Challenge(
-        "Solve 2x + 1 = 7 for x.",
-        "ans=x=3",
-        answer=(Type("solve(2*x+1=7,x)"), Key("enter")),
-    ),
-)
+    state = AppState()
+    state.replace_document(start_document(state, lesson.start))
+    run = LessonRun(state, lesson, mode)
+    state.gate = run
+    return run
 
-SET_UP = Lesson(
-    id="set-up",
-    title="Set up for your course",
-    category="Getting started",
-    course=("methods", "specialist", "general"),
-    problem="Change the document from Degree and Approximate to Radian and Auto, and see what "
-    "changes.",
-    start=Start(course="general"),
-    steps=(
-        Step(
-            "Type 1/3 and press [enter].",
-            (Type("1/3"), Key("enter")),
-            Result("0.33333333"),
-            why="The status line at the top reads DEG APPROX REAL. In Approximate mode every "
-            "answer is a decimal.",
-            expect="0.33333333",
-        ),
-        Step(
-            "Press [doc], then choose Settings & status, then Document settings.",
-            (Key("doc"), Menu(("Settings & status", "Document settings…"))),
-            Holds("form=Document settings"),
-            why="The settings belong to the document, so they travel with it.",
-        ),
-        Step(
-            "Set Angle to Radian and Calculation mode to Auto, then press OK.",
-            (Fill("Angle", "Radian"), Fill("Calculation mode", "Auto"), Tap("OK")),
-            Holds("setting:angle=radian & setting:calc=auto"),
-            why="Methods and Specialist work in radians with exact answers. General keeps "
-            "Degree and Approximate.",
-            expect="RAD AUTO REAL",
-        ),
-        Step(
-            "Type 1/3 and press [enter] again.",
-            (Type("1/3"), Key("enter")),
-            Result("1/3"),
-            why="In Auto mode an exact entry gives an exact answer. The earlier line keeps its "
-            "decimal.",
-            expect="1/3",
-        ),
-    ),
-    challenge=Challenge(
-        "Set the document up for Specialist: Radian, Auto and Rectangular, so that complex "
-        "answers are shown.",
-        "setting:angle=radian & setting:calc=auto & setting:domain=rectangular",
-        answer=(
-            Key("doc"),
-            Menu(("Settings & status", "Document settings…")),
-            Fill("Angle", "Radian"),
-            Fill("Calculation mode", "Auto"),
-            Fill("Real or complex", "Rectangular"),
-            Tap("OK"),
-        ),
-        hint="Real or complex is the third box.",
-    ),
-)
 
-FIX_A_MISTAKE = Lesson(
-    id="fix-a-mistake",
-    title="Fix a mistake",
-    category="Getting started",
-    course=("methods", "specialist", "general"),
-    problem="Work out 25×4, then change it to 25×8 without typing it all again.",
-    start=_START,
-    steps=(
-        Step(
-            "Type 25*4 and press [enter].",
-            (Type("25*4"), Key("enter")),
-            Result("100"),
-            expect="100",
-        ),
-        Step(
-            "Press [▲] twice, then [enter].",
-            (Key("up"), Key("up"), Key("enter")),
-            Entry("25*4"),
-            why="The first [▲] picks the answer and the second the entry above it; [enter] copies "
-            "the picked line down to the entry line.",
-        ),
-        Step(
-            "Press [del] to delete the 4, then type 8.",
-            (Type("25*8"),),
-            Entry("25*8"),
-            why="[del] deletes what is before the cursor. [◀] and [▶] move the cursor to a mistake "
-            "further back.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("200"), expect="200"),
-    ),
-    challenge=Challenge(
-        "Work out 12×7, then bring it down from the history and change it to 12×9.",
-        "history=2 & ans=108",
-        answer=(
-            Type("12*7"),
-            Key("enter"),
-            Key("up"),
-            Key("up"),
-            Key("enter"),
-            Key("del"),
-            Type("12*9"),
-            Key("enter"),
-        ),
-    ),
-)
+def play(lesson: Lesson) -> str:
+    """The lesson's route played on the local engine: "" when it is true, else the first fault."""
+    return play_route(lesson, lambda mode: open_lesson(lesson, mode))
 
-SOLVE_AN_EQUATION = Lesson(
-    id="solve-equation",
-    title="Solve an equation",
-    category="Algebra",
-    course=("methods", "specialist"),
-    problem="Solve x² − x − 6 = 0, then keep only the positive solution.",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Algebra, then Solve.",
-            (Key("menu"), Menu(("Algebra", "Solve"))),
-            Entry("solve()"),
-        ),
-        Step(
-            "Type the equation, a comma and x: x^2-x-6=0,x",
-            (Type("solve(x^2-x-6=0,x)"),),
-            Entry("solve(x^2-x-6=0,x)"),
-            why="After the 2 of the power, press [▶] to come back down before typing −x.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("x=-2 or x=3"), expect="x=-2 or x=3"),
-        Step(
-            "Press [▲] twice and [enter] to bring the entry down, then type |x>0 at its end.",
-            (Key("up"), Key("up"), Key("enter"), Type("solve(x^2-x-6=0,x)|x>0")),
-            Entry("solve(x^2-x-6=0,x)|x>0"),
-            why="| ([ctrl] then [=], the last symbol) means 'such that': the condition after it "
-            "restricts the domain.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("x=3"), expect="x=3"),
-    ),
-    challenge=Challenge(
-        "Solve x² = 9 for x < 0.",
-        "ans=x=-3",
-        answer=(Type("solve(x^2=9,x)|x<0"), Key("enter")),
-        hint="Put |x<0 after the closing bracket.",
-    ),
-)
 
-DEFINE_A_FUNCTION = Lesson(
-    id="define-function",
-    title="Define a function and use it",
-    category="Algebra",
-    course=("methods", "specialist"),
-    problem="Define f(x) = x² − 3x, then work out f(2) and f(x + h).",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Actions, then Define.",
-            (Key("menu"), Menu(("Actions", "Define"))),
-            Entry("Define "),
-        ),
-        Step(
-            "Type f(x)=x^2-3x and press [enter].",
-            (Type("Define f(x)=x^2-3x"), Key("enter")),
-            Result("Done"),
-            why="Define keeps the rule under the name f until it is deleted. Press [▶] after "
-            "the 2 of the power.",
-            expect="Done",
-        ),
-        Step(
-            "Type f(2) and press [enter].", (Type("f(2)"), Key("enter")), Result("-2"), expect="-2"
-        ),
-        Step(
-            "Type f(x+h) and press [enter].",
-            (Type("f(x+h)"), Key("enter")),
-            Result("(h+x)^2-3*h-3*x"),
-            why="A function takes an expression as readily as a number, as in first principles.",
-            expect="(h+x)^2-3*h-3*x",
-        ),
-    ),
-    challenge=Challenge(
-        "Define g(x) = 2x + 1, then work out g(5).",
-        "ans=11",
-        answer=(Type("Define g(x)=2x+1"), Key("enter"), Type("g(5)"), Key("enter")),
-    ),
-)
-
-EXPAND_AND_FACTORISE = Lesson(
-    id="expand-factorise",
-    title="Expand and factorise",
-    category="Algebra",
-    course=("methods", "specialist"),
-    problem="Expand (x + 2)(x − 5), then factorise x² − x − 6.",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Algebra, then Expand.",
-            (Key("menu"), Menu(("Algebra", "Expand"))),
-            Entry("expand()"),
-        ),
-        Step(
-            "Type (x+2)(x-5) and press [enter].",
-            (Type("expand((x+2)(x-5))"), Key("enter")),
-            Result("x^2-3*x-10"),
-            expect="x^2-3*x-10",
-        ),
-        Step(
-            "Press [menu], then choose Algebra, then Factor.",
-            (Key("menu"), Menu(("Algebra", "Factor"))),
-            Entry("factor()"),
-        ),
-        Step(
-            "Type x^2-x-6 and press [enter].",
-            (Type("factor(x^2-x-6)"), Key("enter")),
-            Result("(x-3)*(x+2)"),
-            why="Factor works over the rationals. A quadratic with irrational roots comes back "
-            "unchanged.",
-            expect="(x-3)*(x+2)",
-        ),
-    ),
-    challenge=Challenge(
-        "Factorise x² + 5x + 6.",
-        "ans=(x+2)*(x+3)",
-        answer=(Type("factor(x^2+5x+6)"), Key("enter")),
-    ),
-)
-
-DIFFERENTIATE = Lesson(
-    id="differentiate",
-    title="Differentiate and find a gradient",
-    category="Calculus",
-    course=("methods", "specialist"),
-    problem="Differentiate x³ − 2x, then find the gradient at x = 2.",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Calculus, then Derivative.",
-            (Key("menu"), Menu(("Calculus", "Derivative"))),
-            why="The derivative template comes with the cursor in its small box, for the variable.",
-        ),
-        Step(
-            "Type x, press [tab], then type x^3-2x.",
-            (Type("x"), Key("tab"), Type("x^3-2x")),
-            why="[tab] moves from one box of a template to the next.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("3*x^2-2"), expect="3*x^2-2"),
-        Step(
-            "Press [menu], then choose Calculus, then Derivative at a point.",
-            (Key("menu"), Menu(("Calculus", "Derivative at a point…"))),
-            Holds("form=Derivative at a point"),
-        ),
-        Step(
-            "Put 2 in Value and press OK.",
-            (Fill("Value", "2"), Tap("OK")),
-            why="The variable is x already. The template comes back with |x=2 after it.",
-        ),
-        Step(
-            "Type x^3-2x in the box and press [enter].",
-            (Type("x^3-2x"), Key("enter")),
-            Result("10"),
-            why="The gradient of the curve at x = 2.",
-            expect="10",
-        ),
-    ),
-    challenge=Challenge(
-        "Find the gradient of y = x² + 4x at x = 1.",
-        "ans=6",
-        answer=(Type("derivative(x^2+4x,x)|x=1"), Key("enter")),
-    ),
-)
-
-DEFINITE_INTEGRAL = Lesson(
-    id="definite-integral",
-    title="A definite integral",
-    category="Calculus",
-    course=("methods", "specialist"),
-    problem="Work out the integral of x(4 − x) from 0 to 4, exactly and as a decimal.",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Calculus, then Integral.",
-            (Key("menu"), Menu(("Calculus", "Integral"))),
-            why="The integral template comes with the cursor in the lower bound.",
-        ),
-        Step(
-            "Type 0, [tab], 4, [tab], x*(4-x), [tab], x.",
-            (
-                Type("0"),
-                Key("tab"),
-                Type("4"),
-                Key("tab"),
-                Type("x*(4-x)"),
-                Key("tab"),
-                Type("x"),
-            ),
-            why="Type the × between x and the bracket: x(4−x) would be read as a function x.",
-        ),
-        Step("Press [enter].", (Key("enter"),), Result("32/3"), expect="32/3"),
-        Step(
-            "Press [▲] twice and [enter] to bring the integral down, then [ctrl] and [enter].",
-            (Key("up"), Key("up"), Key("enter"), Key("ctrl+enter")),
-            Result("10.666667"),
-            why="[ctrl] then [enter] gives the decimal form of the same integral.",
-            expect="10.666667",
-        ),
-    ),
-    challenge=Challenge(
-        "Work out the integral of 2x from 1 to 3.",
-        "ans=8",
-        answer=(
-            Key("menu"),
-            Menu(("Calculus", "Integral")),
-            Type("1"),
-            Key("tab"),
-            Type("3"),
-            Key("tab"),
-            Type("2x"),
-            Key("tab"),
-            Type("x"),
-            Key("enter"),
-        ),
-    ),
-)
-
-_GRAPHS = Start(pages=("graphs",))
-# The window shows the turning point (2, -9) and the intercepts at -1, 5 and -5 (Simon,
-# 2026-12-05: the standard window cut the minimum off)
-_PARABOLA = Start(pages=("graphs",), data=(("f1", "x^2-4*x-5"),), window=(-4, 8, -12, 10))
-
-GRAPH_AND_WINDOW = Lesson(
-    id="graph-window",
-    title="Graph a function and set the window",
-    category="Graphs",
-    course=("methods", "specialist"),
-    problem="Graph y = x² − 4x − 5, then set the window to show its intercepts and turning point.",
-    start=_GRAPHS,
-    steps=(
-        Step(
-            "On the entry line f1(x)=, type x^2-4x-5 and press [enter].",
-            (Type("x^2-4x-5"), Key("enter")),
-            Holds("graph:f1"),
-            why="After the 2 of the power, press [▶] to come back down. [enter] draws the graph "
-            "and hides the entry line; [tab] brings it back.",
-        ),
-        Step(
-            "Press [menu], then choose Window / zoom, then Window settings.",
-            (Key("menu"), Menu(("Window / zoom", "Window Settings…"))),
-            Holds("form=Window settings"),
-        ),
-        Step(
-            "Set XMin to -4, XMax to 8, YMin to -12 and YMax to 10, then press OK.",
-            (
-                Fill("XMin", "-4"),
-                Fill("XMax", "8"),
-                Fill("YMin", "-12"),
-                Fill("YMax", "10"),
-                Tap("OK"),
-            ),
-            Holds("window=-4,8,-12,10"),
-            why="The intercepts are at x = −1 and 5 and the turning point is at y = −9, so "
-            "this window shows them all.",
-        ),
-    ),
-    challenge=Challenge(
-        "Graph y = 2x + 1 and set the window to x from −5 to 5 and y from −10 to 10.",
-        "graph:f1 & window=-5,5,-10,10",
-        answer=(
-            Type("2x+1"),
-            Key("enter"),
-            Key("menu"),
-            Menu(("Window / zoom", "Window Settings…")),
-            Fill("XMin", "-5"),
-            Fill("XMax", "5"),
-            Fill("YMin", "-10"),
-            Fill("YMax", "10"),
-            Tap("OK"),
-        ),
-    ),
-)
-
-TURNING_POINT = Lesson(
-    id="turning-point",
-    title="Find a turning point and the intercepts",
-    category="Graphs",
-    course=("methods", "specialist"),
-    problem="On the graph of y = x² − 4x − 5, find the turning point, an x-intercept and the "
-    "y-intercept.",
-    start=_PARABOLA,
-    steps=(
-        Step(
-            "Press [menu], then choose Analyze graph, then Minimum.",
-            (Key("menu"), Menu(("Analyze graph", "Minimum"))),
-            why="The calculator asks for a lower bound and an upper bound that fence the "
-            "turning point in.",
-        ),
-        Step(
-            "Type 0 and press [enter], then type 4 and press [enter].",
-            (Key("0"), Key("enter"), Key("4"), Key("enter")),
-            Holds("point=(2,-9)"),
-            why="The pointer works too: instead of typing, click or tap the graph once to the "
-            "left of the turning point and once to its right.",
-            expect="(2,-9)",
-        ),
-        Step(
-            "Press [menu], then choose Analyze graph, then Zero.",
-            (Key("menu"), Menu(("Analyze graph", "Zero"))),
-        ),
-        Step(
-            "Type 4 and press [enter], then type 6 and press [enter].",
-            (Key("4"), Key("enter"), Key("6"), Key("enter")),
-            Holds("point=(5,0)"),
-            why="Or click or tap the graph either side of the intercept.",
-            expect="(5,0)",
-        ),
-        Step(
-            "Press [menu], then choose Trace, then Graph trace.",
-            (Key("menu"), Menu(("Trace", "Graph trace"))),
-        ),
-        Step(
-            "Type 0 and press [enter], then press [enter] again.",
-            (Key("0"), Key("enter"), Key("enter")),
-            Holds("point=(0,-5)"),
-            why="A typed x takes the trace there; the second [enter] leaves the point on the "
-            "graph: the y-intercept.",
-            expect="(0,-5)",
-        ),
-    ),
-    challenge=Challenge(
-        "Find the other x-intercept.",
-        "point=(-1,0)",
-        answer=(
-            Key("menu"),
-            Menu(("Analyze graph", "Zero")),
-            Key("minus"),
-            Key("2"),
-            Key("enter"),
-            Key("0"),
-            Key("enter"),
-        ),
-        hint="Use Zero with bounds either side of it, such as −2 and 0.",
-    ),
-)
-
-WHERE_GRAPHS_MEET = Lesson(
-    id="graphs-meet",
-    title="Where two graphs meet",
-    category="Graphs",
-    course=("methods", "specialist"),
-    problem="Find where y = x² and y = x + 2 meet.",
-    start=Start(pages=("graphs",), data=(("f1", "x^2"), ("f2", "x+2"))),
-    steps=(
-        Step(
-            "Press [menu], then choose Analyze graph, then Intersection.",
-            (Key("menu"), Menu(("Analyze graph", "Intersection"))),
-            why="With two graphs on the page it takes both. With more, it asks which.",
-        ),
-        Step(
-            "Type 0 and press [enter], then type 3 and press [enter].",
-            (Key("0"), Key("enter"), Key("3"), Key("enter")),
-            Holds("point=(2,4)"),
-            expect="(2,4)",
-        ),
-        Step(
-            "The tool stays on: type −2 and press [enter], then 0 and [enter].",
-            (Key("minus"), Key("2"), Key("enter"), Key("0"), Key("enter")),
-            Holds("point=(-1,1)"),
-            why="[esc] puts the tool away.",
-            expect="(-1,1)",
-        ),
-    ),
-    challenge=Challenge(
-        "Find the point where the graphs meet with x > 0.",
-        "point=(2,4)",
-        answer=(
-            Key("menu"),
-            Menu(("Analyze graph", "Intersection")),
-            Key("1"),
-            Key("enter"),
-            Key("3"),
-            Key("enter"),
-        ),
-    ),
-)
-
-TABLE_OF_VALUES = Lesson(
-    id="table-of-values",
-    title="A table of values",
-    category="Graphs",
-    course=("methods", "specialist"),
-    problem="Show a table of y = x² − 4x − 5 from x = −2 in steps of 0.5.",
-    start=_PARABOLA,
-    steps=(
-        Step(
-            "Press [ctrl], then [T].",
-            (Key("ctrl+t"),),
-            Holds("table"),
-            why="The table sits beside the graph: x from 0 in steps of 1, with f1's values.",
-        ),
-        Step(
-            "Press [menu], then choose Table, then Edit table settings.",
-            (Key("menu"), Menu(("Table", "Edit table settings…"))),
-            Holds("form=Table"),
-        ),
-        Step(
-            "Set Table start to -2 and Table step to 0.5, then press OK.",
-            (Fill("Table start", "-2"), Fill("Table step", "0.5"), Tap("OK")),
-            Holds("table=-2,0.5"),
-            why="[▲] and [▼] move along the table; it goes on past the rows on show.",
-        ),
-    ),
-    challenge=Challenge(
-        "Show the table from x = 1 in steps of 0.25.",
-        "table=1,0.25",
-        answer=(
-            Key("ctrl+t"),
-            Key("menu"),
-            Menu(("Table", "Edit table settings…")),
-            Fill("Table start", "1"),
-            Fill("Table step", "0.25"),
-            Tap("OK"),
-        ),
-    ),
-)
-
-DISTRIBUTIONS = Lesson(
-    id="normal-binomial",
-    title="Normal and binomial probabilities",
-    category="Probability",
-    course=("methods", "specialist"),
-    problem="Find Pr(−1 < Z < 1) for the standard normal, then Pr(X = 2) for X ~ Bi(10, 0.3).",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Probability, Distributions, Normal Cdf.",
-            (Key("menu"), Menu(("Probability", "Distributions", "Normal Cdf…"))),
-            Holds("form=Normal Cdf"),
-            why="Cdf is for a range of values; Pdf is the height of the curve at one value.",
-        ),
-        Step(
-            "Set Lower Bound to -1 and Upper Bound to 1, leave μ 0 and σ 1, then press OK.",
-            (Fill("Lower Bound", "-1"), Fill("Upper Bound", "1"), Tap("OK")),
-            Result("0.68268949"),
-            why="The dialog types normCdf(-1,1,0,1) and works it out.",
-            expect="0.68268949",
-        ),
-        Step(
-            "Press [menu], then choose Probability, Distributions, Binomial Pdf.",
-            (Key("menu"), Menu(("Probability", "Distributions", "Binomial Pdf…"))),
-            Holds("form=Binomial Pdf"),
-        ),
-        Step(
-            "Set n to 10, p to 0.3 and X Value to 2, then press OK.",
-            (
-                Fill("Num Trials, n", "10"),
-                Fill("Prob Success, p", "0.3"),
-                Fill("X Value (optional)", "2"),
-                Tap("OK"),
-            ),
-            Result("0.23347444"),
-            why="Pr(X = 2). Binomial Cdf gives Pr(a ≤ X ≤ b).",
-            expect="0.23347444",
-        ),
-    ),
-    challenge=Challenge(
-        "Find Pr(X ≤ 2) for X ~ Bi(10, 0.3).",
-        "ans=0.38278279",
-        answer=(
-            Key("menu"),
-            Menu(("Probability", "Distributions", "Binomial Cdf…")),
-            Fill("Num Trials, n", "10"),
-            Fill("Prob Success, p", "0.3"),
-            Fill("Upper Bound", "2"),
-            Tap("OK"),
-        ),
-        hint="Binomial Cdf, from 0 to 2.",
-    ),
-)
-
-SIMULTANEOUS = Lesson(
-    id="simultaneous",
-    title="Solve simultaneous equations",
-    category="Algebra",
-    course=("methods", "specialist"),
-    problem="Solve x + y = 5 and x − y = 1 together.",
-    start=_START,
-    steps=(
-        Step(
-            "Press [menu], then choose Algebra, Solve system of equations, then Solve system "
-            "of equations.",
-            (
-                Key("menu"),
-                Menu(
-                    (
-                        "Algebra",
-                        "Solve system of equations",
-                        "Solve system of equations…",
-                    )
-                ),
-            ),
-            Holds("form=Solve a system of equations"),
-        ),
-        Step(
-            "Two equations in x and y is what the dialog starts with: press OK.",
-            (Tap("OK"),),
-        ),
-        Step(
-            "Type x+y=5, press [tab], then type x-y=1.",
-            (Type("x+y=5"), Key("tab"), Type("x-y=1")),
-            why="[tab] moves to the next equation.",
-        ),
-        Step(
-            "Press [enter].",
-            (Key("enter"),),
-            Result("x=3 and y=2"),
-            why="Typing solve(x+y=5 and x-y=1,{x,y}) gives the same.",
-            expect="x=3 and y=2",
-        ),
-    ),
-    challenge=Challenge(
-        "Solve 2x + y = 7 and x − y = 2.",
-        "ans=x=3 and y=1",
-        answer=(Type("solve(2x+y=7 and x-y=2,{x,y})"), Key("enter")),
-    ),
-)
-
-COMPLEX_SOLUTIONS = Lesson(
-    id="complex-solutions",
-    title="Complex solutions",
-    category="Algebra",
-    course=("specialist",),
-    problem="Solve z² + 2z + 5 = 0 over the complex numbers, then write 1 + i in polar form.",
-    start=Start(course="specialist"),
-    steps=(
-        Step(
-            "Type solve(z^2+2z+5=0,z) and press [enter].",
-            (Type("solve(z^2+2z+5=0,z)"), Key("enter")),
-            Result("false"),
-            why="solve looks for real solutions only, and there are none.",
-            expect="false",
-        ),
-        Step(
-            "Press [menu], then choose Algebra, Complex, then Solve.",
-            (Key("menu"), Menu(("Algebra", "Complex", "Solve"))),
-            Entry("cSolve()"),
-        ),
-        Step(
-            "Type z^2+2z+5=0,z and press [enter].",
-            (Type("cSolve(z^2+2z+5=0,z)"), Key("enter")),
-            Result("z=-1+2*ⅈ or z=-1-2*ⅈ"),
-            why="cSolve gives the complex solutions too.",
-            expect="z=-1+2*ⅈ or z=-1-2*ⅈ",
-        ),
-        Step(
-            "Type 1+ⅈ, then press [menu] and choose Number, Complex number tools, Convert to "
-            "polar.",
-            (
-                Type("1+ⅈ"),
-                Key("menu"),
-                Menu(("Number", "Complex number tools", "Convert to polar")),
-            ),
-            Entry("1+ⅈ▶Polar"),
-            why="ⅈ is on the [π] key's list.",
-        ),
-        Step(
-            "Press [enter].",
-            (Key("enter"),),
-            Result("ⅇ^(ⅈ*π/4)*√(2)"),
-            why="In Radian mode the polar form is r·ⅇ^(ⅈθ): here r = √2 and θ = π/4.",
-            expect="ⅇ^(ⅈ*π/4)*√(2)",
-        ),
-    ),
-    challenge=Challenge(
-        "Solve z² = −9 over the complex numbers.",
-        "ans=z=3*ⅈ or z=-3*ⅈ",
-        answer=(Type("cSolve(z^2=-9,z)"), Key("enter")),
-    ),
-)
-
-LESSONS: tuple[Lesson, ...] = (
-    SET_UP,
-    FIRST_CALCULATION,
-    FIX_A_MISTAKE,
-    LAST_ANSWER,
-    STORE_A_VALUE,
-    SOLVE_FROM_THE_MENU,
-    SOLVE_AN_EQUATION,
-    DEFINE_A_FUNCTION,
-    EXPAND_AND_FACTORISE,
-    SIMULTANEOUS,
-    COMPLEX_SOLUTIONS,
-    DIFFERENTIATE,
-    DEFINITE_INTEGRAL,
-    GRAPH_AND_WINDOW,
-    TURNING_POINT,
-    WHERE_GRAPHS_MEET,
-    TABLE_OF_VALUES,
-    DISTRIBUTIONS,
-)
+def check_tutorial(lessons: Sequence[Lesson], *, played: bool = False) -> list[str]:
+    """What is wrong with `lessons` as Noether's (decision 0050): their names always, and with
+    `played` their routes too."""
+    return check(lessons, VOCABULARY, play if played else None)
