@@ -9,8 +9,10 @@ from cassim.core.session import Session
 from cassim.device.editor import Kind, Template, format_target
 from cassim.device.engine import EngineCore, EngineError, RemoteSession, graph_compile_op
 from cassim.device.keys import Binding
+from cassim.device.menu import MenuItem
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import Document, PageKind, loads
+from cassim.devices.nspire.menus import NOT_YET
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
@@ -26,6 +28,7 @@ from cassim.devices.nspire.pages.graphs import (
     GridStyle,
     axis_drag_factor,
     axis_grabbed,
+    dump_graphs,
     function_colour,
     graphs_of,
 )
@@ -826,21 +829,27 @@ def test_the_context_menu_is_for_what_was_clicked() -> None:
     ]
     assert [label for _, label, enabled in opened("plot") if enabled] == [
         "Hide/show",
+        "Select",
         "Window / zoom",
         "Text",
         "Delete all",
     ]
     assert [key for key, _, _ in opened("axis")] == list("1234567")
-    assert [label for _, label, enabled in opened("axis") if enabled] == ["Window / zoom"]
+    assert [label for _, label, enabled in opened("axis") if enabled] == [
+        "Hide/show",
+        "Window / zoom",
+    ]
     graph = opened("graph:f1")
     assert [key for key, _, _ in graph] == list("123456789ABC")
     assert [label for _, label, enabled in graph if enabled] == [
+        "Label",
         "Attributes",
         "Hide",
         "Delete",
         "Edit relation",
         "Trace",
         "Analyze graph",
+        "Table",
     ]
     assert [label for _, label, _ in opened("label:f1")] == [
         "Group",
@@ -1151,3 +1160,89 @@ def test_an_arrow_then_enter_keeps_the_windows_own_value() -> None:
     state.key_event("Delete")
     assert graphs.axis_edit is not None
     assert graphs.axis_edit.text == ""
+
+
+def _leaves(item: MenuItem) -> list[MenuItem]:
+    if item.items:
+        return [leaf for inner in item.items for leaf in _leaves(inner)]
+    return [item]
+
+
+def _context_page() -> tuple[AppState, Graphs, list[str]]:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2-1")
+    graphs.set_window(Window(-5, 5, -5, 5))  # not the standard window: Zoom - Standard shows
+    graphs.tools.user_window = Window(-2, 2, -2, 2)  # and Zoom - User has one to go back to
+    state.key_event("Escape")  # the entry line away
+    graphs.texts.append(graph_actions.TextObject(1.0, 1.0, "a"))
+    graphs.objects.append(graph_analyze.AnalysisObject("point", ("f1",), (2.0,)))
+    graphs.scene(318, 212)
+    shown: list[str] = []
+    state.show_wizard = lambda wizard: shown.append(wizard.title)
+    state.ask_confirm = lambda *args: shown.append(str(args[0]))
+    return state, graphs, shown
+
+
+def _seen(state: AppState, graphs: Graphs, shown: list[str]) -> str:
+    tools = graphs.tools
+    return repr(
+        (
+            dump_graphs(graphs),
+            graphs.hidden_labels,
+            graphs.selected,
+            tools.tool,
+            tools.analysis,
+            tools.request,
+            graphs.entry_shown,
+            graphs.active_index,
+            shown,
+        )
+    )
+
+
+@pytest.mark.parametrize("target", ["plot", "axis", "graph:f1", "label:f1", "text:0", "point:0"])
+def test_every_context_menu_item_does_something_or_says_it_is_not_built(target: str) -> None:
+    """FR-GRAPH-002, FR-GRAPH-008 (Simon, 2026-12-07, TIN-G12: "no options are implemented!"):
+    on a Graphs page, every item of a right-click menu that is not greyed changes something, and
+    every greyed one says "Not in CASSim yet" (SDD-15: greyed, not hidden)."""
+    state, graphs, shown = _context_page()
+    root = graph_context.menu(graphs, target)
+    assert root is not None
+    for leaf in _leaves(root):
+        if not leaf.enabled:
+            assert leaf.hint in {NOT_YET, graph_analyze.NEEDS_TWO}, leaf.label
+            continue
+        state, graphs, shown = _context_page()
+        before = _seen(state, graphs, shown)
+        state.run_action(leaf.action or "graphs", leaf.arg)
+        state.prepare()
+        assert _seen(state, graphs, shown) != before, f"{target}: {leaf.label} does nothing"
+
+
+def test_a_labels_delete_hides_it_and_the_graphs_label_item_brings_it_back() -> None:
+    """FR-GRAPH-008 (TIN-G12; a guess, decision 0034 item 25): Delete on a graph's label takes
+    the label away and leaves the graph; Label in the graph's menu shows it again; each is one
+    ctrl+Z step, and it is saved with the page. Table opens the table with that graph."""
+    state, graphs, _ = _context_page()
+    label = graph_context.menu(graphs, "label:f1")
+    assert label is not None
+    delete = label.items[1]
+    assert (delete.label, delete.enabled) == ("Delete", True)
+    state.run_action("graphs", delete.arg)
+    assert graphs.hidden_labels == {"f1"}
+    assert graphs.functions[0].expression == "x^2-1"
+    assert dump_graphs(graphs)["hidden_labels"] == ["f1"]
+    assert graphs.undo()
+    assert graphs.hidden_labels == set()
+    graph = graph_context.menu(graphs, "graph:f1")
+    assert graph is not None
+    state.run_action("graphs", graph.items[1].arg)  # 2 Label
+    assert graphs.hidden_labels == {"f1"}
+    state.run_action("graphs", graph.items[1].arg)
+    assert graphs.hidden_labels == set()
+    state.run_action("graphs", graph.items[8].arg)  # 9 Table
+    assert graphs.table is not None
+    assert graphs.table.columns == ["f1"]
