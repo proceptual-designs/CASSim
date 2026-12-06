@@ -205,6 +205,8 @@ class Graphs:
         self.texts: list[graph_actions.TextObject] = []
         # where a curve's label was dragged to, in graph units, by function name
         self.label_places: dict[str, tuple[float, float]] = {}
+        # curves whose label is not drawn: its Delete, or the graph's Label item (context menus)
+        self.hidden_labels: set[str] = set()
         # the spacing of each axis's ticks, once set (by typing over the first tick's value)
         self.x_scale: float | None = None
         self.y_scale: float | None = None
@@ -646,6 +648,7 @@ class Graphs:
         self.functions = []
         self.attributes.clear()
         self.label_places.clear()
+        self.hidden_labels.clear()
         self.texts.clear()
         self.objects.clear()
         self.selected.clear()
@@ -665,6 +668,7 @@ class Graphs:
         for name in names:
             self.attributes.pop(name, None)
             self.label_places.pop(name, None)
+            self.hidden_labels.discard(name)
         self.texts = [item for n, item in enumerate(self.texts) if n not in texts]
         self.objects = [
             item
@@ -745,6 +749,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
         "label_places": {name: list(place) for name, place in graphs.label_places.items()},
+        "hidden_labels": sorted(graphs.hidden_labels),
         "table": None if graphs.table is None else graphs.table.dump(),
         "active": graphs.active_index,
         "functions": [
@@ -781,6 +786,10 @@ def _load_objects(graphs: Graphs, data: dict[str, Any]) -> None:
             for name, place in places.items()
             if _is_place(place)
         }
+    hidden = data.get("hidden_labels")
+    graphs.hidden_labels = (
+        {name for name in hidden if isinstance(name, str)} if isinstance(hidden, list) else set()
+    )
 
 
 def _is_place(place: object) -> bool:

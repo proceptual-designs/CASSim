@@ -541,7 +541,8 @@ def test_every_pointer_says_what_a_press_would_take() -> None:
     """FR-GRAPH-008 (Simon, 2026-12-05: one code for the mouse, a finger and the keypad's
     pointer): over the vertex a drag moves the parabola, on its arm it stretches it, over a
     kept point it slides it, over a label it moves it, and over empty space or a zero it takes
-    nothing (a drag pans). By touch a curve is taken only after a hold."""
+    nothing (a drag pans). A minimum on the vertex leaves the vertex to the parabola (decision
+    0034, item 19 as amended, 2026-12-07). By touch a curve is taken only after a hold."""
     _, graphs = _graphs_state("x^2")
     vertex = graphs.window.to_screen(0, 0, 400, 400)
     arm = graphs.window.to_screen(-3, 9, 400, 400)
@@ -555,9 +556,10 @@ def test_every_pointer_says_what_a_press_would_take() -> None:
     graphs.objects.append(AnalysisObject("minimum", ("f1",), (-1.0, 1.0)))
     graphs.scene(400, 400)
     assert graph_drag.hover(graphs, *graphs.window.to_screen(-2, 4, 400, 400)) == "slide"
-    assert graph_drag.hover(graphs, *vertex) == ""
-    assert not graph_drag.press(graphs, *vertex, "mouse")
-    assert graphs.tools.grab is None
+    assert graph_drag.hover(graphs, *vertex) == graph_drag.MOVE
+    assert graph_drag.press(graphs, *vertex, "mouse")
+    assert graphs.tools.grab is not None
+    assert graphs.tools.grab.index == 0
 
 
 def test_a_mouse_drag_holds_the_curve_drawn_where_it_will_go_and_esc_puts_things_back() -> None:

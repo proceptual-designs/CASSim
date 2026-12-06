@@ -325,10 +325,68 @@ def drag_curve(
     entry = graphs.functions[index]
     if not entry.expression:
         return
-    text = dragged(graphs, entry.expression, *start, *end)
+    moved = _moved(graphs, entry.expression, *start, *end)
+    if moved is None:
+        return
+    shift = _shift(family(entry.expression), moved)
+    text = (
+        moved.text() if not isinstance(moved, tuple) else _translated_text(entry.expression, *moved)
+    )
     if text is not None:
         graphs.remember()
         graphs.submit(index, text)
+        follow(graphs, entry.name, shift)
+
+
+def _shift(found: Sine | Parabola | Line | None, moved: Moved) -> float:
+    """How far right a drag moved the curve, in graph units: 0 for a stretch or a line (whose
+    translation is a new intercept)."""
+    if isinstance(moved, tuple):
+        return round(moved[0], 2)
+    if isinstance(moved, Sine | Parabola) and isinstance(found, Sine | Parabola):
+        return moved.h - found.h
+    return 0.0
+
+
+def follow(graphs: Graphs, name: str, shift: float) -> None:
+    """The worked-out and traced points of function `name` go with it when its curve is
+    dragged (Simon, 2026-12-07; decision 0034, item 19 as amended): a kept item belongs to its
+    function and is worked out again from it, as on the device, and its bounds move right or
+    left with the curve so a minimum found at the vertex is still found there. An item on two
+    functions (an intersection, a bounded area) keeps its bounds and is worked out again; if
+    there is none there now, it is not drawn until there is."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    if not shift:
+        return
+    for number, item in enumerate(graphs.objects):
+        if item.names == (name,):
+            bounds = tuple(bound + shift for bound in item.bounds)
+            graphs.objects[number] = replace(item, bounds=bounds)
+
+
+def handles(graphs: Graphs, index: int) -> list[tuple[float, float]]:
+    """Where on the screen curve `index` has a drag handle that is a point: a parabola's
+    vertex (a drag there translates it), a sine's maxima and minima (a drag there stretches
+    it). A worked-out point on one of these does not keep the curve from being taken."""
+    if not 0 <= index < len(graphs.functions):
+        return []
+    found = family(graphs.functions[index].expression)
+    window, size = graphs.window, graphs.viewport_size
+    if isinstance(found, Parabola):
+        return [window.to_screen(found.h, found.k, *size)]
+    if not isinstance(found, Sine):
+        return []
+    period = math.pi / abs(found.b)  # from a maximum to the next minimum
+    first = math.ceil((window.x_min - found.h) / period - 0.5)
+    last = math.floor((window.x_max - found.h) / period - 0.5)
+    points = []
+    for n in range(first, min(last, first + 200) + 1):
+        x = found.h + (n + 0.5) * period
+        points.append(
+            window.to_screen(x, found.a * math.sin(found.b * (x - found.h)) + found.k, *size)
+        )
+    return points
 
 
 # ---- one pointer: the mouse, a finger and the keypad's pointer ---------------------------------
@@ -512,7 +570,9 @@ def grab_shapes(
     at the lower left (the old curve is drawn grey by the page)."""
     held = graphs.tools.grab
     if held is not None and held.target is not None:
-        if held.target[0] == PLANE:
+        if held.target[0] in (PLANE, graph_pick.POINT):
+            # The plane has panned; a point is drawn where it slid to, on its curve (a dot at
+            # the pointer as well was a second point following the mouse: TIN-G11)
             return ()
         return (Dots((held.at,), "ink", 7),)  # the thing itself is drawn where it now is
     if held is None or not 0 <= held.index < len(graphs.functions):

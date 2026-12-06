@@ -320,15 +320,39 @@ def drag_target(
     """What a drag from screen point (x, y) takes, of `kinds`. A worked-out point (a zero, a
     maximum) does not move, and a drag that starts on one takes nothing, not the curve under
     it, so it pans the plane (Simon, 2026-12-05: "I think move (pan) the graph - although that
-    doesn't match the TI nspire")."""
+    doesn't match the TI nspire").
+
+    But a worked-out point on a curve's own handle (a minimum at a parabola's vertex, a
+    maximum at a sine's crest) does not keep the curve from being taken there (Simon,
+    2026-12-07: "if the min value is found, then that point prevents the vertex from being
+    dragged"): the drag takes the curve, and the point is worked out again where it goes."""
     found = pick(graphs, x, y, reach, Want(kinds | {POINT}))
     if found is not None and found.kind == POINT:
         fixed = {str(index) for index, _, _, movable in points(graphs) if not movable}
         if found.which in fixed:
-            return None
+            return _handle_under(graphs, int(found.which), found) if CURVE in kinds else None
         if POINT not in kinds:
             found = pick(graphs, x, y, reach, Want(kinds, fixed_points=False))
     return found
+
+
+HANDLE_SNAP = DOT  # a worked-out point this near a curve's handle (in px) is on it
+
+
+def _handle_under(graphs: Graphs, number: int, point: Target) -> Target | None:
+    """The curve whose handle worked-out point `number` is on (one of the curves it was
+    worked out on, shown), as a target; None if it is on no handle (a drag from it pans)."""
+    from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
+
+    px, py = point.anchor
+    for name in graphs.objects[number].names:
+        for index, entry in enumerate(graphs.functions):
+            if entry.name != name or not entry.visible or entry.compiled is None:
+                continue
+            for hx, hy in graph_drag.handles(graphs, index):
+                if math.hypot(hx - px, hy - py) <= HANDLE_SNAP:
+                    return Target(CURVE, str(index), point.distance, (hx, hy), index)
+    return None
 
 
 def drag_kinds(graphs: Graphs, *, touch: bool) -> frozenset[str]:

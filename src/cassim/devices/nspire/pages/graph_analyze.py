@@ -124,10 +124,18 @@ class Result:
     value: float | None = None  # an integral, an area or a slope
 
 
-def menu() -> MenuItem:
+NEEDS_TWO = "Needs two graphs on the page"
+
+
+def menu(graphs: Graphs | None = None) -> MenuItem:
+    """Analyze Graph. Given the page, an item that needs more graphs than it shows is greyed
+    and says so (a graph's context menu: TIN-G12, no item silently does nothing)."""
+    shown = None if graphs is None else len(plotted(graphs))
     items = tuple(
         MenuItem(label, "graphs", f"analyze:{name}", key=str(number))
-        for number, (name, label, _, _) in enumerate(ITEMS, start=1)
+        if shown is None or shown >= needed
+        else MenuItem(label, key=str(number), hint=NEEDS_TWO, enabled=False)
+        for number, (name, label, needed, _) in enumerate(ITEMS, start=1)
     )
     return MenuItem(
         "Analyze graph",

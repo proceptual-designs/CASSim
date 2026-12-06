@@ -665,6 +665,8 @@ class GraphsView:
         for entry in graphs.functions:
             if not entry.visible or entry.compiled is None or not entry.latex:
                 continue
+            if entry.name in graphs.hidden_labels:
+                continue  # deleted from its own menu, or Label off in the graph's
             point = self._label_point(entry.compiled, graphs.window)
             if point is None:
                 continue
