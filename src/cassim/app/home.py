@@ -130,7 +130,7 @@ class Home:
                     [
                         ft.Text(choice.title, size=17, weight=ft.FontWeight.W_600, color=title),
                         ft.Text(
-                            choice.hint if choice.available else "Coming soon",
+                            choice.hint if choice.available else f"{choice.hint} – coming soon",
                             size=12,
                             color=hint,
                         ),
