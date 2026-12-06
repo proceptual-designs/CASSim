@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from tools import wiki_site
 
-from cassim import sites
 from cassim.app import about
 
 
@@ -110,6 +109,6 @@ def test_the_tutorial_schema_is_published_with_the_pages(tmp_path: Path) -> None
     address its `$id` gives, and the Writing tutorials page links to it."""
     wiki_site.build(tmp_path)
     schema = json.loads((tmp_path / "cassim-tutorial.schema.json").read_text(encoding="utf-8"))
-    assert schema["$id"] == f"{sites.HELP.url.rstrip('/')}/cassim-tutorial.schema.json"
+    assert schema["$id"] == f"{wiki_site.sites.HELP.url.rstrip('/')}/cassim-tutorial.schema.json"
     page = (tmp_path / "Writing-tutorials.html").read_text(encoding="utf-8")
     assert 'href="cassim-tutorial.schema.json"' in page
