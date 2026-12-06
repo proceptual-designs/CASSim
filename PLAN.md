@@ -79,7 +79,7 @@ cassim/
                             home.py draws the all-in-one chooser without importing device UI; shell.py is what a device's UI
                             may use (storage, files, clipboard, links, notices, About, install and full screen, the engine
                             worker); math_canvas.py (maths lines painted on a canvas from device/math_layout.py, decision 0038); screen_form.py (a device's
-                            dialog drawn on its screen, decision 0047); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); saved.py (Open, Save and
+                            dialog drawn on its screen, decision 0047); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); my_tutorials.py (imported tutorials, decision 0050); saved.py (Open, Save and
                             Save As on documents kept by name in the app's storage, for any device, decision 0033);
                             sizes.py (phone, narrow, dialog width and touch sizes, SDD-15 8.2); panes.py (boxed
                             panes that collapse, resize and hide: Pseudocode, Scientific);

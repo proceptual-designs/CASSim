@@ -260,10 +260,15 @@ A route is the device's behaviour, so it should be the route the real calculator
 ```
 cassim/device/lessons.py        Lesson, Step, Act, Done, Start, Challenge; Session (the gate's
                                 answers, Back, the route still to do); pure Python, no Flet
+cassim/device/lesson_file.py    the tutorial file: lessons read and written as JSON (section 15)
+cassim/device/tutorial_check.py the checker: a lesson's names against a device, its route played
 cassim/app/tutorials_panel.py   the panel and the phone strip: one for every app (SDD-15)
-devices/nspire/lessons.py       the Nspire's lessons (data) and its named checks
+cassim/app/my_tutorials.py      imported tutorials: Import, keep, list, Remove (section 15)
+devices/nspire/lessons.json     the Nspire's lessons, as a tutorial file
+devices/nspire/lessons.py       the run of an Nspire lesson, its named checks and vocabulary
 devices/nspire/ui/...           the gate hook, the glow, the lesson layout
-devices/classpad/lessons.py     the ClassPad's lessons (data) and its named checks
+devices/classpad/lessons.json   the ClassPad's lessons, as a tutorial file
+devices/classpad/lessons.py     the ClassPad's menu lookups, named checks and vocabulary
 devices/classpad/ui/...         act(), the gate hook, the glow, the lesson layout
 ```
 
@@ -368,3 +373,14 @@ Where a line here differs from a section above, this line stands; the section is
 7. **The first course:** Methods first, then General on the Nspire, then Specialist's extras: agreed.
 
 **Later:** name the courses more generally than Methods, Specialist and General, so the lessons are not tied to the Victorian and Australian curriculum.
+
+## 15. Custom tutorials (decision 0050)
+
+Teachers, and students, can write a tutorial as a file, share it and import it into Noether or Cauchy. Decision 0050 holds the details; in short:
+
+- **The file** is JSON: `"format": "cassim-tutorial"`, `"version": 1`, the one app it is for (`"device": "nspire"` or `"classpad"`) and one or more lessons in the section 5 model, written as data: each act is one of `key`, `soft`, `menu`, `type`, `tap`, `fill`, `point`, each outcome one of `entry`, `result`, `holds` (or none: the route's last act). A lesson may hold guided steps and a Test me challenge. Files are named as documents are (`quadratics.n.cassim`); Import tells a tutorial from a document by `format`.
+- **The built-in lessons are in the same format**, in `lessons.json` in each device's package, read by the same codec (`cassim.device.lesson_file`). Section 9's "the lessons (data)" are now these files; `lessons.py` keeps the run of a lesson, the named checks and the device's vocabulary.
+- **The checker** (`cassim.device.tutorial_check`) reads a lesson against the device's `Vocabulary` (keys, soft keys, menu paths, checks, taps, start pages) and can play its route on a runner, as section 10's route-running tests do. Every message names the lesson and the step. Import checks names only; the tests play every built-in lesson, and the author plays an imported one with Show me.
+- **In the app:** the panel's title row has a ⋯ menu with Import tutorial… and Remove this tutorial (SDD-15: greyed, not hidden, when it cannot be chosen; both greyed during a lesson). Doc ▸ Import file… hands a tutorial file to the panel. Imported lessons are kept in the app's storage, listed after the built-in ones as "My tutorials: <title>", with ids `mine/<id>` so they never clash; progress works as for the built-in lessons. A file that does not fit is refused with the checker's messages; a lesson already kept is replaced only after asking; Remove asks first.
+- **Help:** the wiki page "Writing tutorials" sets out the format with a complete example per app (the tests import and play both), and the help site serves the JSON Schema, `cassim-tutorial.schema.json`.
+- **Later slices:** a share link carrying a tutorial; Record, in the ⋯ menu, writing a lesson from what the author does.
