@@ -486,7 +486,7 @@ class Tutorials:
         app.relayout()
 
     async def load(self) -> None:
-        """Stored progress, read once when the app starts."""
+        """Stored progress and My tutorials, read once when the app starts."""
         text = await self.app.shell.read(PROGRESS_KEY)
         if text:
             with contextlib.suppress(ValueError):
