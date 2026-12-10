@@ -403,12 +403,14 @@ def _action_click(graphs: Graphs, x: float, y: float, point: tuple[float, float]
             entry.visible = not entry.visible
     elif state.tool is Tool.REGION:
         if state.corner is None:
+            if graphs.selected:
+                graphs.selected.clear()  # the click after a selection only drops it (R9-B5)
+                return
             state.corner = point
             return
         corner, state.corner = state.corner, None
+        # the selection waits for del; the tool stays on (R9-B5)
         graphs.selected = graph_actions.region_objects(graphs, corner, point)
-        if graphs.selected:
-            state.tool = None  # the selection waits for del; Esc or a tool drops it
 
 
 def drawing_region(graphs: Graphs) -> bool:
@@ -461,8 +463,9 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
         if state.tool is Tool.REGION and state.corner is not None and state.pointer is not None:
             x, y = state.pointer
             cx, cy = window.to_screen(*state.corner, width, height)
+            # finely dotted, as the device draws it (R9-G10)
             found.append(
-                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dashed=True))
+                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dotted=True))
             )
         return tuple(found)
     if state.tool in ZOOM_TOOLS:

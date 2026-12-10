@@ -984,7 +984,7 @@ class AppState:
         if binding.action == "backspace":
             graphs.delete_selected()
         graphs.selected.clear()
-        return True
+        return True  # Esc drops the selection; the tool, if on, stays
 
     def _ask_delete_all(self, graphs: Graphs) -> None:
         if self.ask_confirm is None:

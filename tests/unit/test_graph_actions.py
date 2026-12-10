@@ -15,13 +15,19 @@ import pytest
 from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.device.keys import Binding
-from cassim.devices.nspire.pages import graph_actions, graph_context, graph_drag, graph_tools
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_context,
+    graph_drag,
+    graph_pick,
+    graph_tools,
+)
 from cassim.devices.nspire.pages import graphs as graphs_page
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import Graphs, dump_graphs
 from cassim.devices.nspire.ui.state import AppState
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Dots, Label, Polyline
+from cassim.graph.scene import Box, Dots, Label, Polyline
 
 
 def graphs_with(*expressions: str) -> Graphs:
@@ -663,3 +669,69 @@ def test_a_mouse_drag_holds_the_curve_drawn_where_it_will_go_and_esc_keeps_the_m
     state.key_event("Escape")
     assert graphs.tools.grab is None
     assert graphs.window != window
+
+
+def test_delete_all_deletes_the_functions_and_the_next_is_f1() -> None:
+    """R9-B4: after Delete all the functions are no longer defined in the Problem (the var
+    list shows `<none>`) and the entry line starts at f1 again; ctrl+Z defines them again."""
+    graphs = graphs_with("x^2", "x+1", "ln(x)")
+    assert graphs.session.is_defined("f3")
+    graphs.delete_all()
+    assert not any(graphs.session.is_defined(name) for name in ("f1", "f2", "f3"))
+    assert [entry.name for entry in graphs.functions] == ["f1"]
+    assert graphs.undo()
+    assert [entry.expression for entry in graphs.functions if entry.expression] == [
+        "x^2",
+        "x+1",
+        "ln(x)",
+    ]
+    assert graphs.session.is_defined("f2")
+
+
+def test_delete_all_in_the_browser_asks_the_engine_to_delete_them() -> None:
+    """R9-B4, with the engine elsewhere: a DelVar goes to it, kept in the journal."""
+    session = RemoteSession(1)
+    graphs = Graphs(session)
+    graphs.functions[0].expression = "x^2"
+    graphs.delete_all()
+    assert session.outbox[-1]["op"] == "graph_calc"
+    assert session.outbox[-1]["line"] == "DelVar f1"
+    assert [entry.name for entry in graphs.functions] == ["f1"]
+
+
+def test_select_region_takes_any_overlapping_text_or_a_label_alone_and_stays_on() -> None:
+    """R9-B5: a rectangle over only the end of a text selects it; one round a curve's label
+    only selects the label, and del deletes just the label; the tool stays on after a
+    selection, and the next click on empty plot only drops it. R9-G10: the rectangle is
+    finely dotted."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x^2")
+    graphs.window = Window(-10, 10, -10, 10)
+    graphs.scene(400, 400)
+    graphs.texts.append(graph_actions.TextObject(-7, -5, "abc"))
+    box, _ = graph_pick.text_box(graphs, 0)
+    graph_tools.perform(graphs, "tool:region")
+    end = box[0] + box[2] - 2  # over the end of the text only
+    graph_tools.perform(graphs, f"tap:{end},{box[1] - 5}")
+    graph_tools.region_to(graphs, end + 20, box[1] + 30)
+    shapes = graph_tools.shapes(graphs, graph_pick.viewport(graphs), lambda _: "ink")
+    rectangle = [shape for shape in shapes if isinstance(shape, Box)]
+    assert rectangle
+    assert rectangle[0].stroke.dotted
+    graph_tools.perform(graphs, f"tap:{end + 20},{box[1] + 30}")
+    assert graphs.selected == {("text", "0")}
+    assert graphs.tools.tool is graph_tools.Tool.REGION  # still on
+    graph_tools.perform(graphs, "tap:380,20")  # only drops the selection
+    assert not graphs.selected
+    assert graphs.tools.corner is None
+    graphs.label_boxes["f1"] = (300.0, 300.0, 60.0, 20.0)  # by itself, far from the curve
+    for corner in ((290, 290), (370, 330)):
+        graph_tools.perform(graphs, f"tap:{corner[0]},{corner[1]}")
+    assert graphs.selected == {("label", "f1")}
+    state.run_action("backspace", "whole")
+    assert "f1" in graphs.hidden_labels
+    assert graphs.functions[0].expression == "x^2"
+    assert graphs.tools.tool is None  # del ends the tool

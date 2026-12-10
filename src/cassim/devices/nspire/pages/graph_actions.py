@@ -352,9 +352,10 @@ def region_objects(
     graphs: Graphs, corner: tuple[float, float], other: tuple[float, float]
 ) -> set[tuple[str, str]]:
     """What Select > Region takes with the rectangle from `corner` to `other` (graph units):
-    every whole object it touches, a graph whose curve crosses it, text that starts in it and
-    a kept point in it (R8-FU-3)."""
-    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+    every whole object it touches, a graph whose curve crosses it, text any part of which it
+    overlaps, a kept point in it (R8-FU-3, R9-B5), and a curve's label alone when the
+    rectangle touches the label but not its curve (R9-B5)."""
+    from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
 
     left, right = sorted((corner[0], other[0]))
     bottom, top = sorted((corner[1], other[1]))
@@ -380,14 +381,32 @@ def region_objects(
             values and min(values) < bottom and max(values) > top
         ):
             found.add(("graph", entry.name))
-    for index, item in enumerate(graphs.texts):
-        if inside(item.x, item.y):
+    width, height = graphs.viewport_size
+    (ax, ay), (bx, by) = (graphs.window.to_screen(*p, width, height) for p in (corner, other))
+    rectangle = (min(ax, bx), min(ay, by), abs(bx - ax), abs(by - ay))
+    for index in range(len(graphs.texts)):
+        if _overlaps(graph_pick.text_box(graphs, index)[0], rectangle):
             found.add(("text", str(index)))
+    for name, box in graphs.label_boxes.items():
+        if ("graph", name) not in found and _overlaps(box, rectangle):
+            found.add(("label", name))
     for index, item in enumerate(graphs.objects):
         outcome = graph_analyze.result(graphs, item)
         if outcome is not None and outcome.point is not None and inside(*outcome.point):
             found.add(("point", str(index)))
     return found
+
+
+def _overlaps(
+    box: tuple[float, float, float, float], other: tuple[float, float, float, float]
+) -> bool:
+    """Whether two screen boxes (left, top, width, height) share any part."""
+    return (
+        box[0] <= other[0] + other[2]
+        and other[0] <= box[0] + box[2]
+        and box[1] <= other[1] + other[3]
+        and other[1] <= box[1] + box[3]
+    )
 
 
 def marked_points(graphs: Graphs) -> list[tuple[float, float]]:
