@@ -249,9 +249,13 @@ def test_style_settings_sets_a_lines_type_and_colour_and_the_graph_draws_it() ->
     assert app.graph_styles["y1"].content is not None  # a line with an expression has one
     assert app.graph_styles["y2"].content is None
     dialog: Any = app.open_style("y1")
-    plot, colour = dialog.content.controls
-    assert [o.key for o in plot.options] == list(STYLES)
-    assert [o.key for o in colour.options] == list(COLOURS)
+    character, plot, colour, area = dialog.content.controls
+    assert (character.disabled, area.disabled) == (True, True)  # greyed (check 3, O1)
+    assert [o.key for o in plot.options] == [
+        "Normal", "Thick", "Broken Thick", "Dot Plot Type", "Thin",
+    ] == list(STYLES)  # check 3, O2  # fmt: skip
+    assert [o.key for o in colour.options] == [*COLOURS, "White", "Auto", "Clear"]
+    assert [o.disabled for o in colour.options][-3:] == [True, True, True]
     assert (plot.value, colour.value) == ("Normal", "Blue")
     plot.value, colour.value = "Thick", "Red"
     ok: Any = dialog.actions[-1]

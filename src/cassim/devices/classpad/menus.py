@@ -425,6 +425,8 @@ LABELS = "Labels"
 STYLE_SETTINGS = "Style Settings"
 GRAPH_PLOT = "Graph Plot"
 LINE_COLOR = "Line Color"
+CHARACTER_COLOR = "Character Color"  # greyed for a y= line (check 3, O1)
+AREA_COLOR = "Area Color"  # greyed for a y= line
 # The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). View
 # Window, Basic Format, Graph Format (Labels only), Default Setup and Keyboard are built; the
 # rest keep their places, greyed.

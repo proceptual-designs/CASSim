@@ -10,7 +10,7 @@ user's guide p. 36) puts `x` and `y` at their ends and `O` by the origin.
 
 Each entry has a line style and a colour, set from its style area in the Graph Editor (Style
 Settings: Graph Plot and Line Color, user's guide p. 98); the colour is its place's until one is
-chosen. [TBC: the order of the line types and the colours offered; emulator check 3, part O.]
+chosen. The line types and colours are in the device's order (check 3, O2).
 
 Still to come: the other sheets and types (r=, parametric, x=, inequalities), which will use tθ.
 Nothing here imports Flet.
@@ -35,13 +35,16 @@ SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
 DEFAULT_THETA = (0.0, 2 * math.pi, math.pi / 60)  # tθ min, max and step (check 2, row I0)
 _CURVE_COLOURS = 5  # y1 to y5 blue, red, green, magenta, black; y6 is blue again
-# Style Settings' Graph Plot (the line types of the program commands `PTNormal`, `PTThick`...)
-# and Line Color (those of `ColorBlack`...: user's guide, Program chapter), in the order we guess
-# the device lists them [TBC]. A colour's scene name is `curveN`: the five a place gives first,
-# in its order, then cyan and yellow.
+# Style Settings' Graph Plot Type and Color Settings, in the device's order (check 3, O2). The
+# device's Color Settings also lists White, Auto and Clear, greyed for a y= line (`GREY_COLOURS`).
+# A colour's scene name is `curveN`: the five a place gives first, in its order, then cyan and
+# yellow.
 NORMAL = "Normal"
-STYLES = (NORMAL, "Thick", "Thin", "Broken Thick", "Dot")
+DOT = "Dot Plot Type"
+STYLES = (NORMAL, "Thick", "Broken Thick", DOT, "Thin")
+OLD_STYLES = {"Dot": DOT}  # a document saved before check 3 named it so
 COLOURS = ("Black", "Blue", "Red", "Magenta", "Green", "Cyan", "Yellow")
+GREY_COLOURS = ("White", "Auto", "Clear")
 _COLOUR_KEYS = {
     "Blue": "curve1",
     "Red": "curve2",
@@ -56,7 +59,7 @@ _STROKES = {  # width in pixels, dashed, dotted
     "Thick": (4.0, False, False),
     "Thin": (1.0, False, False),
     "Broken Thick": (4.0, True, False),
-    "Dot": (2.0, False, True),
+    DOT: (2.0, False, True),
 }
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks

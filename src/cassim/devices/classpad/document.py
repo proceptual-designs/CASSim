@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from cassim import devices
 from cassim.devices.classpad.dialect import settings as basic_format
-from cassim.devices.classpad.graph_table import COLOURS, NORMAL, STYLES
+from cassim.devices.classpad.graph_table import COLOURS, NORMAL, OLD_STYLES, STYLES
 from cassim.devices.classpad.main import LIMIT
 from cassim.devices.classpad.number_table import TableInput
 from cassim.doc.serialize import FORMAT, DocumentFileError
@@ -224,7 +224,7 @@ def _graph_table(
             and _GRAPH_NAME.fullmatch(item["name"])
             and isinstance(item.get("expression"), str)
             and isinstance(item.get("checked", True), bool)
-            and item.get("style", NORMAL) in STYLES
+            and OLD_STYLES.get(item.get("style", NORMAL), item.get("style", NORMAL)) in STYLES
             and item.get("colour", "") in ("", *COLOURS)
         ):
             msg = "a Graph Editor entry is damaged"
@@ -234,7 +234,7 @@ def _graph_table(
                 item["name"],
                 item["expression"],
                 item.get("checked", True),
-                item.get("style", NORMAL),
+                OLD_STYLES.get(item.get("style", NORMAL), item.get("style", NORMAL)),
                 item.get("colour", ""),
             )
         )

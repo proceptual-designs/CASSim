@@ -8,7 +8,7 @@ from typing import Any
 
 from tests.devices.classpad.test_classpad_main import define, event, hard, started
 
-from cassim.devices.classpad import menus
+from cassim.devices.classpad import document, menus
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.graph.sampling import Window
 
@@ -102,3 +102,13 @@ def test_exe_during_trace_leaves_the_point_and_its_label() -> None:
     assert app.analysis.action == "trace"
     layer = app._sketch_layer(300, 200)
     assert any(getattr(shape, "text", "") == "(0.1,0.01)" for shape in layer.shapes)
+
+
+def test_a_document_with_the_old_dot_style_opens() -> None:
+    """Check 3, O2: `Dot` is now `Dot Plot Type`; a document saved before keeps its dots."""
+    app = started()
+    define(app, "y1", "x")
+    app.set_style("y1", "Dot Plot Type", "Red")
+    text = app._dump("T").replace("Dot Plot Type", "Dot")
+    kept = document.loads(text)
+    assert kept.graphs[0].style == "Dot Plot Type"

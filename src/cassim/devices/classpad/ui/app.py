@@ -88,6 +88,7 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_SCALES,
     DEFAULT_THETA,
     DEFAULT_WINDOW,
+    GREY_COLOURS,
     STYLES,
     GraphTable,
     Scales,
@@ -4170,7 +4171,9 @@ class ClassPadApp:
         self, name: str, values: dict[str, str] | None = None
     ) -> ft.AlertDialog | ScreenForm:
         """Style Settings for a Graph Editor line: its Graph Plot (line type) and Line Color,
-        drawn in the graph from OK (user's guide p. 98)."""
+        drawn in the graph from OK (user's guide p. 98). Computer view's dialog has the device's
+        Character Color and Area Color rows and White, Auto and Clear, greyed (check 3, O1, O2);
+        the screen's dialog leaves them out."""
         function = self.graph.named(name)
         if self.device:
             fields = (
@@ -4202,8 +4205,16 @@ class ClassPadApp:
         colour = ft.Dropdown(
             label=menus.LINE_COLOR,
             value=values.get("colour", self.graph.colour_name(name)),
-            options=[ft.dropdown.Option(c) for c in COLOURS],
+            options=[
+                *(ft.dropdown.Option(c) for c in COLOURS),
+                *(ft.dropdown.Option(c, disabled=True) for c in GREY_COLOURS),
+            ],
         )
+        character, area = (
+            ft.Dropdown(label=label, value="Black", options=[ft.dropdown.Option("Black")],
+                        disabled=True)
+            for label in (menus.CHARACTER_COLOR, menus.AREA_COLOR)
+        )  # fmt: skip
 
         def done(_: object) -> None:
             self.page.pop_dialog()
@@ -4212,7 +4223,7 @@ class ClassPadApp:
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(menus.STYLE_SETTINGS),
-            content=ft.Column([plot, colour], tight=True, spacing=12),
+            content=ft.Column([character, plot, colour, area], tight=True, spacing=12),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),
