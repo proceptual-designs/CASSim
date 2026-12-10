@@ -17,6 +17,7 @@ from cassim.device.engine import EngineCore, RemoteSession
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import (
     graph_actions,
+    graph_analyze,
     graph_context,
     graph_drag,
     graph_pick,
@@ -735,3 +736,30 @@ def test_select_region_takes_any_overlapping_text_or_a_label_alone_and_stays_on(
     assert "f1" in graphs.hidden_labels
     assert graphs.functions[0].expression == "x^2"
     assert graphs.tools.tool is None  # del ends the tool
+
+
+def test_a_dragged_point_label_stays_when_the_point_moves_by_a_redefinition() -> None:
+    """R9-J1: the label `(2,4)` of an intersection, dragged up and right, stays where it was
+    dropped when f2 is redefined (only its text changes); R9-J2: a traced point dragged takes
+    its label with it. Both are kept when saved."""
+    graphs = graphs_with("x^2", "x+2")
+    graphs.objects.append(AnalysisObject("intersection", ("f1", "f2"), (0.0, 3.0)))
+    graphs.objects.append(AnalysisObject("point", ("f1",), (-2.0,)))
+    graphs.scene(400, 400)
+    graph_actions.move_point_label(graphs, 0, 300, 50)
+    graph_actions.move_point_label(graphs, 1, 50, 50)
+    view = graph_pick.viewport(graphs)
+
+    def corner(index: int) -> tuple[float, float]:
+        return next(c for i, _, c, _ in graph_analyze.point_labels(graphs, view) if i == index)
+
+    assert corner(0) == pytest.approx((300, 50))
+    graphs.submit(1, "x+1")
+    assert corner(0) == pytest.approx((300, 50))
+    point = next(p for i, p, _, _ in graph_analyze.point_labels(graphs, view) if i == 1)
+    graph_actions.move_point(graphs, 1, point[0] + 20)
+    moved = next(p for i, p, _, _ in graph_analyze.point_labels(graphs, view) if i == 1)
+    assert corner(1)[0] == pytest.approx(50 + moved[0] - point[0])
+    assert corner(1)[1] == pytest.approx(50 + moved[1] - point[1])
+    saved = graphs.objects[0].dump()
+    assert AnalysisObject.load(saved) == graphs.objects[0]

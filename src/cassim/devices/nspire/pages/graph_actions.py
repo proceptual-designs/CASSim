@@ -222,26 +222,31 @@ def move_point(graphs: Graphs, index: int, x: float) -> None:
     item = graphs.objects[index]
     width, _ = graphs.viewport_size
     gx, _ = _graph_point(graphs, max(0.0, min(x, width)), 0)  # not off the plot
-    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,), item.label)
+    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,), item.label, item.place)
     outcome = graph_analyze.result(graphs, moved)
     if outcome is None or outcome.point is None or not math.isfinite(outcome.point[1]):
         return  # no value there (root x left of 0): the point stays, and can still be dragged
+    before = graph_analyze.result(graphs, item)
+    if item.place is not None and before is not None and before.point is not None:
+        # a point dragged takes its label with it (R9-J2)
+        (px, py), (bx, by) = outcome.point, before.point
+        moved = replace(moved, place=(item.place[0] + px - bx, item.place[1] + py - by))
     graphs.objects[index] = moved
 
 
 def move_point_label(graphs: Graphs, index: int, x: float, y: float) -> None:
-    """Put the label of kept point `index` with its corner at screen point (x, y). It keeps
-    that place from its point, in pixels, and stays on the plot."""
-    from dataclasses import replace  # noqa: PLC0415
-
+    """Put the label of kept point `index` with its corner at screen point (x, y), kept on the
+    plot. It stays at that place in graph units when its point moves because a function
+    changed (R9-J1), and goes with the point when the point is dragged (R9-J2)."""
     from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
 
     viewport = _viewport(graphs)
-    for found, (sx, sy), _, _ in graph_analyze.point_labels(graphs, viewport):
+    for found, _, _, _ in graph_analyze.point_labels(graphs, viewport):
         if found == index:
             x = max(0.0, min(x, viewport.width - LABEL_EDGE[0]))
             y = max(0.0, min(y, viewport.height - LABEL_EDGE[1]))
-            graphs.objects[index] = replace(graphs.objects[index], label=(x - sx, y - sy))
+            place = _graph_point(graphs, x, y)
+            graphs.objects[index] = replace(graphs.objects[index], label=None, place=place)
             return
 
 

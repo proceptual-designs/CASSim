@@ -78,13 +78,19 @@ class AnalysisObject:
     kind: str
     names: tuple[str, ...]
     bounds: tuple[float, ...]
-    # where a point's label is, in pixels from the point: None until it is dragged
+    # where a point's label is, in pixels from the point (documents saved before run 9)
     label: tuple[float, float] | None = None
+    # where a point's label was dragged to, in graph units: it stays there when the point
+    # moves because its function changed, and goes with the point when the point is dragged
+    # (run 9, R9-J1, R9-J2)
+    place: tuple[float, float] | None = None
 
     def dump(self) -> dict[str, Any]:
         data = {"kind": self.kind, "names": list(self.names), "bounds": list(self.bounds)}
         if self.label is not None:
             data["label"] = list(self.label)
+        if self.place is not None:
+            data["place"] = list(self.place)
         return data
 
     @classmethod
@@ -102,20 +108,27 @@ class AnalysisObject:
             for value in bounds
         ):
             return None
-        label = data.get("label")
-        offset = None
-        if (
-            isinstance(label, list)
-            and len(label) == 2  # noqa: PLR2004
-            and all(
-                isinstance(value, int | float)
-                and not isinstance(value, bool)
-                and math.isfinite(value)
-                for value in label
-            )
-        ):
-            offset = (float(label[0]), float(label[1]))
-        return cls(kind, tuple(names), tuple(float(value) for value in bounds), offset)
+        return cls(
+            kind,
+            tuple(names),
+            tuple(float(value) for value in bounds),
+            _pair(data.get("label")),
+            _pair(data.get("place")),
+        )
+
+
+def _pair(saved: object) -> tuple[float, float] | None:
+    """Two finite numbers, as saved, or None."""
+    if (
+        isinstance(saved, list)
+        and len(saved) == 2  # noqa: PLR2004
+        and all(
+            isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+            for value in saved
+        )
+    ):
+        return float(saved[0]), float(saved[1])
+    return None
 
 
 @dataclass(frozen=True)
@@ -459,8 +472,12 @@ def point_labels(
         text = _point_label(outcome.point, graphs.label_digits)
         if outcome.value is not None:
             text = f"dy/dx={coordinate_text(outcome.value, graphs.label_digits)}"
-        dx, dy = item.label or POINT_LABEL_OFFSET
-        found.append((index, (x, y), (x + dx, y + dy), text))
+        if item.place is not None:
+            corner = window.to_screen(*item.place, width, height)
+        else:
+            dx, dy = item.label or POINT_LABEL_OFFSET
+            corner = (x + dx, y + dy)
+        found.append((index, (x, y), corner, text))
     return found
 
 

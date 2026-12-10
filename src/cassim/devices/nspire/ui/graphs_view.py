@@ -1034,13 +1034,14 @@ class GraphsView:
         position = event.local_position
         self._finger_until = 0.0  # it lifted
         table = None if self._graphs is None else self._graphs.table
-        if table is not None and table.focused:
+        focusing = table is not None and table.focused
+        if focusing:
             self._act("graphs", "table_focus:graph")  # a tap on the plot gives it the keys
         if self._tool_active and position is not None:
             self._act("graphs", f"tap:{position.x:.17g},{position.y:.17g}")
         elif self._graphs is not None and self._graphs.axis_edit is not None:
             self._act("graphs", "axis_tap:")  # a click off the picked axis value lets it go
-        elif position is not None:
+        elif position is not None and not focusing:
             # a plain click selects what is under it (pale), or drops the selection (R9-G1)
             self._act("graphs", f"select:{self._by()},{position.x:.17g},{position.y:.17g}")
 
