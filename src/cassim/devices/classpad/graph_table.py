@@ -238,7 +238,8 @@ def axes(
 
 def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
     """The axes' names where their axes show: `x` above the x axis at its right end, `y` right
-    of the y axis at its top, `O` below and left of the origin when it is in the window."""
+    of the y axis at its top, `O` below and left of the origin when it is in the window. With
+    the y axis off screen `y` stays at the top, at the edge nearer the axis (check 3, O15)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     across = window.y_min <= 0 <= window.y_max
@@ -249,6 +250,10 @@ def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
         shapes.append(Label(width - gap, origin_y - size * 1.2, "x", size, "axis", Align.RIGHT))
     if up:
         shapes.append(Label(origin_x + gap * 2, gap * 0.5, "y", size, "axis"))
+    elif window.x_min > 0:  # the y axis is off to the left
+        shapes.append(Label(gap * 2, gap * 0.5, "y", size, "axis"))
+    else:  # off to the right
+        shapes.append(Label(width - gap * 2, gap * 0.5, "y", size, "axis", Align.RIGHT))
     if across and up:
         shapes.append(Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT))
     return shapes

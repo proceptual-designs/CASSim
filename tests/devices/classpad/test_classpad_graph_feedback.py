@@ -177,10 +177,21 @@ def test_the_axes_are_named_and_graph_format_turns_the_names_off() -> None:
     assert not app.graph_labels_on
 
 
-def test_an_axis_out_of_the_window_has_no_name() -> None:
+def test_with_the_y_axis_off_screen_y_stays_at_the_nearer_edge() -> None:
+    """Check 3, O15 and N9: x from 1 to 5 keeps `y` at the top left, no `O`; x from -770 to
+    -154 puts it at the top right."""
     app = started()
     app.graph.window = app.graph.window.__class__(1, 5, -2, 2)  # x from 1: no y axis
-    assert scene_labels(app) == ["x"]
+    assert scene_labels(app) == ["x", "y"]
+    axes = app.graph.scene(300, 200).layer("axes")
+    assert axes is not None
+    (y,) = [s for s in axes.shapes if isinstance(s, Label) and s.text == "y"]
+    assert y.x < 20
+    app.graph.window = app.graph.window.__class__(-770, -154, -2, 2)
+    axes = app.graph.scene(300, 200).layer("axes")
+    assert axes is not None
+    (y,) = [s for s in axes.shapes if isinstance(s, Label) and s.text == "y"]
+    assert y.x > 280
 
 
 # ---- 4: 2D input in the Graph Editor (ClassPad check 2, K13) ----------------------------------
@@ -390,9 +401,9 @@ def test_trace_and_the_integrals_pointer_keep_the_arrow_keys() -> None:
     _arrows_keep_the_graph(app)
 
 
-def test_the_arrows_on_the_graph_with_nothing_on_it_leave_the_graph_editor_alone() -> None:
-    """A G-Solve that finds nothing ends; the arrows then do nothing, and the Graph Editor's
-    line stays as it was [TBC: the device may scroll the graph; check 3, row O19]."""
+def test_the_arrows_on_the_graph_with_nothing_on_it_pan_and_leave_the_graph_editor_alone() -> None:
+    """A G-Solve that finds nothing ends; the arrows then pan the view (check 3, O19), and the
+    Graph Editor's line stays as it was."""
     app = handheld(line=True)
     app.show_app("graph")
     define(app, "y1", "x^2+1")
@@ -402,7 +413,13 @@ def test_the_arrows_on_the_graph_with_nothing_on_it_leave_the_graph_editor_alone
     page.pop_dialog()  # ERROR! Not Found
     assert app.analysis is None
     line = app.graph_line
-    press_skin(app, "▲", "▼", "◀", "▶")
+    window = app.graph.window
+    press_skin(app, "◀")
+    assert app.graph.window.x_min == pytest.approx(window.x_min - 1)  # a scale mark left
+    press_skin(app, "▶", "▲")
+    assert app.graph.window.y_max == pytest.approx(window.y_max + 1)
+    press_skin(app, "▼")
     app.on_key(key_event("Arrow Up"))
+    assert app.graph.window.y_min == pytest.approx(window.y_min + 1)
     assert app.graph_line == line
     assert app.active_window == "graph"

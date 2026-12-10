@@ -3390,6 +3390,8 @@ class ClassPadApp:
             self._analysis_key(action)
         elif action and self._on_table() and not self.editor_focused:
             self._table_key(action)
+        elif action and not self.editor_focused and self._graph_has_arrows(action):
+            pass  # the arrows pan the graph (check 3, O19)
         elif self.two_d and not self.menus_open and self._typing_line():
             self._entry_key(event)  # an open menu's arrows and Enter are its own
 
@@ -4407,14 +4409,19 @@ class ClassPadApp:
 
     def _graph_has_arrows(self, action: str) -> bool:
         """A cursor key while the graph is the active window and nothing on it takes them (a
-        G-Solve that found nothing, say): it does nothing [TBC: the device may scroll the
-        graph; check 3, part O]. It never moves the Graph Editor's line or its caret, which
-        took the window from the graph (Simon, 2026-12-05)."""
-        return (
-            action in (kb.LEFT, kb.RIGHT, kb.UP, kb.DOWN)
-            and self.app_name == GRAPH_APP
-            and self.active_window == menus.GRAPH_WINDOW
-        )
+        G-Solve that found nothing, say): it pans the view a step, ◀ to the left and ▲ up
+        (check 3, O19; a scale mark a press, which fits the ▲ seen). It never moves the Graph
+        Editor's line or its caret, which took the window from the graph (Simon, 2026-12-05)."""
+        steps = {kb.LEFT: (-1, 0), kb.RIGHT: (1, 0), kb.UP: (0, 1), kb.DOWN: (0, -1)}
+        if action not in steps or self.app_name != GRAPH_APP:
+            return False
+        if self.active_window != menus.GRAPH_WINDOW:
+            return False
+        across, up = steps[action]
+        w, scales = self.graph.window, self.graph.scales
+        dx, dy = across * scales.x, up * scales.y
+        self.set_window(Window(w.x_min + dx, w.x_max + dx, w.y_min + dy, w.y_max + dy))
+        return True
 
     def _clear_key(self) -> None:
         """Clear: Break during a calculation, else an empty entry line."""
