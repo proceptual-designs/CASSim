@@ -37,15 +37,19 @@ from cassim.core.parser import parse_expression
 from cassim.devices.nspire.pages import graph_actions, graph_pick
 from cassim.devices.nspire.pages.graph_tools import Grab
 from cassim.graph.sampling import sample_function
-from cassim.graph.scene import Dots, Label, Shape, Stroke
+from cassim.graph.scene import Dots, Shape, Stroke
 
 if TYPE_CHECKING:
     from cassim.device.keys import Binding
     from cassim.devices.nspire.pages.graphs import Graphs
     from cassim.graph.sampling import Viewport
 
-VERTEX_REACH = 20.0  # px from a parabola's vertex where a drag translates it (a guess)
-_POINTER_STEPS = 160  # an arrow moves a held curve's point 1/160 of the plot, as the zoom pointer
+# px from a parabola's vertex (or a line's y-intercept) where a drag translates it: about 7 on
+# the device (run 9, R9-B2); a sine stretches only within about 4 px of a crest (R9-B1)
+VERTEX_REACH = 7.0
+CREST_REACH = 4.0
+# an arrow moves a held curve's point 1/320 of the plot, about one handheld pixel (R9-G2)
+_POINTER_STEPS = 320
 _MINUS = ("-", "−")
 
 
@@ -57,7 +61,8 @@ def shown(value: float) -> str:
 
 @dataclass(frozen=True)
 class Sine:
-    """`a·sin(b·(x-h))+k`."""
+    """`a·sin(b·(x-h))+k`, written `a·sin(b·x-c)+k` with c = b·h when b is not 1, as the device
+    writes it (run 9, R9-B3: `2·sin(x-1)` stretched is `2.52·sin(0.71·x-1)`)."""
 
     a: float
     b: float
@@ -67,7 +72,7 @@ class Sine:
     def text(self) -> str:
         inner = _shifted(self.h)
         if self.b != 1:
-            inner = f"{shown(self.b)}*({inner})" if self.h else f"{shown(self.b)}*x"
+            inner = f"{shown(self.b)}*x{_added(-self.b * self.h)}"
         front = "" if self.a == 1 else "-" if self.a == -1 else f"{shown(self.a)}*"
         return f"{front}sin({inner}){_added(self.k)}"
 
@@ -88,7 +93,7 @@ class Parabola:
 
 @dataclass(frozen=True)
 class Line:
-    """`m·x+c`: translated only (a line's own drag was not tried on the device)."""
+    """`m·x+c`: moved when grabbed at its y-intercept, turned about it anywhere else (R9-B3)."""
 
     m: float
     c: float
@@ -96,6 +101,17 @@ class Line:
     def text(self) -> str:
         front = "" if self.m == 1 else "-" if self.m == -1 else f"{shown(self.m)}*"
         return f"{front}x{_added(self.c)}"
+
+
+@dataclass(frozen=True)
+class Log:
+    """`ln(b·x)`: a drag changes only b, so the curve goes through the drop point (R9-B3,
+    R9-FU-B3: `ln(x)` becomes `ln(1.45·x)`, from any grab point)."""
+
+    b: float
+
+    def text(self) -> str:
+        return "ln(x)" if self.b == 1 else f"ln({shown(self.b)}*x)"
 
 
 def _shifted(h: float) -> str:
@@ -140,6 +156,19 @@ def _x_minus(node: ast.Expr) -> float | None:
     return None
 
 
+def _linear(node: ast.Expr) -> tuple[float, float] | None:
+    """(b, h) for `b·(x-h)`, `b·x-c` (h = c/b), `x-h` or `x`, with b = 1 when there is none."""
+    b, inner = _scaled(node)
+    h = _x_minus(inner)
+    if h is not None:
+        return (b, h) if b else None
+    rest, c = _plus_k(node)  # `b·x-c`: c is -k here
+    b, inner = _scaled(rest)
+    if c and b and _is_x(inner):
+        return b, -c / b
+    return None
+
+
 def _scaled(node: ast.Expr) -> tuple[float, ast.Expr]:
     """(c, rest) for `c·rest`, `-rest` or `rest`."""
     if isinstance(node, ast.Binary) and node.op in ("*", "·"):
@@ -160,7 +189,7 @@ def _plus_k(node: ast.Expr) -> tuple[ast.Expr, float]:
     return node, 0.0
 
 
-def family(expression: str) -> Sine | Parabola | Line | None:
+def family(expression: str) -> Sine | Parabola | Line | Log | None:
     """The function as a sine, a parabola or a line in the forms the device writes, if it is
     one."""
     try:
@@ -172,9 +201,18 @@ def family(expression: str) -> Sine | Parabola | Line | None:
     if _is_x(core):
         return Line(a, k) if a else None
     if isinstance(core, ast.Call) and core.func == "sin" and len(core.args) == 1:
+        found = _linear(core.args[0])
+        return None if found is None else Sine(a, *found, k)
+    if (
+        isinstance(core, ast.Call)
+        and core.func == "ln"
+        and len(core.args) == 1
+        and a == 1
+        and not k
+        and core is body
+    ):
         b, inner = _scaled(core.args[0])
-        h = _x_minus(inner)
-        return None if h is None or b == 0 else Sine(a, b, h, k)
+        return Log(b) if _is_x(inner) and b > 0 else None
     if isinstance(core, ast.Binary) and core.op == "^" and _number(core.right) == 2:  # noqa: PLR2004
         h = _x_minus(core.left)
         return None if h is None else Parabola(a, h, k)
@@ -230,7 +268,8 @@ def _translated_text(expression: str, dx: float, dy: float) -> str | None:
     return f"{swap(body)}{_added(rise)}"
 
 
-type Moved = Sine | Parabola | Line | tuple[float, float]  # a family, or any function's (dx, dy)
+type Family = Sine | Parabola | Line | Log
+type Moved = Family | tuple[float, float]  # a family, or any function's (dx, dy)
 
 
 def dragged(  # noqa: PLR0913, PLR0917
@@ -253,44 +292,75 @@ def _moved(  # noqa: PLR0913, PLR0917
     when it does not change."""
     (gx0, gy0), (gx1, gy1) = _graph_point(graphs, x0, y0), _graph_point(graphs, x1, y1)
     found = family(expression)
+    moved: Family | None = None
     if isinstance(found, Sine):
-        if not _stretched(graphs, found, x0, y0):  # nearer a zero: a translation
-            moved: Sine | Parabola | Line = Sine(
-                found.a, found.b, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2)
-            )
-        else:  # the grabbed point goes where the pointer is, about the centre line and zero
-            a, b = found.a, found.b
-            if (gx0 - found.h) * (gx1 - found.h) > 0:
-                b = round(found.b * (gx0 - found.h) / (gx1 - found.h), 2)
-            if (gy0 - found.k) * (gy1 - found.k) > 0:
-                a = round(found.a * (gy1 - found.k) / (gy0 - found.k), 2)
-            moved = Sine(a, b or found.b, found.h, found.k)
-        return None if moved == found else moved
-    if isinstance(found, Parabola):
+        moved = _moved_sine(found, (gx0, gy0), (gx1, gy1), _stretched(graphs, found, x0, y0))
+    elif isinstance(found, Parabola):
         if not _stretched(graphs, found, x0, y0):
             moved = Parabola(found.a, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2))
         else:  # up and down about the vertex, through the pointer
             span = (gx1 - found.h) ** 2
             a = round((gy1 - found.k) / span, 2) if span > 0 else found.a
             moved = Parabola(a or found.a, found.h, found.k)
-        return None if moved == found else moved
-    if isinstance(found, Line):
-        moved = Line(found.m, round(found.c - found.m * (gx1 - gx0) + gy1 - gy0, 2))
-        return None if moved == found else moved
-    if abs(gx1 - gx0) < 0.005 and abs(gy1 - gy0) < 0.005:  # noqa: PLR2004
-        return None
-    return gx1 - gx0, gy1 - gy0
+    elif isinstance(found, Line):
+        if not _stretched(graphs, found, x0, y0):  # at the y-intercept: moved, m kept
+            moved = Line(found.m, round(found.c - found.m * (gx1 - gx0) + gy1 - gy0, 2))
+        elif abs(gx1) > _FLAT:  # turned about the y-intercept, through the pointer
+            moved = Line(round((gy1 - found.c) / gx1, 2) or found.m, found.c)
+    elif isinstance(found, Log):
+        if gx1 > 0:
+            moved = Log(round(math.exp(gy1) / gx1, 2) or found.b)
+    elif abs(gx1 - gx0) >= _FLAT or abs(gy1 - gy0) >= _FLAT:
+        return gx1 - gx0, gy1 - gy0
+    return None if moved is None or moved == found else moved
 
 
-def _stretched(graphs: Graphs, found: Sine | Parabola | Line | None, x: float, y: float) -> bool:
-    """A drag that grabs this curve at screen point (x, y) stretches it (a sine near a maximum
-    or minimum, a parabola on its arm); any other translates it."""
+_FLAT = 0.005  # graph units: less than this is no change
+
+
+def _moved_sine(
+    found: Sine, start: tuple[float, float], end: tuple[float, float], stretched: bool
+) -> Sine:
+    """A sine translated, or (grabbed at a crest) stretched: the crest goes where the pointer
+    is, a about the centre line and b about x = 0 with the number in the bracket kept (R9-B1,
+    R9-B3: `2·sin(x-1)` is `2.52·sin(0.71·x-1)`, its crest at the drop point)."""
+    (gx0, gy0), (gx1, gy1) = start, end
+    if not stretched:
+        return Sine(found.a, found.b, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2))
+    a, b = found.a, found.b
+    if gx0 * gx1 > 0:
+        b = round(found.b * gx0 / gx1, 2) or found.b
+    if (gy0 - found.k) * (gy1 - found.k) > 0:
+        a = round(found.a * (gy1 - found.k) / (gy0 - found.k), 2) or found.a
+    return Sine(a, b, found.b * found.h / b, found.k)
+
+
+def _crests(graphs: Graphs, found: Sine) -> list[tuple[float, float]]:
+    """A sine's maxima and minima on the screen."""
+    window, size = graphs.window, graphs.viewport_size
+    period = math.pi / abs(found.b)  # from a maximum to the next minimum
+    first = math.ceil((window.x_min - found.h) / period - 0.5)
+    last = math.floor((window.x_max - found.h) / period - 0.5)
+    points = []
+    for n in range(first, min(last, first + 200) + 1):
+        x = found.h + (n + 0.5) * period
+        y = found.a * math.sin(found.b * (x - found.h)) + found.k
+        points.append(window.to_screen(x, y, *size))
+    return points
+
+
+def _stretched(graphs: Graphs, found: Family | None, x: float, y: float) -> bool:
+    """A drag that grabs this curve at screen point (x, y) stretches it (a sine within a few
+    pixels of a maximum or minimum, a parabola away from its vertex) or turns it (a line away
+    from its y-intercept); anything else translates it (run 9, R9-B1 to R9-B3)."""
     if isinstance(found, Sine):
-        gx, _ = _graph_point(graphs, x, y)
-        return abs(math.sin(found.b * (gx - found.h))) >= math.sqrt(0.5)
+        return any(math.hypot(x - cx, y - cy) <= CREST_REACH for cx, cy in _crests(graphs, found))
     if isinstance(found, Parabola):
         vx, vy = graphs.window.to_screen(found.h, found.k, *graphs.viewport_size)
         return math.hypot(x - vx, y - vy) > VERTEX_REACH
+    if isinstance(found, Line):
+        ix, iy = graphs.window.to_screen(0, found.c, *graphs.viewport_size)
+        return math.hypot(x - ix, y - iy) > VERTEX_REACH
     return False
 
 
@@ -311,6 +381,8 @@ def _moved_function(function: Callable[[float], float], moved: Moved) -> Callabl
             return lambda x: a * (x - h) ** 2 + k
         case Line(m, c):
             return lambda x: m * x + c
+        case Log(b):
+            return lambda x: math.log(b * x)
         case (dx, dy):
             shift, rise = round(dx, 2), round(dy, 2)
             return lambda x: function(x - shift) + rise
@@ -338,7 +410,7 @@ def drag_curve(
         follow(graphs, entry.name, shift)
 
 
-def _shift(found: Sine | Parabola | Line | None, moved: Moved) -> float:
+def _shift(found: Family | None, moved: Moved) -> float:
     """How far right a drag moved the curve, in graph units: 0 for a stretch or a line (whose
     translation is a new intercept)."""
     if isinstance(moved, tuple):
@@ -372,21 +444,9 @@ def handles(graphs: Graphs, index: int) -> list[tuple[float, float]]:
     if not 0 <= index < len(graphs.functions):
         return []
     found = family(graphs.functions[index].expression)
-    window, size = graphs.window, graphs.viewport_size
     if isinstance(found, Parabola):
-        return [window.to_screen(found.h, found.k, *size)]
-    if not isinstance(found, Sine):
-        return []
-    period = math.pi / abs(found.b)  # from a maximum to the next minimum
-    first = math.ceil((window.x_min - found.h) / period - 0.5)
-    last = math.floor((window.x_max - found.h) / period - 0.5)
-    points = []
-    for n in range(first, min(last, first + 200) + 1):
-        x = found.h + (n + 0.5) * period
-        points.append(
-            window.to_screen(x, found.a * math.sin(found.b * (x - found.h)) + found.k, *size)
-        )
-    return points
+        return [graphs.window.to_screen(found.h, found.k, *graphs.viewport_size)]
+    return _crests(graphs, found) if isinstance(found, Sine) else []
 
 
 # ---- one pointer: the mouse, a finger and the keypad's pointer ---------------------------------
@@ -404,8 +464,9 @@ REACHES = {
     "hold": graph_pick.TOUCH,
     "keypad": graph_pick.KEYPAD,
 }
-# What `hover` reports: what a drag from there does
-MOVE, STRETCH, SLIDE = "move", "stretch", "slide"
+# What `hover` reports: what a drag from there does. Over a label, text or a point the device
+# shows an open hand (run 9, R9-J1, R9-J3), on a curve a four-way or a diagonal arrow.
+MOVE, STRETCH, SLIDE, GRAB = "move", "stretch", "slide", "grab"
 
 
 def target(graphs: Graphs, x: float, y: float, by: str) -> graph_pick.Target | None:
@@ -417,17 +478,15 @@ def target(graphs: Graphs, x: float, y: float, by: str) -> graph_pick.Target | N
 
 
 def hover(graphs: Graphs, x: float, y: float, by: str = "mouse") -> str:
-    """What a press here would do: `move` (a label, text, a point's label, a curve that is
-    translated), `stretch` (a curve grabbed where a drag stretches it, R8-B3), `slide` (a kept
-    point, which slides along its curve), or "" (nothing: a drag pans the plane)."""
+    """What a press here would do: `move` (a curve that is translated), `stretch` (a curve
+    grabbed where a drag stretches it, R8-B3), `grab` (a label, text, a point or a point's
+    label: the device's open hand, R9-J3), or "" (nothing: a drag pans the plane)."""
     found = target(graphs, x, y, by)
     if found is None:
         return ""
-    if found.kind == graph_pick.POINT:
-        return SLIDE
-    if found.kind == graph_pick.CURVE and stretches(graphs, int(found.which), x, y):
-        return STRETCH
-    return MOVE
+    if found.kind != graph_pick.CURVE:
+        return GRAB
+    return STRETCH if stretches(graphs, int(found.which), x, y) else MOVE
 
 
 def press(graphs: Graphs, x: float, y: float, by: str = "mouse", *, plane: bool = False) -> bool:
@@ -490,7 +549,8 @@ def release(graphs: Graphs) -> None:
 
 
 def cancel(graphs: Graphs) -> None:
-    """Esc: put what is held back where it was."""
+    """Put what is held back where it was: a finger held still on a curve that lifts without
+    moving (its menu opens). Esc lets go and keeps the move, as the device does (`key`)."""
     held, graphs.tools.grab = graphs.tools.grab, None
     if held is None or held.target is None:
         return  # a curve is rewritten only when it is let go
@@ -502,14 +562,61 @@ def cancel(graphs: Graphs) -> None:
 
 
 def grab(graphs: Graphs, x: float, y: float) -> bool:
-    """A click by the keypad's pointer at screen point (x, y) with no tool on: as the device's
-    click, it takes hold of what is there (`press`), or of the plane on empty space or on a
-    worked-out point (a guess, decision 0034 item 22); a click while one is held lets it go.
-    Moving the pointer then drags it, as a mouse would."""
+    """A ctrl+click (or a held centre key) by the keypad's pointer at screen point (x, y) with
+    no tool on: as on the device (run 9, R9-G1), it takes hold of what is there (`press`), or
+    of the plane on empty space or on a worked-out point (then the arrows pan it); a click
+    while one is held lets it go. Moving the pointer then drags it, as a mouse would."""
     if graphs.tools.grab is not None:
         release(graphs)
         return True
+    graphs.selected.clear()
     return press(graphs, x, y, "keypad", plane=True)
+
+
+_SELECTED = {
+    graph_pick.POINT: "point",
+    graph_pick.POINT_LABEL: "point",
+    graph_pick.TEXT: "text",
+    graph_pick.LABEL: "label",
+}
+
+
+def select(graphs: Graphs, x: float, y: float, by: str = "mouse") -> None:
+    """A plain click with no tool on (the mouse, a tap, the keypad's centre key): it selects
+    what is under it, drawn pale, and takes no hold (run 9, R9-G1: a plain click only selects;
+    ctrl+click or a press and hold takes hold). A click on nothing drops the selection. A held
+    thing is let go first."""
+    if graphs.tools.grab is not None:
+        release(graphs)
+        return
+    reach = REACHES.get(by, graph_pick.MOUSE)
+    found = graph_pick.pick(graphs, x, y, reach, graph_pick.Want(graph_pick.DRAGGED))
+    graphs.selected.clear()
+    if found is None:
+        return
+    if found.kind == graph_pick.CURVE:
+        graphs.selected.add(("graph", graphs.functions[int(found.which)].name))
+    else:
+        graphs.selected.add((_SELECTED[found.kind], found.which))
+
+
+# Keys that do not let a held thing go: the pointer's own (Enter, the centre key and Esc let
+# go in `key`), and what the pointer sends while it moves
+_KEPT = frozenset(("left", "right", "up", "down", "enter", "select", "escape", "graphs"))
+# Keys that still act once they have let it go (run 9, R9-G5: menu opens the menu; a digit
+# types nothing and tab does not open the entry line)
+_ACTING = frozenset(("open_menu", "context_menu", "wizard", "dialog"))
+
+
+def lets_go(graphs: Graphs, binding: Binding) -> bool | None:
+    """A key while something is held by the keypad: a digit, tab, menu or any other key that
+    is not the pointer's lets it go and keeps the move (R9-G5). True: the key goes on to act;
+    False: it is used up; None: it is the pointer's own, or nothing is held."""
+    held = graphs.tools.grab
+    if held is None or held.by != "keypad" or binding.action in _KEPT:
+        return None
+    release(graphs)
+    return binding.action in _ACTING
 
 
 def drop(graphs: Graphs) -> None:
@@ -532,9 +639,9 @@ def move_object(graphs: Graphs, target: tuple[str, str], x: float, y: float) -> 
 
 
 def key(graphs: Graphs, binding: Binding) -> bool:
-    """A key while something is held: the arrows move it a step (the plane pans), Enter or the
-    centre key lets it go, Esc puts it back. Every other key waits until it is let go. False
-    when nothing is held."""
+    """A key while something is held: the arrows move it a step (the plane pans), Enter, the
+    centre key or Esc lets it go and keeps the move (R9-G4: Esc does not put it back; ctrl+Z
+    does). Other keys let it go first (`lets_go`). False when nothing is held."""
     held = graphs.tools.grab
     if held is None:
         return False
@@ -550,10 +657,8 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         else:
             held.offset = (held.offset[0] + dx, held.offset[1] + dy)
             _put(graphs, held, held.at[0] + dx, held.at[1] + dy)
-    elif action in ("enter", "select"):
+    elif action in ("enter", "select", "escape"):
         release(graphs)
-    elif action == "escape":
-        cancel(graphs)
     return True
 
 
@@ -566,8 +671,8 @@ def held_index(graphs: Graphs) -> int | None:
 def grab_shapes(
     graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]
 ) -> tuple[Shape, ...]:
-    """While a curve is held: the curve where it will go, the point held, and the new function
-    at the lower left (the old curve is drawn grey by the page)."""
+    """While a curve is held: the curve where it will go, and the point held. The curve itself
+    moves (no grey copy is left), and its own label shows the new function (R9-G2)."""
     held = graphs.tools.grab
     if held is not None and held.target is not None:
         if held.target[0] in (PLANE, graph_pick.POINT):
@@ -580,12 +685,31 @@ def grab_shapes(
     entry = graphs.functions[held.index]
     found: list[Shape] = []
     moved = _moved(graphs, entry.expression, *held.start, *held.at)
-    if moved is not None and entry.compiled is not None:
+    if entry.compiled is not None:
         weight = (graphs.attributes.get(entry.name) or graph_actions.Attributes()).weight
         stroke = Stroke(colour(entry.name), graph_actions.WEIGHT_PIXELS[weight])
-        function = _moved_function(entry.compiled, moved)
+        function = entry.compiled if moved is None else _moved_function(entry.compiled, moved)
         found.extend(sample_function(function, viewport, stroke=stroke))
     found.append(Dots((held.at,), "ink", 7))
-    text = dragged(graphs, entry.expression, *held.start, *held.at) or entry.expression
-    found.append(Label(4, viewport.height - 18 * graphs.text_scale, f"{entry.name}(x)={text}", 12))
     return tuple(found)
+
+
+def held_text(graphs: Graphs, index: int) -> str | None:
+    """The function curve `index` would have if let go now, while it is held; None when it is
+    not held or would not change. Its label shows this live (R9-G2)."""
+    held = graphs.tools.grab
+    if held is None or held.target is not None or held.index != index:
+        return None
+    return dragged(graphs, graphs.functions[index].expression, *held.start, *held.at)
+
+
+def held_function(graphs: Graphs, index: int) -> Callable[[float], float] | None:
+    """The moved curve while curve `index` is held, worked out here; None if not held."""
+    held = graphs.tools.grab
+    entry = graphs.functions[index] if 0 <= index < len(graphs.functions) else None
+    if held is None or held.target is not None or held.index != index or entry is None:
+        return None
+    moved = _moved(graphs, entry.expression, *held.start, *held.at)
+    if moved is None or entry.compiled is None:
+        return entry.compiled
+    return _moved_function(entry.compiled, moved)

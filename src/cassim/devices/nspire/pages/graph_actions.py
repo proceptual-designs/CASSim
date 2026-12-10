@@ -112,16 +112,17 @@ class TextObject:
 # ---- labels ---------------------------------------------------------------------------------
 
 
-def label_latex(entry: FunctionEntry, style: int) -> str:
+def label_latex(entry: FunctionEntry, style: int, body: str | None = None) -> str:
     """A graph's typeset label in its label style (R7-B8), drawn as soon as the graph is entered
-    (R8-B2: `f1(x)=x²`, style 3 of 5)."""
+    (R8-B2: `f1(x)=x²`, style 3 of 5); `body` in place of its function (a held curve's, R9-G2)."""
     name = rf"\mathbf{{{entry.name}}}"
+    latex = entry.latex if body is None else body
     return {
         1: name,
         2: f"{name}(x)",
         4: f"y={name}(x)",
-        5: f"y={entry.latex}",
-    }.get(style, f"{name}(x)={entry.latex}")
+        5: f"y={latex}",
+    }.get(style, f"{name}(x)={latex}")
 
 
 def label_text(entry: FunctionEntry, style: int) -> str:

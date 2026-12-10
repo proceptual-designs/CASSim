@@ -747,7 +747,12 @@ class AppState:
             self.run(Binding("backspace" if left else "delete"))
             return
         left = self.graphs
-        if self._shell_action(binding) or self._document_action(binding):
+        if (
+            # a key that lets a held curve go and does nothing else (R9-G5)
+            (left is not None and graph_drag.lets_go(left, binding) is False)
+            or self._shell_action(binding)
+            or self._document_action(binding)
+        ):
             if left is not None and left is not self.graphs:
                 left.axis_edit = None  # an axis value left open on the page that was left
             return

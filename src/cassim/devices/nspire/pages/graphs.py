@@ -508,6 +508,15 @@ class Graphs:
         )
         return scene
 
+    def held_label(self, index: int) -> tuple[str, Callable[[float], float] | None] | None:
+        """While curve `index` is held and would change: the typeset function its label shows
+        live, and the moved curve (the label goes with it), as on the device (R9-G2)."""
+        text = graph_drag.held_text(self, index)
+        if text is None:
+            return None
+        latex = label_latex(row_from_text(text), self.session.is_defined)
+        return latex, graph_drag.held_function(self, index)
+
     def tool_shapes(self, viewport: Viewport) -> tuple[Shape, ...]:
         """The scene's top layer: what a tool, a held curve or an axis value being typed shows.
         The view redraws it alone while the mouse moves an Analyze Graph line."""
@@ -530,8 +539,10 @@ class Graphs:
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
         colour = function_colour(entry.name)
         held = graph_drag.held_index(self)
-        if not entry.visible or (held is not None and self.functions[held] is entry):
-            colour = "axis"  # hidden, or held by the pointer: drawn grey where it was
+        if held is not None and self.functions[held] is entry:
+            return ()  # held: the curve itself moves, drawn by the tool layer (R9-G2)
+        if not entry.visible:
+            colour = "axis"  # hidden: grey while Hide/Show is on
         elif ("graph", entry.name) in self.selected:
             colour = "grid"
         mesh = ROUGH if rough else FINE

@@ -62,9 +62,11 @@ class Reach:
     least: float = 16.0  # a box is at least this wide and tall (a fingertip by touch)
 
 
-MOUSE = Reach(curve=8.0, point=8.0, box=3.0, axis=6.0)
+# The device takes a graph within about 5 px of the pointer, the mouse's and the touchpad's
+# alike (emulator check 6, run 9, R9-FU-G1; a steep line within 5 to 6 px, R9-J3)
+MOUSE = Reach(curve=5.0, point=5.0, box=3.0, axis=6.0)
 TOUCH = Reach(curve=FINGER / 2, point=FINGER / 2, box=4.0, axis=22.0, least=FINGER)
-KEYPAD = Reach(curve=12.0, point=8.0, box=3.0, axis=6.0)  # the pointer is a 2 px step
+KEYPAD = MOUSE
 # A point's dot is tiny and always on a curve: within this many pixels of the dot the pointer
 # counts as on it, as on a label or text, so the curve under it does not take it instead
 POINT_SNAP = 5.0

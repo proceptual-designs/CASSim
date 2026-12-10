@@ -643,10 +643,14 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
 def _pointer(graphs: Graphs, verb: str, rest: str) -> None:
     """A pointer on the plot (`graph_drag`): `grab:x,y` (the keypad's click with no tool on),
     `press:mouse,x,y` (a drag starts; `mouse`, `touch` or `hold`, a finger held still first),
-    `move:x,y`, `release:` and `cancel:`."""
+    `move:x,y`, `release:`, `cancel:` and `select:mouse,x,y` (a plain click with no tool on:
+    it only selects, R9-G1)."""
     from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
 
-    if verb == "release":
+    if verb == "select":
+        by, x, y = rest.split(",")
+        graph_drag.select(graphs, float(x), float(y), by)
+    elif verb == "release":
         graph_drag.release(graphs)
     elif verb == "cancel":
         graph_drag.cancel(graphs)
@@ -679,7 +683,7 @@ def perform(graphs: Graphs, argument: str) -> None:
 
         which, x0, y0, x1, y1 = rest.split(",")
         graph_drag.drag_curve(graphs, int(which), (float(x0), float(y0)), (float(x1), float(y1)))
-    elif verb in ("grab", "press", "move", "release", "cancel"):
+    elif verb in ("grab", "press", "move", "release", "cancel", "select"):
         _pointer(graphs, verb, rest)
     elif verb in (
         "drag_begin",  # a point, text or label starts moving: one undo step
