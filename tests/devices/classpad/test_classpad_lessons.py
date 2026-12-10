@@ -487,3 +487,12 @@ def test_the_help_pages_cauchy_example_plays() -> None:
     """FR-FX-TUT-007: the Cauchy example on the Writing tutorials page is true on the app."""
     (lesson,) = lesson_file.loads(wiki_examples()["classpad"], "classpad").lessons
     assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""
+
+
+def test_a_solve_challenge_takes_the_solutions_in_any_order_and_in_decimal_mode() -> None:
+    """Tutorials check CT23: Decimal mode gives `{x=1, x=-1.5}` for `{x=-3/2,x=1}`."""
+    run = run_of(opened(C.SOLVE_AN_EQUATION))
+    assert run.same_value("{x=1,x=-1.5}", "{x=-3/2,x=1}")
+    assert run.same_value("{x=-3/2,x=1}", "{x=-3/2,x=1}")
+    assert not run.same_value("{x=1,x=1.5}", "{x=-3/2,x=1}")
+    assert not run.same_value("{x=1}", "{x=-3/2,x=1}")
