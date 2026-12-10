@@ -484,6 +484,10 @@ def test_the_classpads_piecewise_dms_proper_fractions_and_factor_order() -> None
     assert session.eval("propFrac(-1/3)").text == "-1/3"
     assert session.eval("factor(x^2-1)").text == "(x+1)*(x-1)"
     assert session.eval("factor(x^2-5x+6)").text == "(x-2)*(x-3)"
+    # check 3, M3: the higher degree first, a + before a −; single terms first (corpus factor-1)
+    assert session.eval("factor(x^2-y^2)").text == "(x+y)*(x-y)"
+    assert session.eval("factor(x^3-1)").text == "(x^2+x+1)*(x-1)"
+    assert session.eval("factor(x^3-x)").text == "x*(x+1)*(x-1)"
     session.settings = basic_format.settings({"format": "decimal"})
     assert session.eval("dms(3,5,6)").text == "3.085"
 

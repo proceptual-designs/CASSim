@@ -840,23 +840,30 @@ def _split_quotient(raw: Raw) -> tuple[Raw, Raw]:
 
 
 def _linear_factors_by_root(factors: list[Raw]) -> list[Raw]:
-    """A product of linear factors in one variable in order of their roots, lowest first:
-    `(x+1)·(x-1)` (ClassPad check 2, K11). Any other product keeps its order."""
-    numbers = [f for f in factors if not f.free_symbols]
-    rest = [f for f in factors if f.free_symbols]
-    symbols = set().union(*(f.free_symbols for f in rest)) if rest else set()
-    if len(rest) < 2 or len(symbols) != 1:  # noqa: PLR2004
+    """The ClassPad's order of a factored polynomial with real coefficients: numbers and single
+    terms first (`x·(x+1)·(x-1)`), then the higher degree first (`(x²+x+1)·(x-1)`), then a sum
+    whose terms after the first are added before one with a minus (`(x+y)·(x-y)`, check 3 M3),
+    and linear factors in one variable by root, lowest first (`(x+3)·(2·x-1)`, check 2 K11).
+    Any other product keeps its order."""
+    singles = [f for f in factors if not isinstance(f.as_base_exp()[0], sp.Add)]
+    sums = [f for f in factors if isinstance(f.as_base_exp()[0], sp.Add)]
+    if len(sums) < 2:  # noqa: PLR2004
         return factors
-    (variable,) = symbols
-    roots: list[tuple[float, Raw]] = []
-    for factor in rest:
-        if not isinstance(factor, sp.Add) or sp.degree(factor, variable) != 1:
+    keys: list[tuple[int, int, float]] = []
+    for factor in sums:
+        base = factor.as_base_exp()[0]
+        if not base.free_symbols or not base.is_polynomial() or base.has(sp.I):
             return factors
-        found = sp.solve(factor, variable)
-        if len(found) != 1 or not found[0].is_real:
+        poly = sp.Poly(base, *sorted(base.free_symbols, key=str))
+        if not all(c.is_real for c in poly.coeffs()):
             return factors
-        roots.append((float(found[0]), factor))
-    return [*numbers, *(factor for _, factor in sorted(roots, key=lambda pair: pair[0]))]
+        tail = base - sp.LT(base, *poly.gens)
+        root = 0.0
+        if poly.total_degree() == 1 and len(poly.gens) == 1:
+            root = float(sp.solve(base, poly.gens[0])[0])
+        keys.append((-poly.total_degree(), int(tail.could_extract_minus_sign()), root))
+    ordered = sorted(zip(keys, sums, strict=True), key=lambda pair: pair[0])
+    return [*singles, *(factor for _, factor in ordered)]
 
 
 def _surds_after_variables(factors: list[Raw]) -> list[Raw]:
