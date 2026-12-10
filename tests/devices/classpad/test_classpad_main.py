@@ -2261,7 +2261,8 @@ def test_the_catalog_order_follows_the_device() -> None:
     assert sum(len(lines) for lines in forms.values()) == len(names)  # no Form overlaps
     user = catalog_list.user_entries(["g", "f"])
     assert [entry.name for entry in catalog_list.listed("User", user)] == ["f(", "g("]
-    assert "f(" in [entry.name for entry in catalog_list.listed("All", user)]
+    # check 3, row L1: the user's functions are under User only, not in All
+    assert "f(" not in [entry.name for entry in catalog_list.listed("All", user)]
 
 
 def test_a_catalog_letter_scrolls_the_whole_list_and_selects_its_first_name() -> None:

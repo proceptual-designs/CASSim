@@ -5,8 +5,10 @@ On the device the Catalog tab is one alphabetical list of every function, comman
 variable, with letter buttons to jump along it, a Form choice and INPUT to type the selected
 name. The Forms are All, Func (the functions, listed with their `(`), Cmd (commands, keywords
 such as ` and`, and the operators), Sys (system variables such as `ans` and the sequence terms
-`aₙ`) and User (the functions the user has defined); they do not overlap, and All is their
-union. The device lists 215 functions, 307 commands and 180 system variables. CASSim lists the
+`aₙ`) and User (the functions the user has defined). All is the built-in list: the user's
+functions are only under User (check 3, row L1: All lists 672 names, and `cis( f( g( h(` from
+User are not among them). Check 2 counted 215 functions, 307 commands and 180 system variables,
+so about 30 names sit in two of those Forms; CASSim's Forms do not overlap. CASSim lists the
 names it knows are the ClassPad's: every command of the Action and Interactive menus, every
 function on the soft keyboards, the operators and symbols it reads, and the system variables it
 has. A name the dialect lacks is listed greyed, as in the menus.
@@ -140,7 +142,7 @@ def entries() -> tuple[Entry, ...]:
         text = item.text or item.label
         if item.command in COMMANDS:
             text = _command_text(name)
-        if name in _INFIX:  # listed indented, as ` and` (row J3) [TBC: typed with spaces]
+        if name in _INFIX:  # listed indented, as ` and`, typed with spaces (J3; check 3, N12)
             name, text = f" {name}", f" {name} "
         entry = Entry(name, text, menus.enabled(item), FUNC if function else CMD)
         kept = found.get(name.casefold())
@@ -168,11 +170,13 @@ def user_entries(names: list[str]) -> tuple[Entry, ...]:
 
 
 def listed(form: str = "All", user: tuple[Entry, ...] = ()) -> tuple[Entry, ...]:
-    """The lines of one Form, in order; All is every Form together."""
-    lines = tuple(sorted((*entries(), *user), key=lambda entry: sort_key(entry.name)))
+    """The lines of one Form, in order. All is the built-in Forms together; the user's functions
+    are listed only under User (check 3, row L1)."""
+    if form == USER:
+        return tuple(sorted(user, key=lambda entry: sort_key(entry.name)))
     if form == "All":
-        return lines
-    return tuple(entry for entry in lines if entry.form == form)
+        return entries()
+    return tuple(entry for entry in entries() if entry.form == form)
 
 
 def first_at(lines: tuple[Entry, ...], letter: str) -> int | None:
