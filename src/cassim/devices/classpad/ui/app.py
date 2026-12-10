@@ -4677,7 +4677,8 @@ class ClassPadApp:
         if item.command == menus.CLEAR_VARIABLES:  # Action > Command's last item is Edit's
             self.edit_action("clear_variables")
             return
-        self.press(kb.Key(item.label, item.text))
+        # Its text, even in 2D input: ∫ types `∫(`, not Math2's template (tutorials check CT16)
+        self.press(kb.Key(item.text, item.text))
 
     def interact(self, command: str) -> None:
         """Interactive: the command takes the place of the selected part of the entry line, or

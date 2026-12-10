@@ -422,12 +422,13 @@
       "problem": "Integrate 1/x from 1 to 2: the exact value, then a decimal.",
       "steps": [
         {
-          "say": "Choose Action, Calculation, then ∫.",
+          "say": "Choose Action, Calculation, then ∫. It types ∫(.",
           "do": [{"menu": ["Action", "Calculation", "∫"]}],
-          "why": "Math2's [∫] key gives the same."
+          "done": {"entry": "∫("},
+          "why": "Math2's [∫] key gives the 2D template instead: tap a bound's box to fill it."
         },
         {
-          "say": "Fill it in: the expression 1/x, the variable x, then the bounds 1 and 2. In 2D input, [▲] and [▼] go to the upper and lower bounds, or tap a bound's box.",
+          "say": "Type the expression, the variable and the bounds, with commas, and close the bracket: 1/x,x,1,2)",
           "do": [{"type": "∫(1/x,x,1,2)"}],
           "done": {"entry": "∫(1/x,x,1,2)"}
         },

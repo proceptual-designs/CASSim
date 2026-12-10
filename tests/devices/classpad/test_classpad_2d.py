@@ -15,7 +15,7 @@ from tests.devices.classpad.test_classpad_main import hard, started, type_entry
 from cassim.device.editor import Template, linear_text
 from cassim.device.editor_ast import row_from_text
 from cassim.device.templates import SPECS, Kind, register, spec_of, using
-from cassim.devices.classpad import keyboards
+from cassim.devices.classpad import keyboards, lessons
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
 from cassim.devices.classpad.ui import app as classpad_app
@@ -737,3 +737,12 @@ def test_up_and_down_reach_an_integrals_and_a_sums_bounds() -> None:
     key(app, "k", "Arrow Right", "1", "Arrow Right", "k", "Arrow Up", "5")
     key(app, "Arrow Down", "Arrow Right", "Enter")
     assert last(app) == ("Σ(k,k,1,5)", "15")
+
+
+def test_the_action_menus_integral_types_text_even_in_2d_input() -> None:
+    """Tutorials check CT16: Action ▸ Calculation ▸ ∫ types `∫(`, not Math2's template."""
+
+    app = started(line=False)
+    app.insert_command(lessons.menu_item(("Action", "Calculation", "∫")))
+    assert app.entry_text() == "∫("
+    assert not any(isinstance(node, Template) for node in app.entry2d.editor.root)
