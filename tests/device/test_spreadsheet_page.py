@@ -2136,6 +2136,23 @@ def test_the_data_menu_greys_items_by_what_is_selected():
     assert (top["Insert"], top["Statistics"]) == (False, True)
 
 
+def test_a_whole_row_leaves_only_summary_plot_live_in_data():
+    """FR-SHEET-002 (emulator run 9, R9-C1): with row 3 selected (shift+Left from A3), Data has
+    only Summary Plot live, and Statistics is grey."""
+    state, sheet = lists_sheet()
+    sheet.go((A, 3))
+    state.run(Binding("select_cells", "col:-1"))
+    assert sheet.selection_kind() == "row"
+    live = {label for label, enabled in data_menu(state).items() if enabled}
+    assert live == {"Summary plot", "Import/export"}  # Import/export is CASSim's own
+    state.run(Binding("open_menu", "menu"))
+    assert state.menu is not None
+    top = {row.label: row.enabled for row in state.menu.view().rows}
+    state.menu = None
+    assert top["Statistics"] is False
+    assert (top["Actions"], top["Insert"], top["Data"]) == (True, True, True)
+
+
 def test_the_random_list_math_and_list_operations_submenus():
     """Sheet5, R5-S: the three submenus in the device's order."""
     state, sheet = lists_sheet()
