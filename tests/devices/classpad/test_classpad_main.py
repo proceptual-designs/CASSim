@@ -1245,7 +1245,8 @@ def test_clear_and_the_cursor_keys() -> None:
 
 
 def define(app: ClassPadApp, name: str, expression: str) -> None:
-    app.define_graph(name, expression)
+    """Store a Graph Editor line and draw the graphs, as EXE and then the draw button do."""
+    app.define_graph(name, expression, then_draw=True)
     page: Any = app.page
     page.run_tasks()
 
@@ -1708,12 +1709,13 @@ def test_the_cursor_keys_move_the_tables_cursor_and_send_little() -> None:
     define(app, "y1", "x^2")
     app.toggle_table()
     grid = app.table_layers["grid"].shapes
+    assert (app.table_cursor.row, app.table_cursor.column) == (0, 0)  # the first x (CT20)
     app.press(hard("▼"))
     app.press(hard("▼"))
-    assert (app.table_cursor.row, app.table_cursor.column) == (2, 1)
+    assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)  # ▼ walks the x column
     assert app.table_layers["grid"].shapes is grid  # the heads and lines were not sent again
-    app.press(hard("◀"))
-    assert app.table_cursor.column == 0
+    app.press(hard("▶"))
+    assert app.table_cursor.column == 1
     app._graph_focus("y1")  # a tap on the Graph Editor takes the keys back
     app.press(hard("▼"))
     assert app.table_cursor.row == 2
@@ -1729,7 +1731,8 @@ def test_a_tap_selects_a_cell_and_the_wheel_scrolls() -> None:
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
     assert app.table_input == TableInput(0, 40, 1)
-    assert app.lower == "table"
+    assert app.lower == "graph"  # OK does not show the table (CT20): the Table button does
+    app.show_table()
     row_h = number_table.ROW_H
     app._table_tap(event(local_position=point(5, row_h * 3 + 2)))  # x column, third row
     assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)
@@ -1932,11 +1935,15 @@ def test_view_window_keeps_the_table_and_initialize_resets_original() -> None:
     app.set_window(Window(-4, 4, -3, 3))
     assert app.lower == "table"
     app.original_window = Window(-4, 4, -3, 3)
-    app.show_graph()  # Initialize is the graph's button
-    tools: Any = app.graph_toolbar.controls
-    initialize = next(c for c in tools if getattr(c, "content", None) == "Initialize")
-    initialize.on_click(None)
+    app.show_graph()
+    app.zoom_action("initialize")  # Zoom ▸ Initialize (no toolbar button: check 3, O6)
     assert app.original_window == DEFAULT_WINDOW
+    tools: Any = app.graph_toolbar.controls
+    labels = [getattr(c, "content", None) for c in tools]
+    assert labels[5:] == [
+        "Zoom auto", "Trace", "Root", "Max", "Min", "Table input", "Summary table", "Zoom in",
+        "Zoom out",
+    ]  # fmt: skip
 
 
 # ---- Analysis ▸ Sketch (FR-GRAPH-003; `sketch`) ----------------------------------------------

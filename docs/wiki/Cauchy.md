@@ -27,12 +27,12 @@ Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: 
 
 Choose Graph & Table from the icon panel's **Menu**.
 
-- **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE to draw it; tick or untick a line to show or hide it. Each line can be used in Main too: `y1(2.5)`.
+- **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE: the line is stored and ticked and the next line is selected, but nothing is drawn yet. Tap the draw button (the toolbar's first button), or tap the graph, to draw every ticked line; untick a line to hide it at the next draw. Each line can be used in Main too: `y1(2.5)`. Over the graph, Edit ▸ Clear All asks *Are you sure?* and clears the graph until it is drawn again; the Graph Editor keeps its lines.
 - **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Zoom In and Out, Auto, Original (the window last set in View Window), Square, Round, Integer, Previous, Initialize and the Quick windows. Drag, pinch or use the mouse wheel to move and zoom.
 - **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point. Type a number to go to that x.
 - **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window. With more than one graph, choose the graph with ▲ and ▼ and press EXE. For ∫dx, move the pointer to the lower bound and press EXE, then the upper, or type the bounds.
 - **Sketch** draws points, lines, text, circles, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
-- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step. Type a number on an x cell to change that row's x.
+- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step, and the Table button shows the table. The first x is selected; ▼ walks down the x column and ▶ goes to the graphs' values. Type a number on an x cell to change that row's x.
 - **Dialogs.** View Window, Table Input, Factor, Enter Value, Style Settings, Graph Format and the Interactive menu's dialogs open on the calculator's screen in the Handheld and Tablet views, above the soft keyboard, as on the ClassPad. Type into them with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. Tap a box to move to it; **EXE** goes on to the next box, **Esc** is Cancel, and on a computer **Tab** moves on and **Enter** is OK. On a touch screen the small keyboard button in the dialog lets you type with the system keyboard instead. In the Computer view the dialogs open in the middle of the window. Basic Format still opens in the middle of the window in every view.
 
 ## Tutorials

@@ -241,7 +241,7 @@ class ClassPadApp:
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
-        self.graph = GraphTable()
+        self.graph = GraphTable(picture={})  # nothing drawn till the draw button
         self.table_input = TableInput()  # 1, 5 and 1 (check 2, row I13)
         self.table_typed: dict[int, float] = {}  # x values typed over the table's rows
         self.table_cursor = TableCursor()
@@ -934,9 +934,9 @@ class ClassPadApp:
 
     def _graph_tools(self) -> list[list[Tool]]:
         """The toolbar's buttons for the active window, page by page: the device's buttons in
-        its order (check 2 screenshots I0, I13 and I-end; user's guide pp. 95-96). The guide
-        and the screenshots name the first page; which button is which on the graph's second
-        page, and the graph's sixth button, are our guess [TBC: check 3, part O]."""
+        its order (check 2 screenshots I0, I13 and I-end; user's guide pp. 95-96; check 3, O6:
+        the graph's sixth button is Zoom Auto, and its second page Root, Max, Min, Table Input,
+        Summary Table, Zoom In and Zoom Out)."""
         table = Tool("Table", lambda: self.tap_tool("Table"), ft.Icons.TABLE_CHART)
         view = Tool("View Window", lambda: self.tap_tool("View Window"), ft.Icons.TUNE)
         table_input = Tool("Table input", lambda: self.tap_tool("Table input"), ft.Icons.EDIT_NOTE)
@@ -959,14 +959,17 @@ class ClassPadApp:
                 table,
                 view,
                 Tool("Box", lambda: self.zoom_action("box"), ft.Icons.HIGHLIGHT_ALT),
-                Tool("Zoom in", lambda: self.zoom_action("zoom_in"), ft.Icons.ZOOM_IN),
+                Tool("Zoom auto", lambda: self.zoom_action("auto"), ft.Icons.FIT_SCREEN),
                 Tool("Trace", self.start_trace, ft.Icons.TIMELINE),
             ],
             [
-                Tool("Zoom out", lambda: self.zoom_action("zoom_out"), ft.Icons.ZOOM_OUT),
-                Tool("Initialize", lambda: self.zoom_action("initialize"), ft.Icons.CROP_FREE),
+                Tool("Root", lambda: self.choose_gsolve("root"), ft.Icons.VERTICAL_ALIGN_CENTER),
+                Tool("Max", lambda: self.choose_gsolve("max"), ft.Icons.EXPAND_LESS),
+                Tool("Min", lambda: self.choose_gsolve("min"), ft.Icons.EXPAND_MORE),
                 table_input,
                 summary,
+                Tool("Zoom in", lambda: self.zoom_action("zoom_in"), ft.Icons.ZOOM_IN),
+                Tool("Zoom out", lambda: self.zoom_action("zoom_out"), ft.Icons.ZOOM_OUT),
             ],
         ]
 
@@ -985,10 +988,8 @@ class ClassPadApp:
                 "Clear every line of the Graph Editor?",
                 self.clear_graph_editor,
             )
-        elif action == "clear_graph":  # the window's drawing: answers, sketches and shading
-            self.analysis, self.shaded = None, []
-            self.clear_sketches()
-            self.refresh()
+        elif action == "clear_graph":
+            self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph)
         elif action == "redraw":
             self.draw_graphs()
         elif action in {"delete_table", "g_connect"}:
@@ -996,6 +997,14 @@ class ClassPadApp:
         elif action == "retable":
             self.table_typed, self.table_kept = {}, None
             self.refresh()
+
+    def clear_graph(self) -> None:
+        """The graph window's Edit ▸ Clear All: answers, sketches, shading and the graphs drawn
+        go, blank till the next draw; the Graph Editor keeps its lines (check 3, O11)."""
+        self.analysis, self.shaded = None, []
+        self.clear_sketches()
+        self.graph.picture = {}
+        self.refresh()
 
     def clear_graph_editor(self) -> None:
         """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined."""
@@ -1009,15 +1018,17 @@ class ClassPadApp:
     def draw_graphs(self) -> None:
         """The Graph Editor's draw button (and ◆ ▸ ReDraw): the selected line is stored if it
         changed, the graphs are drawn again (answers and shading go) and the graph is active."""
-        self.define_graph(self.graph_line, self._graph_text(), only_changed=True)
+        self.define_graph(self.graph_line, self._graph_text(), only_changed=True, then_draw=True)
         self.analysis, self.shaded = None, []
         self.show_graph()
 
     def show_graph(self) -> None:
-        """The graph in the lower half, as the active window."""
+        """The graph in the lower half, as the active window: the graphs are drawn as the
+        Graph Editor has them (check 3, CT19)."""
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         self.lower, self.table_active, self.editor_focused = "graph", False, False
+        self.graph.draw()
         self.refresh()
 
     def show_table(self) -> None:
@@ -1344,11 +1355,16 @@ class ClassPadApp:
         self.clear_sketches()
         self.refresh()
 
-    def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
-        """Define `name` as `expression` on the engine, then draw (Enter in the Graph Editor)."""
+    def define_graph(
+        self, name: str, expression: str, *, only_changed: bool = False, then_draw: bool = False
+    ) -> None:
+        """Define `name` as `expression` on the engine (EXE in the Graph Editor), and with
+        `then_draw` draw the graphs once it is defined (the draw button)."""
         expression = expression.strip()
         function = self.graph.named(name)
         if only_changed and expression == function.expression:
+            if then_draw:
+                self.graph.draw()
             return
         # The answer shown stays till the graph is drawn again (check 2, row I11), but stops
         # taking the keys: the editor has them
@@ -1356,7 +1372,7 @@ class ClassPadApp:
             self.analysis.active = False
         if function.checked and expression != function.expression:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
-        self.page.run_task(self._define_graph, name, expression)
+        self.page.run_task(self._define_graph, name, expression, then_draw)
 
     def _graph_submit(self, name: str, expression: str) -> None:
         """A computer's Enter in a Graph Editor line: EXE, if a lesson open lets it. While
@@ -1371,11 +1387,13 @@ class ClassPadApp:
         if gate is not None:
             gate.ran()
 
-    async def _define_graph(self, name: str, expression: str) -> None:
+    async def _define_graph(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression = expression
         source, error = await self.calculator.define_graph(name, expression)
         function.define(source, error)
+        if then_draw:
+            self.graph.draw()
         self.refresh()
         if self.debug:
             print(f"CASSIM: DEFINED {name} {error or 'ok'}", flush=True)
@@ -1417,6 +1435,7 @@ class ClassPadApp:
                 return
             if new is not None:
                 self.lower, self.table_active = "graph", False
+                self.graph.draw()  # a zoom is the graph window's: it draws the graphs
                 self.set_window(*new)
 
     def _zoomed(self, action: str) -> tuple[Window, Scales | None] | None:
@@ -1944,6 +1963,7 @@ class ClassPadApp:
             self.show_app(GRAPH_APP)
         self.lower, self.table_active, self.box_zoom = "graph", False, False
         self.editor_focused = False
+        self.graph.draw()  # in the graph window, which draws the graphs
         self.end_sketch_tool()
         return self.graph_line if self.graph_line in names else names[0]
 
@@ -2374,6 +2394,7 @@ class ClassPadApp:
         ft.context.disable_auto_update()
         if self.active_window != menus.GRAPH_WINDOW and self.analysis is None:
             self.editor_focused = self.table_active = False
+            self.graph.draw()  # the graph window made active draws the graphs (check 3, CT19)
             self.refresh()
         if self.sketch_tool is not None and event.local_position is not None:
             width, height = self._drawn_size()
@@ -2648,6 +2669,14 @@ class ClassPadApp:
         if form is not None:
             form.press(OK)
 
+    def dialog_button(self, name: str) -> bool:
+        """Press the open dialog's button `name` (View Window's Default), if it has one."""
+        form = self.screen_form
+        if form is None or name not in form.buttons:
+            return False
+        form.press(name)
+        return True
+
     def _lesson_refusal(self, values: dict[str, str]) -> str:
         """OK in a dialog a lesson fills in: why the lesson keeps it open ("" when it lets it
         close)."""
@@ -2674,7 +2703,7 @@ class ClassPadApp:
 
     async def exe_now(self) -> None:
         """EXE, awaited: Back's replay of a lesson's earlier steps. In Graph & Table the line
-        is stored and drawn and the next one selected; in Main the entry is calculated."""
+        is stored and the next one selected; in Main the entry is calculated."""
         if self.app_name != GRAPH_APP:
             await self.calculate_entry()
             return
@@ -2869,12 +2898,10 @@ class ClassPadApp:
         return dialog
 
     def _use_table_input(self, table_input: TableInput) -> None:
-        """Table Input's OK: the table of the new range, in the lower half."""
+        """Table Input's OK: the new range, for the table. It does not show the table: the
+        Table button does (tutorials check CT20); a table showing is made again."""
         self.table_input, self.table_cursor = table_input, TableCursor()
         self.table_typed = {}  # a new range: the typed x values go
-        self.box_zoom, self.box_from = False, None
-        self.lower, self.table_active, self.analysis = "table", True, None
-        self.editor_focused = False
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         else:
@@ -2952,7 +2979,8 @@ class ClassPadApp:
         return dialog
 
     def _use_view_window(self, window: Window, scales: Scales, theta: tuple[float, ...]) -> None:
-        """View Window's OK: the graph drawn in the new window, which Original returns to."""
+        """View Window's OK: the axes drawn in the new window, which Original returns to. A
+        line stored since the last draw is not drawn (tutorials check CT17)."""
         t_min, t_max, t_step = theta
         self.graph.theta = (t_min, t_max, t_step)
         self.original_window, self.original_scales = window, scales
@@ -4044,7 +4072,8 @@ class ClassPadApp:
             self.page.run_task(self._focus)
 
     def _graph_exe(self) -> None:
-        """EXE in the Graph Editor: the line is stored and drawn, and the next one is selected."""
+        """EXE in the Graph Editor: the line is stored and ticked, and the next one selected;
+        it is not drawn till the draw button (check 3, O16; tutorials check CT17)."""
         name = self.graph_line
         self.define_graph(name, self._graph_text())
         self._graph_line(1)
@@ -4872,7 +4901,7 @@ class ClassPadApp:
         try:
             await self.calculator.restart(kept.settings)
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
-            self.graph = GraphTable()
+            self.graph = GraphTable(picture={})
             self.analysis = None  # the old document's answers
             self.shaded = []
             self.clear_sketches()
@@ -4892,6 +4921,7 @@ class ClassPadApp:
             self.graph_labels_on = kept.labels
             self._fill_graph_fields()
             await self._define_graphs()
+            self.graph.draw()  # an opened document's graphs are drawn
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
         finally:
             self.busy = False

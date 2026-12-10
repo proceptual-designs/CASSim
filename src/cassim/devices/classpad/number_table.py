@@ -158,10 +158,11 @@ _PAD = 4.0  # px between a cell's text and its column's edge
 
 @dataclass
 class TableCursor:
-    """The selected cell (row and column, column 0 being x) and the first row shown."""
+    """The selected cell (row and column, column 0 being x) and the first row shown. The
+    first x is selected at first (tutorials check CT20)."""
 
     row: int = 0
-    column: int = 1
+    column: int = 0
     top: int = 0
 
     def move(self, rows: int, columns: int, *, down: int = 0, across: int = 0) -> None:

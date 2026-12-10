@@ -118,6 +118,10 @@ class GraphTable:
     window: Window = DEFAULT_WINDOW
     scales: Scales = DEFAULT_SCALES
     theta: tuple[float, float, float] = DEFAULT_THETA
+    # The graphs as last drawn, by name: EXE in the Graph Editor stores a line without drawing
+    # it, and View Window's OK draws the axes again but not a new line; the draw button does
+    # (check 3, O16; tutorials check CT17). None: every drawn() entry, as it is now.
+    picture: dict[str, CompiledFunction] | None = field(default=None, repr=False, compare=False)
 
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
@@ -133,6 +137,17 @@ class GraphTable:
             for index, f in enumerate(self.functions)
             if f.checked and f.compiled is not None
         ]
+
+    def draw(self) -> None:
+        """Draw the graphs as the Graph Editor has them now (the draw button)."""
+        self.picture = {f.name: f.compiled for _, f in self.drawn() if f.compiled is not None}
+
+    def shown(self) -> list[tuple[str, CompiledFunction]]:
+        """The graphs on the screen, in the editor's order: the picture last drawn."""
+        if self.picture is None:
+            return [(f.name, f.compiled) for _, f in self.drawn() if f.compiled is not None]
+        picture = self.picture
+        return [(f.name, picture[f.name]) for f in self.functions if f.name in picture]
 
     def colour(self, name: str) -> str:
         """The scene colour of entry `name`: its own Line Color, or its place's."""
@@ -168,9 +183,8 @@ class GraphTable:
         it; which colour is our choice]."""
         viewport = Viewport(self.window, width, height)
         curves: list[Shape] = []
-        for _, function in self.drawn():
-            compiled = function.compiled
-            assert compiled is not None  # drawn() keeps only compiled entries
+        for name, compiled in self.shown():
+            function = self.named(name)
             if function.name == chosen:
                 stroke = Stroke("chosen", 3)
             else:

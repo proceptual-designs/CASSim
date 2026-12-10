@@ -30,6 +30,7 @@ from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
 
 # The places a lesson may tap, and the dialog fields it may fill (`ClassPadApp.tap_tool`)
 TAPS = {"View Window", "Table input", "Table", "Graph", "OK", "Main", "Graph & Table"}
+TAPS |= {"Draw", "Default"}  # the draw button; View Window's Default
 TAPS |= {"Standard", "Decimal", "Real", "Cplx", "Rad", "Deg", "Gra"}
 FIELDS = {*VIEW_FIELDS, "Start", "End", "Step"}
 
@@ -273,9 +274,9 @@ def test_a_tap_is_judged_and_the_wanted_one_glows() -> None:
 def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -> None:
     app = opened(C.GRAPH_AND_WINDOW)
     run = run_of(app)
-    for act in L.route(C.GRAPH_AND_WINDOW, 3):
+    for act in L.route(C.GRAPH_AND_WINDOW, 4):
         do(app, act)
-    assert run.session.step == 3
+    assert run.session.step == 4
     app.tap_tool("Table input")  # not the step's button
     assert dialog(app) is None
     assert app.glow == "View Window"
@@ -284,7 +285,7 @@ def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -
     form.set("xmax", "5")  # out of the route's order: kept for later
     assert run.session.done_acts == 1
     form.set("xmin", "−5")  # the (−) key's sign
-    assert run.session.step == 4  # both of the step's fields are done
+    assert run.session.step == 5  # both of the step's fields are done
     app.dialog_ok()  # ymin and ymax are still to do: the dialog stays
     assert dialog(app) is form
     assert run.session.hint == "Put -5 in ymin."
@@ -304,14 +305,14 @@ def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -
 def test_cancel_goes_back_to_the_step_that_opened_the_dialog() -> None:
     app = opened(C.GRAPH_AND_WINDOW)
     run = run_of(app)
-    for act in (*L.route(C.GRAPH_AND_WINDOW, 3), L.Tap("View Window")):
+    for act in (*L.route(C.GRAPH_AND_WINDOW, 4), L.Tap("View Window")):
         do(app, act)
     app.fill_field("xmin", "-5")
     app.fill_field("xmax", "5")
-    assert run.session.step == 4
+    assert run.session.step == 5
     app.form_key(Binding("form", "press:Cancel"))
     assert dialog(app) is None
-    assert (run.session.step, run.session.done_acts) == (3, 0)
+    assert (run.session.step, run.session.done_acts) == (4, 0)
     assert app.glow == "View Window"
 
 
@@ -352,7 +353,7 @@ def test_back_replays_a_graph_lessons_taps_dialogs_and_exe() -> None:
     page: Any = app.page
     page.run_tasks()
     run = run_of(app)
-    assert run.session.step == 4
+    assert run.session.step == 5
     assert dialog(app) is not None  # the replay opened View Window and filled x
     assert dialog(app).value("xmin") == "-5"
     assert app.graph.named("y1").compiled is not None

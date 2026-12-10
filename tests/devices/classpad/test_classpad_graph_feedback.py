@@ -113,7 +113,10 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
     assert tools[:4] == ["Graph Editor", "Dynamic Graph (not built yet)", "Table", "View Window"]
     assert tools[-1] == "More buttons"  # ▶: the second page
     app._turn_toolbar()
-    assert "Initialize" in device_tools(app)
+    assert device_tools(app)[:7] == [
+        "Root", "Max", "Min", "Table input", "Summary table (not built yet)", "Zoom in",
+        "Zoom out",
+    ]  # check 3, O6  # fmt: skip
     app._turn_toolbar()
     app.tap_tool("Table")
     assert app.active_window == "table"

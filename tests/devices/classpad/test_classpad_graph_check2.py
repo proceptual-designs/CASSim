@@ -316,9 +316,9 @@ def test_the_table_starts_at_one_to_five_and_a_typed_x_replaces_a_row() -> None:
     app.toggle_table()
     columns = app._table_columns()
     assert columns[1].values == (-2, 2, 18, 52, 110)
-    app.move_table_cursor(down=1)  # the y1 cell of row 2
+    app.move_table_cursor(down=1, across=1)  # the y1 cell of row 2
     page: Any = app.page
-    app.press(hard("2"))  # a y cell: typing opens nothing [TBC]
+    app.press(hard("2"))  # a y cell: typing opens nothing (check 3, N2)
     assert not page.dialogs
     page.run_tasks()
     app.move_table_cursor(across=-1)  # the x cell

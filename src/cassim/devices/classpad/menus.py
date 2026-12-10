@@ -324,8 +324,8 @@ ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU
 # Graph & Table's menu bar is that of its active window, after ⚙ (the user's guide, "Graph &
 # Table Application-Specific Menus and Buttons", pp. 95-96; the emulator's bars in check 2:
 # `⚙ File Edit Type ◆` over the Graph Editor, `⚙ Edit Zoom Analysis ◆` over the graph and
-# `⚙ Edit T-Fact Graph ◆` over the table). The guide names each window's own items; the Edit
-# menus' Undo/Redo, Cut, Copy and Paste are our guess from Main's [TBC: check 3, part O].
+# `⚙ Edit T-Fact Graph ◆` over the table). Each window's Edit menu is Cut, Copy, Paste, Select
+# All and Clear All, with no Undo/Redo, and the graph's ◆ has no Built-In (check 3, O10, O12).
 MORE = "◆"  # the menu at the end of the bar
 CLEAR_ALL = "Clear All"  # Edit's last item, and the title of the question it asks
 EDITOR_WINDOW, GRAPH_WINDOW, TABLE_WINDOW = "editor", "graph", "table"
@@ -338,7 +338,6 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Edit",
             (
-                Choice("Undo/Redo", "undo"),
                 Choice("Cut", "cut"),
                 Choice("Copy", "copy"),
                 Choice("Paste", "paste"),
@@ -373,10 +372,10 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Edit",
             (
-                Choice("Undo/Redo"),
                 Choice("Cut"),
                 Choice("Copy"),
                 Choice("Paste"),
+                Choice("Select All"),
                 Choice("Clear All", "clear_graph", rule=True),
             ),
         ),
@@ -391,7 +390,6 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Fade I/O"),
                 Choice("Dynamic Graph"),
                 Choice("Draw Shade"),
-                Choice("Built-In"),
                 Choice("ReDraw", "redraw"),
             ),
         ),
@@ -400,10 +398,10 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Edit",
             (
-                Choice("Undo/Redo"),
                 Choice("Cut"),
                 Choice("Copy"),
                 Choice("Paste"),
+                Choice("Select All"),
                 Choice("Clear All", "delete_table", rule=True),
             ),
         ),

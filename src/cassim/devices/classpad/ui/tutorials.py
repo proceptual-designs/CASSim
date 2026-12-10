@@ -340,9 +340,8 @@ class LessonRun:
             return " ".join(basic_format.status_words(app.calculator.settings)[1:]) == value
         if name == "line":
             return app.app_name == GRAPH and app.graph_line == value
-        if name == "drawn":
-            function = app.graph.named(value)
-            return function.checked and bool(function.expression) and function.compiled is not None
+        if name == "drawn":  # on the graph as last drawn: EXE alone does not draw (CT17)
+            return value in dict(app.graph.shown())
         if name == "window":
             w = app.graph.window
             return _close((w.x_min, w.x_max, w.y_min, w.y_max), value)
@@ -409,6 +408,8 @@ class LessonRun:
                 self.session.settled()
             case Tap("OK"):
                 app.dialog_ok()
+            case Tap(name) if app.dialog_button(name):
+                pass  # a button of the open dialog (View Window's Default)
             case Tap(name):
                 app.tap_tool(name)
             case Fill(name, text):
