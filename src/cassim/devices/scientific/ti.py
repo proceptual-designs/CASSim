@@ -213,6 +213,13 @@ def press(  # noqa: PLR0911, PLR0912
     counted, state.ti_op_count = state.ti_op_count, (0, 0)
     if _own_screen(state, key, shift=shift):
         return True
+    if (
+        state.screen == "error"
+        and state.back == "ti_data"
+        and state.error in ti_data.STAT_ERRORS
+        and ti_data.stat_error_key(state, key)
+    ):
+        return True
     if key == k.MODE and state.screen != "calc" and _mode_elsewhere(state):
         return True
     if state.screen == "menu":
@@ -350,11 +357,15 @@ def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> b
 
 def prefers_exact(state: ScientificState, items: list[Item]) -> bool:
     """Whether an answer shows exactly first (TI-SmartView, 2026-12-05). A decimal typed in, or
-    the ÷ key, gives a decimal (1÷3 is 0.333333333, 7÷2 is 3.5); n/d and ◂▸ give fractions. The
-    TI-30XS keeps surds, π and exact trig values (√8 is 2√2, sin 60° is √3/2, sin 30° is 1/2);
-    the TI-34 keeps π but shows surds and trig values as decimals (sin 30° is 0.5)."""
-    if has_decimal(items) or _has(items, "÷"):
+    the ÷ key, gives a decimal (1÷3 is 0.333333333, 7÷2 is 3.5, π÷2 is 1.570796327); n/d and ◂▸
+    give fractions. The TI-30XS keeps surds, π and exact trig values (√8 is 2√2, sin 60° is
+    √3/2, sin 30° is 1/2), and keeps an answer with a surd after ÷ too (√8÷2 is √2, √2÷2 is
+    √2/2: emulator check 3, E4 and E5); the TI-34 keeps π but shows surds and trig values as
+    decimals (sin 30° is 0.5)."""
+    if has_decimal(items):
         return False
+    if _has(items, "÷"):
+        return state.ti_model != TI34 and has_surd(state.result)
     if state.ti_model != TI34 or _has_fraction(items) or _has(items, "⁻¹"):
         return True  # x⁻¹ gives a fraction on the TI-34 too (4 2nd 1/x is 1/4, F6)
     value = state.result
@@ -363,6 +374,11 @@ def prefers_exact(state: ScientificState, items: list[Item]) -> bool:
         and value.rational is None
         and all(radicand == 1 and pi > 0 for radicand, pi, _ in value.terms)
     )
+
+
+def has_surd(value: object) -> bool:
+    """Whether an exact value has a surd term (√2, 1+√3), not only rationals and π."""
+    return isinstance(value, v.Exact) and any(radicand != 1 for radicand, _, _ in value.terms)
 
 
 def _has(items: list[Item], token: str) -> bool:

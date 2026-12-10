@@ -63,6 +63,7 @@ SHARE_PREFIX = "doc="  # a share link is the same for every device; its JSON nam
 MAX_FRAGMENT = 2000
 MAX_JSON = 200_000
 MAX_HISTORY = 30
+FX82_HISTORY = 15  # the fx-82's ▲ reached 15 short entries (emulator check 3, A1)
 MAX_STAT_ROWS = 40
 MAX_TABLE_ROWS = 30
 GRID_ROWS = 3  # data rows the LCD shows at once
@@ -358,6 +359,8 @@ class ScientificState:
             editor = self.editor
             at_start = not editor.path and editor.pos == 0
             at_end = not editor.path and editor.pos == len(editor.items)
+            if self.showing_result and self.annunciators()["Disp"]:
+                return  # ◀ ▶ do nothing while a statement shows with Disp (check 3, A2)
             if self.showing_result:
                 self._resume(at_end=key == k.LEFT)
             elif key == k.LEFT:
@@ -461,10 +464,26 @@ class ScientificState:
 
     def _next_statement(self) -> None:
         """= on a multi-statement's answer: the next statement, then the first again (fx-82
-        emulator, check 2 A10)."""
+        emulator, check 2 A10). An empty statement is a Syntax ERROR when = reaches it (check 3,
+        A3: 1::2 shows 1 first)."""
         self.statement_at = (self.statement_at + 1) % len(self.statements)
+        if not self.statements[self.statement_at]:
+            self._statement_error(self.statements, self.statement_at)
+            return
         self.editor = Editor(copy.deepcopy(self.statements[self.statement_at]))
         self._run()
+
+    def _statement_error(self, parts: list[list[Item]], index: int) -> None:
+        """Syntax ERROR at an empty statement; ◀ ▶ then edit the whole entry, the cursor on the
+        colon after it (check 3, A3)."""
+        self.editor = Editor(join_statements(parts))
+        self.editor.pos = min(
+            sum(len(part) + 1 for part in parts[:index]) + len(parts[index]),
+            len(self.editor.items),
+        )
+        self.statements = []
+        self.error = v.syntax_error().message
+        self.screen = "error"
 
     def execute(self) -> None:
         """= : evaluate the entry; an entry with colons runs its first statement."""
@@ -472,9 +491,8 @@ class ScientificState:
             return
         parts = split_statements(self.editor.items)
         if len(parts) > 1:
-            if any(not part for part in parts):
-                self.error = v.syntax_error().message
-                self.screen = "error"
+            if not parts[0]:
+                self._statement_error(parts, 0)
                 return
             self.statements, self.statement_at = parts, 0
             self.editor = Editor(copy.deepcopy(parts[0]))
@@ -487,9 +505,12 @@ class ScientificState:
         self.percent_base = None
         try:
             items = fold_fraction_marks(self.editor.items)
+            target = _store_target(items)
             value = self._ms_percent(items)
             if value is None:
-                value = evaluate(items, self.context())
+                value = evaluate(items[:-2] if target else items, self.context())
+            if target and isinstance(value, (Pair, bool)):
+                raise v.syntax_error()
             if not isinstance(value, (Pair, bool)) and math.isnan(float(number(value))):
                 raise v.math_error()
         except CalcError as error:
@@ -503,14 +524,23 @@ class ScientificState:
             self._set_ans(value.first)
         elif not isinstance(value, bool):
             self._set_ans(number(value))
+        if target:
+            self.variables[target] = number(value)
         self.history.append(HistoryEntry(copy.deepcopy(self.editor.items), value))
-        del self.history[:-MAX_HISTORY]
+        del self.history[: -self.history_limit()]
         self.history_index = len(self.history) - 1
         self._show(value)
-        if self.dialect != "ti" and not isinstance(value, (Pair, bool)) and _sexagesimal(items):
+        # an answer from ° ' " comes in them, except on the TI and the HP 10s, whose ° ' " key
+        # turns it (emulator check 3, C8: the 10s gives 3, and ° ' " then the degrees)
+        degrees = self.dialect not in ("ti", "ms")
+        if degrees and not isinstance(value, (Pair, bool)) and _sexagesimal(items):
             self.form = "dms"
         if isinstance(items[-1], Tok) and items[-1].id in ti.CONVERSION_MARKS:
             ti.convert(self, items[-1].id)
+
+    def history_limit(self) -> int:
+        """How many calculations ▲ reaches: 15 on the fx-82 (emulator check 3, A1)."""
+        return FX82_HISTORY if self.dialect == "casio" else MAX_HISTORY
 
     def _set_ans(self, value: Number) -> None:
         self.variables["PreAns"] = self.variables["Ans"]
@@ -587,6 +617,9 @@ class ScientificState:
         self.form = "decimal" if shown_exact else "exact"
         if self.form == "exact" and fmt.exact(value, self.setup, mixed=False) is None:
             self.form = "decimal"
+        ti34 = self.dialect == "ti" and self.ti_model == ti.TI34
+        if self.form == "exact" and ti34 and ti.has_surd(value):
+            self.form = "decimal"  # the TI-34's ◂▸ never gives a surd (check 3, F3)
         self.eng = None
 
     def _shows_exact(self) -> bool:
@@ -667,7 +700,14 @@ class ScientificState:
             self.screen = "error"
 
     def _store(self, name: str) -> None:
-        """STO then a variable key: the answer (calculating the entry first) goes into it."""
+        """STO then a variable key: the answer (calculating the entry first) goes into it. On
+        the fx-82 and SX-II STO adds →A to the end of the entry and runs it (2→A, and 2:A×3
+        runs 2 then A×3→A: emulator check 3, A4)."""
+        casio = self.dialect in ("casio", "sx2")
+        if casio and not self.showing_result and not self.editor.is_empty():
+            self.editor = Editor([*self.editor.items, Tok("→"), Tok(name)])
+            self.execute()
+            return
         if not self.showing_result and not self.editor.is_empty():
             self.execute()
             if not self.showing_result:
@@ -1871,7 +1911,6 @@ class ScientificState:
             mixed=self.mixed,
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
-            degree_marks=self.dialect == "ms",
         )
         if self.dialect in ("ms", "sharp", "ti"):
             shown = fmt.ten_digits(shown, rounded=self.dialect == "ti")  # 0.333333333
@@ -2464,6 +2503,15 @@ def _sexagesimal(items: list[Item]) -> bool:
         elif item.id in ("nPr", "nCr") or TOKENS[item.id].kind not in _SEXAGESIMAL_KINDS:
             return False
     return has_dms
+
+
+def _store_target(items: list[Item]) -> str:
+    """The variable a statement ends by storing into (`A×3→A`), or ""."""
+    if len(items) > 2 and _is_tok(items[-2], "→") and isinstance(items[-1], Tok):  # noqa: PLR2004
+        name = items[-1].id
+        if name in k.VARIABLE_KEYS.values():
+            return name
+    return ""
 
 
 def _is_zero(value: Number) -> bool:

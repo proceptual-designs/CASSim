@@ -250,7 +250,7 @@ SX2 = Layout(
             std(k.DMS, "DMS", "FACT", "B"),
             std(k.HYP, "HYP", alpha_label="C"),
             std(k.X2, "x²"),
-            std(k.X3, "x³"),
+            std(k.X3, "x³", alpha_label=":"),  # multi-statements (emulator check 3, B3)
         ),
         (
             std(k.SIN, "SIN", "SIN⁻¹", "D"),
@@ -598,7 +598,8 @@ TI30XS = Layout(
         "mode shows a screen of settings: the arrows choose and enter sets one.",
         "prb and 2nd angle are menus with two tabs: ◀ and ▶ change tab.",
         "data shows lists L1 to L3; 2nd stat works out 1-Var and 2-Var Stats from them.",
-        "◂▸ switches the answer between exact and decimal; ÷ gives a decimal, n/d a fraction.",
+        "◂▸ switches the answer between exact and decimal; n/d gives a fraction.",
+        "÷ gives a decimal unless the answer has a surd (√8÷2 is √2; π÷2 is 1.570796327).",
     ),
 )
 

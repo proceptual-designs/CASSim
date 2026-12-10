@@ -1044,6 +1044,23 @@ def test_hyp_lights_and_renames_the_trig_keys() -> None:
     page.drop_tasks()
 
 
+def test_ti30xs_hyp_mark_reads_hyp() -> None:
+    """FR-FX-UI-008: while hyp waits the TI-30XS lights HYP, in capitals (emulator check 3,
+    E12), as the EL-531 does; the HP 10s keeps hyp."""
+    app, _, page = started()
+    app.set_layout("ti30xs")
+    app.on_layout_key(app.shown_layout.key("SHIFT"))
+    app.on_layout_key(app.shown_layout.key("PI"))
+    assert app.state.hyp_waiting
+    texts = _texts(app.lcd)
+    assert "HYP" in texts
+    assert "hyp" not in texts
+    app.set_layout("hp10s")
+    app.on_key(k.HYP)
+    assert "hyp" in _texts(app.lcd)
+    page.drop_tasks()
+
+
 def test_settings_extras_are_remembered() -> None:
     """Exact surds go in the calculation's SETUP; TABLE and the hyp names are remembered in this
     browser, and TABLE joins the MODE menu as 4."""

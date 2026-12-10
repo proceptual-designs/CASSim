@@ -32,6 +32,7 @@ LISTS = ("L1", "L2", "L3")
 MAX_ITEMS = 42  # the guidebook: each list holds up to 42 items
 # FRQ DOMAIN below 0; TI-SmartView took a frequency of 100 (2026-12-05, D6), so no upper limit
 GRID_ROWS = 3  # list rows the screen shows at once
+STAT_ERRORS = ("STAT", "FRQ DOMAIN")  # CALC's errors whose clear goes to the data editor
 TI34 = "ti34"
 
 # What StatVars lists, with the token each choice types (`editor.TOKENS`).
@@ -251,12 +252,24 @@ def calculate(state: ScientificState) -> None:
             found, fit = _two_var(state)
     except (CalcError, ArithmeticError) as error:  # a sum past the calculator's range too
         state.error = (error.reason if isinstance(error, CalcError) else "OVERFLOW") or "STAT"
-        state.back = "calc"
+        state.back = "ti_data" if state.error in STAT_ERRORS else "calc"
         state.screen = "error"
         return
     state.ti_stat, state.ti_stat_fit, state.ti_stat_kind = found, fit, state.ti_stat_setup
     state.screen = "calc"
     state.open_menu("ti_statvars")
+
+
+def stat_error_key(state: ScientificState, key: str) -> bool:
+    """A key on a STAT or FRQ DOMAIN error from CALC: clear goes to the data editor at L1(1),
+    wherever the calculation was started, and quit does nothing (TI-SmartView, emulator check 3,
+    E11 and F10). True when it has done all it does."""
+    if key == k.AC:
+        state.error = ""
+        state.back = "calc"
+        open_editor(state)
+        return True
+    return key == "TI_QUIT"
 
 
 def _stat_error(reason: str = "STAT") -> CalcError:
@@ -298,11 +311,15 @@ def _one_var(state: ScientificState) -> dict[str, float]:
 
 def _at(weighted: list[tuple[float, float]], position: float) -> float:
     """The value the running total of the frequencies first reaches `position` at: the
-    quartiles for frequencies that are not whole numbers. TI-SmartView gave Q1 2, Med 3 and Q3 3
-    for 2, 3, 4 with frequencies 1.5, 2, 1 (2026-12-05, D5); a reading of that one case."""
+    quartiles for frequencies that are not whole numbers. When the total equals `position`
+    exactly, the mean of that value and the next. TI-SmartView gave Q1 2, Med 3 and Q3 3 for
+    2, 3, 4 with frequencies 1.5, 2, 1 (2026-12-05, D5) and Q1 3.5 for 2, 3, 4 with 0.5, 0.5, 3
+    (emulator check 3, E8)."""
     total = 0.0
-    for x, w in weighted:
+    for index, (x, w) in enumerate(weighted):
         total += w
+        if math.isclose(total, position) and index + 1 < len(weighted):
+            return (x + weighted[index + 1][0]) / 2
         if total >= position:
             return x
     return weighted[-1][0]

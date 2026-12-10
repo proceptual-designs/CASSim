@@ -262,7 +262,7 @@ def test_other_functions() -> None:
     assert on(state, A, k.DIV, "4", S, k.RPAREN, "6", k.RPAREN, k.EQ) == "12"
     assert on(state, S, "0", "2", k.DIV, "3", k.RPAREN, k.EQ) == "0.6666666667"
     assert on(state, "5", S, k.RCL, k.NEG) == "5"
-    assert state.display().text() == "Ans→A\n5"
+    assert state.display().text() == "5→A\n5"  # STO adds →A to the entry (check 3, A4)
     assert on(state, "7", k.MPLUS, k.RCL, k.MPLUS) == "7"
     assert on(state, "1", k.DIV, "0", k.EQ) == "Math ERROR"
 
