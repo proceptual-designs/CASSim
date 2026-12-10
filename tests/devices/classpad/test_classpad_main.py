@@ -238,10 +238,10 @@ def test_the_view_shows_entries_results_and_the_basic_format() -> None:
     assert len(app.area.pairs) == 1
     assert app.entry.value == "1+"
     shell: Any = app.shell
-    assert shell.notices[-1] == ("Error", "Invalid Syntax")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
     type_entry(app, "Define r(x)=r(x-1)")
     assert app.entry.value == "Define r(x)=r(x-1)"
-    assert shell.notices[-1] == ("Error", "Circular Reference")
+    assert shell.notices[-1] == ("ERROR!", "Circular Reference")
     words = [app.status_words[item].value for item in ("assistant", "format", "domain", "angle")]
     assert words == ["Alg", "Standard", "Real", "Rad"]
     app.toggle("angle")

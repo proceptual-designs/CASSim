@@ -4782,8 +4782,9 @@ class ClassPadApp:
                     text, self.calculator, line=self.line_input, refused=True
                 )
                 if pair.error is not None:
-                    # an error dialog; the entry stays in the entry line, not run (check 2, G3)
-                    self.shell.notice("Error", pair.error)
+                    # an error dialog titled ERROR!; the entry stays in the entry line, not run
+                    # (check 2, G3; check 3, M5)
+                    self.shell.notice(gsolve.ERROR_TITLE, pair.error)
                     if pair not in self.area.pairs:
                         return
             else:

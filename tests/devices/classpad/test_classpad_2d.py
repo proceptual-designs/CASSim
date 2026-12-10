@@ -14,7 +14,7 @@ from tests.devices.classpad.test_classpad_main import hard, started, type_entry
 
 from cassim.device.editor import Template, linear_text
 from cassim.device.editor_ast import row_from_text
-from cassim.device.templates import SPECS, Kind, register, using
+from cassim.device.templates import SPECS, Kind, register, spec_of, using
 from cassim.devices.classpad import keyboards
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
@@ -167,7 +167,7 @@ def test_the_fraction_key_never_takes_the_term_before_it_and_x_squared_types_tex
     assert app.entry_text() == "1*((2)/())"
     tap(app, "EXE")  # an error dialog, and the entry stays
     shell: Any = app.shell
-    assert shell.notices[-1] == ("Error", "Invalid Syntax")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
     assert app.entry_text() == "1*((2)/())"
     tap(app, "Clear", "■/■", "1", "▶", "2")  # ▶ from the top leaves the fraction
     assert app.entry_text() == "((1)/())2"
@@ -714,6 +714,11 @@ def test_the_piecewise_key_makes_rows_of_expression_and_condition() -> None:
     grid = app.entry2d.editor.root[0]
     assert isinstance(grid, Template)
     assert len(grid.slots) == 6
+    # check 3, M9: with rows 3 and 4 empty the last (empty) row is the otherwise: no 1/0
+    rows = ["x", "x>0", "-x", "x<0", "", "", "", ""]
+    with using("classpad"):
+        written = spec_of(Kind.PIECEWISE).linear(rows, 2)
+    assert written == "piecewise(x>0,x,piecewise(x<0,-x,piecewise(,,)))"
     tap(app, "Clear", "Line", "{■■")
     assert app.entry.value == "piecewise("
 
