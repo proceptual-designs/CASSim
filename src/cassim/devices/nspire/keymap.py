@@ -38,10 +38,13 @@ HANDHELD: Keymap = {
     "menu": Binding("open_menu", "menu"),
     "tab": Binding("tab"),
     "shift+tab": Binding("shift_tab"),
-    # shift, then an arrow extends the selection a step, in a matrix too (Simon, 2026-12-05:
-    # selecting the cursor's row or column with them was taken out again)
+    # shift, then an arrow extends the selection a step; in a matrix, left and right take the
+    # cell's text, then cells along the row, and up and down cells down a column (emulator
+    # run 9, R9-D4)
     "shift+left": Binding("select_left"),
     "shift+right": Binding("select_right"),
+    "shift+up": Binding("select_cells", "row:-1"),
+    "shift+down": Binding("select_cells", "row:1"),
     "var": Binding("open_menu", "variables"),
     "ctrl+var": Binding("insert", "→"),
     "ctrl+shift": Binding("caps"),  # the shift key's ctrl layer, CAPS

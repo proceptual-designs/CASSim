@@ -392,7 +392,7 @@ def test_dragging_a_formula_range_keeps_the_edited_cell():
         )
     )
     assert sheet.cursor == (2, 1)
-    assert sheet.editing == "=sum(a1:a3"
+    assert sheet.editing == "=sum(a1:a3)"
     assert sheet.screen().reference == (0, 1, 0, 3)
 
 

@@ -32,7 +32,8 @@ This page lists Noether's keys: the computer keyboard first, then the on-screen 
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste |
 | Ctrl+A | Select the whole entry |
 | Tab, Shift+Tab | Next, previous field or template slot |
-| Shift+Left, Shift+Right | Select part of an entry |
+| Shift+Left, Shift+Right | Select part of an entry. In a matrix: the cell's text, then whole cells along the row (from the first cell, a second Shift+Left takes the whole matrix) |
+| Shift+Up, Shift+Down | In a matrix, select cells down or up a column. Delete on a whole selected row or column removes it; on other cells it empties them |
 | Ctrl+Shift+Left, Ctrl+Shift+Right | Select by word |
 | Shift+Home, Shift+End | Select to the start, end of the entry |
 | Ctrl+Space | Insert an underscore |
@@ -97,7 +98,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **esc**: undo; shift then **esc**: redo
 - ctrl then **Z** or **Y**: undo or redo; ctrl then **C**, **X** or **V**: copy, cut or paste
 - ctrl then **▲**: Page sorter; ctrl then **◀** or **▶**: previous or next page
-- shift then **◀** or **▶**: select part of an entry, in a matrix too; shift then **tab**: previous slot
+- shift then **◀** or **▶**: select part of an entry; in a matrix, the cell's text, then whole cells along the row. shift then **▲** or **▼** in a matrix: cells up or down a column. **del** on a whole selected row or column removes it, on other cells empties them. shift then **tab**: previous slot
 - **⏎** (return, beside the letters) in a matrix: add an empty row below; in a piecewise or system template, add a row. shift then **enter** in a matrix: add an empty column to the right. On a computer these are Alt+Enter and Shift+Enter
 - ctrl then **7** or **1**: first history row or back to the entry line; ctrl then **8** or **2**: start or end of the entry
 - **var**: variables menu; ctrl then **var**: store arrow `→`; ctrl then **del**: clear the entry
@@ -107,6 +108,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then the **divide** key: fraction; ctrl then the **square** key: square root; ctrl then **^**: nth root
 - shift then **+** or **−**: integral or derivative template
 - ctrl then **eˣ**: natural logarithm; ctrl then **10ˣ**: logarithm with a base
+- **(** comes with its **)**, the cursor between them; a typed **)** steps over a closing bracket that is already there, and a **)** with nothing to close puts a **(** at the start of the line
 - ctrl then **(** or **)**: insert paired square or curly brackets
 - ctrl then **×**: insert paired quotes; shift then **divide**: insert `\`
 - ctrl then **(−)**: insert `Ans`; ctrl then **space**: insert `_`

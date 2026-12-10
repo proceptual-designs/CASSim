@@ -84,14 +84,19 @@ class Editor:
         # after a fraction goes into its numerator, not its denominator (emulator run 8).
         self.step_over_closers = False
         self.left_into_numerator = False
+        # Also the Nspire's (emulator run 9, R9-D2 and R9-D4): a typed `(` comes with its `)`,
+        # a `)` with no `(` to close puts one at the start of the line, and in a matrix shift
+        # with Left or Right selects cell by cell along the row.
+        self.pair_brackets = False
+        self.cell_arrows = False
         self.root: Row = []
         self.path: list[tuple[int, int]] = []
         self.pos = 0
         self.selected = False  # the template just before the cursor is highlighted
         self.anchor: int | None = None  # the far end of a shift-arrow selection in this row
-        # Whole rows or columns of the matrix the cursor is in: (axis, anchor, free) with axis
-        # "row" or "col" and the two ends as indices of that axis.
-        self.cell_sel: tuple[str, int, int] | None = None
+        # A block of cells of the matrix the cursor is in: (anchor row, anchor column, free row,
+        # free column), the corners of the block; the cursor's own cell is the anchor.
+        self.cell_sel: tuple[int, int, int, int] | None = None
         self.insert_text(text)
 
     # ---- state ------------------------------------------------------------------------------
@@ -208,6 +213,16 @@ class Editor:
             self.insert_template(Kind.POWER)
         elif char == "√" and not quoted:
             self.insert_template(Kind.ROOT)
+        elif self.pair_brackets and not quoted and char == "(":
+            self.row()[self.pos : self.pos] = ["(", ")"]
+            self.pos += 1
+        elif self.pair_brackets and not quoted and char == ")":
+            row = self.row()
+            row.insert(self.pos, _Typed(char))
+            self.pos += 1
+            if _unmatched_closers(row):  # the line is kept balanced: `abc)` is `(abc)`
+                row.insert(0, "(")
+                self.pos += 1
         else:
             self.row().insert(self.pos, char)
             self.pos += 1
@@ -215,10 +230,14 @@ class Editor:
     def _steps_over(self, char: str) -> bool:
         """Whether a typed closing bracket moves past the same bracket just after the cursor
         instead of adding one: only when the row's brackets of that kind already balance, so
-        `solve(|)` and `x)` give `solve(x)` but `solve((x+1|)` and `)` close the inner one."""
+        `solve(|)` and `x)` give `solve(x)` but `solve((x+1|)` and `)` close the inner one.
+        A bracket the user typed is not stepped over (run 9, R9-D2: Left in `(abc)`, then `)`
+        gives `((abc))`); one a menu pasted, or the pair of a typed `(`, is."""
         row = self.row()
         opener = {")": "(", "]": "[", "}": "{"}.get(char)
         if opener is None or self.pos >= len(row) or row[self.pos] != char:
+            return False
+        if isinstance(row[self.pos], _Typed):
             return False
         return row.count(opener) <= row.count(char)
 
@@ -338,11 +357,14 @@ class Editor:
         return (min(self.anchor, self.pos), max(self.anchor, self.pos))
 
     def select_left(self) -> None:
-        """Shift+Left: extend the selection by one node. A template counts as one unit (S5)."""
-        self._extend(-1)
+        """Shift+Left: extend the selection by one node. A template counts as one unit (S5).
+        In a matrix's cell on the Nspire, cell by cell (`_select_cell_arrow`)."""
+        if not self._select_cell_arrow(-1):
+            self._extend(-1)
 
     def select_right(self) -> None:
-        self._extend(1)
+        if not self._select_cell_arrow(1):
+            self._extend(1)
 
     def select_word_left(self) -> None:
         """Ctrl+Shift+Left: extend to the start of the word, or past one template."""
@@ -426,35 +448,78 @@ class Editor:
     # ---- selecting rows and columns of a matrix ----------------------------------------------
 
     def select_cells(self, axis: str, step: int = 0) -> None:
-        """Shift+Up/Down (`axis` "row") or Alt+Shift+Left/Right ("col") in a matrix. The first
-        press selects the row or column the cursor is in; each press after it moves the free end
-        by `step`, so the selection grows (or shrinks back) a line at a time."""
+        """Shift+Up/Down (`axis` "row": down or up a column) or Alt+Shift+Left/Right ("col":
+        along a row) in a matrix: a block of cells from the cursor's cell, its free corner moved
+        a cell by `step` each press, so it grows (or shrinks back) a cell at a time. The first
+        press takes the cursor's cell and the next one (emulator run 9, R9-D4: shift, then down
+        from the first cell of `[4,5,6;7,8,9]` selects 4 and 7)."""
         grid = self._grid()
         if grid is None:
             return
         self.anchor = None
         self.selected = False
-        slot = self.path[-1][1]
-        here = slot // grid.cols if axis == "row" else slot % grid.cols
-        if self.cell_sel is None or self.cell_sel[0] != axis:
-            self.cell_sel = (axis, here, here)
-            return
-        count = len(grid.slots) // grid.cols if axis == "row" else grid.cols
-        _, anchor, free = self.cell_sel
-        self.cell_sel = (axis, anchor, max(0, min(count - 1, free + step)))
+        rows = len(grid.slots) // grid.cols
+        if self.cell_sel is None:
+            here_row, here_col = divmod(self.path[-1][1], grid.cols)
+            self.cell_sel = (here_row, here_col, here_row, here_col)
+        top, left, free_row, free_col = self.cell_sel
+        if axis == "row":
+            free_row = max(0, min(rows - 1, free_row + step))
+        else:
+            free_col = max(0, min(grid.cols - 1, free_col + step))
+        self.cell_sel = (top, left, free_row, free_col)
+
+    def _select_cell_arrow(self, step: int) -> bool:
+        """The Nspire's shift with Left (`step` -1) or Right (1) in a matrix's cell (run 9,
+        R9-D4). With no selection the first press takes the cell's text on that side of the
+        cursor; once there is none (the cursor at that end, or the text taken) the selection
+        becomes whole cells, the cursor's and the next along the row, and grows a cell a press
+        to the row's end. From the row's first cell Left takes the whole matrix (and Right from
+        its last, guessed by symmetry). False when this is not a matrix cell."""
+        grid = self._grid()
+        if not self.cell_arrows or grid is None:
+            return False
+        if self.cell_sel is not None:
+            self.select_cells("col", step)
+            return True
+        row = self.row()
+        end = 0 if step < 0 else len(row)
+        if self.anchor is None and not self.selected and self.pos != end:
+            self.anchor = self.pos
+            self.pos = end
+            return True
+        here_col = self.path[-1][1] % grid.cols
+        if not 0 <= here_col + step < grid.cols:
+            self.anchor = None
+            self.selected = False
+            rows = len(grid.slots) // grid.cols
+            self.cell_sel = (0, 0, rows - 1, grid.cols - 1)
+            return True
+        self.select_cells("col", step)
+        return True
 
     def selected_cells(self) -> list[int]:
-        """Slot numbers of the selected rows or columns, in reading order (empty if none)."""
+        """Slot numbers of the selected cells, in reading order (empty if none)."""
         grid = self._grid()
         if self.cell_sel is None or grid is None:
             return []
-        axis, anchor, free = self.cell_sel
-        low, high = min(anchor, free), max(anchor, free)
+        top, bottom, left, right = self._block()
         return [
             i
             for i in range(len(grid.slots))
-            if low <= (i // grid.cols if axis == "row" else i % grid.cols) <= high
+            if top <= i // grid.cols <= bottom and left <= i % grid.cols <= right
         ]
+
+    def _block(self) -> tuple[int, int, int, int]:
+        """The selected block as (top, bottom, left, right), inclusive."""
+        assert self.cell_sel is not None
+        anchor_row, anchor_col, free_row, free_col = self.cell_sel
+        return (
+            min(anchor_row, free_row),
+            max(anchor_row, free_row),
+            min(anchor_col, free_col),
+            max(anchor_col, free_col),
+        )
 
     def _grid(self) -> Template | None:
         """The matrix whose cell the cursor is in, if it is in one."""
@@ -475,30 +540,30 @@ class Editor:
         self.pos = 0
 
     def _remove_cells(self) -> None:
-        """Backspace or Delete on selected rows or columns takes them out of the matrix. If that
-        would leave nothing, the cells are only emptied."""
+        """Backspace or Delete on selected cells (emulator run 9, R9-D4). A block that covers
+        whole rows or whole columns takes them out of the matrix; any other block, or one that
+        would leave nothing, has its cells emptied and stays selected."""
         grid = self._grid()
         assert grid is not None
         assert self.cell_sel is not None
-        by_row = self.cell_sel[0] == "row"
-        cells = self.selected_cells()
         rows = len(grid.slots) // grid.cols
-        lines = sorted({i // grid.cols if by_row else i % grid.cols for i in cells})
-        self.cell_sel = None
-        if len(lines) >= (rows if by_row else grid.cols):
-            for i in cells:
+        top, bottom, left, right = self._block()
+        whole_rows = left == 0 and right == grid.cols - 1
+        whole_cols = top == 0 and bottom == rows - 1
+        if whole_rows == whole_cols:  # part of a row and column, or all of the matrix
+            for i in self.selected_cells():
                 grid.slots[i] = []
-            self.path[-1] = (self.path[-1][0], cells[0])
             self.pos = 0
             return
         here_row, here_col = divmod(self.path[-1][1], grid.cols)
-        gone = set(cells)
+        gone = set(self.selected_cells())
+        self.cell_sel = None
         grid.slots = [slot for i, slot in enumerate(grid.slots) if i not in gone]
-        if by_row:
-            here_row = min(lines[0], len(grid.slots) // grid.cols - 1)
+        if whole_rows:
+            here_row = min(top, len(grid.slots) // grid.cols - 1)
         else:
-            grid.cols -= len(lines)
-            here_col = min(lines[0], grid.cols - 1)
+            grid.cols -= right - left + 1
+            here_col = min(left, grid.cols - 1)
         self.path[-1] = (self.path[-1][0], here_row * grid.cols + here_col)
         self.pos = 0
 
@@ -517,13 +582,13 @@ class Editor:
         return []
 
     def _cells_as_matrix(self) -> Template | None:
-        """The selected rows or columns as a matrix of their own (a copy)."""
+        """The selected cells as a matrix of their own (a copy)."""
         grid = self._grid()
         if self.cell_sel is None or grid is None:
             return None
         cells = self.selected_cells()
-        rows = len(grid.slots) // grid.cols
-        width = grid.cols if self.cell_sel[0] == "row" else len(cells) // rows
+        _, _, left, right = self._block()
+        width = right - left + 1
         return copy.deepcopy(Template(Kind.MATRIX, [grid.slots[i] for i in cells], width))
 
     def cut(self) -> Row:
@@ -1148,6 +1213,27 @@ def _is_bracketed(run: Row) -> bool:
     if not run or run[0] != "(" or run[-1] != ")":
         return False
     return _matching_open(run, len(run) - 1) == 0 and len(run) > len("()")
+
+
+class _Typed(str):
+    """A closing bracket the user typed, as opposed to one a menu pasted or a typed `(` brought
+    with it: a later typed `)` does not step over it (`Editor._steps_over`)."""
+
+    __slots__ = ()
+
+
+def _unmatched_closers(row: Row) -> int:
+    """How many `)` in the row have no `(` before them to close."""
+    depth = unmatched = 0
+    for node in row:
+        if node == "(":
+            depth += 1
+        elif node == ")":
+            if depth:
+                depth -= 1
+            else:
+                unmatched += 1
+    return unmatched
 
 
 def _matching_open(row: Row, close: int) -> int:

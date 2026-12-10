@@ -196,10 +196,11 @@ def test_selected_matrix_rows_and_columns_are_highlighted_cell_by_cell() -> None
     editor = Editor()
     editor.insert_template(Kind.MATRIX, (2, 3))
     assert len(canvases(Line(editor).view)) == 2  # no selection layer
-    editor.select_cells("row", 1)
+    editor.select_cells("col", 1)
+    editor.select_cells("col", 1)
     assert len(canvases(Line(editor).view)[0].shapes) == 3
     editor.cell_sel = None
-    editor.select_cells("col", 1)
+    editor.select_cells("row", 1)
     assert len(canvases(Line(editor).view)[0].shapes) == 2
 
 

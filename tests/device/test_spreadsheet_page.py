@@ -151,11 +151,11 @@ def test_formula_range_by_arrow_and_mouse():
     state.run(Binding("insert", "=sum("))
     keys(state, "left")
     state.run(Binding("select_cells", "row:2"))
-    assert sheet.editing == "=sum(b1:b3"
+    assert sheet.editing == "=sum(b1:b3)"  # the typed ( is paired (run 9, R9-D2)
     assert sheet.screen().reference == (B, 1, B, 3)
     state.run(Binding("sheet_tap", "0,1"))
     state.run(Binding("sheet_tap", "0,3,extend"))
-    assert sheet.editing == "=sum(a1:a3"
+    assert sheet.editing == "=sum(a1:a3)"
     keys(state, ")", "enter")
     assert sheet.entry_text((C, 1)) == "=sum(a1:a3)"
 
