@@ -30,8 +30,20 @@ The `n` counter runs through a Problem (decision 0034 item 4), and an answer use
 
 ## 5. Logarithms in one base
 
-Logarithms of rational numbers in one base are combined as natural logarithms are: `log(2)+log(5)` is 1, `2·log(5)+log(4)` is 2. A combined logarithm that is not a whole power of the base is kept as one (`log(2)+log(3)` is `ln(6)/ln(10)`; the device would write `log₁₀(6)`, which CASSim does not print yet).
+Logarithms of rational numbers in one base are combined as natural logarithms are: `log(2)+log(5)` is 1, `2·log(5)+log(4)` is 2. A combined logarithm that is not a whole power of the base is kept as one (`log(2)+log(3)` is `log(6)` since run 9, drawn `log₁₀(6)` as the device writes it; see section 7).
 
 ## 6. A bound on the unknown with a parameter
 
 A bound that the root does not decide is carried into the answer: `solve(x^2=4,x)|0<x<a` is `x=2 and a>2` (R8-A9), with the warning that the condition may not have been used.
+
+## 7. Run 9 changes (2026-12-10)
+
+Emulator check 6 run 9 (`emulator-calc10-results.md` part A, the tutorials check's second run and the Catalog sweep, part F) amends sections 1, 3 and 5. The cases are in `corpus/seed/041_check6_run9.yaml`; the triangles are tested in `tests/unit/test_cas_run9.py`.
+
+- **solve** (section 1): a number over a power of the unknown alone is not a denominator that warns: `solve(1/x=2,x)` shows no triangle, while `1/f1(x)=0` and `1/20=(100+2·t)/(3000+20·t)` still do.
+- **Derivatives** (section 1): only a derivative that is the secant squared (times a factor) warns; `d/dx(x·tan(x))`, a sum, does not, and its tan(x) and 1/cos(x)² are put over one denominator, `(sin(x)·cos(x)+x)/(cos(x))²`.
+- **tCollect** (section 1): a sine or cosine power left over is reduced to multiple angles, `tCollect(cos(x)^2)` is `(cos(2·x)+1)/2`, and an even one warns. Only cos² has been seen; sin² and odd powers follow by guess.
+- **Underflow:** fMin or fMax answering `x=∞` alone where an exponential in the expression goes to 0 shows a triangle (`fMin(ⅇ^(-x),x)`); `fMin(ⅇ^x,x)`, `x=-∞`, does not. The asymmetry is as seen; the reason is not known.
+- **Families** (section 3): a lone family is written with its offset in (-step/2, step/2], multiplied out: `x=2·n1·π-π/2` for sin(x)=-1.
+- **Logarithms** (section 5): the Nspire prints a logarithm over ln(10) as `log(…)`, drawn `log₁₀(…)` (the `common_log` convention). Other bases still print as a quotient of `ln`s.
+- **Functions of a sum:** a one-argument function of a sum whose value has the sum as a factor once is written with it taken out (`sum_argument_factored`): `f(x+h)` is `(h+x)·(h+x-3)` for f(x)=x²-3·x (tutorial T10). A name called with itself in its arguments, `x(4-x)`, is an "Invalid implied multiply" error (`own_name_call_errors`, T15; the Reference Guide's example is `x(x+1)`).
