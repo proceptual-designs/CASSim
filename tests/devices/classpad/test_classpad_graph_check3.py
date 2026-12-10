@@ -87,3 +87,18 @@ def test_the_graphs_clear_all_asks_and_wipes_the_graphs_till_the_next_draw() -> 
     assert app.graph.named("y1").expression == "x^2"
     app.graph_menu_action("redraw")
     assert curves(app)
+
+
+def test_exe_during_trace_leaves_the_point_and_its_label() -> None:
+    """Check 3, N3: EXE fixes the traced point, `(0.1,0.01)` above it, and Trace goes on."""
+    app = started()
+    define(app, "y1", "x^2")
+    app.start_trace()
+    app.press(hard("▶"))
+    app.press(hard("EXE"))
+    (fixed,) = app.sketches
+    assert (fixed.kind, fixed.text) == ("fixed", "(0.1,0.01)")
+    assert app.analysis is not None
+    assert app.analysis.action == "trace"
+    layer = app._sketch_layer(300, 200)
+    assert any(getattr(shape, "text", "") == "(0.1,0.01)" for shape in layer.shapes)

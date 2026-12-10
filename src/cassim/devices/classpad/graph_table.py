@@ -179,16 +179,14 @@ class GraphTable:
     ) -> Scene:
         """The graph screen: the axes with a mark at each scale step (and, with Graph Format's
         `labels`, their names), then the curves in their styles and colours. `chosen` is a
-        graph G-Solve offers to pick: it is drawn in the pick colour [TBC: the device recolours
-        it; which colour is our choice]."""
+        graph G-Solve offers to pick: it is drawn in the pick colour, yellow, in its own style
+        (check 3, N4; the device also makes it flash, which CASSim does not)."""
         viewport = Viewport(self.window, width, height)
         curves: list[Shape] = []
         for name, compiled in self.shown():
             function = self.named(name)
-            if function.name == chosen:
-                stroke = Stroke("chosen", 3)
-            else:
-                stroke = function.stroke(self.colour(function.name))
+            colour = "chosen" if function.name == chosen else self.colour(function.name)
+            stroke = function.stroke(colour)
             curves.extend(sample_function(compiled, viewport, stroke=stroke))
         axes_layer = axes(viewport, self.scales, labels=labels, label_size=label_size)
         layers = (axes_layer, Layer("curves", tuple(curves)))

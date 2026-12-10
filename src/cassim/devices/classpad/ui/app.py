@@ -160,6 +160,7 @@ ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window'
 ENTRY_AHEAD = 0.2  # of the line's room kept clear after the cursor, so typing is not at the edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
+INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
     "assistant": "Algebra mode (Assistant is not built yet)",
     "format": "Standard or Decimal: click to change",
@@ -262,6 +263,7 @@ class ClassPadApp:
         self.box_to: tuple[float, float] | None = None
         self.sketches: list[sketch.Mark] = []  # Analysis ▸ Sketch's marks, till the graph changes
         self.sketch_tool: str | None = None  # Plot or Line, waiting for taps on the graph
+        self.sketch_words = ""  # Sketch ▸ Text's words, waiting for the tap that places them
         self.sketch_taps: list[tuple[float, float]] = []
         self.sketch_message = ""  # a line's equation, along the bottom
 
@@ -1677,12 +1679,13 @@ class ClassPadApp:
             self.analysis = Analysis(action, name, given=((w.x_min + w.x_max) / 2,))
             self.refresh()
             return None
-        if action in sketch.TAPS:
+        if action in sketch.TAPS and action != "text":
             self.sketch_tool = action  # its name shows at the right of the graph till it ends
             self.refresh()
             return None
         self.refresh()
-        return self._ask_sketch(action)
+        # Text: the words first, then a tap places them (check 3, N6)
+        return self.enter_text(self._place_text) if action == "text" else self._ask_sketch(action)
 
     def _ask_sketch(self, action: str) -> ft.AlertDialog | ScreenForm:
         """The value Vertical (x) or Horizontal (y) needs."""
@@ -1740,7 +1743,8 @@ class ClassPadApp:
             self.sketch_tool = None  # one tap plots and ends Plot (follow-up 4)
         elif tool == "text":
             self.sketch_tool = None
-            self.enter_text(lambda text: self._sketch_text(x, y, text))
+            self._sketch_text(x, y, self.sketch_words)
+            return
         else:
             if self.sketch_taps and self._same_spot(self.sketch_taps[0], (x, y)):
                 return  # the same spot again: still waiting for the other end
@@ -1756,6 +1760,12 @@ class ClassPadApp:
                 self.sketch_message = sketch.through(x1, y1, x2, y2)
             self.sketch_tool, self.sketch_taps = None, []
         self._draw_sketch()
+
+    def _place_text(self, text: str) -> None:
+        """Input Text's OK: `Text` shows at the right of the graph till a tap places it."""
+        if text:
+            self.sketch_tool, self.sketch_words = "text", text
+            self.refresh()
 
     def _sketch_text(self, x: float, y: float, text: str) -> None:
         if text:
@@ -1868,10 +1878,10 @@ class ClassPadApp:
         return dialog
 
     def enter_text(self, then: Callable[[str], None]) -> ft.AlertDialog | ScreenForm:
-        """Sketch ▸ Text's words [TBC: how the device asks for them]."""
+        """Sketch ▸ Text's words, asked first in the dialog `Input Text` (check 3, N6)."""
         if self.device:
             return self._open_screen(
-                sketch.LABELS["text"],
+                INPUT_TEXT,
                 (Field("text", "Text"),),
                 lambda values: lambda: then(values["text"]),
                 elsewhere=lambda _: self.enter_text(then),
@@ -1885,7 +1895,7 @@ class ClassPadApp:
         field.on_submit = done
         dialog = ft.AlertDialog(
             modal=True,
-            title=ft.Text(sketch.LABELS["text"]),
+            title=ft.Text(INPUT_TEXT),
             content=field,
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
@@ -2116,6 +2126,8 @@ class ClassPadApp:
         assert analysis is not None
         if analysis.action == "pick":
             self._pick()
+        elif analysis.action == "trace":
+            self._fix_traced(analysis)
         elif analysis.action in sketch.POINTER:
             self._fix_line()
         elif analysis.action == "integral" and not analysis.found:
@@ -2125,6 +2137,16 @@ class ClassPadApp:
                 self._draw_analysis()
             else:
                 self.solve_graph("integral", analysis.name, given=(analysis.lower, x))
+
+    def _fix_traced(self, analysis: Analysis) -> None:
+        """EXE during Trace leaves the point and its `(x,y)` on the graph, and Trace goes on
+        (check 3, N3)."""
+        function = self._compiled(analysis.name)
+        point = gsolve.trace_point(function, analysis.given[0]) if function else None
+        if point is not None:
+            text = gsolve.point_label(point)
+            self.sketches.append(sketch.Mark("fixed", x=point.x, y=point.y, text=text))
+            self._draw_sketch()
 
     def _analysis_step(self, step: int) -> None:
         analysis = self.analysis
@@ -5219,8 +5241,9 @@ def _graph_colours(theme: Theme) -> dict[str, str]:
     colours["curve6"], colours["curve7"] = theme.graph_cyan, theme.graph_yellow  # Line Color
     colours["screen"] = theme.screen  # the readout's strip
     colours["sketch"] = theme.graph_green  # Sketch's ink, green as on the device
+    colours["fixed"] = theme.graph_red  # a point Trace's EXE leaves (check 3, N3)
     colours["pointer"] = theme.graph_magenta  # the pointer's cross and Zoom Box's rectangle
-    colours["chosen"] = theme.graph_magenta  # the graph G-Solve offers to pick [TBC]
+    colours["chosen"] = theme.graph_yellow  # the graph G-Solve offers to pick (check 3, N4)
     return colours
 
 

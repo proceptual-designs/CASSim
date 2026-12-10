@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 from cassim.devices.classpad.gsolve import number
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Fill, Label, Layer, Segments, Shape, Stroke
+from cassim.graph.scene import Align, Fill, Label, Layer, Segments, Shape, Stroke
 
 type Function = Callable[[float], float]
 
@@ -45,7 +45,9 @@ LABELS = {action: label for label, action in MENU}
 NEEDS = {"vertical": "x", "horizontal": "y"}  # a value asked for at once
 POINTER = frozenset({"tangent", "normal"})  # a pointer and a live line, fixed by EXE
 TAPS = {"plot": 1, "line": 2, "circle": 2, "text": 1}  # the taps on the graph each takes
-KEPT_THROUGH_A_NEW_WINDOW = frozenset({"point", "line", "vertical", "curve", "circle", "text"})
+KEPT_THROUGH_A_NEW_WINDOW = frozenset(
+    {"point", "line", "vertical", "curve", "circle", "text", "fixed"}
+)
 
 _STEP = 1e-4  # the derivative's step, times (1 + |x|)
 _DOT = 1.0  # a plotted point's half-size in pixels: a tiny dot (follow-up 4)
@@ -58,7 +60,8 @@ class Mark:
 
     kind: str  # "point", "segment", "line" (y = slope·x + intercept), "vertical" (x = at),
     # "curve" (`points`, in the graph's coordinates; a None breaks it; `name` the graph it is
-    # the inverse of), "circle" (centre x, y through x2, y2) or "text" (`text` at x, y)
+    # the inverse of), "circle" (centre x, y through x2, y2), "text" (`text` at x, y) or
+    # "fixed" (a point Trace's EXE leaves: a red dot with its `text`, `(0.1,0.01)`, above)
     x: float = 0.0
     y: float = 0.0
     x2: float = 0.0
@@ -184,6 +187,17 @@ def layer(marks: list[Mark], window: Window, width: float, height: float) -> Lay
             extra.append(Fill(square, "sketch", 1.0))
         elif mark.kind == "text":
             extra.append(Label(*px(mark.x, mark.y), mark.text, size=12, colour="sketch"))
+        elif mark.kind == "fixed":
+            x, y = px(mark.x, mark.y)
+            dot = 2 * _DOT
+            square = (
+                (x - dot, y - dot),
+                (x + dot, y - dot),
+                (x + dot, y + dot),
+                (x - dot, y + dot),
+            )
+            extra.append(Fill(square, "fixed", 1.0))
+            extra.append(Label(x, y - 16, mark.text, size=11, colour="ink", align=Align.CENTRE))
         elif mark.kind == "circle":
             (cx, cy), (ex, ey) = px(mark.x, mark.y), px(mark.x2, mark.y2)
             r = math.hypot(ex - cx, ey - cy)
