@@ -680,10 +680,17 @@ def test_a_points_label_is_dragged_by_itself() -> None:
     assert _moved(graphs, actions) == ("drag_pointlabel:0", pytest.approx((left + 40, top - 30)))
     graph_tools.perform(graphs, f"drag_pointlabel:0,{left + 40},{top - 30}")
     assert graphs.objects[0].bounds == (2.0,)  # the point has not moved
-    assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
+
+    def offset() -> tuple[float, float]:
+        ((_, (px, py), (lx, ly), _),) = graph_analyze.point_labels(
+            graphs, graph_pick.viewport(graphs)
+        )
+        return lx - px, ly - py
+
+    assert offset() == pytest.approx((44.0, -28.0))
     assert AnalysisObject.load(graphs.objects[0].dump()) == graphs.objects[0]  # kept with the page
     graph_actions.move_point(graphs, 0, 300.0)  # the point slides: its label goes with it
-    assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
+    assert offset() == pytest.approx((44.0, -28.0))
 
 
 def test_a_dragged_curve_label_stays_on_the_plot() -> None:
