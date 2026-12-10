@@ -4,22 +4,22 @@ An item asks `graph?` when it needs one graph and the page has several (graphs2 
 `lower bound?` and `upper bound?` with a dotted vertical line at the pointer (dy/dx asks
 `position?`). A bound is set by a tap, by Enter at the pointer (Left and Right move it) or by a
 typed number and Enter (R5-D33). By the keys `graph?` is answered as on the device: Up and Down
-choose, Enter takes. A tap or click answers it and sets the lower bound (or the position) at
-once, so a Zero takes two clicks, not three (Simon, 2026-12-05): it takes the graph nearest it
-(two for Intersection and Bounded Area), and with a mouse the dotted line follows the pointer
-and the prompt names the graph a click would take. Intersection and Bounded Area with more than
-two graphs take a click for each graph first (`graph?`, `2nd graph?`), then two for the region
-(decision 0034, item 17); after the first bound the region to the pointer is shaded.
+choose, Enter takes. A click takes one answer, as on the device (emulator check 6, run 9, R9-G6,
+R9-G8, R9-J4): the graph (one graph a click, even where two cross), then the lower bound, then
+the upper: three clicks for a Zero, four for an Intersection. While `graph?` is asked there is
+no dotted line; the graph under the pointer is drawn thick with the tag "graph f2" beside the
+pointer, and the prompt stays `graph?` (R9-G7). After the first bound the region to the pointer
+is shaded. After an Error, and after a result from typed bounds, the tool ends (R9-J1,
+R9-FU-J7, T18); after clicked bounds it stays on.
 
 The result stays on the page as an object that keeps only its graphs' names and its bounds, so
 it is worked out again from the function each time the page is drawn: a marked point moves
 when the function is redefined, and an integral's shading and value follow it (R5-D32,
-R5-D33). The tool stays on for another go until Esc.
+R5-D33).
 """
 
 from __future__ import annotations
 
-import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -228,9 +228,9 @@ def prompt(graphs: Graphs) -> str:
         return ""  # the dialog shows it
     _, needed, bounds = _SPEC[state.analysis]
     if len(state.picked) < needed:
-        # the device asks `graph?` then `2nd graph?` for Intersection (R6-A8)
-        ask = "2nd graph?" if state.picked else "graph?"
-        return f"{ask} {graphs.functions[state.trace_index].name}"
+        # the device asks `graph?` then `2nd graph?` for Intersection (R6-A8), and does not
+        # name the graph (R9-G7): the tag beside the pointer does
+        return "2nd graph?" if state.picked else "graph?"
     text = "position?" if bounds == 1 else "upper bound?" if state.bounds else "lower bound?"
     return f"{text} {state.typed}" if state.typed else text
 
@@ -241,7 +241,9 @@ def _choose_graph(graphs: Graphs, name: str) -> None:
         state.picked.append(name)
 
 
-def _set_bound(graphs: Graphs, x: float) -> None:
+def _set_bound(graphs: Graphs, x: float, *, typed: bool = False) -> None:
+    """A bound at x; the last one works the item out. With the last bound typed, the tool ends
+    after the result (R9-J1, T18: after typed bounds the tool icon was gone)."""
     state = graphs.tools
     _, _, count = _SPEC[state.analysis]
     state.bounds.append(x)
@@ -257,6 +259,13 @@ def _set_bound(graphs: Graphs, x: float) -> None:
         state.message = f"No {noun} found within the specified bounds"
         return
     graphs.objects.append(item)
+    if typed:
+        graph_tools.leave(graphs)
+
+
+def _close_message(graphs: Graphs) -> None:
+    """The Error dialog's OK: the tool ends with it (R9-FU-J7)."""
+    graph_tools.leave(graphs)
 
 
 def key(graphs: Graphs, binding: Binding) -> bool:
@@ -266,9 +275,10 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         return False
     action = binding.action
     if state.message:
-        # The no-result dialog (R6-A8): Enter or Esc closes it; other keys wait for it.
+        # The no-result dialog (R6-A8): Enter or Esc closes it, and the tool ends; other keys
+        # wait for it.
         if action in ("enter", "escape"):
-            state.message = ""
+            _close_message(graphs)
         return True
     picking = len(state.picked) < _SPEC[state.analysis][1]
     width, height = graphs.viewport_size
@@ -280,6 +290,7 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         indices = plotted(graphs)
         position = indices.index(state.trace_index) if state.trace_index in indices else 0
         state.trace_index = indices[(position + (1 if action == "down" else -1)) % len(indices)]
+        state.hovered = graphs.functions[state.trace_index].name  # drawn thick
     elif (action == "insert" and not picking) or action == "backspace":
         _type(state, binding)
     elif action == "enter":
@@ -313,7 +324,7 @@ def _enter(graphs: Graphs, pointer_x: float) -> None:
             value = parse_window_value(typed)
         except ValueError:
             return
-        _set_bound(graphs, value)
+        _set_bound(graphs, value, typed=True)
         return
     _set_bound(graphs, to_graph(graphs, pointer_x, 0)[0])
 
@@ -335,54 +346,46 @@ def _nearest(graphs: Graphs, gx: float, gy: float) -> list[int]:
 
 
 def hover(graphs: Graphs, x: float, y: float) -> None:
-    """The mouse over the plot: the dotted line follows it, and while `graph?` is asked the
-    prompt names the graph nearest it, the one a click takes."""
+    """The mouse over the plot: the dotted line follows it once the graphs are chosen; while
+    `graph?` is asked, the graph under it (within the pointer's reach) is the one a click
+    takes, drawn thick with its tag (R9-G7)."""
+    from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
     state = graphs.tools
     if state.tool is not Tool.ANALYZE or state.message:
         return
     state.pointer = (x, y)
     if len(state.picked) < _SPEC[state.analysis][1]:
-        nearest = _nearest(graphs, *to_graph(graphs, x, y))
-        if nearest:
-            state.trace_index = nearest[0]
-
-
-_BOTH = 10.0  # px: a click this near two graphs (where they cross) takes both
+        want = graph_pick.Want(frozenset((graph_pick.CURVE,)))
+        found = graph_pick.pick(graphs, x, y, graph_pick.MOUSE, want)
+        name = "" if found is None else graphs.functions[int(found.which)].name
+        state.hovered = "" if name in state.picked else name
+        if state.hovered:
+            state.trace_index = int(found.which) if found is not None else state.trace_index
 
 
 def click(graphs: Graphs, x: float, y: float) -> None:
-    """A tap: a bound at its x. While `graph?` is asked for an item on one graph it first takes
-    the graph nearest the tap, then sets the lower bound in the same tap (two taps for a Zero).
-    For Intersection and Bounded Area with more than two graphs drawn, a tap only takes the
-    graph nearest it (both, if it is where two cross), and the bounds take two more taps:
-    three or four in all (Simon, 2026-12-05)."""
+    """A tap: one answer, as on the device (R9-G6, R9-G8, R9-J4). While `graph?` is asked it
+    takes one graph, the one under it (else the nearest above or below it): even where two
+    cross it takes one. Then each tap is a bound at its x: three taps for a Zero, four for an
+    Intersection."""
     state = graphs.tools
-    if state.message:  # a tap closes the no-result dialog and does nothing else
-        state.message = ""
+    if state.message:  # a tap is the no-result dialog's OK, and the tool ends
+        _close_message(graphs)
         return
     state.pointer = (x, y)
     state.typed = ""
     gx, gy = to_graph(graphs, x, y)
-    needed = _SPEC[state.analysis][1]
-    if len(state.picked) < needed:
-        nearest = _nearest(graphs, gx, gy)
-        if not nearest:
-            return  # no graph has a value here
-        _choose_graph(graphs, graphs.functions[nearest[0]].name)
-        if needed == 1:
-            _set_bound(graphs, gx)  # and the lower bound, in the same tap
-        elif len(nearest) > 1 and len(state.picked) < needed:
-            # where two graphs cross, one tap takes both
-            _, height = graphs.viewport_size
-            per_pixel = (graphs.window.y_max - graphs.window.y_min) / height
-            function = _function(graphs, graphs.functions[nearest[1]].name)
-            try:
-                gap = abs(function(gx) - gy) / per_pixel if function is not None else math.inf
-            except ArithmeticError, ValueError, TypeError:
-                gap = math.inf
-            if gap <= _BOTH:
-                _choose_graph(graphs, graphs.functions[nearest[1]].name)
-        hover(graphs, x, y)  # the prompt names the next graph a tap would take
+    if len(state.picked) < _SPEC[state.analysis][1]:
+        hover(graphs, x, y)
+        name = state.hovered
+        if not name:
+            nearest = _nearest(graphs, gx, gy)
+            if not nearest:
+                return  # no graph has a value here
+            name = graphs.functions[nearest[0]].name
+        _choose_graph(graphs, name)
+        state.hovered = ""
         return
     _set_bound(graphs, gx)
 
@@ -525,68 +528,47 @@ def _message_dialog(message: str, width: float, height: float) -> tuple[Shape, .
 def tool_shapes(
     graphs: Graphs, viewport: Viewport, colour: Callable[[str], str] = lambda _: "ink"
 ) -> tuple[Shape, ...]:
-    """The item's prompt at the lower left, the dotted line at the pointer, the graphs chosen
-    (drawn thick) and, once the lower bound is set, the region from it to the pointer shaded
-    as it grows (Simon, 2026-12-05: "showing the region selected would be useful"; the
-    device marks the bound with a dot)."""
+    """The item's prompt at the lower left; while `graph?` is asked, the graph under the
+    pointer drawn thick with its tag beside the pointer (R9-G7); then the dotted line at the
+    pointer and, once the lower bound is set, the region from it to the pointer shaded as it
+    grows (R9-G6: a grey band, no dot)."""
     state = graphs.tools
     if state.tool is not Tool.ANALYZE:
         return ()
     width, height = viewport.width, viewport.height
     if state.message:
         return _message_dialog(state.message, width, height)
-    found: list[Shape] = [*_chosen(graphs, viewport, colour)]
-    x = (state.pointer or (width / 2, height / 2))[0]
+    x, y = state.pointer or (width / 2, height / 2)
+    prompt_label = Label(4, height - 18 * graphs.text_scale, prompt(graphs), 12)
+    if len(state.picked) < _SPEC[state.analysis][1]:
+        return (*_hovered(graphs, viewport, colour, (x, y)), prompt_label)
+    found: list[Shape] = []
     for bound in state.bounds[:1]:
         left, _ = viewport.window.to_screen(bound, 0, width, height)
         low, high = sorted((left, x))
         band = ((low, 0.0), (high, 0.0), (high, height), (low, height))
         found.append(Fill(band, "axis", 0.18))
         found.append(Segments(((left, 0), (left, height)), Stroke("ink", 1, dashed=True)))
-    # the line shows while `graph?` is asked too: a tap there also sets the lower bound
     found.append(Segments(((x, 0), (x, height)), Stroke("ink", 1, dashed=True)))
     # drawn larger on a touch screen (`text_scale`): raised to match, so it stays on the plot
-    found.append(Label(4, height - 18 * graphs.text_scale, prompt(graphs), 12))
+    found.append(prompt_label)
     return tuple(found)
 
 
-def _chosen(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> list[Shape]:
-    """With more graphs drawn than the item needs: those chosen drawn thick until the result,
-    and dashed the one a tap or Enter would take next."""
-    state = graphs.tools
-    _, needed, _ = _SPEC[state.analysis]
-    if len(plotted(graphs)) <= needed:
-        return []  # nothing to choose between
-    found: list[Shape] = []
-    for name in state.picked:  # they stay thick while the bounds are set
-        function = _function(graphs, name)
-        if function is not None:
-            found.extend(sample_function(function, viewport, stroke=Stroke(colour(name), 5.0)))
-    if len(state.picked) < needed:
-        entry = graphs.functions[state.trace_index]
-        function = _function(graphs, entry.name)
-        if function is not None and entry.name not in state.picked:
-            stroke = Stroke(colour(entry.name), 4.0)
-            for line in sample_function(function, viewport):
-                found.append(Segments(_dashes(line.points), stroke))
+def _hovered(
+    graphs: Graphs,
+    viewport: Viewport,
+    colour: Callable[[str], str],
+    pointer: tuple[float, float],
+) -> list[Shape]:
+    """While `graph?` is asked: the graph a click takes drawn thick, and its tag beside the
+    pointer (R9-G7: "graph f2"). A chosen graph is drawn as usual (R9-J4)."""
+    name = graphs.tools.hovered
+    function = _function(graphs, name) if name else None
+    if function is None:
+        return []
+    found: list[Shape] = list(sample_function(function, viewport, stroke=Stroke(colour(name), 5.0)))
+    x, y = pointer
+    width = viewport.width
+    found.append(Label(min(x + 10, width - 60 * graphs.text_scale), y + 10, f"graph {name}", 11))
     return found
-
-
-def _dashes(
-    points: tuple[tuple[float, float], ...], on: float = 9.0, off: float = 7.0
-) -> tuple[tuple[float, float], ...]:
-    """A curve's points as dashes, `on` px drawn and `off` px left out along it (the canvas
-    starts its dash pattern again on each short piece of a curve, so it drew solid)."""
-    found: list[tuple[float, float]] = []
-    travelled, drawing, start = 0.0, True, points[0] if points else (0.0, 0.0)
-    for (ax, ay), (bx, by) in itertools.pairwise(points):
-        step = math.hypot(bx - ax, by - ay)
-        travelled += step
-        limit = on if drawing else off
-        if travelled >= limit:
-            if drawing:
-                found.extend((start, (bx, by)))
-            drawing, travelled, start = not drawing, 0.0, (bx, by)
-    if drawing and points:
-        found.extend((start, points[-1]))
-    return tuple(found)

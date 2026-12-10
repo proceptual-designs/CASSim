@@ -115,6 +115,7 @@ class ToolState:
     user_window: Window | None = None  # Zoom - User returns here
     analysis: str = ""  # the Analyze Graph item being used (`zero`, `integral`...)
     picked: list[str] = field(default_factory=list)  # its graphs, by name
+    hovered: str = ""  # the graph under the pointer while `graph?` is asked, drawn thick
     bounds: list[float] = field(default_factory=list)  # its bounds so far
     message: str = ""  # why the last analysis found nothing
     # A dialog an Actions tool wants opened: ("attributes", name) or ("text", "x,y")
@@ -217,6 +218,7 @@ def leave(graphs: Graphs) -> None:
     state.picked = []
     state.bounds = []
     state.message = ""
+    state.hovered = ""
     state.grab = None
 
 
