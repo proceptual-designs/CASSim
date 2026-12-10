@@ -97,7 +97,9 @@ def columns(
 
 def cell_text(value: float | None, width: int = CELL_WIDTH) -> str:
     """A value as a cell shows it: as many decimal places as `width` characters hold (the sign
-    and point included), or `1.2ᴇ+6` when the whole part does not leave room for them."""
+    and point included), or `1.2ᴇ+6` when the whole part has `width` digits or more. The ᴇ form
+    has two significant digits if they fit in `width`, else one: `-2ᴇ-8`, `-1ᴇ+9` (check 3, N1:
+    `1.6ᴇ-8` but `-2ᴇ-8`; `-78125` fits but `-279936` is `-3ᴇ+5`)."""
     if value is None:
         return UNDEFINED
     if value == 0:
@@ -107,18 +109,24 @@ def cell_text(value: float | None, width: int = CELL_WIDTH) -> str:
     whole = max(1, size.adjusted() + 1)  # digits before the point
     places = room - whole - 1
     small = size < _SMALLEST_PLAIN
-    if whole >= room or small:
-        text = decimal_text(size, "sci2")
+    if whole >= width or small:
+        text = _short(size, room)
     else:
         rounded = size.quantize(Decimal(1).scaleb(-max(0, places)), ROUND_HALF_UP)
         if rounded.adjusted() + 1 > whole:  # 99999.7 rounds up to a digit more: ᴇ form
-            text = decimal_text(size, "sci2")
+            text = _short(size, room)
         else:
             text = format(rounded, "f")
             text = text.rstrip("0").rstrip(".") if "." in text else text
     if text == "0":
         return "0"
     return f"-{text}" if value < 0 else text
+
+
+def _short(size: Decimal, room: int) -> str:
+    """The ᴇ form in `room` characters: two significant digits, or one if two do not fit."""
+    text = decimal_text(size, "sci2")
+    return text if len(text) <= room else decimal_text(size, "sci1")
 
 
 _SMALLEST_PLAIN = Decimal("0.001")  # [TBC] below this a cell is in the ᴇ form
