@@ -398,7 +398,7 @@ The `scientific` device (FR-PROF-012). The device as a whole is Could; the prior
 | FR-FX-DSP-005 | `S⇔D` button toggles result between exact form (a fraction; a surd or $\pi$-multiple with FR-FX-CFG-007 on) and decimal representation. | M | T/E |
 | FR-FX-DSP-006 | `Shift + S⇔D` toggles between mixed number ($a\frac{b}{c}$) and improper fraction ($\frac{d}{c}$). | M | T/E |
 | FR-FX-DSP-007 | `ENG` key adjusts decimal exponent down by 3 ($10^{-3}, 10^{-6}$); `Shift + ENG` ($\leftarrow$) adjusts exponent up by 3 ($10^3, 10^6$). | M | T |
-| FR-FX-DSP-008 | DMS key (`° ' "`) inputs sexagesimal angles and converts decimal degrees to degrees, minutes, and seconds on result. An entry of sexagesimal values joined by + − × ÷ answers in degrees, minutes and seconds. The answer is written `3°0′0″` (the HP 10s writes `°` three times; decision 0046). | M | T |
+| FR-FX-DSP-008 | DMS key (`° ' "`) inputs sexagesimal angles and converts decimal degrees to degrees, minutes, and seconds on result. An entry of sexagesimal values joined by + − × ÷ answers in degrees, minutes and seconds. The answer is written `3°0′0″`; on the HP 10s = gives the decimal and the DMS key then shows `3°0′0″` (decision 0046, check 3). | M | T |
 | FR-FX-DSP-009 | `Shift + ° ' "` (`FACT`) performs prime factorisation of integer results (e.g. $1050 \to 2 \times 3 \times 5^2 \times 7$). | M | T |
 | FR-FX-MEM-001 | Automatic `Ans` register stores the result of the last completed calculation and updates on `=`. | M | T |
 | FR-FX-MEM-002 | 9 variable registers: `A, B, C, D, E, F, M, X, Y`. Stored via `Shift+RCL (STO)` + variable key; recalled via `RCL` + key or typed via `ALPHA` + key in expressions. | M | T |

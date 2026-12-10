@@ -16,12 +16,13 @@ Each key does what its face says. The small yellow label above a key is its **SH
 
 **hyp** opens a list of the hyperbolic functions (sinh, cosh, tanh and their inverses): press the number of the one you want (sin, cos and tan do nothing while the list shows, as on the real calculator). Press hyp again to cancel.
 
-**ALPHA x³** types `:`, to put several calculations on one line (3+3:3×3). = works out the first, with `Disp` lit at the top of the screen; = again works out the next, and after the last the first again.
+**ALPHA x³** types `:`, to put several calculations on one line (3+3:3×3). = works out the first, with `Disp` lit at the top of the screen; = again works out the next, and after the last the first again. While `Disp` is lit, ◀ and ▶ do nothing; after the last calculation they let you edit the whole line. A calculation left empty (1::2) gives Syntax ERROR when = reaches it.
 
 - **MODE** chooses 1 COMP (calculations), 2 STAT (statistics) or 3 VERIF (true or false). With the TABLE extra on (see below), 4 is TABLE (a table of values). **SHIFT MODE** opens SETUP.
 - **SHIFT 9** (CLR) resets the setup, clears the memories, or both. Press = to confirm or AC to cancel.
 - **SHIFT AC** (OFF) switches the calculator off; **ON** (or `o` on the keyboard) switches it on again.
-- The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations and ◀ ▶ let you edit the last one.
+- The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations (▲ reaches the last 15, as on the fx-82) and ◀ ▶ let you edit the last one.
+- **SHIFT RCL** (STO) then a letter adds →A to the end of the line and works it out: 2 STO A shows 2→A and puts 2 in A. After an answer it stores the answer (Ans→A).
 - **SHIFT .** (Ran#) gives a random number in thousandths: a decimal such as 0.766 in LineO, and a fraction such as 383/500 in MathO (S⇔D gives the decimal).
 
 ## Answers
