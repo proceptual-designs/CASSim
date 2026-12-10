@@ -253,19 +253,22 @@ def decimal(text: str, *, exact: bool, digits: int = 0) -> Raw:
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
 
 
-_NEAR = Fraction(1, 10**14)  # how near a fraction must be (relative)
+_NEAR = Fraction(1, 10**15)  # how near a fraction must be (absolute, scaled above 1)
 
 
 def near_fraction(text: str, digits: int) -> Fraction:
     """The fraction the ClassPad's Standard mode makes of a typed decimal (SDD-16 4.2).
 
-    Our reading of five emulator values, not a known algorithm: the first convergent of the
-    decimal's continued fraction within 10⁻¹⁴ of it (relative), else the decimal exactly:
-    `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is `3333333333333/10¹³` and
-    `0.234` is `117/500`. A decimal of `digits` (15) or more significant digits is worked in
-    `digits`-digit arithmetic, each step trying the current term rounded to the nearest whole
-    number: that gives the device's `6858705/55555511` for `0.123456789012345`, which no exact
-    reading gives (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
+    Our reading of eight emulator values, not a known algorithm: the first convergent of the
+    decimal's continued fraction within 10⁻¹⁵ of it (times the decimal when it is above 1), else
+    the decimal exactly: `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is
+    `3333333333333/10¹³`, `0.234` is `117/500`, and (check 3, M1) `3.14159265358979` is
+    `69305155/22060516` (8.9ᴇ-16 away; 5419351/1725033 is 2.5ᴇ-14 away), `0.12345678901234` is
+    `2743468/22222091` and `0.1428571428571` is `476190476190/3333333333331`, not 1/7. A decimal of
+    `digits` (15) or more significant digits is worked in `digits`-digit arithmetic, each step
+    trying the current term rounded to the nearest whole number: that gives the device's
+    `6858705/55555511` for `0.123456789012345`, which no exact reading gives
+    (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
     """
     exact = Fraction(text)
     if exact == 0:
@@ -274,7 +277,7 @@ def near_fraction(text: str, digits: int) -> Fraction:
     typed = Decimal(text.lstrip("+-")).normalize()
 
     def near(found: Fraction) -> bool:
-        return abs(found - exact) <= _NEAR * exact
+        return abs(found - exact) <= _NEAR * max(1, exact)
 
     h0, h1, k0, k1 = 0, 1, 1, 0  # the convergents before this one
     if len(typed.as_tuple().digits) < digits:
