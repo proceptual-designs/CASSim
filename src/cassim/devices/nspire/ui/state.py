@@ -1905,6 +1905,11 @@ class AppState:
         if self.menu is not None and self.menu.root is self.profile.menus.get("catalog"):
             self._catalog_at = self.menu.positions()
 
+    def _form_variables(self) -> tuple[str, ...]:
+        """The current Problem's variables, for a dialog box's ▸ list (R9-FU-I-c)."""
+        menu = self._variables_menu()
+        return tuple(item.label for item in menu.items) if menu is not None else ()
+
     def _variables_menu(self) -> MenuItem | None:
         """The var key: the current Problem's variables, each typed by choosing it. On a sheet's
         name cell it links the column instead (check 6, E7)."""
@@ -2040,6 +2045,9 @@ class AppState:
             live=live is not None,
             copies=wizard.copies,
             values=dict(values or {}),
+            arrow_focus=True,
+            required=live is None,  # an empty box: a second dialog says which (R9-I6)
+            variables=self._form_variables,
         )
         self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
 
@@ -2115,7 +2123,7 @@ class AppState:
             if self.show_dialog is not None:
                 self.show_dialog("document_settings")
 
-        form = ScreenForm(settings.title, settings.fields, press)
+        form = ScreenForm(settings.title, settings.fields, press, arrow_focus=True)
         self._open_screen(form, elsewhere)
 
     def _apply_settings(self, values: dict[str, str]) -> list[str]:

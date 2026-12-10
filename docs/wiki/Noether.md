@@ -29,7 +29,7 @@ Fractions, roots, powers and other templates appear as you would write them on p
 
 ## Dialogs
 
-A menu item that asks for values (Normal Cdf…, Derivative at a point…, Window settings…, Document settings…) opens a dialog. In the Handheld and Tablet views it opens on the calculator's screen, as on the handheld, and you type into it with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. **tab** moves to the next box, **enter** is OK and **esc** is Cancel; **▲** and **▼** change a box with a list of choices, and a tap on a box moves to it. On a touch screen the small keyboard button in the dialog lets you type into the box with the system keyboard instead. In the Computer view the dialogs open in the middle of the window.
+A menu item that asks for values (Normal Cdf…, Derivative at a point…, Window settings…, Document settings…) opens a dialog. In the Handheld and Tablet views it opens on the calculator's screen, as on the handheld, and you type into it with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. **tab**, **▲** and **▼** move to the next or previous box (and on to OK and Cancel), **enter** is OK and **esc** is Cancel; **▶** or a tap opens a box's list of choices, where **▲** and **▼** try each choice, **enter** keeps it and **esc** puts back the old one. The **▸** beside a box lists the Problem's variables. A box left empty brings up a small message saying which one. On a touch screen the small keyboard button in the dialog lets you type into the box with the system keyboard instead. In the Computer view the dialogs open in the middle of the window.
 
 ## Tutorials
 

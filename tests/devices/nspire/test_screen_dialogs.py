@@ -97,9 +97,13 @@ def test_a_box_that_will_not_do_keeps_the_dialog_open_and_says_which() -> None:
     assert form.value("lower") == "-1"
     assert run.session.target() == L.Target(Fill("Upper Bound", "1"))  # the next box
     state.press_keypad("enter")
-    assert state.screen_form is form  # still open
-    assert form.problems == "Put 1 in Upper Bound."
-    state.press_keypad("tab")
+    assert state.screen_form is form  # still open, with a second dialog over it (R9-I6)
+    assert form.alert[0] == "Input error"
+    assert "Upper Bound" in form.alert[-1]
+    state.press_keypad("enter")  # its OK: back to the empty box
+    assert not form.alert
+    assert form.box is not None
+    assert form.box.name == "upper"
     state.press_keypad("1")
     state.press_keypad("enter")
     assert state.screen_form is None
@@ -132,8 +136,11 @@ def test_document_settings_open_on_the_screen_and_apply_with_enter() -> None:
     assert form.box is not None
     assert form.box.name == "angle"  # no text box: the first choice has the focus
     before = state.document.settings.angle
+    state.run(Binding("right"))  # ▶ opens the list; ▼ shows the next in the box (R9-I7)
     state.run(Binding("down"))
     assert form.value("angle") != before
+    state.run(Binding("enter"))  # keeps it and closes the list
+    assert state.screen_form is form
     state.run(Binding("enter"))
     assert state.screen_form is None
     assert state.document.settings.angle == form.value("angle")

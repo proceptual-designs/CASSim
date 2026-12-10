@@ -578,15 +578,24 @@ class CalculatorView:
         # body's own frame under the title bar, which is also the sheet's frame.
         self._pointer_drawn = (state.px(1), "")  # the scale and shape the arrow is drawn at
         self.pointer = pointer_mark(state.px(1), theme)
+        # A dialog is centred on the whole screen, over the title bar too (emulator run 9,
+        # R9-I1), so its layer covers the screen; the pointer stays on top, in the body's frame.
         self.control = ft.Container(
-            ft.Column(
+            ft.Stack(
                 [
-                    title_bar,
-                    ft.Stack(
-                        [body, self.error, menu_layer, self.form_layer, self.pointer], expand=True
+                    ft.Column(
+                        [title_bar, ft.Stack([body, self.error, menu_layer], expand=True)],
+                        spacing=0,
+                    ),
+                    self.form_layer,
+                    ft.Container(
+                        ft.Stack([self.pointer]),
+                        left=0,
+                        right=0,
+                        bottom=0,
+                        top=state.px(TITLE_H),
                     ),
                 ],
-                spacing=0,
             ),
             bgcolor=theme.screen,
             border_radius=6,
@@ -595,7 +604,7 @@ class CalculatorView:
 
     def _form_layer(self) -> None:
         """A dialog on the screen (Handheld and Tablet views, decision 0047), over the page."""
-        self.form_layer = ft.Container(visible=False, expand=True)
+        self.form_layer = ft.Container(visible=False, left=0, top=0, right=0, bottom=0)
         self.form_scroll = screen_form.FormScroll()  # where its rows are scrolled to
 
     def refresh(self) -> None:
@@ -609,8 +618,13 @@ class CalculatorView:
         if form is None:
             self.form_layer.content = None
             return
+        width, height = self.body_size()
         look = screen_form.Look(
-            self.theme, self.state.px, self.body_size(), touch=self.touch_screen
+            self.theme,
+            self.state.px,
+            (width, height + self.state.px(TITLE_H)),  # the whole screen (R9-I1)
+            touch=self.touch_screen,
+            plain=True,
         )
         self.form_layer.content = screen_form.draw(
             form, look, lambda arg: self.on_action("form", arg), self.form_scroll

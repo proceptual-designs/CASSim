@@ -147,3 +147,96 @@ def test_a_live_dialog_calculates_the_box_enter_was_pressed_in_and_copies_a_box(
     form.key(Binding("enter"))
     assert pressed == [CALCULATE]
     assert form.calculated == "ppy"
+
+
+# ---- the Nspire's rules (`arrow_focus`, `required`, `variables`; emulator run 9, part I) ----
+
+L, R, U, D = Binding("left"), Binding("right"), Binding("up"), Binding("down")
+
+
+def test_left_off_a_selection_lands_one_before_its_end_and_clear_takes_what_is_before() -> None:
+    """R9-I4."""
+    form, _, _ = opened(arrow_focus=True)
+    keys(form, Binding("form", "text:2.5"))
+    form.selected = True
+    keys(form, L)
+    assert form.cursor == 2  # 2.|5
+    keys(form, Binding("form", "text:5678"))
+    form.cursor = 2
+    keys(form, Binding("clear"))
+    assert (form.value("lower"), form.cursor) == ("78", 0)
+    form.selected = True
+    keys(form, Binding("clear"))
+    assert form.value("lower") == ""
+
+
+def test_up_and_down_drop_a_selection_first_then_go_round_boxes_and_buttons() -> None:
+    """R9-I5, R9-FU-I-a: the first press only drops the selection; then the boxes, OK, Cancel
+    and round; ▲ from the first box goes to Cancel."""
+    form, _, _ = opened(arrow_focus=True)
+    assert form.selected
+    keys(form, D)
+    assert (form.focus, form.selected) == (0, False)
+    keys(form, D)
+    assert (form.focus, form.selected) == (1, True)
+    form.focus_on(3)
+    keys(form, D, D)
+    assert form.button == CANCEL
+    keys(form, D)
+    assert form.focus == 0
+    keys(form, R, U)  # off the selection, then up: round to Cancel
+    assert form.button == CANCEL
+
+
+def test_a_choice_box_opens_with_right_previews_with_down_and_esc_restores() -> None:
+    """R9-I7 (and T7): ▲ ▼ move the focus; ▶ opens the list; ▼ shows the next option in the
+    box; Esc puts the old one back; Enter keeps it."""
+    form, _, _ = opened(arrow_focus=True)
+    form.focus_on(2)
+    keys(form, D)
+    assert form.focus == 3  # moved, the value unchanged
+    assert form.value("angle") == "radian"
+    form.focus_on(2)
+    keys(form, R)
+    assert form.listing
+    keys(form, D)
+    assert form.value("angle") == "degree"
+    keys(form, Binding("escape"))
+    assert (form.listing, form.value("angle")) == (False, "radian")
+    keys(form, R, D, Binding("enter"))
+    assert (form.listing, form.value("angle")) == (False, "degree")
+
+
+def test_ok_with_an_empty_box_opens_a_second_dialog_naming_it() -> None:
+    """R9-I6: OK goes no further; the second dialog's OK goes back to the empty box. A box
+    whose label says it is optional may be empty."""
+    fields = (Field("a", "Lower Bound", "1"), Field("b", "Upper Bound"), Field("c", "X (optional)"))
+    pressed: list[str] = []
+    form = ScreenForm("Normal Cdf", fields, pressed.append, required=True)
+    keys(form, Binding("enter"))
+    assert pressed == []
+    assert form.alert[0] == "Input error"
+    assert "2. Upper Bound" in form.alert
+    keys(form, "9")  # only its OK
+    assert form.value("a") == "1"
+    keys(form, Binding("form", "alert"))
+    assert (form.alert, form.focus, form.selected) == ((), 1, False)
+    keys(form, "2", Binding("enter"))
+    assert pressed == [OK]
+
+
+def test_a_text_boxs_arrow_lists_the_variables_and_a_choice_puts_the_name_in() -> None:
+    """R9-FU-I-c: the ▸ beside a box opens the Problem's variables (one empty row if none);
+    ▼ shows the name in the box, Enter keeps it selected, Esc puts the old value back."""
+    form, _, _ = opened(arrow_focus=True, variables=lambda: ("qq",))
+    keys(form, Binding("form", "vars:0"))
+    assert form.options() == (("qq", "qq"),)
+    keys(form, D)
+    assert form.value("lower") == "qq"
+    keys(form, Binding("escape"))
+    assert form.value("lower") == "0"
+    keys(form, Binding("form", "vars:0"), D, Binding("enter"))
+    assert (form.value("lower"), form.selected, form.listing) == ("qq", True, False)
+    empty, _, _ = opened(arrow_focus=True)
+    keys(empty, Binding("form", "vars:1"))
+    assert empty.options() == (("", ""),)

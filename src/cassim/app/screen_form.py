@@ -31,6 +31,7 @@ import flet as ft
 
 from cassim.app.press import pressable
 from cassim.device.keys import Binding
+from cassim.device.screen_form import OK as OK_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -86,6 +87,10 @@ class Look:
     room: tuple[float, float]
     touch: bool = True
     glow: str = ""
+    # The Nspire's look (emulator run 9, R9-I1, R9-I7, R9-I10): the title on the dialog's own
+    # ground with no band, the labels muted and against their boxes, a ▸ beside each text box
+    # for its variables, and a dialog whose rows do not fit filling the whole screen
+    plain: bool = False
 
 
 def _lines(text: str, width: float, size: float) -> int:
@@ -162,6 +167,10 @@ def measure(form: ScreenForm, look: Look) -> Measure:
     rows_top = BORDER + px(PAD) + px(TITLE_H) + px(SPACE)
     below = px(SPACE) + (problems + px(SPACE) if problems else 0.0) + px(BUTTON) + px(PAD) + BORDER
     most = max(px(ROW), room_h - 2 * px(EDGE) - rows_top - below)
+    if look.plain and content > most + 0.5:  # a long dialog fills the screen (R9-I7, I10)
+        width = room_w
+        label = (width - 2 * px(PAD) - 2 * BORDER - px(BAR) - px(BAR_GAP)) * LABEL_SHARE
+        most = max(px(ROW), room_h - rows_top - below)
     view = min(content, most)
     return Measure(
         width,
@@ -195,7 +204,7 @@ def list_box(form: ScreenForm, sizes: Measure, look: Look, offset: float) -> Lis
     is placed on the whole screen, not in the dialog, so a tap reaches it even past the dialog's
     edge."""
     box = form.box
-    if not form.listing or box is None or not box.choices:
+    if not form.listing or box is None or not form.options():
         return None
     px = look.px
     room_w, room_h = look.room
@@ -208,7 +217,7 @@ def list_box(form: ScreenForm, sizes: Measure, look: Look, offset: float) -> Lis
     right = dialog_left + sizes.width - BORDER - px(PAD)
     if sizes.scrolls:
         right -= px(BAR) + px(BAR_GAP)
-    wanted = min(len(box.choices), LIST_ROWS) * px(BOX) + px(4)
+    wanted = min(len(form.options()), LIST_ROWS) * px(BOX) + px(4)
     below = room_h - px(EDGE) / 2 - box_bottom
     above = box_top - px(EDGE) / 2
     if wanted <= below or below >= above:
@@ -236,6 +245,8 @@ def draw(
     rows = _rows(form, look, act, sizes)
     body = _Scroller(rows, sizes, look, scroll)
     parts: list[ft.Control] = [_title(form.title, look), body.control]
+    if form.alert:  # a second dialog over this one: this one drawn faded (R9-I6)
+        body.control.opacity = 0.35
     if form.problems:
         parts.append(
             ft.Container(
@@ -274,7 +285,45 @@ def draw(
     if listing is not None:
         body.listing = _options(form, look, act, listing)
         layers.append(body.listing)
+    if form.alert:
+        layers.append(_alert(form.alert, look, act))
     return ft.Stack(layers, alignment=ft.Alignment.CENTER, expand=True)
+
+
+def _alert(lines: tuple[str, ...], look: Look, act: Callable[[str], None]) -> ft.Control:
+    """The second dialog over the first (an empty box's), centred: its title, its lines and
+    one OK, which has the focus (R9-I6)."""
+    theme, px = look.theme, look.px
+    title, *rest = lines
+    ok = pressable(
+        ft.Container(
+            ft.Text(OK_LABEL, size=px(VALUE), color=theme.accent_text),
+            bgcolor=theme.accent,
+            border_radius=px(4),
+            padding=ft.Padding.symmetric(horizontal=px(12)),
+            height=px(BUTTON),
+            alignment=ft.Alignment.CENTER,
+        ),
+        lambda: act("alert"),
+    )
+    panel = ft.Container(
+        ft.Column(
+            [
+                ft.Text(title, size=px(TITLE), weight=ft.FontWeight.BOLD, color=theme.title_text),
+                *(ft.Text(line, size=px(LABEL), color=theme.title_text) for line in rest),
+                ft.Row([ft.Container(expand=True), ok]),
+            ],
+            spacing=px(SPACE),
+            tight=True,
+        ),
+        width=min(px(200), look.room[0] - 2 * px(EDGE)),
+        bgcolor=theme.title_bar,
+        padding=px(PAD + 2),
+        border_radius=px(6),
+        border=ft.Border.all(BORDER, theme.key_label),
+        shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.5, theme.shadow)),
+    )
+    return ft.Container(panel, alignment=ft.Alignment.CENTER, left=0, top=0, right=0, bottom=0)
 
 
 class _Scroller:
@@ -378,6 +427,18 @@ class _Scroller:
 
 def _title(text: str, look: Look) -> ft.Control:
     theme, px = look.theme, look.px
+    if look.plain:  # bold, on the dialog's own ground (R9-I1)
+        return ft.Container(
+            ft.Text(
+                text,
+                size=px(TITLE),
+                weight=ft.FontWeight.BOLD,
+                color=theme.title_text,
+                no_wrap=True,
+            ),
+            height=px(TITLE_H),
+            alignment=ft.Alignment.CENTER_LEFT,
+        )
     return ft.Container(
         ft.Text(
             text, size=px(TITLE), weight=ft.FontWeight.BOLD, color=theme.accent_text, no_wrap=True
@@ -441,14 +502,30 @@ def _row(
         ft.Text(
             box.label,
             size=px(LABEL),
-            color=theme.title_text,
+            color=theme.key_label if look.plain else theme.title_text,  # muted (R9-I1)
             max_lines=2,
             overflow=ft.TextOverflow.ELLIPSIS,
+            text_align=ft.TextAlign.RIGHT if look.plain else ft.TextAlign.LEFT,
         ),
         width=sizes.label,
-        alignment=ft.Alignment.CENTER_LEFT,
+        alignment=ft.Alignment.CENTER_RIGHT if look.plain else ft.Alignment.CENTER_LEFT,
     )
     field = _box(form, box, look, act, focused=focused)
+    if look.plain and not box.choices:  # its ▸: the variables (R9-FU-I-c)
+        arrow = pressable(
+            ft.Container(
+                ft.Text("▸", size=px(VALUE), color=theme.screen_text),
+                width=px(BOX),
+                height=px(BOX),
+                bgcolor=theme.screen,
+                border=ft.Border.all(1, theme.key_label),
+                border_radius=px(3),
+                alignment=ft.Alignment.CENTER,
+                tooltip="Variables",
+            ),
+            lambda: act(f"vars:{index}"),
+        )
+        field = ft.Row([ft.Container(field, expand=True), arrow], spacing=px(2))
     return ft.Container(
         ft.Row(
             [label, ft.Container(field, expand=True)],
@@ -489,7 +566,7 @@ def _box(
     index = form.fields.index(box)
     if focused and form.keyboard and not box.choices:
         return _system_box(form, box, look, act)
-    if box.choices:  # a ▾ says a tap opens its list
+    if box.choices:  # a ▾ (the Nspire's ▸) says a tap opens its list
         inside: ft.Control = ft.Row(
             [
                 ft.Text(
@@ -501,7 +578,9 @@ def _box(
                     expand=True,
                 ),
                 ft.Text(
-                    "▴" if focused and form.listing else "▾",
+                    ("▼" if look.plain else "▴")
+                    if focused and form.listing
+                    else ("▸" if look.plain else "▾"),
                     size=px(VALUE),
                     color=theme.screen_text,
                 ),
@@ -584,13 +663,13 @@ def _options(
             ),
             lambda choice=choice: act(f"pick:{choice}"),
         )
-        for choice, label in box.choices
+        for choice, label in form.options()
     ]
     # Its own window, scrolled by a drag or the wheel, opening with the chosen option in view
     view = max(px(BOX), where.height - px(4) - 2)
     total = len(items) * px(BOX)
     most = max(0.0, total - view)
-    chosen = next((n for n, (choice, _) in enumerate(box.choices) if choice == value), 0)
+    chosen = next((n for n, (choice, _) in enumerate(form.options()) if choice == value), 0)
     shift = [max(0.0, min(most, chosen * px(BOX) - (view - px(BOX)) / 2))]
     column = ft.Container(ft.Column(items, spacing=0, tight=True), left=0, right=0, top=-shift[0])
     dragged: list[float] = [0.0, 0.0]
