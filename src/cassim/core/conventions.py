@@ -41,6 +41,9 @@ class Conventions:
     negative_sum_out: bool = False
     # a matrix written with each row in brackets, `[[1,2][3,4]]`, not `[1,2;3,4]`
     bracketed_rows: bool = False
+    # a logarithm over ln(10) written as the common logarithm: `log(2)` (shown `log₁₀(2)`), not
+    # `ln(2)/ln(10)`
+    common_log: bool = False
     # Arbitrary constants written as a call, by kind: `{"n": "constn"}` writes the integer `@n1`
     # as `constn(1)` and `{"c": "const"}` the constant `c1` as `const(1)`. Not given, the name is
     # written as it is (`@n1`, shown `n1`; `c1`).

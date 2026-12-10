@@ -86,7 +86,7 @@ def test_elementary(line, wanted):
 def test_symbolic_results_print_as_ti_does():
     assert text("abs(x-1)") == "abs(x-1)"
     assert text("arcsin(x)") == "sin⁻¹(x)"
-    assert text("log(7)") == "ln(7)/ln(10)"
+    assert text("log(7)") == "log(7)"  # drawn log₁₀(7) (emulator run 9, R9-A3)
     assert text("arcsinh(1)") == "sinh⁻¹(1)"
     assert text("arcsinh(0)") == "0"
 

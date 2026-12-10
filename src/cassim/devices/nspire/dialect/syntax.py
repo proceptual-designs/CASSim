@@ -53,4 +53,6 @@ SYNTAX = Syntax(
     # Typed on the keyboard, `sin^-1(x)` is the inverse sine, not `1/sin`; `sin(x)^-1` is not.
     caret_inverse=r"(sin|cos|tan|sec|csc|cot)(h?)\^(?:-1|\(-1\))(?=\()",
     arrow_name=r"(freqTable|list|mat|exp|P|R)(?:▶|►|@>)(list|mat|Rx|Ry|Pr|Pθ|Ptheta)(?=\()",
+    own_name_call_errors=True,  # `x(4-x)` (tutorials check, T15)
+    sum_argument_factored=True,  # `f(x+h)` is `(x+h)·(x+h-3)` (tutorials check, T10)
 )

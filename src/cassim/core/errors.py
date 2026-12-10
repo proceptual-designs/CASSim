@@ -46,6 +46,9 @@ NOT_A_FUNCTION = -12
 INTERNAL = -13
 # A function defined in terms of itself: the ClassPad refuses it at Define (its check 2, G3).
 CIRCULAR = -14
+# Ours: a name called with itself in its arguments, `x(x+1)`, which reads as a product typed
+# without its `*`; the Nspire refuses it (tutorials check, T15).
+IMPLIED_MULTIPLY = -15
 NON_REAL = 800  # TI's number for a non-real result in Real mode
 
 
@@ -59,6 +62,9 @@ NUMERIC_SOLUTION = "Solved numerically: there may be other solutions"
 # solve; and a `|` condition that is not a variable compared with a constant.
 DOMAIN_WIDER = "The result may be defined for values where the input is not"
 MORE_SOLUTIONS = "Not solved: there may be solutions; try a guess or bounds"
+# CASSim's own wording: fMin found its answer where an exponential shrinks to nothing, and the
+# device warns that a value too small for it was taken as zero (emulator run 9, R9-A4).
+UNDERFLOW = "A value too small to represent was taken as 0"
 CONSTRAINT_IGNORED = (
     "The condition may not have been used: compare the variable with a number, as in x>0 and x<5"
 )

@@ -329,9 +329,9 @@
         {
           "say": "Type f(x+h) and press [enter].",
           "do": [{"type": "f(x+h)"}, {"key": "enter"}],
-          "done": {"result": "(h+x)^2-3*h-3*x"},
+          "done": {"result": "(h+x)*(h+x-3)"},
           "why": "A function takes an expression as readily as a number, as in first principles.",
-          "expect": "(h+x)^2-3*h-3*x"
+          "expect": "(h+x)*(h+x-3)"
         }
       ],
       "challenge": {

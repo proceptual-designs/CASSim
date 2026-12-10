@@ -13,6 +13,7 @@ CONVENTIONS = Conventions(
     function_names=MappingProxyType(
         {
             "log": "ln",
+            "CommonLog": "log",
             "Abs": "abs",
             "asin": "sin⁻¹",
             "acos": "cos⁻¹",
@@ -37,6 +38,7 @@ CONVENTIONS = Conventions(
     integers_before_pi=True,  # `n2·π`, `(2·n1-1)·π/2` (emulator run 6, R6-B2, R6-B3)
     positive_first_beside_exponential=True,  # `(1-x)·ⅇ^(-x)` (emulator run 6, R6-B4)
     negative_sum_out=True,  # `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4, K7)
+    common_log=True,  # `log₁₀(2)`, typed `log(2)` (emulator run 9, R9-A3, R9-A7)
     # bold upright ⅇ, bold italic ⅈ, `undef`; `and`/`or` between conditions; `sin⁻¹`; `ln`
     latex_constants=MappingProxyType(
         {"e": r"\mathbf{e}", "i": r"\boldsymbol{i}", "undefined": r"\text{undef}"}

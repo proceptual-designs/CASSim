@@ -71,6 +71,12 @@ class Syntax:
     empty_argument_is_ans: bool = False
     # Define refuses a function that calls itself, even through another (the ClassPad)
     refuses_circular: bool = False
+    # A name called with itself in its arguments, `x(4-x)`, is an error rather than an unknown
+    # function: it was probably meant as a product (the Nspire)
+    own_name_call_errors: bool = False
+    # A function of a sum whose value has that sum as a factor is written with it taken out:
+    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (the Nspire)
+    sum_argument_factored: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
