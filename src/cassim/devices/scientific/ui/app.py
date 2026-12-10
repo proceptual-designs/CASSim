@@ -753,8 +753,8 @@ class ScientificApp:
             "S", "A", "M", "STO", "RCL", "hyp", "STAT", "D", "R", "G", "FIX", "SCI", "Math", "Disp"
         )  # fmt: skip
         marks = {"S": self.shown_layout.shift_mark, "A": self.shown_layout.alpha_mark}
-        if self.shown_layout.dialect == "sharp":
-            marks["hyp"] = "HYP"  # as the EL-531 spells it (emulator check 2, D8)
+        if self.shown_layout.dialect in ("sharp", "ti"):
+            marks["hyp"] = "HYP"  # the EL-531 and TI-30XS spell it so (checks 2, D8; 3, E12)
         annunciators = ft.Row(
             [
                 ft.Text(

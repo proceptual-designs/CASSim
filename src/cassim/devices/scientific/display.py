@@ -146,14 +146,21 @@ def decimal(x: float, setup: Setup, eng: int | None = None) -> Seq:  # noqa: PLR
 
 
 def _engineering(d: Decimal, places: int) -> Seq:
-    """The EL-531's ENG display: a power of ten that is a multiple of 3, `places` decimals."""
+    """The EL-531's ENG display: a power of ten that is a multiple of 3, `places` decimals, but
+    no more than ten digits in all (624.0000000×10⁻³ with TAB 9: emulator check 3, D8)."""
     if d == 0:
         return (Text(_fixed(Decimal(0), places)),)
     exp = math.floor(d.adjusted() / 3) * 3
-    mantissa = d.scaleb(-exp).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+
+    def mantissa_at(exp: int) -> Decimal:
+        whole_digits = d.scaleb(-exp).adjusted() + 1
+        shown = max(0, min(places, SIGNIFICANT - whole_digits))
+        return d.scaleb(-exp).quantize(Decimal(1).scaleb(-shown), ROUND_HALF_UP)
+
+    mantissa = mantissa_at(exp)
     if abs(mantissa) >= 1000:  # noqa: PLR2004  rounded up into the next group
         exp += 3
-        mantissa = d.scaleb(-exp).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+        mantissa = mantissa_at(exp)
     return (
         Text(_plain(mantissa, trim=False)),
         Text("×10"),
@@ -312,10 +319,10 @@ def exact(value: Number, setup: Setup, *, mixed: bool) -> Seq | None:
     return None if q is None else fraction(q, setup, mixed=mixed)
 
 
-def dms(x: float, *, degree_marks: bool = False) -> Seq:
+def dms(x: float) -> Seq:
     """Degrees, minutes and seconds (FR-FX-DSP-008): 3°0'0", as the fx-82, SX-II, EL-531 and TI
-    MultiView show it (emulator check 2, A3). `degree_marks` puts ° after all three, as the HP
-    10s showed in check 1 (B6)."""
+    MultiView show it (emulator check 2, A3). The HP 10s shows 3°0°0. with its one mark; CASSim
+    uses the minute and second marks there too (Simon, 2026-12-11)."""
     sign = "−" if x < 0 else ""
     total = Decimal(repr(abs(x))) * 3600
     seconds_total = _significant(total, 12) if total else Decimal(0)
@@ -328,8 +335,7 @@ def dms(x: float, *, degree_marks: bool = False) -> Seq:
     if minutes >= 60:  # noqa: PLR2004
         minutes -= 60
         degrees += 1
-    minute, second = ("°", "°") if degree_marks else ("′", "″")  # noqa: RUF001
-    return (Text(f"{sign}{int(degrees)}°{int(minutes)}{minute}{_plain(seconds)}{second}"),)
+    return (Text(f"{sign}{int(degrees)}°{int(minutes)}′{_plain(seconds)}″"),)  # noqa: RUF001
 
 
 def show(  # noqa: PLR0911, PLR0913
@@ -340,7 +346,6 @@ def show(  # noqa: PLR0911, PLR0913
     mixed: bool | None = None,
     eng: int | None = None,
     prefer_exact: bool = True,
-    degree_marks: bool = False,
 ) -> Seq:
     """The answer line for a value. `form` follows S⇔D, ° ' " and ENG; `mixed` follows
     SHIFT S⇔D (None means the SETUP fraction setting)."""
@@ -357,7 +362,7 @@ def show(  # noqa: PLR0911, PLR0913
     as_mixed = setup.fraction == "ab/c" if mixed is None else mixed
     x = float(value)
     if form == "dms":
-        return dms(x, degree_marks=degree_marks)
+        return dms(x)
     if form == "eng":
         return decimal(x, setup, eng=eng if eng is not None else engineering_exponent(x))
     if form == "percent":  # the TI MultiView's ▸%: 1/5 is 20%

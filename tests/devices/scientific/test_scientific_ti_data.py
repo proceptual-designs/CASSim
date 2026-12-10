@@ -153,7 +153,9 @@ def test_quartiles_follow_the_school_convention() -> None:
 def test_statistics_need_data(layout: L.Layout) -> None:
     state = press(layout, layout_state(layout), *STAT, "1", k.DOWN, k.DOWN, k.EQ)
     assert state.display().title == "STAT"
-    press(layout, state, k.AC, "DATA", *column("1", "2"), k.RIGHT, *column("5"))
+    press(layout, state, k.AC)  # clear on a STAT error goes to the data editor (check 3, E11)
+    assert state.screen == "ti_data"
+    press(layout, state, *column("1", "2"), k.RIGHT, *column("5"))
     press(layout, state, *STAT, "2", k.DOWN, k.DOWN, k.EQ)  # lists of unequal length
     assert state.display().title == "STAT"
 
