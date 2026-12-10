@@ -172,7 +172,7 @@ This cross-cuts every functional area.
 |---|---|---|---|
 | FR-STAT-001 | Plots of numeric data: dot plot, histogram, box plot, scatter and XY line; regression overlays and residuals. | M | T/D |
 | FR-STAT-005 | Plots of categorical data, as General Maths uses them: dot chart, bar chart and pie chart, from a list of categories or from a category list with a summary (count) list; Force Categorical X; split by a second category. | M | T/D |
-| FR-STAT-006 | Several lists on one axis of a Data & Statistics plot (Plot Properties ▸ Add X Variable and Add Y Variable, and the axis box's context menu): a dot or box plot for each X list, stacked on one numeric axis, and a scatter or xy-line plot for each Y list against the X list, each in its own colour; Remove X or Y Variable for each. A regression is fitted to each Y list. | S | T/D |
+| FR-STAT-006 | Several lists on one axis of a Data & Statistics plot (Plot Properties ▸ Add X Variable and Add Y Variable, and the axis box's context menu): a dot plot, box plot or histogram for each X list, stacked on one numeric axis, and a scatter or xy-line plot for each Y list against the X list, each in its own colour; Remove X or Y Variable for each. A regression is fitted to each Y list. | S | T/D |
 | FR-STAT-007 | The ends of a numeric Data & Statistics axis and its tick spacing can be typed over in place, as on a Graphs page: an end sets the window Window Settings shows and a tick value sets the spacing; each change is one undo step of the page. | S | T/D |
 | FR-STAT-002 | OneVar/TwoVar with TI quartile and sd conventions (constraint C-5). | M | T |
 | FR-STAT-003 | Regressions (linear, quadratic, cubic, exponential, power, logistic, etc.) per the corpus. | M | T |

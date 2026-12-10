@@ -440,7 +440,7 @@ def test_a_one_variable_plot_zooms_along_x_only() -> None:
     assert statistics.window is not None
     statistics.perform("zoom:320,200,2,160,100")
     xmin, xmax, _, _ = statistics.window
-    assert xmax - xmin == pytest.approx(9 - 1 + 0.8)  # the 5% padding each side, back again
+    assert xmax - xmin == pytest.approx(9 - 1 + 1.6)  # a tenth's padding each side (R9-C4)
 
 
 def test_the_wheel_and_a_pinch_send_a_zoom_and_one_finger_still_drags() -> None:

@@ -1831,46 +1831,46 @@ class AppState:
             return None
         if target in statistics_menus.TARGETS:  # a box, a bar or a regression (stats4, R5-G2)
             return statistics_menus.context_menu(statistics, target)
-        zoom = MenuItem(
-            "Zoom",
-            items=(MenuItem("Zoom - data", "statistics", "zoom-data"),),
-        )
-        # an axis's box: Add and Remove for its lists (a guess at the device's items, R9-H6)
+        window = statistics.plot_type not in (PlotType.DOT_CHART, PlotType.BAR, PlotType.PIE)
+        # an axis's box and the plot area, as the device numbers them (emulator run 9, R9-H6
+        # and R9-FU-H6: a right-click or ctrl+menu give the same)
         if target == "x":
             return MenuItem(
                 "X axis",
                 items=(
-                    statistics_menus.add_variable(statistics, "x"),
-                    statistics_menus.remove_variable(statistics, "x"),
                     MenuItem(
                         "Force categorical X"
                         if not statistics.categorical_x
                         else "Force numeric X",
                         "statistics",
                         "toggle-force-x",
+                        key="1",
                         enabled=bool(statistics.x_name) and not statistics.more_x,
                     ),
-                    zoom,
+                    statistics_menus.remove_variable(statistics, "x", "2"),
+                    statistics_menus.zoom("3", window=window),
                 ),
             )
         if target == "y":
             return MenuItem(
                 "Y axis",
                 items=(
-                    statistics_menus.add_variable(statistics, "y"),
-                    statistics_menus.remove_variable(statistics, "y"),
-                    zoom,
+                    statistics_menus.add_variable(statistics, "y", "1"),
+                    MenuItem("Force categorical Y", key="2", enabled=False),  # not built
+                    statistics_menus.remove_variable(statistics, "y", "3"),
+                    statistics_menus.zoom("4", window=window),
                 ),
             )
         items = (
+            statistics_menus.zoom("1", window=window),
             MenuItem(
                 "Connect data points",
                 "statistics",
                 "toggle-connect",
+                key="2",
                 enabled=bool(statistics.y_name)
                 and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
             ),
-            zoom,
         )
         return MenuItem("Point" if target == "point" else "Plot", items=items)
 

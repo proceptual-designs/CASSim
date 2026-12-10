@@ -1,5 +1,5 @@
 # Requirements traced here: FR-STAT-001, FR-STAT-006, FR-STAT-007
-"""Data & Statistics plots: bold box plots, axis values that can be typed over, and several
+"""Data & Statistics plots: box plots, axis values that can be typed over, and several
 lists on one axis (Simon's feedback, 2026-12-05)."""
 
 import itertools
@@ -29,24 +29,24 @@ def _shapes(data: PlotData, width: float = 320, height: float = 220):
     return [shape for layer in plot_scene(data, width, height).layers for shape in layer.shapes]
 
 
-def test_a_box_plot_is_a_filled_box_with_bold_dark_lines() -> None:
-    """FR-STAT-001 (Simon; R8-C5's shot): an opaque box, a black outline, median and whiskers
-    at least 2 pixels wide, and no whisker caps."""
+def test_a_box_plot_is_a_filled_box_with_thin_dark_lines() -> None:
+    """FR-STAT-001 (R8-C5's shot; emulator run 9, R9-H10): an opaque box, a black outline,
+    median and whiskers one pixel wide, the median no wider, and no whisker caps."""
     shapes = _shapes(PlotData(plot_type=PlotType.BOX, x_name="xs", x=XS))
     (outline,) = [shape for shape in shapes if isinstance(shape, Box)]
     assert outline.stroke == INK_LINE
-    assert outline.stroke.width >= 2
+    assert outline.stroke.width == 1
     (fill,) = [shape for shape in shapes if isinstance(shape, Fill)]
     assert fill.opacity >= 0.8
     data_lines = [
         shape for shape in shapes if isinstance(shape, Segments) and shape.stroke.colour == "ink"
     ]
     whiskers, median = data_lines[-2:]
-    assert whiskers.stroke.width >= 2
+    assert whiskers.stroke.width == 1
     assert len(whiskers.points) == 4  # the two whiskers, no caps
-    assert median.stroke.width > whiskers.stroke.width
-    # as tall as about two fifths of the plot, as on the device
-    assert outline.height >= 0.3 * (220 - 38 - 16)
+    assert median.stroke.width == whiskers.stroke.width
+    # half as tall as the plot, as on the device (R9-H10)
+    assert outline.height == pytest.approx(0.5 * (220 - 38 - 16))
 
 
 def test_histogram_and_bar_edges_are_dark() -> None:
@@ -157,8 +157,46 @@ def test_several_x_lists_stack_dot_plots_and_keep_which_list_each_point_is_of() 
     first = [point for point in points if point.series == 0]
     second = [point for point in points if point.series == 1]
     assert max(p.screen_y for p in first) < min(p.screen_y for p in second)
-    dots = [shape for shape in _shapes(data) if isinstance(shape, Dots)]
+    dots = [shape for shape in _shapes(data) if isinstance(shape, Dots) and shape.size == 7]
     assert [dot.colour for dot in dots] == ["curve1", "curve4"]
+
+
+def test_stacked_plots_name_each_list_upwards_at_the_left_and_the_axis_has_a_legend() -> None:
+    """FR-STAT-006 (emulator run 9, R9-H2): each band's list name is written upwards at the
+    left, level with its plot; the axis's box is a legend, a dot of each colour then its name;
+    each box is half as tall as its band."""
+    data = PlotData(plot_type=PlotType.BOX, x_name="xs", x=XS, more_x=(("zs", ZS),))
+    shapes = _shapes(data, 320, 220)
+    names = [s for s in shapes if isinstance(s, Label) and s.rotate and s.text in ("xs", "zs")]
+    assert [name.text for name in names] == ["xs", "zs"]
+    assert names[0].x < 48
+    assert names[0].y < names[1].y
+    legend = [s for s in shapes if isinstance(s, Dots) and s.size == 8]
+    assert [dot.colour for dot in legend] == ["curve1", "curve4"]
+    assert not any(isinstance(s, Label) and s.text == "xs, zs" for s in shapes)
+    boxes = [s for s in shapes if isinstance(s, Box)]
+    band = (220 - 38 - 16) / 2
+    assert all(box.height == pytest.approx(band / 2) for box in boxes)
+
+
+def test_outliers_are_circles_of_the_plots_colour_with_a_dark_edge() -> None:
+    """R9-H10: `zs`'s 30 is drawn in the box's own colour, edged in the ink colour."""
+    data = PlotData(plot_type=PlotType.BOX, x_name="zs", x=ZS, x_colours=("curve4",))
+    dots = [shape for shape in _shapes(data) if isinstance(shape, Dots)]
+    assert [(dot.colour, len(dot.points)) for dot in dots] == [("ink", 1), ("curve4", 1)]
+    assert dots[0].size > dots[1].size
+    (fill,) = [shape for shape in _shapes(data) if isinstance(shape, Fill)]
+    assert fill.colour == "curve4"
+
+
+def test_several_x_lists_draw_stacked_histograms() -> None:
+    """R9-H3: Histogram is live with two X lists; CASSim stacks a histogram for each."""
+    data = PlotData(plot_type=PlotType.HISTOGRAM, x_name="xs", x=XS, more_x=(("zs", ZS),))
+    fills = [shape for shape in _shapes(data) if isinstance(shape, Fill)]
+    assert {fill.colour for fill in fills} == {"curve1", "curve4"}
+    xs_top = min(y for fill in fills if fill.colour == "curve1" for _, y in fill.points)
+    zs_top = min(y for fill in fills if fill.colour == "curve4" for _, y in fill.points)
+    assert xs_top < zs_top
 
 
 def test_several_y_lists_are_scatter_plots_in_their_own_colours() -> None:
