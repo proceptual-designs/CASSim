@@ -12,7 +12,9 @@ def test_page_number_and_document_name_are_grouped_before_the_clear_centre() -> 
     view = CalculatorView(state)
     view.refresh()
 
-    column = view.control.content
+    screen = view.control.content  # the page, then the dialog layer over the whole screen
+    assert isinstance(screen, ft.Stack)
+    column = screen.controls[0]
     assert isinstance(column, ft.Column)
     title_bar = column.controls[0]
     assert isinstance(title_bar, ft.Container)
