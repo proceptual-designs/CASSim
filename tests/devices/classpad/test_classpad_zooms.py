@@ -55,8 +55,16 @@ def test_auto_square_integer_and_round() -> None:
     whole = zooms.integer(DEFAULT_WINDOW)
     assert whole == Window(-154, 154, -92, 92)
     assert zooms.integer(Window(0.4, 10.4, -3, 3)).x_min == 5 - 154
-    tidy = zooms.rounded(Window(-7.71234, 7.70987, -1, 1))  # a dot is about 0.05
-    assert (tidy.x_min, tidy.x_max) == (-7.71, 7.71)
+
+
+def test_round_keeps_the_centres_and_rounds_both_dots() -> None:
+    """Emulator check 4, P7: x's dot to one figure, 154 dots each side of x's centre; y's dot
+    (y max - y min)/92 to one figure, 92 dots each side (the y rule is a guess fitting all
+    three windows the emulator was given)."""
+    assert zooms.rounded(DEFAULT_WINDOW) == Window(-7.7, 7.7, -9.2, 9.2)
+    assert zooms.rounded(Window(-3, 3, -5, 5)) == Window(-3.08, 3.08, -9.2, 9.2)
+    assert zooms.rounded(Window(-1, 10, -2, 2)) == Window(-1.66, 10.66, -3.68, 3.68)
+    assert zooms.dots(zooms.rounded(Window(-1, 10, -2, 2))) == pytest.approx((0.04, 0.04))
 
 
 def test_box_zooms_into_the_rectangle_dragged() -> None:
