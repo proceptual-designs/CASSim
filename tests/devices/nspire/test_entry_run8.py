@@ -145,12 +145,37 @@ def test_a_stray_closing_bracket_adds_an_opening_one_at_the_start() -> None:
     assert editor.pos == len("((abc)")
 
 
-def test_backspace_after_a_paired_bracket_takes_only_that_one() -> None:
-    """What the device does is not known: CASSim deletes only the bracket before the cursor."""
+def test_backspace_on_a_typed_pair_deletes_both_brackets() -> None:
+    """Run 10, R10-B5: `(` then `2+3` is `(2+3)`; Home, Right, backspace leaves `2+3`. A stray
+    `)` that made `(abc)` goes with its `(` too, and so does the `)` of a typed `(`."""
     editor = _nspire_editor()
     editor.insert_text("(")
     editor.backspace()
-    assert editor.linear() == ")"
+    assert editor.linear() == ""
+    editor.insert_text("(2+3")
+    assert editor.linear() == "(2+3)"
+    editor.home()
+    editor.right()
+    editor.backspace()
+    assert (editor.linear(), editor.pos) == ("2+3", 0)
+    editor.end()
+    editor.insert_text(")")
+    assert editor.linear() == "(2+3)"
+    editor.backspace()
+    assert (editor.linear(), editor.pos) == ("2+3", len("2+3"))
+    editor = _nspire_editor()
+    editor.insert_text("(x")
+    editor.right()  # past the `)` the `(` brought
+    editor.backspace()
+    assert (editor.linear(), editor.pos) == ("x", 1)
+
+
+def test_backspace_on_a_pasted_bracket_takes_only_that_one() -> None:
+    """A bracket a menu pasted, or one in a line not typed as a pair, is deleted alone."""
+    editor = _nspire_editor()
+    editor.paste(list("solve()"))
+    editor.backspace()
+    assert editor.linear() == "solve("
 
 
 def test_a_bracket_in_quotes_is_not_paired() -> None:
