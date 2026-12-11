@@ -63,7 +63,13 @@ SHARE_PREFIX = "doc="  # a share link is the same for every device; its JSON nam
 MAX_FRAGMENT = 2000
 MAX_JSON = 200_000
 MAX_HISTORY = 30
-FX82_HISTORY = 15  # the fx-82's ▲ reached 15 short entries (emulator check 3, A1)
+# The fx-82 and SX-II keep calculations in a memory, not a fixed count (emulator checks 3 and
+# 4): an approximation in which each one costs its entry's length (in items) plus a fixed
+# overhead, and the oldest go once the total passes the calculator's budget. It reproduces
+# what was seen: the fx-82 reaches 15 short entries (`26`, `27`, …) but 7 long ones
+# (`123456789×987654321`), and the SX-II 16 short ones.
+HISTORY_OVERHEAD = 14
+HISTORY_MEMORY: dict[str, int] = {"casio": 240, "sx2": 256}
 MAX_STAT_ROWS = 40
 MAX_TABLE_ROWS = 30
 GRID_ROWS = 3  # data rows the LCD shows at once
@@ -527,7 +533,7 @@ class ScientificState:
         if target:
             self.variables[target] = number(value)
         self.history.append(HistoryEntry(copy.deepcopy(self.editor.items), value))
-        del self.history[: -self.history_limit()]
+        self._trim_history()
         self.history_index = len(self.history) - 1
         self._show(value)
         # an answer from ° ' " comes in them, except on the TI and the HP 10s, whose ° ' " key
@@ -538,9 +544,16 @@ class ScientificState:
         if isinstance(items[-1], Tok) and items[-1].id in ti.CONVERSION_MARKS:
             ti.convert(self, items[-1].id)
 
-    def history_limit(self) -> int:
-        """How many calculations ▲ reaches: 15 on the fx-82 (emulator check 3, A1)."""
-        return FX82_HISTORY if self.dialect == "casio" else MAX_HISTORY
+    def _trim_history(self) -> None:
+        """Drop the oldest calculations: past 30, or on the fx-82 and SX-II past their memory
+        (HISTORY_MEMORY; the newest one always stays)."""
+        del self.history[:-MAX_HISTORY]
+        budget = HISTORY_MEMORY.get(self.dialect)
+        if budget is None:
+            return
+        used = sum(len(entry.items) + HISTORY_OVERHEAD for entry in self.history)
+        while len(self.history) > 1 and used > budget:
+            used -= len(self.history.pop(0).items) + HISTORY_OVERHEAD
 
     def _set_ans(self, value: Number) -> None:
         self.variables["PreAns"] = self.variables["Ans"]
@@ -704,9 +717,12 @@ class ScientificState:
         the fx-82 and SX-II STO adds →A to the end of the entry and runs it (2→A, and 2:A×3
         runs 2 then A×3→A: emulator check 3, A4)."""
         casio = self.dialect in ("casio", "sx2")
-        if casio and not self.showing_result and not self.editor.is_empty():
-            self.editor = Editor([*self.editor.items, Tok("→"), Tok(name)])
-            self.execute()
+        if casio and not self.showing_result:
+            # on an empty line (after AC) the fx-82 shows nothing and stores nothing (emulator
+            # check 4, A2); the SX-II is taken to do the same
+            if not self.editor.is_empty():
+                self.editor = Editor([*self.editor.items, Tok("→"), Tok(name)])
+                self.execute()
             return
         if not self.showing_result and not self.editor.is_empty():
             self.execute()
@@ -1259,6 +1275,10 @@ class ScientificState:
                 options = ("0:SD", "1:LINE", "2:QUAD", "3:EXP", "4:LOG", "5:PWR", "6:INV")
                 pick = lambda n: self._enter_stat_calc(SHARP_STAT_TYPES[n])  # noqa: E731
                 return MenuSpec("STAT", options, pick, numbers="0123456")
+            case "sh_setup" if self.setup.disp == "Norm":
+                # TAB has no number and its key does nothing until FIX, SCI or ENG is set
+                # (emulator check 4, D1)
+                return MenuSpec("SET UP", ("0:FSE", "TAB"), self._sh_pick_setup, numbers="0")
             case "sh_setup":
                 return MenuSpec("SET UP", ("0:FSE", "1:TAB"), self._sh_pick_setup, numbers="01")
             case "sh_fse":
@@ -1911,6 +1931,7 @@ class ScientificState:
             mixed=self.mixed,
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
+            surd_first=self.dialect == "ti",
         )
         if self.dialect in ("ms", "sharp", "ti"):
             shown = fmt.ten_digits(shown, rounded=self.dialect == "ti")  # 0.333333333
