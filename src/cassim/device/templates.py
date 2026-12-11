@@ -41,6 +41,8 @@ class Kind(StrEnum):
     PRODUCT = "product"  # variable, lower, upper, expression
     LIMIT = "limit"  # variable, point, direction (+ or -, may be empty), expression
     LIST = "list"  # the elements of {a, b, c}; typing a comma starts the next one
+    GAMMA = "gamma"  # argument (the ClassPad's Γ(□))
+    FOURIER = "fourier"  # variable, expression, parameter (the ClassPad's F□(□)[□])
 
 
 type Writer = Callable[[list[str], int], str]  # slots' text (Tab order) and a grid's columns
@@ -192,6 +194,15 @@ SPECS: dict[Kind, Spec] = {
         lambda s, _: r"\left\{" + r",\,".join(s) + r"\right\}",
         lambda s, _: "{" + ",".join(s) + "}",
         grid=0,
+    ),
+    # The ClassPad's own (its Advance keyboard); no call here, so the Nspire's `gamma(` text is
+    # not read back as a template: the ClassPad's dialect registers the calls
+    Kind.GAMMA: Spec(1, lambda s, _: rf"\Gamma\left({s[0]}\right)", Call("gamma", (0,)).write),
+    Kind.FOURIER: Spec(
+        3,
+        lambda s, _: rf"F_{{{s[0]}}}\left({s[1]}\right)\left[{s[2]}\right]",
+        Call("fourier", (1, 0, 2)).write,
+        walked=True,
     ),
 }
 

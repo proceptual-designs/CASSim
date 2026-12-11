@@ -2375,7 +2375,7 @@ def test_catalog_commands_are_typed_with_a_space() -> None:
 def test_the_catalog_lists_the_advance_keyboards_functions() -> None:
     names = {entry.name for entry in catalog_list.entries()}
     assert {"int(", "nPr(", "nCr(", "rSolve("} <= names
-    assert "gamma(" not in names  # typed by its key, but not worked out: not listed
+    assert {"gamma(", "fourier("} <= names  # worked out since check 3, N14
 
 
 def test_the_catalog_keeps_its_state_through_the_keyboards() -> None:

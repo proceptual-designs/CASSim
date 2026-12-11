@@ -629,3 +629,22 @@ def _inverse_poisson(host: Host, args: list[Value]) -> Value:
         if below >= area - _AREA_TOLERANCE:
             return Expr(cas.integer(count))
     return Expr(cas.integer(last))
+
+
+@eager("gamma", 1, 1, into=CATALOG)
+def _gamma(_host: Host, args: list[Value]) -> Value:
+    """Γ, from the Advance keyboard's template (check 3, N14: `Γ(5)` is 24)."""
+    return map_value(lambda value: Expr(cas.gamma(raw_of(value))), args[0])
+
+
+_FOURIER_PARAMETER = 1  # the fourth argument when none is given (the template's own: N14)
+
+
+@eager("fourier", 3, 4, into=CATALOG)
+def _fourier(_host: Host, args: list[Value]) -> Value:
+    """`fourier(f(x),x,ω[,n])` (check 3, N14: `fourier(t,x,1,1)` is 0)."""
+    n = cas.real_float(raw_of(args[3])) if len(args) > 3 else _FOURIER_PARAMETER  # noqa: PLR2004
+    if n is None or n != int(n):
+        raise TIError(DATA_TYPE)
+    found = cas.fourier(raw_of(args[0]), raw_of(args[1]), raw_of(args[2]), int(n))
+    return Unevaluated("fourier", tuple(args)) if found is None else Expr(found)

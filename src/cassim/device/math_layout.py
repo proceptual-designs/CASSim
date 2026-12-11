@@ -839,6 +839,19 @@ def _set_solve_system(s: _Slots) -> Atom:
     return _atom("inner", _beside([_fenced(rows, "{", "|", s.size), s(2)]))
 
 
+def _set_gamma(s: _Slots) -> Atom:
+    """Γ(□), as a function name and its bracket."""
+    return _atom("inner", _beside([_char_box(MAIN, "Γ", s.size), _fenced(s(0), "(", ")", s.size)]))
+
+
+def _set_fourier(s: _Slots) -> Atom:
+    """F□(□)[□]: an italic F with the variable below it, the expression in round brackets
+    and the parameter in square ones (ClassPad check 3, N14)."""
+    name = _scripts(_char_box(ITALIC, "F", s.size), None, s(0, s.size.lowered()), s.size)
+    parts = [name, _fenced(s(1), "(", ")", s.size), _fenced(s(2), "[", "]", s.size)]
+    return _atom("inner", _beside(parts))
+
+
 def _set_list(s: _Slots) -> Atom:
     parts: list[Atom] = []
     for slot in range(len(s)):
@@ -954,6 +967,8 @@ _TEMPLATES: dict[Kind, Callable[[_Slots], Atom]] = {
     Kind.PRODUCT: lambda s: _series(s, "∏"),
     Kind.LIMIT: _set_limit,
     Kind.LIST: _set_list,
+    Kind.GAMMA: _set_gamma,
+    Kind.FOURIER: _set_fourier,
 }
 # Every kind this sets; a test checks it against `Kind`, so a new kind cannot fall through unseen
 SET_KINDS = frozenset(_TEMPLATES)

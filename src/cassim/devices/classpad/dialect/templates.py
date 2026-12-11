@@ -70,6 +70,10 @@ OWN: dict[Kind, Spec] = {
     Kind.DERIVATIVE_N: _called(Kind.DERIVATIVE_N, Call("diff", (2, 1, 0))),
     # read back from the three-argument form; one with a direction stays a call
     Kind.LIMIT: replace(SPECS[Kind.LIMIT], linear=_limit, call=Call("lim", (3, 0, 1))),
+    # the Advance keyboard's Γ(□) and F□(□)[□]; the Fourier template copies with a fourth
+    # argument 1, `fourier(t,x,1,1)` for F_x(t)[1] (check 3, N14: which box is which a guess)
+    Kind.GAMMA: _called(Kind.GAMMA, Call("gamma", (0,))),
+    Kind.FOURIER: _called(Kind.FOURIER, Call("fourier", (1, 0, 2, "1"))),
 }
 
 register(NAME, OWN)

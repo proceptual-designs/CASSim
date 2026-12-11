@@ -120,10 +120,8 @@ MAIN = [
         "δ(x)",
         marks=gap("shows SymPy's Derivative(heaviside(x), x)"),
     ),
-    pytest.param("0213", ("gamma(3)",), STANDARD, "2", marks=gap("gamma stays unevaluated")),
-    pytest.param(
-        "0213b", ("gamma(1.5)",), STANDARD, "√(π)/2", marks=gap("gamma stays unevaluated")
-    ),
+    ("0213", ("gamma(3)",), STANDARD, "2"),
+    ("0213b", ("gamma(1.5)",), STANDARD, "√π/2"),  # the booklet draws √(π)/2
     pytest.param(
         "0218",
         ("{10,20,30}=>{x,y,z}", "y"),

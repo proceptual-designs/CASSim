@@ -115,7 +115,7 @@ def test_a_dialects_template_must_keep_the_kinds_slots() -> None:
 def test_every_template_key_is_on_a_keyboard_and_names_a_template() -> None:
     labels = {
         k.label
-        for name in ("Math1", "Math2", "Math3", "Trig")
+        for name in ("Math1", "Math2", "Math3", "Trig", "Advance")
         for row in keyboards.keyboard(name).rows
         for k in row
     }
@@ -766,3 +766,39 @@ def test_math1s_brace_key_makes_two_equations_and_a_box_for_the_variables() -> N
     assert app.entry_text() == "solve({2x+y=7,x-y=2},{x,y})"
     key(app, "Enter")
     assert last(app) == ("solve({2x+y=7,x-y=2},{x,y})", "{x=3,y=1}")
+
+
+def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calculate() -> None:
+    """Check 3, N14: Γ(□) and F□(□)[□] are 2D templates; Γ(5) is 24 and F_x(t)[1] is 0, and
+    they are kept as `gamma(5)` and `fourier(t,x,1,1)`."""
+    app = started(line=False)
+    app.show_keyboard("Advance")
+    tap(app, "Γ")
+    (node,) = app.entry2d.editor.root
+    assert isinstance(node, Template)
+    assert node.kind is Kind.GAMMA
+    key(app, "5", "Enter")
+    assert last(app) == ("gamma(5)", "24")
+    tap(app, "ℱ")  # noqa: RUF001 (the key's label)
+    key(app, "x", "Arrow Right", "t", "Arrow Right", "1")
+    assert app.entry_text() == "fourier(t,x,1,1)"
+    key(app, "Enter")
+    assert last(app) == ("fourier(t,x,1,1)", "0")
+    app.start_editing(1)  # the history reads it back as the template
+    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FOURIER]
+
+
+@pytest.mark.parametrize(
+    ("entry", "result"),
+    [
+        ("gamma(1/2)", "√π"),
+        ("gamma(5/2)", "3*√π/4"),
+        ("gamma(x)", "gamma(x)"),
+        ("fourier(ⅇ^(-x^2),x,w,0)", "ⅇ^(-w^2/4)*√2/2"),
+        ("fourier(sin(x),x,w,1)", "fourier(sin(x),x,w,1)"),  # not worked out: kept
+    ],
+)
+def test_gamma_and_fourier_values(entry: str, result: str) -> None:
+    app = started()
+    type_entry(app, entry)
+    assert last(app)[1] == result

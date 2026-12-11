@@ -3175,3 +3175,36 @@ def remainder(left: Raw, right: Raw) -> Raw:
 def is_prime(raw: Raw) -> bool | None:
     """Whether a whole number is prime; None if `raw` is not a whole number."""
     return bool(sp.isprime(raw)) if raw.is_Integer else None
+
+
+def gamma(raw: Raw) -> Raw:
+    """Γ: `gamma(5)` is 24, `gamma(1/2)` is √π; a symbol's stays unevaluated."""
+    return sp.gamma(raw)
+
+
+# The Fourier transform's constants (a, b) for its parameter n, 0 to 4: modern physics, pure
+# mathematics, probability, classical physics and signal processing (the ClassPad's guide)
+_FOURIER = {0: (0, 1), 1: (1, -1), 2: (1, 1), 3: (-1, 1), 4: (0, -2 * sp.pi)}
+
+
+def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | None:
+    """The Fourier transform of `expression` in `variable`, at `parameter`, with the constants
+    of `n`: √(|b|/(2π)^(1-a))·∫f(x)·ⅇ^(ⅈ·b·ω·x)dx. None when SymPy cannot do it, or `n` is not
+    one of 0 to 4."""
+    constants = _FOURIER.get(n)
+    if constants is None or not isinstance(variable, sp.Symbol):
+        return None
+    a, b = constants
+    k = sp.Dummy("k")
+    if not expression.has(variable):  # a constant's transform is a delta at 0
+        found = expression * sp.DiracDelta(k)
+    else:
+        try:
+            found = sp.fourier_transform(expression, variable, k, simplify=True)
+        except NotImplementedError, ValueError, TypeError:
+            return None
+    # SymPy gives 0 for some it cannot integrate (sin(x), whose transform is two deltas)
+    if found.has(sp.FourierTransform) or (found == 0 and expression != 0):
+        return None
+    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
+    return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))

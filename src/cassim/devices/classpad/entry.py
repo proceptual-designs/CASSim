@@ -50,7 +50,9 @@ TEMPLATES: dict[str, str] = {
     "[■;■]": "matrix:2,1",
     "[■■;■■]": "matrix:2,2",
     "{■■": "piecewise:2",
-    "{■": "solve_system",  # two equations and a box for the variables (tutorials check, CT14)
+    "{■": "solve_system",
+    "ℱ": "fourier",  # noqa: RUF001 (the key's own label) F□(□)[□] (check 3, N14)
+    "Γ": "gamma",  # two equations and a box for the variables (tutorials check, CT14)
 }
 # The boxes ▶ goes through, in order, where they are not simply the template's slots in turn:
 # an integral's integrand then its variable, its bounds only by a tap (check 2, K4); a sum's and

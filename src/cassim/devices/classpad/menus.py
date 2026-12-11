@@ -209,6 +209,7 @@ READY = frozenset(
         "fMax",
         "fMin",
         "fPDf",
+        "fourier",
         "factor",
         "gcd",
         "im",
