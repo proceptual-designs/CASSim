@@ -83,7 +83,7 @@ Changed:
 
 - **fx-82 and SX-II history** (A1, B3): the history is limited by memory, not a count. The fx-82 reaches 15 short calculations (`26` … `40`) but only 7 long ones (`123456789×987654321` and the like); the SX-II reaches 16 short ones. CASSim models this as an approximation: each calculation costs its entry's length in items plus 14, and the oldest go once the total passes 240 on the fx-82 or 256 on the SX-II. That reproduces all three counts; other lengths are a guess. The other calculators keep 30. This replaces check 3's "15 calculations".
 - **STO on an empty line** (A2): after AC, SHIFT RCL then a letter shows nothing and stores nothing (A keeps its value). STO on an answer is still `Ans→A`. The SX-II is taken to do the same (not seen).
-- **TI-30XS surd order** (E1): in a sum of a surd and a rational the surd comes first: `(1+√2)÷2` is `(√2+1)/2`, stacked. CASSim puts the rational term last in every exact surd form (the TI-30XS and the surds extra).
+- **TI-30XS surd order** (E1): in a sum of a surd and a rational the surd comes first: `(1+√2)÷2` is `(√2+1)/2`, stacked. CASSim puts the rational term last on the TI MultiView only; the Casio surds extra keeps `(1+√2)/2` (Simon, 2026-12-11: TI only, as no Casio order was checked).
 - **TI errors** (E2): on `DIVIDE BY 0` (and any other error from the home screen) 2nd quit does nothing; clear goes back to the home screen with the entry (`1÷0`) kept for editing, which CASSim already did. STAT and FRQ DOMAIN errors still go to the data editor (check 3).
 - **EL-531 SET UP** (D1): in NORM1 and NORM2 the menu shows `0:FSE` and an unnumbered `TAB` whose key does nothing; `1:TAB` is offered once FIX, SCI or ENG is set.
 

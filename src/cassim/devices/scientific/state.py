@@ -1931,6 +1931,7 @@ class ScientificState:
             mixed=self.mixed,
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
+            surd_first=self.dialect == "ti",
         )
         if self.dialect in ("ms", "sharp", "ti"):
             shown = fmt.ten_digits(shown, rounded=self.dialect == "ti")  # 0.333333333

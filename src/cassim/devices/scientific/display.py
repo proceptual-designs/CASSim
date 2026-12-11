@@ -282,13 +282,14 @@ def _term(coeff: int, radicand: int, pi: int) -> Seq:
     return tuple(nodes)
 
 
-def surd(value: Exact) -> Seq | None:
-    """A surd or π form in natural display, or None if it is too long or not a known shape."""
+def surd(value: Exact, *, surd_first: bool = False) -> Seq | None:
+    """A surd or π form in natural display, or None if it is too long or not a known shape.
+    `surd_first` puts the rational term last, as the TI MultiView writes (√2+1)/2."""
     terms = value.terms
     denominator = math.lcm(*(c.denominator for _, _, c in terms))
     numerators = [(int(c * denominator), r, p) for r, p, c in terms]
-    # the rational term goes last: (√2+1)/2, as the TI-30XS writes it (emulator check 4, E1)
-    numerators.sort(key=lambda term: term[1:] == (1, 0))
+    if surd_first:  # (√2+1)/2 on the TI-30XS (emulator check 4, E1); the Casio extra keeps 1+√2
+        numerators.sort(key=lambda term: term[1:] == (1, 0))
     if _ndigits(denominator, *(n for n, _, _ in numerators), *(r for _, r, _ in numerators)) > (
         MAX_EXACT_DIGITS
     ):
@@ -308,7 +309,7 @@ def surd(value: Exact) -> Seq | None:
     return (Frac(tuple(top), (Text(str(denominator)),)),)
 
 
-def exact(value: Number, setup: Setup, *, mixed: bool) -> Seq | None:
+def exact(value: Number, setup: Setup, *, mixed: bool, surd_first: bool = False) -> Seq | None:
     """The exact form of a value, or None when there is none to show."""
     if isinstance(value, Exact):
         q = value.rational
@@ -316,7 +317,7 @@ def exact(value: Number, setup: Setup, *, mixed: bool) -> Seq | None:
             return fraction(q, setup, mixed=mixed)
         if not (setup.natural_output and setup.surds):
             return None  # the four calculators show surds and π as decimals
-        return surd(value)
+        return surd(value, surd_first=surd_first)
     q = v.recognise_fraction(value)
     return None if q is None else fraction(q, setup, mixed=mixed)
 
@@ -348,6 +349,7 @@ def show(  # noqa: PLR0911, PLR0913
     mixed: bool | None = None,
     eng: int | None = None,
     prefer_exact: bool = True,
+    surd_first: bool = False,
 ) -> Seq:
     """The answer line for a value. `form` follows S⇔D, ° ' " and ENG; `mixed` follows
     SHIFT S⇔D (None means the SETUP fraction setting)."""
@@ -376,7 +378,7 @@ def show(  # noqa: PLR0911, PLR0913
     if whole and setup.disp != "Norm":
         wants_exact = False  # Fix and Sci format whole numbers too; fractions and surds stay
     if wants_exact:
-        shown = exact(value, setup, mixed=as_mixed)
+        shown = exact(value, setup, mixed=as_mixed, surd_first=surd_first)
         if shown is not None:
             return shown
     return decimal(x, setup)
