@@ -416,7 +416,7 @@
       }
     },
     {
-      "id": "exponential-equation",
+      "id": "exponential-and-logarithm-equations",
       "title": "Solve an exponential equation",
       "category": "Algebra",
       "course": ["methods", "specialist"],
@@ -456,7 +456,7 @@
       }
     },
     {
-      "id": "trig-equation",
+      "id": "trig-equations-on-an-interval",
       "title": "Solve a trigonometric equation",
       "category": "Algebra",
       "course": ["methods", "specialist"],
@@ -636,7 +636,7 @@
       }
     },
     {
-      "id": "complex-roots",
+      "id": "roots-of-a-complex-number",
       "title": "Roots of a complex number",
       "category": "Algebra",
       "course": ["specialist"],
@@ -672,7 +672,7 @@
       }
     },
     {
-      "id": "complex-polynomial",
+      "id": "factorise-a-polynomial-over-the-complex-numbers",
       "title": "Factorise a polynomial over the complex numbers",
       "category": "Algebra",
       "course": ["specialist"],
@@ -840,7 +840,7 @@
       }
     },
     {
-      "id": "antiderivative",
+      "id": "find-an-antiderivative",
       "title": "Find an antiderivative",
       "category": "Calculus",
       "course": ["methods", "specialist"],
@@ -953,7 +953,7 @@
       }
     },
     {
-      "id": "area-between-curves",
+      "id": "area-between-two-curves",
       "title": "Area between two curves",
       "category": "Calculus",
       "course": ["methods", "specialist"],
@@ -1010,7 +1010,7 @@
       }
     },
     {
-      "id": "differential-equation",
+      "id": "solve-a-differential-equation",
       "title": "Solve a differential equation",
       "category": "Calculus",
       "course": ["specialist"],
@@ -1358,7 +1358,7 @@
       }
     },
     {
-      "id": "discrete-distribution",
+      "id": "expected-value-and-variance",
       "title": "Mean and variance of a discrete distribution",
       "category": "Probability",
       "course": ["methods", "specialist"],
@@ -1397,7 +1397,7 @@
       }
     },
     {
-      "id": "normal-conditional",
+      "id": "conditional-normal-probability",
       "title": "A conditional normal probability",
       "category": "Probability",
       "course": ["methods", "specialist"],
@@ -1544,7 +1544,7 @@
       }
     },
     {
-      "id": "angle-between-lines",
+      "id": "angle-between-two-lines-in-space",
       "title": "The angle between two lines",
       "category": "Vectors",
       "course": ["specialist"],
