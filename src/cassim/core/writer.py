@@ -83,7 +83,8 @@ def _atom_latex(value: Str | Bool | Void | Empty | Shown, conventions: Conventio
     if isinstance(value, Empty):
         return r"\_"
     if isinstance(value, Shown):
-        return rf"\text{{{value.text}}}"
+        # a whole number kept whole, as getMode's `16` (emulator run 10, R10-O9), is maths
+        return value.text if value.text.isdigit() else rf"\text{{{value.text}}}"
     if isinstance(value, Str):
         return rf"\text{{{value.value}}}"
     if isinstance(value, Bool):

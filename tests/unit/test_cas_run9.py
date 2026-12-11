@@ -72,8 +72,8 @@ def test_common_logarithms_keep_base_ten(line: str, text: str, latex: str) -> No
     assert result(f"{line}-({text})").text == "0"  # the text reads back as the same value
 
 
-def test_other_bases_and_the_classpad_are_unchanged() -> None:
-    assert result("log(3,2)").text == "ln(3)/ln(2)"
+def test_the_classpad_is_unchanged() -> None:
+    """Other bases on the Nspire: `tests/unit/test_cas_run10.py` (R10-O6)."""
     session = Session(dialect=ClassPadDialect())
     assert "log" not in session.eval("log(10,2)").text
 
@@ -122,7 +122,7 @@ def test_nfmax_and_nfmin() -> None:
     assert result("nfMax(sin(x),x,0,3)").text == "1.5707963"
     assert result("nfMax(x^2,x,-1,2)").text == "2."
     assert result("nfMax(sin(x),x)|0<x<3").text == "1.5707963"
-    assert result("nfMax(x,x)").text == "nfMax(x,x)"
+    assert result("nfMax(x,x)").text == "1.ᴇ13"  # the end of the search (run 10, R10-O10)
 
 
 def test_nfmax_searches_between_bounds_when_there_is_no_exact_answer() -> None:

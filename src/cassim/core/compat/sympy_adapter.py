@@ -782,7 +782,8 @@ class _TILatexPrinter(LatexPrinter):
         return joint.join(parts)
 
     def _print_CommonLog(self, e: Any) -> str:  # noqa: ANN401
-        return rf"\log_{{10}}\left({self._print(e.args[0])}\right)"
+        base = self._print(e.args[1]) if len(e.args) > 1 else "10"
+        return rf"\log_{{{base}}}\left({self._print(e.args[0])}\right)"
 
     def _print_And(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_and, r"\wedge", sp.Or)
@@ -893,6 +894,19 @@ def _integers_before_pi(factors: list[Raw]) -> list[Raw]:
     return [*rest[:at], *integers, *rest[at:]]
 
 
+def _angle_multiple(term: Raw) -> Raw:
+    """The largest multiple of an angle in a sine or cosine of a term: 3 for `-sin(3·x)`."""
+    multiples = [abs(trig.args[0].as_coeff_Mul()[0]) for trig in term.atoms(sp.sin, sp.cos)]
+    return max(multiples, default=sp.S.Zero)
+
+
+def _multiple_angle_sum(terms: list[Raw]) -> bool:
+    """Whether a sum is of sines and cosines (and a number), as tCollect leaves one."""
+    return any(term.has(sp.sin, sp.cos) for term in terms) and all(
+        term.is_number or (term.has(sp.sin, sp.cos) and not _bare_variables(term)) for term in terms
+    )
+
+
 class _Printer:
     """Build the AST of a result, so the dialect's printer decides the parentheses. Names,
     symbols and the order of terms and factors follow the dialect's `conventions`."""
@@ -952,10 +966,20 @@ class _Printer:
         key = _CONSTANT_KEYS[raw]
         return ast.Name(self._conventions.constants.get(key, key))
 
-    def _sum(self, raw: Raw) -> ast.Expr:
+    def _terms(self, raw: Raw) -> list[Raw]:
+        """A sum's terms in TI's order: highest degree first, and sines or cosines of multiples
+        of one angle with the highest multiple first, `sin(3·x)+sin(x)` (emulator run 10,
+        R10-O3)."""
+        terms = raw.as_ordered_terms(order="grlex")
+        if self._conventions.negative_sum_out and _multiple_angle_sum(terms):
+            terms.sort(key=lambda term: -_angle_multiple(term))
+        return terms
+
+    def _sum(self, raw: Raw, *, numerator: bool = False) -> ast.Expr:
         # Highest degree first, as TI orders terms: `t^2+k`, `x^3+a*x+2`. A negative leading
-        # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7).
-        first, *rest = raw.as_ordered_terms(order="grlex")
+        # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7), and always
+        # in a numerator of sines and cosines: `-(cos(2·x)-1)/2` (emulator run 10, R10-O3).
+        first, *rest = self._terms(raw)
         negative_out = self._conventions.negative_sum_out
         if (
             negative_out
@@ -963,7 +987,7 @@ class _Printer:
             and not first.is_number
             and not _is_power_sum(raw)  # `-1/x²-2/x³` as it is (emulator run 8, R8-A3)
         ):
-            if not any(_bare_variables(term) for term in (first, *rest)):
+            if not numerator and not any(_bare_variables(term) for term in (first, *rest)):
                 # No term is a power of a variable: a positive term leads, `41-40·cos(3·t/2)`
                 # (emulator run 6, R6-B7), where `1-x` is `-(x-1)`.
                 return self._sum_positive_first(raw)
@@ -982,7 +1006,10 @@ class _Printer:
             return _negate(self.node(-raw))
         numerator, denominator = _split_quotient(raw)
         if denominator != 1:
-            return ast.Binary("/", self.node(numerator), self.node(denominator))
+            top = None
+            if isinstance(numerator, sp.Add) and _multiple_angle_sum(list(numerator.args)):
+                top = self._sum(numerator, numerator=True)
+            return ast.Binary("/", top or self.node(numerator), self.node(denominator))
         # A surd after the variables: TI writes `h^3*√(3)` (emulator check 6, K4).
         conventions = self._conventions
         factors = raw.as_ordered_factors()
@@ -1124,26 +1151,48 @@ def to_ast(raw: Raw, decimal_text: Callable[[Decimal], str], conventions: Conven
 
 
 class CommonLog(sp.Function):
-    """The logarithm in base 10, for printing only: SymPy keeps `log(2)` as `ln(2)/ln(10)`."""
+    """A logarithm with a base, for printing only: SymPy keeps `log(2)` as `ln(2)/ln(10)` and
+    `log(3,2)` as `ln(3)/ln(2)`. `CommonLog(a)` is base 10, `CommonLog(a, b)` base `b`."""
 
-    nargs = 1
+    nargs = (1, 2)
 
 
-def _common_log_parts(raw: Raw) -> tuple[Raw, Raw] | None:
-    """A product with `1/ln(10)` and one natural logarithm, as (the rest, the logarithm)."""
+def _is_log_base(raw: Raw) -> bool:
+    return raw.is_Integer and raw > 1
+
+
+def _common_log_parts(raw: Raw) -> tuple[Raw, Raw, Raw] | None:
+    """A product with `1/ln(b)`, b a whole number, and one natural logarithm, as (the rest, the
+    logarithm's argument, b). With no logarithm and b=10, a quotient of polynomials over ln(10)
+    gives the argument ⅇ: `1/(x·ln(10))` is `log₁₀(ⅇ)/x` (emulator run 10, R10-O6)."""
     if not isinstance(raw, sp.Mul):
         return None
     factors = sp.Mul.make_args(raw)
-    over = [f for f in factors if f == 1 / sp.log(10)]
-    logs = [f for f in factors if isinstance(f, sp.log) and f.args[0] != 10]  # noqa: PLR2004
-    if len(over) != 1 or len(logs) != 1:
+    over = [
+        f
+        for f in factors
+        if isinstance(f, sp.Pow)
+        and f.exp == -1
+        and isinstance(f.base, sp.log)
+        and _is_log_base(f.base.args[0])
+    ]
+    if len(over) != 1:
         return None
-    return raw * sp.log(10) / logs[0], logs[0]
+    base = over[0].base.args[0]
+    logs = [f for f in factors if isinstance(f, sp.log) and f.args[0] != base]
+    if len(logs) > 1:
+        return None
+    if logs:
+        return raw * sp.log(base) / logs[0], logs[0].args[0], base
+    rest = raw * sp.log(base)
+    if base != 10 or not rest.free_symbols or not rest.is_rational_function():  # noqa: PLR2004
+        return None
+    return rest, sp.E, base
 
 
 def _common_logs(raw: Raw) -> Raw:
-    """`ln(a)/ln(10)` as the common logarithm `log(a)`, as the Nspire writes it, `log₁₀(2)`
-    (emulator run 9, R9-A3, R9-A7)."""
+    """`ln(a)/ln(b)` as the logarithm in base b, as the Nspire writes it: `log₁₀(2)`, `log₂(3)`
+    (emulator run 9, R9-A3, R9-A7; run 10, R10-O6)."""
     if not isinstance(raw, sp.Basic) or not raw.has(sp.log):
         return raw
 
@@ -1151,8 +1200,8 @@ def _common_logs(raw: Raw) -> Raw:
         parts = _common_log_parts(part)
         if parts is None:
             return part
-        rest, logarithm = parts
-        return rest * CommonLog(logarithm.args[0])
+        rest, argument, base = parts
+        return rest * (CommonLog(argument) if base == 10 else CommonLog(argument, base))  # noqa: PLR2004
 
     return raw.replace(lambda part: _common_log_parts(part) is not None, common)
 
@@ -1638,9 +1687,28 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
     return sp.Or(
         *[
             sp.Eq(variable, sp.expand(offset + step * counter), evaluate=False)
-            for offset, step in merged
+            for offset, step in _offsets_from_nearest(merged)
         ]
     )
+
+
+def _offsets_from_nearest(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
+    """Families with one step, the offset nearest 0 moved about 0 and the others into the step
+    that follows it: sin(x)=-1/2 is `x=2·n1·π-π/6 or x=2·n1·π+7·π/6`, the offsets a and π-a with
+    a=arcsin(-1/2) (emulator run 10, R10-O5), and sin(x)=1/2 keeps π/6 and 5·π/6."""
+    steps = {step for _, step in families}
+    if len(steps) != 1:
+        return families
+    step = steps.pop()
+    about_zero = [_offset_about_zero(offset, step) for offset, _ in families]
+    if not all(offset.is_number for offset in about_zero):
+        return families
+    nearest = min(about_zero, key=lambda offset: abs(float(offset)))
+    moved = [
+        offset if offset is nearest else nearest + sp.simplify((offset - nearest) % step)
+        for offset in about_zero
+    ]
+    return [(offset, step) for offset in moved]
 
 
 def _offset_about_zero(offset: Raw, step: Raw) -> Raw:
@@ -2105,43 +2173,63 @@ def widens_domain(raw: Raw) -> bool:
     return bool(left.free_symbols)
 
 
-def _is_secant_squared(raw: Raw) -> bool:
-    """`tan(u)²+1`, which SymPy gives for the derivative of `tan(u)`."""
-    if not isinstance(raw, sp.Add) or len(raw.args) != 2 or sp.S.One not in raw.args:  # noqa: PLR2004
-        return False
-    other = next(arg for arg in raw.args if arg != sp.S.One)
-    return isinstance(other, sp.Pow) and isinstance(other.base, sp.tan) and other.exp == 2  # noqa: PLR2004
+class _Tangent(sp.Function):
+    """`tan(u)` while a derivative is taken: its derivative is `u'/(cos(u))²`, as the device
+    writes it, not SymPy's `u'·(tan(u)²+1)`."""
+
+    def fdiff(self, argindex: int = 1) -> Raw:
+        return sp.cos(self.args[0]) ** -2
 
 
-def _secant_squared_as_cosine(raw: Raw) -> Raw:
-    """`tan(u)²+1` written `1/(cos(u))²`, as the device gives `d/dx(tan(x))` (emulator run 8,
-    R8-A3): it is sin²+cos² over cos², simplified by the identity sin²+cos²=1."""
-    return raw.replace(_is_secant_squared, _cosine_squared_reciprocal)
+def _tangent_derivative(expression: Raw, variable: Raw, order: int) -> Raw:
+    """The derivative with `tan(u)` held as `_Tangent(u)`, so that `d/dx(tan(u))` is
+    `u'/(cos(u))²`."""
+    current = expression.replace(sp.tan, _Tangent)
+    for _ in range(order):
+        current = sp.diff(current, variable)
+    return current
 
 
-def _cosine_squared_reciprocal(raw: Raw) -> Raw:
-    other = next(arg for arg in raw.args if arg != sp.S.One)
-    return sp.cos(other.base.args[0]) ** -2
+def _tangent_term_warns(term: Raw) -> bool:
+    """One term of a derivative taken with `_Tangent`: it warns when it is a number over
+    `(cos(u))²` (the derivative of tan(u) itself, simplified by sin²+cos²=1) or when a `tan(u)`
+    meets a `cos(u)`, which it cancels (`cos(x)·tan(x)` is `sin(x)`)."""
+    factors = sp.Mul.make_args(term)
+    cosines = {
+        f.as_base_exp()[0].args[0]: f.as_base_exp()[1]
+        for f in factors
+        if isinstance(f.as_base_exp()[0], sp.cos)
+    }
+    others = [f for f in factors if f.free_symbols and not isinstance(f.as_base_exp()[0], sp.cos)]
+    if not others and len(cosines) == 1 and next(iter(cosines.values())) == -2:  # noqa: PLR2004
+        return True
+    tangents = {
+        f.as_base_exp()[0].args[0] for f in factors if isinstance(f.as_base_exp()[0], _Tangent)
+    }
+    return any(cosines.get(u, 0) > 0 for u in tangents)
 
 
 def derivative_widens_domain(expression: Raw, variable: Raw, order: int) -> bool:
     """Whether the derivative, as the product and quotient rules give it, cancels a factor when
-    it is put over one denominator (`widens_domain`), or is simplified by sin²+cos²=1, as the
-    derivative of tan(x) is (emulator run 8, R8-A3). A higher derivative warns if any step does."""
+    it is put over one denominator (`widens_domain`). With tan in it, the rule found to fit the
+    device is `_tangent_term_warns` on each term: `d/dx(tan(x))`, `d/dx(tan(2·x))` and
+    `d/dx(sin(x)·tan(x))` warn, `d/dx(x·tan(x))` and `d/dx((tan(x))²)` do not (emulator run 8,
+    R8-A3; run 9, R9-A2; run 10, R10-O2). A higher derivative warns if any step does."""
     current = expression
     for _ in range(order):
         try:
-            derived = sp.diff(current, variable)
+            if current.has(sp.tan):
+                held = _tangent_derivative(current, variable, 1)
+                if any(_tangent_term_warns(term) for term in sp.Add.make_args(held)):
+                    return True
+                derived = held.replace(_Tangent, sp.tan)
+            else:
+                derived = sp.diff(current, variable)
         except ValueError, TypeError:
             return False
         if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
             return False
-        # Only a derivative that is the secant squared (times a factor) warns: `d/dx(x·tan(x))`,
-        # a sum, shows no triangle (emulator run 9, R9-A2).
-        secant = derived.has(sp.tan) and any(
-            _is_secant_squared(part) for part in sp.Mul.make_args(derived)
-        )
-        if secant or widens_domain(derived):
+        if not derived.has(sp.tan) and not current.has(sp.tan) and widens_domain(derived):
             return True
         current = derived
     return False
@@ -2188,20 +2276,19 @@ def has_polynomial_denominator(equation: Raw, unknowns: Sequence[Raw]) -> bool:
     """Whether an equation has an unknown in a polynomial denominator. The device clears such
     denominators to solve it and warns that the domain may be larger: `solve(1/f1(x)=0,x)` and
     `solve(1/20=(100+2·t)/(3000+20·t),t)` warn, an exponential quotient does not (emulator check
-    6, K4 and K7; run 8, R8-A1). A constant over a power of the unknown alone is not counted:
-    `solve(1/x=2,x)` shows no warning (run 9, R9-A1)."""
+    6, K4 and K7; run 8, R8-A1). A denominator that is a power of the unknown alone is not
+    counted, whatever is over it: `solve(1/x=2,x)` and `solve((x+1)/x=2,x)` show no warning, and
+    `solve(1/(x-1)=2,x)` does (run 9, R9-A1; run 10, R10-O1)."""
     wanted = set(unknowns)
     sides = equation.args if isinstance(equation, sp.core.relational.Relational) else (equation,)
     for side in sides:
         if not isinstance(side, sp.Expr):
             continue
         for term in sp.Add.make_args(side):
-            numerator, _ = sp.fraction(term)
-            lone = not (numerator.free_symbols & wanted)
             for part in sp.preorder_traversal(term):
                 if isinstance(part, sp.Pow) and part.exp.is_negative:
                     base = part.base
-                    if lone and _is_monomial(base):
+                    if _is_monomial(base):
                         continue
                     if base.free_symbols & wanted and base.is_polynomial(*base.free_symbols):
                         return True
@@ -2242,28 +2329,24 @@ def differentiate(expression: Raw, variable: Raw, order: int) -> Raw:
     """A derivative in TI's simplified form: a polynomial expanded (`12·x²-300·x+1250`), and a
     sum of quotients over one denominator with common factors cancelled (`1/(x+1)`,
     `k/(t²+k)^(3/2)`, `-6·(x³-1)/(x³+a·x+2)²`; emulator check 6, K4, K5 and K7)."""
+    if expression.has(sp.tan):
+        held = _tangent_derivative(expression, variable, order)
+        if held.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(held, Boolean):
+            return held.replace(_Tangent, sp.tan)
+        return _over_cosine(held.replace(_Tangent, lambda u: sp.sin(u) / sp.cos(u)))
     derived = sp.diff(expression, variable, order)
     if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
         return derived
-    if derived.has(sp.tan):
-        derived = _secant_squared_as_cosine(derived)
-        return _tangent_over_cosine(_tidy_derivative(derived))
     return _tidy_derivative(derived)
 
 
-def _tangent_over_cosine(raw: Raw) -> Raw:
-    """A sum with `tan(u)` and a term over a power of `cos(u)`, put over one denominator with
-    `tan(u)` written `sin(u)/cos(u)`: `d/dx(x·tan(x))` is `(sin(x)·cos(x)+x)/(cos(x))²`, one
-    fraction (emulator run 9, R9-A2)."""
-    if not isinstance(raw, sp.Add):
-        return raw
-    over_cosine = any(
-        isinstance(part, sp.Pow) and isinstance(part.base, sp.cos) and part.exp.is_negative
-        for part in sp.preorder_traversal(raw)
-    )
-    if not over_cosine:
-        return raw
-    return sp.together(raw.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u)))
+def _over_cosine(raw: Raw) -> Raw:
+    """A derivative of something with tan in it, with `tan(u)` written `sin(u)/cos(u)` and put
+    over one denominator, the numerator's common factor taken out: `d/dx(x·tan(x))` is
+    `(sin(x)·cos(x)+x)/(cos(x))²`, `d/dx(sin(x)·tan(x))` is `sin(x)·((cos(x))²+1)/(cos(x))²`
+    and `d/dx((tan(x))²)` is `2·sin(x)/(cos(x))³` (emulator run 9, R9-A2; run 10, R10-O2)."""
+    numerator, denominator = sp.fraction(sp.together(raw))
+    return sp.factor_terms(numerator) / denominator
 
 
 def _is_power_sum(raw: Raw) -> bool:
@@ -2943,6 +3026,9 @@ def extremum(
 _EXTREMUM_SAMPLES = 400
 
 
+_SEARCH_END = 10**13  # where nfMax and nfMin stop looking (emulator run 10, R10-O10)
+
+
 def numeric_extremum(
     expression: Raw,
     variable: Raw,
@@ -2952,13 +3038,17 @@ def numeric_extremum(
     maximum: bool,
 ) -> Raw | None:
     """`nfMax` and `nfMin`: a decimal x where `expression` is greatest (least), between the
-    `bounds` (a low one, then a high one) if given; None if there is no such point."""
+    `bounds` (a low one, then a high one) if given; None if there is no such point. One at
+    infinity is where the device's search ends: `nfMax(x,x)` is `1.ᴇ13` (emulator run 10,
+    R10-O10)."""
     limits = [*constraints]
     if bounds:
         limits.append(variable >= bounds[0])
     if len(bounds) > 1:
         limits.append(variable <= bounds[1])
     found = extremum(expression, variable, limits, maximum=maximum)
+    if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs in (sp.oo, -sp.oo):
+        return sp.Float(_SEARCH_END if found.rhs is sp.oo else -_SEARCH_END)
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs.is_number:
         value = found.rhs.evalf()
         if value.is_real and value.is_finite:

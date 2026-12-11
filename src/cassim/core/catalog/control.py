@@ -6,7 +6,7 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.settings import Settings
 from cassim.core.valueops import raw_of
-from cassim.core.values import Bool, Expr, ListValue, Raw, Value
+from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Value
 
 # `when(condition, then, otherwise, unknown)` has two arguments after `then`.
 _WITH_UNKNOWN = 2
@@ -100,7 +100,13 @@ def get_mode(host: Host, args: list[Value]) -> Value:
     codes = _mode_settings(host.settings)
     if number == 0:
         pairs = [code for mode, setting in enumerate(codes, 1) for code in (mode, setting)]
-        return ListValue(tuple(Expr(cas.integer(code)) for code in pairs))
+        return ListValue(tuple(_whole(code) for code in pairs))
     if number is None or not 1 <= number <= _MODES:
         raise TIError(errors.DOMAIN)
-    return Expr(cas.integer(codes[number - 1]))
+    return _whole(codes[number - 1])
+
+
+def _whole(code: int) -> Value:
+    """A mode's number, shown as a whole number even in Approximate mode: `16`, not `16.`
+    (emulator run 10, R10-O9)."""
+    return Shown(Expr(cas.integer(code)), str(code))

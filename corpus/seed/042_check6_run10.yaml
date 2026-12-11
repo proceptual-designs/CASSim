@@ -1,0 +1,180 @@
+# Emulator check 6 run 10 (2026-12-11, build 6.0.3.374, handheld page size): the Calculator rows of
+# part O (R10-O1 to R10-O10). Captured on the simulator by Claude Cowork in a new document set to
+# Radian, Auto, Rectangular, Float 8, each row in a new Problem. Transcribed from
+# docs/testing/emulator-check6-run10-results.md (in the evidence repository, decision 0039).
+# Warning triangles are checked in tests/unit/test_cas_run10.py, since a case cannot say whether
+# a row has one. Human review pending.
+schema_version: 1
+cases:
+- id: c6r10.cas.solve-over-x
+  course: specialist
+  settings: &spec
+    angle: radian
+    calc: auto
+    domain: rectangular
+    digits: float8
+  tier: 2
+  tags:
+  - algebra
+  steps:
+  - in: solve((x+1)/x=2,x)
+    out: x=1
+    compare: text
+    note: No triangle (R10-O1).
+  - in: solve(1/x^2=4,x)
+    out: x=-1/2 or x=1/2
+    compare: text
+    note: No triangle.
+  - in: solve(1/(x-1)=2,x)
+    out: x=3/2
+    compare: text
+    note: TI shows the domain triangle.
+  provenance: &prov
+    source: simulator
+    simulator_version: TI-Nspire CX CAS Premium Teacher Software 6.0.3.374, handheld page size (emulator
+      check 6, run 10)
+    captured: '2026-12-11'
+    reviewed_by: claude (transcribed from docs/testing/emulator-check6-run10-results.md); human review
+      pending
+    evidence: ../docs/testing/pages-shots-10/R10-O1-three-results.png
+  status: pass
+- id: c6r10.cas.derivatives-with-tan
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: derivative(sin(x)*tan(x),x)
+    out: sin(x)*((cos(x))^2+1)/(cos(x))^2
+    compare: canonical
+    note: TI shows the domain triangle and writes sin(x) first; CASSim writes
+      `(cos(x)^2+1)*sin(x)/cos(x)^2`.
+  - in: derivative(tan(2x),x)
+    out: 2/(cos(2*x))^2
+    compare: canonical
+    note: TI shows the domain triangle.
+  - in: derivative(tan(x)^2,x)
+    out: 2*sin(x)/(cos(x))^3
+    compare: canonical
+    note: No triangle.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-10/R10-O2-three-results-top.png, ../docs/testing/pages-shots-10/R10-O2-three-results-bottom.png
+  status: pass
+- id: c6r10.cas.tcollect-forms
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - trigonometry
+  steps:
+  - in: tCollect(sin(x)^2)
+    out: -(cos(2*x)-1)/2
+    compare: text
+    note: TI shows the domain triangle.
+  - in: tCollect(sin(x)^3)
+    out: -(sin(3*x)-3*sin(x))/4
+    compare: text
+    note: No triangle.
+  - in: tCollect(sin(x)*cos(x)^2)
+    out: (sin(3*x)+sin(x))/4
+    compare: text
+    note: TI shows the domain triangle.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-10/R10-O3-three-results-top.png, ../docs/testing/pages-shots-10/R10-O3-three-results-bottom.png
+  status: pass
+- id: c6r10.cas.solution-families
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - trigonometry
+  steps:
+  - in: solve(tan(x)=-1,x)
+    out: x=@n1*π-π/4
+    compare: text
+  - in: solve(sin(x)=-1/2,x)
+    out: x=2*@n2*π-π/6 or x=2*@n2*π+7*π/6
+    compare: text
+    note: The offsets are a and π-a with a=sin⁻¹(-1/2) (R10-O5).
+  - in: solve(cos(x-1)=1,x)
+    out: x=2*@n3*π+1
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-10/R10-O5-three-results.png
+  status: pass
+- id: c6r10.cas.logarithm-bases
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - algebra
+  steps:
+  - in: log(3,2)
+    out: log(3,2)
+    compare: text
+    note: TI draws `log₂(3)`.
+  - in: log(x)
+    out: log(x)
+    compare: text
+    note: TI draws `log₁₀(x)`.
+  - in: derivative(log(x),x)
+    out: log(ⅇ)/x
+    compare: text
+    note: TI draws `log₁₀(ⅇ)` over x.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-10/R10-O6-three-results.png
+  status: pass
+- id: c6r10.catalog.getmode-approximate
+  course: general
+  settings:
+    angle: degree
+    calc: approximate
+    domain: rectangular
+    digits: fix2
+  tier: 2
+  tags:
+  - settings
+  steps:
+  - in: getMode(0)
+    out: '{1,16,2,2,3,1,4,2,5,2,6,1,7,1,8,1}'
+    compare: text
+    note: Whole numbers in Approximate mode (R10-O9).
+  - in: getMode(1)
+    out: '16'
+    compare: text
+  - in: 1/3
+    out: '0.33'
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-10/R10-O9-getmode-0-and-1.png, ../docs/testing/pages-shots-10/R10-O9-one-third-0.33.png
+  status: pass
+- id: c6r10.catalog.nfmax-nfmin
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: nfMax(x,x)
+    out: 1.ᴇ13
+    compare: text
+    note: The end of the search, not the echoed call (R10-O10).
+  - in: nfMax(sin(x),x,0,3)
+    out: '1.5707963'
+    compare: text
+  - in: nfMin(x^3-3x,x,-3,3)
+    out: '-3.'
+    compare: text
+  - in: nfMax(x^2,x,-1,2)
+    out: '2.'
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-10/R10-O10-four-results.png
+  status: pass
