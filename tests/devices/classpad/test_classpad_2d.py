@@ -370,7 +370,9 @@ def test_up_and_down_move_in_a_template_and_through_the_history_outside_one() ->
     assert app.entry_text() == "((21)/())"  # back in the numerator, at the same place
     assert app.editing is None
     tap(app, "Clear")
-    key(app, "Arrow Up")
+    key(app, "Arrow Up")  # the history: its last result is selected (CT10)
+    assert (app.chosen, app.editing) == ((0, "result"), None)
+    key(app, "Arrow Up", "Arrow Right")  # its entry, then a cursor in it
     assert app.editing == 0
     assert app.entry_text() == "7"
     key(app, "Escape")

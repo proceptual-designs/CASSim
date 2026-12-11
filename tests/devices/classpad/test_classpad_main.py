@@ -1223,13 +1223,15 @@ def test_clear_and_the_cursor_keys() -> None:
     app = started()
     for text in ("2=>b", "b^2"):
         type_entry(app, text)
+    app.press(hard("▲"))  # the last result, then its entry, then the result above
+    assert (app.chosen, app.editing, app.entry.value) == ((1, "result"), None, "")
     app.press(hard("▲"))
-    assert (app.editing, app.entry.value) == (1, "b^2")
+    assert app.chosen == (1, "entry")
     app.press(hard("▲"))
-    assert (app.editing, app.entry.value) == (0, "2=>b")
-    app.press(hard("▼"))
-    app.press(hard("▼"))
-    assert app.editing is None
+    assert app.chosen == (0, "result")
+    for _ in range(3):
+        app.press(hard("▼"))
+    assert (app.chosen, app.editing) == (None, None)
     app.entry.value = "abc"
     app.selection = (3, 3)
     app.press(hard("◀"))
@@ -2395,3 +2397,99 @@ def test_the_catalog_keeps_its_state_through_the_keyboards() -> None:
     assert app.catalog_view is view  # the same list, so its scroll place is kept
     page: Any = app.page
     page.run_tasks()
+
+
+# ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------------
+
+
+def test_up_selects_the_result_then_the_entry_and_right_gives_a_cursor_in_it() -> None:
+    """CT10: ▲ selects 180, ▲ again selects 15×12; ▶ puts the cursor at its end; EXE
+    calculates it again in its place, so the history keeps one pair."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    assert app.chosen == (0, "result")
+    app.press(hard("⌫"))  # on a result: nothing
+    app.press(hard("1"))  # typing while a result is selected: nothing (CT23)
+    assert (app.chosen, app.entry.value) == ((0, "result"), "")
+    app.press(hard("▲"))
+    assert app.chosen == (0, "entry")
+    app.press(hard("▶"))
+    assert (app.chosen, app.editing, app.entry.value) == (None, 0, "15*12")
+    app._set_entry("15*13")
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("15*13", "195")]
+    assert (app.editing, app.chosen) == (None, None)
+
+
+def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("⌫"))
+    assert (app.editing, app.entry.value) == (0, "")
+    app._set_entry("15*13")
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("15*13", "195")]
+
+
+def test_exe_on_a_selected_result_calculates_its_entry_again_in_place() -> None:
+    """CT22: No Solution in Real; Real to Cplx; ▲ and EXE give the complex roots in the same
+    pair."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "solve(x^2+2x+5=0,x)")
+    assert app.area.pairs[-1].text == "No Solution"
+    app.tap_tool("Real")
+    app.press(hard("▲"))
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert len(app.area.pairs) == 1
+    assert app.area.pairs[0].text == "{x=-1-2*ⅈ,x=-1+2*ⅈ}"
+    assert app.chosen is None
+
+
+def test_clear_and_esc_leave_the_selection_and_a_tap_on_a_result_selects_it() -> None:
+    app = started()
+    type_entry(app, "7*8")
+    app.press(hard("▲"))
+    app.press(hard("Clear"))
+    assert app.chosen is None
+    app.choose((0, "result"))
+    app.press(hard("Esc"))
+    assert app.chosen is None
+    app.start_editing(0)
+    app.press(hard("▼"))  # from an entry being changed: its result, the change left
+    assert (app.chosen, app.editing, app.area.pairs[0].entry) == ((0, "result"), None, "7*8")
+
+
+def test_the_fraction_button_converts_only_the_selected_result() -> None:
+    """CT25: in Decimal, 1/4 gives 0.25; 0.5⇄½ with nothing selected does nothing; with the
+    result selected it shows 1/4, and again 0.25; the status bar stays Decimal."""
+    app = started()
+    page: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "1/4")
+    assert app.area.pairs[0].text == "0.25"
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[0].text == "0.25"
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[0].text == "1/4"
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[0].text == "0.25"
+    assert basic_format.status_words(app.calculator.settings)[1] == "Decimal"
+    app.press(hard("Clear"))  # the result stays selected until Clear: EXE would run it again
+    type_entry(app, "1/3")
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[1].text == "1/3"  # the fraction the 15-digit decimal was

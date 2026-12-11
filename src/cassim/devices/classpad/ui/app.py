@@ -80,6 +80,7 @@ from cassim.devices.classpad import (
     zooms,
 )
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import main as history_model
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.entry import Entry2D
@@ -94,7 +95,7 @@ from cassim.devices.classpad.graph_table import (
     Scales,
 )
 from cassim.devices.classpad.lessons import gsolve_path
-from cassim.devices.classpad.main import Calculator, MainArea, Pair
+from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
@@ -127,6 +128,7 @@ AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP = "main", "graph", "menu"
+CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Only Main and Graph & Table are
 # built; the others keep their places, greyed.
@@ -190,6 +192,7 @@ class ClassPadApp:
         self.calculator = Calculator(engine or LocalEngine(CLASSPAD))
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
+        self.chosen: history_model.Chosen | None = None  # the selected entry or result (CT10)
         # Main's entry line with templates (2D input), drawn by the shared maths editor; the
         # Line key swaps it for `self.entry`, the text field of line input
         self.line_input = False
@@ -336,7 +339,7 @@ class ClassPadApp:
             dense=True,
             autofocus=True,
             on_submit=lambda _: self._enter(),
-            on_change=lambda _: self._lesson_moved(),
+            on_change=lambda _: self._field_changed(),
             on_selection_change=self._selected,
         )
         self.editing_label = ft.Text("", size=12, visible=False)
@@ -868,7 +871,9 @@ class ClassPadApp:
         else:
             tools = [
                 self._tool(
-                    "0.5 ⇄ ½: Standard or Decimal", lambda: self.tap_status("format"), text="0.5⇄½"
+                    "0.5 ⇄ ½: the selected result as a fraction or a decimal",
+                    lambda: self.tap_tool(CONVERT),
+                    text=CONVERT,
                 ),
                 self._tool("Drag and drop (not built yet)", None, icon=ft.Icons.PAN_TOOL),
                 self._tool(
@@ -2472,6 +2477,7 @@ class ClassPadApp:
             "Graph": self.show_graph,
             "Graph Editor": self.activate_editor,
             "Draw": self.draw_graphs,
+            CONVERT: self.convert_chosen,
             **{label: lambda name=app: self.show_app(name) for app, label in APP_LABELS.items()},
             **{
                 word: lambda item=item: self.toggle(item)
@@ -3432,6 +3438,15 @@ class ClassPadApp:
         edits = {"ctrl+c": "copy", "ctrl+x": "cut", "ctrl+v": "paste"}
         if name == "Escape":
             self._escape()
+        elif self._chosen() is not None:  # a history entry or result is selected
+            arrows = {"ArrowLeft": -1, "ArrowRight": 1, "ArrowUp": -1, "ArrowDown": 1}
+            if name in ("ArrowLeft", "ArrowRight"):
+                self._move_caret(arrows[name])
+            elif name in arrows:
+                self._move_entry(arrows[name])
+            else:
+                names = {"Backspace": kb.BACKSPACE, "Delete": kb.BACKSPACE, "ctrl+c": kb.COPY}
+                self._chosen_key(kb.Key(name, action=names.get(name, "")))
         elif name in edits:
             self.edit_action(edits[name])
         elif name in ("ArrowUp", "ArrowDown") and not entry.editor.path:
@@ -3580,13 +3595,15 @@ class ClassPadApp:
             on_click=lambda _, index=index: self.start_editing(index),
             tooltip="Click to change this entry",
             padding=ft.Padding.symmetric(vertical=2),
-            bgcolor=theme.selection if index == self.editing else None,
+            bgcolor=theme.selection
+            if index == self.editing or self._chosen() == (index, ENTRY)
+            else None,
             ink=False,
         )
         return ft.Column(
             [
                 ft.Row([entry]),
-                ft.Row([self._result(pair)], alignment=ft.MainAxisAlignment.END),
+                ft.Row([self._chosen_result(index, pair)], alignment=ft.MainAxisAlignment.END),
                 ft.Divider(height=1, thickness=1, color=theme.chip_edge),
             ],
             spacing=2,
@@ -3603,15 +3620,26 @@ class ClassPadApp:
                 self._typed(pair, px(14), px(15)),
                 on_click=lambda _, index=index: self.start_editing(index),
                 tooltip="Tap to change this entry",
+                bgcolor=self.theme.selection if self._chosen() == (index, ENTRY) else None,
                 ink=False,
             )
         )
         return ft.Column(
             [
                 ft.Row([entry]),
-                ft.Row([self._result(pair)], alignment=ft.MainAxisAlignment.END),
+                ft.Row([self._chosen_result(index, pair)], alignment=ft.MainAxisAlignment.END),
             ],
             spacing=0,
+        )
+
+    def _chosen_result(self, index: int, pair: Pair) -> ft.Control:
+        """A history result: a tap selects it, as ▲ does; selected, it is highlighted."""
+        chosen = self._chosen() == (index, RESULT)
+        return ft.Container(
+            self._result(pair),
+            on_click=lambda _, index=index: self.choose((index, RESULT)),
+            bgcolor=self.theme.selection if chosen else None,
+            ink=False,
         )
 
     def _typed(self, pair: Pair, text_size: float, maths_size: float) -> ft.Control:
@@ -4297,7 +4325,7 @@ class ClassPadApp:
             gate.ran()
 
     def _press(self, key: kb.Key) -> None:
-        if self._hard_action(key.action):
+        if self._chosen_key(key) or self._hard_action(key.action):
             return
         if self.two_d and key.action not in (kb.EXE, kb.CAPS, kb.PASTE):
             self._press_2d(key)
@@ -4434,6 +4462,11 @@ class ClassPadApp:
             self._change_entry("", 0)
 
     def _move_caret(self, step: int) -> None:
+        chosen = self._chosen()
+        if chosen is not None:  # ▶ (or ◀) on a selected entry: a cursor in it, at the end
+            if chosen[1] == ENTRY:
+                self.start_editing(chosen[0])
+            return
         if self.two_d:
             self.line2d.move("left" if step < 0 else "right")
             self._draw_entry()
@@ -4454,16 +4487,97 @@ class ClassPadApp:
         if self.app_name == GRAPH_APP:
             self._graph_line(step)
             return
-        count = len(self.area.pairs)
-        at = (count if self.editing is None else self.editing) + step
-        if 0 <= at < count:
-            self.start_editing(at)
-        elif at >= count and self.editing is not None:
-            self.stop_editing()
+        if self.busy or (self.app_name != MAIN_APP):
+            return
+        chosen = history_model.moved(self._chosen(), self.editing, len(self.area.pairs), step)
+        if self.editing is not None:  # the change is left: the entry stays as it was
+            self.editing = None
+            self._set_entry("", field=self.entry)
+        self.choose(chosen)
+
+    # ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------
+
+    def _chosen(self) -> history_model.Chosen | None:
+        """The history's selected entry or result, while Main's entry line is not changing one."""
+        chosen = self.chosen
+        if chosen is None or self.app_name != MAIN_APP or self.editing is not None:
+            return None
+        return chosen if 0 <= chosen[0] < len(self.area.pairs) else None
+
+    def choose(self, chosen: history_model.Chosen | None) -> None:
+        """Select a history entry or result (None: the entry line again)."""
+        if self.busy:
+            return
+        if chosen is not None and self.editing is not None:
+            self.editing = None
+            self._set_entry("", field=self.entry)
+        self.chosen = chosen
+        self.refresh()
+
+    def _chosen_key(self, key: kb.Key) -> bool:
+        """A key while a history entry or result is selected; False for one that acts as
+        usual (the cursor keys, the keyboards, Settings). EXE calculates the pair again in its
+        place; ⌫ on an entry deletes it, leaving its line empty to type in; ⌫ on a result and
+        a typing key do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
+        chosen = self._chosen()
+        if chosen is None:
+            return False
+        index, part = chosen
+        pair = self.area.pairs[index]
+        action = key.action
+        if action == kb.EXE:
+            self.rerun(index)
+        elif action == kb.BACKSPACE:
+            if part == ENTRY:
+                self.start_editing(index, "")
+        elif action in (kb.CLEAR, kb.ESC):
+            self.choose(None)
+        elif action == kb.COPY:
+            self.shell.copy(pair.entry if part == ENTRY else pair.error or pair.text)
+        elif action:
+            return False
+        return True
+
+    def rerun(self, index: int) -> None:
+        """EXE on a selected entry or result: the pair is calculated again in its place, in
+        the settings now (CT22: Real to Cplx), and those below it."""
+        if self.busy:
+            return
+        self.chosen = None
+        self.busy = True
+        self.refresh()
+        self.page.run_task(self._execute, self.area.pairs[index].entry, index)
+
+    def convert_chosen(self) -> None:
+        """0.5⇄½: the selected result as a fraction or a decimal, in its place; the Basic
+        Format stays (CT25). With nothing selected it does nothing."""
+        chosen = self._chosen()
+        if chosen is None or chosen[1] != RESULT or self.busy:
+            return
+        self.busy = True
+        self.refresh()
+
+        async def convert() -> None:
+            try:
+                await self.area.convert(chosen[0], self.calculator)
+            finally:
+                self.busy = False
+                self.refresh()
+
+        self.page.run_task(convert)
+
+    def _field_changed(self) -> None:
+        """The line input field changed by a computer's typing: a history selection ends."""
+        if self.chosen is not None and self.field is self.entry:
+            self.chosen = None
+            self.refresh()
+        self._lesson_moved()
 
     def _escape(self) -> None:
         if self.editing is not None:
             self.stop_editing()
+        elif self._chosen() is not None:
+            self.choose(None)
 
     async def _paste(self) -> None:
         pasted = await self.shell.pasted()
@@ -4790,12 +4904,14 @@ class ClassPadApp:
         self.calculator.settings = basic_format.toggled(self.calculator.settings, item)
         self.refresh()
 
-    def start_editing(self, index: int) -> None:
+    def start_editing(self, index: int, text: str | None = None) -> None:
+        """A cursor in history entry `index` (a tap, or ▶ on it selected): it is changed in
+        place; `text` replaces it (⌫ on it selected leaves it empty)."""
         if self.busy:
             return
-        self.editing = index
+        self.editing, self.chosen = index, None
         self.refresh()
-        self._set_entry(self.area.pairs[index].entry, field=self.entry)
+        self._set_entry(self.area.pairs[index].entry if text is None else text, field=self.entry)
 
     def stop_editing(self) -> None:
         self.editing = None
@@ -4809,7 +4925,12 @@ class ClassPadApp:
         return sequences.as_calls(text)  # the Advance keyboard's `aₙ₊₁` is `a(n+1)`
 
     def execute(self) -> None:
-        """EXE: calculate the entry line, or the entry being changed and those below it."""
+        """EXE: calculate the entry line, or the entry being changed and those below it, or the
+        selected pair again in its place."""
+        chosen = self._chosen()
+        if chosen is not None:
+            self.rerun(chosen[0])
+            return
         text = self._to_calculate()
         if not text or self.busy:
             return

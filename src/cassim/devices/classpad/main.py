@@ -12,7 +12,9 @@ from the journal of every op it accepted. Nothing here imports Flet.
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import TYPE_CHECKING
 
 from cassim.core.results import Result
@@ -35,6 +37,47 @@ LIMIT = 30  # pairs kept, as on the device (SDD-16 section 4.3; check 2, G5)
 # An entry that fails is shown in an error dialog and stays in the entry line, not run, with no
 # history line (ClassPad check 2, G3, G11, K2); this one also leaves a history line (FU8)
 IN_HISTORY_ERRORS = frozenset({"Non-Real in Calc"})
+
+
+# The history's selection (the tutorials check, CT10): ▲ from the entry line selects the last
+# result, ▲ again its entry, then the result above, and so on; ▼ goes back down to the entry line
+ENTRY, RESULT = "entry", "result"
+Chosen = tuple[int, str]  # a pair's index and ENTRY or RESULT
+
+
+def moved(chosen: Chosen | None, editing: int | None, count: int, step: int) -> Chosen | None:
+    """The history's selection after ▲ (`step` -1) or ▼ (+1), from `chosen`, or from the entry
+    being changed (`editing`), or from the entry line (both None), in a history of `count`
+    pairs. The places run entry, result, entry, result, ... then the entry line, which is
+    None; ▲ at the first entry stays there."""
+    if editing is not None:
+        at = 2 * editing
+    elif chosen is not None:
+        at = 2 * chosen[0] + (chosen[1] == RESULT)
+    else:
+        at = 2 * count
+    at = max(0, min(2 * count, at + step))
+    return None if at == 2 * count else (at // 2, RESULT if at % 2 else ENTRY)
+
+
+def other_format(text: str) -> str:
+    """The Basic Format to show a result in for 0.5⇄½ (CT25): a decimal goes to Standard (a
+    fraction), anything else to Decimal."""
+    return "standard" if re.search(r"\d\.|\.\d", text) else "decimal"
+
+
+def _near_fraction(text: str) -> str:
+    """A decimal result as the simple fraction it rounds (`0.66666666666667` is 2/3), so
+    0.5⇄½ gives the fraction the decimal was; else the text as it is (the engine makes an
+    exact decimal of it)."""
+    try:
+        value = Fraction(text)
+    except ValueError:
+        return text
+    near = value.limit_denominator(10_000)
+    if near != value and abs(near - value) <= Fraction(1, 10**12) * max(1, abs(value)):
+        return f"{near.numerator}/{near.denominator}"
+    return text
 
 
 @dataclass
@@ -179,6 +222,25 @@ class MainArea:
             pair = self.pairs[at]
             pair.show(await calculator.evaluate(pair.entry))
             progress(at)
+
+    async def convert(self, index: int, calculator: Calculator) -> None:
+        """0.5⇄½ on a selected result (the tutorials check, CT25): the result is shown again
+        in the other Basic Format, a decimal as a fraction or a fraction as a decimal. The
+        setting, the entry and `ans` stay as they were."""
+        pair = self.pairs[index]
+        if pair.error is not None or not pair.full:
+            return
+        kept = calculator.settings
+        change: dict[str, object] = {"format": other_format(pair.text)}
+        calculator.settings = basic_format.settings(change, base=kept)
+        try:
+            result = await calculator.evaluate(f"({_near_fraction(pair.full)})")
+        finally:
+            calculator.settings = kept
+        last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)
+        await calculator.set_ans(f"({last})" if last else None)
+        if result.error is None:
+            pair.text, pair.latex = result.text, result.latex
 
     async def replay(
         self,

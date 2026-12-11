@@ -115,10 +115,19 @@
         {"say": "Type 15×12.", "do": [{"type": "15×12"}], "done": {"entry": "15×12"}},
         {"say": "Press [EXE].", "do": [{"key": "EXE"}], "done": {"result": "180"}, "expect": "180"},
         {
-          "say": "Press [▲]. The entry comes back into the entry line, to be changed.",
+          "say": "Press [▲]. The result 180 is selected (highlighted).",
           "do": [{"key": "▲"}],
+          "why": "Typing does nothing while a result is selected."
+        },
+        {
+          "say": "Press [▲] again. Now the entry 15×12 is selected.",
+          "do": [{"key": "▲"}]
+        },
+        {
+          "say": "Press [▶]. The cursor goes to the end of the entry.",
+          "do": [{"key": "▶"}],
           "done": {"entry": "15×12"},
-          "why": "Tapping the entry in the history does the same."
+          "why": "Tapping the entry in the history puts the cursor in it too."
         },
         {
           "say": "Delete the 2 with [⌫] and type 3.",
@@ -136,8 +145,11 @@
       "challenge": {
         "problem": "Work out 7×8, then change it to 7×9 in its place, so the history has one line.",
         "check": "ans=63;history=1",
-        "answer": [{"type": "7×8"}, {"key": "EXE"}, {"key": "▲"}, {"type": "7×9"}, {"key": "EXE"}],
-        "hint": "[▲] brings the last entry back to be changed."
+        "answer": [
+          {"type": "7×8"}, {"key": "EXE"}, {"key": "▲"}, {"key": "▲"}, {"key": "▶"},
+          {"type": "7×9"}, {"key": "EXE"}
+        ],
+        "hint": "[▲] twice selects the last entry, and [▶] puts the cursor in it."
       }
     },
     {
@@ -755,15 +767,14 @@
           "why": "Cplx lets answers be complex. The [i] key is on Math2."
         },
         {
-          "say": "Press [▲] to bring the entry back.",
-          "do": [{"key": "▲"}],
-          "done": {"entry": "solve(x^2+2x+5=0,x)"}
+          "say": "Press [▲]. The result No Solution is selected.",
+          "do": [{"key": "▲"}]
         },
         {
           "say": "Press [EXE].",
           "do": [{"key": "EXE"}],
           "done": {"result": "{x=-1-2·ⅈ,x=-1+2·ⅈ}"},
-          "why": "The entry is worked out again, now in Complex mode.",
+          "why": "The selected line is worked out again in its place, now in Complex mode.",
           "expect": "{x=-1-2·ⅈ,x=-1+2·ⅈ}"
         }
       ],
