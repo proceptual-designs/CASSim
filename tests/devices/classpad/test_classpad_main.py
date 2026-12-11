@@ -2286,6 +2286,26 @@ def test_the_catalog_order_follows_the_device() -> None:
     assert "f(" not in [entry.name for entry in catalog_list.listed("All", user)]
 
 
+def test_all_leaves_out_the_symbol_led_names_that_func_cmd_and_sys_list() -> None:
+    """Check 4, P1: All lists the operators but not `∠( √( Σ( Π( ∫(`, `° ⇒ := π ∞` …, which
+    stay under Func and Cmd; no name is in two Forms."""
+    every = {entry.name for entry in catalog_list.listed("All")}
+    func = {entry.name for entry in catalog_list.listed("Func")}
+    cmd = {entry.name for entry in catalog_list.listed("Cmd")}
+    for name in ("∠(", "√(", "Σ(", "Π(", "∫("):
+        assert name in func
+        assert name not in every
+    for name in ("°", "⇒", ":=", "π", "∞"):
+        assert name in cmd
+        assert name not in every
+    assert {"+", "−", "×", "/", "^", "=", "ʳ", "abs(", "ans"} <= every
+    names = [entry.name for entry in catalog_list.entries()]
+    assert len(every) == len(names) - len(set(names) & catalog_list.NOT_IN_ALL)
+    lines = catalog_list.listed("All")
+    end = lines[catalog_list.first_at(lines, "*") or 0 :]
+    assert [entry.name for entry in end][-1] == "ʳ"
+
+
 def test_a_catalog_letter_scrolls_the_whole_list_and_selects_its_first_name() -> None:
     """Check 2, row J2: pages A-F, G-L, M-R, S-X and Y Z *; a letter scrolls to its first
     name and selects it; the names above stay."""
