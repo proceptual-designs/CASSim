@@ -11,7 +11,7 @@ Every CASSim site runs the same apps; they differ in what opens first and in wha
 | CASSim Scientific | <https://scientific.cassim.app/> | The Scientific app | Younger students, or a class that only needs a scientific calculator |
 | CASSim beta | <https://beta.cassim.app/> | The Home screen, with the newest changes | You want to try something before it is released. It may break. |
 
-Two short addresses lead to the single-app sites: <https://n.cassim.app/> opens Noether's and <https://c.cassim.app/> opens Cauchy's.
+Short addresses lead to the single-app sites: <https://n.cassim.app/> opens Noether's, <https://c.cassim.app/> opens Cauchy's and <https://s.cassim.app/> opens Scientific's.
 
 The help pages you are reading are at <https://help.cassim.app/>. The bottom of the Home screen, and About in the CASSim menu, show which version you have, with the date it was built.
 
