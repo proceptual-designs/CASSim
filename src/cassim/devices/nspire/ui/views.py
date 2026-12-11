@@ -588,13 +588,10 @@ class CalculatorView:
                         spacing=0,
                     ),
                     self.form_layer,
-                    ft.Container(
-                        ft.Stack([self.pointer]),
-                        left=0,
-                        right=0,
-                        bottom=0,
-                        top=state.px(TITLE_H),
-                    ),
+                    # placed straight in the screen's stack, its top moved down by the title
+                    # bar: a full-size layer over the page would take the mouse's cursor from
+                    # the cells below it (their context-menu cursor gives the right-click)
+                    self.pointer,
                 ],
             ),
             bgcolor=theme.screen,
@@ -930,7 +927,8 @@ class CalculatorView:
             self._pointer_drawn = (scale, shape)
         mark.visible = pointer.visible
         hot_x, hot_y = POINTER_SHAPES[shape][1] if shape in POINTER_SHAPES else (0.0, 0.0)
-        mark.left, mark.top = pointer.x - hot_x * scale, pointer.y - hot_y * scale
+        mark.left = pointer.x - hot_x * scale
+        mark.top = pointer.y - hot_y * scale + self.state.px(TITLE_H)  # the body's frame
 
     def pointer_moved(self, x: float, y: float, *, moved: bool = True) -> None:
         """The keypad's pointer is at (`x`, `y`) in the body's frame, as `click_at`. A Graphs
