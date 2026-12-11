@@ -2286,6 +2286,26 @@ def test_the_catalog_order_follows_the_device() -> None:
     assert "f(" not in [entry.name for entry in catalog_list.listed("All", user)]
 
 
+def test_all_leaves_out_the_symbol_led_names_that_func_cmd_and_sys_list() -> None:
+    """Check 4, P1: All lists the operators but not `∠( √( Σ( Π( ∫(`, `° ⇒ := π ∞` …, which
+    stay under Func and Cmd; no name is in two Forms."""
+    every = {entry.name for entry in catalog_list.listed("All")}
+    func = {entry.name for entry in catalog_list.listed("Func")}
+    cmd = {entry.name for entry in catalog_list.listed("Cmd")}
+    for name in ("∠(", "√(", "Σ(", "Π(", "∫("):
+        assert name in func
+        assert name not in every
+    for name in ("°", "⇒", ":=", "π", "∞"):
+        assert name in cmd
+        assert name not in every
+    assert {"+", "−", "×", "/", "^", "=", "ʳ", "abs(", "ans"} <= every
+    names = [entry.name for entry in catalog_list.entries()]
+    assert len(every) == len(names) - len(set(names) & catalog_list.NOT_IN_ALL)
+    lines = catalog_list.listed("All")
+    end = lines[catalog_list.first_at(lines, "*") or 0 :]
+    assert [entry.name for entry in end][-1] == "ʳ"
+
+
 def test_a_catalog_letter_scrolls_the_whole_list_and_selects_its_first_name() -> None:
     """Check 2, row J2: pages A-F, G-L, M-R, S-X and Y Z *; a letter scrolls to its first
     name and selects it; the names above stay."""
@@ -2450,9 +2470,10 @@ def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
     assert [(p.entry, p.text) for p in app.area.pairs] == [("15*13", "195")]
 
 
-def test_exe_on_a_selected_result_calculates_its_entry_again_in_place() -> None:
-    """CT22: No Solution in Real; Real to Cplx; ▲ and EXE give the complex roots in the same
-    pair."""
+def test_exe_on_a_selected_result_calculates_its_entry_again_as_a_new_pair() -> None:
+    """CT22 and check 4 P9 (FR-CPD-001): No Solution in Real; Real to Cplx; ▲ (the result)
+    and EXE add a new pair at the bottom made from that pair's entry, the selected pair left
+    as it was, and the cursor on the empty entry line."""
     app = started()
     page: Any = app.page
     type_entry(app, "solve(x^2+2x+5=0,x)")
@@ -2461,8 +2482,24 @@ def test_exe_on_a_selected_result_calculates_its_entry_again_in_place() -> None:
     app.press(hard("▲"))
     app.press(hard("EXE"))
     page.run_tasks()
-    assert len(app.area.pairs) == 1
-    assert app.area.pairs[0].text == "{x=-1-2*ⅈ,x=-1+2*ⅈ}"
+    assert [(p.entry, p.text) for p in app.area.pairs] == [
+        ("solve(x^2+2x+5=0,x)", "No Solution"),
+        ("solve(x^2+2x+5=0,x)", "{x=-1-2*ⅈ,x=-1+2*ⅈ}"),
+    ]
+    assert (app.chosen, app.editing, app.entry.value) == (None, None, "")
+
+
+def test_exe_on_a_selected_entry_calculates_it_again_in_place() -> None:
+    """Check 4 P9: ▲ ▲ (the entry) and EXE: no new pair; the pair is worked out again."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "solve(x^2+2x+5=0,x)")
+    app.tap_tool("Real")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [p.text for p in app.area.pairs] == ["{x=-1-2*ⅈ,x=-1+2*ⅈ}"]
     assert app.chosen is None
 
 

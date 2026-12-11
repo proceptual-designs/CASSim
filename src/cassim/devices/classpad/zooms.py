@@ -15,8 +15,10 @@ What the emulator showed (check 2, rows I12, I16, I18, I19 and follow-up 3):
 - Zoom In and Out act at once about the middle, by Factor's xFactor and yFactor (2 and 2);
 - the Quick windows and their scales are the emulator's (`QUICK`); Quick Trig's x is ±7.7 times
   its scale (π/2 in Radian, 90 in Degree).
-Still our reading [TBC]: Round rounds x min and x max to the place of a dot's size; Quick Trig in
-Grad (100 a scale, from the other two).
+- Round (check 4, P7) keeps each centre, rounds x's dot to one significant figure and gives x
+  154 dots each side; y's dot is (y max - y min)/92 to one figure, 92 dots each side.
+Still our reading [TBC]: Round's y rule is the simplest that fits the three windows tried, and the
+centres are kept as they are; Quick Trig in Grad (100 a scale, from the other two).
 """
 
 from __future__ import annotations
@@ -110,13 +112,27 @@ def integer(window: Window) -> Window:
 
 
 def rounded(window: Window) -> Window:
-    """Round: x min and x max rounded to the decimal place of a dot's size."""
-    dot = (window.x_max - window.x_min) / DOTS_ACROSS
-    places = max(0, -math.floor(math.log10(dot))) if dot > 0 else 0
-    x_min, x_max = round(window.x_min, places), round(window.x_max, places)
-    if x_min >= x_max:
+    """Round: each centre kept; x's dot rounded to one significant figure, with 154 dots each
+    side (0.0195 → 0.02 gives ±3.08); y's dot is (y max - y min)/92 to one figure, with 92 dots
+    each side (y −5 … 5 gives 0.1, so ±9.2; y −2 … 2 gives 0.04, so ±3.68). The y rule is the
+    simplest that fits the emulator's three windows (check 4, P7), a guess."""
+    x_dot = _one_figure((window.x_max - window.x_min) / DOTS_ACROSS)
+    y_dot = _one_figure((window.y_max - window.y_min) / (DOTS_DOWN / 2))
+    if not (x_dot > 0 and y_dot > 0):
         return window
-    return Window(x_min, x_max, window.y_min, window.y_max)
+    x_mid, y_mid = (window.x_min + window.x_max) / 2, (window.y_min + window.y_max) / 2
+    x_half, y_half = x_dot * DOTS_ACROSS / 2, y_dot * DOTS_DOWN / 2
+    return Window(
+        _tidy(x_mid - x_half), _tidy(x_mid + x_half), _tidy(y_mid - y_half), _tidy(y_mid + y_half)
+    )
+
+
+def _one_figure(value: float) -> float:
+    """`value` rounded half up to one significant figure: 0.0357 → 0.04, 0.15 → 0.2."""
+    if not (value > 0 and math.isfinite(value)):
+        return 0.0
+    place = 10.0 ** math.floor(math.log10(value))
+    return _tidy(math.floor(value / place + 0.5 + 1e-9) * place)
 
 
 def dots(window: Window) -> tuple[float, float]:

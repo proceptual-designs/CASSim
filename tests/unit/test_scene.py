@@ -89,3 +89,15 @@ def test_theme_colours_override_the_defaults_and_unknown_names_pass_through() ->
     other = scene_canvas.shape(Polyline(((0, 0), (1, 1)), Stroke("#abcdef")))
     assert isinstance(other, cv.Points)
     assert other.paint.color == "#abcdef"
+
+
+def test_a_bold_label_is_drawn_bold() -> None:
+    """The ClassPad's origin `O` is bold (check 4, P13)."""
+    drawn = scene_canvas.shape(Label(0, 0, "O", bold=True))
+    assert isinstance(drawn, cv.Text)
+    assert drawn.style is not None
+    assert drawn.style.weight is not None
+    plain = scene_canvas.shape(Label(0, 0, "O"))
+    assert isinstance(plain, cv.Text)
+    assert plain.style is not None
+    assert plain.style.weight is None

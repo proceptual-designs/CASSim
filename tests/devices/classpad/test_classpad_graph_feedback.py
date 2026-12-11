@@ -21,9 +21,9 @@ from tests.devices.classpad.test_classpad_main import (
 
 from cassim.devices.classpad import document
 from cassim.devices.classpad.dialect import settings as basic_format
-from cassim.devices.classpad.graph_table import COLOURS, STYLES, GraphFormat
-from cassim.devices.classpad.ui.app import ClassPadApp
-from cassim.graph.scene import Label, Polyline, Segments
+from cassim.devices.classpad.graph_table import COLOURS, GRID_COLOUR, STYLES, GraphFormat
+from cassim.devices.classpad.ui.app import ClassPadApp, _graph_colours
+from cassim.graph.scene import Dots, Label, Marker, Polyline, Segments
 
 
 def handheld(*, line: bool = False) -> ClassPadApp:
@@ -193,7 +193,7 @@ def test_the_axes_have_numbers_and_grid_lines_until_graph_format_turns_them_off(
     assert "7" in numbers
     assert "4" in numbers
     assert "−4" in numbers
-    grid = [s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == "grid"]
+    grid = [s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == GRID_COLOUR]
     assert grid
     dialog: Any = app.open_graph_format()
     content: Any = dialog.content
@@ -204,12 +204,40 @@ def test_the_axes_have_numbers_and_grid_lines_until_graph_format_turns_them_off(
     layer = app.graph.scene(308, 184, look=app.graph_format).layer("axes")
     assert layer is not None
     assert [s.text for s in layer.shapes if isinstance(s, Label)] == ["x", "y", "O"]
-    assert not [s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == "grid"]
+    assert not [s for s in layer.shapes if isinstance(s, Dots) or s == grid[0]]
     kept = document.loads(app._dump("T"))
     assert kept.graph_format == GraphFormat(True, "on", "off")
     assert document.loads(document.dumps("T", app.calculator.settings, [])).graph_format == (
         GraphFormat()
     )
+
+
+def test_minus_one_has_no_number_and_the_origin_a_bold_o() -> None:
+    """Check 4, P13 (FR-GRAPH-002): with Axes Number, −1 is left out on both axes and the origin
+    shows one bold `O` below-left (no 0 on either axis); the grid is cyan, lines about 2 dots
+    wide, and Grid On draws 2×2 square dots at each lattice point."""
+    app = started()
+    layer = app.graph.scene(308, 184, look=app.graph_format).layer("axes")
+    assert layer is not None
+    labels = [s for s in layer.shapes if isinstance(s, Label)]
+    numbers = [s.text for s in labels if s.text not in "xyO"]
+    assert "−1" not in numbers
+    assert "0" not in numbers
+    assert numbers.count("1") == 2  # 1 on each axis
+    assert numbers.count("−2") == 2
+    (origin,) = [s for s in labels if s.text == "O"]
+    assert origin.bold
+    (lines,) = [
+        s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == GRID_COLOUR
+    ]
+    assert lines.stroke.width == 2
+    assert _graph_colours(app.theme)[GRID_COLOUR] == app.theme.graph_cyan
+    look = GraphFormat(True, "number", "on")
+    layer = app.graph.scene(308, 184, look=look).layer("axes")
+    assert layer is not None
+    (dots,) = [s for s in layer.shapes if isinstance(s, Dots)]
+    assert (dots.colour, dots.size, dots.marker) == (GRID_COLOUR, 2, Marker.SQUARE)
+    assert len(dots.points) == 15 * 9  # x −7 to 7, y −4 to 4
 
 
 def test_with_the_y_axis_off_screen_y_stays_at_the_nearer_edge() -> None:

@@ -145,14 +145,17 @@ class Calculator:
             tuple(found["warnings"]), found["hint"],
         )  # fmt: skip
 
-    async def define_graph(self, name: str, expression: str) -> tuple[str | None, str | None]:
-        """Define Graph Editor entry `name` (y1…) as `expression` in x, for drawing and for Main;
-        an empty one is deleted. Returns the engine's math source, or None and why not."""
+    async def define_graph(
+        self, name: str, expression: str, variable: str = "x"
+    ) -> tuple[str | None, str | None]:
+        """Define Graph Editor entry `name` (y1…, r6, x8) as `expression` in `variable`, for
+        drawing and for Main; an empty one is deleted. Returns the engine's math source, or
+        None and why not."""
         if not expression.strip():
             await self._send([eval_op(f"DelVar {name}", approximate=False)])
             return None, None
         try:
-            reply = await self._send([graph_compile_op(name, expression)])
+            reply = await self._send([graph_compile_op(name, expression, variable)])
         except EngineError as error:
             return None, str(error)
         self.session.graph_inbox.pop(name, None)  # the reply is read here, not from the inbox

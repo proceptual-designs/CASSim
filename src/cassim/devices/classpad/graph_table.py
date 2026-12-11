@@ -12,13 +12,18 @@ Each entry has a line style and a colour, set from its style area in the Graph E
 Settings: Graph Plot and Line Color, user's guide p. 98); the colour is its place's until one is
 chosen. The line types and colours are in the device's order (check 3, O2).
 
-Still to come: the other sheets and types (r=, parametric, x=, inequalities), which will use tθ.
+A line's type (the ▼ beside `y=`; check 4, P12) changes its label and what it draws: `r=` a
+polar graph in θ from tθ min to tθ max, `xt=` a parametric one (with its `yt` in `expression2`)
+over the same range, `x=` x as a function of y, and `y>` `y<` `y≥` `y≤` the region above or below
+y = f(x), shaded pale in the line's colour with the boundary dotted for a strict one. Still to
+come: the other sheets and `y◆`. The x inequalities shade right or left of x = f(y).
 Nothing here imports Flet.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from cassim.core.compat.math_source import compile_math_source
@@ -29,7 +34,19 @@ from cassim.graph.sampling import (
     sample_function,
     tick_values,
 )
-from cassim.graph.scene import Align, Label, Layer, Polyline, Scene, Segments, Shape, Stroke
+from cassim.graph.scene import (
+    Align,
+    Dots,
+    Fill,
+    Label,
+    Layer,
+    Marker,
+    Polyline,
+    Scene,
+    Segments,
+    Shape,
+    Stroke,
+)
 
 SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
@@ -54,12 +71,15 @@ _COLOUR_KEYS = {
     "Cyan": "curve6",
     "Yellow": "curve7",
 }
-_STROKES = {  # width in pixels, dashed, dotted
-    NORMAL: (2.0, False, False),
-    "Thick": (4.0, False, False),
-    "Thin": (1.0, False, False),
-    "Broken Thick": (4.0, True, False),
-    DOT: (2.0, False, True),
+# Each style's width and its dashes (on, off) in pixels, about a screen dot each: Broken Thick
+# repeats every 9 dots, 6 drawn and 3 not; Dot Plot Type is 3×3 squares every 6 dots (check 4,
+# P4, measured on y = x)
+_STROKES: dict[str, tuple[float, tuple[float, ...]]] = {
+    NORMAL: (2.0, ()),
+    "Thick": (4.0, ()),
+    "Thin": (1.0, ()),
+    "Broken Thick": (4.0, (6.0, 3.0)),
+    DOT: (3.0, (3.0, 3.0)),
 }
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks
@@ -68,6 +88,8 @@ _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automat
 AXES_ON, AXES_OFF, AXES_NUMBER = "on", "off", "number"
 GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
 _MOST_NUMBERS = 16  # numbers on an axis before only every other one is written (a guess)
+_GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
+GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
 
 
 @dataclass(frozen=True)
@@ -99,6 +121,22 @@ class Scales:
 
 DEFAULT_SCALES = Scales()
 
+# The line types CASSim draws (the palette's others are greyed), with each one's label (the
+# name's letters before the number), its expression's variable, and its relation if it is an
+# inequality (check 4, P12)
+Y_TYPE, POLAR, PARAMETRIC, X_TYPE = "y=", "r=", "xt=", "x="
+INEQUALITIES = ("y>", "y<", "y≥", "y≤", "x>", "x<", "x≥", "x≤")
+_STRICT = ("y>", "y<", "x>", "x<")
+_TYPES: dict[str, tuple[str, str]] = {
+    Y_TYPE: ("y", "x"),
+    POLAR: ("r", "θ"),
+    PARAMETRIC: ("xt", "t"),
+    X_TYPE: ("x", "y"),
+    **{kind: (kind[0], "x" if kind[0] == "y" else "y") for kind in INEQUALITIES},
+}
+TYPES = tuple(_TYPES)
+_SHADE = 0.25  # an inequality's shading: the line's colour, pale
+
 
 @dataclass
 class GraphFunction:
@@ -113,6 +151,34 @@ class GraphFunction:
     source: str | None = None
     error: str = ""
     compiled: CompiledFunction | None = field(default=None, repr=False, compare=False)
+    kind: str = Y_TYPE  # its line type (`TYPES`)
+    expression2: str = ""  # a parametric line's yt
+    source2: str | None = None
+    compiled2: CompiledFunction | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def number(self) -> str:
+        return self.name.lstrip("y")
+
+    @property
+    def label(self) -> str:
+        """The name the editor shows and the engine knows: `y6`, `r6`, `xt7`, `x8`."""
+        return _TYPES.get(self.kind, _TYPES[Y_TYPE])[0] + self.number
+
+    @property
+    def label2(self) -> str:
+        """A parametric line's second name: `yt7`."""
+        return f"yt{self.number}"
+
+    @property
+    def variable(self) -> str:
+        """The variable its expression is in: x, θ, t or y."""
+        return _TYPES.get(self.kind, _TYPES[Y_TYPE])[1]
+
+    @property
+    def of_x(self) -> bool:
+        """A `y=` line: Trace, G-Solve and the table work on these."""
+        return self.kind == Y_TYPE
 
     def define(self, source: str | None, error: str | None) -> None:
         """Take the engine's reply for this entry."""
@@ -121,13 +187,31 @@ class GraphFunction:
             None if source is None else CompiledFunction(source, compile_math_source(source))
         )
 
+    def define2(self, source: str | None, error: str | None) -> None:
+        """Take the engine's reply for a parametric line's yt."""
+        self.source2 = source
+        if error:
+            self.error = error
+        self.compiled2 = (
+            None if source is None else CompiledFunction(source, compile_math_source(source))
+        )
+
+    @property
+    def ready(self) -> bool:
+        """Defined well enough to draw: a parametric line needs both its parts."""
+        return self.compiled is not None and (self.kind != PARAMETRIC or self.compiled2 is not None)
+
     def clear(self) -> None:
         self.expression, self.source, self.error, self.compiled = "", None, "", None
+        self.expression2, self.source2, self.compiled2 = "", None, None
 
     def stroke(self, colour: str) -> Stroke:
-        """How the line is drawn in its style, in the scene colour `colour`."""
-        width, dashed, dotted = _STROKES.get(self.style, _STROKES[NORMAL])
-        return Stroke(colour, width, dashed=dashed, dotted=dotted)
+        """How the line is drawn in its style, in the scene colour `colour`; a strict
+        inequality's boundary is dotted (check 4, P12)."""
+        if self.kind in _STRICT:
+            return Stroke(colour, _STROKES[NORMAL][0], dotted=True, pattern=(2.0, 2.0))
+        width, pattern = _STROKES.get(self.style, _STROKES[NORMAL])
+        return Stroke(colour, width, dashed=self.style == "Broken Thick", pattern=pattern)
 
 
 @dataclass
@@ -144,6 +228,9 @@ class GraphTable:
     # it, and View Window's OK draws the axes again but not a new line; the draw button does
     # (check 3, O16; tutorials check CT17). None: every drawn() entry, as it is now.
     picture: dict[str, CompiledFunction] | None = field(default=None, repr=False, compare=False)
+    picture2: dict[str, tuple[str, CompiledFunction | None]] = field(
+        default_factory=dict, repr=False, compare=False
+    )  # each graph's type and a parametric one's yt, as last drawn
 
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
@@ -153,23 +240,32 @@ class GraphTable:
         return found
 
     def drawn(self) -> list[tuple[int, GraphFunction]]:
-        """The entries drawn, with their place in the editor (which picks the colour)."""
-        return [
-            (index, f)
-            for index, f in enumerate(self.functions)
-            if f.checked and f.compiled is not None
-        ]
+        """The `y=` entries drawn, with their place in the editor (which picks the colour):
+        those Trace, G-Solve and the table work on."""
+        return [(index, f) for index, f in self.plotted() if f.of_x]
+
+    def plotted(self) -> list[tuple[int, GraphFunction]]:
+        """Every entry drawn, of any type."""
+        return [(index, f) for index, f in enumerate(self.functions) if f.checked and f.ready]
 
     def draw(self) -> None:
         """Draw the graphs as the Graph Editor has them now (the draw button)."""
-        self.picture = {f.name: f.compiled for _, f in self.drawn() if f.compiled is not None}
+        self.picture = {f.name: f.compiled for _, f in self.plotted() if f.compiled is not None}
+        self.picture2 = {f.name: (f.kind, f.compiled2) for _, f in self.plotted()}
 
     def shown(self) -> list[tuple[str, CompiledFunction]]:
         """The graphs on the screen, in the editor's order: the picture last drawn."""
         if self.picture is None:
-            return [(f.name, f.compiled) for _, f in self.drawn() if f.compiled is not None]
+            return [(f.name, f.compiled) for _, f in self.plotted() if f.compiled is not None]
         picture = self.picture
         return [(f.name, picture[f.name]) for f in self.functions if f.name in picture]
+
+    def _shown_as(self, name: str) -> tuple[str, CompiledFunction | None]:
+        """A graph's type and second part as last drawn."""
+        if self.picture is None:
+            function = self.named(name)
+            return function.kind, function.compiled2
+        return self.picture2.get(name, (Y_TYPE, None))
 
     def colour(self, name: str) -> str:
         """The scene colour of entry `name`: its own Line Color, or its place's."""
@@ -209,10 +305,117 @@ class GraphTable:
             function = self.named(name)
             colour = "chosen" if function.name == chosen else self.colour(function.name)
             stroke = function.stroke(colour)
-            curves.extend(sample_function(compiled, viewport, stroke=stroke))
+            kind, second = self._shown_as(name)
+            if kind == POLAR:
+                curves.extend(_polar(compiled, viewport, self.theta, stroke))
+            elif kind == PARAMETRIC and second is not None:
+                curves.extend(_parametric(compiled, second, viewport, self.theta, stroke))
+            elif kind == X_TYPE:
+                curves.extend(_of_y(compiled, viewport, stroke))
+            elif kind in INEQUALITIES and kind[0] == "x":
+                lines = tuple(_of_y(compiled, viewport, stroke))
+                curves.extend(_shaded_across(lines, kind, colour, width))
+                curves.extend(lines)
+            elif kind in INEQUALITIES:
+                lines = sample_function(compiled, viewport, stroke=stroke)
+                curves.extend(_shaded(lines, kind, colour, height))
+                curves.extend(lines)
+            else:
+                curves.extend(sample_function(compiled, viewport, stroke=stroke))
         axes_layer = axes(viewport, self.scales, look=look, label_size=label_size)
         layers = (axes_layer, Layer("curves", tuple(curves)))
         return Scene(width, height, layers)
+
+
+def _traced(
+    point: Callable[[float], tuple[float, float]],
+    viewport: Viewport,
+    theta: tuple[float, float, float],
+    stroke: Stroke,
+) -> list[Polyline]:
+    """A curve through `point(t)` for t from tθ min to tθ max in tθ step's, broken where it is
+    undefined (an r= or a parametric line, check 4, P12)."""
+    low, high, step = theta
+    window, width, height = viewport.window, viewport.width, viewport.height
+    if not (step > 0 and math.isfinite(low) and math.isfinite(high)) or high < low:
+        return []
+    count = min(int((high - low) / step + 1e-9), 10_000)
+    pieces: list[list[tuple[float, float]]] = [[]]
+    for n in range(count + 1):
+        t = high if n == count and low + n * step > high else low + n * step
+        try:
+            x, y = point(t)
+            if not (math.isfinite(x) and math.isfinite(y)):
+                raise ValueError
+        except ArithmeticError, ValueError, TypeError:
+            if pieces[-1]:
+                pieces.append([])
+            continue
+        pieces[-1].append(window.to_screen(x, y, width, height))
+    return [Polyline(tuple(piece), stroke) for piece in pieces if len(piece) > 1]
+
+
+def _polar(
+    r: CompiledFunction, viewport: Viewport, theta: tuple[float, float, float], stroke: Stroke
+) -> list[Polyline]:
+    def point(t: float) -> tuple[float, float]:
+        radius = float(r(t))
+        return radius * math.cos(t), radius * math.sin(t)
+
+    return _traced(point, viewport, theta, stroke)
+
+
+def _parametric(
+    xt: CompiledFunction,
+    yt: CompiledFunction,
+    viewport: Viewport,
+    theta: tuple[float, float, float],
+    stroke: Stroke,
+) -> list[Polyline]:
+    return _traced(lambda t: (float(xt(t)), float(yt(t))), viewport, theta, stroke)
+
+
+def _of_y(function: CompiledFunction, viewport: Viewport, stroke: Stroke) -> list[Polyline]:
+    """x = f(y): sampled as y = f(x) with the axes swapped, then turned back."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    swapped = Viewport(
+        Window(window.y_min, window.y_max, window.x_min, window.x_max), height, width
+    )
+    lines = sample_function(function, swapped, stroke=stroke)
+    return [
+        Polyline(tuple((width - sy, height - sx) for sx, sy in line.points), line.stroke)
+        for line in lines
+    ]
+
+
+def _shaded(lines: tuple[Polyline, ...], kind: str, colour: str, height: float) -> list[Fill]:
+    """An inequality's region: under each piece of its boundary down to the screen's bottom
+    (y< y≤) or up to its top (y> y≥), pale in the line's colour."""
+    edge = 0.0 if kind in ("y>", "y≥") else height
+    fills: list[Fill] = []
+    for line in lines:
+        points = line.points
+        if len(points) < 2:  # noqa: PLR2004 (a piece needs two ends)
+            continue
+        clipped = tuple((x, min(max(y, -height), 2 * height)) for x, y in points)
+        region = (*clipped, (clipped[-1][0], edge), (clipped[0][0], edge))
+        fills.append(Fill(region, colour, _SHADE))
+    return fills
+
+
+def _shaded_across(lines: tuple[Polyline, ...], kind: str, colour: str, width: float) -> list[Fill]:
+    """An x inequality's region: right of x = f(y) to the screen's edge (x> x≥) or left of it
+    (x< x≤), pale in the line's colour."""
+    edge = width if kind in ("x>", "x≥") else 0.0
+    fills: list[Fill] = []
+    for line in lines:
+        points = line.points
+        if len(points) < 2:  # noqa: PLR2004 (a piece needs two ends)
+            continue
+        clipped = tuple((min(max(x, -width), 2 * width), y) for x, y in points)
+        region = (*clipped, (edge, clipped[-1][1]), (edge, clipped[0][1]))
+        fills.append(Fill(region, colour, _SHADE))
+    return fills
 
 
 def curve_colour(index: int) -> str:
@@ -265,7 +468,8 @@ def axes(
 
 
 def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
-    """Graph Format's Grid: a faint line (Line) or a dot (On) at every scale step."""
+    """Graph Format's Grid: a cyan line about 2 dots wide (Line) or a 2×2 square dot (On) at
+    every scale step (check 4, P13)."""
     if grid not in (GRID_LINE, GRID_DOTS):
         return []
     window, width, height = viewport.window, viewport.width, viewport.height
@@ -277,33 +481,39 @@ def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
         window.to_screen(0, t, width, height)[1]
         for t in _steps(window.y_min, window.y_max, scales.y)
     ]
-    stroke = Stroke("grid", 1)
     if grid == GRID_LINE:
         lines = [p for x in across for p in ((x, 0.0), (x, height))]
         lines += [p for y in up for p in ((0.0, y), (width, y))]
-        return [Segments(tuple(lines), stroke)] if lines else []
-    dots = [p for x in across for y in up for p in ((x - 0.5, y), (x + 0.5, y))]
-    return [Segments(tuple(dots), stroke)] if dots else []
+        return [Segments(tuple(lines), Stroke(GRID_COLOUR, _GRID_WIDTH))] if lines else []
+    dots = tuple((x, y) for x in across for y in up)
+    return [Dots(dots, GRID_COLOUR, _GRID_WIDTH, Marker.SQUARE)] if dots else []
 
 
 def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape]:
     """Axes Number: each scale mark's value, under the x axis and left of the y axis, where
-    the axis is in the window (check 3, O14-labels-on-closeup); with many, every other one."""
+    the axis is in the window (check 3, O14-labels-on-closeup); with many, every other one.
+    The first mark below 0 (−1 in the default window) is left out on both axes, where the
+    origin's bold `O` sits (check 4, P13)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     shapes: list[Shape] = []
     if window.y_min <= 0 <= window.y_max:
-        for t in _thinned(_units(window.x_min, window.x_max, scales.x)):
+        for t in _thinned(_unlabelled(_units(window.x_min, window.x_max, scales.x), scales.x)):
             x = window.to_screen(t, 0, width, height)[0]
             shapes.append(Label(x, origin_y + _TICK + 1, _number(t), size, "axis", Align.CENTRE))
     if window.x_min <= 0 <= window.x_max:
-        for t in _thinned(_units(window.y_min, window.y_max, scales.y)):
+        for t in _thinned(_unlabelled(_units(window.y_min, window.y_max, scales.y), scales.y)):
             y = window.to_screen(0, t, width, height)[1]
             label = Label(
                 origin_x - _TICK - 1, y - size * 0.6, _number(t), size, "axis", Align.RIGHT
             )
             shapes.append(label)
     return shapes
+
+
+def _unlabelled(values: list[float], scale: float) -> list[float]:
+    """The marks that get a number: all but the one a scale step below 0."""
+    return [t for t in values if not math.isclose(t, -scale)]
 
 
 def _thinned(values: list[float]) -> list[float]:
@@ -343,7 +553,9 @@ def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
     else:  # off to the right
         shapes.append(Label(width - gap * 2, gap * 0.5, "y", size, "axis", Align.RIGHT))
     if across and up:
-        shapes.append(Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT))
+        shapes.append(
+            Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT, bold=True)
+        )
     return shapes
 
 

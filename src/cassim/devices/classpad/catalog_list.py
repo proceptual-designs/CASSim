@@ -7,8 +7,10 @@ name. The Forms are All, Func (the functions, listed with their `(`), Cmd (comma
 such as ` and`, and the operators), Sys (system variables such as `ans` and the sequence terms
 `aₙ`) and User (the functions the user has defined). All is the built-in list: the user's
 functions are only under User (check 3, row L1: All lists 672 names, and `cis( f( g( h(` from
-User are not among them). Check 2 counted 215 functions, 307 commands and 180 system variables,
-so about 30 names sit in two of those Forms; CASSim's Forms do not overlap. CASSim lists the
+User are not among them). Check 4 (P1) counted 215 functions, 307 commands and 180 system
+variables, 702 in all: the 30 that All leaves out are the names that start with a symbol other
+than an operator (`∠( √( Σ(`, `° ⇒ π ∞`, `Σx x̄ p̂` …), listed only under their own Form
+(`NOT_IN_ALL`). No name is in two Forms. CASSim lists the
 names it knows are the ClassPad's: every command of the Action and Interactive menus, every
 function on the soft keyboards, the operators and symbols it reads, and the system variables it
 has. A name the dialect lacks is listed greyed, as in the menus.
@@ -95,6 +97,14 @@ _SYMBOLS: tuple[tuple[str, str, str], ...] = (
     ("∫(", "∫(", FUNC),
 )
 _SYMBOL_ORDER = {name: index for index, (name, _, _) in enumerate(_SYMBOLS)}
+# The symbol-led names Func, Cmd and Sys list and All does not (check 4, P1), as far as CASSim
+# has them; the operators (`+` to `ʳ`) are in All too
+NOT_IN_ALL = frozenset({
+    "∠(", "√(", "Σ(", "Π(", "∫(", "Δlist(",
+    "°", "⇒", ":=", "#", "'", '"', "π", "∞",
+    "θc", "Σx", "Σx²", "Σxy", "Σy", "Σy²", "σx", "σy", "χ²value",
+    "x̄", "x̄₁", "x̄₂", "ȳ", "p̂", "p̂₁", "p̂₂",
+})  # fmt: skip
 
 # The system variables CASSim has: `ans`, and the sequence terms rSolve reads (`sequences`)
 SYSTEM: tuple[str, ...] = (
@@ -170,12 +180,13 @@ def user_entries(names: list[str]) -> tuple[Entry, ...]:
 
 
 def listed(form: str = "All", user: tuple[Entry, ...] = ()) -> tuple[Entry, ...]:
-    """The lines of one Form, in order. All is the built-in Forms together; the user's functions
-    are listed only under User (check 3, row L1)."""
+    """The lines of one Form, in order. All is the built-in Forms together but the symbol-led
+    names (`NOT_IN_ALL`, check 4, P1); the user's functions are listed only under User (check
+    3, row L1)."""
     if form == USER:
         return tuple(sorted(user, key=lambda entry: sort_key(entry.name)))
     if form == "All":
-        return entries()
+        return tuple(entry for entry in entries() if entry.name not in NOT_IN_ALL)
     return tuple(entry for entry in entries() if entry.form == form)
 
 
