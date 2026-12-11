@@ -901,8 +901,9 @@ def _angle_multiple(term: Raw) -> Raw:
 
 
 def _multiple_angle_sum(terms: list[Raw]) -> bool:
-    """Whether a sum is of sines and cosines (and a number), as tCollect leaves one."""
-    return any(term.has(sp.sin, sp.cos) for term in terms) and all(
+    """Whether a sum is of sines and cosines (and a number), one of a multiple angle, as
+    tCollect leaves one: `cos(2·x)-1`, `sin(3·x)-3·sin(x)`, not `sin(x)²-1`."""
+    return any(_angle_multiple(term) > 1 for term in terms) and all(
         term.is_number or (term.has(sp.sin, sp.cos) and not _bare_variables(term)) for term in terms
     )
 
@@ -978,7 +979,7 @@ class _Printer:
     def _sum(self, raw: Raw, *, numerator: bool = False) -> ast.Expr:
         # Highest degree first, as TI orders terms: `t^2+k`, `x^3+a*x+2`. A negative leading
         # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7), and always
-        # in a numerator of sines and cosines: `-(cos(2·x)-1)/2` (emulator run 10, R10-O3).
+        # in a numerator of sines and cosines of a multiple angle: `-(cos(2·x)-1)/2` (R10-O3).
         first, *rest = self._terms(raw)
         negative_out = self._conventions.negative_sum_out
         if (
