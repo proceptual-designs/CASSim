@@ -31,6 +31,7 @@ class Stroke:
     width: float = 1.0
     dashed: bool = False
     dotted: bool = False
+    pattern: tuple[float, ...] = ()  # on and off lengths in px, in place of dashed's or dotted's
 
 
 @dataclass(frozen=True, slots=True)

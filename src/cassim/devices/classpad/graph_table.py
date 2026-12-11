@@ -65,12 +65,15 @@ _COLOUR_KEYS = {
     "Cyan": "curve6",
     "Yellow": "curve7",
 }
-_STROKES = {  # width in pixels, dashed, dotted
-    NORMAL: (2.0, False, False),
-    "Thick": (4.0, False, False),
-    "Thin": (1.0, False, False),
-    "Broken Thick": (4.0, True, False),
-    DOT: (2.0, False, True),
+# Each style's width and its dashes (on, off) in pixels, about a screen dot each: Broken Thick
+# repeats every 9 dots, 6 drawn and 3 not; Dot Plot Type is 3×3 squares every 6 dots (check 4,
+# P4, measured on y = x)
+_STROKES: dict[str, tuple[float, tuple[float, ...]]] = {
+    NORMAL: (2.0, ()),
+    "Thick": (4.0, ()),
+    "Thin": (1.0, ()),
+    "Broken Thick": (4.0, (6.0, 3.0)),
+    DOT: (3.0, (3.0, 3.0)),
 }
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks
@@ -139,8 +142,8 @@ class GraphFunction:
 
     def stroke(self, colour: str) -> Stroke:
         """How the line is drawn in its style, in the scene colour `colour`."""
-        width, dashed, dotted = _STROKES.get(self.style, _STROKES[NORMAL])
-        return Stroke(colour, width, dashed=dashed, dotted=dotted)
+        width, pattern = _STROKES.get(self.style, _STROKES[NORMAL])
+        return Stroke(colour, width, dashed=self.style == "Broken Thick", pattern=pattern)
 
 
 @dataclass

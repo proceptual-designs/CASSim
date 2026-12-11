@@ -56,12 +56,18 @@ def _colour(name: str, colours: Mapping[str, str]) -> str:
     return colours.get(name) or COLOURS.get(name) or name
 
 
+def _dashes(stroke: Stroke) -> list[float] | None:
+    if stroke.pattern:
+        return list(stroke.pattern)
+    return [4, 4] if stroke.dashed else [1, 3] if stroke.dotted else None
+
+
 def _paint(stroke: Stroke, colours: Mapping[str, str]) -> ft.Paint:
     return ft.Paint(
         color=_colour(stroke.colour, colours),
         stroke_width=stroke.width,
         style=ft.PaintingStyle.STROKE,
-        stroke_dash_pattern=[4, 4] if stroke.dashed else [1, 3] if stroke.dotted else None,
+        stroke_dash_pattern=_dashes(stroke),
     )
 
 
