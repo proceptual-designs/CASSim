@@ -85,7 +85,7 @@ def drawn_curves(app: ClassPadApp) -> tuple[Any, ...]:
 def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> None:
     """Check 4, P12 (FR-GRAPH-002): r= on the empty y6 line makes it r6; the toolbar's type
     button shows r=; EXE stores it and the next empty line reads r7; Clear All puts every line
-    back to y=. The x inequalities and y◆ are greyed, and so is xt= (its yt line)."""
+    back to y=. Only y◆ is greyed."""
     app = started()
     app.show_app("graph")
     app._graph_focus("y6")
@@ -102,9 +102,8 @@ def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> N
     app.clear_graph_editor()
     assert {f.kind for f in app.graph.functions} == {"y="}
     assert app.graph_kind == "y="
-    for greyed in ("x>", "x<", "x≥", "x≤", "y◆", "xt="):
-        app.choose_graph_type(greyed)
-        assert app.graph_kind == "y="
+    app.choose_graph_type("y◆")
+    assert app.graph_kind == "y="
 
 
 def test_polar_x_equals_and_parametric_lines_draw() -> None:
@@ -186,3 +185,66 @@ def test_a_line_type_is_kept_in_a_document() -> None:
     text = document.dumps("T", kept.settings, [], [document.Graph("y7", "x", kind="Wavy")])
     with pytest.raises(document.DocumentFileError, match="Graph Editor"):
         document.loads(text)
+
+
+def typed_here(app: ClassPadApp, expression: str) -> None:
+    """Type `expression` in the selected row (a line's own or its yt row) and press EXE."""
+    app._load_graph_2d(expression)
+    app._line_field().value = expression
+    app._graph_exe()
+    page: Any = app.page
+    page.run_tasks()
+
+
+def test_a_parametric_line_gets_its_yt_row_after_the_first_exe() -> None:
+    """Check 4, P12: xt= on y7 makes it `xt7:`; its first EXE adds `yt7:` below with the
+    cursor in it; EXE there stores yt and moves to the next line, which is xt8; the two draw
+    an ellipse over t from tθ min to tθ max."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y7")
+    app.choose_graph_type("xt=")
+    assert app.graph_labels["y7"].value == "xt7:"
+    assert not app.graph_seconds["y7"].visible
+    typed_here(app, "3cos(t)")
+    assert (app.graph_line, app.graph_part2) == ("y7", True)
+    assert app.graph_seconds["y7"].visible
+    assert app.graph_labels2["y7"].value == "yt7:"
+    typed_here(app, "2sin(t)")
+    function = app.graph.named("y7")
+    assert function.expression2 == "2sin(t)"
+    assert function.compiled2 is not None
+    assert (app.graph_line, app.graph_part2) == ("y8", False)
+    assert app.graph.named("y8").label == "xt8"
+    (ellipse,) = drawn_curves(app)
+    top = app.graph.window.to_screen(0, 2, 308, 184)
+    assert any(abs(x - top[0]) < 1 and abs(y - top[1]) < 1 for x, y in ellipse.points)
+    app.press(hard("▲"))  # from xt8 up to yt7, then to xt7
+    assert (app.graph_line, app.graph_part2) == ("y7", True)
+    app.press(hard("▲"))
+    assert (app.graph_line, app.graph_part2) == ("y7", False)
+    app.press(hard("▼"))
+    assert (app.graph_line, app.graph_part2) == ("y7", True)
+    kept = document.loads(app._dump("T"))
+    assert (kept.graphs[0].kind, kept.graphs[0].expression2) == ("xt=", "2sin(t)")
+
+
+def test_an_x_inequality_shades_right_or_left_of_its_line() -> None:
+    """x> y² shades right of the sideways parabola, with a dotted edge; x≤ left of it."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y8")
+    app.choose_graph_type("x>")
+    assert app.graph_labels["y8"].value == "x8>"
+    typed(app, "y8", "y^2")
+    shapes = drawn_curves(app)
+    (fill,) = [s for s in shapes if isinstance(s, Fill)]
+    (edge,) = [s for s in shapes if isinstance(s, Polyline)]
+    assert edge.stroke.dotted
+    assert {x for x, _ in fill.points[-2:]} == {308}
+    app._graph_focus("y8")
+    app.choose_graph_type("x≤")
+    page: Any = app.page
+    page.run_tasks()
+    (fill,) = [s for s in drawn_curves(app) if isinstance(s, Fill)]
+    assert {x for x, _ in fill.points[-2:]} == {0.0}

@@ -16,7 +16,7 @@ A line's type (the ▼ beside `y=`; check 4, P12) changes its label and what it 
 polar graph in θ from tθ min to tθ max, `xt=` a parametric one (with its `yt` in `expression2`)
 over the same range, `x=` x as a function of y, and `y>` `y<` `y≥` `y≤` the region above or below
 y = f(x), shaded pale in the line's colour with the boundary dotted for a strict one. Still to
-come: the other sheets, the x inequalities and `y◆`.
+come: the other sheets and `y◆`. The x inequalities shade right or left of x = f(y).
 Nothing here imports Flet.
 """
 
@@ -125,13 +125,14 @@ DEFAULT_SCALES = Scales()
 # name's letters before the number), its expression's variable, and its relation if it is an
 # inequality (check 4, P12)
 Y_TYPE, POLAR, PARAMETRIC, X_TYPE = "y=", "r=", "xt=", "x="
-INEQUALITIES = ("y>", "y<", "y≥", "y≤")
+INEQUALITIES = ("y>", "y<", "y≥", "y≤", "x>", "x<", "x≥", "x≤")
+_STRICT = ("y>", "y<", "x>", "x<")
 _TYPES: dict[str, tuple[str, str]] = {
     Y_TYPE: ("y", "x"),
     POLAR: ("r", "θ"),
     PARAMETRIC: ("xt", "t"),
     X_TYPE: ("x", "y"),
-    **{kind: ("y", "x") for kind in INEQUALITIES},
+    **{kind: (kind[0], "x" if kind[0] == "y" else "y") for kind in INEQUALITIES},
 }
 TYPES = tuple(_TYPES)
 _SHADE = 0.25  # an inequality's shading: the line's colour, pale
@@ -207,7 +208,7 @@ class GraphFunction:
     def stroke(self, colour: str) -> Stroke:
         """How the line is drawn in its style, in the scene colour `colour`; a strict
         inequality's boundary is dotted (check 4, P12)."""
-        if self.kind in ("y>", "y<"):
+        if self.kind in _STRICT:
             return Stroke(colour, _STROKES[NORMAL][0], dotted=True, pattern=(2.0, 2.0))
         width, pattern = _STROKES.get(self.style, _STROKES[NORMAL])
         return Stroke(colour, width, dashed=self.style == "Broken Thick", pattern=pattern)
@@ -311,6 +312,10 @@ class GraphTable:
                 curves.extend(_parametric(compiled, second, viewport, self.theta, stroke))
             elif kind == X_TYPE:
                 curves.extend(_of_y(compiled, viewport, stroke))
+            elif kind in INEQUALITIES and kind[0] == "x":
+                lines = tuple(_of_y(compiled, viewport, stroke))
+                curves.extend(_shaded_across(lines, kind, colour, width))
+                curves.extend(lines)
             elif kind in INEQUALITIES:
                 lines = sample_function(compiled, viewport, stroke=stroke)
                 curves.extend(_shaded(lines, kind, colour, height))
@@ -394,6 +399,21 @@ def _shaded(lines: tuple[Polyline, ...], kind: str, colour: str, height: float) 
             continue
         clipped = tuple((x, min(max(y, -height), 2 * height)) for x, y in points)
         region = (*clipped, (clipped[-1][0], edge), (clipped[0][0], edge))
+        fills.append(Fill(region, colour, _SHADE))
+    return fills
+
+
+def _shaded_across(lines: tuple[Polyline, ...], kind: str, colour: str, width: float) -> list[Fill]:
+    """An x inequality's region: right of x = f(y) to the screen's edge (x> x≥) or left of it
+    (x< x≤), pale in the line's colour."""
+    edge = width if kind in ("x>", "x≥") else 0.0
+    fills: list[Fill] = []
+    for line in lines:
+        points = line.points
+        if len(points) < 2:  # noqa: PLR2004 (a piece needs two ends)
+            continue
+        clipped = tuple((min(max(x, -width), 2 * width), y) for x, y in points)
+        region = (*clipped, (edge, clipped[-1][1]), (edge, clipped[0][1]))
         fills.append(Fill(region, colour, _SHADE))
     return fills
 

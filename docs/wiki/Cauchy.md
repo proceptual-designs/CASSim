@@ -30,7 +30,7 @@ Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: 
 Choose Graph & Table from the icon panel's **Menu**.
 
 - **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE: the line is stored and ticked and the next line is selected, but nothing is drawn yet. Tap the draw button (the toolbar's first button), or tap the graph, to draw every ticked line; untick a line to hide it at the next draw. Each line can be used in Main too: `y1(2.5)`. Over the graph, Edit ▸ Clear All asks *Are you sure?* and clears the graph until it is drawn again; the Graph Editor keeps its lines.
-- **Line types.** The ▼ beside the toolbar's `y=` button opens the device's palette of the 13 line types. Choose one for the selected line: `r=` (polar, in θ), `x=` (x in terms of y) and the inequalities `y>`, `y<`, `y≥` and `y≤` (the region is shaded; a strict one has a dotted edge). The line's name changes (`r6`, `x8`) and the next empty line takes the same type. Parametric `xt=`, the x inequalities and `y◆` are greyed. Trace, G-Solve and the table work on `y=` lines.
+- **Line types.** The ▼ beside the toolbar's `y=` button opens the device's palette of the 13 line types. Choose one for the selected line: `r=` (polar, in θ), `xt=` (parametric, in t: after EXE a `yt` row appears below for y), `x=` (x in terms of y) and the inequalities `y>`, `y<`, `y≥`, `y≤`, `x>`, `x<`, `x≥` and `x≤` (the region is shaded; a strict one has a dotted edge). The line's name changes (`r6`, `xt7`, `x8`) and the next empty line takes the same type. Only `y◆` is greyed. Trace, G-Solve and the table work on `y=` lines.
 - **Graph Format** (⚙) sets Axes (On, Off, or Number: the value of each scale mark), Grid (On for dots, Off, or Line) and Labels (the axes' names). The graph starts as the device's does, with numbers, cyan grid lines and labels; as on the device, −1 has no number and the origin is marked with a bold O.
 - **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Zoom In and Out, Auto, Original (the window last set in View Window), Square, Round, Integer, Previous, Initialize and the Quick windows. Drag, pinch or use the mouse wheel to move and zoom.
 - **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point; with Grid off, a dotted line joins it to the y axis. Type a number to go to that x.
@@ -64,6 +64,6 @@ How they work:
 
 - The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
-- Graph & Table's parametric lines, x inequalities and `y◆` (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
+- Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

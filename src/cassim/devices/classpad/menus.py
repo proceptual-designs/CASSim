@@ -334,10 +334,9 @@ _INEQUALITIES = tuple(
     Choice(f"{side}{sign}Type") for side in ("y", "x") for sign in (">", "<", "≥", "≤")
 )
 # The Graph Editor's ▼ beside `y=`: a palette of the line types, three to a row, in the device's
-# order (check 3, O7). CASSim draws y=, r=, x= and the y inequalities (check 4, P12); the x
-# inequalities, `y◆` and `xt=` (its second `yt` line) are greyed
+# order (check 3, O7). CASSim draws every type but `y◆`, which is greyed (check 4, P12)
 GRAPH_TYPES = ("y=", "y>", "x>", "xt=", "y<", "x<", "r=", "y≥", "x≥", "x=", "y≤", "x≤", "y◆")
-BUILT_TYPES = frozenset({"y=", "r=", "x=", "y>", "y<", "y≥", "y≤"})
+BUILT_TYPES = frozenset(GRAPH_TYPES) - {"y◆"}
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
         ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
