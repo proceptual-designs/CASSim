@@ -75,7 +75,6 @@ from cassim.devices.classpad import (
     gsolve,
     menus,
     number_table,
-    sequences,
     sketch,
     zooms,
 )
@@ -4922,7 +4921,7 @@ class ClassPadApp:
         text = self.entry_text().strip()
         if text and text[0] in CLASSPAD.syntax.ans_before:
             text = "ans" + text  # as the device shows it; the 2D line has put it in already
-        return sequences.as_calls(text)  # the Advance keyboard's `aₙ₊₁` is `a(n+1)`
+        return text  # a sequence's `aₙ₊₁` is kept as typed: the engine reads it as `a(n+1)`
 
     def execute(self) -> None:
         """EXE: calculate the entry line, or the entry being changed and those below it, or the

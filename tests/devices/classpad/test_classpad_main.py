@@ -2242,7 +2242,19 @@ def test_rsolve_reads_the_advance_keyboards_sequence_terms() -> None:
     press(app, "=", "1", ")", "EXE")
     page: Any = app.page
     page.run_tasks()
-    assert app.area.pairs[-1].text == "{a(n)=2^(n-1)}"  # the device writes {aₙ=2ⁿ⁻¹}
+    # the entry is kept with its subscripts and the answer shown as the device shows it (N13)
+    pair = app.area.pairs[-1]
+    assert (pair.entry, pair.text) == ("rSolve(aₙ₊₁=2aₙ,a₁=1)", "{aₙ=2ⁿ⁻¹}")
+    type_entry(app, "rSolve(a(n+1)=a(n)+2,a(1)=1)")  # typed as calls: shown as calls
+    assert app.area.pairs[-1].text == "{a(n)=2*n-1}"
+
+
+def test_a_sequences_answer_is_shown_with_subscripts_and_raised_powers() -> None:
+    assert sequences.as_terms("{a(n)=2^(n-1)}") == "{aₙ=2ⁿ⁻¹}"
+    assert sequences.as_terms("{b(n)=3*2^n+b(1)}") == "{bₙ=3·2ⁿ+b₁}"
+    assert sequences.as_terms("{c(n+1)=x^(2*n)}") == "{cₙ₊₁=x^(2·n)}"  # not simple: as written
+    assert sequences.has_terms("aₙ")
+    assert not sequences.has_terms("a(n)")
 
 
 def test_the_catalog_order_follows_the_device() -> None:

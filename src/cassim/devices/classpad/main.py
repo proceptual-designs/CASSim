@@ -26,6 +26,7 @@ from cassim.device.engine import (
     eval_op,
     graph_compile_op,
 )
+from cassim.devices.classpad import sequences
 from cassim.devices.classpad.dialect import settings as basic_format
 
 if TYPE_CHECKING:
@@ -94,6 +95,8 @@ class Pair:
     def show(self, result: Result) -> None:
         self.text, self.latex, self.error = result.text, result.latex, result.error
         self.full = result.full or result.text
+        if sequences.has_terms(self.entry) and result.error is None:
+            self.text = sequences.as_terms(self.text)  # `{aₙ=2ⁿ⁻¹}`, as typed (check 3, N13)
 
 
 class Calculator:
@@ -127,9 +130,10 @@ class Calculator:
         return reply
 
     async def evaluate(self, entry: str) -> Result:
-        """`entry`'s result. Raises `asyncio.CancelledError` if Cancel ended it."""
+        """`entry`'s result. Raises `asyncio.CancelledError` if Cancel ended it. A sequence's
+        terms, `aₙ₊₁`, go to the engine as calls, `a(n+1)`."""
         try:
-            reply = await self._send([eval_op(entry, approximate=False)])
+            reply = await self._send([eval_op(sequences.as_calls(entry), approximate=False)])
         except EngineError as error:
             return Result(str(error), "", None, str(error))
         found = reply["result"]
