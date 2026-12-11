@@ -145,8 +145,8 @@ def test_an_axis_is_taken_only_when_nothing_else_is_in_reach() -> None:
 
 def test_the_keypad_grab_takes_a_label_and_the_arrows_move_it_as_one_undo_step() -> None:
     """FR-GRAPH-008: with the keypad's pointer on a curve's label, ctrl+click takes the label
-    (not the curve under it); the arrows move it about a pixel a press (1/320 of the width,
-    R9-G2); Enter lets it go; ctrl+Z puts it back."""
+    (not the curve under it); the arrows move it about two pixels a press (1/160 of the width,
+    R10-A4); Enter lets it go; ctrl+Z puts it back."""
     from cassim.device.keys import Binding  # noqa: PLC0415
 
     graphs = _graphs([lambda x: 0.0])
@@ -159,7 +159,7 @@ def test_the_keypad_grab_takes_a_label_and_the_arrows_move_it_as_one_undo_step()
     graph_drag.key(graphs, Binding("enter"))
     assert graphs.tools.grab is None
     moved = graphs.label_places["f1"]
-    assert graphs.window.to_screen(*moved, WIDTH, HEIGHT)[0] == pytest.approx(100 + 4 * WIDTH / 320)
+    assert graphs.window.to_screen(*moved, WIDTH, HEIGHT)[0] == pytest.approx(100 + 4 * WIDTH / 160)
     assert graphs.functions[0].expression == "x"  # the curve was not touched
     assert graphs.undo()
     assert "f1" not in graphs.label_places

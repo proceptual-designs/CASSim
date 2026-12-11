@@ -8,7 +8,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import cos, pi, sin
+from math import cos, pi, radians, sin
 from typing import Any, cast
 
 import flet as ft
@@ -250,6 +250,26 @@ def _double_arrow(turn: float) -> tuple[tuple[float, float], ...]:
     return tuple((8 + (x - 8) * c - (y - 8) * s, 8 + (x - 8) * s + (y - 8) * c) for x, y in flat)
 
 
+def _curved_arrow() -> tuple[tuple[float, float], ...]:
+    """A curved arrow about (8, 8): a band from -40° round over the top to 220°, with a head at
+    its end."""
+    start, end, steps = radians(-40), radians(220), 12
+    outer, inner = 6.0, 3.0
+
+    def at(radius: float, angle: float) -> tuple[float, float]:
+        return 8 + radius * cos(angle), 8 - radius * sin(angle)
+
+    angles = [start + (end - start) * n / steps for n in range(steps + 1)]
+    head = end + radians(28)
+    return (
+        *(at(outer, angle) for angle in angles),
+        at(outer + 2, end),
+        at((outer + inner) / 2, head),
+        at(inner - 2, end),
+        *(at(inner, angle) for angle in reversed(angles)),
+    )
+
+
 # The pointer's other shapes, as the mouse's cursors over the Graphs page (`graph_drag.hover`):
 # outline and the point a click goes to, in handheld pixels. CASSim's own drawings.
 POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, float]]] = {
@@ -312,6 +332,8 @@ POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, fl
         (8, 8),
     ),
     "stretch": (_double_arrow(-pi / 4), (8, 8)),
+    # a curved arrow while a line would turn (the device's, run 10, R10-N5)
+    "turn": (_curved_arrow(), (8, 8)),
 }
 
 

@@ -9,8 +9,9 @@ R9-G8, R9-J4): the graph (one graph a click, even where two cross), then the low
 the upper: three clicks for a Zero, four for an Intersection. While `graph?` is asked there is
 no dotted line; the graph under the pointer is drawn thick with the tag "graph f2" beside the
 pointer, and the prompt stays `graph?` (R9-G7). After the first bound the region to the pointer
-is shaded. After an Error, and after a result from typed bounds, the tool ends (R9-J1,
-R9-FU-J7, T18); after clicked bounds it stays on.
+is shaded. A typed bound shows in a small box at the pointer beside the dotted line, not in the
+prompt (run 10, R10-A3). After an Error and after every result the tool ends, whether the
+bounds were typed or clicked (R9-J1, R9-FU-J7, T18; run 10, R10-N1, R10-N2).
 
 The result stays on the page as an object that keeps only its graphs' names and its bounds, so
 it is worked out again from the function each time the page is drawn: a marked point moves
@@ -35,8 +36,8 @@ from cassim.graph.analysis import (
     find_intersection,
     find_maximum,
     find_minimum,
-    first_zero,
     integral,
+    middle_zero,
 )
 from cassim.graph.sampling import sample_function
 from cassim.graph.scene import Align, Box, Dots, Fill, Label, Segments, Shape, Stroke
@@ -165,8 +166,9 @@ def _function(graphs: Graphs, name: str) -> Function | None:
 
 
 def _zero(function: Function, lower: float, upper: float) -> tuple[float, float]:
-    """The leftmost zero between the bounds, a crossing or a touch (x² at 0): `first_zero`."""
-    return first_zero(function, lower, upper), 0.0
+    """The zero between the bounds nearest their middle, the left one of a tie, a crossing or
+    a touch (x² at 0): `middle_zero` (R10-A1)."""
+    return middle_zero(function, lower, upper), 0.0
 
 
 def _at_bound(
@@ -244,8 +246,8 @@ def prompt(graphs: Graphs) -> str:
         # the device asks `graph?` then `2nd graph?` for Intersection (R6-A8), and does not
         # name the graph (R9-G7): the tag beside the pointer does
         return "2nd graph?" if state.picked else "graph?"
-    text = "position?" if bounds == 1 else "upper bound?" if state.bounds else "lower bound?"
-    return f"{text} {state.typed}" if state.typed else text
+    # a typed bound shows in its own box at the pointer, never in the prompt (R10-A3)
+    return "position?" if bounds == 1 else "upper bound?" if state.bounds else "lower bound?"
 
 
 def _choose_graph(graphs: Graphs, name: str) -> None:
@@ -254,9 +256,10 @@ def _choose_graph(graphs: Graphs, name: str) -> None:
         state.picked.append(name)
 
 
-def _set_bound(graphs: Graphs, x: float, *, typed: bool = False) -> None:
-    """A bound at x; the last one works the item out. With the last bound typed, the tool ends
-    after the result (R9-J1, T18: after typed bounds the tool icon was gone)."""
+def _set_bound(graphs: Graphs, x: float) -> None:
+    """A bound at x; the last one works the item out, and the tool ends with the result,
+    whether the bounds were typed or clicked (R9-J1, T18; run 10, R10-N2: the tool icon was
+    gone after clicked bounds too)."""
     state = graphs.tools
     _, _, count = _SPEC[state.analysis]
     state.bounds.append(x)
@@ -272,8 +275,7 @@ def _set_bound(graphs: Graphs, x: float, *, typed: bool = False) -> None:
         state.message = f"No {noun} found within the specified bounds"
         return
     graphs.objects.append(item)
-    if typed:
-        graph_tools.leave(graphs)
+    graph_tools.leave(graphs)
 
 
 def _close_message(graphs: Graphs) -> None:
@@ -337,7 +339,7 @@ def _enter(graphs: Graphs, pointer_x: float) -> None:
             value = parse_window_value(typed)
         except ValueError:
             return
-        _set_bound(graphs, value, typed=True)
+        _set_bound(graphs, value)
         return
     _set_bound(graphs, to_graph(graphs, pointer_x, 0)[0])
 
@@ -567,9 +569,39 @@ def tool_shapes(
         found.append(Fill(band, "axis", 0.18))
         found.append(Segments(((left, 0), (left, height)), Stroke("ink", 1, dashed=True)))
     found.append(Segments(((x, 0), (x, height)), Stroke("ink", 1, dashed=True)))
+    if state.typed:
+        found.extend(_typed_box(state.typed, (x, y), viewport, graphs.text_scale))
     # drawn larger on a touch screen (`text_scale`): raised to match, so it stays on the plot
     found.append(prompt_label)
     return tuple(found)
+
+
+_BOX_CHARACTER = 7.0  # a typed character's width in the bound box, at text size 12
+_BOX_HEIGHT = 16.0
+
+
+def _typed_box(
+    typed: str, pointer: tuple[float, float], viewport: Viewport, scale: float
+) -> tuple[Shape, ...]:
+    """A typed bound in a small box with a grey border and a text cursor, at the pointer beside
+    the dotted line, widening as it is typed (run 10, R10-A3). The device's box is cut off at
+    the bottom edge when the pointer is there; this one is kept on the plot so it can be read."""
+    width = (8 + _BOX_CHARACTER * len(typed)) * scale
+    height = _BOX_HEIGHT * scale
+    x, y = pointer
+    left = min(max(x + 3, 0.0), max(viewport.width - width, 0.0))
+    top = min(max(y - height / 2, 0.0), max(viewport.height - height, 0.0))
+    cursor = left + width - 3 * scale
+    return (
+        Fill(
+            ((left, top), (left + width, top), (left + width, top + height), (left, top + height)),
+            "paper",
+            1.0,
+        ),
+        Box(left, top, width, height, Stroke("axis", 1)),
+        Label(left + 3 * scale, top + 1, typed, 12),
+        Segments(((cursor, top + 3), (cursor, top + height - 3)), Stroke("ink", 1)),
+    )
 
 
 def _hovered(

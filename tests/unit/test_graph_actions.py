@@ -238,7 +238,9 @@ def test_a_label_shows_as_soon_as_a_graph_is_entered() -> None:
 
 def test_dragged_coefficients_are_rounded_to_two_decimal_places() -> None:
     """R8-B3: 0.73, 6.82, 2.77 (a hundredth, not two significant figures); a trailing zero is
-    dropped (0.4, 1.2, 1.7)."""
+    dropped (0.4, 1.2, 1.7). Below 0.1 two significant figures (R10-N3 `+0.021`, R10-N5
+    `-0.095·x`), to four places at most."""
+    assert [graph_drag.shown(v) for v in (0.0213, -0.0952, 0.00001)] == ["0.021", "-0.095", "0"]
     assert [graph_drag.shown(v) for v in (0.7349, 6.8213, 0.4, 1.2, 1.70, 2.0, -0.004)] == [
         "0.73",
         "6.82",
@@ -246,7 +248,7 @@ def test_dragged_coefficients_are_rounded_to_two_decimal_places() -> None:
         "1.2",
         "1.7",
         "2",
-        "0",
+        "-0.004",
     ]
 
 
@@ -297,6 +299,32 @@ def test_a_line_moves_at_its_intercept_and_turns_elsewhere_and_ln_scales() -> No
     assert graphs.redo()
     assert graphs.functions[0].expression == "ln(0.5*x)"
     assert _drag(graphs, (2, 0), (4, 0)) == "ln(0.25*x)"
+
+
+def test_a_logarithm_changes_only_b_and_one_with_a_number_added_moves() -> None:
+    """FR-GRAPH-008, R10-N4: 3·ln(x) dragged becomes 3·ln(b·x) (a kept), ln(x-1) becomes
+    ln(b·x-1) (the 1 kept), each through the drop point; ln(x)+2 is translated,
+    ln(x-1.09)+2.59."""
+    graphs = graphs_with("3*ln(x)")
+    assert _drag(graphs, (7, 3 * math.log(7)), (7, 6.6)) == "3*ln(1.29*x)"
+    assert graph_drag.family("3*ln(1.29*x)") == graph_drag.Log(3, 1.29)
+    graphs.submit(0, "ln(x-1)")
+    assert _drag(graphs, (8, math.log(7)), (8.75, 2.45)) == "ln(1.44*x-1)"
+    assert graph_drag.family("ln(1.44*x-1)") == graph_drag.Log(1, 1.44, 1)
+    graphs.submit(0, "ln(x)+2")
+    assert graph_drag.family("ln(x)+2") is None
+    assert _drag(graphs, (1, 2), (2.09, 2.59)) == "ln(x-1.09)+2.59"
+
+
+def test_a_constant_turns_away_from_its_intercept_and_moves_near_it() -> None:
+    """FR-GRAPH-008, R10-N5: the constant 2 is a line with slope 0: grabbed at x = -6 and let go
+    at (-5.25, 2.5) it turns about (0, 2), -0.095·x+2; grabbed at its y-intercept and moved up
+    it is 2.45."""
+    graphs = graphs_with("2")
+    assert graph_drag.family("2") == graph_drag.Line(0, 2)
+    assert _drag(graphs, (-6, 2), (-5.25, 2.5)) == "-0.095*x+2"
+    graphs.submit(0, "2")
+    assert _drag(graphs, (0, 2), (0, 2.45)) == "2.45"
 
 
 def test_a_sine_moves_unless_grabbed_at_a_crest_and_keeps_its_bracket_number() -> None:
@@ -528,7 +556,8 @@ def _grab_at(graphs: Graphs, x: float, y: float) -> tuple[float, float]:
 
 def test_the_keypad_pointer_grabs_a_curve_and_the_arrows_move_it() -> None:
     """FR-GRAPH-008, R9-G2: with the keypad's pointer on a curve, ctrl+click takes hold of it;
-    each arrow moves it about one handheld pixel (1/320 of the width: 0.0625 a press here); the
+    each arrow moves it about two handheld pixels (1/160 of the width: 0.125 a press here,
+    R10-A4); the
     curve itself moves, with no grey copy, and its own label shows the new function; Enter lets
     go, as one undo step."""
     state, graphs = _graphs_state("x^2")
@@ -543,14 +572,14 @@ def test_the_keypad_pointer_grabs_a_curve_and_the_arrows_move_it() -> None:
     assert not [s for s in curves.shapes if isinstance(s, Polyline)]  # no grey copy
     assert any(isinstance(s, Polyline) and s.stroke.colour == "graph_blue" for s in tool.shapes)
     assert not [s for s in tool.shapes if isinstance(s, Label)]  # not at the lower left
-    assert graph_drag.held_text(graphs, 0) == "(x-0.5)^2+0.25"
+    assert graph_drag.held_text(graphs, 0) == "(x-1)^2+0.5"
     live = graphs.held_label(0)
     assert live is not None
     assert "0.5" in live[0]
     assert graphs.functions[0].expression == "x^(2)"  # not yet
     state.key_event("Enter")
     assert graph_drag.held_index(graphs) is None
-    assert graphs.functions[0].expression == "(x-0.5)^2+0.25"
+    assert graphs.functions[0].expression == "(x-1)^2+0.5"
     state.run_action("undo", "")
     assert graphs.functions[0].expression == "x^(2)"
 
@@ -569,7 +598,7 @@ def test_esc_or_another_key_lets_a_held_curve_go_and_keeps_the_move() -> None:
         state.key_event("Arrow Right")
     state.key_event("Escape")
     assert graph_drag.held_index(graphs) is None
-    assert graphs.functions[0].expression == "2*sin(x-0.25)"
+    assert graphs.functions[0].expression == "2*sin(x-0.5)"
     state.run_action("undo", "")
     assert graphs.functions[0].expression == "2sin(x)"
     _grab_at(graphs, 0, 0)
@@ -577,14 +606,14 @@ def test_esc_or_another_key_lets_a_held_curve_go_and_keeps_the_move() -> None:
         state.key_event("Arrow Down")
     state.key_event("8")
     assert graphs.tools.grab is None
-    assert graphs.functions[0].expression == "2*sin(x)-0.25"
+    assert graphs.functions[0].expression == "2*sin(x)-0.5"
     assert all(not entry.editing.editor.linear() for entry in graphs.functions[1:])
     state.run_action("undo", "")
     _grab_at(graphs, 0, 0)
     state.key_event("Arrow Left")
     state.run(Binding("open_menu", "menu"))
     assert graphs.tools.grab is None
-    assert graphs.functions[0].expression == "2*sin(x+0.06)"
+    assert graphs.functions[0].expression == "2*sin(x+0.12)"
     assert state.menu is not None
     assert state.menu.open
 
@@ -629,7 +658,10 @@ def test_every_pointer_says_what_a_press_would_take() -> None:
     assert graph_drag.hover(graphs, 20, 380) == ""
     line = graphs_with("3")
     on = line.window.to_screen(-5, 3, 400, 400)
-    assert graph_drag.hover(line, on[0], on[1] - 4) == graph_drag.MOVE
+    # a constant is a line with slope 0: away from x = 0 it turns, near it it moves (R10-N5)
+    assert graph_drag.hover(line, on[0], on[1] - 4) == graph_drag.TURN
+    intercept = line.window.to_screen(0, 3, 400, 400)
+    assert graph_drag.hover(line, intercept[0] + 2, intercept[1] - 2) == graph_drag.MOVE
     assert graph_drag.hover(line, on[0], on[1] - 7, "keypad") == ""
     graphs.objects.append(AnalysisObject("point", ("f1",), (-2.0,)))
     graphs.objects.append(AnalysisObject("minimum", ("f1",), (-1.0, 1.0)))

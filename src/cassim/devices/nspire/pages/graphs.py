@@ -527,6 +527,7 @@ class Graphs:
             *graph_analyze.tool_shapes(self, viewport, function_colour),
             *graph_drag.grab_shapes(self, viewport, function_colour),
             *graph_axis.edit_shapes(self, viewport),
+            *graph_drag.tip_shapes(self, viewport),
         )
 
     def _curve_shapes(

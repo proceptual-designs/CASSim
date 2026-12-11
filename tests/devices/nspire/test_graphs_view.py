@@ -989,6 +989,22 @@ def test_the_pointer_shows_what_a_drag_would_do() -> None:
     assert view._handle_controls["drag_point", "0"].mouse_cursor == ft.MouseCursor.GRAB
 
 
+def test_a_line_shows_the_turn_cursor_away_from_its_intercept() -> None:
+    """R10-N5: over x+1 away from its y-intercept, and over the constant 2 there, the pointer is
+    the device's curved (rotate) arrow (the browser's `alias`); near the intercept a four-way
+    arrow."""
+    for expression, intercept in (("x+1", 1.0), ("2", 2.0)):
+        view, graphs, _ = _drawn(expression)
+        height = view._plot_height
+        function = graphs.functions[0].compiled
+        assert function is not None
+        _hover(view, *graphs.window.to_screen(-5, function(-5), 400, height))
+        assert view._handle_controls["drag_curve", "0"].mouse_cursor == ft.MouseCursor.ALIAS
+        _hover(view, *graphs.window.to_screen(0.05, function(0.05), 400, height))
+        assert view._handle_controls["drag_curve", "0"].mouse_cursor == ft.MouseCursor.MOVE
+        assert intercept == pytest.approx(function(0))
+
+
 def test_a_label_drag_is_one_undo_step_and_saved_with_the_page() -> None:
     """FR-GRAPH-008: a drag of a curve's label asks for one undo step, at its first move."""
     view, graphs, actions = _drawn("x^2")

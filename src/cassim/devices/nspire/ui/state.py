@@ -801,12 +801,16 @@ class AppState:
             self._statistics_undo(statistics, binding.action)
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
+        graphs.tools.tip = ""  # a tip goes with the next key (R10-N7)
         if (
-            graph_axis.key(graphs, binding)
+            graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
+            or graph_axis.key(graphs, binding)
             or self._graph_table_key(graphs, binding)
             or self._graphs_selection_key(graphs, binding)
         ):
-            return  # an axis label is typed over, the table has the key, or a selection
+            # the tip (R10-N7), an axis label is typed over, the table has the key, or a
+            # selection
+            return
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif (
@@ -955,6 +959,7 @@ class AppState:
 
     def _graphs_tool_action(self, graphs: Graphs, argument: str) -> None:
         """Window / Zoom and Trace: a dialog opens here, everything else is the page's."""
+        graphs.tools.tip = ""  # and with a click
         dialogs = {
             "dialog:window": graph_tools.window_wizard,
             "dialog:trace_step": graph_tools.trace_step_wizard,

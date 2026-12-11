@@ -37,7 +37,7 @@ from cassim.core.parser import parse_expression
 from cassim.devices.nspire.pages import graph_actions, graph_pick
 from cassim.devices.nspire.pages.graph_tools import Grab
 from cassim.graph.sampling import sample_function
-from cassim.graph.scene import Dots, Shape, Stroke
+from cassim.graph.scene import Box, Dots, Fill, Label, Shape, Stroke
 
 if TYPE_CHECKING:
     from cassim.device.keys import Binding
@@ -48,14 +48,32 @@ if TYPE_CHECKING:
 # the device (run 9, R9-B2); a sine stretches only within about 4 px of a crest (R9-B1)
 VERTEX_REACH = 7.0
 CREST_REACH = 4.0
-# an arrow moves a held curve's point 1/320 of the plot, about one handheld pixel (R9-G2)
-_POINTER_STEPS = 320
+# an arrow moves a held curve's point 1/160 of the plot, about two handheld pixels (run 10,
+# R10-A4 measured 0.12 to 0.13 x-units a press in the Standard window; run 9 guessed 1/320)
+_POINTER_STEPS = 160
 _MINUS = ("-", "−")
 
 
+_MOST_PLACES = 4
+
+
+def _places(value: float) -> int:
+    """Decimal places a dragged number keeps: two, or two significant figures below 0.1, up
+    to four places (R8-B3: 6.82, 0.73, 0.4; run 10, R10-N3 `+0.021`, R10-N5 `-0.095·x+2`)."""
+    if not value or not math.isfinite(value):
+        return 2
+    return min(_MOST_PLACES, max(2, 1 - math.floor(math.log10(abs(value)))))
+
+
+def rounded(value: float) -> float:
+    """A dragged number as it is stored: rounded to `_places`."""
+    return round(value, _places(value))
+
+
 def shown(value: float) -> str:
-    """A dragged coefficient: two decimal places, trailing zeros dropped (R8-B3: 0.4, 6.82)."""
-    text = f"{round(value, 2):.2f}".rstrip("0").rstrip(".")
+    """A dragged coefficient: rounded to `_places`, trailing zeros dropped."""
+    places = _places(value)
+    text = f"{round(value, places):.{places}f}".rstrip("0").rstrip(".")
     return "0" if text in ("-0", "") else text
 
 
@@ -93,25 +111,45 @@ class Parabola:
 
 @dataclass(frozen=True)
 class Line:
-    """`m·x+c`: moved when grabbed at its y-intercept, turned about it anywhere else (R9-B3)."""
+    """`m·x+c`: moved when grabbed at its y-intercept, turned about it anywhere else (R9-B3). A
+    constant is a line with slope 0: `2` grabbed away from x = 0 turns to `-0.095·x+2`, near its
+    y-intercept it moves to `2.45` (run 10, R10-N5)."""
 
     m: float
     c: float
 
     def text(self) -> str:
+        if not self.m:
+            return shown(self.c)
         front = "" if self.m == 1 else "-" if self.m == -1 else f"{shown(self.m)}*"
         return f"{front}x{_added(self.c)}"
 
 
 @dataclass(frozen=True)
 class Log:
-    """`ln(b·x)`: a drag changes only b, so the curve goes through the drop point (R9-B3,
-    R9-FU-B3: `ln(x)` becomes `ln(1.45·x)`, from any grab point)."""
+    """`a·ln(b·x-c)`: a drag changes only b, so the curve goes through the drop point (R9-B3,
+    R9-FU-B3: `ln(x)` becomes `ln(1.45·x)`, from any grab point; run 10, R10-N4: `3·ln(x)`
+    becomes `3·ln(1.26·x)` and `ln(x-1)` becomes `ln(1.43·x-1)`). With a number added at the
+    end it is not one: `ln(x)+2` is translated (R10-N4)."""
 
+    a: float
     b: float
+    c: float = 0.0
 
     def text(self) -> str:
-        return "ln(x)" if self.b == 1 else f"ln({shown(self.b)}*x)"
+        inner = "x" if self.b == 1 else f"{shown(self.b)}*x"
+        front = "" if self.a == 1 else "-" if self.a == -1 else f"{shown(self.a)}*"
+        return f"{front}ln({inner}{_added(-self.c)})"
+
+    def through(self, x: float, y: float) -> float | None:
+        """The b that puts the drop point (x, y) on the curve, rounded; None if none does."""
+        try:
+            inside = math.exp(y / self.a) + self.c
+        except OverflowError:
+            return None
+        if x <= 0 or inside <= 0:
+            return None
+        return rounded(inside / x) or None
 
 
 def _shifted(h: float) -> str:
@@ -189,6 +227,16 @@ def _plus_k(node: ast.Expr) -> tuple[ast.Expr, float]:
     return node, 0.0
 
 
+def _line(tree: ast.Expr) -> Line | None:
+    """`m·x+c`, or a constant: a horizontal line, slope 0 (R10-N5)."""
+    constant = _number(tree)
+    if constant is not None:
+        return Line(0.0, constant)
+    body, k = _plus_k(tree)
+    m, core = _scaled(body)
+    return Line(m, k) if _is_x(core) and m else None
+
+
 def family(expression: str) -> Sine | Parabola | Line | Log | None:
     """The function as a sine, a parabola or a line in the forms the device writes, if it is
     one."""
@@ -196,23 +244,18 @@ def family(expression: str) -> Sine | Parabola | Line | Log | None:
         tree = parse_expression(expression.replace("²", "^2"))
     except TIError, ValueError:
         return None
+    line = _line(tree)
+    if line is not None:
+        return line
     body, k = _plus_k(tree)
     a, core = _scaled(body)
-    if _is_x(core):
-        return Line(a, k) if a else None
     if isinstance(core, ast.Call) and core.func == "sin" and len(core.args) == 1:
         found = _linear(core.args[0])
         return None if found is None else Sine(a, *found, k)
-    if (
-        isinstance(core, ast.Call)
-        and core.func == "ln"
-        and len(core.args) == 1
-        and a == 1
-        and not k
-        and core is body
-    ):
-        b, inner = _scaled(core.args[0])
-        return Log(b) if _is_x(inner) and b > 0 else None
+    if isinstance(core, ast.Call) and core.func == "ln" and len(core.args) == 1 and a and not k:
+        rest, c = _plus_k(core.args[0])
+        b, inner = _scaled(rest)
+        return Log(a, b, -c) if _is_x(inner) and b > 0 else None
     if isinstance(core, ast.Binary) and core.op == "^" and _number(core.right) == 2:  # noqa: PLR2004
         h = _x_minus(core.left)
         return None if h is None else Parabola(a, h, k)
@@ -242,14 +285,14 @@ def _translated_text(expression: str, dx: float, dy: float) -> str | None:
         tree = parse_expression(expression.replace("²", "^2"))
     except TIError, ValueError:
         return None
-    shift = round(dx, 2)
+    shift = rounded(dx)
     body, rise = tree, 0.0  # a number typed at the end is kept as typed if it does not move
-    if round(dy, 2):
+    if rounded(dy):
         body, k = _plus_k(tree)
-        rise = round(k + dy, 2)
+        rise = rounded(k + dy)
 
     def shifted(h: float) -> ast.Expr:
-        return parse_expression(_shifted(round(h, 2)))
+        return parse_expression(_shifted(rounded(h)))
 
     def swap(node: ast.Expr) -> ast.Expr:
         if _is_x(node):
@@ -297,19 +340,20 @@ def _moved(  # noqa: PLR0913, PLR0917
         moved = _moved_sine(found, (gx0, gy0), (gx1, gy1), _stretched(graphs, found, x0, y0))
     elif isinstance(found, Parabola):
         if not _stretched(graphs, found, x0, y0):
-            moved = Parabola(found.a, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2))
+            moved = Parabola(found.a, rounded(found.h + gx1 - gx0), rounded(found.k + gy1 - gy0))
         else:  # up and down about the vertex, through the pointer
             span = (gx1 - found.h) ** 2
-            a = round((gy1 - found.k) / span, 2) if span > 0 else found.a
+            a = rounded((gy1 - found.k) / span) if span > 0 else found.a
             moved = Parabola(a or found.a, found.h, found.k)
     elif isinstance(found, Line):
         if not _stretched(graphs, found, x0, y0):  # at the y-intercept: moved, m kept
-            moved = Line(found.m, round(found.c - found.m * (gx1 - gx0) + gy1 - gy0, 2))
+            moved = Line(found.m, rounded(found.c - found.m * (gx1 - gx0) + gy1 - gy0))
         elif abs(gx1) > _FLAT:  # turned about the y-intercept, through the pointer
-            moved = Line(round((gy1 - found.c) / gx1, 2) or found.m, found.c)
+            moved = Line(rounded((gy1 - found.c) / gx1) or found.m, found.c)
     elif isinstance(found, Log):
-        if gx1 > 0:
-            moved = Log(round(math.exp(gy1) / gx1, 2) or found.b)
+        b = found.through(gx1, gy1)
+        if b is not None:
+            moved = Log(found.a, b, found.c)
     elif abs(gx1 - gx0) >= _FLAT or abs(gy1 - gy0) >= _FLAT:
         return gx1 - gx0, gy1 - gy0
     return None if moved is None or moved == found else moved
@@ -326,12 +370,12 @@ def _moved_sine(
     R9-B3: `2·sin(x-1)` is `2.52·sin(0.71·x-1)`, its crest at the drop point)."""
     (gx0, gy0), (gx1, gy1) = start, end
     if not stretched:
-        return Sine(found.a, found.b, round(found.h + gx1 - gx0, 2), round(found.k + gy1 - gy0, 2))
+        return Sine(found.a, found.b, rounded(found.h + gx1 - gx0), rounded(found.k + gy1 - gy0))
     a, b = found.a, found.b
     if gx0 * gx1 > 0:
-        b = round(found.b * gx0 / gx1, 2) or found.b
+        b = rounded(found.b * gx0 / gx1) or found.b
     if (gy0 - found.k) * (gy1 - found.k) > 0:
-        a = round(found.a * (gy1 - found.k) / (gy0 - found.k), 2) or found.a
+        a = rounded(found.a * (gy1 - found.k) / (gy0 - found.k)) or found.a
     return Sine(a, b, found.b * found.h / b, found.k)
 
 
@@ -381,10 +425,10 @@ def _moved_function(function: Callable[[float], float], moved: Moved) -> Callabl
             return lambda x: a * (x - h) ** 2 + k
         case Line(m, c):
             return lambda x: m * x + c
-        case Log(b):
-            return lambda x: math.log(b * x)
+        case Log(a, b, c):
+            return lambda x: a * math.log(b * x - c)
         case (dx, dy):
-            shift, rise = round(dx, 2), round(dy, 2)
+            shift, rise = rounded(dx), rounded(dy)
             return lambda x: function(x - shift) + rise
 
 
@@ -414,7 +458,7 @@ def _shift(found: Family | None, moved: Moved) -> float:
     """How far right a drag moved the curve, in graph units: 0 for a stretch or a line (whose
     translation is a new intercept)."""
     if isinstance(moved, tuple):
-        return round(moved[0], 2)
+        return rounded(moved[0])
     if isinstance(moved, Sine | Parabola) and isinstance(found, Sine | Parabola):
         return moved.h - found.h
     return 0.0
@@ -466,7 +510,8 @@ REACHES = {
 }
 # What `hover` reports: what a drag from there does. Over a label, text or a point the device
 # shows an open hand (run 9, R9-J1, R9-J3), on a curve a four-way or a diagonal arrow.
-MOVE, STRETCH, SLIDE, GRAB = "move", "stretch", "slide", "grab"
+# A line (a constant too) grabbed away from its y-intercept turns: a curved arrow (R10-N5).
+MOVE, STRETCH, TURN, SLIDE, GRAB = "move", "stretch", "turn", "slide", "grab"
 
 
 def target(graphs: Graphs, x: float, y: float, by: str) -> graph_pick.Target | None:
@@ -477,16 +522,26 @@ def target(graphs: Graphs, x: float, y: float, by: str) -> graph_pick.Target | N
     return graph_pick.drag_target(graphs, x, y, REACHES.get(by, graph_pick.MOUSE), kinds)
 
 
+def curve_drag(graphs: Graphs, index: int, x: float, y: float) -> str:
+    """What grabbing curve `index` at screen point (x, y) does: `turn` (a line away from its
+    y-intercept: a curved arrow, R10-N5), `stretch` (a diagonal arrow, R8-B3) or `move` (a
+    four-way arrow)."""
+    if not stretches(graphs, index, x, y):
+        return MOVE
+    return TURN if isinstance(family(graphs.functions[index].expression), Line) else STRETCH
+
+
 def hover(graphs: Graphs, x: float, y: float, by: str = "mouse") -> str:
     """What a press here would do: `move` (a curve that is translated), `stretch` (a curve
-    grabbed where a drag stretches it, R8-B3), `grab` (a label, text, a point or a point's
-    label: the device's open hand, R9-J3), or "" (nothing: a drag pans the plane)."""
+    grabbed where a drag stretches it, R8-B3), `turn` (a line turned, R10-N5), `grab` (a label,
+    text, a point or a point's label: the device's open hand, R9-J3), or "" (nothing: a drag
+    pans the plane)."""
     found = target(graphs, x, y, by)
     if found is None:
         return ""
     if found.kind != graph_pick.CURVE:
         return GRAB
-    return STRETCH if stretches(graphs, int(found.which), x, y) else MOVE
+    return curve_drag(graphs, int(found.which), x, y)
 
 
 def press(graphs: Graphs, x: float, y: float, by: str = "mouse", *, plane: bool = False) -> bool:
@@ -592,6 +647,7 @@ def select(graphs: Graphs, x: float, y: float, by: str = "mouse") -> None:
     reach = REACHES.get(by, graph_pick.MOUSE)
     found = graph_pick.pick(graphs, x, y, reach, graph_pick.Want(graph_pick.DRAGGED))
     graphs.selected.clear()
+    graphs.tools.clicked = (x, y)
     if found is None:
         return
     if found.kind == graph_pick.CURVE:
@@ -617,6 +673,48 @@ def lets_go(graphs: Graphs, binding: Binding) -> bool | None:
         return None
     release(graphs)
     return binding.action in _ACTING
+
+
+INVALID_INPUT = "Cannot accept change: Invalid input."
+_ARROWS = frozenset(("left", "right", "up", "down"))
+
+
+def refuses(graphs: Graphs, action: str) -> bool:
+    """An arrow with a curve selected (clicked, not held): the device shows the tip "Cannot
+    accept change: Invalid input." by the pointer and the pointer does not move (run 10,
+    R10-N7). True when the arrow is refused so; the tip stays until the next key or click."""
+    if not would_refuse(graphs, action):
+        return False
+    graphs.tools.tip = INVALID_INPUT
+    return True
+
+
+def would_refuse(graphs: Graphs, action: str) -> bool:
+    """Whether `refuses` would refuse this key (the keypad's pointer then stays shown)."""
+    return (
+        action in _ARROWS
+        and graphs.tools.grab is None
+        and graphs.tools.tool is None
+        and any(kind == "graph" for kind, _ in graphs.selected)
+    )
+
+
+def tip_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
+    """The tip, in a pale box just below and right of the pointer, kept on the plot."""
+    tip = graphs.tools.tip
+    if not tip:
+        return ()
+    scale = graphs.text_scale
+    width, height = (len(tip) * 6.2 + 10) * scale, 18 * scale
+    x, y = graphs.tools.clicked or (viewport.width / 2, viewport.height / 2)
+    left = min(max(x + 8, 0.0), max(viewport.width - width, 0.0))
+    top = min(max(y + 14, 0.0), max(viewport.height - height, 0.0))
+    corners = ((left, top), (left + width, top), (left + width, top + height), (left, top + height))
+    return (
+        Fill(corners, "paper", 1.0),
+        Box(left, top, width, height, Stroke("ink", 1)),
+        Label(left + 5 * scale, top + 2, tip, 11),
+    )
 
 
 def drop(graphs: Graphs) -> None:

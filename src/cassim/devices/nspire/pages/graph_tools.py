@@ -121,6 +121,10 @@ class ToolState:
     # A dialog an Actions tool wants opened: ("attributes", name) or ("text", "x,y")
     request: tuple[str, str] | None = None
     grab: Grab | None = None  # what a pointer holds (`graph_drag`)
+    # A tip by the pointer (an arrow with a curve selected, R10-N7), and where the pointer is:
+    # where it last clicked, since the arrows do not move it then
+    tip: str = ""
+    clicked: tuple[float, float] | None = None
 
 
 def coordinate_text(value: float | None, digits: str = graph_axis.DEFAULT_DIGITS) -> str:

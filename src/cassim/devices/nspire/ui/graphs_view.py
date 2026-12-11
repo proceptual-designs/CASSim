@@ -93,6 +93,14 @@ _CURSORS = {
     "drag_label": ft.MouseCursor.GRAB,
     "drag_curve": ft.MouseCursor.MOVE,
 }
+# A curve's cursor by what a drag from there does: a four-way arrow for a move, a diagonal one
+# for a stretch, and for a line turned the device's curved arrow (R10-N5), which no CSS cursor
+# draws: the browser's `alias` arrow (an arrow with a small curved one) is the nearest
+_CURVE_CURSORS = {
+    graph_drag.MOVE: ft.MouseCursor.MOVE,
+    graph_drag.STRETCH: ft.MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT,
+    graph_drag.TURN: ft.MouseCursor.ALIAS,
+}
 PAN = "pan"  # a drag on a handle that found nothing to take where it started
 HOLD_SLOP = 4.0  # px a finger moves after a hold before it is a drag, not a press for the menu
 
@@ -172,7 +180,7 @@ class GraphsView:
         # on it rewrites the function (R8-B3, `graph_drag`): which, and where. Not by touch,
         # where a pan that began on a curve rewrote it (Simon, 2026-11-29).
         self._curve_hover: tuple[int, float, float] | None = None
-        self._curve_stretch = False  # a drag from there stretches the curve
+        self._curve_drag = graph_drag.MOVE  # what a drag from there does (`curve_drag`)
         self.functions = ft.Column(spacing=0)
         self.plot = ft.Container(expand=True, clip_behavior=ft.ClipBehavior.HARD_EDGE)
         # Kept between redraws, so a zoom step sends new points and label positions only: a new
@@ -436,7 +444,9 @@ class GraphsView:
             ft.context.disable_auto_update()
             return
         self._curve_hover = found
-        self._curve_stretch = found is not None and graph_drag.stretches(graphs, *found)
+        self._curve_drag = (
+            graph_drag.MOVE if found is None else graph_drag.curve_drag(graphs, *found)
+        )
         _, outer = self._handles(graphs)
         self._restack(graphs, outer)
 
@@ -502,15 +512,17 @@ class GraphsView:
             if held.target is not None and held.target[0] != graph_drag.PLANE:
                 return graph_drag.GRAB  # a label, text or a point: a hand (R9-J1)
             if held.target is None:
-                return graph_drag.STRETCH if self._stretching(held) else graph_drag.MOVE
+                return self._curve_drag_of(held)
             return graph_drag.MOVE  # the plane
         if here is None or graphs.tools.tool is not None:
             return ""
         return graph_drag.hover(graphs, *here, "keypad")
 
-    def _stretching(self, held: graph_tools.Grab) -> bool:
+    def _curve_drag_of(self, held: graph_tools.Grab) -> str:
         graphs = self._graphs
-        return graphs is not None and graph_drag.stretches(graphs, held.index, *held.start)
+        if graphs is None or not 0 <= held.index < len(graphs.functions):
+            return graph_drag.MOVE
+        return graph_drag.curve_drag(graphs, held.index, *held.start)
 
     def _entry_opener(self) -> ft.Control:
         """The mark at the plot's lower left that brings the hidden entry line back (the
@@ -839,11 +851,7 @@ class GraphsView:
                 self._handle_controls[key] = handle
             handle.left, handle.top, handle.width, handle.height = left, top, width, height
             if key[0] == "drag_curve":
-                handle.mouse_cursor = (
-                    ft.MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT
-                    if self._curve_stretch
-                    else ft.MouseCursor.MOVE
-                )
+                handle.mouse_cursor = _CURVE_CURSORS.get(self._curve_drag, ft.MouseCursor.MOVE)
             (inner if key[0] in ("axis", "axis_label") else outer).append(handle)
         return inner, outer
 

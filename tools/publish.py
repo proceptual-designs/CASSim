@@ -362,7 +362,8 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   // the worker opens a menu and changes the cursor; cancelling later from Python is too late.
   // What a drag moves on a Graphs page shows a move or resize cursor instead, and has a CASSim
   // menu too (a splitter shows one as well, and has no menu of the browser's worth keeping).
-  var contextCursors = new Set(["context-menu", "move", "nesw-resize", "ew-resize", "grab"]);
+  var contextCursors = new Set(["context-menu", "move", "nesw-resize", "ew-resize", "grab",
+    "alias"]);
   var contextClick = null;
   window.addEventListener("pointerdown", function (e) {
     contextClick = null;
