@@ -185,6 +185,7 @@ Simon chose to follow the emulator on each of these.
 Emulator check 4 (`classpad-check4-results.md`, Part P, in the evidence repository); Simon chose to follow the emulator.
 
 - **Axis numbers and grid** (P13): the first mark below 0 (−1 in the default window) has no number on either axis, and the origin's `O` is bold; 0 is not written. The grid is cyan: lines about 2 dots wide (Line), or 2×2 square dots at each lattice point (On) (`graph_table.GRID_COLOUR`).
+- **Trace with Grid off** (P3): a dotted horizontal line from the y axis to the traced point; none down to the x axis (a guess, check 4 Part Q).
 
 ## 6. Release 2: General Maths apps
 

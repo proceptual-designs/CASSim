@@ -90,6 +90,7 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_WINDOW,
     GREY_COLOURS,
     GRID_COLOUR,
+    GRID_OFF,
     STYLES,
     GraphFormat,
     GraphTable,
@@ -2301,6 +2302,11 @@ class ClassPadApp:
                 ax, ay = window.to_screen(0, 0, width, height)
                 dashes = ((x, y), (x, ay), (x, y), (ax, y))
                 shapes.append(Segments(dashes, Stroke("ink", 1.0, dashed=True)))
+            elif analysis.action == "trace" and self.graph_format.grid == GRID_OFF:
+                # with Grid off, a dotted line from the y axis to the point; none down to the
+                # x axis (check 4, P3; the vertical one is a guess)
+                ax = min(max(window.to_screen(0, 0, width, height)[0], 0.0), width)
+                shapes.append(Segments(((ax, y), (x, y)), Stroke("ink", 1.0, dotted=True)))
             if 0 <= x <= width and 0 <= y <= height:
                 shapes.append(Segments(_cross(x, y), Stroke("pointer", 2.0)))
                 shapes.append(Label(x + 6, y + 4, gsolve.point_label(point), size * 0.85, "ink"))
