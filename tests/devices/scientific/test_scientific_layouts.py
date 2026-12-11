@@ -325,9 +325,10 @@ def test_mode_names_follow_the_calculator() -> None:
 
 
 def test_el531_eng_display_and_hp_third_sum_page() -> None:
-    """SET UP 0 2 is the EL-531's ENG display (TAB places); the HP's S-SUM has a third page
+    """SET UP 0 2 is the EL-531's ENG display, then SET UP 1 2 its TAB places (TAB is offered
+    only once FIX, SCI or ENG is set: emulator check 4, D1); the HP's S-SUM has a third page
     in REG mode (Σx³, Σx²y, Σx⁴)."""
-    eng = keys_on(L.EL531, k.SHIFT, k.MODE, "1", "2", k.SHIFT, k.MODE, "0", "2")
+    eng = keys_on(L.EL531, k.SHIFT, k.MODE, "0", "2", k.SHIFT, k.MODE, "1", "2")
     for key in ("1", "2", "3", "4", "5", k.EQ):
         eng.press(key)
     assert eng.answer_text() == "12.35×10³"

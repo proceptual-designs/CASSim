@@ -287,6 +287,8 @@ def surd(value: Exact) -> Seq | None:
     terms = value.terms
     denominator = math.lcm(*(c.denominator for _, _, c in terms))
     numerators = [(int(c * denominator), r, p) for r, p, c in terms]
+    # the rational term goes last: (√2+1)/2, as the TI-30XS writes it (emulator check 4, E1)
+    numerators.sort(key=lambda term: term[1:] == (1, 0))
     if _ndigits(denominator, *(n for n, _, _ in numerators), *(r for _, r, _ in numerators)) > (
         MAX_EXACT_DIGITS
     ):

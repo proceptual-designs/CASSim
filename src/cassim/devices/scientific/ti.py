@@ -192,8 +192,12 @@ def _set(state: ScientificState, row: int, col: int) -> None:
 
 
 def _own_screen(state: ScientificState, key: str, *, shift: bool) -> bool:
-    """A key on the settings screen, the data editor or the screen that chooses the lists."""
+    """A key on the settings screen, the data editor or the screen that chooses the lists; and
+    quit on an error from the home screen, which does nothing (DIVIDE BY 0: emulator check 4,
+    E2; clear leaves it)."""
     match state.screen:
+        case "error" if key == "TI_QUIT" and state.back == "calc":
+            pass
         case "ti_mode":
             _mode_key(state, key)
         case "ti_data":
