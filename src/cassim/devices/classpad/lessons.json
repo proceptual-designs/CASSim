@@ -786,6 +786,617 @@
       }
     },
     {
+      "id": "solve-a-differential-equation",
+      "title": "Solve a differential equation",
+      "category": "Calculus",
+      "course": ["specialist"],
+      "problem": "Solve dy/dx = −2y, first in general, then with y(0) = 5.",
+      "steps": [
+        {
+          "say": "Show the Math3 keyboard and press [dSlv].",
+          "do": [{"soft": "dSlv", "tab": "Math3"}],
+          "done": {"entry": "dSolve("},
+          "why": "Action, Advanced, dSolve types the same."
+        },
+        {
+          "say": "Type the equation, the independent variable and the dependent one: y'=-2y,x,y). The ['] key is on Math3.",
+          "do": [{"type": "dSolve(y'=-2y,x,y)"}],
+          "done": {"entry": "dSolve(y'=-2y,x,y)"},
+          "why": "y' is dy/dx."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "{y=const(1)·ⅇ^(-2·x)}"},
+          "why": "const(1) is the arbitrary constant: write it as c or A.",
+          "expect": "{y=const(1)·ⅇ^(-2·x)}"
+        },
+        {
+          "say": "Type the same with the condition at the end: dSolve(y'=-2y,x,y,y(0)=5)",
+          "do": [{"type": "dSolve(y'=-2y,x,y,y(0)=5)"}],
+          "done": {"entry": "dSolve(y'=-2y,x,y,y(0)=5)"}
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "{y=5·ⅇ^(-2·x)}"},
+          "expect": "{y=5·ⅇ^(-2·x)}"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve dy/dx = 6x² with y(0) = 1.",
+        "check": "ans={y=2·x^3+1}",
+        "answer": [{"type": "dSolve(y'=6x^2,x,y,y(0)=1)"}, {"key": "EXE"}],
+        "hint": "Give the condition after the dependent variable: y(0)=1."
+      }
+    },
+    {
+      "id": "dot-product-and-angle-between-vectors",
+      "title": "Dot product and the angle between vectors",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "a = 2i − j + 2k and b = i + 2j + 2k. Find a·b, |a|, and the angle between a and b.",
+      "steps": [
+        {
+          "say": "Type 2,-1,2 in square brackets, then ⇒a, and press [EXE]. The square brackets key is on Math3.",
+          "do": [{"type": "[2,-1,2]⇒a"}, {"key": "EXE"}],
+          "done": {"result": "[2,-1,2]"},
+          "why": "A vector is its components in square brackets.",
+          "expect": "[2,-1,2]"
+        },
+        {
+          "say": "Type 1,2,2 in square brackets, then ⇒b, and press [EXE].",
+          "do": [{"type": "[1,2,2]⇒b"}, {"key": "EXE"}],
+          "done": {"result": "[1,2,2]"},
+          "expect": "[1,2,2]"
+        },
+        {
+          "say": "Choose Action, Vector, then dotP. Type a,b) and press [EXE].",
+          "do": [{"menu": ["Action", "Vector", "dotP"]}, {"type": "dotP(a,b)"}, {"key": "EXE"}],
+          "done": {"result": "4"},
+          "expect": "4"
+        },
+        {
+          "say": "Choose Action, Vector, then norm. Type a) and press [EXE].",
+          "do": [{"menu": ["Action", "Vector", "norm"]}, {"type": "norm(a)"}, {"key": "EXE"}],
+          "done": {"result": "3"},
+          "why": "norm is the magnitude, |a|.",
+          "expect": "3"
+        },
+        {
+          "say": "Choose Action, Vector, then angle. Type a,b) and press [EXE].",
+          "do": [{"menu": ["Action", "Vector", "angle"]}, {"type": "angle(a,b)"}, {"key": "EXE"}],
+          "done": {"result": "cos⁻¹(4/9)"},
+          "why": "cos θ = a·b / (|a||b|) = 4/9. With Rad on the status bar the angle is in radians.",
+          "expect": "cos⁻¹(4/9)"
+        },
+        {
+          "say": "Type approx(ans) and press [EXE].",
+          "do": [{"type": "approx(ans)"}, {"key": "EXE"}],
+          "done": {"result": "1.110242335"},
+          "why": "About 1.11 radians.",
+          "expect": "1.110242335"
+        }
+      ],
+      "challenge": {
+        "problem": "Show that 3i − 2j + k and i + 4j + 5k are perpendicular: find their dot product.",
+        "check": "ans=0",
+        "answer": [{"type": "dotP([3,-2,1],[1,4,5])"}, {"key": "EXE"}],
+        "hint": "dotP is in Action, Vector. A dot product of 0 means perpendicular."
+      }
+    },
+    {
+      "id": "where-two-lines-meet-in-space",
+      "title": "Where two lines meet in space",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "Line 1 is r = (1, 0, 3) + s(1, 1, −1) and line 2 is r = (0, −4, −2) + t(1, 2, 1). Find where they meet.",
+      "steps": [
+        {
+          "say": "Set each coordinate of line 1 equal to line 2's. Press [solve(] on Math1.",
+          "do": [{"soft": "solve(", "tab": "Math1"}],
+          "done": {"entry": "solve("},
+          "why": "Two lines meet where one s and one t give the same point: three equations, two unknowns."
+        },
+        {
+          "say": "Type the three equations in braces, then the unknowns in braces: {1+s=t,s=-4+2t,3-s=-2+t},{s,t})",
+          "do": [{"type": "solve({1+s=t,s=-4+2t,3-s=-2+t},{s,t})"}],
+          "done": {"entry": "solve({1+s=t,s=-4+2t,3-s=-2+t},{s,t})"},
+          "why": "x, then y, then z. [{ }] is on Math1; s is on the Var keyboard and t on Math2."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "{s=2,t=3}"},
+          "why": "One s and t fit all three equations, so the lines meet. No Solution would mean they do not.",
+          "expect": "{s=2,t=3}"
+        },
+        {
+          "say": "Put s = 2 into line 1's coordinates: type {1+s,s,3-s}|s=2 and press [EXE].",
+          "do": [{"type": "{1+s,s,3-s}|s=2"}, {"key": "EXE"}],
+          "done": {"result": "{3,2,1}"},
+          "why": "The lines meet at (3, 2, 1).",
+          "expect": "{3,2,1}"
+        }
+      ],
+      "challenge": {
+        "problem": "Find s and t where r = (2, 1, 0) + s(1, 0, 1) meets r = (0, 1, −4) + t(2, 0, 3).",
+        "check": "ans={s=2,t=2}",
+        "answer": [{"type": "solve({2+s=2t,s=-4+3t},{s,t})"}, {"key": "EXE"}],
+        "hint": "y is 1 on both lines, so equate x and z."
+      }
+    },
+    {
+      "id": "angle-between-two-lines-in-space",
+      "title": "The angle between two lines in space",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "Find the acute angle between lines with directions i + j − k and i + 2j + k, in radians and in degrees.",
+      "steps": [
+        {
+          "say": "Store the directions: type 1,1,-1 in square brackets (Math3), then ⇒d, and press [EXE].",
+          "do": [{"type": "[1,1,-1]⇒d"}, {"key": "EXE"}],
+          "done": {"result": "[1,1,-1]"},
+          "why": "The angle between lines is the angle between their directions.",
+          "expect": "[1,1,-1]"
+        },
+        {
+          "say": "Type 1,2,1 in square brackets, then ⇒e, and press [EXE].",
+          "do": [{"type": "[1,2,1]⇒e"}, {"key": "EXE"}],
+          "done": {"result": "[1,2,1]"},
+          "expect": "[1,2,1]"
+        },
+        {
+          "say": "Type cos⁻¹(abs(dotP(d,e))/(norm(d)×norm(e))). [cos⁻¹] is on Trig; dotP and norm are in Action, Vector.",
+          "do": [{"type": "cos⁻¹(abs(dotP(d,e))/(norm(d)×norm(e)))"}],
+          "done": {"entry": "cos⁻¹(abs(dotP(d,e))/(norm(d)×norm(e)))"},
+          "why": "abs makes the cosine positive, so the angle is the acute one."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "cos⁻¹(√2/3)"},
+          "why": "The exact angle, in radians as the status bar says Rad.",
+          "expect": "cos⁻¹(√2/3)"
+        },
+        {
+          "say": "Type approx(ans×180/π) and press [EXE].",
+          "do": [{"type": "approx(ans×180/π)"}, {"key": "EXE"}],
+          "done": {"result": "61.8744943"},
+          "why": "About 61.87°.",
+          "expect": "61.8744943"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the exact acute angle between lines with directions 2i − j + 2k and i + 2j + 2k.",
+        "check": "ans=cos⁻¹(4/9)",
+        "answer": [{"type": "cos⁻¹(abs(dotP([2,-1,2],[1,2,2]))/(norm([2,-1,2])×norm([1,2,2])))"}, {"key": "EXE"}],
+        "hint": "cos θ is the dot product's size over the product of the magnitudes."
+      }
+    },
+    {
+      "id": "distance-from-a-point-to-a-plane",
+      "title": "Distance from a point to a plane",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "Find the distance from the point (4, 1, 3) to the plane 2x − y + 2z = 5.",
+      "steps": [
+        {
+          "say": "Store the plane's normal, its coefficients: type 2,-1,2 in square brackets (Math3), then ⇒n, and press [EXE].",
+          "do": [{"type": "[2,-1,2]⇒n"}, {"key": "EXE"}],
+          "done": {"result": "[2,-1,2]"},
+          "expect": "[2,-1,2]"
+        },
+        {
+          "say": "Put the point into 2x − y + 2z − 5: type abs(2×4-1+2×3-5)/norm(n).",
+          "do": [{"type": "abs(2×4-1+2×3-5)/norm(n)"}],
+          "done": {"entry": "abs(2×4-1+2×3-5)/norm(n)"},
+          "why": "Take the size of what the point gives, and divide by the length of the normal."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "8/3"},
+          "why": "The distance is 8/3 units.",
+          "expect": "8/3"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the distance from the origin to the plane x + 2y + 2z = 9.",
+        "check": "ans=3",
+        "answer": [{"type": "abs(dotP([1,2,2],[0,0,0])-9)/norm([1,2,2])"}, {"key": "EXE"}],
+        "hint": "The normal is (1, 2, 2); its length is 3."
+      }
+    },
+    {
+      "id": "modulus-argument-and-polar-form",
+      "title": "Modulus, argument and polar form",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Let z = 1 + √3 i. Find its modulus and argument, and write it in polar form.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type 1+√(3)i⇒z and press [EXE]. [i] is on Math2; press [▶] to leave the root before it.",
+          "do": [{"type": "1+√(3)ⅈ⇒z"}, {"key": "EXE"}],
+          "done": {"result": "1+√3·ⅈ"},
+          "why": "The status bar says Cplx: Specialist's settings allow complex answers.",
+          "expect": "1+√3·ⅈ"
+        },
+        {
+          "say": "Press [|■|] on Math1, type z) and press [EXE].",
+          "do": [{"type": "abs(z)"}, {"key": "EXE"}],
+          "done": {"result": "2"},
+          "why": "abs gives the modulus, |z|.",
+          "expect": "2"
+        },
+        {
+          "say": "Choose Action, Complex, then arg. Type z) and press [EXE].",
+          "do": [{"menu": ["Action", "Complex", "arg"]}, {"type": "arg(z)"}, {"key": "EXE"}],
+          "done": {"result": "π/3"},
+          "why": "The argument is given in radians, between −π and π.",
+          "expect": "π/3"
+        },
+        {
+          "say": "Choose Action, Complex, then compToPol. Type z) and press [EXE].",
+          "do": [{"menu": ["Action", "Complex", "compToPol"]}, {"type": "compToPol(z)"}, {"key": "EXE"}],
+          "done": {"result": "ⅇ^(ⅈ·π/3)·2"},
+          "why": "This is z = 2e^(iπ/3), which is 2 cis(π/3).",
+          "expect": "ⅇ^(ⅈ·π/3)·2"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the modulus of 5 − 12i.",
+        "check": "ans=13",
+        "answer": [{"type": "abs(5-12ⅈ)"}, {"key": "EXE"}],
+        "hint": "The modulus is abs, the [|■|] key on Math1."
+      }
+    },
+    {
+      "id": "roots-of-a-complex-number",
+      "title": "Roots of a complex number",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Find the three cube roots of −8i.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Press [solve(] on the Math1 keyboard.",
+          "do": [{"soft": "solve(", "tab": "Math1"}],
+          "done": {"entry": "solve("},
+          "why": "The cube roots of −8i are the solutions of z³ = −8i. The status bar says Cplx, so complex solutions are given."
+        },
+        {
+          "say": "Type z^3=-8i,z). [i] is on Math2; z is on the Var keyboard.",
+          "do": [{"type": "solve(z^3=-8ⅈ,z)"}],
+          "done": {"entry": "solve(z^3=-8ⅈ,z)"}
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "{z=-√3-ⅈ,z=2·ⅈ,z=√3-ⅈ}"},
+          "why": "Each has modulus 2, and they are 2π/3 apart around a circle: 2i is 2 cis(π/2).",
+          "expect": "{z=-√3-ⅈ,z=2·ⅈ,z=√3-ⅈ}"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve z⁴ = −16 over the complex numbers.",
+        "check": "ans={z=-√2-√2·ⅈ,z=-√2+√2·ⅈ,z=√2-√2·ⅈ,z=√2+√2·ⅈ}",
+        "answer": [{"type": "solve(z^4=-16,z)"}, {"key": "EXE"}],
+        "hint": "There are four roots, all with modulus 2."
+      }
+    },
+    {
+      "id": "factorise-a-polynomial-over-the-complex-numbers",
+      "title": "Factorise a polynomial over the complex numbers",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Factorise P(z) = z³ + z² + 9z + 9 into linear factors, and solve P(z) = 0.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Choose Action, Transformation, factor, then factor.",
+          "do": [{"menu": ["Action", "Transformation", "factor", "factor"]}],
+          "done": {"entry": "factor("}
+        },
+        {
+          "say": "Type z^3+z^2+9z+9)",
+          "do": [{"type": "factor(z^3+z^2+9z+9)"}],
+          "done": {"entry": "factor(z^3+z^2+9z+9)"}
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "(z+1)·(z-3·ⅈ)·(z+3·ⅈ)"},
+          "why": "In Cplx mode the factors may be complex. Over the reals it stops at (z + 1)(z² + 9).",
+          "expect": "(z+1)·(z-3·ⅈ)·(z+3·ⅈ)"
+        },
+        {
+          "say": "Type solve(z^3+z^2+9z+9=0,z) and press [EXE].",
+          "do": [{"type": "solve(z^3+z^2+9z+9=0,z)"}, {"key": "EXE"}],
+          "done": {"result": "{z=-1,z=-3·ⅈ,z=3·ⅈ}"},
+          "why": "The real coefficients make the complex roots come as a conjugate pair.",
+          "expect": "{z=-1,z=-3·ⅈ,z=3·ⅈ}"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve z³ − z² + 4z − 4 = 0 over the complex numbers.",
+        "check": "ans={z=1,z=-2·ⅈ,z=2·ⅈ}",
+        "answer": [{"type": "solve(z^3-z^2+4z-4=0,z)"}, {"key": "EXE"}],
+        "hint": "Use solve with z, in Cplx mode."
+      }
+    },
+    {
+      "id": "a-locus-in-the-complex-plane",
+      "title": "A locus in the complex plane",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Find the Cartesian equation of the locus |z − (2 − i)| = 3, and describe it.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Write z as x + yi and square both sides: type abs(x+y×i-(2-i))^2=9. [|■|] is on Math1 and [i] on Math2.",
+          "do": [{"type": "abs(x+y×ⅈ-(2-ⅈ))^2=9"}],
+          "done": {"entry": "abs(x+y×ⅈ-(2-ⅈ))^2=9"},
+          "why": "Squaring takes away the square root in the modulus."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "x^2+y^2-4·x+2·y+5=9"},
+          "why": "Completing the squares gives (x − 2)² + (y + 1)² = 9: a circle with centre 2 − i and radius 3.",
+          "expect": "x^2+y^2-4·x+2·y+5=9"
+        }
+      ],
+      "challenge": {
+        "problem": "Expand |z − (1 + 2i)|² with z = x + yi.",
+        "check": "ans=x^2+y^2-2·x-4·y+5",
+        "answer": [{"type": "expand(abs(x+y×ⅈ-(1+2ⅈ))^2)"}, {"key": "EXE"}],
+        "hint": "Type z as x+y×i inside abs, then square."
+      }
+    },
+    {
+      "id": "inverse-normal",
+      "title": "Find a value from a normal probability",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X is normal with mean 50 and standard deviation 8. Find k such that Pr(X < k) = 0.95, then check it.",
+      "steps": [
+        {
+          "say": "Choose Action, Distribution/Inv. Dist, Inverse, then invNormCDf.",
+          "do": [{"menu": ["Action", "Distribution/Inv. Dist", "Inverse", "invNormCDf"]}],
+          "done": {"entry": "invNormCDf("}
+        },
+        {
+          "say": "Type 0.95,8,50)",
+          "do": [{"type": "invNormCDf(0.95,8,50)"}],
+          "done": {"entry": "invNormCDf(0.95,8,50)"},
+          "why": "The probability to the left of k, then σ before μ, as in normCDf."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "63.15882902"},
+          "expect": "63.15882902"
+        },
+        {
+          "say": "Check it: type normCDf(-∞,ans,8,50). [∞] is on Math2; press [(−)] before it.",
+          "do": [{"type": "normCDf(-∞,ans,8,50)"}],
+          "done": {"entry": "normCDf(-∞,ans,8,50)"},
+          "why": "ans is the k just found."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "0.95"},
+          "expect": "0.95"
+        }
+      ],
+      "challenge": {
+        "problem": "Heights are normal with mean 170 cm and standard deviation 6 cm. Find the height that 20% of people are shorter than.",
+        "check": "ans=164.9502726",
+        "answer": [{"type": "invNormCDf(0.2,6,170)"}, {"key": "EXE"}],
+        "hint": "invNormCDf takes the probability to the left, then σ, then μ."
+      }
+    },
+    {
+      "id": "binomial-at-least-one",
+      "title": "Binomial: at least one success",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "15% of seeds fail to grow. In a packet of 20, find the probability that at least one fails, then the probability that none fails.",
+      "steps": [
+        {
+          "say": "Choose Action, Distribution/Inv. Dist, Discrete, then binomialCDf.",
+          "do": [{"menu": ["Action", "Distribution/Inv. Dist", "Discrete", "binomialCDf"]}],
+          "done": {"entry": "binomialCDf("},
+          "why": "X, the number that fail, is binomial with n = 20 and p = 0.15."
+        },
+        {
+          "say": "Type 1,20,20,0.15)",
+          "do": [{"type": "binomialCDf(1,20,20,0.15)"}],
+          "done": {"entry": "binomialCDf(1,20,20,0.15)"},
+          "why": "At least one is from 1 up to 20, then n and p."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "0.9612404689"},
+          "why": "Pr(X ≥ 1) is about 0.9612.",
+          "expect": "0.9612404689"
+        },
+        {
+          "say": "Type 1-ans and press [EXE].",
+          "do": [{"type": "1-ans"}, {"key": "EXE"}],
+          "done": {"result": "0.03875953108"},
+          "why": "None fails is the complement of at least one: Pr(X = 0) = 0.85²⁰.",
+          "expect": "0.03875953108"
+        }
+      ],
+      "challenge": {
+        "problem": "X is binomial with n = 10 and p = 0.3. Find Pr(X ≥ 2).",
+        "check": "ans=0.8506916541",
+        "answer": [{"type": "binomialCDf(2,10,10,0.3)"}, {"key": "EXE"}],
+        "hint": "From 2 up to 10, then n and p."
+      }
+    },
+    {
+      "id": "conditional-normal-probability",
+      "title": "A conditional normal probability",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X is normal with mean 55 and standard deviation 5. Find Pr(X > 60 | X > 50).",
+      "steps": [
+        {
+          "say": "Choose Action, Distribution/Inv. Dist, Continuous, then normCDf.",
+          "do": [{"menu": ["Action", "Distribution/Inv. Dist", "Continuous", "normCDf"]}],
+          "done": {"entry": "normCDf("},
+          "why": "Pr(A | B) is Pr(A and B) / Pr(B). Here X > 60 and X > 50 together is just X > 60."
+        },
+        {
+          "say": "Type 60,∞,5,55)/normCDf(50,∞,5,55). [∞] is on Math2.",
+          "do": [{"type": "normCDf(60,∞,5,55)/normCDf(50,∞,5,55)"}],
+          "done": {"entry": "normCDf(60,∞,5,55)/normCDf(50,∞,5,55)"}
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "0.1885734173"},
+          "why": "About 0.1886.",
+          "expect": "0.1885734173"
+        }
+      ],
+      "challenge": {
+        "problem": "X is normal with mean 50 and standard deviation 4. Find Pr(X > 52 | X > 48).",
+        "check": "ans=0.4462101068",
+        "answer": [{"type": "normCDf(52,∞,4,50)/normCDf(48,∞,4,50)"}, {"key": "EXE"}],
+        "hint": "Divide Pr(X > 52) by Pr(X > 48)."
+      }
+    },
+    {
+      "id": "find-an-unknown-mean",
+      "title": "Find an unknown mean",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X is normal with standard deviation 8, and Pr(X < 70) = 0.95. Find the mean μ.",
+      "steps": [
+        {
+          "say": "Find the standard normal value: type invNormCDf(0.95,1,0) and press [EXE].",
+          "do": [{"type": "invNormCDf(0.95,1,0)"}, {"key": "EXE"}],
+          "done": {"result": "1.644853627"},
+          "why": "With σ = 1 and μ = 0 this is z, with Pr(Z < z) = 0.95.",
+          "expect": "1.644853627"
+        },
+        {
+          "say": "Press [solve(] on Math1 and type (70-m)/8=ans,m)",
+          "do": [{"soft": "solve(", "tab": "Math1"}, {"type": "solve((70-m)/8=ans,m)"}],
+          "done": {"entry": "solve((70-m)/8=ans,m)"},
+          "why": "70 is z standard deviations above the mean: (70 − μ)/8 = z. m stands for μ."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "{m=56.84117098}"},
+          "why": "μ is about 56.84.",
+          "expect": "{m=56.84117098}"
+        }
+      ],
+      "challenge": {
+        "problem": "X is normal with standard deviation 5, and Pr(X < 40) = 0.1. Find the mean.",
+        "check": "ans={m=46.40775783}",
+        "answer": [{"type": "solve((40-m)/5=invNormCDf(0.1,1,0),m)"}, {"key": "EXE"}],
+        "hint": "The z-value for 0.1 is negative: 40 is below the mean."
+      }
+    },
+    {
+      "id": "expected-value-and-variance",
+      "title": "Expected value and variance",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X takes the values 1, 2, 3 and 4 with probabilities 0.2, 0.3, 0.4 and 0.1. Find E(X) and Var(X).",
+      "steps": [
+        {
+          "say": "Store the values as the list v: type {1,2,3,4}⇒v and press [EXE]. Math1 has [{ }] and [⇒]; v is on the Var keyboard.",
+          "do": [{"type": "{1,2,3,4}⇒v"}, {"key": "EXE"}],
+          "done": {"result": "{1,2,3,4}"},
+          "expect": "{1,2,3,4}"
+        },
+        {
+          "say": "Store the probabilities as p: type {0.2,0.3,0.4,0.1}⇒p and press [EXE].",
+          "do": [{"type": "{0.2,0.3,0.4,0.1}⇒p"}, {"key": "EXE"}],
+          "done": {"result": "{1/5,3/10,2/5,1/10}"},
+          "why": "Standard mode writes the decimals as fractions.",
+          "expect": "{1/5,3/10,2/5,1/10}"
+        },
+        {
+          "say": "Choose Action, List, Calculation, then sum.",
+          "do": [{"menu": ["Action", "List", "Calculation", "sum"]}],
+          "done": {"entry": "sum("}
+        },
+        {
+          "say": "Type v×p and close the bracket: v×p)",
+          "do": [{"type": "sum(v×p)"}],
+          "done": {"entry": "sum(v×p)"},
+          "why": "Two lists multiply value by value, so this adds x × Pr(X = x)."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "12/5"},
+          "why": "E(X) = 2.4.",
+          "expect": "12/5"
+        },
+        {
+          "say": "Type sum(v^2×p)-ans^2 and press [EXE].",
+          "do": [{"type": "sum(v^2×p)-ans^2"}, {"key": "EXE"}],
+          "done": {"result": "21/25"},
+          "why": "Var(X) = E(X²) − (E(X))², and ans is E(X). So Var(X) = 0.84.",
+          "expect": "21/25"
+        }
+      ],
+      "challenge": {
+        "problem": "Y takes the values 0, 1 and 2 with probabilities 0.5, 0.3 and 0.2. Find E(Y).",
+        "check": "ans=7/10",
+        "answer": [{"type": "sum({0,1,2}×{0.5,0.3,0.2})"}, {"key": "EXE"}],
+        "hint": "Multiply the list of values by the list of probabilities, then sum."
+      }
+    },
+    {
+      "id": "a-discrete-distribution-with-an-unknown",
+      "title": "A discrete distribution with an unknown",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X takes the values 0, 1, 2 and 3 with probabilities k, 2k, 5k² and 0.2. Find k, then E(X).",
+      "steps": [
+        {
+          "say": "The probabilities add to 1. Press [solve(] on Math1 and type k+2k+5k^2+0.2=1,k)",
+          "do": [{"soft": "solve(", "tab": "Math1"}, {"type": "solve(k+2k+5k^2+0.2=1,k)"}],
+          "done": {"entry": "solve(k+2k+5k^2+0.2=1,k)"},
+          "why": "k is on the Var keyboard."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"result": "{k=-4/5,k=1/5}"},
+          "why": "A probability cannot be negative, so k = 1/5.",
+          "expect": "{k=-4/5,k=1/5}"
+        },
+        {
+          "say": "Type sum({0,1,2,3}×{k,2k,5k^2,0.2})|k=1/5 and press [EXE].",
+          "do": [{"type": "sum({0,1,2,3}×{k,2k,5k^2,0.2})|k=1/5"}, {"key": "EXE"}],
+          "done": {"result": "7/5"},
+          "why": "E(X) adds each value times its probability: E(X) = 1.4.",
+          "expect": "7/5"
+        }
+      ],
+      "challenge": {
+        "problem": "X takes the values 1, 2 and 3 with probabilities 0.1 + k, 2k and 0.3. Find k.",
+        "check": "ans={k=1/5}",
+        "answer": [{"type": "solve(0.1+k+2k+0.3=1,k)"}, {"key": "EXE"}],
+        "hint": "Solve the sum of the probabilities equal to 1."
+      }
+    },
+    {
       "id": "exponential-and-logarithm-equations",
       "title": "Exponential and logarithm equations",
       "category": "Algebra",
@@ -1070,247 +1681,6 @@
         "check": "ans=4/3",
         "answer": [{"type": "∫(2x-x^2,x,0,2)"}, {"key": "EXE"}],
         "hint": "The curves meet at x = 0 and x = 2, and the line is above the parabola between them."
-      }
-    },
-    {
-      "id": "inverse-normal",
-      "title": "Find a value from a normal probability",
-      "category": "Probability",
-      "course": ["methods", "specialist"],
-      "problem": "X is normal with mean 50 and standard deviation 8. Find k such that Pr(X < k) = 0.95, then check it.",
-      "steps": [
-        {
-          "say": "Choose Action, Distribution/Inv. Dist, Inverse, then invNormCDf.",
-          "do": [{"menu": ["Action", "Distribution/Inv. Dist", "Inverse", "invNormCDf"]}],
-          "done": {"entry": "invNormCDf("}
-        },
-        {
-          "say": "Type 0.95,8,50)",
-          "do": [{"type": "invNormCDf(0.95,8,50)"}],
-          "done": {"entry": "invNormCDf(0.95,8,50)"},
-          "why": "The probability to the left of k, then σ before μ, as in normCDf."
-        },
-        {
-          "say": "Press [EXE].",
-          "do": [{"key": "EXE"}],
-          "done": {"result": "63.15882902"},
-          "expect": "63.15882902"
-        },
-        {
-          "say": "Check it: type normCDf(-∞,ans,8,50). [∞] is on Math2; press [(−)] before it.",
-          "do": [{"type": "normCDf(-∞,ans,8,50)"}],
-          "done": {"entry": "normCDf(-∞,ans,8,50)"},
-          "why": "ans is the k just found."
-        },
-        {
-          "say": "Press [EXE].",
-          "do": [{"key": "EXE"}],
-          "done": {"result": "0.95"},
-          "expect": "0.95"
-        }
-      ],
-      "challenge": {
-        "problem": "Heights are normal with mean 170 cm and standard deviation 6 cm. Find the height that 20% of people are shorter than.",
-        "check": "ans=164.9502726",
-        "answer": [{"type": "invNormCDf(0.2,6,170)"}, {"key": "EXE"}],
-        "hint": "invNormCDf takes the probability to the left, then σ, then μ."
-      }
-    },
-    {
-      "id": "expected-value-and-variance",
-      "title": "Expected value and variance",
-      "category": "Probability",
-      "course": ["methods", "specialist"],
-      "problem": "X takes the values 1, 2, 3 and 4 with probabilities 0.2, 0.3, 0.4 and 0.1. Find E(X) and Var(X).",
-      "steps": [
-        {
-          "say": "Store the values as the list v: type {1,2,3,4}⇒v and press [EXE]. Math1 has [{ }] and [⇒]; v is on the Var keyboard.",
-          "do": [{"type": "{1,2,3,4}⇒v"}, {"key": "EXE"}],
-          "done": {"result": "{1,2,3,4}"},
-          "expect": "{1,2,3,4}"
-        },
-        {
-          "say": "Store the probabilities as p: type {0.2,0.3,0.4,0.1}⇒p and press [EXE].",
-          "do": [{"type": "{0.2,0.3,0.4,0.1}⇒p"}, {"key": "EXE"}],
-          "done": {"result": "{1/5,3/10,2/5,1/10}"},
-          "why": "Standard mode writes the decimals as fractions.",
-          "expect": "{1/5,3/10,2/5,1/10}"
-        },
-        {
-          "say": "Choose Action, List, Calculation, then sum.",
-          "do": [{"menu": ["Action", "List", "Calculation", "sum"]}],
-          "done": {"entry": "sum("}
-        },
-        {
-          "say": "Type v×p and close the bracket: v×p)",
-          "do": [{"type": "sum(v×p)"}],
-          "done": {"entry": "sum(v×p)"},
-          "why": "Two lists multiply value by value, so this adds x × Pr(X = x)."
-        },
-        {
-          "say": "Press [EXE].",
-          "do": [{"key": "EXE"}],
-          "done": {"result": "12/5"},
-          "why": "E(X) = 2.4.",
-          "expect": "12/5"
-        },
-        {
-          "say": "Type sum(v^2×p)-ans^2 and press [EXE].",
-          "do": [{"type": "sum(v^2×p)-ans^2"}, {"key": "EXE"}],
-          "done": {"result": "21/25"},
-          "why": "Var(X) = E(X²) − (E(X))², and ans is E(X). So Var(X) = 0.84.",
-          "expect": "21/25"
-        }
-      ],
-      "challenge": {
-        "problem": "Y takes the values 0, 1 and 2 with probabilities 0.5, 0.3 and 0.2. Find E(Y).",
-        "check": "ans=7/10",
-        "answer": [{"type": "sum({0,1,2}×{0.5,0.3,0.2})"}, {"key": "EXE"}],
-        "hint": "Multiply the list of values by the list of probabilities, then sum."
-      }
-    },
-    {
-      "id": "modulus-argument-and-polar-form",
-      "title": "Modulus, argument and polar form",
-      "category": "Algebra",
-      "course": ["specialist"],
-      "problem": "Let z = 1 + √3 i. Find its modulus and argument, and write it in polar form.",
-      "start": {"course": "specialist"},
-      "steps": [
-        {
-          "say": "Type 1+√(3)i⇒z and press [EXE]. [i] is on Math2; press [▶] to leave the root before it.",
-          "do": [{"type": "1+√(3)ⅈ⇒z"}, {"key": "EXE"}],
-          "done": {"result": "1+√3·ⅈ"},
-          "why": "The status bar says Cplx: Specialist's settings allow complex answers.",
-          "expect": "1+√3·ⅈ"
-        },
-        {
-          "say": "Press [|■|] on Math1, type z) and press [EXE].",
-          "do": [{"type": "abs(z)"}, {"key": "EXE"}],
-          "done": {"result": "2"},
-          "why": "abs gives the modulus, |z|.",
-          "expect": "2"
-        },
-        {
-          "say": "Choose Action, Complex, then arg. Type z) and press [EXE].",
-          "do": [{"menu": ["Action", "Complex", "arg"]}, {"type": "arg(z)"}, {"key": "EXE"}],
-          "done": {"result": "π/3"},
-          "why": "The argument is given in radians, between −π and π.",
-          "expect": "π/3"
-        },
-        {
-          "say": "Choose Action, Complex, then compToPol. Type z) and press [EXE].",
-          "do": [{"menu": ["Action", "Complex", "compToPol"]}, {"type": "compToPol(z)"}, {"key": "EXE"}],
-          "done": {"result": "ⅇ^(ⅈ·π/3)·2"},
-          "why": "This is z = 2e^(iπ/3), which is 2 cis(π/3).",
-          "expect": "ⅇ^(ⅈ·π/3)·2"
-        }
-      ],
-      "challenge": {
-        "problem": "Find the modulus of 5 − 12i.",
-        "check": "ans=13",
-        "answer": [{"type": "abs(5-12ⅈ)"}, {"key": "EXE"}],
-        "hint": "The modulus is abs, the [|■|] key on Math1."
-      }
-    },
-    {
-      "id": "dot-product-and-angle-between-vectors",
-      "title": "Dot product and the angle between vectors",
-      "category": "Vectors",
-      "course": ["specialist"],
-      "problem": "a = 2i − j + 2k and b = i + 2j + 2k. Find a·b, |a|, and the angle between a and b.",
-      "steps": [
-        {
-          "say": "Type 2,-1,2 in square brackets, then ⇒a, and press [EXE]. The square brackets key is on Math3.",
-          "do": [{"type": "[2,-1,2]⇒a"}, {"key": "EXE"}],
-          "done": {"result": "[2,-1,2]"},
-          "why": "A vector is its components in square brackets.",
-          "expect": "[2,-1,2]"
-        },
-        {
-          "say": "Type 1,2,2 in square brackets, then ⇒b, and press [EXE].",
-          "do": [{"type": "[1,2,2]⇒b"}, {"key": "EXE"}],
-          "done": {"result": "[1,2,2]"},
-          "expect": "[1,2,2]"
-        },
-        {
-          "say": "Choose Action, Vector, then dotP. Type a,b) and press [EXE].",
-          "do": [{"menu": ["Action", "Vector", "dotP"]}, {"type": "dotP(a,b)"}, {"key": "EXE"}],
-          "done": {"result": "4"},
-          "expect": "4"
-        },
-        {
-          "say": "Choose Action, Vector, then norm. Type a) and press [EXE].",
-          "do": [{"menu": ["Action", "Vector", "norm"]}, {"type": "norm(a)"}, {"key": "EXE"}],
-          "done": {"result": "3"},
-          "why": "norm is the magnitude, |a|.",
-          "expect": "3"
-        },
-        {
-          "say": "Choose Action, Vector, then angle. Type a,b) and press [EXE].",
-          "do": [{"menu": ["Action", "Vector", "angle"]}, {"type": "angle(a,b)"}, {"key": "EXE"}],
-          "done": {"result": "cos⁻¹(4/9)"},
-          "why": "cos θ = a·b / (|a||b|) = 4/9. With Rad on the status bar the angle is in radians.",
-          "expect": "cos⁻¹(4/9)"
-        },
-        {
-          "say": "Type approx(ans) and press [EXE].",
-          "do": [{"type": "approx(ans)"}, {"key": "EXE"}],
-          "done": {"result": "1.110242335"},
-          "why": "About 1.11 radians.",
-          "expect": "1.110242335"
-        }
-      ],
-      "challenge": {
-        "problem": "Show that 3i − 2j + k and i + 4j + 5k are perpendicular: find their dot product.",
-        "check": "ans=0",
-        "answer": [{"type": "dotP([3,-2,1],[1,4,5])"}, {"key": "EXE"}],
-        "hint": "dotP is in Action, Vector. A dot product of 0 means perpendicular."
-      }
-    },
-    {
-      "id": "solve-a-differential-equation",
-      "title": "Solve a differential equation",
-      "category": "Calculus",
-      "course": ["specialist"],
-      "problem": "Solve dy/dx = −2y, first in general, then with y(0) = 5.",
-      "steps": [
-        {
-          "say": "Show the Math3 keyboard and press [dSlv].",
-          "do": [{"soft": "dSlv", "tab": "Math3"}],
-          "done": {"entry": "dSolve("},
-          "why": "Action, Advanced, dSolve types the same."
-        },
-        {
-          "say": "Type the equation, the independent variable and the dependent one: y'=-2y,x,y). The ['] key is on Math3.",
-          "do": [{"type": "dSolve(y'=-2y,x,y)"}],
-          "done": {"entry": "dSolve(y'=-2y,x,y)"},
-          "why": "y' is dy/dx."
-        },
-        {
-          "say": "Press [EXE].",
-          "do": [{"key": "EXE"}],
-          "done": {"result": "{y=const(1)·ⅇ^(-2·x)}"},
-          "why": "const(1) is the arbitrary constant: write it as c or A.",
-          "expect": "{y=const(1)·ⅇ^(-2·x)}"
-        },
-        {
-          "say": "Type the same with the condition at the end: dSolve(y'=-2y,x,y,y(0)=5)",
-          "do": [{"type": "dSolve(y'=-2y,x,y,y(0)=5)"}],
-          "done": {"entry": "dSolve(y'=-2y,x,y,y(0)=5)"}
-        },
-        {
-          "say": "Press [EXE].",
-          "do": [{"key": "EXE"}],
-          "done": {"result": "{y=5·ⅇ^(-2·x)}"},
-          "expect": "{y=5·ⅇ^(-2·x)}"
-        }
-      ],
-      "challenge": {
-        "problem": "Solve dy/dx = 6x² with y(0) = 1.",
-        "check": "ans={y=2·x^3+1}",
-        "answer": [{"type": "dSolve(y'=6x^2,x,y,y(0)=1)"}, {"key": "EXE"}],
-        "hint": "Give the condition after the dependent variable: y(0)=1."
       }
     },
     {
