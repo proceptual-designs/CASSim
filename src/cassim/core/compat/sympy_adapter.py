@@ -254,19 +254,22 @@ def decimal(text: str, *, exact: bool, digits: int = 0) -> Raw:
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
 
 
-_NEAR = Fraction(1, 10**14)  # how near a fraction must be (relative)
+_NEAR = Fraction(1, 10**15)  # how near a fraction must be (absolute, scaled above 1)
 
 
 def near_fraction(text: str, digits: int) -> Fraction:
     """The fraction the ClassPad's Standard mode makes of a typed decimal (SDD-16 4.2).
 
-    Our reading of five emulator values, not a known algorithm: the first convergent of the
-    decimal's continued fraction within 10⁻¹⁴ of it (relative), else the decimal exactly:
-    `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is `3333333333333/10¹³` and
-    `0.234` is `117/500`. A decimal of `digits` (15) or more significant digits is worked in
-    `digits`-digit arithmetic, each step trying the current term rounded to the nearest whole
-    number: that gives the device's `6858705/55555511` for `0.123456789012345`, which no exact
-    reading gives (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
+    Our reading of eight emulator values, not a known algorithm: the first convergent of the
+    decimal's continued fraction within 10⁻¹⁵ of it (times the decimal when it is above 1), else
+    the decimal exactly: `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is
+    `3333333333333/10¹³`, `0.234` is `117/500`, and (check 3, M1) `3.14159265358979` is
+    `69305155/22060516` (8.9ᴇ-16 away; 5419351/1725033 is 2.5ᴇ-14 away), `0.12345678901234` is
+    `2743468/22222091` and `0.1428571428571` is `476190476190/3333333333331`, not 1/7. A decimal of
+    `digits` (15) or more significant digits is worked in `digits`-digit arithmetic, each step
+    trying the current term rounded to the nearest whole number: that gives the device's
+    `6858705/55555511` for `0.123456789012345`, which no exact reading gives
+    (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
     """
     exact = Fraction(text)
     if exact == 0:
@@ -275,7 +278,7 @@ def near_fraction(text: str, digits: int) -> Fraction:
     typed = Decimal(text.lstrip("+-")).normalize()
 
     def near(found: Fraction) -> bool:
-        return abs(found - exact) <= _NEAR * exact
+        return abs(found - exact) <= _NEAR * max(1, exact)
 
     h0, h1, k0, k1 = 0, 1, 1, 0  # the convergents before this one
     if len(typed.as_tuple().digits) < digits:
@@ -841,23 +844,30 @@ def _split_quotient(raw: Raw) -> tuple[Raw, Raw]:
 
 
 def _linear_factors_by_root(factors: list[Raw]) -> list[Raw]:
-    """A product of linear factors in one variable in order of their roots, lowest first:
-    `(x+1)·(x-1)` (ClassPad check 2, K11). Any other product keeps its order."""
-    numbers = [f for f in factors if not f.free_symbols]
-    rest = [f for f in factors if f.free_symbols]
-    symbols = set().union(*(f.free_symbols for f in rest)) if rest else set()
-    if len(rest) < 2 or len(symbols) != 1:  # noqa: PLR2004
+    """The ClassPad's order of a factored polynomial with real coefficients: numbers and single
+    terms first (`x·(x+1)·(x-1)`), then the higher degree first (`(x²+x+1)·(x-1)`), then a sum
+    whose terms after the first are added before one with a minus (`(x+y)·(x-y)`, check 3 M3),
+    and linear factors in one variable by root, lowest first (`(x+3)·(2·x-1)`, check 2 K11).
+    Any other product keeps its order."""
+    singles = [f for f in factors if not isinstance(f.as_base_exp()[0], sp.Add)]
+    sums = [f for f in factors if isinstance(f.as_base_exp()[0], sp.Add)]
+    if len(sums) < 2:  # noqa: PLR2004
         return factors
-    (variable,) = symbols
-    roots: list[tuple[float, Raw]] = []
-    for factor in rest:
-        if not isinstance(factor, sp.Add) or sp.degree(factor, variable) != 1:
+    keys: list[tuple[int, int, float]] = []
+    for factor in sums:
+        base = factor.as_base_exp()[0]
+        if not base.free_symbols or not base.is_polynomial() or base.has(sp.I):
             return factors
-        found = sp.solve(factor, variable)
-        if len(found) != 1 or not found[0].is_real:
+        poly = sp.Poly(base, *sorted(base.free_symbols, key=str))
+        if not all(c.is_real for c in poly.coeffs()):
             return factors
-        roots.append((float(found[0]), factor))
-    return [*numbers, *(factor for _, factor in sorted(roots, key=lambda pair: pair[0]))]
+        tail = base - sp.LT(base, *poly.gens)
+        root = 0.0
+        if poly.total_degree() == 1 and len(poly.gens) == 1:
+            root = float(sp.solve(base, poly.gens[0])[0])
+        keys.append((-poly.total_degree(), int(tail.could_extract_minus_sign()), root))
+    ordered = sorted(zip(keys, sums, strict=True), key=lambda pair: pair[0])
+    return [*singles, *(factor for _, factor in ordered)]
 
 
 def _surds_after_variables(factors: list[Raw]) -> list[Raw]:
@@ -3356,3 +3366,36 @@ def remainder(left: Raw, right: Raw) -> Raw:
 def is_prime(raw: Raw) -> bool | None:
     """Whether a whole number is prime; None if `raw` is not a whole number."""
     return bool(sp.isprime(raw)) if raw.is_Integer else None
+
+
+def gamma(raw: Raw) -> Raw:
+    """Γ: `gamma(5)` is 24, `gamma(1/2)` is √π; a symbol's stays unevaluated."""
+    return sp.gamma(raw)
+
+
+# The Fourier transform's constants (a, b) for its parameter n, 0 to 4: modern physics, pure
+# mathematics, probability, classical physics and signal processing (the ClassPad's guide)
+_FOURIER = {0: (0, 1), 1: (1, -1), 2: (1, 1), 3: (-1, 1), 4: (0, -2 * sp.pi)}
+
+
+def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | None:
+    """The Fourier transform of `expression` in `variable`, at `parameter`, with the constants
+    of `n`: √(|b|/(2π)^(1-a))·∫f(x)·ⅇ^(ⅈ·b·ω·x)dx. None when SymPy cannot do it, or `n` is not
+    one of 0 to 4."""
+    constants = _FOURIER.get(n)
+    if constants is None or not isinstance(variable, sp.Symbol):
+        return None
+    a, b = constants
+    k = sp.Dummy("k")
+    if not expression.has(variable):  # a constant's transform is a delta at 0
+        found = expression * sp.DiracDelta(k)
+    else:
+        try:
+            found = sp.fourier_transform(expression, variable, k, simplify=True)
+        except NotImplementedError, ValueError, TypeError:
+            return None
+    # SymPy gives 0 for some it cannot integrate (sin(x), whose transform is two deltas)
+    if found.has(sp.FourierTransform) or (found == 0 and expression != 0):
+        return None
+    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
+    return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))

@@ -101,8 +101,9 @@ def test_with_three_graphs_intersection_asks_for_both() -> None:
     assert labels(app)[0].text == "y1=x^3-3·x"
     curves = app.graph.scene(300, 200, "y1").layer("curves")
     assert curves is not None
-    assert any(isinstance(shape, Polyline) and shape.stroke.colour == "chosen"
-               for shape in curves.shapes)  # fmt: skip
+    offered = [s for s in curves.shapes if isinstance(s, Polyline) and s.stroke.colour == "chosen"]
+    assert offered  # drawn yellow (check 3, N4), as thick as it was
+    assert all(shape.stroke.width == 2.0 for shape in offered)
     app.press(hard("▼"))
     app.press(hard("▼"))
     assert app.analysis.name == "y3"
@@ -316,9 +317,9 @@ def test_the_table_starts_at_one_to_five_and_a_typed_x_replaces_a_row() -> None:
     app.toggle_table()
     columns = app._table_columns()
     assert columns[1].values == (-2, 2, 18, 52, 110)
-    app.move_table_cursor(down=1)  # the y1 cell of row 2
+    app.move_table_cursor(down=1, across=1)  # the y1 cell of row 2
     page: Any = app.page
-    app.press(hard("2"))  # a y cell: typing opens nothing [TBC]
+    app.press(hard("2"))  # a y cell: typing opens nothing (check 3, N2)
     assert not page.dialogs
     page.run_tasks()
     app.move_table_cursor(across=-1)  # the x cell
@@ -382,12 +383,14 @@ def test_circle_and_text_are_built() -> None:
     app._graph_tap(event(local_position=point(width / 2, height / 2)))
     app._graph_tap(event(local_position=point(width / 2 + 20, height / 2)))
     assert app.sketches[-1].kind == "circle"
-    app.start_sketch("text")
-    app._graph_tap(event(local_position=point(10, 10)))
+    app.start_sketch("text")  # check 3, N6: the dialog first, then a tap places the text
     page: Any = app.page
+    assert page.dialogs[-1].title.value == "Input Text"
     field: Any = page.dialogs[-1].content
     field.value = "A"
     ok(app)
+    assert app.sketches[-1].kind == "circle"
+    app._graph_tap(event(local_position=point(10, 10)))
     assert (app.sketches[-1].kind, app.sketches[-1].text) == ("text", "A")
 
 

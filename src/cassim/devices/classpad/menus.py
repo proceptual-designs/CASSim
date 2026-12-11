@@ -209,6 +209,7 @@ READY = frozenset(
         "fMax",
         "fMin",
         "fPDf",
+        "fourier",
         "factor",
         "gcd",
         "im",
@@ -324,21 +325,24 @@ ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU
 # Graph & Table's menu bar is that of its active window, after ⚙ (the user's guide, "Graph &
 # Table Application-Specific Menus and Buttons", pp. 95-96; the emulator's bars in check 2:
 # `⚙ File Edit Type ◆` over the Graph Editor, `⚙ Edit Zoom Analysis ◆` over the graph and
-# `⚙ Edit T-Fact Graph ◆` over the table). The guide names each window's own items; the Edit
-# menus' Undo/Redo, Cut, Copy and Paste are our guess from Main's [TBC: check 3, part O].
+# `⚙ Edit T-Fact Graph ◆` over the table). Each window's Edit menu is Cut, Copy, Paste, Select
+# All and Clear All, with no Undo/Redo, and the graph's ◆ has no Built-In (check 3, O10, O12).
 MORE = "◆"  # the menu at the end of the bar
 CLEAR_ALL = "Clear All"  # Edit's last item, and the title of the question it asks
 EDITOR_WINDOW, GRAPH_WINDOW, TABLE_WINDOW = "editor", "graph", "table"
 _INEQUALITIES = tuple(
     Choice(f"{side}{sign}Type") for side in ("y", "x") for sign in (">", "<", "≥", "≤")
 )
+# The Graph Editor's ▼ beside `y=`: a palette of the line types, three to a row, in the device's
+# order (check 3, O7); CASSim draws `y=` lines only, so the others are greyed
+GRAPH_TYPES = ("y=", "y>", "x>", "xt=", "y<", "x<", "r=", "y≥", "x≥", "x=", "y≤", "x≤", "y◆")
+BUILT_TYPES = frozenset({"y="})
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
         ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
         (
             "Edit",
             (
-                Choice("Undo/Redo", "undo"),
                 Choice("Cut", "cut"),
                 Choice("Copy", "copy"),
                 Choice("Paste", "paste"),
@@ -373,10 +377,10 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Edit",
             (
-                Choice("Undo/Redo"),
                 Choice("Cut"),
                 Choice("Copy"),
                 Choice("Paste"),
+                Choice("Select All"),
                 Choice("Clear All", "clear_graph", rule=True),
             ),
         ),
@@ -391,7 +395,6 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Fade I/O"),
                 Choice("Dynamic Graph"),
                 Choice("Draw Shade"),
-                Choice("Built-In"),
                 Choice("ReDraw", "redraw"),
             ),
         ),
@@ -400,10 +403,10 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Edit",
             (
-                Choice("Undo/Redo"),
                 Choice("Cut"),
                 Choice("Copy"),
                 Choice("Paste"),
+                Choice("Select All"),
                 Choice("Clear All", "delete_table", rule=True),
             ),
         ),
@@ -420,13 +423,19 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         ),
     ),
 }
-# Graph Format (⚙; user's guide p. 36): only Labels is built, on at first as on the device
+# Graph Format (⚙; user's guide p. 36): Axes, Grid and Labels are built, as the device starts
+# them (Number, Line, on: check 3, O14); its other settings are not
 GRAPH_FORMAT = "Graph Format"
 LABELS = "Labels"
+AXES, GRID = "Axes", "Grid"
+AXES_CHOICES = (("on", "On"), ("off", "Off"), ("number", "Number"))
+GRID_CHOICES = (("on", "On"), ("off", "Off"), ("line", "Line"))
 # The Style Settings dialog a tap on a Graph Editor line's style area opens (user's guide p. 98)
 STYLE_SETTINGS = "Style Settings"
 GRAPH_PLOT = "Graph Plot"
 LINE_COLOR = "Line Color"
+CHARACTER_COLOR = "Character Color"  # greyed for a y= line (check 3, O1)
+AREA_COLOR = "Area Color"  # greyed for a y= line
 # The ⚙ (Settings) menu, seen on the emulator (classpad-shots/B3-settings-menu.png). View
 # Window, Basic Format, Graph Format (Labels only), Default Setup and Keyboard are built; the
 # rest keep their places, greyed.

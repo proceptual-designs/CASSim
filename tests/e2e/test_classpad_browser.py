@@ -207,7 +207,8 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
             before = len(app.lines("GRAPH"))
             page.get_by_role("button", name="Analysis").click()
             page.get_by_role("button", name="G-Solve").hover()  # a submenu opens on hover
-            page.get_by_role("button", name=item, exact=True).click()
+            # the toolbar's second page has Max and Min buttons too: the submenu's is the last
+            page.get_by_role("button", name=item, exact=True).last.click()
             assert app.wait(lambda b=before: len(app.lines("GRAPH")) > b), app.logs
             assert app.lines("GRAPH")[-1] == expected, item
     finally:

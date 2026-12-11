@@ -283,6 +283,10 @@ def test_standard_mode_turns_a_typed_decimal_into_a_fraction() -> None:
     # ClassPad check 2, H1: thirteen 3s stay exact; fifteen digits give the device's fraction
     assert session.eval("0.3333333333333").text == "3333333333333/10000000000000"
     assert session.eval("0.123456789012345").text == "6858705/55555511"
+    # check 3, M1: within 1ᴇ-15, not 1ᴇ-14 (π's 5419351/1725033 is 2.5ᴇ-14 off; 1/7 is too far)
+    assert session.eval("3.14159265358979").text == "69305155/22060516"
+    assert session.eval("0.12345678901234").text == "2743468/22222091"
+    assert session.eval("0.1428571428571").text == "476190476190/3333333333331"
     assert session.eval("0.1+0.2").text == "3/10"
     assert session.eval("1.5x+0.25").text == "3*x/2+1/4"
     assert session.eval("sin(0.5)").text == "sin(1/2)"
@@ -480,6 +484,10 @@ def test_the_classpads_piecewise_dms_proper_fractions_and_factor_order() -> None
     assert session.eval("propFrac(-1/3)").text == "-1/3"
     assert session.eval("factor(x^2-1)").text == "(x+1)*(x-1)"
     assert session.eval("factor(x^2-5x+6)").text == "(x-2)*(x-3)"
+    # check 3, M3: the higher degree first, a + before a −; single terms first (corpus factor-1)
+    assert session.eval("factor(x^2-y^2)").text == "(x+y)*(x-y)"
+    assert session.eval("factor(x^3-1)").text == "(x^2+x+1)*(x-1)"
+    assert session.eval("factor(x^3-x)").text == "x*(x+1)*(x-1)"
     session.settings = basic_format.settings({"format": "decimal"})
     assert session.eval("dms(3,5,6)").text == "3.085"
 

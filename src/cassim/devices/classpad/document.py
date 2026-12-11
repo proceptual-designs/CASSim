@@ -5,11 +5,12 @@ The same envelope as every CASSim file (`doc/serialize.py`): `format`, `schema`,
 not their results: opening one calculates the entries again in order, so every result and
 variable comes from the engine and a file never holds a stale answer. Graph & Table's part holds
 the Graph Editor's entries (with a line style and colour when not the default), the View Window,
-Table Input and Graph Format's Labels when it is off. Nothing here imports Flet.
+Table Input and Graph Format where it differs from the device's start. Nothing here imports Flet.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import re
@@ -18,8 +19,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from cassim import devices
+from cassim.devices.classpad import menus
 from cassim.devices.classpad.dialect import settings as basic_format
-from cassim.devices.classpad.graph_table import COLOURS, NORMAL, STYLES
+from cassim.devices.classpad.graph_table import (
+    COLOURS,
+    NORMAL,
+    OLD_STYLES,
+    START_FORMAT,
+    STYLES,
+    GraphFormat,
+)
 from cassim.devices.classpad.main import LIMIT
 from cassim.devices.classpad.number_table import TableInput
 from cassim.doc.serialize import FORMAT, DocumentFileError
@@ -45,7 +54,12 @@ class Saved:
     window: tuple[float, float, float, float] | None = None  # x min, x max, y min, y max
     table: tuple[float, float, float] | None = None  # Table Input: start, end, step
     scales: tuple[float, float] | None = None  # View Window's x and y scales
-    labels: bool = True  # Graph Format's Labels: the axes' names drawn
+    graph_format: GraphFormat = START_FORMAT  # Axes, Grid and Labels
+
+    @property
+    def labels(self) -> bool:
+        """Graph Format's Labels: the axes' names drawn."""
+        return self.graph_format.labels
 
 
 @dataclass(frozen=True)
@@ -81,7 +95,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     *,
     table: tuple[float, float, float] | None = None,
     scales: tuple[float, float] | None = None,
-    labels: bool = True,
+    graph_format: GraphFormat = START_FORMAT,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -98,8 +112,13 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["table_input"] = list(table)
     if scales is not None:
         graph_table["scales"] = list(scales)
-    if not labels:
-        graph_table["graph_format"] = {"labels": False}
+    kept = {
+        key: value
+        for key, value in dataclasses.asdict(graph_format).items()
+        if value != getattr(START_FORMAT, key)
+    }
+    if kept:  # only what differs from the device's start
+        graph_table["graph_format"] = kept
     document["graph_table"] = graph_table
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
@@ -151,18 +170,26 @@ def loads(text: str) -> Saved:
         window,
         _table_input(part),
         _scales(part),
-        _labels(part),
+        _graph_format(part),
     )
 
 
-def _labels(part: object) -> bool:
-    """Graph Format's Labels (on when the document does not say)."""
+def _graph_format(part: object) -> GraphFormat:
+    """Graph Format's Axes, Grid and Labels (the device's start where the document does not
+    say: older documents name Labels only)."""
     graph_format = part.get("graph_format", {}) if isinstance(part, dict) else {}
-    labels = graph_format.get("labels", True) if isinstance(graph_format, dict) else None
-    if not isinstance(labels, bool):
+    start = START_FORMAT
+    if not isinstance(graph_format, dict):
+        graph_format = None
+    labels = None if graph_format is None else graph_format.get("labels", start.labels)
+    axes = None if graph_format is None else graph_format.get("axes", start.axes)
+    grid = None if graph_format is None else graph_format.get("grid", start.grid)
+    axes_names = {key for key, _ in menus.AXES_CHOICES}
+    grid_names = {key for key, _ in menus.GRID_CHOICES}
+    if not isinstance(labels, bool) or axes not in axes_names or grid not in grid_names:
         msg = "the Graph Format settings are damaged"
         raise DocumentFileError(msg)
-    return labels
+    return GraphFormat(labels, str(axes), str(grid))
 
 
 def _scales(part: object) -> tuple[float, float] | None:
@@ -224,7 +251,7 @@ def _graph_table(
             and _GRAPH_NAME.fullmatch(item["name"])
             and isinstance(item.get("expression"), str)
             and isinstance(item.get("checked", True), bool)
-            and item.get("style", NORMAL) in STYLES
+            and OLD_STYLES.get(item.get("style", NORMAL), item.get("style", NORMAL)) in STYLES
             and item.get("colour", "") in ("", *COLOURS)
         ):
             msg = "a Graph Editor entry is damaged"
@@ -234,7 +261,7 @@ def _graph_table(
                 item["name"],
                 item["expression"],
                 item.get("checked", True),
-                item.get("style", NORMAL),
+                OLD_STYLES.get(item.get("style", NORMAL), item.get("style", NORMAL)),
                 item.get("colour", ""),
             )
         )

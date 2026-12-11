@@ -12,7 +12,7 @@ The lessons are data in `lessons.json` beside this module, in the tutorial file 
 
 - `ans=text`: the last result; `history=n`: Main holds n entries;
 - `status=Standard Real Rad`: the status bar's words after Alg;
-- `line=y2`: the Graph Editor's selected line; `drawn=y1`: y1 is ticked and drawn;
+- `line=y2`: the Graph Editor's selected line; `drawn=y1`: y1 is on the graph as last drawn;
   `y1=x^2-4`: y1's expression;
 - `window=xmin,xmax,ymin,ymax`: the View Window; `table=start,end,step`: Table Input, with the
   table showing; `cell=0`: the table's selected value, as its foot line shows it;

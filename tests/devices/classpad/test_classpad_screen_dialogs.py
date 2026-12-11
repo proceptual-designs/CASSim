@@ -109,7 +109,7 @@ def test_ok_that_the_lesson_refuses_says_why_in_the_dialog() -> None:
     nothing. The dialog now says it, under its boxes; the right values then close it."""
     app = opened(C.GRAPH_AND_WINDOW)
     run = run_of(app)
-    for act in (*L.route(C.GRAPH_AND_WINDOW, 3), Tap("View Window")):
+    for act in (*L.route(C.GRAPH_AND_WINDOW, 4), Tap("View Window")):
         do(app, act)
     form = form_of(app)
     assert app.tutorials.form_glow() == "xmin"  # the box to fill has the lesson's ring
@@ -121,7 +121,7 @@ def test_ok_that_the_lesson_refuses_says_why_in_the_dialog() -> None:
     type_in(app, "xmax", "5")
     type_in(app, "ymin", "-5.0")  # the same number written another way will do
     type_in(app, "ymax", "10")
-    assert run.session.step == 4
+    assert run.session.step == 5
     key(app, "Enter")  # a computer's Enter is OK
     assert app.screen_form is None
     assert run.session.finished
@@ -131,14 +131,14 @@ def test_ok_that_the_lesson_refuses_says_why_in_the_dialog() -> None:
 def test_cancel_and_esc_go_back_to_the_step_that_opened_the_dialog() -> None:
     app = opened(C.GRAPH_AND_WINDOW)
     run = run_of(app)
-    for act in (*L.route(C.GRAPH_AND_WINDOW, 3), Tap("View Window")):
+    for act in (*L.route(C.GRAPH_AND_WINDOW, 4), Tap("View Window")):
         do(app, act)
     type_in(app, "xmin", "-5")
     type_in(app, "xmax", "5")
-    assert run.session.step == 4
+    assert run.session.step == 5
     press(app, "Esc")  # the icon panel's Esc is Cancel
     assert app.screen_form is None
-    assert (run.session.step, run.session.done_acts) == (3, 0)
+    assert (run.session.step, run.session.done_acts) == (4, 0)
     assert app.glow == "View Window"
 
 
@@ -150,7 +150,7 @@ def test_the_lesson_steps_aside_for_the_dialog_over_a_phones_device() -> None:
     frame = app.tutorials.frame
     assert not frame.beside
     frame.reveal(True)
-    for act in (*L.route(C.GRAPH_AND_WINDOW, 3), Tap("View Window")):
+    for act in (*L.route(C.GRAPH_AND_WINDOW, 4), Tap("View Window")):
         do(app, act)
     assert not frame.revealed  # out of the way of the dialog
     app.form_key(Binding("form", "press:Cancel"))
@@ -258,9 +258,10 @@ def test_style_settings_and_graph_format_choose_on_the_screen() -> None:
     assert app.graph.colour_name("y1") == "Red"
     app.open_graph_format()
     form = form_of(app)
-    app.form_key(Binding("form", "tap:0"))  # Labels' box: off
+    app.form_key(Binding("form", "tap:2"))  # Labels' box, after Axes and Grid: off
     app.form_key(Binding("form", "press:OK"))
-    assert not app.graph_labels_on
+    assert not app.graph_format.labels
+    assert (app.graph_format.axes, app.graph_format.grid) == ("number", "line")
 
 
 def test_the_dialog_on_the_screen_has_no_text_field_so_no_phone_keyboard_opens() -> None:

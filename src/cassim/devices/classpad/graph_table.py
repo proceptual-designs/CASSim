@@ -10,7 +10,7 @@ user's guide p. 36) puts `x` and `y` at their ends and `O` by the origin.
 
 Each entry has a line style and a colour, set from its style area in the Graph Editor (Style
 Settings: Graph Plot and Line Color, user's guide p. 98); the colour is its place's until one is
-chosen. [TBC: the order of the line types and the colours offered; emulator check 3, part O.]
+chosen. The line types and colours are in the device's order (check 3, O2).
 
 Still to come: the other sheets and types (r=, parametric, x=, inequalities), which will use tθ.
 Nothing here imports Flet.
@@ -35,13 +35,16 @@ SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
 DEFAULT_THETA = (0.0, 2 * math.pi, math.pi / 60)  # tθ min, max and step (check 2, row I0)
 _CURVE_COLOURS = 5  # y1 to y5 blue, red, green, magenta, black; y6 is blue again
-# Style Settings' Graph Plot (the line types of the program commands `PTNormal`, `PTThick`...)
-# and Line Color (those of `ColorBlack`...: user's guide, Program chapter), in the order we guess
-# the device lists them [TBC]. A colour's scene name is `curveN`: the five a place gives first,
-# in its order, then cyan and yellow.
+# Style Settings' Graph Plot Type and Color Settings, in the device's order (check 3, O2). The
+# device's Color Settings also lists White, Auto and Clear, greyed for a y= line (`GREY_COLOURS`).
+# A colour's scene name is `curveN`: the five a place gives first, in its order, then cyan and
+# yellow.
 NORMAL = "Normal"
-STYLES = (NORMAL, "Thick", "Thin", "Broken Thick", "Dot")
+DOT = "Dot Plot Type"
+STYLES = (NORMAL, "Thick", "Broken Thick", DOT, "Thin")
+OLD_STYLES = {"Dot": DOT}  # a document saved before check 3 named it so
 COLOURS = ("Black", "Blue", "Red", "Magenta", "Green", "Cyan", "Yellow")
+GREY_COLOURS = ("White", "Auto", "Clear")
 _COLOUR_KEYS = {
     "Blue": "curve1",
     "Red": "curve2",
@@ -56,10 +59,29 @@ _STROKES = {  # width in pixels, dashed, dotted
     "Thick": (4.0, False, False),
     "Thin": (1.0, False, False),
     "Broken Thick": (4.0, True, False),
-    "Dot": (2.0, False, True),
+    DOT: (2.0, False, True),
 }
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks
+# Graph Format's Axes (On, Off, Number) and Grid (Off, On: dots, Line); the device starts with
+# numbers on the axes and grid lines (check 3, O14)
+AXES_ON, AXES_OFF, AXES_NUMBER = "on", "off", "number"
+GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
+_MOST_NUMBERS = 16  # numbers on an axis before only every other one is written (a guess)
+
+
+@dataclass(frozen=True)
+class GraphFormat:
+    """Graph Format's settings that change the drawing: Labels (the axes' names), Axes and
+    Grid, as the device starts (check 3, O14)."""
+
+    labels: bool = True
+    axes: str = AXES_NUMBER
+    grid: str = GRID_LINE
+
+
+START_FORMAT = GraphFormat()  # as the device starts
+_PLAIN = GraphFormat(labels=False, axes=AXES_ON, grid=GRID_OFF)  # axes and their marks only
 
 
 @dataclass(frozen=True)
@@ -118,6 +140,10 @@ class GraphTable:
     window: Window = DEFAULT_WINDOW
     scales: Scales = DEFAULT_SCALES
     theta: tuple[float, float, float] = DEFAULT_THETA
+    # The graphs as last drawn, by name: EXE in the Graph Editor stores a line without drawing
+    # it, and View Window's OK draws the axes again but not a new line; the draw button does
+    # (check 3, O16; tutorials check CT17). None: every drawn() entry, as it is now.
+    picture: dict[str, CompiledFunction] | None = field(default=None, repr=False, compare=False)
 
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
@@ -133,6 +159,17 @@ class GraphTable:
             for index, f in enumerate(self.functions)
             if f.checked and f.compiled is not None
         ]
+
+    def draw(self) -> None:
+        """Draw the graphs as the Graph Editor has them now (the draw button)."""
+        self.picture = {f.name: f.compiled for _, f in self.drawn() if f.compiled is not None}
+
+    def shown(self) -> list[tuple[str, CompiledFunction]]:
+        """The graphs on the screen, in the editor's order: the picture last drawn."""
+        if self.picture is None:
+            return [(f.name, f.compiled) for _, f in self.drawn() if f.compiled is not None]
+        picture = self.picture
+        return [(f.name, picture[f.name]) for f in self.functions if f.name in picture]
 
     def colour(self, name: str) -> str:
         """The scene colour of entry `name`: its own Line Color, or its place's."""
@@ -159,24 +196,21 @@ class GraphTable:
         height: float,
         chosen: str | None = None,
         *,
-        labels: bool = True,
+        look: GraphFormat = START_FORMAT,
         label_size: float = 12.0,
     ) -> Scene:
-        """The graph screen: the axes with a mark at each scale step (and, with Graph Format's
-        `labels`, their names), then the curves in their styles and colours. `chosen` is a
-        graph G-Solve offers to pick: it is drawn in the pick colour [TBC: the device recolours
-        it; which colour is our choice]."""
+        """The graph screen: the grid and the axes with a mark at each scale step, drawn as
+        Graph Format (`look`) says, then the curves in their styles and colours. `chosen` is a
+        graph G-Solve offers to pick: it is drawn in the pick colour, yellow, in its own style
+        (check 3, N4; the device also makes it flash, which CASSim does not)."""
         viewport = Viewport(self.window, width, height)
         curves: list[Shape] = []
-        for _, function in self.drawn():
-            compiled = function.compiled
-            assert compiled is not None  # drawn() keeps only compiled entries
-            if function.name == chosen:
-                stroke = Stroke("chosen", 3)
-            else:
-                stroke = function.stroke(self.colour(function.name))
+        for name, compiled in self.shown():
+            function = self.named(name)
+            colour = "chosen" if function.name == chosen else self.colour(function.name)
+            stroke = function.stroke(colour)
             curves.extend(sample_function(compiled, viewport, stroke=stroke))
-        axes_layer = axes(viewport, self.scales, labels=labels, label_size=label_size)
+        axes_layer = axes(viewport, self.scales, look=look, label_size=label_size)
         layers = (axes_layer, Layer("curves", tuple(curves)))
         return Scene(width, height, layers)
 
@@ -190,16 +224,25 @@ def axes(
     viewport: Viewport,
     scales: Scales = DEFAULT_SCALES,
     *,
-    labels: bool = False,
+    look: GraphFormat = _PLAIN,
     label_size: float = 12.0,
 ) -> Layer:
     """The x and y axes where they are in the window, each with a mark at every scale step;
-    with `labels`, `x` at the right end of the x axis, `y` at the top of the y axis and `O`
-    below the origin to its left, as the device draws them (check 2, I0-y1-drawn-default)."""
+    with Labels, `x` at the right end of the x axis, `y` at the top of the y axis and `O`
+    below the origin to its left, as the device draws them (check 2, I0-y1-drawn-default).
+    Graph Format's Axes: On, Off, or Number (each mark's value beside it), and its Grid: lines
+    or dots at every scale step (check 3, O14)."""
     window, width, height = viewport.window, viewport.width, viewport.height
-    shapes: list[Shape] = []
+    labels = look.labels
+    shapes: list[Shape] = _grid(viewport, scales, look.grid)
+    if look.axes == AXES_OFF:
+        if labels:
+            shapes.extend(_axis_labels(viewport, label_size))
+        return Layer("axes", tuple(shapes))
     stroke = Stroke("axis", 1)
     origin_x, origin_y = window.to_screen(0, 0, width, height)
+    if look.axes == AXES_NUMBER:
+        shapes.extend(_axis_numbers(viewport, scales, label_size * 0.8))
     if window.y_min <= 0 <= window.y_max:
         shapes.append(Polyline(((0, origin_y), (width, origin_y)), stroke))
         across = [
@@ -221,9 +264,70 @@ def axes(
     return Layer("axes", tuple(shapes))
 
 
+def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
+    """Graph Format's Grid: a faint line (Line) or a dot (On) at every scale step."""
+    if grid not in (GRID_LINE, GRID_DOTS):
+        return []
+    window, width, height = viewport.window, viewport.width, viewport.height
+    across = [
+        window.to_screen(t, 0, width, height)[0]
+        for t in _steps(window.x_min, window.x_max, scales.x)
+    ]
+    up = [
+        window.to_screen(0, t, width, height)[1]
+        for t in _steps(window.y_min, window.y_max, scales.y)
+    ]
+    stroke = Stroke("grid", 1)
+    if grid == GRID_LINE:
+        lines = [p for x in across for p in ((x, 0.0), (x, height))]
+        lines += [p for y in up for p in ((0.0, y), (width, y))]
+        return [Segments(tuple(lines), stroke)] if lines else []
+    dots = [p for x in across for y in up for p in ((x - 0.5, y), (x + 0.5, y))]
+    return [Segments(tuple(dots), stroke)] if dots else []
+
+
+def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape]:
+    """Axes Number: each scale mark's value, under the x axis and left of the y axis, where
+    the axis is in the window (check 3, O14-labels-on-closeup); with many, every other one."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    origin_x, origin_y = window.to_screen(0, 0, width, height)
+    shapes: list[Shape] = []
+    if window.y_min <= 0 <= window.y_max:
+        for t in _thinned(_units(window.x_min, window.x_max, scales.x)):
+            x = window.to_screen(t, 0, width, height)[0]
+            shapes.append(Label(x, origin_y + _TICK + 1, _number(t), size, "axis", Align.CENTRE))
+    if window.x_min <= 0 <= window.x_max:
+        for t in _thinned(_units(window.y_min, window.y_max, scales.y)):
+            y = window.to_screen(0, t, width, height)[1]
+            label = Label(
+                origin_x - _TICK - 1, y - size * 0.6, _number(t), size, "axis", Align.RIGHT
+            )
+            shapes.append(label)
+    return shapes
+
+
+def _thinned(values: list[float]) -> list[float]:
+    return values if len(values) <= _MOST_NUMBERS else values[1::2]
+
+
+def _number(value: float) -> str:
+    """A scale mark's value as the device writes it: `−7`, `0.5`."""
+    text = f"{value:.10g}"
+    return text.replace("-", "−")
+
+
+def _steps(low: float, high: float, scale: float) -> list[float]:
+    """The grid's places: every scale step in the window, 0 too."""
+    if (high - low) / scale > _MOST_UNITS:
+        return []
+    first, last = math.ceil(low / scale - 1e-9), math.floor(high / scale + 1e-9)
+    return [n * scale for n in range(first, last + 1)]
+
+
 def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
     """The axes' names where their axes show: `x` above the x axis at its right end, `y` right
-    of the y axis at its top, `O` below and left of the origin when it is in the window."""
+    of the y axis at its top, `O` below and left of the origin when it is in the window. With
+    the y axis off screen `y` stays at the top, at the edge nearer the axis (check 3, O15)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     across = window.y_min <= 0 <= window.y_max
@@ -234,6 +338,10 @@ def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
         shapes.append(Label(width - gap, origin_y - size * 1.2, "x", size, "axis", Align.RIGHT))
     if up:
         shapes.append(Label(origin_x + gap * 2, gap * 0.5, "y", size, "axis"))
+    elif window.x_min > 0:  # the y axis is off to the left
+        shapes.append(Label(gap * 2, gap * 0.5, "y", size, "axis"))
+    else:  # off to the right
+        shapes.append(Label(width - gap * 2, gap * 0.5, "y", size, "axis", Align.RIGHT))
     if across and up:
         shapes.append(Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT))
     return shapes

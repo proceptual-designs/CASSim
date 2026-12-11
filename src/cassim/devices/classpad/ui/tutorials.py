@@ -131,6 +131,36 @@ def _close(numbers: tuple[float, ...], text: str) -> bool:
     )
 
 
+def _solutions(text: str) -> list[tuple[str, float]] | None:
+    """`{x=1,x=-1.5}` as sorted (name, value) pairs; None unless every part is a number."""
+    if not (text.startswith("{") and text.endswith("}")):
+        return None
+    found: list[tuple[str, float]] = []
+    for part in text[1:-1].split(","):
+        name, equals, value = part.partition("=")
+        top, _, bottom = value.partition("/")
+        try:
+            number = float(top) / float(bottom) if bottom else float(top)
+        except ValueError:
+            return None
+        if not equals:
+            return None
+        found.append((name, number))
+    return sorted(found)
+
+
+def _same_solutions(got: str, expected: str) -> bool:
+    """The same solutions in any order, exact or decimal: Decimal mode gives `{x=1,x=-1.5}`
+    for `{x=-3/2,x=1}` (tutorials check CT23)."""
+    a, b = _solutions(got), _solutions(expected)
+    if a is None or b is None or len(a) != len(b):
+        return False
+    return all(
+        n1 == n2 and math.isclose(v1, v2, rel_tol=1e-9, abs_tol=1e-12)
+        for (n1, v1), (n2, v2) in zip(a, b, strict=True)
+    )
+
+
 def _safe_update(control: ft.Control) -> None:
     with contextlib.suppress(RuntimeError, AssertionError):  # not on a page yet
         control.update()
@@ -324,7 +354,7 @@ class LessonRun:
         """The engine writes a value one way, so the texts are compared, spaces and the
         multiplication sign's spelling aside (the device draws `6·x`, the engine writes
         `6*x`); the lessons' tests prove each expected text against the engine."""
-        return plain(got) == plain(expected)
+        return plain(got) == plain(expected) or _same_solutions(plain(got), plain(expected))
 
     def holds(self, check: str) -> bool:
         """Checks on the document, joined by `;` (the `lessons` module lists them)."""
@@ -340,9 +370,8 @@ class LessonRun:
             return " ".join(basic_format.status_words(app.calculator.settings)[1:]) == value
         if name == "line":
             return app.app_name == GRAPH and app.graph_line == value
-        if name == "drawn":
-            function = app.graph.named(value)
-            return function.checked and bool(function.expression) and function.compiled is not None
+        if name == "drawn":  # on the graph as last drawn: EXE alone does not draw (CT17)
+            return value in dict(app.graph.shown())
         if name == "window":
             w = app.graph.window
             return _close((w.x_min, w.x_max, w.y_min, w.y_max), value)
@@ -409,6 +438,8 @@ class LessonRun:
                 self.session.settled()
             case Tap("OK"):
                 app.dialog_ok()
+            case Tap(name) if app.dialog_button(name):
+                pass  # a button of the open dialog (View Window's Default)
             case Tap(name):
                 app.tap_tool(name)
             case Fill(name, text):

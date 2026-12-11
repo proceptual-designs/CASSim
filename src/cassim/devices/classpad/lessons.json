@@ -115,10 +115,19 @@
         {"say": "Type 15×12.", "do": [{"type": "15×12"}], "done": {"entry": "15×12"}},
         {"say": "Press [EXE].", "do": [{"key": "EXE"}], "done": {"result": "180"}, "expect": "180"},
         {
-          "say": "Press [▲]. The entry comes back into the entry line, to be changed.",
+          "say": "Press [▲]. The result 180 is selected (highlighted).",
           "do": [{"key": "▲"}],
+          "why": "Typing does nothing while a result is selected."
+        },
+        {
+          "say": "Press [▲] again. Now the entry 15×12 is selected.",
+          "do": [{"key": "▲"}]
+        },
+        {
+          "say": "Press [▶]. The cursor goes to the end of the entry.",
+          "do": [{"key": "▶"}],
           "done": {"entry": "15×12"},
-          "why": "Tapping the entry in the history does the same."
+          "why": "Tapping the entry in the history puts the cursor in it too."
         },
         {
           "say": "Delete the 2 with [⌫] and type 3.",
@@ -136,8 +145,11 @@
       "challenge": {
         "problem": "Work out 7×8, then change it to 7×9 in its place, so the history has one line.",
         "check": "ans=63;history=1",
-        "answer": [{"type": "7×8"}, {"key": "EXE"}, {"key": "▲"}, {"type": "7×9"}, {"key": "EXE"}],
-        "hint": "[▲] brings the last entry back to be changed."
+        "answer": [
+          {"type": "7×8"}, {"key": "EXE"}, {"key": "▲"}, {"key": "▲"}, {"key": "▶"},
+          {"type": "7×9"}, {"key": "EXE"}
+        ],
+        "hint": "[▲] twice selects the last entry, and [▶] puts the cursor in it."
       }
     },
     {
@@ -422,12 +434,13 @@
       "problem": "Integrate 1/x from 1 to 2: the exact value, then a decimal.",
       "steps": [
         {
-          "say": "Choose Action, Calculation, then ∫.",
+          "say": "Choose Action, Calculation, then ∫. It types ∫(.",
           "do": [{"menu": ["Action", "Calculation", "∫"]}],
-          "why": "Math2's [∫] key gives the same."
+          "done": {"entry": "∫("},
+          "why": "Math2's [∫] key gives the 2D template instead: tap a bound's box to fill it."
         },
         {
-          "say": "Fill it in: the expression 1/x, the variable x, then the bounds 1 and 2. In 2D input, [▲] and [▼] go to the upper and lower bounds, or tap a bound's box.",
+          "say": "Type the expression, the variable and the bounds, with commas, and close the bracket: 1/x,x,1,2)",
           "do": [{"type": "∫(1/x,x,1,2)"}],
           "done": {"entry": "∫(1/x,x,1,2)"}
         },
@@ -478,10 +491,16 @@
           "done": {"entry": "x^2-4"}
         },
         {
-          "say": "Press [EXE]. y1 is stored, ticked and drawn.",
+          "say": "Press [EXE]. y1 is stored and ticked, and y2's line is selected.",
           "do": [{"key": "EXE"}],
+          "done": {"holds": "y1=x^2-4;line=y2"},
+          "why": "[EXE] does not draw: the graph stays as it was."
+        },
+        {
+          "say": "Tap the draw button (the toolbar's first button). y1 is drawn.",
+          "do": [{"tap": "Draw"}],
           "done": {"holds": "drawn=y1"},
-          "why": "A ticked line is drawn; tap its box to hide it."
+          "why": "Every ticked line is drawn; tap a line's box to hide it at the next draw."
         },
         {
           "say": "Tap View Window (the toolbar's button with sliders). Set xmin to −5 and max to 5.",
@@ -492,7 +511,7 @@
           "say": "Set ymin to −5 and max to 10, then tap OK.",
           "do": [{"fill": "ymin", "text": "-5"}, {"fill": "ymax", "text": "10"}, {"tap": "OK"}],
           "done": {"holds": "window=-5,5,-5,10"},
-          "why": "The graph is drawn again in the new window."
+          "why": "The graph is drawn again in the new window. A line stored since the last draw needs the draw button."
         }
       ],
       "challenge": {
@@ -508,8 +527,10 @@
           {"fill": "xmax", "text": "3"},
           {"fill": "ymin", "text": "-5"},
           {"fill": "ymax", "text": "5"},
-          {"tap": "OK"}
-        ]
+          {"tap": "OK"},
+          {"tap": "Draw"}
+        ],
+        "hint": "[EXE] stores the line; the draw button draws it."
       }
     },
     {
@@ -551,8 +572,16 @@
       "challenge": {
         "problem": "Change y1 to x² − 6x + 5 and find its turning point.",
         "check": "readout=xc=3 yc=-4",
-        "answer": [{"type": "x^2-6x+5"}, {"key": "EXE"}, {"menu": ["Analysis", "G-Solve", "Min"]}],
-        "hint": "Type the new rule in y1's line and press [EXE] first."
+        "answer": [
+          {"type": "x^2-6x+5"},
+          {"key": "EXE"},
+          {"tap": "View Window"},
+          {"tap": "Default"},
+          {"tap": "OK"},
+          {"tap": "Draw"},
+          {"menu": ["Analysis", "G-Solve", "Min"]}
+        ],
+        "hint": "Type the new rule in y1's line, press [EXE], then tap the draw button. G-Solve looks only inside the window: if Min says Not Found, set View Window to Default."
       }
     },
     {
@@ -570,7 +599,13 @@
           "why": "Tapping the line does the same."
         },
         {"say": "Type x.", "do": [{"type": "x"}], "done": {"entry": "x"}},
-        {"say": "Press [EXE].", "do": [{"key": "EXE"}], "done": {"holds": "drawn=y2"}},
+        {"say": "Press [EXE]. y2 is stored and ticked.", "do": [{"key": "EXE"}], "done": {"holds": "y2=x"}},
+        {
+          "say": "Tap the draw button (the toolbar's first button).",
+          "do": [{"tap": "Draw"}],
+          "done": {"holds": "drawn=y2"},
+          "why": "[EXE] stores a line; the draw button draws it. Tapping the graph does too."
+        },
         {
           "say": "Choose Analysis, G-Solve, then Intersection.",
           "do": [{"menu": ["Analysis", "G-Solve", "Intersection"]}],
@@ -592,6 +627,7 @@
           {"key": "▼"},
           {"type": "-x"},
           {"key": "EXE"},
+          {"tap": "Draw"},
           {"menu": ["Analysis", "G-Solve", "Intersection"]}
         ]
       }
@@ -613,14 +649,26 @@
             {"fill": "Step", "text": "1"},
             {"tap": "OK"}
           ],
+          "why": "OK keeps the range; it does not show the table."
+        },
+        {
+          "say": "Tap Table (the toolbar's button with a grid).",
+          "do": [{"tap": "Table"}],
           "done": {"holds": "table=0,5,1"},
           "why": "The table shows in place of the graph; its first button draws the graph."
         },
         {
-          "say": "y1's first value is selected. Press [▼] to x = 1.",
+          "say": "The first x, 0, is selected. Press [▶] to y1's value beside it.",
+          "do": [{"key": "▶"}],
+          "done": {"holds": "cell=-3"},
+          "why": "The selected value is written in full under the table.",
+          "expect": "-3"
+        },
+        {
+          "say": "Press [▼] to x = 1.",
           "do": [{"key": "▼"}],
           "done": {"holds": "cell=-4"},
-          "why": "The selected value is written in full under the table. y1 is least at x = 1: the turning point.",
+          "why": "y1 is least at x = 1: the turning point.",
           "expect": "-4"
         },
         {
@@ -639,8 +687,10 @@
           {"fill": "Start", "text": "-3"},
           {"fill": "End", "text": "3"},
           {"fill": "Step", "text": "0.5"},
-          {"tap": "OK"}
-        ]
+          {"tap": "OK"},
+          {"tap": "Table"}
+        ],
+        "hint": "Table input sets the range; the Table button shows the table."
       }
     },
     {
@@ -717,15 +767,14 @@
           "why": "Cplx lets answers be complex. The [i] key is on Math2."
         },
         {
-          "say": "Press [▲] to bring the entry back.",
-          "do": [{"key": "▲"}],
-          "done": {"entry": "solve(x^2+2x+5=0,x)"}
+          "say": "Press [▲]. The result No Solution is selected.",
+          "do": [{"key": "▲"}]
         },
         {
           "say": "Press [EXE].",
           "do": [{"key": "EXE"}],
           "done": {"result": "{x=-1-2·ⅈ,x=-1+2·ⅈ}"},
-          "why": "The entry is worked out again, now in Complex mode.",
+          "why": "The selected line is worked out again in its place, now in Complex mode.",
           "expect": "{x=-1-2·ⅈ,x=-1+2·ⅈ}"
         }
       ],

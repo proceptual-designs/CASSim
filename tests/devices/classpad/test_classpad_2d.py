@@ -14,8 +14,8 @@ from tests.devices.classpad.test_classpad_main import hard, started, type_entry
 
 from cassim.device.editor import Template, linear_text
 from cassim.device.editor_ast import row_from_text
-from cassim.device.templates import SPECS, Kind, register, using
-from cassim.devices.classpad import keyboards
+from cassim.device.templates import SPECS, Kind, register, spec_of, using
+from cassim.devices.classpad import keyboards, lessons
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
 from cassim.devices.classpad.ui import app as classpad_app
@@ -115,7 +115,7 @@ def test_a_dialects_template_must_keep_the_kinds_slots() -> None:
 def test_every_template_key_is_on_a_keyboard_and_names_a_template() -> None:
     labels = {
         k.label
-        for name in ("Math1", "Math2", "Math3", "Trig")
+        for name in ("Math1", "Math2", "Math3", "Trig", "Advance")
         for row in keyboards.keyboard(name).rows
         for k in row
     }
@@ -167,7 +167,7 @@ def test_the_fraction_key_never_takes_the_term_before_it_and_x_squared_types_tex
     assert app.entry_text() == "1*((2)/())"
     tap(app, "EXE")  # an error dialog, and the entry stays
     shell: Any = app.shell
-    assert shell.notices[-1] == ("Error", "Invalid Syntax")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
     assert app.entry_text() == "1*((2)/())"
     tap(app, "Clear", "■/■", "1", "▶", "2")  # ▶ from the top leaves the fraction
     assert app.entry_text() == "((1)/())2"
@@ -370,7 +370,9 @@ def test_up_and_down_move_in_a_template_and_through_the_history_outside_one() ->
     assert app.entry_text() == "((21)/())"  # back in the numerator, at the same place
     assert app.editing is None
     tap(app, "Clear")
-    key(app, "Arrow Up")
+    key(app, "Arrow Up")  # the history: its last result is selected (CT10)
+    assert (app.chosen, app.editing) == ((0, "result"), None)
+    key(app, "Arrow Up", "Arrow Right")  # its entry, then a cursor in it
     assert app.editing == 0
     assert app.entry_text() == "7"
     key(app, "Escape")
@@ -714,6 +716,11 @@ def test_the_piecewise_key_makes_rows_of_expression_and_condition() -> None:
     grid = app.entry2d.editor.root[0]
     assert isinstance(grid, Template)
     assert len(grid.slots) == 6
+    # check 3, M9: with rows 3 and 4 empty the last (empty) row is the otherwise: no 1/0
+    rows = ["x", "x>0", "-x", "x<0", "", "", "", ""]
+    with using("classpad"):
+        written = spec_of(Kind.PIECEWISE).linear(rows, 2)
+    assert written == "piecewise(x>0,x,piecewise(x<0,-x,piecewise(,,)))"
     tap(app, "Clear", "Line", "{■■")
     assert app.entry.value == "piecewise("
 
@@ -732,3 +739,66 @@ def test_up_and_down_reach_an_integrals_and_a_sums_bounds() -> None:
     key(app, "k", "Arrow Right", "1", "Arrow Right", "k", "Arrow Up", "5")
     key(app, "Arrow Down", "Arrow Right", "Enter")
     assert last(app) == ("Σ(k,k,1,5)", "15")
+
+
+def test_the_action_menus_integral_types_text_even_in_2d_input() -> None:
+    """Tutorials check CT16: Action ▸ Calculation ▸ ∫ types `∫(`, not Math2's template."""
+
+    app = started(line=False)
+    app.insert_command(lessons.menu_item(("Action", "Calculation", "∫")))
+    assert app.entry_text() == "∫("
+    assert not any(isinstance(node, Template) for node in app.entry2d.editor.root)
+
+
+def test_math1s_brace_key_makes_two_equations_and_a_box_for_the_variables() -> None:
+    """CT14: `{■` is a brace of two rows and a box after a bar; ▼ goes to row 2 and ▶ from
+    there to the variables; it is solved as `solve({…},{x,y})`."""
+    app = started(line=False)
+    tap(app, "{■")
+    (node,) = app.entry2d.editor.root
+    assert isinstance(node, Template)
+    assert (node.kind, len(node.slots)) == (Kind.SOLVE_SYSTEM, 3)
+    key(app, *"2x+y=7")
+    tap(app, "▼")
+    key(app, *"x-y=2")
+    tap(app, "▶")
+    key(app, *"x,y")
+    assert app.entry_text() == "solve({2x+y=7,x-y=2},{x,y})"
+    key(app, "Enter")
+    assert last(app) == ("solve({2x+y=7,x-y=2},{x,y})", "{x=3,y=1}")
+
+
+def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calculate() -> None:
+    """Check 3, N14: Γ(□) and F□(□)[□] are 2D templates; Γ(5) is 24 and F_x(t)[1] is 0, and
+    they are kept as `gamma(5)` and `fourier(t,x,1,1)`."""
+    app = started(line=False)
+    app.show_keyboard("Advance")
+    tap(app, "Γ")
+    (node,) = app.entry2d.editor.root
+    assert isinstance(node, Template)
+    assert node.kind is Kind.GAMMA
+    key(app, "5", "Enter")
+    assert last(app) == ("gamma(5)", "24")
+    tap(app, "ℱ")  # noqa: RUF001 (the key's label)
+    key(app, "x", "Arrow Right", "t", "Arrow Right", "1")
+    assert app.entry_text() == "fourier(t,x,1,1)"
+    key(app, "Enter")
+    assert last(app) == ("fourier(t,x,1,1)", "0")
+    app.start_editing(1)  # the history reads it back as the template
+    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FOURIER]
+
+
+@pytest.mark.parametrize(
+    ("entry", "result"),
+    [
+        ("gamma(1/2)", "√π"),
+        ("gamma(5/2)", "3*√π/4"),
+        ("gamma(x)", "gamma(x)"),
+        ("fourier(ⅇ^(-x^2),x,w,0)", "ⅇ^(-w^2/4)*√2/2"),
+        ("fourier(sin(x),x,w,1)", "fourier(sin(x),x,w,1)"),  # not worked out: kept
+    ],
+)
+def test_gamma_and_fourier_values(entry: str, result: str) -> None:
+    app = started()
+    type_entry(app, entry)
+    assert last(app)[1] == result
