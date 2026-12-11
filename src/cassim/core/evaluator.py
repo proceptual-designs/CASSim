@@ -569,6 +569,13 @@ class Evaluator:
 
     def _unresolved(self, name: str, node: ast.Call) -> Value:
         """A call to a name that is not a function stays as typed, with its arguments evaluated."""
+        if self._syntax.own_name_call_errors and any(
+            self._key(text) == name for arg in node.args for text in _names_in(arg)
+        ):
+            # `x(4-x)` is a product missing its `*` (tutorials check, T15)
+            raise TIError(
+                errors.IMPLIED_MULTIPLY, hint=f"put * between {node.func} and the bracket"
+            )
         args = self._arguments(node)
         if all(isinstance(arg, Expr | Bool) for arg in args):
             return Expr(cas.undefined_function(name, tuple(as_expr(arg).raw for arg in args)))
@@ -590,7 +597,13 @@ class Evaluator:
         caller, self._frames = self._frames, [dict(zip(function.params, args, strict=True))]
         self._calls += 1
         try:
-            return self.expr(function.body)
+            value = self.expr(function.body)
+            if self._syntax.sum_argument_factored and len(args) == 1:
+                (argument,) = args
+                if isinstance(value, Expr) and isinstance(argument, Expr):
+                    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (tutorials check, T10)
+                    value = Expr(cas.sum_factored_out(value.raw, argument.raw))
+            return value
         finally:
             self._calls -= 1
             self._frames = caller
@@ -873,6 +886,20 @@ def _all_false(value: Value) -> bool:
     if isinstance(value, ListValue):
         return bool(value.items) and all(_all_false(item) for item in value.items)
     return isinstance(value, Bool) and not value.value
+
+
+def _names_in(node: object) -> Generator[str]:
+    """The names a syntax tree mentions, as variables or called functions."""
+    if isinstance(node, ast.Name):
+        yield node.text
+    elif isinstance(node, ast.Call):
+        yield node.func
+    if isinstance(node, tuple):
+        for item in node:
+            yield from _names_in(item)
+    elif dataclasses.is_dataclass(node) and not isinstance(node, type):
+        for field in dataclasses.fields(node):
+            yield from _names_in(getattr(node, field.name))
 
 
 def _apply_bindings(bindings: dict[str, Value], value: Value) -> Value:

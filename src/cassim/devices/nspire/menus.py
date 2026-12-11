@@ -565,8 +565,8 @@ MENU = MenuItem(
                 fn("Numerical derivative at a point", "nDerivative", "1"),  # no dialog
                 todo("Central difference quotient with step", "2"),
                 fn("Numerical integral", "nInt", "3"),
-                todo("Numerical function minimum", "4"),
-                todo("Numerical function maximum", "5"),
+                fn("Numerical function minimum", "nfMin", "4"),
+                fn("Numerical function maximum", "nfMax", "5"),
             ),
         ),
         sub(
@@ -828,7 +828,7 @@ MENU = MenuItem(
                 todo_sub("Vector format", "6", "Rectangular", "Cylindrical", "Spherical"),
                 todo_sub("Base", "7", "Decimal", "Hex", "Binary"),
                 todo_sub("Unit system", "8", "SI", "Eng/US"),
-                todo("Get mode", "9"),
+                fn("Get mode", "getMode", "9"),
                 todo("Get language info", "A"),
                 todo("Get platform info", "B"),
             ),

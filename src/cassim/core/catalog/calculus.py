@@ -162,7 +162,31 @@ def _extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) -> Value
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
     found = cas.extremum(expression, cas.symbol(name), host.constraints, maximum=maximum)
+    if found is not None and cas.underflows_at_infinity(expression, cas.symbol(name), found):
+        host.warn(errors.UNDERFLOW)  # `fMin(ⅇ^(-x),x)` (emulator run 9, R9-A4)
     return _result(found, "fMax" if maximum else "fMin", expression, name)
+
+
+def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) -> Value:
+    """`nfMax(expr, x[, low[, high]])`: a decimal x where expr is greatest, in [low, high] when
+    bounds are given; the call as typed if there is none (Catalog run 9, part F)."""
+    name = _name_of(host, args[1])
+    expression = _expression(host, args[0], [name])
+    bounds = [raw_of(host.expr(arg)) for arg in args[2:]]
+    found = cas.numeric_extremum(
+        expression, cas.symbol(name), host.constraints, bounds, maximum=maximum
+    )
+    return _result(found, "nfMax" if maximum else "nfMin", expression, name)
+
+
+@lazy("nfMax", 2, 4)
+def nf_max(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    return _numeric_extremum(host, args, maximum=True)
+
+
+@lazy("nfMin", 2, 4)
+def nf_min(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    return _numeric_extremum(host, args, maximum=False)
 
 
 @lazy("fMax", 2, cas=True)

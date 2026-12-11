@@ -478,12 +478,35 @@ def _has_slash(row: EditorRow) -> bool:
 def _stacked(row: EditorRow) -> EditorRow:
     """The entry as the history draws it: a typed `/` is drawn as a stacked fraction once the
     entry is run (`1/3+1/6` and `180/9`: emulator run 8, tutorials T1, T2 and T6), through the
-    parser so the value cannot change. An entry the parser cannot read (a statement such as
-    `Define`) stays as typed."""
+    parser so the value cannot change. Where the whole entry cannot be read that way, its parts
+    are: the right side of a definition (`Define g(x)=1/2+x`) and each box of a template (a
+    piecewise template's values), as the device draws them (emulator run 9, R9-D9). The rest
+    stays as typed."""
     if not _has_slash(row):
         return row
     tree = result_row(linear_text(row))
-    return row if tree is None else copy.deepcopy(list(tree))
+    if tree is not None:
+        return copy.deepcopy(list(tree))
+    split = _definition_body(row)
+    if split is not None:
+        return [*row[:split], *_stacked(row[split:])]
+    return [
+        Template(node.kind, [_stacked(slot) for slot in node.slots], node.cols)
+        if isinstance(node, Template)
+        else node
+        for node in row
+    ]
+
+
+def _definition_body(row: EditorRow) -> int | None:
+    """Where the right side of a definition starts: after the first `=` of `Define …` or the
+    `:=` of an assignment, at the top level of the row; None for any other entry."""
+    text = "".join(node for node in row[:7] if isinstance(node, str))
+    define = text.lower() == "define "
+    for index, node in enumerate(row):
+        if node == "=" and (define or (index and row[index - 1] == ":")):
+            return index + 1
+    return None
 
 
 def _has_empty_template(row: EditorRow) -> bool:

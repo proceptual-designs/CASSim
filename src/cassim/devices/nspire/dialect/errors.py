@@ -11,6 +11,7 @@ from cassim.core.errors import (
     DIMENSION,
     DIMENSION_MISMATCH,
     DOMAIN,
+    IMPLIED_MULTIPLY,
     INVALID_INPUT,
     INVALID_LIST_OR_MATRIX,
     MEMORY,
@@ -61,4 +62,5 @@ MESSAGES: dict[int, str] = {
     ),
     INVALID_INPUT: "Cannot accept change: Invalid input.",
     NON_REAL: "Non-real result",
+    IMPLIED_MULTIPLY: "Invalid implied multiply",
 }

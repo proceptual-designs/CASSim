@@ -421,7 +421,19 @@ Results in `emulator-calc9-results.md` (part A and the follow-up). Decision 0045
 - **Families:** solutions symmetric about 0 are factored: `(6·n1-1)·π/3 or (6·n1+1)·π/3` for cos(x)=1/2, `(2·n1-1)·π` for cos(x)=-1. The n counter runs on through the Problem, counting integers an answer uses without showing.
 - **Logarithms:** `log(2)+log(5)` is 1; logarithms in one base combine as ln does.
 - **solve with a parameter bound:** `solve(x^2=4,x)|0<x<a` is `x=2 and a>2`.
-- **Still different:** CASSim writes `cos(x)^2` where the device writes `(cos(x))²`, and `log(6)` as `ln(6)/ln(10)` where the device writes `log₁₀(6)`.
+- **Still different:** CASSim writes `cos(x)^2` where the device writes `(cos(x))²` (and wrote `log(6)` as `ln(6)/ln(10)` until run 9).
+
+### Check 6, run 9 (`041_check6_run9.yaml`, 2026-12-10)
+
+Results in `emulator-calc10-results.md` (parts A and D), `emulator-catalog9-results.md` (part F) and `nspire-tutorials-results.md` (second run). Decision 0045 section 7 records the rule changes; the triangles are tested in `tests/unit/test_cas_run9.py`. What CASSim now follows:
+- **Domain triangle:** `solve(1/x=2,x)` has none (a number over a power of the unknown alone does not count), and neither has `d/dx(x·tan(x))`, now one fraction `(sin(x)·cos(x)+x)/cos(x)^2`. `tCollect(cos(x)^2)` is `(cos(2·x)+1)/2`, with the triangle.
+- **Underflow triangle** (CASSim's own wording) on `fMin(ⅇ^(-x),x)`, `x=∞`; none on `fMin(ⅇ^x,x)`.
+- **Common logarithms** stay in base 10: `log(2)` is `log(2)`, drawn `log₁₀(2)`, and `log(2)+log(3)` is `log(6)`.
+- **A lone family** is written about 0: `solve(sin(x)=-1,x)` is `x=2·n1·π-π/2`.
+- **History:** `1/2` is drawn stacked on the right of `Define` and in a piecewise template's boxes.
+- **Functions of a sum:** `f(x+h)` for f(x)=x²-3·x is `(h+x)·(h+x-3)`; `x(4-x)` is the error "Invalid implied multiply".
+- **New commands:** `nfMax`, `nfMin` and `getMode`.
+- **Still different:** CASSim writes `h+x` where the device writes `x+h`; `nfMax(-x^2-2x-1,x)` is `-1.` where the device's search stops at `-0.99999993`.
 
 ### Check 6, run 7: data pages (2026-11-27)
 
