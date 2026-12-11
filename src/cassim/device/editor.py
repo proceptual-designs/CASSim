@@ -214,14 +214,15 @@ class Editor:
         elif char == "√" and not quoted:
             self.insert_template(Kind.ROOT)
         elif self.pair_brackets and not quoted and char == "(":
-            self.row()[self.pos : self.pos] = ["(", ")"]
+            self.row()[self.pos : self.pos] = [_Paired("("), _Paired(")")]
             self.pos += 1
         elif self.pair_brackets and not quoted and char == ")":
             row = self.row()
             row.insert(self.pos, _Typed(char))
             self.pos += 1
             if _unmatched_closers(row):  # the line is kept balanced: `abc)` is `(abc)`
-                row.insert(0, "(")
+                row[self.pos - 1] = _TypedPaired(char)
+                row.insert(0, _Paired("("))
                 self.pos += 1
         else:
             self.row().insert(self.pos, char)
@@ -641,6 +642,12 @@ class Editor:
             previous = row[self.pos - 1]
             if isinstance(previous, Template):
                 self.selected = True
+            elif (partner := _typed_partner(row, self.pos - 1)) is not None:
+                # a typed pair goes together: `(|2+3)` is `2+3` (emulator run 10, R10-B5)
+                first, last = sorted((self.pos - 1, partner))
+                del row[last]
+                del row[first]
+                self.pos = first if self.pos - 1 == first else last - 1
             else:
                 del row[self.pos - 1]
                 self.pos -= 1
@@ -1220,6 +1227,44 @@ class _Typed(str):
     with it: a later typed `)` does not step over it (`Editor._steps_over`)."""
 
     __slots__ = ()
+
+
+class _Paired(str):
+    """A bracket of a pair made by typing: a typed `(` and the `)` it brought, or a typed `)`
+    with no `(` to close and the `(` put at the start of the line for it. Backspace on either
+    deletes both (emulator run 10, R10-B5)."""
+
+    __slots__ = ()
+
+
+class _TypedPaired(_Typed, _Paired):
+    """A typed `)` that made its own pair: not stepped over, and deleted with its `(`."""
+
+    __slots__ = ()
+
+
+def _typed_partner(row: Row, index: int) -> int | None:
+    """The other bracket of the typed pair whose bracket is at `index`, if it is one."""
+    node = row[index]
+    if not isinstance(node, _Paired):
+        return None
+    partner = _matching_open(row, index) if node == ")" else _matching_close(row, index)
+    if partner is None or partner == index or not isinstance(row[partner], _Paired):
+        return None
+    return partner
+
+
+def _matching_close(row: Row, open_: int) -> int | None:
+    """Index of the `)` that matches the `(` at `open_`; None if there is none."""
+    depth = 0
+    for index in range(open_, len(row)):
+        if row[index] == "(":
+            depth += 1
+        elif row[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
 
 
 def _unmatched_closers(row: Row) -> int:

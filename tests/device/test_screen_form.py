@@ -237,6 +237,58 @@ def test_a_text_boxs_arrow_lists_the_variables_and_a_choice_puts_the_name_in() -
     assert form.value("lower") == "0"
     keys(form, Binding("form", "vars:0"), D, Binding("enter"))
     assert (form.value("lower"), form.selected, form.listing) == ("qq", True, False)
-    empty, _, _ = opened(arrow_focus=True)
+    empty, _, _ = opened(arrow_focus=True, variables=lambda: ())
     keys(empty, Binding("form", "vars:1"))
     assert empty.options() == (("", ""),)
+
+
+def test_a_box_lists_its_own_suggestions_and_a_dialog_without_variables_has_no_list() -> None:
+    """Emulator run 10, R10-B3: Window Settings' XScale offers `Auto` and `1`; its bounds,
+    with no variables for the dialog, have no list."""
+    fields = (
+        Field("xmin", "XMin", "-10"),
+        Field("xscale", "XScale", "Auto", suggestions=("Auto", "1")),
+    )
+    form = ScreenForm("Window settings", fields, lambda _: None, arrow_focus=True)
+    assert not form.has_list(fields[0])
+    assert form.has_list(fields[1])
+    keys(form, Binding("form", "vars:0"))
+    assert not form.listing
+    keys(form, Binding("form", "vars:1"))
+    assert form.options() == (("Auto", "Auto"), ("1", "1"))
+    keys(form, Binding("form", "pick:1"))
+    assert (form.value("xscale"), form.selected) == ("1", True)
+
+
+def test_nspire_enter_in_a_box_being_edited_only_selects_its_text() -> None:
+    """Emulator run 10, R10-B2: typed `-1`, Enter selects it and the focus stays; the next Enter
+    is OK. Enter never moves the focus; Tab does."""
+    form, pressed, _ = opened(arrow_focus=True)
+    keys(form, "-", "1", Binding("enter"))
+    assert pressed == []
+    assert form.selected
+    assert form.box == FIELDS[0]
+    assert form.cursor == len("-1")
+    form.key(Binding("enter"))
+    assert pressed == [OK]
+    # the Tab route: Tab, type, Enter selects, Enter is OK
+    form, pressed, _ = opened(arrow_focus=True)
+    keys(form, "2", Binding("tab"), "5", Binding("approximate"))
+    assert form.box == FIELDS[1]
+    assert form.selected
+    assert pressed == []
+    form.key(Binding("enter"))
+    assert pressed == [OK]
+
+
+def test_nspire_enter_on_an_untouched_box_is_ok_at_once() -> None:
+    form, pressed, _ = opened(arrow_focus=True)
+    form.key(Binding("enter"))
+    assert pressed == [OK]
+
+
+def test_without_the_nspire_rules_enter_in_a_box_is_ok() -> None:
+    """The ClassPad's dialogs keep Enter as OK at once."""
+    form, pressed, _ = opened()
+    keys(form, "3", Binding("enter"))
+    assert pressed == [OK]
