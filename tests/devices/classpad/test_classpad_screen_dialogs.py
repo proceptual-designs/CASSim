@@ -258,9 +258,10 @@ def test_style_settings_and_graph_format_choose_on_the_screen() -> None:
     assert app.graph.colour_name("y1") == "Red"
     app.open_graph_format()
     form = form_of(app)
-    app.form_key(Binding("form", "tap:0"))  # Labels' box: off
+    app.form_key(Binding("form", "tap:2"))  # Labels' box, after Axes and Grid: off
     app.form_key(Binding("form", "press:OK"))
-    assert not app.graph_labels_on
+    assert not app.graph_format.labels
+    assert (app.graph_format.axes, app.graph_format.grid) == ("number", "line")
 
 
 def test_the_dialog_on_the_screen_has_no_text_field_so_no_phone_keyboard_opens() -> None:

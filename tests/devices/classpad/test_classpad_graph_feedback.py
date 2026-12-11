@@ -21,9 +21,9 @@ from tests.devices.classpad.test_classpad_main import (
 
 from cassim.devices.classpad import document
 from cassim.devices.classpad.dialect import settings as basic_format
-from cassim.devices.classpad.graph_table import COLOURS, STYLES
+from cassim.devices.classpad.graph_table import COLOURS, STYLES, GraphFormat
 from cassim.devices.classpad.ui.app import ClassPadApp
-from cassim.graph.scene import Label, Polyline
+from cassim.graph.scene import Label, Polyline, Segments
 
 
 def handheld(*, line: bool = False) -> ClassPadApp:
@@ -64,9 +64,12 @@ def device_tools(app: ClassPadApp) -> list[str]:
 
 
 def scene_labels(app: ClassPadApp) -> list[str]:
-    layer = app.graph.scene(308, 184, labels=app.graph_labels_on).layer("axes")
+    layer = app.graph.scene(308, 184, look=app.graph_format).layer("axes")
     assert layer is not None
-    return [shape.text for shape in layer.shapes if isinstance(shape, Label)]
+    names = {"x", "y", "O"}  # not the axes' numbers
+    return [
+        shape.text for shape in layer.shapes if isinstance(shape, Label) and shape.text in names
+    ]
 
 
 # ---- 1: the skin's ▶ and ▼ in a template (Simon's retry: they work; kept as a test) -----------
@@ -102,6 +105,7 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
         "Summary table (not built yet)",
         "Table",
         "y=Type",
+        "Graph types",  # the ▼ beside y= (check 3, O7)
         "View Window",
         "Table input",
     ]
@@ -165,16 +169,47 @@ def test_the_axes_are_named_and_graph_format_turns_the_names_off() -> None:
     assert scene_labels(app) == ["x", "y", "O"]
     dialog: Any = app.open_graph_format()
     content: Any = dialog.content
-    content.controls[0].value = False
+    content.controls[2].value = False  # after Axes and Grid, as on the device
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
-    assert not app.graph_labels_on
+    assert not app.graph_format.labels
     assert scene_labels(app) == []
     kept = document.loads(app._dump("T"))
     assert kept.labels is False
-    app.graph_labels_on = True
+    app.graph_format = GraphFormat()
     asyncio.run(app._open(kept))
-    assert not app.graph_labels_on
+    assert not app.graph_format.labels
+
+
+def test_the_axes_have_numbers_and_grid_lines_until_graph_format_turns_them_off() -> None:
+    """Check 3, O14: the device starts with Axes Number (each scale mark's value: −7 to 7
+    along x and −4 to 4 along y in the default window) and Grid Line; Graph Format changes
+    them, and a document keeps them."""
+    app = started()
+    layer = app.graph.scene(308, 184, look=app.graph_format).layer("axes")
+    assert layer is not None
+    numbers = [s.text for s in layer.shapes if isinstance(s, Label) and s.text not in "xyO"]
+    assert numbers[:3] == ["−7", "−6", "−5"]
+    assert "7" in numbers
+    assert "4" in numbers
+    assert "−4" in numbers
+    grid = [s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == "grid"]
+    assert grid
+    dialog: Any = app.open_graph_format()
+    content: Any = dialog.content
+    content.controls[0].value = "on"
+    content.controls[1].value = "off"
+    dialog.actions[-1].on_click(None)
+    assert app.graph_format == GraphFormat(True, "on", "off")
+    layer = app.graph.scene(308, 184, look=app.graph_format).layer("axes")
+    assert layer is not None
+    assert [s.text for s in layer.shapes if isinstance(s, Label)] == ["x", "y", "O"]
+    assert not [s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == "grid"]
+    kept = document.loads(app._dump("T"))
+    assert kept.graph_format == GraphFormat(True, "on", "off")
+    assert document.loads(document.dumps("T", app.calculator.settings, [])).graph_format == (
+        GraphFormat()
+    )
 
 
 def test_with_the_y_axis_off_screen_y_stays_at_the_nearer_edge() -> None:

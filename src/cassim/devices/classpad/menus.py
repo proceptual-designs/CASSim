@@ -423,9 +423,13 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         ),
     ),
 }
-# Graph Format (⚙; user's guide p. 36): only Labels is built, on at first as on the device
+# Graph Format (⚙; user's guide p. 36): Axes, Grid and Labels are built, as the device starts
+# them (Number, Line, on: check 3, O14); its other settings are not
 GRAPH_FORMAT = "Graph Format"
 LABELS = "Labels"
+AXES, GRID = "Axes", "Grid"
+AXES_CHOICES = (("on", "On"), ("off", "Off"), ("number", "Number"))
+GRID_CHOICES = (("on", "On"), ("off", "Off"), ("line", "Line"))
 # The Style Settings dialog a tap on a Graph Editor line's style area opens (user's guide p. 98)
 STYLE_SETTINGS = "Style Settings"
 GRAPH_PLOT = "Graph Plot"

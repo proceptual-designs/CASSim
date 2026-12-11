@@ -90,6 +90,7 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_WINDOW,
     GREY_COLOURS,
     STYLES,
+    GraphFormat,
     GraphTable,
     Scales,
 )
@@ -1138,7 +1139,7 @@ class ClassPadApp:
         # no `ans` (the Graph Editor's keys type none); its line form is kept in the line's field
         self.graph_2d = Entry2D(ans=False)
         self.graph_loaded = ("", "")  # the text last put in it, and how the editor writes it
-        self.graph_labels_on = True  # Graph Format's Labels: the axes' names drawn
+        self.graph_format = GraphFormat()  # Graph Format's Axes, Grid and Labels
         rows: list[ft.Control] = []
         for function in self.graph.functions:
             name = function.name
@@ -2388,7 +2389,7 @@ class ClassPadApp:
         chosen = analysis.name if analysis is not None and analysis.action == "pick" else None
         size = self.plan.px(12) if self.device else 13
         scene = self.graph.scene(
-            width, height, chosen, labels=self.graph_labels_on, label_size=size
+            width, height, chosen, look=self.graph_format, label_size=size
         ).replace(self._sketch_layer(width, height))
         scene = self._with_analysis(scene)
         colours = _graph_colours(self.theme)
@@ -4752,35 +4753,58 @@ class ClassPadApp:
     def open_graph_format(
         self, values: dict[str, str] | None = None
     ) -> ft.AlertDialog | ScreenForm:
-        """⚙ ▸ Graph Format: Labels, the axes' names on the graph (on at first, as on the
-        device: user's guide p. 36). The device's other settings there are not built yet."""
-        on = (values or {}).get("labels", "1" if self.graph_labels_on else "0")
+        """⚙ ▸ Graph Format: Axes (On, Off, Number), Grid (On: dots, Off, Line) and Labels,
+        the axes' names, in the device's order; it starts with Number, Line and Labels on
+        (user's guide p. 36; check 3, O14). The device's other settings are not built yet."""
+        look = self.graph_format
+        values = values or {}
+        axes_value = values.get("axes", look.axes)
+        grid_value = values.get("grid", look.grid)
+        on = values.get("labels", "1" if look.labels else "0")
         if self.device:
 
             def check(chosen: dict[str, str]) -> Callable[[], object]:
                 def done() -> None:
-                    self.graph_labels_on = chosen["labels"] == "1"
+                    self.graph_format = GraphFormat(
+                        chosen["labels"] == "1", chosen["axes"], chosen["grid"]
+                    )
                     self.refresh()
 
                 return done
 
             return self._open_screen(
                 menus.GRAPH_FORMAT,
-                (Field("labels", menus.LABELS, on, toggle=True),),
+                (
+                    Field("axes", menus.AXES, axes_value, choices=menus.AXES_CHOICES),
+                    Field("grid", menus.GRID, grid_value, choices=menus.GRID_CHOICES),
+                    Field("labels", menus.LABELS, on, toggle=True),
+                ),
                 check,
                 elsewhere=self.open_graph_format,
             )
+        axes = ft.Dropdown(
+            label=menus.AXES,
+            value=axes_value,
+            options=[ft.dropdown.Option(key, text) for key, text in menus.AXES_CHOICES],
+        )
+        grid = ft.Dropdown(
+            label=menus.GRID,
+            value=grid_value,
+            options=[ft.dropdown.Option(key, text) for key, text in menus.GRID_CHOICES],
+        )
         labels = ft.Checkbox(label=menus.LABELS, value=on == "1")
 
         def done(_: object) -> None:
             self.page.pop_dialog()
-            self.graph_labels_on = bool(labels.value)
+            self.graph_format = GraphFormat(
+                bool(labels.value), axes.value or look.axes, grid.value or look.grid
+            )
             self.refresh()
 
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(menus.GRAPH_FORMAT),
-            content=ft.Column([labels], tight=True),
+            content=ft.Column([axes, grid, labels], tight=True),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),
@@ -5089,7 +5113,7 @@ class ClassPadApp:
             scales=None if self.graph.scales == DEFAULT_SCALES else (
                 self.graph.scales.x, self.graph.scales.y
             ),
-            labels=self.graph_labels_on,
+            graph_format=self.graph_format,
             compact=compact,
         )  # fmt: skip
 
@@ -5150,7 +5174,7 @@ class ClassPadApp:
                 function = self.graph.named(saved.name)
                 function.expression, function.checked = saved.expression, saved.checked
                 function.style, function.colour = saved.style, saved.colour
-            self.graph_labels_on = kept.labels
+            self.graph_format = kept.graph_format
             self._fill_graph_fields()
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
