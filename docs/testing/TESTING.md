@@ -433,7 +433,7 @@ Results in `emulator-calc10-results.md` (parts A and D), `emulator-catalog9-resu
 - **History:** `1/2` is drawn stacked on the right of `Define` and in a piecewise template's boxes.
 - **Functions of a sum:** `f(x+h)` for f(x)=x²-3·x is `(h+x)·(h+x-3)`; `x(4-x)` is the error "Invalid implied multiply".
 - **New commands:** `nfMax`, `nfMin` and `getMode`.
-- **Still different:** CASSim writes `h+x` where the device writes `x+h`; `nfMax(-x^2-2x-1,x)` is `-1.` where the device's search stops at `-0.99999993`.
+- **Still different:** CASSim writes `h+x` where the device writes `x+h` (the device seems to order variables from x: x, y, z, then a to w). Simon kept CASSim's alphabetical order on 2026-12-12 (T10); he may revisit it if users ask. `nfMax(-x^2-2x-1,x)` is `-1.` where the device's search stops at `-0.99999993`.
 
 ### Check 6, run 7: data pages (2026-11-27)
 
