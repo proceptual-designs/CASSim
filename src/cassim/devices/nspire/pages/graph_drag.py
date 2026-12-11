@@ -37,7 +37,7 @@ from cassim.core.parser import parse_expression
 from cassim.devices.nspire.pages import graph_actions, graph_pick
 from cassim.devices.nspire.pages.graph_tools import Grab
 from cassim.graph.sampling import sample_function
-from cassim.graph.scene import Dots, Shape, Stroke
+from cassim.graph.scene import Box, Dots, Fill, Label, Shape, Stroke
 
 if TYPE_CHECKING:
     from cassim.device.keys import Binding
@@ -647,6 +647,7 @@ def select(graphs: Graphs, x: float, y: float, by: str = "mouse") -> None:
     reach = REACHES.get(by, graph_pick.MOUSE)
     found = graph_pick.pick(graphs, x, y, reach, graph_pick.Want(graph_pick.DRAGGED))
     graphs.selected.clear()
+    graphs.tools.clicked = (x, y)
     if found is None:
         return
     if found.kind == graph_pick.CURVE:
@@ -672,6 +673,48 @@ def lets_go(graphs: Graphs, binding: Binding) -> bool | None:
         return None
     release(graphs)
     return binding.action in _ACTING
+
+
+INVALID_INPUT = "Cannot accept change: Invalid input."
+_ARROWS = frozenset(("left", "right", "up", "down"))
+
+
+def refuses(graphs: Graphs, action: str) -> bool:
+    """An arrow with a curve selected (clicked, not held): the device shows the tip "Cannot
+    accept change: Invalid input." by the pointer and the pointer does not move (run 10,
+    R10-N7). True when the arrow is refused so; the tip stays until the next key or click."""
+    if not would_refuse(graphs, action):
+        return False
+    graphs.tools.tip = INVALID_INPUT
+    return True
+
+
+def would_refuse(graphs: Graphs, action: str) -> bool:
+    """Whether `refuses` would refuse this key (the keypad's pointer then stays shown)."""
+    return (
+        action in _ARROWS
+        and graphs.tools.grab is None
+        and graphs.tools.tool is None
+        and any(kind == "graph" for kind, _ in graphs.selected)
+    )
+
+
+def tip_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
+    """The tip, in a pale box just below and right of the pointer, kept on the plot."""
+    tip = graphs.tools.tip
+    if not tip:
+        return ()
+    scale = graphs.text_scale
+    width, height = (len(tip) * 6.2 + 10) * scale, 18 * scale
+    x, y = graphs.tools.clicked or (viewport.width / 2, viewport.height / 2)
+    left = min(max(x + 8, 0.0), max(viewport.width - width, 0.0))
+    top = min(max(y + 14, 0.0), max(viewport.height - height, 0.0))
+    corners = ((left, top), (left + width, top), (left + width, top + height), (left, top + height))
+    return (
+        Fill(corners, "paper", 1.0),
+        Box(left, top, width, height, Stroke("ink", 1)),
+        Label(left + 5 * scale, top + 2, tip, 11),
+    )
 
 
 def drop(graphs: Graphs) -> None:

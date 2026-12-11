@@ -48,7 +48,7 @@ from cassim.device.menu import MenuItem
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import check_app, loads
-from cassim.devices.nspire.pages import PAGES
+from cassim.devices.nspire.pages import PAGES, graph_drag
 from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
@@ -160,6 +160,7 @@ _NOTE_REPORTS = frozenset({"notes_text", "notes_caret", "notes_focus"})
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
+ARROWS = frozenset(("left", "right", "up", "down"))  # the keypad's arrow keys
 
 
 @dataclass(frozen=True)
@@ -738,6 +739,19 @@ class App:
             else:
                 self.keep(name)  # a keypad key, run when the engine is free
             return
+        if self.pointer.visible and name in ARROWS:
+            if self.state.pending == "ctrl":
+                # the pointer moved after ctrl: ctrl ends, and this arrow is used up (run 10,
+                # R10-N8: the first arrow after ctrl did nothing, and a later click selected)
+                self.state.clear_pending()
+                self.refresh()
+                return
+            graphs = self.state.graphs
+            if graphs is not None and graph_drag.would_refuse(graphs, name):
+                # a curve selected: the tip shows by the pointer, which stays (R10-N7)
+                self.state.press_keypad(name)
+                self.refresh()
+                return
         if name not in self.state.keypad_keys.modifiers:
             # a key press puts the pointer away; ctrl stays for a ctrl+click (R9-G1)
             self.pointer.hide()
@@ -813,6 +827,7 @@ class App:
                 self.show_pointer()
             return
         if event == "start":
+            self._pointer_ends_ctrl()
             pointer.touchpad = self.state.system.touchpad_pointer
             pointer.resize(*self.body_size())
             pointer.press()
@@ -824,9 +839,17 @@ class App:
             if not self.ticking:
                 self.page.run_task(self.steer)
         elif event == "move":
+            self._pointer_ends_ctrl()
             pointer.drag(dx, dy)
         else:
             pointer.release()
+
+    def _pointer_ends_ctrl(self) -> None:
+        """Moving the pointer ends a waiting ctrl, so a later click only selects (run 10,
+        R10-N8); a ctrl+click is ctrl, then the centre key with no move between."""
+        if self.state.pending == "ctrl" and not self.busy:
+            self.state.clear_pending()
+            self.refresh()
 
     def pointer_moved(self) -> None:
         """The pointer moved: a page that follows it (a Graphs page: what the pointer holds goes
