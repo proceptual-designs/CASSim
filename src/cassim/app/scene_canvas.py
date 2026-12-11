@@ -91,12 +91,13 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float =
             return cv.Path(elements, paint)
         case Box(x, y, width, height, stroke):
             return cv.Rect(x, y, width, height, paint=_paint(stroke, colours))
-        case Label(x, y, text, size, colour, align, line_height, width, rotate):
+        case Label(x, y, text, size, colour, align, line_height, width, rotate, bold):
             alignment, text_align = _ALIGN[align]
             style = ft.TextStyle(
                 size=size * text_scale,
                 color=_colour(colour, colours),
                 height=None if line_height is None else line_height / size,
+                weight=ft.FontWeight.BOLD if bold else None,
             )
             return cv.Text(
                 x,

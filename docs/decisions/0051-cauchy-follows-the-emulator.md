@@ -14,6 +14,7 @@ Follow the emulator on each (Simon, 2026-12-11):
 2. **Templates.** `{■` is the simultaneous equations template (two rows and a variables box after a bar, `solve({…},{x,y})`); Γ is `Γ(□)` and Fourier `F□(□)[□]`, both worked out (Γ by SymPy's gamma, Fourier by SymPy's transform with the guide's five pairs of constants). These are new shared template kinds (`SOLVE_SYSTEM`, `GAMMA`, `FOURIER`); only the ClassPad's keys put them in, and only its dialect reads `gamma(` and `fourier(` back as templates.
 3. **Sequence subscripts.** Entries keep `aₙ₊₁` as typed, and an answer to one is shown `{aₙ=2ⁿ⁻¹}`.
 4. **Graph & Table.** The ▼ beside `y=` opens the 13-type palette (only `y=` built, the rest greyed); the graph starts with Axes Number and Grid Line, and Graph Format has Axes and Grid.
+5. **Check 4** (`classpad-check4-results.md`, Part P; SDD-16 section 5.6): −1 has no axis number and the origin's `O` is bold; the grid is cyan (P13).
 
 ## Where CASSim guesses
 

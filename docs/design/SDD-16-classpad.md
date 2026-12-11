@@ -180,6 +180,12 @@ Simon chose to follow the emulator on each of these.
 - **Graph Editor line types** (O7): `y=` sets the type and opens nothing; the ▼ beside it opens the palette of 13 types, three to a row, in the device's order. Only `y=` is built; the rest are greyed.
 - **Axis numbers and grid** (O14): the graph starts with Axes `Number` (each scale mark's value, under the x axis and left of the y axis; every other one past 16) and Grid `Line`; Graph Format has Axes (On, Off, Number) and Grid (On: dots, Off, Line) before Labels, and a document keeps what differs from the start. The guide's "maximum and minimum value of each axis" for Number is not what the emulator draws.
 
+### 5.6 Check 4 (2026-12-11)
+
+Emulator check 4 (`classpad-check4-results.md`, Part P, in the evidence repository); Simon chose to follow the emulator.
+
+- **Axis numbers and grid** (P13): the first mark below 0 (−1 in the default window) has no number on either axis, and the origin's `O` is bold; 0 is not written. The grid is cyan: lines about 2 dots wide (Line), or 2×2 square dots at each lattice point (On) (`graph_table.GRID_COLOUR`).
+
 ## 6. Release 2: General Maths apps
 
 - **Statistics:** the Stat Editor (lists), One-Variable and Two-Variable calculations, the regression list, stat graphs (histogram, box plot, scatter), and the Distribution dialogs. Everything uses `cassim.stats` with the school quartile rule (the ClassPad default matches it; "Q1, Q3 on Data" is a setting).

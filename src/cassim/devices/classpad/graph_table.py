@@ -29,7 +29,18 @@ from cassim.graph.sampling import (
     sample_function,
     tick_values,
 )
-from cassim.graph.scene import Align, Label, Layer, Polyline, Scene, Segments, Shape, Stroke
+from cassim.graph.scene import (
+    Align,
+    Dots,
+    Label,
+    Layer,
+    Marker,
+    Polyline,
+    Scene,
+    Segments,
+    Shape,
+    Stroke,
+)
 
 SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
@@ -68,6 +79,8 @@ _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automat
 AXES_ON, AXES_OFF, AXES_NUMBER = "on", "off", "number"
 GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
 _MOST_NUMBERS = 16  # numbers on an axis before only every other one is written (a guess)
+_GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
+GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
 
 
 @dataclass(frozen=True)
@@ -265,7 +278,8 @@ def axes(
 
 
 def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
-    """Graph Format's Grid: a faint line (Line) or a dot (On) at every scale step."""
+    """Graph Format's Grid: a cyan line about 2 dots wide (Line) or a 2×2 square dot (On) at
+    every scale step (check 4, P13)."""
     if grid not in (GRID_LINE, GRID_DOTS):
         return []
     window, width, height = viewport.window, viewport.width, viewport.height
@@ -277,33 +291,39 @@ def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
         window.to_screen(0, t, width, height)[1]
         for t in _steps(window.y_min, window.y_max, scales.y)
     ]
-    stroke = Stroke("grid", 1)
     if grid == GRID_LINE:
         lines = [p for x in across for p in ((x, 0.0), (x, height))]
         lines += [p for y in up for p in ((0.0, y), (width, y))]
-        return [Segments(tuple(lines), stroke)] if lines else []
-    dots = [p for x in across for y in up for p in ((x - 0.5, y), (x + 0.5, y))]
-    return [Segments(tuple(dots), stroke)] if dots else []
+        return [Segments(tuple(lines), Stroke(GRID_COLOUR, _GRID_WIDTH))] if lines else []
+    dots = tuple((x, y) for x in across for y in up)
+    return [Dots(dots, GRID_COLOUR, _GRID_WIDTH, Marker.SQUARE)] if dots else []
 
 
 def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape]:
     """Axes Number: each scale mark's value, under the x axis and left of the y axis, where
-    the axis is in the window (check 3, O14-labels-on-closeup); with many, every other one."""
+    the axis is in the window (check 3, O14-labels-on-closeup); with many, every other one.
+    The first mark below 0 (−1 in the default window) is left out on both axes, where the
+    origin's bold `O` sits (check 4, P13)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     shapes: list[Shape] = []
     if window.y_min <= 0 <= window.y_max:
-        for t in _thinned(_units(window.x_min, window.x_max, scales.x)):
+        for t in _thinned(_unlabelled(_units(window.x_min, window.x_max, scales.x), scales.x)):
             x = window.to_screen(t, 0, width, height)[0]
             shapes.append(Label(x, origin_y + _TICK + 1, _number(t), size, "axis", Align.CENTRE))
     if window.x_min <= 0 <= window.x_max:
-        for t in _thinned(_units(window.y_min, window.y_max, scales.y)):
+        for t in _thinned(_unlabelled(_units(window.y_min, window.y_max, scales.y), scales.y)):
             y = window.to_screen(0, t, width, height)[1]
             label = Label(
                 origin_x - _TICK - 1, y - size * 0.6, _number(t), size, "axis", Align.RIGHT
             )
             shapes.append(label)
     return shapes
+
+
+def _unlabelled(values: list[float], scale: float) -> list[float]:
+    """The marks that get a number: all but the one a scale step below 0."""
+    return [t for t in values if not math.isclose(t, -scale)]
 
 
 def _thinned(values: list[float]) -> list[float]:
@@ -343,7 +363,9 @@ def _axis_labels(viewport: Viewport, size: float) -> list[Shape]:
     else:  # off to the right
         shapes.append(Label(width - gap * 2, gap * 0.5, "y", size, "axis", Align.RIGHT))
     if across and up:
-        shapes.append(Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT))
+        shapes.append(
+            Label(origin_x - gap, origin_y + gap * 0.5, "O", size, "axis", Align.RIGHT, bold=True)
+        )
     return shapes
 
 

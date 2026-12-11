@@ -89,6 +89,7 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_THETA,
     DEFAULT_WINDOW,
     GREY_COLOURS,
+    GRID_COLOUR,
     STYLES,
     GraphFormat,
     GraphTable,
@@ -5477,6 +5478,7 @@ def _graph_colours(theme: Theme) -> dict[str, str]:
     colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
     colours["curve6"], colours["curve7"] = theme.graph_cyan, theme.graph_yellow  # Line Color
     colours["screen"] = theme.screen  # the readout's strip
+    colours[GRID_COLOUR] = theme.graph_cyan  # the grid, cyan (check 4, P13)
     colours["sketch"] = theme.graph_green  # Sketch's ink, green as on the device
     colours["fixed"] = theme.graph_red  # a point Trace's EXE leaves (check 3, N3)
     colours["pointer"] = theme.graph_magenta  # the pointer's cross and Zoom Box's rectangle

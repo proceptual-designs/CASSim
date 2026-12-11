@@ -104,6 +104,7 @@ class Label:
     line_height: float | None = None  # pixels between lines; None is the font's own
     width: float | None = None  # wrap or clip at this width; None is unbounded
     rotate: float = 0.0  # radians about (x, y), clockwise; -π/2 reads upwards
+    bold: bool = False
 
 
 type Shape = Polyline | Segments | Dots | Fill | Box | Label
