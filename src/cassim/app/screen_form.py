@@ -511,7 +511,7 @@ def _row(
         alignment=ft.Alignment.CENTER_RIGHT if look.plain else ft.Alignment.CENTER_LEFT,
     )
     field = _box(form, box, look, act, focused=focused)
-    if look.plain and not box.choices:  # its ▸: the variables (R9-FU-I-c)
+    if look.plain and form.has_list(box):  # its ▸: the variables or its own list (R10-B3)
         arrow = pressable(
             ft.Container(
                 ft.Text("▸", size=px(VALUE), color=theme.screen_text),

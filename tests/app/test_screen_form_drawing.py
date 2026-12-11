@@ -295,11 +295,23 @@ def test_the_nspires_look_fills_the_screen_when_long_and_has_a_variables_arrow()
     plain = Look(THEMES["Dark"], px(), (320, 240), plain=True)
     long_sizes = measure(opened(), plain)
     assert (long_sizes.width, long_sizes.height) == pytest.approx((320, 240))
-    short = opened(FIELDS[2:4])
+    short = opened(FIELDS[2:4], variables=lambda: ())
     short_sizes = measure(short, plain)
     assert short_sizes.width < 320
     assert short_sizes.height < 240
     assert _texts(draw(short, plain, lambda _: None, FormScroll())).count("▸") == 2
+
+
+def test_only_boxes_with_a_list_have_an_arrow() -> None:
+    """Emulator run 10, R10-B3: Window Settings' bounds have no ▸ (its dialog lists no
+    variables); its scales have one, for their own list."""
+    plain = Look(THEMES["Dark"], px(), (320, 240), plain=True)
+    fields = (
+        Field("xmin", "XMin", "-10"),
+        Field("xscale", "XScale", "Auto", suggestions=("Auto", "1")),
+    )
+    form = opened(fields)
+    assert _texts(draw(form, plain, lambda _: None, FormScroll())).count("▸") == 1
 
 
 def test_an_empty_box_alert_is_drawn_over_the_dialog_with_its_ok() -> None:

@@ -52,12 +52,14 @@ class ScreenForm:
     buttons instead, the first press in a box whose text is selected only dropping the
     selection; ▶ (or a tap) opens a choice box's list, where ▲ and ▼ show each option in the
     box, Enter keeps it and Esc puts the old one back; ◀ off a selection lands one before its
-    end, and clear deletes what is before the cursor. Enter is OK (on a button, that button; in
-    a live dialog's box, Calculate); Esc is `ESCAPE`. With `required`, OK with an empty box
-    (one whose label does not say it is optional) opens a second dialog over this one
-    (`alert`) instead (R9-I6).
+    end, clear deletes what is before the cursor, and Enter in a box being edited (a cursor, not
+    a selection) only selects its text, the focus staying (run 10, R10-B2). Enter is otherwise
+    OK (on a button, that button; in a live dialog's box, Calculate); Esc is `ESCAPE`. With
+    `required`, OK with an empty box (one whose label does not say it is optional) opens a
+    second dialog over this one (`alert`) instead (R9-I6).
     With `variables`, a text box's list is the Problem's variables, a tap on its ▸ opening it
-    and a choice putting the name in the box (R9-FU-I-c)."""
+    and a choice putting the name in the box (R9-FU-I-c); a box with `suggestions` lists those
+    instead, and a text box with neither has no ▸ (`has_list`; run 10, R10-B3)."""
 
     title: str
     fields: tuple[Field, ...]
@@ -170,14 +172,20 @@ class ScreenForm:
             return tuple((name, name) for name in self.var_list)
         return box.choices
 
+    def has_list(self, box: Field) -> bool:
+        """Whether a text box has a ▸: the variables, or its own suggestions (R10-B3)."""
+        return self._is_text(box) and (self.variables is not None or bool(box.suggestions))
+
     def _open_list(self, variables: bool = False) -> None:
-        """Open the focused box's list: its choices, or (`variables`) the Problem's variables,
-        one empty row when there are none (R9-FU-I-c)."""
+        """Open the focused box's list: its choices, or (`variables`) its ▸'s list, its
+        suggestions or the Problem's variables, one empty row when there are none (R9-FU-I-c)."""
         box = self.box
         if box is None:
             return
         if variables:
-            found = self.variables() if self.variables is not None else ()
+            if not self.has_list(box):
+                return
+            found = box.suggestions or (self.variables() if self.variables is not None else ())
             self.var_list = found or ("",)
         elif not box.choices:
             return
@@ -261,6 +269,9 @@ class ScreenForm:
                 self.press(self.button)
             elif self.live and box is not None and self._is_text(box):
                 self.press(CALCULATE)
+            elif self.arrow_focus and box is not None and self._is_text(box) and not self.selected:
+                # a box being edited: Enter only selects its text; the next is OK (R10-B2)
+                self.selected, self.cursor = True, len(self.value(box.name))
             else:
                 self.press(OK)
         elif box is None:  # a button: the arrows go along the buttons

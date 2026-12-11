@@ -17,6 +17,7 @@ from cassim.device import lessons as L
 from cassim.device.keys import Binding
 from cassim.device.lessons import Fill, Mode, Tap
 from cassim.devices.nspire import lessons as N
+from cassim.devices.nspire.pages.graph_tools import window_wizard
 from cassim.devices.nspire.ui import tutorials
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.state import Mode as View
@@ -77,7 +78,9 @@ def test_every_dialog_lesson_runs_with_its_dialog_on_the_screen(
                 fill_by_keys(state, act)
             elif isinstance(act, Tap):
                 assert state.screen_form is not None, step.say
-                state.run(Binding("enter"))  # OK
+                state.run(Binding("enter"))  # OK, or in a box just typed in, a selection
+                if state.screen_form is not None and not state.screen_form.problems:
+                    state.run(Binding("enter"))  # then OK (R10-B2)
                 assert state.screen_form is None, state.screen_form.problems
             else:
                 run.perform(act)
@@ -96,7 +99,12 @@ def test_a_box_that_will_not_do_keeps_the_dialog_open_and_says_which() -> None:
         state.press_keypad("neg" if char == "-" else char)  # the keypad's own keys
     assert form.value("lower") == "-1"
     assert run.session.target() == L.Target(Fill("Upper Bound", "1"))  # the next box
-    state.press_keypad("enter")
+    state.press_keypad("enter")  # the box being edited: its text is selected (R10-B2)
+    assert form.selected
+    assert form.box is not None
+    assert form.box.name == "lower"
+    assert not form.alert
+    state.press_keypad("enter")  # now OK
     assert state.screen_form is form  # still open, with a second dialog over it (R9-I6)
     assert form.alert[0] == "Input error"
     assert "Upper Bound" in form.alert[-1]
@@ -105,6 +113,8 @@ def test_a_box_that_will_not_do_keeps_the_dialog_open_and_says_which() -> None:
     assert form.box is not None
     assert form.box.name == "upper"
     state.press_keypad("1")
+    state.press_keypad("enter")
+    assert state.screen_form is form  # selected only
     state.press_keypad("enter")
     assert state.screen_form is None
     assert run.session.step == 2
@@ -287,3 +297,24 @@ def test_a_fill_by_show_me_moves_the_route_on_to_the_next_box(view: View) -> Non
     assert run.session.next_act == ok
     run.perform(ok)
     assert run.session.step == 2
+
+
+def test_normal_cdf_boxes_list_the_variables_and_window_settings_bounds_have_no_arrow() -> None:
+    """Emulator run 10, R10-B3: every Normal Cdf box has a ▸ with the Problem's variables;
+    Window Settings' bounds have none, and its scales' ▸ offers Auto and 1."""
+    state, run = opened(N.DISTRIBUTIONS)
+    run.perform(L.Key("menu"))
+    run.perform(L.Menu(("Probability", "Distributions", "Normal Cdf…")))
+    form = state.screen_form
+    assert form is not None
+    assert form.variables is not None
+    assert all(form.has_list(box) for box in form.fields)
+    state.screen_form = None
+    window = AppState(mode=View.HANDHELD)
+    window.run_action("add_page", "graphs")
+    assert window.graphs is not None
+    window.present(window_wizard(window.graphs))
+    form = window.screen_form
+    assert form is not None
+    assert form.variables is None
+    assert [box.name for box in form.fields if form.has_list(box)] == ["xscale", "yscale"]

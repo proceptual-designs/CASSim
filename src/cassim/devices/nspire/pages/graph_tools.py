@@ -513,22 +513,25 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
 
 
 def window_wizard(graphs: Graphs) -> Wizard:
-    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale, the values in full digits."""
+    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale, the values in full digits.
+    The bounds have no ▸; the scales' ▸ offers `Auto` and `1`, not the variables (emulator run
+    10, R10-B3). CASSim does not use the scales yet."""
     window = graphs.window
-    auto = (("Auto", "Auto"),)
+    scales = ("Auto", "1")
     fields = (
         Field("xmin", "XMin", window_text(window.x_min)),
         Field("xmax", "XMax", window_text(window.x_max)),
-        Field("xscale", "XScale", "Auto", choices=auto),
+        Field("xscale", "XScale", "Auto", suggestions=scales),
         Field("ymin", "YMin", window_text(window.y_min)),
         Field("ymax", "YMax", window_text(window.y_max)),
-        Field("yscale", "YScale", "Auto", choices=auto),
+        Field("yscale", "YScale", "Auto", suggestions=scales),
     )
     return Wizard(
         "Window settings",
         fields,
         steps=lambda values: [Binding("graphs", f"window:{_window_argument(values)}")],
         check=_window_problems,
+        variables=False,
     )
 
 

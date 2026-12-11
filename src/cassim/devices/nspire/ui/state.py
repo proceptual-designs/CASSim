@@ -2052,7 +2052,7 @@ class AppState:
             values=dict(values or {}),
             arrow_focus=True,
             required=live is None,  # an empty box: a second dialog says which (R9-I6)
-            variables=self._form_variables,
+            variables=self._form_variables if wizard.variables else None,
         )
         self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
 
