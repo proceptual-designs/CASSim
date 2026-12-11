@@ -92,6 +92,9 @@ class PlotData:
     hidden_label: str = ""  # the axis value being typed over, left out of the drawing
     # the names of stacked plots' lists, written beside each (kept when the axis names are not)
     stacked_names: tuple[str, ...] = ()
+    # the colour of each X list's one-variable plot, the first and then `more_x`; by default
+    # each in turn (`series_colour`)
+    x_colours: tuple[str, ...] = ()
     text_scale: float = 1.0  # how much larger the plot's text is drawn than its scene gives
 
 
@@ -131,10 +134,18 @@ def series_colour(index: int) -> str:
     return _COLOURS[index % len(_COLOURS)]
 
 
-# The marks' lines: dark and bold, as the device draws a box plot (a filled box with a black
-# outline, median and whiskers: emulator run 8, R8-C5), on every theme's light plot
-INK_LINE = Stroke("ink", 2.0)
-MEDIAN_LINE = Stroke("ink", 2.5)
+def _x_colour(data: PlotData, series: int) -> str:
+    """The colour of the `series`th X list's one-variable plot."""
+    if series < len(data.x_colours):
+        return data.x_colours[series]
+    return series_colour(series)
+
+
+# The marks' lines: dark, as the device draws a box plot (a filled box with a black outline,
+# median and whiskers: emulator run 8, R8-C5), on every theme's light plot; one pixel wide, the
+# median no wider than the outline (run 9, R9-H10)
+INK_LINE = Stroke("ink", 1.0)
+MEDIAN_LINE = Stroke("ink", 1.0)
 BAR_EDGE = Stroke("ink", 1.2)
 BOX_FILL = 0.85
 # Below a numeric plot: its axis values, and under them the axis's box of list names, both
@@ -251,7 +262,7 @@ def _editable(data: PlotData) -> frozenset[str]:
         PlotType.NORMAL_PROBABILITY,
     ):
         return frozenset()
-    if data.plot_type is PlotType.HISTOGRAM:
+    if data.plot_type is PlotType.HISTOGRAM and not data.more_x:
         return frozenset(("xmin", "xmax", "xscale", "ymax", "yscale"))
     if data.plot_type is PlotType.BOX or not data.y:
         return frozenset(("xmin", "xmax", "xscale"))
@@ -388,7 +399,7 @@ def axis_window(data: PlotData, width: float, height: float) -> tuple[float, flo
 
 
 def _y_ticks(data: PlotData) -> bool:
-    return data.plot_type is PlotType.HISTOGRAM or (
+    return (data.plot_type is PlotType.HISTOGRAM and not data.more_x) or (
         bool(data.y) and data.plot_type is not PlotType.BOX
     )
 
@@ -471,7 +482,10 @@ def _bands(area: _Area, count: int) -> tuple[tuple[float, float], ...]:
 def _dot_layout(
     data: PlotData, width: float, height: float
 ) -> tuple[tuple[PlottedPoint, ...], _Area]:
-    xmin, xmax = data.window[:2] if data.window is not None else _bounds(_all_x(data))
+    # padded by a tenth of the range, as a box plot (run 9, R9-C4: 1 to 8 on 0.3 to 8.7)
+    xmin, xmax = (
+        data.window[:2] if data.window is not None else _bounds(_all_x(data), margin=BOX_MARGIN)
+    )
     area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
     lists = _x_lists(data)
     points = []
@@ -513,6 +527,15 @@ def dot_data_at(
     return area.xmin + (screen_x - area.left) / (area.right - area.left) * (area.xmax - area.xmin)
 
 
+def _histogram_drawn(data: PlotData, width: float, height: float) -> tuple[_Area, bool] | None:
+    """A histogram's area; stacked histograms zoom along x only."""
+    if data.more_x:
+        found = _stacked_area(data, width, height)
+        return (found[0], False) if found is not None else None
+    bins = _histogram_bins(_distribution_data(data))
+    return (_histogram_area(bins, width, height, data), True) if bins else None
+
+
 def _drawn_area(data: PlotData, width: float, height: float) -> tuple[_Area, bool] | None:
     """The plot's area as `plot_scene` draws it, and whether its y axis zooms too; None for a
     plot with category axes, a normal probability plot or no data."""
@@ -529,8 +552,7 @@ def _drawn_area(data: PlotData, width: float, height: float) -> tuple[_Area, boo
     if not values:
         return None
     if data.plot_type is PlotType.HISTOGRAM:
-        bins = _histogram_bins(_distribution_data(data))
-        return (_histogram_area(bins, width, height, data), True) if bins else None
+        return _histogram_drawn(data, width, height)
     if data.plot_type is PlotType.BOX:
         xmin, xmax = (
             data.window[:2] if data.window is not None else _bounds(values, margin=BOX_MARGIN)
@@ -675,8 +697,8 @@ def _swatch(x: float, y: float, colour: str) -> Fill:
 def _band_names(
     data: PlotData, area: _Area, lists: tuple[tuple[str, object], ...]
 ) -> tuple[Shape, ...]:
-    """With several X lists, each stacked plot's list name at its top left after a square of its
-    colour, and a light line between the plots."""
+    """With several X lists, each stacked plot's list name written upwards at the left, level
+    with its plot (emulator run 9, R9-H2), and a light line between the plots."""
     if len(lists) < 2:  # noqa: PLR2004
         return ()
     bands = _bands(area, len(lists))
@@ -687,9 +709,35 @@ def _band_names(
             Stroke("grid"),
         )
     ]
-    for n, (name, (top, _)) in enumerate(zip(names, bands, strict=False)):
-        shapes.append(_swatch(area.left + 4, top + 6, series_colour(n)))
-        shapes.append(Label(area.left + 17, top + 3, name, 11, "ink"))
+    for name, (top, bottom) in zip(names, bands, strict=False):
+        shapes.append(
+            Label(
+                area.left - 20,
+                (top + bottom) / 2,
+                name,
+                11,
+                "ink",
+                Align.CENTRE,
+                rotate=-math.pi / 2,
+            )
+        )
+    return tuple(shapes)
+
+
+def _legend(data: PlotData, area: _Area, names: tuple[str, ...]) -> tuple[Shape, ...]:
+    """The x axis's box with several lists on it: a dot of each list's colour, then its name
+    (R9-H2: "● xs ● zs"). Drawn where the axis's name goes, when it is drawn."""
+    if len(names) < 2 or not data.x_name:  # noqa: PLR2004
+        return ()
+    size = 12.0
+    widths = [14 + _label_width(name, size) for name in names]
+    x = (area.left + area.right) / 2 - sum(widths) / 2
+    y = area.bottom + 17
+    shapes: list[Shape] = []
+    for n, (name, width) in enumerate(zip(names, widths, strict=True)):
+        shapes.append(Dots(((x + 4, y + size * 0.6),), _x_colour(data, n), 8))
+        shapes.append(Label(x + 11, y, name, size, "ink"))
+        x += width
     return tuple(shapes)
 
 
@@ -697,14 +745,15 @@ def _dot_plot(data: PlotData, width: float, height: float) -> Scene:
     points, area = _dot_layout(data, width, height)
     if not points:
         return _empty(width, height, data.x_name, data.y_name)
-    axis = _axes(area, _names(data.x_name, data.more_x), "", y_ticks=False, data=data)
+    axis = _axes(area, _axis_name(data), "", y_ticks=False, data=data)
     lists = _x_lists(data)
     shapes: list[Shape] = [
         *_band_names(data, area, lists),
+        *_legend(data, area, tuple(name for name, _ in lists)),
         *(
             Dots(
                 tuple((p.screen_x, p.screen_y) for p in points if p.series == series),
-                series_colour(series),
+                _x_colour(data, series),
                 size=7,
             )
             for series in range(len(lists))
@@ -723,9 +772,17 @@ def _names(first: str, more: tuple[tuple[str, object], ...]) -> str:
     return ", ".join((first, *(name for name, _ in more))) if first else ""
 
 
-def _histogram_bins(data: PlotData) -> tuple[tuple[float, float, float], ...]:
+def _axis_name(data: PlotData) -> str:
+    """The x axis's name for stacked one-variable plots: the list's, or none when several lists
+    have a legend instead (`_legend`)."""
+    return "" if data.more_x else data.x_name
+
+
+def _histogram_bins(
+    data: PlotData, start: float | None = None
+) -> tuple[tuple[float, float, float], ...]:
     """The histogram's bins as (left, right, height); with a Summary List, each X value counts
-    as its summary value (R5-Q2)."""
+    as its summary value (R5-Q2). The first bin starts at `start`, or the least value."""
     weighted = [
         (float(value), 1.0 if not data.summary else (data.summary[index] or 0.0))
         for index, value in enumerate(data.x)
@@ -737,7 +794,7 @@ def _histogram_bins(data: PlotData) -> tuple[tuple[float, float, float], ...]:
     if not values:
         return ()
     bin_width = data.histogram_width if data.histogram_width > 0 else 1.0
-    start = min(values)
+    start = min(values) if start is None else start
     counts: dict[int, float] = {}
     for value, weight in weighted:
         index = math.floor((value - start) / bin_width)
@@ -771,8 +828,67 @@ def _histogram_area(
     )
 
 
+def _stacked_bins(
+    data: PlotData,
+) -> tuple[tuple[tuple[float, float, float], ...], ...]:
+    """Each X list's histogram bins, all from the least value of any, so they line up."""
+    every = _all_x(data)
+    if not every:
+        return ()
+    start = min(every)
+    return tuple(
+        _histogram_bins(replace(data, x=values, summary=()), start) for _, values in _x_lists(data)
+    )
+
+
+def _stacked_area(
+    data: PlotData, width: float, height: float
+) -> tuple[_Area, tuple[tuple[tuple[float, float, float], ...], ...], float] | None:
+    """Stacked histograms' area (x only), each list's bins, and the tallest bar."""
+    binned = _stacked_bins(data)
+    every = tuple(edge for bins in binned for left, right, _ in bins for edge in (left, right))
+    if not every:
+        return None
+    xmin, xmax = data.window[:2] if data.window is not None else _bounds(every)
+    area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
+    tallest = max((amount for bins in binned for _, _, amount in bins), default=1.0) or 1.0
+    return area, binned, tallest
+
+
+def _stacked_histogram(data: PlotData, width: float, height: float) -> Scene:
+    """A histogram for each X list, stacked as dot and box plots are (Add X Variable; Histogram
+    is live with two X lists, emulator run 9, R9-H3; how the device draws it was not seen)."""
+    found = _stacked_area(data, width, height)
+    if found is None:
+        return _empty(width, height, data.x_name, "")
+    area, binned, tallest = found
+    lists = _x_lists(data)
+    shapes: list[Shape] = [
+        *_band_names(data, area, lists),
+        *_legend(data, area, tuple(name for name, _ in lists)),
+    ]
+    for series, (bins, (top, bottom)) in enumerate(
+        zip(binned, _bands(area, len(lists)), strict=True)
+    ):
+        band = replace(area, top=top + 4, bottom=bottom, ymax=tallest)
+        for left, right, amount in bins:
+            x0, y0 = band.point(left, 0)
+            x1, y1 = band.point(right, amount)
+            shapes.append(
+                Fill(((x0, y0), (x1, y0), (x1, y1), (x0, y1)), _x_colour(data, series), BOX_FILL)
+            )
+            shapes.append(Box(x0, y1, x1 - x0, y0 - y1, BAR_EDGE))
+    if data.plot_value is not None:
+        x, _ = area.point(data.plot_value, 0)
+        shapes.append(Polyline(((x, area.top), (x, area.bottom)), Stroke("curve2", 2)))
+    axis = _axes(area, _axis_name(data), "", y_ticks=False, data=data)
+    return Scene(width, height, (axis, Layer("data", tuple(shapes))))
+
+
 def _histogram(data: PlotData, width: float, height: float) -> Scene:
     """A histogram; with a Summary List, each X value counts as its summary value (R5-Q2)."""
+    if data.more_x:
+        return _stacked_histogram(data, width, height)
     bins = _histogram_bins(data)
     if not bins:
         return _empty(width, height, data.x_name, "Frequency")
@@ -848,7 +964,10 @@ def _box_plot(data: PlotData, width: float, height: float) -> Scene:
         return _empty(width, height, data.x_name or data.y_name, "")
     xmin, xmax = data.window[:2] if data.window is not None else _bounds(every, margin=BOX_MARGIN)
     area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
-    shapes: list[Shape] = list(_band_names(data, area, lists))
+    shapes: list[Shape] = [
+        *_band_names(data, area, lists),
+        *(_legend(data, area, tuple(name for name, _ in lists)) if data.x else ()),
+    ]
     labels: list[Shape] = []
     for series, ((_, values), (top, bottom)) in enumerate(
         zip(lists, _bands(area, len(lists)), strict=True)
@@ -858,8 +977,9 @@ def _box_plot(data: PlotData, width: float, height: float) -> Scene:
         _, q1, median, q3, _ = _quartiles(values)
         lower, upper = _whisker_ends(values, data.extend_whiskers)
         y = (top + bottom) / 2
-        # as tall as the device's (about two fifths of the plot, R8-C5)
-        half = max(6.0, min((bottom - top) * 0.2, 40.0))
+        # half as tall as its band (emulator run 9, R9-H2 and R9-H10)
+        half = max(6.0, (bottom - top) * 0.25)
+        colour = _x_colour(data, series) if data.x else series_colour(series)
         box_left, _ = area.point(q1, 0.5)
         box_right, _ = area.point(q3, 0.5)
         low_x, _ = area.point(lower, 0.5)
@@ -874,14 +994,15 @@ def _box_plot(data: PlotData, width: float, height: float) -> Scene:
         shapes.extend(
             (
                 Segments(((low_x, y), (box_left, y), (box_right, y), (high_x, y)), INK_LINE),
-                Fill(corners, series_colour(series), BOX_FILL),
+                Fill(corners, colour, BOX_FILL),
                 Box(box_left, y - half, box_right - box_left, 2 * half, INK_LINE),
                 Segments(((median_x, y - half), (median_x, y + half)), MEDIAN_LINE),
             )
         )
         outliers = tuple(area.point(v, 0.5)[0] for v in values if v < lower or v > upper)
-        if outliers:
-            shapes.append(Dots(tuple((x, y) for x in outliers), "curve2", 7))
+        if outliers:  # circles of the plot's colour with a dark edge (R9-H10)
+            centres = tuple((x, y) for x in outliers)
+            shapes.extend((Dots(centres, "ink", 12), Dots(centres, colour, 10)))
         if len(lists) == 1:  # one box has room for its quartiles
             labels.extend(
                 (
@@ -900,7 +1021,7 @@ def _box_plot(data: PlotData, width: float, height: float) -> Scene:
     if data.plot_value is not None:
         value_x, _ = area.point(data.plot_value, 0)
         shapes.append(Segments(((value_x, area.top), (value_x, area.bottom)), Stroke("curve2", 2)))
-    name = _names(data.x_name, data.more_x) if data.x else data.y_name
+    name = _axis_name(data) if data.x else data.y_name
     axis = _axes(area, name, "", y_ticks=False, data=data)
     return Scene(
         width, height, (axis, Layer("data", tuple(shapes)), Layer("labels", tuple(labels)))

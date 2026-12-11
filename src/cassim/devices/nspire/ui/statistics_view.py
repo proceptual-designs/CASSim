@@ -139,6 +139,24 @@ class StatisticsView:
             text_align=ft.TextAlign.CENTER,
         )
 
+    def _x_axis_text(self, statistics: Statistics) -> ft.Text:
+        """The x axis's box: its list's name, or with several lists a legend, a dot of each
+        list's colour before its name (emulator run 9, R9-H2: "● xs ● zs")."""
+        names = statistics.x_names
+        if len(names) < 2:  # noqa: PLR2004
+            return self._axis_text(names[0] if names else "")
+        text = self._axis_text("")
+        text.value = ""
+        text.spans = [
+            span
+            for name, colour in zip(names, statistics.x_colours(), strict=True)
+            for span in (
+                ft.TextSpan("● ", ft.TextStyle(color=self.colours.get(colour, colour))),
+                ft.TextSpan(f"{name}  "),
+            )
+        ]
+        return text
+
     def _axis_width(self, text: str, room: float) -> float:
         """An axis box's width: about its text's, within `room`."""
         return max(min(0.6 * AXIS_TEXT_SIZE * self.text_scale() * len(text) + 16, room), 40)
@@ -170,8 +188,10 @@ class StatisticsView:
             controls.append(kept[1])
 
         box_height = AXIS_LABEL_HEIGHT * text_scale
-        x_text = ", ".join(statistics.x_names)  # several lists: all their names
-        self.x_button.content = self._axis_text(x_text)
+        x_text = "  ".join(f"● {name}" for name in statistics.x_names)  # the legend's room
+        if len(statistics.x_names) < 2:  # noqa: PLR2004
+            x_text = statistics.x_name
+        self.x_button.content = self._x_axis_text(statistics)
         self._x_axis_gesture.width = self._axis_width(x_text or PROMPT, min(260, self._width - 16))
         self._x_axis_gesture.height = box_height
         self._x_axis_gesture.left = (self._width - self._x_axis_gesture.width) / 2

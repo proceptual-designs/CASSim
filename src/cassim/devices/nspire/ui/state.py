@@ -1836,46 +1836,46 @@ class AppState:
             return None
         if target in statistics_menus.TARGETS:  # a box, a bar or a regression (stats4, R5-G2)
             return statistics_menus.context_menu(statistics, target)
-        zoom = MenuItem(
-            "Zoom",
-            items=(MenuItem("Zoom - data", "statistics", "zoom-data"),),
-        )
-        # an axis's box: Add and Remove for its lists (a guess at the device's items, R9-H6)
+        window = statistics.plot_type not in (PlotType.DOT_CHART, PlotType.BAR, PlotType.PIE)
+        # an axis's box and the plot area, as the device numbers them (emulator run 9, R9-H6
+        # and R9-FU-H6: a right-click or ctrl+menu give the same)
         if target == "x":
             return MenuItem(
                 "X axis",
                 items=(
-                    statistics_menus.add_variable(statistics, "x"),
-                    statistics_menus.remove_variable(statistics, "x"),
                     MenuItem(
                         "Force categorical X"
                         if not statistics.categorical_x
                         else "Force numeric X",
                         "statistics",
                         "toggle-force-x",
+                        key="1",
                         enabled=bool(statistics.x_name) and not statistics.more_x,
                     ),
-                    zoom,
+                    statistics_menus.remove_variable(statistics, "x", "2"),
+                    statistics_menus.zoom("3", window=window),
                 ),
             )
         if target == "y":
             return MenuItem(
                 "Y axis",
                 items=(
-                    statistics_menus.add_variable(statistics, "y"),
-                    statistics_menus.remove_variable(statistics, "y"),
-                    zoom,
+                    statistics_menus.add_variable(statistics, "y", "1"),
+                    MenuItem("Force categorical Y", key="2", enabled=False),  # not built
+                    statistics_menus.remove_variable(statistics, "y", "3"),
+                    statistics_menus.zoom("4", window=window),
                 ),
             )
         items = (
+            statistics_menus.zoom("1", window=window),
             MenuItem(
                 "Connect data points",
                 "statistics",
                 "toggle-connect",
+                key="2",
                 enabled=bool(statistics.y_name)
                 and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
             ),
-            zoom,
         )
         return MenuItem("Point" if target == "point" else "Plot", items=items)
 
@@ -1909,6 +1909,11 @@ class AppState:
         """Keep the open Catalog's tab and row for the next time it opens (run 5, E5)."""
         if self.menu is not None and self.menu.root is self.profile.menus.get("catalog"):
             self._catalog_at = self.menu.positions()
+
+    def _form_variables(self) -> tuple[str, ...]:
+        """The current Problem's variables, for a dialog box's ▸ list (R9-FU-I-c)."""
+        menu = self._variables_menu()
+        return tuple(item.label for item in menu.items) if menu is not None else ()
 
     def _variables_menu(self) -> MenuItem | None:
         """The var key: the current Problem's variables, each typed by choosing it. On a sheet's
@@ -2045,6 +2050,9 @@ class AppState:
             live=live is not None,
             copies=wizard.copies,
             values=dict(values or {}),
+            arrow_focus=True,
+            required=live is None,  # an empty box: a second dialog says which (R9-I6)
+            variables=self._form_variables,
         )
         self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
 
@@ -2120,7 +2128,7 @@ class AppState:
             if self.show_dialog is not None:
                 self.show_dialog("document_settings")
 
-        form = ScreenForm(settings.title, settings.fields, press)
+        form = ScreenForm(settings.title, settings.fields, press, arrow_focus=True)
         self._open_screen(form, elsewhere)
 
     def _apply_settings(self, values: dict[str, str]) -> list[str]:

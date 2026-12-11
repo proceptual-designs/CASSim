@@ -12,13 +12,16 @@ the cursor starts the next element; Backspace at the start of an element undoes 
 `{a,b,c}`. It is the last cell of the Templates menu, after the device's 25 icons, and the template key
 action takes a count (`list:4`).
 
-**Rows and columns of a matrix** (`Editor.cell_sel`, `select_cells`). Shift+Up/Down selects the row the
-cursor is in, then grows it a row at a time; Alt+Shift+Left/Right does the same for columns. The
-handheld has no such keys, so these are CASSim's own and are on the Computer keymap only. (On a real CX II the keypad's shift then left selects the cursor's row and shift then right its column; the Handheld keymap did that for a few hours on 2026-12-05 until Simon took it out: shift with an arrow selects a node at a time on both keyboards.) Selected
-cells are highlighted. Copy and cut take a matrix of the selected rows or columns, and pasting a matrix
-of the same shape over a selection fills those cells (otherwise it nests, as any paste does).
-Backspace or Delete removes the selected rows or columns (or only empties them if that would leave
-nothing); typing over a selection empties it first. Any move, click or shift-arrow drops the selection.
+**Cells of a matrix** (`Editor.cell_sel`, `select_cells`). Since 2026-12-11 this follows emulator
+run 9 (R9-D4; decision 0017): a selection is a block of cells from the cursor's cell. Shift+Up/Down
+(the keypad's shift, then up or down) grows it a cell at a time down or up a column; Shift+Left/Right
+on the Nspire take the cell's text first, then whole cells along the row; Alt+Shift+Left/Right grow it
+along the row at once. (Before, Shift+Up/Down selected whole rows and Alt+Shift+Left/Right whole
+columns, on the Computer keymap only.) Selected cells are highlighted. Copy and cut take a matrix of
+the block, and pasting a matrix of the same shape over a selection fills those cells (otherwise it
+nests, as any paste does). Backspace or Delete removes the block's rows or columns when it covers
+whole rows or whole columns, and otherwise empties its cells, which stay selected; typing over a
+selection empties it first. Any move or click drops the selection.
 
 **Selecting by touch.** A long press on the entry line extends the selection to that place, as
 shift+click does. The keypad's shift key, pressed and then followed by a tap in the entry, does the

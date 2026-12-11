@@ -47,8 +47,17 @@ class ScreenForm:
     """An on-screen dialog: a box per field, then the buttons (`OK`, `Cancel`; a live dialog
     has `Calculate` first). Tab and shift+Tab go round the boxes and the buttons; the focused
     text box shows a cursor, and its text is selected when the focus comes to it, so typing
-    replaces it. ▲ and ▼ change a choice box (and move between text boxes); Enter is OK (on a
-    button, that button; in a live dialog's box, Calculate); Esc is `ESCAPE`."""
+    replaces it. ▲ and ▼ change a choice box (and move between text boxes). With `arrow_focus`
+    (the Nspire's, emulator run 9, R9-I4, R9-I5, R9-I7) ▲ and ▼ go round the boxes and the
+    buttons instead, the first press in a box whose text is selected only dropping the
+    selection; ▶ (or a tap) opens a choice box's list, where ▲ and ▼ show each option in the
+    box, Enter keeps it and Esc puts the old one back; ◀ off a selection lands one before its
+    end, and clear deletes what is before the cursor. Enter is OK (on a button, that button; in
+    a live dialog's box, Calculate); Esc is `ESCAPE`. With `required`, OK with an empty box
+    (one whose label does not say it is optional) opens a second dialog over this one
+    (`alert`) instead (R9-I6).
+    With `variables`, a text box's list is the Problem's variables, a tap on its ▸ opening it
+    and a choice putting the name in the box (R9-FU-I-c)."""
 
     title: str
     fields: tuple[Field, ...]
@@ -66,6 +75,13 @@ class ScreenForm:
     problems: str = ""  # why OK did not go ahead, shown in the dialog
     keyboard: bool = False  # the system keyboard types into the focused box (its button)
     calculated: str = ""  # the live box Calculate works out: the one the focus was in last
+    arrow_focus: bool = False  # the arrows' and clear's rules above (the Nspire's)
+    required: bool = False  # OK with an empty box opens `alert` (the Nspire's command dialogs)
+    variables: Callable[[], tuple[str, ...]] | None = None  # a text box's list (its ▸)
+    alert: tuple[str, ...] = ()  # a second dialog over this one: its title, then its lines
+    var_list: tuple[str, ...] = ()  # the focused text box's open list of variables
+    _alert_box: int = 0  # the box the alert's OK goes back to
+    _list_start: str | None = None  # the box's value when its list opened (Esc puts it back)
 
     def __post_init__(self) -> None:
         for box in self.fields:
@@ -98,6 +114,7 @@ class ScreenForm:
         """Move the focus; a text box's text is selected, with the cursor at its end."""
         self.focus = index % self.stops if self.stops else 0
         self.listing = False
+        self.var_list = ()
         box = self.box
         self.selected = box is not None and self._is_text(box)
         self.cursor = len(self.values.get(box.name, "")) if box is not None else 0
@@ -144,6 +161,60 @@ class ScreenForm:
         here = options.index(self.value(box.name)) if self.value(box.name) in options else 0
         self._store(box.name, options[(here + step) % len(options)])
 
+    def options(self) -> tuple[tuple[str, str], ...]:
+        """The open list's options as (value, label): a choice box's, or the variables."""
+        box = self.box
+        if box is None:
+            return ()
+        if self.var_list:
+            return tuple((name, name) for name in self.var_list)
+        return box.choices
+
+    def _open_list(self, variables: bool = False) -> None:
+        """Open the focused box's list: its choices, or (`variables`) the Problem's variables,
+        one empty row when there are none (R9-FU-I-c)."""
+        box = self.box
+        if box is None:
+            return
+        if variables:
+            found = self.variables() if self.variables is not None else ()
+            self.var_list = found or ("",)
+        elif not box.choices:
+            return
+        self.listing = True
+        self._list_start = self.value(box.name)
+
+    def _step_list(self, step: int) -> None:
+        """▲ or ▼ in an open list: the next option shows in the box at once (R9-I7)."""
+        box = self.box
+        options = [value for value, _ in self.options()]
+        if box is None or not options:
+            return
+        value = self.value(box.name)
+        here = options.index(value) if value in options else -1 if step > 0 else len(options)
+        self._store(box.name, options[max(0, min(len(options) - 1, here + step))])
+        self.cursor = len(self.value(box.name))
+
+    def _close_list(self, *, keep: bool) -> None:
+        """Close the open list, keeping what it shows or (Esc) putting the old value back."""
+        box = self.box
+        restore = self.arrow_focus or self.var_list
+        if box is not None and not keep and restore and self._list_start is not None:
+            self._store(box.name, self._list_start)
+        if box is not None and self._is_text(box):  # the name put in is selected
+            self.cursor, self.selected = len(self.value(box.name)), True
+        self.listing, self.var_list, self._list_start = False, (), None
+
+    def _empty_box(self) -> int | None:
+        """The first box OK needs and is empty, if `required`."""
+        if not self.required:
+            return None
+        for index, box in enumerate(self.fields):
+            optional = "optional" in box.label.casefold()
+            if self._is_text(box) and not optional and not self.value(box.name).strip():
+                return index
+        return None
+
     def choice_label(self, box: Field) -> str:
         """What a choice box shows: its option's label."""
         value = self.value(box.name)
@@ -157,27 +228,36 @@ class ScreenForm:
         if name == CALCULATE and not self.calculated:
             self.problems = "Put the cursor in the box to calculate first."
             return
+        empty = self._empty_box() if name == OK else None
+        if empty is not None:  # a second dialog says which box (R9-I6)
+            box = self.fields[empty]
+            self._alert_box = empty
+            self.alert = ("Input error", "This box needs a value:", f"{empty + 1}. {box.label}")
+            return
         self.on_press(name)
 
     def key(self, binding: Binding) -> None:  # noqa: PLR0912 (one branch per key)
         """A key of the device's keypad or the computer's keyboard, or a tap's action
         (`form`: `tap:<n>`, `pick:<value>`, `press:<button>`, `keyboard`, `text:<value>`)."""
         action, arg = binding.action, binding.arg
+        if self.alert:  # only its OK: Enter, Esc or a tap, back to the empty box
+            if action in ("enter", "approximate", "escape") or (action, arg) == ("form", "alert"):
+                self.alert = ()
+                self.focus_on(self._alert_box)
+                self.selected = False
+            return
         if action == "form":
             self._form_action(arg)
             return
+        if self.listing and self._list_key(action):
+            return
         box = self.box
         if action == "escape":
-            if self.listing:
-                self.listing = False
-            else:
-                self.press(ESCAPE)
+            self.press(ESCAPE)
         elif action in ("tab", "shift_tab"):
             self.focus_on(self.focus + (1 if action == "tab" else -1))
         elif action in ("enter", "approximate"):
-            if self.listing:
-                self.listing = False
-            elif self.button is not None:
+            if self.button is not None:
                 self.press(self.button)
             elif self.live and box is not None and self._is_text(box):
                 self.press(CALCULATE)
@@ -186,33 +266,61 @@ class ScreenForm:
         elif box is None:  # a button: the arrows go along the buttons
             if action in ("left", "up", "right", "down"):
                 self.focus_on(self.focus + (1 if action in ("right", "down") else -1))
-        elif not self._is_text(box):
+        elif not self.arrow_focus and not self._is_text(box):
             toggled = action == "insert" and arg == " " and box.toggle
             if action in ("up", "left"):
                 self._choose(-1)
             elif action in ("down", "right") or toggled:
                 self._choose(1)
+        elif self.arrow_focus and action in ("up", "down") and not self.selected:
+            self.focus_on(self.focus + (1 if action == "down" else -1))  # round, buttons too
+        elif box.toggle:
+            if action in ("left", "right") or (action == "insert" and arg == " "):
+                self._choose(1)
+        elif box.choices:
+            if action == "right":  # ▶ opens the list (R9-I7)
+                self._open_list()
         else:
             self._text_key(box, action, arg)
+
+    def _list_key(self, action: str) -> bool:
+        """A key in an open list; False for one that closes it and goes on as usual."""
+        if action in ("up", "down"):
+            self._step_list(1 if action == "down" else -1)
+        elif action == "escape":
+            self._close_list(keep=False)
+        elif action in ("enter", "approximate", "select"):
+            self._close_list(keep=True)
+        else:
+            self._close_list(keep=True)
+            return False
+        return True
 
     def _form_action(self, arg: str) -> None:
         verb, _, rest = arg.partition(":")
         if verb == "tap" and rest.isdigit():
             index = int(rest)
             again = index == self.focus
+            was_open = self.listing
             self.focus_on(index)
             box = self.box
             if box is not None and box.toggle:
                 self._choose(1)
             elif box is not None and box.choices:
-                self.listing = not again or not self.listing
+                if not (again and was_open):  # one tap opens it (R9-I7)
+                    self._open_list()
             elif box is not None:
                 self.selected = not again  # a second tap puts the cursor at the end
             elif self.button is not None:
                 self.press(self.button)
+        elif verb == "vars" and rest.isdigit():  # a text box's ▸: the variables (R9-FU-I-c)
+            self.focus_on(int(rest))
+            if self.box is not None and self._is_text(self.box):
+                self._open_list(variables=True)
         elif verb == "pick" and self.box is not None:
             self._store(self.box.name, rest)
-            self.listing = False
+            self._list_start = None
+            self._close_list(keep=True)
         elif verb == "press":
             self.press(rest)
         elif verb == "keyboard":
@@ -220,6 +328,24 @@ class ScreenForm:
         elif verb == "text" and self.box is not None:
             self._store(self.box.name, rest)  # typed with the system keyboard
             self.cursor, self.selected = len(rest), False
+
+    def _move_key(self, text: str, action: str) -> None:
+        """An arrow, Home or End in a text box."""
+        if action in ("left", "right"):
+            if self.selected:  # off a selection: to its start (one before its end, R9-I4) or end
+                start = max(0, len(text) - 1) if self.arrow_focus else 0
+                self.cursor = start if action == "left" else len(text)
+            else:
+                step = -1 if action == "left" else 1
+                self.cursor = max(0, min(len(text), self.cursor + step))
+            self.selected = False
+        elif action in ("home", "end"):
+            self.cursor, self.selected = (0 if action == "home" else len(text)), False
+        elif self.arrow_focus:  # ▲ or ▼ off a selection only (R9-I5)
+            self.cursor, self.selected = len(text), False
+        else:  # to the box above or below
+            boxes = len(self.fields)
+            self.focus_on((self.focus + (1 if action == "down" else -1)) % boxes)
 
     def _text_key(self, box: Field, action: str, arg: str) -> None:  # noqa: PLR0912 (one branch per key)
         text = self.value(box.name)
@@ -253,20 +379,11 @@ class ScreenForm:
             elif self.cursor < len(text):
                 self._store(box.name, text[: self.cursor] + text[self.cursor + 1 :])
             self.selected = False
-        elif action == "clear":
-            self._store(box.name, "")
+        elif action == "clear":  # with `arrow_focus`, only what is before the cursor (R9-I4)
+            kept = text[self.cursor :] if self.arrow_focus and not self.selected else ""
+            self._store(box.name, kept)
             self.cursor, self.selected = 0, False
-        elif action in ("left", "right"):
-            if self.selected:  # off a selection: to its start or its end
-                self.cursor = 0 if action == "left" else len(text)
-            else:
-                step = -1 if action == "left" else 1
-                self.cursor = max(0, min(len(text), self.cursor + step))
-            self.selected = False
-        elif action in ("home", "end"):
-            self.cursor, self.selected = (0 if action == "home" else len(text)), False
-        elif action in ("up", "down"):  # to the box above or below
-            boxes = len(self.fields)
-            self.focus_on((self.focus + (1 if action == "down" else -1)) % boxes)
+        elif action in ("left", "right", "up", "down", "home", "end"):
+            self._move_key(text, action)
         elif action == "select_all":
             self.selected, self.cursor = True, len(text)

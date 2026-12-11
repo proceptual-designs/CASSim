@@ -115,6 +115,50 @@ def test_a_typed_bracket_closes_an_inner_one_before_stepping_over() -> None:
     assert editor.pos == len(editor.root)
 
 
+def test_a_typed_bracket_comes_with_its_pair_and_steps_over_it() -> None:
+    """Run 9, R9-D2: in `solve(|)` the typed `(` shows its `)` at once; `x+1`, then `)` steps
+    over the inner one and a second `)` over the pasted one."""
+    editor = _nspire_editor()
+    editor.insert_linear("solve(▮)", "▮")
+    editor.insert_text("(")
+    assert editor.linear() == "solve(())"
+    assert editor.pos == len("solve((")
+    editor.insert_text("x+1")
+    assert editor.linear() == "solve((x+1))"
+    editor.insert_text(")")
+    assert editor.pos == len("solve((x+1)")
+    editor.insert_text(")")
+    assert editor.linear() == "solve((x+1))"
+    assert editor.pos == len(editor.root)
+
+
+def test_a_stray_closing_bracket_adds_an_opening_one_at_the_start() -> None:
+    """Run 9, R9-D2: `abc)` shows `(abc)`; Left, then `)` gives `((abc))` with no step-over
+    (the cursor between the two closing brackets)."""
+    editor = _nspire_editor()
+    editor.insert_text("abc)")
+    assert editor.linear() == "(abc)"
+    assert editor.pos == len("(abc)")
+    editor.left()
+    editor.insert_text(")")
+    assert editor.linear() == "((abc))"
+    assert editor.pos == len("((abc)")
+
+
+def test_backspace_after_a_paired_bracket_takes_only_that_one() -> None:
+    """What the device does is not known: CASSim deletes only the bracket before the cursor."""
+    editor = _nspire_editor()
+    editor.insert_text("(")
+    editor.backspace()
+    assert editor.linear() == ")"
+
+
+def test_a_bracket_in_quotes_is_not_paired() -> None:
+    editor = _nspire_editor()
+    editor.insert_text('"a(')
+    assert editor.linear() == '"a('
+
+
 def test_other_devices_editors_do_not_step_over() -> None:
     editor = Editor()
     editor.insert_linear("f(▮)", "▮")

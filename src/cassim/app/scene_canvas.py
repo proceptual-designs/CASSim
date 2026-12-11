@@ -91,7 +91,7 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float =
             return cv.Path(elements, paint)
         case Box(x, y, width, height, stroke):
             return cv.Rect(x, y, width, height, paint=_paint(stroke, colours))
-        case Label(x, y, text, size, colour, align, line_height, width):
+        case Label(x, y, text, size, colour, align, line_height, width, rotate):
             alignment, text_align = _ALIGN[align]
             style = ft.TextStyle(
                 size=size * text_scale,
@@ -106,6 +106,7 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float =
                 alignment=alignment,
                 text_align=text_align,
                 max_width=float("inf") if width is None else width,
+                rotate=rotate,
             )
     msg = f"not a scene shape: {item!r}"
     raise TypeError(msg)
