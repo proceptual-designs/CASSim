@@ -73,9 +73,9 @@ Nothing here is done by the Deploy workflow or by an agent; ask Simon before eac
    | `n.cassim.app` | `https://noether.cassim.app/` |
    | `c.cassim.app` | `https://cauchy.cassim.app/` |
    | `p.cassim.app` | reserved for `pascal.cassim.app`; add it when Pascal ships |
-   | `s.cassim.app` | `https://scientific.cassim.app/` (optional, Simon to confirm) |
+   | `s.cassim.app` | `https://scientific.cassim.app/` |
 
-   For each: in the cassim.app zone, DNS ▸ Records ▸ Add record: type `AAAA`, name `n` (or `c`), IPv6 address `100::`, Proxied. Then Rules ▸ Redirect Rules ▸ Create rule (Single Redirect): when the hostname equals `n.cassim.app`, redirect dynamically to `concat("https://noether.cassim.app", http.request.uri.path)`, status 301, with Preserve query string ticked. The browser keeps a `#…` fragment across the redirect, so `n.cassim.app/#/doc=…` share links work. No short address is made for the retired `nspire.` and `classpad.` names.
+   For each: in the cassim.app zone, DNS ▸ Records ▸ Add record: type `AAAA`, name `n` (or `c`), IPv6 address `100::`, Proxied. Then Rules ▸ Redirect Rules ▸ Create rule (Single Redirect): when the hostname equals `n.cassim.app`, redirect dynamically to `concat("https://noether.cassim.app", http.request.uri.path)`, status 301, with Preserve query string ticked. The browser keeps a `#…` fragment across the redirect, so `n.cassim.app/#/doc=…` share links work. No short address is made for the retired `nspire.` and `classpad.` names. Done for `n`, `c` and `s` on 2026-12-12, at Simon's request (the three rules are the zone's Single Redirects).
 
 ## Consequences
 
