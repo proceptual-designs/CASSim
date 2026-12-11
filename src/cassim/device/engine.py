@@ -67,6 +67,7 @@ class GraphCompileOp(TypedDict):
     op: Literal["graph_compile"]
     name: str
     expression: str
+    variable: NotRequired[str]  # the expression's variable: x unless given (`GRAPH_VARIABLES`)
 
 
 class GraphCalcOp(TypedDict):
@@ -380,15 +381,23 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
 
 def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
-    # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table
-    if not re.fullmatch(r"[fy][1-9]\d?", graph_name):
+    # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
+    # other line types' r, x, xt and yt
+    if not re.fullmatch(r"(?:[fyrx]|xt|yt)[1-9]\d?", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
-    return {
+    op: GraphCompileOp = {
         "op": "graph_compile",
         "name": graph_name,
         "expression": _text(raw.get("expression"), "the graph expression"),
     }
+    variable = raw.get("variable", "x")
+    if variable not in GRAPH_VARIABLES:
+        msg = f"invalid graph variable {variable!r}"
+        raise EngineError(msg)
+    if variable != "x":
+        op["variable"] = str(variable)
+    return op
 
 
 def check_reply(raw: object) -> Reply:
@@ -479,8 +488,16 @@ def eval_op(line: str, *, approximate: bool) -> EvalOp:
     return {"op": "eval", "line": line, "approximate": approximate}
 
 
-def graph_compile_op(name: str, expression: str) -> GraphCompileOp:
-    return {"op": "graph_compile", "name": name, "expression": expression}
+# The variables a graph's expression may be in: x, or a ClassPad line's y (x=), t (xt=, yt=)
+# or θ (r=)
+GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ"})
+
+
+def graph_compile_op(name: str, expression: str, variable: str = "x") -> GraphCompileOp:
+    op: GraphCompileOp = {"op": "graph_compile", "name": name, "expression": expression}
+    if variable != "x":
+        op["variable"] = variable
+    return op
 
 
 def graph_calc_op(index: int, line: str, *, approximate: bool = False) -> GraphCalcOp:
@@ -524,8 +541,10 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     return Session(settings, dialect=dialect)
 
 
-def _compile_graph(session: Session, name: str, expression: str) -> GraphCompileReply:
-    definition = session.eval(f"{name}(x):={expression}")
+def _compile_graph(
+    session: Session, name: str, expression: str, of: str = "x"
+) -> GraphCompileReply:
+    definition = session.eval(f"{name}({of}):={expression}")
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
 
@@ -617,7 +636,11 @@ class EngineCore:
                         "hint": done.hint,
                     }
                 case "graph_compile":
-                    graph_compiles.append(_compile_graph(session, op["name"], op["expression"]))
+                    graph_compiles.append(
+                        _compile_graph(
+                            session, op["name"], op["expression"], op.get("variable", "x")
+                        )
+                    )
                 case "graph_calc":
                     graph_calcs.append(
                         graph_calc(

@@ -27,6 +27,8 @@ from cassim.devices.classpad.graph_table import (
     OLD_STYLES,
     START_FORMAT,
     STYLES,
+    TYPES,
+    Y_TYPE,
     GraphFormat,
 )
 from cassim.devices.classpad.main import LIMIT
@@ -71,6 +73,8 @@ class Graph:
     checked: bool = True
     style: str = NORMAL  # Style Settings' Graph Plot
     colour: str = ""  # its Line Color; "" is its place's
+    kind: str = Y_TYPE  # its line type (`graph_table.TYPES`)
+    expression2: str = ""  # a parametric line's yt
 
 
 def _graph_dict(graph: Graph) -> dict[str, Any]:
@@ -83,6 +87,10 @@ def _graph_dict(graph: Graph) -> dict[str, Any]:
         kept["style"] = graph.style
     if graph.colour:
         kept["colour"] = graph.colour
+    if graph.kind != Y_TYPE:
+        kept["type"] = graph.kind
+    if graph.expression2:
+        kept["expression2"] = graph.expression2
     return kept
 
 
@@ -253,6 +261,8 @@ def _graph_table(
             and isinstance(item.get("checked", True), bool)
             and OLD_STYLES.get(item.get("style", NORMAL), item.get("style", NORMAL)) in STYLES
             and item.get("colour", "") in ("", *COLOURS)
+            and item.get("type", Y_TYPE) in TYPES
+            and isinstance(item.get("expression2", ""), str)
         ):
             msg = "a Graph Editor entry is damaged"
             raise DocumentFileError(msg)
@@ -263,6 +273,8 @@ def _graph_table(
                 item.get("checked", True),
                 OLD_STYLES.get(item.get("style", NORMAL), item.get("style", NORMAL)),
                 item.get("colour", ""),
+                item.get("type", Y_TYPE),
+                item.get("expression2", ""),
             )
         )
     window = part.get("window")

@@ -3,14 +3,19 @@ line with Grid off, the line styles' patterns, Zoom ▸ Round and the Graph Edit
 
 from __future__ import annotations
 
+import math
+from typing import Any
+
 import flet.canvas as cv
+import pytest
 from tests.devices.classpad.test_classpad_main import define, hard, started
 
 from cassim.app import scene_canvas
+from cassim.devices.classpad import document
 from cassim.devices.classpad.graph_table import GraphFormat
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Segments
+from cassim.graph.scene import Fill, Polyline, Segments
 
 
 def dotted(app: ClassPadApp) -> list[Segments]:
@@ -58,3 +63,126 @@ def test_broken_thick_and_dot_plot_type_dash_as_the_device() -> None:
     assert paint.stroke_dash_pattern == [3.0, 3.0]
     function.style = "Normal"
     assert function.stroke("curve1").pattern == ()
+
+
+def typed(app: ClassPadApp, name: str, expression: str) -> None:
+    """Choose line `name` and store `expression` in it with EXE."""
+    app._graph_focus(name)
+    app._load_graph_2d(expression)
+    app.graph_rows[name][1].value = expression
+    app._graph_exe()
+    page: Any = app.page
+    page.run_tasks()
+
+
+def drawn_curves(app: ClassPadApp) -> tuple[Any, ...]:
+    app.graph.draw()
+    layer = app.graph.scene(308, 184).layer("curves")
+    assert layer is not None
+    return layer.shapes
+
+
+def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> None:
+    """Check 4, P12 (FR-GRAPH-002): r= on the empty y6 line makes it r6; the toolbar's type
+    button shows r=; EXE stores it and the next empty line reads r7; Clear All puts every line
+    back to y=. The x inequalities and y◆ are greyed, and so is xt= (its yt line)."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y6")
+    app.choose_graph_type("r=")
+    assert app.graph.named("y6").label == "r6"
+    assert app.graph_labels["y6"].value == "r6:"
+    assert app.graph_kind == "r="
+    typed(app, "y6", "2")
+    assert app.graph.named("y6").compiled is not None
+    assert app.graph_line == "y7"
+    assert app.graph.named("y7").label == "r7"
+    app.choose_graph_type("y>")
+    assert app.graph_labels["y7"].value == "y7>"
+    app.clear_graph_editor()
+    assert {f.kind for f in app.graph.functions} == {"y="}
+    assert app.graph_kind == "y="
+    for greyed in ("x>", "x<", "x≥", "x≤", "y◆", "xt="):
+        app.choose_graph_type(greyed)
+        assert app.graph_kind == "y="
+
+
+def test_polar_x_equals_and_parametric_lines_draw() -> None:
+    """Check 4, P12: r6=2 is a circle of radius 2 (θ from 0 to 2π); x8=y² a sideways
+    parabola; xt=3cos(t), yt=2sin(t) an ellipse (drawn from a document's lines)."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y6")
+    app.choose_graph_type("r=")
+    typed(app, "y6", "2")
+    (circle,) = drawn_curves(app)
+    window = app.graph.window
+    centre = window.to_screen(0, 0, 308, 184)
+    radius = 2 * 308 / (window.x_max - window.x_min)
+    assert all(
+        abs(math.hypot(x - centre[0], (y - centre[1]) * 184 / 308 * 308 / 184) - radius) < 1
+        for x, y in circle.points
+    )
+    typed(app, "y7", "θ")  # an r= line is in θ; the empty line after r6 is r7
+    spiral = app.graph.named("y7").compiled
+    assert spiral is not None
+    assert spiral(math.pi) == pytest.approx(math.pi)
+    app.tick_graph("y6", False)
+    app.tick_graph("y7", False)
+    app._graph_focus("y8")
+    app.choose_graph_type("x=")
+    typed(app, "y8", "y^2")
+    (parabola,) = drawn_curves(app)
+    at_one = window.to_screen(1, 1, 308, 184)
+    assert any(abs(x - at_one[0]) < 2 and abs(y - at_one[1]) < 2 for x, y in parabola.points)
+    assert min(x for x, _ in parabola.points) >= centre[0] - 1  # x = y² is never negative
+    function = app.graph.named("y8")
+    function.kind, function.expression = "xt=", "3cos(t)"
+    function.expression2 = "2sin(t)"
+    page: Any = app.page
+    page.run_task(app._define_graphs)
+    page.run_tasks()
+    assert function.label2 == "yt8"
+    (ellipse,) = drawn_curves(app)
+    right = window.to_screen(3, 0, 308, 184)
+    assert any(abs(x - right[0]) < 1 and abs(y - right[1]) < 1 for x, y in ellipse.points)
+
+
+def test_a_y_inequality_is_shaded_pale_with_a_dotted_edge_when_strict() -> None:
+    """Check 4, P12: y9>x shades the region above y = x in the line's colour, pale, and its
+    boundary is dotted; y≥ keeps a solid boundary and y< shades below."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y9")
+    app.choose_graph_type("y>")
+    typed(app, "y9", "x")
+    shapes = drawn_curves(app)
+    (fill,) = [s for s in shapes if isinstance(s, Fill)]
+    (edge,) = [s for s in shapes if isinstance(s, Polyline)]
+    assert edge.stroke.dotted
+    assert fill.colour == app.graph.colour("y9")
+    assert fill.opacity < 0.5
+    assert {y for _, y in fill.points[-2:]} == {0.0}  # up to the top
+    app._graph_focus("y9")
+    app.choose_graph_type("y≤")
+    page: Any = app.page
+    page.run_tasks()
+    shapes = drawn_curves(app)
+    (fill,) = [s for s in shapes if isinstance(s, Fill)]
+    (edge,) = [s for s in shapes if isinstance(s, Polyline)]
+    assert not edge.stroke.dotted
+    assert {y for _, y in fill.points[-2:]} == {184}
+
+
+def test_a_line_type_is_kept_in_a_document() -> None:
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y6")
+    app.choose_graph_type("r=")
+    typed(app, "y6", "2")
+    kept = document.loads(app._dump("T"))
+    (graph,) = kept.graphs
+    assert (graph.name, graph.kind, graph.expression) == ("y6", "r=", "2")
+    text = document.dumps("T", kept.settings, [], [document.Graph("y7", "x", kind="Wavy")])
+    with pytest.raises(document.DocumentFileError, match="Graph Editor"):
+        document.loads(text)

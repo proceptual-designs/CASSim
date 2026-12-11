@@ -445,6 +445,18 @@ def test_graph_compile_is_checked_and_returns_expression_errors() -> None:
         engine.apply(0, [{"op": "graph_compile", "name": "bad", "expression": "x"}])
 
 
+def test_graph_compile_takes_another_variable() -> None:
+    """A ClassPad r= line is in θ and an x= line in y (check 4, P12); only x, y, t and θ."""
+    engine = EngineCore()
+    reply = engine.apply(0, [graph_compile_op("r6", "2θ", "θ")])
+    compiled = reply.get("graph_compiles", [])[0]
+    assert compiled["error"] is None
+    assert compiled["source"] is not None
+    assert graph_compile_op("y1", "x") == {"op": "graph_compile", "name": "y1", "expression": "x"}
+    with pytest.raises(EngineError, match="invalid graph variable"):
+        engine.apply(0, [{"op": "graph_compile", "name": "x8", "expression": "z", "variable": "z"}])
+
+
 def test_remote_graph_compile_reaches_the_model_and_save_load_replays() -> None:
     remote = RemoteSession(0)
     engine = EngineCore()

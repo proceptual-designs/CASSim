@@ -91,6 +91,7 @@ from cassim.devices.classpad.graph_table import (
     GREY_COLOURS,
     GRID_COLOUR,
     GRID_OFF,
+    INEQUALITIES,
     STYLES,
     GraphFormat,
     GraphTable,
@@ -427,6 +428,7 @@ class ClassPadApp:
         self.device = False  # Handheld or Tablet: the skin is drawn
         self.app_menu_part = ft.ListView(expand=True)  # the application menu on the screen
         self.graph_line = "y1"  # the Graph Editor's selected line
+        self.graph_kind = "y="  # the line type the toolbar's button shows (check 4, P12)
         self.keyboard_before = True  # the soft keyboard to show again after the menu
         self.device_menu_row = ft.Container()  # the screen's menu bar (Handheld, Tablet)
         self.device_toolbar = ft.Container()  # and its toolbar
@@ -898,12 +900,25 @@ class ClassPadApp:
         self.refresh()
 
     def choose_graph_type(self, name: str) -> None:
-        """A line type from the palette or the `y=` button: the palette closes. CASSim's
-        Graph Editor has y= lines only, so `y=` changes nothing and the rest are greyed."""
+        """A line type from the palette or the toolbar's type button: the selected line takes
+        it (its label changes: `y6` to `r6`), the toolbar's button shows it, and an empty line
+        EXE moves to takes it too; the palette closes (check 4, P12)."""
         if name not in menus.BUILT_TYPES:
             return
         self.type_palette_open = False
+        self.graph_kind = name
+        function = self.graph.named(self.graph_line)
+        if function.kind != name:
+            old = function.label
+            function.kind = name
+            expression = self._graph_text().strip()
+            if function.expression or expression:  # defined again in its new variable
+                self.page.run_task(self._retype_graph, function.name, old, expression)
         self.refresh()
+
+    async def _retype_graph(self, name: str, old: str, expression: str) -> None:
+        await self.calculator.define_graph(old, "")  # the old name goes
+        await self._define_graph(name, expression)
 
     def _draw_type_palette(self) -> None:
         """The palette of line types, under the toolbar's ▼, three to a row (check 3, O7)."""
@@ -1023,7 +1038,11 @@ class ClassPadApp:
                     draw,
                     summary,
                     table,
-                    Tool("y=Type", lambda: self.choose_graph_type("y="), text="y="),
+                    Tool(
+                        "y=Type",
+                        lambda: self.choose_graph_type(self.graph_kind),
+                        text=self.graph_kind,
+                    ),
                     types,
                     view,
                     table_input,
@@ -1088,11 +1107,19 @@ class ClassPadApp:
         self.refresh()
 
     def clear_graph_editor(self) -> None:
-        """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined."""
+        """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined,
+        and its type back to `y=` (check 4, P13)."""
         for function in self.graph.functions:
             if function.expression:
                 self.define_graph(function.name, "")
+                if function.kind != "y=":  # its own name goes too: the line's is y again
+                    self.page.run_task(self.calculator.define_graph, function.label, "")
+            if function.expression2:
+                self.page.run_task(self.calculator.define_graph, function.label2, "")
+            function.kind, function.expression2 = "y=", ""
+            function.source2 = function.compiled2 = None
             self.graph_rows[function.name][1].value = ""
+        self.graph_kind = "y="
         self._load_graph_2d("")
         self.refresh()
 
@@ -1358,6 +1385,8 @@ class ClassPadApp:
             problem.value, problem.visible = function.error, bool(function.error)
             problem.color = theme.error
             label = self.graph_labels[function.name]
+            relation = function.kind[1:] if function.kind in INEQUALITIES else ":"
+            label.value = f"{function.label}{relation}"
             colour = self.graph.colour(function.name)
             # Black is the screen's ink: off the device the editor is on CASSim's panel, where
             # it would vanish in a dark theme, so it takes the panel's text colour
@@ -1471,7 +1500,9 @@ class ClassPadApp:
     async def _define_graph(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression = expression
-        source, error = await self.calculator.define_graph(name, expression)
+        source, error = await self.calculator.define_graph(
+            function.label, expression, function.variable
+        )
         function.define(source, error)
         if then_draw:
             self.graph.draw()
@@ -1484,9 +1515,14 @@ class ClassPadApp:
         for function in self.graph.functions:
             if function.expression:
                 source, error = await self.calculator.define_graph(
-                    function.name, function.expression
+                    function.label, function.expression, function.variable
                 )
                 function.define(source, error)
+            if function.expression2:
+                source, error = await self.calculator.define_graph(
+                    function.label2, function.expression2, function.variable
+                )
+                function.define2(source, error)
 
     def _zoom_items(self) -> list[ft.Control]:
         """The Zoom menu in the device's order, the Quick zooms in their own submenu (check 2,
@@ -4162,6 +4198,7 @@ class ClassPadApp:
             if not self.line_input:  # the line left is stored if it changed, as a blur does
                 self.define_graph(self.graph_line, self._graph_text(), only_changed=True)
             self.graph_line = name
+            self.graph_kind = self.graph.named(name).kind  # the toolbar's type button
             text = self.graph_rows[name][1].value or ""
             self.selection = (len(text), len(text))
             self._load_graph_2d(text)
@@ -4207,6 +4244,10 @@ class ClassPadApp:
         it is not drawn till the draw button (check 3, O16; tutorials check CT17)."""
         name = self.graph_line
         self.define_graph(name, self._graph_text())
+        names = [function.name for function in self.graph.functions]
+        at = names.index(name) + 1
+        if at < len(names) and not self.graph.functions[at].expression:
+            self.graph.functions[at].kind = self.graph.named(name).kind  # check 4, P12
         self._graph_line(1)
 
     def _draw_graph_line(self, name: str) -> None:
@@ -5114,7 +5155,8 @@ class ClassPadApp:
             name,
             self.calculator.settings,
             self.area.entries(),
-            [document.Graph(f.name, f.expression, f.checked, f.style, f.colour)
+            [document.Graph(f.name, f.expression, f.checked, f.style, f.colour, f.kind,
+                            f.expression2)
              for f in self.graph.functions if f.expression],
             (w.x_min, w.x_max, w.y_min, w.y_max),
             table=None if self.table_input == TableInput() else (
@@ -5184,6 +5226,7 @@ class ClassPadApp:
                 function = self.graph.named(saved.name)
                 function.expression, function.checked = saved.expression, saved.checked
                 function.style, function.colour = saved.style, saved.colour
+                function.kind, function.expression2 = saved.kind, saved.expression2
             self.graph_format = kept.graph_format
             self._fill_graph_fields()
             await self._define_graphs()
