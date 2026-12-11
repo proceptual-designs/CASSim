@@ -774,7 +774,7 @@
           "say": "Press [EXE].",
           "do": [{"key": "EXE"}],
           "done": {"result": "{x=-1-2·ⅈ,x=-1+2·ⅈ}"},
-          "why": "The selected line is worked out again in its place, now in Complex mode.",
+          "why": "The selected result's entry is worked out again on a new line, now in Complex mode.",
           "expect": "{x=-1-2·ⅈ,x=-1+2·ⅈ}"
         }
       ],

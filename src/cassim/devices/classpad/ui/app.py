@@ -4597,7 +4597,7 @@ class ClassPadApp:
         pair = self.area.pairs[index]
         action = key.action
         if action == kb.EXE:
-            self.rerun(index)
+            self.rerun(index, part)
         elif action == kb.BACKSPACE:
             if part == ENTRY:
                 self.start_editing(index, "")
@@ -4609,15 +4609,18 @@ class ClassPadApp:
             return False
         return True
 
-    def rerun(self, index: int) -> None:
-        """EXE on a selected entry or result: the pair is calculated again in its place, in
-        the settings now (CT22: Real to Cplx), and those below it."""
+    def rerun(self, index: int, part: str = ENTRY) -> None:
+        """EXE on a selected entry: the pair is calculated again in its place, in the settings
+        now (CT22: Real to Cplx), and those below it. On a selected result the pair's entry is
+        calculated again as a new pair at the bottom, the selected pair left as it was, as the
+        emulator does (check 4, P9)."""
         if self.busy:
             return
         self.chosen = None
         self.busy = True
         self.refresh()
-        self.page.run_task(self._execute, self.area.pairs[index].entry, index)
+        at = index if part == ENTRY else None
+        self.page.run_task(self._execute, self.area.pairs[index].entry, at)
 
     def convert_chosen(self) -> None:
         """0.5⇄½: the selected result as a fraction or a decimal, in its place; the Basic
@@ -5023,7 +5026,7 @@ class ClassPadApp:
         selected pair again in its place."""
         chosen = self._chosen()
         if chosen is not None:
-            self.rerun(chosen[0])
+            self.rerun(*chosen)
             return
         text = self._to_calculate()
         if not text or self.busy:

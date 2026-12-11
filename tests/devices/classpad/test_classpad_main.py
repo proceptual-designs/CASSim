@@ -2450,9 +2450,10 @@ def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
     assert [(p.entry, p.text) for p in app.area.pairs] == [("15*13", "195")]
 
 
-def test_exe_on_a_selected_result_calculates_its_entry_again_in_place() -> None:
-    """CT22: No Solution in Real; Real to Cplx; ▲ and EXE give the complex roots in the same
-    pair."""
+def test_exe_on_a_selected_result_calculates_its_entry_again_as_a_new_pair() -> None:
+    """CT22 and check 4 P9 (FR-CPD-001): No Solution in Real; Real to Cplx; ▲ (the result)
+    and EXE add a new pair at the bottom made from that pair's entry, the selected pair left
+    as it was, and the cursor on the empty entry line."""
     app = started()
     page: Any = app.page
     type_entry(app, "solve(x^2+2x+5=0,x)")
@@ -2461,8 +2462,24 @@ def test_exe_on_a_selected_result_calculates_its_entry_again_in_place() -> None:
     app.press(hard("▲"))
     app.press(hard("EXE"))
     page.run_tasks()
-    assert len(app.area.pairs) == 1
-    assert app.area.pairs[0].text == "{x=-1-2*ⅈ,x=-1+2*ⅈ}"
+    assert [(p.entry, p.text) for p in app.area.pairs] == [
+        ("solve(x^2+2x+5=0,x)", "No Solution"),
+        ("solve(x^2+2x+5=0,x)", "{x=-1-2*ⅈ,x=-1+2*ⅈ}"),
+    ]
+    assert (app.chosen, app.editing, app.entry.value) == (None, None, "")
+
+
+def test_exe_on_a_selected_entry_calculates_it_again_in_place() -> None:
+    """Check 4 P9: ▲ ▲ (the entry) and EXE: no new pair; the pair is worked out again."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "solve(x^2+2x+5=0,x)")
+    app.tap_tool("Real")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [p.text for p in app.area.pairs] == ["{x=-1-2*ⅈ,x=-1+2*ⅈ}"]
     assert app.chosen is None
 
 
