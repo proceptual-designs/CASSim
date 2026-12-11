@@ -283,6 +283,34 @@ POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, fl
         (8, 8),
     ),
     "slide": (_double_arrow(0), (8, 8)),
+    # an open hand over a label, text or a point (the device's, run 9, R9-J1, R9-J3)
+    "grab": (
+        (
+            (3, 11),
+            (3, 4),
+            (4.5, 4),
+            (4.5, 8),
+            (5, 8),
+            (5, 2),
+            (6.5, 2),
+            (6.5, 8),
+            (7, 8),
+            (7, 1),
+            (8.5, 1),
+            (8.5, 8),
+            (9, 8),
+            (9, 2),
+            (10.5, 2),
+            (10.5, 8),
+            (11, 8),
+            (11, 5),
+            (12.5, 5),
+            (12.5, 11),
+            (11, 15),
+            (5, 15),
+        ),
+        (8, 8),
+    ),
     "stretch": (_double_arrow(-pi / 4), (8, 8)),
 }
 
@@ -931,10 +959,11 @@ class CalculatorView:
             shape = self.graphs_view.pointer_at(x, y, moved=moved)
         self.pointer_shape = shape
 
-    def click_at(self, x: float, y: float) -> bool:
+    def click_at(self, x: float, y: float, *, ctrl: bool = False) -> bool:
         """A click by the keypad's pointer at (`x`, `y`) in the body's frame. Returns whether the
         page took it; a page that cannot place a click yet leaves it to the key's `select`.
-        An open menu lies over the page and takes every click, as a tap would."""
+        An open menu lies over the page and takes every click, as a tap would. `ctrl`: a
+        ctrl+click or a held centre key, which takes hold on a Graphs page (R9-G1)."""
         if self._menu_view is not None:
             hit = self.menu_click(x, y)
             if hit is not None:
@@ -948,7 +977,7 @@ class CalculatorView:
         ]:
             return self.statistics_view.click_at(x, y)
         if self.state.graphs is not None and self.body.controls == [self.graphs_view.control]:
-            return self.graphs_view.click_at(x, y)
+            return self.graphs_view.click_at(x, y, ctrl=ctrl)
         return self.history_click(x, y)
 
     def _pane_click(self, sheet: Spreadsheet, x: float, y: float) -> bool:

@@ -112,16 +112,17 @@ class TextObject:
 # ---- labels ---------------------------------------------------------------------------------
 
 
-def label_latex(entry: FunctionEntry, style: int) -> str:
+def label_latex(entry: FunctionEntry, style: int, body: str | None = None) -> str:
     """A graph's typeset label in its label style (R7-B8), drawn as soon as the graph is entered
-    (R8-B2: `f1(x)=x²`, style 3 of 5)."""
+    (R8-B2: `f1(x)=x²`, style 3 of 5); `body` in place of its function (a held curve's, R9-G2)."""
     name = rf"\mathbf{{{entry.name}}}"
+    latex = entry.latex if body is None else body
     return {
         1: name,
         2: f"{name}(x)",
         4: f"y={name}(x)",
-        5: f"y={entry.latex}",
-    }.get(style, f"{name}(x)={entry.latex}")
+        5: f"y={latex}",
+    }.get(style, f"{name}(x)={latex}")
 
 
 def label_text(entry: FunctionEntry, style: int) -> str:
@@ -221,26 +222,31 @@ def move_point(graphs: Graphs, index: int, x: float) -> None:
     item = graphs.objects[index]
     width, _ = graphs.viewport_size
     gx, _ = _graph_point(graphs, max(0.0, min(x, width)), 0)  # not off the plot
-    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,), item.label)
+    moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,), item.label, item.place)
     outcome = graph_analyze.result(graphs, moved)
     if outcome is None or outcome.point is None or not math.isfinite(outcome.point[1]):
         return  # no value there (root x left of 0): the point stays, and can still be dragged
+    before = graph_analyze.result(graphs, item)
+    if item.place is not None and before is not None and before.point is not None:
+        # a point dragged takes its label with it (R9-J2)
+        (px, py), (bx, by) = outcome.point, before.point
+        moved = replace(moved, place=(item.place[0] + px - bx, item.place[1] + py - by))
     graphs.objects[index] = moved
 
 
 def move_point_label(graphs: Graphs, index: int, x: float, y: float) -> None:
-    """Put the label of kept point `index` with its corner at screen point (x, y). It keeps
-    that place from its point, in pixels, and stays on the plot."""
-    from dataclasses import replace  # noqa: PLC0415
-
+    """Put the label of kept point `index` with its corner at screen point (x, y), kept on the
+    plot. It stays at that place in graph units when its point moves because a function
+    changed (R9-J1), and goes with the point when the point is dragged (R9-J2)."""
     from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
 
     viewport = _viewport(graphs)
-    for found, (sx, sy), _, _ in graph_analyze.point_labels(graphs, viewport):
+    for found, _, _, _ in graph_analyze.point_labels(graphs, viewport):
         if found == index:
             x = max(0.0, min(x, viewport.width - LABEL_EDGE[0]))
             y = max(0.0, min(y, viewport.height - LABEL_EDGE[1]))
-            graphs.objects[index] = replace(graphs.objects[index], label=(x - sx, y - sy))
+            place = _graph_point(graphs, x, y)
+            graphs.objects[index] = replace(graphs.objects[index], label=None, place=place)
             return
 
 
@@ -351,9 +357,10 @@ def region_objects(
     graphs: Graphs, corner: tuple[float, float], other: tuple[float, float]
 ) -> set[tuple[str, str]]:
     """What Select > Region takes with the rectangle from `corner` to `other` (graph units):
-    every whole object it touches, a graph whose curve crosses it, text that starts in it and
-    a kept point in it (R8-FU-3)."""
-    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+    every whole object it touches, a graph whose curve crosses it, text any part of which it
+    overlaps, a kept point in it (R8-FU-3, R9-B5), and a curve's label alone when the
+    rectangle touches the label but not its curve (R9-B5)."""
+    from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
 
     left, right = sorted((corner[0], other[0]))
     bottom, top = sorted((corner[1], other[1]))
@@ -379,14 +386,32 @@ def region_objects(
             values and min(values) < bottom and max(values) > top
         ):
             found.add(("graph", entry.name))
-    for index, item in enumerate(graphs.texts):
-        if inside(item.x, item.y):
+    width, height = graphs.viewport_size
+    (ax, ay), (bx, by) = (graphs.window.to_screen(*p, width, height) for p in (corner, other))
+    rectangle = (min(ax, bx), min(ay, by), abs(bx - ax), abs(by - ay))
+    for index in range(len(graphs.texts)):
+        if _overlaps(graph_pick.text_box(graphs, index)[0], rectangle):
             found.add(("text", str(index)))
+    for name, box in graphs.label_boxes.items():
+        if ("graph", name) not in found and _overlaps(box, rectangle):
+            found.add(("label", name))
     for index, item in enumerate(graphs.objects):
         outcome = graph_analyze.result(graphs, item)
         if outcome is not None and outcome.point is not None and inside(*outcome.point):
             found.add(("point", str(index)))
     return found
+
+
+def _overlaps(
+    box: tuple[float, float, float, float], other: tuple[float, float, float, float]
+) -> bool:
+    """Whether two screen boxes (left, top, width, height) share any part."""
+    return (
+        box[0] <= other[0] + other[2]
+        and other[0] <= box[0] + box[2]
+        and box[1] <= other[1] + other[3]
+        and other[1] <= box[1] + box[3]
+    )
 
 
 def marked_points(graphs: Graphs) -> list[tuple[float, float]]:

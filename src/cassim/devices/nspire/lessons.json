@@ -695,10 +695,18 @@
           "expect": "(2,4)"
         },
         {
-          "say": "The tool stays on: type −2 and press [enter], then 0 and [enter].",
-          "do": [{"key": "minus"}, {"key": "2"}, {"key": "enter"}, {"key": "0"}, {"key": "enter"}],
+          "say": "The tool has ended. Choose Analyze graph, then Intersection again, then type −2 and press [enter], then 0 and [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Analyze graph", "Intersection"]},
+            {"key": "minus"},
+            {"key": "2"},
+            {"key": "enter"},
+            {"key": "0"},
+            {"key": "enter"}
+          ],
           "done": {"holds": "point=(-1,1)"},
-          "why": "[esc] puts the tool away.",
+          "why": "With typed bounds the tool ends after its answer. With clicked bounds it stays on until [esc].",
           "expect": "(-1,1)"
         }
       ],

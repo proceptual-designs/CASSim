@@ -13,7 +13,7 @@ from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
 from cassim.device.editor_ast import row_from_text
-from cassim.device.engine import RemoteSession, graph_compile_op
+from cassim.device.engine import RemoteSession, graph_calc_op, graph_compile_op
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import (
@@ -34,7 +34,7 @@ from cassim.graph.sampling import (
     Window,
     sample_function,
 )
-from cassim.graph.scene import Dots, Label, Layer, Scene, Segments, Stroke
+from cassim.graph.scene import Box, Dots, Label, Layer, Scene, Segments, Stroke
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -244,12 +244,14 @@ class Graphs:
         ]
         return f"f{max(numbers, default=0) + 1}"
 
-    def add_function(self) -> FunctionEntry:
+    def add_function(self, free: frozenset[str] = frozenset()) -> FunctionEntry:
+        """A new empty entry with the next free name; `free`: names just deleted, free though
+        the engine may not have said so yet."""
         if self._next_name > _MAX_FUNCTION_NUMBER:
             msg = "all graph function slots are in use"
             raise ValueError(msg)
         name = f"f{self._next_name}"
-        while self.session.is_defined(name) or name in self._reserved_names:
+        while name not in free and (self.session.is_defined(name) or name in self._reserved_names):
             self._next_name += 1
             if self._next_name > _MAX_FUNCTION_NUMBER:
                 msg = "all graph function slots are in use"
@@ -508,6 +510,15 @@ class Graphs:
         )
         return scene
 
+    def held_label(self, index: int) -> tuple[str, Callable[[float], float] | None] | None:
+        """While curve `index` is held and would change: the typeset function its label shows
+        live, and the moved curve (the label goes with it), as on the device (R9-G2)."""
+        text = graph_drag.held_text(self, index)
+        if text is None:
+            return None
+        latex = label_latex(row_from_text(text), self.session.is_defined)
+        return latex, graph_drag.held_function(self, index)
+
     def tool_shapes(self, viewport: Viewport) -> tuple[Shape, ...]:
         """The scene's top layer: what a tool, a held curve or an axis value being typed shows.
         The view redraws it alone while the mouse moves an Analyze Graph line."""
@@ -530,8 +541,10 @@ class Graphs:
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
         colour = function_colour(entry.name)
         held = graph_drag.held_index(self)
-        if not entry.visible or (held is not None and self.functions[held] is entry):
-            colour = "axis"  # hidden, or held by the pointer: drawn grey where it was
+        if held is not None and self.functions[held] is entry:
+            return ()  # held: the curve itself moves, drawn by the tool layer (R9-G2)
+        if not entry.visible:
+            colour = "axis"  # hidden: grey while Hide/Show is on
         elif ("graph", entry.name) in self.selected:
             colour = "grid"
         mesh = ROUGH if rough else FINE
@@ -642,9 +655,20 @@ class Graphs:
 
     def delete_all(self) -> None:
         """Actions > Delete all, once confirmed (R8-B5): every graph, its label and everything
-        put on the plot go; the window and the axes stay. The functions stay defined in the
-        Problem (not checked on the device)."""
+        put on the plot go; the window and the axes stay. The functions are deleted from the
+        Problem too, so the next one entered is f1 again (R9-B4: the var list shows `<none>`);
+        ctrl+Z defines them again."""
         self.remember()
+        names = [entry.name for entry in self.functions if entry.expression]
+        if names:
+            command = f"DelVar {','.join(names)}"
+            if isinstance(self.session, RemoteSession):
+                # answered as a Calculate with no text to put it by (`place_calculation`)
+                self.session.outbox.append(graph_calc_op(-1, command))
+            else:
+                self.session.eval(command)
+            self._reserved_names -= set(names)
+        self._next_name = 1
         self.functions = []
         self.attributes.clear()
         self.label_places.clear()
@@ -653,7 +677,7 @@ class Graphs:
         self.objects.clear()
         self.selected.clear()
         self.tools.tool = None
-        self._new_empty_entry()
+        self._new_empty_entry(frozenset(names))
 
     def delete_selected(self) -> bool:
         """The keypad's del with a Region selection (R8-FU-3): the selected graphs with their
@@ -662,6 +686,8 @@ class Graphs:
             return False
         self.remember()
         names = {which for kind, which in self.selected if kind == "graph"}
+        # a curve's label selected alone: del takes only the label (R9-B5)
+        self.hidden_labels |= {which for kind, which in self.selected if kind == "label"}
         texts = {int(which) for kind, which in self.selected if kind == "text"}
         points = {int(which) for kind, which in self.selected if kind == "point"}
         self.functions = [entry for entry in self.functions if entry.name not in names]
@@ -676,25 +702,41 @@ class Graphs:
             if n not in points and not names & set(item.names)
         ]
         self.selected.clear()
+        if self.tools.tool is graph_tools.Tool.REGION:
+            self.tools.tool = None  # del ends Select > Region (R9-B5)
         if not any(not entry.expression for entry in self.functions):
             self._new_empty_entry()
         self.active_index = min(self.active_index, len(self.functions) - 1)
         return True
 
-    def _new_empty_entry(self) -> None:
+    def _new_empty_entry(self, free: frozenset[str] = frozenset()) -> None:
         """An empty entry row with the next free name, at the end."""
         try:
-            self.add_function()
+            self.add_function(free)
         except ValueError:
             return
         self.active_index = len(self.functions) - 1
 
     def _text_shapes(self, viewport: Viewport) -> tuple[Shape, ...]:
         window = viewport.window
-        return tuple(
+        texts = tuple(
             Label(*window.to_screen(item.x, item.y, viewport.width, viewport.height), item.text, 13)
             for item in self.texts
         )
+        return (*texts, *self._selection_shapes())
+
+    def _selection_shapes(self) -> tuple[Shape, ...]:
+        """A box round each selected text, curve label or point's label (a selected curve is
+        drawn pale instead): R8-B5, R9-B5, R9-G1."""
+        from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
+        boxes: list[Shape] = []
+        drawn = {(kind, which): box for kind, which, box, _ in graph_pick.boxes(self)}
+        for kind, which in self.selected:
+            box = drawn.get((graph_pick.POINT_LABEL if kind == "point" else kind, which))
+            if box is not None and kind != "graph":
+                boxes.append(Box(*box, Stroke("grid", 2)))
+        return tuple(boxes)
 
 
 def _grid_shapes(

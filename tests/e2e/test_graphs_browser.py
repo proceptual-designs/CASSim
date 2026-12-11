@@ -128,7 +128,7 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
 ) -> None:
     """TIN-G4, FR-GRAPH-008 (Simon, 2026-12-05): over x^2 in Computer view, the vertex shows
     the four-way arrow (a drag moves the curve), the arm the diagonal one (a drag stretches it),
-    the label the four-way arrow, a traced point left-right, and empty space the plot's own
+    the label and a traced point an open hand (R9-J3), and empty space the plot's own
     cursor (its right-click is CASSim's menu). A right-click on what a drag moves is CASSim's
     menu too, not the browser's. Places are for this window: the plot runs from (340, 37) to
     (1084, 648), with the origin at (712, 343)."""
@@ -173,8 +173,8 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
     cursor_at(712, 343, "move")  # the vertex
     cursor_at(656, 240, "nesw-resize")  # the arm, x = -1.5
     cursor_at(600, 500, "context-menu")  # empty space
-    cursor_at(749, 297, "ew-resize")  # the traced point (1, 1)
-    cursor_at(820, 143, "move")  # the label
+    cursor_at(749, 297, "grab")  # the traced point (1, 1): an open hand (R9-J3)
+    cursor_at(820, 143, "grab")  # the label
     app.page.mouse.click(820, 143, button="right")
     app.page.wait_for_function("() => window.contextResults.length > 0")
     assert app.page.evaluate("() => window.contextResults[0]")  # CASSim's menu, not the browser's

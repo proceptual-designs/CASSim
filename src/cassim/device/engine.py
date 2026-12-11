@@ -500,7 +500,7 @@ def graph_calc(
     return {"index": index, "text": None, "error": done.error}
 
 
-_ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b)")
+_ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b|\bdelvar\b)")
 
 
 def _assigns(line: str) -> bool:

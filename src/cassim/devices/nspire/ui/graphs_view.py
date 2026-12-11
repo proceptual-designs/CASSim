@@ -86,10 +86,11 @@ _HANDLE = {
 # takes the same shapes (`graph_drag.hover`). Empty space keeps the context-menu cursor: the web
 # page reads it to leave a right-click to CASSim's menu (`cassim.app.context_menu`).
 _CURSORS = {
-    "drag_point": ft.MouseCursor.RESIZE_LEFT_RIGHT,
-    "drag_pointlabel": ft.MouseCursor.MOVE,
-    "drag_text": ft.MouseCursor.MOVE,
-    "drag_label": ft.MouseCursor.MOVE,
+    # a label, text or a point: the device's open hand (emulator check 6, run 9, R9-J1, R9-J3)
+    "drag_point": ft.MouseCursor.GRAB,
+    "drag_pointlabel": ft.MouseCursor.GRAB,
+    "drag_text": ft.MouseCursor.GRAB,
+    "drag_label": ft.MouseCursor.GRAB,
     "drag_curve": ft.MouseCursor.MOVE,
 }
 PAN = "pan"  # a drag on a handle that found nothing to take where it started
@@ -463,11 +464,12 @@ class GraphsView:
             return None
         return x_plot, y_plot
 
-    def click_at(self, x: float, y: float) -> bool:
+    def click_at(self, x: float, y: float, *, ctrl: bool = False) -> bool:
         """A click by the keypad's pointer at (x, y) in the view's frame. On the plot it is a
-        tool's tap, or with no tool on it takes hold of what is under it, or of the plane (or
-        lets go what it holds: `graph_drag.grab`); on the entry line or the table it is left to
-        the centre key's `select`."""
+        tool's tap; with no tool on, a plain click selects what is under it, and a ctrl+click
+        (or a held centre key) takes hold of it, or of the plane (run 9, R9-G1); a click while
+        something is held lets it go (`graph_drag.grab`). On the entry line or the table it is
+        left to the centre key's `select`."""
         graphs = self._graphs
         here = self._on_plot(x, y)
         if graphs is None:
@@ -477,8 +479,12 @@ class GraphsView:
                 return False
             self._act("graphs", "release:")  # a click off the plot lets go too
             return True
-        verb = "tap" if graphs.tools.tool is not None else "grab"
-        self._act("graphs", f"{verb}:{here[0]:.17g},{here[1]:.17g}")
+        if graphs.tools.tool is not None:
+            self._act("graphs", f"tap:{here[0]:.17g},{here[1]:.17g}")
+        elif ctrl or graphs.tools.grab is not None:
+            self._act("graphs", f"grab:{here[0]:.17g},{here[1]:.17g}")
+        else:
+            self._act("graphs", f"select:keypad,{here[0]:.17g},{here[1]:.17g}")
         return True
 
     def pointer_at(self, x: float, y: float, *, moved: bool = True) -> str:
@@ -494,7 +500,7 @@ class GraphsView:
             if here is not None and moved:
                 self._act("graphs", f"move:{here[0]:.17g},{here[1]:.17g}")
             if held.target is not None and held.target[0] != graph_drag.PLANE:
-                return graph_drag.SLIDE if held.target[0] == graph_pick.POINT else graph_drag.MOVE
+                return graph_drag.GRAB  # a label, text or a point: a hand (R9-J1)
             if held.target is None:
                 return graph_drag.STRETCH if self._stretching(held) else graph_drag.MOVE
             return graph_drag.MOVE  # the plane
@@ -667,14 +673,15 @@ class GraphsView:
                 continue
             if entry.name in graphs.hidden_labels:
                 continue  # deleted from its own menu, or Label off in the graph's
-            point = self._label_point(entry.compiled, graphs.window)
+            live = graphs.held_label(graphs.functions.index(entry))  # held: shown as it goes
+            point = self._label_point((live and live[1]) or entry.compiled, graphs.window)
             if point is None:
                 continue
             x, y = point
             colour = colours[function_colour(entry.name)]
             found_style = graphs.attributes.get(entry.name)
             style = found_style.label if found_style else graph_actions.DEFAULT_LABEL_STYLE
-            latex = graph_actions.label_latex(entry, style)
+            latex = graph_actions.label_latex(entry, style, live[0] if live else None)
             size = _LABEL_SIZE * max(self.scale(), self.text_scale())
             key = (latex, colour, size)
             found = self._labels.get(entry.name)
@@ -696,7 +703,8 @@ class GraphsView:
             )
             label.top = max(_LABEL_MARGIN, min(y - 1.6 * size, self._plot_height - 1.7 * size))
             placed = graphs.label_places.get(entry.name)
-            if placed is not None:  # dragged there; out of the window it goes back by its curve
+            # dragged there; out of the window it goes back by its curve
+            if placed is not None and live is None:
                 px, py = graphs.window.to_screen(*placed, self._width, self._plot_height)
                 if 0 <= px <= self._width - _LABEL_MARGIN and 0 <= py <= self._plot_height - 12:
                     label.left, label.top = px, py
@@ -1026,12 +1034,16 @@ class GraphsView:
         position = event.local_position
         self._finger_until = 0.0  # it lifted
         table = None if self._graphs is None else self._graphs.table
-        if table is not None and table.focused:
+        focusing = table is not None and table.focused
+        if focusing:
             self._act("graphs", "table_focus:graph")  # a tap on the plot gives it the keys
         if self._tool_active and position is not None:
             self._act("graphs", f"tap:{position.x:.17g},{position.y:.17g}")
         elif self._graphs is not None and self._graphs.axis_edit is not None:
             self._act("graphs", "axis_tap:")  # a click off the picked axis value lets it go
+        elif position is not None and not focusing:
+            # a plain click selects what is under it (pale), or drops the selection (R9-G1)
+            self._act("graphs", f"select:{self._by()},{position.x:.17g},{position.y:.17g}")
 
     def _context(self, event: ft.TapEvent | ft.LongPressStartEvent, *, empty: str = "plot") -> None:
         """A right click or a long press on the plot that no handle took: the menu of the

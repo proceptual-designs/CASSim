@@ -144,8 +144,9 @@ def test_an_axis_is_taken_only_when_nothing_else_is_in_reach() -> None:
 
 
 def test_the_keypad_grab_takes_a_label_and_the_arrows_move_it_as_one_undo_step() -> None:
-    """FR-GRAPH-008: with the keypad's pointer on a curve's label, a click takes the label (not
-    the curve under it); the arrows move it; Enter lets it go; ctrl+Z puts it back."""
+    """FR-GRAPH-008: with the keypad's pointer on a curve's label, ctrl+click takes the label
+    (not the curve under it); the arrows move it about a pixel a press (1/320 of the width,
+    R9-G2); Enter lets it go; ctrl+Z puts it back."""
     from cassim.device.keys import Binding  # noqa: PLC0415
 
     graphs = _graphs([lambda x: 0.0])
@@ -158,13 +159,14 @@ def test_the_keypad_grab_takes_a_label_and_the_arrows_move_it_as_one_undo_step()
     graph_drag.key(graphs, Binding("enter"))
     assert graphs.tools.grab is None
     moved = graphs.label_places["f1"]
-    assert graphs.window.to_screen(*moved, WIDTH, HEIGHT)[0] == pytest.approx(110)
+    assert graphs.window.to_screen(*moved, WIDTH, HEIGHT)[0] == pytest.approx(100 + 4 * WIDTH / 320)
     assert graphs.functions[0].expression == "x"  # the curve was not touched
     assert graphs.undo()
     assert "f1" not in graphs.label_places
 
 
-def test_esc_puts_a_held_label_back() -> None:
+def test_esc_lets_a_held_label_go_where_it_is() -> None:
+    """R9-G4: Esc lets what is held go and keeps the move; ctrl+Z takes it back."""
     from cassim.device.keys import Binding  # noqa: PLC0415
 
     graphs = _graphs([lambda x: 0.0])
@@ -173,8 +175,10 @@ def test_esc_puts_a_held_label_back() -> None:
     graph_drag.key(graphs, Binding("down"))
     assert "f1" in graphs.label_places
     graph_drag.key(graphs, Binding("escape"))
+    assert graphs.tools.grab is None
+    assert "f1" in graphs.label_places
+    assert graphs.undo()
     assert "f1" not in graphs.label_places
-    assert not graphs.can_redo
 
 
 def test_with_dragging_graphs_off_a_curve_is_not_taken_but_a_label_is() -> None:

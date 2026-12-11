@@ -738,7 +738,9 @@ class App:
             else:
                 self.keep(name)  # a keypad key, run when the engine is free
             return
-        self.pointer.hide()  # a key press puts the pointer away
+        if name not in self.state.keypad_keys.modifiers:
+            # a key press puts the pointer away; ctrl stays for a ctrl+click (R9-G1)
+            self.pointer.hide()
         self.state.press_keypad(name)
         self.refresh()
 
@@ -790,14 +792,20 @@ class App:
 
     def on_stick(self, event: str, dx: float, dy: float) -> None:
         """The centre key as a joystick (see `Keypad.on_stick`). A tap with the pointer showing
-        clicks where it is; with it hidden, the key does its usual `select`."""
+        clicks where it is; with it hidden, the key does its usual `select`. After the keypad's
+        ctrl, or held down (`hold`), the click is a ctrl+click: on a Graphs page it takes hold
+        of what is under the pointer, where a plain click only selects it (run 9, R9-G1)."""
         pointer = self.pointer
-        if event == "tap":
+        if event in ("tap", "hold"):
             place = pointer.click()
+            ctrl = event == "hold" or self.state.pending == "ctrl"
             if place is None:
-                self.press(STICK_KEY)
+                if event == "tap":
+                    self.press(STICK_KEY)
             elif not self.busy:
-                if not self.view.click_at(*place):
+                if ctrl:
+                    self.state.clear_pending()
+                if not self.view.click_at(*place, ctrl=ctrl):
                     # no hit test on this page, or its sizes not in yet: select as before
                     self.state.press_keypad(STICK_KEY)
                 self.refresh()

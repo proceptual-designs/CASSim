@@ -432,18 +432,22 @@ def point_at(app: Any, x: float, y: float) -> None:
 
 def test_in_handheld_view_the_pointer_takes_a_label_moves_it_and_lets_it_go():
     """TIN-G7, FR-GRAPH-008 (Simon, 2026-12-05: "the keypad mouse/touchpad needs to work more
-    like a real mouse"): a click of the centre key on a label takes hold of it; moving the
-    pointer drags it; the arrows move it a step; the centre key lets it go, with the pointer
-    showing or hidden; ctrl+Z puts it back. Handheld view is scaled: the pointer's place is
-    in the view's frame, as the plot's handles are."""
+    like a real mouse"): a plain click of the centre key on a label only selects it; holding
+    the centre key takes hold of it (R9-G1); moving the pointer drags it; the arrows move it a
+    step; the centre key lets it go, with the pointer showing or hidden; ctrl+Z puts it back.
+    Handheld view is scaled: the pointer's place is in the view's frame, as the plot's handles
+    are."""
     app, page, graphs = graphs_app()
     assert app.state.scale != 1
     left, top, _, _ = app.view.graphs_view._label_boxes["f1"]
     point_at(app, left + 5, top + 5)
     assert app.view.pointer_shape == ""  # it has not moved over the label yet
     app.pointer_moved()
-    assert app.view.pointer_shape == "move"  # a click and a move here would move the label
+    assert app.view.pointer_shape == "grab"  # an open hand over a label (R9-J3)
     app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is None  # a plain click selects
+    assert graphs.selected == {("label", "f1")}
+    app.on_stick("hold", 0, 0)
     held = graphs.tools.grab
     assert held is not None
     assert held.target == ("label", "f1")
@@ -465,16 +469,19 @@ def test_in_handheld_view_the_pointer_takes_a_label_moves_it_and_lets_it_go():
 
 
 def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
-    """FR-GRAPH-008: a click on the parabola's arm takes it (the arrow shows the stretch), the
-    curve follows the pointer and is rewritten at the next click; a click on empty space takes
-    the plane, which pans as the pointer moves, and Esc puts it back (decision 0034 item 22)."""
+    """FR-GRAPH-008, R9-G1: ctrl then a click on the parabola's arm takes it (the arrow shows
+    the stretch), the curve follows the pointer and is rewritten at the next click; ctrl+click
+    on empty space takes the plane, which pans as the pointer moves, and Esc lets it go with
+    the pan kept (R9-G1: "the pan stayed")."""
     app, page, graphs = graphs_app()
     width, height = graphs.viewport_size
     arm = graphs.window.to_screen(-2.5, 6.25, width, height)  # the left arm: no label there
     point_at(app, *arm)
     app.pointer_moved()
     assert app.view.pointer_shape == "stretch"
+    app.press("ctrl")
     app.on_stick("tap", 0, 0)
+    assert not app.state.pending
     assert graphs.tools.grab is not None
     assert graphs.tools.grab.target is None  # the curve
     app.pointer.y -= 10
@@ -490,6 +497,8 @@ def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
     app.pointer_moved()
     assert app.view.pointer_shape == ""
     app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is None  # a plain click on nothing takes nothing
+    app.on_stick("hold", 0, 0)
     assert graphs.tools.grab is not None
     assert graphs.tools.grab.target == ("plane", "")
     app.pointer.x += 20
@@ -498,4 +507,4 @@ def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
     assert graphs.window.x_min < window.x_min  # the plane moved right with the pointer
     app.press("esc")
     assert graphs.tools.grab is None
-    assert graphs.window == window
+    assert graphs.window != window
