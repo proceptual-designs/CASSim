@@ -21,8 +21,8 @@ Each key does what its face says. The small yellow label above a key is its **SH
 - **MODE** chooses 1 COMP (calculations), 2 STAT (statistics) or 3 VERIF (true or false). With the TABLE extra on (see below), 4 is TABLE (a table of values). **SHIFT MODE** opens SETUP.
 - **SHIFT 9** (CLR) resets the setup, clears the memories, or both. Press = to confirm or AC to cancel.
 - **SHIFT AC** (OFF) switches the calculator off; **ON** (or `o` on the keyboard) switches it on again.
-- The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations (▲ reaches the last 15, as on the fx-82) and ◀ ▶ let you edit the last one.
-- **SHIFT RCL** (STO) then a letter adds →A to the end of the line and works it out: 2 STO A shows 2→A and puts 2 in A. After an answer it stores the answer (Ans→A).
+- The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations (as on the fx-82, how far back ▲ reaches depends on how long the calculations are: about the last 15 short ones, or 7 long ones) and ◀ ▶ let you edit the last one.
+- **SHIFT RCL** (STO) then a letter adds →A to the end of the line and works it out: 2 STO A shows 2→A and puts 2 in A. After an answer it stores the answer (Ans→A); on an empty line (after AC) it does nothing.
 - **SHIFT .** (Ran#) gives a random number in thousandths: a decimal such as 0.766 in LineO, and a fraction such as 383/500 in MathO (S⇔D gives the decimal).
 
 ## Answers

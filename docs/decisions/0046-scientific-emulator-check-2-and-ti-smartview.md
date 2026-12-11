@@ -74,3 +74,19 @@ Not changed, and why:
 - **HP 10s Rec(2,60)** (C5): the emulator stores 0.999999999… (Ans−1 is −1.19×10⁻¹³). CASSim keeps `1`: a floating-point error is not copied.
 - **HP 10s Rec(1,90)** (C4): the emulator showed Syntax ERROR while storing E and F; taken as an emulator fault. CASSim keeps `0`, F `1`.
 - **TI-34 MANSIMP** (F4 to F6): waits for Simon; check 4 asks how unsimplified fractions add, multiply and simplify.
+
+## Check 4 (2026-12-11)
+
+Emulator check 4 (2026-12-11; `docs/testing/emulator-scientific4-results.md` in the evidence repository, shots in `scientific-shots-4/`) asked the questions check 3 left. CASSim now follows it; the tests are `tests/devices/scientific/test_scientific_check4.py`.
+
+Changed:
+
+- **fx-82 and SX-II history** (A1, B3): the history is limited by memory, not a count. The fx-82 reaches 15 short calculations (`26` … `40`) but only 7 long ones (`123456789×987654321` and the like); the SX-II reaches 16 short ones. CASSim models this as an approximation: each calculation costs its entry's length in items plus 14, and the oldest go once the total passes 240 on the fx-82 or 256 on the SX-II. That reproduces all three counts; other lengths are a guess. The other calculators keep 30. This replaces check 3's "15 calculations".
+- **STO on an empty line** (A2): after AC, SHIFT RCL then a letter shows nothing and stores nothing (A keeps its value). STO on an answer is still `Ans→A`. The SX-II is taken to do the same (not seen).
+- **TI-30XS surd order** (E1): in a sum of a surd and a rational the surd comes first: `(1+√2)÷2` is `(√2+1)/2`, stacked. CASSim puts the rational term last in every exact surd form (the TI-30XS and the surds extra).
+- **TI errors** (E2): on `DIVIDE BY 0` (and any other error from the home screen) 2nd quit does nothing; clear goes back to the home screen with the entry (`1÷0`) kept for editing, which CASSim already did. STAT and FRQ DOMAIN errors still go to the data editor (check 3).
+- **EL-531 SET UP** (D1): in NORM1 and NORM2 the menu shows `0:FSE` and an unnumbered `TAB` whose key does nothing; `1:TAB` is offered once FIX, SCI or ENG is set.
+
+Already matched: `Sx=Error` with frequencies that are not whole (E3; σx is given), and A3, B1, B2, F3, F4, F5, F7. Not changed: the TI-30XS showed σx as `0.856956825` (the line fits 16 characters with its `4↑` label); CASSim shows `0.8569568251`.
+
+**TI-34 MANSIMP** (F1, F2, F6): settled by check 4, not built (it waits for Simon). With MANSIMP, adding and subtracting use the lowest common denominator and do not then simplify: `1/6+1/3` and `2/3−1/6` are `↓3/6`, `1/4+1/6` is `5/12` (already in lowest terms, so no `↓`). Products multiply straight across: `3/4×2/3` is `↓6/12`. ▸simp divides by the smallest prime factor and shows `Fac=` (`Fac=2` `↓3/6`, then `Fac=3` `1/2`); ▸simp n divides by n with no `Fac=` (`6/12▸simp 6` is `1/2`). Mixed numbers are kept (`↓1 2/4`), and `ans×2` after `5/12` is `↓10/12`.
