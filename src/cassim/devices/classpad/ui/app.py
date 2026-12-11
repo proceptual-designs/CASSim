@@ -231,6 +231,8 @@ class ClassPadApp:
         self.screen_form: ScreenForm | None = None
         self.form_scroll = form_view.FormScroll()
         self.form_layer = ft.Container(visible=False, left=0, top=0, right=0)
+        self.type_palette = ft.Container(visible=False)  # the Graph Editor's ▼ beside y= (O7)
+        self.type_palette_open = False
         self._reopen: Callable[[dict[str, str]], object] | None = None
         self.lesson_form = False
         self.saved = SavedDocuments(
@@ -495,6 +497,7 @@ class ClassPadApp:
                         ],
                         spacing=0,
                     ),
+                    self.type_palette,
                     self.form_layer,
                 ],
                 fit=ft.StackFit.EXPAND,
@@ -881,9 +884,66 @@ class ClassPadApp:
                 self._tool("Graph (not built yet)", None, icon=ft.Icons.SHOW_CHART),
             ]
         self.device_toolbar.content = ft.Row(tools, spacing=px(3))
+        self._draw_type_palette()
         self.device_toolbar.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(2))
         self.device_toolbar.bgcolor = theme.sheet_header
         self.device_toolbar.border = ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge))
+
+    def toggle_type_palette(self) -> None:
+        """The Graph Editor's ▼ beside `y=`: the palette of line types opens, or closes."""
+        self.type_palette_open = not self.type_palette_open
+        self.refresh()
+
+    def choose_graph_type(self, name: str) -> None:
+        """A line type from the palette or the `y=` button: the palette closes. CASSim's
+        Graph Editor has y= lines only, so `y=` changes nothing and the rest are greyed."""
+        if name not in menus.BUILT_TYPES:
+            return
+        self.type_palette_open = False
+        self.refresh()
+
+    def _draw_type_palette(self) -> None:
+        """The palette of line types, under the toolbar's ▼, three to a row (check 3, O7)."""
+        shown = (
+            self.type_palette_open
+            and self.app_name == GRAPH_APP
+            and self.active_window == menus.EDITOR_WINDOW
+        )
+        self.type_palette_open = shown
+        self.type_palette.visible = shown
+        if not shown:
+            return
+        theme, px = self.theme, self.plan.px
+
+        def cell(name: str) -> ft.Control:
+            built = name in menus.BUILT_TYPES
+            return ft.Container(
+                ft.Text(
+                    name, size=px(11), color=theme.screen_text if built else theme.menu_disabled
+                ),
+                width=px(34),
+                height=px(20),
+                alignment=ft.Alignment.CENTER,
+                bgcolor=theme.screen,
+                border=ft.Border.all(1, theme.chip_edge),
+                border_radius=px(3),
+                tooltip=name if built else f"{name} (not built yet)",
+                on_click=(lambda _, name=name: self.choose_graph_type(name)) if built else None,
+                ink=False,
+            )
+
+        names = list(menus.GRAPH_TYPES)
+        rows = [names[at : at + 3] for at in range(0, len(names), 3)]
+        self.type_palette.content = ft.Column(
+            [ft.Row([cell(name) for name in row], spacing=px(3)) for row in rows],
+            spacing=px(3),
+            tight=True,
+        )
+        self.type_palette.left = px(100)
+        self.type_palette.top = px(skin.MENU_H + skin.TOOL_H)
+        self.type_palette.padding = px(4)
+        self.type_palette.bgcolor = theme.sheet_header
+        self.type_palette.border = ft.Border.all(1, theme.chip_edge)
 
     def _tool(
         self,
@@ -952,8 +1012,19 @@ class ClassPadApp:
         window = self.active_window
         if window == menus.EDITOR_WINDOW:
             draw = Tool("Draw", lambda: self.tap_tool("Draw"), ft.Icons.SHOW_CHART)
+            # `y=` sets the line's type (on a y= line nothing shows); the ▼ beside it opens the
+            # palette of types (check 3, O7)
+            types = Tool("Graph types", self.toggle_type_palette, text="▼")
             return [
-                [draw, summary, table, Tool("y=Type", lambda: None, text="y="), view, table_input]
+                [
+                    draw,
+                    summary,
+                    table,
+                    Tool("y=Type", lambda: self.choose_graph_type("y="), text="y="),
+                    types,
+                    view,
+                    table_input,
+                ]
             ]
         if window == menus.TABLE_WINDOW:
             graph = Tool("Graph", lambda: self.tap_tool("Graph"), ft.Icons.SHOW_CHART)

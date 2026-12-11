@@ -112,3 +112,27 @@ def test_a_document_with_the_old_dot_style_opens() -> None:
     text = app._dump("T").replace("Dot Plot Type", "Dot")
     kept = document.loads(text)
     assert kept.graphs[0].style == "Dot Plot Type"
+
+
+def test_the_editors_arrow_beside_y_opens_the_palette_of_line_types() -> None:
+    """Check 3, O7: `y=` on a y= line shows nothing; the ▼ beside it opens a palette of the 13
+    types, three to a row; CASSim has y= lines only, so the others are greyed."""
+    app = started()
+    app.cassim_action("view:handheld")
+    app.show_app("graph")
+    app._graph_focus("y1")
+    assert app.active_window == menus.EDITOR_WINDOW
+    app.choose_graph_type("y=")
+    assert not app.type_palette.visible
+    app.toggle_type_palette()
+    assert app.type_palette.visible
+    rows = app.type_palette.content.controls
+    names = [cell.content.value for row in rows for cell in row.controls]
+    assert names == list(menus.GRAPH_TYPES)
+    assert names[:4] == ["y=", "y>", "x>", "xt="]
+    enabled = [cell.content.value for row in rows for cell in row.controls if cell.on_click]
+    assert enabled == ["y="]
+    app.choose_graph_type("r=")  # greyed: nothing
+    assert app.type_palette.visible
+    app.choose_graph_type("y=")
+    assert not app.type_palette.visible
