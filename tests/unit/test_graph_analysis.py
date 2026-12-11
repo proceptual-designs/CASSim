@@ -116,3 +116,20 @@ def test_find_zero_accepts_a_root_found_to_rounding() -> None:
     assert find_zero(lambda x: x**3 - 3 * x, -2.5, -1.0000000000000004) == pytest.approx(
         -math.sqrt(3)
     )
+
+
+def test_middle_zero_is_nearest_the_middle_and_the_left_of_a_tie() -> None:
+    """FR-GRAPH-003, R10-A1, R10-A2: the zero nearest the middle of the bounds; of two equally
+    near, the left one."""
+    from cassim.graph.analysis import middle_zero  # noqa: PLC0415
+
+    def cubic3(x: float) -> float:
+        return (x + 2) * x * (x - 2)
+
+    assert middle_zero(cubic3, -3, 3) == pytest.approx(0, abs=1e-12)
+    assert middle_zero(cubic3, -2.6, 1) == pytest.approx(0, abs=1e-12)
+    assert middle_zero(cubic3, -3, 1) == pytest.approx(-2, abs=1e-12)
+    assert middle_zero(cubic3, -1, 3) == pytest.approx(0, abs=1e-12)
+    assert middle_zero(lambda x: x * x, -3, 4) == pytest.approx(0, abs=1e-6)
+    with pytest.raises(ValueError, match="no zero"):
+        middle_zero(lambda x: x * x + 1, -3, 3)
