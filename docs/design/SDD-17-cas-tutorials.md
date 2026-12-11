@@ -309,6 +309,8 @@ Proposed, as Should (the device tutorials are an extra, like Scientific's). They
 
 **Built for the Nspire (2026-12-05):** all six Getting started lessons and every Methods and Specialist lesson in the table below (`devices/nspire/lessons.py`); the first four Getting started lessons were checked on the emulator (2026-12-04), the rest are in the check list's rows T7 onward. The ClassPad has its four (section 8.2). The General lessons are not written yet (section 14, items 6 and 7).
 
+**More Nspire lessons (2026-12-12):** twenty more, each on one topic and independent of the others, so any can be dropped: Algebra (exponential and trigonometric equations, an inverse function; for Specialist modulus, conjugate and reciprocal, roots of a complex number, a polynomial factorised over the complex numbers), Calculus (a local maximum, a tangent, an antiderivative, area between curves; a differential equation for Specialist), Probability (inverse normal, a discrete distribution's mean and variance, a conditional normal probability, how many trials), Vectors for Specialist (length, dot and cross products; the angle between two lines; where a line meets a plane) and, for General, Recursion and finance (a recurrence relation, loan repayments). Their routes are in the check list's rows after T21. Left for when CASSim has them: slope fields and Diff eq graphs, sliders, Relation graphs (complex loci), parametric graphs.
+
 Short lessons: three to seven steps and at most about four results, so that Back stays quick and a lesson fits a few minutes of a class. Each belongs to a course list; a lesson can be in more than one. Titles are CASSim's own.
 
 **Getting started (both devices, every course)**

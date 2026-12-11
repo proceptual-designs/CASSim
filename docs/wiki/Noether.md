@@ -38,10 +38,12 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 The lessons:
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
-- **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, complex solutions (Specialist).
-- **Calculus:** differentiate and find a gradient, a definite integral.
+- **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation, solve a trigonometric equation, find an inverse function; for Specialist, complex solutions, modulus, conjugate and reciprocal, roots of a complex number, factorise a polynomial over the complex numbers.
+- **Calculus:** differentiate and find a gradient, find a local maximum, the tangent at a point, find an antiderivative, a definite integral, area between two curves; for Specialist, solve a differential equation.
 - **Graphs:** graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values. These start on a Graphs page.
-- **Probability:** normal and binomial probabilities, with the distribution dialogs.
+- **Probability:** normal and binomial probabilities, with the distribution dialogs; inverse normal, the mean and variance of a discrete distribution, a conditional normal probability, how many trials are needed.
+- **Vectors (Specialist):** length, dot product and cross product; the angle between two lines; where a line meets a plane.
+- **Recursion and finance (General):** a recurrence relation, loan repayments.
 
 A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked against the TI-Nspire CX CAS in December 2026; the others have not been checked yet.
 
