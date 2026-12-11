@@ -833,6 +833,12 @@ def _set_system(s: _Slots) -> Atom:
     return _atom("inner", _fenced(_array(_grid(s), s.size, centred=False), "{", "", s.size))
 
 
+def _set_solve_system(s: _Slots) -> Atom:
+    """A brace of two equations, a bar as tall, then the variables' box."""
+    rows = _array([[s(0)], [s(1)]], s.size, centred=False)
+    return _atom("inner", _beside([_fenced(rows, "{", "|", s.size), s(2)]))
+
+
 def _set_list(s: _Slots) -> Atom:
     parts: list[Atom] = []
     for slot in range(len(s)):
@@ -937,6 +943,7 @@ _TEMPLATES: dict[Kind, Callable[[_Slots], Atom]] = {
     Kind.ABS: _set_abs,
     Kind.PIECEWISE: _set_piecewise,
     Kind.SYSTEM: _set_system,
+    Kind.SOLVE_SYSTEM: _set_solve_system,
     Kind.DERIVATIVE: _set_derivative,
     Kind.DERIVATIVE2: _set_derivative2,
     Kind.DERIVATIVE_N: _set_derivative_n,

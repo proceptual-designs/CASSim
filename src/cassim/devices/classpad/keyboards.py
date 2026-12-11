@@ -113,7 +113,7 @@ MATH1 = Keyboard(
             # which the ClassPad does not have). With Line on it types dms( (check 2, K17)
             Key("■°■'■\"", "dms(", tip="Degrees, minutes and seconds: 3°5'6\" is dms(3,5,6)"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
-            _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
+            _key("{■", "{", "Simultaneous equations: two equations, then the variables"),
             _pair("{ }"),
             _pair("( )"),
         ),

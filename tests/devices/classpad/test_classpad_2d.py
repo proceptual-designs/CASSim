@@ -748,3 +748,21 @@ def test_the_action_menus_integral_types_text_even_in_2d_input() -> None:
     app.insert_command(lessons.menu_item(("Action", "Calculation", "∫")))
     assert app.entry_text() == "∫("
     assert not any(isinstance(node, Template) for node in app.entry2d.editor.root)
+
+
+def test_math1s_brace_key_makes_two_equations_and_a_box_for_the_variables() -> None:
+    """CT14: `{■` is a brace of two rows and a box after a bar; ▼ goes to row 2 and ▶ from
+    there to the variables; it is solved as `solve({…},{x,y})`."""
+    app = started(line=False)
+    tap(app, "{■")
+    (node,) = app.entry2d.editor.root
+    assert isinstance(node, Template)
+    assert (node.kind, len(node.slots)) == (Kind.SOLVE_SYSTEM, 3)
+    key(app, *"2x+y=7")
+    tap(app, "▼")
+    key(app, *"x-y=2")
+    tap(app, "▶")
+    key(app, *"x,y")
+    assert app.entry_text() == "solve({2x+y=7,x-y=2},{x,y})"
+    key(app, "Enter")
+    assert last(app) == ("solve({2x+y=7,x-y=2},{x,y})", "{x=3,y=1}")

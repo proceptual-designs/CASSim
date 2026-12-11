@@ -30,6 +30,7 @@ class Kind(StrEnum):
     ABS = "abs"  # argument
     PIECEWISE = "piecewise"  # rows of (value, condition)
     SYSTEM = "system"  # rows of one equation
+    SOLVE_SYSTEM = "solve_system"  # two equations, then the variables after a bar (ClassPad)
     DERIVATIVE = "derivative"  # variable, expression
     DERIVATIVE2 = "derivative2"  # variable, expression
     DERIVATIVE_N = "derivative_n"  # order, variable, expression
@@ -131,6 +132,13 @@ SPECS: dict[Kind, Spec] = {
         lambda s, c: rf"\begin{{cases}}{_rows(s, c, '')}\end{{cases}}",
         lambda s, _: "{" + ",".join(s) + "}",
         grid=1,
+    ),
+    # The ClassPad's Math1 `{■` key: a brace of two equations and a box for the variables after
+    # a bar, solved as it stands (tutorials check, CT14)
+    Kind.SOLVE_SYSTEM: Spec(
+        3,
+        lambda s, _: rf"\begin{{cases}}{s[0]} \\ {s[1]}\end{{cases}} \mid {s[2]}",
+        lambda s, _: f"solve({{{s[0]},{s[1]}}},{{{s[2]}}})",
     ),
     # d²/dx² before dⁿ/dxⁿ, so `derivative(f,x,2)` reads back as the second derivative
     Kind.DERIVATIVE2: _called(
