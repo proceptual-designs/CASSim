@@ -64,7 +64,7 @@ DOMAIN_WIDER = "The result may be defined for values where the input is not"
 MORE_SOLUTIONS = "Not solved: there may be solutions; try a guess or bounds"
 # CASSim's own wording: fMin found its answer where an exponential shrinks to nothing, and the
 # device warns that a value too small for it was taken as zero (emulator run 9, R9-A4).
-UNDERFLOW = "A value too small to represent was taken as 0"
+UNDERFLOW = "A value too small to represent (underflow) was taken as 0"
 CONSTRAINT_IGNORED = (
     "The condition may not have been used: compare the variable with a number, as in x>0 and x<5"
 )

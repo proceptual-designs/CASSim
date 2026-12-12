@@ -10,7 +10,7 @@ from cassim.device.editor_ast import result_latex, row_from_text
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
-from cassim.devices.nspire.screen import render
+from cassim.devices.nspire.screen import common_logs, render
 
 
 @pytest.mark.parametrize(
@@ -91,3 +91,33 @@ def test_a_constant_typed_as_at_e_is_still_upright_bold() -> None:
 def _cursor() -> str:
     editor = Editor()
     return editor.latex()  # an empty line is only the cursor
+
+
+@pytest.mark.parametrize(
+    ("line", "result"),
+    [
+        ("log(2)", r"\log_{10}(2)"),
+        ("log(2)+log(3)", r"\log_{10}(6)"),
+        ("log(x^2)", r"\log_{10}"),
+    ],
+)
+def test_a_common_log_is_drawn_with_its_base_after_enter(line: str, result: str) -> None:
+    """Emulator run 9, R9-A3: `log(2)` is drawn log₁₀(2), the entry and the result (FR-CALC-004)."""
+    document = Document()
+    calc = calculator_on(document.current)
+    calc.perform(Binding("insert_linear", line))
+    calc.perform(Binding("enter"))
+    entry, answer = render(document).lines
+    plain = r"\mathrm{l}\mathrm{o}\mathrm{g}"
+    assert r"\log_{10}" in entry.latex
+    assert plain not in entry.latex
+    assert result in answer.latex
+    assert plain not in answer.latex
+
+
+def test_a_name_ending_in_log_is_not_a_common_log() -> None:
+    latex = r"\mathrm{a}\mathrm{l}\mathrm{o}\mathrm{g}(2)"
+    assert common_logs(latex) == latex
+    assert common_logs(r"\mathrm{l}\mathrm{o}\mathrm{g}\left(\frac{\pi }{9}\right)") == (
+        r"\log_{10}\left(\frac{\pi }{9}\right)"
+    )
