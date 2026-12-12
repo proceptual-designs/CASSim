@@ -5,6 +5,7 @@ It holds LaTeX and plain text only; the GUI decides fonts, sizes and layout.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
@@ -68,7 +69,18 @@ def _result_latex(result: Result) -> str:
     and moved into (decision 0035 stage 3); SymPy's LaTeX is the fallback."""
     if result.error is not None:
         return result.latex
-    return result_latex(result.text) or result.latex
+    return common_logs(result_latex(result.text) or result.latex)
+
+
+# `log(` drawn by the editor tree as a Catalog name, not as part of a longer one
+_PLAIN_LOG = re.compile(r"(?<!\\mathrm\{.\})\\mathrm\{l\}\\mathrm\{o\}\\mathrm\{g\}((?:\\left)?\()")
+
+
+def common_logs(latex: str) -> str:
+    """A one-argument `log(` in a history row drawn `log₁₀(`, as the device draws both the
+    entry and the result once Enter is pressed (emulator run 9, R9-A3). The entry line being
+    typed keeps `log(`."""
+    return _PLAIN_LOG.sub(lambda found: r"\log_{10}" + found[1], latex)
 
 
 def page_name(page: Page, names: Mapping[str, str] | None = None) -> str:
@@ -152,7 +164,7 @@ def render(
     for index, entry in enumerate(page.history):
         for kind in ("entry", "result"):
             picked = page.recall == (index, kind)
-            latex = entry.latex if kind == "entry" else _result_latex(entry.result)
+            latex = common_logs(entry.latex) if kind == "entry" else _result_latex(entry.result)
             text = entry.text if kind == "entry" else entry.result.text
             editor = page.recall_editor
             part = picked and page.recall_touched and editor is not None
