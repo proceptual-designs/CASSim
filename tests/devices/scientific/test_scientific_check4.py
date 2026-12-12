@@ -180,6 +180,15 @@ def test_the_subtract_key_starts_a_negative_number_on_the_casio_keypads() -> Non
     assert shown(state) == "3"  # after an answer − still continues from Ans
 
 
+def test_the_ti30xs_starts_an_empty_lines_subtract_from_ans() -> None:
+    """Simon's check (2026-12-13): on the TI-30XS, − 3 shows Ans−3; its (−) key adds another sign
+    each press, so (−)(−)3 is 3."""
+    state = keys(L.TI30XS, fresh(L.TI30XS), "5", k.EQ, k.AC, k.SUB, "3")
+    assert [getattr(item, "id", None) for item in state.editor.items] == ["Ans", "−", "3"]
+    assert shown(keys(L.TI30XS, state, k.EQ)) == "2"
+    assert shown(keys(L.TI30XS, fresh(L.TI30XS), k.NEG, k.NEG, "3", k.EQ)) == "3"
+
+
 def test_the_el531_starts_an_empty_lines_subtract_with_zero() -> None:
     """Simon's check (2026-12-13): on the EL-531, − 3 shows 0−3 and gives −3; 6 × − 3 is still an
     error (its +/− key is needed there)."""
