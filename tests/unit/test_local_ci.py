@@ -361,3 +361,44 @@ def test_main_is_never_scoped_and_full_overrides(
     monkeypatch.setattr(local_ci, "base", lambda: "origin/main")  # on main itself
     assert local_ci._plan(full=False)[0] is None
     assert "every python check" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("changed", "devices"),
+    [
+        (["src/cassim/devices/nspire/ui/state.py", "tests/device/test_statistics_page.py"],
+         ("nspire",)),
+        (["src/cassim/devices/classpad/entry.py", "tests/device/test_statistics_page.py"],
+         ("classpad", "nspire")),
+        (["src/cassim/devices/nspire/ui/state.py", "tests/device/test_devices.py"], None),
+        (["tests/device/no_such_test.py"], None),
+    ],
+)  # fmt: skip
+def test_a_shared_test_file_using_one_device_belongs_to_it(
+    changed: list[str], devices: tuple[str, ...] | None
+) -> None:
+    """2026-12-13: an Nspire fix with its tests in tests/device/ is scoped to the Nspire; a test
+    of the device registry, or a file that is not there, still needs every check."""
+    scope = local_ci.device_scope(changed, Path(__file__).parents[2])
+    assert (scope.devices if scope else None) == devices
+
+
+def test_a_tree_that_has_passed_is_not_run_again(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran: list[bool] = []
+    monkeypatch.setattr(local_ci, "run_groups", lambda *_a, **_k: ran.append(True) or True)
+    monkeypatch.setattr(local_ci, "lock_file", lambda: repo / ".lock")
+    monkeypatch.setattr(local_ci, "base", lambda: "origin/main")
+    monkeypatch.setattr(local_ci, "changed_since", lambda _base: ["src/cassim/core/x.py"])
+    local_ci.record_pass(scoped=True)
+    assert local_ci.main([]) == 0  # a scoped pass is not enough on main
+    assert ran == [True]
+    assert local_ci.main([]) == 0  # that run recorded a full pass
+    assert ran == [True]
+    assert "passed every check already" in capsys.readouterr().out
+    assert local_ci.main(["--again"]) == 0
+    assert ran == [True, True]
+    (repo / "a.txt").write_text("two\n", encoding="utf-8")
+    assert local_ci.main([]) == 0  # a changed working tree is checked
+    assert ran == [True, True, True]

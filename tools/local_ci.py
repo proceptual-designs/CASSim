@@ -14,9 +14,15 @@ pass, since the tree is the same.
     uv run python -m tools.local_ci python          # one group (CI runs one group a job)
     uv run python -m tools.local_ci --full-e2e      # the whole browser suite, not CI's list
     uv run python -m tools.local_ci --status        # has HEAD's tree passed, and how?
+    uv run python -m tools.local_ci --again         # rerun a tree that has passed already
+
+A run on a clean tree that has passed already (every check, or a scoped pass where a scoped run
+would do) says so and stops, so a `--no-ff` merge of a branch made from `main`'s tip, which has
+the branch's tree, is not checked twice.
 
 On a feature branch whose changes are all inside one device plug-in (Nspire, ClassPad,
-Scientific or Pseudocode; `DEVICES`), with or without docs, a run is scoped (2026-12-04): the
+Scientific or Pseudocode; `DEVICES`), with or without docs and with test files elsewhere that
+use that device only (`owner_of_test`), a run is scoped (2026-12-04): the
 quick checks,
 then only the tests that use that device and the ones that read the whole repository, and that
 device's browser tests. Devices never import each other (`tests/test_architecture.py`), so a
@@ -192,6 +198,23 @@ class Scope:
     browser: tuple[str, ...]
 
 
+def owner_of_test(name: str, root: Path | None = None) -> Device | None:
+    """The device a test file outside `tests/devices/` belongs to: the one device it uses, when
+    it reaches no other device and not the registry (2026-12-13; an Nspire fix whose tests are
+    in `tests/device/` was given every check). A deleted file, or one using none or several,
+    has no owner."""
+    if not (name.startswith("tests/") and name.endswith(".py")) or name.startswith("tests/e2e/"):
+        return None
+    path = (root or Path.cwd()) / name
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    if REGISTRY.search(text):
+        return None
+    users = [device for device in DEVICES if device.used.search(text)]
+    return users[0] if len(users) == 1 else None
+
+
 def device_scope(changed: list[str], root: Path | None = None) -> Scope | None:
     """The scoped run a change allows, or None when it needs every check: something changed
     outside the device plug-ins (and prose), or nothing a device owns changed at all."""
@@ -200,6 +223,8 @@ def device_scope(changed: list[str], root: Path | None = None) -> Scope | None:
         if PROSE.match(name):
             continue
         owner = next((device for device in DEVICES if device.own.match(name)), None)
+        if owner is None:
+            owner = owner_of_test(name, root)
         if owner is None:
             return None
         if owner not in devices:
@@ -529,6 +554,25 @@ def _status() -> int:
     return 1
 
 
+def _already_passed(*, full: bool) -> bool:
+    """Whether a run would only repeat a recorded pass: the working tree is clean and HEAD's
+    tree has passed every check, or, where a scoped run would do, a scoped pass (2026-12-13;
+    a `--no-ff` merge of a branch made from `main`'s tip has the branch's tree)."""
+    if not _clean():
+        return False
+    tree = _tree("HEAD")
+    if tree in _passed_trees():
+        print(f"local_ci: tree {tree[:12]} has passed every check already; `--again` reruns")
+        return True
+    if full or tree not in _passed_trees(scoped=True):
+        return False
+    changed = changed_since(base())
+    if base() == "main" and changed is not None and device_scope(changed) is not None:
+        print(f"local_ci: tree {tree[:12]} has a scoped pass already; `--again` reruns")
+        return True
+    return False
+
+
 def _plan(*, full: bool) -> tuple[Scope | None, str]:
     """What an unnamed run does: a scoped run on a branch that allows one, else every python
     check and the browser tests the change needs. Says which, and why."""
@@ -569,6 +613,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--full", action="store_true", help="every check, even when a scoped run would do"
     )
+    parser.add_argument(
+        "--again", action="store_true", help="run even when this tree has passed already"
+    )
     parser.add_argument("--status", action="store_true", help="say whether HEAD has passed")
     parser.add_argument(
         "--verify-push", action="store_true", help="pre-push hook: refuse untested commits"
@@ -590,6 +637,8 @@ def main(argv: list[str] | None = None) -> int:
         return _status()
 
     groups = tuple(args.groups) or GROUPS
+    if not (args.again or args.groups or args.full_e2e) and _already_passed(full=args.full):
+        return 0
     narrow, scope = (None, "ci") if args.groups or args.full_e2e else _plan(full=args.full)
     with machine_lock(lock_file()):
         head, clean_before = _git("rev-parse", "HEAD"), _clean()
