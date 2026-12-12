@@ -1871,18 +1871,49 @@ class AppState:
                     statistics_menus.zoom("4", window=window),
                 ),
             )
-        items = (
-            statistics_menus.zoom("1", window=window),
-            MenuItem(
+
+        def connect(key: str) -> MenuItem:
+            return MenuItem(
                 "Connect data points",
                 "statistics",
                 "toggle-connect",
-                key="2",
+                key=key,
                 enabled=bool(statistics.y_name)
                 and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
+            )
+
+        if target == "point":
+            return MenuItem(
+                "Point", items=(statistics_menus.zoom("1", window=window), connect("2"))
+            )
+        # Empty plot area: the plot's own choices too, so a click beside the marks still changes
+        # the plot type (Simon's check, 2026-12-13). The device's items are not recorded yet
+        # (simulator-todo S1, S2): a guess.
+        plot_types = tuple(
+            MenuItem(
+                plot.value,
+                "statistics",
+                f"plot:{plot.value}",
+                key=str(number),
+                enabled=plot is not statistics.plot_type,
+            )
+            for number, plot in enumerate(statistics.available_plot_types(), start=1)
+        )
+        return MenuItem(
+            "Plot",
+            items=(
+                MenuItem(
+                    "Plot type",
+                    key="1",
+                    items=plot_types,
+                    enabled=bool(statistics.x_name) and bool(plot_types),
+                ),
+                statistics_menus.add_variable(statistics, "x", "2"),
+                statistics_menus.add_variable(statistics, "y", "3"),
+                statistics_menus.zoom("4", window=window),
+                connect("5"),
             ),
         )
-        return MenuItem("Point" if target == "point" else "Plot", items=items)
 
     def _statistics_action(self, statistics: Statistics, action: str) -> None:
         if statistics_axis_tap(statistics, action):

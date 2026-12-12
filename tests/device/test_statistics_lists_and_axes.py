@@ -18,6 +18,7 @@ from cassim.devices.nspire.pages.statistics import (
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.statistics_view import AXIS_TEXT_SIZE, StatisticsView
 from cassim.graph.scene import Box
+from cassim.stats.plots import PlotType
 
 
 def _eval(session: Session, expression: str) -> None:
@@ -169,7 +170,8 @@ def _context(state, target: str) -> list[tuple[str, str, bool]]:
 def test_the_axis_boxes_and_the_plots_context_menus() -> None:
     """FR-STAT-006 (emulator run 9, R9-H6 and R9-FU-H6): the x axis's box has Force Categorical
     X, Remove X Variable and Zoom; the y axis's Add Y Variable, Force Categorical Y (not in
-    CASSim yet, grey), Remove Y Variable and Zoom; the plot area Zoom and Connect Data Points."""
+    CASSim yet, grey), Remove Y Variable and Zoom; the plot area ends with Zoom and Connect
+    Data Points."""
     state, statistics = _page()
     statistics.perform("x:xs")
     statistics.perform("y:ys")
@@ -184,7 +186,7 @@ def test_the_axis_boxes_and_the_plots_context_menus() -> None:
         ("3", "Remove Y variable", True),
         ("4", "Zoom", True),
     ]
-    assert _context(state, "plot") == [("1", "Zoom", True), ("2", "Connect data points", True)]
+    assert _context(state, "plot")[3:] == [("4", "Zoom", True), ("5", "Connect data points", True)]
     state.run_action("context_menu", "statistics_context_x")
     assert state.menu is not None
     zoom = state.menu.root.items[2]
@@ -396,3 +398,24 @@ def test_a_list_keeps_the_colour_it_was_first_plotted_in() -> None:
         for layer in scene.layers
         for shape in layer.shapes
     )
+
+
+def test_the_empty_plot_area_menu_changes_the_plot_type() -> None:
+    """Simon's check (2026-12-13): a right-click beside a histogram's bars offered only Zoom and
+    Connect data points; the plot type is now there too (the device's items: simulator-todo S1)."""
+    state, statistics = _page()
+    statistics.perform("x:xs")
+    statistics.perform("plot:Histogram")
+    assert [label for _key, label, _on in _context(state, "plot")] == [
+        "Plot type", "Add X variable", "Add Y variable", "Zoom", "Connect data points",
+    ]  # fmt: skip
+    state.run_action("context_menu", "statistics_context_plot")
+    assert state.menu is not None
+    types = state.menu.root.items[0].items
+    histogram = next(item for item in types if item.label == "Histogram")
+    assert not histogram.enabled
+    box = next(item for item in types if item.label == "Box Plot")
+    state.menu = None  # as choosing the item does
+    assert box.action == "statistics"
+    state.run_action("statistics", box.arg)
+    assert statistics.plot_type is PlotType.BOX
