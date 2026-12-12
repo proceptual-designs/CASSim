@@ -3052,12 +3052,17 @@ def numeric_extremum(
     `bounds` (a low one, then a high one) if given; None if there is no such point. One at
     infinity is where the device's search ends: `nfMax(x,x)` is `1.ᴇ13` (emulator run 10,
     R10-O10)."""
+    if not expression.free_symbols <= {variable}:  # a parameter: no single decimal answer
+        return None
     limits = [*constraints]
     if bounds:
         limits.append(variable >= bounds[0])
     if len(bounds) > 1:
         limits.append(variable <= bounds[1])
-    found = extremum(expression, variable, limits, maximum=maximum)
+    try:
+        found = extremum(expression, variable, limits, maximum=maximum)
+    except NotImplementedError:
+        found = None
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs in (sp.oo, -sp.oo):
         return sp.Float(_SEARCH_END if found.rhs is sp.oo else -_SEARCH_END)
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs.is_number:
