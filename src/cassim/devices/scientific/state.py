@@ -772,6 +772,7 @@ class ScientificState:
             relations=self.mode == "VERIFY",
             percent_addon=self.dialect not in ("casio", "sx2", "ti"),
             degree_unit=self.dialect == "ti",
+            minus_sign=self.dialect in ("casio", "sx2", "ms"),
         )
 
     # ---- menus ----

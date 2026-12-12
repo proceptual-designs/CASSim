@@ -167,3 +167,14 @@ def test_e3_sx_is_an_error_with_frequencies_that_are_not_whole() -> None:
     lines = [line.split(":", 1)[1] for line in state.menu_spec().options]
     assert lines[:3] == ["n=4", "x̄=3.375", "Sx=Error"]
     assert lines[3].startswith("σx=0.85695682")
+
+
+def test_the_subtract_key_starts_a_negative_number_on_the_casio_keypads() -> None:
+    """Simon's check S-A4 (2026-12-13): − 2 = gives −2 on the fx-82, where CASSim said Syntax
+    ERROR; 3 × − 2 = gives −6. Other makers' keypads are not recorded, so they keep the error."""
+    for layout in (L.FX82, L.SX2):
+        assert shown(keys(layout, fresh(layout), k.SUB, "2", k.EQ)) == "−2", layout.id
+        assert shown(keys(layout, fresh(layout), "3", k.MUL, k.SUB, "2", k.EQ)) == "−6"
+    state = fresh(L.FX82)
+    keys(L.FX82, state, "5", k.EQ, k.SUB, "2", k.EQ)
+    assert shown(state) == "3"  # after an answer − still continues from Ans
