@@ -213,15 +213,17 @@ class ScreenForm:
             self.cursor, self.selected = len(self.value(box.name)), True
         self.listing, self.var_list, self._list_start = False, (), None
 
-    def _empty_box(self) -> int | None:
-        """The first box OK needs and is empty, if `required`."""
+    def _empty_boxes(self) -> list[int]:
+        """The boxes OK needs that are empty, in order, if `required`."""
         if not self.required:
-            return None
-        for index, box in enumerate(self.fields):
-            optional = "optional" in box.label.casefold()
-            if self._is_text(box) and not optional and not self.value(box.name).strip():
-                return index
-        return None
+            return []
+        return [
+            index
+            for index, box in enumerate(self.fields)
+            if self._is_text(box)
+            and "optional" not in box.label.casefold()
+            and not self.value(box.name).strip()
+        ]
 
     def choice_label(self, box: Field) -> str:
         """What a choice box shows: its option's label."""
@@ -236,11 +238,12 @@ class ScreenForm:
         if name == CALCULATE and not self.calculated:
             self.problems = "Put the cursor in the box to calculate first."
             return
-        empty = self._empty_box() if name == OK else None
-        if empty is not None:  # a second dialog says which box (R9-I6)
-            box = self.fields[empty]
-            self._alert_box = empty
-            self.alert = ("Input error", "This box needs a value:", f"{empty + 1}. {box.label}")
+        empty = self._empty_boxes() if name == OK else []
+        if empty:  # a second dialog names every empty box (R9-I6; CASSim lists them all)
+            self._alert_box = empty[0]
+            lead = "This box needs a value:" if len(empty) == 1 else "These boxes need a value:"
+            names = (f"• {self.fields[index].label}" for index in empty)
+            self.alert = ("Input error", lead, *names)
             return
         self.on_press(name)
 

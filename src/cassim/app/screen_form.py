@@ -245,8 +245,6 @@ def draw(
     rows = _rows(form, look, act, sizes)
     body = _Scroller(rows, sizes, look, scroll)
     parts: list[ft.Control] = [_title(form.title, look), body.control]
-    if form.alert:  # a second dialog over this one: this one drawn faded (R9-I6)
-        body.control.opacity = 0.35
     if form.problems:
         parts.append(
             ft.Container(
@@ -265,6 +263,8 @@ def draw(
         border_radius=px(6),
         border=ft.Border.all(BORDER, theme.key_label),
         shadow=ft.BoxShadow(blur_radius=8, color=ft.Colors.with_opacity(0.5, theme.shadow)),
+        # a second dialog over this one: this one drawn faded, all of it (R9-I6)
+        opacity=0.35 if form.alert else 1.0,
     )
     outside = ft.GestureDetector(  # not a clickable Container: those take Tab's focus
         content=ft.Container(bgcolor=ft.Colors.with_opacity(0.19, theme.shadow), expand=True),

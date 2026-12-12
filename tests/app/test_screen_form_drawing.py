@@ -320,4 +320,37 @@ def test_an_empty_box_alert_is_drawn_over_the_dialog_with_its_ok() -> None:
     form.key(Binding("enter"))
     texts = _texts(draw(form, look(), lambda _: None, FormScroll()))
     assert "Input error" in texts
-    assert "1. Upper Bound" in texts
+    assert "• Upper Bound" in texts
+
+
+def test_the_whole_dialog_is_faded_under_the_input_error() -> None:
+    """R9-I6: the first dialog, title and buttons too, is faded while the second is open."""
+    form = ScreenForm("Normal Cdf", (Field("upper", "Upper Bound"),), lambda _: None, required=True)
+
+    def opacities() -> list[float]:
+        found: list[float] = []
+
+        def walk(control: object) -> None:
+            if isinstance(control, ft.Container) and control.width is not None:
+                found.append(control.opacity if control.opacity is not None else 1.0)
+            for child in _children(control):
+                walk(child)
+
+        walk(draw(form, look(), lambda _: None, FormScroll()))
+        return found
+
+    assert 0.35 not in opacities()
+    form.key(Binding("enter"))
+    assert 0.35 in opacities()
+
+
+def _children(item: object) -> list[ft.Control]:
+    found: list[ft.Control] = []
+    for name in ("content", "controls"):
+        child = getattr(item, name, None)
+        found += [
+            part
+            for part in (child if isinstance(child, list) else [child])
+            if isinstance(part, ft.Control)
+        ]
+    return found

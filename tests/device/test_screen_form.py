@@ -216,7 +216,7 @@ def test_ok_with_an_empty_box_opens_a_second_dialog_naming_it() -> None:
     keys(form, Binding("enter"))
     assert pressed == []
     assert form.alert[0] == "Input error"
-    assert "2. Upper Bound" in form.alert
+    assert form.alert[1:] == ("This box needs a value:", "• Upper Bound")
     keys(form, "9")  # only its OK
     assert form.value("a") == "1"
     keys(form, Binding("form", "alert"))
@@ -292,3 +292,19 @@ def test_without_the_nspire_rules_enter_in_a_box_is_ok() -> None:
     form, pressed, _ = opened()
     keys(form, "3", Binding("enter"))
     assert pressed == [OK]
+
+
+def test_the_input_error_lists_every_empty_box() -> None:
+    """CASSim's own: the second dialog names every empty box OK needs, as a bulleted list, and
+    its OK goes back to the first of them (Simon, 2026-12-12, R9-I6)."""
+    fields = (Field("a", "Lower Bound"), Field("b", "Upper Bound"), Field("c", "μ", "0"))
+    form = ScreenForm("Normal Cdf", fields, lambda _: None, required=True)
+    keys(form, Binding("enter"))
+    assert form.alert == (
+        "Input error",
+        "These boxes need a value:",
+        "• Lower Bound",
+        "• Upper Bound",
+    )
+    keys(form, Binding("enter"))
+    assert (form.alert, form.focus) == ((), 0)
