@@ -4,8 +4,8 @@ CASSim is a set of free calculator simulators for school maths, made for educati
 
 | App | What it is | Help |
 |---|---|---|
-| **Noether** | CASSim's TI-Nspire CX CAS-style calculator, for VCE Mathematical Methods and Specialist Mathematics | [[Noether]] |
-| **Cauchy** | CASSim's Casio ClassPad II-style calculator, for VCE Mathematical Methods and Specialist Mathematics | [[Cauchy]] |
+| **Noether** | CASSim's TI-Nspire CAS-style calculator, for VCE Mathematical Methods and Specialist Mathematics | [[Noether]] |
+| **Cauchy** | CASSim's Casio ClassPad-style calculator, for VCE Mathematical Methods and Specialist Mathematics | [[Cauchy]] |
 | **Pseudocode & Python** | Run VCE Maths pseudocode with trace tables, and translate it to and from Python | [[Pseudocode]] |
 | **Scientific** | A scientific calculator with the keys of the fx-82, SX-II, EL-531 or 10s series, and interactive tutorials | [[Scientific calculator]] |
 

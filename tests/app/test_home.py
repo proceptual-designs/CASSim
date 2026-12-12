@@ -50,8 +50,8 @@ def test_home_names_each_cas_app_by_its_own_name_and_the_calculator_it_follows()
     name is only in its hint, which says the app is in that calculator's style."""
     choices = {choice.id: choice for choice in home_choices(("nspire", "classpad"))}
     expected = {
-        "nspire": ("Noether", "TI-Nspire CX CAS-style"),
-        "classpad": ("Cauchy", "Casio ClassPad II-style"),
+        "nspire": ("Noether", "TI-Nspire CAS-style"),
+        "classpad": ("Cauchy", "Casio ClassPad-style"),
         "prime": ("Pascal", "HP Prime-style"),
     }
     for device_id, (name, hint) in expected.items():
@@ -96,7 +96,7 @@ def test_light_home_cards_are_not_coloured_like_dark_keypad_keys() -> None:
     shell = FakeShell()
     home = Home(cast(Any, shell), lambda _item: None)
     home.card_width = 560
-    choice = HomeChoice("nspire", "Noether", "TI-Nspire CX CAS-style", True)
+    choice = HomeChoice("nspire", "Noether", "TI-Nspire CAS-style", True)
 
     home.appearance = Appearance("Dark")
     dark = cast(ft.Button, home._card(choice))
