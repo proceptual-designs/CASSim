@@ -813,9 +813,8 @@ class App:
         if event in ("tap", "hold"):
             place = pointer.click()
             ctrl = event == "hold" or self.state.pending == "ctrl"
-            if place is None:
-                if event == "tap":
-                    self.press(STICK_KEY)
+            if place is None:  # a slow press (`hold`) selects too (batch review)
+                self.press(STICK_KEY)
             elif not self.busy:
                 if ctrl:
                     self.state.clear_pending()

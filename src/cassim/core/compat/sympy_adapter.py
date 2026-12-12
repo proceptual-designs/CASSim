@@ -2195,7 +2195,10 @@ class _Tangent(sp.Function):
 def _tangent_derivative(expression: Raw, variable: Raw, order: int) -> Raw:
     """The derivative with `tan(u)` held as `_Tangent(u)`, so that `d/dx(tan(u))` is
     `u'/(cos(u))²`."""
-    current = expression.replace(sp.tan, _Tangent)
+    current = expression.replace(  # a constant's tan, `tan(2)`, stays tan (batch review)
+        lambda part: isinstance(part, sp.tan) and part.args[0].has(variable),
+        lambda part: _Tangent(part.args[0]),
+    )
     for _ in range(order):
         current = sp.diff(current, variable)
     return current
@@ -2340,7 +2343,7 @@ def differentiate(expression: Raw, variable: Raw, order: int) -> Raw:
     """A derivative in TI's simplified form: a polynomial expanded (`12·x²-300·x+1250`), and a
     sum of quotients over one denominator with common factors cancelled (`1/(x+1)`,
     `k/(t²+k)^(3/2)`, `-6·(x³-1)/(x³+a·x+2)²`; emulator check 6, K4, K5 and K7)."""
-    if expression.has(sp.tan):
+    if any(tangent.args[0].has(variable) for tangent in expression.atoms(sp.tan)):
         held = _tangent_derivative(expression, variable, order)
         if held.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(held, Boolean):
             return held.replace(_Tangent, sp.tan)
@@ -3052,12 +3055,17 @@ def numeric_extremum(
     `bounds` (a low one, then a high one) if given; None if there is no such point. One at
     infinity is where the device's search ends: `nfMax(x,x)` is `1.ᴇ13` (emulator run 10,
     R10-O10)."""
+    if not expression.free_symbols <= {variable}:  # a parameter: no single decimal answer
+        return None
     limits = [*constraints]
     if bounds:
         limits.append(variable >= bounds[0])
     if len(bounds) > 1:
         limits.append(variable <= bounds[1])
-    found = extremum(expression, variable, limits, maximum=maximum)
+    try:
+        found = extremum(expression, variable, limits, maximum=maximum)
+    except NotImplementedError:
+        found = None
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs in (sp.oo, -sp.oo):
         return sp.Float(_SEARCH_END if found.rhs is sp.oo else -_SEARCH_END)
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs.is_number:

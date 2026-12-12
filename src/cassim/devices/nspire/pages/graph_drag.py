@@ -459,7 +459,10 @@ def _shift(found: Family | None, moved: Moved) -> float:
     translation is a new intercept)."""
     if isinstance(moved, tuple):
         return rounded(moved[0])
-    if isinstance(moved, Sine | Parabola) and isinstance(found, Sine | Parabola):
+    if isinstance(moved, Sine) and isinstance(found, Sine):
+        # a stretch changes b and with it h (c = b·h is kept): the crests did not move right
+        return moved.h - found.h if moved.b == found.b else 0.0
+    if isinstance(moved, Parabola) and isinstance(found, Parabola):
         return moved.h - found.h
     return 0.0
 

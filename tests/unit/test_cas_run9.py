@@ -143,3 +143,29 @@ def test_latex_of_a_log_through_the_dialect() -> None:
     value = Session().eval("log(5)").value
     assert value is not None
     assert r"\log_{10}" in to_latex(value)
+
+
+def test_a_nested_call_of_an_undefined_function_is_not_an_implied_multiply() -> None:
+    """Batch review: `g(g(y))` stays as typed; only a bare `x(4-x)` is refused (T15)."""
+    found = result("g(g(y))")
+    assert found.error is None
+    assert found.text == "g(g(y))"
+
+
+def test_a_sum_argument_is_factored_only_in_a_whole_result() -> None:
+    """T10 factors `f(x+h)` when it is the whole result; inside `f(x+h)-f(x)` the call is not
+    factored on its own (batch review). The device's form for the difference is to be checked
+    (simulator-todo U1); here only its value and the absence of the half-factored product."""
+    assert result("Define f(x)=x^2-3*x", "f(x+h)").text == "(h+x)*(h+x-3)"
+    found = result("Define f(x)=x^2-3*x", "f(x+h)-f(x)")
+    assert "(h+x)*(h+x-3)" not in found.text
+    assert result("Define f(x)=x^2-3*x", f"expand({found.text})").text == "h^2+2*h*x-3*h"
+
+
+@pytest.mark.parametrize(
+    ("line", "text"),
+    [("derivative(tan(2)*x,x)", "tan(2)"), ("derivative(tan(1)*x^2,x)", "2*x*tan(1)")],
+)
+def test_the_tan_of_a_constant_stays_tan_in_a_derivative(line: str, text: str) -> None:
+    """Batch review: only a tan of the variable is written over cos²."""
+    assert result(line).text == text

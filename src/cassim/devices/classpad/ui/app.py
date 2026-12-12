@@ -5289,6 +5289,7 @@ class ClassPadApp:
                 self.graph.scales.x, self.graph.scales.y
             ),
             graph_format=self.graph_format,
+            theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
             compact=compact,
         )  # fmt: skip
 
@@ -5339,6 +5340,7 @@ class ClassPadApp:
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
             self.graph.scales = Scales(*kept.scales) if kept.scales else DEFAULT_SCALES
+            self.graph.theta = kept.theta or DEFAULT_THETA
             self.original_window, self.previous_window = self.graph.window, None
             self.original_scales = self.graph.scales
             self.table_typed = {}
