@@ -69,6 +69,8 @@ def read_header(text: str) -> tuple[FileSettings | None, str]:
         key, equals, value = item.partition("=")
         if equals:
             values[key.lower()] = value.lower()
+    if not values.keys() & {"angle", "language", "number", "version"}:
+        return None, text  # an ordinary comment that starts `# cassim:` (batch review)
     marked: Language = "python" if mark == "#" else "pseudocode"
     language = values.get("language")
     number = values.get("number")

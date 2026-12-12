@@ -37,11 +37,19 @@ def test_a_file_with_no_line_is_left_as_it_is() -> None:
 def test_unknown_keys_are_ignored_and_bad_values_fall_back() -> None:
     text = "// cassim: angle=gradian colour=red number=EXACT version=9 junk\nprint 1\n"
     assert read_header(text) == (FileSettings(number="exact"), "print 1\n")
-    # no language: the comment says which
-    assert read_header("# cassim:\nprint(1)")[0] == FileSettings(language="python")
+    # a line with no known setting is the program's own comment, kept (batch review)
+    assert read_header("# cassim:\nprint(1)") == (None, "# cassim:\nprint(1)")
+
     assert read_header("# cassim: language=basic") == (FileSettings(language="python"), "")
 
 
 def test_windows_line_endings_and_a_byte_order_mark_are_read() -> None:
     text = "﻿# CASSim: number=auto language=python\r\nprint(1)\r\n"
     assert read_header(text) == (FileSettings("python", "auto"), "print(1)\r\n")
+
+
+def test_an_ordinary_comment_starting_cassim_is_kept() -> None:
+    """Batch review: `# CASSim: question 3 working` has no known setting, so it is the
+    program's own comment and stays in the editor."""
+    text = "# CASSim: question 3 working\nprint(1)"
+    assert read_header(text) == (None, text)
