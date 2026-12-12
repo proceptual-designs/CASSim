@@ -6,12 +6,12 @@ It holds LaTeX and plain text only; the GUI decides fonts, sizes and layout.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from cassim.core.results import Result
-from cassim.device.editor import Node, estimated_width
+from cassim.device.editor import Kind, Node, Template, estimated_width
 from cassim.device.editor_ast import result_latex, result_row, text_ems
 from cassim.device.menu import MenuView
 from cassim.devices.nspire.pages.calculator import calculator_of, calculator_on
@@ -81,6 +81,53 @@ def common_logs(latex: str) -> str:
     entry and the result once Enter is pressed (emulator run 9, R9-A3). The entry line being
     typed keeps `log(`."""
     return _PLAIN_LOG.sub(lambda found: r"\log_{10}" + found[1], latex)
+
+
+def common_log_row(row: Sequence[Node]) -> tuple[Node, ...]:
+    """The tree a history row is drawn from, with each one-argument `log(…)` made the log
+    template with base 10, as `common_logs` does for the LaTeX (R9-A3). A new tree: the one
+    given may be shared (`result_row` is cached)."""
+    out: list[Node] = []
+    index = 0
+    while index < len(row):
+        node = row[index]
+        if isinstance(node, Template):
+            out.append(
+                Template(node.kind, [list(common_log_row(s)) for s in node.slots], node.cols)
+            )
+            index += 1
+            continue
+        end = _log_argument_end(row, index)
+        if end is None:
+            out.append(node)
+            index += 1
+            continue
+        argument = list(common_log_row(row[index + 4 : end]))
+        out.append(Template(Kind.LOG, [["1", "0"], argument]))
+        index = end + 1
+    return tuple(out)
+
+
+def _log_argument_end(row: Sequence[Node], index: int) -> int | None:
+    """Where the `)` closing a one-argument `log(` that starts at `index` is, or None when
+    `log(` does not start there, is the end of a longer name, or has a second argument."""
+    if [*row[index : index + 4]] != ["l", "o", "g", "("]:
+        return None
+    before = row[index - 1] if index else None
+    if isinstance(before, str) and (before.isalnum() or before == "_"):
+        return None
+    depth = 0
+    for at in range(index + 3, len(row)):
+        node = row[at]
+        if node in ("(", "[", "{"):
+            depth += 1
+        elif node in (")", "]", "}"):
+            depth -= 1
+            if depth == 0:
+                return at
+        elif node == "," and depth == 1:
+            return None
+    return None
 
 
 def page_name(page: Page, names: Mapping[str, str] | None = None) -> str:
@@ -178,11 +225,12 @@ def render(
                 row = tuple(editor.root)
             elif kind == "entry" and entry.nodes:
                 width = estimated_width(list(entry.nodes))
-                row = tuple(entry.nodes)
+                row = common_log_row(entry.nodes)
             else:
                 width = text_ems(text)
                 if kind == "result" and entry.result.error is None:
-                    row = result_row(text)
+                    found = result_row(text)
+                    row = None if found is None else common_log_row(found)
             shown = latex or rf"\text{{{text}}}"
             lines.append(
                 Line(

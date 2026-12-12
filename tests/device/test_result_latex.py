@@ -10,7 +10,7 @@ from cassim.device.editor_ast import result_latex, row_from_text
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
-from cassim.devices.nspire.screen import common_logs, render
+from cassim.devices.nspire.screen import common_log_row, common_logs, render
 
 
 @pytest.mark.parametrize(
@@ -121,3 +121,25 @@ def test_a_name_ending_in_log_is_not_a_common_log() -> None:
     assert common_logs(r"\mathrm{l}\mathrm{o}\mathrm{g}\left(\frac{\pi }{9}\right)") == (
         r"\log_{10}\left(\frac{\pi }{9}\right)"
     )
+
+
+@pytest.mark.parametrize("line", ["log(2)", "log(2)+log(3)", "2*log(x^2)"])
+def test_the_drawn_tree_has_the_base_ten_log_template(line: str) -> None:
+    """R9-A3: the GUI draws a history row from its tree, so the tree too has log₁₀, the entry
+    and the result; the cached tree `result_row` gave is left as it was."""
+    document = Document()
+    calc = calculator_on(document.current)
+    calc.perform(Binding("insert_linear", line))
+    calc.perform(Binding("enter"))
+    for row in (shown.row for shown in render(document).lines):
+        assert row is not None
+        logs = [node for node in row if isinstance(node, Template) and node.kind is Kind.LOG]
+        assert logs
+        assert all(node.slots[0] == ["1", "0"] for node in logs)
+        assert "".join(node for node in row if isinstance(node, str)).count("log") == 0
+
+
+def test_a_log_with_a_base_or_in_a_longer_name_is_left_alone() -> None:
+    for text in ("log(2,3)", "alog(2)"):
+        row = tuple(text)
+        assert common_log_row(row) == row
