@@ -827,6 +827,8 @@ class ScientificApp:
             ]
             + [
                 ft.Container(expand=True),
+                # a calculation typed on another model, as ▲ shows it (Simon, 2026-12-13)
+                ft.Text(state.entry_model(), size=8 * s, italic=True, color=skin.lcd_dim),
                 ft.Text("▲", size=9 * s, color=ink if lit["▲"] else skin.lcd_dim),
                 ft.Text("▼", size=9 * s, color=ink if lit["▼"] else skin.lcd_dim),
             ],
