@@ -248,3 +248,16 @@ def test_an_x_inequality_shades_right_or_left_of_its_line() -> None:
     page.run_tasks()
     (fill,) = [s for s in drawn_curves(app) if isinstance(s, Fill)]
     assert {x for x, _ in fill.points[-2:]} == {0.0}
+
+
+def test_a_document_keeps_its_t_theta_range() -> None:
+    """Batch review: View Window's tθ min, max and step are saved with the polar and parametric
+    lines, and a damaged range is refused; the default is not written."""
+    app = started()
+    assert "theta" not in app._dump("T")
+    app.graph.theta = (0.0, 4 * math.pi, math.pi / 30)
+    kept = document.loads(app._dump("T"))
+    assert kept.theta == (0.0, 4 * math.pi, math.pi / 30)
+    text = document.dumps("T", kept.settings, [], theta=(1.0, 0.0, 0.1))
+    with pytest.raises(document.DocumentFileError, match="tθ"):
+        document.loads(text)

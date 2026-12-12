@@ -57,6 +57,7 @@ class Saved:
     table: tuple[float, float, float] | None = None  # Table Input: start, end, step
     scales: tuple[float, float] | None = None  # View Window's x and y scales
     graph_format: GraphFormat = START_FORMAT  # Axes, Grid and Labels
+    theta: tuple[float, float, float] | None = None  # View Window's tθ min, max and step
 
     @property
     def labels(self) -> bool:
@@ -104,6 +105,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     table: tuple[float, float, float] | None = None,
     scales: tuple[float, float] | None = None,
     graph_format: GraphFormat = START_FORMAT,
+    theta: tuple[float, float, float] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -120,6 +122,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["table_input"] = list(table)
     if scales is not None:
         graph_table["scales"] = list(scales)
+    if theta is not None:  # polar and parametric lines' range (batch review)
+        graph_table["theta"] = list(theta)
     kept = {
         key: value
         for key, value in dataclasses.asdict(graph_format).items()
@@ -179,7 +183,27 @@ def loads(text: str) -> Saved:
         _table_input(part),
         _scales(part),
         _graph_format(part),
+        _theta(part),
     )
+
+
+def _theta(part: object) -> tuple[float, float, float] | None:
+    """View Window's tθ min, max and step, if the document has them."""
+    theta = part.get("theta") if isinstance(part, dict) else None
+    if theta is None:
+        return None
+    if not (
+        isinstance(theta, list)
+        and len(theta) == 3  # noqa: PLR2004
+        and all(isinstance(v, int | float) and not isinstance(v, bool) for v in theta)
+        and all(math.isfinite(v) for v in theta)
+        and theta[0] < theta[1]
+        and theta[2] > 0
+    ):
+        msg = "the View Window's tθ settings are damaged"
+        raise DocumentFileError(msg)
+    low, high, step = (float(v) for v in theta)
+    return low, high, step
 
 
 def _graph_format(part: object) -> GraphFormat:
