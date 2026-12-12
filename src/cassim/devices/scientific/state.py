@@ -457,6 +457,10 @@ class ScientificState:
                 self.editor.insert("Ans")
             self.showing_result = False
         self.result = None
+        if self.dialect == "ti" and action == ("tok", "−") and not self.editor.items:
+            # The TI-30XS starts an empty line's subtract from Ans: − 3 shows Ans−3 (Simon's
+            # check, 2026-12-13)
+            self.editor.insert("Ans")
         apply_action(self.editor, action)
 
     def _answer_then(self, then: Callable[[], None]) -> None:
