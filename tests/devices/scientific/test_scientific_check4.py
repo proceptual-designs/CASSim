@@ -196,3 +196,19 @@ def test_the_el531_starts_an_empty_lines_subtract_with_zero() -> None:
     assert [getattr(item, "id", None) for item in state.editor.items] == ["0", "−", "3"]
     assert shown(keys(L.EL531, state, k.EQ)) == "−3"
     assert keys(L.EL531, fresh(L.EL531), "6", k.MUL, k.SUB, "3", k.EQ).screen == "error"
+
+
+def test_a_calculation_from_another_model_is_marked_in_the_history() -> None:
+    """Simon (2026-12-13): a calculation typed on the fx-82 and reached with ▲ on the EL-531 shows
+    "fx-82" small in the status row, as re-run there it follows the EL-531's rules; the mark is
+    kept in a saved state, and a calculation typed on this model has none."""
+    state = keys(L.FX82, fresh(L.FX82), "2", k.ADD, "3", k.EQ)
+    state.use_layout(L.EL531.modes, linear=L.EL531.linear, dialect="sharp", model="el531")
+    keys(L.EL531, state, "4", k.EQ, k.ON, k.UP)  # ON/C clears the line
+    assert state.entry_model() == ""  # 4, typed here
+    keys(L.EL531, state, k.UP)
+    assert (shown(state), state.entry_model()) == ("5", "fx-82")
+    reopened = fresh(L.EL531)
+    reopened.use_layout(L.EL531.modes, linear=L.EL531.linear, dialect="sharp", model="el531")
+    reopened.from_dict(state.to_dict())
+    assert [entry.model for entry in reopened.history] == ["fx82", "el531"]

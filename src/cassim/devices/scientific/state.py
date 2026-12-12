@@ -160,6 +160,18 @@ class MenuSpec:
 class HistoryEntry:
     items: list[Item]
     value: Value
+    model: str = ""  # the layout it was typed on, shown when ▲ reaches it on another one
+
+
+# Short names for the history's mark of a calculation typed on another model (Simon, 2026-12-13)
+MODEL_NAMES = {
+    "fx82": "fx-82",
+    "sx2": "SX-II",
+    "hp10s": "HP 10s",
+    "el531": "EL-531",
+    "ti30xs": "TI-30XS",
+    "ti34": "TI-34",
+}
 
 
 @dataclass
@@ -540,7 +552,7 @@ class ScientificState:
             self._set_ans(number(value))
         if target:
             self.variables[target] = number(value)
-        self.history.append(HistoryEntry(copy.deepcopy(self.editor.items), value))
+        self.history.append(HistoryEntry(copy.deepcopy(self.editor.items), value, self.ti_model))
         self._trim_history()
         self.history_index = len(self.history) - 1
         self._show(value)
@@ -1892,6 +1904,14 @@ class ScientificState:
             f"Calculation mode: click for the MODE menu (Ctrl+M). {back} goes back to calculating."
         )
 
+    def entry_model(self) -> str:
+        """The model a calculation ▲ shows was typed on, when that is not this one: re-run
+        here it follows this model's rules, so its answer may differ."""
+        if not (self.screen == "calc" and self.showing_result and self.history):
+            return ""
+        model = self.history[self.history_index].model
+        return MODEL_NAMES.get(model, model) if model and model != self.ti_model else ""
+
     def annunciators(self) -> dict[str, bool]:
         """Which status indicators are lit (FR-FX-DSP-002)."""
         in_history = self.screen == "calc" and self.showing_result
@@ -2099,7 +2119,10 @@ class ScientificState:
                 "range": [dump_number(x) for x in self.table_range],
             }
         if history and self.history:
-            data["history"] = [dump_items(entry.items) for entry in self.history[-10:]]
+            kept = self.history[-10:]
+            data["history"] = [dump_items(entry.items) for entry in kept]
+            if any(entry.model != self.ti_model for entry in kept):
+                data["history_models"] = [entry.model for entry in kept]
         if any(self.ti_lists):
             data["ti_lists"] = [[dump_number(x) for x in items] for items in self.ti_lists]
         if self.ti_settings != ti.TiSettings():
@@ -2175,6 +2198,10 @@ class ScientificState:
                     fresh.screen = "calc"
                     fresh.error = ""
             fresh.variables = memories  # replaying the history must not change Ans, X or Y
+            models = data.get("history_models")
+            if isinstance(models, list) and len(models) == len(fresh.history):
+                for entry, model in zip(fresh.history, models, strict=True):
+                    entry.model = model if isinstance(model, str) else ""
             entry = load_items(data.get("entry", []))
             fresh.editor = Editor(entry)
             fresh.result = None
