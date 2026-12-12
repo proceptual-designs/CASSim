@@ -17,6 +17,7 @@ from cassim.devices.nspire.pages.statistics import (
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.graph.scene import Box, Fill, Label
+from cassim.stats.plots import PlotType
 
 
 def _eval(session: Session, expression: str) -> None:
@@ -731,3 +732,32 @@ def test_with_zoom_in_on_a_click_zooms_by_two_about_it() -> None:
     statistics.perform(argument)
     assert statistics.window is not None
     assert statistics.window[1] - statistics.window[0] == pytest.approx(4.2)
+
+
+def test_a_summary_plot_is_a_histogram_again_once_its_y_list_goes() -> None:
+    """Simon's check C1 (2026-12-12): Y set then back to none left a summary plot drawn as a
+    dot plot; it is the histogram again (the device is to be checked: simulator-todo R1)."""
+    session = Session()
+    _eval(session, "xs:={1,2,3,4}")
+    _eval(session, "f:={3,1,4,1}")
+    _eval(session, "ys:={1,4,9,16}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("summary:f")
+    assert statistics.plot_type is PlotType.HISTOGRAM
+    statistics.perform("y:ys")
+    assert statistics.plot_type in statistics.available_plot_types()
+    statistics.perform("y:")
+    assert statistics.plot_type is PlotType.HISTOGRAM
+
+
+def test_a_scatter_plot_is_a_dot_plot_once_its_y_list_goes() -> None:
+    session = Session()
+    _eval(session, "xs:={1,2,3,4}")
+    _eval(session, "ys:={1,4,9,16}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("y:ys")
+    assert statistics.plot_type is PlotType.SCATTER
+    statistics.perform("y:")
+    assert statistics.plot_type is PlotType.DOT
