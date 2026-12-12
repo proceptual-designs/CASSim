@@ -86,7 +86,6 @@ SIDE_WIDTH = 900.0  # the most the column takes until the splitter is dragged
 SIDE_MAX = 1400.0
 DISPLAY_HEIGHT = 300.0  # the panes' heights until the person drags them
 HISTORY_HEIGHT = 260.0
-TUTORIALS_HEIGHT = 460.0  # the Tutorials box in the column, until its grip is dragged
 TUTORIALS_MIN = 160.0
 BIG_LCD_MAX = 2.4  # the larger display's most scale
 LOG_KEY = 14.0  # a key's label in the key press history
@@ -344,8 +343,10 @@ class ScientificApp:
         self.calculator = ft.Container()
         self.panel = ft.Container(width=PANEL_WIDTH)
         # In Computer view's column the Tutorials box resizes by a corner grip, as the Display
-        # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls
-        self.tutorials_height = TUTORIALS_HEIGHT
+        # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls.
+        # None: it fills the column down to the calculator's foot until the grip is dragged, and
+        # a double click on the grip goes back to that (Simon, 2026-12-12)
+        self.tutorials_height: float | None = None
         self.tutorials_grip_icon = ft.Icon(ft.Icons.DRAG_HANDLE, size=15)
         self.tutorials_grip = ft.GestureDetector(
             ft.Container(
@@ -353,10 +354,11 @@ class ScientificApp:
                 width=TOUCH_TARGET,
                 height=POINTER_TARGET,
                 alignment=ft.Alignment.BOTTOM_RIGHT,
-                tooltip="Resize Tutorials",
+                tooltip="Resize Tutorials (double-click to fill the column)",
             ),
             mouse_cursor=ft.MouseCursor.RESIZE_UP_DOWN,
             on_vertical_drag_update=self._resize_tutorials,
+            on_double_tap=lambda _: self.fill_tutorials(),
             right=0,
             bottom=0,
         )
@@ -1088,18 +1090,30 @@ class ScientificApp:
         self.fit()
 
     def _tutorials_height(self) -> float:
-        """The Tutorials box's height in the column: what was chosen, but no taller than the
-        room the panes above leave in the window, so its grip stays in reach (the chosen
-        height is kept, as the panes keep theirs)."""
+        """The Tutorials box's height in the column: what was chosen, or until then what fills
+        the column down to the calculator's foot, but no taller than the room the panes above
+        leave in the window, so its grip stays in reach (the chosen height is kept, as the
+        panes keep theirs)."""
         room = float(self.page.height or 800) - (BAR_HEIGHT if self.menu_visible else 0) - 32
+        above = 0.0
         for shown, pane in (
             (self.display_open, self.display_pane),
             (self.keylog_open, self.keylog_pane),
         ):
             if shown:
                 tall = TITLE_HEIGHT if pane.collapsed else min(pane.height, pane.maximum)
-                room -= tall + 12  # the pane and the gap under it
-        return max(TUTORIALS_MIN, min(self.tutorials_height, room))
+                above += tall + 12  # the pane and the gap under it
+        wanted = self.tutorials_height
+        if wanted is None:  # the column as tall as the calculator
+            wanted = self.layout_height() * self.scale - above
+        return max(TUTORIALS_MIN, min(wanted, room - above))
+
+    def fill_tutorials(self) -> None:
+        """A double click on the grip: the box fills the column again, down to the calculator's
+        foot, and follows it from now on."""
+        self.tutorials_height = None
+        self._fit_tutorials()
+        self._schedule_prefs()
 
     def _fit_tutorials(self) -> None:
         """The panes above changed, or the window did: the Tutorials box takes what is left."""
@@ -1322,7 +1336,7 @@ class ScientificApp:
         side = (
             self.view == COMPUTER
             and not phone
-            and (self.display_open or self.keylog_open)
+            and (self.display_open or self.keylog_open or self.panel_open)
             and page_w - margin >= BASE_WIDTH + BODY_GAP + SIDE_MIN
         )
         wanted = max(SIDE_MIN, self.side_width or SIDE_MIN)  # a dragged column keeps its width

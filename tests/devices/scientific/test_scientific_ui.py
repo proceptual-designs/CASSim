@@ -1277,15 +1277,10 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     assert isinstance(stack, ft.Stack)
     assert stack.controls[1] is app.tutorials_grip
     assert stack.controls[0].scroll is ft.ScrollMode.AUTO
-    # no taller than the room under the panes, so the grip stays in the window
-    fits = app.panel.height
-    assert ui.TUTORIALS_MIN < fits < ui.TUTORIALS_HEIGHT
-    assert fits == 900 - ui.BAR_HEIGHT - 32 - (180 + 12) - (app.keylog_pane.height + 12)
-    app.keylog_pane.toggle_collapsed()  # room freed above: the box takes it, up to its height
-    assert app.panel.height == ui.TUTORIALS_HEIGHT
-    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-120.0)))
-    assert app.panel.height == ui.TUTORIALS_HEIGHT - 120
-    app.keylog_pane.toggle_collapsed()
+    # until dragged it fills the column to the calculator's foot, but no taller than the room
+    # under the panes, so the grip stays in the window (Simon, 2026-12-12)
+    tall = min(app.layout_height() * app.scale, 900 - ui.BAR_HEIGHT - 32)
+    assert app.panel.height == tall - (180 + 12) - (app.keylog_pane.height + 12)
     app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-900.0)))
     assert app.panel.height == ui.TUTORIALS_MIN
     app.toggle_tutorials_collapsed()
@@ -1300,7 +1295,10 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     assert prefs["tutorials_height"] == ui.TUTORIALS_MIN
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
+    assert app.side_shown  # the column stays for the tutorials
+    app.toggle_panel()
     assert not app.side_shown  # nothing left for the column: the old layout
+    app.toggle_panel()
     restored, _, again = started(FakePage(1500, 900), store=dict(shell.store))
     assert not restored.display_open
     assert not restored.keylog_open
@@ -1347,4 +1345,25 @@ def test_the_calculator_menus_are_not_rebuilt_on_every_key() -> None:
     assert app.model_menu.controls is items
     app.set_layout(LAYOUTS[1].id)
     assert app.model_menu.controls is not items
+    page.drop_tasks()
+
+
+def test_the_tutorials_alone_keep_the_column_and_fill_it() -> None:
+    """Simon, 2026-12-12: with the larger display and the key press history hidden, the
+    Tutorials box stays in Computer view's column, resizes by its grip, and until dragged is
+    as tall as the calculator."""
+    app, _, page = started(FakePage(1500, 1200))
+    app.cassim_action("panel:display")
+    app.cassim_action("panel:keylog")
+    assert app.side_shown
+    assert app.body.controls == [app.calculator, app.splitter, app.side]
+    stack = app.panel.content
+    assert isinstance(stack, ft.Stack)
+    assert stack.controls[1] is app.tutorials_grip
+    assert app.panel.height == pytest.approx(app.layout_height() * app.scale)
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-100.0)))
+    assert app.panel.height == pytest.approx(app.layout_height() * app.scale - 100)
+    app.fill_tutorials()  # a double click on the grip: it fills the column again
+    assert app.tutorials_height is None
+    assert app.panel.height == pytest.approx(app.layout_height() * app.scale)
     page.drop_tasks()
