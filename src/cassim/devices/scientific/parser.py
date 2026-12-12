@@ -74,6 +74,9 @@ class Context:
     # ° makes its number degrees in any angle mode (the TI MultiView); off, ° ' " is a
     # sexagesimal number and the angle mode reads it (the fx-82)
     degree_unit: bool = False
+    # The subtract key where a number should start (−2, 3×−2) is a minus sign, as (−) is: the
+    # fx-82 (Simon's check S-A4, 2026-12-13) and the Casio-made keypads; off, a Syntax ERROR
+    minus_sign: bool = False
 
 
 # ---- lexing ---------------------------------------------------------------------------------
@@ -275,6 +278,8 @@ class Parser:
         token = lexeme.token
         match token.kind:
             case "neg":
+                return v.neg(number(self.expression(BP_NEG)))
+            case "op" if lexeme.id == "−" and self.ctx.minus_sign:
                 return v.neg(number(self.expression(BP_NEG)))
             case "lparen":
                 value = self.expression(0)
