@@ -374,6 +374,8 @@ class Statistics:
                 if value:
                     self.more_x = []  # several X lists are for one-variable plots only
                     self.plot_type = self._default_plot_type()
+                elif self.plot_type not in self.available_plot_types():
+                    self.plot_type = self._default_plot_type()  # a scatter plot cannot stay
             case "summary":
                 self.summary_name = value
                 self.split_name = ""
@@ -411,6 +413,8 @@ class Statistics:
             more.remove(value)
 
     def _default_plot_type(self) -> PlotType:
+        if self.summary_name:  # a summary plot's own type, Y list or not (Simon's check C1)
+            return PlotType.BAR if self.categorical_x else PlotType.HISTOGRAM
         if self.categorical_x:
             return PlotType.DOT if self.y_name else PlotType.DOT_CHART
         return PlotType.SCATTER if self.y_name else PlotType.DOT
