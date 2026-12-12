@@ -4,6 +4,7 @@
 from types import SimpleNamespace
 from typing import Any, cast
 
+import flet as ft
 import flet.canvas as cv
 import pytest
 
@@ -761,3 +762,29 @@ def test_a_scatter_plot_is_a_dot_plot_once_its_y_list_goes() -> None:
     assert statistics.plot_type is PlotType.SCATTER
     statistics.perform("y:")
     assert statistics.plot_type is PlotType.DOT
+
+
+def test_the_empty_y_prompt_is_smaller_and_clear_of_the_stacked_names() -> None:
+    """Simon's check H2 (2026-12-12): with several X lists and no Y list, the y axis's
+    "Click to add variable" is smaller and kept to the left edge, clear of the names the
+    stacked plots write upwards beside them, and still opens the Y list's picker."""
+    session = Session()
+    _eval(session, "xs:={1,2,3,4,5}")
+    _eval(session, "zs:={2,5,5,6,30}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("add-x:zs")
+    actions: list[tuple[str, str]] = []
+    view = StatisticsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.5)
+    view.refresh(statistics, 320, 220)
+    prompt = view.y_button.content
+    assert isinstance(prompt, ft.Text)
+    assert prompt.value == "Click to add variable"
+    assert prompt.size == pytest.approx(13 * view.text_scale() * 0.8)
+    edge = view.y_button.height  # the rotated box spans 0 to its height from the left
+    assert edge is not None
+    assert (
+        edge < 48 - 20 - 11 * view.text_scale() / 2
+    )  # the names are centred 20 px left of the plot
+    assert view.click_at(5, view._chart_height / 2)
+    assert actions[-1] == ("open_menu", "statistics_y")
