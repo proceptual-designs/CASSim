@@ -457,6 +457,10 @@ class ScientificState:
                 self.editor.insert("Ans")
             self.showing_result = False
         self.result = None
+        if self.dialect == "sharp" and action == ("tok", "−") and not self.editor.items:
+            # The EL-531 starts an empty line's subtract with 0: − 3 shows 0−3 (Simon's check,
+            # 2026-12-13); 6 × − 3 is still an error, as there
+            self.editor.insert("0")
         apply_action(self.editor, action)
 
     def _answer_then(self, then: Callable[[], None]) -> None:
