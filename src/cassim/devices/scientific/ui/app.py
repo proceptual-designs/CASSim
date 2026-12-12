@@ -423,7 +423,10 @@ class ScientificApp:
                 on_close=lambda: self.toggle_side_pane("display"),
             ),
         )
-        self.log_lines = ft.ListView(spacing=10, auto_scroll=True, expand=True)
+        # the scroll bar shows when the lines overflow, as on every other scrolling pane
+        self.log_lines = ft.ListView(
+            spacing=10, auto_scroll=True, expand=True, scroll=ft.ScrollMode.AUTO
+        )
         self.keylog_pane = BoxedPane(
             "Key press history",
             ft.Container(self.log_lines, padding=ft.Padding.symmetric(horizontal=8)),

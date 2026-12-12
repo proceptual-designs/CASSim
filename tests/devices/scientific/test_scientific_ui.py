@@ -1399,3 +1399,12 @@ def test_the_fx82s_input_boxes_are_drawn_raised_and_stacked() -> None:
     assert [part for part, _ in _sized_texts(mixed)] == ["■", "□", "□"]
     assert ui.boxed("log", lambda part, size: ft.Text(part, size=size), 8, "#fff") is None
     page.drop_tasks()
+
+
+def test_the_key_press_history_shows_a_scroll_bar() -> None:
+    """Simon (2026-12-13): the history scrolled with no bar; it now has the scroll bar every other
+    scrolling pane has, and still follows the newest line."""
+    app, _, page = started()
+    assert app.log_lines.scroll == ft.ScrollMode.AUTO
+    assert app.log_lines.auto_scroll
+    page.drop_tasks()
