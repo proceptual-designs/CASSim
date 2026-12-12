@@ -120,6 +120,53 @@ def legend_font_size(shift: str, alpha: str, width: float, scale: float) -> floa
     return max(LEGEND_MIN * scale, min(LEGEND_SIZE * scale, fitted))
 
 
+# Faces and legends whose input boxes are drawn as the calculator prints them (Simon's check,
+# 2026-12-13): an exponent's or a root index's box small and raised (x■, 10■, e■, ■√□), and the
+# mixed fraction's two boxes stacked over a bar after the whole-number box.
+RAISED_BOX = {
+    "x■": ("x", "■", ""),
+    "10■": ("10", "■", ""),
+    "e■": ("e", "■", ""),
+    "■√□": ("", "■", "√□"),
+}
+MIXED_FRACTION = "■□/□"
+BOX_SCALE = 0.6  # a raised or stacked box's size, of the text's
+
+
+def boxed(
+    value: str, make: Callable[[str, float], ft.Text], size: float, colour: str
+) -> ft.Control | None:
+    """`value` with its boxes drawn as printed, from `make(text, size)`, or None when it has
+    none to draw."""
+    small = size * BOX_SCALE
+    if value in RAISED_BOX:
+        before, box, after = RAISED_BOX[value]
+        parts = [
+            make(text, at) for text, at in ((before, size), (box, small), (after, size)) if text
+        ]
+        return ft.Row(
+            list[ft.Control](parts),
+            spacing=0,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+        )
+    if value == MIXED_FRACTION:
+        bar = ft.Container(width=small, height=max(1.0, small / 8), bgcolor=colour)
+        stacked = ft.Column(
+            [make("□", small), bar, make("□", small)],
+            spacing=0,
+            tight=True,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        return ft.Row(
+            [make("■", small), stacked],
+            spacing=1,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+    return None
+
+
 def ink_on(fill: str) -> str:
     """Near-black or white text, whichever reads better on `fill` (a #rrggbb colour)."""
     hex_ = fill.lstrip("#")[:6]
@@ -592,7 +639,8 @@ class ScientificApp:
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
         else:
-            drawn = label(key.face, 12 if len(key.face) > 3 else 14)  # noqa: PLR2004
+            face_size = 12 if len(key.face) > 3 else 14  # noqa: PLR2004
+            drawn = boxed(key.face, label, face_size, text) or label(key.face, face_size)
         face = ft.Container(
             drawn,
             width=w,
@@ -614,22 +662,31 @@ class ScientificApp:
         # lone legend at the left), inset from the edges, bold, and clipped there so nothing runs
         # into the next key.
         size = legend_font_size(key.shift_label, key.alpha_label, w, s)
+
+        def legend_text(value: str, colour: str) -> ft.Control:
+            def make(part: str, at: float) -> ft.Text:
+                return ft.Text(
+                    part,
+                    size=at,
+                    color=colour,
+                    weight=ft.FontWeight.BOLD,
+                    no_wrap=True,
+                    style=ft.TextStyle(
+                        font_family_fallback=FALLBACK, height=1.0 if at < size else None
+                    ),
+                )
+
+            return boxed(value, make, size, colour) or make(value, size)
+
         texts = [
-            ft.Text(
-                label,
-                size=size,
-                color=colour,
-                weight=ft.FontWeight.BOLD,
-                no_wrap=True,
-                style=ft.TextStyle(font_family_fallback=FALLBACK),
-            )
-            for label, colour in (
+            legend_text(value, colour)
+            for value, colour in (
                 ((key.shift_label, shift_colour), (key.alpha_label, alpha_colour))
                 if key.shift_label
                 else ((key.alpha_label, alpha_colour), ("", shift_colour))
             )
         ]
-        if key.shift_label:
+        if key.shift_label and isinstance(texts[0], ft.Text):
             self.legend_controls[key.id] = texts[0]
         legend = ft.Container(
             ft.Row(
