@@ -71,6 +71,15 @@ def test_a_tap_with_the_pointer_hidden_is_the_usual_select():
     assert panels(app) == 2  # the highlighted row opened its submenu, as the key always did
 
 
+def test_a_slow_press_with_the_pointer_hidden_selects_too():
+    """Batch review: a press held past the long-press time is a `hold`; with no pointer
+    showing it is still the usual select, not lost."""
+    app, _ = handheld_app()
+    app.act("open_menu", "menu")
+    app.on_stick("hold", 0, 0)
+    assert panels(app) == 2
+
+
 def test_moving_shows_the_arrow_and_it_hides_after_it_stops(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(app_module, "POINTER_TICK", 0.005)
     monkeypatch.setattr(pointer_module, "HIDE", 0.05)
