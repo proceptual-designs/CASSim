@@ -795,3 +795,11 @@ def test_a_dragged_point_label_stays_when_the_point_moves_by_a_redefinition() ->
     assert corner(1)[1] == pytest.approx(50 + moved[1] - point[1])
     saved = graphs.objects[0].dump()
     assert AnalysisObject.load(saved) == graphs.objects[0]
+
+
+def test_a_sine_stretch_moves_no_worked_out_point_sideways() -> None:
+    """Batch review: a stretch changes b, and h with it (c = b·h is kept), but the crests did
+    not move right, so a Maximum's bounds stay put; a translation still moves them."""
+    found = graph_drag.Sine(1, 1, 1, 0)
+    assert graph_drag._shift(found, graph_drag.Sine(1, 0.71, 1 / 0.71, 0)) == 0.0
+    assert graph_drag._shift(found, graph_drag.Sine(1, 1, 3, 0)) == 2.0
