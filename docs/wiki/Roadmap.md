@@ -6,14 +6,14 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ### Version 0.3.0
 
-- The **Cauchy** app (Casio ClassPad II-style): Main and Graph & Table, with the device's keyboards, Action and Interactive menus, Basic Format, Trace, G-Solve, Zoom, Sketch and the table (see [[Cauchy]])
+- The **Cauchy** app (Casio ClassPad-style): Main and Graph & Table, with the device's keyboards, Action and Interactive menus, Basic Format, Trace, G-Solve, Zoom, Sketch and the table (see [[Cauchy]])
 - CASSim moves to its own address, <https://cassim.app/>, with a site for each app and a beta site (see [[Which site to use]])
 - Home and About show the version, the date it was built and the build's code
 
 ### Up to version 0.2.2
 
 - The all-in-one Home screen, a site for each app, installing as an app, and working offline
-- The **Noether** app (TI-Nspire CX CAS-style): the Calculator, Graphs, Lists & Spreadsheet, Data & Statistics and Notes pages, documents with Problems and Pages, undo and redo, share links and files (see [[Noether]])
+- The **Noether** app (TI-Nspire CAS-style): the Calculator, Graphs, Lists & Spreadsheet, Data & Statistics and Notes pages, documents with Problems and Pages, undo and redo, share links and files (see [[Noether]])
 - The **Pseudocode & Python** app: running pseudocode, trace tables, the symbol palette, and translating between pseudocode and Python (see [[Pseudocode & Python|Pseudocode]])
 - The **Scientific** app with the keys of the fx-82, SX-II, EL-531 or 10s series, statistics, tables and tutorials (see [[Scientific calculator]])
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard; light and dark themes
@@ -21,7 +21,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Next
 
-- The CAS apps have their own names: Noether (TI-Nspire CX CAS-style) and Cauchy (Casio ClassPad II-style), at <https://noether.cassim.app/> and <https://cauchy.cassim.app/>
+- The CAS apps have their own names: Noether (TI-Nspire CAS-style) and Cauchy (Casio ClassPad-style), at <https://noether.cassim.app/> and <https://cauchy.cassim.app/>
 - **Cauchy:** share links, the Catalog and Advance keyboards and template (2D) input (on the testing site now); the rest of Graph & Table (other graph types, the other sheets, Link Trace, the summary table); then the Statistics, Spreadsheet, Sequence and Financial applications
 - **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
 - Smaller single-app sites: each holds only what its app needs

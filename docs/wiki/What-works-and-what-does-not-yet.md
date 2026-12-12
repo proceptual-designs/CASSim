@@ -29,7 +29,7 @@ Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 ## Other calculators
 
-The **Cauchy** app (Casio ClassPad II-style, from version 0.3.0) has Main and Graph & Table; see [[Cauchy]] for what is built and what is not yet. Its Statistics, Spreadsheet, Sequence and Financial apps come next. Pascal (HP Prime-style) is planned for later and cannot be used yet.
+The **Cauchy** app (Casio ClassPad-style, from version 0.3.0) has Main and Graph & Table; see [[Cauchy]] for what is built and what is not yet. Its Statistics, Spreadsheet, Sequence and Financial apps come next. Pascal (HP Prime-style) is planned for later and cannot be used yet.
 
 What is coming, and in which version each part arrived, is on the [[Roadmap]].
 

@@ -77,8 +77,8 @@ LETTERS: dict[str, str] = {
 DOCUMENT_ENDING = ".cassim"  # the same as `cassim.doc.serialize.SUFFIX`
 # The calculator each CAS app follows, as Home's hint and the help pages describe it
 STYLES: dict[str, str] = {
-    "nspire": "TI-Nspire CX CAS-style",
-    "classpad": "Casio ClassPad II-style",
+    "nspire": "TI-Nspire CAS-style",
+    "classpad": "Casio ClassPad-style",
     "prime": "HP Prime-style",
 }
 # Other spellings `load` accepts, as in the `#/app/<id>` and `#/<id>` links

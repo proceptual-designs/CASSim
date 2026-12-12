@@ -5,8 +5,8 @@ Every CASSim site runs the same apps; they differ in what opens first and in wha
 | Site | Address | Opens to | Use it when |
 |---|---|---|---|
 | CASSim | <https://cassim.app/> | The Home screen, with every app | You use more than one app, or want them all in one place |
-| CASSim Noether | <https://noether.cassim.app/> | Noether | You only need the TI-Nspire CX CAS-style calculator |
-| CASSim Cauchy | <https://cauchy.cassim.app/> | Cauchy | You only need the Casio ClassPad II-style calculator |
+| CASSim Noether | <https://noether.cassim.app/> | Noether | You only need the TI-Nspire CAS-style calculator |
+| CASSim Cauchy | <https://cauchy.cassim.app/> | Cauchy | You only need the Casio ClassPad-style calculator |
 | CASSim Pseudocode & Python | <https://pseudo.cassim.app/> | The Pseudocode & Python app | A class only needs pseudocode and Python |
 | CASSim Scientific | <https://scientific.cassim.app/> | The Scientific app | Younger students, or a class that only needs a scientific calculator |
 | CASSim beta | <https://beta.cassim.app/> | The Home screen, with the newest changes | You want to try something before it is released. It may break. |

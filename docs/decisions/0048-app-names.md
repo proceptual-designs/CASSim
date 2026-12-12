@@ -12,11 +12,13 @@ Until now CASSim named its CAS apps after the calculators they follow: the Home 
 
    | Device id | App name | Subtitle (descriptive) | Single-app address | Worker | Installed name |
    |---|---|---|---|---|---|
-   | `nspire` | **Noether** | TI-Nspire CX CAS-style | `noether.cassim.app` | `cassim-noether` | CASSim Noether |
-   | `classpad` | **Cauchy** | Casio ClassPad II-style | `cauchy.cassim.app` | `cassim-cauchy` | CASSim Cauchy |
+   | `nspire` | **Noether** | TI-Nspire CAS-style | `noether.cassim.app` | `cassim-noether` | CASSim Noether |
+   | `classpad` | **Cauchy** | Casio ClassPad-style | `cauchy.cassim.app` | `cassim-cauchy` | CASSim Cauchy |
    | `prime` | **Pascal** (later) | HP Prime-style | `pascal.cassim.app` | `cassim-pascal` | CASSim Pascal |
    | `pseudocode` | Pseudocode & Python | unchanged | `pseudo.cassim.app` | `cassim-pseudo` | CASSim-pseudo |
    | `scientific` | Scientific | "Six calculator models to choose from" | `scientific.cassim.app` | `cassim-scientific` | CASSim-Sci |
+
+   The subtitles name the calculator families, not a generation: they were "TI-Nspire CX CAS-style" and "Casio ClassPad II-style" until 2026-12-12, when Simon chose the family names so the two match and owners of any CX, CX II or ClassPad recognise theirs (batch check REN1).
 
    The ℕ ℂ ℙ marks on the Home tiles and the icons stay; they now match the initials. Pascal is not built: its tile and future site follow the rule already.
 
