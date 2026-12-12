@@ -1367,3 +1367,35 @@ def test_the_tutorials_alone_keep_the_column_and_fill_it() -> None:
     assert app.tutorials_height is None
     assert app.panel.height == pytest.approx(app.layout_height() * app.scale)
     page.drop_tasks()
+
+
+def _sized_texts(control: ft.Control) -> list[tuple[str, float]]:
+    """(text, size) of every Text in `control`, in order."""
+    if isinstance(control, ft.Text):
+        return [(control.value or "", control.size or 0)]
+    found: list[tuple[str, float]] = []
+    for child in getattr(control, "controls", None) or [getattr(control, "content", None)]:
+        if isinstance(child, ft.Control):
+            found += _sized_texts(child)
+    return found
+
+
+def test_the_fx82s_input_boxes_are_drawn_raised_and_stacked() -> None:
+    """Simon's check (2026-12-13): x■, 10■, e■ and ■√□ had boxes as tall as the text; the box is
+    now small and raised, as an exponent or an index, and the mixed fraction's boxes stacked."""
+    app, _, page = started()
+    face = app.key_controls[k.POW].content
+    assert isinstance(face, ft.Row)
+    (x, x_size), (box, box_size) = _sized_texts(face)
+    assert (x, box) == ("x", "■")
+    assert box_size == pytest.approx(x_size * ui.BOX_SCALE)
+    assert face.vertical_alignment == ft.CrossAxisAlignment.START  # raised
+    for label in ("10■", "e■", "■√□"):
+        drawn = ui.boxed(label, lambda part, size: ft.Text(part, size=size), 8, "#fff")
+        assert drawn is not None
+        assert "".join(part for part, _ in _sized_texts(drawn)) == label
+    mixed = ui.boxed("■□/□", lambda part, size: ft.Text(part, size=size), 8, "#fff")
+    assert isinstance(mixed, ft.Row)
+    assert [part for part, _ in _sized_texts(mixed)] == ["■", "□", "□"]
+    assert ui.boxed("log", lambda part, size: ft.Text(part, size=size), 8, "#fff") is None
+    page.drop_tasks()
