@@ -203,3 +203,12 @@ def test_the_schema_and_the_codec_agree_on_names_and_limits() -> None:
     assert defs["lesson"]["properties"]["course"]["items"]["enum"] == list(F.COURSES)
     assert set(SCHEMA["properties"]["device"]["enum"]) == set(BUILT_IN)
     assert set(BUILT_IN) <= set(devices.NAMES)
+
+
+def test_deep_nesting_and_huge_numbers_are_refused_not_crashes() -> None:
+    """Batch review: a file nested past the decoder's depth is not a tutorial (Import goes on to
+    the document check), and a whole number too large for a float is refused with where."""
+    assert not F.is_tutorial("[" * 100000)
+    data = minimal(start={"window": [-(10**400), 10, -10, 10]})
+    with pytest.raises(F.TutorialFileError, match="finite number"):
+        F.from_json(data)

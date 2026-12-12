@@ -204,7 +204,7 @@ def parse(text: str) -> dict[str, Any]:
     """The JSON of a document file, checked to be an object."""
     try:
         data = json.loads(text)
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, RecursionError) as error:
         msg = f"the file is not valid JSON: {error}"
         raise DocumentFileError(msg) from error
     if not isinstance(data, dict):

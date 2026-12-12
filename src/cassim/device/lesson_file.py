@@ -103,7 +103,7 @@ def is_tutorial(text: str) -> bool:
     file… hands it to the Tutorials panel rather than reading it as a document."""
     try:
         data = json.loads(text)
-    except ValueError:
+    except ValueError, RecursionError:  # deep nesting overflows the decoder (batch review)
         return False
     return isinstance(data, dict) and data.get("format") == FORMAT
 
@@ -287,7 +287,11 @@ def _short(value: object, where: str, what: str) -> str:
 def _real(value: object, where: str, what: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise _fail(where, f"{what} should be a number")
-    if not math.isfinite(value):
+    try:
+        finite = math.isfinite(value)
+    except OverflowError:  # a whole number too large for a float (batch review)
+        finite = False
+    if not finite:
         raise _fail(where, f"{what} should be a finite number")
     return float(value) if isinstance(value, float) else value
 

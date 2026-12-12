@@ -137,7 +137,7 @@ def device_of(text: str) -> str | None:
     """The app a CASSim document is for, or None when the text is not one."""
     try:
         data = json.loads(text)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, RecursionError:
         return None
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         return None
@@ -150,7 +150,7 @@ def loads(text: str) -> Saved:
     belongs to another device (FR-PROF-009)."""
     try:
         data = json.loads(text)
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, RecursionError) as error:
         msg = f"the file is not valid JSON: {error}"
         raise DocumentFileError(msg) from error
     if not isinstance(data, dict) or data.get("format") != FORMAT:
