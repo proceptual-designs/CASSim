@@ -160,3 +160,12 @@ def test_a_sum_argument_is_factored_only_in_a_whole_result() -> None:
     found = result("Define f(x)=x^2-3*x", "f(x+h)-f(x)")
     assert "(h+x)*(h+x-3)" not in found.text
     assert result("Define f(x)=x^2-3*x", f"expand({found.text})").text == "h^2+2*h*x-3*h"
+
+
+@pytest.mark.parametrize(
+    ("line", "text"),
+    [("derivative(tan(2)*x,x)", "tan(2)"), ("derivative(tan(1)*x^2,x)", "2*x*tan(1)")],
+)
+def test_the_tan_of_a_constant_stays_tan_in_a_derivative(line: str, text: str) -> None:
+    """Batch review: only a tan of the variable is written over cos²."""
+    assert result(line).text == text
