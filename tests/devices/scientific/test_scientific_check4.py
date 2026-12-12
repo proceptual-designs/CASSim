@@ -178,3 +178,12 @@ def test_the_subtract_key_starts_a_negative_number_on_the_casio_keypads() -> Non
     state = fresh(L.FX82)
     keys(L.FX82, state, "5", k.EQ, k.SUB, "2", k.EQ)
     assert shown(state) == "3"  # after an answer − still continues from Ans
+
+
+def test_the_el531_starts_an_empty_lines_subtract_with_zero() -> None:
+    """Simon's check (2026-12-13): on the EL-531, − 3 shows 0−3 and gives −3; 6 × − 3 is still an
+    error (its +/− key is needed there)."""
+    state = keys(L.EL531, fresh(L.EL531), k.SUB, "3")
+    assert [getattr(item, "id", None) for item in state.editor.items] == ["0", "−", "3"]
+    assert shown(keys(L.EL531, state, k.EQ)) == "−3"
+    assert keys(L.EL531, fresh(L.EL531), "6", k.MUL, k.SUB, "3", k.EQ).screen == "error"
