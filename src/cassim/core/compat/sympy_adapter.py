@@ -3132,6 +3132,19 @@ def _sampled_extremum(
     return sp.Float((left + right) / 2)
 
 
+def approaches_a_limit(expression: Raw, variable: Raw, found: Raw) -> bool:
+    """Whether a numeric extremum at the end of the search (±1.ᴇ13) is where `expression` only
+    approaches a finite limit, as `-ⅇ^(-x)` does 0, rather than growing without end, as `x` does
+    (emulator run 11, Q6)."""
+    if not (isinstance(found, sp.Float) and abs(float(found)) == _SEARCH_END):
+        return False
+    try:
+        limit = sp.limit(expression, variable, sp.oo if found > 0 else -sp.oo)
+    except NotImplementedError, ValueError, TypeError:
+        return False
+    return bool(limit.is_finite)
+
+
 def underflows_at_infinity(expression: Raw, variable: Raw, found: Raw) -> bool:
     """Whether an extremum found at x=∞ alone is where an exponential in the expression shrinks
     towards 0: the device warns of an underflow for `fMin(ⅇ^(-x),x)`, `x=∞`, though not for

@@ -66,6 +66,13 @@ MORE_SOLUTIONS = "Not solved: there may be solutions; try a guess or bounds"
 # CASSim's own wording: fMin found its answer where an exponential shrinks to nothing, and the
 # device warns that a value too small for it was taken as zero (emulator run 9, R9-A4).
 UNDERFLOW = "A value too small to represent (underflow) was taken as 0"
+# CASSim's own wording: nfMax or nfMin ran off to the end of its search towards a value it never
+# reaches, `nfMax(-ⅇ^(-x),x)`; the device answers 2301. with an underflow warning instead
+# (emulator run 11, Q6; decision 0052).
+NOT_REACHED = (
+    "No true maximum or minimum: the value only approaches a limit, so this is where the search"
+    " ended"
+)
 CONSTRAINT_IGNORED = (
     "The condition may not have been used: compare the variable with a number, as in x>0 and x<5"
 )
