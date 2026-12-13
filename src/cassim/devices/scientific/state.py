@@ -1376,7 +1376,10 @@ class ScientificState:
             case 2:
                 self.setup.disp, self.setup.digits = "Eng", self.tab
             case 3 | 4:
-                self.setup.disp, self.setup.digits = "Norm", n - 2
+                # Sharp numbers them the other way from Casio: NORM1 keeps decimals down to
+                # 10⁻⁹ (CASSim's Norm 2), NORM2 switches below 0.01 (Norm 1; emulator check 3,
+                # 1÷2000 is 5×10⁻⁴ in NORM2)
+                self.setup.disp, self.setup.digits = "Norm", 5 - n
         self._after_setup()
 
     def _sh_pick_tab(self, n: int) -> None:
@@ -1695,12 +1698,13 @@ class ScientificState:
     def default_setup(self) -> Setup:
         """SETUP's defaults, which follow the calculator's manual: MthIO-LineO and Norm 2 on the
         fx-82 and SX-II (both seen on their emulators, check 1); a linear display, Norm 2 and
-        mixed numbers on the HP 10s; a linear display and mixed numbers on the EL-531."""
+        mixed numbers on the HP 10s; a linear display, NORM1 (CASSim's Norm 2) and mixed numbers
+        on the EL-531."""
         match self.dialect:
             case "ms":
                 return Setup(input="line", output="line", digits=2, fraction="ab/c")
-            case "sharp":
-                return Setup(input="line", output="line", fraction="ab/c")
+            case "sharp":  # NORM1, its widest decimal range: CASSim's Norm 2
+                return Setup(input="line", output="line", digits=2, fraction="ab/c")
             case "ti":
                 return ti.default_setup(self.ti_model)
             case _:

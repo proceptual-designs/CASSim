@@ -212,3 +212,15 @@ def test_a_calculation_from_another_model_is_marked_in_the_history() -> None:
     reopened.use_layout(L.EL531.modes, linear=L.EL531.linear, dialect="sharp", model="el531")
     reopened.from_dict(state.to_dict())
     assert [entry.model for entry in reopened.history] == ["fx82", "el531"]
+
+
+def test_the_el531s_norm1_keeps_small_decimals_and_norm2_switches() -> None:
+    """Simon (2026-12-13): CASSim had Casio's numbering. On the EL-531, NORM1 (the default after
+    a reset) keeps decimals down to 10⁻⁹; NORM2 switches below 0.01 (emulator check 3: 1÷2000 is
+    5×10⁻⁴ in NORM2)."""
+    state = fresh(L.EL531)
+    assert shown(keys(L.EL531, state, "1", k.DIV, "2000", k.EQ)) == "0.0005"
+    for choice, expected in ((4, "5×10⁻⁴"), (3, "0.0005")):
+        state = fresh(L.EL531)
+        state._sh_pick_fse(choice)
+        assert shown(keys(L.EL531, state, "1", k.DIV, "2000", k.EQ)) == expected
