@@ -252,7 +252,8 @@ def family(expression: str) -> Sine | Parabola | Line | Log | None:
     if isinstance(core, ast.Call) and core.func == "sin" and len(core.args) == 1:
         found = _linear(core.args[0])
         return None if found is None else Sine(a, *found, k)
-    if isinstance(core, ast.Call) and core.func == "ln" and len(core.args) == 1 and a and not k:
+    # a > 0 only: -ln(x) dragged is translated, -ln(x+2.07)+2.31 (emulator run 11, P3)
+    if isinstance(core, ast.Call) and core.func == "ln" and len(core.args) == 1 and a > 0 and not k:
         rest, c = _plus_k(core.args[0])
         b, inner = _scaled(rest)
         return Log(a, b, -c) if _is_x(inner) and b > 0 else None

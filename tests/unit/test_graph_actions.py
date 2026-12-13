@@ -803,3 +803,11 @@ def test_a_sine_stretch_moves_no_worked_out_point_sideways() -> None:
     found = graph_drag.Sine(1, 1, 1, 0)
     assert graph_drag._shift(found, graph_drag.Sine(1, 0.71, 1 / 0.71, 0)) == 0.0
     assert graph_drag._shift(found, graph_drag.Sine(1, 1, 3, 0)) == 2.0
+
+
+def test_a_negative_logarithm_is_translated() -> None:
+    """Emulator run 11, P3: -ln(x) dragged is moved, not stretched: -ln(x+h)+k."""
+    assert graph_drag.family("-ln(x)") is None
+    graphs = graphs_with("-ln(x)")
+    moved = _drag(graphs, (0.5, -math.log(0.5)), (-1.5, 2.0))
+    assert moved.startswith("-ln(x+")  # moved left: x+h inside, k after
