@@ -191,6 +191,17 @@ def test_intersection_and_bounded_area_use_both_graphs() -> None:
     assert labels(graphs, "analysis")[-1] == "4.5"  # the integral of 3-x-x^2 over -1.5..0
 
 
+def test_a_graph_picked_by_the_keypad_is_no_longer_highlighted() -> None:
+    """Batch review: after Enter takes the graph ▼ chose, it is not drawn thick as the next."""
+    state, graphs = page("x^2", "x+2", "-5")
+    pick(state, "6", "4")
+    state.key_event("Arrow Down")
+    assert graphs.tools.hovered == "f2"
+    state.key_event("Enter")
+    assert graphs.tools.picked == ["f2"]
+    assert graphs.tools.hovered == ""
+
+
 def test_minimum_inflection_and_dydx() -> None:
     state, graphs = page("x^3-3x")
     pick(state, "6", "2")

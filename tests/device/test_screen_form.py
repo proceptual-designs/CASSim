@@ -308,3 +308,13 @@ def test_the_input_error_lists_every_empty_box() -> None:
     )
     keys(form, Binding("enter"))
     assert (form.alert, form.focus) == ((), 0)
+
+
+def test_an_optional_box_may_be_empty() -> None:
+    """Batch review: a box the dialog can do without (One-Variable Statistics' Category List,
+    Sequence's Ceiling Value) does not stop OK."""
+    fields = (Field("x", "X List", "a[]"), Field("category", "Category List", optional=True))
+    pressed: list[str] = []
+    form = ScreenForm("One-Variable Statistics", fields, pressed.append, required=True)
+    keys(form, Binding("enter"))
+    assert (pressed, form.alert) == ([OK], ())

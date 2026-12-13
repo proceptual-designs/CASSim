@@ -366,7 +366,8 @@ def check_op(raw: object) -> Op:
 
 def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     index = raw.get("index")
-    if not isinstance(index, int) or isinstance(index, bool) or index < 0:
+    # -1: a line with no text object to answer by, Delete all's `DelVar f1,…` (review)
+    if not isinstance(index, int) or isinstance(index, bool) or index < -1:
         msg = "graph_calc needs a text object index"
         raise EngineError(msg)
     op: GraphCalcOp = {
@@ -469,9 +470,10 @@ def check_reply(raw: object) -> Reply:
         graph_calcs = raw["graph_calcs"]
         if not isinstance(graph_calcs, list) or not all(
             isinstance(item, dict)
-            and set(item) == {"index", "text"}
+            and set(item) in ({"index", "text"}, {"index", "text", "error"})
             and isinstance(item["index"], int)
             and (item["text"] is None or isinstance(item["text"], str))
+            and isinstance(item.get("error", ""), str)  # a text that did not work out (review)
             for item in graph_calcs
         ):
             msg = f"not graph calculate replies: {str(graph_calcs)[:80]}"

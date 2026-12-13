@@ -345,7 +345,13 @@ class GraphsView:
         colours = graph_colours(self.theme)
         drawing = self._keep_drawing(canvas(scene, colours, self.text_scale()))
         labels = self._curve_labels(graphs, colours)
+        moved = graphs.label_boxes != self._label_boxes
         graphs.label_boxes = dict(self._label_boxes)  # where `graph_pick` finds them
+        if moved and any(kind == "label" for kind, _ in graphs.selected):
+            # a selected label's box is drawn from where the labels were: once more, from
+            # where they are now, so it follows a zoom or pan (review)
+            scene = graphs.scene(self._width, self._plot_height, rough=self.rough)
+            drawing = self._keep_drawing(canvas(scene, colours, self.text_scale()))
         self._context_region.visible = True
         self._context_region.left = 0
         self._context_region.top = 0

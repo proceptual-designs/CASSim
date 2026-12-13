@@ -386,6 +386,14 @@ class Gate(Protocol):
         ...
 
 
+def _let_selection_go(graphs: Graphs, binding: Binding) -> None:
+    """The entry line or the table takes the keys: a selection on the plot goes, so an arrow
+    moves the cursor and Backspace deletes a character, not the graph (review)."""
+    table_keys = graphs.table is not None and graphs.table.focused
+    if graphs.selected and (binding.action in _GRAPH_ENTRY_OPENERS or table_keys):
+        graphs.selected.clear()
+
+
 class AppState:
     """Everything the views draw. A profile supplies the keymaps and keypad (FR-DEV-007)."""
 
@@ -802,6 +810,7 @@ class AppState:
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
         graphs.tools.tip = ""  # a tip goes with the next key (R10-N7)
+        _let_selection_go(graphs, binding)
         if (
             graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
             or graph_axis.key(graphs, binding)

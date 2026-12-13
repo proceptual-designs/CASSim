@@ -22,7 +22,8 @@ class Field:
     """One box of a dialog. `choices` makes it a drop-down of (value, label) pairs; `whole`
     requires a whole number in that range; `toggle` makes a checkbox with values "0" and "1";
     `suggestions` are what the ▸ of a text box offers on the device's screen in place of the
-    variables (Window Settings' XScale: `Auto` and `1`; emulator run 10, R10-B3)."""
+    variables (Window Settings' XScale: `Auto` and `1`; emulator run 10, R10-B3); an `optional`
+    box may be left empty in a dialog that asks for every other box."""
 
     name: str
     label: str
@@ -31,6 +32,7 @@ class Field:
     whole: tuple[int, int] | None = None
     toggle: bool = False
     suggestions: tuple[str, ...] = ()
+    optional: bool = False
 
     def problem(self, value: str) -> str | None:
         """Why `value` will not do, or None."""
