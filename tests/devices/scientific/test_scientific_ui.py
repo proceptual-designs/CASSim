@@ -1433,3 +1433,15 @@ def test_every_menu_note_is_for_a_menu_the_calculators_have() -> None:
     source = (Path(ui.__file__).parents[1] / "state.py").read_text(encoding="utf-8")
     for menu in menu_hints.HINTS:
         assert f'case "{menu}"' in source, menu
+
+
+def test_the_info_flag_is_text_sized_in_the_shift_colour() -> None:
+    """Simon (2026-12-13): the flag made the title taller; it is now text the title's size, in
+    the calculator's SHIFT (2nd) colour."""
+    app, _, page = started()
+    app.state.open_menu("norm")
+    app.refresh()
+    assert isinstance(app.hint_button, ft.Container)
+    assert app.hint_text.size == pytest.approx(13 * app.scale)
+    assert app.hint_text.color == app._legend_colours()[0]
+    page.drop_tasks()
