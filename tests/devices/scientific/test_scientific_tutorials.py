@@ -191,3 +191,16 @@ def test_test_me_is_like_the_lesson_but_not_the_same() -> None:
             assert challenge.prompt != lesson.problem, lesson.id
             assert not challenge.check(_finished(lesson, test=True, layout=layout)), lesson.id
             assert not challenge.check(_finished(lesson, test=False, layout=layout)), lesson.id
+
+
+CORE = ("reset", "stddev", "freqtable", "linreg", "fractions", "trig", "percent", "memory", "fix")
+
+
+def test_every_calculator_has_the_core_lessons() -> None:
+    """Simon (2026-12-13): the same lessons for the core functions on every model, and separate
+    ones for a model's own features (FACT, FREQ, DRG▸, percentage change, quartiles)."""
+    for layout in LAYOUTS:
+        ids = [lesson.id for lesson in lessons_for(layout)]
+        missing = [name for name in (*CORE, "angle") if name not in ids]
+        assert not missing, (layout.id, missing)
+        assert len(ids) == len(set(ids)), layout.id
