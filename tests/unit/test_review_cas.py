@@ -108,3 +108,8 @@ def test_a_small_decimal_never_becomes_zero(typed: str, fraction: Fraction) -> N
 @pytest.mark.parametrize(("text", "toggled"), [("1.6E-19", "1.6E-19"), ("0.66666666666667", "2/3")])
 def test_the_fraction_toggle_keeps_a_small_decimal(text: str, toggled: str) -> None:
     assert _near_fraction(text) == toggled
+
+
+def test_a_function_of_itself_is_factored() -> None:
+    """Emulator run 11, U1: f(f(y)) for f(x)=x²-3·x is `y·(y-3)·(y²-3·y-3)`."""
+    assert result("Define f(x)=x^2-3x", "f(f(y))") == "y*(y-3)*(y^2-3*y-3)"

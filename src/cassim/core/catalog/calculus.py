@@ -173,6 +173,9 @@ def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) 
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
     bounds = [raw_of(host.expr(arg)) for arg in args[2:]]
+    if cas.has_other_variables(expression, cas.symbol(name)):
+        # a variable with no value besides x: no single decimal answer (emulator run 11, U3)
+        raise TIError(errors.ARGUMENT)
     unit = host.settings.angle  # the search reads trig in radians: `nfMax(sin(x),x,0,180)` is 90.
     searched = cas.with_trig_in_radians(expression, lambda raw: angles.to_radians(raw, unit))
     found = cas.numeric_extremum(

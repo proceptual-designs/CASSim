@@ -6,6 +6,7 @@ CASSim's own where the device's are not known.
 """
 
 from cassim.core.errors import (
+    ARGUMENT,
     CAS_RESTRICTED,
     DATA_TYPE,
     DIMENSION,
@@ -35,6 +36,7 @@ from cassim.core.errors import (
 )
 
 MESSAGES: dict[int, str] = {
+    ARGUMENT: "Argument error",
     SYNTAX: "Syntax error",
     MISSING_OPEN_PAREN: "Missing (",
     MISSING_CLOSE_PAREN: "Missing )",

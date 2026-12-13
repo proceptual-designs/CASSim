@@ -358,7 +358,8 @@ class LessonRun:
 
     def holds(self, check: str) -> bool:
         """Checks on the document, joined by `;` (the `lessons` module lists them)."""
-        return all(self._holds(*part.partition("=")[::2]) for part in check.split(";"))
+        # each part as the checker reads it, spaces round it aside (review)
+        return all(self._holds(*part.strip().partition("=")[::2]) for part in check.split(";"))
 
     def _holds(self, name: str, value: str) -> bool:  # noqa: PLR0911 (one answer a check)
         app = self.app
@@ -685,6 +686,9 @@ class Tutorials:
         """Put the lesson's start on the calculator (its course's settings, an empty Main),
         with the gate on."""
         app = self.app
+        lines = {function.name for function in app.graph.functions}
+        if any(name not in lines for name, _ in lesson.start.data):
+            return  # refused before anything of the student's is replaced (review)
         app.gate = None
         settings = basic_format.from_core(PRESETS[lesson.start.course])
         graphs = tuple(document.Graph(name, value) for name, value in lesson.start.data)

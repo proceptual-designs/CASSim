@@ -50,6 +50,8 @@ class Vocabulary:
     soft: Callable[[str, str], str] | None = None  # None: the device has no soft keyboard
     taps: frozenset[str] | None = None  # None: what may be tapped is left to the route's play
     points: bool = False  # whether a lesson may tap the graph (`point`)
+    # what is wrong with `start.data`, the functions a lesson starts with ("" for nothing)
+    data: Callable[[tuple[tuple[str, str], ...]], str] | None = None
 
 
 class Runner(Protocol):
@@ -100,6 +102,10 @@ def check_lesson(number: int, lesson: Lesson, vocabulary: Vocabulary) -> list[st
         if page not in vocabulary.pages:
             problems.append(f"{where}, start: {vocabulary.app} has no page {page!r} (one of "
                             f"{', '.join(pages)})")  # fmt: skip
+    if vocabulary.data is not None and lesson.start.data:
+        problem = vocabulary.data(lesson.start.data)
+        if problem:
+            problems.append(f"{where}, start: {problem}")
     for at, step in enumerate(lesson.steps, 1):
         for act in step.do:
             problem = _act_problem(act, lesson.start, vocabulary)

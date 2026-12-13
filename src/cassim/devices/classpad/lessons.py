@@ -137,7 +137,8 @@ COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
 # line's expression by its name (`y1=x^2-4`)
 CHECKS = ("ans", "history", "status", "line", "drawn", "window", "table", "cell", "readout")
 CHECK_JOIN = ";"
-_LINE = re.compile(r"y[1-9][0-9]?")
+_LINE = re.compile(r"y([1-9]|1[0-9]|20)")  # the Graph Editor's lines, y1 to y20
+_NUMBERS = {"window": 4, "table": 3}  # how many numbers these checks take, comma-separated
 # What `Start.pages` may hold: the calculator page is Main; `graph` starts in Graph & Table
 PAGES = frozenset({"calculator", GRAPH_PAGE})
 
@@ -182,10 +183,30 @@ def _check_problem(check: str) -> str:
         if not equals or not value:
             return f"the check {part.strip()!r} needs a value after '='"
         if name not in CHECKS and not _LINE.fullmatch(name):
-            known = ", ".join([*CHECKS, "y1 to y99"])
+            known = ", ".join([*CHECKS, "y1 to y20"])
             return f"there is no check {name!r} (checks are {known}, joined by ';')"
         if name == "history" and not value.isdigit():
             return f"'history' takes a whole number of entries, not {value!r}"
+        if name in _NUMBERS and not _numbers_problem(value, _NUMBERS[name]):
+            return f"'{name}' takes {_NUMBERS[name]} numbers joined by ',', not {value!r}"
+    return ""
+
+
+def _numbers_problem(value: str, count: int) -> bool:
+    """Whether `value` is `count` numbers joined by commas (True when it is)."""
+    parts = value.split(",")
+    try:
+        [float(part) for part in parts]
+    except ValueError:
+        return False
+    return len(parts) == count
+
+
+def _data_problem(data: tuple[tuple[str, str], ...]) -> str:
+    """`start.data` names Graph Editor lines, y1 to y20 (Noether's are f1, f2, ...)."""
+    for name, _ in data:
+        if not _LINE.fullmatch(name):
+            return f"{name!r} is not a Graph Editor line of Cauchy's (y1 to y20)"
     return ""
 
 
@@ -196,6 +217,7 @@ VOCABULARY = Vocabulary(
     check=_check_problem,
     pages=PAGES,
     soft=_soft_problem,
+    data=_data_problem,
 )
 
 

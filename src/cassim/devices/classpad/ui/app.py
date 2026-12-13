@@ -90,7 +90,6 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_WINDOW,
     GREY_COLOURS,
     GRID_COLOUR,
-    GRID_OFF,
     INEQUALITIES,
     PARAMETRIC,
     STYLES,
@@ -904,25 +903,22 @@ class ClassPadApp:
         self.refresh()
 
     def choose_graph_type(self, name: str) -> None:
-        """A line type from the palette or the toolbar's type button: the selected line takes
-        it (its label changes: `y6` to `r6`), the toolbar's button shows it, and an empty line
-        EXE moves to takes it too; the palette closes (check 4, P12)."""
+        """A line type from the palette or the toolbar's type button: every empty line takes it
+        at once (`y2` … `y20` read `r2:` …), a line with something in it keeps its own, and
+        the toolbar's button shows the type chosen, whichever line is tapped later; the palette
+        closes (check 4, P12, Q8 and Q9)."""
         if name not in menus.BUILT_TYPES:
             return
         self.type_palette_open = False
         self.graph_kind = name
-        function = self.graph.named(self.graph_line)
-        if function.kind != name:
-            old = function.label
+        typed = self._graph_text().strip()
+        for function in self.graph.functions:
+            if function.expression or function.expression2:
+                continue
+            if function.name == self.graph_line and typed:
+                continue  # typed in, not yet stored: it is not empty either
             function.kind = name
-            expression = self._graph_text().strip()
-            if function.expression or expression:  # defined again in its new variable
-                self.page.run_task(self._retype_graph, function.name, old, expression)
         self.refresh()
-
-    async def _retype_graph(self, name: str, old: str, expression: str) -> None:
-        await self.calculator.define_graph(old, "")  # the old name goes
-        await self._define_graph(name, expression)
 
     def _draw_type_palette(self) -> None:
         """The palette of line types, under the toolbar's ▼, three to a row (check 3, O7)."""
@@ -1131,7 +1127,14 @@ class ClassPadApp:
     def draw_graphs(self) -> None:
         """The Graph Editor's draw button (and ◆ ▸ ReDraw): the selected line is stored if it
         changed, the graphs are drawn again (answers and shading go) and the graph is active."""
-        self.define_graph(self.graph_line, self._graph_text(), only_changed=True, then_draw=True)
+        if self.graph_part2:  # a parametric line's yt row: stored as yt, not xt (review)
+            self.define_graph2(
+                self.graph_line, self._graph_text(), only_changed=True, then_draw=True
+            )
+        else:
+            self.define_graph(
+                self.graph_line, self._graph_text(), only_changed=True, then_draw=True
+            )
         self.analysis, self.shaded = None, []
         self.show_graph()
 
@@ -1528,23 +1531,30 @@ class ClassPadApp:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
         self.page.run_task(self._define_graph, name, expression, then_draw)
 
-    def define_graph2(self, name: str, expression: str, *, only_changed: bool = False) -> None:
-        """Define a parametric line's yt (its second row's EXE)."""
+    def define_graph2(
+        self, name: str, expression: str, *, only_changed: bool = False, then_draw: bool = False
+    ) -> None:
+        """Define a parametric line's yt (its second row's EXE), and with `then_draw` draw the
+        graphs once it is defined (the draw button)."""
         expression = expression.strip()
         function = self.graph.named(name)
         if only_changed and expression == function.expression2:
+            if then_draw:
+                self.graph.draw()
             return
         if self.analysis is not None:
             self.analysis.active = False
-        self.page.run_task(self._define_graph2, name, expression)
+        self.page.run_task(self._define_graph2, name, expression, then_draw)
 
-    async def _define_graph2(self, name: str, expression: str) -> None:
+    async def _define_graph2(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression2 = expression
         source, error = await self.calculator.define_graph(
             function.label2, expression, function.variable
         )
         function.define2(source, error)
+        if then_draw:
+            self.graph.draw()
         self.refresh()
 
     def _graph_submit2(self, name: str, expression: str) -> None:
@@ -2407,11 +2417,8 @@ class ClassPadApp:
                 ax, ay = window.to_screen(0, 0, width, height)
                 dashes = ((x, y), (x, ay), (x, y), (ax, y))
                 shapes.append(Segments(dashes, Stroke("ink", 1.0, dashed=True)))
-            elif analysis.action == "trace" and self.graph_format.grid == GRID_OFF:
-                # with Grid off, a dotted line from the y axis to the point; none down to the
-                # x axis (check 4, P3; the vertical one is a guess)
-                ax = min(max(window.to_screen(0, 0, width, height)[0], 0.0), width)
-                shapes.append(Segments(((ax, y), (x, y)), Stroke("ink", 1.0, dotted=True)))
+            elif analysis.action == "trace":
+                shapes.append(_trace_guides(window, x, y, width, height))
             if 0 <= x <= width and 0 <= y <= height:
                 shapes.append(Segments(_cross(x, y), Stroke("pointer", 2.0)))
                 shapes.append(Label(x + 6, y + 4, gsolve.point_label(point), size * 0.85, "ink"))
@@ -4288,7 +4295,6 @@ class ClassPadApp:
             if not self.line_input:  # the row left is stored if it changed, as a blur does
                 self._store_selected()
             self.graph_line, self.graph_part2 = name, second
-            self.graph_kind = self.graph.named(name).kind  # the toolbar's type button
             text = self._line_field().value or ""
             self.selection = (len(text), len(text))
             self._load_graph_2d(text)
@@ -5327,8 +5333,9 @@ class ClassPadApp:
     async def _open(self, kept: document.Saved) -> None:
         """Replace the history and the variables with a document's, calculating each entry."""
         self.busy = True
-        self.editing = None
+        self.editing, self.chosen = None, None  # an old selection would name a new pair
         self._set_entry("", field=self.entry)
+        self.graph_part2, self.type_palette_open = False, False  # no hidden yt row (review)
         self.refresh()
         try:
             await self.calculator.restart(kept.settings)
@@ -5493,7 +5500,7 @@ class ClassPadApp:
         if self.busy or self._in_lesson():
             return
         self.area.clear()
-        self.editing = None
+        self.editing, self.chosen = None, None  # the old selection goes with the history
         self._set_entry("", field=self.entry)
         self.refresh()
 
@@ -5501,6 +5508,17 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _trace_guides(window: Window, x: float, y: float, width: float, height: float) -> Segments:
+    """Trace's dotted lines from the point across to the y axis and down to the x axis, with
+    any Grid setting (check 4, Q1 and Q2); for a point off screen, the whole height (Q3)."""
+    ax, ay = window.to_screen(0, 0, width, height)
+    ax, ay = min(max(ax, 0.0), width), min(max(ay, 0.0), height)
+    guides: tuple[tuple[float, float], ...] = ((x, min(max(y, 0.0), height)), (x, ay))
+    if 0 <= y <= height:
+        guides = ((ax, y), (x, y), *guides)
+    return Segments(guides, Stroke("ink", 1.0, dotted=True))
 
 
 _SAME_SPOT = 2.0  # pixels: Line's second tap closer than this to the first is not an end
