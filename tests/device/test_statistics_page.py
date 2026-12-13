@@ -764,10 +764,14 @@ def test_a_scatter_plot_is_a_dot_plot_once_its_y_list_goes() -> None:
     assert statistics.plot_type is PlotType.DOT
 
 
-def test_the_empty_y_prompt_is_smaller_and_clear_of_the_stacked_names() -> None:
-    """Simon's check H2 (2026-12-12): with several X lists and no Y list, the y axis's
-    "Click to add variable" is smaller and kept to the left edge, clear of the names the
-    stacked plots write upwards beside them, and still opens the Y list's picker."""
+@pytest.mark.parametrize("text_scale", [1.0, 1.5, 2.6])
+def test_the_empty_y_prompt_matches_the_x_box_and_is_clear_of_the_stacked_names(
+    text_scale: float,
+) -> None:
+    """Simon's checks H2 (2026-12-12 and 13): with several X lists and no Y list, the y axis's
+    "Click to add variable" is the x box's size, greyed, at the left edge, clear of the names
+    the stacked plots write upwards beside them at any text size, and opens the Y list's
+    picker."""
     session = Session()
     _eval(session, "xs:={1,2,3,4,5}")
     _eval(session, "zs:={2,5,5,6,30}")
@@ -775,16 +779,25 @@ def test_the_empty_y_prompt_is_smaller_and_clear_of_the_stacked_names() -> None:
     statistics.perform("x:xs")
     statistics.perform("add-x:zs")
     actions: list[tuple[str, str]] = []
-    view = StatisticsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.5)
+    view = StatisticsView(
+        DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0, lambda: text_scale
+    )
     view.refresh(statistics, 320, 220)
     prompt = view.y_button.content
     assert isinstance(prompt, ft.Text)
     assert prompt.value == "Click to add variable"
-    assert prompt.size == pytest.approx(13 * view.text_scale() * 0.8)
+    assert prompt.size == pytest.approx(13 * text_scale)
+    assert prompt.color != DARK.screen_text  # greyed while no list is chosen
+    assert view.y_button.height == view.x_button.height
     edge = view.y_button.height  # the rotated box spans 0 to its height from the left
     assert edge is not None
-    assert (
-        edge < 48 - 20 - 11 * view.text_scale() / 2
-    )  # the names are centred 20 px left of the plot
+    names = [
+        shape
+        for layer in statistics.scene(320, view._chart_height, axis_labels=False).layers
+        for shape in layer.shapes
+        if isinstance(shape, Label) and shape.text in ("xs", "zs")
+    ]
+    assert len(names) == 2
+    assert all(name.x - name.size * text_scale / 2 > edge for name in names)
     assert view.click_at(5, view._chart_height / 2)
     assert actions[-1] == ("open_menu", "statistics_y")

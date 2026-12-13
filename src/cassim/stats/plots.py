@@ -153,6 +153,15 @@ BOX_FILL = 0.85
 BOTTOM_MARGIN = 38.0
 
 
+# Left of a plot: the y axis's values, or a stacked plot's names, then the y axis's box; wider
+# when the text is larger, so the box and the names never meet (Simon's check H2, 2026-12-13)
+LEFT_MARGIN = 48.0
+
+
+def _left(data: PlotData) -> float:
+    return LEFT_MARGIN + 30 * (data.text_scale - 1)
+
+
 def _margin(data: PlotData) -> float:
     """Room for the axis values (about 18 pixels of text) and the box (20) under them."""
     return BOTTOM_MARGIN + 34 * (data.text_scale - 1)
@@ -200,7 +209,7 @@ def _area(
     width, height = size
     window = data.window
     left, right, top, bottom = (
-        48.0,
+        _left(data),
         max(width - 14.0, 64.0),
         16.0,
         max(height - _margin(data), 48.0),
@@ -486,7 +495,9 @@ def _dot_layout(
     xmin, xmax = (
         data.window[:2] if data.window is not None else _bounds(_all_x(data), margin=BOX_MARGIN)
     )
-    area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
+    area = _Area(
+        _left(data), 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1
+    )
     lists = _x_lists(data)
     points = []
     for series, ((_, values), (top, bottom)) in enumerate(
@@ -558,7 +569,7 @@ def _drawn_area(data: PlotData, width: float, height: float) -> tuple[_Area, boo
             data.window[:2] if data.window is not None else _bounds(values, margin=BOX_MARGIN)
         )
         return _Area(
-            48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1
+            _left(data), 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1
         ), False
     if data.y:
         rows, area = _scatter_area(data, width, height)
@@ -712,7 +723,7 @@ def _band_names(
     for name, (top, bottom) in zip(names, bands, strict=False):
         shapes.append(
             Label(
-                area.left - 20,
+                area.left - 2 - 6 * data.text_scale,  # beside the plot, clear of the y box
                 (top + bottom) / 2,
                 name,
                 11,
@@ -850,7 +861,9 @@ def _stacked_area(
     if not every:
         return None
     xmin, xmax = data.window[:2] if data.window is not None else _bounds(every)
-    area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
+    area = _Area(
+        _left(data), 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1
+    )
     tallest = max((amount for bins in binned for _, _, amount in bins), default=1.0) or 1.0
     return area, binned, tallest
 
@@ -963,7 +976,9 @@ def _box_plot(data: PlotData, width: float, height: float) -> Scene:
     if not every:
         return _empty(width, height, data.x_name or data.y_name, "")
     xmin, xmax = data.window[:2] if data.window is not None else _bounds(every, margin=BOX_MARGIN)
-    area = _Area(48, 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1)
+    area = _Area(
+        _left(data), 16, max(width - 14, 64), max(height - _margin(data), 48), xmin, xmax, 0, 1
+    )
     shapes: list[Shape] = [
         *_band_names(data, area, lists),
         *(_legend(data, area, tuple(name for name, _ in lists)) if data.x else ()),
