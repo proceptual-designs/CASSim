@@ -327,6 +327,14 @@ class ScientificApp:
         # In the title they are popup menus, whose buttons are the title's own plain text
         self._model_menus_for: tuple[str, object] | None = None
         self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
+        # ⓘ beside the calculator's name while a terse menu is open: a plain-English note on
+        # its choices, in CASSim's notice dialog (Simon, 2026-12-13; `menu_hints`)
+        self.hint_button = ft.IconButton(
+            ft.Icons.INFO_OUTLINE,
+            tooltip="What these choices mean",
+            visible=False,
+            on_click=lambda _: self.show_menu_hint(),
+        )
         self.badge_model = ft.PopupMenuButton(
             tooltip="Calculator keys: choose a calculator", menu_padding=0
         )
@@ -546,9 +554,19 @@ class ScientificApp:
                     spacing=0,
                     tight=True,
                 ),
-                ft.Text(subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub),
+                ft.Row(
+                    [
+                        self.hint_button,
+                        ft.Text(
+                            subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub
+                        ),
+                    ],
+                    spacing=2 * s,
+                    tight=True,
+                ),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
             width=inner,
         )
         self.calculator.content = ft.Column(
@@ -803,9 +821,23 @@ class ScientificApp:
         if self.side_shown and self.display_open and not self.display_pane.collapsed:
             self._paint_lcd(self.big_lcd, self.big_scale)
 
+    def show_menu_hint(self) -> None:
+        """The ⓘ: the open menu's note, in a dialog."""
+        note = self.state.menu_hint()
+        if note is not None:
+            self.shell.notice(*note)
+
     def _paint_lcd(self, lcd: ft.Container, s: float) -> None:
         skin = self.skin
         state = self.state
+        if lcd is self.lcd:
+            showing = state.menu_hint() is not None
+            self.hint_button.icon_size = 16 * s
+            self.hint_button.icon_color = skin.badge_sub
+            self.hint_button.style = ft.ButtonStyle(padding=ft.Padding.all(2 * s))
+            if self.hint_button.visible != showing:
+                self.hint_button.visible = showing
+                _safe_update(self.hint_button)
         shown = state.display()
         lit = state.annunciators()
         ink = skin.lcd_text
