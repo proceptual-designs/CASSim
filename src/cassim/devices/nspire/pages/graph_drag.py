@@ -350,7 +350,7 @@ def _moved(  # noqa: PLR0913, PLR0917
         if not _stretched(graphs, found, x0, y0):  # at the y-intercept: moved, m kept
             moved = Line(found.m, rounded(found.c - found.m * (gx1 - gx0) + gy1 - gy0))
         elif abs(gx1) > _FLAT:  # turned about the y-intercept, through the pointer
-            moved = Line(rounded((gy1 - found.c) / gx1) or found.m, found.c)
+            moved = Line(rounded((gy1 - found.c) / gx1), found.c)  # 0 is flat: `c` (review)
     elif isinstance(found, Log):
         b = found.through(gx1, gy1)
         if b is not None:

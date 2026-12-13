@@ -626,6 +626,22 @@ class Graphs:
         target.append(self._snapshot())
         data = source.pop()
         self.selected.clear()
+        kept = data.get("functions")
+        if isinstance(kept, list):
+            # a function the step takes away is deleted from the Problem too: a redo of
+            # Delete all deletes them again, as Delete all did (review)
+            staying = {
+                saved.get("name")
+                for saved in kept
+                if isinstance(saved, dict) and str(saved.get("expression") or "").strip()
+            }
+            self._delete_functions(
+                [
+                    entry.name
+                    for entry in self.functions
+                    if entry.expression and entry.name not in staying
+                ]
+            )
         _restore_functions(self, data.get("functions"))
         self._restore_entries(data)
         _load_objects(self, data)
@@ -661,14 +677,7 @@ class Graphs:
         ctrl+Z defines them again."""
         self.remember()
         names = [entry.name for entry in self.functions if entry.expression]
-        if names:
-            command = f"DelVar {','.join(names)}"
-            if isinstance(self.session, RemoteSession):
-                # answered as a Calculate with no text to put it by (`place_calculation`)
-                self.session.outbox.append(graph_calc_op(-1, command))
-            else:
-                self.session.eval(command)
-            self._reserved_names -= set(names)
+        self._delete_functions(names)
         self._next_name = 1
         self.functions = []
         self.attributes.clear()
@@ -709,6 +718,18 @@ class Graphs:
             self._new_empty_entry()
         self.active_index = min(self.active_index, len(self.functions) - 1)
         return True
+
+    def _delete_functions(self, names: list[str]) -> None:
+        """Delete functions from the Problem (R9-B4), here or in the engine."""
+        if not names:
+            return
+        command = f"DelVar {','.join(names)}"
+        if isinstance(self.session, RemoteSession):
+            # answered as a Calculate with no text to put it by (`place_calculation`)
+            self.session.outbox.append(graph_calc_op(-1, command))
+        else:
+            self.session.eval(command)
+        self._reserved_names -= set(names)
 
     def _new_empty_entry(self, free: frozenset[str] = frozenset()) -> None:
         """An empty entry row with the next free name, at the end."""

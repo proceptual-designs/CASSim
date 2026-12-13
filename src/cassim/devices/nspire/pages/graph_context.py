@@ -170,10 +170,12 @@ def perform(graphs: Graphs, argument: str) -> bool:
         if rest.isdigit() and int(rest) < len(graphs.texts):
             graphs.remember()
             del graphs.texts[int(rest)]
+            graphs.selected.clear()  # held by list index: a later one would name its neighbour
     elif verb == "delete_object":
         if rest.isdigit() and int(rest) < len(graphs.objects):
             graphs.remember()
             del graphs.objects[int(rest)]
+            graphs.selected.clear()
     elif verb == "label_toggle":  # a label's Delete, the graph's Label: one ctrl+Z step
         if any(entry.name == rest for entry in graphs.functions):
             graphs.remember()
