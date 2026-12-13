@@ -1,6 +1,6 @@
 """Calculus: derivatives, integrals, limits, series, extrema, tangents and ODEs."""
 
-from cassim.core import ast, errors
+from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
@@ -173,8 +173,10 @@ def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) 
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
     bounds = [raw_of(host.expr(arg)) for arg in args[2:]]
+    unit = host.settings.angle  # the search reads trig in radians: `nfMax(sin(x),x,0,180)` is 90.
+    searched = cas.with_trig_in_radians(expression, lambda raw: angles.to_radians(raw, unit))
     found = cas.numeric_extremum(
-        expression, cas.symbol(name), host.constraints, bounds, maximum=maximum
+        searched, cas.symbol(name), host.constraints, bounds, maximum=maximum
     )
     return _result(found, "nfMax" if maximum else "nfMin", expression, name)
 
