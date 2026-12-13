@@ -254,7 +254,7 @@ def decimal(text: str, *, exact: bool, digits: int = 0) -> Raw:
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
 
 
-_NEAR = Fraction(1, 10**15)  # how near a fraction must be (absolute, scaled above 1)
+_NEAR = Fraction(1, 10**15)  # how near a fraction must be (scaled in near_fraction)
 
 
 def near_fraction(text: str, digits: int) -> Fraction:
@@ -277,8 +277,12 @@ def near_fraction(text: str, digits: int) -> Fraction:
     sign, exact = (-1 if exact < 0 else 1), abs(exact)
     typed = Decimal(text.lstrip("+-")).normalize()
 
+    # 10⁻¹⁵ for a decimal from 0.1 up, times the decimal above 1, and scaled with the decimal's
+    # size below 0.1, so a small decimal never becomes 0 or a coarse fraction: `1ᴇ-15` (review)
+    scale = max(1, exact) if exact >= Fraction(1, 10) else Fraction(10) ** (typed.adjusted() + 1)
+
     def near(found: Fraction) -> bool:
-        return abs(found - exact) <= _NEAR * max(1, exact)
+        return found != 0 and abs(found - exact) <= _NEAR * scale
 
     h0, h1, k0, k1 = 0, 1, 1, 0  # the convergents before this one
     if len(typed.as_tuple().digits) < digits:
@@ -816,6 +820,8 @@ def _negate(node: ast.Expr) -> ast.Expr:
     """Negate by signing the leftmost factor, so `-x/2` does not print as `-(x/2)`."""
     if isinstance(node, ast.Binary) and node.op in ("*", "/"):
         return ast.Binary(node.op, _negate(node.left), node.right)
+    if isinstance(node, ast.Unary) and node.op == "-":
+        return node.operand  # never `--x` (review)
     return ast.Unary("-", node)
 
 
@@ -1050,12 +1056,12 @@ class _Printer:
     def _sum_positive_first(self, raw: Raw) -> ast.Expr:
         """A sum beside an exponential, led by a positive term: TI writes `(1-x)·ⅇ^(-x)`
         (emulator run 6, R6-B4), where alone it writes `-(x-1)`."""
-        terms = raw.as_ordered_terms(order="grlex")
+        terms = self._terms(raw)
         positive = [t for t in terms if not t.could_extract_minus_sign()]
         if not positive:
             return ast.Unary("-", self.node(-raw))
-        if not terms[0].could_extract_minus_sign():
-            return self.node(raw)
+        # Built from the terms here, never through `self.node(raw)`: `_sum` sends a sum led by
+        # a negative term back here, so that would recurse, `sin(x)-sin(2·x)` (review).
         first, *rest = [positive[0], *[t for t in terms if t is not positive[0]]]
         total = self.node(first)
         for term in rest:
@@ -1629,6 +1635,14 @@ def _family_pieces(found: Raw) -> list[tuple[Raw, Raw]] | None:
     return families
 
 
+def _mod_step(offset: Raw, step: Raw) -> Raw:
+    """`offset` reduced by whole steps into [0, step), for a real offset and a positive step;
+    else as it is: SymPy leaves `Mod(ln(2), 2·ⅈ·π)` for a complex family (review)."""
+    if not (step.is_positive and offset.is_extended_real):
+        return offset
+    return sp.simplify(offset % step)
+
+
 def _merged(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
     """Families with one step whose offsets are evenly spaced over it are one family with a
     smaller step: `2nπ` and `2nπ+π` are `nπ` (emulator run 6, R6-B3: `x=n2·π`)."""
@@ -1637,7 +1651,7 @@ def _merged(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
         return families
     step = steps.pop()
     gap = step / len(families)
-    offsets = sorted((sp.simplify(offset % step) for offset, _ in families), key=_real_key)
+    offsets = sorted((_mod_step(offset, step) for offset, _ in families), key=_real_key)
     if all(sp.simplify(later - earlier - gap) == 0 for earlier, later in pairwise(offsets)):
         return [(offsets[0], gap)]
     return families
@@ -1650,12 +1664,10 @@ def _symmetric_about_zero(families: list[tuple[Raw, Raw]]) -> bool:
     if len(steps) != 1:
         return False
     step = steps.pop()
-    offsets = [sp.simplify(offset % step) for offset, _ in families]
+    offsets = [_mod_step(offset, step) for offset, _ in families]
     if not all(offset.is_number for offset in offsets):
         return False
-    return all(
-        any(sp.simplify((offset + other) % step) == 0 for other in offsets) for offset in offsets
-    )
+    return all(any(_mod_step(offset + other, step) == 0 for other in offsets) for offset in offsets)
 
 
 def _family(found: Raw, variable: Raw) -> Raw | None:
@@ -1712,11 +1724,11 @@ def _offsets_from_nearest(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Ra
         return families
     step = steps.pop()
     about_zero = [_offset_about_zero(offset, step) for offset, _ in families]
-    if not all(offset.is_number for offset in about_zero):
+    if not all(offset.is_number and offset.is_extended_real for offset in about_zero):
         return families
     nearest = min(about_zero, key=lambda offset: abs(float(offset)))
     moved = [
-        offset if offset is nearest else nearest + sp.simplify((offset - nearest) % step)
+        offset if offset is nearest else nearest + _mod_step(offset - nearest, step)
         for offset in about_zero
     ]
     return [(offset, step) for offset in moved]
@@ -1725,7 +1737,7 @@ def _offsets_from_nearest(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Ra
 def _offset_about_zero(offset: Raw, step: Raw) -> Raw:
     """A number offset moved by whole steps into (-step/2, step/2]: 3·π/2 in steps of 2·π is
     -π/2 (emulator run 9, R9-A6). An offset that is not a number is left as it is."""
-    principal = sp.simplify(offset % step)
+    principal = _mod_step(offset, step)
     if not principal.is_number:
         return offset
     if sp.simplify(principal - step / 2).is_positive:
@@ -1862,7 +1874,7 @@ def _integers_allowed(
 def _negative_offset(offset: Raw, step: Raw) -> Raw:
     """The offset of a family moved into (-step, 0], as TI writes `x≠(2·n1-1)·π/2` and
     `x=(4·n1-3)·π/4` (emulator run 6, R6-B2 and R6-B3)."""
-    moved = sp.simplify(offset % step)
+    moved = _mod_step(offset, step)
     return sp.simplify(moved - step) if moved != 0 else moved
 
 
@@ -2429,6 +2441,8 @@ def sum_factored_out(raw: Raw, argument: Raw) -> Raw:
     x+h is `(x+h)·(x+h-3)` (tutorials check, T10). Anything else is returned as it is."""
     if not (isinstance(argument, sp.Add) and argument.free_symbols and isinstance(raw, sp.Expr)):
         return raw
+    if raw.has(sp.Float) or argument.has(sp.Float):
+        return raw  # `cancel` leaves `1.·h` in a decimal quotient (review)
     symbols = raw.free_symbols | argument.free_symbols
     if not (raw.is_polynomial(*symbols) and argument.is_polynomial(*symbols)):
         return raw
@@ -2912,7 +2926,7 @@ def _single_trig_extremum(expression: Raw, variable: Raw, *, maximum: bool) -> R
 def _nearest_offset(offset: Raw, step: Raw) -> Raw:
     """The offset of a family nearest 0, a tie going below: π/2 in steps of 2·π, -π/2 in steps
     of π (emulator run 8, R8-A6 and R8-A7)."""
-    principal = sp.simplify(offset % step)
+    principal = _mod_step(offset, step)
     if sp.simplify(principal - step / 2).is_nonnegative:
         principal = sp.simplify(principal - step)
     return principal
@@ -3057,6 +3071,8 @@ def numeric_extremum(
     R10-O10)."""
     if not expression.free_symbols <= {variable}:  # a parameter: no single decimal answer
         return None
+    if expression.atoms(AppliedUndef):  # `nfMax(f(x),x)` with f undefined: never run a name
+        return None
     limits = [*constraints]
     if bounds:
         limits.append(variable >= bounds[0])
@@ -3064,8 +3080,8 @@ def numeric_extremum(
         limits.append(variable <= bounds[1])
     try:
         found = extremum(expression, variable, limits, maximum=maximum)
-    except NotImplementedError:
-        found = None
+    except NotImplementedError, TypeError, ValueError, ArithmeticError:
+        found = None  # the numeric search below still answers: `nfMin(x+1/x,x,0,5)` (review)
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs in (sp.oo, -sp.oo):
         return sp.Float(_SEARCH_END if found.rhs is sp.oo else -_SEARCH_END)
     if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs.is_number:
@@ -3144,7 +3160,10 @@ def _best_of(
     endless = [end for end, value in infinite if value == unbounded]
     if endless:
         return sp.Or(*(sp.Eq(variable, end, evaluate=False) for end in endless))
-    values = {c: float(expression.subs(variable, c).evalf()) for c in candidates}
+    values = {
+        c: v for c in candidates if (v := _real_value(expression.subs(variable, c))) is not None
+    }
+    candidates = [c for c in candidates if c in values]
     pick = max if maximum else min
     every = [*values.values(), *(value for _, value in reaches)]
     if not every:
@@ -3157,6 +3176,15 @@ def _best_of(
         return None
     toward = [end for end, value in infinite if value == extreme]
     return sp.Or(*(sp.Eq(variable, end, evaluate=False) for end in toward)) if toward else None
+
+
+def _real_value(raw: Raw) -> float | None:
+    """A number's value as a float, or None when it is not a finite real: a candidate at a bound
+    where the function is undefined, `ln(0)/0` (review)."""
+    value = raw.evalf()
+    if not (value.is_number and value.is_extended_real and value.is_finite):
+        return None
+    return float(value)
 
 
 def function_of(name: str, variable: Raw) -> Raw:

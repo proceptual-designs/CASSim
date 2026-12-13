@@ -76,7 +76,8 @@ def _near_fraction(text: str) -> str:
     except ValueError:
         return text
     near = value.limit_denominator(10_000)
-    if near != value and abs(near - value) <= Fraction(1, 10**12) * max(1, abs(value)):
+    # never 0 for a small decimal: 1.6ᴇ-19 stays as it is (review)
+    if near not in (0, value) and abs(near - value) <= Fraction(1, 10**12) * max(1, abs(value)):
         return f"{near.numerator}/{near.denominator}"
     return text
 
