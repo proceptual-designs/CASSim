@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import layouts
+from cassim.devices.scientific import layouts, ti
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.state import ScientificState
 
@@ -105,6 +105,18 @@ def _value_is(target: float) -> Callable[[ScientificState], bool]:
     """The last answer has this value, whatever form the display shows it in (a natural display
     shows 1/2 where a linear one shows 0.5)."""
     return _ans_close(target, rel=1e-9)
+
+
+def _fixed_to(places: int, value: float) -> Callable[[ScientificState], bool]:
+    def check(state: ScientificState) -> bool:
+        fixed = state.setup.disp == "Fix" and state.setup.digits == places
+        return fixed and _ans_close(value)(state)
+
+    return check
+
+
+def _angle_then(angle: str, value: float) -> Callable[[ScientificState], bool]:
+    return lambda state: state.setup.angle == angle and _ans_close(value)(state)
 
 
 def _settings_reset_memories_kept(state: ScientificState) -> bool:
@@ -383,6 +395,43 @@ LESSONS: tuple[Lesson, ...] = (
         ),
         answer="72",
         challenge=Challenge("Store 7 in B, then work out B².", _ans_close(49.0), "49"),
+    ),
+    Lesson(
+        id="fix",
+        title="Rounding to decimal places (Fix)",
+        category="Settings",
+        problem="Show 100 ÷ 7 to three decimal places.",
+        steps=(
+            Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} for SETUP."),
+            Step(("6",), "Press 6 for Fix.", "Fix shows every answer to the same places."),
+            Step(("3",), "Press 3 for three decimal places.", "FIX lights at the top."),
+            Step(("1", "0", "0", k.DIV, "7", k.EQ), "Type 100 ÷ 7 and press {EQ}."),
+        ),
+        answer="14.286",
+        challenge=Challenge(
+            "Show 22 ÷ 7 to two decimal places.", _fixed_to(2, 22 / 7), "3.14 in Fix 2"
+        ),
+    ),
+    Lesson(
+        id="angle",
+        title="Changing the angle unit",
+        category="Trigonometry",
+        problem="Find sin(π/6) with the angle in radians.",
+        steps=(
+            Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} for SETUP."),
+            Step(("4",), "Press 4 for Rad.", "R lights at the top: angles are in radians."),
+            Step(
+                (k.SIN, k.SHIFT, k.EXP, k.DIV, "6", k.EQ),
+                "Press {SIN}, then {SHIFT EXP} for π, ÷ 6, and {EQ}.",
+            ),
+        ),
+        answer="0.5",
+        challenge=Challenge(
+            "The calculator is in radians. Change it to degrees and find cos 60°.",
+            _angle_then("DEG", 0.5),
+            "0.5 with the angle unit in degrees",
+            start=(k.SHIFT, k.MODE, "4"),
+        ),
     ),
     Lesson(
         id="prime",
@@ -813,18 +862,6 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
 )
 
 
-def _fixed_to(places: int, value: float) -> Callable[[ScientificState], bool]:
-    def check(state: ScientificState) -> bool:
-        fixed = state.setup.disp == "Fix" and state.setup.digits == places
-        return fixed and _ans_close(value)(state)
-
-    return check
-
-
-def _angle_then(angle: str, value: float) -> Callable[[ScientificState], bool]:
-    return lambda state: state.setup.angle == angle and _ans_close(value)(state)
-
-
 PI_OVER_6 = (k.SIN, k.SHIFT, k.EXP, k.DIV, "6", k.EQ)  # sin(π÷6
 
 MS_EXTRA: tuple[Lesson, ...] = (
@@ -1091,6 +1128,223 @@ TI_LESSONS: tuple[Lesson, ...] = (
 )
 
 
+def _ti34_trig() -> dict[str, Lesson]:
+    """The TI-34 has no sin key: sin( and sin⁻¹( are in its trig menu (2nd π)."""
+    by_id = {lesson.id: lesson for lesson in TI_CORE}
+    trig, angle = by_id["trig"], by_id["angle"]
+    return {
+        "trig": dataclasses.replace(
+            trig,
+            steps=(
+                Step(("TI_TRIG", "1"), "Press {TI_TRIG} (2nd π) for TRIG, then 1 for sin(."),
+                Step(("3", "0", k.RPAREN), "Type 30 and close the bracket."),
+                trig.steps[1],
+                Step(("TI_TRIG", "4"), "Press {TI_TRIG}, then 4 for sin⁻¹(."),
+                trig.steps[3],
+            ),
+        ),
+        "angle": dataclasses.replace(
+            angle,
+            steps=(
+                *angle.steps[:3],
+                Step(
+                    ("TI_TRIG", "1", k.SHIFT, k.EXP, k.DIV, "6", k.RPAREN, k.EQ),
+                    "Press {TI_TRIG}, 1 for sin(, then π, ÷ 6, close the bracket and {EQ}.",
+                ),
+            ),
+        ),
+    }
+
+
+# The TI-30XS only: the TI-34's 1-Var Stats has no quartiles (its guidebook lists none)
+TI30_EXTRA: tuple[Lesson, ...] = (
+    Lesson(
+        id="fivenum",
+        title="Five-number summary",
+        category="Statistics",
+        problem="Find min, Q1, median, Q3 and max of 4, 7, 9, 12, 14, 18, 21, 25.",
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("4", "7", "9", "12", "14", "18", "21", "25"),
+            *TI_STATS_1VAR,
+            Step((k.DOWN, k.DOWN, k.EQ), "Press ▼ twice to CALC, then {EQ}."),
+            Step((k.DOWN,) * 6, "Press ▼ six times to minX, the smallest: 4."),
+            Step((k.DOWN,), "Press ▼ for Q1, the median of the lower half: 8."),
+            Step((k.DOWN,), "Press ▼ for Med, the median: 13."),
+            Step((k.DOWN,), "Press ▼ for Q3, the median of the upper half: 19.5."),
+            Step((k.DOWN,), "Press ▼ for maxX, the largest: 25."),
+            Step((k.EQ, k.EQ), "Press {EQ} twice to paste maxX and work it out."),
+        ),
+        answer="25",
+        challenge=Challenge(
+            "Find Q1 of 2, 5, 6, 9, 11, 14, 20. (The median is left out of both halves.)",
+            _ans_close(5.0),
+            "5",
+        ),
+    ),
+)
+
+
+def _ti_defaults_x_kept(state: ScientificState) -> bool:
+    """The TI's mode screen back to its defaults (DEG, NORM, FLOAT, MATHPRINT), and x still
+    5: put back by hand, not by a reset."""
+    defaults = state.setup == state.default_setup() and state.ti_settings == ti.TiSettings()
+    return defaults and float(state.variables["x"]) == 5  # noqa: PLR2004
+
+
+TI_MESSY = (k.MODE, k.RIGHT, k.EQ, k.DOWN, k.DOWN, k.RIGHT, k.RIGHT, k.RIGHT, k.EQ, TI_QUIT)
+TI_MODE_FIX3 = (
+    Step((k.MODE,), "Press {MODE} for the settings screen.", "Each row is one setting."),
+    Step((k.DOWN, k.DOWN), "Press ▼ twice to the FLOAT row."),
+    Step(
+        (k.RIGHT,) * 4,
+        "Press ▶ four times to 3.",
+        "FLOAT shows the digits an answer needs; a number fixes the places.",
+    ),
+    Step((k.EQ,), "Press {EQ} to choose it.", "The brackets move to [3]."),
+    Step((TI_QUIT,), "Press {TI_QUIT} to go back to the Home screen."),
+)
+
+TI_CORE: tuple[Lesson, ...] = (
+    Lesson(
+        id="reset",
+        title="Resetting the calculator",
+        category="Getting started",
+        problem="Clear every setting, list and memory before a test.",
+        dialect="ti",
+        start=TI_MESSY,
+        steps=(
+            Step(("TI_RESET",), "Press {TI_RESET} (2nd, then 0).", "RESET asks to be sure."),
+            Step(("2",), "Press 2 for Yes.", "Settings, lists and variables all go back."),
+        ),
+        answer="",
+        challenge=Challenge(
+            "Someone has set RAD and 2 decimal places and stored 5 in x. Put the settings back "
+            "on the mode screen, keeping x.",
+            _ti_defaults_x_kept,
+            "DEG and FLOAT again, with x still 5",
+            start=(*TI_MESSY, "5", "TI_STO", "TI_VAR", k.EQ, k.AC),
+        ),
+    ),
+    Lesson(
+        id="fractions",
+        title="Fractions and f◂▸d",
+        category="Number",
+        problem="Work out 2/3 + 3/4 as a fraction and as a decimal.",
+        dialect="ti",
+        steps=(
+            Step(("2",), "Type 2."),
+            Step(("FRAC",), "Press {FRAC} (n/d).", "The cursor moves to the denominator."),
+            Step(("3", k.RIGHT), "Type 3, then ▶ to leave the fraction."),
+            Step((k.ADD, "3", "FRAC", "4", k.RIGHT), "Press {ADD}, then 3 n/d 4 the same way."),
+            Step(
+                (k.EQ,),
+                "Press {EQ}.",
+                "A fraction: 17/12, or 1 5/12 where mixed numbers are set (TI-34 Un/d).",
+            ),
+            Step(("TI_FD", k.EQ), "Press {TI_FD} (f◂▸d), then {EQ}, for the decimal."),
+        ),
+        answer="1.416666667",
+        challenge=Challenge("Work out 5/6 − 1/4.", _value_is(7 / 12), "7/12 (0.5833333333)"),
+    ),
+    Lesson(
+        id="trig",
+        title="Trigonometry",
+        category="Trigonometry",
+        problem="Find sin 30°, then the angle whose sine is 0.5.",
+        dialect="ti",
+        steps=(
+            Step((k.SIN, "3", "0", k.RPAREN), "Press {SIN}, type 30 and close the bracket."),
+            Step((k.EQ,), "Press {EQ}.", "DEG at the top: the angle is in degrees. sin 30° is ½."),
+            Step((k.SHIFT, k.SIN), "Press {SHIFT SIN} for sin⁻¹."),
+            Step(("0", k.DOT, "5", k.RPAREN, k.EQ), "Type 0.5, close the bracket, {EQ}."),
+        ),
+        answer="30",
+        challenge=Challenge("Find cos 60°.", _value_is(0.5), "1/2 (0.5)"),
+    ),
+    Lesson(
+        id="percent",
+        title="Percentage increase",
+        category="Number",
+        problem="Increase $250 by 15%.",
+        dialect="ti",
+        steps=(
+            Step(
+                ("2", "5", "0", k.ADD, "2", "5", "0", k.MUL, "1", "5"),
+                "Type 250 + 250 × 15.",
+                "The increase is 15% of 250, added to 250.",
+            ),
+            Step((k.SHIFT, k.LPAREN), "Press {SHIFT LPAREN} for %.", "% divides by 100."),
+            Step((k.EQ,), "Press {EQ}.", "The new amount is $287.50."),
+        ),
+        answer="287.5",
+        challenge=Challenge("Decrease $80 by 25%.", _ans_close(60.0), "60"),
+    ),
+    Lesson(
+        id="memory",
+        title="Storing a value in a variable",
+        category="Memory",
+        problem="Store 12 × 3 in x, then work out 2x.",
+        dialect="ti",
+        steps=(
+            Step(("1", "2", k.MUL, "3"), "Type 12 × 3."),
+            Step(("TI_STO",), "Press {TI_STO} (sto▸).", "An arrow → appears."),
+            Step(
+                ("TI_VAR", k.EQ),
+                "Press {TI_VAR} for x, then {EQ}.",
+                "Press it again for y, z, t, a, b, c.",
+            ),
+            Step(("2", "TI_VAR", k.EQ), "Type 2, press {TI_VAR} for x, then {EQ}."),
+        ),
+        answer="72",
+        challenge=Challenge(
+            "Store 7 in y, then work out y².",
+            _ans_close(49.0),
+            "49",
+        ),
+    ),
+    Lesson(
+        id="fix",
+        title="Rounding to decimal places",
+        category="Settings",
+        problem="Show 100 ÷ 7 to three decimal places.",
+        dialect="ti",
+        steps=(*TI_MODE_FIX3, Step(("1", "0", "0", k.DIV, "7", k.EQ), "Type 100 ÷ 7, {EQ}.")),
+        answer="14.286",
+        challenge=Challenge(
+            "Show 22 ÷ 7 to two decimal places.", _fixed_to(2, 22 / 7), "3.14 with 2 places"
+        ),
+    ),
+    Lesson(
+        id="angle",
+        title="Changing the angle unit",
+        category="Trigonometry",
+        problem="Find sin(π/6) with the angle in radians.",
+        dialect="ti",
+        steps=(
+            Step((k.MODE,), "Press {MODE} for the settings screen."),
+            Step((k.RIGHT, k.EQ), "Press ▶ to RAD, then {EQ} to choose it."),
+            Step((TI_QUIT,), "Press {TI_QUIT} for the Home screen.", "RAD shows at the top."),
+            Step(
+                (k.SIN, k.SHIFT, k.EXP, k.DIV, "6", k.RPAREN, k.EQ),
+                "Press {SIN}, then π ({SHIFT EXP}), ÷ 6, close the bracket and {EQ}.",
+            ),
+        ),
+        answer="0.5",
+        challenge=Challenge(
+            "The calculator is in radians. Change it to degrees and find cos 60°.",
+            _angle_then("DEG", 0.5),
+            "0.5 with the angle unit in degrees",
+            start=(k.MODE, k.RIGHT, k.EQ, TI_QUIT),
+        ),
+    ),
+)
+
+
+TI34_TRIG = _ti34_trig()
+
+
 def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson, ...]:
     """The lessons for a calculator, in its own keys. A lesson for something it does not have
     (TABLE unless that extra is on, quartiles, FACT, the FREQ setting) is not offered."""
@@ -1101,7 +1355,23 @@ def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson,
         case "sharp":
             return SHARP_LESSONS + SHARP_EXTRA
         case "ti":
-            return TI_LESSONS  # statistics only so far (Simon, 2026-12-13)
+            lessons = TI_CORE[:1] + TI_LESSONS + TI_CORE[1:]  # Simon, 2026-12-13
+            if layout.id == ti.TI34:
+                return tuple(TI34_TRIG.get(lesson.id, lesson) for lesson in lessons)
+            lessons = lessons[:4] + TI30_EXTRA + lessons[4:]
+            # The TI-30XS answers 250 + 250 × 15% as 575/2: f◂▸d shows the dollars
+            return tuple(
+                dataclasses.replace(
+                    lesson,
+                    steps=(
+                        *lesson.steps,
+                        Step(("TI_FD", k.EQ), "Press {TI_FD} (f◂▸d), then {EQ}, for $287.50."),
+                    ),
+                )
+                if lesson.id == "percent"
+                else lesson
+                for lesson in lessons
+            )
     return tuple(
         lesson for lesson in LESSONS if not lesson.needs_mode or lesson.needs_mode in modes
     )
