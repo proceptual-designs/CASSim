@@ -353,12 +353,15 @@ def test_the_axis_boxes_read_well_on_every_theme() -> None:
     text = view.x_button.content
     assert getattr(text, "value", "") == "Click to add variable"
     assert getattr(text, "size", 0) == AXIS_TEXT_SIZE
-    assert getattr(text, "color", "") == LIGHT.screen_text
+    assert getattr(text, "color", "") != LIGHT.screen_text  # greyed until a list is chosen
     statistics.perform("x:xs")
+    view.refresh(statistics, 320, 220)
+    assert getattr(view.x_button.content, "color", "") == LIGHT.screen_text
+
     statistics.perform("add-x:zs")
     view.refresh(statistics, 320, 220)
     spans = getattr(view.x_button.content, "spans", None) or []
-    assert [span.text for span in spans] == ["● ", "xs  ", "● ", "zs  "]
+    assert [span.text for span in spans] == ["● ", "xs  ", "● ", "zs"]
     colours = [span.style.color for span in spans[::2]]
     assert colours == [view.colours[name] for name in statistics.x_colours()]
     assert colours[0] != colours[1]
