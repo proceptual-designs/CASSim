@@ -18,7 +18,7 @@ from fractions import Fraction
 from typing import Literal
 
 from cassim.devices.scientific import values as v
-from cassim.devices.scientific.editor import Item, Tmpl, Tok
+from cassim.devices.scientific.editor import TOKENS, Item, Tmpl, Tok
 from cassim.devices.scientific.values import CalcError, Exact, Number, syntax_error
 
 AngleUnit = Literal["DEG", "RAD", "GRA"]
@@ -77,6 +77,8 @@ class Context:
     # The subtract key where a number should start (−2, 3×−2) is a minus sign, as (−) is: the
     # fx-82 (Simon's check S-A4, 2026-12-13) and the Casio-made keypads; off, a Syntax ERROR
     minus_sign: bool = False
+    plus_sign: bool = False  # a leading + is accepted and does nothing (`+2` is 2)
+    max_brackets: int = 0  # open brackets past this give Stack ERROR (0: no limit)
 
 
 # ---- lexing ---------------------------------------------------------------------------------
@@ -281,6 +283,8 @@ class Parser:
                 return v.neg(number(self.expression(BP_NEG)))
             case "op" if lexeme.id == "−" and self.ctx.minus_sign:
                 return v.neg(number(self.expression(BP_NEG)))
+            case "op" if lexeme.id == "+" and self.ctx.plus_sign:
+                return number(self.expression(BP_NEG))
             case "lparen":
                 value = self.expression(0)
                 self.close()
@@ -411,7 +415,9 @@ class Parser:
                 return v.inverse(x)
             case "!":
                 n = whole(x)
-                if not 0 <= n <= MAX_FACTORIAL:
+                if n > MAX_FACTORIAL:
+                    raise v.math_error("overflow")
+                if n < 0:
                     raise v.math_error()
                 return v.rational(math.factorial(n))
             case "%":
@@ -672,13 +678,31 @@ def rectangular(r: Number, theta: Number, context: Context) -> Pair:
     return Pair("X", x, "Y", y)
 
 
+def _depth(items: list[Item]) -> int:
+    """How deep the entry's brackets go: ( and every function that opens one (sin( …)."""
+    depth = deepest = 0
+    for item in items:
+        if isinstance(item, Tok):
+            kind = TOKENS[item.id].kind
+            if kind in ("lparen", "func"):
+                depth += 1
+                deepest = max(deepest, depth)
+            elif kind == "rparen":
+                depth = max(0, depth - 1)
+    return deepest
+
+
 def evaluate(items: list[Item], context: Context) -> Value:
     """Evaluate an entry. Raises `CalcError` (Syntax ERROR, Math ERROR) as the device would."""
+    if context.max_brackets and _depth(items) > context.max_brackets:
+        raise CalcError("Stack")  # 25 ( on the fx-82, SX-II and TIs (emulator check 5, X3)
     try:
         return Parser(items, context).entry()
     except CalcError:
         raise
-    except ArithmeticError, ValueError:  # overflow, division by zero, a Decimal's refusal
+    except OverflowError:
+        raise v.math_error("overflow") from None
+    except ArithmeticError, ValueError:  # division by zero, a Decimal's refusal
         raise v.math_error() from None
     except RecursionError:
         raise CalcError("Stack") from None

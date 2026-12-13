@@ -72,6 +72,18 @@ HISTORY_OVERHEAD = 14
 HISTORY_MEMORY: dict[str, int] = {"casio": 240, "sx2": 256}
 MAX_STAT_ROWS = 40
 MAX_TABLE_ROWS = 30
+# Open brackets each calculator takes before Stack ERROR (MEMORY LIMIT on the TI): the fx-82
+# manual's command stack of 24, the TI guidebook's 23 pending operations; 25 failed on both
+# (emulator check 5, X3). The EL-531 took 25; the HP 10s emulator garbled its screen.
+BRACKETS = {"casio": 24, "sx2": 24, "ti": 23}
+TI_FROM_ANS = (("tok", "+"), ("tok", "−"), ("tok", "×"), ("tok", "÷"))
+
+
+def _from_ans(action: tuple[str, ...]) -> bool:
+    """An operator the TI MultiView starts from Ans on an empty line (+ − × ÷ and ^)."""
+    return action in TI_FROM_ANS or action[:2] == ("tmpl", "pow")
+
+
 TABLE_STEP = v.rational(1)  # the TI-30XS table's Step to begin with
 GRID_ROWS = 3  # data rows the LCD shows at once
 MAX_DEPTH = 12
@@ -481,9 +493,14 @@ class ScientificState:
                 self.editor.insert("Ans")
             self.showing_result = False
         self.result = None
-        if self.dialect == "ti" and action == ("tok", "−") and not self.editor.items:
-            # The TI-30XS starts an empty line's subtract from Ans: − 3 shows Ans−3 (Simon's
-            # check, 2026-12-13)
+        if (
+            self.dialect == "ti"
+            and _from_ans(action)
+            and not self.editor.items
+            and not self.ti_setting_op
+        ):
+            # The TI MultiView starts an empty line's operator from Ans: − 3 shows Ans−3
+            # (Simon's check, 2026-12-13), and + × ÷ ^ do the same (emulator check 5, V3)
             self.editor.insert("Ans")
         elif self.dialect == "sharp" and action == ("tok", "−") and not self.editor.items:
             # The EL-531 starts an empty line's subtract with 0: − 3 shows 0−3 (Simon's check,
@@ -806,6 +823,8 @@ class ScientificState:
             percent_addon=self.dialect not in ("casio", "sx2", "ti"),
             degree_unit=self.dialect == "ti",
             minus_sign=self.dialect in ("casio", "sx2", "ms"),
+            plus_sign=self.dialect in ("casio", "sx2", "ms"),
+            max_brackets=BRACKETS.get(self.dialect, 0),
         )
 
     # ---- menus ----
