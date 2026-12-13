@@ -24,7 +24,7 @@ from typing import Any, Literal, cast
 from cassim import devices
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import menu_hints, ti, ti_data, ti_table
+from cassim.devices.scientific import menu_hints, sharp_sign, ti, ti_data, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup
 from cassim.devices.scientific.editor import (
@@ -258,6 +258,8 @@ class ScientificState:
     ti_data_entry: Editor = field(default_factory=Editor)
     standard_errors: bool = False  # each calculator's own error text only (a setting)
     ti_table_function: Editor = field(default_factory=Editor)  # the TI-30XS's table: y=
+    ti_table_draft: Editor = field(default_factory=Editor)  # y= while it is being edited
+    ti_table_blank: bool = False  # TABLE SETUP's field emptied by clear
     ti_table_start: Number = v.ZERO
     ti_table_step: Number = TABLE_STEP
     ti_table_ask: bool = False  # Ask-x rather than Auto
@@ -507,6 +509,11 @@ class ScientificState:
             # The EL-531 starts an empty line's subtract with 0: − 3 shows 0−3 (Simon's check,
             # 2026-12-13); 6 × − 3 is still an error, as there
             self.editor.insert("0")
+        if self.dialect == "sharp" and action == ("tok", "neg"):
+            sharp_sign.toggle(self.editor)  # +/− signs the number being typed (check 5, V4)
+            return
+        if self.dialect == "sharp" and not (action[0] == "tok" and action[1] in sharp_sign.NUMBER):
+            sharp_sign.finish(self.editor)
         apply_action(self.editor, action)
 
     def _answer_then(self, then: Callable[[], None]) -> None:
@@ -876,7 +883,8 @@ class ScientificState:
             case "freq":
                 return MenuSpec("Frequency?", ("1:ON", "2:OFF"), self._pick_frequency)
             case "clr":
-                return MenuSpec("CLR", ("1:Setup", "2:Memory", "3:All"), self._pick_clear)
+                title = "Clear?" if self.dialect == "sx2" else "CLR"  # check 5, SX-II Y2
+                return MenuSpec(title, ("1:Setup", "2:Memory", "3:All"), self._pick_clear)
             case "drg":
                 return MenuSpec("", ("1:°", "2:ʳ", "3:ᵍ"), self._insert_from(("deg", "rad", "gra")))
             case "rel":
@@ -982,7 +990,7 @@ class ScientificState:
         if self.screen == "ti_data":
             return self.ti_data_entry
         if self.screen == "ti_table_fx":
-            return self.ti_table_function
+            return self.ti_table_draft
         if self.screen == "table_fx":
             return self.table_function
         return self.editor
@@ -1978,6 +1986,17 @@ class ScientificState:
                 )
         return Display("message", title=self.error, footer=prompt)
 
+    def _history_waiting(self) -> bool:
+        """The fx-82 and SX-II light ▲ on an empty line when there are answers to go back to
+        (emulator check 5, Y1 and Y2)."""
+        return (
+            self.dialect in ("casio", "sx2")
+            and self.screen == "calc"
+            and not self.showing_result
+            and self.editor.is_empty()
+            and bool(self.history)
+        )
+
     def annunciators(self) -> dict[str, bool]:
         """Which status indicators are lit (FR-FX-DSP-002)."""
         in_history = self.screen == "calc" and self.showing_result
@@ -1994,9 +2013,10 @@ class ScientificState:
             "G": self.setup.angle == "GRA",
             "FIX": self.setup.disp == "Fix",
             "SCI": self.setup.disp == "Sci",
+            "ENG": self.setup.disp == "Eng",  # the EL-531's ENG (emulator check 5, Y6)
             "Math": self.setup.input == "math",
             "Disp": in_history and self.statement_at < len(self.statements) - 1,
-            "▲": in_history and self.history_index > 0,
+            "▲": (in_history and self.history_index > 0) or self._history_waiting(),
             "▼": in_history and self.history_index < len(self.history) - 1,
         }
 
@@ -2060,10 +2080,12 @@ class ScientificState:
                     grid=ti_data.grid(self),
                 )
             case "ti_table_fx":
-                function = self.ti_table_function.layout(natural=natural)
-                return Display("calc", title="y=", input=function)
+                function = self.ti_table_draft.layout(natural=natural)
+                # an empty y= says what to type, as TI-SmartView does (check 5, AA1)
+                hint = (Text("Enter function in x"),) if self.ti_table_draft.is_empty() else ()
+                return Display("calc", title="y=", input=function, result=hint)
             case "ti_table_setup":
-                return Display("menu", title="TABLE SETUP", options=ti_table.setup_lines(self))
+                return Display("menu", options=ti_table.setup_lines(self))
             case "ti_table":
                 bottom = ti_table.bottom_line(self, natural=natural)
                 return Display("grid", input=bottom, grid=ti_table.grid(self))
