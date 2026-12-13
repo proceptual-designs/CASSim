@@ -181,6 +181,8 @@ def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) 
     found = cas.numeric_extremum(
         searched, cas.symbol(name), host.constraints, bounds, maximum=maximum
     )
+    if found is not None and cas.approaches_a_limit(searched, cas.symbol(name), found):
+        host.warn(errors.NOT_REACHED)  # `nfMax(-ⅇ^(-x),x)` (emulator run 11, Q6)
     return _result(found, "nfMax" if maximum else "nfMin", expression, name)
 
 
