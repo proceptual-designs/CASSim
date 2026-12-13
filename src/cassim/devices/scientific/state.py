@@ -256,6 +256,7 @@ class ScientificState:
     ti_data_cursor: tuple[int, int] = (0, 0)  # (row, list) in the TI data editor
     ti_data_top: int = 0
     ti_data_entry: Editor = field(default_factory=Editor)
+    standard_errors: bool = False  # each calculator's own error text only (a setting)
     ti_table_function: Editor = field(default_factory=Editor)  # the TI-30XS's table: y=
     ti_table_draft: Editor = field(default_factory=Editor)  # y= while it is being edited
     ti_table_blank: bool = False  # TABLE SETUP's field emptied by clear
@@ -1966,6 +1967,25 @@ class ScientificState:
         model = self.history[self.history_index].model
         return MODEL_NAMES.get(model, model) if model and model != self.ti_model else ""
 
+    def _error_display(self) -> Display:
+        """An error as this calculator words it. The EL-531 numbers its errors (Error 1 for
+        syntax, Error 2 for the rest) and the HP 10s shows one line (emulator check 5, part X).
+        Descriptive messages, the default (Simon, 2026-12-13), add a short explanation where the
+        calculator's own is terse; standard ones show only the calculator's own."""
+        prompt = "[AC] :Cancel  [◀][▶] :Goto"
+        match self.dialect:
+            case "sharp":
+                syntax = self.error.startswith("Syntax")
+                title = "Error 1" if syntax else "Error 2"
+                kind = "Syntax error" if syntax else "Math error"
+                footer = "" if self.standard_errors else f"{kind}: ◀ ▶ to edit"
+                return Display("message", title=title, footer=footer)
+            case "ms":
+                return Display(
+                    "message", title=self.error, footer="" if self.standard_errors else prompt
+                )
+        return Display("message", title=self.error, footer=prompt)
+
     def _history_waiting(self) -> bool:
         """The fx-82 and SX-II light ▲ on an empty line when there are answers to go back to
         (emulator check 5, Y1 and Y2)."""
@@ -2075,8 +2095,7 @@ class ScientificState:
                 # DIVIDE BY 0 over Error, as TI-SmartView shows them (check of 2026-12-05, A9)
                 return Display("message", title=self.error, footer="Error")
             case "error":
-                footer = "[AC] :Cancel  [◀][▶] :Goto"
-                return Display("message", title=self.error, footer=footer)
+                return self._error_display()
             case "stat_editor":
                 return Display(
                     "grid",
