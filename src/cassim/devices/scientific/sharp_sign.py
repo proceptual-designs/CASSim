@@ -64,4 +64,36 @@ def finish(editor: Editor) -> None:
     if _id(seq, pos) == ")":
         start = _number_start(seq, pos)
         if _id(seq, start - 1) == "neg" and _id(seq, start - 2) == "(":
-            editor.pos = pos + 1
+            if start == pos:  # no digits: a plain minus sign, `+/− π` is −π (review)
+                seq[pos - 2 : pos + 1] = [Tok("neg")]
+                editor.pos = pos - 1
+            else:
+                editor.pos = pos + 1
+
+
+def delete(editor: Editor) -> bool:
+    """DEL at a signed number: just after it, its last digit goes (the bracket with the last
+    one); just after its sign, the sign and the bracket go and the digits stay. False when the
+    cursor is at neither, for the editor's own DEL (review: no `)` is left on its own)."""
+    seq = editor.seq
+    pos = editor.pos
+    if _id(seq, pos - 1) == ")":
+        start = _number_start(seq, pos - 1)
+        if _id(seq, start - 1) == "neg" and _id(seq, start - 2) == "(":
+            if start < pos - 1:
+                del seq[pos - 2]
+                editor.pos = pos - 2
+            else:
+                del seq[start - 2 : pos]
+                editor.pos = start - 2
+            return True
+    if _id(seq, pos - 1) == "neg" and _id(seq, pos - 2) == "(":
+        end = pos
+        while _id(seq, end) in NUMBER:
+            end += 1
+        if _id(seq, end) == ")":
+            del seq[end]
+            del seq[pos - 2 : pos]
+            editor.pos = pos - 2
+            return True
+    return False

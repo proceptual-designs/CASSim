@@ -276,6 +276,8 @@ class ScientificState:
     ti_stat_kind: int = 0  # 1 or 2 once statistics have been worked out
     ti_stat: dict[str, float] = field(default_factory=dict)  # the StatVars, as of CALC
     ti_stat_fit: tuple[float, float] | None = None  # the regression line's slope and intercept
+    # a saved history being worked out again: kept whole, whatever this model's memory (review)
+    replaying: bool = False
 
     # ------------------------------------------------------------------------------------------
     # keys
@@ -397,7 +399,7 @@ class ScientificState:
         if key == k.DEL:
             if self.showing_result:
                 self._resume(at_end=True)
-            elif not shift:
+            elif not shift and not (self.dialect == "sharp" and sharp_sign.delete(self.editor)):
                 self.editor.delete()
             return
         if key in (k.LEFT, k.RIGHT):
@@ -606,7 +608,7 @@ class ScientificState:
         (HISTORY_MEMORY; the newest one always stays)."""
         del self.history[:-MAX_HISTORY]
         budget = HISTORY_MEMORY.get(self.dialect)
-        if budget is None:
+        if budget is None or self.replaying:
             return
         used = sum(len(entry.items) + HISTORY_OVERHEAD for entry in self.history)
         while len(self.history) > 1 and used > budget:
@@ -1825,6 +1827,7 @@ class ScientificState:
                 return True
             case "STOXY":
                 if self.mode == "STAT" and self.screen == "calc" and not self.showing_result:
+                    sharp_sign.finish(self.editor)  # out of a signed number first (review)
                     self.editor.insert(",")  # (x,y) in STAT mode
                 else:
                     self.sto, self.rcl = True, False
@@ -2216,8 +2219,9 @@ class ScientificState:
         if history and self.history:
             kept = self.history[-10:]
             data["history"] = [dump_items(entry.items) for entry in kept]
-            if any(entry.model != self.ti_model for entry in kept):
-                data["history_models"] = [entry.model for entry in kept]
+            # always: a file is opened before the app gives the model, so the entries cannot
+            # take this one's (review)
+            data["history_models"] = [entry.model for entry in kept]
         if any(self.ti_lists):
             data["ti_lists"] = [[dump_number(x) for x in items] for items in self.ti_lists]
         if not self.ti_table_function.is_empty():
@@ -2303,6 +2307,7 @@ class ScientificState:
                 if isinstance(bounds, list) and len(bounds) == 3:  # noqa: PLR2004
                     fresh.table_range = [load_number(x) for x in bounds]
             memories = dict(fresh.variables)
+            fresh.replaying = True  # opened before the app gives the model: no fx-82 budget
             for items in data.get("history", [])[-10:]:
                 fresh.editor = Editor(load_items(items))
                 fresh.execute()
@@ -2310,6 +2315,7 @@ class ScientificState:
                     fresh.screen = "calc"
                     fresh.error = ""
             fresh.variables = memories  # replaying the history must not change Ans, X or Y
+            fresh.replaying = False
             models = data.get("history_models")
             if isinstance(models, list) and len(models) == len(fresh.history):
                 for entry, model in zip(fresh.history, models, strict=True):

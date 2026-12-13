@@ -122,3 +122,39 @@ def test_the_sx2_calls_its_reset_menu_clear() -> None:
     """Y2: the SX-II titles it Clear?, the fx-82 CLR."""
     state = keys(L.SX2, fresh(L.SX2), "SHIFT", "9")
     assert state.display().title == "Clear?"
+
+
+@pytest.mark.parametrize(
+    ("names", "value"),
+    [
+        ((k.NEG, k.SHIFT, k.EXP, k.EQ), "−3.141592654"),  # +/− π: a plain minus sign
+        ((k.NEG, k.SIN, "3", "0", k.EQ), "−0.5"),
+        (("2", k.MUL, k.NEG, k.SHIFT, k.EXP, k.EQ), "−6.283185307"),
+        ((k.NEG, k.DEL, k.DEL, "5", k.EQ), "5"),  # DEL takes the sign and its brackets
+        (("3", k.NEG, k.DEL, "4", k.EQ), "−4"),  # DEL after (-3): the 3 goes, the sign stays
+    ],
+)
+def test_the_el531_sign_with_other_keys(names: tuple[str, ...], value: str) -> None:
+    """Batch review: +/− before a non-digit is a minus sign, and DEL leaves no `)` alone."""
+    assert _sharp(*names).answer_text() == value
+
+
+def test_the_el531_stat_comma_after_a_signed_x() -> None:
+    """Batch review: +/− 3 STO(x,y) 5 DATA adds the pair (−3, 5)."""
+    state = _sharp(k.MODE, "1", "1", k.NEG, "3", "STOXY", "5", "DATA")
+    assert not state.error
+
+
+@pytest.mark.parametrize("layout", [L.HP10S, L.EL531, L.TI30XS], ids=lambda layout: layout.id)
+def test_a_saved_history_comes_back_whole_on_every_model(layout: L.Layout) -> None:
+    """Batch review: a file is opened into a state with the fx-82's dialect (the app gives the
+    model after), so the fx-82's history memory must not trim it: all ten come back, with the
+    model each was typed on."""
+    state = fresh(layout)
+    for _ in range(10):
+        keys(layout, state, *"123456789", k.MUL, *"98765432", k.EQ)
+    assert len(state.history) == 10
+    opened = ScientificState()
+    opened.loads(state.dumps())
+    assert len(opened.history) == 10
+    assert [entry.model for entry in opened.history] == [entry.model for entry in state.history]
