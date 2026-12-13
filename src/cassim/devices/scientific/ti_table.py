@@ -7,8 +7,8 @@ time, and its bottom line the whole value of the highlighted cell.
 
 Read from TI's guidebook (pp. 33 to 35, `references/scientific/` in the evidence repository);
 behaviour only, in CASSim's own words (decision 0028). What the guidebook leaves open (where
-clear goes, a step of 0, which functions are INVALID FUNCTION, rows above Start) is a guess
-until Cowork checks it on TI-SmartView (`simulator-todo.md`, part AA).
+clear goes, a step of 0, INVALID FUNCTION, rows above Start, how cells are written) follows
+TI-SmartView 2.1.3 (emulator check 5, part AA, 2026-12-13).
 
 Pure Python: no Flet.
 """
@@ -36,39 +36,52 @@ FAR = 10**6  # Auto rows run this far either way from Start
 
 
 def open_function(state: ScientificState) -> None:
-    """`table`: the function screen, with the function kept from last time."""
+    """`table`: y= with the stored function to edit. The editing is a draft: clear empties it,
+    but leaving without enter keeps the stored function (emulator check 5, AA3)."""
     state.screen = "ti_table_fx"
-    state.ti_table_function.end()
+    state.ti_table_draft = Editor(list(state.ti_table_function.items))
+    state.ti_table_draft.end()
 
 
 def function_key(state: ScientificState, key: str, *, shift: bool) -> None:
-    function = state.ti_table_function
+    draft = state.ti_table_draft
     match key:
-        case k.EQ if function.is_empty():
+        case k.EQ if draft.is_empty():
             pass
         case k.EQ:
-            if _invalid(state):
+            if _invalid(state, draft):
                 _error(state, "INVALID FUNCTION", "ti_table_fx")
                 return
+            state.ti_table_function = Editor(list(draft.items))
             state.ti_table_row = 0
             state.ti_table_entry = Editor()
+            state.ti_table_blank = False
             state.screen = "ti_table_setup"
-        case k.AC if not function.is_empty():
-            function.clear()
+        case k.AC if not draft.is_empty():
+            draft.clear()
         case k.AC | "TI_QUIT" | k.ON:
             state._to_calc()
         case "TI_VAR":
-            function.insert("x")  # the table's variable is x
+            draft.insert("x")  # the table's variable is x
+        case "TI_DATA":
+            from cassim.devices.scientific import ti_data  # noqa: PLC0415
+
+            ti_data.open_editor(state)  # data leaves y= for the lists (AA8)
+        case "TI_STAT":
+            state._to_calc()
+            state.open_menu("ti_stats")
+        case k.UP | k.DOWN:
+            draft.vertical(-1 if key == k.UP else 1)  # into a fraction's denominator (AA6)
         case _ if key.startswith("TI_"):
             pass  # the other TI keys do nothing here
         case _:
-            _type(state, function, key, shift=shift)
+            _type(state, draft, key, shift=shift)
 
 
-def _invalid(state: ScientificState) -> bool:
+def _invalid(state: ScientificState, function: Editor) -> bool:
     """A function that will not parse (worked out at x = 0; other errors are a row's own)."""
     try:
-        _y(state, v.rational(0))
+        _y(state, v.rational(0), function)
     except CalcError as error:
         return error.kind.upper() == "SYNTAX"
     return False
@@ -101,7 +114,9 @@ def setup_lines(state: ScientificState) -> tuple[str, ...]:
     def value(at: int, current: Number) -> str:
         if typing and row == at:
             return to_text(state.ti_table_entry.layout(natural=False))
-        return state._cell(current)
+        if state.ti_table_blank and row == at:
+            return ""
+        return _raised(state._cell(current))
 
     chosen = 1 if state.ti_table_ask else 0
     cells = []
@@ -138,21 +153,33 @@ def setup_key(state: ScientificState, key: str, *, shift: bool) -> None:
             _open_table(state)
         case k.EQ:
             _setup_move(state, row + 1)
-        case k.AC if not entry.is_empty():
-            state.ti_table_entry = Editor()
-        case k.AC | "TI_TABLE":
+        case k.AC:
+            _setup_clear(state)
+        case "TI_TABLE":
             open_function(state)
         case "TI_QUIT" | k.ON:
             state._to_calc()
         case _ if key.startswith("TI_") or row >= CHOICE_ROW:
             pass
         case _:
+            state.ti_table_blank = False
             _type(state, entry, key, shift=shift)
+
+
+def _setup_clear(state: ScientificState) -> None:
+    """clear: what is typed, then the field itself (it shows empty), then back to y= (AA3)."""
+    if not state.ti_table_entry.is_empty():
+        state.ti_table_entry = Editor()
+    elif state.ti_table_row < CHOICE_ROW and not state.ti_table_blank:
+        state.ti_table_blank = True
+    else:
+        open_function(state)
 
 
 def _setup_move(state: ScientificState, row: int) -> None:
     state.ti_table_row = row % SETUP_ROWS
     state.ti_table_entry = Editor()
+    state.ti_table_blank = False
     if state.ti_table_row == CHOICE_ROW:
         state.ti_table_col = 1 if state.ti_table_ask else 0
 
@@ -166,6 +193,9 @@ def _commit(state: ScientificState) -> bool:
 
         _error(state, ti.error_text(error), "ti_table_setup")
         return False
+    q = v.as_rational(value)
+    if q is None or q.denominator != 1:
+        value = float(value)  # the field turns 1/3 into 0.3333333… (check 5, AA9)
     if state.ti_table_row == 0:
         state.ti_table_start = value
     else:
@@ -174,9 +204,7 @@ def _commit(state: ScientificState) -> bool:
 
 
 def _open_table(state: ScientificState) -> None:
-    if not state.ti_table_ask and float(state.ti_table_step) == 0:
-        _error(state, "DOMAIN", "ti_table_setup")  # the guidebook: the step cannot be zero
-        return
+    """OK. A Step of 0 is taken: every row is Start (TI-SmartView, emulator check 5, AA7)."""
     state.ti_table_cursor = (0, 0)
     state.ti_table_top = 0
     state.ti_table_entry = Editor()
@@ -200,11 +228,12 @@ def _x(state: ScientificState, row: int) -> Number | None:
     return v.add(state.ti_table_start, v.mul(state.ti_table_step, v.rational(row)))
 
 
-def _y(state: ScientificState, x: Number) -> Number:
+def _y(state: ScientificState, x: Number, function: Editor | None = None) -> Number:
+    items = (function or state.ti_table_function).items
     saved = state.variables["x"]
     state.variables["x"] = x
     try:
-        return number(evaluate(state.ti_table_function.items, state.context(statistics=False)))
+        return number(evaluate(items, state.context(statistics=False)))
     finally:
         state.variables["x"] = saved
 
@@ -214,10 +243,32 @@ def _cells(state: ScientificState, row: int) -> tuple[str, str]:
     if x is None:
         return "", ""
     try:
-        y = state._cell(_y(state, x))
+        y = _y_cell(state, _y(state, x))
     except CalcError, ArithmeticError:
-        y = "ERROR"
-    return state._cell(x), y
+        y = "Error"
+    return _raised(_x_cell(state, x)), _raised(y)
+
+
+def _raised(text: str) -> str:
+    """The table writes a negative number with the raised minus, ⁻2 (AA2)."""
+    return "⁻" + text[1:] if text[:1] in ("-", "−") else text
+
+
+def _x_cell(state: ScientificState, x: Number) -> str:
+    """x to fit its column: five decimal places at most (0.33333, AA9)."""
+    text = state._cell(x)
+    if "." in text and "ᴇ" not in text and "×" not in text:
+        whole, places = text.split(".", 1)
+        text = f"{whole}.{places[:5]}".rstrip("0").rstrip(".")
+    return text
+
+
+def _y_cell(state: ScientificState, y: Number) -> str:
+    """y as the TI shows an answer: a fraction stays a fraction (1/x at −2 is ⁻1/2, AA6)."""
+    q = v.as_rational(y)
+    if q is not None and q.denominator != 1 and q.denominator < 10**6:
+        return f"{q.numerator}/{q.denominator}"
+    return state._cell(y)
 
 
 def grid(state: ScientificState) -> Grid:
@@ -240,11 +291,11 @@ def bottom_line(state: ScientificState, *, natural: bool) -> Seq:
     if x is None:
         return (Text("x="),)
     if col == 0:
-        return (Text(f"x={ti.shown(x, state.setup)}"),)
+        return (Text(f"x={_raised(ti.shown(x, state.setup))}"),)
     try:
-        return (Text(f"y={ti.shown(_y(state, x), state.setup)}"),)
+        return (Text(f"y={_raised(ti.shown(_y(state, x), state.setup))}"),)
     except CalcError, ArithmeticError:
-        return (Text("y=ERROR"),)
+        return (Text("y=Error"),)
 
 
 def table_key(state: ScientificState, key: str, *, shift: bool) -> None:
@@ -262,6 +313,9 @@ def table_key(state: ScientificState, key: str, *, shift: bool) -> None:
         case k.AC if not entry.is_empty():
             state.ti_table_entry = Editor()
         case k.AC:
+            if not asking:  # Start follows the rows scrolled to (AA3)
+                top = _x(state, state.ti_table_top)
+                state.ti_table_start = top if top is not None else state.ti_table_start
             state.screen = "ti_table_setup"
             _setup_move(state, 0)
         case "TI_TABLE":

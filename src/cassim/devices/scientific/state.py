@@ -245,6 +245,8 @@ class ScientificState:
     ti_data_top: int = 0
     ti_data_entry: Editor = field(default_factory=Editor)
     ti_table_function: Editor = field(default_factory=Editor)  # the TI-30XS's table: y=
+    ti_table_draft: Editor = field(default_factory=Editor)  # y= while it is being edited
+    ti_table_blank: bool = False  # TABLE SETUP's field emptied by clear
     ti_table_start: Number = v.ZERO
     ti_table_step: Number = TABLE_STEP
     ti_table_ask: bool = False  # Ask-x rather than Auto
@@ -962,7 +964,7 @@ class ScientificState:
         if self.screen == "ti_data":
             return self.ti_data_entry
         if self.screen == "ti_table_fx":
-            return self.ti_table_function
+            return self.ti_table_draft
         if self.screen == "table_fx":
             return self.table_function
         return self.editor
@@ -2021,10 +2023,12 @@ class ScientificState:
                     grid=ti_data.grid(self),
                 )
             case "ti_table_fx":
-                function = self.ti_table_function.layout(natural=natural)
-                return Display("calc", title="y=", input=function)
+                function = self.ti_table_draft.layout(natural=natural)
+                # an empty y= says what to type, as TI-SmartView does (check 5, AA1)
+                hint = (Text("Enter function in x"),) if self.ti_table_draft.is_empty() else ()
+                return Display("calc", title="y=", input=function, result=hint)
             case "ti_table_setup":
-                return Display("menu", title="TABLE SETUP", options=ti_table.setup_lines(self))
+                return Display("menu", options=ti_table.setup_lines(self))
             case "ti_table":
                 bottom = ti_table.bottom_line(self, natural=natural)
                 return Display("grid", input=bottom, grid=ti_table.grid(self))
