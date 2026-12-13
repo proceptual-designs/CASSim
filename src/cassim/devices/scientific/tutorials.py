@@ -952,6 +952,145 @@ SHARP_EXTRA: tuple[Lesson, ...] = (
 )
 
 
+# ---- the TI-30XS and TI-34 MultiView: lists L1 to L3 and 2nd stat (Simon, 2026-12-13) ----------
+# No statistics mode: data goes in the lists ([data]), and 2nd stat works it out from the Home
+# screen. The results are a list (StatVars): ▼ to an item, enter pastes it, enter again works it
+# out. The model is y = ax + b, so a is the slope: the other way round from the Casio's A + Bx.
+
+TI_DATA, TI_STAT, TI_QUIT = "TI_DATA", "TI_STAT", "TI_QUIT"
+
+
+def _ti_list(*values: str, column: str = "L1") -> tuple[Step, ...]:
+    return tuple(
+        Step(
+            (*_keys(value), k.EQ),
+            f"Type {value} and press {{EQ}}.",
+            f"enter stores it in {column} and moves down a row." if i == 0 else "",
+        )
+        for i, value in enumerate(values)
+    )
+
+
+def _ti_pick(item: str, downs: int, what: str, why: str = "") -> tuple[Step, ...]:
+    """▼ to a StatVars item, enter to paste it, enter to work it out."""
+    moves = (Step((k.DOWN,) * downs, f"Press ▼ {downs} times to {item}.", why),) if downs else ()
+    return (
+        *moves,
+        Step((k.EQ,), f"Press {{EQ}} to paste {item} ({what}) on the Home screen."),
+        Step((k.EQ,), "Press {EQ} to work it out."),
+    )
+
+
+TI_CLEAR = (
+    Step((TI_DATA,), "Press {TI_DATA} to open the lists L1, L2 and L3."),
+    Step(
+        (TI_DATA, "4"),
+        "Press {TI_DATA} again, then 4 for Clear ALL.",
+        "Old data stays in the lists until you clear it.",
+    ),
+)
+TI_STATS_1VAR = (
+    Step((TI_STAT,), "Press {TI_STAT} for the STATS menu."),
+    Step(("1",), "Press 1 for 1-Var Stats.", "One variable: a single list of numbers."),
+)
+
+TI_LESSONS: tuple[Lesson, ...] = (
+    Lesson(
+        id="stddev",
+        title="Mean and standard deviation (Sx and σx)",
+        category="Statistics",
+        problem="Find the mean and the sample standard deviation of 12, 15, 18, 22, 25.",
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("12", "15", "18", "22", "25"),
+            *TI_STATS_1VAR,
+            Step(
+                (k.DOWN, k.DOWN),
+                "Press ▼ twice to CALC.",
+                "DATA: L1 is the list; FRQ: ONE counts each value once.",
+            ),
+            Step((k.EQ,), "Press {EQ} to calculate.", "The results are a list: n, x̄, Sx, σx…"),
+            *_ti_pick("Sx", 2, "the sample standard deviation", "Sx divides by n−1; σx by n."),
+        ),
+        answer="5.224940191",
+        challenge=Challenge(
+            "Find Sx for the scores 3, 8, 10, 15.",
+            _ans_close(4.966554809),
+            "4.966554809",
+        ),
+    ),
+    Lesson(
+        id="freqtable",
+        title="Statistics from a frequency table",
+        category="Statistics",
+        problem="Scores 1, 2, 3, 4 occur 5, 12, 8 and 3 times. Find n and the mean.",
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("1", "2", "3", "4"),
+            Step((k.RIGHT,) + (k.UP,) * 4, "Press ▶, then ▲ four times, to the top of L2."),
+            *_ti_list("5", "12", "8", "3", column="L2"),
+            *TI_STATS_1VAR,
+            Step((k.DOWN,), "Press ▼ to the FRQ row."),
+            Step(
+                (k.RIGHT, k.RIGHT, k.EQ),
+                "Press ▶ twice to L2, then {EQ} to choose it.",
+                "FRQ: L2 counts each score as often as L2 says. Left on ONE, the counts are "
+                "ignored.",
+            ),
+            Step((k.EQ,), "Press {EQ} on CALC."),
+            *_ti_pick("n", 0, "the number of scores"),
+            Step((TI_STAT, "3"), "Press {TI_STAT}, then 3 for StatVars, the results again."),
+            *_ti_pick("x̄", 1, "the mean"),
+        ),
+        answer="2.321428571",
+        challenge=Challenge(
+            "Scores 0, 1, 2 occur 4, 10 and 6 times. Find the mean.",
+            _ans_close(1.1),
+            "1.1",
+        ),
+    ),
+    Lesson(
+        id="linreg",
+        title="Correlation and the regression line",
+        category="Bivariate data",
+        problem=(
+            "Fit y = ax + b to (2, 5), (4, 9), (6, 12), (8, 17), (10, 20); find r and ŷ at x = 7."
+        ),
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("2", "4", "6", "8", "10"),
+            Step((k.RIGHT,) + (k.UP,) * 5, "Press ▶, then ▲ five times, to the top of L2."),
+            *_ti_list("5", "9", "12", "17", "20", column="L2"),
+            Step((TI_STAT,), "Press {TI_STAT} for the STATS menu."),
+            Step(("2",), "Press 2 for 2-Var Stats.", "xDATA: L1 and yDATA: L2 are already chosen."),
+            Step((k.DOWN, k.DOWN, k.EQ), "Press ▼ twice to CALC, then {EQ}."),
+            *_ti_pick(
+                "a",
+                12,
+                "the slope",
+                "On the TI the line is y = ax + b: a is the slope, b the intercept.",
+            ),
+            Step((TI_STAT,), "Press {TI_STAT} again.", "3:StatVars shows the results again."),
+            Step(("3",), "Press 3 for StatVars."),
+            *_ti_pick("r", 14, "the correlation coefficient"),
+            Step((TI_STAT, "3"), "Press {TI_STAT}, then 3 for StatVars."),
+            Step((k.DOWN,) * 16, "Press ▼ 16 times to y′, the predicted y.", "y′ is ŷ."),  # noqa: RUF001
+            Step((k.EQ,), "Press {EQ}: y′( is pasted."),  # noqa: RUF001
+            Step(("7", k.RPAREN, k.EQ), "Type 7, press {RPAREN} and {EQ}.", "y′(7) is ŷ at x = 7."),  # noqa: RUF001
+        ),
+        answer="14.5",
+        challenge=Challenge(
+            "For (1, 3), (2, 5), (3, 8), (4, 9), find the slope a.",
+            _ans_close(2.1),
+            "2.1",
+        ),
+    ),
+)
+
+
 def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson, ...]:
     """The lessons for a calculator, in its own keys. A lesson for something it does not have
     (TABLE unless that extra is on, quartiles, FACT, the FREQ setting) is not offered."""
@@ -962,7 +1101,7 @@ def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson,
         case "sharp":
             return SHARP_LESSONS + SHARP_EXTRA
         case "ti":
-            return ()  # the TI MultiView's lessons need its own keys and captures (PLAN.md MS)
+            return TI_LESSONS  # statistics only so far (Simon, 2026-12-13)
     return tuple(
         lesson for lesson in LESSONS if not lesson.needs_mode or lesson.needs_mode in modes
     )

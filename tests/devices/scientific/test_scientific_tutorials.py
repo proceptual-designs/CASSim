@@ -12,7 +12,7 @@ import inspect
 import pytest
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import tutorials
+from cassim.devices.scientific import ti, tutorials
 from cassim.devices.scientific.editor import TOKENS
 from cassim.devices.scientific.examples import EXAMPLES, load_example
 from cassim.devices.scientific.layouts import LAYOUTS, Layout
@@ -50,7 +50,7 @@ def test_every_step_key_is_a_keypad_key(layout: Layout, lesson) -> None:
         for key in step.keys:
             valid = (
                 key in k.KEYS_BY_ID
-                or key in (*SHARP_KEYS, "DATA")
+                or key in (*SHARP_KEYS, *ti.KEYS, "DATA")
                 or (key.startswith("TOK:") and key[4:] in TOKENS)
             )
             assert valid, (lesson.id, key)
