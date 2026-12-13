@@ -24,7 +24,7 @@ from typing import Any, Literal, cast
 from cassim import devices
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import menu_hints, ti, ti_data, ti_table
+from cassim.devices.scientific import menu_hints, sharp_sign, ti, ti_data, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup
 from cassim.devices.scientific.editor import (
@@ -508,6 +508,11 @@ class ScientificState:
             # The EL-531 starts an empty line's subtract with 0: − 3 shows 0−3 (Simon's check,
             # 2026-12-13); 6 × − 3 is still an error, as there
             self.editor.insert("0")
+        if self.dialect == "sharp" and action == ("tok", "neg"):
+            sharp_sign.toggle(self.editor)  # +/− signs the number being typed (check 5, V4)
+            return
+        if self.dialect == "sharp" and not (action[0] == "tok" and action[1] in sharp_sign.NUMBER):
+            sharp_sign.finish(self.editor)
         apply_action(self.editor, action)
 
     def _answer_then(self, then: Callable[[], None]) -> None:
@@ -877,7 +882,8 @@ class ScientificState:
             case "freq":
                 return MenuSpec("Frequency?", ("1:ON", "2:OFF"), self._pick_frequency)
             case "clr":
-                return MenuSpec("CLR", ("1:Setup", "2:Memory", "3:All"), self._pick_clear)
+                title = "Clear?" if self.dialect == "sx2" else "CLR"  # check 5, SX-II Y2
+                return MenuSpec(title, ("1:Setup", "2:Memory", "3:All"), self._pick_clear)
             case "drg":
                 return MenuSpec("", ("1:°", "2:ʳ", "3:ᵍ"), self._insert_from(("deg", "rad", "gra")))
             case "rel":
@@ -1960,6 +1966,17 @@ class ScientificState:
         model = self.history[self.history_index].model
         return MODEL_NAMES.get(model, model) if model and model != self.ti_model else ""
 
+    def _history_waiting(self) -> bool:
+        """The fx-82 and SX-II light ▲ on an empty line when there are answers to go back to
+        (emulator check 5, Y1 and Y2)."""
+        return (
+            self.dialect in ("casio", "sx2")
+            and self.screen == "calc"
+            and not self.showing_result
+            and self.editor.is_empty()
+            and bool(self.history)
+        )
+
     def annunciators(self) -> dict[str, bool]:
         """Which status indicators are lit (FR-FX-DSP-002)."""
         in_history = self.screen == "calc" and self.showing_result
@@ -1976,9 +1993,10 @@ class ScientificState:
             "G": self.setup.angle == "GRA",
             "FIX": self.setup.disp == "Fix",
             "SCI": self.setup.disp == "Sci",
+            "ENG": self.setup.disp == "Eng",  # the EL-531's ENG (emulator check 5, Y6)
             "Math": self.setup.input == "math",
             "Disp": in_history and self.statement_at < len(self.statements) - 1,
-            "▲": in_history and self.history_index > 0,
+            "▲": (in_history and self.history_index > 0) or self._history_waiting(),
             "▼": in_history and self.history_index < len(self.history) - 1,
         }
 

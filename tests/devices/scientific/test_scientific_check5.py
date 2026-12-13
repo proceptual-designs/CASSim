@@ -12,6 +12,8 @@ from tests.devices.scientific.test_scientific_check4 import fresh, keys
 
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts as L
+from cassim.devices.scientific.layout import to_text
+from cassim.devices.scientific.state import ScientificState
 
 CASIO_FAMILY = (L.FX82, L.SX2, L.HP10S)
 TIS = (L.TI30XS, L.TI34)
@@ -65,3 +67,58 @@ def test_the_casio_still_calls_them_math_error() -> None:
     for key in ("7", "0", k.SHIFT, k.XINV, k.EQ):  # 70!: x! is SHIFT x⁻¹
         state.press(key)
     assert state.error == "Math ERROR"
+
+
+def _sharp(*names: str) -> ScientificState:
+    state = fresh(L.EL531)
+    for key in names:
+        state.press(key)
+    return state
+
+
+@pytest.mark.parametrize(
+    ("names", "line", "value"),
+    [
+        (("3", k.NEG, k.EQ), "(-3)", "−3"),  # V4c, W2
+        (("3", k.NEG, k.NEG, k.EQ), "3", "3"),  # V4d: a toggle
+        (("3", k.NEG, k.NEG, k.NEG, k.EQ), "(-3)", "−3"),
+        ((k.NEG, "3", k.EQ), "(-3)", "−3"),  # V4b
+        (("6", k.MUL, "3", k.NEG, k.EQ), "6×(-3)", "−18"),  # V4e
+        (("6", k.MUL, k.NEG, "3", k.EQ), "6×(-3)", "−18"),  # W3
+        ((k.NEG, k.NEG, "3", k.EQ), "3", "3"),  # W1
+        ((k.NEG, "2", k.X2, k.EQ), "(-2)²", "4"),  # W5: the sign belongs to the number
+    ],
+)
+def test_the_el531_sign_key_toggles_the_numbers_sign(
+    names: tuple[str, ...], line: str, value: str
+) -> None:
+    """FR-FX-UI-005: the EL-531's +/− (emulator check 5, V4 and W)."""
+    state = _sharp(*names)
+    assert to_text(state.display().input).replace("−", "-") == line
+    assert state.answer_text() == value
+
+
+def test_the_el531_sign_key_after_an_answer_starts_a_new_number() -> None:
+    """V4f: 5 = then +/− 3 = is −3, not −5."""
+    assert _sharp("5", k.EQ, k.NEG, "3", k.EQ).answer_text() == "−3"
+
+
+def test_the_el531_lights_eng() -> None:
+    """Y6: SET UP 0 2 (ENG) lights ENG."""
+    state = _sharp(k.SHIFT, k.MODE, "0", "2")
+    assert state.annunciators()["ENG"]
+
+
+@pytest.mark.parametrize("layout", [L.FX82, L.SX2], ids=lambda layout: layout.id)
+def test_up_is_lit_on_an_empty_line_with_history(layout: L.Layout) -> None:
+    """Y1, Y2: after AC the fx-82 and SX-II light ▲ when there are answers to go back to."""
+    state = keys(layout, fresh(layout), "1", "EQ")
+    assert not keys(layout, fresh(layout)).annunciators()["▲"]
+    keys(layout, state, "AC")
+    assert state.annunciators()["▲"]
+
+
+def test_the_sx2_calls_its_reset_menu_clear() -> None:
+    """Y2: the SX-II titles it Clear?, the fx-82 CLR."""
+    state = keys(L.SX2, fresh(L.SX2), "SHIFT", "9")
+    assert state.display().title == "Clear?"
