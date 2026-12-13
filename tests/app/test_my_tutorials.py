@@ -267,3 +267,36 @@ def test_noether_refuses_a_cauchy_tutorial_by_name(monkeypatch: pytest.MonkeyPat
     asyncio.run(app.import_file())
     assert notices == [(my_tutorials.TITLE, "This tutorial is for Cauchy, not Noether.")]
     assert store == {}
+
+
+def many(prefix: str, count: int) -> str:
+    """A tutorial file of `count` copies of the small lesson, with ids prefix0, prefix1, ..."""
+    one = json.loads(tutorial())["lessons"][0]
+    lessons = [{**one, "id": f"{prefix}{n}", "title": f"Lesson {prefix}{n}"} for n in range(count)]
+    return json.dumps(
+        {"format": "cassim-tutorial", "version": 1, "device": "classpad", "lessons": lessons}
+    )
+
+
+def test_my_tutorials_holds_no_more_than_one_file_can() -> None:
+    """Batch review: 30 lessons, then 30 more, would not read back as one file: the second
+    import is refused with a reason, and the first 30 stay, after a reload too."""
+    store: dict[str, str] = {}
+    app = started(store)
+    imported(app, many("a", 30))
+    imported(app, many("b", 30))
+    shell: Any = app.shell
+    assert "up to 50 lessons" in shell.notices[-1][1]
+    assert len(app.tutorials.mine.kept) == 30
+    again = started(store)
+    assert len(again.tutorials.mine.kept) == 30
+
+
+def test_unreadable_kept_tutorials_are_never_saved_over() -> None:
+    """Batch review: kept text that no longer reads stays in storage as it was."""
+    store = {my_tutorials.STORAGE_KEY: "not a tutorial file"}
+    app = started(store)
+    imported(app, tutorial())
+    shell: Any = app.shell
+    assert "could not be read" in shell.notices[-1][1]
+    assert store[my_tutorials.STORAGE_KEY] == "not a tutorial file"

@@ -742,9 +742,38 @@ def _check_problem(check: str) -> str:
         if not colon and name in CHECKS and (value or name == "table"):
             if name == "history" and not value.isdigit():
                 return f"'history' takes a whole number of lines, not {value!r}"
+            problem = _numbers_problem(name, value)
+            if problem:
+                return problem
             continue
         known = ", ".join([*CHECKS, "setting:<name>", "graph:<name>"])
         return f"there is no check {part.strip()!r} (checks are {known}, joined by '&')"
+    return ""
+
+
+# how many numbers these checks take: `window=-5,5,-5,5`, `point=(2,-9)`, `table=0,1` (or none)
+_NUMBERS = {"window": (4,), "point": (2,), "table": (0, 2)}
+
+
+def _numbers_problem(name: str, value: str) -> str:
+    counts = _NUMBERS.get(name)
+    if counts is None:
+        return ""
+    try:
+        found = len(_numbers(value))
+    except ValueError:
+        found = -1
+    if found not in counts:
+        wanted = " or ".join(str(count) for count in counts)
+        return f"'{name}' takes {wanted} numbers joined by ',', not {value!r}"
+    return ""
+
+
+def _data_problem(data: tuple[tuple[str, str], ...]) -> str:
+    """`start.data` names the functions graphed, f1, f2, ... in order (Cauchy's are y1 ...)."""
+    for number, (name, _) in enumerate(data, 1):
+        if name != f"f{number}":
+            return f"the functions a lesson starts with are f1, f2, ... in order, not {name!r}"
     return ""
 
 
@@ -755,6 +784,7 @@ VOCABULARY = Vocabulary(
     check=_check_problem,
     pages=frozenset({PageKind.CALCULATOR.value, PageKind.GRAPHS.value}),
     taps=frozenset({"OK"}),
+    data=_data_problem,
 )
 
 

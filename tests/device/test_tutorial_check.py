@@ -53,6 +53,13 @@ NSPIRE_BAD = [
      "step 1: Noether's lessons cannot tap the graph yet"),
     (with_step(N.FIRST_CALCULATION, 2, expect=""),
      "step 2: a 'result' step needs 'expect'"),
+    # batch review: values and start data that would fail only when played
+    (with_step(N.FIRST_CALCULATION, 2, done=Holds("window=-5,5,-5")),
+     "step 2: 'window' takes 4 numbers joined by ',', not '-5,5,-5'"),
+    (with_step(N.FIRST_CALCULATION, 2, done=Holds("table=0,5,1")),
+     "step 2: 'table' takes 0 or 2 numbers joined by ',', not '0,5,1'"),
+    (replace(N.FIRST_CALCULATION, start=Start(pages=("graphs",), data=(("f2", "x"),))),
+     "start: the functions a lesson starts with are f1, f2, ... in order, not 'f2'"),
 ]  # fmt: skip
 
 
@@ -100,6 +107,13 @@ CLASSPAD_BAD = [
      "step 2: there is no check 'anz'"),
     (replace(C.FIRST_CALCULATION, start=Start(pages=("statistics",))),
      "start: Cauchy has no page 'statistics' (one of calculator, graph)"),
+    # batch review: values and start data that would fail only when played
+    (replace(C.FIRST_CALCULATION, start=Start(pages=("graph",), data=(("f1", "x^2"),))),
+     "start: 'f1' is not a Graph Editor line of Cauchy's (y1 to y20)"),
+    (with_step(C.FIRST_CALCULATION, 2, done=Holds("y21=x")),
+     "step 2: there is no check 'y21'"),
+    (with_step(C.FIRST_CALCULATION, 2, done=Holds("window=-5,5,-5")),
+     "step 2: 'window' takes 4 numbers joined by ',', not '-5,5,-5'"),
 ]  # fmt: skip
 
 
