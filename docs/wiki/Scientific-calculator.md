@@ -55,11 +55,11 @@ Some things the fx-82 and SX-II do not do are in CASSim as extras. They are off 
 
 ## Tables
 
-Switch on the TABLE extra first, then press MODE, 4. Type f(X) (ALPHA then ) types X), press =, then enter the start, end and step, pressing = after each. Use ▲ ▼ to scroll the table and AC to change the function. A table can have up to 30 rows.
+Switch on the TABLE extra first, then press MODE, 4. Type f(X) (ALPHA then ) types X), press =, then enter the start, end and step, pressing = after each. Use ▲ ▼ to scroll the table and AC to change the function. A table can have up to 30 rows. The TI-30X has a table key of its own, which works as the TI-30X does ([[Choosing your calculator]]).
 
 ## Tutorials
 
-The **Tutorials** panel teaches the skills students need, in the keys of the calculator you chose. On the fx-82 keys there are twelve: resetting the calculator, the frequency column, mean and standard deviation, five-number summaries, frequency tables, regression, fractions, trigonometry, percentages, memories, prime factorisation and tables (with the TABLE extra on). The SX-II, EL-531 and 10s have their own lists ([[Choosing your calculator]]).
+The **Tutorials** panel teaches the skills students need, in the keys of the calculator you chose. On the fx-82 keys there are fourteen: resetting the calculator, the frequency column, mean and standard deviation, five-number summaries, frequency tables, regression, fractions, trigonometry, percentages, memories, rounding with Fix, the angle unit, prime factorisation and tables (with the TABLE extra on). The SX-II, EL-531, 10s, TI-30X and TI-34 have their own lists ([[Choosing your calculator]]).
 
 - **Guide me**: you press every key. The next key glows; a wrong key gives a hint and changes nothing.
 - **Show me**: the lesson plays itself, at a speed you choose.

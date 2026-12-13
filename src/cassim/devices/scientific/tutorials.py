@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import layouts, ti
+from cassim.devices.scientific import layouts, ti, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.state import ScientificState
 
@@ -1128,6 +1128,47 @@ TI_LESSONS: tuple[Lesson, ...] = (
 )
 
 
+def _ti_table_at(x: float, y: float) -> Callable[[ScientificState], bool]:
+    """The TI-30XS's table on screen with the row x = `x` highlighted, where y is `y`."""
+
+    def check(state: ScientificState) -> bool:
+        if state.screen != "ti_table":
+            return False
+        row = state.ti_table_cursor[0]
+        found = ti_table.row_values(state, row)
+        return found == (x, y)
+
+    return check
+
+
+TI30_TABLE = Lesson(
+    id="table",
+    title="A table of values",
+    category="Functions",
+    problem="Tabulate y = x² − 3 for x = 1 to 5.",
+    dialect="ti",
+    steps=(
+        Step(("TI_TABLE",), "Press {TI_TABLE}.", "y= shows the last function, if there was one."),
+        Step(("TI_VAR", k.X2, k.SUB, "3"), "Press {TI_VAR} for x, then {X2}, {SUB} 3."),
+        Step((k.EQ,), "Press {EQ}.", "TABLE SETUP asks where to start and how far to step."),
+        Step(("1", k.DOWN), "Type 1 for Start and press ▼."),
+        Step((k.DOWN, k.DOWN), "Step is already 1 and Auto is chosen: press ▼ twice to OK."),
+        Step((k.EQ,), "Press {EQ}.", "x and y in two columns, three rows at a time."),
+        Step(
+            (k.DOWN,) * 4,
+            "Press ▼ to scroll down to x = 5.",
+            "The bottom line shows the highlighted value in full.",
+        ),
+    ),
+    answer="",
+    challenge=Challenge(
+        "Make a table of 2x + 1 from 0 and stop on x = 4.",
+        _ti_table_at(4.0, 9.0),
+        "the table of 2x + 1 (Start 0, Step 1) with the row x = 4 highlighted",
+    ),
+)
+
+
 def _ti34_trig() -> dict[str, Lesson]:
     """The TI-34 has no sin key: sin( and sin⁻¹( are in its trig menu (2nd π)."""
     by_id = {lesson.id: lesson for lesson in TI_CORE}
@@ -1358,7 +1399,7 @@ def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson,
             lessons = TI_CORE[:1] + TI_LESSONS + TI_CORE[1:]  # Simon, 2026-12-13
             if layout.id == ti.TI34:
                 return tuple(TI34_TRIG.get(lesson.id, lesson) for lesson in lessons)
-            lessons = lessons[:4] + TI30_EXTRA + lessons[4:]
+            lessons = lessons[:4] + TI30_EXTRA + lessons[4:] + (TI30_TABLE,)
             # The TI-30XS answers 250 + 250 × 15% as 575/2: f◂▸d shows the dollars
             return tuple(
                 dataclasses.replace(

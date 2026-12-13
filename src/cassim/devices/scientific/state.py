@@ -24,7 +24,7 @@ from typing import Any, Literal, cast
 from cassim import devices
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import menu_hints, ti, ti_data
+from cassim.devices.scientific import menu_hints, ti, ti_data, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup
 from cassim.devices.scientific.editor import (
@@ -72,6 +72,7 @@ HISTORY_OVERHEAD = 14
 HISTORY_MEMORY: dict[str, int] = {"casio": 240, "sx2": 256}
 MAX_STAT_ROWS = 40
 MAX_TABLE_ROWS = 30
+TABLE_STEP = v.rational(1)  # the TI-30XS table's Step to begin with
 GRID_ROWS = 3  # data rows the LCD shows at once
 MAX_DEPTH = 12
 
@@ -88,7 +89,7 @@ SHARP_STAT_TYPES: tuple[StatType, ...] = (
 )  # fmt: skip
 ScreenKind = Literal[
     "calc", "menu", "error", "message", "stat_editor", "table_fx", "table_prompt", "table", "off",
-    "ti_mode", "ti_data", "ti_statsetup",
+    "ti_mode", "ti_data", "ti_statsetup", "ti_table_fx", "ti_table_setup", "ti_table",
 ]  # fmt: skip
 Form = Literal["auto", "decimal", "exact", "dms", "eng", "fact", "percent"]
 VARIABLES = ("A", "B", "C", "D", "E", "F", "M", "X", "Y")
@@ -107,6 +108,7 @@ class Grid:
     rows: tuple[tuple[str, ...], ...]
     first_row: int  # the row number (from 1) of rows[0]
     cursor: tuple[int, int] | None  # (index into rows, column)
+    numbered: bool = True  # row numbers down the left (the TI's function table has none)
 
 
 @dataclass(frozen=True)
@@ -242,6 +244,16 @@ class ScientificState:
     ti_data_cursor: tuple[int, int] = (0, 0)  # (row, list) in the TI data editor
     ti_data_top: int = 0
     ti_data_entry: Editor = field(default_factory=Editor)
+    ti_table_function: Editor = field(default_factory=Editor)  # the TI-30XS's table: y=
+    ti_table_start: Number = v.ZERO
+    ti_table_step: Number = TABLE_STEP
+    ti_table_ask: bool = False  # Ask-x rather than Auto
+    ti_table_xs: list[Number] = field(default_factory=list)  # the x values typed in Ask-x
+    ti_table_row: int = 0  # TABLE SETUP's row: Start, Step, Auto/Ask-x, OK
+    ti_table_col: int = 0  # Auto or Ask-x under the cursor
+    ti_table_entry: Editor = field(default_factory=Editor)  # a Start, Step or x being typed
+    ti_table_cursor: tuple[int, int] = (0, 0)  # (row, x or y)
+    ti_table_top: int = 0
     ti_stat_setup: int = 1  # 1-Var or 2-Var Stats, while its lists are being chosen
     ti_stat_cursor: tuple[int, int] = (0, 0)
     ti_stat_one: list[int] = field(default_factory=lambda: [0, 0])  # DATA list; FRQ (0 is ONE)
@@ -768,7 +780,8 @@ class ScientificState:
             self._back_from_error()
 
     def _back_from_error(self) -> None:
-        screens = ("stat_editor", "table_prompt", "ti_data")
+        screens = ("stat_editor", "table_prompt", "ti_data", "ti_table_fx", "ti_table_setup")
+        screens = (*screens, "ti_table")
         self.screen = self.back if self.back in screens else "calc"
         self.back = "calc"
         if self.screen == "calc" and self.mode == "TABLE":
@@ -948,6 +961,8 @@ class ScientificState:
             return self.stat_entry
         if self.screen == "ti_data":
             return self.ti_data_entry
+        if self.screen == "ti_table_fx":
+            return self.ti_table_function
         if self.screen == "table_fx":
             return self.table_function
         return self.editor
@@ -2005,6 +2020,14 @@ class ScientificState:
                     input=self.ti_data_entry.layout(natural=natural),
                     grid=ti_data.grid(self),
                 )
+            case "ti_table_fx":
+                function = self.ti_table_function.layout(natural=natural)
+                return Display("calc", title="y=", input=function)
+            case "ti_table_setup":
+                return Display("menu", title="TABLE SETUP", options=ti_table.setup_lines(self))
+            case "ti_table":
+                bottom = ti_table.bottom_line(self, natural=natural)
+                return Display("grid", input=bottom, grid=ti_table.grid(self))
             case "message":
                 return Display("message", title=self.message[0], footer=self.message[1])
             case "error" if self.dialect == "ti":
@@ -2137,6 +2160,14 @@ class ScientificState:
                 data["history_models"] = [entry.model for entry in kept]
         if any(self.ti_lists):
             data["ti_lists"] = [[dump_number(x) for x in items] for items in self.ti_lists]
+        if not self.ti_table_function.is_empty():
+            data["ti_table"] = {
+                "f": dump_items(self.ti_table_function.items),
+                "start": dump_number(self.ti_table_start),
+                "step": dump_number(self.ti_table_step),
+                "ask": self.ti_table_ask,
+                "xs": [dump_number(x) for x in self.ti_table_xs],
+            }
         if self.ti_settings != ti.TiSettings():
             settings = self.ti_settings
             data["ti"] = {
@@ -2178,6 +2209,15 @@ class ScientificState:
                 ]
                 if len(fresh.ti_lists) != len(ti_data.LISTS):
                     fresh.ti_lists = [[], [], []]
+            saved_table = data.get("ti_table")
+            if isinstance(saved_table, dict):
+                fresh.ti_table_function = Editor(load_items(saved_table.get("f", [])))
+                fresh.ti_table_start = load_number(saved_table.get("start", 0))
+                fresh.ti_table_step = load_number(saved_table.get("step", 1))
+                fresh.ti_table_ask = saved_table.get("ask") is True
+                fresh.ti_table_xs = [
+                    load_number(x) for x in saved_table.get("xs", [])[: ti_table.MAX_ASKED]
+                ]
             mode = data.get("mode", "COMP")
             # A TI MultiView has no modes of this kind and no key to leave one: a file saved
             # in STAT or TABLE on another calculator opens in COMP there. (On the others the
