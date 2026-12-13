@@ -329,12 +329,7 @@ class ScientificApp:
         self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
         # ⓘ beside the calculator's name while a terse menu is open: a plain-English note on
         # its choices, in CASSim's notice dialog (Simon, 2026-12-13; `menu_hints`)
-        self.hint_button = ft.IconButton(
-            ft.Icons.INFO_OUTLINE,
-            tooltip="What these choices mean",
-            visible=False,
-            on_click=lambda _: self.show_menu_hint(),
-        )
+        self.hint_text, self.hint_button = self._hint_flag()
         self.badge_model = ft.PopupMenuButton(
             tooltip="Calculator keys: choose a calculator", menu_padding=0
         )
@@ -821,6 +816,19 @@ class ScientificApp:
         if self.side_shown and self.display_open and not self.display_pane.collapsed:
             self._paint_lcd(self.big_lcd, self.big_scale)
 
+    def _hint_flag(self) -> tuple[ft.Text, ft.Container]:
+        """The ⓘ of a terse menu: text-sized, like the title's own menus, so the title does not
+        grow when it shows, and in the calculator's SHIFT (2nd) colour, so it stands out but fits
+        in (Simon, 2026-12-13)."""
+        text = ft.Text("ⓘ", weight=ft.FontWeight.BOLD)
+        flag = ft.Container(
+            text,
+            tooltip="What these choices mean",
+            visible=False,
+            on_click=lambda _: self.show_menu_hint(),
+        )
+        return text, flag
+
     def show_menu_hint(self) -> None:
         """The ⓘ: the open menu's note, in a dialog."""
         note = self.state.menu_hint()
@@ -832,9 +840,10 @@ class ScientificApp:
         state = self.state
         if lcd is self.lcd:
             showing = state.menu_hint() is not None
-            self.hint_button.icon_size = 16 * s
-            self.hint_button.icon_color = skin.badge_sub
-            self.hint_button.style = ft.ButtonStyle(padding=ft.Padding.all(2 * s))
+            self.hint_text.size = 13 * s  # the title's size
+            self.hint_text.color = self._legend_colours()[0]
+            self.hint_text.style = ft.TextStyle(height=1.0)
+            self.hint_button.padding = ft.Padding.symmetric(horizontal=3 * s)
             if self.hint_button.visible != showing:
                 self.hint_button.visible = showing
                 _safe_update(self.hint_button)
