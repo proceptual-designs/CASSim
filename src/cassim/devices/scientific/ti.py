@@ -203,7 +203,7 @@ def _keyboard_variable(state: ScientificState, name: str) -> None:
         case "ti_data":
             editor = state.ti_data_entry
         case "ti_table_fx":
-            editor = state.ti_table_function
+            editor = state.ti_table_draft
         case "ti_table_setup" if state.ti_table_row < ti_table.CHOICE_ROW:
             editor = state.ti_table_entry
         case "ti_table" if state.ti_table_ask and state.ti_table_cursor[1] == 0:
