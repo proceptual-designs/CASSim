@@ -9,6 +9,6 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Dragging an axis | Scales both axes | Scales the dragged axis alone, so one axis can be stretched without the other | run 11 L4 (also runs 6, 8) |
 | Tick spacing typed on an axis | Kept however many ticks it draws (160, or none in view) | Automatic again while it would draw fewer than 2 or more than 60 ticks, so the axis stays readable | run 11 L7 |
 | Long press on a touch screen | No menu (mouse; touch not seen) | A long press opens the context menu, since a touch screen has no right-click | run 11 L9 |
-| A dragged curve's label | The plot label rounds shorter than the entry line (`15.5` beside `15.49`) | Label and entry line show the same numbers | run 11 P2 |
+| A dragged curve's numbers | The plot label rounds shorter than the entry line (`15.5` beside `15.49`); a dragged line's constant moves only in steps of 0.01 | One rounding for both, finer steps in a narrow window, so small moves still show | run 11 P2 |
 | The typed-bound box at the bottom edge | Clipped or hidden | Kept on the plot, so it is never cut off | run 11 P7 |
 | Data & Statistics prompt | Small grey text | Larger, in the screen's text colour | SDD-07 |
