@@ -115,9 +115,10 @@ def rounded(window: Window) -> Window:
     """Round: each centre kept; x's dot rounded to one significant figure, with 154 dots each
     side (0.0195 → 0.02 gives ±3.08); y's dot is (y max - y min)/92 to one figure, with 92 dots
     each side (y −5 … 5 gives 0.1, so ±9.2; y −2 … 2 gives 0.04, so ±3.68). The y rule is the
-    simplest that fits the emulator's three windows (check 4, P7), a guess."""
+    simplest that fits the emulator's three windows (check 4, P7). y's figure is cut, not
+    rounded: y −30 … 30 gives 0.652, so 0.6 and ±55.2 (Q7)."""
     x_dot = _one_figure((window.x_max - window.x_min) / DOTS_ACROSS)
-    y_dot = _one_figure((window.y_max - window.y_min) / (DOTS_DOWN / 2))
+    y_dot = _one_figure((window.y_max - window.y_min) / (DOTS_DOWN / 2), cut=True)
     if not (x_dot > 0 and y_dot > 0):
         return window
     x_mid, y_mid = (window.x_min + window.x_max) / 2, (window.y_min + window.y_max) / 2
@@ -127,12 +128,13 @@ def rounded(window: Window) -> Window:
     )
 
 
-def _one_figure(value: float) -> float:
-    """`value` rounded half up to one significant figure: 0.0357 → 0.04, 0.15 → 0.2."""
+def _one_figure(value: float, *, cut: bool = False) -> float:
+    """`value` rounded half up to one significant figure: 0.0357 → 0.04, 0.15 → 0.2; with
+    `cut`, cut to it: 0.652 → 0.6."""
     if not (value > 0 and math.isfinite(value)):
         return 0.0
     place = 10.0 ** math.floor(math.log10(value))
-    return _tidy(math.floor(value / place + 0.5 + 1e-9) * place)
+    return _tidy(math.floor(value / place + (0.0 if cut else 0.5) + 1e-9) * place)
 
 
 def dots(window: Window) -> tuple[float, float]:

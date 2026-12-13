@@ -314,11 +314,11 @@ class GraphTable:
                 curves.extend(_of_y(compiled, viewport, stroke))
             elif kind in INEQUALITIES and kind[0] == "x":
                 lines = tuple(_of_y(compiled, viewport, stroke))
-                curves.extend(_shaded_across(lines, kind, colour, width))
+                curves.extend(_shaded_across(compiled, viewport, kind, colour))
                 curves.extend(lines)
             elif kind in INEQUALITIES:
                 lines = sample_function(compiled, viewport, stroke=stroke)
-                curves.extend(_shaded(lines, kind, colour, height))
+                curves.extend(_shaded(compiled, viewport, kind, colour))
                 curves.extend(lines)
             else:
                 curves.extend(sample_function(compiled, viewport, stroke=stroke))
@@ -388,33 +388,59 @@ def _of_y(function: CompiledFunction, viewport: Viewport, stroke: Stroke) -> lis
     ]
 
 
-def _shaded(lines: tuple[Polyline, ...], kind: str, colour: str, height: float) -> list[Fill]:
-    """An inequality's region: under each piece of its boundary down to the screen's bottom
-    (y< y≤) or up to its top (y> y≥), pale in the line's colour."""
-    edge = 0.0 if kind in ("y>", "y≥") else height
-    fills: list[Fill] = []
-    for line in lines:
-        points = line.points
-        if len(points) < 2:  # noqa: PLR2004 (a piece needs two ends)
-            continue
-        clipped = tuple((x, min(max(y, -height), 2 * height)) for x, y in points)
-        region = (*clipped, (clipped[-1][0], edge), (clipped[0][0], edge))
-        fills.append(Fill(region, colour, _SHADE))
-    return fills
+def _shaded(function: CompiledFunction, viewport: Viewport, kind: str, colour: str) -> list[Fill]:
+    """An inequality's region: from its boundary up to the screen's top (y> y≥) or down to its
+    bottom (y< y≤), pale in the line's colour. Filled column by column with the boundary held
+    to the screen, so a column whose boundary is far off screen is all shaded or not at all:
+    y1<x² is shaded right across the default window (batch review)."""
+    return _column_fills(function, viewport, above=kind in ("y>", "y≥"), colour=colour)
 
 
-def _shaded_across(lines: tuple[Polyline, ...], kind: str, colour: str, width: float) -> list[Fill]:
+def _shaded_across(
+    function: CompiledFunction, viewport: Viewport, kind: str, colour: str
+) -> list[Fill]:
     """An x inequality's region: right of x = f(y) to the screen's edge (x> x≥) or left of it
-    (x< x≤), pale in the line's colour."""
-    edge = width if kind in ("x>", "x≥") else 0.0
+    (x< x≤), pale in the line's colour: shaded as a y inequality with the axes swapped."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    swapped = Viewport(
+        Window(window.y_min, window.y_max, window.x_min, window.x_max), height, width
+    )
+    fills = _column_fills(function, swapped, above=kind in ("x>", "x≥"), colour=colour)
+    return [
+        Fill(tuple((width - sy, height - sx) for sx, sy in fill.points), fill.colour, fill.opacity)
+        for fill in fills
+    ]
+
+
+def _column_fills(
+    function: CompiledFunction, viewport: Viewport, *, above: bool, colour: str
+) -> list[Fill]:
+    """The region above (or below) y = f(x), one point a pixel across; an undefined column
+    breaks it."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    edge = 0.0 if above else height
     fills: list[Fill] = []
-    for line in lines:
-        points = line.points
-        if len(points) < 2:  # noqa: PLR2004 (a piece needs two ends)
+    run: list[tuple[float, float]] = []
+
+    def close() -> None:
+        if len(run) >= 2:  # noqa: PLR2004 (a region needs two columns)
+            fills.append(Fill((*run, (run[-1][0], edge), (run[0][0], edge)), colour, _SHADE))
+        run.clear()
+
+    columns = max(1, math.ceil(width))
+    for column in range(columns + 1):
+        sx = width * column / columns
+        x = window.x_min + (window.x_max - window.x_min) * column / columns
+        try:
+            y = float(function(x))
+        except ArithmeticError, ValueError, TypeError:
+            y = math.nan
+        if not math.isfinite(y):
+            close()
             continue
-        clipped = tuple((min(max(x, -width), 2 * width), y) for x, y in points)
-        region = (*clipped, (edge, clipped[-1][1]), (edge, clipped[0][1]))
-        fills.append(Fill(region, colour, _SHADE))
+        sy = window.to_screen(x, y, width, height)[1]
+        run.append((sx, min(max(sy, 0.0), height)))
+    close()
     return fills
 
 

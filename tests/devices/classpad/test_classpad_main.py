@@ -2542,3 +2542,17 @@ def test_the_fraction_button_converts_only_the_selected_result() -> None:
     app.tap_tool("0.5⇄½")
     page.run_tasks()
     assert app.area.pairs[1].text == "1/3"  # the fraction the 15-digit decimal was
+
+
+def test_clear_all_lets_a_history_selection_go() -> None:
+    """Batch review: a result selected before Edit ▸ Clear All is not selected in the new
+    history, and the keypad types into the entry line again."""
+    app = started()
+    type_entry(app, "1/4")
+    app.press(hard("▲"))
+    assert app.chosen == (0, "result")
+    app.new_document()
+    type_entry(app, "2+3")
+    assert app.chosen is None
+    app.press(hard("4"))
+    assert app.entry.value == "4"
