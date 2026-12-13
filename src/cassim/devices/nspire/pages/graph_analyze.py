@@ -332,6 +332,7 @@ def _enter(graphs: Graphs, pointer_x: float) -> None:
     state = graphs.tools
     if len(state.picked) < _SPEC[state.analysis][1]:
         _choose_graph(graphs, graphs.functions[state.trace_index].name)
+        state.hovered = ""  # the graph taken is no longer the one Enter would take (review)
         return
     if state.typed:
         typed, state.typed = state.typed, ""

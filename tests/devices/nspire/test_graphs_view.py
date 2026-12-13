@@ -1154,3 +1154,25 @@ def test_the_keypad_pointer_is_a_mouse_in_the_views_frame() -> None:
     assert actions == [("graphs", f"move:{left + 25:.17g},{label_top + 5:.17g}")]
     assert view.click_at(5, top / 2)  # off the plot while holding: lets go
     assert actions[-1] == ("graphs", "release:")
+
+
+def test_a_selected_labels_box_follows_a_window_change() -> None:
+    """Batch review: the box round a selected curve label is drawn where the label is now, not
+    where it was before the zoom."""
+    view = GraphsView(DARK, lambda _action, _arg: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.submit(0, "x^2")
+    view.refresh(graphs, 600, 400)
+    graphs.selected = {("label", "f1")}
+    view.draw_plot(graphs)
+    graphs.set_window(Window(-3, 3, -2, 12))
+    view.draw_plot(graphs)
+    left, top = view._label_boxes["f1"][:2]
+    assert view._drawing is not None
+    rects = [
+        (shape.x, shape.y)
+        for layer in view._drawing.controls
+        for shape in cast("cv.Canvas", layer).shapes
+        if isinstance(shape, cv.Rect)
+    ]
+    assert any(abs(x - left) < 3 and abs(y - top) < 3 for x, y in rects), (left, top, rects)

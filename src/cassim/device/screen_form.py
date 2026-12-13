@@ -221,6 +221,7 @@ class ScreenForm:
             index
             for index, box in enumerate(self.fields)
             if self._is_text(box)
+            and not box.optional
             and "optional" not in box.label.casefold()
             and not self.value(box.name).strip()
         ]

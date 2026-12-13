@@ -149,6 +149,12 @@ def _system(v: Mapping[str, str], command: str = "solve") -> list[Binding]:
     ]
 
 
+def _desolve_problems(v: Mapping[str, str]) -> list[str]:
+    """The boxes deSolve needs, named when empty."""
+    labels = {"equation": "Equation", "x": "Independent Var", "y": "Dependent Var"}
+    return [f"{label}: enter a value" for name, label in labels.items() if not v[name].strip()]
+
+
 def _desolve(v: Mapping[str, str]) -> str:
     """deSolve(equation and conditions, x, y), as the device's dialog pastes it."""
     parts = [v["equation"], *(v[name] for name in ("c1", "c2") if v[name])]
@@ -312,6 +318,7 @@ WIZARDS: dict[str, Wizard] = {
         "Derivative at a point",
         (Field("var", "Variable", "x"), Field("value", "Value"), _ORDER),
         steps=_derivative_at,
+        variables=False,  # no ▸ beside its boxes (emulator run 11, Q9)
     ),
     "solve_system": Wizard("Solve a system of equations", _SYSTEM_FIELDS, steps=_system),
     "solve_linear_system": Wizard(
@@ -322,14 +329,16 @@ WIZARDS: dict[str, Wizard] = {
     "desolve": Wizard(
         "Differential equation solver",
         (
-            Field("equation", "Equation", "y'=2*y"),
-            Field("x", "Independent Var", "x"),
-            Field("y", "Dependent Var", "y"),
+            # empty, all three needed; OK pastes the call without running it (tutorials
+            # check, T32)
+            Field("equation", "Equation"),
+            Field("x", "Independent Var"),
+            Field("y", "Dependent Var"),
             Field("c1", "Condition (Optional)"),
             Field("c2", "Condition (Optional)"),
         ),
-        run=True,
         build=_desolve,
+        check=_desolve_problems,
     ),
     "piecewise": Wizard(
         "Create piecewise function",
@@ -467,7 +476,8 @@ MENU = MenuItem(
                 fn("Real part", "real", "2"),
                 fn("Imaginary part", "imag", "3"),
                 fn("Polar angle", "angle", "4"),
-                fn("Magnitude", "abs", "5"),
+                # the |□| template, as the device pastes it (tutorials check, T25)
+                MenuItem("Magnitude", "template", "abs", key="5", hint=FUNCTIONS["abs"]),
                 conv("Convert to polar", "▶Polar", "6"),
                 conv("Convert to rectangular", "▶Rect", "7"),
             ),

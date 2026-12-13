@@ -582,7 +582,8 @@ def trace_step_wizard(graphs: Graphs) -> Wizard:
             "auto" if step is None else "value",
             choices=(("auto", "Automatic"), ("value", "Enter Value…")),
         ),
-        Field("value", "Value", "" if step is None else window_text(step)),
+        # needed only for Enter Value…, which `_trace_step_problems` checks
+        Field("value", "Value", "" if step is None else window_text(step), optional=True),
     )
     return Wizard(
         "Trace step",

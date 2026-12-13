@@ -13,7 +13,7 @@ import math
 import pytest
 
 from cassim.core.session import Session
-from cassim.device.engine import EngineCore, RemoteSession
+from cassim.device.engine import EngineCore, RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import (
     graph_actions,
@@ -325,6 +325,25 @@ def test_a_constant_turns_away_from_its_intercept_and_moves_near_it() -> None:
     assert _drag(graphs, (-6, 2), (-5.25, 2.5)) == "-0.095*x+2"
     graphs.submit(0, "2")
     assert _drag(graphs, (0, 2), (0, 2.45)) == "2.45"
+
+
+def test_a_line_turned_flat_becomes_its_constant() -> None:
+    """Batch review: x+1 turned about its y-intercept to the height y = 1 is the constant 1."""
+    graphs = graphs_with("x+1")
+    assert _drag(graphs, (5, 6), (5, 1)) == "1"
+
+
+def test_a_context_delete_lets_a_selection_go() -> None:
+    """Batch review: selections are list places, so a context menu Delete of another point lets
+    them go (a selected later point would name its neighbour)."""
+    state, graphs = _graphs_state("x^2")
+    for x in (-3.0, 1.0, 3.0):
+        graphs.objects.append(graph_analyze.AnalysisObject("point", ("f1",), (x,)))
+    graphs.selected = {("point", "1")}
+    state.run_action("graphs", "delete_object:0")
+    assert not graphs.selected
+    state.run(Binding("backspace"))
+    assert [obj.bounds for obj in graphs.objects] == [(1.0,), (3.0,)]
 
 
 def test_a_sine_moves_unless_grabbed_at_a_crest_and_keeps_its_bracket_number() -> None:
@@ -730,6 +749,73 @@ def test_delete_all_in_the_browser_asks_the_engine_to_delete_them() -> None:
     assert session.outbox[-1]["op"] == "graph_calc"
     assert session.outbox[-1]["line"] == "DelVar f1"
     assert [entry.name for entry in graphs.functions] == ["f1"]
+
+
+def test_delete_all_in_the_browser_leaves_the_engine_working() -> None:
+    """Batch review: the engine takes Delete all's DelVar (no text object, index -1), so the
+    Problem's later syncs and graphs still work; f1 is no longer defined."""
+    session = RemoteSession(1)
+    engine = EngineCore()
+
+    def sync() -> None:
+        sent = session.take()
+        session.accept(sent, engine.apply(1, sent))
+
+    graphs = Graphs(session)
+    graphs.submit(0, "x^2")
+    sync()
+    graphs.delete_all()
+    sync()
+    assert not session.outbox
+    graphs.submit(0, "x+1")
+    sync()
+    graphs.update()
+    assert graphs.functions[0].compiled is not None
+    assert graphs.functions[0].compiled(2) == 3
+
+
+def test_a_calculate_that_does_not_work_out_leaves_the_engine_working() -> None:
+    """Batch review: a reply with an error for a text that does not work out is taken."""
+    session = RemoteSession(1)
+    engine = EngineCore()
+    session.outbox.append(graph_calc_op(0, "1/"))
+    sent = session.take()
+    reply = engine.apply(1, sent)
+    assert reply["graph_calcs"][0]["text"] is None
+    session.accept(sent, reply)
+    assert not session.outbox
+
+
+def test_a_redo_of_delete_all_deletes_the_functions_again() -> None:
+    """Batch review: Delete all, ctrl+Z, ctrl+Y leaves no function defined, and the next one
+    entered is f1, with an empty f2 after it."""
+    graphs = graphs_with("x^2", "x+1", "x^3")
+    graphs.delete_all()
+    assert graphs.undo()
+    assert graphs.session.is_defined("f2")
+    assert graphs.redo()
+    assert not any(graphs.session.is_defined(name) for name in ("f1", "f2", "f3"))
+    graphs.submit(0, "x^3")
+    assert [entry.name for entry in graphs.functions] == ["f1", "f2"]
+    assert not graphs.session.is_defined("f2")
+
+
+def test_typing_after_selecting_a_curve_edits_the_entry_line() -> None:
+    """Batch review: a curve selected by a click is let go when the entry line takes the keys,
+    so ◀ moves the cursor (no tip) and Backspace deletes a character, not the graph."""
+    state, graphs = _graphs_state("x^2")
+    vertex = graphs.window.to_screen(0, 0, 400, 400)
+    graph_tools.perform(graphs, f"select:keypad,{vertex[0]},{vertex[1]}")
+    assert graphs.selected == {("graph", "f1")}
+    for char in "x+1":
+        state.run(Binding("insert", char))
+    assert not graphs.selected
+    state.run(Binding("left"))
+    assert graphs.tools.tip == ""
+    state.run(Binding("backspace"))
+    assert graphs.session.is_defined("f1")
+    entry = graphs.functions[graphs.active_index]
+    assert entry.editing.editor.linear() == "x1"
 
 
 def test_select_region_takes_any_overlapping_text_or_a_label_alone_and_stays_on() -> None:

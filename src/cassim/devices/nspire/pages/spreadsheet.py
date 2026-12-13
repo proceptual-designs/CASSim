@@ -1912,8 +1912,8 @@ class Spreadsheet:
         extra = (
             (
                 Field("freq", "Frequency List", "1"),
-                Field("category", "Category List"),
-                Field("include", "Include Categories"),
+                Field("category", "Category List", optional=True),
+                Field("include", "Include Categories", optional=True),
             )
             if count == 1
             else ()
@@ -2130,11 +2130,11 @@ def _generate_wizard(column: int) -> Wizard:
         "Sequence",
         (
             Field("formula", "Formula: u(n)="),
-            Field("initial", "Initial Terms"),
+            Field("initial", "Initial Terms", optional=True),
             Field("first", "n0", "1", whole=(-(10**6), 10**6)),
             Field("last", "nMax", "255", whole=(-(10**6), 10**6)),
             Field("step", "nStep", "1", whole=(1, 10**6)),
-            Field("ceiling", "Ceiling Value"),
+            Field("ceiling", "Ceiling Value", optional=True),
         ),
         steps=steps,
     )
