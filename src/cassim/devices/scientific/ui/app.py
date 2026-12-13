@@ -240,6 +240,7 @@ class ScientificApp:
         self.legend_controls: dict[str, ft.Text] = {}  # each key's SHIFT legend, by key id
         self.extra_table = False  # CASSim's TABLE mode for the fx-82 and SX-II (decision 0041)
         self.hyp_names = True  # the trig keys read sinh, cosh, tanh while hyp waits (FR-FX-UI-008)
+        self.standard_errors = False  # descriptive error messages by default (Simon, 2026-12-13)
         self.completed: set[str] = set()
         self.speed = 1.0
         self.session: TutorialSession | None = None  # a lesson in progress
@@ -1101,6 +1102,7 @@ class ScientificApp:
         _safe_update(self.top_bar)
 
     def refresh(self) -> None:
+        self.state.standard_errors = self.standard_errors  # a loaded document keeps the setting
         if not self.key_controls:
             self.fit()  # builds the calculator, then refreshes
             return
@@ -2197,6 +2199,8 @@ class ScientificApp:
             self.extra_table = prefs["table"]
         if isinstance(prefs.get("hyp_names"), bool):
             self.hyp_names = prefs["hyp_names"]
+        if isinstance(prefs.get("standard_errors"), bool):
+            self.standard_errors = prefs["standard_errors"]
         if prefs.get("start") in VIEWS:
             self.start_view = prefs["start"]
         self._load_side_prefs(prefs)
@@ -2246,6 +2250,7 @@ class ScientificApp:
                     "speed": self.speed,
                     "table": self.extra_table,
                     "hyp_names": self.hyp_names,
+                    "standard_errors": self.standard_errors,
                     "start": self.start_view,
                     "display": self.display_open,
                     "keylog": self.keylog_open,
@@ -2418,6 +2423,13 @@ class ScientificApp:
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
 
+    def _learning_switches(self) -> tuple[ft.Switch, ft.Switch]:
+        """The sinh names after hyp, and error messages explained (descriptive, the default)."""
+        return (
+            ft.Switch(label="Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names),
+            ft.Switch(label="Explain error messages", value=not self.standard_errors),
+        )
+
     def open_settings(self) -> None:
         """The SETUP choices as a form (FR-FX-CFG-001 to -005), sized to fit a phone."""
         setup = self.state.setup
@@ -2484,9 +2496,7 @@ class ScientificApp:
         natural = dialect in ("casio", "sx2")  # the extras are for the natural-display calculators
         surds = ft.Switch(label="Exact surds and π in MathO answers", value=setup.surds)
         table = ft.Switch(label="TABLE mode (MODE 4)", value=self.extra_table)
-        hyp_names = ft.Switch(
-            label="Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names
-        )
+        hyp_names, explained = self._learning_switches()
         extras: list[ft.Control] = [surds, table] if natural else []
         start = ft.Dropdown(
             label="Start in",
@@ -2525,7 +2535,11 @@ class ScientificApp:
             self.state.setup = new
             if natural:
                 self._set_table(on=bool(table.value))
-            self.hyp_names, self.start_view = bool(hyp_names.value), start.value or COMPUTER
+            self.hyp_names, self.start_view, self.standard_errors = (
+                bool(hyp_names.value),
+                start.value or COMPUTER,
+                not explained.value,
+            )
             self.page.pop_dialog()
             self._show_layout(self.layout, switch_display=False)  # TABLE joins or leaves MODE
             self.refresh()
@@ -2557,6 +2571,7 @@ class ScientificApp:
                         heading("CASSim extras"),
                         *extras,
                         hyp_names,
+                        explained,
                         ft.Text(
                             "Extras the calculator itself does not have start off. Exact "
                             "answers apply in MathO; TABLE joins the MODE menu.",
