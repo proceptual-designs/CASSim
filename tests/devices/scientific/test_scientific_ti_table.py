@@ -66,7 +66,7 @@ def test_the_arrows_scroll_and_the_bottom_line_shows_the_cell() -> None:
 
 def test_the_setup_screen_shows_the_choices() -> None:
     state = press(ti(), "TABLE", "VAR", k.X2, k.EQ)
-    assert state.display().title == "TABLE SETUP"
+    assert state.display().title == ""  # no title on TI-SmartView (check 5, AA1)
     assert state.display().options == ("▸Start=0", "Step=1", "[Auto] Ask-x", "OK")
 
 
@@ -98,25 +98,52 @@ def test_a_row_that_cannot_be_worked_out_says_error() -> None:
         ti(), "TABLE", "1", "FRAC", "VAR", k.RIGHT, k.EQ, "NEG", "2", k.DOWN, k.DOWN, k.DOWN
     )
     press(state, k.EQ)
-    assert rows(state)[2] == ("0", "ERROR")
+    assert rows(state) == (("⁻2", "⁻1/2"), ("⁻1", "⁻1"), ("0", "Error"))  # check 5, AA6
 
 
-def test_a_step_of_zero_is_refused() -> None:
-    state = press(ti(), "TABLE", "VAR", k.EQ, k.DOWN, "0", k.DOWN, k.DOWN, k.EQ)
-    assert state.screen == "error"
+def test_a_step_of_zero_repeats_start() -> None:
+    """Check 5, AA7: TI-SmartView takes Step 0, and every row is Start."""
+    state = press(ti(), "TABLE", "VAR", k.EQ, "2", k.DOWN, "0", k.DOWN, k.DOWN, k.EQ)
+    assert state.screen == "ti_table"
+    assert rows(state) == (("2", "2"), ("2", "2"), ("2", "2"))
+
+
+def test_clear_backs_up_as_on_ti_smartview() -> None:
+    """Check 5, AA3: table → setup with Start where the rows were scrolled to; clear empties
+    the field, then goes to y=; clear empties y=, then home, and the function is kept."""
+    state = press(parabola(), k.UP, k.UP, k.AC)
+    assert state.screen == "ti_table_setup"
+    assert state.display().options[0] == "▸Start=9"
     press(state, k.AC)
-    assert state.screen == "ti_table_setup"
-
-
-def test_clear_backs_up_one_screen_at_a_time() -> None:
-    state = press(parabola(), k.AC)
-    assert state.screen == "ti_table_setup"
+    assert state.display().options[0] == "▸Start="
     press(state, k.AC)
     assert state.screen == "ti_table_fx"
-    press(state, k.AC)  # clears the function
-    assert state.ti_table_function.is_empty()
+    press(state, k.AC)  # empties the line
+    assert to_text(state.display().result) == "Enter function in x"
     press(state, k.AC)
     assert state.screen == "calc"
+    press(state, "TABLE")
+    assert to_text(state.display().input).startswith("x(36−x)")
+
+
+def test_down_moves_into_a_fractions_denominator() -> None:
+    """Check 5, AA6: in y=, n/d 1 ▼ x is 1 over x."""
+    state = press(ti(), "TABLE", "FRAC", "1", k.DOWN, "VAR", k.RIGHT, k.EQ, "1", k.DOWN)
+    press(state, k.DOWN, k.DOWN, k.EQ, k.RIGHT)
+    assert bottom(state) == "y=1"
+
+
+def test_x_fits_its_column() -> None:
+    """Check 5, AA9: x at most five places (0.33333); y in full."""
+    state = press(ti(), "TABLE", "VAR", k.EQ, "1", "FRAC", "3", k.RIGHT, k.DOWN, k.DOWN)
+    press(state, k.DOWN, k.EQ)
+    assert rows(state)[0][0] == "0.33333"
+    assert rows(state)[0][1].startswith("0.333333")
+
+
+def test_data_in_y_equals_opens_the_lists() -> None:
+    state = press(ti(), "TABLE", "DATA")
+    assert state.screen == "ti_data"
 
 
 def test_the_ti34_has_no_table_key() -> None:
