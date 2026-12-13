@@ -14,7 +14,6 @@ Flet control.
 
 from __future__ import annotations
 
-import contextlib
 from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
@@ -79,6 +78,7 @@ class MyTutorials:
         self.check = check  # the device's checker (`lessons.check_tutorial`)
         self.changed = changed  # called with the ids of the lessons just imported (or ())
         self.kept: tuple[Lesson, ...] = ()  # as the files had them, with their own ids
+        self.unreadable = False  # kept text that did not read: never saved over (review)
 
     @property
     def lessons(self) -> tuple[Lesson, ...]:
@@ -93,8 +93,10 @@ class MyTutorials:
         CASSim's, say) is left in storage untouched and nothing is listed."""
         text = await self.shell.read(STORAGE_KEY)
         if text:
-            with contextlib.suppress(lesson_file.TutorialFileError):
+            try:
                 self.kept = lesson_file.loads(text, self.device).lessons
+            except lesson_file.TutorialFileError:
+                self.unreadable = True
 
     def _save(self) -> None:
         """The kept lessons as a tutorial file; nothing at all when none is kept."""
@@ -146,8 +148,25 @@ class MyTutorials:
         )
 
     def _keep(self, lessons: Sequence[Lesson]) -> None:
+        if self.unreadable:
+            self.shell.notice(
+                TITLE,
+                "My tutorials could not be read, so nothing more can be added to it. Your "
+                "tutorials there are kept as they were.",
+            )
+            return
         new = {lesson.id for lesson in lessons}
-        self.kept = (*(x for x in self.kept if x.id not in new), *lessons)
+        kept = (*(x for x in self.kept if x.id not in new), *lessons)
+        size = len(lesson_file.dumps(self.device, kept).encode("utf-8"))
+        if len(kept) > lesson_file.MAX_LESSONS or size > lesson_file.MAX_BYTES:
+            # what is kept must read back as one tutorial file (review)
+            self.shell.notice(
+                TITLE,
+                f"My tutorials holds up to {lesson_file.MAX_LESSONS} lessons "
+                f"({lesson_file.MAX_BYTES // 1000} KB). Remove some to make room for these.",
+            )
+            return
+        self.kept = kept
         self._save()
         self.changed(tuple(MINE + lesson.id for lesson in lessons))
 
