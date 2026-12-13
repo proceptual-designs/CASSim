@@ -1,4 +1,4 @@
-"""Cauchy, CASSim's Casio ClassPad II-style (fx-CP400) app: M8, SDD-16.
+"""Cauchy, CASSim's Casio ClassPad-style (fx-CP400) app: M8, SDD-16.
 
 - `dialect/`: its CAS dialect (slice 8d): syntax, catalogue, settings, writing and errors.
 - `main`: the Main application's model, a history of entries and results (slice 8e).

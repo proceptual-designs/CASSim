@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim import devices
 from cassim.app import about
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
@@ -52,7 +53,7 @@ from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
 from cassim.devices.scientific.keylog import KeyLog
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
-from cassim.devices.scientific.state import Display, DocumentFileError, ScientificState
+from cassim.devices.scientific.state import DEVICE_ID, Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
     SPEEDS,
     Lesson,
@@ -64,6 +65,7 @@ from cassim.devices.scientific.tutorials import (
 )
 from cassim.devices.scientific.ui.render import FALLBACK, FONT, FONTS, Renderer
 from cassim.devices.scientific.ui.skins import SKINS, Skin, skin_for
+from cassim.doc.serialize import OPEN_EXTENSIONS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -84,7 +86,6 @@ SIDE_WIDTH = 900.0  # the most the column takes until the splitter is dragged
 SIDE_MAX = 1400.0
 DISPLAY_HEIGHT = 300.0  # the panes' heights until the person drags them
 HISTORY_HEIGHT = 260.0
-TUTORIALS_HEIGHT = 460.0  # the Tutorials box in the column, until its grip is dragged
 TUTORIALS_MIN = 160.0
 BIG_LCD_MAX = 2.4  # the larger display's most scale
 LOG_KEY = 14.0  # a key's label in the key press history
@@ -117,6 +118,53 @@ def legend_font_size(shift: str, alpha: str, width: float, scale: float) -> floa
         return LEGEND_SIZE * scale
     fitted = room / (chars * LEGEND_ADVANCE)
     return max(LEGEND_MIN * scale, min(LEGEND_SIZE * scale, fitted))
+
+
+# Faces and legends whose input boxes are drawn as the calculator prints them (Simon's check,
+# 2026-12-13): an exponent's or a root index's box small and raised (x■, 10■, e■, ■√□), and the
+# mixed fraction's two boxes stacked over a bar after the whole-number box.
+RAISED_BOX = {
+    "x■": ("x", "■", ""),
+    "10■": ("10", "■", ""),
+    "e■": ("e", "■", ""),
+    "■√□": ("", "■", "√□"),
+}
+MIXED_FRACTION = "■□/□"
+BOX_SCALE = 0.6  # a raised or stacked box's size, of the text's
+
+
+def boxed(
+    value: str, make: Callable[[str, float], ft.Text], size: float, colour: str
+) -> ft.Control | None:
+    """`value` with its boxes drawn as printed, from `make(text, size)`, or None when it has
+    none to draw."""
+    small = size * BOX_SCALE
+    if value in RAISED_BOX:
+        before, box, after = RAISED_BOX[value]
+        parts = [
+            make(text, at) for text, at in ((before, size), (box, small), (after, size)) if text
+        ]
+        return ft.Row(
+            list[ft.Control](parts),
+            spacing=0,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+        )
+    if value == MIXED_FRACTION:
+        bar = ft.Container(width=small, height=max(1.0, small / 8), bgcolor=colour)
+        stacked = ft.Column(
+            [make("□", small), bar, make("□", small)],
+            spacing=0,
+            tight=True,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        return ft.Row(
+            [make("■", small), stacked],
+            spacing=1,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+    return None
 
 
 def ink_on(fill: str) -> str:
@@ -192,6 +240,7 @@ class ScientificApp:
         self.legend_controls: dict[str, ft.Text] = {}  # each key's SHIFT legend, by key id
         self.extra_table = False  # CASSim's TABLE mode for the fx-82 and SX-II (decision 0041)
         self.hyp_names = True  # the trig keys read sinh, cosh, tanh while hyp waits (FR-FX-UI-008)
+        self.standard_errors = False  # descriptive error messages by default (Simon, 2026-12-13)
         self.completed: set[str] = set()
         self.speed = 1.0
         self.session: TutorialSession | None = None  # a lesson in progress
@@ -279,6 +328,9 @@ class ScientificApp:
         # In the title they are popup menus, whose buttons are the title's own plain text
         self._model_menus_for: tuple[str, object] | None = None
         self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
+        # ⓘ beside the calculator's name while a terse menu is open: a plain-English note on
+        # its choices, in CASSim's notice dialog (Simon, 2026-12-13; `menu_hints`)
+        self.hint_text, self.hint_button = self._hint_flag()
         self.badge_model = ft.PopupMenuButton(
             tooltip="Calculator keys: choose a calculator", menu_padding=0
         )
@@ -342,8 +394,10 @@ class ScientificApp:
         self.calculator = ft.Container()
         self.panel = ft.Container(width=PANEL_WIDTH)
         # In Computer view's column the Tutorials box resizes by a corner grip, as the Display
-        # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls
-        self.tutorials_height = TUTORIALS_HEIGHT
+        # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls.
+        # None: it fills the column down to the calculator's foot until the grip is dragged, and
+        # a double click on the grip goes back to that (Simon, 2026-12-12)
+        self.tutorials_height: float | None = None
         self.tutorials_grip_icon = ft.Icon(ft.Icons.DRAG_HANDLE, size=15)
         self.tutorials_grip = ft.GestureDetector(
             ft.Container(
@@ -351,10 +405,11 @@ class ScientificApp:
                 width=TOUCH_TARGET,
                 height=POINTER_TARGET,
                 alignment=ft.Alignment.BOTTOM_RIGHT,
-                tooltip="Resize Tutorials",
+                tooltip="Resize Tutorials (double-click to fill the column)",
             ),
             mouse_cursor=ft.MouseCursor.RESIZE_UP_DOWN,
             on_vertical_drag_update=self._resize_tutorials,
+            on_double_tap=lambda _: self.fill_tutorials(),
             right=0,
             bottom=0,
         )
@@ -372,7 +427,10 @@ class ScientificApp:
                 on_close=lambda: self.toggle_side_pane("display"),
             ),
         )
-        self.log_lines = ft.ListView(spacing=10, auto_scroll=True, expand=True)
+        # the scroll bar shows when the lines overflow, as on every other scrolling pane
+        self.log_lines = ft.ListView(
+            spacing=10, auto_scroll=True, expand=True, scroll=ft.ScrollMode.AUTO
+        )
         self.keylog_pane = BoxedPane(
             "Key press history",
             ft.Container(self.log_lines, padding=ft.Padding.symmetric(horizontal=8)),
@@ -492,9 +550,19 @@ class ScientificApp:
                     spacing=0,
                     tight=True,
                 ),
-                ft.Text(subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub),
+                ft.Row(
+                    [
+                        self.hint_button,
+                        ft.Text(
+                            subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub
+                        ),
+                    ],
+                    spacing=2 * s,
+                    tight=True,
+                ),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
             width=inner,
         )
         self.calculator.content = ft.Column(
@@ -588,7 +656,8 @@ class ScientificApp:
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
         else:
-            drawn = label(key.face, 12 if len(key.face) > 3 else 14)  # noqa: PLR2004
+            face_size = 12 if len(key.face) > 3 else 14  # noqa: PLR2004
+            drawn = boxed(key.face, label, face_size, text) or label(key.face, face_size)
         face = ft.Container(
             drawn,
             width=w,
@@ -610,22 +679,31 @@ class ScientificApp:
         # lone legend at the left), inset from the edges, bold, and clipped there so nothing runs
         # into the next key.
         size = legend_font_size(key.shift_label, key.alpha_label, w, s)
+
+        def legend_text(value: str, colour: str) -> ft.Control:
+            def make(part: str, at: float) -> ft.Text:
+                return ft.Text(
+                    part,
+                    size=at,
+                    color=colour,
+                    weight=ft.FontWeight.BOLD,
+                    no_wrap=True,
+                    style=ft.TextStyle(
+                        font_family_fallback=FALLBACK, height=1.0 if at < size else None
+                    ),
+                )
+
+            return boxed(value, make, size, colour) or make(value, size)
+
         texts = [
-            ft.Text(
-                label,
-                size=size,
-                color=colour,
-                weight=ft.FontWeight.BOLD,
-                no_wrap=True,
-                style=ft.TextStyle(font_family_fallback=FALLBACK),
-            )
-            for label, colour in (
+            legend_text(value, colour)
+            for value, colour in (
                 ((key.shift_label, shift_colour), (key.alpha_label, alpha_colour))
                 if key.shift_label
                 else ((key.alpha_label, alpha_colour), ("", shift_colour))
             )
         ]
-        if key.shift_label:
+        if key.shift_label and isinstance(texts[0], ft.Text):
             self.legend_controls[key.id] = texts[0]
         legend = ft.Container(
             ft.Row(
@@ -739,20 +817,49 @@ class ScientificApp:
         if self.side_shown and self.display_open and not self.display_pane.collapsed:
             self._paint_lcd(self.big_lcd, self.big_scale)
 
+    def _hint_flag(self) -> tuple[ft.Text, ft.Container]:
+        """The ⓘ of a terse menu: text-sized, like the title's own menus, so the title does not
+        grow when it shows, and in the calculator's SHIFT (2nd) colour, so it stands out but fits
+        in (Simon, 2026-12-13)."""
+        text = ft.Text("ⓘ", weight=ft.FontWeight.BOLD)
+        flag = ft.Container(
+            text,
+            tooltip="What these choices mean",
+            visible=False,
+            on_click=lambda _: self.show_menu_hint(),
+        )
+        return text, flag
+
+    def show_menu_hint(self) -> None:
+        """The ⓘ: the open menu's note, in a dialog."""
+        note = self.state.menu_hint()
+        if note is not None:
+            self.shell.notice(*note)
+
     def _paint_lcd(self, lcd: ft.Container, s: float) -> None:
         skin = self.skin
         state = self.state
+        if lcd is self.lcd:
+            showing = state.menu_hint() is not None
+            self.hint_text.size = 13 * s  # the title's size
+            self.hint_text.color = self._legend_colours()[0]
+            self.hint_text.style = ft.TextStyle(height=1.0)
+            self.hint_button.padding = ft.Padding.symmetric(horizontal=3 * s)
+            if self.hint_button.visible != showing:
+                self.hint_button.visible = showing
+                _safe_update(self.hint_button)
         shown = state.display()
         lit = state.annunciators()
         ink = skin.lcd_text
         width = (BASE_WIDTH - 28) * s - 22 * s
         renderer = Renderer(ink, ink)
         ann_names = (
-            "S", "A", "M", "STO", "RCL", "hyp", "STAT", "D", "R", "G", "FIX", "SCI", "Math", "Disp"
+            "S", "A", "M", "STO", "RCL", "hyp", "STAT", "D", "R", "G", "FIX", "SCI", "ENG", "Math",
+            "Disp",
         )  # fmt: skip
         marks = {"S": self.shown_layout.shift_mark, "A": self.shown_layout.alpha_mark}
-        if self.shown_layout.dialect == "sharp":
-            marks["hyp"] = "HYP"  # as the EL-531 spells it (emulator check 2, D8)
+        if self.shown_layout.dialect in ("sharp", "ti"):
+            marks["hyp"] = "HYP"  # the EL-531 and TI-30XS spell it so (checks 2, D8; 3, E12)
         annunciators = ft.Row(
             [
                 ft.Text(
@@ -762,10 +869,12 @@ class ScientificApp:
                     color=ink if lit.get(name) else skin.lcd_dim,
                 )
                 for name in ann_names
-                if name not in ("D", "R", "G", "Disp") or lit.get(name)
+                if name not in ("D", "R", "G", "ENG", "Disp") or lit.get(name)
             ]
             + [
                 ft.Container(expand=True),
+                # a calculation typed on another model, as ▲ shows it (Simon, 2026-12-13)
+                ft.Text(state.entry_model(), size=8 * s, italic=True, color=skin.lcd_dim),
                 ft.Text("▲", size=9 * s, color=ink if lit["▲"] else skin.lcd_dim),
                 ft.Text("▼", size=9 * s, color=ink if lit["▼"] else skin.lcd_dim),
             ],
@@ -858,7 +967,7 @@ class ScientificApp:
         grid = shown.grid
         assert grid is not None
         size = 12 * s
-        number_w = 18 * s
+        number_w = 18 * s if grid.numbered else 0
         cell_w = (width - number_w) / max(1, len(grid.headers))
 
         def cell(text: str, *, selected: bool, bold: bool = False) -> ft.Container:
@@ -889,7 +998,7 @@ class ScientificApp:
                 ft.Row(
                     [
                         ft.Text(
-                            str(grid.first_row + index),
+                            str(grid.first_row + index) if grid.numbered else "",
                             size=10 * s,
                             color=ink,
                             width=number_w,
@@ -994,6 +1103,7 @@ class ScientificApp:
         _safe_update(self.top_bar)
 
     def refresh(self) -> None:
+        self.state.standard_errors = self.standard_errors  # a loaded document keeps the setting
         if not self.key_controls:
             self.fit()  # builds the calculator, then refreshes
             return
@@ -1086,18 +1196,30 @@ class ScientificApp:
         self.fit()
 
     def _tutorials_height(self) -> float:
-        """The Tutorials box's height in the column: what was chosen, but no taller than the
-        room the panes above leave in the window, so its grip stays in reach (the chosen
-        height is kept, as the panes keep theirs)."""
+        """The Tutorials box's height in the column: what was chosen, or until then what fills
+        the column down to the calculator's foot, but no taller than the room the panes above
+        leave in the window, so its grip stays in reach (the chosen height is kept, as the
+        panes keep theirs)."""
         room = float(self.page.height or 800) - (BAR_HEIGHT if self.menu_visible else 0) - 32
+        above = 0.0
         for shown, pane in (
             (self.display_open, self.display_pane),
             (self.keylog_open, self.keylog_pane),
         ):
             if shown:
                 tall = TITLE_HEIGHT if pane.collapsed else min(pane.height, pane.maximum)
-                room -= tall + 12  # the pane and the gap under it
-        return max(TUTORIALS_MIN, min(self.tutorials_height, room))
+                above += tall + 12  # the pane and the gap under it
+        wanted = self.tutorials_height
+        if wanted is None:  # the column as tall as the calculator
+            wanted = self.layout_height() * self.scale - above
+        return max(TUTORIALS_MIN, min(wanted, room - above))
+
+    def fill_tutorials(self) -> None:
+        """A double click on the grip: the box fills the column again, down to the calculator's
+        foot, and follows it from now on."""
+        self.tutorials_height = None
+        self._fit_tutorials()
+        self._schedule_prefs()
 
     def _fit_tutorials(self) -> None:
         """The panes above changed, or the window did: the Tutorials box takes what is left."""
@@ -1320,7 +1442,7 @@ class ScientificApp:
         side = (
             self.view == COMPUTER
             and not phone
-            and (self.display_open or self.keylog_open)
+            and (self.display_open or self.keylog_open or self.panel_open)
             and page_w - margin >= BASE_WIDTH + BODY_GAP + SIDE_MIN
         )
         wanted = max(SIDE_MIN, self.side_width or SIDE_MIN)  # a dragged column keeps its width
@@ -2078,6 +2200,8 @@ class ScientificApp:
             self.extra_table = prefs["table"]
         if isinstance(prefs.get("hyp_names"), bool):
             self.hyp_names = prefs["hyp_names"]
+        if isinstance(prefs.get("standard_errors"), bool):
+            self.standard_errors = prefs["standard_errors"]
         if prefs.get("start") in VIEWS:
             self.start_view = prefs["start"]
         self._load_side_prefs(prefs)
@@ -2127,6 +2251,7 @@ class ScientificApp:
                     "speed": self.speed,
                     "table": self.extra_table,
                     "hyp_names": self.hyp_names,
+                    "standard_errors": self.standard_errors,
                     "start": self.start_view,
                     "display": self.display_open,
                     "keylog": self.keylog_open,
@@ -2168,13 +2293,14 @@ class ScientificApp:
         self.saved.save_as()
 
     def import_file(self, _: object = None) -> None:
-        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        """Import file…: open a `.cassim` file (or an old `.cassim.json` one), asking first if
+        work would be lost."""
         self.stop_lesson()
         self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
 
     async def _import_file(self) -> None:
         try:
-            text = await self.shell.pick_file(("json",), "Import a calculation")
+            text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import a calculation")
         except UnicodeDecodeError:
             self.shell.notice("Import file", "That file is not a CASSim document.")
             return
@@ -2193,10 +2319,12 @@ class ScientificApp:
         self._schedule_save()
 
     async def export_file(self, _: object = None) -> None:
-        """Export file…: download the calculation as `.cassim.json`."""
+        """Export file…: download the calculation as `<name>.s.cassim` (decision 0049)."""
         self.stop_lesson()
         await self.shell.save_file(
-            f"{self.doc_name}.cassim.json", self.state.dumps(self.doc_name), "Export calculation"
+            devices.export_name(self.doc_name, DEVICE_ID),
+            self.state.dumps(self.doc_name),
+            "Export calculation",
         )
 
     def open_share_link(self) -> None:
@@ -2296,6 +2424,13 @@ class ScientificApp:
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
 
+    def _learning_switches(self) -> tuple[ft.Switch, ft.Switch]:
+        """The sinh names after hyp, and error messages explained (descriptive, the default)."""
+        return (
+            ft.Switch(label="Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names),
+            ft.Switch(label="Explain error messages", value=not self.standard_errors),
+        )
+
     def open_settings(self) -> None:
         """The SETUP choices as a form (FR-FX-CFG-001 to -005), sized to fit a phone."""
         setup = self.state.setup
@@ -2362,9 +2497,7 @@ class ScientificApp:
         natural = dialect in ("casio", "sx2")  # the extras are for the natural-display calculators
         surds = ft.Switch(label="Exact surds and π in MathO answers", value=setup.surds)
         table = ft.Switch(label="TABLE mode (MODE 4)", value=self.extra_table)
-        hyp_names = ft.Switch(
-            label="Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names
-        )
+        hyp_names, explained = self._learning_switches()
         extras: list[ft.Control] = [surds, table] if natural else []
         start = ft.Dropdown(
             label="Start in",
@@ -2403,7 +2536,11 @@ class ScientificApp:
             self.state.setup = new
             if natural:
                 self._set_table(on=bool(table.value))
-            self.hyp_names, self.start_view = bool(hyp_names.value), start.value or COMPUTER
+            self.hyp_names, self.start_view, self.standard_errors = (
+                bool(hyp_names.value),
+                start.value or COMPUTER,
+                not explained.value,
+            )
             self.page.pop_dialog()
             self._show_layout(self.layout, switch_display=False)  # TABLE joins or leaves MODE
             self.refresh()
@@ -2435,6 +2572,7 @@ class ScientificApp:
                         heading("CASSim extras"),
                         *extras,
                         hyp_names,
+                        explained,
                         ft.Text(
                             "Extras the calculator itself does not have start off. Exact "
                             "answers apply in MathO; TABLE joins the MODE menu.",

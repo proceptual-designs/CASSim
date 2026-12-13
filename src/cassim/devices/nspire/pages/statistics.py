@@ -30,6 +30,7 @@ from cassim.stats.plots import (
     plot_scene,
     scatter_data_at,
     scatter_points,
+    series_colour,
     zoomed_window,
 )
 
@@ -42,9 +43,9 @@ type PlotPoint = tuple[float, float]
 MIN_NORMAL_SAMPLE = 2
 WINDOW_FIELDS = 4
 _UNDO_DEPTH = 50  # the page's own undo steps kept
-# Plot types that can show several X lists, stacked on one axis (Add X Variable; a guess, to be
-# checked on the device: R9-H1)
-STACKED_TYPES = (PlotType.DOT, PlotType.BOX)
+# Plot types that can show several X lists, stacked on one axis (Add X Variable; emulator run 9,
+# R9-H3: Dot Plot, Box Plot and Histogram are live with two X lists, Normal Probability is grey)
+STACKED_TYPES = (PlotType.DOT, PlotType.BOX, PlotType.HISTOGRAM)
 
 REGRESSIONS = (
     ("LinRegMx", "Linear (mx+b)"),
@@ -69,6 +70,17 @@ _SELECTIONS: weakref.WeakKeyDictionary[object, set[int]] = weakref.WeakKeyDictio
 
 def selected_rows(session: object) -> set[int]:
     return _SELECTIONS.setdefault(session, set())
+
+
+# The colour of each list's one-variable plot, by Problem: the next colour the first time a list
+# is plotted, and the same after. A guess from emulator run 9, R9-H10: `xs` was blue, `zs` put
+# beside it orange, and later `zs` alone orange too. Not saved.
+_LIST_COLOURS: weakref.WeakKeyDictionary[object, dict[str, int]] = weakref.WeakKeyDictionary()
+
+
+def list_colour(session: object, name: str) -> str:
+    seen = _LIST_COLOURS.setdefault(session, {})
+    return series_colour(seen.setdefault(name, len(seen)))
 
 
 def _float_values(values: tuple[DataValue, ...]) -> tuple[float | None, ...]:
@@ -197,13 +209,17 @@ class Statistics:
         """The lists on the x axis: the first, then those added."""
         return (self.x_name, *self.more_x) if self.x_name else ()
 
+    def x_colours(self) -> tuple[str, ...]:
+        """The colour of each X list's one-variable plot (`list_colour`)."""
+        return tuple(list_colour(self.session, name) for name in self.x_names)
+
     @property
     def y_names(self) -> tuple[str, ...]:
         return (self.y_name, *self.more_y) if self.y_name else ()
 
     def can_add_x(self) -> bool:
-        """Add X Variable puts another list on a numeric x axis with no Y list: another dot or
-        box plot (a guess: R9-H1). With no X list it chooses the first."""
+        """Add X Variable puts another list on a numeric x axis with no Y list: another dot, box
+        or histogram plot (R9-H1). With no X list it chooses the first."""
         if not self.x_name:
             return bool(self.lists)
         return (
@@ -221,8 +237,11 @@ class Statistics:
         return bool(self.x_name) and not self.categorical_x and bool(self.addable("y"))
 
     def addable(self, axis: str) -> tuple[str, ...]:
-        """The numeric lists not yet on `axis` (nor, for Y, the X list)."""
-        used = self.x_names if axis == "x" else (*self.y_names, self.x_name)
+        """For X, every list of the Problem, the one on the axis and the `stat.` lists too
+        (emulator run 9, R9-H1); for Y, the numeric lists not yet on an axis."""
+        if axis == "x":
+            return self.lists
+        used = (*self.y_names, self.x_name)
         return tuple(name for name in self.numeric_lists if name not in used)
 
     @property
@@ -355,6 +374,8 @@ class Statistics:
                 if value:
                     self.more_x = []  # several X lists are for one-variable plots only
                     self.plot_type = self._default_plot_type()
+                elif self.plot_type not in self.available_plot_types():
+                    self.plot_type = self._default_plot_type()  # a scatter plot cannot stay
             case "summary":
                 self.summary_name = value
                 self.split_name = ""
@@ -378,6 +399,12 @@ class Statistics:
                 if axis == "x" and self.plot_type not in STACKED_TYPES:
                     self.plot_type = PlotType.DOT
             return
+        if value.startswith("#"):  # by place on the axis: 0 the first (R9-H4)
+            place = int(value[1:]) if value[1:].isdigit() else -1
+            if 0 < place <= len(more):
+                del more[place - 1]
+                return
+            value = getattr(self, first) if place == 0 else ""
         if value == getattr(self, first):
             setattr(self, first, more.pop(0) if more else "")
             if not getattr(self, first):
@@ -386,6 +413,8 @@ class Statistics:
             more.remove(value)
 
     def _default_plot_type(self) -> PlotType:
+        if self.summary_name:  # a summary plot's own type, Y list or not (Simon's check C1)
+            return PlotType.BAR if self.categorical_x else PlotType.HISTOGRAM
         if self.categorical_x:
             return PlotType.DOT if self.y_name else PlotType.DOT_CHART
         return PlotType.SCATTER if self.y_name else PlotType.DOT
@@ -453,8 +482,9 @@ class Statistics:
     def wizard(self, action: str) -> Wizard:
         match action:
             case "window":
-                if self.plot_type is PlotType.BOX:
-                    # XMin and XMax only, the data's range padded by a tenth (R8-C5: 0.3, 8.7)
+                if self._window_x_only():
+                    # XMin and XMax only, the data's range padded by a tenth (R8-C5: 0.3, 8.7;
+                    # a dot plot too, run 9, R9-C4)
                     xmin, xmax, _, _ = self.window or self._padded_window()
                     fields = (
                         Field("xmin", "XMin", _format(xmin)),
@@ -522,10 +552,17 @@ class Statistics:
         self._scene = None
         return []
 
+    def _window_x_only(self) -> bool:
+        """Whether Window Settings has XMin and XMax only: a box plot, or a numeric dot plot of
+        one or more X lists (R9-C4, R9-H7)."""
+        return self.plot_type is PlotType.BOX or (
+            self.plot_type is PlotType.DOT and not self.y_name and not self.categorical_x
+        )
+
     def _finish_window(self, values: dict[str, str]) -> str:
         xmin = float(values["xmin"])
         xmax = float(values["xmax"])
-        if self.plot_type is PlotType.BOX:
+        if self._window_x_only():
             if not all(math.isfinite(value) for value in (xmin, xmax)) or xmin >= xmax:
                 return "Window minimums must be less than their maximums."
             _, _, ymin, ymax = self.window or self._padded_window()
@@ -646,6 +683,7 @@ class Statistics:
             more_y=more_y,
             more_regressions=more_regressions,
             stacked_names=tuple(name for name in self.x_names if stacked),
+            x_colours=self.x_colours() if stacked and plot_type in STACKED_TYPES else (),
             text_scale=self.text_scale,
             scales=(self.x_scale, self.y_scale),
             hidden_label=(

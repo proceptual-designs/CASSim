@@ -1,0 +1,1734 @@
+{
+  "format": "cassim-tutorial",
+  "version": 1,
+  "device": "nspire",
+  "lessons": [
+    {
+      "id": "set-up",
+      "title": "Set up for your course",
+      "category": "Getting started",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Change the document from Degree and Approximate to Radian and Auto, and see what changes.",
+      "start": {"course": "general"},
+      "steps": [
+        {
+          "say": "Type 1/3 and press [enter].",
+          "do": [{"type": "1/3"}, {"key": "enter"}],
+          "done": {"result": "0.33333333"},
+          "why": "The status line at the top reads DEG APPROX REAL. In Approximate mode every answer is a decimal.",
+          "expect": "0.33333333"
+        },
+        {
+          "say": "Press [doc], then choose Settings & status, then Document settings.",
+          "do": [{"key": "doc"}, {"menu": ["Settings & status", "Document settings…"]}],
+          "done": {"holds": "form=Document settings"},
+          "why": "The settings belong to the document, so they travel with it."
+        },
+        {
+          "say": "Set Angle to Radian and Calculation mode to Auto, then press OK.",
+          "do": [
+            {"fill": "Angle", "text": "Radian"},
+            {"fill": "Calculation mode", "text": "Auto"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "setting:angle=radian & setting:calc=auto"},
+          "why": "Methods and Specialist work in radians with exact answers. General keeps Degree and Approximate.",
+          "expect": "RAD AUTO REAL"
+        },
+        {
+          "say": "Type 1/3 and press [enter] again.",
+          "do": [{"type": "1/3"}, {"key": "enter"}],
+          "done": {"result": "1/3"},
+          "why": "In Auto mode an exact entry gives an exact answer. The earlier line keeps its decimal.",
+          "expect": "1/3"
+        }
+      ],
+      "challenge": {
+        "problem": "Set the document up for Specialist: Radian, Auto and Rectangular, so that complex answers are shown.",
+        "check": "setting:angle=radian & setting:calc=auto & setting:domain=rectangular",
+        "answer": [
+          {"key": "doc"},
+          {"menu": ["Settings & status", "Document settings…"]},
+          {"fill": "Angle", "text": "Radian"},
+          {"fill": "Calculation mode", "text": "Auto"},
+          {"fill": "Real or complex", "text": "Rectangular"},
+          {"tap": "OK"}
+        ],
+        "hint": "Real or complex is the third box."
+      }
+    },
+    {
+      "id": "first-calculation",
+      "title": "A first calculation",
+      "category": "Getting started",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Add two fractions, read the exact answer, then get its decimal form.",
+      "checked": "emulator 2026-12-04",
+      "steps": [
+        {
+          "say": "Type 1/3+1/6 in the entry line.",
+          "do": [{"type": "1/3+1/6"}],
+          "done": {"entry": "1/3+1/6"},
+          "why": "The [÷] key types a slash on one line; after [enter] the history draws the fractions stacked."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "1/2"},
+          "why": "In Auto mode an exact entry gives an exact answer.",
+          "expect": "1/2"
+        },
+        {
+          "say": "Type 1/3+1/6 again.",
+          "do": [{"type": "1/3+1/6"}],
+          "done": {"entry": "1/3+1/6"},
+          "why": "A wrong key? [ctrl] then [esc] undoes it; [del] deletes the key before the cursor."
+        },
+        {
+          "say": "Press [ctrl], then enter, for the decimal answer.",
+          "do": [{"key": "ctrl+enter"}],
+          "done": {"result": "0.5"},
+          "why": "[ctrl] then [enter] (≈) gives a decimal whatever the mode.",
+          "expect": "0.5"
+        }
+      ],
+      "challenge": {
+        "problem": "Work out 3/4 − 1/8 as an exact fraction.",
+        "check": "ans=5/8",
+        "answer": [{"type": "3/4-1/8"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "fix-a-mistake",
+      "title": "Fix a mistake",
+      "category": "Getting started",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Work out 25×4, then change it to 25×8 without typing it all again.",
+      "steps": [
+        {
+          "say": "Type 25*4 and press [enter].",
+          "do": [{"type": "25*4"}, {"key": "enter"}],
+          "done": {"result": "100"},
+          "expect": "100"
+        },
+        {
+          "say": "Press [▲] twice, then [enter].",
+          "do": [{"key": "up"}, {"key": "up"}, {"key": "enter"}],
+          "done": {"entry": "25*4"},
+          "why": "The first [▲] picks the answer and the second the entry above it; [enter] copies the picked line down to the entry line."
+        },
+        {
+          "say": "Press [del] to delete the 4, then type 8.",
+          "do": [{"type": "25*8"}],
+          "done": {"entry": "25*8"},
+          "why": "[del] deletes what is before the cursor. [◀] and [▶] move the cursor to a mistake further back."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "200"},
+          "expect": "200"
+        }
+      ],
+      "challenge": {
+        "problem": "Work out 12×7, then bring it down from the history and change it to 12×9.",
+        "check": "history=2 & ans=108",
+        "answer": [
+          {"type": "12*7"},
+          {"key": "enter"},
+          {"key": "up"},
+          {"key": "up"},
+          {"key": "enter"},
+          {"key": "del"},
+          {"type": "12*9"},
+          {"key": "enter"}
+        ]
+      }
+    },
+    {
+      "id": "last-answer",
+      "title": "Use the last answer",
+      "category": "Getting started",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Work out 12×15, then divide the answer by 9 without typing it again.",
+      "checked": "emulator 2026-12-04",
+      "steps": [
+        {"say": "Type 12*15.", "do": [{"type": "12*15"}], "done": {"entry": "12*15"}},
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "180"},
+          "expect": "180"
+        },
+        {
+          "say": "Press [÷]. On an empty line the calculator writes Ans in front.",
+          "do": [{"key": "div"}],
+          "done": {"entry": "Ans/"},
+          "why": "An operator typed first on a line works on the last answer, Ans."
+        },
+        {"say": "Type 9.", "do": [{"type": "Ans/9"}], "done": {"entry": "Ans/9"}},
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "20"},
+          "why": "The history shows 180/9: Ans is replaced by the value it had.",
+          "expect": "20"
+        }
+      ],
+      "challenge": {
+        "problem": "Work out 7×8, then subtract 6 from the answer. Use the last answer.",
+        "check": "ans=50",
+        "answer": [{"type": "7*8"}, {"key": "enter"}, {"key": "minus"}, {"type": "Ans-6"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "store-a-value",
+      "title": "Store and use a value",
+      "category": "Getting started",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Store 5 as a, use it, then delete it.",
+      "checked": "emulator 2026-12-04",
+      "steps": [
+        {
+          "say": "Type a:=5.",
+          "do": [{"type": "a:=5"}],
+          "done": {"entry": "a:=5"},
+          "why": ":= ([ctrl], then the templates key [▦]) stores what is on its right in the name on its left."
+        },
+        {"say": "Press [enter].", "do": [{"key": "enter"}], "done": {"result": "5"}, "expect": "5"},
+        {"say": "Type 2*a+1.", "do": [{"type": "2*a+1"}], "done": {"entry": "2*a+1"}},
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "11"},
+          "expect": "11"
+        },
+        {
+          "say": "Press [menu], then choose Actions, then Delete variable.",
+          "do": [{"key": "menu"}, {"menu": ["Actions", "Delete variable"]}],
+          "done": {"entry": "DelVar "},
+          "why": "A stored value stays until it is deleted, and changes later answers. The menu types DelVar and a space."
+        },
+        {"say": "Type a.", "do": [{"type": "DelVar a"}], "done": {"entry": "DelVar a"}},
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "Done"},
+          "expect": "Done"
+        }
+      ],
+      "challenge": {
+        "problem": "Store 12 as b, then work out b/4.",
+        "check": "ans=3",
+        "answer": [{"type": "b:=12"}, {"key": "enter"}, {"type": "b/4"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "solve-from-the-menu",
+      "title": "Find a command in the menu",
+      "category": "Getting started",
+      "course": ["methods", "specialist"],
+      "problem": "Solve x + 5 = 2 with the Solve command from the menu.",
+      "checked": "emulator 2026-12-04",
+      "steps": [
+        {"say": "Open the menu.", "do": [{"key": "menu"}]},
+        {
+          "say": "Choose Algebra, then Solve.",
+          "do": [{"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"},
+          "why": "The menu types the command with both brackets and the cursor between them, so its spelling is right."
+        },
+        {
+          "say": "Type the equation, a comma and the variable: x+5=2,x",
+          "do": [{"type": "solve(x+5=2,x)"}],
+          "done": {"entry": "solve(x+5=2,x)"},
+          "why": "A ) typed now steps over the bracket that is already there."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=-3"},
+          "expect": "x=-3"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve 2x + 1 = 7 for x.",
+        "check": "ans=x=3",
+        "answer": [{"type": "solve(2*x+1=7,x)"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "solve-equation",
+      "title": "Solve an equation",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Solve x² − x − 6 = 0, then keep only the positive solution.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"}
+        },
+        {
+          "say": "Type the equation, a comma and x: x^2-x-6=0,x",
+          "do": [{"type": "solve(x^2-x-6=0,x)"}],
+          "done": {"entry": "solve(x^2-x-6=0,x)"},
+          "why": "After the 2 of the power, press [▶] to come back down before typing −x."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=-2 or x=3"},
+          "expect": "x=-2 or x=3"
+        },
+        {
+          "say": "Press [▲] twice and [enter] to bring the entry down, then type |x>0 at its end.",
+          "do": [{"key": "up"}, {"key": "up"}, {"key": "enter"}, {"type": "solve(x^2-x-6=0,x)|x>0"}],
+          "done": {"entry": "solve(x^2-x-6=0,x)|x>0"},
+          "why": "| ([ctrl] then [=], the last symbol) means 'such that': the condition after it restricts the domain."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=3"},
+          "expect": "x=3"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve x² = 9 for x < 0.",
+        "check": "ans=x=-3",
+        "answer": [{"type": "solve(x^2=9,x)|x<0"}, {"key": "enter"}],
+        "hint": "Put |x<0 after the closing bracket."
+      }
+    },
+    {
+      "id": "define-function",
+      "title": "Define a function and use it",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Define f(x) = x² − 3x, then work out f(2) and f(x + h).",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Actions, then Define.",
+          "do": [{"key": "menu"}, {"menu": ["Actions", "Define"]}],
+          "done": {"entry": "Define "}
+        },
+        {
+          "say": "Type f(x)=x^2-3x and press [enter].",
+          "do": [{"type": "Define f(x)=x^2-3x"}, {"key": "enter"}],
+          "done": {"result": "Done"},
+          "why": "Define keeps the rule under the name f until it is deleted. Press [▶] after the 2 of the power.",
+          "expect": "Done"
+        },
+        {
+          "say": "Type f(2) and press [enter].",
+          "do": [{"type": "f(2)"}, {"key": "enter"}],
+          "done": {"result": "-2"},
+          "expect": "-2"
+        },
+        {
+          "say": "Type f(x+h) and press [enter].",
+          "do": [{"type": "f(x+h)"}, {"key": "enter"}],
+          "done": {"result": "(h+x)*(h+x-3)"},
+          "why": "A function takes an expression as readily as a number, as in first principles.",
+          "expect": "(h+x)*(h+x-3)"
+        }
+      ],
+      "challenge": {
+        "problem": "Define g(x) = 2x + 1, then work out g(5).",
+        "check": "ans=11",
+        "answer": [{"type": "Define g(x)=2x+1"}, {"key": "enter"}, {"type": "g(5)"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "expand-factorise",
+      "title": "Expand and factorise",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Expand (x + 2)(x − 5), then factorise x² − x − 6.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, then Expand.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Expand"]}],
+          "done": {"entry": "expand()"}
+        },
+        {
+          "say": "Type (x+2)(x-5) and press [enter].",
+          "do": [{"type": "expand((x+2)(x-5))"}, {"key": "enter"}],
+          "done": {"result": "x^2-3*x-10"},
+          "expect": "x^2-3*x-10"
+        },
+        {
+          "say": "Press [menu], then choose Algebra, then Factor.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Factor"]}],
+          "done": {"entry": "factor()"}
+        },
+        {
+          "say": "Type x^2-x-6 and press [enter].",
+          "do": [{"type": "factor(x^2-x-6)"}, {"key": "enter"}],
+          "done": {"result": "(x-3)*(x+2)"},
+          "why": "Factor works over the rationals. A quadratic with irrational roots comes back unchanged.",
+          "expect": "(x-3)*(x+2)"
+        }
+      ],
+      "challenge": {
+        "problem": "Factorise x² + 5x + 6.",
+        "check": "ans=(x+2)*(x+3)",
+        "answer": [{"type": "factor(x^2+5x+6)"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "simultaneous",
+      "title": "Solve simultaneous equations",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Solve x + y = 5 and x − y = 1 together.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, Solve system of equations, then Solve system of equations.",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Algebra", "Solve system of equations", "Solve system of equations…"]}
+          ],
+          "done": {"holds": "form=Solve a system of equations"}
+        },
+        {
+          "say": "Two equations in x and y is what the dialog starts with: press OK.",
+          "do": [{"tap": "OK"}]
+        },
+        {
+          "say": "Type x+y=5, press [tab], then type x-y=1.",
+          "do": [{"type": "x+y=5"}, {"key": "tab"}, {"type": "x-y=1"}],
+          "why": "[tab] moves to the next equation."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=3 and y=2"},
+          "why": "Typing solve(x+y=5 and x-y=1,{x,y}) gives the same.",
+          "expect": "x=3 and y=2"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve 2x + y = 7 and x − y = 2.",
+        "check": "ans=x=3 and y=1",
+        "answer": [{"type": "solve(2x+y=7 and x-y=2,{x,y})"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "exponential-and-logarithm-equations",
+      "title": "Solve an exponential equation",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Solve 2^(x+1) = 16 exactly, then find the solution of 5 × 3^x = 20 as a decimal.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"}
+        },
+        {
+          "say": "Type 2^(x+1)=16,x",
+          "do": [{"type": "solve(2^(x+1)=16,x)"}],
+          "done": {"entry": "solve(2^(x+1)=16,x)"},
+          "why": "After [^] the cursor is up in the power: type x+1 there, then press [▶] to come back down before the =."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=3"},
+          "why": "16 is 2 to the power 4, so x + 1 = 4.",
+          "expect": "x=3"
+        },
+        {
+          "say": "Type solve(5*3^x=20,x), then press [ctrl] and [enter].",
+          "do": [{"type": "solve(5*3^x=20,x)"}, {"key": "ctrl+enter"}],
+          "done": {"result": "x=1.2618595"},
+          "why": "The exact answer is a logarithm. [ctrl] then [enter] gives it as a decimal, for a question that asks for one.",
+          "expect": "x=1.2618595"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve 3^(2x) = 81 exactly.",
+        "check": "ans=x=2",
+        "answer": [{"type": "solve(3^(2x)=81,x)"}, {"key": "enter"}],
+        "hint": "Put the whole power, 2x, in the box after [^]."
+      }
+    },
+    {
+      "id": "trig-equations-on-an-interval",
+      "title": "Solve a trigonometric equation",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Solve 2 sin(x) = 1 for 0 ≤ x ≤ 2π.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"}
+        },
+        {
+          "say": "Type 2*sin(x)=1,x and press [enter].",
+          "do": [{"type": "solve(2*sin(x)=1,x)"}, {"key": "enter"}],
+          "why": "sin is on the [trig] key. With no domain, solve gives every solution: n1 in the answer stands for any whole number."
+        },
+        {
+          "say": "Press [▲] twice and [enter] to bring the entry down, then type |0≤x≤2*π at its end.",
+          "do": [{"key": "up"}, {"key": "up"}, {"key": "enter"}, {"type": "solve(2*sin(x)=1,x)|0≤x≤2*π"}],
+          "done": {"entry": "solve(2*sin(x)=1,x)|0≤x≤2*π"},
+          "why": "| and ≤ are both in the list [ctrl] then [=] opens; π is on the [π] key's list."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=π/6 or x=5*π/6"},
+          "why": "The domain keeps the two solutions in one turn of the circle. The document must be in Radian mode.",
+          "expect": "x=π/6 or x=5*π/6"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve 2 cos(x) = −1 for 0 ≤ x ≤ 2π.",
+        "check": "ans=x=2*π/3 or x=4*π/3",
+        "answer": [{"type": "solve(2*cos(x)=-1,x)|0≤x≤2*π"}, {"key": "enter"}],
+        "hint": "Put |0≤x≤2*π after the closing bracket."
+      }
+    },
+    {
+      "id": "inverse-function",
+      "title": "Find an inverse function",
+      "category": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Find the rule of the inverse of f(x) = eˣ + 2.",
+      "steps": [
+        {
+          "say": "Type Define f(x)=ⅇ^x+2 and press [enter].",
+          "do": [{"type": "Define f(x)=ⅇ^(x)+2"}, {"key": "enter"}],
+          "done": {"result": "Done"},
+          "why": "Define is in [menu], Actions. [eˣ] types ⅇ with the cursor up in the power: press [▶] after the x.",
+          "expect": "Done"
+        },
+        {
+          "say": "Press [menu], then choose Algebra, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"}
+        },
+        {
+          "say": "Type x=f(y),y",
+          "do": [{"type": "solve(x=f(y),y)"}],
+          "done": {"entry": "solve(x=f(y),y)"},
+          "why": "The inverse swaps x and y: x = f(y), solved for y."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "y=ln(x-2)"},
+          "why": "So the inverse is ln(x − 2). Its domain is the range of f, x > 2.",
+          "expect": "y=ln(x-2)"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the rule of the inverse of g(x) = 2x + 3.",
+        "check": "ans=y=x/2-3/2",
+        "answer": [{"type": "Define g(x)=2x+3"}, {"key": "enter"}, {"type": "solve(x=g(y),y)"}, {"key": "enter"}],
+        "hint": "Define g first, then solve x = g(y) for y."
+      }
+    },
+    {
+      "id": "complex-solutions",
+      "title": "Complex solutions",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Solve z² + 2z + 5 = 0 over the complex numbers, then write 1 + i in polar form.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type solve(z^2+2z+5=0,z) and press [enter].",
+          "do": [{"type": "solve(z^2+2z+5=0,z)"}, {"key": "enter"}],
+          "done": {"result": "false"},
+          "why": "solve looks for real solutions only, and there are none.",
+          "expect": "false"
+        },
+        {
+          "say": "Press [menu], then choose Algebra, Complex, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Complex", "Solve"]}],
+          "done": {"entry": "cSolve()"}
+        },
+        {
+          "say": "Type z^2+2z+5=0,z and press [enter].",
+          "do": [{"type": "cSolve(z^2+2z+5=0,z)"}, {"key": "enter"}],
+          "done": {"result": "z=-1+2*ⅈ or z=-1-2*ⅈ"},
+          "why": "cSolve gives the complex solutions too.",
+          "expect": "z=-1+2*ⅈ or z=-1-2*ⅈ"
+        },
+        {
+          "say": "Type 1+ⅈ, then press [menu] and choose Number, Complex number tools, Convert to polar.",
+          "do": [
+            {"type": "1+ⅈ"},
+            {"key": "menu"},
+            {"menu": ["Number", "Complex number tools", "Convert to polar"]}
+          ],
+          "done": {"entry": "1+ⅈ▶Polar"},
+          "why": "ⅈ is on the [π] key's list."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "ⅇ^(ⅈ*π/4)*√(2)"},
+          "why": "In Radian mode the polar form is r·ⅇ^(ⅈθ): here r = √2 and θ = π/4.",
+          "expect": "ⅇ^(ⅈ*π/4)*√(2)"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve z² = −9 over the complex numbers.",
+        "check": "ans=z=3*ⅈ or z=-3*ⅈ",
+        "answer": [{"type": "cSolve(z^2=-9,z)"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "complex-arithmetic",
+      "title": "Modulus, conjugate and reciprocal",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Let z = 1 − 2i. Find |z|, the conjugate of z and 1/z.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type z:=1-2ⅈ and press [enter].",
+          "do": [{"type": "z:=1-2*ⅈ"}, {"key": "enter"}],
+          "why": "ⅈ is on the [π] key's list. Stored as z, the number need not be typed again."
+        },
+        {
+          "say": "Press [menu], then choose Number, Complex number tools, then Magnitude.",
+          "do": [{"key": "menu"}, {"menu": ["Number", "Complex number tools", "Magnitude"]}],
+          "done": {"entry": "abs()"},
+          "why": "The modulus |z| is the |□| template; the calculator calls it abs."
+        },
+        {
+          "say": "Type z and press [enter].",
+          "do": [{"key": "z"}, {"key": "enter"}],
+          "done": {"result": "√(5)"},
+          "why": "√(1² + 2²) = √5, left exact.",
+          "expect": "√(5)"
+        },
+        {
+          "say": "Press [menu], choose Number, Complex number tools, Complex conjugate, then type z and press [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Number", "Complex number tools", "Complex conjugate"]},
+            {"type": "conj(z)"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "1+2*ⅈ"},
+          "expect": "1+2*ⅈ"
+        },
+        {
+          "say": "Type 1/z and press [enter].",
+          "do": [{"type": "1/z"}, {"key": "enter"}],
+          "done": {"result": "1/5+2*ⅈ/5"},
+          "why": "The calculator writes the answer in the form a + bi, as multiplying by the conjugate does.",
+          "expect": "1/5+2*ⅈ/5"
+        }
+      ],
+      "challenge": {
+        "problem": "Work out (1 − 2i)².",
+        "check": "ans=-3-4*ⅈ",
+        "answer": [{"type": "(1-2*ⅈ)^2"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "roots-of-a-complex-number",
+      "title": "Roots of a complex number",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Find the three cube roots of 8i, then check one of them.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, Complex, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Complex", "Solve"]}],
+          "done": {"entry": "cSolve()"},
+          "why": "cSolve looks for complex solutions as well as real ones."
+        },
+        {
+          "say": "Type z^3=8ⅈ,z and press [enter].",
+          "do": [{"type": "cSolve(z^3=8*ⅈ,z)"}, {"key": "enter"}],
+          "done": {"result": "z=-√(3)+ⅈ or z=-2*ⅈ or z=√(3)+ⅈ"},
+          "why": "ⅈ is on the [π] key's list. The three roots lie on a circle of radius 2, a third of a turn (2π/3) apart.",
+          "expect": "z=-√(3)+ⅈ or z=-2*ⅈ or z=√(3)+ⅈ"
+        },
+        {
+          "say": "Check a root: type (√(3)+ⅈ)^3 and press [enter].",
+          "do": [{"type": "(√(3)+ⅈ)^3"}, {"key": "enter"}],
+          "done": {"result": "8*ⅈ"},
+          "why": "√ is [ctrl] then [x²]. Cubing the root gives 8i back.",
+          "expect": "8*ⅈ"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the three cube roots of −27.",
+        "check": "ans=z=-3 or z=3/2+3*√(3)*ⅈ/2 or z=3/2-3*√(3)*ⅈ/2",
+        "answer": [{"type": "cSolve(z^3=-27,z)"}, {"key": "enter"}],
+        "hint": "Use cSolve from Algebra, Complex: solve finds only the real root."
+      }
+    },
+    {
+      "id": "factorise-a-polynomial-over-the-complex-numbers",
+      "title": "Factorise a polynomial over the complex numbers",
+      "category": "Algebra",
+      "course": ["specialist"],
+      "problem": "Show that z + 2 is a factor of p(z) = z³ + 2z² + 9z + 18, then factorise p(z) into linear factors.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type Define p(z)=z^3+2z^2+9z+18 and press [enter].",
+          "do": [{"type": "Define p(z)=z^3+2*z^2+9*z+18"}, {"key": "enter"}],
+          "done": {"result": "Done"},
+          "why": "Define is in [menu], Actions. Press [▶] after each power.",
+          "expect": "Done"
+        },
+        {
+          "say": "Type p(-2) and press [enter].",
+          "do": [{"type": "p(-2)"}, {"key": "enter"}],
+          "done": {"result": "0"},
+          "why": "p(−2) = 0, so z + 2 is a factor: the factor theorem.",
+          "expect": "0"
+        },
+        {
+          "say": "Press [menu], then choose Algebra, Complex, then Factor.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Complex", "Factor"]}],
+          "done": {"entry": "cFactor()"}
+        },
+        {
+          "say": "Type p(z),z and press [enter].",
+          "do": [{"type": "cFactor(p(z),z)"}, {"key": "enter"}],
+          "done": {"result": "(z+2)*(z-3*ⅈ)*(z+3*ⅈ)"},
+          "why": "Factor stops at z² + 9, which has no real factors; cFactor goes on into the complex numbers. The roots are −2 and ±3i.",
+          "expect": "(z+2)*(z-3*ⅈ)*(z+3*ⅈ)"
+        }
+      ],
+      "challenge": {
+        "problem": "Factorise z³ − z² + 4z − 4 into linear factors.",
+        "check": "ans=(z-1)*(z-2*ⅈ)*(z+2*ⅈ)",
+        "answer": [{"type": "cFactor(z^3-z^2+4*z-4,z)"}, {"key": "enter"}],
+        "hint": "Use Factor from Algebra, Complex, with z after a comma."
+      }
+    },
+    {
+      "id": "differentiate",
+      "title": "Differentiate and find a gradient",
+      "category": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "Differentiate x³ − 2x, then find the gradient at x = 2.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Calculus, then Derivative.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Derivative"]}],
+          "why": "The derivative template comes with the cursor in its small box, for the variable."
+        },
+        {
+          "say": "Type x, press [tab], then type x^3-2x.",
+          "do": [{"type": "x"}, {"key": "tab"}, {"type": "x^3-2x"}],
+          "why": "[tab] moves from one box of a template to the next."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "3*x^2-2"},
+          "expect": "3*x^2-2"
+        },
+        {
+          "say": "Press [menu], then choose Calculus, then Derivative at a point.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Derivative at a point…"]}],
+          "done": {"holds": "form=Derivative at a point"}
+        },
+        {
+          "say": "Put 2 in Value and press OK.",
+          "do": [{"fill": "Value", "text": "2"}, {"tap": "OK"}],
+          "why": "The variable is x already. The template comes back with |x=2 after it."
+        },
+        {
+          "say": "Type x^3-2x in the box and press [enter].",
+          "do": [{"type": "x^3-2x"}, {"key": "enter"}],
+          "done": {"result": "10"},
+          "why": "The gradient of the curve at x = 2.",
+          "expect": "10"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the gradient of y = x² + 4x at x = 1.",
+        "check": "ans=6",
+        "answer": [{"type": "derivative(x^2+4x,x)|x=1"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "maximum-minimum",
+      "title": "Find a local maximum",
+      "category": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "Find the local maximum of f(x) = x³ − 12x: where it is and its value.",
+      "steps": [
+        {
+          "say": "Type Define f(x)=x^3-12x and press [enter].",
+          "do": [{"type": "Define f(x)=x^3-12x"}, {"key": "enter"}],
+          "done": {"result": "Done"},
+          "why": "Define is in [menu], Actions. Press [▶] after the 3 of the power.",
+          "expect": "Done"
+        },
+        {
+          "say": "Press [menu], then choose Calculus, then Function maximum.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Function maximum"]}],
+          "done": {"entry": "fMax()"}
+        },
+        {
+          "say": "Type f(x),x, press [▶] to pass the bracket, then type |x<0",
+          "do": [{"type": "fMax(f(x),x)"}, {"key": "right"}, {"type": "fMax(f(x),x)|x<0"}],
+          "done": {"entry": "fMax(f(x),x)|x<0"},
+          "why": "Without a condition fMax looks along the whole curve, which has no greatest value. |x<0 keeps it to the left of the y-axis, where the hump is."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x=-2"},
+          "why": "fMax gives where the maximum is, not its value.",
+          "expect": "x=-2"
+        },
+        {
+          "say": "Type f(-2) and press [enter].",
+          "do": [{"type": "f(-2)"}, {"key": "enter"}],
+          "done": {"result": "16"},
+          "why": "So the local maximum is at (−2, 16). Solving f′(x) = 0 finds both turning points at once.",
+          "expect": "16"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the x-value of the local minimum of y = x³ − 12x.",
+        "check": "ans=x=2",
+        "answer": [{"type": "fMin(x^3-12x,x)|x>0"}, {"key": "enter"}],
+        "hint": "Function minimum is under Function maximum in the Calculus menu."
+      }
+    },
+    {
+      "id": "tangent-line",
+      "title": "The tangent at a point",
+      "category": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "Find the equation of the tangent to y = √x at x = 4.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Calculus, then Tangent line.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Tangent line"]}],
+          "done": {"entry": "tangentLine()"}
+        },
+        {
+          "say": "Type √(x),x,4",
+          "do": [{"type": "tangentLine(√(x),x,4)"}],
+          "done": {"entry": "tangentLine(√(x),x,4)"},
+          "why": "√ is [ctrl] then [x²]; press [▶] to leave the root. Then come the variable and the x-value of the point."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "x/4+1"},
+          "why": "The tangent is y = x/4 + 1. Normal line, the next item in the menu, takes the same three things.",
+          "expect": "x/4+1"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the equation of the tangent to y = x² at x = 3.",
+        "check": "ans=6*x-9",
+        "answer": [{"type": "tangentLine(x^2,x,3)"}, {"key": "enter"}]
+      }
+    },
+    {
+      "id": "find-an-antiderivative",
+      "title": "Find an antiderivative",
+      "category": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "Find an antiderivative of 6x² + 4, then of e^(2x).",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Calculus, then Integral.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Integral"]}],
+          "why": "With both bounds left empty, the integral template gives an antiderivative."
+        },
+        {
+          "say": "Press [tab] twice to pass the bounds, then type 6x^2+4, [tab], x.",
+          "do": [{"key": "tab"}, {"key": "tab"}, {"type": "6x^2+4"}, {"key": "tab"}, {"type": "x"}],
+          "why": "Press [▶] after the 2 of the power."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "2*x^3+4*x"},
+          "why": "The calculator leaves out the constant: write + c yourself.",
+          "expect": "2*x^3+4*x"
+        },
+        {
+          "say": "Do the same for e^(2x): [menu], Calculus, Integral, [tab] twice, ⅇ^(2x), [tab], x, then [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Calculus", "Integral"]},
+            {"key": "tab"},
+            {"key": "tab"},
+            {"type": "ⅇ^(2x)"},
+            {"key": "tab"},
+            {"type": "x"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "ⅇ^(2*x)/2"},
+          "why": "[eˣ] types ⅇ with the cursor in the power, ready for 2x.",
+          "expect": "ⅇ^(2*x)/2"
+        }
+      ],
+      "challenge": {
+        "problem": "Find an antiderivative of cos(3x).",
+        "check": "ans=sin(3*x)/3",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Calculus", "Integral"]},
+          {"key": "tab"},
+          {"key": "tab"},
+          {"type": "cos(3x)"},
+          {"key": "tab"},
+          {"type": "x"},
+          {"key": "enter"}
+        ],
+        "hint": "Leave both bounds of the integral empty."
+      }
+    },
+    {
+      "id": "definite-integral",
+      "title": "A definite integral",
+      "category": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "Work out the integral of x(4 − x) from 0 to 4, exactly and as a decimal.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Calculus, then Integral.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Integral"]}],
+          "why": "The integral template comes with the cursor in the lower bound."
+        },
+        {
+          "say": "Type 0, [tab], 4, [tab], x*(4-x), [tab], x.",
+          "do": [
+            {"type": "0"},
+            {"key": "tab"},
+            {"type": "4"},
+            {"key": "tab"},
+            {"type": "x*(4-x)"},
+            {"key": "tab"},
+            {"type": "x"}
+          ],
+          "why": "Type the × between x and the bracket: x(4−x) would be read as a function x."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "32/3"},
+          "expect": "32/3"
+        },
+        {
+          "say": "Press [▲] twice and [enter] to bring the integral down, then [ctrl] and [enter].",
+          "do": [{"key": "up"}, {"key": "up"}, {"key": "enter"}, {"key": "ctrl+enter"}],
+          "done": {"result": "10.666667"},
+          "why": "[ctrl] then [enter] gives the decimal form of the same integral.",
+          "expect": "10.666667"
+        }
+      ],
+      "challenge": {
+        "problem": "Work out the integral of 2x from 1 to 3.",
+        "check": "ans=8",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Calculus", "Integral"]},
+          {"type": "1"},
+          {"key": "tab"},
+          {"type": "3"},
+          {"key": "tab"},
+          {"type": "2x"},
+          {"key": "tab"},
+          {"type": "x"},
+          {"key": "enter"}
+        ]
+      }
+    },
+    {
+      "id": "area-between-two-curves",
+      "title": "Area between two curves",
+      "category": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "Find the area enclosed by y = x² and y = x + 6.",
+      "steps": [
+        {
+          "say": "Type solve(x^2=x+6,x) and press [enter].",
+          "do": [{"type": "solve(x^2=x+6,x)"}, {"key": "enter"}],
+          "done": {"result": "x=-2 or x=3"},
+          "why": "The curves meet at x = −2 and x = 3: these are the bounds.",
+          "expect": "x=-2 or x=3"
+        },
+        {
+          "say": "Press [menu], then choose Calculus, then Integral.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Integral"]}]
+        },
+        {
+          "say": "Type -2, [tab], 3, [tab], x+6-x^2, [tab], x.",
+          "do": [
+            {"type": "-2"},
+            {"key": "tab"},
+            {"type": "3"},
+            {"key": "tab"},
+            {"type": "x+6-x^2"},
+            {"key": "tab"},
+            {"type": "x"}
+          ],
+          "why": "Between the bounds the line is above the parabola, so take the line minus the parabola. Use [(−)] for −2."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "125/6"},
+          "why": "The area is 125/6 square units, about 20.8.",
+          "expect": "125/6"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the area enclosed by y = x² and y = 2x.",
+        "check": "ans=4/3",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Calculus", "Integral"]},
+          {"type": "0"},
+          {"key": "tab"},
+          {"type": "2"},
+          {"key": "tab"},
+          {"type": "2x-x^2"},
+          {"key": "tab"},
+          {"type": "x"},
+          {"key": "enter"}
+        ],
+        "hint": "The curves meet at x = 0 and x = 2."
+      }
+    },
+    {
+      "id": "solve-a-differential-equation",
+      "title": "Solve a differential equation",
+      "category": "Calculus",
+      "course": ["specialist"],
+      "problem": "Solve dy/dx = −2y, first in general, then with y(0) = 5.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Calculus, then Differential equation solver.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Differential equation solver…"]}],
+          "done": {"holds": "form=Differential equation solver"}
+        },
+        {
+          "say": "Put y'=-2*y in Equation, x in Independent Var and y in Dependent Var, press OK, then [enter].",
+          "do": [
+            {"fill": "Equation", "text": "y'=-2*y"},
+            {"fill": "Independent Var", "text": "x"},
+            {"fill": "Dependent Var", "text": "y"},
+            {"tap": "OK"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "y=c1*ⅇ^(-2*x)"},
+          "why": "y' is dy/dx; ' is on the [π] key's list. c1 is a constant: any number can take its place.",
+          "expect": "y=c1*ⅇ^(-2*x)"
+        },
+        {
+          "say": "Open the solver again from [menu], Calculus.",
+          "do": [{"key": "menu"}, {"menu": ["Calculus", "Differential equation solver…"]}],
+          "done": {"holds": "form=Differential equation solver"}
+        },
+        {
+          "say": "Put y'=-2*y in Equation, x and y in the two Var boxes and y(0)=5 in the first Condition. Press OK, then [enter].",
+          "do": [
+            {"fill": "Equation", "text": "y'=-2*y"},
+            {"fill": "Independent Var", "text": "x"},
+            {"fill": "Dependent Var", "text": "y"},
+            {"fill": "Condition (Optional)", "text": "y(0)=5"},
+            {"tap": "OK"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "y=5*ⅇ^(-2*x)"},
+          "why": "The condition fixes the constant. The dialog types deSolve(y'=-2*y and y(0)=5,x,y).",
+          "expect": "y=5*ⅇ^(-2*x)"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve dy/dx = 6x with y(0) = 1.",
+        "check": "ans=y=3*x^2+1",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Calculus", "Differential equation solver…"]},
+          {"fill": "Equation", "text": "y'=6*x"},
+          {"fill": "Independent Var", "text": "x"},
+          {"fill": "Dependent Var", "text": "y"},
+          {"fill": "Condition (Optional)", "text": "y(0)=1"},
+          {"tap": "OK"},
+          {"key": "enter"}
+        ]
+      }
+    },
+    {
+      "id": "graph-window",
+      "title": "Graph a function and set the window",
+      "category": "Graphs",
+      "course": ["methods", "specialist"],
+      "problem": "Graph y = x² − 4x − 5, then set the window to show its intercepts and turning point.",
+      "start": {"pages": ["graphs"]},
+      "steps": [
+        {
+          "say": "On the entry line f1(x)=, type x^2-4x-5 and press [enter].",
+          "do": [{"type": "x^2-4x-5"}, {"key": "enter"}],
+          "done": {"holds": "graph:f1"},
+          "why": "After the 2 of the power, press [▶] to come back down. [enter] draws the graph and hides the entry line; [tab] brings it back."
+        },
+        {
+          "say": "Press [menu], then choose Window / zoom, then Window settings.",
+          "do": [{"key": "menu"}, {"menu": ["Window / zoom", "Window Settings…"]}],
+          "done": {"holds": "form=Window settings"}
+        },
+        {
+          "say": "Set XMin to -4, XMax to 8, YMin to -12 and YMax to 10, then press OK.",
+          "do": [
+            {"fill": "XMin", "text": "-4"},
+            {"fill": "XMax", "text": "8"},
+            {"fill": "YMin", "text": "-12"},
+            {"fill": "YMax", "text": "10"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "window=-4,8,-12,10"},
+          "why": "The intercepts are at x = −1 and 5 and the turning point is at y = −9, so this window shows them all."
+        }
+      ],
+      "challenge": {
+        "problem": "Graph y = 2x + 1 and set the window to x from −5 to 5 and y from −10 to 10.",
+        "check": "graph:f1 & window=-5,5,-10,10",
+        "answer": [
+          {"type": "2x+1"},
+          {"key": "enter"},
+          {"key": "menu"},
+          {"menu": ["Window / zoom", "Window Settings…"]},
+          {"fill": "XMin", "text": "-5"},
+          {"fill": "XMax", "text": "5"},
+          {"fill": "YMin", "text": "-10"},
+          {"fill": "YMax", "text": "10"},
+          {"tap": "OK"}
+        ]
+      }
+    },
+    {
+      "id": "turning-point",
+      "title": "Find a turning point and the intercepts",
+      "category": "Graphs",
+      "course": ["methods", "specialist"],
+      "problem": "On the graph of y = x² − 4x − 5, find the turning point, an x-intercept and the y-intercept.",
+      "start": {"pages": ["graphs"], "data": {"f1": "x^2-4*x-5"}, "window": [-4, 8, -12, 10]},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Analyze graph, then Minimum.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Minimum"]}],
+          "why": "The calculator asks for a lower bound and an upper bound that fence the turning point in."
+        },
+        {
+          "say": "Type 0 and press [enter], then type 4 and press [enter].",
+          "do": [{"key": "0"}, {"key": "enter"}, {"key": "4"}, {"key": "enter"}],
+          "done": {"holds": "point=(2,-9)"},
+          "why": "The pointer works too: instead of typing, click or tap the graph once to the left of the turning point and once to its right.",
+          "expect": "(2,-9)"
+        },
+        {
+          "say": "Press [menu], then choose Analyze graph, then Zero.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Zero"]}]
+        },
+        {
+          "say": "Type 4 and press [enter], then type 6 and press [enter].",
+          "do": [{"key": "4"}, {"key": "enter"}, {"key": "6"}, {"key": "enter"}],
+          "done": {"holds": "point=(5,0)"},
+          "why": "Or click or tap the graph either side of the intercept.",
+          "expect": "(5,0)"
+        },
+        {
+          "say": "Press [menu], then choose Trace, then Graph trace.",
+          "do": [{"key": "menu"}, {"menu": ["Trace", "Graph trace"]}]
+        },
+        {
+          "say": "Type 0 and press [enter], then press [enter] again.",
+          "do": [{"key": "0"}, {"key": "enter"}, {"key": "enter"}],
+          "done": {"holds": "point=(0,-5)"},
+          "why": "A typed x takes the trace there; the second [enter] leaves the point on the graph: the y-intercept.",
+          "expect": "(0,-5)"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the other x-intercept.",
+        "check": "point=(-1,0)",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Analyze graph", "Zero"]},
+          {"key": "minus"},
+          {"key": "2"},
+          {"key": "enter"},
+          {"key": "0"},
+          {"key": "enter"}
+        ],
+        "hint": "Use Zero with bounds either side of it, such as −2 and 0."
+      }
+    },
+    {
+      "id": "graphs-meet",
+      "title": "Where two graphs meet",
+      "category": "Graphs",
+      "course": ["methods", "specialist"],
+      "problem": "Find where y = x² and y = x + 2 meet.",
+      "start": {"pages": ["graphs"], "data": {"f1": "x^2", "f2": "x+2"}},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Analyze graph, then Intersection.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Intersection"]}],
+          "why": "With two graphs on the page it takes both. With more, it asks which."
+        },
+        {
+          "say": "Type 0 and press [enter], then type 3 and press [enter].",
+          "do": [{"key": "0"}, {"key": "enter"}, {"key": "3"}, {"key": "enter"}],
+          "done": {"holds": "point=(2,4)"},
+          "expect": "(2,4)"
+        },
+        {
+          "say": "The tool has ended. Choose Analyze graph, then Intersection again, then type −2 and press [enter], then 0 and [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Analyze graph", "Intersection"]},
+            {"key": "minus"},
+            {"key": "2"},
+            {"key": "enter"},
+            {"key": "0"},
+            {"key": "enter"}
+          ],
+          "done": {"holds": "point=(-1,1)"},
+          "why": "With typed bounds the tool ends after its answer. With clicked bounds it stays on until [esc].",
+          "expect": "(-1,1)"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the point where the graphs meet with x > 0.",
+        "check": "point=(2,4)",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Analyze graph", "Intersection"]},
+          {"key": "1"},
+          {"key": "enter"},
+          {"key": "3"},
+          {"key": "enter"}
+        ]
+      }
+    },
+    {
+      "id": "table-of-values",
+      "title": "A table of values",
+      "category": "Graphs",
+      "course": ["methods", "specialist"],
+      "problem": "Show a table of y = x² − 4x − 5 from x = −2 in steps of 0.5.",
+      "start": {"pages": ["graphs"], "data": {"f1": "x^2-4*x-5"}, "window": [-4, 8, -12, 10]},
+      "steps": [
+        {
+          "say": "Press [ctrl], then [T].",
+          "do": [{"key": "ctrl+t"}],
+          "done": {"holds": "table"},
+          "why": "The table sits beside the graph: x from 0 in steps of 1, with f1's values."
+        },
+        {
+          "say": "Press [menu], then choose Table, then Edit table settings.",
+          "do": [{"key": "menu"}, {"menu": ["Table", "Edit table settings…"]}],
+          "done": {"holds": "form=Table"}
+        },
+        {
+          "say": "Set Table start to -2 and Table step to 0.5, then press OK.",
+          "do": [
+            {"fill": "Table start", "text": "-2"},
+            {"fill": "Table step", "text": "0.5"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "table=-2,0.5"},
+          "why": "[▲] and [▼] move along the table; it goes on past the rows on show."
+        }
+      ],
+      "challenge": {
+        "problem": "Show the table from x = 1 in steps of 0.25.",
+        "check": "table=1,0.25",
+        "answer": [
+          {"key": "ctrl+t"},
+          {"key": "menu"},
+          {"menu": ["Table", "Edit table settings…"]},
+          {"fill": "Table start", "text": "1"},
+          {"fill": "Table step", "text": "0.25"},
+          {"tap": "OK"}
+        ]
+      }
+    },
+    {
+      "id": "normal-binomial",
+      "title": "Normal and binomial probabilities",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "Find Pr(−1 < Z < 1) for the standard normal, then Pr(X = 2) for X ~ Bi(10, 0.3).",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Probability, Distributions, Normal Cdf.",
+          "do": [{"key": "menu"}, {"menu": ["Probability", "Distributions", "Normal Cdf…"]}],
+          "done": {"holds": "form=Normal Cdf"},
+          "why": "Cdf is for a range of values; Pdf is the height of the curve at one value."
+        },
+        {
+          "say": "Set Lower Bound to -1 and Upper Bound to 1, leave μ 0 and σ 1, then press OK.",
+          "do": [
+            {"fill": "Lower Bound", "text": "-1"},
+            {"fill": "Upper Bound", "text": "1"},
+            {"tap": "OK"}
+          ],
+          "done": {"result": "0.68268949"},
+          "why": "The dialog types normCdf(-1,1,0,1) and works it out.",
+          "expect": "0.68268949"
+        },
+        {
+          "say": "Press [menu], then choose Probability, Distributions, Binomial Pdf.",
+          "do": [{"key": "menu"}, {"menu": ["Probability", "Distributions", "Binomial Pdf…"]}],
+          "done": {"holds": "form=Binomial Pdf"}
+        },
+        {
+          "say": "Set n to 10, p to 0.3 and X Value to 2, then press OK.",
+          "do": [
+            {"fill": "Num Trials, n", "text": "10"},
+            {"fill": "Prob Success, p", "text": "0.3"},
+            {"fill": "X Value (optional)", "text": "2"},
+            {"tap": "OK"}
+          ],
+          "done": {"result": "0.23347444"},
+          "why": "Pr(X = 2). Binomial Cdf gives Pr(a ≤ X ≤ b).",
+          "expect": "0.23347444"
+        }
+      ],
+      "challenge": {
+        "problem": "Find Pr(X ≤ 2) for X ~ Bi(10, 0.3).",
+        "check": "ans=0.38278279",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Probability", "Distributions", "Binomial Cdf…"]},
+          {"fill": "Num Trials, n", "text": "10"},
+          {"fill": "Prob Success, p", "text": "0.3"},
+          {"fill": "Upper Bound", "text": "2"},
+          {"tap": "OK"}
+        ],
+        "hint": "Binomial Cdf, from 0 to 2."
+      }
+    },
+    {
+      "id": "inverse-normal",
+      "title": "Inverse normal",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "Heights are normal with mean 170 cm and standard deviation 8 cm. Find the height that 90% of people are below.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Probability, Distributions, Inverse normal.",
+          "do": [{"key": "menu"}, {"menu": ["Probability", "Distributions", "Inverse normal…"]}],
+          "done": {"holds": "form=Inverse normal"}
+        },
+        {
+          "say": "Set Area to 0.9, μ to 170 and σ to 8, then press OK.",
+          "do": [
+            {"fill": "Area", "text": "0.9"},
+            {"fill": "μ", "text": "170"},
+            {"fill": "σ", "text": "8"},
+            {"tap": "OK"}
+          ],
+          "done": {"result": "180.25241"},
+          "why": "Area is the probability to the left of the value: 90% are below about 180.3 cm.",
+          "expect": "180.25241"
+        },
+        {
+          "say": "Check it: type normCdf(-∞,Ans,170,8) and press [enter].",
+          "do": [{"type": "normCdf(-∞,Ans,170,8)"}, {"key": "enter"}],
+          "done": {"result": "0.9"},
+          "why": "Going back the other way gives 0.9 again. ∞ is on the [π] key's list and Ans is [ctrl] then [(−)].",
+          "expect": "0.9"
+        }
+      ],
+      "challenge": {
+        "problem": "Scores are normal with mean 100 and standard deviation 15. Find the score that 75% are below.",
+        "check": "ans=110.11735",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Probability", "Distributions", "Inverse normal…"]},
+          {"fill": "Area", "text": "0.75"},
+          {"fill": "μ", "text": "100"},
+          {"fill": "σ", "text": "15"},
+          {"tap": "OK"}
+        ],
+        "hint": "For a value with 25% above it, the area to its left is 0.75."
+      }
+    },
+    {
+      "id": "expected-value-and-variance",
+      "title": "Mean and variance of a discrete distribution",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X takes the values 0, 1, 2 and 3 with probabilities 0.2, 0.3, 0.4 and 0.1. Find E(X) and Var(X).",
+      "steps": [
+        {
+          "say": "Type x:={0,1,2,3} and press [enter].",
+          "do": [{"type": "x:={0,1,2,3}"}, {"key": "enter"}],
+          "why": "[ctrl] then [)] types a pair of braces: a list. := is [ctrl] then [▦]."
+        },
+        {
+          "say": "Type p:={0.2,0.3,0.4,0.1} and press [enter].",
+          "do": [{"type": "p:={0.2,0.3,0.4,0.1}"}, {"key": "enter"}],
+          "why": "The probabilities in the same order as the values. They add to 1."
+        },
+        {
+          "say": "Type sum(x*p) and press [enter].",
+          "do": [{"type": "sum(x*p)"}, {"key": "enter"}],
+          "done": {"result": "1.4"},
+          "why": "x*p multiplies the lists value by value, and sum adds the products: E(X) is the sum of x·p. sum is in [menu], Statistics, List math.",
+          "expect": "1.4"
+        },
+        {
+          "say": "Type sum(x^2*p)-1.4^2 and press [enter].",
+          "do": [{"type": "sum(x^2*p)-1.4^2"}, {"key": "enter"}],
+          "done": {"result": "0.84"},
+          "why": "Var(X) = E(X²) − (E(X))². Its square root is the standard deviation.",
+          "expect": "0.84"
+        }
+      ],
+      "challenge": {
+        "problem": "Y takes the values 1, 2 and 3 with probabilities 0.5, 0.3 and 0.2. Find E(Y).",
+        "check": "ans=1.7",
+        "answer": [{"type": "sum({1,2,3}*{0.5,0.3,0.2})"}, {"key": "enter"}],
+        "hint": "Multiply the list of values by the list of probabilities, then sum."
+      }
+    },
+    {
+      "id": "conditional-normal-probability",
+      "title": "A conditional normal probability",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X is normal with mean 50 and standard deviation 6. Find Pr(X > 60 | X > 55).",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Probability, Distributions, Normal Cdf.",
+          "do": [{"key": "menu"}, {"menu": ["Probability", "Distributions", "Normal Cdf…"]}],
+          "done": {"holds": "form=Normal Cdf"}
+        },
+        {
+          "say": "Set Lower Bound to 60, Upper Bound to ∞, μ to 50 and σ to 6, then press OK.",
+          "do": [
+            {"fill": "Lower Bound", "text": "60"},
+            {"fill": "Upper Bound", "text": "∞"},
+            {"fill": "μ", "text": "50"},
+            {"fill": "σ", "text": "6"},
+            {"tap": "OK"}
+          ],
+          "done": {"result": "0.04779035"},
+          "why": "Pr(X > 60). ∞ is on the [π] key's list. X > 60 lies inside X > 55, so this is also Pr(X > 60 and X > 55).",
+          "expect": "0.04779035"
+        },
+        {
+          "say": "Press [÷]: the calculator writes Ans in front. Then type normCdf(55,∞,50,6).",
+          "do": [{"key": "div"}, {"type": "Ans/normCdf(55,∞,50,6)"}],
+          "done": {"entry": "Ans/normCdf(55,∞,50,6)"},
+          "why": "Pr(A | B) = Pr(A and B) ÷ Pr(B), and Pr(B) here is Pr(X > 55)."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "0.23620192"},
+          "why": "About 0.236. Keep the full decimals until the end, so the answer is not rounded twice.",
+          "expect": "0.23620192"
+        }
+      ],
+      "challenge": {
+        "problem": "For the same X, find Pr(X < 45 | X < 50).",
+        "check": "ans=0.40465676",
+        "answer": [{"type": "normCdf(-∞,45,50,6)/normCdf(-∞,50,50,6)"}, {"key": "enter"}],
+        "hint": "Pr(X < 50) is the bottom of the fraction."
+      }
+    },
+    {
+      "id": "binomial-trials",
+      "title": "How many trials are needed",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "Each ticket wins with probability 0.1. How many tickets are needed for the chance of at least one win to be more than 0.95?",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Algebra, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"}
+        },
+        {
+          "say": "Type 1-0.9^n>0.95,n",
+          "do": [{"type": "solve(1-0.9^n>0.95,n)"}],
+          "done": {"entry": "solve(1-0.9^n>0.95,n)"},
+          "why": "With n tickets, Pr(at least one win) = 1 − Pr(no wins) = 1 − 0.9ⁿ. Press [▶] after the n of the power; > is in the list [ctrl] then [=] opens."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "n>28.433159"},
+          "why": "n must be a whole number, so the answer is 29 tickets.",
+          "expect": "n>28.433159"
+        },
+        {
+          "say": "Check with the binomial: type binomCdf(29,0.1,1,29) and press [enter].",
+          "do": [{"type": "binomCdf(29,0.1,1,29)"}, {"key": "enter"}],
+          "done": {"result": "0.95289871"},
+          "why": "Pr(1 ≤ X ≤ 29) for X ~ Bi(29, 0.1): just over 0.95. With 28 tickets it is just under.",
+          "expect": "0.95289871"
+        }
+      ],
+      "challenge": {
+        "problem": "A trial succeeds with probability 0.2. Find the values of n for which the chance of at least one success is more than 0.99.",
+        "check": "ans=n>20.637702",
+        "answer": [{"type": "solve(1-0.8^n>0.99,n)"}, {"key": "enter"}],
+        "hint": "Pr(no successes in n trials) is 0.8ⁿ."
+      }
+    },
+    {
+      "id": "vectors",
+      "title": "Length, dot product and cross product",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "For u = 2i − j + 2k and v = i + 3j − 2k, find |u|, u·v and u × v.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type u:=, press [ctrl] then [(], type 2,-1,2 inside the square brackets, then press [enter].",
+          "do": [{"type": "u:=[2,-1,2]"}, {"key": "enter"}],
+          "why": "A vector is a row of its components in square brackets: u is stored as 2i − j + 2k."
+        },
+        {
+          "say": "Store v the same way: type v:=, press [ctrl] then [(], type 1,3,-2, then press [enter].",
+          "do": [{"type": "v:=[1,3,-2]"}, {"key": "enter"}]
+        },
+        {
+          "say": "Press [menu], choose Matrix & vector, Norms, Norm, then type u and press [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Matrix & vector", "Norms", "Norm"]},
+            {"type": "norm(u)"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "3"},
+          "why": "The norm is the length: √(2² + 1² + 2²) = 3.",
+          "expect": "3"
+        },
+        {
+          "say": "Press [menu], choose Matrix & vector, Vector, Dot product, then type u,v and press [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Matrix & vector", "Vector", "Dot product"]},
+            {"type": "dotP(u,v)"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "-5"},
+          "why": "A negative dot product means the angle between u and v is obtuse.",
+          "expect": "-5"
+        },
+        {
+          "say": "Press [menu], choose Matrix & vector, Vector, Cross product, then type u,v and press [enter].",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Matrix & vector", "Vector", "Cross product"]},
+            {"type": "crossP(u,v)"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "[-4,6,7]"},
+          "why": "u × v = −4i + 6j + 7k, at right angles to both u and v.",
+          "expect": "[-4,6,7]"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the unit vector in the direction of 2i − j + 2k.",
+        "check": "ans=[2/3,-1/3,2/3]",
+        "answer": [{"type": "unitV([2,-1,2])"}, {"key": "enter"}],
+        "hint": "Unit vector is in Matrix & vector, Vector."
+      }
+    },
+    {
+      "id": "angle-between-two-lines-in-space",
+      "title": "The angle between two lines",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "Two lines have directions i − j + 2k and 2i + j + k. Find the angle between them.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type d1:=, press [ctrl] then [(], type 1,-1,2, then press [enter].",
+          "do": [{"type": "d1:=[1,-1,2]"}, {"key": "enter"}],
+          "why": "Only the directions of the lines matter for the angle."
+        },
+        {
+          "say": "Store d2 the same way: type d2:=, press [ctrl] then [(], type 2,1,1, then press [enter].",
+          "do": [{"type": "d2:=[2,1,1]"}, {"key": "enter"}]
+        },
+        {
+          "say": "Type cos⁻¹(dotP(d1,d2)/(norm(d1)*norm(d2))) and press [enter].",
+          "do": [{"type": "cos⁻¹(dotP(d1,d2)/(norm(d1)*norm(d2)))"}, {"key": "enter"}],
+          "done": {"result": "π/3"},
+          "why": "cos θ = d1·d2 / (|d1| |d2|). cos⁻¹ is on the [trig] key; dotP and norm are in [menu], Matrix & vector. The angle is π/3, or 60°.",
+          "expect": "π/3"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the angle between lines with directions i + j and i.",
+        "check": "ans=π/4",
+        "answer": [
+          {"type": "cos⁻¹(dotP([1,1,0],[1,0,0])/(norm([1,1,0])*norm([1,0,0])))"},
+          {"key": "enter"}
+        ],
+        "hint": "Write i + j as 1,1,0 and i as 1,0,0. If the dot product is negative, the angle between the lines is π minus the answer."
+      }
+    },
+    {
+      "id": "line-meets-plane",
+      "title": "Where a line meets a plane",
+      "category": "Vectors",
+      "course": ["specialist"],
+      "problem": "The line r(t) = (1 + t)i + (2 − t)j + 2t k meets the plane x + y + z = 7. Find the point.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type Define r(t)=, press [ctrl] then [(], type 1+t,2-t,2*t, then press [enter].",
+          "do": [{"type": "Define r(t)=[1+t,2-t,2*t]"}, {"key": "enter"}],
+          "done": {"result": "Done"},
+          "why": "r(t) is the position of the point on the line with parameter t.",
+          "expect": "Done"
+        },
+        {
+          "say": "Press [menu], then choose Algebra, then Solve.",
+          "do": [{"key": "menu"}, {"menu": ["Algebra", "Solve"]}],
+          "done": {"entry": "solve()"}
+        },
+        {
+          "say": "Type (1+t)+(2-t)+2*t=7,t and press [enter].",
+          "do": [{"type": "solve((1+t)+(2-t)+2*t=7,t)"}, {"key": "enter"}],
+          "done": {"result": "t=2"},
+          "why": "The line's x, y and z, put into the plane's equation x + y + z = 7.",
+          "expect": "t=2"
+        },
+        {
+          "say": "Type r(2) and press [enter].",
+          "do": [{"type": "r(2)"}, {"key": "enter"}],
+          "done": {"result": "[3,0,4]"},
+          "why": "The line meets the plane at (3, 0, 4). Check: 3 + 0 + 4 = 7.",
+          "expect": "[3,0,4]"
+        }
+      ],
+      "challenge": {
+        "problem": "The line x = 2t, y = 1 + t, z = 3 − t meets the plane 2x − y + z = 10. Find t at the point where they meet.",
+        "check": "ans=t=4",
+        "answer": [{"type": "solve(2*(2*t)-(1+t)+(3-t)=10,t)"}, {"key": "enter"}],
+        "hint": "Put 2t for x, 1 + t for y and 3 − t for z in the plane's equation."
+      }
+    },
+    {
+      "id": "recurrence-relation",
+      "title": "A recurrence relation",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "A balance of $2000 earns 5% a year, and $150 is taken out at the end of each year. Find the balance after three years.",
+      "start": {"course": "general"},
+      "steps": [
+        {
+          "say": "Type 2000 and press [enter].",
+          "do": [{"type": "2000"}, {"key": "enter"}],
+          "done": {"result": "2000."},
+          "why": "The start value, V0. In Approximate mode a whole number is written with a point.",
+          "expect": "2000."
+        },
+        {
+          "say": "Press [×]. On an empty line the calculator writes Ans in front. Then type 1.05-150.",
+          "do": [{"key": "times"}, {"type": "Ans*1.05-150"}],
+          "done": {"entry": "Ans*1.05-150"},
+          "why": "The rule: Vn+1 = 1.05 Vn − 150, with Ans as Vn."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "1950."},
+          "why": "V1, the balance after one year.",
+          "expect": "1950."
+        },
+        {
+          "say": "Press [enter] twice more.",
+          "do": [{"key": "enter"}, {"key": "enter"}],
+          "done": {"result": "1842.375"},
+          "why": "[enter] on an empty line works out the last entry again, with the new Ans: V2 = 1897.5, then V3 = 1842.375. So $1842.38 after three years.",
+          "expect": "1842.375"
+        }
+      ],
+      "challenge": {
+        "problem": "Start at 500 and apply the rule Vn+1 = 1.1 Vn + 50 twice.",
+        "check": "ans=710.",
+        "answer": [
+          {"type": "500"},
+          {"key": "enter"},
+          {"key": "times"},
+          {"type": "Ans*1.1+50"},
+          {"key": "enter"},
+          {"key": "enter"}
+        ],
+        "hint": "Enter 500, then the rule with Ans, then [enter] once more."
+      }
+    },
+    {
+      "id": "loan-repayments",
+      "title": "Loan repayments",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "A loan of $350 000 is repaid monthly over 20 years at 5.4% a year. Find the monthly repayment and the interest paid.",
+      "start": {"course": "general"},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Finance, TVM functions, Payment amount.",
+          "do": [{"key": "menu"}, {"menu": ["Finance", "TVM functions", "Payment amount"]}],
+          "done": {"entry": "tvmPmt()"}
+        },
+        {
+          "say": "Type 240,5.4,350000,0,12,12",
+          "do": [{"type": "tvmPmt(240,5.4,350000,0,12,12)"}],
+          "done": {"entry": "tvmPmt(240,5.4,350000,0,12,12)"},
+          "why": "In order: N, the number of payments (20 × 12); I%, the yearly rate; PV, the amount borrowed; FV, what is owed at the end; then 12 payments and 12 compounding periods a year."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "-2387.8806"},
+          "why": "The repayment is $2387.88 a month. It is negative because it is money paid out; the loan, received, was positive.",
+          "expect": "-2387.8806"
+        },
+        {
+          "say": "Type 240*2387.88 and press [enter].",
+          "do": [{"type": "240*2387.88"}, {"key": "enter"}],
+          "done": {"result": "573091.2"},
+          "why": "The total of all the repayments.",
+          "expect": "573091.2"
+        },
+        {
+          "say": "Press [−], then type 350000 and press [enter].",
+          "do": [{"key": "minus"}, {"type": "Ans-350000"}, {"key": "enter"}],
+          "done": {"result": "223091.2"},
+          "why": "What is paid back less what was borrowed: the interest, $223 091.20.",
+          "expect": "223091.2"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the monthly repayment on $20 000 borrowed for 5 years at 7.2% a year.",
+        "check": "ans=-397.9139",
+        "answer": [{"type": "tvmPmt(60,7.2,20000,0,12,12)"}, {"key": "enter"}],
+        "hint": "N is 5 × 12 = 60."
+      }
+    }
+  ]
+}

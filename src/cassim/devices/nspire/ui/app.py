@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 
 import flet as ft
 
+from cassim import devices
 from cassim.app import about
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import (
@@ -42,11 +43,12 @@ from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
 from cassim.device.engine import LocalEngine, RemoteSession, local_session
 from cassim.device.keys import Action, Binding, keypad_units
+from cassim.device.lesson_file import is_tutorial
 from cassim.device.menu import MenuItem
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
-from cassim.devices.nspire.document import loads
-from cassim.devices.nspire.pages import PAGES
+from cassim.devices.nspire.document import check_app, loads
+from cassim.devices.nspire.pages import PAGES, graph_drag
 from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
@@ -110,7 +112,6 @@ from cassim.doc.serialize import (
     OPEN_EXTENSIONS,
     DocumentFileError,
     dumps,
-    file_name,
     parse,
     to_dict,
 )
@@ -159,6 +160,7 @@ _NOTE_REPORTS = frozenset({"notes_text", "notes_caret", "notes_focus"})
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
+ARROWS = frozenset(("left", "right", "up", "down"))  # the keypad's arrow keys
 
 
 @dataclass(frozen=True)
@@ -677,7 +679,9 @@ class App:
         return self.runner is not None and self.runner.status is Status.BUSY
 
     async def read(self, text: str) -> Document:
-        """A document from its text, replayed by whichever engine this app uses."""
+        """A document from its text, replayed by whichever engine this app uses. Another app's
+        document is refused by name first, here, so the worker's load says the same."""
+        check_app(text)
         return loads(text) if self.runner is None else await self.runner.load(text, PAGES)
 
     def replace(self, document: Document) -> None:
@@ -735,7 +739,22 @@ class App:
             else:
                 self.keep(name)  # a keypad key, run when the engine is free
             return
-        self.pointer.hide()  # a key press puts the pointer away
+        if self.pointer.visible and name in ARROWS:
+            if self.state.pending == "ctrl":
+                # the pointer moved after ctrl: ctrl ends, and this arrow is used up (run 10,
+                # R10-N8: the first arrow after ctrl did nothing, and a later click selected)
+                self.state.clear_pending()
+                self.refresh()
+                return
+            graphs = self.state.graphs
+            if graphs is not None and graph_drag.would_refuse(graphs, name):
+                # a curve selected: the tip shows by the pointer, which stays (R10-N7)
+                self.state.press_keypad(name)
+                self.refresh()
+                return
+        if name not in self.state.keypad_keys.modifiers:
+            # a key press puts the pointer away; ctrl stays for a ctrl+click (R9-G1)
+            self.pointer.hide()
         self.state.press_keypad(name)
         self.refresh()
 
@@ -787,14 +806,19 @@ class App:
 
     def on_stick(self, event: str, dx: float, dy: float) -> None:
         """The centre key as a joystick (see `Keypad.on_stick`). A tap with the pointer showing
-        clicks where it is; with it hidden, the key does its usual `select`."""
+        clicks where it is; with it hidden, the key does its usual `select`. After the keypad's
+        ctrl, or held down (`hold`), the click is a ctrl+click: on a Graphs page it takes hold
+        of what is under the pointer, where a plain click only selects it (run 9, R9-G1)."""
         pointer = self.pointer
-        if event == "tap":
+        if event in ("tap", "hold"):
             place = pointer.click()
-            if place is None:
+            ctrl = event == "hold" or self.state.pending == "ctrl"
+            if place is None:  # a slow press (`hold`) selects too (batch review)
                 self.press(STICK_KEY)
             elif not self.busy:
-                if not self.view.click_at(*place):
+                if ctrl:
+                    self.state.clear_pending()
+                if not self.view.click_at(*place, ctrl=ctrl):
                     # no hit test on this page, or its sizes not in yet: select as before
                     self.state.press_keypad(STICK_KEY)
                 self.refresh()
@@ -802,6 +826,7 @@ class App:
                 self.show_pointer()
             return
         if event == "start":
+            self._pointer_ends_ctrl()
             pointer.touchpad = self.state.system.touchpad_pointer
             pointer.resize(*self.body_size())
             pointer.press()
@@ -813,9 +838,17 @@ class App:
             if not self.ticking:
                 self.page.run_task(self.steer)
         elif event == "move":
+            self._pointer_ends_ctrl()
             pointer.drag(dx, dy)
         else:
             pointer.release()
+
+    def _pointer_ends_ctrl(self) -> None:
+        """Moving the pointer ends a waiting ctrl, so a later click only selects (run 10,
+        R10-N8); a ctrl+click is ctrl, then the centre key with no move between."""
+        if self.state.pending == "ctrl" and not self.busy:
+            self.state.clear_pending()
+            self.refresh()
 
     def pointer_moved(self) -> None:
         """The pointer moved: a page that follows it (a Graphs page: what the pointer holds goes
@@ -1521,16 +1554,22 @@ class App:
     # ---- files on disk: Import and Export (FR-DOC-004, FR-DOC-006) ----------------------------
 
     async def export_file(self) -> None:
-        """Download the document as `.cassim.json`."""
+        """Download the document as `<name>.n.cassim` (decision 0049)."""
         document = self.state.document
-        await self.shell.save_file(file_name(document), dumps(document), "Export document")
+        name = devices.export_name(document.name, document.types.device)
+        await self.shell.save_file(name, dumps(document), "Export document")
 
     async def import_file(self) -> None:
-        """Open a `.cassim.json` file. It is not in the browser's library until it is saved,
-        so it shows as unsaved."""
+        """Open a `.cassim` file (or an old `.cassim.json` one). It is not in the browser's
+        library until it is saved, so it shows as unsaved. A tutorial file goes to the Tutorials
+        panel's My tutorials instead (decision 0050)."""
         try:
             text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import document")
             if text is None:
+                return
+            if is_tutorial(text):
+                await self.tutorials.import_text(text)
+                self.refresh()
                 return
             self.replace(await self.read(text))
             self.remember(Current(None, ""))

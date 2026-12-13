@@ -18,6 +18,7 @@ from cassim.graph.scene import Box, Dots, Fill, Label, Layer, Polyline
 from cassim.stats.plots import PlottedPoint, PlotType
 
 AXIS_LABEL_HEIGHT = 20
+PROMPT_SCALE = 0.8  # the empty y axis's prompt, beside the stacked plots' names
 AXIS_TEXT_SIZE = 13  # an axis's list name or prompt: larger than the plot's values (Simon)
 PROMPT = "Click to add variable"
 AXIS_HIT_MARGIN = 28
@@ -129,19 +130,38 @@ class StatisticsView:
             expand=True,
         )
 
-    def _axis_text(self, name: str) -> ft.Text:
+    def _axis_text(self, name: str, scale: float = 1.0) -> ft.Text:
         return ft.Text(
             name or PROMPT,
-            size=AXIS_TEXT_SIZE * self.text_scale(),
+            size=AXIS_TEXT_SIZE * self.text_scale() * scale,
             color=self.theme.screen_text,
             no_wrap=True,
             overflow=ft.TextOverflow.ELLIPSIS,
             text_align=ft.TextAlign.CENTER,
         )
 
-    def _axis_width(self, text: str, room: float) -> float:
+    def _x_axis_text(self, statistics: Statistics) -> ft.Text:
+        """The x axis's box: its list's name, or with several lists a legend, a dot of each
+        list's colour before its name (emulator run 9, R9-H2: "● xs ● zs")."""
+        names = statistics.x_names
+        if len(names) < 2:  # noqa: PLR2004
+            return self._axis_text(names[0] if names else "")
+        text = self._axis_text("")
+        text.value = ""
+        text.spans = [
+            span
+            for name, colour in zip(names, statistics.x_colours(), strict=True)
+            for span in (
+                ft.TextSpan("● ", ft.TextStyle(color=self.colours.get(colour, colour))),
+                ft.TextSpan(f"{name}  "),
+            )
+        ]
+        return text
+
+    def _axis_width(self, text: str, room: float, scale: float = 1.0) -> float:
         """An axis box's width: about its text's, within `room`."""
-        return max(min(0.6 * AXIS_TEXT_SIZE * self.text_scale() * len(text) + 16, room), 40)
+        size = AXIS_TEXT_SIZE * self.text_scale() * scale
+        return max(min(0.6 * size * len(text) + 16, room), 40)
 
     def refresh(self, statistics: Statistics, width: float, height: float) -> None:
         self.statistics = statistics
@@ -170,8 +190,10 @@ class StatisticsView:
             controls.append(kept[1])
 
         box_height = AXIS_LABEL_HEIGHT * text_scale
-        x_text = ", ".join(statistics.x_names)  # several lists: all their names
-        self.x_button.content = self._axis_text(x_text)
+        x_text = "  ".join(f"● {name}" for name in statistics.x_names)  # the legend's room
+        if len(statistics.x_names) < 2:  # noqa: PLR2004
+            x_text = statistics.x_name
+        self.x_button.content = self._x_axis_text(statistics)
         self._x_axis_gesture.width = self._axis_width(x_text or PROMPT, min(260, self._width - 16))
         self._x_axis_gesture.height = box_height
         self._x_axis_gesture.left = (self._width - self._x_axis_gesture.width) / 2
@@ -180,17 +202,21 @@ class StatisticsView:
         self.x_button.height = box_height
 
         y_text = ", ".join(statistics.y_names)
+        # the prompt is smaller and kept to the left edge, clear of the names a stacked plot
+        # writes upwards beside its plots (Simon's check H2, 2026-12-12)
+        scale = 1.0 if y_text else PROMPT_SCALE
+        y_height = box_height * scale
         label_length = self._axis_width(
-            y_text or PROMPT, min(max(self._chart_height - 24, 80), 220)
+            y_text or PROMPT, min(max(self._chart_height - 24, 80), 220), scale
         )
-        self.y_button.content = self._axis_text(y_text)
+        self.y_button.content = self._axis_text(y_text, scale)
         self._y_axis_gesture.width = label_length
-        self._y_axis_gesture.height = box_height
-        self._y_axis_gesture.left = -(label_length - box_height) / 2
-        self._y_axis_gesture.top = (self._chart_height - box_height) / 2
+        self._y_axis_gesture.height = y_height
+        self._y_axis_gesture.left = -(label_length - y_height) / 2
+        self._y_axis_gesture.top = (self._chart_height - y_height) / 2
         self._y_axis_gesture.rotate = ft.Rotate(angle=-math.pi / 2)
         self.y_button.width = label_length
-        self.y_button.height = box_height
+        self.y_button.height = y_height
 
         self._context_region.visible = True
         self._context_region.left = 0

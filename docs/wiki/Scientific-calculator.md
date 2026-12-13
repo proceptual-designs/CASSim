@@ -16,12 +16,13 @@ Each key does what its face says. The small yellow label above a key is its **SH
 
 **hyp** opens a list of the hyperbolic functions (sinh, cosh, tanh and their inverses): press the number of the one you want (sin, cos and tan do nothing while the list shows, as on the real calculator). Press hyp again to cancel.
 
-**ALPHA x³** types `:`, to put several calculations on one line (3+3:3×3). = works out the first, with `Disp` lit at the top of the screen; = again works out the next, and after the last the first again.
+**ALPHA x³** types `:`, to put several calculations on one line (3+3:3×3). = works out the first, with `Disp` lit at the top of the screen; = again works out the next, and after the last the first again. While `Disp` is lit, ◀ and ▶ do nothing; after the last calculation they let you edit the whole line. A calculation left empty (1::2) gives Syntax ERROR when = reaches it.
 
 - **MODE** chooses 1 COMP (calculations), 2 STAT (statistics) or 3 VERIF (true or false). With the TABLE extra on (see below), 4 is TABLE (a table of values). **SHIFT MODE** opens SETUP.
 - **SHIFT 9** (CLR) resets the setup, clears the memories, or both. Press = to confirm or AC to cancel.
 - **SHIFT AC** (OFF) switches the calculator off; **ON** (or `o` on the keyboard) switches it on again.
-- The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations and ◀ ▶ let you edit the last one.
+- The arrow keys move the cursor through fractions and other templates. After an answer, ▲ and ▼ show earlier calculations (as on the fx-82, how far back ▲ reaches depends on how long the calculations are: about the last 15 short ones, or 7 long ones) and ◀ ▶ let you edit the last one.
+- **SHIFT RCL** (STO) then a letter adds →A to the end of the line and works it out: 2 STO A shows 2→A and puts 2 in A. After an answer it stores the answer (Ans→A); on an empty line (after AC) it does nothing.
 - **SHIFT .** (Ran#) gives a random number in thousandths: a decimal such as 0.766 in LineO, and a fraction such as 383/500 in MathO (S⇔D gives the decimal).
 
 ## Answers
@@ -31,6 +32,10 @@ After a reset the calculator is in MthIO-LineO, as the fx-82 and SX-II are: you 
 **%** divides by 100. To increase 250 by 15%, type 250 + 250 × 15 SHIFT ( (%) =, which gives 287.5. (250 + 15% gives 250.15, as on the real calculator.)
 
 SETUP sets Norm 1 or Norm 2, a fixed number of decimal places (Fix) or significant figures (Sci), degrees, radians or gradians, and natural or linear display. **ENG** shows the answer with a power of ten that is a multiple of 3; press it again for the next one, or SHIFT ENG to go the other way. **° ' "** turns the answer into degrees, minutes and seconds and back; an answer worked out from degrees, minutes and seconds (such as 2°20'30" + 39'30", which gives 3°0'0") comes in them already. **SHIFT ° ' "** (FACT) writes a whole number as a product of primes.
+
+## What a menu means
+
+Scientific calculators' menus are terse (`Norm 1~2?`, `FSE`, `TAB`). While one of them is open, an ⓘ shows beside the calculator's name at the top: tap or click it for a short note on what each choice does.
 
 ## Statistics
 
@@ -50,11 +55,11 @@ Some things the fx-82 and SX-II do not do are in CASSim as extras. They are off 
 
 ## Tables
 
-Switch on the TABLE extra first, then press MODE, 4. Type f(X) (ALPHA then ) types X), press =, then enter the start, end and step, pressing = after each. Use ▲ ▼ to scroll the table and AC to change the function. A table can have up to 30 rows.
+Switch on the TABLE extra first, then press MODE, 4. Type f(X) (ALPHA then ) types X), press =, then enter the start, end and step, pressing = after each. Use ▲ ▼ to scroll the table and AC to change the function. A table can have up to 30 rows. The TI-30X has a table key of its own, which works as the TI-30X does ([[Choosing your calculator]]).
 
 ## Tutorials
 
-The **Tutorials** panel teaches the skills students need, in the keys of the calculator you chose. On the fx-82 keys there are twelve: resetting the calculator, the frequency column, mean and standard deviation, five-number summaries, frequency tables, regression, fractions, trigonometry, percentages, memories, prime factorisation and tables (with the TABLE extra on). The SX-II, EL-531 and 10s have their own lists ([[Choosing your calculator]]).
+The **Tutorials** panel teaches the skills students need, in the keys of the calculator you chose. On the fx-82 keys there are fourteen: resetting the calculator, the frequency column, mean and standard deviation, five-number summaries, frequency tables, regression, fractions, trigonometry, percentages, memories, rounding with Fix, the angle unit, prime factorisation and tables (with the TABLE extra on). The SX-II, EL-531, 10s, TI-30X and TI-34 have their own lists ([[Choosing your calculator]]).
 
 - **Guide me**: you press every key. The next key glows; a wrong key gives a hint and changes nothing.
 - **Show me**: the lesson plays itself, at a speed you choose.
@@ -90,7 +95,7 @@ Hover over a key to see its shortcut, or open **CASSim ▸ Keyboard shortcuts…
 
 ## Saving and sharing
 
-Your calculator is saved in the browser as you go. **Doc ▸ New** clears the calculation (entries, memories, STAT data and the table) and keeps your settings; **Doc ▸ Reset all…** clears the settings too. **Doc ▸ Save** keeps the calculator under a name in this browser, and **Doc ▸ Open…** lists what you have saved, as in the other CASSim apps. To move one to another computer, **Doc ▸ Export file…** downloads a `.cassim.json` file and **Import file…** opens one. **Doc ▸ Share link…** makes a link that holds the settings, memories, STAT data and TABLE function, so a teacher can send a class a data set ready to analyse. The link never sends anything to a server. **Doc ▸ Examples** loads ready-made problems. New, Open, Import and an example ask first if the calculation has changes you have not saved.
+Your calculator is saved in the browser as you go. **Doc ▸ New** clears the calculation (entries, memories, STAT data and the table) and keeps your settings; **Doc ▸ Reset all…** clears the settings too. **Doc ▸ Save** keeps the calculator under a name in this browser, and **Doc ▸ Open…** lists what you have saved, as in the other CASSim apps. To move one to another computer, **Doc ▸ Export file…** downloads a `.cassim` file (named like `homework.s.cassim`) and **Import file…** opens one. **Doc ▸ Share link…** makes a link that holds the settings, memories, STAT data and TABLE function, so a teacher can send a class a data set ready to analyse. The link never sends anything to a server. **Doc ▸ Examples** loads ready-made problems. New, Open, Import and an example ask first if the calculation has changes you have not saved.
 
 The full-screen button at the right of the menu bar hides the bar for presenting; Esc or the button in the corner brings it back. **CASSim ▸ Appearance…** offers a dark theme, a light theme and a high-contrast theme for projectors; the choice is shared with Home and the other CASSim apps. **CASSim ▸ Settings…** sets the same choices as SETUP, including a decimal comma in answers, and the CASSim extras.
 

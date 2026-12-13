@@ -214,6 +214,7 @@ class Evaluator:
         # Relations from enclosing `|` constraints that no binding consumes, such as `x>0`.
         self._constraints: list[Raw] = []
         self._calls = 0
+        self._whole: ast.Expr | None = None  # the entry being evaluated, for its top call
         # The `|` bindings in force, which also reach into stored values and Ans.
         self._substitutions: list[dict[str, Value]] = []
         self._non_real = False
@@ -289,7 +290,11 @@ class Evaluator:
 
     def _evaluated(self, node: ast.Expr) -> Value:
         self._non_real = False
-        return map_value(self._finish, self.expr(node))
+        whole, self._whole = self._whole, node
+        try:
+            return map_value(self._finish, self.expr(node))
+        finally:
+            self._whole = whole
 
     @property
     def syntax(self) -> Syntax:
@@ -569,6 +574,14 @@ class Evaluator:
 
     def _unresolved(self, name: str, node: ast.Call) -> Value:
         """A call to a name that is not a function stays as typed, with its arguments evaluated."""
+        if self._syntax.own_name_call_errors and any(
+            self._key(text) == name for arg in node.args for text in _names_in(arg, calls=False)
+        ):
+            # `x(4-x)` is a product missing its `*` (tutorials check, T15); a nested call of the
+            # same undefined function, `g(g(y))`, is not (batch review)
+            raise TIError(
+                errors.IMPLIED_MULTIPLY, hint=f"put * between {node.func} and the bracket"
+            )
         args = self._arguments(node)
         if all(isinstance(arg, Expr | Bool) for arg in args):
             return Expr(cas.undefined_function(name, tuple(as_expr(arg).raw for arg in args)))
@@ -590,7 +603,16 @@ class Evaluator:
         caller, self._frames = self._frames, [dict(zip(function.params, args, strict=True))]
         self._calls += 1
         try:
-            return self.expr(function.body)
+            value = self.expr(function.body)
+            # only when the call is the whole result: inside a larger expression the factored
+            # form would leave `f(x+h)-f(x)` half factored (batch review)
+            whole = node is self._whole
+            if self._syntax.sum_argument_factored and len(args) == 1 and whole:
+                (argument,) = args
+                if isinstance(value, Expr) and isinstance(argument, Expr):
+                    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (tutorials check, T10)
+                    value = Expr(cas.sum_factored_out(value.raw, argument.raw))
+            return value
         finally:
             self._calls -= 1
             self._frames = caller
@@ -873,6 +895,20 @@ def _all_false(value: Value) -> bool:
     if isinstance(value, ListValue):
         return bool(value.items) and all(_all_false(item) for item in value.items)
     return isinstance(value, Bool) and not value.value
+
+
+def _names_in(node: object, *, calls: bool = True) -> Generator[str]:
+    """The names a syntax tree mentions, as variables or (with `calls`) called functions."""
+    if isinstance(node, ast.Name):
+        yield node.text
+    elif calls and isinstance(node, ast.Call):
+        yield node.func
+    if isinstance(node, tuple):
+        for item in node:
+            yield from _names_in(item, calls=calls)
+    elif dataclasses.is_dataclass(node) and not isinstance(node, type):
+        for field in dataclasses.fields(node):
+            yield from _names_in(getattr(node, field.name), calls=calls)
 
 
 def _apply_bindings(bindings: dict[str, Value], value: Value) -> Value:

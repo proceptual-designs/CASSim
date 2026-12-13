@@ -12,11 +12,13 @@ Until now CASSim named its CAS apps after the calculators they follow: the Home 
 
    | Device id | App name | Subtitle (descriptive) | Single-app address | Worker | Installed name |
    |---|---|---|---|---|---|
-   | `nspire` | **Noether** | TI-Nspire CX CAS-style | `noether.cassim.app` | `cassim-noether` | CASSim Noether |
-   | `classpad` | **Cauchy** | Casio ClassPad II-style | `cauchy.cassim.app` | `cassim-cauchy` | CASSim Cauchy |
+   | `nspire` | **Noether** | TI-Nspire CAS-style | `noether.cassim.app` | `cassim-noether` | CASSim Noether |
+   | `classpad` | **Cauchy** | Casio ClassPad-style | `cauchy.cassim.app` | `cassim-cauchy` | CASSim Cauchy |
    | `prime` | **Pascal** (later) | HP Prime-style | `pascal.cassim.app` | `cassim-pascal` | CASSim Pascal |
    | `pseudocode` | Pseudocode & Python | unchanged | `pseudo.cassim.app` | `cassim-pseudo` | CASSim-pseudo |
    | `scientific` | Scientific | "Six calculator models to choose from" | `scientific.cassim.app` | `cassim-scientific` | CASSim-Sci |
+
+   The subtitles name the calculator families, not a generation: they were "TI-Nspire CX CAS-style" and "Casio ClassPad II-style" until 2026-12-12, when Simon chose the family names so the two match and owners of any CX, CX II or ClassPad recognise theirs (batch check REN1).
 
    The ℕ ℂ ℙ marks on the Home tiles and the icons stay; they now match the initials. Pascal is not built: its tile and future site follow the rule already.
 
@@ -73,9 +75,9 @@ Nothing here is done by the Deploy workflow or by an agent; ask Simon before eac
    | `n.cassim.app` | `https://noether.cassim.app/` |
    | `c.cassim.app` | `https://cauchy.cassim.app/` |
    | `p.cassim.app` | reserved for `pascal.cassim.app`; add it when Pascal ships |
-   | `s.cassim.app` | `https://scientific.cassim.app/` (optional, Simon to confirm) |
+   | `s.cassim.app` | `https://scientific.cassim.app/` |
 
-   For each: in the cassim.app zone, DNS ▸ Records ▸ Add record: type `AAAA`, name `n` (or `c`), IPv6 address `100::`, Proxied. Then Rules ▸ Redirect Rules ▸ Create rule (Single Redirect): when the hostname equals `n.cassim.app`, redirect dynamically to `concat("https://noether.cassim.app", http.request.uri.path)`, status 301, with Preserve query string ticked. The browser keeps a `#…` fragment across the redirect, so `n.cassim.app/#/doc=…` share links work. No short address is made for the retired `nspire.` and `classpad.` names.
+   For each: in the cassim.app zone, DNS ▸ Records ▸ Add record: type `AAAA`, name `n` (or `c`), IPv6 address `100::`, Proxied. Then Rules ▸ Redirect Rules ▸ Create rule (Single Redirect): when the hostname equals `n.cassim.app`, redirect dynamically to `concat("https://noether.cassim.app", http.request.uri.path)`, status 301, with Preserve query string ticked. The browser keeps a `#…` fragment across the redirect, so `n.cassim.app/#/doc=…` share links work. No short address is made for the retired `nspire.` and `classpad.` names. Done for `n`, `c` and `s` on 2026-12-12, at Simon's request (the three rules are the zone's Single Redirects).
 
 ## Consequences
 

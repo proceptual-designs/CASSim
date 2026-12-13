@@ -22,7 +22,7 @@ selected line is a 2D line like Main's (`graph_2d`), and a line's style area ope
 Settings. Trace and G-Solve keep the cursor keys until a Graph Editor line is tapped.
 
 The Doc menu is the shared one (SDD-15 section 9.4; decision 0033): Open, Save and Save as keep
-documents by name in the app's storage, Import and Export use `.cassim.json` files, and the work
+documents by name in the app's storage, Import and Export use `.cassim` files, and the work
 is kept through a reload. A document holds the Basic Format and the entries; opening one
 calculates them again (`cassim.devices.classpad.document`).
 
@@ -50,6 +50,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 import flet.canvas as cv
 
+from cassim import devices
 from cassim.app import about, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
@@ -64,6 +65,7 @@ from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.keys import Binding
+from cassim.device.lesson_file import is_tutorial
 from cassim.device.screen_form import CANCEL, ESCAPE, OK, ScreenForm
 from cassim.device.wizard import Field
 from cassim.devices.classpad import (
@@ -73,11 +75,11 @@ from cassim.devices.classpad import (
     gsolve,
     menus,
     number_table,
-    sequences,
     sketch,
     zooms,
 )
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import main as history_model
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.entry import Entry2D
@@ -86,15 +88,21 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_SCALES,
     DEFAULT_THETA,
     DEFAULT_WINDOW,
+    GREY_COLOURS,
+    GRID_COLOUR,
+    INEQUALITIES,
+    PARAMETRIC,
     STYLES,
+    GraphFormat,
+    GraphFunction,
     GraphTable,
     Scales,
 )
 from cassim.devices.classpad.lessons import gsolve_path
-from cassim.devices.classpad.main import Calculator, MainArea, Pair
+from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
-from cassim.doc.serialize import SUFFIX, DocumentFileError
+from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
 from cassim.graph.scene import (
@@ -124,6 +132,7 @@ AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP = "main", "graph", "menu"
+CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Only Main and Graph & Table are
 # built; the others keep their places, greyed.
@@ -158,6 +167,7 @@ ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window'
 ENTRY_AHEAD = 0.2  # of the line's room kept clear after the cursor, so typing is not at the edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
+INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
     "assistant": "Algebra mode (Assistant is not built yet)",
     "format": "Standard or Decimal: click to change",
@@ -186,6 +196,7 @@ class ClassPadApp:
         self.calculator = Calculator(engine or LocalEngine(CLASSPAD))
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
+        self.chosen: history_model.Chosen | None = None  # the selected entry or result (CT10)
         # Main's entry line with templates (2D input), drawn by the shared maths editor; the
         # Line key swaps it for `self.entry`, the text field of line input
         self.line_input = False
@@ -225,6 +236,8 @@ class ClassPadApp:
         self.screen_form: ScreenForm | None = None
         self.form_scroll = form_view.FormScroll()
         self.form_layer = ft.Container(visible=False, left=0, top=0, right=0)
+        self.type_palette = ft.Container(visible=False)  # the Graph Editor's ▼ beside y= (O7)
+        self.type_palette_open = False
         self._reopen: Callable[[dict[str, str]], object] | None = None
         self.lesson_form = False
         self.saved = SavedDocuments(
@@ -239,7 +252,7 @@ class ClassPadApp:
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
-        self.graph = GraphTable()
+        self.graph = GraphTable(picture={})  # nothing drawn till the draw button
         self.table_input = TableInput()  # 1, 5 and 1 (check 2, row I13)
         self.table_typed: dict[int, float] = {}  # x values typed over the table's rows
         self.table_cursor = TableCursor()
@@ -260,6 +273,7 @@ class ClassPadApp:
         self.box_to: tuple[float, float] | None = None
         self.sketches: list[sketch.Mark] = []  # Analysis ▸ Sketch's marks, till the graph changes
         self.sketch_tool: str | None = None  # Plot or Line, waiting for taps on the graph
+        self.sketch_words = ""  # Sketch ▸ Text's words, waiting for the tap that places them
         self.sketch_taps: list[tuple[float, float]] = []
         self.sketch_message = ""  # a line's equation, along the bottom
 
@@ -331,7 +345,7 @@ class ClassPadApp:
             dense=True,
             autofocus=True,
             on_submit=lambda _: self._enter(),
-            on_change=lambda _: self._lesson_moved(),
+            on_change=lambda _: self._field_changed(),
             on_selection_change=self._selected,
         )
         self.editing_label = ft.Text("", size=12, visible=False)
@@ -415,6 +429,9 @@ class ClassPadApp:
         self.device = False  # Handheld or Tablet: the skin is drawn
         self.app_menu_part = ft.ListView(expand=True)  # the application menu on the screen
         self.graph_line = "y1"  # the Graph Editor's selected line
+        # The line type the toolbar's button shows, and whether the selected line's second row
+        # (a parametric line's yt) has the keys (check 4, P12)
+        self.graph_kind, self.graph_part2 = "y=", False
         self.keyboard_before = True  # the soft keyboard to show again after the menu
         self.device_menu_row = ft.Container()  # the screen's menu bar (Handheld, Tablet)
         self.device_toolbar = ft.Container()  # and its toolbar
@@ -488,6 +505,7 @@ class ClassPadApp:
                         ],
                         spacing=0,
                     ),
+                    self.type_palette,
                     self.form_layer,
                 ],
                 fit=ft.StackFit.EXPAND,
@@ -863,7 +881,9 @@ class ClassPadApp:
         else:
             tools = [
                 self._tool(
-                    "0.5 ⇄ ½: Standard or Decimal", lambda: self.tap_status("format"), text="0.5⇄½"
+                    "0.5 ⇄ ½: the selected result as a fraction or a decimal",
+                    lambda: self.tap_tool(CONVERT),
+                    text=CONVERT,
                 ),
                 self._tool("Drag and drop (not built yet)", None, icon=ft.Icons.PAN_TOOL),
                 self._tool(
@@ -872,9 +892,76 @@ class ClassPadApp:
                 self._tool("Graph (not built yet)", None, icon=ft.Icons.SHOW_CHART),
             ]
         self.device_toolbar.content = ft.Row(tools, spacing=px(3))
+        self._draw_type_palette()
         self.device_toolbar.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(2))
         self.device_toolbar.bgcolor = theme.sheet_header
         self.device_toolbar.border = ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge))
+
+    def toggle_type_palette(self) -> None:
+        """The Graph Editor's ▼ beside `y=`: the palette of line types opens, or closes."""
+        self.type_palette_open = not self.type_palette_open
+        self.refresh()
+
+    def choose_graph_type(self, name: str) -> None:
+        """A line type from the palette or the toolbar's type button: every empty line takes it
+        at once (`y2` … `y20` read `r2:` …), a line with something in it keeps its own, and
+        the toolbar's button shows the type chosen, whichever line is tapped later; the palette
+        closes (check 4, P12, Q8 and Q9)."""
+        if name not in menus.BUILT_TYPES:
+            return
+        self.type_palette_open = False
+        self.graph_kind = name
+        typed = self._graph_text().strip()
+        for function in self.graph.functions:
+            if function.expression or function.expression2:
+                continue
+            if function.name == self.graph_line and typed:
+                continue  # typed in, not yet stored: it is not empty either
+            function.kind = name
+        self.refresh()
+
+    def _draw_type_palette(self) -> None:
+        """The palette of line types, under the toolbar's ▼, three to a row (check 3, O7)."""
+        shown = (
+            self.type_palette_open
+            and self.app_name == GRAPH_APP
+            and self.active_window == menus.EDITOR_WINDOW
+        )
+        self.type_palette_open = shown
+        self.type_palette.visible = shown
+        if not shown:
+            return
+        theme, px = self.theme, self.plan.px
+
+        def cell(name: str) -> ft.Control:
+            built = name in menus.BUILT_TYPES
+            return ft.Container(
+                ft.Text(
+                    name, size=px(11), color=theme.screen_text if built else theme.menu_disabled
+                ),
+                width=px(34),
+                height=px(20),
+                alignment=ft.Alignment.CENTER,
+                bgcolor=theme.screen,
+                border=ft.Border.all(1, theme.chip_edge),
+                border_radius=px(3),
+                tooltip=name if built else f"{name} (not built yet)",
+                on_click=(lambda _, name=name: self.choose_graph_type(name)) if built else None,
+                ink=False,
+            )
+
+        names = list(menus.GRAPH_TYPES)
+        rows = [names[at : at + 3] for at in range(0, len(names), 3)]
+        self.type_palette.content = ft.Column(
+            [ft.Row([cell(name) for name in row], spacing=px(3)) for row in rows],
+            spacing=px(3),
+            tight=True,
+        )
+        self.type_palette.left = px(100)
+        self.type_palette.top = px(skin.MENU_H + skin.TOOL_H)
+        self.type_palette.padding = px(4)
+        self.type_palette.bgcolor = theme.sheet_header
+        self.type_palette.border = ft.Border.all(1, theme.chip_edge)
 
     def _tool(
         self,
@@ -932,9 +1019,9 @@ class ClassPadApp:
 
     def _graph_tools(self) -> list[list[Tool]]:
         """The toolbar's buttons for the active window, page by page: the device's buttons in
-        its order (check 2 screenshots I0, I13 and I-end; user's guide pp. 95-96). The guide
-        and the screenshots name the first page; which button is which on the graph's second
-        page, and the graph's sixth button, are our guess [TBC: check 3, part O]."""
+        its order (check 2 screenshots I0, I13 and I-end; user's guide pp. 95-96; check 3, O6:
+        the graph's sixth button is Zoom Auto, and its second page Root, Max, Min, Table Input,
+        Summary Table, Zoom In and Zoom Out)."""
         table = Tool("Table", lambda: self.tap_tool("Table"), ft.Icons.TABLE_CHART)
         view = Tool("View Window", lambda: self.tap_tool("View Window"), ft.Icons.TUNE)
         table_input = Tool("Table input", lambda: self.tap_tool("Table input"), ft.Icons.EDIT_NOTE)
@@ -943,8 +1030,23 @@ class ClassPadApp:
         window = self.active_window
         if window == menus.EDITOR_WINDOW:
             draw = Tool("Draw", lambda: self.tap_tool("Draw"), ft.Icons.SHOW_CHART)
+            # `y=` sets the line's type (on a y= line nothing shows); the ▼ beside it opens the
+            # palette of types (check 3, O7)
+            types = Tool("Graph types", self.toggle_type_palette, text="▼")
             return [
-                [draw, summary, table, Tool("y=Type", lambda: None, text="y="), view, table_input]
+                [
+                    draw,
+                    summary,
+                    table,
+                    Tool(
+                        "y=Type",
+                        lambda: self.choose_graph_type(self.graph_kind),
+                        text=self.graph_kind,
+                    ),
+                    types,
+                    view,
+                    table_input,
+                ]
             ]
         if window == menus.TABLE_WINDOW:
             graph = Tool("Graph", lambda: self.tap_tool("Graph"), ft.Icons.SHOW_CHART)
@@ -957,14 +1059,17 @@ class ClassPadApp:
                 table,
                 view,
                 Tool("Box", lambda: self.zoom_action("box"), ft.Icons.HIGHLIGHT_ALT),
-                Tool("Zoom in", lambda: self.zoom_action("zoom_in"), ft.Icons.ZOOM_IN),
+                Tool("Zoom auto", lambda: self.zoom_action("auto"), ft.Icons.FIT_SCREEN),
                 Tool("Trace", self.start_trace, ft.Icons.TIMELINE),
             ],
             [
-                Tool("Zoom out", lambda: self.zoom_action("zoom_out"), ft.Icons.ZOOM_OUT),
-                Tool("Initialize", lambda: self.zoom_action("initialize"), ft.Icons.CROP_FREE),
+                Tool("Root", lambda: self.choose_gsolve("root"), ft.Icons.VERTICAL_ALIGN_CENTER),
+                Tool("Max", lambda: self.choose_gsolve("max"), ft.Icons.EXPAND_LESS),
+                Tool("Min", lambda: self.choose_gsolve("min"), ft.Icons.EXPAND_MORE),
                 table_input,
                 summary,
+                Tool("Zoom in", lambda: self.zoom_action("zoom_in"), ft.Icons.ZOOM_IN),
+                Tool("Zoom out", lambda: self.zoom_action("zoom_out"), ft.Icons.ZOOM_OUT),
             ],
         ]
 
@@ -983,10 +1088,8 @@ class ClassPadApp:
                 "Clear every line of the Graph Editor?",
                 self.clear_graph_editor,
             )
-        elif action == "clear_graph":  # the window's drawing: answers, sketches and shading
-            self.analysis, self.shaded = None, []
-            self.clear_sketches()
-            self.refresh()
+        elif action == "clear_graph":
+            self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph)
         elif action == "redraw":
             self.draw_graphs()
         elif action in {"delete_table", "g_connect"}:
@@ -995,27 +1098,53 @@ class ClassPadApp:
             self.table_typed, self.table_kept = {}, None
             self.refresh()
 
+    def clear_graph(self) -> None:
+        """The graph window's Edit ▸ Clear All: answers, sketches, shading and the graphs drawn
+        go, blank till the next draw; the Graph Editor keeps its lines (check 3, O11)."""
+        self.analysis, self.shaded = None, []
+        self.clear_sketches()
+        self.graph.picture = {}
+        self.refresh()
+
     def clear_graph_editor(self) -> None:
-        """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined."""
+        """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined,
+        and its type back to `y=` (check 4, P13)."""
         for function in self.graph.functions:
             if function.expression:
                 self.define_graph(function.name, "")
+                if function.kind != "y=":  # its own name goes too: the line's is y again
+                    self.page.run_task(self.calculator.define_graph, function.label, "")
+            if function.expression2:
+                self.page.run_task(self.calculator.define_graph, function.label2, "")
+            function.kind, function.expression2 = "y=", ""
+            function.source2 = function.compiled2 = None
             self.graph_rows[function.name][1].value = ""
+            self.graph_rows2[function.name].value = ""
+        self.graph_kind, self.graph_part2 = "y=", False
         self._load_graph_2d("")
         self.refresh()
 
     def draw_graphs(self) -> None:
         """The Graph Editor's draw button (and ◆ ▸ ReDraw): the selected line is stored if it
         changed, the graphs are drawn again (answers and shading go) and the graph is active."""
-        self.define_graph(self.graph_line, self._graph_text(), only_changed=True)
+        if self.graph_part2:  # a parametric line's yt row: stored as yt, not xt (review)
+            self.define_graph2(
+                self.graph_line, self._graph_text(), only_changed=True, then_draw=True
+            )
+        else:
+            self.define_graph(
+                self.graph_line, self._graph_text(), only_changed=True, then_draw=True
+            )
         self.analysis, self.shaded = None, []
         self.show_graph()
 
     def show_graph(self) -> None:
-        """The graph in the lower half, as the active window."""
+        """The graph in the lower half, as the active window: the graphs are drawn as the
+        Graph Editor has them (check 3, CT19)."""
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         self.lower, self.table_active, self.editor_focused = "graph", False, False
+        self.graph.draw()
         self.refresh()
 
     def show_table(self) -> None:
@@ -1039,6 +1168,11 @@ class ClassPadApp:
     def _build_graph_part(self) -> None:
         self.graph_labels: dict[str, ft.Text] = {}
         self.graph_rows: dict[str, tuple[ft.Checkbox, ft.TextField, ft.Text]] = {}
+        # A parametric line's second row, `ytN:` under `xtN:` (check 4, P12)
+        self.graph_rows2: dict[str, ft.TextField] = {}
+        self.graph_labels2: dict[str, ft.Text] = {}
+        self.graph_holders2: dict[str, ft.Container] = {}
+        self.graph_seconds: dict[str, ft.Row] = {}
         # Each line's place for its maths (template input) or its text field (line input), and
         # its style area, which a tap opens Style Settings from (user's guide p. 98)
         self.graph_holders: dict[str, ft.Container] = {}
@@ -1047,7 +1181,7 @@ class ClassPadApp:
         # no `ans` (the Graph Editor's keys type none); its line form is kept in the line's field
         self.graph_2d = Entry2D(ans=False)
         self.graph_loaded = ("", "")  # the text last put in it, and how the editor writes it
-        self.graph_labels_on = True  # Graph Format's Labels: the axes' names drawn
+        self.graph_format = GraphFormat()  # Graph Format's Axes, Grid and Labels
         rows: list[ft.Control] = []
         for function in self.graph.functions:
             name = function.name
@@ -1068,7 +1202,7 @@ class ClassPadApp:
                 # The focus alone does not take the keys from Trace or G-Solve: a menu closing
                 # gives it back to the line that had it. A tap does (`on_click`).
                 on_focus=lambda _, name=name: self._graph_focused(name),
-                on_click=lambda _, name=name: self._graph_focus(name),
+                on_click=lambda _, name=name: self._graph_focus(name, second=False),
                 always_call_on_tap=True,
                 on_selection_change=self._selected,
             )
@@ -1082,8 +1216,30 @@ class ClassPadApp:
                 on_click=lambda _, name=name: self.open_style(name),
                 ink=False,
             )
+            field2 = ft.TextField(
+                dense=True,
+                expand=True,
+                keyboard_type=self._keyboard_type(),
+                on_submit=lambda event, name=name: self._graph_submit2(
+                    name, event.control.value or ""
+                ),
+                on_change=lambda _: self._lesson_moved(),
+                on_blur=lambda event, name=name: self._graph_left2(name, event.control.value),
+                on_focus=lambda _, name=name: self._graph_focused(name, second=True),
+                on_click=lambda _, name=name: self._graph_focus(name, second=True),
+                always_call_on_tap=True,
+                on_selection_change=self._selected,
+            )
+            self.graph_rows2[name] = field2
+            label2 = self.graph_labels2[name] = ft.Text("", width=34, weight=ft.FontWeight.W_600)
+            holder2 = self.graph_holders2[name] = ft.Container(expand=True)
+            second = self.graph_seconds[name] = ft.Row(
+                [ft.Container(width=34), label2, holder2], spacing=4, visible=False
+            )
             rows.append(
-                ft.Column([ft.Row([tick, label, holder, style], spacing=4), problem], spacing=0)
+                ft.Column(
+                    [ft.Row([tick, label, holder, style], spacing=4), second, problem], spacing=0
+                )
             )
         self.graph_editor = ft.ListView(rows, spacing=2, padding=4, expand=True)
         self.graph_canvas = ft.Container(
@@ -1264,6 +1420,8 @@ class ClassPadApp:
             problem.value, problem.visible = function.error, bool(function.error)
             problem.color = theme.error
             label = self.graph_labels[function.name]
+            relation = function.kind[1:] if function.kind in INEQUALITIES else ":"
+            label.value = f"{function.label}{relation}"
             colour = self.graph.colour(function.name)
             # Black is the screen's ink: off the device the editor is on CASSim's panel, where
             # it would vanish in a dark theme, so it takes the panel's text colour
@@ -1271,6 +1429,7 @@ class ClassPadApp:
             label.color = theme.panel_text if on_panel else colours[colour]
             label.size, field.text_size = size, size
             label.width = px(30) if self.device else 34
+            self._draw_second_row(function, label)
             field.border = ft.InputBorder.NONE if self.device else None
             field.content_padding = ft.Padding.all(0) if self.device else None
             field.color = field.cursor_color = theme.screen_text if self.device else None
@@ -1311,6 +1470,16 @@ class ClassPadApp:
                     self.graph_gestures.content = self._new_graph_viewer()
                 self.graph_canvas.content = self.graph_gestures
 
+    def _draw_second_row(self, function: GraphFunction, label: ft.Text) -> None:
+        """A parametric line's `ytN:` row: shown once its first EXE, or while it has the keys."""
+        here = function.name == self.graph_line and self.graph_part2
+        self.graph_seconds[function.name].visible = function.kind == PARAMETRIC and bool(
+            function.expression or function.expression2 or here
+        )
+        label2 = self.graph_labels2[function.name]
+        label2.value = f"{function.label2}:"
+        label2.color, label2.size, label2.width = label.color, label.size, label.width
+
     def _graph_height(self) -> float:
         """The graph's height: the lower half of the screen's work area on the device."""
         if not self.device:
@@ -1325,6 +1494,7 @@ class ClassPadApp:
         redraw leaves the fields alone, so typing that is not entered yet stays."""
         for function in self.graph.functions:
             self.graph_rows[function.name][1].value = function.expression
+            self.graph_rows2[function.name].value = function.expression2
         self._load_graph_2d(self.graph.named(self.graph_line).expression)
 
     def _graph_width(self) -> float:
@@ -1342,11 +1512,16 @@ class ClassPadApp:
         self.clear_sketches()
         self.refresh()
 
-    def define_graph(self, name: str, expression: str, *, only_changed: bool = False) -> None:
-        """Define `name` as `expression` on the engine, then draw (Enter in the Graph Editor)."""
+    def define_graph(
+        self, name: str, expression: str, *, only_changed: bool = False, then_draw: bool = False
+    ) -> None:
+        """Define `name` as `expression` on the engine (EXE in the Graph Editor), and with
+        `then_draw` draw the graphs once it is defined (the draw button)."""
         expression = expression.strip()
         function = self.graph.named(name)
         if only_changed and expression == function.expression:
+            if then_draw:
+                self.graph.draw()
             return
         # The answer shown stays till the graph is drawn again (check 2, row I11), but stops
         # taking the keys: the editor has them
@@ -1354,7 +1529,39 @@ class ClassPadApp:
             self.analysis.active = False
         if function.checked and expression != function.expression:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
-        self.page.run_task(self._define_graph, name, expression)
+        self.page.run_task(self._define_graph, name, expression, then_draw)
+
+    def define_graph2(
+        self, name: str, expression: str, *, only_changed: bool = False, then_draw: bool = False
+    ) -> None:
+        """Define a parametric line's yt (its second row's EXE), and with `then_draw` draw the
+        graphs once it is defined (the draw button)."""
+        expression = expression.strip()
+        function = self.graph.named(name)
+        if only_changed and expression == function.expression2:
+            if then_draw:
+                self.graph.draw()
+            return
+        if self.analysis is not None:
+            self.analysis.active = False
+        self.page.run_task(self._define_graph2, name, expression, then_draw)
+
+    async def _define_graph2(self, name: str, expression: str, then_draw: bool = False) -> None:
+        function = self.graph.named(name)
+        function.expression2 = expression
+        source, error = await self.calculator.define_graph(
+            function.label2, expression, function.variable
+        )
+        function.define2(source, error)
+        if then_draw:
+            self.graph.draw()
+        self.refresh()
+
+    def _graph_submit2(self, name: str, expression: str) -> None:
+        """A computer's Enter in a yt row."""
+        if self.analysis is not None and self.analysis.active:
+            return
+        self.define_graph2(name, expression)
 
     def _graph_submit(self, name: str, expression: str) -> None:
         """A computer's Enter in a Graph Editor line: EXE, if a lesson open lets it. While
@@ -1369,11 +1576,15 @@ class ClassPadApp:
         if gate is not None:
             gate.ran()
 
-    async def _define_graph(self, name: str, expression: str) -> None:
+    async def _define_graph(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression = expression
-        source, error = await self.calculator.define_graph(name, expression)
+        source, error = await self.calculator.define_graph(
+            function.label, expression, function.variable
+        )
         function.define(source, error)
+        if then_draw:
+            self.graph.draw()
         self.refresh()
         if self.debug:
             print(f"CASSIM: DEFINED {name} {error or 'ok'}", flush=True)
@@ -1383,9 +1594,14 @@ class ClassPadApp:
         for function in self.graph.functions:
             if function.expression:
                 source, error = await self.calculator.define_graph(
-                    function.name, function.expression
+                    function.label, function.expression, function.variable
                 )
                 function.define(source, error)
+            if function.expression2:
+                source, error = await self.calculator.define_graph(
+                    function.label2, function.expression2, function.variable
+                )
+                function.define2(source, error)
 
     def _zoom_items(self) -> list[ft.Control]:
         """The Zoom menu in the device's order, the Quick zooms in their own submenu (check 2,
@@ -1415,6 +1631,7 @@ class ClassPadApp:
                 return
             if new is not None:
                 self.lower, self.table_active = "graph", False
+                self.graph.draw()  # a zoom is the graph window's: it draws the graphs
                 self.set_window(*new)
 
     def _zoomed(self, action: str) -> tuple[Window, Scales | None] | None:
@@ -1656,12 +1873,13 @@ class ClassPadApp:
             self.analysis = Analysis(action, name, given=((w.x_min + w.x_max) / 2,))
             self.refresh()
             return None
-        if action in sketch.TAPS:
+        if action in sketch.TAPS and action != "text":
             self.sketch_tool = action  # its name shows at the right of the graph till it ends
             self.refresh()
             return None
         self.refresh()
-        return self._ask_sketch(action)
+        # Text: the words first, then a tap places them (check 3, N6)
+        return self.enter_text(self._place_text) if action == "text" else self._ask_sketch(action)
 
     def _ask_sketch(self, action: str) -> ft.AlertDialog | ScreenForm:
         """The value Vertical (x) or Horizontal (y) needs."""
@@ -1719,7 +1937,8 @@ class ClassPadApp:
             self.sketch_tool = None  # one tap plots and ends Plot (follow-up 4)
         elif tool == "text":
             self.sketch_tool = None
-            self.enter_text(lambda text: self._sketch_text(x, y, text))
+            self._sketch_text(x, y, self.sketch_words)
+            return
         else:
             if self.sketch_taps and self._same_spot(self.sketch_taps[0], (x, y)):
                 return  # the same spot again: still waiting for the other end
@@ -1735,6 +1954,12 @@ class ClassPadApp:
                 self.sketch_message = sketch.through(x1, y1, x2, y2)
             self.sketch_tool, self.sketch_taps = None, []
         self._draw_sketch()
+
+    def _place_text(self, text: str) -> None:
+        """Input Text's OK: `Text` shows at the right of the graph till a tap places it."""
+        if text:
+            self.sketch_tool, self.sketch_words = "text", text
+            self.refresh()
 
     def _sketch_text(self, x: float, y: float, text: str) -> None:
         if text:
@@ -1847,10 +2072,10 @@ class ClassPadApp:
         return dialog
 
     def enter_text(self, then: Callable[[str], None]) -> ft.AlertDialog | ScreenForm:
-        """Sketch ▸ Text's words [TBC: how the device asks for them]."""
+        """Sketch ▸ Text's words, asked first in the dialog `Input Text` (check 3, N6)."""
         if self.device:
             return self._open_screen(
-                sketch.LABELS["text"],
+                INPUT_TEXT,
                 (Field("text", "Text"),),
                 lambda values: lambda: then(values["text"]),
                 elsewhere=lambda _: self.enter_text(then),
@@ -1864,7 +2089,7 @@ class ClassPadApp:
         field.on_submit = done
         dialog = ft.AlertDialog(
             modal=True,
-            title=ft.Text(sketch.LABELS["text"]),
+            title=ft.Text(INPUT_TEXT),
             content=field,
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
@@ -1942,6 +2167,7 @@ class ClassPadApp:
             self.show_app(GRAPH_APP)
         self.lower, self.table_active, self.box_zoom = "graph", False, False
         self.editor_focused = False
+        self.graph.draw()  # in the graph window, which draws the graphs
         self.end_sketch_tool()
         return self.graph_line if self.graph_line in names else names[0]
 
@@ -2094,6 +2320,8 @@ class ClassPadApp:
         assert analysis is not None
         if analysis.action == "pick":
             self._pick()
+        elif analysis.action == "trace":
+            self._fix_traced(analysis)
         elif analysis.action in sketch.POINTER:
             self._fix_line()
         elif analysis.action == "integral" and not analysis.found:
@@ -2103,6 +2331,16 @@ class ClassPadApp:
                 self._draw_analysis()
             else:
                 self.solve_graph("integral", analysis.name, given=(analysis.lower, x))
+
+    def _fix_traced(self, analysis: Analysis) -> None:
+        """EXE during Trace leaves the point and its `(x,y)` on the graph, and Trace goes on
+        (check 3, N3)."""
+        function = self._compiled(analysis.name)
+        point = gsolve.trace_point(function, analysis.given[0]) if function else None
+        if point is not None:
+            text = gsolve.point_label(point)
+            self.sketches.append(sketch.Mark("fixed", x=point.x, y=point.y, text=text))
+            self._draw_sketch()
 
     def _analysis_step(self, step: int) -> None:
         analysis = self.analysis
@@ -2179,6 +2417,8 @@ class ClassPadApp:
                 ax, ay = window.to_screen(0, 0, width, height)
                 dashes = ((x, y), (x, ay), (x, y), (ax, y))
                 shapes.append(Segments(dashes, Stroke("ink", 1.0, dashed=True)))
+            elif analysis.action == "trace":
+                shapes.append(_trace_guides(window, x, y, width, height))
             if 0 <= x <= width and 0 <= y <= height:
                 shapes.append(Segments(_cross(x, y), Stroke("pointer", 2.0)))
                 shapes.append(Label(x + 6, y + 4, gsolve.point_label(point), size * 0.85, "ink"))
@@ -2268,7 +2508,7 @@ class ClassPadApp:
         chosen = analysis.name if analysis is not None and analysis.action == "pick" else None
         size = self.plan.px(12) if self.device else 13
         scene = self.graph.scene(
-            width, height, chosen, labels=self.graph_labels_on, label_size=size
+            width, height, chosen, look=self.graph_format, label_size=size
         ).replace(self._sketch_layer(width, height))
         scene = self._with_analysis(scene)
         colours = _graph_colours(self.theme)
@@ -2372,6 +2612,7 @@ class ClassPadApp:
         ft.context.disable_auto_update()
         if self.active_window != menus.GRAPH_WINDOW and self.analysis is None:
             self.editor_focused = self.table_active = False
+            self.graph.draw()  # the graph window made active draws the graphs (check 3, CT19)
             self.refresh()
         if self.sketch_tool is not None and event.local_position is not None:
             width, height = self._drawn_size()
@@ -2426,6 +2667,7 @@ class ClassPadApp:
             "Graph": self.show_graph,
             "Graph Editor": self.activate_editor,
             "Draw": self.draw_graphs,
+            CONVERT: self.convert_chosen,
             **{label: lambda name=app: self.show_app(name) for app, label in APP_LABELS.items()},
             **{
                 word: lambda item=item: self.toggle(item)
@@ -2646,6 +2888,14 @@ class ClassPadApp:
         if form is not None:
             form.press(OK)
 
+    def dialog_button(self, name: str) -> bool:
+        """Press the open dialog's button `name` (View Window's Default), if it has one."""
+        form = self.screen_form
+        if form is None or name not in form.buttons:
+            return False
+        form.press(name)
+        return True
+
     def _lesson_refusal(self, values: dict[str, str]) -> str:
         """OK in a dialog a lesson fills in: why the lesson keeps it open ("" when it lets it
         close)."""
@@ -2672,7 +2922,7 @@ class ClassPadApp:
 
     async def exe_now(self) -> None:
         """EXE, awaited: Back's replay of a lesson's earlier steps. In Graph & Table the line
-        is stored and drawn and the next one selected; in Main the entry is calculated."""
+        is stored and the next one selected; in Main the entry is calculated."""
         if self.app_name != GRAPH_APP:
             await self.calculate_entry()
             return
@@ -2867,12 +3117,10 @@ class ClassPadApp:
         return dialog
 
     def _use_table_input(self, table_input: TableInput) -> None:
-        """Table Input's OK: the table of the new range, in the lower half."""
+        """Table Input's OK: the new range, for the table. It does not show the table: the
+        Table button does (tutorials check CT20); a table showing is made again."""
         self.table_input, self.table_cursor = table_input, TableCursor()
         self.table_typed = {}  # a new range: the typed x values go
-        self.box_zoom, self.box_from = False, None
-        self.lower, self.table_active, self.analysis = "table", True, None
-        self.editor_focused = False
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         else:
@@ -2950,7 +3198,8 @@ class ClassPadApp:
         return dialog
 
     def _use_view_window(self, window: Window, scales: Scales, theta: tuple[float, ...]) -> None:
-        """View Window's OK: the graph drawn in the new window, which Original returns to."""
+        """View Window's OK: the axes drawn in the new window, which Original returns to. A
+        line stored since the last draw is not drawn (tutorials check CT17)."""
         t_min, t_max, t_step = theta
         self.graph.theta = (t_min, t_max, t_step)
         self.original_window, self.original_scales = window, scales
@@ -3337,6 +3586,8 @@ class ClassPadApp:
             self._analysis_key(action)
         elif action and self._on_table() and not self.editor_focused:
             self._table_key(action)
+        elif action and not self.editor_focused and self._graph_has_arrows(action):
+            pass  # the arrows pan the graph (check 3, O19)
         elif self.two_d and not self.menus_open and self._typing_line():
             self._entry_key(event)  # an open menu's arrows and Enter are its own
 
@@ -3377,6 +3628,15 @@ class ClassPadApp:
         edits = {"ctrl+c": "copy", "ctrl+x": "cut", "ctrl+v": "paste"}
         if name == "Escape":
             self._escape()
+        elif self._chosen() is not None:  # a history entry or result is selected
+            arrows = {"ArrowLeft": -1, "ArrowRight": 1, "ArrowUp": -1, "ArrowDown": 1}
+            if name in ("ArrowLeft", "ArrowRight"):
+                self._move_caret(arrows[name])
+            elif name in arrows:
+                self._move_entry(arrows[name])
+            else:
+                names = {"Backspace": kb.BACKSPACE, "Delete": kb.BACKSPACE, "ctrl+c": kb.COPY}
+                self._chosen_key(kb.Key(name, action=names.get(name, "")))
         elif name in edits:
             self.edit_action(edits[name])
         elif name in ("ArrowUp", "ArrowDown") and not entry.editor.path:
@@ -3525,13 +3785,15 @@ class ClassPadApp:
             on_click=lambda _, index=index: self.start_editing(index),
             tooltip="Click to change this entry",
             padding=ft.Padding.symmetric(vertical=2),
-            bgcolor=theme.selection if index == self.editing else None,
+            bgcolor=theme.selection
+            if index == self.editing or self._chosen() == (index, ENTRY)
+            else None,
             ink=False,
         )
         return ft.Column(
             [
                 ft.Row([entry]),
-                ft.Row([self._result(pair)], alignment=ft.MainAxisAlignment.END),
+                ft.Row([self._chosen_result(index, pair)], alignment=ft.MainAxisAlignment.END),
                 ft.Divider(height=1, thickness=1, color=theme.chip_edge),
             ],
             spacing=2,
@@ -3548,15 +3810,26 @@ class ClassPadApp:
                 self._typed(pair, px(14), px(15)),
                 on_click=lambda _, index=index: self.start_editing(index),
                 tooltip="Tap to change this entry",
+                bgcolor=self.theme.selection if self._chosen() == (index, ENTRY) else None,
                 ink=False,
             )
         )
         return ft.Column(
             [
                 ft.Row([entry]),
-                ft.Row([self._result(pair)], alignment=ft.MainAxisAlignment.END),
+                ft.Row([self._chosen_result(index, pair)], alignment=ft.MainAxisAlignment.END),
             ],
             spacing=0,
+        )
+
+    def _chosen_result(self, index: int, pair: Pair) -> ft.Control:
+        """A history result: a tap selects it, as ▲ does; selected, it is highlighted."""
+        chosen = self._chosen() == (index, RESULT)
+        return ft.Container(
+            self._result(pair),
+            on_click=lambda _, index=index: self.choose((index, RESULT)),
+            bgcolor=self.theme.selection if chosen else None,
+            ink=False,
         )
 
     def _typed(self, pair: Pair, text_size: float, maths_size: float) -> ft.Control:
@@ -3912,8 +4185,14 @@ class ClassPadApp:
         """The line the keys type into: in Graph & Table the Graph Editor's selected line, as
         on the device; otherwise the entry line."""
         if self.app_name == GRAPH_APP:
-            return self.graph_rows[self.graph_line][1]
+            return self._line_field()
         return self.entry
+
+    def _line_field(self) -> ft.TextField:
+        """The Graph Editor's selected row's text field: its line's, or its yt row's."""
+        if self.graph_part2:
+            return self.graph_rows2[self.graph_line]
+        return self.graph_rows[self.graph_line][1]
 
     @property
     def two_d(self) -> bool:
@@ -3946,7 +4225,7 @@ class ClassPadApp:
             self.entry2d.load(text, as_text=True)
             self._draw_main_entry()
             # the Graph Editor's line too: its field holds its text either way
-            self._load_graph_2d(self.graph_rows[self.graph_line][1].value or "", as_text=True)
+            self._load_graph_2d(self._line_field().value or "", as_text=True)
         self._relayout()
 
     def _set_entry(
@@ -3959,7 +4238,7 @@ class ClassPadApp:
             self.entry2d.load(text)
             self._draw_main_entry()
             return
-        if not self.line_input and field is self.graph_rows[self.graph_line][1]:
+        if not self.line_input and field is self._line_field():
             self._load_graph_2d(text)  # the Graph Editor's selected line, drawn as maths
             self._graph_changed()
             return
@@ -3976,16 +4255,28 @@ class ClassPadApp:
         self.editor_focused = False
         self.define_graph(name, value or "", only_changed=True)
 
-    def _graph_focused(self, name: str) -> None:
+    def _graph_left2(self, name: str, value: str | None) -> None:
+        """A yt row lost the focus: a changed yt is defined."""
+        self.editor_focused = False
+        self.define_graph2(name, value or "", only_changed=True)
+
+    def _graph_focused(self, name: str, *, second: bool = False) -> None:
         """A Graph Editor line's text field took the focus. While Trace, G-Solve or a Sketch
         pointer has the keys this changes nothing: a menu that closes gives the focus back to
         the field that had it, and that ended Trace at once, so ◀ and ▶ moved the line's caret
         (Simon, 2026-12-05). A tap on the line (`_graph_focus`) takes the keys."""
         if self.analysis is not None and self.analysis.active:
             return
-        self._graph_focus(name)
+        self._graph_focus(name, second=second)
 
-    def _graph_focus(self, name: str) -> None:
+    def _store_selected(self) -> None:
+        """The selected row is stored if it changed, as a blur does."""
+        if self.graph_part2:
+            self.define_graph2(self.graph_line, self._graph_text(), only_changed=True)
+        else:
+            self.define_graph(self.graph_line, self._graph_text(), only_changed=True)
+
+    def _graph_focus(self, name: str, *, second: bool | None = None) -> None:
         """A Graph Editor line was tapped: the keys type into it and the editor is the active
         window. An answer on the graph stays until the graph is drawn again (check 2, row I11),
         but no longer takes the keys."""
@@ -3997,11 +4288,14 @@ class ClassPadApp:
                 self.analysis.active = False
             else:  # Trace or a pointer: it ends
                 self.end_analysis()
-        if name != self.graph_line:
-            if not self.line_input:  # the line left is stored if it changed, as a blur does
-                self.define_graph(self.graph_line, self._graph_text(), only_changed=True)
-            self.graph_line = name
-            text = self.graph_rows[name][1].value or ""
+        if second is None:  # the same row, or a new line's first
+            second = self.graph_part2 if name == self.graph_line else False
+        second = second and self.graph.named(name).kind == PARAMETRIC
+        if (name, second) != (self.graph_line, self.graph_part2):
+            if not self.line_input:  # the row left is stored if it changed, as a blur does
+                self._store_selected()
+            self.graph_line, self.graph_part2 = name, second
+            text = self._line_field().value or ""
             self.selection = (len(text), len(text))
             self._load_graph_2d(text)
             if not self.line_input:
@@ -4013,7 +4307,7 @@ class ClassPadApp:
     def _graph_text(self) -> str:
         """The Graph Editor's selected line, in line form."""
         if self.line_input:
-            return self.graph_rows[self.graph_line][1].value or ""
+            return self._line_field().value or ""
         text = self.graph_2d.text()
         loaded, written = self.graph_loaded
         return loaded if text == written else text  # unchanged: as it was typed or saved
@@ -4028,40 +4322,71 @@ class ClassPadApp:
         """The selected line's 2D editor changed: its field keeps its line form (what EXE
         stores and a lesson reads), and the line is drawn again."""
         text = self._graph_text()
-        self.graph_rows[self.graph_line][1].value = text
+        self._line_field().value = text
         self.selection = (len(text), len(text))
         self._draw_graph_line(self.graph_line)
         _safe_update(self.graph_holders[self.graph_line])
+        _safe_update(self.graph_holders2[self.graph_line])
 
     def _graph_line(self, step: int) -> None:
         """▲ and ▼ in the Graph Editor, and EXE's move down: the line above or below."""
+
+        def has_yt(function: GraphFunction) -> bool:
+            return function.kind == PARAMETRIC and bool(function.expression or function.expression2)
+
+        function = self.graph.named(self.graph_line)
+        if has_yt(function) and self.graph_part2 != (step > 0):
+            self._graph_focus(self.graph_line, second=step > 0)  # between xt and yt
+            self.page.run_task(self._focus)
+            return
         names = [function.name for function in self.graph.functions]
         at = names.index(self.graph_line) + step
         if 0 <= at < len(names):
-            self._graph_focus(names[at])
+            above = step < 0 and has_yt(self.graph.functions[at])
+            self._graph_focus(names[at], second=above)  # up into a line: its yt row
             self.page.run_task(self._focus)
 
     def _graph_exe(self) -> None:
-        """EXE in the Graph Editor: the line is stored and drawn, and the next one is selected."""
+        """EXE in the Graph Editor: the line is stored and ticked, and the next one selected;
+        it is not drawn till the draw button (check 3, O16; tutorials check CT17)."""
         name = self.graph_line
-        self.define_graph(name, self._graph_text())
+        function = self.graph.named(name)
+        if self.graph_part2:
+            self.define_graph2(name, self._graph_text())
+        else:
+            self.define_graph(name, self._graph_text())
+            if function.kind == PARAMETRIC:  # its yt row comes, with the cursor (check 4, P12)
+                function.expression = self._graph_text().strip()
+                self._graph_focus(name, second=True)
+                self.page.run_task(self._focus)
+                return
+        names = [function.name for function in self.graph.functions]
+        at = names.index(name) + 1
+        if at < len(names) and not self.graph.functions[at].expression:
+            self.graph.functions[at].kind = self.graph.named(name).kind  # check 4, P12
         self._graph_line(1)
 
     def _draw_graph_line(self, name: str) -> None:
         """A Graph Editor line's content: its text field with line input; with template input
         the selected line's 2D editor (cursor and all), or another line's maths, which a tap
         selects."""
-        holder = self.graph_holders[name]
-        field = self.graph_rows[name][1]
+        self._draw_holder(name, second=False)
+        self._draw_holder(name, second=True)
+
+    def _draw_holder(self, name: str, *, second: bool) -> None:
+        """One row of a Graph Editor line: its own, or a parametric line's yt row."""
+        holder = self.graph_holders2[name] if second else self.graph_holders[name]
+        field = self.graph_rows2[name] if second else self.graph_rows[name][1]
         if self.line_input:
             holder.content, holder.on_click = field, None
             return
         size = self.plan.px(15) if self.device else 16
-        selected = name == self.graph_line and self.editor_focused
+        editing = name == self.graph_line and self.graph_part2 == second
+        selected = editing and self.editor_focused
         theme = self.theme
         if not (self.device or selected):  # Computer view's editor is on the dark panel
             theme = dataclasses.replace(theme, screen_text=theme.panel_text)
-        if name == self.graph_line:
+        if editing:
             line = MathLine(
                 theme,
                 size,
@@ -4078,7 +4403,8 @@ class ClassPadApp:
                 else ft.Text(text, size=size, color=theme.screen_text)
             )
         holder.content = ft.Row([content], scroll=ft.ScrollMode.AUTO)
-        holder.on_click = None if name == self.graph_line else lambda _: self._graph_tapped(name)
+        tapped = self._graph_tapped2 if second else self._graph_tapped
+        holder.on_click = None if editing else lambda _: tapped(name)
         holder.bgcolor = self.theme.selection if selected and not self.device else None
         holder.border = (
             ft.Border.all(1, self.theme.screen_text) if selected and self.device else None
@@ -4087,7 +4413,13 @@ class ClassPadApp:
 
     def _graph_tapped(self, name: str) -> None:
         """A tap on a Graph Editor line drawn as maths: it is selected and takes the keys."""
-        self._graph_focus(name)
+        self._graph_focus(name, second=False)
+        self._draw_graph_part()
+        _safe_update(self.graph_editor)
+
+    def _graph_tapped2(self, name: str) -> None:
+        """A tap on a yt row drawn as maths."""
+        self._graph_focus(name, second=True)
         self._draw_graph_part()
         _safe_update(self.graph_editor)
 
@@ -4117,7 +4449,9 @@ class ClassPadApp:
         self, name: str, values: dict[str, str] | None = None
     ) -> ft.AlertDialog | ScreenForm:
         """Style Settings for a Graph Editor line: its Graph Plot (line type) and Line Color,
-        drawn in the graph from OK (user's guide p. 98)."""
+        drawn in the graph from OK (user's guide p. 98). Computer view's dialog has the device's
+        Character Color and Area Color rows and White, Auto and Clear, greyed (check 3, O1, O2);
+        the screen's dialog leaves them out."""
         function = self.graph.named(name)
         if self.device:
             fields = (
@@ -4149,8 +4483,16 @@ class ClassPadApp:
         colour = ft.Dropdown(
             label=menus.LINE_COLOR,
             value=values.get("colour", self.graph.colour_name(name)),
-            options=[ft.dropdown.Option(c) for c in COLOURS],
+            options=[
+                *(ft.dropdown.Option(c) for c in COLOURS),
+                *(ft.dropdown.Option(c, disabled=True) for c in GREY_COLOURS),
+            ],
         )
+        character, area = (
+            ft.Dropdown(label=label, value="Black", options=[ft.dropdown.Option("Black")],
+                        disabled=True)
+            for label in (menus.CHARACTER_COLOR, menus.AREA_COLOR)
+        )  # fmt: skip
 
         def done(_: object) -> None:
             self.page.pop_dialog()
@@ -4159,7 +4501,7 @@ class ClassPadApp:
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(menus.STYLE_SETTINGS),
-            content=ft.Column([plot, colour], tight=True, spacing=12),
+            content=ft.Column([character, plot, colour, area], tight=True, spacing=12),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),
@@ -4231,7 +4573,7 @@ class ClassPadApp:
             gate.ran()
 
     def _press(self, key: kb.Key) -> None:
-        if self._hard_action(key.action):
+        if self._chosen_key(key) or self._hard_action(key.action):
             return
         if self.two_d and key.action not in (kb.EXE, kb.CAPS, kb.PASTE):
             self._press_2d(key)
@@ -4343,14 +4685,19 @@ class ClassPadApp:
 
     def _graph_has_arrows(self, action: str) -> bool:
         """A cursor key while the graph is the active window and nothing on it takes them (a
-        G-Solve that found nothing, say): it does nothing [TBC: the device may scroll the
-        graph; check 3, part O]. It never moves the Graph Editor's line or its caret, which
-        took the window from the graph (Simon, 2026-12-05)."""
-        return (
-            action in (kb.LEFT, kb.RIGHT, kb.UP, kb.DOWN)
-            and self.app_name == GRAPH_APP
-            and self.active_window == menus.GRAPH_WINDOW
-        )
+        G-Solve that found nothing, say): it pans the view a step, ◀ to the left and ▲ up
+        (check 3, O19; a scale mark a press, which fits the ▲ seen). It never moves the Graph
+        Editor's line or its caret, which took the window from the graph (Simon, 2026-12-05)."""
+        steps = {kb.LEFT: (-1, 0), kb.RIGHT: (1, 0), kb.UP: (0, 1), kb.DOWN: (0, -1)}
+        if action not in steps or self.app_name != GRAPH_APP:
+            return False
+        if self.active_window != menus.GRAPH_WINDOW:
+            return False
+        across, up = steps[action]
+        w, scales = self.graph.window, self.graph.scales
+        dx, dy = across * scales.x, up * scales.y
+        self.set_window(Window(w.x_min + dx, w.x_max + dx, w.y_min + dy, w.y_max + dy))
+        return True
 
     def _clear_key(self) -> None:
         """Clear: Break during a calculation, else an empty entry line."""
@@ -4363,6 +4710,11 @@ class ClassPadApp:
             self._change_entry("", 0)
 
     def _move_caret(self, step: int) -> None:
+        chosen = self._chosen()
+        if chosen is not None:  # ▶ (or ◀) on a selected entry: a cursor in it, at the end
+            if chosen[1] == ENTRY:
+                self.start_editing(chosen[0])
+            return
         if self.two_d:
             self.line2d.move("left" if step < 0 else "right")
             self._draw_entry()
@@ -4383,16 +4735,100 @@ class ClassPadApp:
         if self.app_name == GRAPH_APP:
             self._graph_line(step)
             return
-        count = len(self.area.pairs)
-        at = (count if self.editing is None else self.editing) + step
-        if 0 <= at < count:
-            self.start_editing(at)
-        elif at >= count and self.editing is not None:
-            self.stop_editing()
+        if self.busy or (self.app_name != MAIN_APP):
+            return
+        chosen = history_model.moved(self._chosen(), self.editing, len(self.area.pairs), step)
+        if self.editing is not None:  # the change is left: the entry stays as it was
+            self.editing = None
+            self._set_entry("", field=self.entry)
+        self.choose(chosen)
+
+    # ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------
+
+    def _chosen(self) -> history_model.Chosen | None:
+        """The history's selected entry or result, while Main's entry line is not changing one."""
+        chosen = self.chosen
+        if chosen is None or self.app_name != MAIN_APP or self.editing is not None:
+            return None
+        return chosen if 0 <= chosen[0] < len(self.area.pairs) else None
+
+    def choose(self, chosen: history_model.Chosen | None) -> None:
+        """Select a history entry or result (None: the entry line again)."""
+        if self.busy:
+            return
+        if chosen is not None and self.editing is not None:
+            self.editing = None
+            self._set_entry("", field=self.entry)
+        self.chosen = chosen
+        self.refresh()
+
+    def _chosen_key(self, key: kb.Key) -> bool:
+        """A key while a history entry or result is selected; False for one that acts as
+        usual (the cursor keys, the keyboards, Settings). EXE calculates the pair again in its
+        place; ⌫ on an entry deletes it, leaving its line empty to type in; ⌫ on a result and
+        a typing key do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
+        chosen = self._chosen()
+        if chosen is None:
+            return False
+        index, part = chosen
+        pair = self.area.pairs[index]
+        action = key.action
+        if action == kb.EXE:
+            self.rerun(index, part)
+        elif action == kb.BACKSPACE:
+            if part == ENTRY:
+                self.start_editing(index, "")
+        elif action in (kb.CLEAR, kb.ESC):
+            self.choose(None)
+        elif action == kb.COPY:
+            self.shell.copy(pair.entry if part == ENTRY else pair.error or pair.text)
+        elif action:
+            return False
+        return True
+
+    def rerun(self, index: int, part: str = ENTRY) -> None:
+        """EXE on a selected entry: the pair is calculated again in its place, in the settings
+        now (CT22: Real to Cplx), and those below it. On a selected result the pair's entry is
+        calculated again as a new pair at the bottom, the selected pair left as it was, as the
+        emulator does (check 4, P9)."""
+        if self.busy:
+            return
+        self.chosen = None
+        self.busy = True
+        self.refresh()
+        at = index if part == ENTRY else None
+        self.page.run_task(self._execute, self.area.pairs[index].entry, at)
+
+    def convert_chosen(self) -> None:
+        """0.5⇄½: the selected result as a fraction or a decimal, in its place; the Basic
+        Format stays (CT25). With nothing selected it does nothing."""
+        chosen = self._chosen()
+        if chosen is None or chosen[1] != RESULT or self.busy:
+            return
+        self.busy = True
+        self.refresh()
+
+        async def convert() -> None:
+            try:
+                await self.area.convert(chosen[0], self.calculator)
+            finally:
+                self.busy = False
+                self.refresh()
+
+        self.page.run_task(convert)
+
+    def _field_changed(self) -> None:
+        """The line input field changed by a computer's typing: a history selection ends."""
+        if self.chosen is not None and self.field is self.entry:
+            self.chosen = None
+            self.refresh()
+        self._lesson_moved()
 
     def _escape(self) -> None:
         if self.editing is not None:
             self.stop_editing()
+        elif self._chosen() is not None:
+            self.choose(None)
 
     async def _paste(self) -> None:
         pasted = await self.shell.pasted()
@@ -4497,35 +4933,58 @@ class ClassPadApp:
     def open_graph_format(
         self, values: dict[str, str] | None = None
     ) -> ft.AlertDialog | ScreenForm:
-        """⚙ ▸ Graph Format: Labels, the axes' names on the graph (on at first, as on the
-        device: user's guide p. 36). The device's other settings there are not built yet."""
-        on = (values or {}).get("labels", "1" if self.graph_labels_on else "0")
+        """⚙ ▸ Graph Format: Axes (On, Off, Number), Grid (On: dots, Off, Line) and Labels,
+        the axes' names, in the device's order; it starts with Number, Line and Labels on
+        (user's guide p. 36; check 3, O14). The device's other settings are not built yet."""
+        look = self.graph_format
+        values = values or {}
+        axes_value = values.get("axes", look.axes)
+        grid_value = values.get("grid", look.grid)
+        on = values.get("labels", "1" if look.labels else "0")
         if self.device:
 
             def check(chosen: dict[str, str]) -> Callable[[], object]:
                 def done() -> None:
-                    self.graph_labels_on = chosen["labels"] == "1"
+                    self.graph_format = GraphFormat(
+                        chosen["labels"] == "1", chosen["axes"], chosen["grid"]
+                    )
                     self.refresh()
 
                 return done
 
             return self._open_screen(
                 menus.GRAPH_FORMAT,
-                (Field("labels", menus.LABELS, on, toggle=True),),
+                (
+                    Field("axes", menus.AXES, axes_value, choices=menus.AXES_CHOICES),
+                    Field("grid", menus.GRID, grid_value, choices=menus.GRID_CHOICES),
+                    Field("labels", menus.LABELS, on, toggle=True),
+                ),
                 check,
                 elsewhere=self.open_graph_format,
             )
+        axes = ft.Dropdown(
+            label=menus.AXES,
+            value=axes_value,
+            options=[ft.dropdown.Option(key, text) for key, text in menus.AXES_CHOICES],
+        )
+        grid = ft.Dropdown(
+            label=menus.GRID,
+            value=grid_value,
+            options=[ft.dropdown.Option(key, text) for key, text in menus.GRID_CHOICES],
+        )
         labels = ft.Checkbox(label=menus.LABELS, value=on == "1")
 
         def done(_: object) -> None:
             self.page.pop_dialog()
-            self.graph_labels_on = bool(labels.value)
+            self.graph_format = GraphFormat(
+                bool(labels.value), axes.value or look.axes, grid.value or look.grid
+            )
             self.refresh()
 
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(menus.GRAPH_FORMAT),
-            content=ft.Column([labels], tight=True),
+            content=ft.Column([axes, grid, labels], tight=True),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),
@@ -4606,7 +5065,8 @@ class ClassPadApp:
         if item.command == menus.CLEAR_VARIABLES:  # Action > Command's last item is Edit's
             self.edit_action("clear_variables")
             return
-        self.press(kb.Key(item.label, item.text))
+        # Its text, even in 2D input: ∫ types `∫(`, not Math2's template (tutorials check CT16)
+        self.press(kb.Key(item.text, item.text))
 
     def interact(self, command: str) -> None:
         """Interactive: the command takes the place of the selected part of the entry line, or
@@ -4718,12 +5178,14 @@ class ClassPadApp:
         self.calculator.settings = basic_format.toggled(self.calculator.settings, item)
         self.refresh()
 
-    def start_editing(self, index: int) -> None:
+    def start_editing(self, index: int, text: str | None = None) -> None:
+        """A cursor in history entry `index` (a tap, or ▶ on it selected): it is changed in
+        place; `text` replaces it (⌫ on it selected leaves it empty)."""
         if self.busy:
             return
-        self.editing = index
+        self.editing, self.chosen = index, None
         self.refresh()
-        self._set_entry(self.area.pairs[index].entry, field=self.entry)
+        self._set_entry(self.area.pairs[index].entry if text is None else text, field=self.entry)
 
     def stop_editing(self) -> None:
         self.editing = None
@@ -4734,10 +5196,15 @@ class ClassPadApp:
         text = self.entry_text().strip()
         if text and text[0] in CLASSPAD.syntax.ans_before:
             text = "ans" + text  # as the device shows it; the 2D line has put it in already
-        return sequences.as_calls(text)  # the Advance keyboard's `aₙ₊₁` is `a(n+1)`
+        return text  # a sequence's `aₙ₊₁` is kept as typed: the engine reads it as `a(n+1)`
 
     def execute(self) -> None:
-        """EXE: calculate the entry line, or the entry being changed and those below it."""
+        """EXE: calculate the entry line, or the entry being changed and those below it, or the
+        selected pair again in its place."""
+        chosen = self._chosen()
+        if chosen is not None:
+            self.rerun(*chosen)
+            return
         text = self._to_calculate()
         if not text or self.busy:
             return
@@ -4780,8 +5247,9 @@ class ClassPadApp:
                     text, self.calculator, line=self.line_input, refused=True
                 )
                 if pair.error is not None:
-                    # an error dialog; the entry stays in the entry line, not run (check 2, G3)
-                    self.shell.notice("Error", pair.error)
+                    # an error dialog titled ERROR!; the entry stays in the entry line, not run
+                    # (check 2, G3; check 3, M5)
+                    self.shell.notice(gsolve.ERROR_TITLE, pair.error)
                     if pair not in self.area.pairs:
                         return
             else:
@@ -4816,7 +5284,8 @@ class ClassPadApp:
             name,
             self.calculator.settings,
             self.area.entries(),
-            [document.Graph(f.name, f.expression, f.checked, f.style, f.colour)
+            [document.Graph(f.name, f.expression, f.checked, f.style, f.colour, f.kind,
+                            f.expression2)
              for f in self.graph.functions if f.expression],
             (w.x_min, w.x_max, w.y_min, w.y_max),
             table=None if self.table_input == TableInput() else (
@@ -4825,7 +5294,8 @@ class ClassPadApp:
             scales=None if self.graph.scales == DEFAULT_SCALES else (
                 self.graph.scales.x, self.graph.scales.y
             ),
-            labels=self.graph_labels_on,
+            graph_format=self.graph_format,
+            theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
             compact=compact,
         )  # fmt: skip
 
@@ -4863,19 +5333,21 @@ class ClassPadApp:
     async def _open(self, kept: document.Saved) -> None:
         """Replace the history and the variables with a document's, calculating each entry."""
         self.busy = True
-        self.editing = None
+        self.editing, self.chosen = None, None  # an old selection would name a new pair
         self._set_entry("", field=self.entry)
+        self.graph_part2, self.type_palette_open = False, False  # no hidden yt row (review)
         self.refresh()
         try:
             await self.calculator.restart(kept.settings)
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
-            self.graph = GraphTable()
+            self.graph = GraphTable(picture={})
             self.analysis = None  # the old document's answers
             self.shaded = []
             self.clear_sketches()
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
             self.graph.scales = Scales(*kept.scales) if kept.scales else DEFAULT_SCALES
+            self.graph.theta = kept.theta or DEFAULT_THETA
             self.original_window, self.previous_window = self.graph.window, None
             self.original_scales = self.graph.scales
             self.table_typed = {}
@@ -4886,9 +5358,11 @@ class ClassPadApp:
                 function = self.graph.named(saved.name)
                 function.expression, function.checked = saved.expression, saved.checked
                 function.style, function.colour = saved.style, saved.colour
-            self.graph_labels_on = kept.labels
+                function.kind, function.expression2 = saved.kind, saved.expression2
+            self.graph_format = kept.graph_format
             self._fill_graph_fields()
             await self._define_graphs()
+            self.graph.draw()  # an opened document's graphs are drawn
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
         finally:
             self.busy = False
@@ -4916,17 +5390,21 @@ class ClassPadApp:
             self.saved.save_as()
 
     def import_file(self) -> None:
-        """Import file…: open a `.cassim.json` file, asking first if work would be lost."""
+        """Import file…: open a `.cassim` file (or an old `.cassim.json` one), asking first if
+        work would be lost."""
         if not self.busy and not self._in_lesson():
             self.saved.ask_discard(lambda: self.page.run_task(self._import_file))
 
     async def _import_file(self) -> None:
         try:
-            text = await self.shell.pick_file(("json",), "Import a document")
+            text = await self.shell.pick_file(OPEN_EXTENSIONS, "Import a document")
         except UnicodeDecodeError:
             self.shell.notice("Import file", "That file is not a CASSim document.")
             return
         if text is None:
+            return
+        if is_tutorial(text):  # a tutorial file: for My tutorials (decision 0050)
+            await self.tutorials.import_text(text)
             return
         try:
             kept = document.loads(text)
@@ -4996,11 +5474,11 @@ class ClassPadApp:
         )
 
     async def export_file(self) -> None:
-        """Export file…: download the document as `.cassim.json`."""
+        """Export file…: download the document as `<name>.c.cassim` (decision 0049)."""
         if self.busy:  # half calculated: the file would hold part of the document
             return
         await self.shell.save_file(
-            f"{self.doc_name}{SUFFIX}",
+            devices.export_name(self.doc_name, document.DEVICE_ID),
             self._dump(self.doc_name, compact=False),
             "Export document",
         )
@@ -5022,7 +5500,7 @@ class ClassPadApp:
         if self.busy or self._in_lesson():
             return
         self.area.clear()
-        self.editing = None
+        self.editing, self.chosen = None, None  # the old selection goes with the history
         self._set_entry("", field=self.entry)
         self.refresh()
 
@@ -5030,6 +5508,17 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _trace_guides(window: Window, x: float, y: float, width: float, height: float) -> Segments:
+    """Trace's dotted lines from the point across to the y axis and down to the x axis, with
+    any Grid setting (check 4, Q1 and Q2); for a point off screen, the whole height (Q3)."""
+    ax, ay = window.to_screen(0, 0, width, height)
+    ax, ay = min(max(ax, 0.0), width), min(max(ay, 0.0), height)
+    guides: tuple[tuple[float, float], ...] = ((x, min(max(y, 0.0), height)), (x, ay))
+    if 0 <= y <= height:
+        guides = ((ax, y), (x, y), *guides)
+    return Segments(guides, Stroke("ink", 1.0, dotted=True))
 
 
 _SAME_SPOT = 2.0  # pixels: Line's second tap closer than this to the first is not an end
@@ -5181,9 +5670,11 @@ def _graph_colours(theme: Theme) -> dict[str, str]:
     colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
     colours["curve6"], colours["curve7"] = theme.graph_cyan, theme.graph_yellow  # Line Color
     colours["screen"] = theme.screen  # the readout's strip
+    colours[GRID_COLOUR] = theme.graph_cyan  # the grid, cyan (check 4, P13)
     colours["sketch"] = theme.graph_green  # Sketch's ink, green as on the device
+    colours["fixed"] = theme.graph_red  # a point Trace's EXE leaves (check 3, N3)
     colours["pointer"] = theme.graph_magenta  # the pointer's cross and Zoom Box's rectangle
-    colours["chosen"] = theme.graph_magenta  # the graph G-Solve offers to pick [TBC]
+    colours["chosen"] = theme.graph_yellow  # the graph G-Solve offers to pick (check 3, N4)
     return colours
 
 

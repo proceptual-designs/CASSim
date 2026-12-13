@@ -50,6 +50,9 @@ TEMPLATES: dict[str, str] = {
     "[■;■]": "matrix:2,1",
     "[■■;■■]": "matrix:2,2",
     "{■■": "piecewise:2",
+    "{■": "solve_system",
+    "ℱ": "fourier",  # noqa: RUF001 (the key's own label) F□(□)[□] (check 3, N14)
+    "Γ": "gamma",  # two equations and a box for the variables (tutorials check, CT14)
 }
 # The boxes ▶ goes through, in order, where they are not simply the template's slots in turn:
 # an integral's integrand then its variable, its bounds only by a tap (check 2, K4); a sum's and
@@ -60,6 +63,7 @@ WALKS: dict[Kind, tuple[int, ...]] = {
     Kind.SUM: (0, 1, 3),
     Kind.PRODUCT: (0, 1, 3),
     Kind.LIMIT: (0, 1, 3),
+    Kind.SOLVE_SYSTEM: (0, 1, 2),  # from row 2 to the variables seen (CT14); from row 1 a guess
 }
 # The boxes ▲ and ▼ go between (`Editor2D.up`): lower bound, upper bound, and the body that a
 # bound goes back to
@@ -93,6 +97,7 @@ KEYMAP: dict[str, Binding] = {
     "ctrl+z": Binding("undo"),
     "ctrl+y": Binding("redo"),  # Ctrl+Shift+Z too: the app names it so
 }
+_VARIABLES = 2  # the simultaneous equations template's box after the bar
 _MARK = chr(0xFFFF)  # stands for the selection while the line round it is written
 
 
@@ -158,12 +163,27 @@ class ClassPadEditor(Editor):
             self.pos = 0
 
     def up(self) -> None:
-        if not self._to_bound(up=True):
+        if not (self._to_row(up=True) or self._to_bound(up=True)):
             super().up()
 
     def down(self) -> None:
-        if not self._to_bound(up=False):
+        if not (self._to_row(up=False) or self._to_bound(up=False)):
             super().down()
+
+    def _to_row(self, *, up: bool) -> bool:
+        """▲ and ▼ between the simultaneous equations' two rows (▼ from row 1 goes to row 2:
+        CT14); in the variables' box they do nothing (a guess)."""
+        if not self.path or self.cell_sel is not None:
+            return False
+        if self._parent().kind is not Kind.SOLVE_SYSTEM:
+            return False
+        index, slot = self.path[-1]
+        target = slot if slot == _VARIABLES else (0 if up else 1)
+        if target != slot:
+            self._unselect()
+            self.path[-1] = (index, target)
+            self.pos = min(self.pos, len(self.row()))
+        return True
 
     def _to_bound(self, *, up: bool) -> bool:
         """▲ and ▼ in an integral, a sum or a product: from its body ▲ goes to the upper bound

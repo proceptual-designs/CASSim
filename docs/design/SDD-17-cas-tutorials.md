@@ -251,6 +251,8 @@ Progress (which lessons are finished, the place in the open one, the mode and th
 
 Where a route is CASSim's reading and not yet the emulator's: Solve simultaneous equations types `solve({…},{…})`, a route the device has, because the 2D brace template is not built (the `{■` key types `{`); Normal and binomial probabilities uses Action's commands and typing, since Interactive's dialogs are not judged in a lesson; Complex solutions leaves compToPol out, to stay short. The routes are rows CT9 to CT27 of `classpad-tutorials-check.md` in the evidence repository. The General lessons wait for the Statistics application.
 
+**Built (2026-12-12), twenty-four more ClassPad lessons, all in Main, one topic each and none depending on another:** for Specialist, a differential equation (`dSolve`); vectors: the dot product and the angle between vectors, where two lines meet in space, the angle between two lines, the distance from a point to a plane; complex numbers: modulus, argument and polar form, the roots of a complex number, factorising a polynomial over the complex numbers, a locus written in x and y. For Methods and Specialist, probability in the exams' style: a value from a normal probability (`invNormCDf`), binomial at least one, a conditional normal probability, an unknown mean, expected value and variance from two lists, a discrete distribution with an unknown; then exponential and logarithm equations, trig equations on an interval, stationary points, tangent and normal lines, an antiderivative, the area between two curves. For General, matrices and simultaneous equations, right-angled triangles and the summary statistics of a list (the quartiles wait for `Q1` and `Q3`). They add the categories Trigonometry, Vectors, Matrices and Statistics, and need no new acts or checks. Not written, as CASSim's ClassPad lacks the feature: slope fields and graphs of differential equations (the DiffEq Graph application), sliders (Dynamic Graph), a locus drawn in Graph & Table (only `y=` and the other function types draw), and the quartiles. Where a route is CASSim's reading: `invNormCDf` is typed without its tail argument (Left), as a lesson cannot type a quote; a vector is typed `[2,-1,2]` with Math3's bracket key; a locus's modulus is expanded with x and y taken as real. The routes are rows CT28 to CT52 of `classpad-tutorials-check.md`.
+
 ### 8.3 Checking a route on the real software
 
 A route is the device's behaviour, so it should be the route the real calculator takes. Each lesson's keys are run once on the makers' software on Simon's machine (the `nspire-solver` and `classpad-solver` skills, from the emulator check lists in the evidence repository); `checked` records when. A lesson not yet checked is offered as it is, with no note to the student (section 14, item 5); an error found later is fixed then. Where CASSim's route differs from the device's because something is not built, the lesson is not written yet.
@@ -260,10 +262,15 @@ A route is the device's behaviour, so it should be the route the real calculator
 ```
 cassim/device/lessons.py        Lesson, Step, Act, Done, Start, Challenge; Session (the gate's
                                 answers, Back, the route still to do); pure Python, no Flet
+cassim/device/lesson_file.py    the tutorial file: lessons read and written as JSON (section 15)
+cassim/device/tutorial_check.py the checker: a lesson's names against a device, its route played
 cassim/app/tutorials_panel.py   the panel and the phone strip: one for every app (SDD-15)
-devices/nspire/lessons.py       the Nspire's lessons (data) and its named checks
+cassim/app/my_tutorials.py      imported tutorials: Import, keep, list, Remove (section 15)
+devices/nspire/lessons.json     the Nspire's lessons, as a tutorial file
+devices/nspire/lessons.py       the run of an Nspire lesson, its named checks and vocabulary
 devices/nspire/ui/...           the gate hook, the glow, the lesson layout
-devices/classpad/lessons.py     the ClassPad's lessons (data) and its named checks
+devices/classpad/lessons.json   the ClassPad's lessons, as a tutorial file
+devices/classpad/lessons.py     the ClassPad's menu lookups, named checks and vocabulary
 devices/classpad/ui/...         act(), the gate hook, the glow, the lesson layout
 ```
 
@@ -301,6 +308,8 @@ Proposed, as Should (the device tutorials are an extra, like Scientific's). They
 ## 12. First lessons
 
 **Built for the Nspire (2026-12-05):** all six Getting started lessons and every Methods and Specialist lesson in the table below (`devices/nspire/lessons.py`); the first four Getting started lessons were checked on the emulator (2026-12-04), the rest are in the check list's rows T7 onward. The ClassPad has its four (section 8.2). The General lessons are not written yet (section 14, items 6 and 7).
+
+**More Nspire lessons (2026-12-12):** twenty more, each on one topic and independent of the others, so any can be dropped: Algebra (exponential and trigonometric equations, an inverse function; for Specialist modulus, conjugate and reciprocal, roots of a complex number, a polynomial factorised over the complex numbers), Calculus (a local maximum, a tangent, an antiderivative, area between curves; a differential equation for Specialist), Probability (inverse normal, a discrete distribution's mean and variance, a conditional normal probability, how many trials), Vectors for Specialist (length, dot and cross products; the angle between two lines; where a line meets a plane) and, for General, Recursion and finance (a recurrence relation, loan repayments). Their routes are in the check list's rows after T21. Left for when CASSim has them: slope fields and Diff eq graphs, sliders, Relation graphs (complex loci), parametric graphs.
 
 Short lessons: three to seven steps and at most about four results, so that Back stays quick and a lesson fits a few minutes of a class. Each belongs to a course list; a lesson can be in more than one. Titles are CASSim's own.
 
@@ -368,3 +377,14 @@ Where a line here differs from a section above, this line stands; the section is
 7. **The first course:** Methods first, then General on the Nspire, then Specialist's extras: agreed.
 
 **Later:** name the courses more generally than Methods, Specialist and General, so the lessons are not tied to the Victorian and Australian curriculum.
+
+## 15. Custom tutorials (decision 0050)
+
+Teachers, and students, can write a tutorial as a file, share it and import it into Noether or Cauchy. Decision 0050 holds the details; in short:
+
+- **The file** is JSON: `"format": "cassim-tutorial"`, `"version": 1`, the one app it is for (`"device": "nspire"` or `"classpad"`) and one or more lessons in the section 5 model, written as data: each act is one of `key`, `soft`, `menu`, `type`, `tap`, `fill`, `point`, each outcome one of `entry`, `result`, `holds` (or none: the route's last act). A lesson may hold guided steps and a Test me challenge. Files are named as documents are (`quadratics.n.cassim`); Import tells a tutorial from a document by `format`.
+- **The built-in lessons are in the same format**, in `lessons.json` in each device's package, read by the same codec (`cassim.device.lesson_file`). Section 9's "the lessons (data)" are now these files; `lessons.py` keeps the run of a lesson, the named checks and the device's vocabulary.
+- **The checker** (`cassim.device.tutorial_check`) reads a lesson against the device's `Vocabulary` (keys, soft keys, menu paths, checks, taps, start pages) and can play its route on a runner, as section 10's route-running tests do. Every message names the lesson and the step. Import checks names only; the tests play every built-in lesson, and the author plays an imported one with Show me.
+- **In the app:** the panel's title row has a ⋯ menu with Import tutorial… and Remove this tutorial (SDD-15: greyed, not hidden, when it cannot be chosen; both greyed during a lesson). Doc ▸ Import file… hands a tutorial file to the panel. Imported lessons are kept in the app's storage, listed after the built-in ones as "My tutorials: <title>", with ids `mine/<id>` so they never clash; progress works as for the built-in lessons. A file that does not fit is refused with the checker's messages; a lesson already kept is replaced only after asking; Remove asks first.
+- **Help:** the wiki page "Writing tutorials" sets out the format with a complete example per app (the tests import and play both), and the help site serves the JSON Schema, `cassim-tutorial.schema.json`.
+- **Later slices:** a share link carrying a tutorial; Record, in the ⋯ menu, writing a lesson from what the author does.

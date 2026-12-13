@@ -6,11 +6,13 @@ CASSim's own where the device's are not known.
 """
 
 from cassim.core.errors import (
+    ARGUMENT,
     CAS_RESTRICTED,
     DATA_TYPE,
     DIMENSION,
     DIMENSION_MISMATCH,
     DOMAIN,
+    IMPLIED_MULTIPLY,
     INVALID_INPUT,
     INVALID_LIST_OR_MATRIX,
     MEMORY,
@@ -34,6 +36,7 @@ from cassim.core.errors import (
 )
 
 MESSAGES: dict[int, str] = {
+    ARGUMENT: "Argument error",
     SYNTAX: "Syntax error",
     MISSING_OPEN_PAREN: "Missing (",
     MISSING_CLOSE_PAREN: "Missing )",
@@ -61,4 +64,5 @@ MESSAGES: dict[int, str] = {
     ),
     INVALID_INPUT: "Cannot accept change: Invalid input.",
     NON_REAL: "Non-real result",
+    IMPLIED_MULTIPLY: "Invalid implied multiply",
 }

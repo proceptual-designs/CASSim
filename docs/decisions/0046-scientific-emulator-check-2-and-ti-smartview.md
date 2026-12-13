@@ -1,6 +1,6 @@
 # 0046: CASSim Scientific follows emulator check 2 and TI-SmartView; one generic TI-30X
 
-Status: accepted 2026-12-05 (Simon). Requirements: FR-FX-DSP-002, FR-FX-DSP-004, FR-FX-DSP-006, FR-FX-DSP-008, FR-FX-FNC-002, FR-FX-FNC-005, FR-FX-FNC-006, FR-FX-FNC-008, FR-FX-STA-001, FR-FX-UI-005, FR-FX-UI-008. Changes decision 0041 (items 4 and 5, and the 10s percent rule it repeated), SDD-14 and the SRS rows named here.
+Status: accepted 2026-12-05 (Simon); check 3 added 2026-12-11. Requirements: FR-FX-DSP-002, FR-FX-DSP-004, FR-FX-DSP-006, FR-FX-DSP-008, FR-FX-FNC-002, FR-FX-FNC-005, FR-FX-FNC-006, FR-FX-FNC-008, FR-FX-STA-001, FR-FX-UI-005, FR-FX-UI-008. Changes decision 0041 (items 4 and 5, and the 10s percent rule it repeated), SDD-14 and the SRS rows named here.
 
 ## Context
 
@@ -50,3 +50,43 @@ Both are emulators, not handhelds. Where they contradicted CASSim, CASSim now fo
 
 - The rows CASSim now guesses (the SX-II's Edit ▸ Ins and multi-statements, the EL's rounding, the TI-34's surds under ◂▸, √8 ÷ 2 on the TI-30XS, quartiles for other frequencies) are in the next check's brief, `docs/testing/emulator-scientific3-brief.md` in the evidence repository.
 - The trailing decimal point the EL-531 and HP 10s show after a whole number (`150.`) is not copied; Simon to decide.
+
+## Check 3 (2026-12-11)
+
+Emulator check 3 (2026-12-10; `docs/testing/emulator-scientific3-results.md` in the evidence repository, shots in `scientific-shots-3/`) ran the rows above on the same emulators. Where it contradicted CASSim, CASSim now follows it, except where Simon decided otherwise (2026-12-11). The tests are `tests/devices/scientific/test_scientific_check3.py` and, for E12, `test_scientific_ui.py`.
+
+Changed:
+
+- **fx-82 history** (A1): ▲ reaches 15 calculations, not 30 (the other calculators keep 30). The emulator's limit is probably memory, not a count; check 4 asks with long entries.
+- **Multi-statements** (A2, A3, B3): ◀ and ▶ do nothing while a statement shows with `Disp`; after the last one they edit the whole entry. An empty statement (`1::2`) is a Syntax ERROR only when = reaches it, so the first = shows `1`; ◀ then puts the cursor on the colon after the empty statement. An entry that starts with `:` is an error at once. The SX-II has the colon too (ALPHA x³), and runs multi-statements as the fx-82 does.
+- **STO on the fx-82 and SX-II** (A4): STO then a letter adds `→A` to the end of the entry and runs it: `2→A` / `2`; `2:A×3` STO A runs `2` (with `Disp`), then `A×3→A` / `6`, and A is 6. After an answer, or on an empty line, it is still `Ans→A`. The SX-II's STO was not seen; CASSim guesses it is the fx-82's.
+- **HP 10s degrees, minutes and seconds** (C8): = on `2°20°30°+0°39°30°` gives the decimal `3`; the ° ' " key then shows the degrees, minutes and seconds, and again the decimal. Simon's decision: they are written `3°0′0″` with the minute and second marks (the emulator shows `3°0°0.`), so every calculator now writes them the same way. This replaces item 1's "the HP 10s keeps ° three times" and that part of FR-FX-DSP-008.
+- **EL-531 ENG** (D8): ENG shows at most ten digits: `624.0000000×10⁻³` with TAB 9, not `624.000000000`. FIX and SCI already matched.
+- **TI-30XS ÷** (E4, E5): ÷ gives a decimal unless the answer has a surd: `√8÷2` is `√2`, `√2÷2` is `√2/2`, but `π÷2` is `1.570796327` and `1÷3` is `0.333333333`. This narrows item 4's "the ÷ key gives a decimal". On the TI-34 surds are decimals anyway.
+- **TI quartiles with frequencies that are not whole** (E8): when the running total equals the position exactly, the quartile is the mean of that value and the next: Q1 of 2, 3, 4 with 0.5, 0.5, 3 is `3.5`. D5 (2, 3, 4 with 1.5, 2, 1) and E9 still give their values.
+- **TI STAT errors** (E11, F10): clear on a `STAT` or `FRQ DOMAIN` error from CALC goes to the data editor with the cursor on L1(1), even when the calculation was started from the home screen; 2nd quit does nothing on that screen. Other errors still go back to the entry.
+- **TI-34 ◂▸** (F3): never gives a surd: √8 stays `2.828427125`. The extra history line each press makes is left for the history change (DEC14).
+- **TI-30XS hyp mark** (E12): it reads `HYP`, as on the EL-531.
+
+Not changed, and why:
+
+- **Trailing point and `'` separators** (C10, D3, D4): the HP 10s and EL-531 show `150.` after a whole number, and the EL-531 writes `1'234'500.`. Simon's decision: CASSim shows `150` and `1234500` (the 10s keeps its commas, `1,234,500`), with no trailing point. This settles the question left under Consequences above.
+- **HP 10s Rec(2,60)** (C5): the emulator stores 0.999999999… (Ans−1 is −1.19×10⁻¹³). CASSim keeps `1`: a floating-point error is not copied.
+- **HP 10s Rec(1,90)** (C4): the emulator showed Syntax ERROR while storing E and F; taken as an emulator fault. CASSim keeps `0`, F `1`.
+- **TI-34 MANSIMP** (F4 to F6): waits for Simon; check 4 asks how unsimplified fractions add, multiply and simplify.
+
+## Check 4 (2026-12-11)
+
+Emulator check 4 (2026-12-11; `docs/testing/emulator-scientific4-results.md` in the evidence repository, shots in `scientific-shots-4/`) asked the questions check 3 left. CASSim now follows it; the tests are `tests/devices/scientific/test_scientific_check4.py`.
+
+Changed:
+
+- **fx-82 and SX-II history** (A1, B3): the history is limited by memory, not a count. The fx-82 reaches 15 short calculations (`26` … `40`) but only 7 long ones (`123456789×987654321` and the like); the SX-II reaches 16 short ones. CASSim models this as an approximation: each calculation costs its entry's length in items plus 14, and the oldest go once the total passes 240 on the fx-82 or 256 on the SX-II. That reproduces all three counts; other lengths are a guess. The other calculators keep 30. This replaces check 3's "15 calculations".
+- **STO on an empty line** (A2): after AC, SHIFT RCL then a letter shows nothing and stores nothing (A keeps its value). STO on an answer is still `Ans→A`. The SX-II is taken to do the same (not seen).
+- **TI-30XS surd order** (E1): in a sum of a surd and a rational the surd comes first: `(1+√2)÷2` is `(√2+1)/2`, stacked. CASSim puts the rational term last on the TI MultiView only; the Casio surds extra keeps `(1+√2)/2` (Simon, 2026-12-11: TI only, as no Casio order was checked).
+- **TI errors** (E2): on `DIVIDE BY 0` (and any other error from the home screen) 2nd quit does nothing; clear goes back to the home screen with the entry (`1÷0`) kept for editing, which CASSim already did. STAT and FRQ DOMAIN errors still go to the data editor (check 3).
+- **EL-531 SET UP** (D1): in NORM1 and NORM2 the menu shows `0:FSE` and an unnumbered `TAB` whose key does nothing; `1:TAB` is offered once FIX, SCI or ENG is set.
+
+Already matched: `Sx=Error` with frequencies that are not whole (E3; σx is given), and A3, B1, B2, F3, F4, F5, F7. Not changed: the TI-30XS showed σx as `0.856956825` (the line fits 16 characters with its `4↑` label); CASSim shows `0.8569568251`.
+
+**TI-34 MANSIMP** (F1, F2, F6): settled by check 4, not built yet (Simon, 2026-12-11: it is built with the TI screen redesign, so the TI display code is reworked once). With MANSIMP, adding and subtracting use the lowest common denominator and do not then simplify: `1/6+1/3` and `2/3−1/6` are `↓3/6`, `1/4+1/6` is `5/12` (already in lowest terms, so no `↓`). Products multiply straight across: `3/4×2/3` is `↓6/12`. ▸simp divides by the smallest prime factor and shows `Fac=` (`Fac=2` `↓3/6`, then `Fac=3` `1/2`); ▸simp n divides by n with no `Fac=` (`6/12▸simp 6` is `1/2`). Mixed numbers are kept (`↓1 2/4`), and `ans×2` after `5/12` is `↓10/12`.

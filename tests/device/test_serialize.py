@@ -9,6 +9,7 @@ from cassim.core.settings import Angle
 from cassim.device.keys import Binding
 from cassim.devices.nspire import runner
 from cassim.devices.nspire.document import Document, PageKind, loads
+from cassim.devices.nspire.pages import PAGES
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.doc import serialize
 from cassim.doc.serialize import SCHEMA, DocumentFileError, dumps, migrate, to_dict
@@ -93,8 +94,10 @@ def test_a_file_for_another_device_is_refused() -> None:
     """FR-PROF-009: a build that does not hold the device opens nothing."""
     data = to_dict(sample())
     data["device"] = "classpad"
-    with pytest.raises(DocumentFileError, match="classpad"):
+    with pytest.raises(DocumentFileError, match="for Cauchy, not Noether"):  # decision 0048
         loads(json.dumps(data))
+    with pytest.raises(DocumentFileError, match="classpad"):  # the shared loader, past Noether
+        serialize.loads(json.dumps(data), PAGES)
 
 
 def test_an_unknown_page_kind_is_not_a_page_type() -> None:
@@ -258,10 +261,11 @@ def test_replay_steps_is_the_public_replay_interface() -> None:
 
 
 def test_open_and_save_use_only_the_native_format() -> None:
-    """FR-DOC-006: Open and Save read and write `.cassim.json` only; `.tns` is never offered."""
-    document = Document()
-    assert serialize.file_name(document).endswith(".cassim.json")
-    assert serialize.OPEN_EXTENSIONS == ("json",)
+    """FR-DOC-006: Import and Export read and write `.cassim` (and the old `.cassim.json`) only
+    (decision 0049); `.tns` is never offered."""
+    assert serialize.SUFFIX == ".cassim"
+    assert serialize.OLD_SUFFIX == ".cassim.json"
+    assert serialize.OPEN_EXTENSIONS == ("cassim", "json")
     assert "tns" not in serialize.OPEN_EXTENSIONS
     with pytest.raises(DocumentFileError):
         serialize.parse("*TIMLP0601")  # the start of a `.tns` file is not a CASSim document

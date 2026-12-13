@@ -5,12 +5,13 @@ It holds LaTeX and plain text only; the GUI decides fonts, sizes and layout.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from cassim.core.results import Result
-from cassim.device.editor import Node, estimated_width
+from cassim.device.editor import Kind, Node, Template, estimated_width
 from cassim.device.editor_ast import result_latex, result_row, text_ems
 from cassim.device.menu import MenuView
 from cassim.devices.nspire.pages.calculator import calculator_of, calculator_on
@@ -68,7 +69,65 @@ def _result_latex(result: Result) -> str:
     and moved into (decision 0035 stage 3); SymPy's LaTeX is the fallback."""
     if result.error is not None:
         return result.latex
-    return result_latex(result.text) or result.latex
+    return common_logs(result_latex(result.text) or result.latex)
+
+
+# `log(` drawn by the editor tree as a Catalog name, not as part of a longer one
+_PLAIN_LOG = re.compile(r"(?<!\\mathrm\{.\})\\mathrm\{l\}\\mathrm\{o\}\\mathrm\{g\}((?:\\left)?\()")
+
+
+def common_logs(latex: str) -> str:
+    """A one-argument `log(` in a history row drawn `log₁₀(`, as the device draws both the
+    entry and the result once Enter is pressed (emulator run 9, R9-A3). The entry line being
+    typed keeps `log(`."""
+    return _PLAIN_LOG.sub(lambda found: r"\log_{10}" + found[1], latex)
+
+
+def common_log_row(row: Sequence[Node]) -> tuple[Node, ...]:
+    """The tree a history row is drawn from, with each one-argument `log(…)` made the log
+    template with base 10, as `common_logs` does for the LaTeX (R9-A3). A new tree: the one
+    given may be shared (`result_row` is cached)."""
+    out: list[Node] = []
+    index = 0
+    while index < len(row):
+        node = row[index]
+        if isinstance(node, Template):
+            out.append(
+                Template(node.kind, [list(common_log_row(s)) for s in node.slots], node.cols)
+            )
+            index += 1
+            continue
+        end = _log_argument_end(row, index)
+        if end is None:
+            out.append(node)
+            index += 1
+            continue
+        argument = list(common_log_row(row[index + 4 : end]))
+        out.append(Template(Kind.LOG, [["1", "0"], argument]))
+        index = end + 1
+    return tuple(out)
+
+
+def _log_argument_end(row: Sequence[Node], index: int) -> int | None:
+    """Where the `)` closing a one-argument `log(` that starts at `index` is, or None when
+    `log(` does not start there, is the end of a longer name, or has a second argument."""
+    if [*row[index : index + 4]] != ["l", "o", "g", "("]:
+        return None
+    before = row[index - 1] if index else None
+    if isinstance(before, str) and (before.isalnum() or before == "_"):
+        return None
+    depth = 0
+    for at in range(index + 3, len(row)):
+        node = row[at]
+        if node in ("(", "[", "{"):
+            depth += 1
+        elif node in (")", "]", "}"):
+            depth -= 1
+            if depth == 0:
+                return at
+        elif node == "," and depth == 1:
+            return None
+    return None
 
 
 def page_name(page: Page, names: Mapping[str, str] | None = None) -> str:
@@ -152,7 +211,7 @@ def render(
     for index, entry in enumerate(page.history):
         for kind in ("entry", "result"):
             picked = page.recall == (index, kind)
-            latex = entry.latex if kind == "entry" else _result_latex(entry.result)
+            latex = common_logs(entry.latex) if kind == "entry" else _result_latex(entry.result)
             text = entry.text if kind == "entry" else entry.result.text
             editor = page.recall_editor
             part = picked and page.recall_touched and editor is not None
@@ -166,11 +225,12 @@ def render(
                 row = tuple(editor.root)
             elif kind == "entry" and entry.nodes:
                 width = estimated_width(list(entry.nodes))
-                row = tuple(entry.nodes)
+                row = common_log_row(entry.nodes)
             else:
                 width = text_ems(text)
                 if kind == "result" and entry.result.error is None:
-                    row = result_row(text)
+                    found = result_row(text)
+                    row = None if found is None else common_log_row(found)
             shown = latex or rf"\text{{{text}}}"
             lines.append(
                 Line(

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import layouts
+from cassim.devices.scientific import layouts, ti, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.state import ScientificState
 
@@ -105,6 +105,18 @@ def _value_is(target: float) -> Callable[[ScientificState], bool]:
     """The last answer has this value, whatever form the display shows it in (a natural display
     shows 1/2 where a linear one shows 0.5)."""
     return _ans_close(target, rel=1e-9)
+
+
+def _fixed_to(places: int, value: float) -> Callable[[ScientificState], bool]:
+    def check(state: ScientificState) -> bool:
+        fixed = state.setup.disp == "Fix" and state.setup.digits == places
+        return fixed and _ans_close(value)(state)
+
+    return check
+
+
+def _angle_then(angle: str, value: float) -> Callable[[ScientificState], bool]:
+    return lambda state: state.setup.angle == angle and _ans_close(value)(state)
 
 
 def _settings_reset_memories_kept(state: ScientificState) -> bool:
@@ -383,6 +395,43 @@ LESSONS: tuple[Lesson, ...] = (
         ),
         answer="72",
         challenge=Challenge("Store 7 in B, then work out B².", _ans_close(49.0), "49"),
+    ),
+    Lesson(
+        id="fix",
+        title="Rounding to decimal places (Fix)",
+        category="Settings",
+        problem="Show 100 ÷ 7 to three decimal places.",
+        steps=(
+            Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} for SETUP."),
+            Step(("6",), "Press 6 for Fix.", "Fix shows every answer to the same places."),
+            Step(("3",), "Press 3 for three decimal places.", "FIX lights at the top."),
+            Step(("1", "0", "0", k.DIV, "7", k.EQ), "Type 100 ÷ 7 and press {EQ}."),
+        ),
+        answer="14.286",
+        challenge=Challenge(
+            "Show 22 ÷ 7 to two decimal places.", _fixed_to(2, 22 / 7), "3.14 in Fix 2"
+        ),
+    ),
+    Lesson(
+        id="angle",
+        title="Changing the angle unit",
+        category="Trigonometry",
+        problem="Find sin(π/6) with the angle in radians.",
+        steps=(
+            Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} for SETUP."),
+            Step(("4",), "Press 4 for Rad.", "R lights at the top: angles are in radians."),
+            Step(
+                (k.SIN, k.SHIFT, k.EXP, k.DIV, "6", k.EQ),
+                "Press {SIN}, then {SHIFT EXP} for π, ÷ 6, and {EQ}.",
+            ),
+        ),
+        answer="0.5",
+        challenge=Challenge(
+            "The calculator is in radians. Change it to degrees and find cos 60°.",
+            _angle_then("DEG", 0.5),
+            "0.5 with the angle unit in degrees",
+            start=(k.SHIFT, k.MODE, "4"),
+        ),
     ),
     Lesson(
         id="prime",
@@ -813,18 +862,6 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
 )
 
 
-def _fixed_to(places: int, value: float) -> Callable[[ScientificState], bool]:
-    def check(state: ScientificState) -> bool:
-        fixed = state.setup.disp == "Fix" and state.setup.digits == places
-        return fixed and _ans_close(value)(state)
-
-    return check
-
-
-def _angle_then(angle: str, value: float) -> Callable[[ScientificState], bool]:
-    return lambda state: state.setup.angle == angle and _ans_close(value)(state)
-
-
 PI_OVER_6 = (k.SIN, k.SHIFT, k.EXP, k.DIV, "6", k.EQ)  # sin(π÷6
 
 MS_EXTRA: tuple[Lesson, ...] = (
@@ -952,6 +989,403 @@ SHARP_EXTRA: tuple[Lesson, ...] = (
 )
 
 
+# ---- the TI-30XS and TI-34 MultiView: lists L1 to L3 and 2nd stat (Simon, 2026-12-13) ----------
+# No statistics mode: data goes in the lists ([data]), and 2nd stat works it out from the Home
+# screen. The results are a list (StatVars): ▼ to an item, enter pastes it, enter again works it
+# out. The model is y = ax + b, so a is the slope: the other way round from the Casio's A + Bx.
+
+TI_DATA, TI_STAT, TI_QUIT = "TI_DATA", "TI_STAT", "TI_QUIT"
+
+
+def _ti_list(*values: str, column: str = "L1") -> tuple[Step, ...]:
+    return tuple(
+        Step(
+            (*_keys(value), k.EQ),
+            f"Type {value} and press {{EQ}}.",
+            f"enter stores it in {column} and moves down a row." if i == 0 else "",
+        )
+        for i, value in enumerate(values)
+    )
+
+
+def _ti_pick(item: str, downs: int, what: str, why: str = "") -> tuple[Step, ...]:
+    """▼ to a StatVars item, enter to paste it, enter to work it out."""
+    moves = (Step((k.DOWN,) * downs, f"Press ▼ {downs} times to {item}.", why),) if downs else ()
+    return (
+        *moves,
+        Step((k.EQ,), f"Press {{EQ}} to paste {item} ({what}) on the Home screen."),
+        Step((k.EQ,), "Press {EQ} to work it out."),
+    )
+
+
+TI_CLEAR = (
+    Step((TI_DATA,), "Press {TI_DATA} to open the lists L1, L2 and L3."),
+    Step(
+        (TI_DATA, "4"),
+        "Press {TI_DATA} again, then 4 for Clear ALL.",
+        "Old data stays in the lists until you clear it.",
+    ),
+)
+TI_STATS_1VAR = (
+    Step((TI_STAT,), "Press {TI_STAT} for the STATS menu."),
+    Step(("1",), "Press 1 for 1-Var Stats.", "One variable: a single list of numbers."),
+)
+
+TI_LESSONS: tuple[Lesson, ...] = (
+    Lesson(
+        id="stddev",
+        title="Mean and standard deviation (Sx and σx)",
+        category="Statistics",
+        problem="Find the mean and the sample standard deviation of 12, 15, 18, 22, 25.",
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("12", "15", "18", "22", "25"),
+            *TI_STATS_1VAR,
+            Step(
+                (k.DOWN, k.DOWN),
+                "Press ▼ twice to CALC.",
+                "DATA: L1 is the list; FRQ: ONE counts each value once.",
+            ),
+            Step((k.EQ,), "Press {EQ} to calculate.", "The results are a list: n, x̄, Sx, σx…"),
+            *_ti_pick("Sx", 2, "the sample standard deviation", "Sx divides by n−1; σx by n."),
+        ),
+        answer="5.224940191",
+        challenge=Challenge(
+            "Find Sx for the scores 3, 8, 10, 15.",
+            _ans_close(4.966554809),
+            "4.966554809",
+        ),
+    ),
+    Lesson(
+        id="freqtable",
+        title="Statistics from a frequency table",
+        category="Statistics",
+        problem="Scores 1, 2, 3, 4 occur 5, 12, 8 and 3 times. Find n and the mean.",
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("1", "2", "3", "4"),
+            Step((k.RIGHT,) + (k.UP,) * 4, "Press ▶, then ▲ four times, to the top of L2."),
+            *_ti_list("5", "12", "8", "3", column="L2"),
+            *TI_STATS_1VAR,
+            Step((k.DOWN,), "Press ▼ to the FRQ row."),
+            Step(
+                (k.RIGHT, k.RIGHT, k.EQ),
+                "Press ▶ twice to L2, then {EQ} to choose it.",
+                "FRQ: L2 counts each score as often as L2 says. Left on ONE, the counts are "
+                "ignored.",
+            ),
+            Step((k.EQ,), "Press {EQ} on CALC."),
+            *_ti_pick("n", 0, "the number of scores"),
+            Step((TI_STAT, "3"), "Press {TI_STAT}, then 3 for StatVars, the results again."),
+            *_ti_pick("x̄", 1, "the mean"),
+        ),
+        answer="2.321428571",
+        challenge=Challenge(
+            "Scores 0, 1, 2 occur 4, 10 and 6 times. Find the mean.",
+            _ans_close(1.1),
+            "1.1",
+        ),
+    ),
+    Lesson(
+        id="linreg",
+        title="Correlation and the regression line",
+        category="Bivariate data",
+        problem=(
+            "Fit y = ax + b to (2, 5), (4, 9), (6, 12), (8, 17), (10, 20); find r and ŷ at x = 7."
+        ),
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("2", "4", "6", "8", "10"),
+            Step((k.RIGHT,) + (k.UP,) * 5, "Press ▶, then ▲ five times, to the top of L2."),
+            *_ti_list("5", "9", "12", "17", "20", column="L2"),
+            Step((TI_STAT,), "Press {TI_STAT} for the STATS menu."),
+            Step(("2",), "Press 2 for 2-Var Stats.", "xDATA: L1 and yDATA: L2 are already chosen."),
+            Step((k.DOWN, k.DOWN, k.EQ), "Press ▼ twice to CALC, then {EQ}."),
+            *_ti_pick(
+                "a",
+                12,
+                "the slope",
+                "On the TI the line is y = ax + b: a is the slope, b the intercept.",
+            ),
+            Step((TI_STAT,), "Press {TI_STAT} again.", "3:StatVars shows the results again."),
+            Step(("3",), "Press 3 for StatVars."),
+            *_ti_pick("r", 14, "the correlation coefficient"),
+            Step((TI_STAT, "3"), "Press {TI_STAT}, then 3 for StatVars."),
+            Step((k.DOWN,) * 16, "Press ▼ 16 times to y′, the predicted y.", "y′ is ŷ."),  # noqa: RUF001
+            Step((k.EQ,), "Press {EQ}: y′( is pasted."),  # noqa: RUF001
+            Step(("7", k.RPAREN, k.EQ), "Type 7, press {RPAREN} and {EQ}.", "y′(7) is ŷ at x = 7."),  # noqa: RUF001
+        ),
+        answer="14.5",
+        challenge=Challenge(
+            "For (1, 3), (2, 5), (3, 8), (4, 9), find the slope a.",
+            _ans_close(2.1),
+            "2.1",
+        ),
+    ),
+)
+
+
+def _ti_table_at(x: float, y: float) -> Callable[[ScientificState], bool]:
+    """The TI-30XS's table on screen with the row x = `x` highlighted, where y is `y`."""
+
+    def check(state: ScientificState) -> bool:
+        if state.screen != "ti_table":
+            return False
+        row = state.ti_table_cursor[0]
+        found = ti_table.row_values(state, row)
+        return found == (x, y)
+
+    return check
+
+
+TI30_TABLE = Lesson(
+    id="table",
+    title="A table of values",
+    category="Functions",
+    problem="Tabulate y = x² − 3 for x = 1 to 5.",
+    dialect="ti",
+    steps=(
+        Step(("TI_TABLE",), "Press {TI_TABLE}.", "y= shows the last function, if there was one."),
+        Step(("TI_VAR", k.X2, k.SUB, "3"), "Press {TI_VAR} for x, then {X2}, {SUB} 3."),
+        Step((k.EQ,), "Press {EQ}.", "TABLE SETUP asks where to start and how far to step."),
+        Step(("1", k.DOWN), "Type 1 for Start and press ▼."),
+        Step((k.DOWN, k.DOWN), "Step is already 1 and Auto is chosen: press ▼ twice to OK."),
+        Step((k.EQ,), "Press {EQ}.", "x and y in two columns, three rows at a time."),
+        Step(
+            (k.DOWN,) * 4,
+            "Press ▼ to scroll down to x = 5.",
+            "The bottom line shows the highlighted value in full.",
+        ),
+    ),
+    answer="",
+    challenge=Challenge(
+        "Make a table of 2x + 1 from 0 and stop on x = 4.",
+        _ti_table_at(4.0, 9.0),
+        "the table of 2x + 1 (Start 0, Step 1) with the row x = 4 highlighted",
+    ),
+)
+
+
+def _ti34_trig() -> dict[str, Lesson]:
+    """The TI-34 has no sin key: sin( and sin⁻¹( are in its trig menu (2nd π)."""
+    by_id = {lesson.id: lesson for lesson in TI_CORE}
+    trig, angle = by_id["trig"], by_id["angle"]
+    return {
+        "trig": dataclasses.replace(
+            trig,
+            steps=(
+                Step(("TI_TRIG", "1"), "Press {TI_TRIG} (2nd π) for TRIG, then 1 for sin(."),
+                Step(("3", "0", k.RPAREN), "Type 30 and close the bracket."),
+                trig.steps[1],
+                Step(("TI_TRIG", "4"), "Press {TI_TRIG}, then 4 for sin⁻¹(."),
+                trig.steps[3],
+            ),
+        ),
+        "angle": dataclasses.replace(
+            angle,
+            steps=(
+                *angle.steps[:3],
+                Step(
+                    ("TI_TRIG", "1", k.SHIFT, k.EXP, k.DIV, "6", k.RPAREN, k.EQ),
+                    "Press {TI_TRIG}, 1 for sin(, then π, ÷ 6, close the bracket and {EQ}.",
+                ),
+            ),
+        ),
+    }
+
+
+# The TI-30XS only: the TI-34's 1-Var Stats has no quartiles (its guidebook lists none)
+TI30_EXTRA: tuple[Lesson, ...] = (
+    Lesson(
+        id="fivenum",
+        title="Five-number summary",
+        category="Statistics",
+        problem="Find min, Q1, median, Q3 and max of 4, 7, 9, 12, 14, 18, 21, 25.",
+        dialect="ti",
+        steps=(
+            *TI_CLEAR,
+            *_ti_list("4", "7", "9", "12", "14", "18", "21", "25"),
+            *TI_STATS_1VAR,
+            Step((k.DOWN, k.DOWN, k.EQ), "Press ▼ twice to CALC, then {EQ}."),
+            Step((k.DOWN,) * 6, "Press ▼ six times to minX, the smallest: 4."),
+            Step((k.DOWN,), "Press ▼ for Q1, the median of the lower half: 8."),
+            Step((k.DOWN,), "Press ▼ for Med, the median: 13."),
+            Step((k.DOWN,), "Press ▼ for Q3, the median of the upper half: 19.5."),
+            Step((k.DOWN,), "Press ▼ for maxX, the largest: 25."),
+            Step((k.EQ, k.EQ), "Press {EQ} twice to paste maxX and work it out."),
+        ),
+        answer="25",
+        challenge=Challenge(
+            "Find Q1 of 2, 5, 6, 9, 11, 14, 20. (The median is left out of both halves.)",
+            _ans_close(5.0),
+            "5",
+        ),
+    ),
+)
+
+
+def _ti_defaults_x_kept(state: ScientificState) -> bool:
+    """The TI's mode screen back to its defaults (DEG, NORM, FLOAT, MATHPRINT), and x still
+    5: put back by hand, not by a reset."""
+    defaults = state.setup == state.default_setup() and state.ti_settings == ti.TiSettings()
+    return defaults and float(state.variables["x"]) == 5  # noqa: PLR2004
+
+
+TI_MESSY = (k.MODE, k.RIGHT, k.EQ, k.DOWN, k.DOWN, k.RIGHT, k.RIGHT, k.RIGHT, k.EQ, TI_QUIT)
+TI_MODE_FIX3 = (
+    Step((k.MODE,), "Press {MODE} for the settings screen.", "Each row is one setting."),
+    Step((k.DOWN, k.DOWN), "Press ▼ twice to the FLOAT row."),
+    Step(
+        (k.RIGHT,) * 4,
+        "Press ▶ four times to 3.",
+        "FLOAT shows the digits an answer needs; a number fixes the places.",
+    ),
+    Step((k.EQ,), "Press {EQ} to choose it.", "The brackets move to [3]."),
+    Step((TI_QUIT,), "Press {TI_QUIT} to go back to the Home screen."),
+)
+
+TI_CORE: tuple[Lesson, ...] = (
+    Lesson(
+        id="reset",
+        title="Resetting the calculator",
+        category="Getting started",
+        problem="Clear every setting, list and memory before a test.",
+        dialect="ti",
+        start=TI_MESSY,
+        steps=(
+            Step(("TI_RESET",), "Press {TI_RESET} (2nd, then 0).", "RESET asks to be sure."),
+            Step(("2",), "Press 2 for Yes.", "Settings, lists and variables all go back."),
+        ),
+        answer="",
+        challenge=Challenge(
+            "Someone has set RAD and 2 decimal places and stored 5 in x. Put the settings back "
+            "on the mode screen, keeping x.",
+            _ti_defaults_x_kept,
+            "DEG and FLOAT again, with x still 5",
+            start=(*TI_MESSY, "5", "TI_STO", "TI_VAR", k.EQ, k.AC),
+        ),
+    ),
+    Lesson(
+        id="fractions",
+        title="Fractions and f◂▸d",
+        category="Number",
+        problem="Work out 2/3 + 3/4 as a fraction and as a decimal.",
+        dialect="ti",
+        steps=(
+            Step(("2",), "Type 2."),
+            Step(("FRAC",), "Press {FRAC} (n/d).", "The cursor moves to the denominator."),
+            Step(("3", k.RIGHT), "Type 3, then ▶ to leave the fraction."),
+            Step((k.ADD, "3", "FRAC", "4", k.RIGHT), "Press {ADD}, then 3 n/d 4 the same way."),
+            Step(
+                (k.EQ,),
+                "Press {EQ}.",
+                "A fraction: 17/12, or 1 5/12 where mixed numbers are set (TI-34 Un/d).",
+            ),
+            Step(("TI_FD", k.EQ), "Press {TI_FD} (f◂▸d), then {EQ}, for the decimal."),
+        ),
+        answer="1.416666667",
+        challenge=Challenge("Work out 5/6 − 1/4.", _value_is(7 / 12), "7/12 (0.5833333333)"),
+    ),
+    Lesson(
+        id="trig",
+        title="Trigonometry",
+        category="Trigonometry",
+        problem="Find sin 30°, then the angle whose sine is 0.5.",
+        dialect="ti",
+        steps=(
+            Step((k.SIN, "3", "0", k.RPAREN), "Press {SIN}, type 30 and close the bracket."),
+            Step((k.EQ,), "Press {EQ}.", "DEG at the top: the angle is in degrees. sin 30° is ½."),
+            Step((k.SHIFT, k.SIN), "Press {SHIFT SIN} for sin⁻¹."),
+            Step(("0", k.DOT, "5", k.RPAREN, k.EQ), "Type 0.5, close the bracket, {EQ}."),
+        ),
+        answer="30",
+        challenge=Challenge("Find cos 60°.", _value_is(0.5), "1/2 (0.5)"),
+    ),
+    Lesson(
+        id="percent",
+        title="Percentage increase",
+        category="Number",
+        problem="Increase $250 by 15%.",
+        dialect="ti",
+        steps=(
+            Step(
+                ("2", "5", "0", k.ADD, "2", "5", "0", k.MUL, "1", "5"),
+                "Type 250 + 250 × 15.",
+                "The increase is 15% of 250, added to 250.",
+            ),
+            Step((k.SHIFT, k.LPAREN), "Press {SHIFT LPAREN} for %.", "% divides by 100."),
+            Step((k.EQ,), "Press {EQ}.", "The new amount is $287.50."),
+        ),
+        answer="287.5",
+        challenge=Challenge("Decrease $80 by 25%.", _ans_close(60.0), "60"),
+    ),
+    Lesson(
+        id="memory",
+        title="Storing a value in a variable",
+        category="Memory",
+        problem="Store 12 × 3 in x, then work out 2x.",
+        dialect="ti",
+        steps=(
+            Step(("1", "2", k.MUL, "3"), "Type 12 × 3."),
+            Step(("TI_STO",), "Press {TI_STO} (sto▸).", "An arrow → appears."),
+            Step(
+                ("TI_VAR", k.EQ),
+                "Press {TI_VAR} for x, then {EQ}.",
+                "Press it again for y, z, t, a, b, c.",
+            ),
+            Step(("2", "TI_VAR", k.EQ), "Type 2, press {TI_VAR} for x, then {EQ}."),
+        ),
+        answer="72",
+        challenge=Challenge(
+            "Store 7 in y, then work out y².",
+            _ans_close(49.0),
+            "49",
+        ),
+    ),
+    Lesson(
+        id="fix",
+        title="Rounding to decimal places",
+        category="Settings",
+        problem="Show 100 ÷ 7 to three decimal places.",
+        dialect="ti",
+        steps=(*TI_MODE_FIX3, Step(("1", "0", "0", k.DIV, "7", k.EQ), "Type 100 ÷ 7, {EQ}.")),
+        answer="14.286",
+        challenge=Challenge(
+            "Show 22 ÷ 7 to two decimal places.", _fixed_to(2, 22 / 7), "3.14 with 2 places"
+        ),
+    ),
+    Lesson(
+        id="angle",
+        title="Changing the angle unit",
+        category="Trigonometry",
+        problem="Find sin(π/6) with the angle in radians.",
+        dialect="ti",
+        steps=(
+            Step((k.MODE,), "Press {MODE} for the settings screen."),
+            Step((k.RIGHT, k.EQ), "Press ▶ to RAD, then {EQ} to choose it."),
+            Step((TI_QUIT,), "Press {TI_QUIT} for the Home screen.", "RAD shows at the top."),
+            Step(
+                (k.SIN, k.SHIFT, k.EXP, k.DIV, "6", k.RPAREN, k.EQ),
+                "Press {SIN}, then π ({SHIFT EXP}), ÷ 6, close the bracket and {EQ}.",
+            ),
+        ),
+        answer="0.5",
+        challenge=Challenge(
+            "The calculator is in radians. Change it to degrees and find cos 60°.",
+            _angle_then("DEG", 0.5),
+            "0.5 with the angle unit in degrees",
+            start=(k.MODE, k.RIGHT, k.EQ, TI_QUIT),
+        ),
+    ),
+)
+
+
+TI34_TRIG = _ti34_trig()
+
+
 def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson, ...]:
     """The lessons for a calculator, in its own keys. A lesson for something it does not have
     (TABLE unless that extra is on, quartiles, FACT, the FREQ setting) is not offered."""
@@ -962,7 +1396,23 @@ def lessons_for(layout: layouts.Layout, *, table: bool = False) -> tuple[Lesson,
         case "sharp":
             return SHARP_LESSONS + SHARP_EXTRA
         case "ti":
-            return ()  # the TI MultiView's lessons need its own keys and captures (PLAN.md MS)
+            lessons = TI_CORE[:1] + TI_LESSONS + TI_CORE[1:]  # Simon, 2026-12-13
+            if layout.id == ti.TI34:
+                return tuple(TI34_TRIG.get(lesson.id, lesson) for lesson in lessons)
+            lessons = lessons[:4] + TI30_EXTRA + lessons[4:] + (TI30_TABLE,)
+            # The TI-30XS answers 250 + 250 × 15% as 575/2: f◂▸d shows the dollars
+            return tuple(
+                dataclasses.replace(
+                    lesson,
+                    steps=(
+                        *lesson.steps,
+                        Step(("TI_FD", k.EQ), "Press {TI_FD} (f◂▸d), then {EQ}, for $287.50."),
+                    ),
+                )
+                if lesson.id == "percent"
+                else lesson
+                for lesson in lessons
+            )
     return tuple(
         lesson for lesson in LESSONS if not lesson.needs_mode or lesson.needs_mode in modes
     )

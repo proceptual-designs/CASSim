@@ -159,6 +159,7 @@ class FakeShell:
         self.store = {} if store is None else store  # the app's storage, kept through a reload
         self.exported: list[tuple[str, str]] = []
         self.picked: str | None = None
+        self.asked: list[tuple[str, ...]] = []  # what each file picker offered
         self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
         self.route = ""  # the page's address fragment: `/doc=...` when opened from a link
         self.shared: list[tuple[str, str]] = []  # the Share link dialogs shown: (url, what)
@@ -186,6 +187,7 @@ class FakeShell:
         self.exported.append((name, text))
 
     async def pick_file(self, extensions: tuple[str, ...], title: str = "") -> str | None:
+        self.asked.append(extensions)
         return self.picked
 
     async def load_appearance(self) -> str:
@@ -236,10 +238,10 @@ def test_the_view_shows_entries_results_and_the_basic_format() -> None:
     assert len(app.area.pairs) == 1
     assert app.entry.value == "1+"
     shell: Any = app.shell
-    assert shell.notices[-1] == ("Error", "Invalid Syntax")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
     type_entry(app, "Define r(x)=r(x-1)")
     assert app.entry.value == "Define r(x)=r(x-1)"
-    assert shell.notices[-1] == ("Error", "Circular Reference")
+    assert shell.notices[-1] == ("ERROR!", "Circular Reference")
     words = [app.status_words[item].value for item in ("assistant", "format", "domain", "angle")]
     assert words == ["Alg", "Standard", "Real", "Rad"]
     app.toggle("angle")
@@ -854,7 +856,9 @@ def test_new_forgets_the_variables() -> None:
     assert app.area.pairs[-1].text == "c"
 
 
-def test_export_and_import_use_cassim_json_files() -> None:
+def test_export_and_import_use_cassim_files() -> None:
+    """FR-DOC-010, decision 0049: Cauchy exports `<name>.c.cassim`; another app's file is
+    refused by that app's name."""
     app = started()
     page: Any = app.page
     shell: Any = app.shell
@@ -862,7 +866,7 @@ def test_export_and_import_use_cassim_json_files() -> None:
     page.run_tasks()
     asyncio.run(app.export_file())
     name, text = shell.exported[-1]
-    assert name == "Untitled.cassim.json"
+    assert name == "Untitled.c.cassim"
     other = started()
     other_shell: Any = other.shell
     other_shell.picked = text
@@ -870,10 +874,13 @@ def test_export_and_import_use_cassim_json_files() -> None:
     other_page: Any = other.page
     other_page.run_tasks()
     assert [p.text for p in other.area.pairs] == ["3"]
+    assert other.doc_name == "Untitled"  # the name inside the file, not the file's ending
+    assert other_shell.asked[-1] == ("cassim", "json")  # new `.c.cassim` and old `.cassim.json`
     other_shell.picked = '{"format":"cassim-document","device":"scientific","schema":1}'
     other.import_file()
     other_page.run_tasks()
     assert other_shell.notices[-1][0] == "Import file"
+    assert "this document is for Scientific, not Cauchy" in other_shell.notices[-1][1]
     assert [p.text for p in other.area.pairs] == ["3"]  # nothing changed
 
 
@@ -1216,13 +1223,15 @@ def test_clear_and_the_cursor_keys() -> None:
     app = started()
     for text in ("2=>b", "b^2"):
         type_entry(app, text)
+    app.press(hard("▲"))  # the last result, then its entry, then the result above
+    assert (app.chosen, app.editing, app.entry.value) == ((1, "result"), None, "")
     app.press(hard("▲"))
-    assert (app.editing, app.entry.value) == (1, "b^2")
+    assert app.chosen == (1, "entry")
     app.press(hard("▲"))
-    assert (app.editing, app.entry.value) == (0, "2=>b")
-    app.press(hard("▼"))
-    app.press(hard("▼"))
-    assert app.editing is None
+    assert app.chosen == (0, "result")
+    for _ in range(3):
+        app.press(hard("▼"))
+    assert (app.chosen, app.editing) == (None, None)
     app.entry.value = "abc"
     app.selection = (3, 3)
     app.press(hard("◀"))
@@ -1238,7 +1247,8 @@ def test_clear_and_the_cursor_keys() -> None:
 
 
 def define(app: ClassPadApp, name: str, expression: str) -> None:
-    app.define_graph(name, expression)
+    """Store a Graph Editor line and draw the graphs, as EXE and then the draw button do."""
+    app.define_graph(name, expression, then_draw=True)
     page: Any = app.page
     page.run_tasks()
 
@@ -1701,12 +1711,13 @@ def test_the_cursor_keys_move_the_tables_cursor_and_send_little() -> None:
     define(app, "y1", "x^2")
     app.toggle_table()
     grid = app.table_layers["grid"].shapes
+    assert (app.table_cursor.row, app.table_cursor.column) == (0, 0)  # the first x (CT20)
     app.press(hard("▼"))
     app.press(hard("▼"))
-    assert (app.table_cursor.row, app.table_cursor.column) == (2, 1)
+    assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)  # ▼ walks the x column
     assert app.table_layers["grid"].shapes is grid  # the heads and lines were not sent again
-    app.press(hard("◀"))
-    assert app.table_cursor.column == 0
+    app.press(hard("▶"))
+    assert app.table_cursor.column == 1
     app._graph_focus("y1")  # a tap on the Graph Editor takes the keys back
     app.press(hard("▼"))
     assert app.table_cursor.row == 2
@@ -1722,7 +1733,8 @@ def test_a_tap_selects_a_cell_and_the_wheel_scrolls() -> None:
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
     assert app.table_input == TableInput(0, 40, 1)
-    assert app.lower == "table"
+    assert app.lower == "graph"  # OK does not show the table (CT20): the Table button does
+    app.show_table()
     row_h = number_table.ROW_H
     app._table_tap(event(local_position=point(5, row_h * 3 + 2)))  # x column, third row
     assert (app.table_cursor.row, app.table_cursor.column) == (2, 0)
@@ -1925,11 +1937,15 @@ def test_view_window_keeps_the_table_and_initialize_resets_original() -> None:
     app.set_window(Window(-4, 4, -3, 3))
     assert app.lower == "table"
     app.original_window = Window(-4, 4, -3, 3)
-    app.show_graph()  # Initialize is the graph's button
-    tools: Any = app.graph_toolbar.controls
-    initialize = next(c for c in tools if getattr(c, "content", None) == "Initialize")
-    initialize.on_click(None)
+    app.show_graph()
+    app.zoom_action("initialize")  # Zoom ▸ Initialize (no toolbar button: check 3, O6)
     assert app.original_window == DEFAULT_WINDOW
+    tools: Any = app.graph_toolbar.controls
+    labels = [getattr(c, "content", None) for c in tools]
+    assert labels[5:] == [
+        "Zoom auto", "Trace", "Root", "Max", "Min", "Table input", "Summary table", "Zoom in",
+        "Zoom out",
+    ]  # fmt: skip
 
 
 # ---- Analysis ▸ Sketch (FR-GRAPH-003; `sketch`) ----------------------------------------------
@@ -2226,7 +2242,19 @@ def test_rsolve_reads_the_advance_keyboards_sequence_terms() -> None:
     press(app, "=", "1", ")", "EXE")
     page: Any = app.page
     page.run_tasks()
-    assert app.area.pairs[-1].text == "{a(n)=2^(n-1)}"  # the device writes {aₙ=2ⁿ⁻¹}
+    # the entry is kept with its subscripts and the answer shown as the device shows it (N13)
+    pair = app.area.pairs[-1]
+    assert (pair.entry, pair.text) == ("rSolve(aₙ₊₁=2aₙ,a₁=1)", "{aₙ=2ⁿ⁻¹}")
+    type_entry(app, "rSolve(a(n+1)=a(n)+2,a(1)=1)")  # typed as calls: shown as calls
+    assert app.area.pairs[-1].text == "{a(n)=2*n-1}"
+
+
+def test_a_sequences_answer_is_shown_with_subscripts_and_raised_powers() -> None:
+    assert sequences.as_terms("{a(n)=2^(n-1)}") == "{aₙ=2ⁿ⁻¹}"
+    assert sequences.as_terms("{b(n)=3*2^n+b(1)}") == "{bₙ=3·2ⁿ+b₁}"
+    assert sequences.as_terms("{c(n+1)=x^(2*n)}") == "{cₙ₊₁=x^(2·n)}"  # not simple: as written
+    assert sequences.has_terms("aₙ")
+    assert not sequences.has_terms("a(n)")
 
 
 def test_the_catalog_order_follows_the_device() -> None:
@@ -2254,7 +2282,28 @@ def test_the_catalog_order_follows_the_device() -> None:
     assert sum(len(lines) for lines in forms.values()) == len(names)  # no Form overlaps
     user = catalog_list.user_entries(["g", "f"])
     assert [entry.name for entry in catalog_list.listed("User", user)] == ["f(", "g("]
-    assert "f(" in [entry.name for entry in catalog_list.listed("All", user)]
+    # check 3, row L1: the user's functions are under User only, not in All
+    assert "f(" not in [entry.name for entry in catalog_list.listed("All", user)]
+
+
+def test_all_leaves_out_the_symbol_led_names_that_func_cmd_and_sys_list() -> None:
+    """Check 4, P1: All lists the operators but not `∠( √( Σ( Π( ∫(`, `° ⇒ := π ∞` …, which
+    stay under Func and Cmd; no name is in two Forms."""
+    every = {entry.name for entry in catalog_list.listed("All")}
+    func = {entry.name for entry in catalog_list.listed("Func")}
+    cmd = {entry.name for entry in catalog_list.listed("Cmd")}
+    for name in ("∠(", "√(", "Σ(", "Π(", "∫("):
+        assert name in func
+        assert name not in every
+    for name in ("°", "⇒", ":=", "π", "∞"):
+        assert name in cmd
+        assert name not in every
+    assert {"+", "−", "×", "/", "^", "=", "ʳ", "abs(", "ans"} <= every
+    names = [entry.name for entry in catalog_list.entries()]
+    assert len(every) == len(names) - len(set(names) & catalog_list.NOT_IN_ALL)
+    lines = catalog_list.listed("All")
+    end = lines[catalog_list.first_at(lines, "*") or 0 :]
+    assert [entry.name for entry in end][-1] == "ʳ"
 
 
 def test_a_catalog_letter_scrolls_the_whole_list_and_selects_its_first_name() -> None:
@@ -2358,7 +2407,7 @@ def test_catalog_commands_are_typed_with_a_space() -> None:
 def test_the_catalog_lists_the_advance_keyboards_functions() -> None:
     names = {entry.name for entry in catalog_list.entries()}
     assert {"int(", "nPr(", "nCr(", "rSolve("} <= names
-    assert "gamma(" not in names  # typed by its key, but not worked out: not listed
+    assert {"gamma(", "fourier("} <= names  # worked out since check 3, N14
 
 
 def test_the_catalog_keeps_its_state_through_the_keyboards() -> None:
@@ -2380,3 +2429,130 @@ def test_the_catalog_keeps_its_state_through_the_keyboards() -> None:
     assert app.catalog_view is view  # the same list, so its scroll place is kept
     page: Any = app.page
     page.run_tasks()
+
+
+# ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------------
+
+
+def test_up_selects_the_result_then_the_entry_and_right_gives_a_cursor_in_it() -> None:
+    """CT10: ▲ selects 180, ▲ again selects 15×12; ▶ puts the cursor at its end; EXE
+    calculates it again in its place, so the history keeps one pair."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    assert app.chosen == (0, "result")
+    app.press(hard("⌫"))  # on a result: nothing
+    app.press(hard("1"))  # typing while a result is selected: nothing (CT23)
+    assert (app.chosen, app.entry.value) == ((0, "result"), "")
+    app.press(hard("▲"))
+    assert app.chosen == (0, "entry")
+    app.press(hard("▶"))
+    assert (app.chosen, app.editing, app.entry.value) == (None, 0, "15*12")
+    app._set_entry("15*13")
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("15*13", "195")]
+    assert (app.editing, app.chosen) == (None, None)
+
+
+def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
+    app = started()
+    page: Any = app.page
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("⌫"))
+    assert (app.editing, app.entry.value) == (0, "")
+    app._set_entry("15*13")
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("15*13", "195")]
+
+
+def test_exe_on_a_selected_result_calculates_its_entry_again_as_a_new_pair() -> None:
+    """CT22 and check 4 P9 (FR-CPD-001): No Solution in Real; Real to Cplx; ▲ (the result)
+    and EXE add a new pair at the bottom made from that pair's entry, the selected pair left
+    as it was, and the cursor on the empty entry line."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "solve(x^2+2x+5=0,x)")
+    assert app.area.pairs[-1].text == "No Solution"
+    app.tap_tool("Real")
+    app.press(hard("▲"))
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [
+        ("solve(x^2+2x+5=0,x)", "No Solution"),
+        ("solve(x^2+2x+5=0,x)", "{x=-1-2*ⅈ,x=-1+2*ⅈ}"),
+    ]
+    assert (app.chosen, app.editing, app.entry.value) == (None, None, "")
+
+
+def test_exe_on_a_selected_entry_calculates_it_again_in_place() -> None:
+    """Check 4 P9: ▲ ▲ (the entry) and EXE: no new pair; the pair is worked out again."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "solve(x^2+2x+5=0,x)")
+    app.tap_tool("Real")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [p.text for p in app.area.pairs] == ["{x=-1-2*ⅈ,x=-1+2*ⅈ}"]
+    assert app.chosen is None
+
+
+def test_clear_and_esc_leave_the_selection_and_a_tap_on_a_result_selects_it() -> None:
+    app = started()
+    type_entry(app, "7*8")
+    app.press(hard("▲"))
+    app.press(hard("Clear"))
+    assert app.chosen is None
+    app.choose((0, "result"))
+    app.press(hard("Esc"))
+    assert app.chosen is None
+    app.start_editing(0)
+    app.press(hard("▼"))  # from an entry being changed: its result, the change left
+    assert (app.chosen, app.editing, app.area.pairs[0].entry) == ((0, "result"), None, "7*8")
+
+
+def test_the_fraction_button_converts_only_the_selected_result() -> None:
+    """CT25: in Decimal, 1/4 gives 0.25; 0.5⇄½ with nothing selected does nothing; with the
+    result selected it shows 1/4, and again 0.25; the status bar stays Decimal."""
+    app = started()
+    page: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "1/4")
+    assert app.area.pairs[0].text == "0.25"
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[0].text == "0.25"
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[0].text == "1/4"
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[0].text == "0.25"
+    assert basic_format.status_words(app.calculator.settings)[1] == "Decimal"
+    app.press(hard("Clear"))  # the result stays selected until Clear: EXE would run it again
+    type_entry(app, "1/3")
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[1].text == "1/3"  # the fraction the 15-digit decimal was
+
+
+def test_clear_all_lets_a_history_selection_go() -> None:
+    """Batch review: a result selected before Edit ▸ Clear All is not selected in the new
+    history, and the keypad types into the entry line again."""
+    app = started()
+    type_entry(app, "1/4")
+    app.press(hard("▲"))
+    assert app.chosen == (0, "result")
+    app.new_document()
+    type_entry(app, "2+3")
+    assert app.chosen is None
+    app.press(hard("4"))
+    assert app.entry.value == "4"

@@ -12,7 +12,7 @@ import inspect
 import pytest
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import tutorials
+from cassim.devices.scientific import ti, tutorials
 from cassim.devices.scientific.editor import TOKENS
 from cassim.devices.scientific.examples import EXAMPLES, load_example
 from cassim.devices.scientific.layouts import LAYOUTS, Layout
@@ -50,7 +50,7 @@ def test_every_step_key_is_a_keypad_key(layout: Layout, lesson) -> None:
         for key in step.keys:
             valid = (
                 key in k.KEYS_BY_ID
-                or key in (*SHARP_KEYS, "DATA")
+                or key in (*SHARP_KEYS, *ti.KEYS, "DATA")
                 or (key.startswith("TOK:") and key[4:] in TOKENS)
             )
             assert valid, (lesson.id, key)
@@ -191,3 +191,16 @@ def test_test_me_is_like_the_lesson_but_not_the_same() -> None:
             assert challenge.prompt != lesson.problem, lesson.id
             assert not challenge.check(_finished(lesson, test=True, layout=layout)), lesson.id
             assert not challenge.check(_finished(lesson, test=False, layout=layout)), lesson.id
+
+
+CORE = ("reset", "stddev", "freqtable", "linreg", "fractions", "trig", "percent", "memory", "fix")
+
+
+def test_every_calculator_has_the_core_lessons() -> None:
+    """Simon (2026-12-13): the same lessons for the core functions on every model, and separate
+    ones for a model's own features (FACT, FREQ, DRG▸, percentage change, quartiles)."""
+    for layout in LAYOUTS:
+        ids = [lesson.id for lesson in lessons_for(layout)]
+        missing = [name for name in (*CORE, "angle") if name not in ids]
+        assert not missing, (layout.id, missing)
+        assert len(ids) == len(set(ids)), layout.id

@@ -87,6 +87,12 @@ def test_window_settings_dialog_shows_full_digits_and_sets_the_window() -> None:
         "ymax": "6.6666666666667",
         "yscale": "Auto",
     }
+    # emulator run 10, R10-B3: no variables list; the scales' ▸ offers Auto and 1
+    assert not wizard.variables
+    assert [field.suggestions for field in wizard.fields if field.suggestions] == [
+        ("Auto", "1"),
+        ("Auto", "1"),
+    ]
     values = {**defaults, "xmin": "-1", "xmax": "2·π"}
     assert state.finish_wizard(wizard, values) == []
     assert graphs.window.x_min == -1

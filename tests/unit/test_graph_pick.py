@@ -14,7 +14,13 @@ from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from cassim.core.session import Session
-from cassim.devices.nspire.pages import graph_actions, graph_context, graph_drag, graph_pick
+from cassim.devices.nspire.pages import (
+    graph_actions,
+    graph_analyze,
+    graph_context,
+    graph_drag,
+    graph_pick,
+)
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import Graphs
 from cassim.graph.sampling import Window
@@ -138,8 +144,9 @@ def test_an_axis_is_taken_only_when_nothing_else_is_in_reach() -> None:
 
 
 def test_the_keypad_grab_takes_a_label_and_the_arrows_move_it_as_one_undo_step() -> None:
-    """FR-GRAPH-008: with the keypad's pointer on a curve's label, a click takes the label (not
-    the curve under it); the arrows move it; Enter lets it go; ctrl+Z puts it back."""
+    """FR-GRAPH-008: with the keypad's pointer on a curve's label, ctrl+click takes the label
+    (not the curve under it); the arrows move it about two pixels a press (1/160 of the width,
+    R10-A4); Enter lets it go; ctrl+Z puts it back."""
     from cassim.device.keys import Binding  # noqa: PLC0415
 
     graphs = _graphs([lambda x: 0.0])
@@ -152,13 +159,14 @@ def test_the_keypad_grab_takes_a_label_and_the_arrows_move_it_as_one_undo_step()
     graph_drag.key(graphs, Binding("enter"))
     assert graphs.tools.grab is None
     moved = graphs.label_places["f1"]
-    assert graphs.window.to_screen(*moved, WIDTH, HEIGHT)[0] == pytest.approx(110)
+    assert graphs.window.to_screen(*moved, WIDTH, HEIGHT)[0] == pytest.approx(100 + 4 * WIDTH / 160)
     assert graphs.functions[0].expression == "x"  # the curve was not touched
     assert graphs.undo()
     assert "f1" not in graphs.label_places
 
 
-def test_esc_puts_a_held_label_back() -> None:
+def test_esc_lets_a_held_label_go_where_it_is() -> None:
+    """R9-G4: Esc lets what is held go and keeps the move; ctrl+Z takes it back."""
     from cassim.device.keys import Binding  # noqa: PLC0415
 
     graphs = _graphs([lambda x: 0.0])
@@ -167,8 +175,10 @@ def test_esc_puts_a_held_label_back() -> None:
     graph_drag.key(graphs, Binding("down"))
     assert "f1" in graphs.label_places
     graph_drag.key(graphs, Binding("escape"))
+    assert graphs.tools.grab is None
+    assert "f1" in graphs.label_places
+    assert graphs.undo()
     assert "f1" not in graphs.label_places
-    assert not graphs.can_redo
 
 
 def test_with_dragging_graphs_off_a_curve_is_not_taken_but_a_label_is() -> None:
@@ -388,3 +398,92 @@ def test_a_drag_from_a_worked_out_point_takes_nothing_so_it_pans() -> None:
     kept = graph_pick.drag_target(graphs, 260, 90, graph_pick.MOUSE, kinds)
     assert kept is not None
     assert kept.kind == graph_pick.POINT
+
+
+def _typed(expression: str, function: Function) -> Graphs:
+    graphs = _graphs([function])
+    graphs.functions[0].expression = expression
+    return graphs
+
+
+def test_dragging_a_traced_point_draws_no_second_point_at_the_pointer() -> None:
+    """TIN-G11 (Simon, 2026-12-07): "when dragging a traced point it shows an extra point
+    following the mouse". The point slides along its curve, and nothing is drawn at the
+    pointer itself (FR-GRAPH-008)."""
+    graphs = _graphs([lambda x: x])
+    graphs.objects.append(AnalysisObject("point", ("f1",), (3.0,)))  # (3, 3): (260, 90)
+    assert graph_drag.press(graphs, 260, 90, "mouse")
+    graph_drag.move(graphs, 300, 200)  # well off the curve: x = 5
+    assert graphs.objects[0].bounds == pytest.approx((5.0,))
+    view = graph_pick.viewport(graphs)
+    assert graph_drag.grab_shapes(graphs, view, lambda _: "ink") == ()
+    graph_drag.release(graphs)
+
+
+def test_a_minimum_on_the_vertex_does_not_keep_the_vertex_from_being_dragged() -> None:
+    """TIN-G11 (Simon, 2026-12-07; decision 0034, item 19 as amended): Minimum on x² sits on
+    the vertex; a drag from it takes the parabola and translates it (the four-way cursor), and
+    the minimum goes with it, worked out again (FR-GRAPH-003, FR-GRAPH-008)."""
+    graphs = _typed("x^2", lambda x: x * x)
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-3.0, 3.0)))  # (0, 0): (200, 150)
+    kinds = graph_pick.drag_kinds(graphs, touch=False)
+    found = graph_pick.drag_target(graphs, 201, 149, graph_pick.MOUSE, kinds)
+    assert found is not None
+    assert found.kind == graph_pick.CURVE
+    assert graph_drag.hover(graphs, 201, 149) == graph_drag.MOVE
+    assert graph_drag.press(graphs, 201, 149, "mouse")
+    graph_drag.move(graphs, 241, 119)  # 2 right, 1.5 up
+    graph_drag.release(graphs)
+    assert graphs.functions[0].expression == "(x-2)^2+1.5"
+    assert graphs.objects[0].bounds == pytest.approx((-1.0, 5.0))
+    outcome = graph_analyze_result(graphs, 0)
+    assert outcome == pytest.approx((2.0, 1.5), abs=1e-6)
+    assert graphs.undo()  # one step: the function and its minimum go back together
+    assert graphs.functions[0].expression == "x^2"
+    assert graphs.objects[0].bounds == pytest.approx((-3.0, 3.0))
+
+
+def graph_analyze_result(graphs: Graphs, index: int) -> tuple[float, float] | None:
+    outcome = graph_analyze.result(graphs, graphs.objects[index])
+    return None if outcome is None else outcome.point
+
+
+def test_a_maximum_on_a_sine_crest_takes_the_sine_to_stretch_it() -> None:
+    """Decision 0034, item 19 as amended: a sine's maximum is its stretch handle, so a drag
+    from a worked-out maximum there stretches the sine (FR-GRAPH-008)."""
+    graphs = _typed("2*sin(x)", lambda x: 2 * math.sin(x))
+    graphs.objects.append(AnalysisObject("maximum", ("f1",), (0.0, 3.0)))  # (π/2, 2)
+    x, y = 200 + 10 * math.pi, 110
+    found = graph_pick.drag_target(graphs, x, y, graph_pick.MOUSE, graph_pick.DRAGGED)
+    assert found is not None
+    assert found.kind == graph_pick.CURVE
+    assert graph_drag.hover(graphs, x, y) == graph_drag.STRETCH
+
+
+def test_a_zero_away_from_the_vertex_still_pans() -> None:
+    """TIN-G17: Zero on x²-4 at (2, 0) is not on the vertex (0, -4), so a drag from it takes
+    nothing and pans; the axis under it is not taken either (FR-GRAPH-002)."""
+    graphs = _typed("x^2-4", lambda x: x * x - 4)
+    graphs.show_axes = True
+    graphs.objects.append(AnalysisObject("zero", ("f1",), (0.0, 5.0)))  # (2, 0): (240, 150)
+    kinds = graph_pick.drag_kinds(graphs, touch=False)
+    assert graph_pick.drag_target(graphs, 241, 149, graph_pick.MOUSE, kinds) is None
+    assert graph_drag.hover(graphs, 241, 149) == ""
+    assert not graph_drag.press(graphs, 241, 149, "mouse")
+
+
+def test_a_worked_out_point_on_a_hidden_curve_does_not_take_it() -> None:
+    graphs = _typed("x^2", lambda x: x * x)
+    graphs.functions[0].visible = False
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-3.0, 3.0)))
+    assert graph_pick.drag_target(graphs, 201, 149, graph_pick.MOUSE, graph_pick.DRAGGED) is None
+
+
+def test_by_touch_a_worked_out_vertex_still_pans() -> None:
+    """A quick finger drag never takes a curve (decision 0034, item 21), on a vertex too."""
+    graphs = _typed("x^2", lambda x: x * x)
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-3.0, 3.0)))
+    assert graph_drag.target(graphs, 201, 149, "touch") is None
+    found = graph_drag.target(graphs, 201, 149, "hold")
+    assert found is not None
+    assert found.kind == graph_pick.CURVE

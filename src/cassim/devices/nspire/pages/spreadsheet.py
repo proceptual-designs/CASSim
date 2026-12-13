@@ -176,13 +176,14 @@ MAX_PANES = 4  # the sheet and up to three more (decision 0034 item 2); Custom S
 
 
 # The sheet Menu's items that depend on what is selected (sheet5, R5-Q1 and R5-S; emulator run 8,
-# R8-C1): what each is enabled for. Keys are a `sheet` item's action or a submenu's label.
-# "columns" is two or more whole columns.
+# R8-C1; run 9, R9-C1): what each is enabled for. Keys are a `sheet` item's action or a submenu's
+# label. "columns" is two or more whole columns. A whole row leaves only Summary Plot live in Data,
+# and Statistics grey (R9-C1).
 _NOT_BLOCK = frozenset({"cell", "column", "name", "row"})
 _DATA = frozenset({"cell", "column", "name"})
 MENU_ENABLED_FOR: dict[str, frozenset[str]] = {
     "Insert": _NOT_BLOCK,
-    "Statistics": _NOT_BLOCK | {"columns"},
+    "Statistics": frozenset({"cell", "column", "name", "columns"}),
     "move_column": _NOT_BLOCK,
     "Resize": _NOT_BLOCK,
     "Select": _NOT_BLOCK,
@@ -192,7 +193,7 @@ MENU_ENABLED_FOR: dict[str, frozenset[str]] = {
     "List math": _DATA,
     "List operations": _DATA,
     "fill": frozenset({"cell", "block"}),
-    "clear": frozenset({"column", "columns", "row"}),
+    "clear": frozenset({"column", "columns"}),
 }
 # Quick Graph wants a list: live for a whole column, its name cell or a cell of it, grey for a
 # block and for a cell of a column with no list (R8-C1; run 7, R7-C9, had it grey for any cell).
@@ -1911,8 +1912,8 @@ class Spreadsheet:
         extra = (
             (
                 Field("freq", "Frequency List", "1"),
-                Field("category", "Category List"),
-                Field("include", "Include Categories"),
+                Field("category", "Category List", optional=True),
+                Field("include", "Include Categories", optional=True),
             )
             if count == 1
             else ()
@@ -2129,11 +2130,11 @@ def _generate_wizard(column: int) -> Wizard:
         "Sequence",
         (
             Field("formula", "Formula: u(n)="),
-            Field("initial", "Initial Terms"),
+            Field("initial", "Initial Terms", optional=True),
             Field("first", "n0", "1", whole=(-(10**6), 10**6)),
             Field("last", "nMax", "255", whole=(-(10**6), 10**6)),
             Field("step", "nStep", "1", whole=(1, 10**6)),
-            Field("ceiling", "Ceiling Value"),
+            Field("ceiling", "Ceiling Value", optional=True),
         ),
         steps=steps,
     )

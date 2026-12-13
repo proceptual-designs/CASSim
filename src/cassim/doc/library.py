@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -24,6 +25,9 @@ DOC_PREFIX = "doc:"  # each saved document's text is under `doc:<name>`
 CURRENT_KEY = "current"  # which saved document is open, and whether it has changed since
 UNTITLED = "Untitled"
 MAX_NAME = 60
+# A document file's ending (decision 0049): `.n.cassim` and the other apps' letters, `.cassim`,
+# and the old `.cassim.json` and `.json`
+FILE_ENDING = re.compile(r"(?:(?:\.[a-z])?\.cassim(?:\.json)?|\.json)$", re.IGNORECASE)
 
 
 def fingerprint(data: dict[str, Any]) -> str:
@@ -40,11 +44,10 @@ def document_fingerprint(document: Document) -> str:
 
 def clean_name(text: str) -> str:
     """A name as typed, made fit to save under: spaces trimmed and runs of them joined, the
-    `.cassim.json` ending dropped, at most MAX_NAME characters. Empty means not usable."""
+    file ending dropped (`.n.cassim`, `.cassim`, the old `.cassim.json`, `.json`; decision 0049),
+    at most MAX_NAME characters. Empty means not usable."""
     name = " ".join(text.split())
-    for ending in (".cassim.json", ".json"):
-        if name.lower().endswith(ending):
-            name = name[: -len(ending)].rstrip()
+    name = FILE_ENDING.sub("", name).rstrip()
     return name[:MAX_NAME]
 
 

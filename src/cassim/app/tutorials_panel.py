@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim.app.cassim_menu import MARK_FONTS
+from cassim.app.my_tutorials import GROUP, is_mine
 from cassim.app.press import pressable
 from cassim.app.sizes import POINTER_TARGET, TOUCH_TARGET
 from cassim.device.lessons import Lesson, Mode, Progress, Session, Target, Waiting, marked, unmarked
@@ -62,6 +63,9 @@ class Actions:
     go_on: Callable[[], None]  # past a result that differs from the lesson's
     close: Callable[[], None]  # hide the panel
     tuck: Callable[[], None] | None = None  # over a device: slide the box out to its tab
+    # The ⋯ menu (decision 0050): Import tutorial…, and Remove this tutorial for an imported one
+    import_tutorial: Callable[[], None] | None = None
+    remove: Callable[[str], None] | None = None  # by lesson id
 
 
 @dataclass
@@ -93,6 +97,51 @@ class Look:
     expected: Callable[[str], ft.Control | None] | None = None
     width: float = WIDTH
     compact: bool = False  # over the device, in a short box
+
+
+def option_text(lesson: Lesson, finished: bool) -> str:
+    """A lesson in the picker: its category and title, an imported one under My tutorials."""
+    group = GROUP if is_mine(lesson.id) else lesson.category
+    return ("✓ " if finished else "") + f"{group}: {lesson.title}"
+
+
+def more_menu(shown: Shown, actions: Actions, theme: Theme) -> ft.Control | None:
+    """The panel's ⋯ menu: Import tutorial…, and Remove this tutorial (greyed unless the lesson
+    on show is an imported one). Both are greyed during a lesson. None when the device offers
+    neither."""
+    if actions.import_tutorial is None:
+        return None
+    lesson = lesson_shown(shown)
+    busy = shown.session is not None
+    importing = actions.import_tutorial
+    removing = actions.remove
+    mine = lesson is not None and is_mine(lesson.id) and removing is not None
+
+    def remove() -> None:
+        if lesson is not None and removing is not None:
+            removing(lesson.id)
+
+    items = [
+        ("Import tutorial…", importing, not busy),
+        ("Remove this tutorial", remove, mine and not busy),
+    ]
+    button = ft.PopupMenuButton(
+        icon=ft.Icons.MORE_HORIZ,
+        icon_color=theme.menu_hint,
+        icon_size=18,
+        tooltip="More",
+        menu_padding=0,
+        items=[
+            ft.PopupMenuItem(
+                content=ft.Text(label, size=14),
+                on_click=lambda _, action=action: action(),
+                disabled=not enabled,
+                height=36,
+            )
+            for label, action, enabled in items
+        ],
+    )
+    return ft.Semantics(content=button, label="More", button=True)
 
 
 def drawn_as_maths(text: str) -> bool:
@@ -197,6 +246,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         if actions.tuck is not None and look.compact
         else [ft.Icon(ft.Icons.SCHOOL_OUTLINED, size=18, color=theme.panel_accent)]
     )
+    more = more_menu(shown, actions, theme)
     title = ft.Row(
         [
             *tuck,
@@ -207,6 +257,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
                 size=11,
                 muted=True,
             ),
+            *([more] if more is not None else []),
             ft.Semantics(
                 content=pressable(
                     ft.Container(
@@ -233,8 +284,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         options=[
             ft.DropdownOption(
                 key=item.id,
-                text=("✓ " if item.id in progress.finished else "")
-                + f"{item.category}: {item.title}",
+                text=option_text(item, item.id in progress.finished),
                 style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=MARK_FONTS)),
             )
             for item in lessons

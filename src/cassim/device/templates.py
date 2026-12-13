@@ -30,6 +30,7 @@ class Kind(StrEnum):
     ABS = "abs"  # argument
     PIECEWISE = "piecewise"  # rows of (value, condition)
     SYSTEM = "system"  # rows of one equation
+    SOLVE_SYSTEM = "solve_system"  # two equations, then the variables after a bar (ClassPad)
     DERIVATIVE = "derivative"  # variable, expression
     DERIVATIVE2 = "derivative2"  # variable, expression
     DERIVATIVE_N = "derivative_n"  # order, variable, expression
@@ -40,6 +41,8 @@ class Kind(StrEnum):
     PRODUCT = "product"  # variable, lower, upper, expression
     LIMIT = "limit"  # variable, point, direction (+ or -, may be empty), expression
     LIST = "list"  # the elements of {a, b, c}; typing a comma starts the next one
+    GAMMA = "gamma"  # argument (the ClassPad's Γ(□))
+    FOURIER = "fourier"  # variable, expression, parameter (the ClassPad's F□(□)[□])
 
 
 type Writer = Callable[[list[str], int], str]  # slots' text (Tab order) and a grid's columns
@@ -132,6 +135,13 @@ SPECS: dict[Kind, Spec] = {
         lambda s, _: "{" + ",".join(s) + "}",
         grid=1,
     ),
+    # The ClassPad's Math1 `{■` key: a brace of two equations and a box for the variables after
+    # a bar, solved as it stands (tutorials check, CT14)
+    Kind.SOLVE_SYSTEM: Spec(
+        3,
+        lambda s, _: rf"\begin{{cases}}{s[0]} \\ {s[1]}\end{{cases}} \mid {s[2]}",
+        lambda s, _: f"solve({{{s[0]},{s[1]}}},{{{s[2]}}})",
+    ),
     # d²/dx² before dⁿ/dxⁿ, so `derivative(f,x,2)` reads back as the second derivative
     Kind.DERIVATIVE2: _called(
         "derivative",
@@ -184,6 +194,15 @@ SPECS: dict[Kind, Spec] = {
         lambda s, _: r"\left\{" + r",\,".join(s) + r"\right\}",
         lambda s, _: "{" + ",".join(s) + "}",
         grid=0,
+    ),
+    # The ClassPad's own (its Advance keyboard); no call here, so the Nspire's `gamma(` text is
+    # not read back as a template: the ClassPad's dialect registers the calls
+    Kind.GAMMA: Spec(1, lambda s, _: rf"\Gamma\left({s[0]}\right)", Call("gamma", (0,)).write),
+    Kind.FOURIER: Spec(
+        3,
+        lambda s, _: rf"F_{{{s[0]}}}\left({s[1]}\right)\left[{s[2]}\right]",
+        Call("fourier", (1, 0, 2)).write,
+        walked=True,
     ),
 }
 

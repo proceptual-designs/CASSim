@@ -115,11 +115,16 @@ class ToolState:
     user_window: Window | None = None  # Zoom - User returns here
     analysis: str = ""  # the Analyze Graph item being used (`zero`, `integral`...)
     picked: list[str] = field(default_factory=list)  # its graphs, by name
+    hovered: str = ""  # the graph under the pointer while `graph?` is asked, drawn thick
     bounds: list[float] = field(default_factory=list)  # its bounds so far
     message: str = ""  # why the last analysis found nothing
     # A dialog an Actions tool wants opened: ("attributes", name) or ("text", "x,y")
     request: tuple[str, str] | None = None
     grab: Grab | None = None  # what a pointer holds (`graph_drag`)
+    # A tip by the pointer (an arrow with a curve selected, R10-N7), and where the pointer is:
+    # where it last clicked, since the arrows do not move it then
+    tip: str = ""
+    clicked: tuple[float, float] | None = None
 
 
 def coordinate_text(value: float | None, digits: str = graph_axis.DEFAULT_DIGITS) -> str:
@@ -217,6 +222,7 @@ def leave(graphs: Graphs) -> None:
     state.picked = []
     state.bounds = []
     state.message = ""
+    state.hovered = ""
     state.grab = None
 
 
@@ -401,12 +407,14 @@ def _action_click(graphs: Graphs, x: float, y: float, point: tuple[float, float]
             entry.visible = not entry.visible
     elif state.tool is Tool.REGION:
         if state.corner is None:
+            if graphs.selected:
+                graphs.selected.clear()  # the click after a selection only drops it (R9-B5)
+                return
             state.corner = point
             return
         corner, state.corner = state.corner, None
+        # the selection waits for del; the tool stays on (R9-B5)
         graphs.selected = graph_actions.region_objects(graphs, corner, point)
-        if graphs.selected:
-            state.tool = None  # the selection waits for del; Esc or a tool drops it
 
 
 def drawing_region(graphs: Graphs) -> bool:
@@ -459,8 +467,9 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
         if state.tool is Tool.REGION and state.corner is not None and state.pointer is not None:
             x, y = state.pointer
             cx, cy = window.to_screen(*state.corner, width, height)
+            # finely dotted, as the device draws it (R9-G10)
             found.append(
-                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dashed=True))
+                Box(min(x, cx), min(y, cy), abs(x - cx), abs(y - cy), Stroke("ink", 1, dotted=True))
             )
         return tuple(found)
     if state.tool in ZOOM_TOOLS:
@@ -508,22 +517,25 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
 
 
 def window_wizard(graphs: Graphs) -> Wizard:
-    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale, the values in full digits."""
+    """Window Settings (D7): XMin, XMax, XScale, YMin, YMax, YScale, the values in full digits.
+    The bounds have no ▸; the scales' ▸ offers `Auto` and `1`, not the variables (emulator run
+    10, R10-B3). CASSim does not use the scales yet."""
     window = graphs.window
-    auto = (("Auto", "Auto"),)
+    scales = ("Auto", "1")
     fields = (
         Field("xmin", "XMin", window_text(window.x_min)),
         Field("xmax", "XMax", window_text(window.x_max)),
-        Field("xscale", "XScale", "Auto", choices=auto),
+        Field("xscale", "XScale", "Auto", suggestions=scales),
         Field("ymin", "YMin", window_text(window.y_min)),
         Field("ymax", "YMax", window_text(window.y_max)),
-        Field("yscale", "YScale", "Auto", choices=auto),
+        Field("yscale", "YScale", "Auto", suggestions=scales),
     )
     return Wizard(
         "Window settings",
         fields,
         steps=lambda values: [Binding("graphs", f"window:{_window_argument(values)}")],
         check=_window_problems,
+        variables=False,
     )
 
 
@@ -570,7 +582,8 @@ def trace_step_wizard(graphs: Graphs) -> Wizard:
             "auto" if step is None else "value",
             choices=(("auto", "Automatic"), ("value", "Enter Value…")),
         ),
-        Field("value", "Value", "" if step is None else window_text(step)),
+        # needed only for Enter Value…, which `_trace_step_problems` checks
+        Field("value", "Value", "" if step is None else window_text(step), optional=True),
     )
     return Wizard(
         "Trace step",
@@ -643,10 +656,14 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
 def _pointer(graphs: Graphs, verb: str, rest: str) -> None:
     """A pointer on the plot (`graph_drag`): `grab:x,y` (the keypad's click with no tool on),
     `press:mouse,x,y` (a drag starts; `mouse`, `touch` or `hold`, a finger held still first),
-    `move:x,y`, `release:` and `cancel:`."""
+    `move:x,y`, `release:`, `cancel:` and `select:mouse,x,y` (a plain click with no tool on:
+    it only selects, R9-G1)."""
     from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
 
-    if verb == "release":
+    if verb == "select":
+        by, x, y = rest.split(",")
+        graph_drag.select(graphs, float(x), float(y), by)
+    elif verb == "release":
         graph_drag.release(graphs)
     elif verb == "cancel":
         graph_drag.cancel(graphs)
@@ -679,7 +696,7 @@ def perform(graphs: Graphs, argument: str) -> None:
 
         which, x0, y0, x1, y1 = rest.split(",")
         graph_drag.drag_curve(graphs, int(which), (float(x0), float(y0)), (float(x1), float(y1)))
-    elif verb in ("grab", "press", "move", "release", "cancel"):
+    elif verb in ("grab", "press", "move", "release", "cancel", "select"):
         _pointer(graphs, verb, rest)
     elif verb in (
         "drag_begin",  # a point, text or label starts moving: one undo step

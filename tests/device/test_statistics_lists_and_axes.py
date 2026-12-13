@@ -18,6 +18,7 @@ from cassim.devices.nspire.pages.statistics import (
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.statistics_view import AXIS_TEXT_SIZE, StatisticsView
 from cassim.graph.scene import Box
+from cassim.stats.plots import PlotType
 
 
 def _eval(session: Session, expression: str) -> None:
@@ -50,9 +51,10 @@ def _plot_properties(state: AppState) -> MenuItem:
     return state.menu.root.items[1]
 
 
-def test_add_x_variable_stacks_box_plots_and_remove_asks_which() -> None:
-    """FR-STAT-006: Plot Properties > 5 Add X Variable with xs on the axis lists the other
-    numeric lists; zs is added under xs; 7 Remove X Variable then asks which."""
+def test_add_x_variable_stacks_box_plots_and_remove_takes_the_last() -> None:
+    """FR-STAT-006 (emulator run 9, R9-H1, H3, H4): Plot Properties > 5 Add X Variable with xs
+    on the axis lists every list, xs too; zs is added under xs; Histogram and Add Y Variable stay
+    live; 7 Remove X Variable takes zs, the list added last, at once."""
     state, statistics = _page()
     statistics.perform("x:xs")
     statistics.perform("plot:Box Plot")
@@ -66,7 +68,7 @@ def test_add_x_variable_stacks_box_plots_and_remove_asks_which() -> None:
     state.menu = None
     state.run_action("open_menu", "statistics_add_x")
     assert state.menu is not None
-    assert [item.label for item in state.menu.root.items] == ["ys", "zs"]  # numeric, not on it
+    assert [item.label for item in state.menu.root.items] == ["cat", "xs", "ys", "zs"]
     state.menu = None
     state.run_action("statistics", "add-x:zs")
     assert statistics.x_names == ("xs", "zs")
@@ -74,22 +76,18 @@ def test_add_x_variable_stacks_box_plots_and_remove_asks_which() -> None:
     assert statistics.available_plot_types() == (
         statistics.plot_type.__class__("Dot Plot"),
         statistics.plot_type.__class__("Box Plot"),
+        statistics.plot_type.__class__("Histogram"),
     )
     scene = statistics.scene(320, 220)
     assert sum(isinstance(s, Box) for layer in scene.layers for s in layer.shapes) == 2
     remove = _item(_plot_properties(state), "Remove X variable")
-    assert remove.key == "7"
-    assert [(item.label, item.arg) for item in remove.items] == [
-        ("xs", "remove-x:xs"),
-        ("zs", "remove-x:zs"),
-    ]
-    # Add Y and Force Categorical X are for one X list
+    assert (remove.key, remove.items, remove.arg) == ("7", (), "remove-x:#1")
     properties = _plot_properties(state)
-    assert not _item(properties, "Add Y variable").enabled
+    assert _item(properties, "Add Y variable").enabled
     assert not _item(properties, "Force categorical X").enabled
     state.menu = None
-    state.run_action("statistics", "remove-x:xs")  # the first goes: zs is first
-    assert statistics.x_names == ("zs",)
+    state.run_action("statistics", remove.arg)  # zs, the last added, goes
+    assert statistics.x_names == ("xs",)
     assert statistics.plot_type.value == "Box Plot"
     remove = _item(_plot_properties(state), "Remove X variable")
     assert (remove.items, remove.arg) == ((), "x:")
@@ -104,16 +102,16 @@ def test_add_x_variable_with_no_x_list_chooses_the_first() -> None:
     assert statistics.x_names == ("xs",)
 
 
-def test_several_x_lists_are_numeric_lists_only_and_stacked_plot_types() -> None:
+def test_several_x_lists_take_stacked_plot_types() -> None:
     _state, statistics = _page()
     statistics.perform("x:cat")
     assert not statistics.can_add_x()  # a category axis holds one list
     statistics.perform("x:xs")
-    statistics.perform("plot:Histogram")
+    statistics.perform("plot:Normal Probability Plot")
     statistics.perform("add-x:zs")
-    assert statistics.plot_type.value == "Dot Plot"  # a histogram becomes a dot plot
-    statistics.perform("add-x:cat")  # not a numeric list
-    assert statistics.x_names == ("xs", "zs")
+    assert statistics.plot_type.value == "Dot Plot"  # a normal probability plot becomes dots
+    statistics.perform("plot:Histogram")
+    assert statistics.plot_type.value == "Histogram"  # live with two lists (R9-H3)
     statistics.perform("y:ys")  # a Y list makes it a scatter plot of the first X list
     assert statistics.x_names == ("xs",)
 
@@ -161,24 +159,42 @@ def test_a_point_of_an_added_list_drags_that_list() -> None:
     assert statistics.drag_expression(2, 6.5, 0, series=1) == "zs[3]:=6.5"
 
 
-def test_the_axis_boxes_context_menus_add_and_remove_lists() -> None:
-    """FR-STAT-006: a right-click on an axis's box (a guess at the device's items, R9-H6)."""
+def _context(state, target: str) -> list[tuple[str, str, bool]]:
+    state.run_action("context_menu", f"statistics_context_{target}")
+    assert state.menu is not None
+    found = [(item.key, item.label, item.enabled) for item in state.menu.root.items]
+    state.menu = None
+    return found
+
+
+def test_the_axis_boxes_and_the_plots_context_menus() -> None:
+    """FR-STAT-006 (emulator run 9, R9-H6 and R9-FU-H6): the x axis's box has Force Categorical
+    X, Remove X Variable and Zoom; the y axis's Add Y Variable, Force Categorical Y (not in
+    CASSim yet, grey), Remove Y Variable and Zoom; the plot area ends with Zoom and Connect
+    Data Points."""
     state, statistics = _page()
     statistics.perform("x:xs")
+    statistics.perform("y:ys")
+    assert _context(state, "x") == [
+        ("1", "Force categorical X", True),
+        ("2", "Remove X variable", True),
+        ("3", "Zoom", True),
+    ]
+    assert _context(state, "y") == [
+        ("1", "Add Y variable", True),
+        ("2", "Force categorical Y", False),
+        ("3", "Remove Y variable", True),
+        ("4", "Zoom", True),
+    ]
+    assert _context(state, "plot")[3:] == [("4", "Zoom", True), ("5", "Connect data points", True)]
     state.run_action("context_menu", "statistics_context_x")
     assert state.menu is not None
-    assert [item.label for item in state.menu.root.items] == [
-        "Add X variable",
-        "Remove X variable",
-        "Force categorical X",
-        "Zoom",
-    ]
-    state.menu = None
-    state.run_action("context_menu", "statistics_context_y")
-    assert state.menu is not None
-    assert [item.label for item in state.menu.root.items][:2] == [
-        "Add Y variable",
-        "Remove Y variable",
+    zoom = state.menu.root.items[2]
+    assert [(item.key, item.label) for item in zoom.items] == [
+        ("1", "Window settings…"),
+        ("2", "Zoom - data"),
+        ("3", "Zoom - in"),
+        ("4", "Zoom - out"),
     ]
 
 
@@ -326,7 +342,8 @@ def test_a_click_on_an_axis_value_picks_it_and_a_click_off_lets_go() -> None:
 
 def test_the_axis_boxes_read_well_on_every_theme() -> None:
     """Simon: the prompt was small and faint. It is 13-point text in the screen's text colour,
-    in a box with a dark edge, and names every list on its axis."""
+    in a box with a dark edge, and names every list on its axis: with several, as a legend of
+    a dot of each list's colour before its name (emulator run 9, R9-H2)."""
     for theme in (DARK, LIGHT):
         assert contrast(theme.screen_text, theme.screen) >= 7
         assert contrast(theme.sheet_axis, theme.screen) >= 3
@@ -340,4 +357,65 @@ def test_the_axis_boxes_read_well_on_every_theme() -> None:
     statistics.perform("x:xs")
     statistics.perform("add-x:zs")
     view.refresh(statistics, 320, 220)
-    assert getattr(view.x_button.content, "value", "") == "xs, zs"
+    spans = getattr(view.x_button.content, "spans", None) or []
+    assert [span.text for span in spans] == ["● ", "xs  ", "● ", "zs  "]
+    colours = [span.style.color for span in spans[::2]]
+    assert colours == [view.colours[name] for name in statistics.x_colours()]
+    assert colours[0] != colours[1]
+
+
+def test_a_dot_plots_window_settings_has_xmin_and_xmax_only() -> None:
+    """FR-STAT-007 (emulator run 9, R9-C4 and R9-H7): a dot plot of xs gives XMin 0.3 and XMax
+    8.7, as a box plot does; with zs added the window covers both (-1.9 to 32.9)."""
+    _, statistics = _page()
+    statistics.perform("x:xs")
+    wizard = statistics.wizard("window")
+    assert [(field.label, field.default) for field in wizard.fields] == [
+        ("XMin", "0.3"),
+        ("XMax", "8.7"),
+    ]
+    statistics.perform("add-x:zs")
+    assert [field.default for field in statistics.wizard("window").fields] == ["-1.9", "32.9"]
+    assert statistics.finish_wizard("window", {"xmin": "0", "xmax": "10"}) == []
+    assert statistics.window is not None
+    assert statistics.window[:2] == (0.0, 10.0)
+
+
+def test_a_list_keeps_the_colour_it_was_first_plotted_in() -> None:
+    """FR-STAT-006 (emulator run 9, R9-H10, a guess at the rule): xs blue, zs beside it orange,
+    and zs alone afterwards still orange."""
+    _, statistics = _page()
+    statistics.perform("x:xs")
+    statistics.perform("add-x:zs")
+    assert statistics.x_colours() == ("curve1", "curve4")
+    statistics.perform("clear")
+    statistics.perform("x:zs")
+    statistics.perform("plot:Box Plot")
+    assert statistics.x_colours() == ("curve4",)
+    scene = statistics.scene(320, 220)
+    assert any(
+        getattr(shape, "colour", "") == "curve4" and hasattr(shape, "opacity")
+        for layer in scene.layers
+        for shape in layer.shapes
+    )
+
+
+def test_the_empty_plot_area_menu_changes_the_plot_type() -> None:
+    """Simon's check (2026-12-13): a right-click beside a histogram's bars offered only Zoom and
+    Connect data points; the plot type is now there too (the device's items: simulator-todo S1)."""
+    state, statistics = _page()
+    statistics.perform("x:xs")
+    statistics.perform("plot:Histogram")
+    assert [label for _key, label, _on in _context(state, "plot")] == [
+        "Plot type", "Add X variable", "Add Y variable", "Zoom", "Connect data points",
+    ]  # fmt: skip
+    state.run_action("context_menu", "statistics_context_plot")
+    assert state.menu is not None
+    types = state.menu.root.items[0].items
+    histogram = next(item for item in types if item.label == "Histogram")
+    assert not histogram.enabled
+    box = next(item for item in types if item.label == "Box Plot")
+    state.menu = None  # as choosing the item does
+    assert box.action == "statistics"
+    state.run_action("statistics", box.arg)
+    assert statistics.plot_type is PlotType.BOX

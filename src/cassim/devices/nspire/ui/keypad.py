@@ -347,6 +347,8 @@ class Keypad:
         return ft.GestureDetector(
             box,
             on_tap=lambda _: on_stick("tap", 0.0, 0.0),
+            # held still: a ctrl+click, which takes hold on a Graphs page (run 9, R9-G1)
+            on_long_press_start=lambda _: on_stick("hold", 0.0, 0.0),
             on_pan_down=down,
             on_pan_start=start,
             on_pan_update=move,

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import ti_data
+from cassim.devices.scientific import ti_data, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup, decimal
 from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Item, Tmpl, Tok
@@ -191,15 +191,48 @@ def _set(state: ScientificState, row: int, col: int) -> None:
     apply_settings(state.setup, state.ti_settings)
 
 
-def _own_screen(state: ScientificState, key: str, *, shift: bool) -> bool:
-    """A key on the settings screen, the data editor or the screen that chooses the lists."""
+TYPING_SCREENS = ("ti_data", "ti_table_fx", "ti_table_setup", "ti_table")
+
+
+def _keyboard_variable(state: ScientificState, name: str) -> None:
+    """A computer keyboard's x or y on a screen that takes typing (it sends ALPHA and the
+    fx-82's key, which is `)` or ◂▸ here): the variable, where that screen has a line being
+    typed."""
+    editor = None
     match state.screen:
+        case "ti_data":
+            editor = state.ti_data_entry
+        case "ti_table_fx":
+            editor = state.ti_table_draft
+        case "ti_table_setup" if state.ti_table_row < ti_table.CHOICE_ROW:
+            editor = state.ti_table_entry
+        case "ti_table" if state.ti_table_ask and state.ti_table_cursor[1] == 0:
+            editor = state.ti_table_entry
+    if editor is not None:
+        editor.insert(name)
+
+
+def _own_screen(state: ScientificState, key: str, *, shift: bool, alpha: bool) -> bool:
+    """A key on the settings screen, the data editor or the screen that chooses the lists; and
+    quit on an error from the home screen, which does nothing (DIVIDE BY 0: emulator check 4,
+    E2; clear leaves it)."""
+    match state.screen:
+        case screen if alpha and key in ALPHA_VARIABLES and screen in TYPING_SCREENS:
+            _keyboard_variable(state, ALPHA_VARIABLES[key])
+        case "error" if key == "TI_QUIT" and state.back == "calc":
+            pass
         case "ti_mode":
             _mode_key(state, key)
         case "ti_data":
             ti_data.key(state, key, shift=shift)
         case "ti_statsetup":
             ti_data.setup_key(state, key)
+        case "ti_table_fx":
+            ti_table.function_key(state, key, shift=shift)
+        case "ti_table_setup":
+            ti_table.setup_key(state, key, shift=shift)
+        case "ti_table":
+            ti_table.table_key(state, key, shift=shift)
         case _:
             return False
     return True
@@ -211,7 +244,14 @@ def press(  # noqa: PLR0911, PLR0912
     """A key, before the shared state sees it; True when it was handled here."""
     tapping, state.ti_tap = state.ti_tap, -1
     counted, state.ti_op_count = state.ti_op_count, (0, 0)
-    if _own_screen(state, key, shift=shift):
+    if _own_screen(state, key, shift=shift, alpha=alpha):
+        return True
+    if (
+        state.screen == "error"
+        and state.back == "ti_data"
+        and state.error in ti_data.STAT_ERRORS
+        and ti_data.stat_error_key(state, key)
+    ):
         return True
     if key == k.MODE and state.screen != "calc" and _mode_elsewhere(state):
         return True
@@ -280,10 +320,18 @@ def press(  # noqa: PLR0911, PLR0912
             state.open_menu("ti_stats")
             return True
         case "TI_TABLE" | "TI_CONST" | "TI_SIMP":
-            state.message = ("Not built yet", "This key comes in a later CASSim version.")
-            state.screen = "message"
+            _extra(state, key)
             return True
     return _operations(state, key, counted)
+
+
+def _extra(state: ScientificState, key: str) -> None:
+    """The TI-30XS's function table; the constant and simplifying keys are not built."""
+    if key == "TI_TABLE" and state.ti_model != ti_data.TI34:
+        ti_table.open_function(state)
+        return
+    state.message = ("Not built yet", "This key comes in a later CASSim version.")
+    state.screen = "message"
 
 
 def _mode_elsewhere(state: ScientificState) -> bool:
@@ -350,11 +398,15 @@ def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> b
 
 def prefers_exact(state: ScientificState, items: list[Item]) -> bool:
     """Whether an answer shows exactly first (TI-SmartView, 2026-12-05). A decimal typed in, or
-    the ÷ key, gives a decimal (1÷3 is 0.333333333, 7÷2 is 3.5); n/d and ◂▸ give fractions. The
-    TI-30XS keeps surds, π and exact trig values (√8 is 2√2, sin 60° is √3/2, sin 30° is 1/2);
-    the TI-34 keeps π but shows surds and trig values as decimals (sin 30° is 0.5)."""
-    if has_decimal(items) or _has(items, "÷"):
+    the ÷ key, gives a decimal (1÷3 is 0.333333333, 7÷2 is 3.5, π÷2 is 1.570796327); n/d and ◂▸
+    give fractions. The TI-30XS keeps surds, π and exact trig values (√8 is 2√2, sin 60° is
+    √3/2, sin 30° is 1/2), and keeps an answer with a surd after ÷ too (√8÷2 is √2, √2÷2 is
+    √2/2: emulator check 3, E4 and E5); the TI-34 keeps π but shows surds and trig values as
+    decimals (sin 30° is 0.5)."""
+    if has_decimal(items):
         return False
+    if _has(items, "÷"):
+        return state.ti_model != TI34 and has_surd(state.result)
     if state.ti_model != TI34 or _has_fraction(items) or _has(items, "⁻¹"):
         return True  # x⁻¹ gives a fraction on the TI-34 too (4 2nd 1/x is 1/4, F6)
     value = state.result
@@ -363,6 +415,11 @@ def prefers_exact(state: ScientificState, items: list[Item]) -> bool:
         and value.rational is None
         and all(radicand == 1 and pi > 0 for radicand, pi, _ in value.terms)
     )
+
+
+def has_surd(value: object) -> bool:
+    """Whether an exact value has a surd term (√2, 1+√3), not only rationals and π."""
+    return isinstance(value, v.Exact) and any(radicand != 1 for radicand, _, _ in value.terms)
 
 
 def _has(items: list[Item], token: str) -> bool:
@@ -520,6 +577,8 @@ def error_text(error: CalcError) -> str:
     """An error as the TI MultiView names it (`DOMAIN`, `DIVIDE BY 0`)."""
     if error.reason == "divide by 0":
         return "DIVIDE BY 0"
+    if error.reason == "overflow":
+        return "OVERFLOW"
     return ERRORS.get(error.kind, error.kind.upper())
 
 

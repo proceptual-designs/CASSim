@@ -4,12 +4,13 @@ How an answer between two bounds is found (FR-GRAPH-003; Simon asked for a stabl
 2026-12-05). Everything here is deterministic: the same function and bounds give the same
 answer, and no answer lies outside the bounds.
 
-- A zero (`first_zero`, and so Zero and Intersection): the bounds are sampled at `SCAN` + 1
-  evenly spaced points. The leftmost place where the sign changes between two samples is refined
-  by Brent's method (`find_zero`: inverse quadratic and secant steps, falling back to bisection,
-  so the bracket always holds the root) to full double precision. A sign change that is not a
-  root, where the function jumps (a step) or runs off to infinity (a pole, tan x), is refused
-  and the next one is tried. Where the graph only touches the axis (x² at 0, two roots closer
+- A zero (`first_zero`; Zero and Intersection use `middle_zero`, the zero nearest the middle
+  of the bounds, the left one of a tie, as the device does: run 10, R10-A1, R10-A2): the bounds
+  are sampled at `SCAN` + 1 evenly spaced points. Each place where the sign changes between two
+  samples is refined by Brent's method (`find_zero`: inverse quadratic and secant steps,
+  falling back to bisection, so the bracket always holds the root) to full double precision.
+  A sign change that is not a root, where the function jumps (a step) or runs off to infinity
+  (a pole, tan x), is refused. Where the graph only touches the axis (x² at 0, two roots closer
   than the sample spacing) a sample nearer zero than both neighbours is refined by golden
   section on |f| and kept if |f| is zero to rounding there.
 - A minimum or maximum: the sample with the least (greatest) value, the leftmost of equals, is
@@ -37,6 +38,7 @@ _MAX_ITERATIONS = 200  # Brent's method needs about 10 to 60 on a double bracket
 _JUMP = 1e-3
 _TOUCH = 1e-10  # |f| at a touch, as a share of the largest |f| sampled, that counts as zero
 _INVPHI = (math.sqrt(5) - 1) / 2
+_TIE = 1e-9  # two zeros this near equally far from the middle (a share of the span) tie
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,26 +210,19 @@ def _touch(function: Function, lower: float, upper: float, size: float) -> float
     return x if smallest <= _TOUCH * size else None
 
 
-def first_zero(
-    function: Function,
-    lower: float,
-    upper: float,
-    *,
-    tolerance: float = _X_TOLERANCE,
-    touches: bool = True,
-) -> float:
-    """The leftmost zero between the bounds: a sign change refined by `find_zero`, or with
-    `touches` a place where the graph touches the axis. ValueError if there is none."""
+def _looks(
+    function: Function, lower: float, upper: float, tolerance: float, *, touches: bool
+) -> tuple[list[tuple[float, float | None]], list[tuple[float, int, int]], float]:
+    """The samples, where to look for a zero (by the left end of each search) and the largest
+    |f| sampled: a sample that is zero, a sign change between two samples, and (with
+    `touches`) a sample nearer zero than its neighbours on the same side of the axis, an end
+    sample included (a touch between it and the bound)."""
     _validate_interval(lower, upper, tolerance)
     points = _samples(function, lower, upper)
     sizes = [abs(y) for _, y in points if y is not None]
     if not sizes:
         msg = "graph function is undefined between the bounds"
         raise GraphEvaluationError(msg)
-    size = max(sizes)
-    # Where to look, by the left end of each search: a sample that is zero, a sign change
-    # between two samples, and (with `touches`) a sample nearer zero than its neighbours on
-    # the same side of the axis, an end sample included (a touch between it and the bound).
     looks: list[tuple[float, int, int]] = []  # left end, kind (0 zero, 1 bracket, 2 touch), i
     for index, (x, y) in enumerate(points):
         if y is None:
@@ -241,6 +236,20 @@ def first_zero(
         if touches and _dips(points, index):
             looks.append((points[max(index - 1, 0)][0], 2, index))
     looks.sort()
+    return points, looks, max(sizes)
+
+
+def first_zero(
+    function: Function,
+    lower: float,
+    upper: float,
+    *,
+    tolerance: float = _X_TOLERANCE,
+    touches: bool = True,
+) -> float:
+    """The leftmost zero between the bounds: a sign change refined by `find_zero`, or with
+    `touches` a place where the graph touches the axis. ValueError if there is none."""
+    points, looks, size = _looks(function, lower, upper, tolerance, touches=touches)
     best: float | None = None
     for left, kind, index in looks:
         if best is not None and left > best:
@@ -252,6 +261,27 @@ def first_zero(
         msg = "no zero between the bounds"
         raise ValueError(msg)
     return best
+
+
+def middle_zero(
+    function: Function, lower: float, upper: float, *, tolerance: float = _X_TOLERANCE
+) -> float:
+    """The zero between the bounds nearest their middle, the left one of two equally near:
+    Zero and Intersection on the device (emulator check 6, run 10, R10-A1, R10-A2: bounds -3
+    and 3 on (x+2)x(x-2) give 0, -2.6 and 1 give 0). ValueError if there is none."""
+    points, looks, size = _looks(function, lower, upper, tolerance, touches=True)
+    found = [
+        zero
+        for _, kind, index in looks
+        if (zero := _look(function, points, kind, index, (tolerance, size))) is not None
+    ]
+    if not found:
+        msg = "no zero between the bounds"
+        raise ValueError(msg)
+    middle = (lower + upper) / 2
+    nearest = min(abs(zero - middle) for zero in found)
+    tie = _TIE * (upper - lower)
+    return min(zero for zero in found if abs(zero - middle) <= nearest + tie)
 
 
 def _dips(points: list[tuple[float, float | None]], index: int) -> bool:
@@ -347,8 +377,9 @@ def find_maximum(
 def find_intersection(
     first: Function, second: Function, lower: float, upper: float, *, tolerance: float = 1e-15
 ) -> Point:
-    """The leftmost intersection between the bounds, a crossing or a tangent touch."""
-    x = first_zero(
+    """The intersection between the bounds nearest their middle (the left one of two equally
+    near), a crossing or a tangent touch (R10-A2)."""
+    x = middle_zero(
         lambda value: _evaluate(first, value) - _evaluate(second, value),
         lower,
         upper,

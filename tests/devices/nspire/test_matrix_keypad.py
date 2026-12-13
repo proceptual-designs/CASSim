@@ -1,7 +1,7 @@
 # Requirements traced here: FR-CALC-004, FR-DEV-005, FR-DEV-007
 """The handheld keypad in a matrix. Shift, then enter adds a column, as Simon found on a TI-Nspire
-CX II (2026-12-05); shift, then left or right selects a step, as anywhere else (Simon took the row
-and column selection out again the same day); return adds a row, as TI's help says."""
+CX II (2026-12-05); shift, then an arrow selects cells (emulator run 9, R9-D4); return adds a
+row, as TI's help says."""
 
 from __future__ import annotations
 
@@ -63,16 +63,35 @@ def test_the_computer_shift_enter_outside_a_matrix_leaves_no_undo_step() -> None
     assert calculator.entry.depth == depth
 
 
-def test_the_keypad_shift_arrows_select_a_step_in_a_matrix_too() -> None:
-    """Simon, 2026-12-05: selecting the cursor's row or column with shift, then left or right
-    was taken out again; they extend the selection a step, as anywhere else."""
+def test_the_keypad_shift_arrows_select_cells_in_a_matrix() -> None:
+    """Emulator run 9, R9-D4 (which takes back Simon's 2026-12-05 report from his CX II):
+    shift, then left takes the cell's text, then cells along the row; shift, then up or down
+    cells down a column; del on a whole row takes it out."""
     assert HANDHELD["shift+left"] == COMPUTER["shift+ArrowLeft"] == Binding("select_left")
     assert HANDHELD["shift+right"] == COMPUTER["shift+ArrowRight"] == Binding("select_right")
+    assert HANDHELD["shift+down"] == COMPUTER["shift+ArrowDown"]
     state = AppState()
     calculator = _matrix(state)
     _keys(state, "shift", "left")
     assert calculator.editor.cell_sel is None
     assert calculator.editor.span == (0, 1)
+    _keys(state, "shift", "left")
+    assert calculator.editor.selected_cells() == [2, 3]
+    _keys(state, "del")
+    assert calculator.editor.linear() == "[1,2]"
+    _keys(state, "ctrl", "esc")
+    assert calculator.editor.linear() == "[1,2;3,4]"
+
+
+def test_the_keypad_shift_down_selects_down_a_column() -> None:
+    state = AppState()
+    calculator = _matrix(state)
+    calculator.editor.path[-1] = (0, 0)
+    calculator.editor.pos = 1
+    _keys(state, "shift", "down")
+    assert calculator.editor.selected_cells() == [0, 2]
+    _keys(state, "del")
+    assert calculator.editor.linear() == "[2;4]"
 
 
 # ---- the keypad's return adds a row, as alt+Enter (TI's help, not yet seen on the emulator) --

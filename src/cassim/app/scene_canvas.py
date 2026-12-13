@@ -56,12 +56,18 @@ def _colour(name: str, colours: Mapping[str, str]) -> str:
     return colours.get(name) or COLOURS.get(name) or name
 
 
+def _dashes(stroke: Stroke) -> list[float] | None:
+    if stroke.pattern:
+        return list(stroke.pattern)
+    return [4, 4] if stroke.dashed else [1, 3] if stroke.dotted else None
+
+
 def _paint(stroke: Stroke, colours: Mapping[str, str]) -> ft.Paint:
     return ft.Paint(
         color=_colour(stroke.colour, colours),
         stroke_width=stroke.width,
         style=ft.PaintingStyle.STROKE,
-        stroke_dash_pattern=[4, 4] if stroke.dashed else [1, 3] if stroke.dotted else None,
+        stroke_dash_pattern=_dashes(stroke),
     )
 
 
@@ -91,12 +97,13 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float =
             return cv.Path(elements, paint)
         case Box(x, y, width, height, stroke):
             return cv.Rect(x, y, width, height, paint=_paint(stroke, colours))
-        case Label(x, y, text, size, colour, align, line_height, width):
+        case Label(x, y, text, size, colour, align, line_height, width, rotate, bold):
             alignment, text_align = _ALIGN[align]
             style = ft.TextStyle(
                 size=size * text_scale,
                 color=_colour(colour, colours),
                 height=None if line_height is None else line_height / size,
+                weight=ft.FontWeight.BOLD if bold else None,
             )
             return cv.Text(
                 x,
@@ -106,6 +113,7 @@ def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float =
                 alignment=alignment,
                 text_align=text_align,
                 max_width=float("inf") if width is None else width,
+                rotate=rotate,
             )
     msg = f"not a scene shape: {item!r}"
     raise TypeError(msg)

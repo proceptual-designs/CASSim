@@ -60,6 +60,8 @@ def digits(text: str) -> tuple[str, ...]:
         (("2", k.FRAC, "3", k.EQ), "2⌟3"),  # a number before the key becomes the numerator
         ((S, k.FRAC, "2", k.RIGHT, "1", k.DOWN, "3", k.EQ), "7⌟3"),
         ((k.SQRT, "1", "8", k.EQ), "3√2"),
+        # the Casio extra keeps the rational term first; only the TI writes √2+1 (Simon)
+        ((k.LPAREN, "1", k.ADD, k.SQRT, "2", k.RIGHT, k.RPAREN, k.DIV, "2", k.EQ), "(1+√2)⌟2"),
         ((S, k.SQRT, "2", "7", k.EQ), "3"),
         ((S, k.POW, "4", k.RIGHT, "8", "1", k.EQ), "3"),
         (("2", k.POW, "1", "0", k.EQ), "1024"),

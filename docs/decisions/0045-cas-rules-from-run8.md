@@ -30,8 +30,32 @@ The `n` counter runs through a Problem (decision 0034 item 4), and an answer use
 
 ## 5. Logarithms in one base
 
-Logarithms of rational numbers in one base are combined as natural logarithms are: `log(2)+log(5)` is 1, `2·log(5)+log(4)` is 2. A combined logarithm that is not a whole power of the base is kept as one (`log(2)+log(3)` is `ln(6)/ln(10)`; the device would write `log₁₀(6)`, which CASSim does not print yet).
+Logarithms of rational numbers in one base are combined as natural logarithms are: `log(2)+log(5)` is 1, `2·log(5)+log(4)` is 2. A combined logarithm that is not a whole power of the base is kept as one (`log(2)+log(3)` is `log(6)` since run 9, drawn `log₁₀(6)` as the device writes it; see section 7).
 
 ## 6. A bound on the unknown with a parameter
 
 A bound that the root does not decide is carried into the answer: `solve(x^2=4,x)|0<x<a` is `x=2 and a>2` (R8-A9), with the warning that the condition may not have been used.
+
+## 7. Run 9 changes (2026-12-10)
+
+Emulator check 6 run 9 (`emulator-calc10-results.md` part A, the tutorials check's second run and the Catalog sweep, part F) amends sections 1, 3 and 5. The cases are in `corpus/seed/041_check6_run9.yaml`; the triangles are tested in `tests/unit/test_cas_run9.py`.
+
+- **solve** (section 1): a number over a power of the unknown alone is not a denominator that warns: `solve(1/x=2,x)` shows no triangle, while `1/f1(x)=0` and `1/20=(100+2·t)/(3000+20·t)` still do.
+- **Derivatives** (section 1): only a derivative that is the secant squared (times a factor) warns; `d/dx(x·tan(x))`, a sum, does not, and its tan(x) and 1/cos(x)² are put over one denominator, `(sin(x)·cos(x)+x)/(cos(x))²`.
+- **tCollect** (section 1): a sine or cosine power left over is reduced to multiple angles, `tCollect(cos(x)^2)` is `(cos(2·x)+1)/2`, and an even one warns. Only cos² has been seen; sin² and odd powers follow by guess.
+- **Underflow:** fMin or fMax answering `x=∞` alone where an exponential in the expression goes to 0 shows a triangle (`fMin(ⅇ^(-x),x)`); `fMin(ⅇ^x,x)`, `x=-∞`, does not. The asymmetry is as seen; the reason is not known.
+- **Families** (section 3): a lone family is written with its offset in (-step/2, step/2], multiplied out: `x=2·n1·π-π/2` for sin(x)=-1.
+- **Logarithms** (section 5): the Nspire prints a logarithm over ln(10) as `log(…)`, drawn `log₁₀(…)` (the `common_log` convention). Other bases still print as a quotient of `ln`s.
+- **Functions of a sum:** a one-argument function of a sum whose value has the sum as a factor once is written with it taken out (`sum_argument_factored`): `f(x+h)` is `(h+x)·(h+x-3)` for f(x)=x²-3·x (tutorial T10). A name called with itself in its arguments, `x(4-x)`, is an "Invalid implied multiply" error (`own_name_call_errors`, T15; the Reference Guide's example is `x(x+1)`).
+
+## 8. Run 10 changes (2026-12-11)
+
+Emulator check 6 run 10 (`emulator-check6-run10-results.md` part O, in a new document set to Radian, Auto, Rectangular, Float 8) amends sections 1, 3 and 5 and section 7. The cases are in `corpus/seed/042_check6_run10.yaml`; the triangles are tested in `tests/unit/test_cas_run10.py`.
+
+- **solve** (section 1, replacing section 7's first item): a cleared denominator that is a power of the unknown alone does not warn, whatever is over it: `solve((x+1)/x=2,x)` and `solve(1/x^2=4,x)` show no triangle, `solve(1/(x-1)=2,x)` does (R10-O1).
+- **Derivatives with tan** (section 1, replacing section 7's second item): the derivative of tan(u) is taken as u'/(cos(u))², and tan(u) elsewhere is written sin(u)/cos(u), all over one denominator with the numerator's common factor taken out: `d/dx(tan(2·x))` is `2/(cos(2·x))²`, `d/dx(sin(x)·tan(x))` is `sin(x)·((cos(x))²+1)/(cos(x))²`, `d/dx((tan(x))²)` is `2·sin(x)/(cos(x))³`. **Warning rule:** a term of that derivative warns when it is a number over (cos(u))² alone (the derivative of tan(u), from sin²+cos²=1) or when a tan(u) in it meets a cos(u), which cancels (`cos(x)·tan(x)` is `sin(x)`). It fits all five cases seen: tan(x), tan(2·x) and sin(x)·tan(x) warn; x·tan(x) and (tan(x))² do not (R8-A3, R9-A2, R10-O2). It is a reading of five cases, not a documented rule. CASSim writes `(cos(x)^2+1)·sin(x)`, SymPy's factor order, where the device puts sin(x) first.
+- **tCollect** (section 7): a numerator of sines and cosines with a multiple angle in it has the highest multiple angle first and a leading minus taken out: `-(cos(2·x)-1)/2` for sin(x)², `-(sin(3·x)-3·sin(x))/4` for sin(x)³, `(sin(3·x)+sin(x))/4` for sin(x)·cos(x)². A sum that is not a numerator keeps a positive term first, `41-40·cos(3·t/2)` (run 6). The triangle rule is unchanged (sin² and sin·cos² warn, sin³ does not).
+- **Families** (section 3): two families with one step that are not symmetric about 0 are written with the offset nearest 0 first, moved about 0, and the other in the step after it: `sin(x)=-1/2` gives `x=2·n1·π-π/6 or x=2·n1·π+7·π/6` (a and π-a with a=sin⁻¹(-1/2)); `sin(x)=1/2` keeps π/6 and 5·π/6 (R10-O5).
+- **Logarithms** (section 5): any whole-number base is kept: `log(3,2)` is `log₂(3)` (text `log(3,2)`), and `d/dx(log(x))` is `log₁₀(ⅇ)/x`: a quotient of polynomials over ln(10) alone is written with `log₁₀(ⅇ)` (R10-O6). Only base 10 takes the `log(ⅇ)` form; `∫10^x dx` stays `10^x/ln(10)` until seen.
+- **getMode** gives whole numbers even in Approximate mode: `16`, not `16.` (R10-O9).
+- **nfMax and nfMin** with no bound on the side where the extremum lies give where the search ends, `nfMax(x,x)` is `1.ᴇ13` (R10-O10); `nfMin(x,x)` is `-1.ᴇ13` by guess.

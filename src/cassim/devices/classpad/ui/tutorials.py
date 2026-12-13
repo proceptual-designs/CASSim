@@ -19,6 +19,7 @@ import flet as ft
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
 from cassim.app.math_canvas import draw
+from cassim.app.my_tutorials import MyTutorials
 from cassim.core.settings import PRESETS
 from cassim.device.editor_ast import result_row
 from cassim.device.lessons import (
@@ -127,6 +128,36 @@ def _close(numbers: tuple[float, ...], text: str) -> bool:
     wanted = [float(part) for part in text.split(",")]
     return len(wanted) == len(numbers) and all(
         math.isclose(got, want, abs_tol=1e-9) for got, want in zip(numbers, wanted, strict=True)
+    )
+
+
+def _solutions(text: str) -> list[tuple[str, float]] | None:
+    """`{x=1,x=-1.5}` as sorted (name, value) pairs; None unless every part is a number."""
+    if not (text.startswith("{") and text.endswith("}")):
+        return None
+    found: list[tuple[str, float]] = []
+    for part in text[1:-1].split(","):
+        name, equals, value = part.partition("=")
+        top, _, bottom = value.partition("/")
+        try:
+            number = float(top) / float(bottom) if bottom else float(top)
+        except ValueError:
+            return None
+        if not equals:
+            return None
+        found.append((name, number))
+    return sorted(found)
+
+
+def _same_solutions(got: str, expected: str) -> bool:
+    """The same solutions in any order, exact or decimal: Decimal mode gives `{x=1,x=-1.5}`
+    for `{x=-3/2,x=1}` (tutorials check CT23)."""
+    a, b = _solutions(got), _solutions(expected)
+    if a is None or b is None or len(a) != len(b):
+        return False
+    return all(
+        n1 == n2 and math.isclose(v1, v2, rel_tol=1e-9, abs_tol=1e-12)
+        for (n1, v1), (n2, v2) in zip(a, b, strict=True)
     )
 
 
@@ -323,11 +354,12 @@ class LessonRun:
         """The engine writes a value one way, so the texts are compared, spaces and the
         multiplication sign's spelling aside (the device draws `6·x`, the engine writes
         `6*x`); the lessons' tests prove each expected text against the engine."""
-        return plain(got) == plain(expected)
+        return plain(got) == plain(expected) or _same_solutions(plain(got), plain(expected))
 
     def holds(self, check: str) -> bool:
         """Checks on the document, joined by `;` (the `lessons` module lists them)."""
-        return all(self._holds(*part.partition("=")[::2]) for part in check.split(";"))
+        # each part as the checker reads it, spaces round it aside (review)
+        return all(self._holds(*part.strip().partition("=")[::2]) for part in check.split(";"))
 
     def _holds(self, name: str, value: str) -> bool:  # noqa: PLR0911 (one answer a check)
         app = self.app
@@ -339,9 +371,8 @@ class LessonRun:
             return " ".join(basic_format.status_words(app.calculator.settings)[1:]) == value
         if name == "line":
             return app.app_name == GRAPH and app.graph_line == value
-        if name == "drawn":
-            function = app.graph.named(value)
-            return function.checked and bool(function.expression) and function.compiled is not None
+        if name == "drawn":  # on the graph as last drawn: EXE alone does not draw (CT17)
+            return value in dict(app.graph.shown())
         if name == "window":
             w = app.graph.window
             return _close((w.x_min, w.x_max, w.y_min, w.y_max), value)
@@ -408,6 +439,8 @@ class LessonRun:
                 self.session.settled()
             case Tap("OK"):
                 app.dialog_ok()
+            case Tap(name) if app.dialog_button(name):
+                pass  # a button of the open dialog (View Window's Default)
             case Tap(name):
                 app.tap_tool(name)
             case Fill(name, text):
@@ -425,6 +458,9 @@ class Tutorials:
         self.app = app
         self.on = False
         self.shown = panel.Shown(lessons.LESSONS, Progress())
+        self.mine = MyTutorials(
+            app.shell, lessons.DEVICE_ID, lessons.check_tutorial, self._imported
+        )
         self.run: LessonRun | None = None
         self.stash: str | None = None  # the student's document, during a lesson
         self.stash_name = ""
@@ -444,6 +480,8 @@ class Tutorials:
             go_on=self.go_on,
             close=self.toggle,
             tuck=lambda: self.frame.reveal(False),
+            import_tutorial=self.import_tutorial,
+            remove=self.remove,
         )
 
     # -- on and off -----------------------------------------------------------------------------
@@ -480,11 +518,13 @@ class Tutorials:
         app.relayout()
 
     async def load(self) -> None:
-        """Stored progress, read once when the app starts."""
+        """Stored progress and My tutorials, read once when the app starts."""
         text = await self.app.shell.read(PROGRESS_KEY)
         if text:
             with contextlib.suppress(ValueError):
                 self.shown.progress = Progress.from_dict(json.loads(text))
+        await self.mine.load()
+        self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
 
     def _save(self) -> None:
         self.app.shell.write(PROGRESS_KEY, json.dumps(self.shown.progress.to_dict()))
@@ -579,6 +619,49 @@ class Tutorials:
                     return key.label
         return ""
 
+    # -- My tutorials (decision 0050) -----------------------------------------------------------
+
+    def import_tutorial(self) -> None:
+        """The panel's Import tutorial…: a file picked, checked and kept."""
+        if self.run is None:
+            self.app.page.run_task(self.mine.pick)
+
+    async def import_text(self, text: str) -> None:
+        """A tutorial file opened with Doc > Import file…."""
+        if self.run is None:
+            await self.mine.add(text)
+
+    def _imported(self, new: tuple[str, ...]) -> None:
+        """My tutorials has changed: the list again, and after an import the first new lesson
+        picked, with the panel on to show it."""
+        self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
+        if new:
+            self.shown.progress.lesson = new[0]
+            self.shown.feedback_ok = True
+            self.shown.feedback = (
+                f"{self.mine.title(new[0])} is now in My tutorials."
+                if len(new) == 1
+                else f"{len(new)} tutorials are now in My tutorials."
+            )
+            self._save()
+            if not self.on:
+                self.toggle()
+        self.draw()
+        self.app.refresh()
+
+    def remove(self, lesson_id: str) -> None:
+        """The panel's Remove this tutorial, after asking."""
+        if self.run is None:
+            self.mine.ask_remove(lesson_id, self._removed)
+
+    def _removed(self, lesson_id: str) -> None:
+        progress = self.shown.progress
+        progress.finished.discard(lesson_id)
+        if progress.lesson == lesson_id:
+            progress.lesson = ""
+        self.shown.feedback = ""
+        self._save()
+
     # -- the panel's actions --------------------------------------------------------------------
 
     def pick(self, lesson_id: str) -> None:
@@ -603,6 +686,9 @@ class Tutorials:
         """Put the lesson's start on the calculator (its course's settings, an empty Main),
         with the gate on."""
         app = self.app
+        lines = {function.name for function in app.graph.functions}
+        if any(name not in lines for name, _ in lesson.start.data):
+            return  # refused before anything of the student's is replaced (review)
         app.gate = None
         settings = basic_format.from_core(PRESETS[lesson.start.course])
         graphs = tuple(document.Graph(name, value) for name, value in lesson.start.data)

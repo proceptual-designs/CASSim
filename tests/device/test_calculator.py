@@ -464,7 +464,9 @@ def test_del_on_an_empty_line_with_no_history_does_nothing() -> None:
 
 def test_enter_closes_open_brackets() -> None:
     calc = Calculator()
-    _type(calc, "2*(3+4")
+    _type(calc, "2*(3+4")  # the Nspire pairs the `(` (run 9, R9-D2): take its `)` away
+    assert calc.editor.linear() == "2*(3+4)"
+    calc.perform(Binding("delete"))
     assert calc.editor.missing_closers() == ")"
     calc.perform(Binding("enter"))
     assert calc.history[-1].text == "2*(3+4)"

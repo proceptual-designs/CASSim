@@ -1,6 +1,6 @@
 # 0033: Named documents in the browser; files are Import and Export
 
-Status: accepted 2026-11-14 (asked for by Simon). Requirements: FR-DOC-010 (new), FR-DOC-003, FR-DOC-004, FR-DOC-006. It changes how decision 0028 and decision 0022 use Open and Save: Open and Save now work on documents kept by name in browser storage. Files on disk are Import and Export.
+Status: accepted 2026-11-14 (asked for by Simon). Requirements: FR-DOC-010 (new), FR-DOC-003, FR-DOC-004, FR-DOC-006. It changes how decision 0028 and decision 0022 use Open and Save: Open and Save now work on documents kept by name in browser storage. Files on disk are Import and Export. Amended by [0049](0049-file-names.md) (file names).
 
 ## Context
 
@@ -13,7 +13,7 @@ Until now Save downloaded a `.cassim.json` file and Open read one. The autosave 
 3. **Unsaved changes.** The screen's title bar shows the document's name in the middle, with `*` in front while it differs from its saved copy. The page number stays on the left and the settings toggles on the right. A change is judged by a fingerprint of the document without the page that is showing, so moving between pages is not a change. The fingerprint is computed with the autosave (0.5 s after the last change), so the `*` appears a moment after typing.
 4. **Autosave is not Save.** The autosave still keeps the working state, and it also keeps the name and the fingerprint of the saved copy (key `current`), so a reload shows the same name and marker. It never writes the named copy.
 5. **Discarding.** New Document, Open and Import ask before they drop unsaved changes. A new document counts as saved, because it has nothing to lose. An imported file or a share link counts as unsaved, because it is not in the library yet.
-6. **Files.** File > Import File… and Export File… read and write `.cassim.json`. If `.tns` is ever built, it goes under Import and Export too (FR-DOC-006 is unchanged on that point).
+6. **Files.** File > Import File… and Export File… read and write `.cassim.json`. Amended by [0049](0049-file-names.md): `.cassim`, exported as `<name>.<app letter>.cassim`, with `.cassim.json` still imported. If `.tns` is ever built, it goes under Import and Export too (FR-DOC-006 is unchanged on that point).
 7. **Compact text (schema 2).** A Calculator row is saved as runs of text between templates, not as one string per character, and an exact entry is only its row. Storage and share links use JSON without spaces. Exported files stay indented. Schema 1 files open unchanged.
 8. **Reset at v1 (Simon, 2026-11-14).** Pre-release files stay readable only until the v1.0 release. At v1 the format restarts at schema 1, the pre-release readers and migrations are removed, and older files, autosaves and saved documents are no longer opened (PLAN.md section 12, A8). From v1 on, every format change keeps older files opening through a migration (FR-DOC-004).
 

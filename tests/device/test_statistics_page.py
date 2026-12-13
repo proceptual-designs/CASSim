@@ -4,6 +4,7 @@
 from types import SimpleNamespace
 from typing import Any, cast
 
+import flet as ft
 import flet.canvas as cv
 import pytest
 
@@ -17,6 +18,7 @@ from cassim.devices.nspire.pages.statistics import (
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.graph.scene import Box, Fill, Label
+from cassim.stats.plots import PlotType
 
 
 def _eval(session: Session, expression: str) -> None:
@@ -440,7 +442,7 @@ def test_a_one_variable_plot_zooms_along_x_only() -> None:
     assert statistics.window is not None
     statistics.perform("zoom:320,200,2,160,100")
     xmin, xmax, _, _ = statistics.window
-    assert xmax - xmin == pytest.approx(9 - 1 + 0.8)  # the 5% padding each side, back again
+    assert xmax - xmin == pytest.approx(9 - 1 + 1.6)  # a tenth's padding each side (R9-C4)
 
 
 def test_the_wheel_and_a_pinch_send_a_zoom_and_one_finger_still_drags() -> None:
@@ -731,3 +733,58 @@ def test_with_zoom_in_on_a_click_zooms_by_two_about_it() -> None:
     statistics.perform(argument)
     assert statistics.window is not None
     assert statistics.window[1] - statistics.window[0] == pytest.approx(4.2)
+
+
+def test_a_summary_plot_is_a_histogram_again_once_its_y_list_goes() -> None:
+    """Simon's check C1 (2026-12-12): Y set then back to none left a summary plot drawn as a
+    dot plot; it is the histogram again (the device is to be checked: simulator-todo R1)."""
+    session = Session()
+    _eval(session, "xs:={1,2,3,4}")
+    _eval(session, "f:={3,1,4,1}")
+    _eval(session, "ys:={1,4,9,16}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("summary:f")
+    assert statistics.plot_type is PlotType.HISTOGRAM
+    statistics.perform("y:ys")
+    assert statistics.plot_type in statistics.available_plot_types()
+    statistics.perform("y:")
+    assert statistics.plot_type is PlotType.HISTOGRAM
+
+
+def test_a_scatter_plot_is_a_dot_plot_once_its_y_list_goes() -> None:
+    session = Session()
+    _eval(session, "xs:={1,2,3,4}")
+    _eval(session, "ys:={1,4,9,16}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("y:ys")
+    assert statistics.plot_type is PlotType.SCATTER
+    statistics.perform("y:")
+    assert statistics.plot_type is PlotType.DOT
+
+
+def test_the_empty_y_prompt_is_smaller_and_clear_of_the_stacked_names() -> None:
+    """Simon's check H2 (2026-12-12): with several X lists and no Y list, the y axis's
+    "Click to add variable" is smaller and kept to the left edge, clear of the names the
+    stacked plots write upwards beside them, and still opens the Y list's picker."""
+    session = Session()
+    _eval(session, "xs:={1,2,3,4,5}")
+    _eval(session, "zs:={2,5,5,6,30}")
+    statistics = Statistics(session)
+    statistics.perform("x:xs")
+    statistics.perform("add-x:zs")
+    actions: list[tuple[str, str]] = []
+    view = StatisticsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.5)
+    view.refresh(statistics, 320, 220)
+    prompt = view.y_button.content
+    assert isinstance(prompt, ft.Text)
+    assert prompt.value == "Click to add variable"
+    assert prompt.size == pytest.approx(13 * view.text_scale() * 0.8)
+    edge = view.y_button.height  # the rotated box spans 0 to its height from the left
+    assert edge is not None
+    assert (
+        edge < 48 - 20 - 11 * view.text_scale() / 2
+    )  # the names are centred 20 px left of the plot
+    assert view.click_at(5, view._chart_height / 2)
+    assert actions[-1] == ("open_menu", "statistics_y")

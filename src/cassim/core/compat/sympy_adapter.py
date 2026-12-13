@@ -17,6 +17,7 @@ from sympy.core.function import AppliedUndef
 from sympy.core.relational import Relational
 from sympy.logic.boolalg import And, Boolean, Not, Or
 from sympy.printing.latex import LatexPrinter
+from sympy.simplify.fu import TR8
 
 from cassim.core import ast
 from cassim.core.compat.math_source import check_math_source
@@ -253,19 +254,22 @@ def decimal(text: str, *, exact: bool, digits: int = 0) -> Raw:
     return sp.Rational(plain) if exact else sp.Float(plain, 15)
 
 
-_NEAR = Fraction(1, 10**14)  # how near a fraction must be (relative)
+_NEAR = Fraction(1, 10**15)  # how near a fraction must be (scaled in near_fraction)
 
 
 def near_fraction(text: str, digits: int) -> Fraction:
     """The fraction the ClassPad's Standard mode makes of a typed decimal (SDD-16 4.2).
 
-    Our reading of five emulator values, not a known algorithm: the first convergent of the
-    decimal's continued fraction within 10⁻¹⁴ of it (relative), else the decimal exactly:
-    `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is `3333333333333/10¹³` and
-    `0.234` is `117/500`. A decimal of `digits` (15) or more significant digits is worked in
-    `digits`-digit arithmetic, each step trying the current term rounded to the nearest whole
-    number: that gives the device's `6858705/55555511` for `0.123456789012345`, which no exact
-    reading gives (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
+    Our reading of eight emulator values, not a known algorithm: the first convergent of the
+    decimal's continued fraction within 10⁻¹⁵ of it (times the decimal when it is above 1), else
+    the decimal exactly: `0.0099999999999` is `999999999/99999999901`, `0.3333333333333` is
+    `3333333333333/10¹³`, `0.234` is `117/500`, and (check 3, M1) `3.14159265358979` is
+    `69305155/22060516` (8.9ᴇ-16 away; 5419351/1725033 is 2.5ᴇ-14 away), `0.12345678901234` is
+    `2743468/22222091` and `0.1428571428571` is `476190476190/3333333333331`, not 1/7. A decimal of
+    `digits` (15) or more significant digits is worked in `digits`-digit arithmetic, each step
+    trying the current term rounded to the nearest whole number: that gives the device's
+    `6858705/55555511` for `0.123456789012345`, which no exact reading gives
+    (exact, the nearest convergents are 5486966/44444425 and 12345671/99999936).
     """
     exact = Fraction(text)
     if exact == 0:
@@ -273,8 +277,12 @@ def near_fraction(text: str, digits: int) -> Fraction:
     sign, exact = (-1 if exact < 0 else 1), abs(exact)
     typed = Decimal(text.lstrip("+-")).normalize()
 
+    # 10⁻¹⁵ for a decimal from 0.1 up, times the decimal above 1, and scaled with the decimal's
+    # size below 0.1, so a small decimal never becomes 0 or a coarse fraction: `1ᴇ-15` (review)
+    scale = max(1, exact) if exact >= Fraction(1, 10) else Fraction(10) ** (typed.adjusted() + 1)
+
     def near(found: Fraction) -> bool:
-        return abs(found - exact) <= _NEAR * exact
+        return found != 0 and abs(found - exact) <= _NEAR * scale
 
     h0, h1, k0, k1 = 0, 1, 1, 0  # the convergents before this one
     if len(typed.as_tuple().digits) < digits:
@@ -780,6 +788,10 @@ class _TILatexPrinter(LatexPrinter):
         joint = rf" {symbol} " if self.symbols_for_logic else words
         return joint.join(parts)
 
+    def _print_CommonLog(self, e: Any) -> str:  # noqa: ANN401
+        base = self._print(e.args[1]) if len(e.args) > 1 else "10"
+        return rf"\log_{{{base}}}\left({self._print(e.args[0])}\right)"
+
     def _print_And(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_and, r"\wedge", sp.Or)
 
@@ -801,13 +813,15 @@ def latex(
     printer.decimal_text = decimal_text
     printer.symbols_for_logic = logic_symbols
     printer.conventions = conventions
-    return printer.doprint(raw)
+    return printer.doprint(_common_logs(raw) if conventions.common_log else raw)
 
 
 def _negate(node: ast.Expr) -> ast.Expr:
     """Negate by signing the leftmost factor, so `-x/2` does not print as `-(x/2)`."""
     if isinstance(node, ast.Binary) and node.op in ("*", "/"):
         return ast.Binary(node.op, _negate(node.left), node.right)
+    if isinstance(node, ast.Unary) and node.op == "-":
+        return node.operand  # never `--x` (review)
     return ast.Unary("-", node)
 
 
@@ -837,23 +851,30 @@ def _split_quotient(raw: Raw) -> tuple[Raw, Raw]:
 
 
 def _linear_factors_by_root(factors: list[Raw]) -> list[Raw]:
-    """A product of linear factors in one variable in order of their roots, lowest first:
-    `(x+1)·(x-1)` (ClassPad check 2, K11). Any other product keeps its order."""
-    numbers = [f for f in factors if not f.free_symbols]
-    rest = [f for f in factors if f.free_symbols]
-    symbols = set().union(*(f.free_symbols for f in rest)) if rest else set()
-    if len(rest) < 2 or len(symbols) != 1:  # noqa: PLR2004
+    """The ClassPad's order of a factored polynomial with real coefficients: numbers and single
+    terms first (`x·(x+1)·(x-1)`), then the higher degree first (`(x²+x+1)·(x-1)`), then a sum
+    whose terms after the first are added before one with a minus (`(x+y)·(x-y)`, check 3 M3),
+    and linear factors in one variable by root, lowest first (`(x+3)·(2·x-1)`, check 2 K11).
+    Any other product keeps its order."""
+    singles = [f for f in factors if not isinstance(f.as_base_exp()[0], sp.Add)]
+    sums = [f for f in factors if isinstance(f.as_base_exp()[0], sp.Add)]
+    if len(sums) < 2:  # noqa: PLR2004
         return factors
-    (variable,) = symbols
-    roots: list[tuple[float, Raw]] = []
-    for factor in rest:
-        if not isinstance(factor, sp.Add) or sp.degree(factor, variable) != 1:
+    keys: list[tuple[int, int, float]] = []
+    for factor in sums:
+        base = factor.as_base_exp()[0]
+        if not base.free_symbols or not base.is_polynomial() or base.has(sp.I):
             return factors
-        found = sp.solve(factor, variable)
-        if len(found) != 1 or not found[0].is_real:
+        poly = sp.Poly(base, *sorted(base.free_symbols, key=str))
+        if not all(c.is_real for c in poly.coeffs()):
             return factors
-        roots.append((float(found[0]), factor))
-    return [*numbers, *(factor for _, factor in sorted(roots, key=lambda pair: pair[0]))]
+        tail = base - sp.LT(base, *poly.gens)
+        root = 0.0
+        if poly.total_degree() == 1 and len(poly.gens) == 1:
+            root = float(sp.solve(base, poly.gens[0])[0])
+        keys.append((-poly.total_degree(), int(tail.could_extract_minus_sign()), root))
+    ordered = sorted(zip(keys, sums, strict=True), key=lambda pair: pair[0])
+    return [*singles, *(factor for _, factor in ordered)]
 
 
 def _surds_after_variables(factors: list[Raw]) -> list[Raw]:
@@ -887,6 +908,20 @@ def _integers_before_pi(factors: list[Raw]) -> list[Raw]:
     rest = [f for f in factors if f not in integers]
     at = rest.index(sp.pi)
     return [*rest[:at], *integers, *rest[at:]]
+
+
+def _angle_multiple(term: Raw) -> Raw:
+    """The largest multiple of an angle in a sine or cosine of a term: 3 for `-sin(3·x)`."""
+    multiples = [abs(trig.args[0].as_coeff_Mul()[0]) for trig in term.atoms(sp.sin, sp.cos)]
+    return max(multiples, default=sp.S.Zero)
+
+
+def _multiple_angle_sum(terms: list[Raw]) -> bool:
+    """Whether a sum is of sines and cosines (and a number), one of a multiple angle, as
+    tCollect leaves one: `cos(2·x)-1`, `sin(3·x)-3·sin(x)`, not `sin(x)²-1`."""
+    return any(_angle_multiple(term) > 1 for term in terms) and all(
+        term.is_number or (term.has(sp.sin, sp.cos) and not _bare_variables(term)) for term in terms
+    )
 
 
 class _Printer:
@@ -948,10 +983,20 @@ class _Printer:
         key = _CONSTANT_KEYS[raw]
         return ast.Name(self._conventions.constants.get(key, key))
 
-    def _sum(self, raw: Raw) -> ast.Expr:
+    def _terms(self, raw: Raw) -> list[Raw]:
+        """A sum's terms in TI's order: highest degree first, and sines or cosines of multiples
+        of one angle with the highest multiple first, `sin(3·x)+sin(x)` (emulator run 10,
+        R10-O3)."""
+        terms = raw.as_ordered_terms(order="grlex")
+        if self._conventions.negative_sum_out and _multiple_angle_sum(terms):
+            terms.sort(key=lambda term: -_angle_multiple(term))
+        return terms
+
+    def _sum(self, raw: Raw, *, numerator: bool = False) -> ast.Expr:
         # Highest degree first, as TI orders terms: `t^2+k`, `x^3+a*x+2`. A negative leading
-        # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7).
-        first, *rest = raw.as_ordered_terms(order="grlex")
+        # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7), and always
+        # in a numerator of sines and cosines of a multiple angle: `-(cos(2·x)-1)/2` (R10-O3).
+        first, *rest = self._terms(raw)
         negative_out = self._conventions.negative_sum_out
         if (
             negative_out
@@ -959,7 +1004,7 @@ class _Printer:
             and not first.is_number
             and not _is_power_sum(raw)  # `-1/x²-2/x³` as it is (emulator run 8, R8-A3)
         ):
-            if not any(_bare_variables(term) for term in (first, *rest)):
+            if not numerator and not any(_bare_variables(term) for term in (first, *rest)):
                 # No term is a power of a variable: a positive term leads, `41-40·cos(3·t/2)`
                 # (emulator run 6, R6-B7), where `1-x` is `-(x-1)`.
                 return self._sum_positive_first(raw)
@@ -978,7 +1023,10 @@ class _Printer:
             return _negate(self.node(-raw))
         numerator, denominator = _split_quotient(raw)
         if denominator != 1:
-            return ast.Binary("/", self.node(numerator), self.node(denominator))
+            top = None
+            if isinstance(numerator, sp.Add) and _multiple_angle_sum(list(numerator.args)):
+                top = self._sum(numerator, numerator=True)
+            return ast.Binary("/", top or self.node(numerator), self.node(denominator))
         # A surd after the variables: TI writes `h^3*√(3)` (emulator check 6, K4).
         conventions = self._conventions
         factors = raw.as_ordered_factors()
@@ -1008,12 +1056,12 @@ class _Printer:
     def _sum_positive_first(self, raw: Raw) -> ast.Expr:
         """A sum beside an exponential, led by a positive term: TI writes `(1-x)·ⅇ^(-x)`
         (emulator run 6, R6-B4), where alone it writes `-(x-1)`."""
-        terms = raw.as_ordered_terms(order="grlex")
+        terms = self._terms(raw)
         positive = [t for t in terms if not t.could_extract_minus_sign()]
         if not positive:
             return ast.Unary("-", self.node(-raw))
-        if not terms[0].could_extract_minus_sign():
-            return self.node(raw)
+        # Built from the terms here, never through `self.node(raw)`: `_sum` sends a sum led by
+        # a negative term back here, so that would recurse, `sin(x)-sin(2·x)` (review).
         first, *rest = [positive[0], *[t for t in terms if t is not positive[0]]]
         total = self.node(first)
         for term in rest:
@@ -1114,7 +1162,65 @@ def _ordered(op: str, args: tuple[Raw, ...]) -> list[Raw]:
 
 def to_ast(raw: Raw, decimal_text: Callable[[Decimal], str], conventions: Conventions) -> ast.Expr:
     """`raw` as a syntax tree, with a dialect's `conventions`."""
+    if conventions.common_log:
+        raw = _common_logs(raw)
     return _Printer(decimal_text, conventions).node(raw)
+
+
+class CommonLog(sp.Function):
+    """A logarithm with a base, for printing only: SymPy keeps `log(2)` as `ln(2)/ln(10)` and
+    `log(3,2)` as `ln(3)/ln(2)`. `CommonLog(a)` is base 10, `CommonLog(a, b)` base `b`."""
+
+    nargs = (1, 2)
+
+
+def _is_log_base(raw: Raw) -> bool:
+    return raw.is_Integer and raw > 1
+
+
+def _common_log_parts(raw: Raw) -> tuple[Raw, Raw, Raw] | None:
+    """A product with `1/ln(b)`, b a whole number, and one natural logarithm, as (the rest, the
+    logarithm's argument, b). With no logarithm and b=10, a quotient of polynomials over ln(10)
+    gives the argument ⅇ: `1/(x·ln(10))` is `log₁₀(ⅇ)/x` (emulator run 10, R10-O6)."""
+    if not isinstance(raw, sp.Mul):
+        return None
+    factors = sp.Mul.make_args(raw)
+    over = [
+        f
+        for f in factors
+        if isinstance(f, sp.Pow)
+        and f.exp == -1
+        and isinstance(f.base, sp.log)
+        and _is_log_base(f.base.args[0])
+    ]
+    if len(over) != 1:
+        return None
+    base = over[0].base.args[0]
+    logs = [f for f in factors if isinstance(f, sp.log) and f.args[0] != base]
+    if len(logs) > 1:
+        return None
+    if logs:
+        return raw * sp.log(base) / logs[0], logs[0].args[0], base
+    rest = raw * sp.log(base)
+    if base != 10 or not rest.free_symbols or not rest.is_rational_function():  # noqa: PLR2004
+        return None
+    return rest, sp.E, base
+
+
+def _common_logs(raw: Raw) -> Raw:
+    """`ln(a)/ln(b)` as the logarithm in base b, as the Nspire writes it: `log₁₀(2)`, `log₂(3)`
+    (emulator run 9, R9-A3, R9-A7; run 10, R10-O6)."""
+    if not isinstance(raw, sp.Basic) or not raw.has(sp.log):
+        return raw
+
+    def common(part: Raw) -> Raw:
+        parts = _common_log_parts(part)
+        if parts is None:
+            return part
+        rest, argument, base = parts
+        return rest * (CommonLog(argument) if base == 10 else CommonLog(argument, base))  # noqa: PLR2004
+
+    return raw.replace(lambda part: _common_log_parts(part) is not None, common)
 
 
 # Functions whose SymPy result is not the form TI shows
@@ -1529,6 +1635,14 @@ def _family_pieces(found: Raw) -> list[tuple[Raw, Raw]] | None:
     return families
 
 
+def _mod_step(offset: Raw, step: Raw) -> Raw:
+    """`offset` reduced by whole steps into [0, step), for a real offset and a positive step;
+    else as it is: SymPy leaves `Mod(ln(2), 2·ⅈ·π)` for a complex family (review)."""
+    if not (step.is_positive and offset.is_extended_real):
+        return offset
+    return sp.simplify(offset % step)
+
+
 def _merged(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
     """Families with one step whose offsets are evenly spaced over it are one family with a
     smaller step: `2nπ` and `2nπ+π` are `nπ` (emulator run 6, R6-B3: `x=n2·π`)."""
@@ -1537,7 +1651,7 @@ def _merged(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
         return families
     step = steps.pop()
     gap = step / len(families)
-    offsets = sorted((sp.simplify(offset % step) for offset, _ in families), key=_real_key)
+    offsets = sorted((_mod_step(offset, step) for offset, _ in families), key=_real_key)
     if all(sp.simplify(later - earlier - gap) == 0 for earlier, later in pairwise(offsets)):
         return [(offsets[0], gap)]
     return families
@@ -1550,12 +1664,10 @@ def _symmetric_about_zero(families: list[tuple[Raw, Raw]]) -> bool:
     if len(steps) != 1:
         return False
     step = steps.pop()
-    offsets = [sp.simplify(offset % step) for offset, _ in families]
+    offsets = [_mod_step(offset, step) for offset, _ in families]
     if not all(offset.is_number for offset in offsets):
         return False
-    return all(
-        any(sp.simplify((offset + other) % step) == 0 for other in offsets) for offset in offsets
-    )
+    return all(any(_mod_step(offset + other, step) == 0 for other in offsets) for offset in offsets)
 
 
 def _family(found: Raw, variable: Raw) -> Raw | None:
@@ -1589,12 +1701,48 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
                 for offset, step in merged
             ]
         )
+    if len(merged) == 1:
+        # A lone family is written about 0, multiplied out: `x=2·n1·π-π/2` for sin(x)=-1
+        # (emulator run 9, R9-A6), `x=n1·π+π/4` for tan(x)=1.
+        ((offset, step),) = merged
+        family = sp.expand(_offset_about_zero(offset, step) + step * counter)
+        return sp.Eq(variable, family, evaluate=False)
     return sp.Or(
         *[
             sp.Eq(variable, sp.expand(offset + step * counter), evaluate=False)
-            for offset, step in merged
+            for offset, step in _offsets_from_nearest(merged)
         ]
     )
+
+
+def _offsets_from_nearest(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
+    """Families with one step, the offset nearest 0 moved about 0 and the others into the step
+    that follows it: sin(x)=-1/2 is `x=2·n1·π-π/6 or x=2·n1·π+7·π/6`, the offsets a and π-a with
+    a=arcsin(-1/2) (emulator run 10, R10-O5), and sin(x)=1/2 keeps π/6 and 5·π/6."""
+    steps = {step for _, step in families}
+    if len(steps) != 1:
+        return families
+    step = steps.pop()
+    about_zero = [_offset_about_zero(offset, step) for offset, _ in families]
+    if not all(offset.is_number and offset.is_extended_real for offset in about_zero):
+        return families
+    nearest = min(about_zero, key=lambda offset: abs(float(offset)))
+    moved = [
+        offset if offset is nearest else nearest + _mod_step(offset - nearest, step)
+        for offset in about_zero
+    ]
+    return [(offset, step) for offset in moved]
+
+
+def _offset_about_zero(offset: Raw, step: Raw) -> Raw:
+    """A number offset moved by whole steps into (-step/2, step/2]: 3·π/2 in steps of 2·π is
+    -π/2 (emulator run 9, R9-A6). An offset that is not a number is left as it is."""
+    principal = _mod_step(offset, step)
+    if not principal.is_number:
+        return offset
+    if sp.simplify(principal - step / 2).is_positive:
+        principal = sp.simplify(principal - step)
+    return principal
 
 
 def separate_families(parts: Sequence[Raw]) -> list[Raw]:
@@ -1726,7 +1874,7 @@ def _integers_allowed(
 def _negative_offset(offset: Raw, step: Raw) -> Raw:
     """The offset of a family moved into (-step, 0], as TI writes `x≠(2·n1-1)·π/2` and
     `x=(4·n1-3)·π/4` (emulator run 6, R6-B2 and R6-B3)."""
-    moved = sp.simplify(offset % step)
+    moved = _mod_step(offset, step)
     return sp.simplify(moved - step) if moved != 0 else moved
 
 
@@ -2048,41 +2196,66 @@ def widens_domain(raw: Raw) -> bool:
     return bool(left.free_symbols)
 
 
-def _is_secant_squared(raw: Raw) -> bool:
-    """`tan(u)²+1`, which SymPy gives for the derivative of `tan(u)`."""
-    if not isinstance(raw, sp.Add) or len(raw.args) != 2 or sp.S.One not in raw.args:  # noqa: PLR2004
-        return False
-    other = next(arg for arg in raw.args if arg != sp.S.One)
-    return isinstance(other, sp.Pow) and isinstance(other.base, sp.tan) and other.exp == 2  # noqa: PLR2004
+class _Tangent(sp.Function):
+    """`tan(u)` while a derivative is taken: its derivative is `u'/(cos(u))²`, as the device
+    writes it, not SymPy's `u'·(tan(u)²+1)`."""
+
+    def fdiff(self, argindex: int = 1) -> Raw:
+        return sp.cos(self.args[0]) ** -2
 
 
-def _secant_squared_as_cosine(raw: Raw) -> Raw:
-    """`tan(u)²+1` written `1/(cos(u))²`, as the device gives `d/dx(tan(x))` (emulator run 8,
-    R8-A3): it is sin²+cos² over cos², simplified by the identity sin²+cos²=1."""
-    return raw.replace(_is_secant_squared, _cosine_squared_reciprocal)
+def _tangent_derivative(expression: Raw, variable: Raw, order: int) -> Raw:
+    """The derivative with `tan(u)` held as `_Tangent(u)`, so that `d/dx(tan(u))` is
+    `u'/(cos(u))²`."""
+    current = expression.replace(  # a constant's tan, `tan(2)`, stays tan (batch review)
+        lambda part: isinstance(part, sp.tan) and part.args[0].has(variable),
+        lambda part: _Tangent(part.args[0]),
+    )
+    for _ in range(order):
+        current = sp.diff(current, variable)
+    return current
 
 
-def _cosine_squared_reciprocal(raw: Raw) -> Raw:
-    other = next(arg for arg in raw.args if arg != sp.S.One)
-    return sp.cos(other.base.args[0]) ** -2
+def _tangent_term_warns(term: Raw) -> bool:
+    """One term of a derivative taken with `_Tangent`: it warns when it is a number over
+    `(cos(u))²` (the derivative of tan(u) itself, simplified by sin²+cos²=1) or when a `tan(u)`
+    meets a `cos(u)`, which it cancels (`cos(x)·tan(x)` is `sin(x)`)."""
+    factors = sp.Mul.make_args(term)
+    cosines = {
+        f.as_base_exp()[0].args[0]: f.as_base_exp()[1]
+        for f in factors
+        if isinstance(f.as_base_exp()[0], sp.cos)
+    }
+    others = [f for f in factors if f.free_symbols and not isinstance(f.as_base_exp()[0], sp.cos)]
+    if not others and len(cosines) == 1 and next(iter(cosines.values())) == -2:  # noqa: PLR2004
+        return True
+    tangents = {
+        f.as_base_exp()[0].args[0] for f in factors if isinstance(f.as_base_exp()[0], _Tangent)
+    }
+    return any(cosines.get(u, 0) > 0 for u in tangents)
 
 
 def derivative_widens_domain(expression: Raw, variable: Raw, order: int) -> bool:
     """Whether the derivative, as the product and quotient rules give it, cancels a factor when
-    it is put over one denominator (`widens_domain`), or is simplified by sin²+cos²=1, as the
-    derivative of tan(x) is (emulator run 8, R8-A3). A higher derivative warns if any step does."""
+    it is put over one denominator (`widens_domain`). With tan in it, the rule found to fit the
+    device is `_tangent_term_warns` on each term: `d/dx(tan(x))`, `d/dx(tan(2·x))` and
+    `d/dx(sin(x)·tan(x))` warn, `d/dx(x·tan(x))` and `d/dx((tan(x))²)` do not (emulator run 8,
+    R8-A3; run 9, R9-A2; run 10, R10-O2). A higher derivative warns if any step does."""
     current = expression
     for _ in range(order):
         try:
-            derived = sp.diff(current, variable)
+            if current.has(sp.tan):
+                held = _tangent_derivative(current, variable, 1)
+                if any(_tangent_term_warns(term) for term in sp.Add.make_args(held)):
+                    return True
+                derived = held.replace(_Tangent, sp.tan)
+            else:
+                derived = sp.diff(current, variable)
         except ValueError, TypeError:
             return False
         if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
             return False
-        secant = derived.has(sp.tan) and any(
-            _is_secant_squared(part) for part in sp.preorder_traversal(derived)
-        )
-        if secant or widens_domain(derived):
+        if not derived.has(sp.tan) and not current.has(sp.tan) and widens_domain(derived):
             return True
         current = derived
     return False
@@ -2129,17 +2302,22 @@ def has_polynomial_denominator(equation: Raw, unknowns: Sequence[Raw]) -> bool:
     """Whether an equation has an unknown in a polynomial denominator. The device clears such
     denominators to solve it and warns that the domain may be larger: `solve(1/f1(x)=0,x)` and
     `solve(1/20=(100+2·t)/(3000+20·t),t)` warn, an exponential quotient does not (emulator check
-    6, K4 and K7; run 8, R8-A1)."""
+    6, K4 and K7; run 8, R8-A1). A denominator that is a power of the unknown alone is not
+    counted, whatever is over it: `solve(1/x=2,x)` and `solve((x+1)/x=2,x)` show no warning, and
+    `solve(1/(x-1)=2,x)` does (run 9, R9-A1; run 10, R10-O1)."""
     wanted = set(unknowns)
     sides = equation.args if isinstance(equation, sp.core.relational.Relational) else (equation,)
     for side in sides:
         if not isinstance(side, sp.Expr):
             continue
-        for part in sp.preorder_traversal(side):
-            if isinstance(part, sp.Pow) and part.exp.is_negative:
-                base = part.base
-                if base.free_symbols & wanted and base.is_polynomial(*base.free_symbols):
-                    return True
+        for term in sp.Add.make_args(side):
+            for part in sp.preorder_traversal(term):
+                if isinstance(part, sp.Pow) and part.exp.is_negative:
+                    base = part.base
+                    if _is_monomial(base):
+                        continue
+                    if base.free_symbols & wanted and base.is_polynomial(*base.free_symbols):
+                        return True
     return False
 
 
@@ -2177,12 +2355,24 @@ def differentiate(expression: Raw, variable: Raw, order: int) -> Raw:
     """A derivative in TI's simplified form: a polynomial expanded (`12·x²-300·x+1250`), and a
     sum of quotients over one denominator with common factors cancelled (`1/(x+1)`,
     `k/(t²+k)^(3/2)`, `-6·(x³-1)/(x³+a·x+2)²`; emulator check 6, K4, K5 and K7)."""
+    if any(tangent.args[0].has(variable) for tangent in expression.atoms(sp.tan)):
+        held = _tangent_derivative(expression, variable, order)
+        if held.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(held, Boolean):
+            return held.replace(_Tangent, sp.tan)
+        return _over_cosine(held.replace(_Tangent, lambda u: sp.sin(u) / sp.cos(u)))
     derived = sp.diff(expression, variable, order)
     if derived.has(sp.Derivative, AppliedUndef, sp.Piecewise) or isinstance(derived, Boolean):
         return derived
-    if derived.has(sp.tan):
-        derived = _secant_squared_as_cosine(derived)
     return _tidy_derivative(derived)
+
+
+def _over_cosine(raw: Raw) -> Raw:
+    """A derivative of something with tan in it, with `tan(u)` written `sin(u)/cos(u)` and put
+    over one denominator, the numerator's common factor taken out: `d/dx(x·tan(x))` is
+    `(sin(x)·cos(x)+x)/(cos(x))²`, `d/dx(sin(x)·tan(x))` is `sin(x)·((cos(x))²+1)/(cos(x))²`
+    and `d/dx((tan(x))²)` is `2·sin(x)/(cos(x))³` (emulator run 9, R9-A2; run 10, R10-O2)."""
+    numerator, denominator = sp.fraction(sp.together(raw))
+    return sp.factor_terms(numerator) / denominator
 
 
 def _is_power_sum(raw: Raw) -> bool:
@@ -2244,6 +2434,25 @@ def _leading_term(raw: Raw) -> Raw:
     if raw.free_symbols and raw.is_polynomial(*raw.free_symbols):
         return max(terms, key=lambda term: sp.Poly(term, *raw.free_symbols).total_degree())
     return terms[0]
+
+
+def sum_factored_out(raw: Raw, argument: Raw) -> Raw:
+    """A polynomial with a sum `argument` as a factor, written with it taken out: x²-3·x at
+    x+h is `(x+h)·(x+h-3)` (tutorials check, T10). Anything else is returned as it is."""
+    if not (isinstance(argument, sp.Add) and argument.free_symbols and isinstance(raw, sp.Expr)):
+        return raw
+    if raw.has(sp.Float) or argument.has(sp.Float):
+        return raw  # `cancel` leaves `1.·h` in a decimal quotient (review)
+    symbols = raw.free_symbols | argument.free_symbols
+    if not (raw.is_polynomial(*symbols) and argument.is_polynomial(*symbols)):
+        return raw
+    quotient = sp.expand(sp.cancel(raw / argument))
+    if quotient.is_number or not quotient.is_polynomial(*symbols):
+        return raw
+    if sp.cancel(quotient / argument).is_polynomial(*symbols):
+        return raw  # a power of the sum, `3·(a+1)²`, is kept as it is
+    # the argument factored too: f(f(y)) is `y·(y-3)·(y²-3·y-3)` (emulator run 11, U1)
+    return sp.factor(argument) * quotient
 
 
 def tidy_substitution(raw: Raw) -> Raw:
@@ -2718,7 +2927,7 @@ def _single_trig_extremum(expression: Raw, variable: Raw, *, maximum: bool) -> R
 def _nearest_offset(offset: Raw, step: Raw) -> Raw:
     """The offset of a family nearest 0, a tie going below: π/2 in steps of 2·π, -π/2 in steps
     of π (emulator run 8, R8-A6 and R8-A7)."""
-    principal = sp.simplify(offset % step)
+    principal = _mod_step(offset, step)
     if sp.simplify(principal - step / 2).is_nonnegative:
         principal = sp.simplify(principal - step)
     return principal
@@ -2842,6 +3051,103 @@ def extremum(
     return _best_of(expression, variable, [*critical, *ends[0]], ends[1], maximum=maximum)
 
 
+# Points tried across bounds when the exact search finds nothing, before the best is refined
+_EXTREMUM_SAMPLES = 400
+
+
+_SEARCH_END = 10**13  # where nfMax and nfMin stop looking (emulator run 10, R10-O10)
+
+
+def has_other_variables(raw: Raw, variable: Raw) -> bool:
+    """Whether `raw` holds a variable besides `variable`: `a·x-x²` in x does."""
+    return isinstance(raw, sp.Basic) and not raw.free_symbols <= {variable}
+
+
+def numeric_extremum(
+    expression: Raw,
+    variable: Raw,
+    constraints: Iterable[Raw],
+    bounds: Sequence[Raw],
+    *,
+    maximum: bool,
+) -> Raw | None:
+    """`nfMax` and `nfMin`: a decimal x where `expression` is greatest (least), between the
+    `bounds` (a low one, then a high one) if given; None if there is no such point. One at
+    infinity is where the device's search ends: `nfMax(x,x)` is `1.ᴇ13` (emulator run 10,
+    R10-O10)."""
+    if not expression.free_symbols <= {variable}:  # a parameter: no single decimal answer
+        return None
+    if expression.atoms(AppliedUndef):  # `nfMax(f(x),x)` with f undefined: never run a name
+        return None
+    limits = [*constraints]
+    if bounds:
+        limits.append(variable >= bounds[0])
+    if len(bounds) > 1:
+        limits.append(variable <= bounds[1])
+    try:
+        found = extremum(expression, variable, limits, maximum=maximum)
+    except NotImplementedError, TypeError, ValueError, ArithmeticError:
+        found = None  # the numeric search below still answers: `nfMin(x+1/x,x,0,5)` (review)
+    if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs in (sp.oo, -sp.oo):
+        return sp.Float(_SEARCH_END if found.rhs is sp.oo else -_SEARCH_END)
+    if isinstance(found, sp.Eq) and found.lhs == variable and found.rhs.is_number:
+        value = found.rhs.evalf()
+        if value.is_real and value.is_finite:
+            return sp.Float(value)
+    if len(bounds) < 2 or not all(bound.is_number for bound in bounds):  # noqa: PLR2004
+        return None
+    return _sampled_extremum(expression, variable, bounds[0], bounds[1], maximum=maximum)
+
+
+def _sampled_extremum(
+    expression: Raw, variable: Raw, low: Raw, high: Raw, *, maximum: bool
+) -> Raw | None:
+    """The best of evenly spaced points between two bounds, refined by golden-section search."""
+    sign = 1 if maximum else -1
+    function = sp.lambdify(variable, sign * expression, modules="mpmath")
+
+    def value(point: float) -> float:
+        try:
+            result = complex(function(point))
+        except ArithmeticError, ValueError, TypeError:
+            return -math.inf
+        return result.real if abs(result.imag) < 1e-12 and math.isfinite(result.real) else -math.inf  # noqa: PLR2004
+
+    start, end = float(low), float(high)
+    if not start < end:
+        return None
+    width = (end - start) / _EXTREMUM_SAMPLES
+    points = [start + width * k for k in range(_EXTREMUM_SAMPLES + 1)]
+    best = max(points, key=value)
+    if value(best) == -math.inf:
+        return None
+    left, right = max(start, best - width), min(end, best + width)
+    ratio = (math.sqrt(5) - 1) / 2
+    for _ in range(60):
+        one, two = right - ratio * (right - left), left + ratio * (right - left)
+        if value(one) >= value(two):
+            right = two
+        else:
+            left = one
+    return sp.Float((left + right) / 2)
+
+
+def underflows_at_infinity(expression: Raw, variable: Raw, found: Raw) -> bool:
+    """Whether an extremum found at x=∞ alone is where an exponential in the expression shrinks
+    towards 0: the device warns of an underflow for `fMin(ⅇ^(-x),x)`, `x=∞`, though not for
+    `fMin(ⅇ^x,x)`, `x=-∞` (emulator run 9, R9-A4; run 8, R8-A5)."""
+    if not (isinstance(found, sp.Eq) and found.lhs == variable and found.rhs is sp.oo):
+        return False
+    for part in sp.preorder_traversal(expression):
+        if isinstance(part, sp.exp) and variable in part.exp.free_symbols:
+            try:
+                if sp.limit(part.exp, variable, sp.oo) == -sp.oo:
+                    return True
+            except NotImplementedError, ValueError:
+                continue
+    return False
+
+
 def _best_of(
     expression: Raw,
     variable: Raw,
@@ -2860,7 +3166,10 @@ def _best_of(
     endless = [end for end, value in infinite if value == unbounded]
     if endless:
         return sp.Or(*(sp.Eq(variable, end, evaluate=False) for end in endless))
-    values = {c: float(expression.subs(variable, c).evalf()) for c in candidates}
+    values = {
+        c: v for c in candidates if (v := _real_value(expression.subs(variable, c))) is not None
+    }
+    candidates = [c for c in candidates if c in values]
     pick = max if maximum else min
     every = [*values.values(), *(value for _, value in reaches)]
     if not every:
@@ -2873,6 +3182,15 @@ def _best_of(
         return None
     toward = [end for end, value in infinite if value == extreme]
     return sp.Or(*(sp.Eq(variable, end, evaluate=False) for end in toward)) if toward else None
+
+
+def _real_value(raw: Raw) -> float | None:
+    """A number's value as a float, or None when it is not a finite real: a candidate at a bound
+    where the function is undefined, `ln(0)/0` (review)."""
+    value = raw.evalf()
+    if not (value.is_number and value.is_extended_real and value.is_finite):
+        return None
+    return float(value)
 
 
 def function_of(name: str, variable: Raw) -> Raw:
@@ -3114,8 +3432,24 @@ def collect_trig_with_note(raw: Raw) -> tuple[Raw, bool]:
     expanded = sp.fu(sp.expand(raw))
     pythagorean = _has_pythagorean_pair(raw)
     if sp.count_ops(expanded) < sp.count_ops(collected):
-        return expanded, pythagorean
+        collected = expanded
+    if _has_trig_power(collected):
+        # A power left over is reduced to multiple angles, with the domain warning for an even
+        # one: `tCollect(cos(x)²)` is `(cos(2·x)+1)/2` (emulator run 9, R9-A8).
+        even = _has_trig_power(collected, even=True)
+        return sp.together(TR8(collected)), pythagorean or even
     return collected, pythagorean
+
+
+def _has_trig_power(raw: Raw, *, even: bool = False) -> bool:
+    """Whether `raw` has a sine or cosine to a whole power above 1 (an even one if `even`)."""
+    return any(
+        isinstance(power.base, sp.sin | sp.cos)
+        and power.exp.is_Integer
+        and power.exp > 1
+        and (power.exp.is_even or not even)
+        for power in raw.atoms(sp.Pow)
+    )
 
 
 def _has_pythagorean_pair(raw: Raw) -> bool:
@@ -3165,3 +3499,36 @@ def remainder(left: Raw, right: Raw) -> Raw:
 def is_prime(raw: Raw) -> bool | None:
     """Whether a whole number is prime; None if `raw` is not a whole number."""
     return bool(sp.isprime(raw)) if raw.is_Integer else None
+
+
+def gamma(raw: Raw) -> Raw:
+    """Γ: `gamma(5)` is 24, `gamma(1/2)` is √π; a symbol's stays unevaluated."""
+    return sp.gamma(raw)
+
+
+# The Fourier transform's constants (a, b) for its parameter n, 0 to 4: modern physics, pure
+# mathematics, probability, classical physics and signal processing (the ClassPad's guide)
+_FOURIER = {0: (0, 1), 1: (1, -1), 2: (1, 1), 3: (-1, 1), 4: (0, -2 * sp.pi)}
+
+
+def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | None:
+    """The Fourier transform of `expression` in `variable`, at `parameter`, with the constants
+    of `n`: √(|b|/(2π)^(1-a))·∫f(x)·ⅇ^(ⅈ·b·ω·x)dx. None when SymPy cannot do it, or `n` is not
+    one of 0 to 4."""
+    constants = _FOURIER.get(n)
+    if constants is None or not isinstance(variable, sp.Symbol):
+        return None
+    a, b = constants
+    k = sp.Dummy("k")
+    if not expression.has(variable):  # a constant's transform is a delta at 0
+        found = expression * sp.DiracDelta(k)
+    else:
+        try:
+            found = sp.fourier_transform(expression, variable, k, simplify=True)
+        except NotImplementedError, ValueError, TypeError:
+            return None
+    # SymPy gives 0 for some it cannot integrate (sin(x), whose transform is two deltas)
+    if found.has(sp.FourierTransform) or (found == 0 and expression != 0):
+        return None
+    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
+    return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))

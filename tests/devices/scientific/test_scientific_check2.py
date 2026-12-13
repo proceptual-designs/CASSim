@@ -104,6 +104,7 @@ def test_a10_multi_statements_run_one_at_a_time_and_cycle() -> None:
     state.press(k.EQ)
     assert shown(state) == "6"
     assert float(state.variables["Ans"]) == 6
+    state.press(k.EQ)  # ◀ does nothing while Disp is lit (check 3, A2)
     state.press(k.LEFT)  # editing again gives back the whole entry
     assert len(state.editor.items) == 7
 

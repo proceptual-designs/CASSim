@@ -29,7 +29,7 @@ CASSim **autosaves** what you are working on, so a reload or crash loses nothing
 
 **Doc ▸ File ▸ Save** (Ctrl+S) keeps the document in this browser under a name. The first time, it asks for the name; **Save as…** saves under a new one. The name shows in the middle of the screen's title bar, with a `*` in front while there are changes you have not saved. **Doc ▸ File ▸ Open document** (Ctrl+O) lists your saved documents, newest first; the bin icon deletes one. New document and Open document ask before throwing away unsaved changes.
 
-Saved documents live on this device and browser only, and clearing the site's data removes them. To keep a copy elsewhere, or move it to another computer, use **Doc ▸ File ▸ Export file…**: it downloads a `.cassim.json` file. **Import file…** opens one again and recalculates every entry, so the answers match your current settings.
+Saved documents live on this device and browser only, and clearing the site's data removes them. To keep a copy elsewhere, or move it to another computer, use **Doc ▸ File ▸ Export file…**: it downloads a `.cassim` file, named with a letter for its app: `homework.n.cassim` for Noether, `.c.cassim` for Cauchy and `.s.cassim` for Scientific. **Import file…** opens one again (and older `.cassim.json` files too) and recalculates every entry, so the answers match your current settings.
 
 ## Sharing
 

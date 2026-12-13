@@ -25,7 +25,7 @@ A page type CASSim has not built yet has no Menu.
 
 | Section | What it has |
 |---|---|
-| File | New document, Open document and Save for documents kept in this browser; Save as; Import file… and Export file… for `.cassim.json` files; Copy share link |
+| File | New document, Open document and Save for documents kept in this browser; Save as; Import file… and Export file… for `.cassim` files (`homework.n.cassim`); Copy share link |
 | Edit | Undo, redo, cut, copy, paste and delete; move a page or a Problem earlier or later |
 | View | Back and Forward (previous and next page), Page sorter |
 | Insert | A Problem, a page, or a page of a given type (Calculator, Graphs, Lists & Spreadsheet, Data & Statistics, Notes) |

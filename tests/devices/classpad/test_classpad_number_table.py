@@ -68,6 +68,14 @@ def test_cells_are_short_and_the_foot_is_full() -> None:
     assert cell_text(999999) == "1.0ᴇ+6"
     assert cell_text(12345.6) == "12346"
     assert cell_text(0.000125) == "1.3ᴇ-4"  # [TBC] below 0.001
+    # check 3, N1: a negative ᴇ form has one significant digit (`-1.6ᴇ-8` is seven characters)
+    assert [cell_text(y) for y in (-1.5625e-8, -1.953125e-9, 1.953125e-9, 1.5625e-8)] == [
+        "-2ᴇ-8", "-2ᴇ-9", "2.0ᴇ-9", "1.6ᴇ-8",
+    ]  # fmt: skip
+    assert [cell_text(-(x**7)) for x in (5, 6, 15, 19, 20)] == [
+        "-78125", "-3ᴇ+5", "-2ᴇ+8", "-9ᴇ+8", "-1ᴇ+9",
+    ]  # fmt: skip
+    assert (full_text(-1.5625e-8), full_text(-(20**7))) == ("-1.5625ᴇ-8", "-1280000000")
     assert (cell_text(110), cell_text(-2), cell_text(8.125)) == ("110", "-2", "8.125")
     assert cell_text(None) == UNDEFINED
     assert cell_text(0.0) == "0"

@@ -50,8 +50,8 @@ def test_home_names_each_cas_app_by_its_own_name_and_the_calculator_it_follows()
     name is only in its hint, which says the app is in that calculator's style."""
     choices = {choice.id: choice for choice in home_choices(("nspire", "classpad"))}
     expected = {
-        "nspire": ("Noether", "TI-Nspire CX CAS-style"),
-        "classpad": ("Cauchy", "Casio ClassPad II-style"),
+        "nspire": ("Noether", "TI-Nspire CAS-style"),
+        "classpad": ("Cauchy", "Casio ClassPad-style"),
         "prime": ("Pascal", "HP Prime-style"),
     }
     for device_id, (name, hint) in expected.items():
@@ -96,7 +96,7 @@ def test_light_home_cards_are_not_coloured_like_dark_keypad_keys() -> None:
     shell = FakeShell()
     home = Home(cast(Any, shell), lambda _item: None)
     home.card_width = 560
-    choice = HomeChoice("nspire", "Noether", "TI-Nspire CX CAS-style", True)
+    choice = HomeChoice("nspire", "Noether", "TI-Nspire CAS-style", True)
 
     home.appearance = Appearance("Dark")
     dark = cast(ft.Button, home._card(choice))
@@ -420,3 +420,24 @@ def test_home_shows_the_exact_build(monkeypatch: pytest.MonkeyPatch) -> None:
     column = cast(ft.Column, cast(ft.Container, home.control).content)
     last = cast(ft.Text, column.controls[-1])
     assert last.value.endswith("0.3.0 · 2026-12-03 · 1e6ba40")
+
+
+def test_a_coming_soon_tile_keeps_its_hint() -> None:
+    """Decision 0048 (Simon, 2026-12-07): Pascal's tile says which calculator it will follow,
+    "HP Prime-style – coming soon", not just "Coming soon"."""
+    home = Home(cast(Any, FakeShell()), lambda _item: None)
+    home.card_width = 320
+    card = home._card(HomeChoice("prime", "Pascal", "HP Prime-style", False))
+    texts: list[str] = []
+
+    def walk(control: object) -> None:
+        if isinstance(control, ft.Text) and isinstance(control.value, str):
+            texts.append(control.value)
+        for name in ("content", "controls"):
+            child = getattr(control, name, None)
+            for item in child if isinstance(child, list) else [child]:
+                if item is not None and not isinstance(item, str):
+                    walk(item)
+
+    walk(card)
+    assert "HP Prime-style – coming soon" in texts

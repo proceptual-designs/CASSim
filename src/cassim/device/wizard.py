@@ -20,7 +20,10 @@ __all__ = ["CURSOR", "Field", "Wizard"]
 @dataclass(frozen=True)
 class Field:
     """One box of a dialog. `choices` makes it a drop-down of (value, label) pairs; `whole`
-    requires a whole number in that range; `toggle` makes a checkbox with values "0" and "1"."""
+    requires a whole number in that range; `toggle` makes a checkbox with values "0" and "1";
+    `suggestions` are what the ▸ of a text box offers on the device's screen in place of the
+    variables (Window Settings' XScale: `Auto` and `1`; emulator run 10, R10-B3); an `optional`
+    box may be left empty in a dialog that asks for every other box."""
 
     name: str
     label: str
@@ -28,6 +31,8 @@ class Field:
     choices: tuple[tuple[str, str], ...] = ()
     whole: tuple[int, int] | None = None
     toggle: bool = False
+    suggestions: tuple[str, ...] = ()
+    optional: bool = False
 
     def problem(self, value: str) -> str | None:
         """Why `value` will not do, or None."""
@@ -72,6 +77,9 @@ class Wizard:
     # Key actions Esc replays: the dialog before this one, such as the Data Input Method box
     # (emulator run 6, R6-C3). Empty: Esc just closes, like Cancel.
     back: tuple[Binding, ...] = ()
+    # Whether its text boxes' ▸ on the device's screen lists the Problem's variables: Normal
+    # Cdf's do, Window Settings' bounds have no ▸ (emulator run 10, R10-B3)
+    variables: bool = True
 
     def defaults(self) -> dict[str, str]:
         return {field.name: field.default for field in self.fields}

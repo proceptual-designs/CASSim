@@ -1,22 +1,26 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005, FR-FX-TUT-010
 """The ClassPad's lessons run on the engine from start to end, its gate, and the Tutorials
 panel in the app (SDD-17 sections 8.2 and 10)."""
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 import flet as ft
 import pytest
+from tests.device.test_tutorial_check import wiki_examples
 from tests.devices.classpad.test_classpad_2d import key, tap
 from tests.devices.classpad.test_classpad_main import started, type_entry
 
 from cassim.app import sizes
 from cassim.app import tutorials_panel as panel
+from cassim.device import lesson_file
 from cassim.device import lessons as L
 from cassim.device.keys import Binding
 from cassim.device.lessons import Key, Menu, Mode, Type
+from cassim.device.tutorial_check import play_route
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
 from cassim.devices.classpad import menus
@@ -26,6 +30,7 @@ from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
 
 # The places a lesson may tap, and the dialog fields it may fill (`ClassPadApp.tap_tool`)
 TAPS = {"View Window", "Table input", "Table", "Graph", "OK", "Main", "Graph & Table"}
+TAPS |= {"Draw", "Default"}  # the draw button; View Window's Default
 TAPS |= {"Standard", "Decimal", "Real", "Cplx", "Rad", "Deg", "Gra"}
 FIELDS = {*VIEW_FIELDS, "Start", "End", "Step"}
 
@@ -269,9 +274,9 @@ def test_a_tap_is_judged_and_the_wanted_one_glows() -> None:
 def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -> None:
     app = opened(C.GRAPH_AND_WINDOW)
     run = run_of(app)
-    for act in L.route(C.GRAPH_AND_WINDOW, 3):
+    for act in L.route(C.GRAPH_AND_WINDOW, 4):
         do(app, act)
-    assert run.session.step == 3
+    assert run.session.step == 4
     app.tap_tool("Table input")  # not the step's button
     assert dialog(app) is None
     assert app.glow == "View Window"
@@ -280,7 +285,7 @@ def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -
     form.set("xmax", "5")  # out of the route's order: kept for later
     assert run.session.done_acts == 1
     form.set("xmin", "−5")  # the (−) key's sign
-    assert run.session.step == 4  # both of the step's fields are done
+    assert run.session.step == 5  # both of the step's fields are done
     app.dialog_ok()  # ymin and ymax are still to do: the dialog stays
     assert dialog(app) is form
     assert run.session.hint == "Put -5 in ymin."
@@ -300,14 +305,14 @@ def test_a_dialogs_fields_are_judged_as_they_are_typed_and_ok_waits_for_them() -
 def test_cancel_goes_back_to_the_step_that_opened_the_dialog() -> None:
     app = opened(C.GRAPH_AND_WINDOW)
     run = run_of(app)
-    for act in (*L.route(C.GRAPH_AND_WINDOW, 3), L.Tap("View Window")):
+    for act in (*L.route(C.GRAPH_AND_WINDOW, 4), L.Tap("View Window")):
         do(app, act)
     app.fill_field("xmin", "-5")
     app.fill_field("xmax", "5")
-    assert run.session.step == 4
+    assert run.session.step == 5
     app.form_key(Binding("form", "press:Cancel"))
     assert dialog(app) is None
-    assert (run.session.step, run.session.done_acts) == (3, 0)
+    assert (run.session.step, run.session.done_acts) == (4, 0)
     assert app.glow == "View Window"
 
 
@@ -348,7 +353,7 @@ def test_back_replays_a_graph_lessons_taps_dialogs_and_exe() -> None:
     page: Any = app.page
     page.run_tasks()
     run = run_of(app)
-    assert run.session.step == 4
+    assert run.session.step == 5
     assert dialog(app) is not None  # the replay opened View Window and filled x
     assert dialog(app).value("xmin") == "-5"
     assert app.graph.named("y1").compiled is not None
@@ -444,3 +449,50 @@ def test_on_a_phone_the_device_keeps_its_fit_and_the_lesson_goes_over_it() -> No
     app.tutorials.toggle()
     assert not frame.tab.visible
     assert not isinstance(app.root.content, ft.Stack)
+
+
+class Played:
+    """The checker's runner on the app: each act done as `do` does it (decision 0050)."""
+
+    def __init__(self, lesson: L.Lesson, mode: Mode) -> None:
+        self.app = opened(lesson, mode)
+
+    @property
+    def session(self) -> L.Session:
+        return run_of(self.app).session
+
+    def perform(self, act: L.Act) -> None:
+        do(self.app, act)
+
+    def result(self) -> str | None:
+        return run_of(self.app).result()
+
+    def same_value(self, got: str, expected: str) -> bool:
+        return run_of(self.app).same_value(got, expected)
+
+
+def test_the_checker_plays_a_cauchy_route_and_finds_where_it_stops() -> None:
+    """FR-FX-TUT-008, FR-FX-TUT-010: the checker's player on the ClassPad app."""
+    lesson = C.FIRST_CALCULATION
+    assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""
+    steps = list(lesson.steps)
+    steps[1] = replace(steps[1], done=L.Result("2/3"), expect="2/3")
+    wrong = replace(lesson, steps=tuple(steps))
+    assert play_route(wrong, lambda mode: Played(wrong, mode)) == (
+        "step 2: the screen shows '1/2', not '2/3'"
+    )
+
+
+def test_the_help_pages_cauchy_example_plays() -> None:
+    """FR-FX-TUT-007: the Cauchy example on the Writing tutorials page is true on the app."""
+    (lesson,) = lesson_file.loads(wiki_examples()["classpad"], "classpad").lessons
+    assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""
+
+
+def test_a_solve_challenge_takes_the_solutions_in_any_order_and_in_decimal_mode() -> None:
+    """Tutorials check CT23: Decimal mode gives `{x=1, x=-1.5}` for `{x=-3/2,x=1}`."""
+    run = run_of(opened(C.SOLVE_AN_EQUATION))
+    assert run.same_value("{x=1,x=-1.5}", "{x=-3/2,x=1}")
+    assert run.same_value("{x=-3/2,x=1}", "{x=-3/2,x=1}")
+    assert not run.same_value("{x=1,x=1.5}", "{x=-3/2,x=1}")
+    assert not run.same_value("{x=1}", "{x=-3/2,x=1}")

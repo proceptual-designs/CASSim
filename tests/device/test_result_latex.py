@@ -10,7 +10,7 @@ from cassim.device.editor_ast import result_latex, row_from_text
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
-from cassim.devices.nspire.screen import render
+from cassim.devices.nspire.screen import common_log_row, common_logs, render
 
 
 @pytest.mark.parametrize(
@@ -91,3 +91,55 @@ def test_a_constant_typed_as_at_e_is_still_upright_bold() -> None:
 def _cursor() -> str:
     editor = Editor()
     return editor.latex()  # an empty line is only the cursor
+
+
+@pytest.mark.parametrize(
+    ("line", "result"),
+    [
+        ("log(2)", r"\log_{10}(2)"),
+        ("log(2)+log(3)", r"\log_{10}(6)"),
+        ("log(x^2)", r"\log_{10}"),
+    ],
+)
+def test_a_common_log_is_drawn_with_its_base_after_enter(line: str, result: str) -> None:
+    """Emulator run 9, R9-A3: `log(2)` is drawn log₁₀(2), the entry and the result (FR-CALC-004)."""
+    document = Document()
+    calc = calculator_on(document.current)
+    calc.perform(Binding("insert_linear", line))
+    calc.perform(Binding("enter"))
+    entry, answer = render(document).lines
+    plain = r"\mathrm{l}\mathrm{o}\mathrm{g}"
+    assert r"\log_{10}" in entry.latex
+    assert plain not in entry.latex
+    assert result in answer.latex
+    assert plain not in answer.latex
+
+
+def test_a_name_ending_in_log_is_not_a_common_log() -> None:
+    latex = r"\mathrm{a}\mathrm{l}\mathrm{o}\mathrm{g}(2)"
+    assert common_logs(latex) == latex
+    assert common_logs(r"\mathrm{l}\mathrm{o}\mathrm{g}\left(\frac{\pi }{9}\right)") == (
+        r"\log_{10}\left(\frac{\pi }{9}\right)"
+    )
+
+
+@pytest.mark.parametrize("line", ["log(2)", "log(2)+log(3)", "2*log(x^2)"])
+def test_the_drawn_tree_has_the_base_ten_log_template(line: str) -> None:
+    """R9-A3: the GUI draws a history row from its tree, so the tree too has log₁₀, the entry
+    and the result; the cached tree `result_row` gave is left as it was."""
+    document = Document()
+    calc = calculator_on(document.current)
+    calc.perform(Binding("insert_linear", line))
+    calc.perform(Binding("enter"))
+    for row in (shown.row for shown in render(document).lines):
+        assert row is not None
+        logs = [node for node in row if isinstance(node, Template) and node.kind is Kind.LOG]
+        assert logs
+        assert all(node.slots[0] == ["1", "0"] for node in logs)
+        assert "".join(node for node in row if isinstance(node, str)).count("log") == 0
+
+
+def test_a_log_with_a_base_or_in_a_longer_name_is_left_alone() -> None:
+    for text in ("log(2,3)", "alog(2)"):
+        row = tuple(text)
+        assert common_log_row(row) == row

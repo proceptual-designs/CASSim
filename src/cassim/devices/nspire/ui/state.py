@@ -386,6 +386,14 @@ class Gate(Protocol):
         ...
 
 
+def _let_selection_go(graphs: Graphs, binding: Binding) -> None:
+    """The entry line or the table takes the keys: a selection on the plot goes, so an arrow
+    moves the cursor and Backspace deletes a character, not the graph (review)."""
+    table_keys = graphs.table is not None and graphs.table.focused
+    if graphs.selected and (binding.action in _GRAPH_ENTRY_OPENERS or table_keys):
+        graphs.selected.clear()
+
+
 class AppState:
     """Everything the views draw. A profile supplies the keymaps and keypad (FR-DEV-007)."""
 
@@ -747,7 +755,12 @@ class AppState:
             self.run(Binding("backspace" if left else "delete"))
             return
         left = self.graphs
-        if self._shell_action(binding) or self._document_action(binding):
+        if (
+            # a key that lets a held curve go and does nothing else (R9-G5)
+            (left is not None and graph_drag.lets_go(left, binding) is False)
+            or self._shell_action(binding)
+            or self._document_action(binding)
+        ):
             if left is not None and left is not self.graphs:
                 left.axis_edit = None  # an axis value left open on the page that was left
             return
@@ -796,12 +809,17 @@ class AppState:
             self._statistics_undo(statistics, binding.action)
 
     def _graphs_key(self, graphs: Graphs, binding: Binding) -> None:
+        graphs.tools.tip = ""  # a tip goes with the next key (R10-N7)
+        _let_selection_go(graphs, binding)
         if (
-            graph_axis.key(graphs, binding)
+            graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
+            or graph_axis.key(graphs, binding)
             or self._graph_table_key(graphs, binding)
             or self._graphs_selection_key(graphs, binding)
         ):
-            return  # an axis label is typed over, the table has the key, or a selection
+            # the tip (R10-N7), an axis label is typed over, the table has the key, or a
+            # selection
+            return
         if binding.action == "graphs":
             self._graphs_tool_action(graphs, binding.arg)
         elif (
@@ -950,6 +968,7 @@ class AppState:
 
     def _graphs_tool_action(self, graphs: Graphs, argument: str) -> None:
         """Window / Zoom and Trace: a dialog opens here, everything else is the page's."""
+        graphs.tools.tip = ""  # and with a click
         dialogs = {
             "dialog:window": graph_tools.window_wizard,
             "dialog:trace_step": graph_tools.trace_step_wizard,
@@ -979,7 +998,7 @@ class AppState:
         if binding.action == "backspace":
             graphs.delete_selected()
         graphs.selected.clear()
-        return True
+        return True  # Esc drops the selection; the tool, if on, stays
 
     def _ask_delete_all(self, graphs: Graphs) -> None:
         if self.ask_confirm is None:
@@ -1831,48 +1850,79 @@ class AppState:
             return None
         if target in statistics_menus.TARGETS:  # a box, a bar or a regression (stats4, R5-G2)
             return statistics_menus.context_menu(statistics, target)
-        zoom = MenuItem(
-            "Zoom",
-            items=(MenuItem("Zoom - data", "statistics", "zoom-data"),),
-        )
-        # an axis's box: Add and Remove for its lists (a guess at the device's items, R9-H6)
+        window = statistics.plot_type not in (PlotType.DOT_CHART, PlotType.BAR, PlotType.PIE)
+        # an axis's box and the plot area, as the device numbers them (emulator run 9, R9-H6
+        # and R9-FU-H6: a right-click or ctrl+menu give the same)
         if target == "x":
             return MenuItem(
                 "X axis",
                 items=(
-                    statistics_menus.add_variable(statistics, "x"),
-                    statistics_menus.remove_variable(statistics, "x"),
                     MenuItem(
                         "Force categorical X"
                         if not statistics.categorical_x
                         else "Force numeric X",
                         "statistics",
                         "toggle-force-x",
+                        key="1",
                         enabled=bool(statistics.x_name) and not statistics.more_x,
                     ),
-                    zoom,
+                    statistics_menus.remove_variable(statistics, "x", "2"),
+                    statistics_menus.zoom("3", window=window),
                 ),
             )
         if target == "y":
             return MenuItem(
                 "Y axis",
                 items=(
-                    statistics_menus.add_variable(statistics, "y"),
-                    statistics_menus.remove_variable(statistics, "y"),
-                    zoom,
+                    statistics_menus.add_variable(statistics, "y", "1"),
+                    MenuItem("Force categorical Y", key="2", enabled=False),  # not built
+                    statistics_menus.remove_variable(statistics, "y", "3"),
+                    statistics_menus.zoom("4", window=window),
                 ),
             )
-        items = (
-            MenuItem(
+
+        def connect(key: str) -> MenuItem:
+            return MenuItem(
                 "Connect data points",
                 "statistics",
                 "toggle-connect",
+                key=key,
                 enabled=bool(statistics.y_name)
                 and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
-            ),
-            zoom,
+            )
+
+        if target == "point":
+            return MenuItem(
+                "Point", items=(statistics_menus.zoom("1", window=window), connect("2"))
+            )
+        # Empty plot area: the plot's own choices too, so a click beside the marks still changes
+        # the plot type (Simon's check, 2026-12-13). The device's items are not recorded yet
+        # (simulator-todo S1, S2): a guess.
+        plot_types = tuple(
+            MenuItem(
+                plot.value,
+                "statistics",
+                f"plot:{plot.value}",
+                key=str(number),
+                enabled=plot is not statistics.plot_type,
+            )
+            for number, plot in enumerate(statistics.available_plot_types(), start=1)
         )
-        return MenuItem("Point" if target == "point" else "Plot", items=items)
+        return MenuItem(
+            "Plot",
+            items=(
+                MenuItem(
+                    "Plot type",
+                    key="1",
+                    items=plot_types,
+                    enabled=bool(statistics.x_name) and bool(plot_types),
+                ),
+                statistics_menus.add_variable(statistics, "x", "2"),
+                statistics_menus.add_variable(statistics, "y", "3"),
+                statistics_menus.zoom("4", window=window),
+                connect("5"),
+            ),
+        )
 
     def _statistics_action(self, statistics: Statistics, action: str) -> None:
         if statistics_axis_tap(statistics, action):
@@ -1904,6 +1954,11 @@ class AppState:
         """Keep the open Catalog's tab and row for the next time it opens (run 5, E5)."""
         if self.menu is not None and self.menu.root is self.profile.menus.get("catalog"):
             self._catalog_at = self.menu.positions()
+
+    def _form_variables(self) -> tuple[str, ...]:
+        """The current Problem's variables, for a dialog box's ▸ list (R9-FU-I-c)."""
+        menu = self._variables_menu()
+        return tuple(item.label for item in menu.items) if menu is not None else ()
 
     def _variables_menu(self) -> MenuItem | None:
         """The var key: the current Problem's variables, each typed by choosing it. On a sheet's
@@ -2040,6 +2095,9 @@ class AppState:
             live=live is not None,
             copies=wizard.copies,
             values=dict(values or {}),
+            arrow_focus=True,
+            required=live is None,  # an empty box: a second dialog says which (R9-I6)
+            variables=self._form_variables if wizard.variables else None,
         )
         self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
 
@@ -2115,7 +2173,7 @@ class AppState:
             if self.show_dialog is not None:
                 self.show_dialog("document_settings")
 
-        form = ScreenForm(settings.title, settings.fields, press)
+        form = ScreenForm(settings.title, settings.fields, press, arrow_focus=True)
         self._open_screen(form, elsewhere)
 
     def _apply_settings(self, values: dict[str, str]) -> list[str]:

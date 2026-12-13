@@ -52,6 +52,12 @@ class Memory:
 
 def test_names_are_tidied_and_matched_without_case() -> None:
     assert clean_name("  Week 3   revision.cassim.json ") == "Week 3 revision"
+    # decision 0049: the new endings, with any app's letter, come off too
+    for typed in ("homework.n.cassim", "homework.C.cassim", "homework.cassim", "homework.json"):
+        assert clean_name(typed) == "homework"
+    assert clean_name("homework.notes") == "homework.notes"
+    assert clean_name("v1.2.cassim") == "v1.2"
+    assert clean_name("ratio 1.5") == "ratio 1.5"
     assert clean_name("   ") == ""
     assert len(clean_name("x" * 200)) == 60
     library = Library()

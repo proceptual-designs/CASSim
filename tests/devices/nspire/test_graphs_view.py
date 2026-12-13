@@ -273,7 +273,8 @@ def test_next_to_no_glide_after_a_flick() -> None:
 
 
 def test_a_tap_on_the_plot_goes_to_the_active_tool_only() -> None:
-    """FR-GRAPH-002: Zoom - Box, In, Out and Trace take a tap as their point (touch first)."""
+    """FR-GRAPH-002: Zoom - Box, In, Out and Trace take a tap as their point (touch first);
+    with no tool on a tap selects what is under it (R9-G1)."""
     actions: list[tuple[Action, str]] = []
     view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
     graphs = Graphs(Session())
@@ -281,7 +282,8 @@ def test_a_tap_on_the_plot_goes_to_the_active_tool_only() -> None:
     view.refresh(graphs, 600, 400)
     tap = ft.TapEvent(name="tap_up", control=view._plot_gestures, local_position=ft.Offset(30, 25))
     view._tap(tap)
-    assert actions == []
+    assert actions == [("graphs", "select:mouse,30,25")]
+    actions.clear()
     graphs.tools.tool = graph_tools.Tool.ZOOM_IN
     view.refresh(graphs, 600, 400)
     view._tap(tap)
@@ -678,10 +680,17 @@ def test_a_points_label_is_dragged_by_itself() -> None:
     assert _moved(graphs, actions) == ("drag_pointlabel:0", pytest.approx((left + 40, top - 30)))
     graph_tools.perform(graphs, f"drag_pointlabel:0,{left + 40},{top - 30}")
     assert graphs.objects[0].bounds == (2.0,)  # the point has not moved
-    assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
+
+    def offset() -> tuple[float, float]:
+        ((_, (px, py), (lx, ly), _),) = graph_analyze.point_labels(
+            graphs, graph_pick.viewport(graphs)
+        )
+        return lx - px, ly - py
+
+    assert offset() == pytest.approx((44.0, -28.0))
     assert AnalysisObject.load(graphs.objects[0].dump()) == graphs.objects[0]  # kept with the page
     graph_actions.move_point(graphs, 0, 300.0)  # the point slides: its label goes with it
-    assert graphs.objects[0].label == pytest.approx((44.0, -28.0))
+    assert offset() == pytest.approx((44.0, -28.0))
 
 
 def test_a_dragged_curve_label_stays_on_the_plot() -> None:
@@ -787,11 +796,15 @@ def test_with_a_mouse_a_drag_that_starts_on_a_curve_rewrites_it() -> None:
         [on_curve[0] + 20, on_curve[1] + 10]
     )
     assert release == "release:"
+    before = view._labels["f1"][1].content
+    assert isinstance(before, ft.Markdown)
     graph_tools.perform(graphs, press)
     graph_tools.perform(graphs, move)
-    tool = graphs.scene(400, view._plot_height).layer("tool")
-    assert tool is not None
-    assert any("f1(x)=" in getattr(shape, "text", "") for shape in tool.shapes)
+    view.refresh(graphs, 400, 440)
+    label = view._labels["f1"][1]  # its own label shows the new function as it goes (R9-G2)
+    assert isinstance(label.content, ft.Markdown)
+    assert label.content.value != before.value
+    assert graph_drag.held_text(graphs, 0) is not None
     assert graphs.functions[0].expression == "x^2"  # not yet
     graph_tools.perform(graphs, release)
     assert graphs.functions[0].expression != "x^2"
@@ -834,13 +847,15 @@ def test_a_drag_from_an_axis_end_value_does_not_rescale() -> None:
 
 
 def test_a_keypad_pointer_click_on_the_plot_grabs_or_taps() -> None:
-    """FR-GRAPH-008 (Simon, 2026-12-05): a click by the keypad's pointer on the plot, in the
-    view's frame, is a grab with no tool on and a tool's tap with one; the entry line above
-    the plot is left to the centre key's select."""
+    """FR-GRAPH-008, R9-G1: a click by the keypad's pointer on the plot, in the view's frame,
+    selects with no tool on, a ctrl+click (or a held centre key) takes hold, and with a tool on
+    it is the tool's tap; the entry line above the plot is left to the centre key's select."""
     view, graphs, actions = _drawn("x^2")
     top = view._plot_top
     assert top > 0  # the entry line is above the plot
     assert view.click_at(100, top + 50)
+    assert actions[-1] == ("graphs", "select:keypad,100,50")
+    assert view.click_at(100, top + 50, ctrl=True)
     assert actions[-1] == ("graphs", "grab:100,50")
     assert not view.click_at(100, top / 2)
     graphs.tools.tool = graph_tools.Tool.ZOOM_IN
@@ -957,10 +972,10 @@ def test_with_dragging_graphs_off_a_curve_gets_no_handle() -> None:
 
 def test_the_pointer_shows_what_a_drag_would_do() -> None:
     """Simon, 2026-12-05: "should the cursor change to indicate this?": a four-way arrow over
-    a label or a curve a drag moves, the device's diagonal arrow where it stretches (R8-B3), and
-    left-right over a point that slides along its curve."""
+    a curve a drag moves, the device's diagonal arrow where it stretches (R8-B3), and an open
+    hand over a label or a point (R9-J1, R9-J3)."""
     view, graphs, _ = _drawn("2*sin(x)")
-    assert view._handle_controls["drag_label", "f1"].mouse_cursor == ft.MouseCursor.MOVE
+    assert view._handle_controls["drag_label", "f1"].mouse_cursor == ft.MouseCursor.GRAB
     height = view._plot_height
     at_zero = graphs.window.to_screen(0, 0, 400, height)
     _hover(view, *at_zero)
@@ -971,7 +986,23 @@ def test_the_pointer_shows_what_a_drag_would_do() -> None:
     assert handle.mouse_cursor == ft.MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT
     graphs.objects.append(AnalysisObject("point", ("f1",), (-2.0,)))
     view.refresh(graphs, 400, 440)
-    assert view._handle_controls["drag_point", "0"].mouse_cursor == ft.MouseCursor.RESIZE_LEFT_RIGHT
+    assert view._handle_controls["drag_point", "0"].mouse_cursor == ft.MouseCursor.GRAB
+
+
+def test_a_line_shows_the_turn_cursor_away_from_its_intercept() -> None:
+    """R10-N5: over x+1 away from its y-intercept, and over the constant 2 there, the pointer is
+    the device's curved (rotate) arrow (the browser's `alias`); near the intercept a four-way
+    arrow."""
+    for expression, intercept in (("x+1", 1.0), ("2", 2.0)):
+        view, graphs, _ = _drawn(expression)
+        height = view._plot_height
+        function = graphs.functions[0].compiled
+        assert function is not None
+        _hover(view, *graphs.window.to_screen(-5, function(-5), 400, height))
+        assert view._handle_controls["drag_curve", "0"].mouse_cursor == ft.MouseCursor.ALIAS
+        _hover(view, *graphs.window.to_screen(0.05, function(0.05), 400, height))
+        assert view._handle_controls["drag_curve", "0"].mouse_cursor == ft.MouseCursor.MOVE
+        assert intercept == pytest.approx(function(0))
 
 
 def test_a_label_drag_is_one_undo_step_and_saved_with_the_page() -> None:
@@ -1114,12 +1145,34 @@ def test_the_keypad_pointer_is_a_mouse_in_the_views_frame() -> None:
     top = view._plot_top
     left, label_top = view._label_boxes["f1"][:2]
     assert view.pointer_at(left + 5, top / 2) == ""  # the entry line is above the plot
-    assert view.pointer_at(left + 5, top + label_top + 5) == "move"
+    assert view.pointer_at(left + 5, top + label_top + 5) == "grab"
     assert view.pointer_at(30, top + 300) == ""
     assert not actions
     graph_tools.perform(graphs, f"grab:{left + 5},{label_top + 5}")
     view.refresh(graphs, 400, 440)
-    assert view.pointer_at(left + 25, top + label_top + 5) == "move"
+    assert view.pointer_at(left + 25, top + label_top + 5) == "grab"
     assert actions == [("graphs", f"move:{left + 25:.17g},{label_top + 5:.17g}")]
     assert view.click_at(5, top / 2)  # off the plot while holding: lets go
     assert actions[-1] == ("graphs", "release:")
+
+
+def test_a_selected_labels_box_follows_a_window_change() -> None:
+    """Batch review: the box round a selected curve label is drawn where the label is now, not
+    where it was before the zoom."""
+    view = GraphsView(DARK, lambda _action, _arg: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.submit(0, "x^2")
+    view.refresh(graphs, 600, 400)
+    graphs.selected = {("label", "f1")}
+    view.draw_plot(graphs)
+    graphs.set_window(Window(-3, 3, -2, 12))
+    view.draw_plot(graphs)
+    left, top = view._label_boxes["f1"][:2]
+    assert view._drawing is not None
+    rects = [
+        (shape.x, shape.y)
+        for layer in view._drawing.controls
+        for shape in cast("cv.Canvas", layer).shapes
+        if isinstance(shape, cv.Rect)
+    ]
+    assert any(abs(x - left) < 3 and abs(y - top) < 3 for x, y in rects), (left, top, rects)

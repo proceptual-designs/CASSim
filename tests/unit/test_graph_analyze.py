@@ -14,7 +14,7 @@ from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
 from cassim.graph.sampling import Viewport
-from cassim.graph.scene import Dots, Fill, Label, Polyline, Segments
+from cassim.graph.scene import Box, Dots, Fill, Label, Polyline, Segments
 
 WIDTH, HEIGHT = 318.0, 212.0
 
@@ -81,10 +81,8 @@ def test_zero_asks_for_bounds_and_marks_the_point() -> None:
     assert labels(graphs, "tool") == ["upper bound?"]
     bound(state, -1)
     assert labels(graphs, "analysis") == ["(-1.73,0)"]
-    assert labels(graphs, "tool") == ["lower bound?"]  # the tool stays on for another
-    state.key_event("Escape")
-    assert graphs.tools.tool is None
-    assert labels(graphs, "analysis") == ["(-1.73,0)"]
+    assert graphs.tools.tool is None  # the tool ends with its result (R10-N2)
+    assert labels(graphs, "tool") == []
 
 
 def test_a_zero_that_touches_the_axis_is_found() -> None:
@@ -97,7 +95,8 @@ def test_a_zero_that_touches_the_axis_is_found() -> None:
 
 
 def test_no_zero_in_the_bounds_says_so() -> None:
-    """graphs2 D14: "No zero found within the specified bounds"."""
+    """graphs2 D14: "No zero found within the specified bounds"; after its OK the tool has
+    ended (R9-FU-J7)."""
     state, graphs = page("x^2+1")
     pick(state, "6", "1")
     bound(state, -3)
@@ -108,16 +107,39 @@ def test_no_zero_in_the_bounds_says_so() -> None:
     state.key_event("ArrowLeft")
     assert "OK" in labels(graphs, "tool")
     state.key_event("Enter")
-    assert labels(graphs, "tool") == ["lower bound?"]
+    assert graphs.tools.tool is None
+    assert labels(graphs, "tool") == []
+
+
+def test_the_tool_ends_after_every_result_typed_or_clicked() -> None:
+    """R9-J1, T18, R10-N2: after a result the tool has ended (the second go needs Menu 6 4
+    again), whether the bounds were typed, clicked or one of each."""
+    state, graphs = page("x^2", "x+2")
+    pick(state, "6", "4")
+    for key in ("0", "Enter", "3", "Enter"):
+        state.key_event(key)
+    assert labels(graphs, "analysis") == ["(2,4)"]
+    assert graphs.tools.tool is None
+    pick(state, "6", "4")
+    bound(state, -2)
+    bound(state, 0)
+    assert labels(graphs, "analysis") == ["(2,4)", "(-1,1)"]
+    assert graphs.tools.tool is None
+    pick(state, "6", "4")
+    for key in ("-", "3", "Enter"):
+        state.key_event(key)
+    bound(state, 3)  # R10-N2: typed lower, clicked upper; the crossing nearest the middle
+    assert labels(graphs, "analysis")[-1] == "(-1,1)"
+    assert graphs.tools.tool is None
 
 
 def test_kept_points_follow_the_function_when_it_changes() -> None:
     """R5-D32: zero and maximum of f2 = sin(x) move when f2 is redefined as 2sin(x)."""
     state, graphs = page("x^2", "sin(x)")
     pick(state, "6", "3")
-    assert labels(graphs, "tool") == ["graph? f1"]
+    assert labels(graphs, "tool") == ["graph?"]
     state.key_event("ArrowDown")
-    assert labels(graphs, "tool") == ["graph? f2"]
+    assert labels(graphs, "tool") == ["graph f2", "graph?"]
     state.key_event("Enter")
     assert labels(graphs, "tool") == ["lower bound?"]
     state.key_event("0")
@@ -167,6 +189,17 @@ def test_intersection_and_bounded_area_use_both_graphs() -> None:
     bound(state, -1.5)
     bound(state, 0)
     assert labels(graphs, "analysis")[-1] == "4.5"  # the integral of 3-x-x^2 over -1.5..0
+
+
+def test_a_graph_picked_by_the_keypad_is_no_longer_highlighted() -> None:
+    """Batch review: after Enter takes the graph ▼ chose, it is not drawn thick as the next."""
+    state, graphs = page("x^2", "x+2", "-5")
+    pick(state, "6", "4")
+    state.key_event("Arrow Down")
+    assert graphs.tools.hovered == "f2"
+    state.key_event("Enter")
+    assert graphs.tools.picked == ["f2"]
+    assert graphs.tools.hovered == ""
 
 
 def test_minimum_inflection_and_dydx() -> None:
@@ -223,11 +256,25 @@ def test_analysis_needs_enough_graphs_and_a_known_item() -> None:
     assert graph_analyze.perform(graphs, "zoom:fit") is False
 
 
+def typed_box(graphs: Graphs) -> Box:
+    tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
+    assert tool is not None
+    return next(shape for shape in tool.shapes if isinstance(shape, Box))
+
+
 def test_typing_and_pointer_keys_while_analysing() -> None:
     state, graphs = page("x^2")
     pick(state, "6", "1")
     state.key_event("5")
-    assert labels(graphs, "tool") == ["lower bound? 5"]
+    # R10-A3: the typed bound is in a box at the pointer; the prompt does not change
+    assert labels(graphs, "tool") == ["5", "lower bound?"]
+    box = typed_box(graphs)
+    x, y = graphs.tools.pointer or (0, 0)
+    assert box.x >= x
+    assert box.y <= y <= box.y + box.height
+    state.key_event("-")
+    assert typed_box(graphs).width > box.width  # it widens as it is typed
+    state.key_event("Backspace")
     state.key_event("Backspace")
     state.run_action("insert", "x")  # not part of a number
     assert labels(graphs, "tool") == ["lower bound?"]
@@ -259,32 +306,39 @@ def screen_y(y: float) -> float:
     return (20 / 3 - y) * HEIGHT / (40 / 3)  # the Standard window's y from -6.67 to 6.67
 
 
-def test_with_several_graphs_a_zero_takes_two_clicks() -> None:
-    """FR-GRAPH-003 (Simon, 2026-12-05): with three graphs a Zero took three clicks (the graph,
-    then each bound). The first click takes the graph nearest it and is the lower bound."""
+def test_with_several_graphs_a_zero_takes_three_clicks() -> None:
+    """FR-GRAPH-003, R9-G6: with three graphs a Zero takes three clicks: the graph, then the
+    lower bound, then the upper. At `graph?` there is no dotted line (R9-G7)."""
     state, graphs = page("x^2-4", "x+1", "x^3")
     pick(state, "6", "1")
-    assert labels(graphs, "tool") == ["graph? f1"]
+    assert labels(graphs, "tool") == ["graph?"]
     tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
     assert tool is not None
-    assert any(isinstance(shape, Segments) and shape.stroke.dashed for shape in tool.shapes)
+    assert not any(isinstance(shape, Segments) and shape.stroke.dashed for shape in tool.shapes)
     state.run_action("graphs", f"tap:{screen_x(1.5)},{screen_y(-1.75)}")  # on f1
     assert graphs.tools.picked == ["f1"]
+    assert graphs.tools.bounds == []
+    assert labels(graphs, "tool") == ["lower bound?"]
+    bound(state, 1.5)
     assert labels(graphs, "tool") == ["upper bound?"]
     bound(state, 3)
     assert labels(graphs, "analysis") == ["(2,0)"]
-    assert labels(graphs, "tool") == ["graph? f1"]  # the next go asks again
+    assert graphs.tools.tool is None  # the tool has ended (R10-N2)
+    pick(state, "6", "1")
+    assert labels(graphs, "tool") == ["graph?"]  # the next go asks again
     state.run_action("graphs", f"tap:{screen_x(-2)},{screen_y(-1)}")  # on f2
+    bound(state, -3)
     bound(state, 0)
     assert labels(graphs, "analysis") == ["(2,0)", "(-1,0)"]
 
 
 def test_by_the_keys_graph_is_still_answered_first() -> None:
-    """graphs2 D14: Down chooses the next graph and Enter takes it; then the bounds."""
+    """graphs2 D14: Down chooses the next graph (drawn thick, with its tag) and Enter takes it;
+    then the bounds."""
     state, graphs = page("x^2-4", "x+1")
     pick(state, "6", "1")
     state.key_event("ArrowDown")
-    assert labels(graphs, "tool") == ["graph? f2"]
+    assert labels(graphs, "tool") == ["graph f2", "graph?"]
     state.key_event("Enter")
     assert graphs.tools.picked == ["f2"]
     assert labels(graphs, "tool") == ["lower bound?"]
@@ -293,52 +347,54 @@ def test_by_the_keys_graph_is_still_answered_first() -> None:
     assert labels(graphs, "analysis") == ["(-1,0)"]
 
 
-def test_the_mouse_moves_the_line_and_names_the_graph_a_click_takes() -> None:
-    """FR-GRAPH-003: over the plot the dotted line follows the mouse, and `graph?` names the
-    graph nearest it; a hover sets no bound."""
+def test_at_graph_the_curve_under_the_mouse_is_thick_with_its_tag() -> None:
+    """FR-GRAPH-003, R9-G7: over f2 at `graph?` the prompt stays `graph?`, f2 is drawn thick
+    and "graph f2" shows beside the pointer; no dotted line; a hover sets nothing."""
     state, graphs = page("x^2-4", "x+1")
     pick(state, "6", "1")
     x = screen_x(-2)
     graph_analyze.hover(graphs, x, screen_y(-1))
-    assert labels(graphs, "tool") == ["graph? f2"]
-    tool = graphs.scene(WIDTH, HEIGHT).layer("tool")
-    assert tool is not None
-    lines = [shape for shape in tool.shapes if isinstance(shape, Segments) and shape.stroke.dashed]
-    assert lines[0].points[0][0] == x
+    assert labels(graphs, "tool") == ["graph f2", "graph?"]
+    shapes = graph_analyze.tool_shapes(graphs, Viewport(graphs.window, WIDTH, HEIGHT))
+    assert [s for s in shapes if isinstance(s, Polyline) and s.stroke.width >= 5]
+    assert not [s for s in shapes if isinstance(s, Segments) and s.stroke.dashed]
+    graph_analyze.hover(graphs, x, 5)  # over nothing
+    assert labels(graphs, "tool") == ["graph?"]
     assert not graphs.tools.picked
     assert not graphs.tools.bounds
 
 
-def test_intersection_of_two_of_three_graphs_takes_three_clicks_at_a_crossing() -> None:
-    """FR-GRAPH-003 (Simon, 2026-12-05: "intersection should take 3 or 4 clicks, the first 1 or
-    2 to select the graphs and then the region"): a click where two of three graphs meet takes
-    both, and sets no bound; two more set the region."""
+def test_intersection_at_a_crossing_takes_one_graph_a_click() -> None:
+    """FR-GRAPH-003, R9-J4: a click where two of three graphs meet takes one graph; four
+    clicks in all."""
     state, graphs = page("x^2", "x+2", "-5")
     pick(state, "6", "4")
     state.run_action("graphs", f"tap:{screen_x(1.98)},{screen_y(4.1)}")
+    assert len(graphs.tools.picked) == 1
+    assert graph_analyze.prompt(graphs) == "2nd graph?"
+    state.run_action("graphs", f"tap:{screen_x(1.98)},{screen_y(4.1)}")
     assert sorted(graphs.tools.picked) == ["f1", "f2"]
     assert graphs.tools.bounds == []
-    assert graph_analyze.prompt(graphs) == "lower bound?"
     bound(state, 0)
     bound(state, 3)
     assert labels(graphs, "analysis") == ["(2,4)"]
 
 
 def test_intersection_of_two_of_three_graphs_takes_four_clicks() -> None:
-    """The first click takes the graph nearest it (`graph?`), the second the next (`2nd
-    graph?`, as the device asks: R6-A8); each chosen graph is drawn thick."""
+    """R9-G8: `graph?`, `2nd graph?`, then the bounds; a chosen graph is drawn as usual, not
+    thick (R9-J4)."""
     state, graphs = page("x^2", "x+2", "-5")
     pick(state, "6", "4")
-    assert graph_analyze.prompt(graphs).startswith("graph?")
+    assert graph_analyze.prompt(graphs) == "graph?"
     state.run_action("graphs", f"tap:{screen_x(-3)},{screen_y(9)}")  # on x^2 only
     assert graphs.tools.picked == ["f1"]
-    assert graph_analyze.prompt(graphs).startswith("2nd graph?")
+    assert graph_analyze.prompt(graphs) == "2nd graph?"
     thick = [
         shape
         for shape in graph_analyze.tool_shapes(graphs, Viewport(graphs.window, WIDTH, HEIGHT))
         if isinstance(shape, Polyline) and shape.stroke.width >= 5
     ]
-    assert thick  # the chosen graph
+    assert not thick
     state.run_action("graphs", f"tap:{screen_x(-3)},{screen_y(-1)}")  # on x+2
     assert graphs.tools.picked == ["f1", "f2"]
     assert graphs.tools.bounds == []
@@ -363,9 +419,12 @@ def test_after_the_lower_bound_the_region_is_shaded_not_dotted() -> None:
     assert len(dashed) == 2  # the lower bound's line and the pointer's
 
 
-def test_a_dydx_with_several_graphs_takes_one_click() -> None:
+def test_a_dydx_with_several_graphs_takes_two_clicks() -> None:
+    """R9-G6: one click for the graph, one for the position."""
     state, graphs = page("x^2", "x+2")
     pick(state, "6", "6")
+    state.run_action("graphs", f"tap:{screen_x(1)},{screen_y(1)}")
+    assert labels(graphs, "analysis") == []
     state.run_action("graphs", f"tap:{screen_x(1)},{screen_y(1)}")
     assert labels(graphs, "analysis") == ["dy/dx=2"]
 
@@ -395,3 +454,36 @@ def test_the_prompt_and_the_lowest_labels_stay_on_the_plot(text_scale: float) ->
     pick(state, "5", "1")  # Trace > Graph trace
     assert graphs.tools.tool is Tool.TRACE
     assert max(bottoms("tool")) <= HEIGHT
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper", "zero"),
+    [(-3, 3, "(0,0)"), (-2.6, 1, "(0,0)"), (-1, 2.5, "(0,0)"), (-3, 1, "(-2,0)"), (-1, 3, "(0,0)")],
+)
+def test_zero_is_the_one_nearest_the_middle_of_the_bounds(
+    lower: float, upper: float, zero: str
+) -> None:
+    """FR-GRAPH-003, R10-A1: on (x+2)x(x-2) Zero gives the zero nearest the middle of the
+    bounds; of two equally near (the device went either way) the left one."""
+    state, graphs = page("(x+2)*x*(x-2)")
+    pick(state, "6", "1")
+    for value in (lower, upper):
+        for key in str(value):
+            state.key_event(key)
+        state.key_event("Enter")
+    assert labels(graphs, "analysis") == [zero]
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper", "crossing"),
+    [(-3, 3, "(0,0)"), (-3, 1, "(0,0)"), (-0.5, 3, "(2.12,1.06)")],
+)
+def test_intersection_is_the_one_nearest_the_middle_of_the_bounds(
+    lower: float, upper: float, crossing: str
+) -> None:
+    """FR-GRAPH-003, R10-A2: (x+2)x(x-2) and 0.5x cross at -2.12, 0 and 2.12."""
+    state, graphs = page("(x+2)*x*(x-2)", "0.5x")
+    pick(state, "6", "4")
+    bound(state, lower)
+    bound(state, upper)
+    assert labels(graphs, "analysis") == [crossing]

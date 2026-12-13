@@ -8,7 +8,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from math import cos, pi, sin
+from math import cos, pi, radians, sin
 from typing import Any, cast
 
 import flet as ft
@@ -250,6 +250,26 @@ def _double_arrow(turn: float) -> tuple[tuple[float, float], ...]:
     return tuple((8 + (x - 8) * c - (y - 8) * s, 8 + (x - 8) * s + (y - 8) * c) for x, y in flat)
 
 
+def _curved_arrow() -> tuple[tuple[float, float], ...]:
+    """A curved arrow about (8, 8): a band from -40° round over the top to 220°, with a head at
+    its end."""
+    start, end, steps = radians(-40), radians(220), 12
+    outer, inner = 6.0, 3.0
+
+    def at(radius: float, angle: float) -> tuple[float, float]:
+        return 8 + radius * cos(angle), 8 - radius * sin(angle)
+
+    angles = [start + (end - start) * n / steps for n in range(steps + 1)]
+    head = end + radians(28)
+    return (
+        *(at(outer, angle) for angle in angles),
+        at(outer + 2, end),
+        at((outer + inner) / 2, head),
+        at(inner - 2, end),
+        *(at(inner, angle) for angle in reversed(angles)),
+    )
+
+
 # The pointer's other shapes, as the mouse's cursors over the Graphs page (`graph_drag.hover`):
 # outline and the point a click goes to, in handheld pixels. CASSim's own drawings.
 POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, float]]] = {
@@ -283,7 +303,37 @@ POINTER_SHAPES: dict[str, tuple[tuple[tuple[float, float], ...], tuple[float, fl
         (8, 8),
     ),
     "slide": (_double_arrow(0), (8, 8)),
+    # an open hand over a label, text or a point (the device's, run 9, R9-J1, R9-J3)
+    "grab": (
+        (
+            (3, 11),
+            (3, 4),
+            (4.5, 4),
+            (4.5, 8),
+            (5, 8),
+            (5, 2),
+            (6.5, 2),
+            (6.5, 8),
+            (7, 8),
+            (7, 1),
+            (8.5, 1),
+            (8.5, 8),
+            (9, 8),
+            (9, 2),
+            (10.5, 2),
+            (10.5, 8),
+            (11, 8),
+            (11, 5),
+            (12.5, 5),
+            (12.5, 11),
+            (11, 15),
+            (5, 15),
+        ),
+        (8, 8),
+    ),
     "stretch": (_double_arrow(-pi / 4), (8, 8)),
+    # a curved arrow while a line would turn (the device's, run 10, R10-N5)
+    "turn": (_curved_arrow(), (8, 8)),
 }
 
 
@@ -578,15 +628,21 @@ class CalculatorView:
         # body's own frame under the title bar, which is also the sheet's frame.
         self._pointer_drawn = (state.px(1), "")  # the scale and shape the arrow is drawn at
         self.pointer = pointer_mark(state.px(1), theme)
+        # A dialog is centred on the whole screen, over the title bar too (emulator run 9,
+        # R9-I1), so its layer covers the screen; the pointer stays on top, in the body's frame.
         self.control = ft.Container(
-            ft.Column(
+            ft.Stack(
                 [
-                    title_bar,
-                    ft.Stack(
-                        [body, self.error, menu_layer, self.form_layer, self.pointer], expand=True
+                    ft.Column(
+                        [title_bar, ft.Stack([body, self.error, menu_layer], expand=True)],
+                        spacing=0,
                     ),
+                    self.form_layer,
+                    # placed straight in the screen's stack, its top moved down by the title
+                    # bar: a full-size layer over the page would take the mouse's cursor from
+                    # the cells below it (their context-menu cursor gives the right-click)
+                    self.pointer,
                 ],
-                spacing=0,
             ),
             bgcolor=theme.screen,
             border_radius=6,
@@ -595,7 +651,7 @@ class CalculatorView:
 
     def _form_layer(self) -> None:
         """A dialog on the screen (Handheld and Tablet views, decision 0047), over the page."""
-        self.form_layer = ft.Container(visible=False, expand=True)
+        self.form_layer = ft.Container(visible=False, left=0, top=0, right=0, bottom=0)
         self.form_scroll = screen_form.FormScroll()  # where its rows are scrolled to
 
     def refresh(self) -> None:
@@ -609,8 +665,13 @@ class CalculatorView:
         if form is None:
             self.form_layer.content = None
             return
+        width, height = self.body_size()
         look = screen_form.Look(
-            self.theme, self.state.px, self.body_size(), touch=self.touch_screen
+            self.theme,
+            self.state.px,
+            (width, height + self.state.px(TITLE_H)),  # the whole screen (R9-I1)
+            touch=self.touch_screen,
+            plain=True,
         )
         self.form_layer.content = screen_form.draw(
             form, look, lambda arg: self.on_action("form", arg), self.form_scroll
@@ -916,7 +977,8 @@ class CalculatorView:
             self._pointer_drawn = (scale, shape)
         mark.visible = pointer.visible
         hot_x, hot_y = POINTER_SHAPES[shape][1] if shape in POINTER_SHAPES else (0.0, 0.0)
-        mark.left, mark.top = pointer.x - hot_x * scale, pointer.y - hot_y * scale
+        mark.left = pointer.x - hot_x * scale
+        mark.top = pointer.y - hot_y * scale + self.state.px(TITLE_H)  # the body's frame
 
     def pointer_moved(self, x: float, y: float, *, moved: bool = True) -> None:
         """The keypad's pointer is at (`x`, `y`) in the body's frame, as `click_at`. A Graphs
@@ -931,10 +993,11 @@ class CalculatorView:
             shape = self.graphs_view.pointer_at(x, y, moved=moved)
         self.pointer_shape = shape
 
-    def click_at(self, x: float, y: float) -> bool:
+    def click_at(self, x: float, y: float, *, ctrl: bool = False) -> bool:
         """A click by the keypad's pointer at (`x`, `y`) in the body's frame. Returns whether the
         page took it; a page that cannot place a click yet leaves it to the key's `select`.
-        An open menu lies over the page and takes every click, as a tap would."""
+        An open menu lies over the page and takes every click, as a tap would. `ctrl`: a
+        ctrl+click or a held centre key, which takes hold on a Graphs page (R9-G1)."""
         if self._menu_view is not None:
             hit = self.menu_click(x, y)
             if hit is not None:
@@ -948,7 +1011,7 @@ class CalculatorView:
         ]:
             return self.statistics_view.click_at(x, y)
         if self.state.graphs is not None and self.body.controls == [self.graphs_view.control]:
-            return self.graphs_view.click_at(x, y)
+            return self.graphs_view.click_at(x, y, ctrl=ctrl)
         return self.history_click(x, y)
 
     def _pane_click(self, sheet: Spreadsheet, x: float, y: float) -> bool:

@@ -70,7 +70,7 @@ cassim/
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
-                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), the dialog drawn on
+                            in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
@@ -79,7 +79,7 @@ cassim/
                             home.py draws the all-in-one chooser without importing device UI; shell.py is what a device's UI
                             may use (storage, files, clipboard, links, notices, About, install and full screen, the engine
                             worker); math_canvas.py (maths lines painted on a canvas from device/math_layout.py, decision 0038); screen_form.py (a device's
-                            dialog drawn on its screen, decision 0047); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); saved.py (Open, Save and
+                            dialog drawn on its screen, decision 0047); tutorials_panel.py (the CAS devices' Tutorials panel, SDD-17); my_tutorials.py (imported tutorials, decision 0050); saved.py (Open, Save and
                             Save As on documents kept by name in the app's storage, for any device, decision 0033);
                             sizes.py (phone, narrow, dialog width and touch sizes, SDD-15 8.2); panes.py (boxed
                             panes that collapse, resize and hide: Pseudocode, Scientific);
@@ -90,13 +90,13 @@ cassim/
     classpad/               [placeholder] M8: DEVICE (in the all-in-one bundle from 0.3.0); dialect/ (syntax, conventions,
                             catalogue, format, numbers (SymPy-free), errors, settings; registered, not the default);
                             main.py (Main's history and recalculation); graph_table.py, gsolve.py, number_table.py, zooms.py, sketch.py
-                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); sequences.py (aₙ terms as calls); lessons.py (its tutorial lessons, SDD-17);
+                            (Graph & Table: the Graph Editor, View Window, G-Solve, Trace, the table, Zoom and Sketch); sequences.py (aₙ terms as calls); lessons.py and lessons.json (its tutorial lessons, SDD-17, decision 0050);
                             ui/ (Main and Graph & Table, the skin; tutorials.py: a lesson's run on the app and the Tutorials panel)
     nspire/                 DEVICE; keymap.py, menus.py, syntax.py (the profile data); dialect/ (its CAS dialect:
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
-                            on the app's state, SDD-17); ui/ (FLET: app.py joins state.py to views.py,
+                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),
@@ -125,7 +125,7 @@ cassim/
 - **Heavy dependencies.** SymPy loads at start. SciPy and NumPy are not shipped: the statistics and numerics are pure Python and mpmath, with SciPy used only by the tests as an independent check (decision 0031). Service worker caches everything for offline use.
 - **Shared data.** Within a Problem every page is a view of the same variables, which live in the engine worker. The document stores definitions and view state; values are recomputed. Variables carry revision numbers so a page redraws only what changed, and each page's model and scene are kept so switching does not wait for the engine (decision 0031; FR-DOC-008, NFR-PERF-006).
 - **2D maths display.** `format.py` returns a layout tree; the renderer draws it (Flet canvas). Input is a 2D template editor (decision 0015): the tree model in `device/editor.py` draws itself as LaTeX with a cursor glyph and writes the linear TI text for the parser, so the engine is unchanged. Engine text comes back into the tree through the parser (`device/editor_ast.py`); decision 0035 plans one template registry and shared renderers. *As built (decision 0038, 2026-11-26): the tree is set out in Python from the KaTeX fonts' metrics (`device/math_layout.py`) and painted on a Flet canvas (`app/math_canvas.py`), with the cursor and the selection on layers of their own; the entry line, the history, graph entries and sheet cells are all drawn this way, and LaTeX remains only for rows that have no tree.*
-- **Storage.** *As built (M3 slice 3.0): the autosave and System Settings are in IndexedDB in the browser (`TextStore` in `app/web.py`, reached through the shell), and the autosave waits half a second after the last change; an older localStorage copy is read until it is next written. The desktop app keeps Flet `SharedPreferences`.* Documents live in browser storage (IndexedDB via Pyodide `js` interop; localStorage is too small and Flet client_storage may be limited: spike 5). Upload/download of the native `.cassim.json` (versioned schema, schema-validated and size-limited on import). Open and Save read and write only `.cassim.json`. `.tns` is deferred (Won't for now) and nothing depends on it; if it is built it goes under File > Import… and Export…, never Open or Save (FR-DOC-006).
+- **Storage.** *As built (M3 slice 3.0): the autosave and System Settings are in IndexedDB in the browser (`TextStore` in `app/web.py`, reached through the shell), and the autosave waits half a second after the last change; an older localStorage copy is read until it is next written. The desktop app keeps Flet `SharedPreferences`.* Documents live in browser storage (IndexedDB via Pyodide `js` interop; localStorage is too small and Flet client_storage may be limited: spike 5). Upload/download of the native `.cassim` (decision 0049; once `.cassim.json`) (versioned schema, schema-validated and size-limited on import). Open and Save read and write only `.cassim.json`. `.tns` is deferred (Won't for now) and nothing depends on it; if it is built it goes under File > Import… and Export…, never Open or Save (FR-DOC-006).
 - **Sharing.** A document can be shared as a URL: compressed and encoded in the URL **fragment**, so nothing reaches a server. Opening a link asks for confirmation first. Keep links under about 2,000 characters; larger documents fall back to file export.
 - **Themes.** Dark is the default. Themes (at least Dark, Light, Outline) are defined in a user-editable config file (keypad, screen and accent colours), persisted in browser storage and exportable; an invalid config falls back to Dark with a message.
 - **Accessibility.** Should-have, applied where cheap. Keyboard-only use and visible focus in Computer mode are required. Flet renders to a canvas, so screen-reader support is hard: gaps are recorded in `docs/accessibility.md` and stubbed (labels and semantics hooks), not silently skipped.
@@ -395,7 +395,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 
 **M5 — Python and pseudocode: Code view, translation and trace tables (L), Should.** Starts after M4 and before M6. The Code view ships as the `pseudocode` device (section 15).
 - **Status (2026-11-30):** the Code view ships as the Pseudocode & Python app. The Python worker of 5a and the Nspire pages of 5f are not built.
-  - Built: the pseudocode language, replaying 135 corpus programs (`tests/runtime/test_pseudocode_corpus.py`); trace tables, vertical and horizontal, matching the author's bisection example, with stepping back as a cursor; translation both ways for the supported subset, with round-trip tests (5c); run, stop and step; a Console line in both languages; named Open, Save and Save as in the app's storage, `.py` and `.pseudo.txt` import and export, and share links; the typing aid.
+  - Built: the pseudocode language, replaying 135 corpus programs (`tests/runtime/test_pseudocode_corpus.py`); trace tables, vertical and horizontal, matching the author's bisection example, with stepping back as a cursor; translation both ways for the supported subset, with round-trip tests (5c); run, stop and step; a Console line in both languages; named Open, Save and Save as in the app's storage, `.py` and `.pseudo` import and export with a settings line (decision 0049), and share links; the typing aid.
   - By decision 0040, Python is translated to pseudocode and interpreted, never run as Python: there is no trust prompt and no CPython worker.
   - Not built: a language-neutral `Interpreter` interface and a real Python runtime (the sandbox spike comes first); the Syntax editor; the Regularise and Convert symbols buttons; unlimited undo per file; Python and Pseudocode pages in the Nspire app (stubs only); loop start and end markers.
   - Exit not met: golden programs are checked in pseudocode only, not in both languages; no test that Stop takes effect within 1 s in the Code view; no offline test of the Pseudocode app or its bundle.
@@ -609,7 +609,7 @@ the SRS.
 3. **Separable UIs.** Each device's Flet views live with the device (`devices/<id>/ui/`) and talk to the shell through a small interface: mount, unmount, menu and toolbar contributions, and dialogs. The shell knows device ids, not device classes.
 4. **Registry by build, not by discovery.** Pyodide has no reliable entry points, so `tools.publish` writes a generated `bundle.py` that lists the devices in the bundle. The shell imports only what that file lists; a test checks that no device package imports another.
 5. **One engine worker per device kind.** The Nspire engine boots SymPy; the pseudocode engine is pure Python and boots without it. The all-in-one Home screen starts no device worker; the app starts a device's worker only when that app is first opened.
-6. **Documents name their device.** `.cassim.json` and share links carry the device id. Any bundle that contains that device opens them; one that does not names the site that does and links to it (FR-PROF-009). Storage namespaces are per device (FR-PROF-004, Q20), and each site is its own origin, so documents move between sites as files or share links.
+6. **Documents name their device.** `.cassim` files and share links carry the device id. Any bundle that contains that device opens them; one that does not names the site that does and links to it (FR-PROF-009). Storage namespaces are per device (FR-PROF-004, Q20), and each site is its own origin, so documents move between sites as files or share links.
 
 ### 15.3 Build, cache and deploy
 

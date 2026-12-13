@@ -2,7 +2,7 @@
 
 `ScientificState.press(key)` takes the key ids of `keys.py`; `display()` describes the LCD for the
 view (and as text for the tests and the tutorials). The state also reads and writes its part of a
-`.cassim.json` file and of a share link (decision 0032 item 4: both name the device).
+`.cassim` file and of a share link (decision 0032 item 4: both name the device).
 
 Pure Python: no Flet.
 """
@@ -24,7 +24,7 @@ from typing import Any, Literal, cast
 from cassim import devices
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import ti, ti_data
+from cassim.devices.scientific import menu_hints, sharp_sign, ti, ti_data, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup
 from cassim.devices.scientific.editor import (
@@ -63,8 +63,28 @@ SHARE_PREFIX = "doc="  # a share link is the same for every device; its JSON nam
 MAX_FRAGMENT = 2000
 MAX_JSON = 200_000
 MAX_HISTORY = 30
+# The fx-82 and SX-II keep calculations in a memory, not a fixed count (emulator checks 3 and
+# 4): an approximation in which each one costs its entry's length (in items) plus a fixed
+# overhead, and the oldest go once the total passes the calculator's budget. It reproduces
+# what was seen: the fx-82 reaches 15 short entries (`26`, `27`, …) but 7 long ones
+# (`123456789×987654321`), and the SX-II 16 short ones.
+HISTORY_OVERHEAD = 14
+HISTORY_MEMORY: dict[str, int] = {"casio": 240, "sx2": 256}
 MAX_STAT_ROWS = 40
 MAX_TABLE_ROWS = 30
+# Open brackets each calculator takes before Stack ERROR (MEMORY LIMIT on the TI): the fx-82
+# manual's command stack of 24, the TI guidebook's 23 pending operations; 25 failed on both
+# (emulator check 5, X3). The EL-531 took 25; the HP 10s emulator garbled its screen.
+BRACKETS = {"casio": 24, "sx2": 24, "ti": 23}
+TI_FROM_ANS = (("tok", "+"), ("tok", "−"), ("tok", "×"), ("tok", "÷"))
+
+
+def _from_ans(action: tuple[str, ...]) -> bool:
+    """An operator the TI MultiView starts from Ans on an empty line (+ − × ÷ and ^)."""
+    return action in TI_FROM_ANS or action[:2] == ("tmpl", "pow")
+
+
+TABLE_STEP = v.rational(1)  # the TI-30XS table's Step to begin with
 GRID_ROWS = 3  # data rows the LCD shows at once
 MAX_DEPTH = 12
 
@@ -81,7 +101,7 @@ SHARP_STAT_TYPES: tuple[StatType, ...] = (
 )  # fmt: skip
 ScreenKind = Literal[
     "calc", "menu", "error", "message", "stat_editor", "table_fx", "table_prompt", "table", "off",
-    "ti_mode", "ti_data", "ti_statsetup",
+    "ti_mode", "ti_data", "ti_statsetup", "ti_table_fx", "ti_table_setup", "ti_table",
 ]  # fmt: skip
 Form = Literal["auto", "decimal", "exact", "dms", "eng", "fact", "percent"]
 VARIABLES = ("A", "B", "C", "D", "E", "F", "M", "X", "Y")
@@ -100,6 +120,7 @@ class Grid:
     rows: tuple[tuple[str, ...], ...]
     first_row: int  # the row number (from 1) of rows[0]
     cursor: tuple[int, int] | None  # (index into rows, column)
+    numbered: bool = True  # row numbers down the left (the TI's function table has none)
 
 
 @dataclass(frozen=True)
@@ -153,6 +174,18 @@ class MenuSpec:
 class HistoryEntry:
     items: list[Item]
     value: Value
+    model: str = ""  # the layout it was typed on, shown when ▲ reaches it on another one
+
+
+# Short names for the history's mark of a calculation typed on another model (Simon, 2026-12-13)
+MODEL_NAMES = {
+    "fx82": "fx-82",
+    "sx2": "SX-II",
+    "hp10s": "HP 10s",
+    "el531": "EL-531",
+    "ti30xs": "TI-30XS",
+    "ti34": "TI-34",
+}
 
 
 @dataclass
@@ -223,6 +256,19 @@ class ScientificState:
     ti_data_cursor: tuple[int, int] = (0, 0)  # (row, list) in the TI data editor
     ti_data_top: int = 0
     ti_data_entry: Editor = field(default_factory=Editor)
+    standard_errors: bool = False  # each calculator's own error text only (a setting)
+    ti_table_function: Editor = field(default_factory=Editor)  # the TI-30XS's table: y=
+    ti_table_draft: Editor = field(default_factory=Editor)  # y= while it is being edited
+    ti_table_blank: bool = False  # TABLE SETUP's field emptied by clear
+    ti_table_start: Number = v.ZERO
+    ti_table_step: Number = TABLE_STEP
+    ti_table_ask: bool = False  # Ask-x rather than Auto
+    ti_table_xs: list[Number] = field(default_factory=list)  # the x values typed in Ask-x
+    ti_table_row: int = 0  # TABLE SETUP's row: Start, Step, Auto/Ask-x, OK
+    ti_table_col: int = 0  # Auto or Ask-x under the cursor
+    ti_table_entry: Editor = field(default_factory=Editor)  # a Start, Step or x being typed
+    ti_table_cursor: tuple[int, int] = (0, 0)  # (row, x or y)
+    ti_table_top: int = 0
     ti_stat_setup: int = 1  # 1-Var or 2-Var Stats, while its lists are being chosen
     ti_stat_cursor: tuple[int, int] = (0, 0)
     ti_stat_one: list[int] = field(default_factory=lambda: [0, 0])  # DATA list; FRQ (0 is ONE)
@@ -230,6 +276,8 @@ class ScientificState:
     ti_stat_kind: int = 0  # 1 or 2 once statistics have been worked out
     ti_stat: dict[str, float] = field(default_factory=dict)  # the StatVars, as of CALC
     ti_stat_fit: tuple[float, float] | None = None  # the regression line's slope and intercept
+    # a saved history being worked out again: kept whole, whatever this model's memory (review)
+    replaying: bool = False
 
     # ------------------------------------------------------------------------------------------
     # keys
@@ -351,13 +399,15 @@ class ScientificState:
         if key == k.DEL:
             if self.showing_result:
                 self._resume(at_end=True)
-            elif not shift:
+            elif not shift and not (self.dialect == "sharp" and sharp_sign.delete(self.editor)):
                 self.editor.delete()
             return
         if key in (k.LEFT, k.RIGHT):
             editor = self.editor
             at_start = not editor.path and editor.pos == 0
             at_end = not editor.path and editor.pos == len(editor.items)
+            if self.showing_result and self.annunciators()["Disp"]:
+                return  # ◀ ▶ do nothing while a statement shows with Disp (check 3, A2)
             if self.showing_result:
                 self._resume(at_end=key == k.LEFT)
             elif key == k.LEFT:
@@ -448,6 +498,24 @@ class ScientificState:
                 self.editor.insert("Ans")
             self.showing_result = False
         self.result = None
+        if (
+            self.dialect == "ti"
+            and _from_ans(action)
+            and not self.editor.items
+            and not self.ti_setting_op
+        ):
+            # The TI MultiView starts an empty line's operator from Ans: − 3 shows Ans−3
+            # (Simon's check, 2026-12-13), and + × ÷ ^ do the same (emulator check 5, V3)
+            self.editor.insert("Ans")
+        elif self.dialect == "sharp" and action == ("tok", "−") and not self.editor.items:
+            # The EL-531 starts an empty line's subtract with 0: − 3 shows 0−3 (Simon's check,
+            # 2026-12-13); 6 × − 3 is still an error, as there
+            self.editor.insert("0")
+        if self.dialect == "sharp" and action == ("tok", "neg"):
+            sharp_sign.toggle(self.editor)  # +/− signs the number being typed (check 5, V4)
+            return
+        if self.dialect == "sharp" and not (action[0] == "tok" and action[1] in sharp_sign.NUMBER):
+            sharp_sign.finish(self.editor)
         apply_action(self.editor, action)
 
     def _answer_then(self, then: Callable[[], None]) -> None:
@@ -461,10 +529,26 @@ class ScientificState:
 
     def _next_statement(self) -> None:
         """= on a multi-statement's answer: the next statement, then the first again (fx-82
-        emulator, check 2 A10)."""
+        emulator, check 2 A10). An empty statement is a Syntax ERROR when = reaches it (check 3,
+        A3: 1::2 shows 1 first)."""
         self.statement_at = (self.statement_at + 1) % len(self.statements)
+        if not self.statements[self.statement_at]:
+            self._statement_error(self.statements, self.statement_at)
+            return
         self.editor = Editor(copy.deepcopy(self.statements[self.statement_at]))
         self._run()
+
+    def _statement_error(self, parts: list[list[Item]], index: int) -> None:
+        """Syntax ERROR at an empty statement; ◀ ▶ then edit the whole entry, the cursor on the
+        colon after it (check 3, A3)."""
+        self.editor = Editor(join_statements(parts))
+        self.editor.pos = min(
+            sum(len(part) + 1 for part in parts[:index]) + len(parts[index]),
+            len(self.editor.items),
+        )
+        self.statements = []
+        self.error = v.syntax_error().message
+        self.screen = "error"
 
     def execute(self) -> None:
         """= : evaluate the entry; an entry with colons runs its first statement."""
@@ -472,9 +556,8 @@ class ScientificState:
             return
         parts = split_statements(self.editor.items)
         if len(parts) > 1:
-            if any(not part for part in parts):
-                self.error = v.syntax_error().message
-                self.screen = "error"
+            if not parts[0]:
+                self._statement_error(parts, 0)
                 return
             self.statements, self.statement_at = parts, 0
             self.editor = Editor(copy.deepcopy(parts[0]))
@@ -487,9 +570,12 @@ class ScientificState:
         self.percent_base = None
         try:
             items = fold_fraction_marks(self.editor.items)
+            target = _store_target(items)
             value = self._ms_percent(items)
             if value is None:
-                value = evaluate(items, self.context())
+                value = evaluate(items[:-2] if target else items, self.context())
+            if target and isinstance(value, (Pair, bool)):
+                raise v.syntax_error()
             if not isinstance(value, (Pair, bool)) and math.isnan(float(number(value))):
                 raise v.math_error()
         except CalcError as error:
@@ -503,14 +589,30 @@ class ScientificState:
             self._set_ans(value.first)
         elif not isinstance(value, bool):
             self._set_ans(number(value))
-        self.history.append(HistoryEntry(copy.deepcopy(self.editor.items), value))
-        del self.history[:-MAX_HISTORY]
+        if target:
+            self.variables[target] = number(value)
+        self.history.append(HistoryEntry(copy.deepcopy(self.editor.items), value, self.ti_model))
+        self._trim_history()
         self.history_index = len(self.history) - 1
         self._show(value)
-        if self.dialect != "ti" and not isinstance(value, (Pair, bool)) and _sexagesimal(items):
+        # an answer from ° ' " comes in them, except on the TI and the HP 10s, whose ° ' " key
+        # turns it (emulator check 3, C8: the 10s gives 3, and ° ' " then the degrees)
+        degrees = self.dialect not in ("ti", "ms")
+        if degrees and not isinstance(value, (Pair, bool)) and _sexagesimal(items):
             self.form = "dms"
         if isinstance(items[-1], Tok) and items[-1].id in ti.CONVERSION_MARKS:
             ti.convert(self, items[-1].id)
+
+    def _trim_history(self) -> None:
+        """Drop the oldest calculations: past 30, or on the fx-82 and SX-II past their memory
+        (HISTORY_MEMORY; the newest one always stays)."""
+        del self.history[:-MAX_HISTORY]
+        budget = HISTORY_MEMORY.get(self.dialect)
+        if budget is None or self.replaying:
+            return
+        used = sum(len(entry.items) + HISTORY_OVERHEAD for entry in self.history)
+        while len(self.history) > 1 and used > budget:
+            used -= len(self.history.pop(0).items) + HISTORY_OVERHEAD
 
     def _set_ans(self, value: Number) -> None:
         self.variables["PreAns"] = self.variables["Ans"]
@@ -587,6 +689,9 @@ class ScientificState:
         self.form = "decimal" if shown_exact else "exact"
         if self.form == "exact" and fmt.exact(value, self.setup, mixed=False) is None:
             self.form = "decimal"
+        ti34 = self.dialect == "ti" and self.ti_model == ti.TI34
+        if self.form == "exact" and ti34 and ti.has_surd(value):
+            self.form = "decimal"  # the TI-34's ◂▸ never gives a surd (check 3, F3)
         self.eng = None
 
     def _shows_exact(self) -> bool:
@@ -667,7 +772,17 @@ class ScientificState:
             self.screen = "error"
 
     def _store(self, name: str) -> None:
-        """STO then a variable key: the answer (calculating the entry first) goes into it."""
+        """STO then a variable key: the answer (calculating the entry first) goes into it. On
+        the fx-82 and SX-II STO adds →A to the end of the entry and runs it (2→A, and 2:A×3
+        runs 2 then A×3→A: emulator check 3, A4)."""
+        casio = self.dialect in ("casio", "sx2")
+        if casio and not self.showing_result:
+            # on an empty line (after AC) the fx-82 shows nothing and stores nothing (emulator
+            # check 4, A2); the SX-II is taken to do the same
+            if not self.editor.is_empty():
+                self.editor = Editor([*self.editor.items, Tok("→"), Tok(name)])
+                self.execute()
+            return
         if not self.showing_result and not self.editor.is_empty():
             self.execute()
             if not self.showing_result:
@@ -692,7 +807,8 @@ class ScientificState:
             self._back_from_error()
 
     def _back_from_error(self) -> None:
-        screens = ("stat_editor", "table_prompt", "ti_data")
+        screens = ("stat_editor", "table_prompt", "ti_data", "ti_table_fx", "ti_table_setup")
+        screens = (*screens, "ti_table")
         self.screen = self.back if self.back in screens else "calc"
         self.back = "calc"
         if self.screen == "calc" and self.mode == "TABLE":
@@ -716,6 +832,9 @@ class ScientificState:
             relations=self.mode == "VERIFY",
             percent_addon=self.dialect not in ("casio", "sx2", "ti"),
             degree_unit=self.dialect == "ti",
+            minus_sign=self.dialect in ("casio", "sx2", "ms"),
+            plus_sign=self.dialect in ("casio", "sx2", "ms"),
+            max_brackets=BRACKETS.get(self.dialect, 0),
         )
 
     # ---- menus ----
@@ -766,7 +885,8 @@ class ScientificState:
             case "freq":
                 return MenuSpec("Frequency?", ("1:ON", "2:OFF"), self._pick_frequency)
             case "clr":
-                return MenuSpec("CLR", ("1:Setup", "2:Memory", "3:All"), self._pick_clear)
+                title = "Clear?" if self.dialect == "sx2" else "CLR"  # check 5, SX-II Y2
+                return MenuSpec(title, ("1:Setup", "2:Memory", "3:All"), self._pick_clear)
             case "drg":
                 return MenuSpec("", ("1:°", "2:ʳ", "3:ᵍ"), self._insert_from(("deg", "rad", "gra")))
             case "rel":
@@ -871,6 +991,8 @@ class ScientificState:
             return self.stat_entry
         if self.screen == "ti_data":
             return self.ti_data_entry
+        if self.screen == "ti_table_fx":
+            return self.ti_table_draft
         if self.screen == "table_fx":
             return self.table_function
         return self.editor
@@ -1219,6 +1341,10 @@ class ScientificState:
                 options = ("0:SD", "1:LINE", "2:QUAD", "3:EXP", "4:LOG", "5:PWR", "6:INV")
                 pick = lambda n: self._enter_stat_calc(SHARP_STAT_TYPES[n])  # noqa: E731
                 return MenuSpec("STAT", options, pick, numbers="0123456")
+            case "sh_setup" if self.setup.disp == "Norm":
+                # TAB has no number and its key does nothing until FIX, SCI or ENG is set
+                # (emulator check 4, D1)
+                return MenuSpec("SET UP", ("0:FSE", "TAB"), self._sh_pick_setup, numbers="0")
             case "sh_setup":
                 return MenuSpec("SET UP", ("0:FSE", "1:TAB"), self._sh_pick_setup, numbers="01")
             case "sh_fse":
@@ -1295,7 +1421,10 @@ class ScientificState:
             case 2:
                 self.setup.disp, self.setup.digits = "Eng", self.tab
             case 3 | 4:
-                self.setup.disp, self.setup.digits = "Norm", n - 2
+                # Sharp numbers them the other way from Casio: NORM1 keeps decimals down to
+                # 10⁻⁹ (CASSim's Norm 2), NORM2 switches below 0.01 (Norm 1; emulator check 3,
+                # 1÷2000 is 5×10⁻⁴ in NORM2)
+                self.setup.disp, self.setup.digits = "Norm", 5 - n
         self._after_setup()
 
     def _sh_pick_tab(self, n: int) -> None:
@@ -1614,12 +1743,13 @@ class ScientificState:
     def default_setup(self) -> Setup:
         """SETUP's defaults, which follow the calculator's manual: MthIO-LineO and Norm 2 on the
         fx-82 and SX-II (both seen on their emulators, check 1); a linear display, Norm 2 and
-        mixed numbers on the HP 10s; a linear display and mixed numbers on the EL-531."""
+        mixed numbers on the HP 10s; a linear display, NORM1 (CASSim's Norm 2) and mixed numbers
+        on the EL-531."""
         match self.dialect:
             case "ms":
                 return Setup(input="line", output="line", digits=2, fraction="ab/c")
-            case "sharp":
-                return Setup(input="line", output="line", fraction="ab/c")
+            case "sharp":  # NORM1, its widest decimal range: CASSim's Norm 2
+                return Setup(input="line", output="line", digits=2, fraction="ab/c")
             case "ti":
                 return ti.default_setup(self.ti_model)
             case _:
@@ -1697,6 +1827,7 @@ class ScientificState:
                 return True
             case "STOXY":
                 if self.mode == "STAT" and self.screen == "calc" and not self.showing_result:
+                    sharp_sign.finish(self.editor)  # out of a signed number first (review)
                     self.editor.insert(",")  # (x,y) in STAT mode
                 else:
                     self.sto, self.rcl = True, False
@@ -1823,6 +1954,52 @@ class ScientificState:
             f"Calculation mode: click for the MODE menu (Ctrl+M). {back} goes back to calculating."
         )
 
+    def menu_hint(self) -> tuple[str, str] | None:
+        """The open menu's plain-English note (`menu_hints`), or None."""
+        if self.screen == "menu":
+            return menu_hints.hint(self.menu)
+        if self.screen == "ti_mode":
+            return menu_hints.hint("ti_mode")
+        return None
+
+    def entry_model(self) -> str:
+        """The model a calculation ▲ shows was typed on, when that is not this one: re-run
+        here it follows this model's rules, so its answer may differ."""
+        if not (self.screen == "calc" and self.showing_result and self.history):
+            return ""
+        model = self.history[self.history_index].model
+        return MODEL_NAMES.get(model, model) if model and model != self.ti_model else ""
+
+    def _error_display(self) -> Display:
+        """An error as this calculator words it. The EL-531 numbers its errors (Error 1 for
+        syntax, Error 2 for the rest) and the HP 10s shows one line (emulator check 5, part X).
+        Descriptive messages, the default (Simon, 2026-12-13), add a short explanation where the
+        calculator's own is terse; standard ones show only the calculator's own."""
+        prompt = "[AC] :Cancel  [◀][▶] :Goto"
+        match self.dialect:
+            case "sharp":
+                syntax = self.error.startswith("Syntax")
+                title = "Error 1" if syntax else "Error 2"
+                kind = "Syntax error" if syntax else "Math error"
+                footer = "" if self.standard_errors else f"{kind}: ◀ ▶ to edit"
+                return Display("message", title=title, footer=footer)
+            case "ms":
+                return Display(
+                    "message", title=self.error, footer="" if self.standard_errors else prompt
+                )
+        return Display("message", title=self.error, footer=prompt)
+
+    def _history_waiting(self) -> bool:
+        """The fx-82 and SX-II light ▲ on an empty line when there are answers to go back to
+        (emulator check 5, Y1 and Y2)."""
+        return (
+            self.dialect in ("casio", "sx2")
+            and self.screen == "calc"
+            and not self.showing_result
+            and self.editor.is_empty()
+            and bool(self.history)
+        )
+
     def annunciators(self) -> dict[str, bool]:
         """Which status indicators are lit (FR-FX-DSP-002)."""
         in_history = self.screen == "calc" and self.showing_result
@@ -1839,9 +2016,10 @@ class ScientificState:
             "G": self.setup.angle == "GRA",
             "FIX": self.setup.disp == "Fix",
             "SCI": self.setup.disp == "Sci",
+            "ENG": self.setup.disp == "Eng",  # the EL-531's ENG (emulator check 5, Y6)
             "Math": self.setup.input == "math",
             "Disp": in_history and self.statement_at < len(self.statements) - 1,
-            "▲": in_history and self.history_index > 0,
+            "▲": (in_history and self.history_index > 0) or self._history_waiting(),
             "▼": in_history and self.history_index < len(self.history) - 1,
         }
 
@@ -1871,7 +2049,7 @@ class ScientificState:
             mixed=self.mixed,
             eng=self.eng,
             prefer_exact=self._prefer_exact(),
-            degree_marks=self.dialect == "ms",
+            surd_first=self.dialect == "ti",
         )
         if self.dialect in ("ms", "sharp", "ti"):
             shown = fmt.ten_digits(shown, rounded=self.dialect == "ti")  # 0.333333333
@@ -1904,14 +2082,23 @@ class ScientificState:
                     input=self.ti_data_entry.layout(natural=natural),
                     grid=ti_data.grid(self),
                 )
+            case "ti_table_fx":
+                function = self.ti_table_draft.layout(natural=natural)
+                # an empty y= says what to type, as TI-SmartView does (check 5, AA1)
+                hint = (Text("Enter function in x"),) if self.ti_table_draft.is_empty() else ()
+                return Display("calc", title="y=", input=function, result=hint)
+            case "ti_table_setup":
+                return Display("menu", options=ti_table.setup_lines(self))
+            case "ti_table":
+                bottom = ti_table.bottom_line(self, natural=natural)
+                return Display("grid", input=bottom, grid=ti_table.grid(self))
             case "message":
                 return Display("message", title=self.message[0], footer=self.message[1])
             case "error" if self.dialect == "ti":
                 # DIVIDE BY 0 over Error, as TI-SmartView shows them (check of 2026-12-05, A9)
                 return Display("message", title=self.error, footer="Error")
             case "error":
-                footer = "[AC] :Cancel  [◀][▶] :Goto"
-                return Display("message", title=self.error, footer=footer)
+                return self._error_display()
             case "stat_editor":
                 return Display(
                     "grid",
@@ -2030,9 +2217,21 @@ class ScientificState:
                 "range": [dump_number(x) for x in self.table_range],
             }
         if history and self.history:
-            data["history"] = [dump_items(entry.items) for entry in self.history[-10:]]
+            kept = self.history[-10:]
+            data["history"] = [dump_items(entry.items) for entry in kept]
+            # always: a file is opened before the app gives the model, so the entries cannot
+            # take this one's (review)
+            data["history_models"] = [entry.model for entry in kept]
         if any(self.ti_lists):
             data["ti_lists"] = [[dump_number(x) for x in items] for items in self.ti_lists]
+        if not self.ti_table_function.is_empty():
+            data["ti_table"] = {
+                "f": dump_items(self.ti_table_function.items),
+                "start": dump_number(self.ti_table_start),
+                "step": dump_number(self.ti_table_step),
+                "ask": self.ti_table_ask,
+                "xs": [dump_number(x) for x in self.ti_table_xs],
+            }
         if self.ti_settings != ti.TiSettings():
             settings = self.ti_settings
             data["ti"] = {
@@ -2074,6 +2273,15 @@ class ScientificState:
                 ]
                 if len(fresh.ti_lists) != len(ti_data.LISTS):
                     fresh.ti_lists = [[], [], []]
+            saved_table = data.get("ti_table")
+            if isinstance(saved_table, dict):
+                fresh.ti_table_function = Editor(load_items(saved_table.get("f", [])))
+                fresh.ti_table_start = load_number(saved_table.get("start", 0))
+                fresh.ti_table_step = load_number(saved_table.get("step", 1))
+                fresh.ti_table_ask = saved_table.get("ask") is True
+                fresh.ti_table_xs = [
+                    load_number(x) for x in saved_table.get("xs", [])[: ti_table.MAX_ASKED]
+                ]
             mode = data.get("mode", "COMP")
             # A TI MultiView has no modes of this kind and no key to leave one: a file saved
             # in STAT or TABLE on another calculator opens in COMP there. (On the others the
@@ -2099,6 +2307,7 @@ class ScientificState:
                 if isinstance(bounds, list) and len(bounds) == 3:  # noqa: PLR2004
                     fresh.table_range = [load_number(x) for x in bounds]
             memories = dict(fresh.variables)
+            fresh.replaying = True  # opened before the app gives the model: no fx-82 budget
             for items in data.get("history", [])[-10:]:
                 fresh.editor = Editor(load_items(items))
                 fresh.execute()
@@ -2106,6 +2315,11 @@ class ScientificState:
                     fresh.screen = "calc"
                     fresh.error = ""
             fresh.variables = memories  # replaying the history must not change Ans, X or Y
+            fresh.replaying = False
+            models = data.get("history_models")
+            if isinstance(models, list) and len(models) == len(fresh.history):
+                for entry, model in zip(fresh.history, models, strict=True):
+                    entry.model = model if isinstance(model, str) else ""
             entry = load_items(data.get("entry", []))
             fresh.editor = Editor(entry)
             fresh.result = None
@@ -2156,7 +2370,8 @@ class ScientificState:
             raise DocumentFileError(msg)
         device = data.get("device", "nspire")
         if device != DEVICE_ID:
-            msg = f"this document is for {devices.app_name(device)}, not CASSim Scientific"
+            here = devices.app_name(DEVICE_ID)
+            msg = f"this document is for {devices.app_name(device)}, not {here}"
             raise DocumentFileError(msg)
         self.from_dict(data.get("calculator"))
         name = data.get("name", "Untitled")
@@ -2463,6 +2678,15 @@ def _sexagesimal(items: list[Item]) -> bool:
         elif item.id in ("nPr", "nCr") or TOKENS[item.id].kind not in _SEXAGESIMAL_KINDS:
             return False
     return has_dms
+
+
+def _store_target(items: list[Item]) -> str:
+    """The variable a statement ends by storing into (`A×3→A`), or ""."""
+    if len(items) > 2 and _is_tok(items[-2], "→") and isinstance(items[-1], Tok):  # noqa: PLR2004
+        name = items[-1].id
+        if name in k.VARIABLE_KEYS.values():
+            return name
+    return ""
 
 
 def _is_zero(value: Number) -> bool:

@@ -23,15 +23,17 @@ def _grey(label: str, key: str = "") -> MenuItem:
     return MenuItem(label, key=key, enabled=False)
 
 
-def zoom(key: str) -> MenuItem:
+def zoom(key: str, *, window: bool = True) -> MenuItem:
+    """The Zoom submenu; `window` False greys Window Settings and Zoom In and Out, as on a
+    categorical chart (emulator run 9, R9-C6)."""
     return MenuItem(
         "Zoom",
         key=key,
         items=(
-            MenuItem("Window settings…", "statistics", "wizard:window", key="1"),
+            MenuItem("Window settings…", "statistics", "wizard:window", key="1", enabled=window),
             _item("Zoom - data", "zoom-data", "2"),
-            _item("Zoom - in", "zoom-tool:in", "3"),
-            _item("Zoom - out", "zoom-tool:out", "4"),
+            _item("Zoom - in", "zoom-tool:in", "3", enabled=window),
+            _item("Zoom - out", "zoom-tool:out", "4", enabled=window),
         ),
     )
 
@@ -53,10 +55,11 @@ def _plot(plot: PlotType, key: str, statistics: Statistics | None = None) -> Men
 
 # ---- several lists on an axis (Plot Properties > Add X or Y Variable) -----------------------
 # The device's menu has Add X Variable (5), Remove X Variable (7), Add Y Variable (8) and Remove
-# Y Variable (9). With a list on the axis already, Add puts another beside it: on a numeric x axis
-# with no Y list another dot or box plot stacked under the first, and with a numeric X list
-# another scatter plot in its own colour. Remove then asks which. Those, and the axis label's
-# context menu below, are guesses to check on the device (R9-H1 to R9-H8).
+# Y Variable (A). With a list on the axis already, Add puts another beside it: on a numeric x axis
+# with no Y list another dot, box or histogram plot stacked under the first, and with a numeric X
+# list another scatter plot in its own colour. Add X Variable offers every list in the Problem,
+# the one on the axis too (emulator run 9, R9-H1); Remove X Variable takes off the list added
+# last at once (R9-H4); Remove Y Variable with several asks which (not seen on the device).
 
 
 def add_variable(statistics: Statistics, axis: str, key: str = "") -> MenuItem:
@@ -66,17 +69,20 @@ def add_variable(statistics: Statistics, axis: str, key: str = "") -> MenuItem:
     first = statistics.x_name if axis == "x" else statistics.y_name
     if not first:
         choices = statistics.lists if axis == "x" else statistics.numeric_lists
-        # several X lists are one-variable plots: no Y list until one is left
-        enabled = bool(choices) and (axis == "x" or not statistics.more_x)
+        # live with several X lists too (R9-H3); choosing a Y list leaves the first X list
+        enabled = bool(choices)
         return MenuItem(label, "open_menu", f"statistics_{axis}", key=key, enabled=enabled)
     can_add = statistics.can_add_x() if axis == "x" else statistics.can_add_y()
     return MenuItem(label, "open_menu", f"statistics_add_{axis}", key=key, enabled=can_add)
 
 
 def remove_variable(statistics: Statistics, axis: str, key: str = "") -> MenuItem:
-    """Remove X (or Y) Variable: with several lists on the axis, which one to remove."""
+    """Remove X (or Y) Variable: with several X lists, the one added last goes at once (R9-H4);
+    with several Y lists, which one to remove."""
     label = f"Remove {axis.upper()} variable"
     names = statistics.x_names if axis == "x" else statistics.y_names
+    if len(names) > 1 and axis == "x":
+        return MenuItem(label, "statistics", f"remove-x:#{len(names) - 1}", key=key)
     if len(names) > 1:
         return MenuItem(
             label,
@@ -87,7 +93,8 @@ def remove_variable(statistics: Statistics, axis: str, key: str = "") -> MenuIte
 
 
 def add_list(statistics: Statistics, axis: str) -> MenuItem:
-    """The lists Add X (or Y) Variable offers: the numeric lists not on the axis."""
+    """The lists Add X (or Y) Variable offers: for X every list (R9-H1), for Y the numeric
+    lists not on an axis."""
     return MenuItem(
         f"Add {axis.upper()} list",
         jump=True,

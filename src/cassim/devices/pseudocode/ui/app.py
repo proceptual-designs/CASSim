@@ -34,6 +34,12 @@ from cassim.app.sizes import (
     starting_view,
 )
 from cassim.app.theme import DARK, Theme
+from cassim.devices.pseudocode.file_header import (
+    FileSettings,
+    Language,
+    read_header,
+    with_header,
+)
 from cassim.devices.pseudocode.typing_aids import (
     TYPED_BURST,
     convert_region,
@@ -1335,14 +1341,30 @@ class CodeApp:
             self.shell.notice("Import file", "That file is not text.")
             return
         if text is not None:
-            self.show_text(text)
+            self.show_file(text)
             self.saved.unsaved()  # not in this app's storage until it is saved
 
+    def show_file(self, text: str) -> None:
+        """An imported file's program in the editor: its settings line (decision 0049) is taken
+        off and applied, and a file without one opens with the default modes. Nothing runs."""
+        found, program = read_header(text)
+        settings = found or FileSettings(language=cast("Language", self.language))
+        self.set_language(settings.language)
+        self.set_modes(settings.number, settings.angle)
+        self.show_text(program)
+
+    def file_text(self) -> str:
+        """The program as Export writes it: the settings line, then the text (decision 0049)."""
+        language: Language = "python" if self.language == "python" else "pseudocode"
+        settings = FileSettings(language=language, number=self.number_mode, angle=self.angle_mode)
+        return with_header(self.source(), settings)
+
     async def export_file(self, _: object = None) -> None:
-        """Export file…: download the program as `.py` or `.pseudo.txt` (FR-EDT-003)."""
-        extension = "py" if self.language == "python" else "pseudo.txt"
+        """Export file…: download the program as `.py` or `.pseudo` with its settings line
+        (FR-EDT-003, decision 0049)."""
+        extension = "py" if self.language == "python" else "pseudo"
         stem = self.saved.current.stored or "untitled"
-        await self.shell.save_file(f"{stem}.{extension}", self.source(), "Export code")
+        await self.shell.save_file(f"{stem}.{extension}", self.file_text(), "Export code")
 
     def load_example(self, text: str) -> None:
         """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4)."""

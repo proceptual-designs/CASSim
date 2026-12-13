@@ -271,3 +271,86 @@ def test_what_a_lesson_points_at_is_ringed_in_the_lessons_colour() -> None:
     assert len(edges("pv")) == 1
     form.focus_field("pv")
     assert edges("pv") == []  # the focus ring shows where the keys type
+
+
+def _texts(control: object) -> list[str]:
+    found: list[str] = []
+
+    def walk(item: object) -> None:
+        if isinstance(item, ft.Text) and isinstance(item.value, str):
+            found.append(item.value)
+        for name in ("content", "controls"):
+            child = getattr(item, name, None)
+            for part in child if isinstance(child, list) else [child]:
+                if isinstance(part, ft.Control):
+                    walk(part)
+
+    walk(control)
+    return found
+
+
+def test_the_nspires_look_fills_the_screen_when_long_and_has_a_variables_arrow() -> None:
+    """Emulator run 9, R9-I1 and R9-I7: a dialog whose rows do not fit fills the whole screen;
+    a short one stays a centred panel; each text box has a ▸ for the variables (R9-FU-I-c)."""
+    plain = Look(THEMES["Dark"], px(), (320, 240), plain=True)
+    long_sizes = measure(opened(), plain)
+    assert (long_sizes.width, long_sizes.height) == pytest.approx((320, 240))
+    short = opened(FIELDS[2:4], variables=lambda: ())
+    short_sizes = measure(short, plain)
+    assert short_sizes.width < 320
+    assert short_sizes.height < 240
+    assert _texts(draw(short, plain, lambda _: None, FormScroll())).count("▸") == 2
+
+
+def test_only_boxes_with_a_list_have_an_arrow() -> None:
+    """Emulator run 10, R10-B3: Window Settings' bounds have no ▸ (its dialog lists no
+    variables); its scales have one, for their own list."""
+    plain = Look(THEMES["Dark"], px(), (320, 240), plain=True)
+    fields = (
+        Field("xmin", "XMin", "-10"),
+        Field("xscale", "XScale", "Auto", suggestions=("Auto", "1")),
+    )
+    form = opened(fields)
+    assert _texts(draw(form, plain, lambda _: None, FormScroll())).count("▸") == 1
+
+
+def test_an_empty_box_alert_is_drawn_over_the_dialog_with_its_ok() -> None:
+    """R9-I6: the second dialog shows its title and lines, and its OK acts `alert`."""
+    form = ScreenForm("Normal Cdf", (Field("upper", "Upper Bound"),), lambda _: None, required=True)
+    form.key(Binding("enter"))
+    texts = _texts(draw(form, look(), lambda _: None, FormScroll()))
+    assert "Input error" in texts
+    assert "• Upper Bound" in texts
+
+
+def test_the_whole_dialog_is_faded_under_the_input_error() -> None:
+    """R9-I6: the first dialog, title and buttons too, is faded while the second is open."""
+    form = ScreenForm("Normal Cdf", (Field("upper", "Upper Bound"),), lambda _: None, required=True)
+
+    def opacities() -> list[float]:
+        found: list[float] = []
+
+        def walk(control: object) -> None:
+            if isinstance(control, ft.Container) and control.width is not None:
+                found.append(control.opacity if control.opacity is not None else 1.0)
+            for child in _children(control):
+                walk(child)
+
+        walk(draw(form, look(), lambda _: None, FormScroll()))
+        return found
+
+    assert 0.35 not in opacities()
+    form.key(Binding("enter"))
+    assert 0.35 in opacities()
+
+
+def _children(item: object) -> list[ft.Control]:
+    found: list[ft.Control] = []
+    for name in ("content", "controls"):
+        child = getattr(item, name, None)
+        found += [
+            part
+            for part in (child if isinstance(child, list) else [child])
+            if isinstance(part, ft.Control)
+        ]
+    return found

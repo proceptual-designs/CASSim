@@ -1,0 +1,230 @@
+# Emulator check 6 run 9 (2026-12-10, build 6.0.3.374, handheld page size): the Calculator rows of
+# part A (R9-A1 to R9-A8), the Catalog rows of part F for nfMax, nfMin and getMode, and the
+# tutorials check's second run (T10, T15). Captured on the simulator by Claude Cowork (parts A and
+# the tutorials) and Claude Code (part F). Transcribed from docs/testing/emulator-calc10-results.md,
+# emulator-catalog9-results.md and nspire-tutorials-results.md (in the evidence repository,
+# decision 0039). Each case is one Problem, so the n counter starts at 1. Warning triangles are
+# checked in tests/unit/test_cas_run9.py, since a case cannot say whether a row has one. Human
+# review pending.
+schema_version: 1
+cases:
+- id: c6r9.cas.cancelling-and-solve
+  course: specialist
+  settings: &spec
+    angle: radian
+    calc: auto
+    domain: rectangular
+    digits: float8
+  tier: 2
+  tags:
+  - algebra
+  steps:
+  - in: x^2/x
+    out: x
+    compare: text
+    note: TI shows the domain triangle.
+  - in: 1/(1/x)
+    out: x
+    compare: text
+    note: TI shows the domain triangle.
+  - in: solve(1/x=2,x)
+    out: x=1/2
+    compare: text
+    note: No triangle (R9-A1).
+  provenance: &prov
+    source: simulator
+    simulator_version: TI-Nspire CX CAS Premium Teacher Software 6.0.3.374, handheld page size (emulator
+      check 6, run 9)
+    captured: '2026-12-10'
+    reviewed_by: claude (transcribed from docs/testing/emulator-calc10-results.md); human review pending
+    evidence: ../docs/testing/pages-shots-9/R9-A1-cancel-lines.png, ../docs/testing/pages-shots-9/R9-A1-solve.png
+  status: pass
+- id: c6r9.cas.derivative-of-x-tan
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: derivative((x+1)/x,x)
+    out: -1/x^2
+    compare: text
+  - in: derivative(x*tan(x),x)
+    out: (sin(x)*cos(x)+x)/(cos(x))^2
+    compare: canonical
+    note: One fraction and no triangle (R9-A2). TI writes the cosine squared in brackets,
+      `(cos(x))²`; CASSim writes `cos(x)^2`.
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-9/R9-A2-derivatives.png
+  status: pass
+- id: c6r9.cas.common-logarithms
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - logarithms
+  steps:
+  - in: log(2)
+    out: log(2)
+    compare: text
+    note: Drawn `log₁₀(2)` (R9-A3).
+  - in: log(2)+log(3)
+    out: log(6)
+    compare: text
+    note: Drawn `log₁₀(6)` (R9-A7).
+  - in: 2*log(5)+log(4)
+    out: '2'
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-9/R9-A3-tan-log.png, ../docs/testing/pages-shots-9/R9-A7-logs.png
+  status: pass
+- id: c6r9.cas.fmin-at-infinity
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: fMin(exp(-x),x)
+    out: x=∞
+    compare: text
+    note: TI shows an underflow triangle (R9-A4).
+  - in: fMin(1/(x^2+1),x)
+    out: x=-∞ or x=∞
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-9/R9-A4-fmin.png, ../docs/testing/pages-shots-9/R9-A4-underflow-warning.png
+  status: pass
+- id: c6r9.cas.lone-family-about-zero
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - trigonometry
+  - solve
+  steps:
+  - in: solve(cos(2x)=1/2,x)
+    out: x=(6*@n1-1)*π/6 or x=(6*@n1+1)*π/6
+    compare: text
+  - in: solve(sin(x)=-1,x)
+    out: x=2*@n2*π-π/2
+    compare: text
+    note: The offset is -π/2, and the counter runs on from the first solve (R9-A6).
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-9/R9-A6-cos2x-sin.png
+  status: pass
+- id: c6r9.cas.lone-family-fresh-problem
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - trigonometry
+  - solve
+  steps:
+  - in: solve(sin(x)=-1,x)
+    out: x=2*@n1*π-π/2
+    compare: text
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-9/R9-A6-sin-alone.png
+  status: pass
+- id: c6r9.cas.tcollect-square
+  course: specialist
+  settings: *spec
+  tier: 2
+  tags:
+  - trigonometry
+  steps:
+  - in: tCollect(cos(x)^2)
+    out: (cos(2*x)+1)/2
+    compare: text
+    note: TI shows the domain triangle (R9-A8).
+  provenance:
+    <<: *prov
+    evidence: ../docs/testing/pages-shots-9/R9-A8-solve-cond-tcollect.png, ../docs/testing/pages-shots-9/R9-A8-tcollect-warning.png
+  status: pass
+- id: c6r9.catalog.nfmax-nfmin
+  course: methods
+  settings: &methods
+    angle: radian
+    calc: auto
+    domain: real
+    digits: float8
+  tier: 2
+  tags:
+  - calculus
+  steps:
+  - in: nfMax(-x^2-2x-1,x)
+    out: '-1.'
+    compare: numeric
+    note: TI shows -0.99999993 at Float 8 (its numeric search stops short); CASSim finds -1.
+  - in: nfMin(x^2+2x+5,x)
+    out: '-1.'
+    compare: text
+  provenance:
+    <<: *prov
+    reviewed_by: claude (transcribed from docs/testing/emulator-catalog9-results.md); human review pending
+    evidence: ../docs/testing/pages-shots-9/R9-F-nfMax-nfMin-intDiv-rk23.png
+  status: pass
+- id: c6r9.catalog.getmode
+  course: methods
+  settings: *methods
+  tier: 2
+  tags:
+  - settings
+  steps:
+  - in: getMode(0)
+    out: '{1,9,2,1,3,1,4,1,5,1,6,1,7,1,8,1}'
+    compare: text
+    note: 9 is Float 8.
+  provenance:
+    <<: *prov
+    reviewed_by: claude (transcribed from docs/testing/emulator-catalog9-results.md); human review pending
+    evidence: ../docs/testing/pages-shots-9/R9-F-getVarInfo-getMode-p3.png
+  status: pass
+- id: c6r9.tutorial.define-function
+  course: methods
+  settings: *methods
+  tier: 2
+  tags:
+  - algebra
+  steps:
+  - in: Define f(x)=x^2-3x
+    out: Done
+    compare: text
+  - in: f(2)
+    out: '-2'
+    compare: text
+  - in: f(x+h)
+    out: (x+h)*(x+h-3)
+    compare: canonical
+    note: Factored (T10). CASSim writes the sum `h+x`, the device `x+h`.
+  provenance:
+    <<: *prov
+    reviewed_by: claude (transcribed from docs/testing/nspire-tutorials-results.md); human review pending
+    evidence: ../docs/testing/tutorial-shots/tutorial-T10-fxh.png
+  status: pass
+- id: c6r9.tutorial.implied-multiply
+  course: methods
+  settings: *methods
+  tier: 2
+  tags:
+  - parsing
+  - errors
+  steps:
+  - in: integral(x*(4-x),x,0,4)
+    out: 32/3
+    compare: text
+  - in: integral(x(4-x),x,0,4)
+    error: true
+    error_contains: Invalid implied multiply
+    note: T15; the guide gives x(x+1) as its example.
+  provenance:
+    <<: *prov
+    reviewed_by: claude (transcribed from docs/testing/nspire-tutorials-results.md); human review pending
+    evidence: ../docs/testing/tutorial-shots/tutorial-T15-implied-multiply.png
+  status: pass

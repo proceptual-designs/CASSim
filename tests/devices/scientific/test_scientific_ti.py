@@ -235,7 +235,7 @@ def test_the_settings_are_saved_with_the_calculator() -> None:
 
 
 def test_keys_not_built_yet_say_so() -> None:
-    state = press(ti(), "TABLE")
+    state = press(ti(), SECOND, "DIV")  # K, the constant
     assert state.display().title == "Not built yet"
     press(state, k.AC)
     assert state.screen == "calc"

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -22,7 +23,7 @@ from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import DIALOG_MARGIN
 from cassim.app.theme import THEMES, contrast
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import layouts
+from cassim.devices.scientific import layouts, menu_hints
 from cassim.devices.scientific.examples import EXAMPLES
 from cassim.devices.scientific.keylog import KeyLog
 from cassim.devices.scientific.layout import Frac, Sqrt, Text
@@ -89,6 +90,7 @@ class FakeShell:
         self.copied: list[str] = []
         self.saved: list[tuple[str, str]] = []
         self.picked: str | None = None
+        self.asked: list[tuple[str, ...]] = []  # what each file picker offered
         self.shared: dict[str, str] = {}  # shell-wide keys, such as the shared theme
         self.appearance = Appearance()
         self.appearance_saved = False
@@ -127,6 +129,7 @@ class FakeShell:
         self.saved.append((name, text))
 
     async def pick_file(self, extensions: tuple[str, ...], title: str = "") -> str | None:
+        self.asked.append(extensions)
         return self.picked
 
     def confirm(self, title: str, message: str, action: str, accept) -> None:
@@ -483,18 +486,20 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
 
     asyncio.run(app.export_file())
     name, text = shell.saved[-1]
-    assert name == "Homework.cassim.json"
+    assert name == "Homework.s.cassim"  # decision 0049
 
     shell.picked = text.replace('"Homework"', '"From a file"')
     app.import_file()
     page.run_tasks()
     assert app.doc_name == "From a file"
+    assert shell.asked[-1] == ("cassim", "json")  # new `.s.cassim` and old `.cassim.json`
     assert app.saved.current.stored is None  # an imported file is saved nowhere here yet
     assert app.state.answer_text() == "5"
     shell.picked = json.dumps({"format": "cassim-document", "schema": 5, "device": "nspire"})
     app.import_file()
     page.run_tasks()
-    assert "for Noether" in shell.notices[-1][1]  # the app by its own name (decision 0048)
+    # the app by its own name (decision 0048), said as Noether and Cauchy say it
+    assert "this document is for Noether, not Scientific" in shell.notices[-1][1]
     page.drop_tasks()
 
 
@@ -1040,6 +1045,23 @@ def test_hyp_lights_and_renames_the_trig_keys() -> None:
     page.drop_tasks()
 
 
+def test_ti30xs_hyp_mark_reads_hyp() -> None:
+    """FR-FX-UI-008: while hyp waits the TI-30XS lights HYP, in capitals (emulator check 3,
+    E12), as the EL-531 does; the HP 10s keeps hyp."""
+    app, _, page = started()
+    app.set_layout("ti30xs")
+    app.on_layout_key(app.shown_layout.key("SHIFT"))
+    app.on_layout_key(app.shown_layout.key("PI"))
+    assert app.state.hyp_waiting
+    texts = _texts(app.lcd)
+    assert "HYP" in texts
+    assert "hyp" not in texts
+    app.set_layout("hp10s")
+    app.on_key(k.HYP)
+    assert "hyp" in _texts(app.lcd)
+    page.drop_tasks()
+
+
 def test_settings_extras_are_remembered() -> None:
     """Exact surds go in the calculation's SETUP; TABLE and the hyp names are remembered in this
     browser, and TABLE joins the MODE menu as 4."""
@@ -1256,15 +1278,10 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     assert isinstance(stack, ft.Stack)
     assert stack.controls[1] is app.tutorials_grip
     assert stack.controls[0].scroll is ft.ScrollMode.AUTO
-    # no taller than the room under the panes, so the grip stays in the window
-    fits = app.panel.height
-    assert ui.TUTORIALS_MIN < fits < ui.TUTORIALS_HEIGHT
-    assert fits == 900 - ui.BAR_HEIGHT - 32 - (180 + 12) - (app.keylog_pane.height + 12)
-    app.keylog_pane.toggle_collapsed()  # room freed above: the box takes it, up to its height
-    assert app.panel.height == ui.TUTORIALS_HEIGHT
-    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-120.0)))
-    assert app.panel.height == ui.TUTORIALS_HEIGHT - 120
-    app.keylog_pane.toggle_collapsed()
+    # until dragged it fills the column to the calculator's foot, but no taller than the room
+    # under the panes, so the grip stays in the window (Simon, 2026-12-12)
+    tall = min(app.layout_height() * app.scale, 900 - ui.BAR_HEIGHT - 32)
+    assert app.panel.height == tall - (180 + 12) - (app.keylog_pane.height + 12)
     app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-900.0)))
     assert app.panel.height == ui.TUTORIALS_MIN
     app.toggle_tutorials_collapsed()
@@ -1279,7 +1296,10 @@ def test_the_second_column_panes_hide_collapse_and_resize() -> None:
     assert prefs["tutorials_height"] == ui.TUTORIALS_MIN
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
+    assert app.side_shown  # the column stays for the tutorials
+    app.toggle_panel()
     assert not app.side_shown  # nothing left for the column: the old layout
+    app.toggle_panel()
     restored, _, again = started(FakePage(1500, 900), store=dict(shell.store))
     assert not restored.display_open
     assert not restored.keylog_open
@@ -1326,4 +1346,102 @@ def test_the_calculator_menus_are_not_rebuilt_on_every_key() -> None:
     assert app.model_menu.controls is items
     app.set_layout(LAYOUTS[1].id)
     assert app.model_menu.controls is not items
+    page.drop_tasks()
+
+
+def test_the_tutorials_alone_keep_the_column_and_fill_it() -> None:
+    """Simon, 2026-12-12: with the larger display and the key press history hidden, the
+    Tutorials box stays in Computer view's column, resizes by its grip, and until dragged is
+    as tall as the calculator."""
+    app, _, page = started(FakePage(1500, 1200))
+    app.cassim_action("panel:display")
+    app.cassim_action("panel:keylog")
+    assert app.side_shown
+    assert app.body.controls == [app.calculator, app.splitter, app.side]
+    stack = app.panel.content
+    assert isinstance(stack, ft.Stack)
+    assert stack.controls[1] is app.tutorials_grip
+    assert app.panel.height == pytest.approx(app.layout_height() * app.scale)
+    app._resize_tutorials(SimpleNamespace(global_delta=SimpleNamespace(x=0.0, y=-100.0)))
+    assert app.panel.height == pytest.approx(app.layout_height() * app.scale - 100)
+    app.fill_tutorials()  # a double click on the grip: it fills the column again
+    assert app.tutorials_height is None
+    assert app.panel.height == pytest.approx(app.layout_height() * app.scale)
+    page.drop_tasks()
+
+
+def _sized_texts(control: ft.Control) -> list[tuple[str, float]]:
+    """(text, size) of every Text in `control`, in order."""
+    if isinstance(control, ft.Text):
+        return [(control.value or "", control.size or 0)]
+    found: list[tuple[str, float]] = []
+    for child in getattr(control, "controls", None) or [getattr(control, "content", None)]:
+        if isinstance(child, ft.Control):
+            found += _sized_texts(child)
+    return found
+
+
+def test_the_fx82s_input_boxes_are_drawn_raised_and_stacked() -> None:
+    """Simon's check (2026-12-13): x■, 10■, e■ and ■√□ had boxes as tall as the text; the box is
+    now small and raised, as an exponent or an index, and the mixed fraction's boxes stacked."""
+    app, _, page = started()
+    face = app.key_controls[k.POW].content
+    assert isinstance(face, ft.Row)
+    (x, x_size), (box, box_size) = _sized_texts(face)
+    assert (x, box) == ("x", "■")
+    assert box_size == pytest.approx(x_size * ui.BOX_SCALE)
+    assert face.vertical_alignment == ft.CrossAxisAlignment.START  # raised
+    for label in ("10■", "e■", "■√□"):
+        drawn = ui.boxed(label, lambda part, size: ft.Text(part, size=size), 8, "#fff")
+        assert drawn is not None
+        assert "".join(part for part, _ in _sized_texts(drawn)) == label
+    mixed = ui.boxed("■□/□", lambda part, size: ft.Text(part, size=size), 8, "#fff")
+    assert isinstance(mixed, ft.Row)
+    assert [part for part, _ in _sized_texts(mixed)] == ["■", "□", "□"]
+    assert ui.boxed("log", lambda part, size: ft.Text(part, size=size), 8, "#fff") is None
+    page.drop_tasks()
+
+
+def test_the_key_press_history_shows_a_scroll_bar() -> None:
+    """Simon (2026-12-13): the history scrolled with no bar; it now has the scroll bar every other
+    scrolling pane has, and still follows the newest line."""
+    app, _, page = started()
+    assert app.log_lines.scroll == ft.ScrollMode.AUTO
+    assert app.log_lines.auto_scroll
+    page.drop_tasks()
+
+
+def test_a_terse_menu_has_an_info_flag_that_explains_it() -> None:
+    """Simon (2026-12-13): ⓘ beside the calculator's name while a menu with a note is open; it
+    opens CASSim's notice dialog with the note, and goes when the menu closes."""
+    app, shell, page = started()
+    assert not app.hint_button.visible
+    app.state.open_menu("norm")
+    app.refresh()
+    assert app.hint_button.visible
+    app.show_menu_hint()
+    title, note = shell.notices[-1]
+    assert title == "Norm"
+    assert "Norm 2" in note
+    app.state.screen = "calc"  # the menu closed
+    app.refresh()
+    assert not app.hint_button.visible
+    page.drop_tasks()
+
+
+def test_every_menu_note_is_for_a_menu_the_calculators_have() -> None:
+    source = (Path(ui.__file__).parents[1] / "state.py").read_text(encoding="utf-8")
+    for menu in menu_hints.HINTS:
+        assert f'case "{menu}"' in source, menu
+
+
+def test_the_info_flag_is_text_sized_in_the_shift_colour() -> None:
+    """Simon (2026-12-13): the flag made the title taller; it is now text the title's size, in
+    the calculator's SHIFT (2nd) colour."""
+    app, _, page = started()
+    app.state.open_menu("norm")
+    app.refresh()
+    assert isinstance(app.hint_button, ft.Container)
+    assert app.hint_text.size == pytest.approx(13 * app.scale)
+    assert app.hint_text.color == app._legend_colours()[0]
     page.drop_tasks()

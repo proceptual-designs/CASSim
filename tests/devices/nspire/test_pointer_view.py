@@ -71,6 +71,15 @@ def test_a_tap_with_the_pointer_hidden_is_the_usual_select():
     assert panels(app) == 2  # the highlighted row opened its submenu, as the key always did
 
 
+def test_a_slow_press_with_the_pointer_hidden_selects_too():
+    """Batch review: a press held past the long-press time is a `hold`; with no pointer
+    showing it is still the usual select, not lost."""
+    app, _ = handheld_app()
+    app.act("open_menu", "menu")
+    app.on_stick("hold", 0, 0)
+    assert panels(app) == 2
+
+
 def test_moving_shows_the_arrow_and_it_hides_after_it_stops(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(app_module, "POINTER_TICK", 0.005)
     monkeypatch.setattr(pointer_module, "HIDE", 0.05)
@@ -432,18 +441,22 @@ def point_at(app: Any, x: float, y: float) -> None:
 
 def test_in_handheld_view_the_pointer_takes_a_label_moves_it_and_lets_it_go():
     """TIN-G7, FR-GRAPH-008 (Simon, 2026-12-05: "the keypad mouse/touchpad needs to work more
-    like a real mouse"): a click of the centre key on a label takes hold of it; moving the
-    pointer drags it; the arrows move it a step; the centre key lets it go, with the pointer
-    showing or hidden; ctrl+Z puts it back. Handheld view is scaled: the pointer's place is
-    in the view's frame, as the plot's handles are."""
+    like a real mouse"): a plain click of the centre key on a label only selects it; holding
+    the centre key takes hold of it (R9-G1); moving the pointer drags it; the arrows move it a
+    step; the centre key lets it go, with the pointer showing or hidden; ctrl+Z puts it back.
+    Handheld view is scaled: the pointer's place is in the view's frame, as the plot's handles
+    are."""
     app, page, graphs = graphs_app()
     assert app.state.scale != 1
     left, top, _, _ = app.view.graphs_view._label_boxes["f1"]
     point_at(app, left + 5, top + 5)
     assert app.view.pointer_shape == ""  # it has not moved over the label yet
     app.pointer_moved()
-    assert app.view.pointer_shape == "move"  # a click and a move here would move the label
+    assert app.view.pointer_shape == "grab"  # an open hand over a label (R9-J3)
     app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is None  # a plain click selects
+    assert graphs.selected == {("label", "f1")}
+    app.on_stick("hold", 0, 0)
     held = graphs.tools.grab
     assert held is not None
     assert held.target == ("label", "f1")
@@ -465,16 +478,19 @@ def test_in_handheld_view_the_pointer_takes_a_label_moves_it_and_lets_it_go():
 
 
 def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
-    """FR-GRAPH-008: a click on the parabola's arm takes it (the arrow shows the stretch), the
-    curve follows the pointer and is rewritten at the next click; a click on empty space takes
-    the plane, which pans as the pointer moves, and Esc puts it back (decision 0034 item 22)."""
+    """FR-GRAPH-008, R9-G1: ctrl then a click on the parabola's arm takes it (the arrow shows
+    the stretch), the curve follows the pointer and is rewritten at the next click; ctrl+click
+    on empty space takes the plane, which pans as the pointer moves, and Esc lets it go with
+    the pan kept (R9-G1: "the pan stayed")."""
     app, page, graphs = graphs_app()
     width, height = graphs.viewport_size
     arm = graphs.window.to_screen(-2.5, 6.25, width, height)  # the left arm: no label there
     point_at(app, *arm)
     app.pointer_moved()
     assert app.view.pointer_shape == "stretch"
+    app.press("ctrl")
     app.on_stick("tap", 0, 0)
+    assert not app.state.pending
     assert graphs.tools.grab is not None
     assert graphs.tools.grab.target is None  # the curve
     app.pointer.y -= 10
@@ -490,6 +506,8 @@ def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
     app.pointer_moved()
     assert app.view.pointer_shape == ""
     app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is None  # a plain click on nothing takes nothing
+    app.on_stick("hold", 0, 0)
     assert graphs.tools.grab is not None
     assert graphs.tools.grab.target == ("plane", "")
     app.pointer.x += 20
@@ -498,4 +516,59 @@ def test_the_pointer_takes_a_curve_or_the_plane_as_a_mouse_drag_would():
     assert graphs.window.x_min < window.x_min  # the plane moved right with the pointer
     app.press("esc")
     assert graphs.tools.grab is None
-    assert graphs.window == window
+    assert graphs.window != window
+
+
+def test_an_arrow_with_a_curve_selected_shows_the_tip_and_the_pointer_stays():
+    """FR-GRAPH-008, R10-N7: a plain click selects the curve; an arrow then shows the tip
+    "Cannot accept change: Invalid input." by the pointer, the pointer stays where it is and
+    the function does not change; the next key takes the tip away."""
+    from cassim.devices.nspire.pages import graph_drag  # noqa: PLC0415
+
+    app, _, graphs = graphs_app()
+    width, height = graphs.viewport_size
+    arm = graphs.window.to_screen(-2.5, 6.25, width, height)
+    point_at(app, *arm)
+    app.on_stick("tap", 0, 0)
+    assert graphs.selected == {("graph", "f1")}
+    assert graphs.tools.grab is None
+    place = (app.pointer.x, app.pointer.y)
+    for _ in range(3):
+        app.press("right")
+    assert app.pointer.visible
+    assert (app.pointer.x, app.pointer.y) == place
+    assert graphs.tools.tip == graph_drag.INVALID_INPUT
+    tool = graphs.scene(width, height).layer("tool")
+    assert tool is not None
+    assert graph_drag.INVALID_INPUT in [getattr(shape, "text", "") for shape in tool.shapes]
+    assert graphs.functions[0].expression == "x^2"
+    app.press("esc")
+    assert not graphs.tools.tip
+
+
+def test_moving_the_pointer_after_ctrl_ends_it_so_the_click_only_selects():
+    """R10-N8: keypad ctrl, then the pointer moved by the touchpad: ctrl ends (the first arrow
+    after ctrl is used up and does not hide the pointer), and a click on the curve selects it
+    without taking hold. ctrl then the centre key at once still takes hold."""
+    app, _, graphs = graphs_app()
+    width, height = graphs.viewport_size
+    arm = graphs.window.to_screen(-2.5, 6.25, width, height)
+    point_at(app, *arm)
+    app.press("ctrl")
+    assert app.state.pending == "ctrl"
+    app.on_stick("move", 0.1, 0)
+    assert not app.state.pending
+    app.press("ctrl")
+    app.press("right")  # used up: no ctrl+right, and the pointer stays
+    assert not app.state.pending
+    assert app.pointer.visible
+    app.pointer.x, app.pointer.y = arm[0], arm[1] + app.view.graphs_view._plot_top
+    app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is None
+    assert graphs.selected == {("graph", "f1")}
+    app.press("esc")
+    app.on_stick("start", 0, 0)
+    app.pointer.x, app.pointer.y = arm[0], arm[1] + app.view.graphs_view._plot_top
+    app.press("ctrl")
+    app.on_stick("tap", 0, 0)
+    assert graphs.tools.grab is not None

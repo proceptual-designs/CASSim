@@ -113,7 +113,7 @@ MATH1 = Keyboard(
             # which the ClassPad does not have). With Line on it types dms( (check 2, K17)
             Key("■°■'■\"", "dms(", tip="Degrees, minutes and seconds: 3°5'6\" is dms(3,5,6)"),
             _key("toDMS", "toDMS(", "Convert to degrees, minutes and seconds"),
-            _key("{■", "{", "Simultaneous equations: solve({eq1,eq2},{x,y})"),
+            _key("{■", "{", "Simultaneous equations: two equations, then the variables"),
             _pair("{ }"),
             _pair("( )"),
         ),
@@ -274,8 +274,8 @@ def _typed_only(label: str, text: str, tip: str) -> Key:
 
 # The Advance keyboard (check 1, D1-advance-keyboard; check 2, row J7): every key works on the
 # device. The sequence terms type `aₙ`, and `₊₁` after it makes `aₙ₊₁` (`sequences` reads them
-# as `a(n+1)`). The transforms, Γ, δ and H type their line forms (the device's 2D templates, with
-# the cursor in the first box, are not built), and CASSim cannot work them out yet.
+# as `a(n+1)`). Γ and the Fourier key put in 2D templates and are worked out (check 3, N14); the
+# other transforms, δ and H type their line forms, and CASSim cannot work them out yet.
 ADVANCE = Keyboard(
     "Advance",
     (
@@ -298,11 +298,11 @@ ADVANCE = Keyboard(
             _letter("n"),
         ),
         (
-            _typed_only("ℱ", "fourier(", "Fourier transform"),  # noqa: RUF001
+            _key("ℱ", "fourier(", "Fourier transform: F with the variable, (expression), [ω]"),  # noqa: RUF001
             _typed_only("ℱ⁻¹", "invFourier(", "Inverse Fourier transform"),  # noqa: RUF001
             _typed_only("ℒ", "laplace(", "Laplace transform"),  # noqa: RUF001
             _typed_only("ℒ⁻¹", "invLaplace(", "Inverse Laplace transform"),  # noqa: RUF001
-            _typed_only("Γ", "gamma(", "The gamma function"),
+            _key("Γ", "gamma(", "The gamma function: Γ(5) is 24"),
         ),
         (
             _typed_only("δ", "delta(", "Dirac's delta"),
@@ -312,8 +312,7 @@ ADVANCE = Keyboard(
         _BOTTOM,
     ),
 )
-TYPED_ONLY = frozenset({"fourier(", "invFourier(", "laplace(", "invLaplace(", "gamma(", "delta(",
-                        "heaviside("})  # fmt: skip
+TYPED_ONLY = frozenset({"invFourier(", "laplace(", "invLaplace(", "delta(", "heaviside("})
 
 CATALOG = "Catalog"  # a list, not a grid of keys (`catalog_list.py`)
 PAGE_ONE = 6  # the tabs before ▼: Math1 to abc

@@ -108,6 +108,7 @@ class EntrySession[Extra = None]:
         editor.ans_prefix = self.ans_prefix
         editor.ans_text = self.rules.ans_text
         editor.step_over_closers = editor.left_into_numerator = self.rules.nspire
+        editor.pair_brackets = editor.cell_arrows = self.rules.nspire
         if self.rules.ans_operators:
             editor.ans_operators = frozenset(self.rules.ans_operators)
         self._editor = editor

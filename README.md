@@ -67,7 +67,9 @@ projects. Wolfram Language and Mathematica are trademarks of Wolfram Research.
 - **Open and Save, Import and Export.** In every app, Open, Save and Save As keep your work by
   name inside the app (browser storage, or the desktop app's own storage), with no file dialog.
   Import and Export are the only menu items that read or write a file: CASSim's own
-  `.cassim.json` for calculator documents, `.py` and `.pseudo.txt` for code. TI's `.tns` files
+  `.cassim` for calculator documents (`homework.n.cassim` for Noether, `.c.cassim` for Cauchy,
+  `.s.cassim` for Scientific; old `.cassim.json` files still import), `.py` and `.pseudo` for
+  code (decision 0049). TI's `.tns` files
   cannot be opened or saved; if that is ever added it will be under Import and Export.
 
 ## Related software
@@ -194,8 +196,9 @@ template, limited to this account and the cassim.app zone; if the first deploy c
 domain, add the zone's DNS Edit) and `CLOUDFLARE_ACCOUNT_ID`. A Redirect Rule sends
 `www.cassim.app` to `cassim.app`.
 
-**Short addresses and retired sites (decision 0048).** `n.cassim.app` and `c.cassim.app` are
-Redirect Rules, like `www`, to `https://noether.cassim.app/` and `https://cauchy.cassim.app/`; they
+**Short addresses and retired sites (decision 0048).** `n.cassim.app`, `c.cassim.app` and `s.cassim.app`
+are Redirect Rules to `https://noether.cassim.app/`, `https://cauchy.cassim.app/` and
+`https://scientific.cassim.app/`; they
 are made by hand in the Cloudflare dashboard, not deployed (the steps are in
 [decision 0048](docs/decisions/0048-app-names.md)). The old single-app sites, nspire.cassim.app
 and classpad.cassim.app, are not built any more and get no redirect: after the first release
