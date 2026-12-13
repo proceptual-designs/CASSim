@@ -577,6 +577,8 @@ def error_text(error: CalcError) -> str:
     """An error as the TI MultiView names it (`DOMAIN`, `DIVIDE BY 0`)."""
     if error.reason == "divide by 0":
         return "DIVIDE BY 0"
+    if error.reason == "overflow":
+        return "OVERFLOW"
     return ERRORS.get(error.kind, error.kind.upper())
 
 

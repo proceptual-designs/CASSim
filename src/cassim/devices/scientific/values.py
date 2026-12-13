@@ -36,8 +36,10 @@ class CalcError(Exception):
         return f"{self.kind} ERROR"
 
 
-def math_error() -> CalcError:
-    return CalcError("Math")
+def math_error(reason: str = "") -> CalcError:
+    """Math ERROR; `reason` "overflow" for a value past the calculator's range, which the TI
+    MultiView names OVERFLOW (emulator check 5, X4a and X5c)."""
+    return CalcError("Math", reason)
 
 
 def syntax_error() -> CalcError:
@@ -101,7 +103,7 @@ def check(value: Number) -> Number:
     """Raise Math ERROR for a value the device cannot hold; flush tiny floats to zero."""
     x = float(value)
     if not math.isfinite(x) or abs(x) >= MAX_MAGNITUDE:
-        raise math_error()
+        raise math_error("overflow")
     if isinstance(value, float) and abs(value) < TINY:
         return 0.0
     return value
@@ -251,7 +253,8 @@ def power(a: Number, b: Number) -> Number:
     if exponent is not None and isinstance(a, Exact):
         if exponent.denominator == 1 and abs(exponent.numerator) <= MAX_EXACT_POWER:
             if abs(exponent.numerator) * math.log10(max(abs(base), 1 / abs(base))) > 100:  # noqa: PLR2004
-                raise math_error()
+                large = (exponent.numerator > 0) == (abs(base) > 1)
+                raise math_error("overflow" if large else "")
             result: Number = rational(1)
             for _ in range(abs(exponent.numerator)):
                 result = mul(result, a)
@@ -266,7 +269,7 @@ def power(a: Number, b: Number) -> Number:
     try:
         return check(base ** float(b))
     except OverflowError:
-        raise math_error() from None
+        raise math_error("overflow") from None
 
 
 def recognise_fraction(x: float) -> Fraction | None:
