@@ -4933,20 +4933,25 @@ class ClassPadApp:
     def open_graph_format(
         self, values: dict[str, str] | None = None
     ) -> ft.AlertDialog | ScreenForm:
-        """⚙ ▸ Graph Format: Axes (On, Off, Number), Grid (On: dots, Off, Line) and Labels,
-        the axes' names, in the device's order; it starts with Number, Line and Labels on
-        (user's guide p. 36; check 3, O14). The device's other settings are not built yet."""
+        """⚙ ▸ Graph Format: Axes (On, Off, Number), Grid (On: dots, Off, Line), Inequality
+        Plot (Union, Intersection) and Labels, the axes' names, in the device's order; it
+        starts with Number, Line, Union and Labels on (user's guide p. 36; check 3, O13 and
+        O14). The device's other settings are not built yet."""
         look = self.graph_format
         values = values or {}
         axes_value = values.get("axes", look.axes)
         grid_value = values.get("grid", look.grid)
+        inequality_value = values.get("inequality", look.inequality)
         on = values.get("labels", "1" if look.labels else "0")
         if self.device:
 
             def check(chosen: dict[str, str]) -> Callable[[], object]:
                 def done() -> None:
                     self.graph_format = GraphFormat(
-                        chosen["labels"] == "1", chosen["axes"], chosen["grid"]
+                        chosen["labels"] == "1",
+                        chosen["axes"],
+                        chosen["grid"],
+                        chosen["inequality"],
                     )
                     self.refresh()
 
@@ -4957,6 +4962,12 @@ class ClassPadApp:
                 (
                     Field("axes", menus.AXES, axes_value, choices=menus.AXES_CHOICES),
                     Field("grid", menus.GRID, grid_value, choices=menus.GRID_CHOICES),
+                    Field(
+                        "inequality",
+                        menus.INEQUALITY_PLOT,
+                        inequality_value,
+                        choices=menus.INEQUALITY_CHOICES,
+                    ),
                     Field("labels", menus.LABELS, on, toggle=True),
                 ),
                 check,
@@ -4972,19 +4983,27 @@ class ClassPadApp:
             value=grid_value,
             options=[ft.dropdown.Option(key, text) for key, text in menus.GRID_CHOICES],
         )
+        inequality = ft.Dropdown(
+            label=menus.INEQUALITY_PLOT,
+            value=inequality_value,
+            options=[ft.dropdown.Option(key, text) for key, text in menus.INEQUALITY_CHOICES],
+        )
         labels = ft.Checkbox(label=menus.LABELS, value=on == "1")
 
         def done(_: object) -> None:
             self.page.pop_dialog()
             self.graph_format = GraphFormat(
-                bool(labels.value), axes.value or look.axes, grid.value or look.grid
+                bool(labels.value),
+                axes.value or look.axes,
+                grid.value or look.grid,
+                inequality.value or look.inequality,
             )
             self.refresh()
 
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(menus.GRAPH_FORMAT),
-            content=ft.Column([axes, grid, labels], tight=True),
+            content=ft.Column([axes, grid, inequality, labels], tight=True),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),

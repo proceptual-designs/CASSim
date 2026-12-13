@@ -216,12 +216,19 @@ def _graph_format(part: object) -> GraphFormat:
     labels = None if graph_format is None else graph_format.get("labels", start.labels)
     axes = None if graph_format is None else graph_format.get("axes", start.axes)
     grid = None if graph_format is None else graph_format.get("grid", start.grid)
+    inequality = None if graph_format is None else graph_format.get("inequality", start.inequality)
     axes_names = {key for key, _ in menus.AXES_CHOICES}
     grid_names = {key for key, _ in menus.GRID_CHOICES}
-    if not isinstance(labels, bool) or axes not in axes_names or grid not in grid_names:
+    inequality_names = {key for key, _ in menus.INEQUALITY_CHOICES}
+    if (
+        not isinstance(labels, bool)
+        or axes not in axes_names
+        or grid not in grid_names
+        or inequality not in inequality_names
+    ):
         msg = "the Graph Format settings are damaged"
         raise DocumentFileError(msg)
-    return GraphFormat(labels, str(axes), str(grid))
+    return GraphFormat(labels, str(axes), str(grid), str(inequality))
 
 
 def _scales(part: object) -> tuple[float, float] | None:

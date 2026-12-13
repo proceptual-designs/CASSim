@@ -169,7 +169,7 @@ def test_the_axes_are_named_and_graph_format_turns_the_names_off() -> None:
     assert scene_labels(app) == ["x", "y", "O"]
     dialog: Any = app.open_graph_format()
     content: Any = dialog.content
-    content.controls[2].value = False  # after Axes and Grid, as on the device
+    content.controls[3].value = False  # after Axes, Grid and Inequality Plot, as on the device
     ok: Any = dialog.actions[-1]
     ok.on_click(None)
     assert not app.graph_format.labels

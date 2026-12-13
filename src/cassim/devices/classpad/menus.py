@@ -430,6 +430,8 @@ LABELS = "Labels"
 AXES, GRID = "Axes", "Grid"
 AXES_CHOICES = (("on", "On"), ("off", "Off"), ("number", "Number"))
 GRID_CHOICES = (("on", "On"), ("off", "Off"), ("line", "Line"))
+INEQUALITY_PLOT = "Inequality Plot"
+INEQUALITY_CHOICES = (("union", "Union"), ("intersection", "Intersection"))
 # The Style Settings dialog a tap on a Graph Editor line's style area opens (user's guide p. 98)
 STYLE_SETTINGS = "Style Settings"
 GRAPH_PLOT = "Graph Plot"
