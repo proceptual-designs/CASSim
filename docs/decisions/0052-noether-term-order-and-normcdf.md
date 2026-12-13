@@ -13,4 +13,4 @@ Run 11 and the tutorials check found three kinds of difference from the emulator
 3. **Deliberate differences stay, and are listed.** Where CASSim differs from the device on purpose, the choice is kept for now and recorded in `docs/design/deliberate-differences.md`, with the reason and the evidence. A new deliberate difference is added there in the same commit that makes it.
 4. **Histogram bins.** The default bin width and alignment rule (it fits the seven cases of run 11 T1 and T3) is kept; more cases are checked only if someone reports a problem.
 
-Still open: run 11 Q6 (`nfMax(-ⅇ^(-x),x)` is `2301.` with an underflow warning on the device).
+5. **A search that runs off towards a limit.** `nfMax(-ⅇ^(-x),x)` stays `1.ᴇ13`, where CASSim's search ends, with CASSim's own warning that there is no true maximum or minimum (run 11 Q6; the device gives `2301.` with an underflow warning). Listed as a deliberate difference.

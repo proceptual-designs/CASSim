@@ -11,6 +11,7 @@ from fractions import Fraction
 import pytest
 
 import cassim.devices.nspire.dialect  # noqa: F401  (registers the dialect)
+from cassim.core import errors
 from cassim.core.compat.sympy_adapter import near_fraction
 from cassim.core.session import Session
 from cassim.core.settings import Angle, Domain, Settings
@@ -113,3 +114,18 @@ def test_the_fraction_toggle_keeps_a_small_decimal(text: str, toggled: str) -> N
 def test_a_function_of_itself_is_factored() -> None:
     """Emulator run 11, U1: f(f(y)) for f(x)=x²-3·x is `y·(y-3)·(y²-3·y-3)`."""
     assert result("Define f(x)=x^2-3x", "f(f(y))") == "y*(y-3)*(y^2-3*y-3)"
+
+
+@pytest.mark.parametrize("line", ["nfMax(-exp(-x),x)", "nfMin(exp(x),x)", "nfMin(1/x,x,0)"])
+def test_a_search_that_runs_off_towards_a_limit_warns(line: str) -> None:
+    """Emulator run 11, Q6 (decision 0052): with no true extremum the answer is where the search
+    ended, ±1.ᴇ13, with CASSim's own warning; the device gives 2301. and an underflow warning."""
+    found = Session().eval(line)
+    assert found.text in ("1.ᴇ13", "-1.ᴇ13")
+    assert found.warnings == (errors.NOT_REACHED,)
+
+
+@pytest.mark.parametrize("line", ["nfMax(x,x)", "nfMin(x,x)", "nfMax(x,x,0)", "nfMax(-(x-1)^2,x)"])
+def test_a_search_that_runs_off_without_end_does_not_warn(line: str) -> None:
+    """R10-O10 and R11-Q6: growing without end (or a true maximum) has no warning."""
+    assert Session().eval(line).warnings == ()
