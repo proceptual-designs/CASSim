@@ -601,11 +601,11 @@
           "say": "Press [menu], then choose Number, Complex number tools, then Magnitude.",
           "do": [{"key": "menu"}, {"menu": ["Number", "Complex number tools", "Magnitude"]}],
           "done": {"entry": "abs()"},
-          "why": "The modulus |z| is called abs on the calculator."
+          "why": "The modulus |z| is the |□| template; the calculator calls it abs."
         },
         {
           "say": "Type z and press [enter].",
-          "do": [{"type": "abs(z)"}, {"key": "enter"}],
+          "do": [{"key": "z"}, {"key": "enter"}],
           "done": {"result": "√(5)"},
           "why": "√(1² + 2²) = √5, left exact.",
           "expect": "√(5)"
@@ -1023,8 +1023,14 @@
           "done": {"holds": "form=Differential equation solver"}
         },
         {
-          "say": "Put y'=-2*y in Equation and press OK.",
-          "do": [{"fill": "Equation", "text": "y'=-2*y"}, {"tap": "OK"}],
+          "say": "Put y'=-2*y in Equation, x in Independent Var and y in Dependent Var, press OK, then [enter].",
+          "do": [
+            {"fill": "Equation", "text": "y'=-2*y"},
+            {"fill": "Independent Var", "text": "x"},
+            {"fill": "Dependent Var", "text": "y"},
+            {"tap": "OK"},
+            {"key": "enter"}
+          ],
           "done": {"result": "y=c1*ⅇ^(-2*x)"},
           "why": "y' is dy/dx; ' is on the [π] key's list. c1 is a constant: any number can take its place.",
           "expect": "y=c1*ⅇ^(-2*x)"
@@ -1035,11 +1041,14 @@
           "done": {"holds": "form=Differential equation solver"}
         },
         {
-          "say": "Put y'=-2*y in Equation and y(0)=5 in the first Condition, then press OK.",
+          "say": "Put y'=-2*y in Equation, x and y in the two Var boxes and y(0)=5 in the first Condition. Press OK, then [enter].",
           "do": [
             {"fill": "Equation", "text": "y'=-2*y"},
+            {"fill": "Independent Var", "text": "x"},
+            {"fill": "Dependent Var", "text": "y"},
             {"fill": "Condition (Optional)", "text": "y(0)=5"},
-            {"tap": "OK"}
+            {"tap": "OK"},
+            {"key": "enter"}
           ],
           "done": {"result": "y=5*ⅇ^(-2*x)"},
           "why": "The condition fixes the constant. The dialog types deSolve(y'=-2*y and y(0)=5,x,y).",
@@ -1053,8 +1062,11 @@
           {"key": "menu"},
           {"menu": ["Calculus", "Differential equation solver…"]},
           {"fill": "Equation", "text": "y'=6*x"},
+          {"fill": "Independent Var", "text": "x"},
+          {"fill": "Dependent Var", "text": "y"},
           {"fill": "Condition (Optional)", "text": "y(0)=1"},
-          {"tap": "OK"}
+          {"tap": "OK"},
+          {"key": "enter"}
         ]
       }
     },

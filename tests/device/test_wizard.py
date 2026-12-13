@@ -277,10 +277,17 @@ def test_solve_system_of_linear_equations_pastes_lin_solve() -> None:
 
 
 def test_differential_equation_solver_joins_the_conditions() -> None:
-    state = _finish("desolve", c1="y(0)=1")
-    entry = _calculator(state).history[-1]
-    assert entry.text == "deSolve(y'=2*y and y(0)=1,x,y)"
-    assert entry.result.text == "y=ⅇ^(2*x)"
+    """Tutorials check, T32: the three boxes start empty and are needed; OK pastes the call
+    without running it."""
+    assert WIZARDS["desolve"].check is not None
+    assert WIZARDS["desolve"].check({"equation": "", "x": "", "y": "y", "c1": "", "c2": ""}) == [
+        "Equation: enter a value",
+        "Independent Var: enter a value",
+    ]
+    state = _finish("desolve", equation="y'=2*y", x="x", y="y", c1="y(0)=1")
+    calculator = _calculator(state)
+    assert calculator.editor.linear() == "deSolve(y'=2*y and y(0)=1,x,y)"
+    assert not calculator.history  # not run: Enter runs it
 
 
 def test_inverse_binomial_n_dialog() -> None:
