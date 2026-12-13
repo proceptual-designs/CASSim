@@ -965,7 +965,7 @@ class ScientificApp:
         grid = shown.grid
         assert grid is not None
         size = 12 * s
-        number_w = 18 * s
+        number_w = 18 * s if grid.numbered else 0
         cell_w = (width - number_w) / max(1, len(grid.headers))
 
         def cell(text: str, *, selected: bool, bold: bool = False) -> ft.Container:
@@ -996,7 +996,7 @@ class ScientificApp:
                 ft.Row(
                     [
                         ft.Text(
-                            str(grid.first_row + index),
+                            str(grid.first_row + index) if grid.numbered else "",
                             size=10 * s,
                             color=ink,
                             width=number_w,

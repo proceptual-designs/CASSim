@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import ti_data
+from cassim.devices.scientific import ti_data, ti_table
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup, decimal
 from cassim.devices.scientific.editor import TI_VARIABLES, Editor, Item, Tmpl, Tok
@@ -204,6 +204,12 @@ def _own_screen(state: ScientificState, key: str, *, shift: bool) -> bool:
             ti_data.key(state, key, shift=shift)
         case "ti_statsetup":
             ti_data.setup_key(state, key)
+        case "ti_table_fx":
+            ti_table.function_key(state, key, shift=shift)
+        case "ti_table_setup":
+            ti_table.setup_key(state, key, shift=shift)
+        case "ti_table":
+            ti_table.table_key(state, key, shift=shift)
         case _:
             return False
     return True
@@ -291,10 +297,18 @@ def press(  # noqa: PLR0911, PLR0912
             state.open_menu("ti_stats")
             return True
         case "TI_TABLE" | "TI_CONST" | "TI_SIMP":
-            state.message = ("Not built yet", "This key comes in a later CASSim version.")
-            state.screen = "message"
+            _extra(state, key)
             return True
     return _operations(state, key, counted)
+
+
+def _extra(state: ScientificState, key: str) -> None:
+    """The TI-30XS's function table; the constant and simplifying keys are not built."""
+    if key == "TI_TABLE" and state.ti_model != ti_data.TI34:
+        ti_table.open_function(state)
+        return
+    state.message = ("Not built yet", "This key comes in a later CASSim version.")
+    state.screen = "message"
 
 
 def _mode_elsewhere(state: ScientificState) -> bool:
