@@ -1692,7 +1692,7 @@
       "start": {"course": "general"},
       "steps": [
         {
-          "say": "Store the coefficients as m. Press Math2's 2×2 matrix key, fill in 2, 3, 1 and −1, then [▶] and type ⇒m. Press [EXE].",
+          "say": "Store the coefficients as m. Press Math2's 2×2 matrix key and fill in 2 and 3. Press [▼] then [◀] for the second row ([▶] at a row's end leaves the matrix), fill in 1 and −1, then [▶] and type ⇒m. Press [EXE].",
           "do": [{"type": "[[2,3][1,-1]]⇒m"}, {"key": "EXE"}],
           "done": {"result": "[[2,3][1,-1]]"},
           "why": "Each equation is a row: the x coefficient, then the y coefficient.",

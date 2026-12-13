@@ -72,3 +72,11 @@ def test_box_zooms_into_the_rectangle_dragged() -> None:
     inside = zooms.box(w, 200, 100, (100, 50), (150, 20))
     assert inside == Window(0, 5, 0, 3)
     assert zooms.box(w, 200, 100, (10, 10), (11, 40)) is None  # too thin: a tap
+
+
+def test_round_cuts_the_y_dot_to_one_figure() -> None:
+    """Check 4, Q7: y's dot is cut, not rounded: y −30 … 30 gives 0.6 (±55.2), and y −1 … 3
+    gives 0.04 about 1."""
+    assert zooms.rounded(Window(-7.7, 7.7, -30, 30)).y_max == pytest.approx(55.2)
+    window = zooms.rounded(Window(-7.7, 7.7, -1, 3))
+    assert (window.y_min, window.y_max) == pytest.approx((-2.68, 4.68))

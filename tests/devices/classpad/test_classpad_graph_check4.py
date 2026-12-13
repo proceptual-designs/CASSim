@@ -3,6 +3,7 @@ line with Grid off, the line styles' patterns, Zoom ▸ Round and the Graph Edit
 
 from __future__ import annotations
 
+import asyncio
 import math
 from typing import Any
 
@@ -25,22 +26,23 @@ def dotted(app: ClassPadApp) -> list[Segments]:
     return [s for s in layer.shapes if isinstance(s, Segments) and s.stroke.dotted]
 
 
-def test_trace_with_grid_off_draws_a_dotted_line_from_the_y_axis() -> None:
-    """Check 4, P3 (FR-GRAPH-002): with Grid off, Trace draws a dotted horizontal line from
-    the y axis to the point, and none down to the x axis (a guess); with grid lines, none."""
+def test_trace_draws_dotted_lines_to_both_axes() -> None:
+    """Check 4, P3, Q1 and Q2 (FR-GRAPH-002): Trace draws dotted lines from the point across
+    to the y axis and down to the x axis, with any Grid setting."""
     app = started()
     define(app, "y1", "x^2")
     app.graph.window = Window(-7.7, 7.7, -4.6, 4.6)
     app.start_trace()
-    assert not dotted(app)  # Grid Line, as the device starts
-    app.graph_format = GraphFormat(grid="off")
     for _ in range(15):
         app.press(hard("▶"))
-    (line,) = dotted(app)
-    (ax, ay), (px, py) = line.points
-    origin_x, _ = app.graph.window.to_screen(0, 0, 308, 184)
-    assert (ax, ay) == (origin_x, py)
-    assert px > ax
+    origin_x, origin_y = app.graph.window.to_screen(0, 0, 308, 184)
+    for grid in ("line", "on", "off"):
+        app.graph_format = GraphFormat(grid=grid)
+        (line,) = dotted(app)
+        (ax, ay), (px, py), (vx, vy), (bx, by) = line.points
+        assert (ax, ay) == (origin_x, py)
+        assert px > ax
+        assert (vx, vy, bx, by) == (px, py, px, origin_y)
 
 
 def test_broken_thick_and_dot_plot_type_dash_as_the_device() -> None:
@@ -162,10 +164,12 @@ def test_a_y_inequality_is_shaded_pale_with_a_dotted_edge_when_strict() -> None:
     assert fill.colour == app.graph.colour("y9")
     assert fill.opacity < 0.5
     assert {y for _, y in fill.points[-2:]} == {0.0}  # up to the top
-    app._graph_focus("y9")
-    app.choose_graph_type("y≤")
+    app.clear_graph_editor()  # a line with something in it keeps its type (Q8)
     page: Any = app.page
     page.run_tasks()
+    app._graph_focus("y9")
+    app.choose_graph_type("y≤")
+    typed(app, "y9", "x")
     shapes = drawn_curves(app)
     (fill,) = [s for s in shapes if isinstance(s, Fill)]
     (edge,) = [s for s in shapes if isinstance(s, Polyline)]
@@ -242,10 +246,12 @@ def test_an_x_inequality_shades_right_or_left_of_its_line() -> None:
     (edge,) = [s for s in shapes if isinstance(s, Polyline)]
     assert edge.stroke.dotted
     assert {x for x, _ in fill.points[-2:]} == {308}
-    app._graph_focus("y8")
-    app.choose_graph_type("x≤")
+    app.clear_graph_editor()  # a line with something in it keeps its type (Q8)
     page: Any = app.page
     page.run_tasks()
+    app._graph_focus("y8")
+    app.choose_graph_type("x≤")
+    typed(app, "y8", "y^2")
     (fill,) = [s for s in drawn_curves(app) if isinstance(s, Fill)]
     assert {x for x, _ in fill.points[-2:]} == {0.0}
 
@@ -261,3 +267,95 @@ def test_a_document_keeps_its_t_theta_range() -> None:
     text = document.dumps("T", kept.settings, [], theta=(1.0, 0.0, 0.1))
     with pytest.raises(document.DocumentFileError, match="tθ"):
         document.loads(text)
+
+
+def test_draw_from_a_yt_row_stores_it_as_yt() -> None:
+    """Batch review: xt7 = 3cos(t) with EXE, then 2sin(t) typed in yt7 and the draw button:
+    yt is stored as yt (not over xt) and the ellipse is drawn."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y7")
+    app.choose_graph_type("xt=")
+    typed_here(app, "3cos(t)")
+    app._load_graph_2d("2sin(t)")
+    app._line_field().value = "2sin(t)"
+    app.draw_graphs()
+    page: Any = app.page
+    page.run_tasks()
+    function = app.graph.named("y7")
+    assert (function.expression, function.expression2) == ("3cos(t)", "2sin(t)")
+    assert drawn_curves(app)
+
+
+def test_a_type_takes_every_empty_line_and_no_filled_one() -> None:
+    """Check 4, Q8 and Q9: with y1 = x², r= leaves y1 as it is and makes every empty line r
+    at once; the toolbar's button still shows r= when y1 is tapped. A parametric line chosen
+    from its yt row keeps its xt (batch review)."""
+    app = started()
+    app.show_app("graph")
+    define(app, "y1", "x^2")
+    app._graph_focus("y2")
+    app.choose_graph_type("r=")
+    assert app.graph.named("y1").kind == "y="
+    assert {app.graph.named(f"y{n}").kind for n in range(2, 8)} == {"r="}
+    app._graph_focus("y1")
+    assert app.graph_kind == "r="
+    app._graph_focus("y7")
+    app.choose_graph_type("xt=")
+    typed_here(app, "3cos(t)")
+    assert app.graph_part2
+    app.choose_graph_type("r=")
+    assert (app.graph.named("y7").kind, app.graph.named("y7").expression) == ("xt=", "3cos(t)")
+
+
+def test_a_new_document_starts_on_a_lines_own_row() -> None:
+    """Batch review: Doc ▸ New while a yt row has the keys: the next EXE stores y7, not a
+    hidden yt."""
+    app = started()
+    app.show_app("graph")
+    app._graph_focus("y7")
+    app.choose_graph_type("xt=")
+    typed_here(app, "3cos(t)")
+    assert app.graph_part2
+    asyncio.run(app._open(document.loads(document.dumps("T", app.calculator.settings, []))))
+    assert (app.graph_part2, app.type_palette_open) == (False, False)
+
+
+def shaded_area(app: ClassPadApp) -> float:
+    """The shaded fraction of the 308 x 184 screen (shoelace area of each fill)."""
+    total = 0.0
+    for fill in drawn_curves(app):
+        if isinstance(fill, Fill):
+            points = fill.points
+            total += (
+                abs(
+                    sum(
+                        x0 * y1 - x1 * y0
+                        for (x0, y0), (x1, y1) in zip(points, (*points[1:], points[0]), strict=True)
+                    )
+                )
+                / 2
+            )
+    return total / (308 * 184)
+
+
+@pytest.mark.parametrize(
+    ("kind", "expression", "low", "high"),
+    [
+        ("y<", "x^2", 0.85, 0.95),  # below x², right across the default window
+        ("y>", "-14", 0.99, 1.01),  # the whole screen is above y = -14
+        ("y<", "-14", -0.01, 0.01),
+        ("x>", "-30", 0.99, 1.01),
+    ],
+)
+def test_a_boundary_off_screen_shades_the_whole_column(
+    kind: str, expression: str, low: float, high: float
+) -> None:
+    """Batch review: columns whose boundary is far beyond the edge are shaded (or not) whole."""
+    app = started()
+    app.show_app("graph")
+    app.graph.window = Window(-7.7, 7.7, -4.6, 4.6)
+    app._graph_focus("y9")
+    app.choose_graph_type(kind)
+    typed(app, "y9", expression)
+    assert low <= shaded_area(app) <= high
