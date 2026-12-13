@@ -33,6 +33,10 @@ After a reset the calculator is in MthIO-LineO, as the fx-82 and SX-II are: you 
 
 SETUP sets Norm 1 or Norm 2, a fixed number of decimal places (Fix) or significant figures (Sci), degrees, radians or gradians, and natural or linear display. **ENG** shows the answer with a power of ten that is a multiple of 3; press it again for the next one, or SHIFT ENG to go the other way. **° ' "** turns the answer into degrees, minutes and seconds and back; an answer worked out from degrees, minutes and seconds (such as 2°20'30" + 39'30", which gives 3°0'0") comes in them already. **SHIFT ° ' "** (FACT) writes a whole number as a product of primes.
 
+## What a menu means
+
+Scientific calculators' menus are terse (`Norm 1~2?`, `FSE`, `TAB`). While one of them is open, an ⓘ shows beside the calculator's name at the top: tap or click it for a short note on what each choice does.
+
 ## Statistics
 
 1. Press MODE, 2 (STAT), then 1 for one variable or 2 for a straight line (3–8 are the curved fits).

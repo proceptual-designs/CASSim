@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -22,7 +23,7 @@ from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import DIALOG_MARGIN
 from cassim.app.theme import THEMES, contrast
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import layouts
+from cassim.devices.scientific import layouts, menu_hints
 from cassim.devices.scientific.examples import EXAMPLES
 from cassim.devices.scientific.keylog import KeyLog
 from cassim.devices.scientific.layout import Frac, Sqrt, Text
@@ -1408,3 +1409,27 @@ def test_the_key_press_history_shows_a_scroll_bar() -> None:
     assert app.log_lines.scroll == ft.ScrollMode.AUTO
     assert app.log_lines.auto_scroll
     page.drop_tasks()
+
+
+def test_a_terse_menu_has_an_info_flag_that_explains_it() -> None:
+    """Simon (2026-12-13): ⓘ beside the calculator's name while a menu with a note is open; it
+    opens CASSim's notice dialog with the note, and goes when the menu closes."""
+    app, shell, page = started()
+    assert not app.hint_button.visible
+    app.state.open_menu("norm")
+    app.refresh()
+    assert app.hint_button.visible
+    app.show_menu_hint()
+    title, note = shell.notices[-1]
+    assert title == "Norm"
+    assert "Norm 2" in note
+    app.state.screen = "calc"  # the menu closed
+    app.refresh()
+    assert not app.hint_button.visible
+    page.drop_tasks()
+
+
+def test_every_menu_note_is_for_a_menu_the_calculators_have() -> None:
+    source = (Path(ui.__file__).parents[1] / "state.py").read_text(encoding="utf-8")
+    for menu in menu_hints.HINTS:
+        assert f'case "{menu}"' in source, menu

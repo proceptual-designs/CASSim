@@ -24,7 +24,7 @@ from typing import Any, Literal, cast
 from cassim import devices
 from cassim.devices.scientific import display as fmt
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific import ti, ti_data
+from cassim.devices.scientific import menu_hints, ti, ti_data
 from cassim.devices.scientific import values as v
 from cassim.devices.scientific.display import Setup
 from cassim.devices.scientific.editor import (
@@ -1907,6 +1907,14 @@ class ScientificState:
         return (
             f"Calculation mode: click for the MODE menu (Ctrl+M). {back} goes back to calculating."
         )
+
+    def menu_hint(self) -> tuple[str, str] | None:
+        """The open menu's plain-English note (`menu_hints`), or None."""
+        if self.screen == "menu":
+            return menu_hints.hint(self.menu)
+        if self.screen == "ti_mode":
+            return menu_hints.hint("ti_mode")
+        return None
 
     def entry_model(self) -> str:
         """The model a calculation ▲ shows was typed on, when that is not this one: re-run
