@@ -103,9 +103,7 @@ def test_nfmax_with_no_bound_stops_where_the_search_ends() -> None:
 @pytest.mark.parametrize(
     "line", ["nfMax(a*x-x^2,x,0,1)", "nfMin(x^2+b*sin(x),x,-1,1)", "nfMax(abs(x-a),x,0,1)"]
 )
-def test_a_numeric_extremum_with_a_parameter_is_left_as_typed(line: str) -> None:
-    """Batch review (2026-12-12): with a parameter there is no one decimal answer, so the call
-    is not sampled into a made-up number, nor an internal error."""
-    found = result(line)
-    assert found.error is None
-    assert found.text.startswith(line[:5])
+def test_a_numeric_extremum_with_a_parameter_is_an_argument_error(line: str) -> None:
+    """Batch review (2026-12-12): with a parameter there is no one decimal answer; the device
+    says so with an Argument Error (emulator run 11, U3)."""
+    assert result(line).error == "Argument error"

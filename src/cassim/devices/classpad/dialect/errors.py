@@ -5,6 +5,7 @@ wording where the guide has none for the condition.
 """
 
 from cassim.core.errors import (
+    ARGUMENT,
     CAS_RESTRICTED,
     CIRCULAR,
     DATA_TYPE,
@@ -34,6 +35,7 @@ from cassim.core.errors import (
 )
 
 MESSAGES: dict[int, str] = {
+    ARGUMENT: "Wrong Argument Type",
     SYNTAX: "Invalid Syntax",
     MISSING_OPEN_PAREN: "Incorrect Number of Parenthesis",
     MISSING_CLOSE_PAREN: "Incorrect Number of Parenthesis",

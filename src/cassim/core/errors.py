@@ -50,6 +50,7 @@ CIRCULAR = -14
 # without its `*`; the Nspire refuses it (tutorials check, T15).
 IMPLIED_MULTIPLY = -15
 NON_REAL = 800  # TI's number for a non-real result in Real mode
+ARGUMENT = 40  # TI's number: nfMax with a variable that has no value (emulator run 11, U3)
 
 
 # Warnings: the entry succeeds, and its history row gets a triangle that shows the text

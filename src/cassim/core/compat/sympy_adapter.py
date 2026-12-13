@@ -2451,7 +2451,8 @@ def sum_factored_out(raw: Raw, argument: Raw) -> Raw:
         return raw
     if sp.cancel(quotient / argument).is_polynomial(*symbols):
         return raw  # a power of the sum, `3·(a+1)²`, is kept as it is
-    return argument * quotient
+    # the argument factored too: f(f(y)) is `y·(y-3)·(y²-3·y-3)` (emulator run 11, U1)
+    return sp.factor(argument) * quotient
 
 
 def tidy_substitution(raw: Raw) -> Raw:
@@ -3055,6 +3056,11 @@ _EXTREMUM_SAMPLES = 400
 
 
 _SEARCH_END = 10**13  # where nfMax and nfMin stop looking (emulator run 10, R10-O10)
+
+
+def has_other_variables(raw: Raw, variable: Raw) -> bool:
+    """Whether `raw` holds a variable besides `variable`: `a·x-x²` in x does."""
+    return isinstance(raw, sp.Basic) and not raw.free_symbols <= {variable}
 
 
 def numeric_extremum(
