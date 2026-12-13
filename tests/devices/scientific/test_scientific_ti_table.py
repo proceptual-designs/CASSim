@@ -121,3 +121,16 @@ def test_clear_backs_up_one_screen_at_a_time() -> None:
 
 def test_the_ti34_has_no_table_key() -> None:
     assert all(key is None or key.id != "TABLE" for row in L.TI34.rows for key in row)
+
+
+def test_a_computer_keyboards_x_types_x_in_the_table_and_data_editor() -> None:
+    """Simon (2026-12-13): x on the keyboard (ALPHA and the fx-82's `)`) typed `)` in the
+    table's y= and the data editor, though it typed x on the home screen."""
+    state = ti()
+    for key in ("TI_TABLE", k.ALPHA, k.RPAREN, k.X2):
+        state.press(key)
+    assert to_text(state.display().input).startswith("x²")
+    state = ti()
+    for key in ("TI_DATA", k.ALPHA, k.RPAREN):
+        state.press(key)
+    assert to_text(state.display().input).startswith("x")

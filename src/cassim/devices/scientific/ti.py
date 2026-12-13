@@ -191,11 +191,34 @@ def _set(state: ScientificState, row: int, col: int) -> None:
     apply_settings(state.setup, state.ti_settings)
 
 
-def _own_screen(state: ScientificState, key: str, *, shift: bool) -> bool:
+TYPING_SCREENS = ("ti_data", "ti_table_fx", "ti_table_setup", "ti_table")
+
+
+def _keyboard_variable(state: ScientificState, name: str) -> None:
+    """A computer keyboard's x or y on a screen that takes typing (it sends ALPHA and the
+    fx-82's key, which is `)` or ◂▸ here): the variable, where that screen has a line being
+    typed."""
+    editor = None
+    match state.screen:
+        case "ti_data":
+            editor = state.ti_data_entry
+        case "ti_table_fx":
+            editor = state.ti_table_function
+        case "ti_table_setup" if state.ti_table_row < ti_table.CHOICE_ROW:
+            editor = state.ti_table_entry
+        case "ti_table" if state.ti_table_ask and state.ti_table_cursor[1] == 0:
+            editor = state.ti_table_entry
+    if editor is not None:
+        editor.insert(name)
+
+
+def _own_screen(state: ScientificState, key: str, *, shift: bool, alpha: bool) -> bool:
     """A key on the settings screen, the data editor or the screen that chooses the lists; and
     quit on an error from the home screen, which does nothing (DIVIDE BY 0: emulator check 4,
     E2; clear leaves it)."""
     match state.screen:
+        case screen if alpha and key in ALPHA_VARIABLES and screen in TYPING_SCREENS:
+            _keyboard_variable(state, ALPHA_VARIABLES[key])
         case "error" if key == "TI_QUIT" and state.back == "calc":
             pass
         case "ti_mode":
@@ -221,7 +244,7 @@ def press(  # noqa: PLR0911, PLR0912
     """A key, before the shared state sees it; True when it was handled here."""
     tapping, state.ti_tap = state.ti_tap, -1
     counted, state.ti_op_count = state.ti_op_count, (0, 0)
-    if _own_screen(state, key, shift=shift):
+    if _own_screen(state, key, shift=shift, alpha=alpha):
         return True
     if (
         state.screen == "error"
