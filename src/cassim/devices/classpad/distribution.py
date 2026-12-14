@@ -7,8 +7,8 @@ then its boxes, then its results with the boxes' values after them, and a graph 
 examples are the guide's; the defaults, the error wording, the inverse t, χ² and F tails and the
 graphs' windows are a guess (simulator-todo AI).
 
-The continuous distributions are `core.compat.distributions` (mpmath); the discrete ones are
-worked out here, exactly, from their terms.
+The continuous distributions are `densities` (`math` only: the browser's UI has no mpmath); the
+discrete ones are worked out here, exactly, from their terms.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
-from cassim.core.compat import distributions as dist
 from cassim.device.wizard import Field
+from cassim.devices.classpad import densities as dist
 from cassim.devices.classpad.graph_table import Scales, axes
 from cassim.devices.classpad.statistics import Report, number, shown
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function

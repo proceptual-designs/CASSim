@@ -263,3 +263,56 @@ def test_the_wizard_on_the_handhelds_screen() -> None:
     app.stat.draw_region()
     assert isinstance(app.stat.plot, dist.Graph)
     assert app.stat.report is None
+
+
+# ---- the densities: `math` only, against mpmath -------------------------------------------------
+
+
+def test_the_wizards_load_without_mpmath() -> None:
+    """The app's screens run in the browser's Python, which has no mpmath (the engine's worker
+    has it): the Statistics view must import without it."""
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    code = (
+        "import sys\n"
+        "class Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[0] in ('mpmath', 'sympy'):\n"
+        "            raise ImportError(name)\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "from cassim.devices.classpad import distribution as d\n"
+        "r = d.calculate('Student\\'s t CD', {'lower': '-1', 'upper': '1', 'df': '4'})\n"
+        "print(r.report.rows[0][1])\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "0.626099"
+
+
+@pytest.mark.parametrize("df", [1, 2.5, 4, 10, 30, 120])
+def test_the_densities_agree_with_mpmath(df: float) -> None:
+    from cassim.core.compat import distributions as exact  # noqa: PLC0415
+    from cassim.devices.classpad import densities as mine  # noqa: PLC0415
+
+    for x in (-6.0, -2.5, -0.3, 0.0, 0.7, 1.9, 4.2, 15.0):
+        assert mine.t_cdf(-math.inf, x, df) == pytest.approx(
+            exact.t_cdf(-math.inf, x, df), abs=1e-12
+        )
+        assert mine.t_pdf(x, df) == pytest.approx(exact.t_pdf(x, df), rel=1e-12)
+        assert mine.norm_cdf(-math.inf, x, 1, 2) == pytest.approx(
+            exact.norm_cdf(-math.inf, x, 1, 2), abs=1e-14
+        )
+        if x > 0:
+            assert mine.chi2_cdf(0, x, df) == pytest.approx(exact.chi2_cdf(0, x, df), abs=1e-12)
+            assert mine.chi2_pdf(x, df) == pytest.approx(exact.chi2_pdf(x, df), rel=1e-11)
+            assert mine.f_cdf(0, x, df, 7) == pytest.approx(exact.f_cdf(0, x, df, 7), abs=1e-12)
+            assert mine.f_pdf(x, df, 7) == pytest.approx(exact.f_pdf(x, df, 7), rel=1e-11)
+    for area in (0.001, 0.025, 0.3, 0.5, 0.9, 0.999):
+        assert mine.inv_t(area, df) == pytest.approx(exact.inv_t(area, df), rel=1e-9, abs=1e-12)
+        assert mine.inv_chi2(area, df) == pytest.approx(exact.inv_chi2(area, df), rel=1e-9)
+        assert mine.inv_f(area, df, 7) == pytest.approx(exact.inv_f(area, df, 7), rel=1e-9)
+        assert mine.inv_norm(area, 3, 2) == pytest.approx(exact.inv_norm(area, 3, 2), rel=1e-12)
+    assert mine.norm_cdf(8, 9, 0, 1) == pytest.approx(exact.norm_cdf(8, 9, 0, 1), rel=1e-9)
