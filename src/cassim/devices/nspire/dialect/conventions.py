@@ -37,6 +37,10 @@ CONVENTIONS = Conventions(
     surds_after_variables=True,  # `h^3*√(3)` (emulator check 6, K4)
     integers_before_pi=True,  # `n2·π`, `(2·n1-1)·π/2` (emulator run 6, R6-B2, R6-B3)
     positive_first_beside_exponential=True,  # `(1-x)·ⅇ^(-x)` (emulator run 6, R6-B4)
+    # `π/2·ⅈ`, `√(2)/2·ⅈ`, `ln(3)/2-π/2·ⅈ` (corpus domain.rectangular; decision 0052)
+    imaginary_last=True,
+    # `(x+h)·(x+h-3)` (corpus c6r9.tutorial.define-function; decision 0052)
+    main_variable="x",
     negative_sum_out=True,  # `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4, K7)
     common_log=True,  # `log₁₀(2)`, typed `log(2)` (emulator run 9, R9-A3, R9-A7)
     # bold upright ⅇ, bold italic ⅈ, `undef`; `and`/`or` between conditions; `sin⁻¹`; `ln`

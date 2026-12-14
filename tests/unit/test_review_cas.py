@@ -45,8 +45,8 @@ def test_a_sum_led_by_a_negative_multiple_angle_prints(line: str, text: str) -> 
     [
         ("Define f(x)=x^2+x", "f(-x-1)", "x*(x+1)"),
         ("Define k(x)=x^2-x", "k(1-x)", "x*(x-1)"),
-        ("Define q(x)=x^2-3x", "q(x+h)", "(h+x)*(h+x-3)"),
-        ("Define g(x)=x^2-0.5x", "g(x+h)", "(h+x)^2-0.5*h-0.5*x"),
+        ("Define q(x)=x^2-3x", "q(x+h)", "(x+h)*(x+h-3)"),
+        ("Define g(x)=x^2-0.5x", "g(x+h)", "(x+h)^2-0.5*h-0.5*x"),
     ],
 )
 def test_a_function_at_a_sum_has_no_double_minus(define: str, call: str, text: str) -> None:
@@ -60,8 +60,8 @@ def test_a_negated_negation_is_the_operand() -> None:
 @pytest.mark.parametrize(
     ("line", "text"),
     [
-        ("cSolve(@e^(z)=1+@i,z)", "z=2*ⅈ*@n1*π+ln(2)/2+ⅈ*π/4"),
-        ("cSolve(@e^(z)=@i,z)", "z=2*ⅈ*@n1*π+ⅈ*π/2"),
+        ("cSolve(@e^(z)=1+@i,z)", "z=2*@n1*π*ⅈ+ln(2)/2+π/4*ⅈ"),
+        ("cSolve(@e^(z)=@i,z)", "z=2*@n1*π*ⅈ+π/2*ⅈ"),
     ],
 )
 def test_a_complex_family_keeps_its_offset(line: str, text: str) -> None:

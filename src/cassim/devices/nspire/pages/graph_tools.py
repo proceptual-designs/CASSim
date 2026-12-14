@@ -173,11 +173,16 @@ def zoom(graphs: Graphs, kind: str) -> None:
     elif kind == "fit":
         functions = [graphs.functions[index].compiled for index in plotted(graphs)]
         width = max(round(graphs.viewport_size[0]), 1)
-        graphs.window = zoom_fit(graphs.window, [f for f in functions if f is not None], width)
+        graphs.window = zoom_fit(
+            graphs.window,
+            [f for f in functions if f is not None],
+            width,
+            graphs.scatter_points(),
+        )
     elif kind == "square":
         graphs.window = zoom_square(graphs.window, *graphs.viewport_size)
     elif kind == "data":
-        graphs.window = zoom_data(graphs.window, [])  # no data plots on a Graphs page yet (4d)
+        graphs.window = zoom_data(graphs.window, graphs.scatter_points())
     else:
         start(graphs, Tool(kind))
 

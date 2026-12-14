@@ -90,13 +90,17 @@ def _padded(low: float, high: float) -> tuple[float, float]:
 
 
 def zoom_fit(
-    window: Window, functions: Iterable[Callable[[float], float]], columns: int = 320
+    window: Window,
+    functions: Iterable[Callable[[float], float]],
+    columns: int = 320,
+    points: Sequence[tuple[float, float]] = (),
 ) -> Window:
     """Zoom - Fit: x is kept; y covers every value sampled across the window, padded by 10%.
     (D8: x^2 on -10..10 gives about -10.0012 to 110.0198.) A window with no values is kept.
 
-    TODO(run 6, R6-D3): with a scatter plot on the page, Fit changes x as well (D29: -0.54 to
-    9.54); not built until the case is captured."""
+    With a scatter plot's `points` (R5-D29, R6-D3): alone, Fit is Zoom - Data; with functions,
+    y covers their values over the old window and the points' y, and x is the old window
+    widened by 10% at each side (0.3..8.7 gave -0.54..9.54, -5..20 gave -7.5..22.5)."""
     columns = max(columns, 1)
     xs = [
         window.x_min + index * (window.x_max - window.x_min) / columns
@@ -111,9 +115,14 @@ def zoom_fit(
                 continue
             if math.isfinite(value):
                 values.append(value)
+    if points and not values:
+        return zoom_data(window, points)
     if not values:
         return window
+    values.extend(y for _, y in points)
     low, high = _padded(min(values), max(values))
+    if points:
+        return Window(*_padded(window.x_min, window.x_max), low, high)
     return Window(window.x_min, window.x_max, low, high)
 
 

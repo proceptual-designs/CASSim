@@ -329,9 +329,9 @@
         {
           "say": "Type f(x+h) and press [enter].",
           "do": [{"type": "f(x+h)"}, {"key": "enter"}],
-          "done": {"result": "(h+x)*(h+x-3)"},
+          "done": {"result": "(x+h)*(x+h-3)"},
           "why": "A function takes an expression as readily as a number, as in first principles.",
-          "expect": "(h+x)*(h+x-3)"
+          "expect": "(x+h)*(x+h-3)"
         }
       ],
       "challenge": {
@@ -624,9 +624,9 @@
         {
           "say": "Type 1/z and press [enter].",
           "do": [{"type": "1/z"}, {"key": "enter"}],
-          "done": {"result": "1/5+2*ⅈ/5"},
+          "done": {"result": "1/5+2/5*ⅈ"},
           "why": "The calculator writes the answer in the form a + bi, as multiplying by the conjugate does.",
-          "expect": "1/5+2*ⅈ/5"
+          "expect": "1/5+2/5*ⅈ"
         }
       ],
       "challenge": {
@@ -666,7 +666,7 @@
       ],
       "challenge": {
         "problem": "Find the three cube roots of −27.",
-        "check": "ans=z=-3 or z=3/2+3*√(3)*ⅈ/2 or z=3/2-3*√(3)*ⅈ/2",
+        "check": "ans=z=-3 or z=3/2+3*√(3)/2*ⅈ or z=3/2-3*√(3)/2*ⅈ",
         "answer": [{"type": "cSolve(z^3=-27,z)"}, {"key": "enter"}],
         "hint": "Use cSolve from Algebra, Complex: solve finds only the real root."
       }

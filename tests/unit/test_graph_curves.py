@@ -262,3 +262,47 @@ def test_a_scatter_plot_needs_both_lists() -> None:
     graphs.open_kind(SCATTER)
     graphs.submit(graphs.active_index, "xs")
     assert graphs.functions[graphs.active_index].error == "Enter a list for x and for y."
+
+
+def _scatter_page() -> tuple[AppState, Graphs]:
+    """R6-D3's data: xs 1..8, ys 2..16, as a scatter plot s1."""
+    state, graphs = _graphs_page()
+    session = state.document.problems[0].session
+    session.eval("xs:={1,2,3,4,5,6,7,8}")
+    session.eval("ys:={2,3,5,8,9,12,14,16}")
+    graphs.open_kind(SCATTER)
+    graphs.submit(graphs.active_index, "xs", "ys")
+    return state, graphs
+
+
+def _close(window: Window, *expected: float) -> bool:
+    found = (window.x_min, window.x_max, window.y_min, window.y_max)
+    return all(math.isclose(a, b, abs_tol=0.05) for a, b in zip(found, expected, strict=True))
+
+
+def test_zoom_data_and_fit_take_in_a_scatter_plot() -> None:
+    """R5-D29 and R6-D3: Zoom - Data is the data's ranges padded by 10% at each side; Zoom -
+    Fit with the scatter plot alone does the same, from any window."""
+    state, graphs = _scatter_page()
+    state.run_action("graphs", "zoom:data")
+    assert _close(graphs.window, 0.3, 8.7, 0.6, 17.4)
+    graphs.window = Window(-5, 20, -3, 30)
+    state.run_action("graphs", "zoom:fit")
+    assert _close(graphs.window, 0.3, 8.7, 0.6, 17.4)
+
+
+def test_zoom_fit_with_a_function_and_a_scatter_plot_widens_x() -> None:
+    """R6-D3: x^2 and the scatter plot from x -5..20 give x -7.5..22.5 and y about -40..440;
+    R5-D29: from 0.3..8.7, x -0.54..9.54."""
+    state, graphs = _scatter_page()
+    graphs.submit(0, "x^2")
+    graphs.window = Window(-5, 20, -3, 30)
+    graphs.scene(400, 300)
+    state.run_action("graphs", "zoom:fit")
+    assert math.isclose(graphs.window.y_min, -40.0, abs_tol=0.5)
+    assert math.isclose(graphs.window.y_max, 440.0, abs_tol=0.5)
+    assert (graphs.window.x_min, graphs.window.x_max) == (-7.5, 22.5)
+    graphs.window = Window(0.3, 8.7, 0, 10)
+    state.run_action("graphs", "zoom:fit")
+    assert math.isclose(graphs.window.x_min, -0.54)
+    assert math.isclose(graphs.window.x_max, 9.54)
