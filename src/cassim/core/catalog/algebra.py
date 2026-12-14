@@ -8,7 +8,7 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.settings import variable_key
 from cassim.core.valueops import map_value, raw_of
-from cassim.core.values import Expr, Raw, Shown, Value
+from cassim.core.values import Expr, ListValue, Raw, Shown, Value
 
 
 def _rewrite(function: Callable[[Raw], Raw]) -> Callable[[Host, list[Value]], Value]:
@@ -112,3 +112,62 @@ def _proper_fraction(host: Host, value: Value) -> Value:
 @eager("propFrac", 1, 2)
 def prop_frac(host: Host, args: list[Value]) -> Value:
     return map_value(lambda value: _proper_fraction(host, value), args[0])
+
+
+# ---- Fraction tools and Polynomial tools (Menu ▸ Algebra) -------------------------------------
+
+
+@eager("getNum", 1)
+def get_numerator(host: Host, args: list[Value]) -> Value:
+    """The numerator over a reduced common denominator."""
+    return map_value(lambda v: Expr(cas.numerator_denominator(raw_of(v))[0]), args[0])
+
+
+@eager("getDenom", 1)
+def get_denominator(host: Host, args: list[Value]) -> Value:
+    return map_value(lambda v: Expr(cas.numerator_denominator(raw_of(v))[1]), args[0])
+
+
+def _variable(args: list[Value], index: int) -> Raw | None:
+    return raw_of(args[index]) if len(args) > index else None
+
+
+def _divided(args: list[Value], part: int) -> Value:
+    found = cas.polynomial_division(raw_of(args[0]), raw_of(args[1]), _variable(args, 2))
+    if found is None:
+        raise TIError(errors.ARGUMENT)  # [TBC: the device's message]
+    return Expr(found[part])
+
+
+@eager("polyQuotient", 2, 3)
+def poly_quotient(host: Host, args: list[Value]) -> Value:
+    return _divided(args, 0)
+
+
+@eager("polyRemainder", 2, 3)
+def poly_remainder(host: Host, args: list[Value]) -> Value:
+    return _divided(args, 1)
+
+
+@eager("polyGcd", 2)
+def poly_gcd(host: Host, args: list[Value]) -> Value:
+    found = cas.polynomial_gcd(raw_of(args[0]), raw_of(args[1]))
+    if found is None:
+        raise TIError(errors.ARGUMENT)
+    return Expr(found)
+
+
+@eager("polyCoeffs", 1, 2)
+def poly_coeffs(host: Host, args: list[Value]) -> Value:
+    found = cas.polynomial_coefficients(raw_of(args[0]), _variable(args, 1))
+    if found is None:
+        raise TIError(errors.ARGUMENT)
+    return ListValue(tuple(Expr(item) for item in found))
+
+
+@eager("polyDegree", 1, 2)
+def poly_degree(host: Host, args: list[Value]) -> Value:
+    found = cas.polynomial_degree(raw_of(args[0]), _variable(args, 1))
+    if found is None:
+        raise TIError(errors.ARGUMENT)
+    return Expr(found)

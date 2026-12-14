@@ -1,6 +1,7 @@
 """Conversions (`x▶Base16`, `x▶Polar`, ...), `string`, `expr`, `list▶mat` and `mat▶list`."""
 
 import re
+from collections.abc import Callable
 
 from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, conversion, eager
@@ -256,3 +257,18 @@ def matrix_to_list(host: Host, args: list[Value]) -> Value:
     if not isinstance(args[0], MatrixValue):
         raise TIError(errors.DATA_TYPE)
     return list_of([cell for row in raw_rows(args[0]) for cell in row])
+
+
+# ---- Convert expression (Menu ▸ Algebra) -----------------------------------------------------
+
+
+def _rewrite_as(target: str) -> Callable[[Host, Value, list[Value]], Value]:
+    def run(host: Host, value: Value, args: list[Value]) -> Value:
+        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target)), value)
+
+    return run
+
+
+conversion("exp")(_rewrite_as("exp"))
+conversion("sin")(_rewrite_as("sin"))
+conversion("cos")(_rewrite_as("cos"))

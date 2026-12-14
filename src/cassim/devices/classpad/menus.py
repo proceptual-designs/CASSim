@@ -182,6 +182,15 @@ WORDS = frozenset({"and", "or", "xor", "not", "Define", "DelVar", CLEAR_VARIABLE
 # loading the catalog loads SymPy, which the UI leaves to the engine; a test keeps it in step.
 READY = frozenset(
     [
+        "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "diag",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "mRow",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "mRowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "ref",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "rowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "rowDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "rowNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "absExpand",
         "angle",
         "approx",
