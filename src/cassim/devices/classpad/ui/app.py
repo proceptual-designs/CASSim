@@ -3524,6 +3524,13 @@ class ClassPadApp:
             self._draw_screen_form()
         return form
 
+    def graph_size(self) -> tuple[float, float]:
+        """The lower window's width and height, for another application's graph (Statistics)."""
+        return self._graph_width(), self._graph_height()
+
+    def graph_colours(self) -> dict[str, str]:
+        return _graph_colours(self.theme)
+
     def copy_formula(self, name: str, expression: str) -> None:
         """Calc's Copy Formula: a regression's equation into Graph & Table's line `name`,
         ticked (user's guide p. 138)."""

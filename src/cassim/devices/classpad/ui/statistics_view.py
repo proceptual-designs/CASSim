@@ -6,7 +6,9 @@ engine with its column, `{…}⇒list1`, leaving Main's `ans` alone; what the en
 what the column shows. Calc's commands open `Set Calculation` (a dialog on the screen, or
 Computer view's own) and show `Stat Calculation` with the results (`statistics.Report`).
 
-Graphs (SetGraph, the draw button) are the next slice: their items are greyed.
+SetGraph ▸ Setting... and the toolbar's Set StatGraphs open `Set StatGraphs`; the draw button
+draws the StatGraphs set to Draw under the editor (`statgraph.Plot`), asking a Histogram's
+`Set Interval` first. Esc (or Computer view's Close graph) closes the graph.
 """
 
 from __future__ import annotations
@@ -15,15 +17,20 @@ import contextlib
 from typing import TYPE_CHECKING
 
 import flet as ft
+import flet.canvas as cv
 
+from cassim.app.scene_canvas import layer_shapes
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import statgraph as graphs
 from cassim.devices.classpad import statistics as model
+from cassim.devices.classpad.menus import Choice
 from cassim.devices.classpad.statistics import CAL, NAME, SHOWN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from cassim.device.wizard import Field
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
 ROWS = 8  # data rows drawn at least: the rest scroll
@@ -38,6 +45,12 @@ class StatisticsView:
         self.host = host
         self.editor = model.StatEditor()
         self.report: model.Report | None = None  # Stat Calculation, open on the screen
+        self.graphs = graphs.default_graphs()  # Set StatGraphs' nine
+        self.plot: graphs.Plot | None = None  # the graph under the editor, when it is shown
+        self.regression: tuple[model.Report, dict[str, str]] | None = None  # drawn after OK
+        self.graph_stack = ft.Stack()
+        self.graph_box = ft.Container(self.graph_stack, visible=False)
+        self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
         self.grid = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         self.cal_row = ft.Row(spacing=0)
         self.prompt = ft.Text("", width=56, no_wrap=True)
@@ -55,7 +68,11 @@ class StatisticsView:
                 self.toolbar,
                 ft.Stack(
                     [
-                        ft.Column([self.grid, self.cal_row, self.edit_row], spacing=2, expand=True),
+                        ft.Column(
+                            [self.grid, self.cal_row, self.edit_row, self.graph_box],
+                            spacing=2,
+                            expand=True,
+                        ),
                         self.report_box,
                     ],
                     expand=True,
@@ -67,6 +84,8 @@ class StatisticsView:
         self.menus: list[ft.SubmenuButton] = []
         for label, choices in model.MENUS:
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
+            if label == "SetGraph":
+                self.setgraph_menu = menu
             menu.on_open = lambda _: host.menu_shown(1)
             menu.on_close = lambda _: host.menu_shown(-1)
             host.device_menus[menu] = label  # styled for the screen with the others
@@ -76,16 +95,19 @@ class StatisticsView:
     # ---- drawing ------------------------------------------------------------------------------
 
     def tools(self) -> list[Tool]:
-        """The Stat Editor's toolbar, in the device's order (UG p. 128): the graph buttons are
-        the next slice, greyed."""
+        """The Stat Editor's toolbar, in the device's order (UG p. 128); Computer view adds
+        Close graph while a graph is shown."""
         from cassim.devices.classpad.ui.app import Tool  # noqa: PLC0415 (the app imports this)
 
-        return [
-            Tool("Draw stat graph (not built yet)", None, ft.Icons.SCATTER_PLOT),
+        found = [
+            Tool("Draw stat graph", self.draw_graphs, ft.Icons.SCATTER_PLOT),
             Tool("Graph Editor", lambda: self.host.show_app("graph"), ft.Icons.LIST_ALT),
             Tool("Main", lambda: self.host.show_app("main"), text="√α"),
-            Tool("Set StatGraphs (not built yet)", None, ft.Icons.TUNE),
+            Tool("Set StatGraphs", self.open_setting, ft.Icons.TUNE),
         ]
+        if self.plot is not None and not self.host.device:
+            found.append(Tool("Close graph", self.close_graph, ft.Icons.CLOSE))
+        return found
 
     def draw(self) -> None:
         """The grid, the Cal row and the edit line, for the columns shown."""
@@ -153,6 +175,44 @@ class StatisticsView:
                 for tool in self.tools()
             ]
         self._draw_report()
+        self._draw_graph()
+        self._draw_setgraph_menu()
+
+    def _draw_setgraph_menu(self) -> None:
+        """SetGraph's StatGraph items, each ticked while its Draw is On (How Do I p. 146);
+        built again only when a tick changes."""
+        ticks = tuple(graph.draw for graph in self.graphs)
+        if ticks == self._ticks:
+            return
+        self._ticks = ticks
+        choices = tuple(
+            Choice(f"{'☑' if ticks[n - 1] else '☐'} {choice.label}", choice.action, choice.rule)
+            if (n := _toggled(choice.action))
+            else choice
+            for choice in model.SETGRAPH_MENU
+        )
+        self.setgraph_menu.controls = self.host.menu_choices(choices, self.menu)
+
+    def _draw_graph(self) -> None:
+        """The stat graph under the editor, in its own window, when one is drawn."""
+        host, plot, box = self.host, self.plot, self.graph_box
+        box.visible = plot is not None
+        if plot is None:
+            self.graph_stack.controls = []
+            return
+        width, height = host.graph_size()
+        size = host.plan.px(12) if host.device else 13
+        scene = plot.scene(width, height, label_size=size)
+        colours = host.graph_colours()
+        self.graph_stack.controls = [
+            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
+            for layer in scene.layers
+        ]
+        self.graph_stack.width, self.graph_stack.height = width, height
+        box.height = height
+        box.bgcolor = host.theme.screen
+        box.border = ft.Border.all(1, host.theme.chip_edge)
+        box.border_radius = 0 if host.device else 6
 
     def _draw_report(self) -> None:
         """Stat Calculation on the device's screen: the command, a model's formula, the rows,
@@ -225,6 +285,9 @@ class StatisticsView:
             if key.action in (kb.EXE, kb.ESC, kb.CLEAR):
                 self.close_report()
             return True
+        if key.action == kb.ESC and self.plot is not None:
+            self.close_graph()
+            return True
         steps = {kb.UP: (-1, 0), kb.DOWN: (1, 0), kb.LEFT: (0, -1), kb.RIGHT: (0, 1)}
         action = key.action
         if action in steps:
@@ -257,6 +320,9 @@ class StatisticsView:
                 self.close_report()
                 return True
             return False
+        if name == "Escape" and self.plot is not None:
+            self.close_graph()
+            return True
         steps = {"Arrow Up": (-1, 0), "Arrow Down": (1, 0)}
         if name in steps:
             self.move(down=steps[name][0])
@@ -345,6 +411,12 @@ class StatisticsView:
         """An Edit, Calc or SetGraph item."""
         if action.startswith("calc:"):
             self.open_calc(action.removeprefix("calc:"))
+        elif action == "graph_setting":
+            self.open_setting()
+        elif number := _toggled(action):
+            graph = self.graphs[number - 1]
+            graph.draw = not graph.draw
+            self.host.refresh()
         elif action == "disp_stat":
             if self.editor.last is not None:
                 self.show_report(self.editor.last)
@@ -425,29 +497,67 @@ class StatisticsView:
                 hint=command,
             )
             return form
-        boxes = {
-            f.name: ft.Dropdown(
-                label=f.label,
-                value=f.default,
-                options=[ft.DropdownOption(key=k, text=t) for k, t in f.choices],
-                dense=True,
-            )
-            for f in fields
-        }
+        return self._computer_dialog(f"{model.SET_TITLE}: {command}", fields, check)
+
+    def _computer_dialog(
+        self,
+        title: str,
+        fields: tuple[Field, ...],
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        on_change: Callable[[dict[str, str]], dict[str, str]] | None = None,
+    ) -> ft.AlertDialog:
+        """Computer view's own dialog for `fields`: a drop-down for a choice, a checkbox for a
+        toggle, a text box for the rest. `on_change` gives the boxes' new values after a box
+        changes (Set StatGraphs' tab)."""
+        boxes: dict[str, ft.Dropdown | ft.Checkbox | ft.TextField] = {}
+
+        def values() -> dict[str, str]:
+            found: dict[str, str] = {}
+            for name, box in boxes.items():
+                if isinstance(box, ft.Checkbox):
+                    found[name] = "1" if box.value else "0"
+                else:
+                    found[name] = box.value or ""
+            return found
+
+        def changed(_: object) -> None:
+            if on_change is None:
+                return
+            for name, value in on_change(values()).items():
+                box = boxes[name]
+                if isinstance(box, ft.Checkbox):
+                    box.value = value == "1"
+                else:
+                    box.value = value
+            _update(dialog)
+
+        for f in fields:
+            if f.choices:
+                boxes[f.name] = ft.Dropdown(
+                    label=f.label,
+                    value=f.default,
+                    options=[ft.DropdownOption(key=k, text=t) for k, t in f.choices],
+                    dense=True,
+                    on_select=changed,
+                )
+            elif f.toggle:
+                boxes[f.name] = ft.Checkbox(label=f.label, value=f.default == "1")
+            else:
+                boxes[f.name] = ft.TextField(label=f.label, value=f.default, dense=True)
         problem = ft.Text("", color=self.host.theme.error)
 
         def ok(_: object) -> None:
-            done = check({name: box.value or "" for name, box in boxes.items()})
+            done = check(values())
             if isinstance(done, str):
                 problem.value = done
-                problem.update()
+                _update(problem)
                 return
             self.host.page.pop_dialog()
             done()
 
         dialog = ft.AlertDialog(
             modal=True,
-            title=ft.Text(f"{model.SET_TITLE}: {command}"),
+            title=ft.Text(title),
             content=ft.Column([*boxes.values(), problem], tight=True, spacing=8),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.host.page.pop_dialog()),
@@ -461,6 +571,8 @@ class StatisticsView:
         line = values.get("copy", "Off")
         if report.equation and line != "Off":
             self.host.copy_formula(line, report.equation)
+        if report.curve is not None:
+            self.regression = (report, values)
         self.show_report(report)
 
     def show_report(self, report: model.Report) -> None:
@@ -488,7 +600,118 @@ class StatisticsView:
         self.host.refresh()
 
     def _forget_report(self) -> None:
+        """The report closes; a regression's OK draws its curve over its lists (p. 138)."""
         self.report = None
+        if self.regression is not None:
+            report, values = self.regression
+            self.regression = None
+            self._draw_regression(report, values)
+
+    def _draw_regression(self, report: model.Report, values: dict[str, str]) -> None:
+        """The regression's XList against its YList as a scatter, in StatGraph1's mark, and
+        the fitted curve (which graph the device draws under it is to check, AH7)."""
+        columns = self._columns()
+        xs, ys = columns.get(values.get("xlist", "")), columns.get(values.get("ylist", ""))
+        if not xs or not ys or len(xs) != len(ys):
+            return
+        graph = graphs.StatGraph(
+            draw=True,
+            xlist=values["xlist"],
+            ylist=values["ylist"],
+            mark=self.graphs[0].mark,
+        )
+        drawn = graphs.Drawn(1, graph, tuple(map(float, xs)), tuple(map(float, ys)))
+        self.plot = graphs.Plot([drawn], curve=report.curve)
+        self.host.refresh()
+
+    # ---- the stat graphs ------------------------------------------------------------------------
+
+    def _columns(self) -> graphs.Columns:
+        """Every list the editor holds whose items are all numbers."""
+        found: graphs.Columns = {}
+        for name, items in self.editor.items.items():
+            values = model.numbers(items)
+            if values is not None:
+                found[name] = values
+        return found
+
+    def draw_graphs(self) -> object:
+        """The draw button: the StatGraphs set to Draw, after Set Interval for a Histogram or
+        Broken graph (p. 132)."""
+        try:
+            drawn = graphs.gather(self.graphs, self._columns())
+        except ValueError as error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
+            return None
+        binned = [item for item in drawn if item.graph.kind in graphs.BINNED]
+        if not binned:
+            self._show_plot(graphs.Plot(drawn))
+            return None
+        interval = graphs.default_interval(binned[0].xs)
+        fields = graphs.interval_fields(interval)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            start, step = model.number(values["start"]), model.number(values["step"])
+            if start is None or step is None or not step > 0:
+                return "Invalid data"
+            chosen = graphs.Interval(float(start), float(step))
+            intervals = {item.number: chosen for item in binned}
+            return lambda: self._show_plot(graphs.Plot(drawn, intervals))
+
+        if self.host.device:
+            return self.host.open_screen(
+                graphs.INTERVAL_TITLE, fields, check, elsewhere=lambda _: self.draw_graphs()
+            )
+        return self._computer_dialog(graphs.INTERVAL_TITLE, fields, check)
+
+    def _show_plot(self, plot: graphs.Plot) -> None:
+        self.plot = plot
+        self.host.refresh()
+
+    def close_graph(self) -> None:
+        self.plot = None
+        self.host.refresh()
+
+    def open_setting(self, number: int = 1) -> object:
+        """Set StatGraphs: a tab for each StatGraph, here a StatGraph box whose choice shows
+        that one's settings; what is changed on each is kept until OK (pp. 130-131)."""
+        lists = self.editor.names
+        edited = {n: graphs.setting_values(g, n, lists) for n, g in enumerate(self.graphs, 1)}
+        shown = [number]
+
+        def switch(values: dict[str, str]) -> dict[str, str]:
+            """A box changed: on a new tab, the old one's values are kept and the new one's
+            come back."""
+            chosen = int(values.get("graph", shown[0]))
+            edited[shown[0]] = {**values, "graph": str(shown[0])}
+            if chosen != shown[0]:
+                shown[0] = chosen
+                return {**edited[chosen], "graph": str(chosen)}
+            return values
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            switch(values)
+            return lambda: self._set_graphs(edited)
+
+        fields = graphs.setting_fields(self.graphs[number - 1], number, lists)
+        if self.host.device:
+            form = self.host.open_screen(
+                graphs.SET_TITLE, fields, check, elsewhere=lambda _: self.open_setting(shown[0])
+            )
+
+            def on_change(values: dict[str, str]) -> None:
+                form.values.update(switch(values))
+
+            form.on_change = on_change
+            return form
+        return self._computer_dialog(graphs.SET_TITLE, fields, check, on_change=switch)
+
+    def _set_graphs(self, edited: dict[int, dict[str, str]]) -> None:
+        self.graphs = [
+            graphs.apply_setting(graph, edited[number])
+            for number, graph in enumerate(self.graphs, 1)
+        ]
+        self.host.refresh()
 
     # ---- the document ---------------------------------------------------------------------------
 
@@ -503,11 +726,22 @@ class StatisticsView:
             kept["lists"] = lists
         if editor.formulas:
             kept["formulas"] = dict(editor.formulas)
+        settings = [graph.to_dict() for graph in self.graphs]
+        if settings != [graph.to_dict() for graph in graphs.default_graphs()]:
+            kept["graphs"] = settings
         return kept
 
     async def load(self, kept: dict[str, object]) -> None:
         """A document's lists stored on the engine again, and its columns shown."""
         self.editor = editor = model.StatEditor()
+        self.plot = None
+        self.graphs = graphs.default_graphs()
+        settings = kept.get("graphs")
+        if isinstance(settings, list) and len(settings) == graphs.GRAPHS:
+            self.graphs = [
+                graphs.StatGraph.from_dict(item) if isinstance(item, dict) else graphs.StatGraph()
+                for item in settings
+            ]
         columns = kept.get("columns")
         if isinstance(columns, list) and all(isinstance(n, str) for n in columns) and columns:
             editor.names = list(columns)
@@ -520,6 +754,17 @@ class StatisticsView:
                 if isinstance(items, list) and all(isinstance(i, str) for i in items):
                     await self._store(name, items)
         await self.reload()
+
+
+def _update(control: ft.Control) -> None:
+    with contextlib.suppress(RuntimeError):  # not on a page (a test)
+        control.update()
+
+
+def _toggled(action: str) -> int:
+    """The StatGraph a SetGraph item turns on or off (1 to 9), or 0 for another item."""
+    prefix, _, number = action.partition(":")
+    return int(number) if prefix == "graph_toggle" else 0
 
 
 def _item(editor: model.StatEditor, name: str, row: int) -> str:
