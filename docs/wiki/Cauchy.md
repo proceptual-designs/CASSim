@@ -80,8 +80,10 @@ Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 
 - **Calc** types the cell functions `row`, `col`, `count` and `cellif`, and the list functions such as `mean`, `sum` and `stdDev`, into the edit box.
 - **Edit** has Cut, Copy and Paste (one cell copied pastes into every cell of a selected range), Delete ▸ Cells, Select ▸ Goto Cell and Select Range, and Fill ▸ **Fill Range** (a value or formula into a range) and **Fill Sequence** (an expression such as `x^2` for x from Low to High, down a column). Drag across cells to select a range.
 - **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
+- **Graph** draws the selected cells in a graph window under the sheet: Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker. Each column is a series (Column Series), or each row (Row Series). Scatter takes the first series as x and plots each other one against it; Pie and Histogram use the first series; Box Whisker draws a box for each. On a computer, **Close graph** closes it.
+- **Calc ▸ One-Variable, Two-Variable and Regression** work on the selected columns, as Statistics' do: one column (and a second for frequencies) for One-Variable, two (and a third for frequencies) for the others. A regression is drawn over the data's scatter.
 
-Not built yet: the Spreadsheet's graphs and its Calc statistics, Import and Export, Insert and Delete Rows and Columns, Sort and Search, cell styles and number formats, and the Cell Viewer.
+Not built yet: the stacked graphs, dragging a graph's points, the graph window's own menus, Calc's Test, Interval and Distribution and its result output to the sheet, Import and Export, Insert and Delete Rows and Columns, Sort and Search, cell styles and number formats, and the Cell Viewer.
 
 ## Tutorials
 
@@ -106,7 +108,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Financial and the rest): Financial is next. In the Spreadsheet, its graphs and Calc statistics. In Statistics, the χ² tests and the ANOVAs.
+- The other applications (Financial and the rest): Financial is next. In the Spreadsheet, the stacked graphs and Calc's tests. In Statistics, the χ² tests and the ANOVAs.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 

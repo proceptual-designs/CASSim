@@ -225,52 +225,10 @@ class StatisticsView:
         box.visible = report is not None and self.host.device
         if report is None or not self.host.device:
             return
-        theme, px = self.host.theme, self.host.plan.px
-        lines: list[ft.Control] = [ft.Text(report.command, size=px(13), color=theme.screen_text)]
-        if report.formula:
-            lines.append(ft.Text(report.formula, size=px(13), color=theme.screen_text))
-        lines += [
-            ft.Text(f"{label} ={value}", size=px(13), color=theme.screen_text)
-            for label, value in report.rows
-        ]
-        box.content = ft.Container(
-            ft.Column(
-                [
-                    ft.Container(
-                        ft.Text(model.TITLE, size=px(13), color=theme.ctrl_on_text),
-                        bgcolor=theme.ctrl_on,
-                        padding=ft.Padding.symmetric(horizontal=6, vertical=2),
-                    ),
-                    ft.Column(lines, spacing=2, scroll=ft.ScrollMode.AUTO, expand=True),
-                    ft.Row(
-                        [
-                            *(
-                                [
-                                    ft.OutlinedButton(
-                                        "Draw",
-                                        on_click=lambda _: self.draw_region(),
-                                        style=ft.ButtonStyle(color=theme.screen_text),
-                                    )
-                                ]
-                                if self.region is not None
-                                else []
-                            ),
-                            ft.OutlinedButton(
-                                "OK",
-                                on_click=lambda _: self.close_report(),
-                                style=ft.ButtonStyle(color=theme.screen_text),
-                            ),
-                        ],
-                        alignment=ft.MainAxisAlignment.CENTER,
-                    ),
-                ],
-                spacing=4,
-            ),
-            bgcolor=theme.screen,
-            border=ft.Border.all(1, theme.screen_text),
-            padding=px(4),
-            margin=ft.Margin.symmetric(horizontal=px(12), vertical=px(8)),
-        )
+        buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
+        if self.region is not None:
+            buttons.insert(0, ("Draw", self.draw_region))
+        box.content = report_card(self.host, report, buttons)
 
     # ---- the cursor and the edit line ------------------------------------------------------------
 
@@ -540,22 +498,10 @@ class StatisticsView:
         if self.host.device:
             self.host.refresh()
             return
-        lines: list[ft.Control] = [ft.Text(report.command, weight=ft.FontWeight.W_600)]
-        if report.formula:
-            lines.append(ft.Text(report.formula))
-        lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in report.rows]
-        draw = (
-            [ft.TextButton("Draw graph", on_click=lambda _: self.draw_region())]
-            if self.region is not None
-            else []
-        )
-        dialog = ft.AlertDialog(
-            title=ft.Text(model.TITLE),
-            content=ft.Column(lines, tight=True, spacing=4, scroll=ft.ScrollMode.AUTO),
-            actions=[*draw, ft.TextButton("OK", on_click=lambda _: self.close_report())],
-            on_dismiss=lambda _: self._forget_report(),
-        )
-        self.host.page.show_dialog(dialog)
+        buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
+        if self.region is not None:
+            buttons.insert(0, ("Draw graph", self.draw_region))
+        report_dialog(self.host, report, buttons, self._forget_report)
 
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:
@@ -911,3 +857,66 @@ def _cal_text(editor: model.StatEditor, name: str) -> str:
     """The Cal row: `Cal▶`, or the formula in quotes cut short (How Do I p. 141)."""
     formula = editor.formulas.get(name)
     return "Cal▶" if formula is None else _short(f'"{formula}', 6)
+
+
+def report_card(
+    host: ClassPadApp, report: model.Report, buttons: list[tuple[str, Callable[[], object]]]
+) -> ft.Container:
+    """Stat Calculation on the device's screen: the command, a model's formula, the rows and
+    the buttons (UG p. 134)."""
+    theme, px = host.theme, host.plan.px
+    lines: list[ft.Control] = [ft.Text(report.command, size=px(13), color=theme.screen_text)]
+    if report.formula:
+        lines.append(ft.Text(report.formula, size=px(13), color=theme.screen_text))
+    lines += [
+        ft.Text(f"{label} ={value}", size=px(13), color=theme.screen_text)
+        for label, value in report.rows
+    ]
+    return ft.Container(
+        ft.Column(
+            [
+                ft.Container(
+                    ft.Text(model.TITLE, size=px(13), color=theme.ctrl_on_text),
+                    bgcolor=theme.ctrl_on,
+                    padding=ft.Padding.symmetric(horizontal=6, vertical=2),
+                ),
+                ft.Column(lines, spacing=2, scroll=ft.ScrollMode.AUTO, expand=True),
+                ft.Row(
+                    [
+                        ft.OutlinedButton(
+                            label,
+                            on_click=lambda _, act=act: act(),
+                            style=ft.ButtonStyle(color=theme.screen_text),
+                        )
+                        for label, act in buttons
+                    ],
+                    alignment=ft.MainAxisAlignment.CENTER,
+                ),
+            ],
+            spacing=4,
+        ),
+        bgcolor=theme.screen,
+        border=ft.Border.all(1, theme.screen_text),
+        padding=px(4),
+        margin=ft.Margin.symmetric(horizontal=px(12), vertical=px(8)),
+    )
+
+
+def report_dialog(
+    host: ClassPadApp,
+    report: model.Report,
+    buttons: list[tuple[str, Callable[[], object]]],
+    on_dismiss: Callable[[], object],
+) -> None:
+    """Stat Calculation as Computer view's dialog."""
+    lines: list[ft.Control] = [ft.Text(report.command, weight=ft.FontWeight.W_600)]
+    if report.formula:
+        lines.append(ft.Text(report.formula))
+    lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in report.rows]
+    dialog = ft.AlertDialog(
+        title=ft.Text(model.TITLE),
+        content=ft.Column(lines, tight=True, spacing=4, scroll=ft.ScrollMode.AUTO),
+        actions=[ft.TextButton(label, on_click=lambda _, act=act: act()) for label, act in buttons],
+        on_dismiss=lambda _: on_dismiss(),
+    )
+    host.page.show_dialog(dialog)
