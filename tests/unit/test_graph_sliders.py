@@ -166,7 +166,7 @@ def test_the_sliders_menu_minimizes_and_deletes() -> None:
         ("Move", False),
         ("Settings...", True),
         ("Minimize", True),
-        ("Animate", False),
+        ("Animate", True),
         ("Delete", True),
     ]
     graph_sliders.perform(graphs, "slider_minimize:a")
@@ -234,3 +234,25 @@ def test_a_slider_is_drawn_over_the_plot_with_its_name_track_and_ends() -> None:
     handler = cast("Callable[[object], None]", name.on_secondary_tap_down)
     handler(None)
     assert actions[-1] == ("context_menu", "graphs_context_slider:a")
+
+
+def test_animate_runs_to_an_end_and_back_until_stopped() -> None:
+    """graphs3 D16: Animate ran a from 1 toward -5 and back; the item then read Stop animate."""
+    _, graphs = _graphs_page()
+    graphs.submit(0, "a*x")
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graph_sliders.perform(graphs, "slider_animate:a")
+    assert graph_sliders.animating(graphs)
+    menu = graph_context.menu(graphs, "slider:a")
+    assert menu is not None
+    assert menu.items[3].label == "Stop animate"
+    seen = []
+    for _ in range(9):
+        graph_sliders.perform(graphs, "slider_tick")
+        seen.append(graphs.sliders[0].value)
+    assert seen == [0.0, -1.0, -2.0, -3.0, -4.0, -5.0, -4.0, -3.0, -2.0]
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(1.0) == -2.0  # the graph follows
+    graph_sliders.perform(graphs, "slider_animate:a")
+    assert not graph_sliders.animating(graphs)

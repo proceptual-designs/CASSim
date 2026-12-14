@@ -9,7 +9,9 @@ sliders on the page, as the device does.
 
 Guessed, to check on the emulator (simulator-todo AE): the automatic step is a tenth of the
 range; a value typed outside the range widens it; the slider's place is a share of the plot.
-Not built: Animate, Move by keys or menu, the vertical style.
+Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
+D16: from 1 toward -5 and back); its pace is CASSim's. Not built: Move by keys or menu, the
+vertical style.
 """
 
 from __future__ import annotations
@@ -61,6 +63,8 @@ class Slider:
     show_variable: bool = True
     show_scale: bool = True
     place: tuple[float, float] = SPOTS["offer"]  # its top left, as shares of the plot
+    # Animate: the step it moves by each tick, +1 or -1 strides; 0 while still (graphs3 D16)
+    animating: int = 0
 
     @property
     def stride(self) -> float:
@@ -274,10 +278,14 @@ def perform(graphs: Graphs, argument: str) -> bool:
     elif verb == "slider_value":
         variable, _, value = rest.rpartition(":")
         set_value(graphs, variable, float(value))
-    elif verb == "slider_minimize":
+    elif verb in ("slider_minimize", "slider_animate"):
         slider = find(graphs, rest)
-        if slider is not None:
+        if slider is not None and verb == "slider_minimize":
             slider.minimized = not slider.minimized
+        elif slider is not None:
+            slider.animating = 0 if slider.animating else -1  # downwards first, as on D16
+    elif verb == "slider_tick":
+        tick(graphs)
     elif verb == "slider_delete":
         graphs.sliders[:] = [slider for slider in graphs.sliders if slider.variable != rest]
     elif verb == "slider_place":
@@ -289,6 +297,25 @@ def perform(graphs: Graphs, argument: str) -> bool:
     else:
         return False
     return True
+
+
+ANIMATION_TICK = 0.4  # seconds between an animated slider's steps (CASSim's pace)
+
+
+def animating(graphs: Graphs) -> bool:
+    return any(slider.animating for slider in graphs.sliders)
+
+
+def tick(graphs: Graphs) -> None:
+    """One step of every animated slider, turning back at each end."""
+    for slider in graphs.sliders:
+        if not slider.animating:
+            continue
+        value = slider.value + slider.animating * slider.stride
+        if not slider.minimum - 1e-9 <= value <= slider.maximum + 1e-9:
+            slider.animating = -slider.animating
+            value = slider.value + slider.animating * slider.stride
+        set_value(graphs, slider.variable, value)
 
 
 def _create(graphs: Graphs, index: int, names: list[str]) -> None:

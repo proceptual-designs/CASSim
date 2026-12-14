@@ -48,7 +48,7 @@ from cassim.device.menu import MenuItem
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import check_app, loads
-from cassim.devices.nspire.pages import PAGES, graph_drag
+from cassim.devices.nspire.pages import PAGES, graph_drag, graph_sliders
 from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
@@ -226,6 +226,8 @@ def cassim_items(offers: BrowserOffers, app: AppMenu) -> tuple[MenuItem, ...]:
 
 class App:
     """Wires the state to the views: the top bar, the screen, the keypad and the sidebar."""
+
+    _animating = False  # a slider animation task is running
 
     draining = False  # running the keys typed while the engine worked
     landscape: bool | None = None  # the window's shape at the last resize
@@ -560,6 +562,10 @@ class App:
 
     def refresh(self) -> None:
         start = time.perf_counter()
+        graphs = self.state.graphs
+        if graphs is not None and graph_sliders.animating(graphs) and not self._animating:
+            self._animating = True
+            self.page.run_task(self.animate)
         self.state.prepare()  # a sheet takes the engine's replies first
         self.state.doc_title = self.doc_title()
         self.autosave()
@@ -712,6 +718,23 @@ class App:
             print("CASSIM: RESULT " + shown if finished else "CASSIM: CANCELLED", flush=True)
         self.status.value = "" if finished else "Cancelled"
         self.refresh()
+
+    async def animate(self) -> None:
+        """Step the page's animated sliders while any runs (graphs3 D16), a step when the
+        engine has drawn the last."""
+        try:
+            while True:
+                await asyncio.sleep(graph_sliders.ANIMATION_TICK)
+                graphs = self.state.graphs
+                if graphs is None or not graph_sliders.animating(graphs):
+                    return
+                if self.runner is not None and not self.runner.idle:
+                    continue
+                self.state.run_action("graphs", "slider_tick")
+                self.refresh()
+                self.kick()
+        finally:
+            self._animating = False
 
     async def run_sync(self) -> None:
         assert self.runner is not None

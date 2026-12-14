@@ -20,7 +20,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 
 Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
-- **Graphs:** a scatter plot of an expression such as `2*xs` (list names and typed lists work), a template's letters as boxes to fill in (they are typed over for now), sequence graphs, tracing or analysing a parametric, polar or relation graph, differential equations, animating a slider, and a table from a spreadsheet
+- **Graphs:** a scatter plot of an expression such as `2*xs` (list names and typed lists work), a template's letters as boxes to fill in (they are typed over for now), sequence graphs, tracing or analysing a parametric, polar or relation graph, differential equations, a vertical slider, and a table from a spreadsheet
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
 - TI-Basic programs (the Program Editor page) and the library functions (`mm_`, `sm_`, `gm_`)
 - Python and pseudocode pages inside a Noether document (the separate Pseudocode & Python app works now)
