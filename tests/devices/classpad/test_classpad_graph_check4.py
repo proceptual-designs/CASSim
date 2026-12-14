@@ -4,6 +4,7 @@ line with Grid off, the line styles' patterns, Zoom ▸ Round and the Graph Edit
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 from typing import Any
 
@@ -359,3 +360,64 @@ def test_a_boundary_off_screen_shades_the_whole_column(
     app.choose_graph_type(kind)
     typed(app, "y9", expression)
     assert low <= shaded_area(app) <= high
+
+
+def _inside(point: tuple[float, float], polygon: tuple[tuple[float, float], ...]) -> bool:
+    x, y = point
+    found = False
+    for (x1, y1), (x2, y2) in zip(polygon, (*polygon[1:], polygon[0]), strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            found = not found
+    return found
+
+
+def _shaded_at(app: ClassPadApp, x: float, y: float, look: GraphFormat) -> bool:
+    app.graph.draw()
+    window = app.graph.window
+    point = window.to_screen(x, y, 308, 184)
+    layer = app.graph.scene(308, 184, look=look).layer("curves")
+    assert layer is not None
+    return any(_inside(point, s.points) for s in layer.shapes if isinstance(s, Fill))
+
+
+def test_inequality_plot_intersection_shades_only_where_every_inequality_holds() -> None:
+    """Simon (Q10, 2026-12-13): Graph Format's Inequality Plot. Union (the start) shades each
+    region; Intersection only where y1>x² and y2<x both hold; with an x inequality too."""
+    app = started()
+    app.show_app("graph")
+    app.graph.window = Window(-7.7, 7.7, -4.6, 4.6)
+    app._graph_focus("y1")
+    app.choose_graph_type("y>")
+    typed(app, "y1", "x^2")
+    app._graph_focus("y2")
+    app.choose_graph_type("y<")
+    typed(app, "y2", "x")
+    union, both = GraphFormat(), GraphFormat(inequality="intersection")
+    assert _shaded_at(app, 0.5, 0.4, union)
+    assert _shaded_at(app, 0.0, 3.0, union)  # above the parabola only
+    assert _shaded_at(app, 0.5, 0.4, both)
+    assert not _shaded_at(app, 0.0, 3.0, both)
+    assert not _shaded_at(app, 3.0, -2.0, both)  # below the line only
+    app._graph_focus("y3")
+    app.choose_graph_type("x>")
+    typed(app, "y3", "0.7")
+    assert not _shaded_at(app, 0.5, 0.4, both)  # left of x=0.7
+    assert _shaded_at(app, 0.85, 0.8, both)
+
+
+def test_inequality_plot_is_in_graph_format_and_kept_in_a_document() -> None:
+    """Inequality Plot sits after Grid in Graph Format, and a document keeps it."""
+    app = started()
+    dialog: Any = app.open_graph_format()
+    content: Any = dialog.content
+    assert content.controls[2].label == "Inequality Plot"
+    assert content.controls[2].value == "union"
+    content.controls[2].value = "intersection"
+    ok: Any = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.graph_format.inequality == "intersection"
+    kept = json.loads(app._dump("T", compact=False))
+    assert kept["graph_table"]["graph_format"] == {"inequality": "intersection"}
+    assert document.loads(app._dump("T")).graph_format.inequality == "intersection"
+    with pytest.raises(document.DocumentFileError):
+        document._graph_format({"graph_format": {"inequality": "both"}})

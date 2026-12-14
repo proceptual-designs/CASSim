@@ -2,6 +2,12 @@
 
 CASSim aims to be close enough not to confuse a student or teacher (decision 0028 and the SRS). Where it differs from a device on purpose, the choice is listed here with its reason and evidence (decision 0052). Add a row in the same commit as the change; remove it if the choice is reversed. Evidence files are in the evidence repository.
 
+## Cauchy (ClassPad)
+
+| What | The device | CASSim, and why | Evidence |
+|---|---|---|---|
+| Inequality shading | A 50% checkerboard of the line's full colour; an overlap shows the later line's dots | A pale blend of the line's colour, where overlaps mix and stand out; Graph Format's Inequality Plot ▸ Intersection shows the overlap alone, as on the device (Simon, 2026-12-13) | check 4, Q10 |
+
 ## Noether (TI-Nspire)
 
 | What | The device | CASSim, and why | Evidence |
