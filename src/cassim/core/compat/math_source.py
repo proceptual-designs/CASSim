@@ -7,6 +7,10 @@ import math
 from collections.abc import Callable
 from typing import cast
 
+# A compiled source's arguments, in order: x, then a relation's y, then more (a ClassPad
+# sequence's terms, which are in n, aₙ, aₙ₊₁, bₙ and the rest)
+ARGUMENTS = ("x", "y", "z", "u", "v", "w", "s", "t")
+
 _MATH_NAMES = frozenset(
     {
         "sin",
@@ -119,3 +123,17 @@ def compile_relation_source(source: str) -> Callable[[float, float], float]:
     code = compile(tree, "<cassim-relation>", "eval")
     compiled = eval(code, {"__builtins__": {}, "math": math, "min": min, "max": max}, {})
     return cast(Callable[[float, float], float], compiled)
+
+
+def compile_many_source(source: str, count: int) -> Callable[..., float]:
+    """Compile a checked math expression in the first `count` of `ARGUMENTS`, with no
+    builtins or ambient globals."""
+    if not 1 <= count <= len(ARGUMENTS):
+        msg = f"a graph expression has 1 to {len(ARGUMENTS)} variables"
+        raise ValueError(msg)
+    names = ARGUMENTS[:count]
+    check_math_source(source, names)
+    tree = ast.parse(f"lambda {', '.join(names)}: ({source})", mode="eval")
+    code = compile(tree, "<cassim-many>", "eval")
+    compiled = eval(code, {"__builtins__": {}, "math": math, "min": min, "max": max}, {})
+    return cast(Callable[..., float], compiled)

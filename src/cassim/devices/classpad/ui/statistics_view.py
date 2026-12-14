@@ -524,66 +524,7 @@ class StatisticsView:
         check: Callable[[dict[str, str]], str | Callable[[], object]],
         on_change: Callable[[dict[str, str]], dict[str, str]] | None = None,
     ) -> ft.AlertDialog:
-        """Computer view's own dialog for `fields`: a drop-down for a choice, a checkbox for a
-        toggle, a text box for the rest. `on_change` gives the boxes' new values after a box
-        changes (Set StatGraphs' tab)."""
-        boxes: dict[str, ft.Dropdown | ft.Checkbox | ft.TextField] = {}
-
-        def values() -> dict[str, str]:
-            found: dict[str, str] = {}
-            for name, box in boxes.items():
-                if isinstance(box, ft.Checkbox):
-                    found[name] = "1" if box.value else "0"
-                else:
-                    found[name] = box.value or ""
-            return found
-
-        def changed(_: object) -> None:
-            if on_change is None:
-                return
-            for name, value in on_change(values()).items():
-                box = boxes[name]
-                if isinstance(box, ft.Checkbox):
-                    box.value = value == "1"
-                else:
-                    box.value = value
-            _update(dialog)
-
-        for f in fields:
-            if f.choices:
-                boxes[f.name] = ft.Dropdown(
-                    label=f.label,
-                    value=f.default,
-                    options=[ft.DropdownOption(key=k, text=t) for k, t in f.choices],
-                    dense=True,
-                    on_select=changed,
-                )
-            elif f.toggle:
-                boxes[f.name] = ft.Checkbox(label=f.label, value=f.default == "1")
-            else:
-                boxes[f.name] = ft.TextField(label=f.label, value=f.default, dense=True)
-        problem = ft.Text("", color=self.host.theme.error)
-
-        def ok(_: object) -> None:
-            done = check(values())
-            if isinstance(done, str):
-                problem.value = done
-                _update(problem)
-                return
-            self.host.page.pop_dialog()
-            done()
-
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=ft.Text(title),
-            content=ft.Column([*boxes.values(), problem], tight=True, spacing=8),
-            actions=[
-                ft.TextButton("Cancel", on_click=lambda _: self.host.page.pop_dialog()),
-                ft.TextButton("OK", on_click=ok),
-            ],
-        )
-        self.host.page.show_dialog(dialog)
-        return dialog
+        return computer_dialog(self.host, title, fields, check, on_change)
 
     def _calculated(self, report: model.Report, values: dict[str, str]) -> None:
         line = values.get("copy", "Off")
@@ -874,6 +815,75 @@ class StatisticsView:
                 if isinstance(items, list) and all(isinstance(i, str) for i in items):
                     await self._store(name, items)
         await self.reload()
+
+
+def computer_dialog(
+    host: ClassPadApp,
+    title: str,
+    fields: tuple[Field, ...],
+    check: Callable[[dict[str, str]], str | Callable[[], object]],
+    on_change: Callable[[dict[str, str]], dict[str, str]] | None = None,
+) -> ft.AlertDialog:
+    """Computer view's own dialog for `fields`: a drop-down for a choice, a checkbox for a
+    toggle, a text box for the rest. `on_change` gives the boxes' new values after a box
+    changes (Set StatGraphs' tab)."""
+    boxes: dict[str, ft.Dropdown | ft.Checkbox | ft.TextField] = {}
+
+    def values() -> dict[str, str]:
+        found: dict[str, str] = {}
+        for name, box in boxes.items():
+            if isinstance(box, ft.Checkbox):
+                found[name] = "1" if box.value else "0"
+            else:
+                found[name] = box.value or ""
+        return found
+
+    def changed(_: object) -> None:
+        if on_change is None:
+            return
+        for name, value in on_change(values()).items():
+            box = boxes[name]
+            if isinstance(box, ft.Checkbox):
+                box.value = value == "1"
+            else:
+                box.value = value
+        _update(dialog)
+
+    for f in fields:
+        if f.choices:
+            boxes[f.name] = ft.Dropdown(
+                label=f.label,
+                value=f.default,
+                options=[ft.DropdownOption(key=k, text=t) for k, t in f.choices],
+                dense=True,
+                on_select=changed,
+            )
+        elif f.toggle:
+            boxes[f.name] = ft.Checkbox(label=f.label, value=f.default == "1")
+        else:
+            boxes[f.name] = ft.TextField(label=f.label, value=f.default, dense=True)
+    problem = ft.Text("", color=host.theme.error)
+
+    def ok(_: object) -> None:
+        done = check(values())
+        if isinstance(done, str):
+            problem.value = done
+            _update(problem)
+            return
+        host.page.pop_dialog()
+        done()
+
+    dialog = ft.AlertDialog(
+        modal=True,
+        title=ft.Text(title),
+        content=ft.Column([*boxes.values(), problem], tight=True, spacing=8),
+        actions=[
+            ft.TextButton("Cancel", on_click=lambda _: host.page.pop_dialog()),
+            ft.TextButton("OK", on_click=ok),
+        ],
+    )
+    host.page.show_dialog(dialog)
+    return dialog
 
 
 def _update(control: ft.Control) -> None:
