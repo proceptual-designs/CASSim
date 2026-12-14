@@ -15,7 +15,7 @@ import json
 import math
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cassim import devices
@@ -58,6 +58,7 @@ class Saved:
     scales: tuple[float, float] | None = None  # View Window's x and y scales
     graph_format: GraphFormat = START_FORMAT  # Axes, Grid and Labels
     theta: tuple[float, float, float] | None = None  # View Window's tθ min, max and step
+    statistics: dict[str, Any] = field(default_factory=dict)  # the Stat Editor's lists
 
     @property
     def labels(self) -> bool:
@@ -106,6 +107,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     scales: tuple[float, float] | None = None,
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
+    statistics: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -132,6 +134,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     if kept:  # only what differs from the device's start
         graph_table["graph_format"] = kept
     document["graph_table"] = graph_table
+    if statistics:  # the Statistics application's lists, columns and Cal formulas
+        document["statistics"] = statistics
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -184,7 +188,14 @@ def loads(text: str) -> Saved:
         _scales(part),
         _graph_format(part),
         _theta(part),
+        _statistics(data.get("statistics")),
     )
+
+
+def _statistics(part: object) -> dict[str, Any]:
+    """The Statistics application's part, if the document has one (checked when it is
+    loaded: `StatisticsView.load` takes only names and text)."""
+    return dict(part) if isinstance(part, dict) else {}
 
 
 def _theta(part: object) -> tuple[float, float, float] | None:

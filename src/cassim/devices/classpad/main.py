@@ -130,11 +130,13 @@ class Calculator:
         self.session.accept(sent, reply)
         return reply
 
-    async def evaluate(self, entry: str) -> Result:
+    async def evaluate(self, entry: str, *, keep_ans: bool = False) -> Result:
         """`entry`'s result. Raises `asyncio.CancelledError` if Cancel ended it. A sequence's
-        terms, `aₙ₊₁`, go to the engine as calls, `a(n+1)`."""
+        terms, `aₙ₊₁`, go to the engine as calls, `a(n+1)`. With `keep_ans`, `ans` stays as
+        it was (the Statistics app's cells and lists are not Main's results)."""
+        op = eval_op(sequences.as_calls(entry), approximate=False, keep_ans=keep_ans)
         try:
-            reply = await self._send([eval_op(sequences.as_calls(entry), approximate=False)])
+            reply = await self._send([op])
         except EngineError as error:
             return Result(str(error), "", None, str(error))
         found = reply["result"]

@@ -1,0 +1,386 @@
+"""Cauchy's Statistics application (slice 8f): the Stat Editor, Calc's One-Variable,
+Two-Variable and regressions, and the lists kept in the document (FR-STAT-001, FR-STAT-002).
+
+The forms and orders are from the ClassPad II user's guide and How Do I book; the emulator
+checks are rows AG in the evidence repository's simulator-todo.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from fractions import Fraction
+from typing import Any
+
+import pytest
+from tests.devices.classpad.test_classpad_main import started, type_entry
+
+from cassim.devices.classpad import statistics as model
+from cassim.devices.classpad.statistics import CAL, NAME
+from cassim.devices.classpad.ui.app import STAT_APP, ClassPadApp
+
+SQUARES = [Fraction(n * n) for n in range(1, 9)]  # 1, 4, 9, ..., 64
+
+
+def rows(report: model.Report) -> dict[str, str]:
+    return dict(report.rows)
+
+
+# ---- the calculations ---------------------------------------------------------------------------
+
+
+def test_one_variable_rows_in_the_device_order_with_school_quartiles() -> None:
+    """FR-STAT-001: the order of How Do I p. 59; Q1 and Q3 are the medians of the halves."""
+    report = model.one_variable(SQUARES)
+    assert [label for label, _ in report.rows] == [
+        "x̄", "Σx", "Σx²", "σx", "sx", "n", "minX", "Q₁", "Med", "Q₃", "maxX",
+        "Mode", "ModeN", "ModeF",
+    ]  # fmt: skip
+    found = rows(report)
+    assert (found["x̄"], found["Σx"], found["Σx²"], found["n"]) == ("25.5", "204", "8772", "8")
+    assert (found["Q₁"], found["Med"], found["Q₃"]) == ("6.5", "20.5", "42.5")
+    assert (found["σx"], found["sx"]) == ("21.12463", "22.58318")
+    assert found["Mode"] == "▶ModeStat"  # every value a mode: they go to ModeStat
+    assert (found["ModeN"], found["ModeF"]) == ("8", "1")
+
+
+def test_one_mode_is_shown_and_frequencies_repeat_values() -> None:
+    values = [Fraction(v) for v in (4, 5, 6, 6, 7)]
+    found = rows(model.one_variable(values))
+    assert (found["Mode"], found["ModeN"], found["ModeF"]) == ("6", "1", "2")
+    weighted = model.expanded([Fraction(1), Fraction(2)], [Fraction(3), Fraction(1)])
+    assert weighted == [1, 1, 1, 2]
+    with pytest.raises(ValueError, match="Dimension"):
+        model.expanded([Fraction(1)], [Fraction(1), Fraction(2)])
+
+
+def test_two_variable_rows() -> None:
+    xs = [Fraction(v) for v in (1, 2, 3, 4)]
+    ys = [Fraction(v) for v in (2, 4, 5, 9)]
+    report = model.two_variable(xs, ys)
+    assert [label for label, _ in report.rows][:9] == [
+        "x̄", "Σx", "Σx²", "σx", "sx", "n", "ȳ", "Σy", "Σy²",
+    ]  # fmt: skip
+    found = rows(report)
+    assert (found["ȳ"], found["Σy"], found["Σy²"], found["Σxy"]) == ("5", "20", "126", "61")
+    assert (found["minY"], found["maxY"]) == ("2", "9")
+
+
+LINE_X = [Fraction(v) for v in (1, 2, 3, 4, 5, 6)]
+LINE_Y = [Fraction(v) for v in ("2.1", "3.9", "6.2", "7.8", "10.1", "12.2")]
+
+
+def test_linear_regression_and_its_two_forms() -> None:
+    """a·x+b by default; y=a+b·x swaps the letters (How Do I p. 144). MSe divides by n-2."""
+    report = model.regression("Linear Reg", LINE_X, LINE_Y)
+    assert report.formula == "y=a·x+b"
+    assert [label for label, _ in report.rows] == ["a", "b", "r", "r²", "MSe"]
+    found = rows(report)
+    assert (found["a"], found["b"], found["MSe"]) == ("2.02", "-0.02", "0.032")
+    other = rows(model.regression("Linear Reg", LINE_X, LINE_Y, "y=a+b·x"))
+    assert (other["a"], other["b"]) == ("-0.02", "2.02")
+    assert report.equation == "2.02·x-0.02"
+
+
+@pytest.mark.parametrize(
+    ("command", "labels"),
+    [
+        ("MedMed Line", ["a", "b"]),
+        ("Quadratic Reg", ["a", "b", "c", "r²", "MSe"]),
+        ("Cubic Reg", ["a", "b", "c", "d", "r²", "MSe"]),
+        ("Quartic Reg", ["a", "b", "c", "d", "e", "r²", "MSe"]),
+        ("Logarithmic Reg", ["a", "b", "r", "r²", "MSe"]),
+        ("Exponential Reg", ["a", "b", "r", "r²", "MSe"]),
+        ("abExponential Reg", ["a", "b", "r", "r²", "MSe"]),
+        ("Power Reg", ["a", "b", "r", "r²", "MSe"]),
+        ("Logistic Reg", ["a", "b", "c", "MSe"]),
+    ],
+)
+def test_each_regression_shows_its_rows(command: str, labels: list[str]) -> None:
+    """FR-STAT-002: the rows of UG p. 138 for each model."""
+    report = model.regression(command, LINE_X, LINE_Y)
+    assert [label for label, _ in report.rows] == labels
+    assert report.formula == model.REGRESSIONS[command][0]
+
+
+def test_exponential_forms_agree() -> None:
+    """a·e^(b·x) and a·b^x are the same curve: b is ln of the other's b."""
+    e_form = rows(model.regression("Exponential Reg", LINE_X, LINE_Y))
+    ab_form = rows(model.regression("abExponential Reg", LINE_X, LINE_Y))
+    assert e_form["a"] == ab_form["a"]
+    assert math.isclose(math.exp(float(e_form["b"])), float(ab_form["b"]), rel_tol=1e-6)
+    equation = model.regression("Exponential Reg", LINE_X, LINE_Y).equation
+    assert "ⅇ^(" in equation  # Euler's number, not the variable e
+
+
+def test_quadratic_mse_divides_by_n_minus_3() -> None:
+    xs = [Fraction(v) for v in (0, 1, 2, 3, 4)]
+    ys = [Fraction(v) for v in (1, 2, 5, 9, 17)]
+    report = model.regression("Quadratic Reg", xs, ys)
+    a, b, c = (float(rows(report)[k]) for k in "abc")
+    fitted = [a * float(x) ** 2 + b * float(x) + c for x in xs]
+    squares = sum((float(y) - f) ** 2 for y, f in zip(ys, fitted, strict=True))
+    assert math.isclose(float(rows(report)["MSe"]), squares / 2, rel_tol=1e-5)
+
+
+def test_too_few_data_and_mismatched_lists_are_errors() -> None:
+    with pytest.raises(ValueError, match="Too few"):
+        model.regression("Quadratic Reg", LINE_X[:2], LINE_Y[:2])
+    with pytest.raises(ValueError, match="Dimension"):
+        model.two_variable(LINE_X, LINE_Y[:3])
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (0.92433761, "0.9243376"),
+        (11.2632141, "11.263214"),
+        (-1221.53472, "-1221.535"),
+        (92776.8143, "92776.814"),
+        (0.0027465, "2.7465ᴇ-3"),
+        (-0.00395, "-3.95ᴇ-3"),
+        (177.8, "177.8"),
+        (Fraction(51, 2), "25.5"),
+        (9.999999999, "10"),
+        (math.nan, "Undefined"),
+    ],
+)
+def test_results_show_nine_characters(value: float | Fraction, text: str) -> None:
+    """How Do I pp. 59, 144 and UG p. 138: `0.9243376`, `-1221.535`, `2.7465ᴇ-3`."""
+    assert model.shown(value) == text
+
+
+# ---- the editor ---------------------------------------------------------------------------------
+
+
+def test_items_and_numbers_from_the_engines_lists() -> None:
+    assert model.items_of("{1,1/3,{2,3},f(1,2)}") == ["1", "1/3", "{2,3}", "f(1,2)"]
+    assert model.items_of("{}") == []
+    assert model.items_of("list1") is None
+    assert model.numbers(["1/3", "-4", "2.5", "√2"]) is not None
+    assert model.numbers(["x"]) is None
+    assert model.sorted_items(["3", "1/2", "-1"]) == ["-1", "1/2", "3"]
+    assert model.sorted_items(["3", "1/2", "-1"], descending=True) == ["3", "1/2", "-1"]
+
+
+def test_the_cursor_and_the_edit_lines_label() -> None:
+    editor = model.StatEditor(items={"list1": ["1", "2"]})
+    assert editor.prompt() == "[  1]="
+    editor.move(down=-1)
+    assert (editor.row, editor.prompt(), editor.current_text()) == (NAME, "list=", "list1")
+    editor.move(down=5)
+    assert editor.row == 2  # the empty cell after the items, where the next goes
+    editor.select(1, CAL)
+    assert editor.prompt() == "Cal="
+    editor.move(across=3)
+    assert (editor.column, editor.first) == (4, 2)  # three columns shown: the view follows
+    editor.select(0, 0)
+    assert editor.first == 0
+
+
+def test_set_calculation_fields() -> None:
+    """UG p. 134: XList, YList, Freq, Copy Formula, Copy Residual; Linear Reg's form first."""
+    editor = model.StatEditor()
+    one = model.calc_fields(editor, model.ONE_VARIABLE)
+    assert [(f.label, f.default) for f in one] == [("XList", "list1"), ("Freq", "1")]
+    linear = model.calc_fields(editor, "Linear Reg")
+    assert [f.label for f in linear] == [
+        "Formula", "XList", "YList", "Freq", "Copy Formula", "Copy Residual",
+    ]  # fmt: skip
+    assert linear[2].default == "list2"
+
+
+def test_calculate_uses_a_frequency_list() -> None:
+    editor = model.StatEditor(items={"list1": ["1", "2", "3"], "list2": ["2", "1", "1"]})
+    values = {"xlist": "list1", "freq": "list2"}
+    report = model.calculate(editor, model.ONE_VARIABLE, values)
+    assert rows(report)["n"] == "4"
+    assert rows(report)["x̄"] == "1.75"
+    assert editor.last is report  # DispStat shows it again
+    editor.items["list3"] = ["a"]
+    with pytest.raises(ValueError, match="Invalid data type"):
+        model.calculate(editor, model.ONE_VARIABLE, {"xlist": "list3", "freq": "1"})
+
+
+def test_the_menus_keep_the_device_order() -> None:
+    labels = {label: [c.label for c in choices] for label, choices in model.MENUS}
+    assert list(labels) == ["Edit", "Calc", "SetGraph", "◆"]
+    assert labels["Calc"] == [
+        "One-Variable", "Two-Variable", "Regression", "Test", "Interval", "Distribution",
+        "Inv. Distribution", "DispStat",
+    ]  # fmt: skip
+    regression = next(c for c in model.CALC_MENU if c.label == "Regression")
+    assert [c.label for c in regression.items] == list(model.REGRESSIONS)
+
+
+# ---- the app ------------------------------------------------------------------------------------
+
+
+def run(app: ClassPadApp) -> None:
+    page: Any = app.page
+    page.run_tasks()
+
+
+def type_cell(app: ClassPadApp, text: str) -> None:
+    app.stat.line.value = text
+    app.stat.exe()
+    run(app)
+
+
+def test_typing_in_the_stat_editor_stores_the_list_and_leaves_ans() -> None:
+    app = started()
+    type_entry(app, "7")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.part is app.body.content
+    for text in ("1", "1/2+1", "3"):
+        type_cell(app, text)
+    assert app.stat.editor.items["list1"] == ["1", "3/2", "3"]
+    assert app.stat.editor.row == 3  # the cursor goes down
+    type_entry(app, "ans")
+    assert app.area.pairs[-1].text == "7"  # the cells left Main's ans alone
+    type_entry(app, "list1*2")
+    assert app.area.pairs[-1].text == "{2,3,6}"
+
+
+def test_main_changes_a_list_and_the_editor_shows_it() -> None:
+    app = started()
+    type_entry(app, "{5,6}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.editor.items["list2"] == ["5", "6"]
+
+
+def test_a_name_cell_opens_a_list_and_cal_fills_a_column() -> None:
+    app = started()
+    type_entry(app, "{1,2,3}=>temp")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(1, NAME)
+    type_cell(app, "temp")
+    assert app.stat.editor.names[1] == "temp"
+    assert app.stat.editor.items["temp"] == ["1", "2", "3"]
+    app.stat.tap(2, CAL)
+    type_cell(app, "temp^2")
+    assert app.stat.editor.items["list3"] == ["1", "4", "9"]
+    assert app.stat.editor.formulas["list3"] == "temp^2"
+    app.stat.tap(2, NAME)
+    type_cell(app, "2bad")
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("ERROR!", "Invalid name")
+
+
+def test_a_cell_that_fails_is_an_error_and_changes_nothing() -> None:
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    type_cell(app, "1+")
+    shell: Any = app.shell
+    assert shell.notices[-1][0] == "ERROR!"
+    assert app.stat.editor.items.get("list1", []) == []
+
+
+def test_edit_menu_sort_delete_and_clear() -> None:
+    app = started()
+    type_entry(app, "{3,1,2}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.menu("sort_up")
+    run(app)
+    assert app.stat.editor.items["list1"] == ["1", "2", "3"]
+    app.stat.tap(0, 0)
+    app.stat.menu("delete_cell")
+    run(app)
+    assert app.stat.editor.items["list1"] == ["2", "3"]
+    app.stat.menu("clear_all")
+    run(app)
+    type_entry(app, "list1")
+    assert app.area.pairs[-1].text == "list1"
+
+
+def test_one_variable_shows_stat_calculation_in_computer_view() -> None:
+    app = started()
+    type_entry(app, "{1,4,9,16,25,36,49,64}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.menu("calc:One-Variable")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    ok = dialog.actions[-1]
+    ok.on_click(None)
+    assert app.stat.report is not None
+    assert rows(app.stat.report)["Q₃"] == "42.5"
+    assert page.dialogs[-1].title.value == model.TITLE
+    app.stat.close_report()
+    assert app.stat.report is None
+    app.stat.menu("disp_stat")
+    assert app.stat.report is not None
+
+
+def test_a_regression_copies_its_formula_to_a_graph_line() -> None:
+    app = started()
+    type_entry(app, "{1,2,3,4}=>list1")
+    type_entry(app, "{3,5,7,9}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.open_calc("Linear Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    boxes = dialog.content.controls
+    copy = next(box for box in boxes if getattr(box, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert app.stat.report is not None
+    assert rows(app.stat.report) == {"a": "2", "b": "1", "r": "1", "r²": "1", "MSe": "0"}
+    assert app.graph.named("y1").expression == "2·x+1"
+    type_entry(app, "y1(10)")
+    assert app.area.pairs[-1].text == "21"
+
+
+def test_the_handheld_view_draws_the_editor_and_the_result_box() -> None:
+    app = started()
+    app.cassim_action("view:handheld")
+    type_entry(app, "{2,4}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.grid.controls  # the name row, then the data rows
+    form: Any = app.stat.open_calc(model.ONE_VARIABLE)
+    assert form is app.screen_form
+    assert form.hint == model.ONE_VARIABLE
+    form.on_press("OK")
+    assert app.stat.report is not None
+    assert app.stat.report_box.visible
+    app.press(app_key("exe"))
+    assert app.stat.report is None
+
+
+def app_key(action: str) -> Any:
+    from cassim.devices.classpad import keyboards as kb  # noqa: PLC0415
+
+    return kb.Key("EXE", "", 1, action=action)
+
+
+def test_the_lists_are_kept_in_the_document() -> None:
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    for text in ("2", "4"):
+        type_cell(app, text)
+    app.stat.tap(1, CAL)
+    type_cell(app, "list1+1")
+    text = app._dump("Data")
+    kept = json.loads(text)["statistics"]
+    assert kept == {"lists": {"list1": ["2", "4"], "list2": ["3", "5"]},
+                    "formulas": {"list2": "list1+1"}}  # fmt: skip
+    again = started({})
+    asyncio_load(again, text)
+    assert again.stat.editor.items["list2"] == ["3", "5"]
+    type_entry(again, "mean(list1)")
+    assert again.area.pairs[-1].text == "3"
+
+
+def asyncio_load(app: ClassPadApp, text: str) -> None:
+    import asyncio  # noqa: PLC0415
+
+    asyncio.run(app._load_saved(text, "Data"))

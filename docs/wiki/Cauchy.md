@@ -39,6 +39,19 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **The table** shows x and each drawn graph's values; Table Input sets the start, end and step, and the Table button shows the table. The first x is selected; ▼ walks down the x column and ▶ goes to the graphs' values. Type a number on an x cell to change that row's x.
 - **Dialogs.** View Window, Table Input, Factor, Enter Value, Style Settings, Graph Format and the Interactive menu's dialogs open on the calculator's screen in the Handheld and Tablet views, above the soft keyboard, as on the ClassPad. Type into them with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. Tap a box to move to it; **EXE** goes on to the next box, **Esc** is Cancel, and on a computer **Tab** moves on and **Enter** is OK. On a touch screen the small keyboard button in the dialog lets you type with the system keyboard instead. In the Computer view the dialogs open in the middle of the window. Basic Format still opens in the middle of the window in every view.
 
+## Statistics
+
+Open it from **Menu ▸ Statistics**. The **Stat Editor** shows lists as columns, `list1` to `list6`, three at a time.
+
+- **Entering data.** Tap a cell (or move to it with the cursor keys), type a number or a calculation, and press **EXE**: the result goes in the cell and the cursor moves down. The lists are ordinary variables, so `list1` works in Main and a list made in Main shows in the editor.
+- **Naming a column.** Tap the name at the top of a column and type a name: an existing list opens in that column, and a new name starts an empty list.
+- **Cal▶.** Tap `Cal▶` at the foot of a column and type a formula such as `list1^2`: the whole column is filled from it.
+- **Edit** sorts a column, deletes or inserts a cell, empties a column, deletes a list, and clears everything (Clear All).
+- **Calc** works out **One-Variable** and **Two-Variable** statistics and eleven regressions (linear, med-med, quadratic, cubic, quartic, logarithmic, exponential, ab-exponential, power, sinusoidal and logistic), with a frequency list if you choose one. Quartiles are the median of the lower and upper halves, as the ClassPad works them out by default. **Copy Formula** puts a regression's equation in a Graph & Table line, so `y1(23)` works in Main. **DispStat** shows the last results again.
+- The lists are kept in the document.
+
+Not built yet: stat graphs (SetGraph and the draw button), Test, Interval and the distributions in the Statistics app (Main's distribution functions work), Copy Residual, and CSV.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 18 lessons:
@@ -62,7 +75,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
+- The other applications (Spreadsheet, Sequence, Financial and the rest): Spreadsheet, Sequence and Financial are next. In Statistics, the stat graphs come next.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 
