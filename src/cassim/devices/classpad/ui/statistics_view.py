@@ -20,6 +20,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
+from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statgraph as graphs
@@ -46,7 +47,8 @@ class StatisticsView:
         self.editor = model.StatEditor()
         self.report: model.Report | None = None  # Stat Calculation, open on the screen
         self.graphs = graphs.default_graphs()  # Set StatGraphs' nine
-        self.plot: graphs.Plot | None = None  # the graph under the editor, when it is shown
+        self.plot: graphs.Plot | dist.Graph | None = None  # the graph under the editor
+        self.region: dist.Region | None = None  # the open result's graph, for its Draw button
         self.regression: tuple[model.Report, dict[str, str]] | None = None  # drawn after OK
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(self.graph_stack, visible=False)
@@ -241,11 +243,22 @@ class StatisticsView:
                     ft.Column(lines, spacing=2, scroll=ft.ScrollMode.AUTO, expand=True),
                     ft.Row(
                         [
+                            *(
+                                [
+                                    ft.OutlinedButton(
+                                        "Draw",
+                                        on_click=lambda _: self.draw_region(),
+                                        style=ft.ButtonStyle(color=theme.screen_text),
+                                    )
+                                ]
+                                if self.region is not None
+                                else []
+                            ),
                             ft.OutlinedButton(
                                 "OK",
                                 on_click=lambda _: self.close_report(),
                                 style=ft.ButtonStyle(color=theme.screen_text),
-                            )
+                            ),
                         ],
                         alignment=ft.MainAxisAlignment.CENTER,
                     ),
@@ -411,6 +424,8 @@ class StatisticsView:
         """An Edit, Calc or SetGraph item."""
         if action.startswith("calc:"):
             self.open_calc(action.removeprefix("calc:"))
+        elif action.startswith("dist:"):
+            self.open_distribution(action.removeprefix("dist:"))
         elif action == "graph_setting":
             self.open_setting()
         elif number := _toggled(action):
@@ -585,10 +600,15 @@ class StatisticsView:
         if report.formula:
             lines.append(ft.Text(report.formula))
         lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in report.rows]
+        draw = (
+            [ft.TextButton("Draw graph", on_click=lambda _: self.draw_region())]
+            if self.region is not None
+            else []
+        )
         dialog = ft.AlertDialog(
             title=ft.Text(model.TITLE),
             content=ft.Column(lines, tight=True, spacing=4, scroll=ft.ScrollMode.AUTO),
-            actions=[ft.TextButton("OK", on_click=lambda _: self.close_report())],
+            actions=[*draw, ft.TextButton("OK", on_click=lambda _: self.close_report())],
             on_dismiss=lambda _: self._forget_report(),
         )
         self.host.page.show_dialog(dialog)
@@ -602,6 +622,7 @@ class StatisticsView:
     def _forget_report(self) -> None:
         """The report closes; a regression's OK draws its curve over its lists (p. 138)."""
         self.report = None
+        self.region = None
         if self.regression is not None:
             report, values = self.regression
             self.regression = None
@@ -622,6 +643,62 @@ class StatisticsView:
         )
         drawn = graphs.Drawn(1, graph, tuple(map(float, xs)), tuple(map(float, ys)))
         self.plot = graphs.Plot([drawn], curve=report.curve)
+        self.host.refresh()
+
+    # ---- Distribution and Inv. Distribution ------------------------------------------------------
+
+    def open_distribution(self, kind: str) -> object:
+        """The wizard's first page: the command (pp. 139-140; Next >> is OK here)."""
+        first = (dist.command_field(kind),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            name = values.get(dist.COMMAND, "")
+            if name not in dist.COMMANDS:
+                return "Choose a command"
+            return lambda: self.open_distribution_boxes(kind, name)
+
+        if self.host.device:
+            return self.host.open_screen(
+                kind, first, check, elsewhere=lambda _: self.open_distribution(kind)
+            )
+        return self._computer_dialog(kind, first, check)
+
+    def open_distribution_boxes(
+        self, kind: str, name: str, values: dict[str, str] | None = None
+    ) -> object:
+        """The command's boxes; OK works it out and shows the results, then the boxes' values
+        (p. 140)."""
+        boxes = dist.fields(name, values)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                result = dist.calculate(name, values)
+            except ValueError as error:
+                return str(error)
+            return lambda: self._distributed(result)
+
+        if self.host.device:
+            return self.host.open_screen(
+                kind,
+                boxes,
+                check,
+                elsewhere=lambda typed: self.open_distribution_boxes(kind, name, typed),
+                hint=name,
+            )
+        return self._computer_dialog(f"{kind}: {name}", boxes, check)
+
+    def _distributed(self, result: dist.Result) -> None:
+        self.editor.last = result.report  # DispStat shows it again
+        self.region = result.region  # the results' Draw button
+        self.show_report(result.report)
+
+    def draw_region(self) -> None:
+        """A result's Draw: the distribution with the region shaded, under the editor."""
+        region = self.region
+        if region is None:
+            return
+        self.close_report()
+        self.plot = dist.Graph(region)
         self.host.refresh()
 
     # ---- the stat graphs ------------------------------------------------------------------------
