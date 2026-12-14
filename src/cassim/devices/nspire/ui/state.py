@@ -255,6 +255,26 @@ def _graphs_actions_menu() -> MenuItem:
     )
 
 
+# Menu > 3 > 3 Equation templates: each opens a relation with the device's form, its letters to
+# be replaced (emulator-graphs2 results, the menu's own labels; whether the device gives boxes
+# for the letters instead: simulator-todo AD3)
+EQUATION_TEMPLATES = {
+    "Line slope intercept": "y=m*x+b",
+    "Vertical line": "x=c",
+    "Line standard": "a*x+b*y=c",
+    "Vertex form y": "y=a*(x-h)^2+k",
+    "Standard form y": "y=a*x^2+b*x+c",
+    "Vertex form x": "x=a*(y-k)^2+h",
+    "Standard form x": "x=a*y^2+b*y+c",
+    "Center form": "(x-h)^2+(y-k)^2=r^2",
+    "Standard form": "a*x^2+a*y^2+b*x+c*y+d=0",
+    "Ellipse center form": "(x-h)^2/a^2+(y-k)^2/b^2=1",
+    "East-West": "(x-h)^2/a^2-(y-k)^2/b^2=1",
+    "South-North": "(y-k)^2/b^2-(x-h)^2/a^2=1",
+    "General": "a*x^2+b*x*y+c*y^2+d*x+e*y+f=0",
+}
+
+
 def _graph_entry_menu() -> MenuItem:
     """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions,
     parametric and polar graphs and scatter plots; the other entry types and the Equation
@@ -264,7 +284,10 @@ def _graph_entry_menu() -> MenuItem:
         return MenuItem(
             label,
             key=key,
-            items=tuple(todo(form, str(n)) for n, form in enumerate(forms, start=1)),
+            items=tuple(
+                MenuItem(form, "graphs", f"template:{EQUATION_TEMPLATES[form]}", key=str(n))
+                for n, form in enumerate(forms, start=1)
+            ),
         )
 
     return MenuItem(
@@ -272,7 +295,7 @@ def _graph_entry_menu() -> MenuItem:
         key="3",
         items=(
             MenuItem("Function", "goto", key="1"),
-            todo("Relation", "2"),
+            MenuItem("Relation", "graphs", "kind:relation", key="2"),
             MenuItem(
                 "Equation templates",
                 key="3",
@@ -289,7 +312,18 @@ def _graph_entry_menu() -> MenuItem:
                         "Standard form x",
                     ),
                     templates("Circle", "3", "Center form", "Standard form"),
-                    templates("Ellipse", "4", "Center form"),
+                    MenuItem(
+                        "Ellipse",
+                        key="4",
+                        items=(
+                            MenuItem(
+                                "Center form",
+                                "graphs",
+                                f"template:{EQUATION_TEMPLATES['Ellipse center form']}",
+                                key="1",
+                            ),
+                        ),
+                    ),
                     templates("Hyperbola", "5", "East-West", "South-North"),
                     templates("Conic", "6", "General"),
                 ),

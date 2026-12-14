@@ -404,7 +404,7 @@ class GraphsView:
             height += line_height
         low, high, step = (_span_text(value) for value in entry.span)
         variable = entry.variable
-        span_height = 22 * scale if variable else 0.0  # a scatter plot has no range
+        span_height = 22 * scale if entry.has_span else 0.0  # parametric and polar only
         rows.append(
             ft.GestureDetector(
                 ft.Container(
@@ -420,7 +420,7 @@ class GraphsView:
                     bgcolor=HIT,
                 ),
                 on_tap=lambda _: self._act("graphs", "dialog:span"),
-                visible=bool(variable),
+                visible=entry.has_span,
             )
         )
         height += span_height

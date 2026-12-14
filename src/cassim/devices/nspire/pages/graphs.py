@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from cassim.core.compat.math_source import compile_math_source
+from cassim.core.compat.math_source import compile_math_source, compile_relation_source
 from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
@@ -32,6 +32,7 @@ from cassim.devices.nspire.pages import (
     notes,
 )
 from cassim.doc.document import PageType
+from cassim.graph import implicit
 from cassim.graph.sampling import (
     FINE,
     ROUGH,
@@ -54,10 +55,16 @@ if TYPE_CHECKING:
 
 _FUNCTION_RE = re.compile(r"f([1-9]\d?)$")
 # a parametric xN (with yN), a polar rN or a scatter plot sN
-_CURVE_RE = re.compile(r"([xrs])([1-9]\d?)$")
+_CURVE_RE = re.compile(r"(rel|[xrs])([1-9]\d?)$")  # and a relation relN
 # The kinds of graph entry built (Menu > 3 Graph entry/edit): fN(x), xN(t) with yN(t),
 # rN(θ), and sN, a scatter plot of two lists
 FUNCTION, PARAMETRIC, POLAR, SCATTER = "function", "parametric", "polar", "scatter"
+RELATION = "relation"  # relN(x,y): `x^2+y^2=9`, `y<x+1`, `x=3`
+# A relation's relation symbols, typed or as the editor shows them, by what g = left -
+# right must be where it holds
+_RELATION_SYMBOLS = (
+    ("<=", "≤"), (">=", "≥"), ("≤", "≤"), ("≥", "≥"), ("=", "="), ("<", "<"), (">", ">"),
+)  # fmt: skip
 # A new parametric or polar graph's t or θ runs from 0 to 2π in steps of π/24, shown as
 # `0≤t≤6.28  tstep=0.13` (emulator-graphs6 results; whether the step is π/24 or 0.13: AB1)
 DEFAULT_SPAN = (0.0, 2 * math.pi, math.pi / 24)
@@ -92,11 +99,11 @@ def kind_of(name: str) -> str:
     match = _CURVE_RE.fullmatch(name)
     if match is None:
         return FUNCTION
-    return {"x": PARAMETRIC, "r": POLAR}.get(match[1], SCATTER)
+    return {"x": PARAMETRIC, "r": POLAR, "rel": RELATION}.get(match[1], SCATTER)
 
 
 def is_entry_name(name: str) -> bool:
-    """A name a graph entry can have: fN, xN, rN or sN."""
+    """A name a graph entry can have: fN, xN, rN, sN or relN."""
     return bool(_FUNCTION_RE.fullmatch(name) or _CURVE_RE.fullmatch(name))
 
 
@@ -214,6 +221,9 @@ class FunctionEntry:
     expression2: str = ""  # a parametric graph's yN(t), a scatter plot's y list
     span: tuple[float, float, float] = DEFAULT_SPAN  # t or θ: min, max and step
     traced: list[CompiledFunction | None] = field(default_factory=list, repr=False)
+    # a relation: g(x, y) = left - right, and its symbol (=, <, ≤, >, ≥)
+    relation: Callable[[float, float], float] | None = field(default=None, repr=False)
+    symbol: str = ""
 
     @property
     def editing(self) -> EntrySession:
@@ -230,12 +240,19 @@ class FunctionEntry:
         scatter plot's `s1  x←` and `y←` (emulator-graphs2 results)."""
         if self.kind == SCATTER:
             return f"{self.name}  x←", "y←"
+        if self.kind == RELATION:
+            return (f"{self.name}(x,y)",)  # emulator-graphs2 D15
         return tuple(f"{name}({self.variable}) =" for name in self.names)
+
+    @property
+    def has_span(self) -> bool:
+        """Whether the entry has a t or θ range: a parametric or polar graph."""
+        return self.kind in (PARAMETRIC, POLAR)
 
     @property
     def defined(self) -> tuple[str, ...]:
         """The functions the entry defines in the Problem: none for a scatter plot."""
-        return () if self.kind == SCATTER else self.names
+        return () if self.kind in (SCATTER, RELATION) else self.names
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -247,6 +264,8 @@ class FunctionEntry:
         """A parametric or polar graph with every part compiled; a scatter plot entered."""
         if self.kind == SCATTER:
             return bool(self.expression and self.expression2)
+        if self.kind == RELATION:
+            return self.relation is not None
         return len(self.traced) == len(self.names) and all(part is not None for part in self.traced)
 
 
@@ -256,6 +275,8 @@ def entry_text(entry: FunctionEntry) -> str:
     texts = (entry.expression, entry.expression2)
     if entry.kind == SCATTER:
         return f"{entry.name}: x←{texts[0]}, y←{texts[1]}"
+    if entry.kind == RELATION:
+        return f"{entry.name}(x,y): {texts[0]}"
     return ", ".join(
         f"{name}({entry.variable})={text}" for name, text in zip(entry.names, texts, strict=False)
     )
@@ -363,11 +384,11 @@ class Graphs:
         """A new empty parametric, polar or scatter entry, numbered by the first number free
         for its kind: x1 and y1 both free, r1, or s1 (not on the page: it defines nothing)."""
         taken = {name for entry in self.functions for name in entry.names} | self._reserved_names
-        letters = {PARAMETRIC: ("x", "y"), POLAR: ("r",)}.get(kind, ("s",))
+        letters = {PARAMETRIC: ("x", "y"), POLAR: ("r",), RELATION: ("rel",)}.get(kind, ("s",))
         for number in range(1, _MAX_FUNCTION_NUMBER + 1):
             names = [f"{letter}{number}" for letter in letters]
             if not any(
-                name in taken or (kind != SCATTER and self.session.is_defined(name))
+                name in taken or (kind not in (SCATTER, RELATION) and self.session.is_defined(name))
                 for name in names
             ):
                 entry = self._entry(names[0])
@@ -414,10 +435,19 @@ class Graphs:
     def perform_entry(self, argument: str) -> bool:
         """The entry line's own actions: `kind:<kind>` (Menu > Graph entry/edit), `part:<index>
         :<line>` (a click on a parametric graph's line) and `span:<index>:<min>,<max>,<step>`
-        (the t or θ range dialog). False for any other argument."""
+        (the t or θ range dialog) and `template:<relation>` (Menu > Graph entry/edit >
+        Equation templates: a relation entry with the form typed in). False for any other
+        argument."""
         name, _, rest = argument.partition(":")
-        if name == "kind" and rest in (FUNCTION, PARAMETRIC, POLAR, SCATTER):
+        if name == "kind" and rest in (FUNCTION, PARAMETRIC, POLAR, SCATTER, RELATION):
             self.open_kind(rest)
+        elif name == "template":
+            self.open_kind(RELATION)
+            entry = self.functions[self.active_index]
+            editor = entry.editing.editor
+            editor.clear()
+            editor.root = row_from_text(rest)
+            editor.pos = len(editor.root)
         elif name == "part":
             index, _, line = rest.partition(":")
             entry = self.select_function(int(index))
@@ -532,6 +562,13 @@ class Graphs:
         entry.expression2 = texts[1] if len(texts) > 1 else ""
         entry.error = ""
         entry.traced = [None] * len(texts)
+        if entry.kind == RELATION:
+            found = split_relation(texts[0])
+            if found is None:
+                entry.error = RELATION_HELP
+                return
+            entry.relation, entry.symbol = None, found[1]
+            texts = [found[0]]
         # a scatter plot's lists are read from the Problem each time it is drawn
         if entry.kind != SCATTER and not self._compile_curve(entry, texts):
             return
@@ -545,18 +582,21 @@ class Graphs:
         """Define and compile a parametric or polar graph's parts, here or in the engine.
         False when one will not compile."""
         definitions = [graph_definition(text) for text in texts]
+        second = "y" if entry.kind == RELATION else ""
         if isinstance(self.session, RemoteSession):
             for name, definition in zip(entry.names, definitions, strict=True):
-                self.session.outbox.append(graph_compile_op(name, definition, entry.variable))
+                self.session.outbox.append(
+                    graph_compile_op(name, definition, entry.variable, second)
+                )
             entry.error = PLOTTING
             return True
         for n, (name, definition) in enumerate(zip(entry.names, definitions, strict=True)):
-            reply = compile_graph(self.session, name, definition, entry.variable)
+            reply = compile_graph(self.session, name, definition, entry.variable, second)
             source = reply["source"]
             if source is None:
                 entry.error = reply["error"] or "Graph function must be real-valued."
                 return False
-            entry.traced[n] = CompiledFunction(source, compile_math_source(source))
+            _take_source(entry, n, source)
         return True
 
     def _take_curve_replies(self, entry: FunctionEntry, session: RemoteSession) -> None:
@@ -571,7 +611,7 @@ class Graphs:
                 entry.error = reply["error"] or "Graph function must be real-valued."
                 entry.traced[n] = None
                 continue
-            entry.traced[n] = CompiledFunction(source, compile_math_source(source))
+            _take_source(entry, n, source)
         if entry.error == PLOTTING and entry.drawn:
             entry.error = ""
 
@@ -792,10 +832,8 @@ class Graphs:
         """A graph drawn with its attributes: weight, style and discrete points (emulator run 7,
         R7-B8). A hidden graph is grey while Hide/Show is on, and a selected one pale (R8-B5,
         R8-FU-3). Its label is drawn by the view, typeset, in the label style."""
-        if entry.kind == SCATTER:
-            return self._scatter_shapes(entry, viewport)
         if entry.kind != FUNCTION:
-            return self._traced_shapes(entry, viewport)
+            return self._other_shapes(entry, viewport, rough=rough)
         compiled = entry.compiled
         if compiled is None:
             return ()
@@ -829,6 +867,39 @@ class Graphs:
             dotted=found.style == 1,
         )
         return tuple(sample_function(compiled, viewport, stroke=stroke, mesh=mesh))
+
+    def _other_shapes(
+        self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
+    ) -> tuple[Shape, ...]:
+        """A scatter plot, a relation, or a parametric or polar graph."""
+        if entry.kind == SCATTER:
+            return self._scatter_shapes(entry, viewport)
+        if entry.kind == RELATION:
+            return self._relation_shapes(entry, viewport, rough=rough)
+        return self._traced_shapes(entry, viewport)
+
+    def _relation_shapes(
+        self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
+    ) -> tuple[Shape, ...]:
+        """A relation: where g = 0, and an inequality's region shaded in its colour under it
+        (emulator-graphs2 D15: translucent, overlaps blend, a bold edge)."""
+        relation = entry.relation
+        if relation is None:
+            return ()
+        found = self.attributes.get(entry.name) or graph_actions.Attributes()
+        colour = function_colour(entry.name) if entry.visible else "axis"
+        stroke = Stroke(
+            colour,
+            graph_actions.WEIGHT_PIXELS[found.weight],
+            dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
+            dotted=found.style == 1,
+        )
+        cell = implicit.ROUGH_CELL if rough else implicit.CELL
+        holds = _HOLDS.get(entry.symbol)
+        fills = (
+            () if holds is None else implicit.region(relation, viewport, holds, colour, cell=cell)
+        )
+        return (*fills, *implicit.curve(relation, viewport, stroke, cell=cell))
 
     def _traced_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
         """A parametric or polar graph: its points for t or θ from min to max in its steps.
@@ -1079,6 +1150,77 @@ class Graphs:
         return tuple(boxes)
 
 
+RELATION_HELP = (
+    "Enter a relation in x and y with one of = < ≤ > ≥, such as x^2+y^2=9 or y<x+1; a"
+    " condition can follow | or and."
+)  # CASSim's wording; the device's message is longer (emulator-graphs2 D15)
+# Where a relation's region is, by its symbol, from g = left - right
+_HOLDS: dict[str, Callable[[float], bool]] = {
+    "<": lambda g: g < 0,
+    "≤": lambda g: g <= 0,
+    ">": lambda g: g > 0,
+    "≥": lambda g: g >= 0,
+}
+
+
+def split_relation(text: str) -> tuple[str, str] | None:
+    """A relation typed on the entry line as g = left - right and its symbol: `x^2+y^2=9` is
+    `(x^2+y^2)-(9)` and `=`. A condition after a top-level `|` or ` and ` restricts it, as a
+    `|` restricts a function: `y=sin(x) and -2π<x≤2π`. None when there is no symbol, or more
+    than one before the condition."""
+    text = text.strip()
+    depth = 0
+    cut = len(text)
+    for index, character in enumerate(text):
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif depth == 0 and (character == "|" or text.startswith(" and ", index)):
+            cut = index
+            break
+    main, condition = text[:cut], text[cut:].removeprefix("|").removeprefix(" and ").strip()
+    found: list[tuple[int, str, str]] = []
+    depth = 0
+    index = 0
+    while index < len(main):
+        character = main[index]
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif depth == 0:
+            match = next(
+                (
+                    (typed, symbol)
+                    for typed, symbol in _RELATION_SYMBOLS
+                    if main.startswith(typed, index)
+                ),
+                None,
+            )
+            if match is not None:
+                found.append((index, *match))
+                index += len(match[0])
+                continue
+        index += 1
+    if len(found) != 1:
+        return None
+    at, typed, symbol = found[0]
+    left, right = main[:at].strip(), main[at + len(typed) :].strip()
+    if not left or not right:
+        return None
+    difference = f"({left})-({right})"
+    return (f"{difference}|{condition}" if condition else difference), symbol
+
+
+def _take_source(entry: FunctionEntry, n: int, source: str) -> None:
+    """A compiled part: a relation's g(x, y), or a parametric or polar graph's part."""
+    if entry.kind == RELATION:
+        entry.relation = compile_relation_source(source)
+    else:
+        entry.traced[n] = CompiledFunction(source, compile_math_source(source))
+
+
 def _top_level_items(text: str) -> list[str]:
     """`1,2,(3,4)` split at its top-level commas: `1`, `2`, `(3,4)`."""
     items, depth, start = [], 0, 0
@@ -1204,7 +1346,7 @@ def _curve_fields(entry: FunctionEntry) -> dict[str, Any]:
 
     if entry.kind == FUNCTION:
         return {}
-    found: dict[str, Any] = {} if entry.kind == SCATTER else {"span": list(entry.span)}
+    found: dict[str, Any] = {"span": list(entry.span)} if entry.has_span else {}
     if len(entry.parts) > 1:
         found["expression2"] = entry.expression2
         found["nodes2"] = dump_nodes(entry.parts[1].editor.root)
