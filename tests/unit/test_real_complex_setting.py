@@ -89,12 +89,12 @@ def test_a_typed_i_is_never_an_error_in_real_mode(line: str) -> None:
         ("(-8)^(1/3)", "1+√(3)*ⅈ"),
         ("(-8)^(2/3)", "-2+2*√(3)*ⅈ"),
         ("root(-8,3)", "-2"),  # the nth-root template is real in every setting
-        ("ln(-1)", "ⅈ*π"),
-        ("arccos(2)", "ⅈ*ln(√(3)+2)"),
-        ("arcsin(2)", "π/2-ⅈ*ln(√(3)+2)"),
-        ("arctanh(2)", "ln(3)/2-ⅈ*π/2"),
-        ("arccosh(0)", "ⅈ*π/2"),
-        ("sqrt(@i)", "√(2)/2+√(2)*ⅈ/2"),
+        ("ln(-1)", "π*ⅈ"),  # ⅈ last, as TI writes it (decision 0052)
+        ("arccos(2)", "ln(√(3)+2)*ⅈ"),
+        ("arcsin(2)", "π/2-ln(√(3)+2)*ⅈ"),
+        ("arctanh(2)", "ln(3)/2-π/2*ⅈ"),
+        ("arccosh(0)", "π/2*ⅈ"),
+        ("sqrt(@i)", "√(2)/2+√(2)/2*ⅈ"),
         ("sqrt(-1)*sqrt(-1)", "-1"),
         ("{1,sqrt(-1)}", "{1,ⅈ}"),
     ],
