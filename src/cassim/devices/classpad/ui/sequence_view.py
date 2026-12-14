@@ -150,6 +150,9 @@ class SequenceView:
         px = host.plan.px if host.device else (lambda size: size)
         size = px(13)
         colours = host.graph_colours()
+        keyboard = host.keyboard_type()  # none on a touch screen: the device's keys type
+        for field in self.boxes.values():
+            field.keyboard_type = keyboard
         self.tabs.controls = [
             ft.Container(
                 ft.Text(tab, size=size, color=theme.screen_text),
