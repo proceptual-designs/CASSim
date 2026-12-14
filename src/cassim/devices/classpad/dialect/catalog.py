@@ -22,6 +22,7 @@ from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, SYNTAX, TI
 from cassim.core.settings import Angle, Domain, variable_key
 from cassim.core.valueops import map_value, raw_of, vector_parts
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
+from cassim.devices.classpad.dialect import finance
 
 CATALOG = Catalog(base=SHARED)
 NO_SOLUTION = "No Solution"
@@ -648,3 +649,9 @@ def _fourier(_host: Host, args: list[Value]) -> Value:
         raise TIError(DATA_TYPE)
     found = cas.fourier(raw_of(args[0]), raw_of(args[1]), raw_of(args[2]), int(n))
     return Unevaluated("fourier", tuple(args)) if found is None else Expr(found)
+
+
+# ---- Action ▸ Financial (UG 11-4) ---------------------------------------------------------------
+
+for _entry in finance.entries():
+    CATALOG.add_function(_entry)

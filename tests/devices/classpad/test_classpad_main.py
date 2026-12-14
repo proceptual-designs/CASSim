@@ -680,7 +680,10 @@ def test_the_edit_and_settings_menus_are_the_emulators() -> None:
         "Clear All Variables", "Clear All",
     ]  # fmt: skip
     built = [choice.label for choice in menus.SETTINGS if choice.action]
-    assert built == ["View Window", "Basic Format", "Graph Format", "Default Setup", "Keyboard"]
+    assert built == [
+        "View Window", "Basic Format", "Graph Format", "Financial Format", "Default Setup",
+        "Keyboard",
+    ]  # fmt: skip
     assert [choice.label for choice in menus.SETTINGS][:3] == [
         "Variable Manager",
         "View Window",

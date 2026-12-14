@@ -1,0 +1,442 @@
+"""The Financial application's screen (UG ch. 11): a page per calculation, chosen from Calc(1)
+or Calc(2) (or the Financial menu window shown while there are none), with ◀ and ▶ on the
+toolbar to go between pages.
+
+A page has three tabs: the calculation's boxes, Format (the page's own settings) and Help (a
+line about each box, in CASSim's words). A box with a button is an input/calculation box: the
+button works out its value from the others, and so does Solve under the boxes while the cursor
+is in one (the device puts Solve on the status bar). EXE moves to the next box. Edit has
+Delete Page, Clear Page and Clear All; ⚙ ▸ Financial Format sets what a new page starts with.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+from typing import TYPE_CHECKING
+
+import flet as ft
+
+from cassim.device.wizard import Field
+from cassim.devices.classpad import financial as model
+from cassim.devices.classpad import gsolve
+from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.statistics import number as typed_number
+from cassim.devices.classpad.ui.statistics_view import computer_dialog
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from cassim.devices.classpad.ui.app import ClassPadApp, Tool
+
+TITLE = "Financial Format"
+CALCULATION, FORMAT, HELP = "calc", "format", "help"
+
+
+def _menus() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
+    """Edit, Calc(1) and Calc(2), after ⚙ (UG pp. 179-182)."""
+    return (
+        (
+            "Edit",
+            (
+                Choice("Delete Page", "delete"),
+                Choice("Clear Page", "clear"),
+                Choice("Clear All", "clear_all"),
+            ),
+        ),
+        ("Calc(1)", tuple(_choice(kind) for kind in model.CALC_1)),
+        ("Calc(2)", tuple(_choice(kind) for kind in model.CALC_2)),
+    )
+
+
+def _choice(kind: model.Kind) -> Choice:
+    return Choice(kind.label, f"add:{kind.key}" if kind.built else "")
+
+
+class FinancialView:
+    """The Financial application in a `ClassPadApp`: its part of the screen, its menus and
+    toolbar, and what its keys do."""
+
+    def __init__(self, host: ClassPadApp) -> None:
+        self.host = host
+        self.book = model.Book()
+        self.tab = CALCULATION
+        self.focus = ""  # the box the cursor is in
+        self.boxes: dict[str, ft.TextField] = {}
+        self.boxes_for: model.Page | None = None  # the page the boxes were made for
+        self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
+        self.part = ft.Column([self.toolbar, self.body], spacing=4, expand=True)
+        self.menus: list[ft.SubmenuButton] = []
+        for label, choices in _menus():
+            menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
+            menu.on_open = lambda _: host.menu_shown(1)
+            menu.on_close = lambda _: host.menu_shown(-1)
+            host.device_menus[menu] = label  # styled for the screen with the others
+            self.menus.append(menu)
+
+    # ---- drawing ------------------------------------------------------------------------------
+
+    def tools(self) -> list[Tool]:
+        """◀ and ▶ (greyed with no page that way), and Main."""
+        from cassim.devices.classpad.ui.app import Tool  # noqa: PLC0415 (the app imports this)
+
+        book = self.book
+        before = book.pages and book.at > 0
+        after = book.pages and book.at < len(book.pages) - 1
+        return [
+            Tool("Previous page", (lambda: self.step(-1)) if before else None, ft.Icons.ARROW_LEFT),
+            Tool("Next page", (lambda: self.step(1)) if after else None, ft.Icons.ARROW_RIGHT),
+            Tool("Main", lambda: self.host.show_app("main"), text="√α"),
+        ]
+
+    def draw(self) -> None:
+        host = self.host
+        theme = host.theme
+        px = host.plan.px if host.device else (lambda size: size)
+        size = px(13)
+        page = self.book.page
+        if page is None:
+            self.body.controls = self._menu_window(size)
+            return
+        if self.boxes_for is not page:
+            self._make_boxes(page)
+        keyboard = host.keyboard_type()
+        for box in self.boxes.values():
+            box.keyboard_type = keyboard
+            box.text_size, box.color = size, theme.screen_text
+        tabs = ft.Row(
+            [
+                self._tab(page.calculation.label, CALCULATION, size),
+                self._tab("Format", FORMAT, size),
+                self._tab("Help", HELP, size),
+            ],
+            spacing=0,
+        )
+        where = ft.Text(
+            f"{self.book.at + 1}/{len(self.book.pages)}", size=size, color=theme.screen_text
+        )
+        rows: list[ft.Control] = [
+            ft.Row([tabs, where], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+        ]
+        if self.tab == CALCULATION:
+            rows += [self._row(box, size) for box in page.calculation.boxes]
+            if self.focus and page.calculation.box(self.focus).solves:
+                rows.append(
+                    ft.TextButton(
+                        "Solve",
+                        on_click=lambda _: self.solve(self.focus),
+                        style=ft.ButtonStyle(color=theme.screen_text),
+                    )
+                )
+        elif self.tab == FORMAT:
+            rows += self._settings(page, size)
+        else:
+            rows += [
+                ft.Text(f"{box.shown_label}: {box.help}", size=size, color=theme.screen_text)
+                for box in page.calculation.boxes
+            ]
+        self.body.controls = rows
+
+    def _menu_window(self, size: float) -> list[ft.Control]:
+        """The Financial menu window, while there is no page: each calculation, to tap."""
+        theme = self.host.theme
+        found: list[ft.Control] = [ft.Text("Financial", size=size, color=theme.screen_text)]
+        for kind in (*model.CALC_1, *model.CALC_2):
+            found.append(
+                ft.TextButton(
+                    kind.label,
+                    on_click=(lambda _, key=kind.key: self.add(key)) if kind.built else None,
+                    disabled=not kind.built,
+                    style=ft.ButtonStyle(
+                        color=theme.screen_text if kind.built else theme.chip_edge
+                    ),
+                )
+            )
+        return found
+
+    def _tab(self, label: str, tab: str, size: float) -> ft.Control:
+        theme = self.host.theme
+        px = self.host.plan.px if self.host.device else (lambda value: value)
+        return ft.Container(
+            ft.Text(label, size=size, color=theme.screen_text),
+            padding=ft.Padding.symmetric(horizontal=px(6), vertical=px(2)),
+            border=ft.Border.all(1, theme.chip_edge),
+            bgcolor=theme.screen if tab == self.tab else theme.chip_edge,
+            on_click=lambda _: self.show_tab(tab),
+        )
+
+    def _row(self, box: model.Box, size: float) -> ft.Control:
+        theme = self.host.theme
+        width = size * 4.5
+        if box.solves:
+            label: ft.Control = ft.OutlinedButton(
+                box.shown_label,
+                on_click=lambda _, name=box.name: self.solve(name),
+                width=width,
+                style=ft.ButtonStyle(
+                    color=theme.screen_text, padding=ft.Padding.symmetric(horizontal=2)
+                ),
+            )
+        else:
+            label = ft.Container(
+                ft.Text(box.shown_label, size=size, color=theme.screen_text),
+                width=width,
+                alignment=ft.Alignment.CENTER,
+            )
+        return ft.Row([label, self.boxes[box.name]], spacing=4)
+
+    def _settings(self, page: model.Page, size: float) -> list[ft.Control]:
+        theme = self.host.theme
+        own = page.calculation.settings
+        if not own:
+            return [ft.Text("No settings for this calculation", size=size, color=theme.screen_text)]
+        found: list[ft.Control] = []
+        for name in own:  # each setting's choices, ● the one chosen (the device: a drop-down)
+            found.append(ft.Text(model.SETTING_LABELS[name], size=size, color=theme.screen_text))
+            found += [
+                ft.TextButton(
+                    f"{'●' if key == page.setting(name) else '○'} {text}",
+                    on_click=lambda _, name=name, key=key: self._set(page, name, key),
+                    style=ft.ButtonStyle(color=theme.screen_text),
+                )
+                for key, text in model.CHOICES[name]
+            ]
+        return found
+
+    def _set(self, page: model.Page, name: str, value: str | None) -> None:
+        if value:
+            page.settings[name] = value
+        self.host.refresh()
+
+    def _make_boxes(self, page: model.Page) -> None:
+        self.boxes = {}
+        for box in page.calculation.boxes:
+            field = ft.TextField(
+                value=page.values.get(box.name, ""),
+                dense=True,
+                expand=True,
+                content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
+                on_focus=lambda _, name=box.name: self._focused(name),
+                on_change=lambda event, name=box.name: self._typed(name, event.control.value),
+                on_submit=lambda _: self.exe(),
+            )
+            self.boxes[box.name] = field
+        self.boxes_for = page
+        self.focus = page.calculation.boxes[0].name
+
+    # ---- typing -------------------------------------------------------------------------------
+
+    def _focused(self, name: str) -> None:
+        if name != self.focus:
+            self.focus = name
+            self.host.refresh()
+
+    def _typed(self, name: str, text: str | None) -> None:
+        page = self.book.page
+        if page is not None:
+            page.values[name] = text or ""
+
+    def _put(self, name: str, text: str) -> None:
+        page = self.book.page
+        if page is None:
+            return
+        page.values[name] = text
+        if name in self.boxes:
+            self.boxes[name].value = text
+
+    def press(self, key: kb.Key) -> bool:
+        """A device key in the Financial app; False for one it leaves to the app."""
+        page = self.book.page
+        action = key.action
+        if page is None or self.tab != CALCULATION or self.focus not in self.boxes:
+            return action != kb.ESC  # nothing to type into: the keys do nothing (Esc: the app)
+        if action in (kb.UP, kb.DOWN):
+            self._step_focus(-1 if action == kb.UP else 1)
+        elif action == kb.EXE:
+            self.exe()
+        elif action in (kb.BACKSPACE, kb.CLEAR):
+            text = "" if action == kb.CLEAR else (page.values.get(self.focus, ""))[:-1]
+            self._put(self.focus, text)
+            self.host.refresh()
+        elif not action:
+            text = page.values.get(self.focus, "")
+            typed, _ = kb.typed(text, len(text), len(text), key, ans=False)
+            self._put(self.focus, typed)
+            self.host.refresh()
+            self._focus()
+        else:
+            return False
+        return True
+
+    def exe(self) -> None:
+        """EXE: the cursor to the next box."""
+        self._step_focus(1)
+
+    def _step_focus(self, step: int) -> None:
+        page = self.book.page
+        if page is None:
+            return
+        names = [box.name for box in page.calculation.boxes]
+        at = names.index(self.focus) if self.focus in names else 0
+        self.focus = names[(at + step) % len(names)]
+        self._focus()
+        self.host.refresh()
+
+    def _focus(self) -> None:
+        box = self.boxes.get(self.focus)
+        if box is not None:
+            self.host.page.run_task(_focus, box)
+
+    def computer_key(self, name: str) -> bool:
+        """A computer's typing goes into the boxes."""
+        del name
+        return False
+
+    # ---- menus and pages ----------------------------------------------------------------------
+
+    def menu(self, action: str) -> None:
+        verb, _, rest = action.partition(":")
+        book = self.book
+        if verb == "add":
+            self.add(rest)
+            return
+        if verb == "delete":
+            book.delete()
+        elif verb == "clear" and book.page is not None:
+            book.page.clear()
+        elif verb == "clear_all":
+            book.clear_all()
+        self.boxes_for = None
+        self.host.refresh()
+
+    def add(self, kind: str) -> None:
+        """A calculation's new page, after the one shown."""
+        self.book.add(kind)
+        self.tab = CALCULATION
+        self.boxes_for = None
+        self.host.refresh()
+
+    def step(self, by: int) -> None:
+        if self.book.step(by):
+            self.boxes_for = None
+            self.host.refresh()
+
+    def show_tab(self, tab: str) -> None:
+        self.tab = tab
+        self.host.refresh()
+
+    # ---- working out ----------------------------------------------------------------------------
+
+    def solve(self, name: str) -> None:
+        """A box's button (or Solve): its value worked out from the others."""
+        if self.host.calculator.busy:
+            return
+        self.host.page.run_task(self.work_out, name)
+
+    async def work_out(self, name: str) -> bool:
+        """`name` worked out and put in its box; False (the error shown) if it cannot be."""
+        page = self.book.page
+        if page is None:
+            return False
+        self.focus = name
+        values: dict[str, model.Value] = {}
+        try:
+            for box in page.calculation.boxes:
+                if box.name != name:
+                    values[box.name] = await self._read(page, box)
+            answer = model.solve(page, name, values)
+        except model.FinanceError as error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
+            self.host.refresh()
+            return False
+        if isinstance(answer, datetime.date):
+            text = model.show_date(answer, self.book.defaults[model.DATE_FORMAT])
+        else:
+            text = model.shown(answer)
+        self._put(name, text)
+        self.host.refresh()
+        return True
+
+    async def _read(self, page: model.Page, box: model.Box) -> model.Value:
+        """A box's value: a number, a list of flows or a date; None if it is empty."""
+        text = page.values.get(box.name, "").strip()
+        if not text:
+            return None
+        if box.holds == "date":
+            return model.parse_date(text, self.book.defaults[model.DATE_FORMAT])
+        if box.holds == "list":
+            return await self._flows(text)
+        value = typed_number(text)
+        if value is not None:
+            return float(value)
+        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=False)
+        found = None if result.error else typed_number(result.full or result.text)
+        if found is None:
+            raise model.FinanceError(model.ERROR)
+        return float(found)
+
+    async def _flows(self, text: str) -> list[float]:
+        """Cash: a list typed (`{-1000,500,600}`) or a list's name (`list1`)."""
+        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=False)
+        shown = (result.full or result.text or "").strip()
+        if result.error or not (shown.startswith("{") and shown.endswith("}")):
+            raise model.FinanceError(model.ERROR)
+        found: list[float] = []
+        for item in shown[1:-1].split(","):
+            value = typed_number(item.strip())
+            if value is None:
+                raise model.FinanceError(model.ERROR)
+            found.append(float(value))
+        if not found:
+            raise model.FinanceError(model.ERROR)
+        return found
+
+    # ---- Financial Format -----------------------------------------------------------------------
+
+    def open_format(self) -> object:
+        """⚙ ▸ Financial Format: what a new page starts with (UG p. 39)."""
+        defaults = self.book.defaults
+        fields = tuple(
+            Field(name, model.SETTING_LABELS[name], defaults[name], model.CHOICES[name])
+            for name in model.DEFAULTS
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            def use() -> None:
+                for name in model.DEFAULTS:
+                    if values.get(name) in {k for k, _ in model.CHOICES[name]}:
+                        defaults[name] = values[name]
+                self.host.refresh()
+
+            return use
+
+        if self.host.device:
+            return self.host.open_screen(
+                TITLE, fields, check, elsewhere=lambda _: self.open_format()
+            )
+        return computer_dialog(self.host, TITLE, fields, check)
+
+    # ---- the document ---------------------------------------------------------------------------
+
+    def dump(self) -> dict[str, object]:
+        return self.book.to_dict() if self.book.pages or self._changed_defaults() else {}
+
+    def _changed_defaults(self) -> bool:
+        return self.book.defaults != model.DEFAULTS
+
+    async def load(self, raw: object) -> None:
+        self.book = model.Book.from_dict(raw)
+        self.boxes_for = None
+        self.tab = CALCULATION
+        self.host.refresh()
+
+
+async def _focus(box: ft.TextField) -> None:
+    """The cursor into `box`, at the end of its text."""
+    with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
+        await box.focus()
+        end = len(box.value or "")
+        box.selection = ft.TextSelection(base_offset=end, extent_offset=end)
+        box.update()
