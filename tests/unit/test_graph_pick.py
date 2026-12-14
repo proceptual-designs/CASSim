@@ -321,6 +321,14 @@ def test_a_finger_finds_whatever_a_mouse_finds(
     by_finger = {
         (t.kind, t.which) for t in graph_pick.candidates(graphs, *pointer, graph_pick.TOUCH)
     }
+    # Except an axis near the origin: a finger leaves the axes alone within its reach of the
+    # origin, where a drag stays a pan (`max(AXIS_ORIGIN_GAP, reach.axis)`), a mouse within 10 px
+    ox, oy = graphs.window.to_screen(0, 0, WIDTH, HEIGHT)
+    x, y = pointer
+    if abs(x - ox) <= graph_pick.TOUCH.axis:
+        by_mouse.discard(("axis", "x"))
+    if abs(y - oy) <= graph_pick.TOUCH.axis:
+        by_mouse.discard(("axis", "y"))
     assert by_mouse <= by_finger
 
 
