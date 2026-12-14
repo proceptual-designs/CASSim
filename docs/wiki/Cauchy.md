@@ -56,6 +56,19 @@ Open it from **Menu ▸ Statistics**. The **Stat Editor** shows lists as columns
 
 Not built yet: Graph Function and Previous Reg, zooming and tracing a stat graph, the χ² tests and the ANOVAs, Copy Residual, and CSV.
 
+## Sequence
+
+Open it from **Menu ▸ Sequence**. The **Sequence Editor** has two tabs.
+
+- **Recursive** has the lines `aₙ₊₁`, `bₙ₊₁` and `cₙ₊₁`, each with its first term under it (`a₀=0`). Type a formula such as `2aₙ+1` (the **n,aₙ** menu types `n`, `aₙ`, `bₙ` and `cₙ`) and press **EXE**: the line is stored and ticked, and the cursor moves to its first term, highlighted so that a number types over it. **Type** changes the kind of recursion: `aₙ₊₁` from `a₀` or from `a₁`, or `aₙ₊₂` from `a₀` and `a₁` or from `a₁` and `a₂`. A line can use the others' terms, so `aₙ₊₁=aₙ+bₙ` and `bₙ₊₁=naₙ` step together.
+- **Explicit** has `aₙE`, `bₙE` and `cₙE`, formulas in n such as `n^2-2`.
+- **The table.** The toolbar's table button shows the ticked lines' terms under the editor, from n = 1 to 5; **Sequence Table Input** changes the first and last n. The **◆** menu chooses the kind of table: an ordered pair table, or one that checks the sequence, with `Dfrn` (arithmetic: each term less the one before), `Quot` (geometric: each term over the one before), `Dfrn` and its `Quot` (progression of difference) or `Sum` (Fibonacci: each term plus the one before). Tap the table to move around it with the cursor keys.
+- **The graph.** The Connect button joins the terms with lines, and the G-Plot button draws them as points, where the editor was, with the table under the graph. The graph fits the terms until you set **View Window**; **Zoom Auto** fits them again. **Esc** brings back the editor.
+- **Edit ▸ Clear All** empties both tabs; **◆ ▸ Clear Sheet** empties the tab shown. The lines are kept in the document.
+- The Sequence RUN window is Main: `rSolve(aₙ₊₁=aₙ+2,a₁=1)` and `Σ(n^2+2n-1,n,2,10)` work there.
+
+Not built yet: the cobweb diagram, Σdisplay, Set Sequence, Table to List and Link Trace.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 18 lessons:
@@ -79,7 +92,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Spreadsheet, Sequence, Financial and the rest): Spreadsheet, Sequence and Financial are next. In Statistics, the χ² tests and the ANOVAs.
+- The other applications (Spreadsheet, Financial and the rest): Spreadsheet and Financial are next. In Statistics, the χ² tests and the ANOVAs.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 

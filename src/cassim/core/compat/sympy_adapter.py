@@ -20,7 +20,7 @@ from sympy.printing.latex import LatexPrinter
 from sympy.simplify.fu import TR8
 
 from cassim.core import ast
-from cassim.core.compat.math_source import check_math_source
+from cassim.core.compat.math_source import ARGUMENTS, check_math_source
 from cassim.core.conventions import Conventions
 from cassim.core.settings import CasMode, Settings
 from cassim.core.values import Raw
@@ -574,9 +574,12 @@ _GRAPH_BINARY_OPERATORS = {
 
 
 class _GraphMathPrinter:
-    def __init__(self, variable: Raw, second: Raw | None = None) -> None:
+    def __init__(
+        self, variable: Raw, second: Raw | None = None, more: tuple[Raw, ...] = ()
+    ) -> None:
         self.variable = variable
         self.second = second  # a relation's y, printed `y`
+        self.more = more  # after y, printed z, u, v and on (`ARGUMENTS`)
 
     def emit(self, raw: Raw) -> str:
         for printer in (
@@ -594,10 +597,9 @@ class _GraphMathPrinter:
         raise ValueError(msg)
 
     def _constant(self, raw: Raw) -> str | None:
-        if raw == self.variable:
-            return "x"
-        if self.second is not None and raw == self.second:
-            return "y"
+        variables = (self.variable, *([] if self.second is None else [self.second]), *self.more)
+        if raw in variables:
+            return ARGUMENTS[variables.index(raw)]
         for value, source in (
             (sp.true, "True"),
             (sp.false, "False"),
@@ -680,14 +682,21 @@ class _GraphMathPrinter:
         return f"math.{function_name}({args})"
 
 
-def math_source(expression: Raw, variable: Raw, second: Raw | None = None) -> str:
+def math_source(
+    expression: Raw, variable: Raw, second: Raw | None = None, more: tuple[Raw, ...] = ()
+) -> str:
     """Print a real-valued expression as a checked Python expression over `math`, in `x`, and
-    in `y` too when a `second` variable is given (a relation)."""
-    if not variable.is_Symbol or (second is not None and not second.is_Symbol):
+    in `y` too when a `second` variable is given (a relation), and in z, u and on for `more`
+    (`ARGUMENTS`)."""
+    given = (variable, *([] if second is None else [second]), *more)
+    if not all(each.is_Symbol for each in given) or (more and second is None):
         msg = "the graph variable must be a symbol"
         raise ValueError(msg)
-    source = _GraphMathPrinter(variable, second).emit(expression)
-    check_math_source(source, ("x", "y") if second is not None else ("x",))
+    if len(given) > len(ARGUMENTS):
+        msg = f"a graph expression has at most {len(ARGUMENTS)} variables"
+        raise ValueError(msg)
+    source = _GraphMathPrinter(variable, second, more).emit(expression)
+    check_math_source(source, ARGUMENTS[: len(given)])
     return source
 
 

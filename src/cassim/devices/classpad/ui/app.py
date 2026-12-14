@@ -103,6 +103,7 @@ from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
+from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
@@ -134,6 +135,7 @@ AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
+SEQ_APP = "sequence"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -159,7 +161,12 @@ DEVICE_APPS = (
     ("Communication", "USB"),
     ("System", "SETTINGS_APPLICATIONS"),
 )
-APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table", STAT_APP: "Statistics"}
+APP_LABELS = {
+    MAIN_APP: "Main",
+    GRAPH_APP: "Graph & Table",
+    STAT_APP: "Statistics",
+    SEQ_APP: "Sequence",
+}
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
@@ -252,6 +259,7 @@ class ClassPadApp:
         )
         self._build()
         self.stat = StatisticsView(self)  # the Statistics application
+        self.seq = SequenceView(self)  # the Sequence application
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -869,10 +877,8 @@ class ClassPadApp:
             spacing=0,
         )
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
-        if self.app_name == STAT_APP:
-            tools = [
-                self._tool(t.label, t.act, icon=t.icon, text=t.text) for t in self.stat.tools()
-            ]
+        if (view := self._other_view()) is not None:
+            tools = [self._tool(t.label, t.act, icon=t.icon, text=t.text) for t in view.tools()]
         elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
@@ -1018,8 +1024,8 @@ class ClassPadApp:
         Interactive, or the Graph & Table window's own."""
         if self.app_name == GRAPH_APP:
             return [self.settings_menu, *self.window_menus[self.active_window]]
-        if self.app_name == STAT_APP:
-            return [self.settings_menu, *self.stat.menus]
+        if (view := self._other_view()) is not None:
+            return [self.settings_menu, *view.menus]
         return [self.settings_menu, self.edit_menu, self.action_menu, self.interactive_menu]
 
     def _draw_computer_bar(self) -> None:
@@ -1306,11 +1312,16 @@ class ClassPadApp:
         end = len(self.field.value or "")  # the keys type at the end of the app's line
         self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
-        parts[STAT_APP] = self.stat.part
+        parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
             self.page.run_task(self.stat.reload)
+
+    def _other_view(self) -> StatisticsView | SequenceView | None:
+        """The application on the screen when it has a view of its own (Statistics,
+        Sequence), else None (Main, Graph & Table and the menu are the app's own)."""
+        return {STAT_APP: self.stat, SEQ_APP: self.seq}.get(self.app_name)
 
     def _menu_key(self) -> None:
         """The icon panel's Menu: the application menu, on the screen as on the device; in
@@ -3620,8 +3631,8 @@ class ClassPadApp:
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_computer_key(event)
             return
-        if self.app_name == STAT_APP:  # its typing goes into its edit line, a text field
-            self.stat.computer_key(event.key)
+        if (view := self._other_view()) is not None:  # its typing goes into its text fields
+            view.computer_key(event.key)
             return
         action = _ANALYSIS_KEYS.get(event.key)
         if action == kb.ESC and self.box_zoom:
@@ -3817,8 +3828,8 @@ class ClassPadApp:
         self._draw_hard_keys()
         self._draw_app_tabs()
         self._draw_graph_part()
-        if self.app_name == STAT_APP:
-            self.stat.draw()
+        if (view := self._other_view()) is not None:
+            view.draw()
         busy = self.busy
         self._style_buttons()
         self.cancel_button.visible = busy
@@ -4601,7 +4612,7 @@ class ClassPadApp:
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
             return
-        if self.app_name == STAT_APP and self.stat.press(pressed):
+        if (view := self._other_view()) is not None and view.press(pressed):
             return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
@@ -5376,6 +5387,7 @@ class ClassPadApp:
             graph_format=self.graph_format,
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
             statistics=self.stat.dump(),
+            sequence=self.seq.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -5444,6 +5456,7 @@ class ClassPadApp:
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
+            await self.seq.load(kept.sequence)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
             await self.stat.reload()  # and change them
         finally:

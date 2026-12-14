@@ -59,6 +59,7 @@ class Saved:
     graph_format: GraphFormat = START_FORMAT  # Axes, Grid and Labels
     theta: tuple[float, float, float] | None = None  # View Window's tθ min, max and step
     statistics: dict[str, Any] = field(default_factory=dict)  # the Stat Editor's lists
+    sequence: dict[str, Any] = field(default_factory=dict)  # the Sequence Editor's lines
 
     @property
     def labels(self) -> bool:
@@ -108,6 +109,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
     statistics: dict[str, Any] | None = None,
+    sequence: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -136,6 +138,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     document["graph_table"] = graph_table
     if statistics:  # the Statistics application's lists, columns and Cal formulas
         document["statistics"] = statistics
+    if sequence:  # the Sequence application's lines, type and Table Input
+        document["sequence"] = sequence
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -189,12 +193,14 @@ def loads(text: str) -> Saved:
         _graph_format(part),
         _theta(part),
         _statistics(data.get("statistics")),
+        _statistics(data.get("sequence")),
     )
 
 
 def _statistics(part: object) -> dict[str, Any]:
-    """The Statistics application's part, if the document has one (checked when it is
-    loaded: `StatisticsView.load` takes only names and text)."""
+    """The Statistics or Sequence application's part, if the document has one (checked when
+    it is loaded: `StatisticsView.load` takes only names and text, and `SequenceEditor` only
+    what it knows)."""
     return dict(part) if isinstance(part, dict) else {}
 
 

@@ -69,7 +69,9 @@ class GraphCompileOp(TypedDict):
     name: str
     expression: str
     variable: NotRequired[str]  # the expression's variable: x unless given (`GRAPH_VARIABLES`)
-    second: NotRequired[str]  # a relation's second variable, y
+    # A relation's second variable, y; or more, separated by commas (a ClassPad sequence's
+    # terms), compiled as y, z, u and on (`math_source.ARGUMENTS`)
+    second: NotRequired[str]
 
 
 class GraphCalcOp(TypedDict):
@@ -393,7 +395,7 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
     # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
     # other line types' r, x, xt and yt
-    if not re.fullmatch(r"(?:[fyrx]|xt|yt|rel)[1-9]\d?", graph_name):
+    if not re.fullmatch(r"(?:[fyrx]|xt|yt|rel|seq)[1-9]\d?", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     op: GraphCompileOp = {
@@ -408,11 +410,11 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     if variable != "x":
         op["variable"] = str(variable)
     second = raw.get("second", "")
-    if second not in ("", "y"):
+    if not isinstance(second, str) or (second and not _SECONDS.fullmatch(second)):
         msg = f"invalid second graph variable {second!r}"
         raise EngineError(msg)
     if second:
-        op["second"] = "y"
+        op["second"] = second
     return op
 
 
@@ -511,7 +513,9 @@ def eval_op(line: str, *, approximate: bool, keep_ans: bool = False) -> EvalOp:
 
 # The variables a graph's expression may be in: x, or a ClassPad line's y (x=), t (xt=, yt=)
 # or θ (r=)
-GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ"})
+GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ", "n"})  # n: a ClassPad sequence's
+# A relation's y, or a sequence's terms: up to seven names after the first variable
+_SECONDS = re.compile(r"[A-Za-z]\w{0,15}(?:,[A-Za-z]\w{0,15}){0,6}")
 
 
 def graph_compile_op(
@@ -605,17 +609,18 @@ def compile_graph(
 def _compile_relation(
     session: Session, name: str, expression: str, of: str, second: str
 ) -> GraphCompileReply:
-    """A relation's `expression` (its left side less its right) as a source in x and y."""
+    """A relation's `expression` (its left side less its right) as a source in x and y; or,
+    with more names in `second` (a sequence's terms), in x, y, z and on."""
     definition = session.eval(f"{name}({of},{second}):={expression}")
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
     parameters = []
-    for base in ("_cassim_graph_parameter", "_cassim_graph_second"):
+    for base in ["_cassim_graph_parameter", *(f"_cassim_graph_{n}" for n in second.split(","))]:
         parameter = base
         while session.is_defined(parameter):
             parameter += "_"
         parameters.append(parameter)
-    expanded = session.preview(f"{name}({parameters[0]},{parameters[1]})")
+    expanded = session.preview(f"{name}({','.join(parameters)})")
     variables = [session.preview(parameter) for parameter in parameters]
     if expanded.error is not None or not isinstance(expanded.value, Expr):
         return {"name": name, "source": None, "error": expanded.error or "not real-valued"}
@@ -624,9 +629,9 @@ def _compile_relation(
 
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
-    first, last = (cast(Expr, v.value).raw for v in variables)
+    first, last, *more = (cast(Expr, v.value).raw for v in variables)
     try:
-        source = math_source(expanded.value.raw, first, last)
+        source = math_source(expanded.value.raw, first, last, tuple(more))
     except ValueError as error:
         return {"name": name, "source": None, "error": str(error)}
     return {"name": name, "source": source, "error": None}
