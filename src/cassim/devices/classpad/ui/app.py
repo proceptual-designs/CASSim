@@ -799,7 +799,7 @@ class ClassPadApp:
         box.padding = ft.Padding.all(0) if self.device else ft.Padding.symmetric(horizontal=8)
         if self.device:
             box.height = None
-        keyboard = self._keyboard_type()
+        keyboard = self.keyboard_type()
         for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
             field.keyboard_type = keyboard
         if self.device:
@@ -818,7 +818,7 @@ class ClassPadApp:
             entry.color = entry.cursor_color = None
             entry.expand = True
 
-    def _keyboard_type(self) -> ft.KeyboardType:
+    def keyboard_type(self) -> ft.KeyboardType:
         """The on-screen keyboard the fields ask for. Handheld and Tablet on a touch screen ask
         for none: a key gives the entry line the focus to show the caret, and on a phone that
         opened its keyboard over half the device (Pixel 6, 2026-12-02). The field stays
@@ -1211,7 +1211,7 @@ class ClassPadApp:
             field = ft.TextField(
                 dense=True,
                 expand=True,
-                keyboard_type=self._keyboard_type(),
+                keyboard_type=self.keyboard_type(),
                 on_submit=lambda event, name=name: self._graph_submit(
                     name, event.control.value or ""
                 ),
@@ -1237,7 +1237,7 @@ class ClassPadApp:
             field2 = ft.TextField(
                 dense=True,
                 expand=True,
-                keyboard_type=self._keyboard_type(),
+                keyboard_type=self.keyboard_type(),
                 on_submit=lambda event, name=name: self._graph_submit2(
                     name, event.control.value or ""
                 ),
@@ -4604,6 +4604,8 @@ class ClassPadApp:
         self.keyboard_panel.visible = not self.keyboard_panel.visible
         if self.app_name == GRAPH_APP:
             self._draw_graph_part()  # the graph takes half of the room the keyboard leaves
+        elif (view := self._other_view()) is not None:
+            view.draw()  # a Spreadsheet's grid fills the room (it kept five rows on a Pixel)
         _safe_update(self.root)
 
     def toggle_keypad(self) -> None:

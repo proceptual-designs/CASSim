@@ -118,6 +118,7 @@ class StatisticsView:
         theme = host.theme
         px = host.plan.px if host.device else (lambda size: size)
         width, height, size = px(74), px(22), px(13)
+        self.line.keyboard_type = host.keyboard_type()  # none on a touch screen
         shown = range(editor.first, min(editor.first + SHOWN, len(editor.names)))
         longest = max((len(editor.column_items(editor.names[c])) for c in shown), default=0)
 

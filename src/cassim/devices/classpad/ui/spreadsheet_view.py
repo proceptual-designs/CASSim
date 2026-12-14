@@ -132,6 +132,7 @@ class SpreadsheetView:
         self.clipboard: tuple[model.Key, dict[model.Key, model.Cell]] | None = None
         self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
         self.reference_start: model.Key = (0, 0)  # where a dragged reference began
+        self.touched: tuple[float, float] | None = None  # where the finger went down
         self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
@@ -153,6 +154,7 @@ class SpreadsheetView:
             ft.GestureDetector(
                 content=self.grid,
                 on_tap_down=self._tap,
+                on_pan_down=self._pan_down,
                 on_pan_start=self._drag_start,
                 on_pan_update=self._drag,
                 on_scroll=self._wheel,
@@ -224,6 +226,7 @@ class SpreadsheetView:
         theme = host.theme
         px = host.plan.px if host.device else (lambda size: size)
         width, height, scale = self._size()
+        self.line.keyboard_type = host.keyboard_type()  # none on a touch screen
         scene = model.sheet_scene(self.sheet, self.cursor, width, height, scale)
         colours = host.graph_colours()
         self.grid.controls = [
@@ -375,10 +378,24 @@ class SpreadsheetView:
         self._load_line()
         self.host.refresh()
 
+    def _pan_down(self, event: ft.DragDownEvent) -> None:
+        at = event.local_position
+        self.touched = None if at is None else (at.x, at.y)
+
     def _drag_start(self, event: ft.DragStartEvent) -> None:
-        if event.local_position is None:
-            return
-        key = self._key_at(event.local_position.x, event.local_position.y)
+        """A drag selects from the cell the finger went down on: the start event comes only
+        once the finger has moved past the touch slop, a row further on a phone (Pixel 6,
+        2026-12-15)."""
+        at = event.local_position
+        start = self.touched or (None if at is None else (at.x, at.y))
+        self.touched = None
+        if start is not None:
+            self.drag_from(*start)
+
+    def drag_from(self, x: float, y: float) -> None:
+        """A drag began at (x, y) on the grid: select from that cell, or start a reference
+        in a formula."""
+        key = self._key_at(x, y)
         if key is None:
             return
         if self._referring():

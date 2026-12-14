@@ -10,8 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 from fractions import Fraction
+from types import SimpleNamespace
 from typing import Any
 
+import flet as ft
+import flet.canvas as cv
 import pytest
 from tests.devices.classpad.test_classpad_main import started
 from tests.devices.classpad.test_classpad_statistics import run
@@ -206,6 +209,34 @@ def test_handheld_keys_a_reference_tap_and_a_document() -> None:
     asyncio.run(other.sheet.load(document.loads(json.dumps(saved)).spreadsheet))
     run(other)
     assert other.sheet.sheet.cell((1, 0)).shown == "14"
+
+
+def test_a_finger_drag_selects_from_the_cell_it_went_down_on() -> None:
+    """On a Pixel 6 a drag from A1 to A4 selected A2:A4: the start event comes only once the
+    finger has passed the touch slop, by then on the next row (2026-12-15). The drag starts
+    where the finger went down. The Keyboard key redraws the grid to fill the room."""
+    app = opened()
+    app.cassim_action("view:handheld")
+    view = app.sheet
+    _, _, scale = view._size()
+    x = (model.HEAD_W + model.COLUMN_W / 2) * scale
+
+    def finger(row: int) -> Any:
+        return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
+
+    view._pan_down(finger(0))
+    view._drag_start(finger(1))
+    view._drag(finger(3))
+    assert view.cursor.selection() == ((0, 0), (0, 3))
+
+    def drawn() -> int:
+        layer = view.grid.controls[0]
+        assert isinstance(layer, cv.Canvas)
+        return len(layer.shapes)
+
+    rows = drawn()
+    app.toggle_keyboard()
+    assert drawn() > rows  # more rows drawn in the room the keyboard left
 
 
 # ---- Graph and Calc (13-2, 13-3) ---------------------------------------------------------------
