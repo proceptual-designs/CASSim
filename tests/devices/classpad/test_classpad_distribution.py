@@ -205,7 +205,7 @@ def test_the_calc_menu_opens_both_wizards() -> None:
     labels = {c.label: c.action for c in model.CALC_MENU}
     assert labels["Distribution"] == "dist:Distribution"
     assert labels["Inv. Distribution"] == "dist:Inv. Distribution"
-    assert labels["Test"] == ""  # not built yet: greyed
+    assert labels["Test"] == "infer:Test"
 
 
 def test_the_wizard_in_computer_view_and_its_graph() -> None:
