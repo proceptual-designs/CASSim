@@ -780,8 +780,35 @@ class _TILatexPrinter(LatexPrinter):
         if expr is sp.nan and "undefined" in constants:
             return constants["undefined"]  # SymPy would print NaN
         if isinstance(expr, sp.exp) and "e" in constants:
-            return rf"{constants['e']}^{{{self._print(expr.exp)}}}"
+            return rf"{constants['e']}^{{{self._exponent(expr.exp)}}}"
+        if (
+            self.conventions.imaginary_last
+            and not self.in_exponent
+            and isinstance(expr, sp.Mul)
+            and sp.I in expr.args
+        ):
+            return self._imaginary_last(expr)
         return super()._print(expr, **kwargs)
+
+    in_exponent = False
+
+    def _exponent(self, exponent: Raw) -> str:
+        """An exponent, where ⅈ keeps its place: `ⅇ^(ⅈ·π/2)`."""
+        before, self.in_exponent = self.in_exponent, True
+        try:
+            return self._print(exponent)
+        finally:
+            self.in_exponent = before
+
+    def _imaginary_last(self, expr: Raw) -> str:
+        """A term with ⅈ written last: `\\frac{\\pi}{2} i`, as TI writes `π/2·ⅈ`."""
+        rest = expr / sp.I
+        sign = "-" if rest.could_extract_minus_sign() else ""
+        inner = -rest if sign else rest
+        text = self._print(inner)
+        if isinstance(inner, sp.Add):
+            text = rf"\left({text}\right)"
+        return rf"{sign}{text} {self._print(sp.I)}"
 
     def _joined(self, expr: Any, words: str, symbol: str, inner: type) -> str:  # noqa: ANN401
         """The arguments of an `And` or `Or`; the other connective inside is bracketed."""
@@ -903,6 +930,22 @@ def _bare_variables(term: Raw) -> bool:
     return False
 
 
+def _monomial_in(term: Raw, variable: Raw) -> bool:
+    """Whether `variable` is in `term` only as a power that is a factor: `3·x²·h` and `h` are,
+    `a/(b·x+c)`, `(x+h)²` and `sin(x)` are not."""
+    rest = sp.Mul(*(f for f in sp.Mul.make_args(term) if f.as_base_exp()[0] != variable))
+    return variable not in rest.free_symbols
+
+
+def _power_of(term: Raw, variable: Raw) -> float:
+    """The power of `variable` that is a factor of `term`: 2 for `3·x²·h`, 0 for `sin(x)`."""
+    for factor in sp.Mul.make_args(term):
+        base, exponent = factor.as_base_exp()
+        if base == variable and exponent.is_number and exponent.is_real:
+            return float(exponent)
+    return 0.0
+
+
 def _integers_before_pi(factors: list[Raw]) -> list[Raw]:
     """A factor with an arbitrary integer before π: TI writes `n2·π` and `(2·n1-1)·π/2`
     (emulator run 6, R6-B2 and R6-B3)."""
@@ -935,6 +978,14 @@ class _Printer:
     def __init__(self, decimal_text: Callable[[Decimal], str], conventions: Conventions) -> None:
         self._decimal_text = decimal_text
         self._conventions = conventions
+        self._in_exponent = False  # ⅈ keeps its place in an exponent: `ⅇ^(ⅈ·π/2)`
+
+    def _exponent(self, raw: Raw) -> ast.Expr:
+        before, self._in_exponent = self._in_exponent, True
+        try:
+            return self.node(raw)
+        finally:
+            self._in_exponent = before
 
     def node(self, raw: Raw) -> ast.Expr:
         if raw is sp.true or raw is sp.false:
@@ -960,7 +1011,7 @@ class _Printer:
         return (
             (sp.Add, self._sum),
             (sp.Mul, self._product),
-            (sp.exp, lambda raw: ast.Binary("^", self._constant(sp.E), self.node(raw.exp))),
+            (sp.exp, lambda raw: ast.Binary("^", self._constant(sp.E), self._exponent(raw.exp))),
             (sp.Pow, self._power),
             (sp.core.relational.Relational, self._relation),
             (sp.Piecewise, self._when),
@@ -994,6 +1045,16 @@ class _Printer:
         terms = raw.as_ordered_terms(order="grlex")
         if self._conventions.negative_sum_out and _multiple_angle_sum(terms):
             terms.sort(key=lambda term: -_angle_multiple(term))
+        main = self._conventions.main_variable
+        found = [s for s in raw.free_symbols if s.name == main] if main else []
+        if (
+            found
+            and len(raw.free_symbols) > 1
+            and all(_monomial_in(term, found[0]) for term in terms)
+        ):
+            # x leads, its highest power first: `x+h`, `x²+2·h·x+h²` (decision 0052);
+            # the sort is stable, so terms with the same power keep their order
+            terms.sort(key=lambda term: -_power_of(term, found[0]))
         return terms
 
     def _sum(self, raw: Raw, *, numerator: bool = False) -> ast.Expr:
@@ -1025,6 +1086,9 @@ class _Printer:
         coefficient, _ = raw.as_coeff_Mul()
         if coefficient.is_negative:
             return _negate(self.node(-raw))
+        if self._conventions.imaginary_last and not self._in_exponent and sp.I in raw.args:
+            # TI writes ⅈ after the rest of the term: `π/2·ⅈ`, `5·√(3)/2·ⅈ` (decision 0052)
+            return ast.Binary("*", self.node(raw / sp.I), self._number(sp.I))
         numerator, denominator = _split_quotient(raw)
         if denominator != 1:
             top = None
@@ -1084,7 +1148,7 @@ class _Printer:
             return ast.Call(self._conventions.square_root, (inside,))
         if exponent.is_negative:
             return ast.Binary("/", ast.Number("1"), self.node(1 / raw))
-        return ast.Binary("^", self.node(base), self.node(exponent))
+        return ast.Binary("^", self.node(base), self._exponent(exponent))
 
     def _symbol(self, rel_op: str) -> str:
         return self._conventions.relations.get(rel_op, rel_op)
