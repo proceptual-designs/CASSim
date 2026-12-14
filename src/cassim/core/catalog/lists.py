@@ -1,5 +1,6 @@
 """Lists: building (`seq`), summarising (`sum`, `mean`, ...) and sorting (`SortA`, `SortD`)."""
 
+import itertools
 from collections.abc import Callable
 
 from cassim.core import ast, errors
@@ -289,3 +290,24 @@ def sort_ascending(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 @command("SortD")
 def sort_descending(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _sort(host, args, descending=True)
+
+
+@eager("deltaList", 1)
+def delta_list(host: Host, args: list[Value]) -> Value:
+    """`ΔList`: each element less the one before it."""
+    items = raw_list(args[0])
+    return list_of([b - a for a, b in itertools.pairwise(items)])
+
+
+@eager("mid", 2, 3)
+def mid(host: Host, args: list[Value]) -> Value:
+    """`mid(source, Start[, Count])`: Count elements (or characters) from number Start."""
+    start = cas.integer_value(raw_of(args[1]))
+    count = cas.integer_value(raw_of(args[2])) if len(args) > 2 else None  # noqa: PLR2004
+    if start is None or start < 1 or (len(args) > 2 and (count is None or count < 0)):  # noqa: PLR2004
+        raise TIError(errors.DOMAIN)
+    end = None if count is None else start - 1 + count
+    source = args[0]
+    if isinstance(source, Str):
+        return Str(source.value[start - 1 : end])
+    return list_of(raw_list(source)[start - 1 : end])

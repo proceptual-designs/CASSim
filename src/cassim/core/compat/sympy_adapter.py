@@ -3622,3 +3622,136 @@ def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | Non
         return None
     scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
     return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))
+
+
+# Polynomial and fraction tools, row echelon form and the ▶ rewrites (Nspire Menu ▸ Algebra,
+# Matrix & vector)
+
+
+def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
+    """`getNum` and `getDenom`: over a reduced common denominator."""
+    numerator, denominator = sp.fraction(sp.together(raw))
+    common = sp.gcd(numerator, denominator)
+    return sp.cancel(numerator / common), sp.cancel(denominator / common)
+
+
+def _generators(variable: Raw | None) -> tuple[Raw, ...]:
+    return () if variable is None else (variable,)
+
+
+def polynomial_division(left: Raw, right: Raw, variable: Raw | None) -> tuple[Raw, Raw] | None:
+    """`polyQuotient` and `polyRemainder`; None when they are not polynomials."""
+    if right == 0 or not _is_polynomial(left, variable) or not _is_polynomial(right, variable):
+        return None
+    try:
+        quotient, remainder = sp.div(sp.expand(left), sp.expand(right), *_generators(variable))
+    except sp.PolynomialError:
+        return None
+    return sp.expand(quotient), sp.expand(remainder)
+
+
+def _is_polynomial(raw: Raw, variable: Raw | None) -> bool:
+    """A polynomial in `variable`, or in every symbol it has when none is given."""
+    symbols = (variable,) if variable is not None else tuple(raw.free_symbols)
+    return bool(raw.is_polynomial(*symbols)) and not raw.has(sp.Function)
+
+
+def polynomial_gcd(left: Raw, right: Raw) -> Raw | None:
+    if not _is_polynomial(left, None) or not _is_polynomial(right, None):
+        return None
+    try:
+        return sp.gcd(left, right)
+    except sp.PolynomialError:
+        return None
+
+
+def _polynomial(raw: Raw, variable: Raw | None) -> sp.Poly | None:
+    try:
+        return sp.Poly(sp.expand(raw), *_generators(variable))
+    except sp.PolynomialError, sp.GeneratorsNeeded:
+        return None
+
+
+def polynomial_coefficients(raw: Raw, variable: Raw | None) -> list[Raw] | None:
+    """`polyCoeffs`: highest power first; a constant is a list of one."""
+    if variable is None and not raw.free_symbols:
+        return [raw]
+    poly = _polynomial(raw, variable)
+    if poly is None or len(poly.gens) != 1:
+        return None
+    return list(poly.all_coeffs())
+
+
+def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
+    """`polyDegree`: 0 for a constant and undef for 0 itself (as the guide's example has it)."""
+    if raw == 0:
+        return sp.nan
+    if variable is None and not raw.free_symbols:
+        return sp.Integer(0)
+    poly = _polynomial(raw, variable)
+    if poly is None:
+        return None
+    return sp.Integer(poly.total_degree() if variable is None else poly.degree(variable))
+
+
+def matrix_ref(rows: list[list[Raw]]) -> list[list[Raw]]:
+    """Row echelon form as the Nspire gives it: down each column the row with the largest
+    entry in size is swapped up (partial pivoting), its row divided to make the entry 1, and
+    the entries below cleared."""
+    matrix = sp.Matrix(rows)
+    height, width = matrix.shape
+    top = 0
+    for column in range(width):
+        if top >= height:
+            break
+        sizes = [(_size(matrix[row, column]), row) for row in range(top, height)]
+        best, pivot = max(sizes, key=lambda pair: pair[0])
+        if best == 0:
+            continue
+        matrix.row_swap(top, pivot)
+        matrix[top, :] = matrix[top, :] / matrix[top, column]
+        for row in range(top + 1, height):
+            matrix[row, :] = (matrix[row, :] - matrix[row, column] * matrix[top, :]).applyfunc(
+                sp.simplify
+            )
+        top += 1
+    return matrix.tolist()
+
+
+def _size(raw: Raw) -> float:
+    try:
+        return float(abs(sp.N(raw)))
+    except TypeError:  # a symbol: taken as not zero, after every number
+        return 0.5 if raw != 0 else 0.0
+
+
+def rewritten(raw: Raw, target: str) -> Raw:
+    """`▶exp`, `▶sin` and `▶cos`. ▶exp writes trigonometric and hyperbolic functions with ⅇ;
+    ▶sin writes tan, cot, sec and csc with sin and cos and an even power of cos with sin
+    (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference Guide's example has it); ▶cos the other
+    way about."""
+    if target == "exp":
+        return raw.rewrite(sp.exp)
+    found = (
+        raw.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u))
+        .replace(sp.cot, lambda u: sp.cos(u) / sp.sin(u))
+        .replace(sp.sec, lambda u: 1 / sp.cos(u))
+        .replace(sp.csc, lambda u: 1 / sp.sin(u))
+    )
+    gone, kept = (sp.cos, sp.sin) if target == "sin" else (sp.sin, sp.cos)
+
+    def even_power(node: Raw) -> bool:
+        return (
+            node.is_Pow
+            and isinstance(node.base, gone)
+            and node.exp.is_Integer
+            and node.exp % 2 == 0
+        )
+
+    return found.replace(
+        even_power, lambda node: (1 - kept(node.base.args[0]) ** 2) ** (node.exp // 2)
+    )
+
+
+def magnitude(raw: Raw) -> Raw:
+    return sp.Abs(raw)
