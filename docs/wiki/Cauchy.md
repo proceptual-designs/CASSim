@@ -50,9 +50,10 @@ Open it from **Menu ▸ Statistics**. The **Stat Editor** shows lists as columns
 - **Calc** works out **One-Variable** and **Two-Variable** statistics and eleven regressions (linear, med-med, quadratic, cubic, quartic, logarithmic, exponential, ab-exponential, power, sinusoidal and logistic), with a frequency list if you choose one. Quartiles are the median of the lower and upper halves, as the ClassPad works them out by default. **Copy Formula** puts a regression's equation in a Graph & Table line, so `y1(23)` works in Main. **DispStat** shows the last results again.
 - **Stat graphs.** **SetGraph ▸ Setting...** (or the toolbar's Set StatGraphs button) sets up nine StatGraphs: whether each is drawn, its type (Scatter, xyLine, NPPlot, Histogram, MedBox, NDist or Broken), its lists, a frequency list and the mark. Choose a StatGraph at the top to set that one. The SetGraph menu ticks a StatGraph on or off. The draw button draws every StatGraph that is ticked under the editor, in a window that fits the data. A histogram asks for **HStart** and **HStep** first. A MedBox can show outliers. **Esc** closes the graph.
 - After a regression, **OK** on its results draws the data with the fitted curve.
+- **Calc ▸ Distribution** works out a probability from 16 distributions: normal, Student's t, χ², F, binomial, Poisson, geometric and hypergeometric, each as a PD (one value) or a CD (from Lower to Upper). **Calc ▸ Inv. Distribution** goes the other way: inverse normal (with Left, Right or Center tails), t, χ², F, binomial, Poisson, geometric and hypergeometric. Choose the command, press OK, fill in its boxes, and press OK again for the results. **Draw** shows the distribution with the region shaded under the editor.
 - The lists and the StatGraph settings are kept in the document.
 
-Not built yet: Graph Function and Previous Reg, zooming and tracing a stat graph, Test, Interval and the distributions in the Statistics app (Main's distribution functions work), Copy Residual, and CSV.
+Not built yet: Graph Function and Previous Reg, zooming and tracing a stat graph, Test and Interval, Copy Residual, and CSV.
 
 ## Tutorials
 
@@ -77,7 +78,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Spreadsheet, Sequence, Financial and the rest): Spreadsheet, Sequence and Financial are next. In Statistics, Test, Interval and the distributions come next.
+- The other applications (Spreadsheet, Sequence, Financial and the rest): Spreadsheet, Sequence and Financial are next. In Statistics, Test and Interval come next.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 

@@ -1,0 +1,481 @@
+"""The Statistics application's Distribution and Inv. Distribution, as a model (no Flet; SDD-16;
+slice 8h).
+
+Calc ▸ Distribution and Calc ▸ Inv. Distribution open a wizard: a command chosen from a list,
+then its boxes, then its results with the boxes' values after them, and a graph of the region
+(user's guide pp. 139-149; How Do I pp. 97-105; Examples booklet 0709-0714). The labels and the
+examples are the guide's; the defaults, the error wording, the inverse t, χ² and F tails and the
+graphs' windows are a guess (simulator-todo AI).
+
+The continuous distributions are `densities` (`math` only: the browser's UI has no mpmath); the
+discrete ones are worked out here, exactly, from their terms.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
+
+from cassim.device.wizard import Field
+from cassim.devices.classpad import densities as dist
+from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.statistics import Report, number, shown
+from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
+from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
+
+DISTRIBUTION, INVERSE = "Distribution", "Inv. Distribution"
+COMMAND = "command"  # the first page's box
+INFINITY, MINUS_INFINITY = "∞", "-∞"
+TAILS = ("Left", "Right", "Center")  # Inverse Normal CD's Tail setting (p. 145)
+_ERROR = "Invalid data"
+_DRAWN = 0.9999  # the share of a discrete distribution drawn when it has no end
+_MANY = 60  # a discrete distribution with more values than this is drawn in part
+
+
+@dataclass(frozen=True)
+class Command:
+    """A wizard command: its name, its boxes as (key, label, default), and the status bar's
+    name for it."""
+
+    name: str
+    boxes: tuple[tuple[str, str, str], ...]
+    short: str
+
+
+_X, _LOWER, _UPPER = ("x", "x", "0"), ("lower", "Lower", "0"), ("upper", "Upper", "1")
+_C_LOWER = ("lower", "Lower", MINUS_INFINITY)  # Normal CD's Lower shows -∞ (Ex 0710)
+_SIGMA, _MU = ("sigma", "σ", "1"), ("mu", "μ", "0")
+_DF, _NDF, _DDF = ("df", "df", "1"), ("ndf", "n:df", "1"), ("ddf", "d:df", "1")
+_TRIALS, _POS = ("trials", "Numtrial", "1"), ("pos", "pos", "0.5")
+_LAMBDA, _PROB = ("lam", "λ", "1"), ("prob", "prob", "0.5")
+_HYPER = (("n", "n", "1"), ("big_m", "M", "1"), ("big_n", "N", "1"))
+
+# Calc ▸ Distribution's list, in the guide's order (pp. 145-147)
+DISTRIBUTIONS: tuple[Command, ...] = (
+    Command("Normal PD", (_X, _SIGMA, _MU), "NormPD"),
+    Command("Normal CD", (_C_LOWER, _UPPER, _SIGMA, _MU), "NormCD"),
+    Command("Student's t PD", (_X, _DF), "TPD"),
+    Command("Student's t CD", (_C_LOWER, _UPPER, _DF), "TCD"),
+    Command("χ² PD", (_X, _DF), "ChiPD"),
+    Command("χ² CD", (_LOWER, _UPPER, _DF), "ChiCD"),
+    Command("F PD", (_X, _NDF, _DDF), "FPD"),
+    Command("F CD", (_LOWER, _UPPER, _NDF, _DDF), "FCD"),
+    Command("Binomial PD", (_X, _TRIALS, _POS), "BinomialPD"),
+    Command("Binomial CD", (_LOWER, _UPPER, _TRIALS, _POS), "BinomialCD"),
+    Command("Poisson PD", (_X, _LAMBDA), "PoissonPD"),
+    Command("Poisson CD", (_LOWER, _UPPER, _LAMBDA), "PoissonCD"),
+    Command("Geometric PD", (("x", "x", "1"), _POS), "GeoPD"),
+    Command("Geometric CD", (("lower", "Lower", "1"), _UPPER, _POS), "GeoCD"),
+    Command("Hypergeometric PD", (_X, *_HYPER), "HypergeoPD"),
+    Command("Hypergeometric CD", (_LOWER, _UPPER, *_HYPER), "HypergeoCD"),
+)
+# Calc ▸ Inv. Distribution's list (p. 147)
+INVERSES: tuple[Command, ...] = (
+    Command(
+        "Inverse Normal CD", (("tail", "Tail setting", "Left"), _PROB, _SIGMA, _MU), "InvNormCD"
+    ),
+    Command("Inverse t CD", (_PROB, _DF), "InvTCD"),
+    Command("Inverse χ² CD", (_PROB, _DF), "InvChiCD"),
+    Command("Inverse F CD", (_PROB, _NDF, _DDF), "InvFCD"),
+    Command("Inverse Binomial CD", (_PROB, _TRIALS, _POS), "InvBinomialCD"),
+    Command("Inverse Poisson CD", (_PROB, _LAMBDA), "InvPoissonCD"),
+    Command("Inverse Geo CD", (_PROB, _POS), "InvGeoCD"),
+    Command("Inverse Hypergeometric", (_PROB, *_HYPER), "InvHypergeoCD"),
+)
+COMMANDS = {command.name: command for command in (*DISTRIBUTIONS, *INVERSES)}
+
+
+def command_field(kind: str) -> Field:
+    """The wizard's first page: the command, from the Distribution or Inv. Distribution list."""
+    listed = DISTRIBUTIONS if kind == DISTRIBUTION else INVERSES
+    return Field(COMMAND, kind, listed[0].name, choices=tuple((c.name, c.name) for c in listed))
+
+
+def fields(name: str, values: dict[str, str] | None = None) -> tuple[Field, ...]:
+    """The command's boxes, in the device's order, with `values` (Back keeps what was typed)."""
+    kept = values or {}
+    found: list[Field] = []
+    for key, label, default in COMMANDS[name].boxes:
+        value = kept.get(key, default)
+        if key == "tail":
+            found.append(Field(key, label, value, choices=tuple((t, t) for t in TAILS)))
+        else:
+            found.append(Field(key, label, value))
+    return tuple(found)
+
+
+# ---- reading the boxes -------------------------------------------------------------------------
+
+
+def _value(text: str) -> float:
+    """A box's number; ±∞ for a bound."""
+    cleaned = text.strip().replace("−", "-")
+    if cleaned in (INFINITY, "+∞", "inf", "infinity"):
+        return math.inf
+    if cleaned in (MINUS_INFINITY, "-inf", "-infinity"):
+        return -math.inf
+    found = number(cleaned) if cleaned else None
+    if found is None or (isinstance(found, float) and math.isnan(found)):
+        raise ValueError(_ERROR)
+    return float(found)
+
+
+def _whole(text: str, *, least: int = 0) -> int:
+    value = _value(text)
+    if not math.isfinite(value) or value != int(value) or value < least:
+        raise ValueError(_ERROR)
+    return int(value)
+
+
+def _chance(text: str) -> Fraction:
+    """A probability as an exact fraction (a decimal as the fraction it stands for)."""
+    found = number(text.strip())
+    if found is None:
+        raise ValueError(_ERROR)
+    value = Fraction(found)
+    if not 0 <= value <= 1:
+        raise ValueError(_ERROR)
+    return value
+
+
+def _positive(text: str) -> float:
+    value = _value(text)
+    if not (math.isfinite(value) and value > 0):
+        raise ValueError(_ERROR)
+    return value
+
+
+# ---- the discrete distributions ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Discrete:
+    """A discrete distribution: its least and greatest values and its terms."""
+
+    low: int
+    high: int | None  # None: no greatest value (Poisson, geometric)
+    term: Callable[[int], Fraction | float]
+
+    def total(self, lower: int, upper: int) -> float:
+        """P(lower ≤ X ≤ upper)."""
+        start = max(lower, self.low)
+        end = upper if self.high is None else min(upper, self.high)
+        return float(sum((self.term(k) for k in range(start, end + 1)), Fraction(0)))
+
+    def least_with(self, prob: float) -> int:
+        """The least x with P(X ≤ x) at least `prob` (the inverse commands, p. 86)."""
+        if not 0 <= prob <= 1:
+            raise ValueError(_ERROR)
+        total, k = 0.0, self.low
+        while True:
+            total += float(self.term(k))
+            if total >= prob - 1e-12 or (self.high is not None and k >= self.high):
+                return k
+            k += 1
+            if k - self.low > 10**6:
+                raise ValueError(_ERROR)
+
+    def span(self) -> tuple[int, int]:
+        """The values drawn: all of them, or the likely ones when there are many."""
+        mean = sum(k * float(self.term(k)) for k in range(self.low, self._reach() + 1))
+        if self.high is not None and self.high - self.low <= _MANY:
+            return self.low, self.high
+        return self.low, max(self._reach(), int(mean) + 1)
+
+    def _reach(self) -> int:
+        """Where the terms left are below 1 in 10⁴ of the whole."""
+        k, total = self.low, 0.0
+        while total < _DRAWN and (self.high is None or k <= self.high):
+            total += float(self.term(k))
+            k += 1
+        return k - 1
+
+
+def binomial(trials: int, pos: Fraction) -> Discrete:
+    return Discrete(0, trials, lambda k: math.comb(trials, k) * pos**k * (1 - pos) ** (trials - k))
+
+
+def poisson(lam: float) -> Discrete:
+    return Discrete(0, None, lambda k: math.exp(k * math.log(lam) - lam - math.lgamma(k + 1)))
+
+
+def geometric(pos: Fraction) -> Discrete:
+    if pos == 0:
+        raise ValueError(_ERROR)
+    return Discrete(1, None, lambda k: (1 - pos) ** (k - 1) * pos)
+
+
+def hypergeometric(sample: int, successes: int, population: int) -> Discrete:
+    if not sample <= population or not successes <= population:
+        raise ValueError(_ERROR)
+    whole = math.comb(population, sample)
+    return Discrete(
+        max(0, sample + successes - population),
+        min(sample, successes),
+        lambda k: Fraction(
+            math.comb(successes, k) * math.comb(population - successes, sample - k), whole
+        ),
+    )
+
+
+def _discrete(name: str, values: dict[str, str]) -> Discrete:
+    if name.startswith(("Binomial", "Inverse Binomial")):
+        return binomial(_whole(values["trials"]), _chance(values["pos"]))
+    if name.startswith(("Poisson", "Inverse Poisson")):
+        return poisson(_positive(values["lam"]))
+    if name.startswith(("Geometric", "Inverse Geo")):
+        return geometric(_chance(values["pos"]))
+    return hypergeometric(
+        _whole(values["n"]), _whole(values["big_m"]), _whole(values["big_n"], least=1)
+    )
+
+
+# ---- the results -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Region:
+    """What the graph shades: a density from `lower` to `upper`, or a discrete distribution's
+    bars from `lower` to `upper`; `point` marks a PD command's x."""
+
+    density: Callable[[float], float] | None
+    discrete: Discrete | None
+    window: tuple[float, float]  # x from and to
+    lower: float = -math.inf
+    upper: float = math.inf
+    point: float | None = None
+    caption: str = ""  # the line at the top (`p=0.6914624 Lower=-∞ Upper=0.5`)
+
+
+@dataclass(frozen=True)
+class Result:
+    report: Report
+    region: Region | None  # None: no graph (the inverses but Normal, p. 140)
+
+
+def _bound(value: float) -> str:
+    return INFINITY if value == math.inf else MINUS_INFINITY if value == -math.inf else shown(value)
+
+
+def calculate(name: str, values: dict[str, str]) -> Result:
+    """The command worked out from its boxes. Raises ValueError for a box that will not do."""
+    command = COMMANDS[name]
+    try:
+        rows, region = _worked(name, values)
+    except (ArithmeticError, KeyError) as error:
+        raise ValueError(_ERROR) from error
+    echoed = []
+    for key, label, _ in command.boxes:
+        text = values.get(key, "").strip()
+        echoed.append((label, text if key == "tail" else _bound(_value(text))))
+    return Result(Report(name, (*rows, *echoed)), region)
+
+
+def _worked(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region | None]:
+    if name in ("Normal PD", "Normal CD", "Inverse Normal CD"):
+        return _normal(name, v)
+    if name in ("Student's t PD", "Student's t CD", "χ² PD", "χ² CD", "F PD", "F CD"):
+        return _continuous(name, v)
+    if name in ("Inverse t CD", "Inverse χ² CD", "Inverse F CD"):
+        return _continuous_inverse(name, v), None
+    found = _discrete(name, v)
+    if name.startswith("Inverse"):
+        return [("xInv", str(found.least_with(float(_chance(v["prob"])))))], None
+    if name.endswith("PD"):
+        x = _whole(v["x"])
+        prob = found.total(x, x)
+        caption = f"p={shown(prob)}"
+        return [("prob", shown(prob))], Region(None, found, found.span(), x, x, x, caption)
+    lower, upper = _whole(v["lower"]), _whole(v["upper"])
+    prob = found.total(lower, upper)
+    caption = f"p={shown(prob)} Lower={lower} Upper={upper}"
+    return [("prob", shown(prob))], Region(None, found, found.span(), lower, upper, None, caption)
+
+
+def _normal(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region]:
+    sigma, mu = _positive(v["sigma"]), _value(v["mu"])
+
+    def density(x: float) -> float:
+        return dist.norm_pdf(x, mu, sigma)
+
+    window = (mu - 4 * sigma, mu + 4 * sigma)
+    if name == "Normal PD":
+        x = _value(v["x"])
+        prob = density(x)
+        return [("prob", shown(prob))], Region(
+            density, None, window, point=x, caption=f"p={shown(prob)}"
+        )
+    if name == "Normal CD":
+        lower, upper = _value(v["lower"]), _value(v["upper"])
+        prob = dist.norm_cdf(lower, upper, mu, sigma)
+        rows = [("prob", shown(prob)), ("z Low", _bound((lower - mu) / sigma)),
+                ("z Up", _bound((upper - mu) / sigma))]  # fmt: skip
+        caption = f"p={shown(prob)} Lower={_bound(lower)} Upper={_bound(upper)}"
+        return rows, Region(density, None, window, lower, upper, caption=caption)
+    tail, prob = v.get("tail", "Left"), float(_chance(v["prob"]))
+    if not 0 < prob < 1:
+        raise ValueError(_ERROR)
+    if tail == "Center":
+        x1 = dist.inv_norm((1 - prob) / 2, mu, sigma)
+        x2 = dist.inv_norm((1 + prob) / 2, mu, sigma)
+        caption = f"x1={shown(x1)} x2={shown(x2)}"
+        rows = [("x₁InvN", shown(x1)), ("x₂InvN", shown(x2))]
+        return rows, Region(density, None, window, x1, x2, caption=caption)
+    x1 = dist.inv_norm(prob if tail == "Left" else 1 - prob, mu, sigma)
+    lower, upper = (-math.inf, x1) if tail == "Left" else (x1, math.inf)
+    region = Region(density, None, window, lower, upper, caption=f"x1={shown(x1)}")
+    return [("x₁InvN", shown(x1))], region
+
+
+def _continuous(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region]:
+    if name.startswith("Student"):
+        df = _positive(v["df"])
+        density: Callable[[float], float] = lambda x: dist.t_pdf(x, df)  # noqa: E731
+        area = lambda a, b: dist.t_cdf(a, b, df)  # noqa: E731
+        window, low, high = (-5.0, 5.0), "t Low", "t Up"
+    elif name.startswith("χ²"):
+        df = _positive(v["df"])
+        density = lambda x: dist.chi2_pdf(x, df) if x > 0 else 0.0  # noqa: E731
+        area = lambda a, b: dist.chi2_cdf(max(a, 0.0), max(b, 0.0), df)  # noqa: E731
+        window, low, high = (0.0, max(df + 4 * math.sqrt(2 * df), 8.0)), "", ""
+    else:
+        ndf, ddf = _positive(v["ndf"]), _positive(v["ddf"])
+        density = lambda x: dist.f_pdf(x, ndf, ddf) if x > 0 else 0.0  # noqa: E731
+        area = lambda a, b: dist.f_cdf(max(a, 0.0), max(b, 0.0), ndf, ddf)  # noqa: E731
+        window, low, high = (0.0, 5.0), "", ""
+    if name.endswith("PD"):
+        x = _value(v["x"])
+        prob = density(x)
+        return [("prob", shown(prob))], Region(
+            density, None, window, point=x, caption=f"p={shown(prob)}"
+        )
+    lower, upper = _value(v["lower"]), _value(v["upper"])
+    prob = area(lower, upper)
+    rows = [("prob", shown(prob))]
+    if low:
+        rows += [(low, _bound(lower)), (high, _bound(upper))]
+    caption = f"p={shown(prob)} Lower={_bound(lower)} Upper={_bound(upper)}"
+    return rows, Region(density, None, window, lower, upper, caption=caption)
+
+
+def _continuous_inverse(name: str, v: dict[str, str]) -> list[tuple[str, str]]:
+    """xInv: the lower bound of the upper tail with area prob (p. 147; which tail, AI4)."""
+    prob = float(_chance(v["prob"]))
+    if not 0 < prob < 1:
+        raise ValueError(_ERROR)
+    if name == "Inverse t CD":
+        found = dist.inv_t(1 - prob, _positive(v["df"]))
+    elif name == "Inverse χ² CD":
+        found = dist.inv_chi2(1 - prob, _positive(v["df"]))
+    else:
+        found = dist.inv_f(1 - prob, _positive(v["ndf"]), _positive(v["ddf"]))
+    return [("xInv", shown(found))]
+
+
+# ---- the graph ---------------------------------------------------------------------------------
+
+
+@dataclass
+class Graph:
+    """A result's graph: the curve or the bars, the region shaded, and its caption."""
+
+    region: Region
+
+    def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
+        region = self.region
+        x_min, x_max = region.window
+        if region.discrete is not None:
+            x_min, x_max = x_min - 0.5, x_max + 0.5
+        for bound in (region.lower, region.upper, region.point):  # a bound past the window
+            if bound is not None and math.isfinite(bound):
+                x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
+        tallest = self._tallest(x_min, x_max)
+        y_max = tallest * 1.25 or 1.0
+        window = Window(x_min, x_max, -y_max * 0.08, y_max)
+        viewport = Viewport(window, width, height)
+        scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(0, y_max))
+        shapes = self._discrete(viewport) if region.discrete else self._density(viewport)
+        if region.caption:
+            shapes.append(Label(width - 4, 2, region.caption, label_size, "ink", Align.RIGHT))
+        layers = (axes(viewport, scales, label_size=label_size), Layer("curves", tuple(shapes)))
+        return Scene(width, height, layers)
+
+    def _tallest(self, x_min: float, x_max: float) -> float:
+        region = self.region
+        if region.discrete is not None:
+            low, high = region.discrete.span()
+            return max(float(region.discrete.term(k)) for k in range(low, high + 1))
+        density = region.density
+        assert density is not None
+        steps = [x_min + (x_max - x_min) * i / 200 for i in range(201)]
+        found = [density(x) for x in steps]
+        return min(max(found), 10.0)
+
+    def _density(self, viewport: Viewport) -> list[Shape]:
+        region, window = self.region, viewport.window
+        density = region.density
+        assert density is not None
+        stroke = Stroke("curve1", 1.5)
+        shapes: list[Shape] = []
+        lower = max(region.lower, window.x_min)
+        upper = min(region.upper, window.x_max)
+        if region.point is None and lower < upper:
+            shapes.append(_area(density, lower, upper, viewport))
+        if region.point is not None:
+            x, y = window.to_screen(region.point, 0, viewport.width, viewport.height)
+            _, top = window.to_screen(
+                region.point, density(region.point), viewport.width, viewport.height
+            )
+            shapes.append(Segments(((x, y), (x, top)), Stroke("curve2", 1.5)))
+        shapes.extend(sample_function(density, viewport, stroke=stroke))
+        return shapes
+
+    def _discrete(self, viewport: Viewport) -> list[Shape]:
+        region, window = self.region, viewport.window
+        found = region.discrete
+        assert found is not None
+        low, high = found.span()
+        shapes: list[Shape] = []
+        for k in range(low, high + 1):
+            left, base = window.to_screen(k - 0.4, 0, viewport.width, viewport.height)
+            right, top = window.to_screen(
+                k + 0.4, float(found.term(k)), viewport.width, viewport.height
+            )
+            inside = region.lower <= k <= region.upper
+            if inside:
+                corners = ((left, base), (right, base), (right, top), (left, top))
+                shapes.append(Fill(corners, "curve1", 0.5))
+            shapes.append(Box(left, top, right - left, base - top, Stroke("curve1", 1)))
+        return shapes
+
+
+def _area(
+    density: Callable[[float], float], lower: float, upper: float, viewport: Viewport
+) -> Fill:
+    window, width, height = viewport.window, viewport.width, viewport.height
+    steps = 120
+    top = [
+        window.to_screen(
+            x := lower + (upper - lower) * i / steps,
+            min(_safe(density, x), window.y_max),
+            width,
+            height,
+        )
+        for i in range(steps + 1)
+    ]
+    edge = [window.to_screen(upper, 0, width, height), window.to_screen(lower, 0, width, height)]
+    return Fill(tuple(top + edge), "curve1", 0.35)
+
+
+def _safe(density: Callable[[float], float], x: float) -> float:
+    try:
+        found = density(x)
+    except ArithmeticError, ValueError:
+        return 0.0
+    return found if math.isfinite(found) else 0.0
+
+
+def names(commands: Sequence[Command]) -> list[str]:
+    return [command.name for command in commands]

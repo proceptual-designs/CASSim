@@ -526,8 +526,8 @@ CALC_MENU = (
     Choice("Regression", items=tuple(Choice(name, "calc:" + name) for name in REGRESSIONS)),
     Choice("Test"),
     Choice("Interval"),
-    Choice("Distribution"),
-    Choice("Inv. Distribution"),
+    Choice("Distribution", "dist:Distribution"),
+    Choice("Inv. Distribution", "dist:Inv. Distribution"),
     Choice("DispStat", "disp_stat"),
 )
 SETGRAPH_MENU = (
