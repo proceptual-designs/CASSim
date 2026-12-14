@@ -247,6 +247,7 @@ class Region:
     upper: float = math.inf
     point: float | None = None
     caption: str = ""  # the line at the top (`p=0.6914624 Lower=-∞ Upper=0.5`)
+    outside: bool = False  # shade both tails, outside `lower` to `upper` (a ≠ test)
 
 
 @dataclass(frozen=True)
@@ -421,7 +422,11 @@ class Graph:
         shapes: list[Shape] = []
         lower = max(region.lower, window.x_min)
         upper = min(region.upper, window.x_max)
-        if region.point is None and lower < upper:
+        if region.outside:
+            for low, high in ((window.x_min, lower), (upper, window.x_max)):
+                if low < high:
+                    shapes.append(_area(density, low, high, viewport))
+        elif region.point is None and lower < upper:
             shapes.append(_area(density, lower, upper, viewport))
         if region.point is not None:
             x, y = window.to_screen(region.point, 0, viewport.width, viewport.height)

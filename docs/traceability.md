@@ -143,7 +143,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-007 | Should | `tests/device/test_statistics_lists_and_axes.py`, `tests/unit/test_stats_axes_and_lists.py` |
 | FR-STAT-002 | Must | `tests/devices/classpad/test_classpad_statistics.py`, `tests/unit/test_sheet_stats.py`, `tests/unit/test_statistics.py` |
 | FR-STAT-003 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py` and 2 more |
-| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_distribution.py` and 6 more |
+| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_distribution.py` and 7 more |
 | FR-FIN-001 | Must | `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py`, `tests/unit/test_graph_curves.py` and 2 more |
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_check4.py` and 14 more |
@@ -163,7 +163,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DEV-006 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/devices/nspire/test_state.py` |
 | FR-DEV-007 | Should | `tests/device/test_calculator.py`, `tests/device/test_screen_form.py`, `tests/devices/nspire/test_matrix_keypad.py` and 5 more |
 | FR-DEV-008 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_calculator_menus.py` and 2 more |
-| FR-DEV-009 | Should | `tests/app/test_screen_form_drawing.py`, `tests/device/test_screen_form.py`, `tests/device/test_wizard.py` and 3 more |
+| FR-DEV-009 | Should | `tests/app/test_screen_form_drawing.py`, `tests/device/test_screen_form.py`, `tests/device/test_wizard.py` and 4 more |
 | FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` and 1 more |
 | FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py`, `tests/unit/test_bundles.py` |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |

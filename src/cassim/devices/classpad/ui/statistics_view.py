@@ -22,6 +22,7 @@ import flet.canvas as cv
 from cassim.app.scene_canvas import layer_shapes
 from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import gsolve
+from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statgraph as graphs
 from cassim.devices.classpad import statistics as model
@@ -426,6 +427,8 @@ class StatisticsView:
             self.open_calc(action.removeprefix("calc:"))
         elif action.startswith("dist:"):
             self.open_distribution(action.removeprefix("dist:"))
+        elif action.startswith("infer:"):
+            self.open_inference(action.removeprefix("infer:"))
         elif action == "graph_setting":
             self.open_setting()
         elif number := _toggled(action):
@@ -683,6 +686,46 @@ class StatisticsView:
                 boxes,
                 check,
                 elsewhere=lambda typed: self.open_distribution_boxes(kind, name, typed),
+                hint=name,
+            )
+        return self._computer_dialog(f"{kind}: {name}", boxes, check)
+
+    # ---- Test and Interval -----------------------------------------------------------------------
+
+    def open_inference(self, kind: str) -> object:
+        """Test's or Interval's first page: the command, and List or Variable (p. 140)."""
+        first = infer.first_fields(kind)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            name = values.get(infer.COMMAND, "")
+            if name not in infer.COMMANDS:
+                return "Choose a command"
+            data = values.get(infer.DATA, infer.VARIABLE)
+            return lambda: self.open_inference_boxes(kind, name, data)
+
+        if self.host.device:
+            return self.host.open_screen(
+                kind, first, check, elsewhere=lambda _: self.open_inference(kind)
+            )
+        return self._computer_dialog(kind, first, check)
+
+    def open_inference_boxes(self, kind: str, name: str, data: str) -> object:
+        """The command's boxes; OK works it out and shows the results (pp. 140-144)."""
+        boxes = infer.fields(name, data, self.editor.names)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                result = infer.calculate(name, data, values, self._columns())
+            except ValueError as error:
+                return str(error)
+            return lambda: self._distributed(result)
+
+        if self.host.device:
+            return self.host.open_screen(
+                kind,
+                boxes,
+                check,
+                elsewhere=lambda _: self.open_inference_boxes(kind, name, data),
                 hint=name,
             )
         return self._computer_dialog(f"{kind}: {name}", boxes, check)
