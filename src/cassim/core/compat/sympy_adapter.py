@@ -574,8 +574,9 @@ _GRAPH_BINARY_OPERATORS = {
 
 
 class _GraphMathPrinter:
-    def __init__(self, variable: Raw) -> None:
+    def __init__(self, variable: Raw, second: Raw | None = None) -> None:
         self.variable = variable
+        self.second = second  # a relation's y, printed `y`
 
     def emit(self, raw: Raw) -> str:
         for printer in (
@@ -595,6 +596,8 @@ class _GraphMathPrinter:
     def _constant(self, raw: Raw) -> str | None:
         if raw == self.variable:
             return "x"
+        if self.second is not None and raw == self.second:
+            return "y"
         for value, source in (
             (sp.true, "True"),
             (sp.false, "False"),
@@ -677,13 +680,14 @@ class _GraphMathPrinter:
         return f"math.{function_name}({args})"
 
 
-def math_source(expression: Raw, variable: Raw) -> str:
-    """Print a real-valued expression as a checked Python expression over `math`."""
-    if not variable.is_Symbol:
+def math_source(expression: Raw, variable: Raw, second: Raw | None = None) -> str:
+    """Print a real-valued expression as a checked Python expression over `math`, in `x`, and
+    in `y` too when a `second` variable is given (a relation)."""
+    if not variable.is_Symbol or (second is not None and not second.is_Symbol):
         msg = "the graph variable must be a symbol"
         raise ValueError(msg)
-    source = _GraphMathPrinter(variable).emit(expression)
-    check_math_source(source)
+    source = _GraphMathPrinter(variable, second).emit(expression)
+    check_math_source(source, ("x", "y") if second is not None else ("x",))
     return source
 
 

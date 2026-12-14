@@ -26,6 +26,7 @@ import math
 from dataclasses import dataclass, field
 
 from cassim.core.compat.math_source import compile_math_source
+from cassim.graph.implicit import traced_fills
 from cassim.graph.sampling import (
     CompiledFunction,
     Viewport,
@@ -469,31 +470,8 @@ def _intersection(
 
 
 def _traced_fills(found: list[tuple[float, list[Span]]], colour: str) -> list[Fill]:
-    """Join each column's stretches to the next column's into regions while their number stays
-    the same and each overlaps the one before; a change starts new regions."""
-    fills: list[Fill] = []
-    runs: list[list[tuple[float, float, float]]] = []
-
-    def close() -> None:
-        for run in runs:
-            if len(run) >= 2:  # noqa: PLR2004 (a region needs two columns)
-                tops = [(sx, top) for sx, top, _ in run]
-                bottoms = [(sx, bottom) for sx, _, bottom in reversed(run)]
-                fills.append(Fill((*tops, *bottoms), colour, _SHADE))
-        runs.clear()
-
-    for sx, spans in found:
-        joined = len(spans) == len(runs) and all(
-            top < run[-1][2] and bottom > run[-1][1]
-            for (top, bottom), run in zip(spans, runs, strict=True)
-        )
-        if not joined:
-            close()
-            runs.extend([] for _ in spans)
-        for (top, bottom), run in zip(spans, runs, strict=True):
-            run.append((sx, top, bottom))
-    close()
-    return fills
+    """Each column's stretches joined into regions (`cassim.graph.implicit.traced_fills`)."""
+    return traced_fills(found, colour, _SHADE)
 
 
 def _column_fills(

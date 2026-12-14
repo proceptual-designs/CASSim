@@ -20,3 +20,4 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | nfMax or nfMin with no true extremum | `nfMax(-ⅇ^(-x),x)` is `2301.`, where its numbers underflow, with an underflow warning | `1.ᴇ13`, where the search ends, with a warning that the value only approaches a limit | run 11 Q6 |
 | Data & Statistics prompt | Small grey text | The size of the axis names, greyed until a list is chosen, so the two axis boxes match (Simon, H2/H10) | SDD-07 |
 | A parametric or polar graph's t or θ range | Typed in boxes on the entry line (guidebook; to check, AB1) | A line under the entry that opens a dialog, as Window settings does, so the range is easy to change by touch | simulator-todo AB1 |
+| An equation template's letters | Boxes for m, b, h, k and so on (to check, AD3) | The form typed in as text, its letters to be typed over, until the device's boxes are checked | simulator-todo AD3 |

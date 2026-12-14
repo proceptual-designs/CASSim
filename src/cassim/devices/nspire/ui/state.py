@@ -35,6 +35,7 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_context,
     graph_drag,
+    graph_sliders,
     graph_table,
     graph_tools,
 )
@@ -251,8 +252,30 @@ def _graphs_actions_menu() -> MenuItem:
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
             todo("Redefine", "A"),
+            MenuItem("Insert slider", "graphs", "dialog:slider_insert", key="B"),
+            todo("MathDraw", "C"),
         ),
     )
+
+
+# Menu > 3 > 3 Equation templates: each opens a relation with the device's form, its letters to
+# be replaced (emulator-graphs2 results, the menu's own labels; whether the device gives boxes
+# for the letters instead: simulator-todo AD3)
+EQUATION_TEMPLATES = {
+    "Line slope intercept": "y=m*x+b",
+    "Vertical line": "x=c",
+    "Line standard": "a*x+b*y=c",
+    "Vertex form y": "y=a*(x-h)^2+k",
+    "Standard form y": "y=a*x^2+b*x+c",
+    "Vertex form x": "x=a*(y-k)^2+h",
+    "Standard form x": "x=a*y^2+b*y+c",
+    "Center form": "(x-h)^2+(y-k)^2=r^2",
+    "Standard form": "a*x^2+a*y^2+b*x+c*y+d=0",
+    "Ellipse center form": "(x-h)^2/a^2+(y-k)^2/b^2=1",
+    "East-West": "(x-h)^2/a^2-(y-k)^2/b^2=1",
+    "South-North": "(y-k)^2/b^2-(x-h)^2/a^2=1",
+    "General": "a*x^2+b*x*y+c*y^2+d*x+e*y+f=0",
+}
 
 
 def _graph_entry_menu() -> MenuItem:
@@ -264,7 +287,10 @@ def _graph_entry_menu() -> MenuItem:
         return MenuItem(
             label,
             key=key,
-            items=tuple(todo(form, str(n)) for n, form in enumerate(forms, start=1)),
+            items=tuple(
+                MenuItem(form, "graphs", f"template:{EQUATION_TEMPLATES[form]}", key=str(n))
+                for n, form in enumerate(forms, start=1)
+            ),
         )
 
     return MenuItem(
@@ -272,7 +298,7 @@ def _graph_entry_menu() -> MenuItem:
         key="3",
         items=(
             MenuItem("Function", "goto", key="1"),
-            todo("Relation", "2"),
+            MenuItem("Relation", "graphs", "kind:relation", key="2"),
             MenuItem(
                 "Equation templates",
                 key="3",
@@ -289,7 +315,18 @@ def _graph_entry_menu() -> MenuItem:
                         "Standard form x",
                     ),
                     templates("Circle", "3", "Center form", "Standard form"),
-                    templates("Ellipse", "4", "Center form"),
+                    MenuItem(
+                        "Ellipse",
+                        key="4",
+                        items=(
+                            MenuItem(
+                                "Center form",
+                                "graphs",
+                                f"template:{EQUATION_TEMPLATES['Ellipse center form']}",
+                                key="1",
+                            ),
+                        ),
+                    ),
                     templates("Hyperbola", "5", "East-West", "South-North"),
                     templates("Conic", "6", "General"),
                 ),
@@ -773,6 +810,8 @@ class AppState:
         graphs = self.graphs
         if graphs is not None:
             self._graphs_key(graphs, binding)
+            if graphs.slider_offer is not None and self.form is None:
+                self._show_wizard(graph_sliders.offer_wizard(graphs))  # Create sliders (D16)
             return
         if statistics is not None or self.notes is not None:
             self._other_page_key(statistics, binding)
@@ -978,9 +1017,14 @@ class AppState:
             "dialog:table": graph_table.settings_wizard,
             "dialog:settings": graph_axis.settings_wizard,
             "dialog:span": span_wizard,
+            "dialog:slider_insert": graph_sliders.settings_wizard,
         }
         if argument in dialogs:
             self._show_wizard(dialogs[argument](graphs))
+            return
+        if argument.startswith("dialog:slider_settings:"):
+            variable = argument.removeprefix("dialog:slider_settings:")
+            self._show_wizard(graph_sliders.settings_wizard(graphs, variable))
             return
         if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
             self._ask_delete_all(graphs)
@@ -988,6 +1032,7 @@ class AppState:
         if (
             graphs.perform_entry(argument)
             or graph_context.perform(graphs, argument)
+            or graph_sliders.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
             or graph_table.perform(graphs, argument)
         ):

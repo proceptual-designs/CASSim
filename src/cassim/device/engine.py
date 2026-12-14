@@ -68,6 +68,7 @@ class GraphCompileOp(TypedDict):
     name: str
     expression: str
     variable: NotRequired[str]  # the expression's variable: x unless given (`GRAPH_VARIABLES`)
+    second: NotRequired[str]  # a relation's second variable, y
 
 
 class GraphCalcOp(TypedDict):
@@ -384,7 +385,7 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
     # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
     # other line types' r, x, xt and yt
-    if not re.fullmatch(r"(?:[fyrx]|xt|yt)[1-9]\d?", graph_name):
+    if not re.fullmatch(r"(?:[fyrx]|xt|yt|rel)[1-9]\d?", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     op: GraphCompileOp = {
@@ -398,6 +399,12 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
         raise EngineError(msg)
     if variable != "x":
         op["variable"] = str(variable)
+    second = raw.get("second", "")
+    if second not in ("", "y"):
+        msg = f"invalid second graph variable {second!r}"
+        raise EngineError(msg)
+    if second:
+        op["second"] = "y"
     return op
 
 
@@ -495,10 +502,14 @@ def eval_op(line: str, *, approximate: bool) -> EvalOp:
 GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ"})
 
 
-def graph_compile_op(name: str, expression: str, variable: str = "x") -> GraphCompileOp:
+def graph_compile_op(
+    name: str, expression: str, variable: str = "x", second: str = ""
+) -> GraphCompileOp:
     op: GraphCompileOp = {"op": "graph_compile", "name": name, "expression": expression}
     if variable != "x":
         op["variable"] = variable
+    if second:
+        op["second"] = second
     return op
 
 
@@ -543,7 +554,15 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     return Session(settings, dialect=dialect)
 
 
-def compile_graph(session: Session, name: str, expression: str, of: str = "x") -> GraphCompileReply:
+def compile_graph(
+    session: Session, name: str, expression: str, of: str = "x", second: str = ""
+) -> GraphCompileReply:
+    """Define `name` and compile it for drawing. With a `second` variable (a relation's y) the
+    definition is only a step: it is deleted again, so a relation defines nothing."""
+    if second:
+        reply = _compile_relation(session, name, expression, of, second)
+        session.eval(f"DelVar {name}")
+        return reply
     definition = session.eval(f"{name}({of}):={expression}")
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
@@ -566,6 +585,36 @@ def compile_graph(session: Session, name: str, expression: str, of: str = "x") -
 
     try:
         source = math_source(expanded.value.raw, variable.value.raw)
+    except ValueError as error:
+        return {"name": name, "source": None, "error": str(error)}
+    return {"name": name, "source": source, "error": None}
+
+
+def _compile_relation(
+    session: Session, name: str, expression: str, of: str, second: str
+) -> GraphCompileReply:
+    """A relation's `expression` (its left side less its right) as a source in x and y."""
+    definition = session.eval(f"{name}({of},{second}):={expression}")
+    if definition.error is not None:
+        return {"name": name, "source": None, "error": definition.error}
+    parameters = []
+    for base in ("_cassim_graph_parameter", "_cassim_graph_second"):
+        parameter = base
+        while session.is_defined(parameter):
+            parameter += "_"
+        parameters.append(parameter)
+    expanded = session.preview(f"{name}({parameters[0]},{parameters[1]})")
+    variables = [session.preview(parameter) for parameter in parameters]
+    if expanded.error is not None or not isinstance(expanded.value, Expr):
+        return {"name": name, "source": None, "error": expanded.error or "not real-valued"}
+    if any(v.error is not None or not isinstance(v.value, Expr) for v in variables):
+        return {"name": name, "source": None, "error": "could not create graph parameter"}
+
+    from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
+
+    first, last = (cast(Expr, v.value).raw for v in variables)
+    try:
+        source = math_source(expanded.value.raw, first, last)
     except ValueError as error:
         return {"name": name, "source": None, "error": str(error)}
     return {"name": name, "source": source, "error": None}
@@ -638,7 +687,11 @@ class EngineCore:
                 case "graph_compile":
                     graph_compiles.append(
                         compile_graph(
-                            session, op["name"], op["expression"], op.get("variable", "x")
+                            session,
+                            op["name"],
+                            op["expression"],
+                            op.get("variable", "x"),
+                            op.get("second", ""),
                         )
                     )
                 case "graph_calc":

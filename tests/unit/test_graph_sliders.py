@@ -1,0 +1,258 @@
+"""Sliders on a Noether Graphs page (FR-GRAPH-005; emulator-graphs2 and graphs3, D16)."""
+
+from collections.abc import Callable
+from typing import cast
+
+import flet as ft
+
+from cassim.app.theme import DARK
+from cassim.core.session import Session
+from cassim.device.engine import EngineCore, RemoteSession, graph_compile_op, store_op
+from cassim.device.wizard import Wizard
+from cassim.devices.nspire.document import loads
+from cassim.devices.nspire.pages import graph_context, graph_sliders
+from cassim.devices.nspire.pages.graph_sliders import Slider
+from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.devices.nspire.ui.graphs_view import GraphsView
+from cassim.devices.nspire.ui.state import AppState
+from cassim.doc.serialize import dumps
+
+
+def _graphs_page() -> tuple[AppState, Graphs]:
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    return state, graphs
+
+
+def _type(state: AppState, text: str) -> None:
+    for character in text:
+        state.key_event(character)
+
+
+def test_names_a_slider_could_set_are_found_in_the_order_typed() -> None:
+    """D16: `a*x^2` offers `a`, `t^2` offers `t`; x, built-ins, constants and calls do not."""
+    session = Session()
+    session.eval("k:=2")
+    found = graph_sliders.slider_names("b*sin(x)+pi*k+f(x)+a*b+@e", session.is_defined)
+    assert found == ["b", "a"]
+    assert graph_sliders.slider_names("t^2", session.is_defined) == ["t"]
+    assert graph_sliders.slider_names("x^2+", session.is_defined) == []  # does not parse
+
+
+def test_a_function_with_an_undefined_name_offers_sliders_and_ok_draws_it() -> None:
+    """D16: Enter on `a*x^2` opens Create sliders with `a` ticked; OK makes slider a = 1,
+    -5 to 5, at the lower left, and the parabola is drawn at once."""
+    state, graphs = _graphs_page()
+    _type(state, "a*x^2")
+    state.key_event("Enter")
+    form = state.form
+    assert form is not None
+    assert form.title == "Create sliders"
+    assert [(field.name, field.default, field.toggle) for field in form.fields] == [
+        ("a", "1", True)
+    ]
+    entry = graphs.functions[0]
+    assert entry.compiled is None  # waits for the dialog
+    state.finish_form({"a": "1"})
+    assert [slider.variable for slider in graphs.sliders] == ["a"]
+    slider = graphs.sliders[0]
+    assert (slider.value, slider.minimum, slider.maximum) == (1.0, -5.0, 5.0)
+    assert slider.place == graph_sliders.SPOTS["offer"]
+    assert entry.compiled is not None
+    assert entry.compiled(3.0) == 9.0
+    assert graphs.session.is_defined("a")
+
+
+def test_esc_on_the_offer_puts_the_line_away_and_keeps_its_place() -> None:
+    """D16: Esc closed the entry line and drew nothing; f4 stayed taken (the next function
+    line was f5)."""
+    state, graphs = _graphs_page()
+    shown: list[Wizard] = []
+    state.show_wizard = shown.append
+    _type(state, "k*x")
+    state.key_event("Enter")
+    assert state.form is not None
+    state.close_form()
+    state.escape_wizard(shown[-1])  # Esc, as the dialog's view does
+    entry = graphs.functions[0]
+    assert (entry.expression, entry.compiled, graphs.entry_shown) == ("k*x", None, False)
+    assert not graphs.sliders
+    assert graphs.functions[-1].name == "f2"
+
+
+def test_moving_a_slider_snaps_to_its_step_and_redraws_the_graphs_that_use_it() -> None:
+    _, graphs = _graphs_page()
+    graphs.submit(0, "a*x^2")
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graph_sliders.perform(graphs, "slider_value:a:2.37")
+    assert graphs.sliders[0].value == 2.0  # a tenth of the range: to check, AE1
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(3.0) == 18.0
+    graph_sliders.perform(graphs, "slider_value:a:99")
+    assert graphs.sliders[0].value == 5.0  # kept in range
+
+
+def test_the_engine_hears_the_value_before_it_compiles_again() -> None:
+    remote = RemoteSession(0)
+    engine = EngineCore()
+    graphs = Graphs(remote)
+    graphs.submit(0, "a*x^2")
+    assert graphs.slider_offer == (0, ("a",))
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    sent = remote.take()
+    assert sent == [store_op({"a": 1.0}), graph_compile_op("f1", "a*x^2")]
+    remote.accept(sent, engine.apply(0, sent))
+    graphs.update()
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(2.0) == 4.0
+    graph_sliders.perform(graphs, "slider_value:a:-3")
+    sent = remote.take()
+    assert sent == [store_op({"a": -3.0}), graph_compile_op("f1", "a*x^2")]
+    assert graphs.functions[0].compiled is compiled  # kept till the reply: no flicker
+    remote.accept(sent, engine.apply(0, sent))
+    graphs.update()
+    again = graphs.functions[0].compiled
+    assert again is not None
+    assert again(2.0) == -12.0
+
+
+def test_insert_slider_asks_for_v1_with_the_devices_fields() -> None:
+    """Menu > 1 Actions > B Insert slider: Slider settings, Variable v1, Value 1, Minimum -5,
+    Maximum 5, Step size Automatic, Display digits Float 3 (graphs3 D16)."""
+    state, graphs = _graphs_page()
+    state.run_action("graphs", "dialog:slider_insert")
+    form = state.form
+    assert form is not None
+    assert form.title == "Slider settings"
+    defaults = {field.name: field.default for field in form.fields}
+    assert defaults == {
+        "variable": "v1",
+        "value": "1",
+        "minimum": "-5",
+        "maximum": "5",
+        "step": "Automatic",
+        "digits": "float3",
+        "minimized": "0",
+        "show_variable": "1",
+        "show_scale": "1",
+    }
+    state.finish_form({**defaults, "value": "2", "maximum": "10", "step": "0.5"})
+    slider = graph_sliders.find(graphs, "v1")
+    assert slider is not None
+    assert (slider.value, slider.maximum, slider.step) == (2.0, 10.0, 0.5)
+    assert slider.place == graph_sliders.SPOTS["insert"]
+    assert graphs.session.is_defined("v1")
+
+
+def test_slider_settings_refuse_a_range_the_wrong_way_round() -> None:
+    _, graphs = _graphs_page()
+    wizard = graph_sliders.settings_wizard(graphs)
+    values = {**wizard.defaults(), "minimum": "5", "maximum": "-5"}
+    assert wizard.problems(values) == ["Minimum must be less than Maximum"]
+    assert wizard.problems({**wizard.defaults(), "variable": "sin"})
+
+
+def test_the_sliders_menu_minimizes_and_deletes() -> None:
+    """The device's mouse list: 1 Move, 2 Settings..., 3 Minimize, 4 Animate, 5 Delete."""
+    _, graphs = _graphs_page()
+    graph_sliders.add(graphs, Slider("a"))
+    menu = graph_context.menu(graphs, "slider:a")
+    assert menu is not None
+    assert [(item.label, item.enabled) for item in menu.items] == [
+        ("Move", False),
+        ("Settings...", True),
+        ("Minimize", True),
+        ("Animate", True),
+        ("Delete", True),
+    ]
+    graph_sliders.perform(graphs, "slider_minimize:a")
+    assert graphs.sliders[0].minimized
+    graph_sliders.perform(graphs, "slider_delete:a")
+    assert not graphs.sliders
+
+
+def test_delete_all_leaves_the_sliders() -> None:
+    """graphs2 D16 and D24: sliders stay after Delete all."""
+    _, graphs = _graphs_page()
+    graphs.submit(0, "a*x")
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graphs.delete_all()
+    assert [slider.variable for slider in graphs.sliders] == ["a"]
+
+
+def test_sliders_are_saved_and_their_values_set_before_the_graphs_are_drawn() -> None:
+    state, graphs = _graphs_page()
+    graphs.submit(0, "a*x^2")
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graph_sliders.perform(graphs, "slider_value:a:3")
+    graph_sliders.perform(graphs, "slider_place:a:0.5,0.25")
+    reopened = graphs_of(loads(dumps(state.document)).current)
+    assert reopened is not None
+    assert [(s.variable, s.value, s.place) for s in reopened.sliders] == [("a", 3.0, (0.5, 0.25))]
+    compiled = reopened.functions[0].compiled
+    assert compiled is not None
+    assert compiled(1.0) == 3.0
+    assert reopened.slider_offer is None
+
+
+def test_the_value_shows_as_the_device_shows_it() -> None:
+    assert graph_sliders.value_text(1.0) == "1."
+    assert graph_sliders.value_text(-4.0) == "-4."
+    assert graph_sliders.value_text(2.5) == "2.5"
+
+
+def test_a_slider_is_drawn_over_the_plot_with_its_name_track_and_ends() -> None:
+    actions: list[tuple[str, str]] = []
+    view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
+    graphs = Graphs(Session())
+    graph_sliders.add(graphs, Slider("a", place=(0.5, 0.25)))
+    view.refresh(graphs, 600, 400)
+    placed = [
+        control
+        for control in view._stack.controls
+        if isinstance(control, ft.Container) and isinstance(control.content, ft.Container)
+    ]
+    assert len(placed) == 1
+    assert placed[0].left == 300
+    box = placed[0].content
+    assert isinstance(box, ft.Container)
+    column = box.content
+    assert isinstance(column, ft.Column)
+    name, track, ends = column.controls
+    assert isinstance(name, ft.GestureDetector)
+    assert isinstance(name.content, ft.Text)
+    assert name.content.value == "a =1."
+    assert isinstance(track, ft.Slider)
+    assert (track.min, track.max, track.value, track.divisions) == (-5.0, 5.0, 1.0, 10)
+    assert isinstance(ends, ft.Row)
+    assert [text.value for text in ends.controls if isinstance(text, ft.Text)] == ["-5.", "5."]
+    assert name.on_secondary_tap_down is not None
+    handler = cast("Callable[[object], None]", name.on_secondary_tap_down)
+    handler(None)
+    assert actions[-1] == ("context_menu", "graphs_context_slider:a")
+
+
+def test_animate_runs_to_an_end_and_back_until_stopped() -> None:
+    """graphs3 D16: Animate ran a from 1 toward -5 and back; the item then read Stop animate."""
+    _, graphs = _graphs_page()
+    graphs.submit(0, "a*x")
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graph_sliders.perform(graphs, "slider_animate:a")
+    assert graph_sliders.animating(graphs)
+    menu = graph_context.menu(graphs, "slider:a")
+    assert menu is not None
+    assert menu.items[3].label == "Stop animate"
+    seen = []
+    for _ in range(9):
+        graph_sliders.perform(graphs, "slider_tick")
+        seen.append(graphs.sliders[0].value)
+    assert seen == [0.0, -1.0, -2.0, -3.0, -4.0, -5.0, -4.0, -3.0, -2.0]
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(1.0) == -2.0  # the graph follows
+    graph_sliders.perform(graphs, "slider_animate:a")
+    assert not graph_sliders.animating(graphs)
