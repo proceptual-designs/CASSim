@@ -27,6 +27,7 @@ from cassim.devices.nspire.pages import (
     graph_analyze,
     graph_axis,
     graph_drag,
+    graph_sliders,
     graph_table,
     graph_tools,
     notes,
@@ -303,6 +304,10 @@ class Graphs:
         self.entry_shown = True
         self.grid_style = GridStyle.NONE
         self._reserved_names = set(reserved)
+        # sliders set Problem variables; a function line's undefined names wait in
+        # `slider_offer` (its index and the names) for the Create sliders dialog (D16)
+        self.sliders: list[graph_sliders.Slider] = []
+        self.slider_offer: tuple[int, tuple[str, ...]] | None = None
         first = self._next_function_name(reserved)
         self.functions = [self._entry(first)] if int(first[1:]) <= _MAX_FUNCTION_NUMBER else []
         self.active_index = 0
@@ -518,6 +523,21 @@ class Graphs:
             return
         if entry.expression != expression:
             self.label_places.pop(entry.name, None)  # where the old curve's label was put
+        offered = [
+            name
+            for name in graph_sliders.slider_names(expression, self.session.is_defined)
+            if graph_sliders.find(self, name) is None
+        ]
+        if offered:
+            # a name to make a slider for: the line is taken, drawn after Create sliders
+            entry.expression = expression
+            entry.latex = label_latex(editor.root, self.session.is_defined)
+            entry.error = ""
+            entry.compiled = None
+            entry.source = None
+            self.slider_offer = (index, tuple(offered))
+            self._add_next_function()  # the line stays taken whatever the answer (D16)
+            return
         entry.expression = expression
         entry.latex = label_latex(editor.root, self.session.is_defined)
         entry.error = ""
@@ -528,6 +548,10 @@ class Graphs:
             entry.error = PLOTTING
         else:
             self._compile_local(self.session, entry)
+        self._add_next_function()
+
+    def _add_next_function(self) -> None:
+        """A function was entered: an empty line for the next, if none is left."""
         next_name = f"f{self._next_name}"
         if (
             not any(other.kind == FUNCTION and not other.expression for other in self.functions)
@@ -536,6 +560,31 @@ class Graphs:
             and next_name not in self._reserved_names
         ):
             self.add_function()
+
+    def redraw_using(self, variable: str) -> None:
+        """A slider's variable changed: compile again every graph whose line names it (a
+        function that calls another is compiled again too, as any line may)."""
+        for entry in self.functions:
+            texts = [text for text in (entry.expression, entry.expression2) if text]
+            if (
+                not texts
+                or entry.kind == SCATTER
+                or not (
+                    any(graph_sliders.uses(text, variable) for text in texts)
+                    or any(_calls_function(text) for text in texts)
+                )
+            ):
+                continue
+            if entry.kind != FUNCTION:
+                self._submit_curve(entry, *texts)
+            elif isinstance(self.session, RemoteSession):
+                # the curve stays until the engine's reply replaces it: no flicker
+                self.session.outbox.append(
+                    graph_compile_op(entry.name, graph_definition(entry.expression))
+                )
+            else:
+                entry.error = ""
+                self._compile_local(self.session, entry)
 
     def _submit_curve(self, entry: FunctionEntry, *typed: str) -> None:
         """Enter a parametric or polar graph: define xN(t) and yN(t), or rN(θ), and compile
@@ -1213,6 +1262,12 @@ def split_relation(text: str) -> tuple[str, str] | None:
     return (f"{difference}|{condition}" if condition else difference), symbol
 
 
+def _calls_function(text: str) -> bool:
+    """Whether a line calls a function by a name of the fN, xN, rN or a user's kind: such
+    a function may use a slider's variable."""
+    return bool(re.search(r"[A-Za-z_]\w*\(", text))
+
+
 def _take_source(entry: FunctionEntry, n: int, source: str) -> None:
     """A compiled part: a relation's g(x, y), or a parametric or polar graph's part."""
     if entry.kind == RELATION:
@@ -1321,6 +1376,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "objects": [item.dump() for item in graphs.objects],
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
+        "sliders": graph_sliders.dump(graphs),
         "label_places": {name: list(place) for name, place in graphs.label_places.items()},
         "hidden_labels": sorted(graphs.hidden_labels),
         "table": None if graphs.table is None else graphs.table.dump(),
@@ -1515,6 +1571,7 @@ def load_graphs(
             and bounds[2] < bounds[3]
         ):
             graphs.window = Window(*bounds)
+    graph_sliders.load(graphs, data.get("sliders"))  # their values first: graphs use them
     _restore_functions(graphs, data.get("functions"), loading=True)
     _load_objects(graphs, data)
     _load_active(graphs, data)

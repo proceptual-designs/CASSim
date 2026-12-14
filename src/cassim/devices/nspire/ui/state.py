@@ -35,6 +35,7 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_context,
     graph_drag,
+    graph_sliders,
     graph_table,
     graph_tools,
 )
@@ -251,6 +252,8 @@ def _graphs_actions_menu() -> MenuItem:
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
             todo("Redefine", "A"),
+            MenuItem("Insert slider", "graphs", "dialog:slider_insert", key="B"),
+            todo("MathDraw", "C"),
         ),
     )
 
@@ -807,6 +810,8 @@ class AppState:
         graphs = self.graphs
         if graphs is not None:
             self._graphs_key(graphs, binding)
+            if graphs.slider_offer is not None and self.form is None:
+                self._show_wizard(graph_sliders.offer_wizard(graphs))  # Create sliders (D16)
             return
         if statistics is not None or self.notes is not None:
             self._other_page_key(statistics, binding)
@@ -1012,9 +1017,14 @@ class AppState:
             "dialog:table": graph_table.settings_wizard,
             "dialog:settings": graph_axis.settings_wizard,
             "dialog:span": span_wizard,
+            "dialog:slider_insert": graph_sliders.settings_wizard,
         }
         if argument in dialogs:
             self._show_wizard(dialogs[argument](graphs))
+            return
+        if argument.startswith("dialog:slider_settings:"):
+            variable = argument.removeprefix("dialog:slider_settings:")
+            self._show_wizard(graph_sliders.settings_wizard(graphs, variable))
             return
         if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
             self._ask_delete_all(graphs)
@@ -1022,6 +1032,7 @@ class AppState:
         if (
             graphs.perform_entry(argument)
             or graph_context.perform(graphs, argument)
+            or graph_sliders.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
             or graph_table.perform(graphs, argument)
         ):

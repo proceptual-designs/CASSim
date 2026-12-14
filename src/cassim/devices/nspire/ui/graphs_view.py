@@ -26,6 +26,7 @@ from cassim.devices.nspire.pages import (
     graph_context,
     graph_drag,
     graph_pick,
+    graph_sliders,
     graph_tools,
 )
 from cassim.devices.nspire.pages.graphs import (
@@ -142,6 +143,9 @@ def _span_text(value: float) -> str:
     (`0≤t≤6.28  tstep=0.13`, emulator-graphs6 results)."""
     text = f"{value:.2f}".rstrip("0").rstrip(".")
     return ("0" if text in ("", "-0") else text).replace("-", "−")
+
+
+_SLIDER_STEPS = 1000  # more steps than this: the track moves freely, snapped on release
 
 
 class GraphsView:
@@ -499,7 +503,100 @@ class GraphsView:
         region = (
             [self._region_cover()] if self.touch() and graph_tools.drawing_region(graphs) else []
         )
-        self._stack.controls = [self._isolated, *outer, *opener, *region]
+        sliders = [self._slider(slider) for slider in graphs.sliders]
+        self._stack.controls = [self._isolated, *outer, *sliders, *opener, *region]
+
+    def _slider(self, slider: graph_sliders.Slider) -> ft.Control:
+        """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
+        box with `a =1.`, its track, and the ends under it; minimized, the name and value only.
+        A drag on its name moves it; a right click or a long press opens its menu."""
+        scale = self.scale()
+        name = slider.variable
+        width = 150 * scale
+
+        def caption(value: float) -> str:
+            shown = graph_sliders.value_text(value, slider.digits)
+            return f"{name} ={shown}" if slider.show_variable else shown
+
+        label = ft.Text(caption(slider.value), size=12 * scale, color=self.theme.screen_text)
+        rows: list[ft.Control] = []
+        box = ft.Container(
+            ft.Column(rows, spacing=0, tight=True),
+            padding=ft.Padding.symmetric(horizontal=6 * scale, vertical=3 * scale),
+            bgcolor=self.theme.screen,
+            border=ft.Border.all(1, self.theme.accent),
+            border_radius=4 * scale,
+        )
+        placed = ft.Container(box, left=0.0, top=0.0)
+
+        def menu(_: object = None) -> None:
+            self._act("context_menu", f"{graph_context.PREFIX}slider:{name}")
+
+        def move(event: ft.DragUpdateEvent) -> None:
+            delta = event.local_delta
+            if delta is not None:
+                placed.left = cast("float", placed.left) + delta.x
+                placed.top = cast("float", placed.top) + delta.y
+                placed.update()
+
+        def put(_: ft.DragEndEvent) -> None:
+            left = cast("float", placed.left) / max(self._width, 1.0)
+            top = cast("float", placed.top) / max(self._plot_height, 1.0)
+            self._act("graphs", f"slider_place:{name}:{left!r},{top!r}")
+
+        rows.append(
+            ft.GestureDetector(
+                label,
+                on_pan_update=move,
+                on_pan_end=put,
+                on_secondary_tap_down=menu,
+                on_long_press_start=menu,
+                mouse_cursor=ft.MouseCursor.MOVE,
+            )
+        )
+        if not slider.minimized:
+            span = slider.maximum - slider.minimum
+            steps = round(span / slider.stride)
+
+            def moving(event: ft.Event[ft.Slider]) -> None:
+                label.value = caption(slider.snapped(event.control.value or 0.0))
+                label.update()
+
+            def moved(event: ft.Event[ft.Slider]) -> None:
+                self._act("graphs", f"slider_value:{name}:{event.control.value or 0.0!r}")
+
+            rows.append(
+                ft.Slider(
+                    value=slider.value,
+                    min=slider.minimum,
+                    max=slider.maximum,
+                    divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
+                    width=width,
+                    active_color=self.theme.accent,
+                    on_change=moving,
+                    on_change_end=moved,
+                    label=f"{name} {{value}}",
+                )
+            )
+            if slider.show_scale:
+                ends = (slider.minimum, slider.maximum)
+                rows.append(
+                    ft.Row(
+                        [
+                            ft.Text(
+                                graph_sliders.value_text(end, slider.digits),
+                                size=10 * scale,
+                                color=self.theme.screen_text,
+                            )
+                            for end in ends
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        width=width,
+                    )
+                )
+        placed.left = slider.place[0] * self._width
+        placed.top = slider.place[1] * self._plot_height
+        return placed
 
     def _region_cover(self) -> ft.Control:
         def move(event: ft.DragUpdateEvent) -> None:
