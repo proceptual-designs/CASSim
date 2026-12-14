@@ -69,6 +69,20 @@ Open it from **Menu ▸ Sequence**. The **Sequence Editor** has two tabs.
 
 Not built yet: the cobweb diagram, Σdisplay, Set Sequence, Table to List and Link Trace.
 
+## Spreadsheet
+
+Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 to 999.
+
+- **Entering data.** Tap a cell (or move to it with the cursor keys), type in the edit box above the grid and press **EXE** or ✓: the cell is stored, the sheet is worked out again, and the cursor moves down. ✗ (or **Esc** on a computer) puts the cell's entry back. The line under the grid names the selected cell and shows its value.
+- **Text and calculation cells.** A new cell is a text cell: a number there is a value, and anything else is text. The toolbar's first button makes the selected cells calculation cells, which work their entry out (`2^3` shows 8).
+- **Formulas** start with `=` in either kind of cell: `=A1+B1`, `=mean(B1:B3)`. A range such as `A1:B3` is a list read down each column in turn. While you type a formula, tapping a cell types its name. A missing closing bracket is put in for you. A cell whose formula cannot be worked out, or that uses such a cell or itself, shows `#ERR`.
+- **References.** `A1` is relative: copied one cell down it becomes `A2`. `$A$1` stays as it is, and `$A1` and `A$1` keep their column or their row.
+- **Calc** types the cell functions `row`, `col`, `count` and `cellif`, and the list functions such as `mean`, `sum` and `stdDev`, into the edit box.
+- **Edit** has Cut, Copy and Paste (one cell copied pastes into every cell of a selected range), Delete ▸ Cells, Select ▸ Goto Cell and Select Range, and Fill ▸ **Fill Range** (a value or formula into a range) and **Fill Sequence** (an expression such as `x^2` for x from Low to High, down a column). Drag across cells to select a range.
+- **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
+
+Not built yet: the Spreadsheet's graphs and its Calc statistics, Import and Export, Insert and Delete Rows and Columns, Sort and Search, cell styles and number formats, and the Cell Viewer.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 18 lessons:
@@ -92,7 +106,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Spreadsheet, Financial and the rest): Spreadsheet and Financial are next. In Statistics, the χ² tests and the ANOVAs.
+- The other applications (Financial and the rest): Financial is next. In the Spreadsheet, its graphs and Calc statistics. In Statistics, the χ² tests and the ANOVAs.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 

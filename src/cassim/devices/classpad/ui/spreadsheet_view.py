@@ -1,0 +1,592 @@
+"""The Spreadsheet application's screen: the edit box, the grid and its status line (UG 13-1).
+
+Tap a cell (or move to it with the cursor keys) and type in the edit box; EXE (or the ✓ beside
+the box) stores it and the sheet is worked out again, and ✗ puts the cell's entry back. While
+the box holds a formula (`=` first), a tap on a cell types its name and a drag a range (p.
+223). A drag elsewhere selects a range. The toolbar switches the selected cells between text
+and calculation, and fills a range or a sequence; File ▸ Recalculate works the sheet out
+again, as switching to the app does (p. 227).
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import TYPE_CHECKING
+
+import flet as ft
+import flet.canvas as cv
+
+from cassim.app.scene_canvas import layer_shapes
+from cassim.device.wizard import Field
+from cassim.devices.classpad import gsolve
+from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import spreadsheet as model
+from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.ui.statistics_view import computer_dialog
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from cassim.devices.classpad.ui.app import ClassPadApp, Tool
+
+FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
+GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
+_LIST_STATISTICS = ("min", "max", "mean", "median", "mode", "Q1", "Q3", "percentile",
+                    "stdDev", "variance")  # fmt: skip
+_LIST_CALCULATION = ("sum", "prod", "cuml", "⊿list", "percent", "polyEval", "sequence",
+                     "sumSeq")  # fmt: skip
+
+
+def _inserts(names: tuple[str, ...]) -> tuple[Choice, ...]:
+    return tuple(Choice(name, f"insert:{name}(") for name in names)
+
+
+# The menus after ⚙, in the device's order (UG pp. 219-220); greyed: not built yet
+MENUS = (
+    ("File", (Choice("Import"), Choice("Export"), Choice("Recalculate", "recalculate"))),
+    (
+        "Edit",
+        (
+            Choice("Cut", "cut"),
+            Choice("Copy", "copy"),
+            Choice("Paste", "paste"),
+            Choice("Style", rule=True),
+            Choice(
+                "Format",
+                items=(
+                    Choice("Color Link"),
+                    Choice("Options"),
+                    Choice("AutoFit Selection"),
+                    Choice("Column Width"),
+                    Choice("Number Format"),
+                    Choice("Cell Viewer"),
+                ),
+            ),
+            Choice("Select", items=(Choice(GOTO, "goto"), Choice(SELECT_RANGE, "select"))),
+            Choice("Insert", items=(Choice("Rows"), Choice("Columns"))),
+            Choice(
+                "Delete",
+                items=(Choice("Rows"), Choice("Columns"), Choice("Cells", "delete_cells")),
+            ),
+            Choice(
+                "Fill",
+                items=(Choice(FILL_RANGE, "fill_range"), Choice(FILL_SEQUENCE, "fill_sequence")),
+            ),
+            Choice(
+                "Sort/Search",
+                items=(Choice("Sort"), Choice("Search"), Choice("Search Again")),
+            ),
+        ),
+    ),
+    (
+        "Graph",
+        (
+            *tuple(
+                Choice(name)
+                for name in ("Line", "Scatter", "Column", "Bar", "Pie", "Histogram", "Box Whisker")
+            ),
+            Choice("Row Series", rule=True),
+            Choice("Column Series"),
+        ),
+    ),
+    (
+        "Calc",
+        (
+            Choice("One-Variable"),
+            Choice("Two-Variable"),
+            Choice("Regression"),
+            Choice("Test"),
+            Choice("Interval"),
+            Choice("Distribution"),
+            Choice("Inv. Distribution"),
+            Choice("DispStat"),
+            Choice(
+                "Cell-Calculation",
+                rule=True,
+                items=_inserts(("row", "col", "count", "cellif")),
+            ),
+            Choice("List-Statistics", items=_inserts(_LIST_STATISTICS)),
+            Choice("List-Calculation", items=_inserts(_LIST_CALCULATION)),
+        ),
+    ),
+)
+
+
+class SpreadsheetView:
+    """The Spreadsheet application in a `ClassPadApp`."""
+
+    def __init__(self, host: ClassPadApp) -> None:
+        self.host = host
+        self.sheet = model.Spreadsheet()
+        self.cursor = model.SheetCursor()
+        self.clipboard: tuple[model.Key, dict[model.Key, model.Cell]] | None = None
+        self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
+        self.reference_start: model.Key = (0, 0)  # where a dragged reference began
+        self.line = ft.TextField(
+            dense=True,
+            expand=True,
+            content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
+            on_submit=lambda _: self.exe(),
+        )
+        self.ok = ft.IconButton(ft.Icons.CHECK, on_click=lambda _: self.exe(), tooltip="Store")
+        self.cancel = ft.IconButton(ft.Icons.CLOSE, on_click=lambda _: self.undo_line(),
+                                    tooltip="Put the cell's entry back")  # fmt: skip
+        self.status = ft.Text("", no_wrap=True)
+        self.grid = ft.Stack()
+        self.grid_box = ft.Container(
+            ft.GestureDetector(
+                content=self.grid,
+                on_tap_down=self._tap,
+                on_pan_start=self._drag_start,
+                on_pan_update=self._drag,
+                on_scroll=self._wheel,
+            ),
+            expand=True,
+        )
+        self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
+        self.part = ft.Column(
+            [
+                self.toolbar,
+                ft.Row([self.line, self.ok, self.cancel], spacing=0),
+                self.grid_box,
+                self.status,
+            ],
+            spacing=2,
+            expand=True,
+        )
+        self.menus: list[ft.SubmenuButton] = []
+        for label, choices in MENUS:
+            menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
+            menu.on_open = lambda _: host.menu_shown(1)
+            menu.on_close = lambda _: host.menu_shown(-1)
+            host.device_menus[menu] = label
+            self.menus.append(menu)
+        self._load_line()
+
+    # ---- drawing ------------------------------------------------------------------------------
+
+    def tools(self) -> list[Tool]:
+        """The toolbar: the data type, the fills, Recalculate and Main."""
+        from cassim.devices.classpad.ui.app import Tool  # noqa: PLC0415 (the app imports this)
+
+        calc = self.sheet.cell(self.cursor.key).calc
+        return [
+            Tool(
+                "Calculation cell" if calc else "Text cell",
+                self.toggle_type,
+                text="=" if calc else "A",
+            ),
+            Tool(FILL_RANGE, self.open_fill_range, ft.Icons.FORMAT_COLOR_FILL),
+            Tool(FILL_SEQUENCE, self.open_fill_sequence, ft.Icons.FORMAT_LIST_NUMBERED),
+            Tool("Recalculate", self.recalculate, ft.Icons.REFRESH),
+            Tool("Main", lambda: self.host.show_app("main"), text="√α"),
+        ]
+
+    def _size(self) -> tuple[float, float, float]:
+        host = self.host
+        width, height = host.graph_size()
+        scale = host.plan.scale if host.device else 1.0
+        return width, height * (1.6 if host.device else 1.4), scale
+
+    def draw(self) -> None:
+        host = self.host
+        theme = host.theme
+        px = host.plan.px if host.device else (lambda size: size)
+        width, height, scale = self._size()
+        scene = model.sheet_scene(self.sheet, self.cursor, width, height, scale)
+        colours = host.graph_colours()
+        self.grid.controls = [
+            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
+            for layer in scene.layers
+        ]
+        self.grid.width, self.grid.height = width, height
+        self.grid_box.bgcolor = theme.screen
+        self.grid_box.border = ft.Border.all(1, theme.chip_edge)
+        self.line.text_size, self.line.color = px(13), theme.screen_text
+        cell = self.sheet.cell(self.cursor.key)
+        start, end = self.cursor.selection()
+        shown = f"  {cell.shown}" if start == end and cell.shown else ""
+        self.status.value = self.cursor.selection_name() + shown
+        self.status.size, self.status.color = px(12), theme.screen_text
+        self.toolbar.visible = not host.device
+        if not host.device:
+            self.toolbar.controls = [
+                ft.OutlinedButton(t.label, on_click=lambda _, act=t.act: act and act())
+                for t in self.tools()
+            ]
+
+    # ---- the edit box --------------------------------------------------------------------------
+
+    def _load_line(self) -> None:
+        self.line.value = self.sheet.cell(self.cursor.key).entry
+        self.host.page.run_task(self._focus)
+
+    async def _focus(self) -> None:
+        """The edit box takes a computer's typing, the caret at its end (focusing a field in
+        the browser selects all its text)."""
+        with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
+            await self.line.focus()
+            end = len(self.line.value or "")
+            self.line.selection = ft.TextSelection(base_offset=end, extent_offset=end)
+            self.line.update()
+
+    def _editing(self) -> bool:
+        """The box holds something not yet stored."""
+        return (self.line.value or "") != self.sheet.cell(self.cursor.key).entry
+
+    def undo_line(self) -> None:
+        self._load_line()
+        self.host.refresh()
+
+    def exe(self) -> None:
+        """EXE or ✓: the box into the selected cell, the sheet worked out, the cursor down
+        (Options' Cursor Movement, Down [TBC] AL6)."""
+        if self.host.calculator.busy:
+            return
+        key = self.cursor.key
+        self.sheet.put(key, model.closed((self.line.value or "").strip()))
+        self.cursor.go((key[0], key[1] + 1))
+        self._load_line()
+        self.host.page.run_task(self.recalculate_now)
+
+    def press(self, key: kb.Key) -> bool:
+        """A device key; False for one left to the app."""
+        action = key.action
+        steps = {kb.UP: (0, -1), kb.DOWN: (0, 1), kb.LEFT: (-1, 0), kb.RIGHT: (1, 0)}
+        if action in steps:
+            self.move(*steps[action])
+        elif action == kb.EXE:
+            self.exe()
+        elif action == kb.BACKSPACE:
+            self.line.value = (self.line.value or "")[:-1]
+            self.host.refresh()
+        elif action == kb.CLEAR:
+            self.line.value = ""
+            self.host.refresh()
+        elif not action:
+            text = self.line.value or ""
+            self.line.value, _ = kb.typed(text, len(text), len(text), key, ans=False)
+            self.host.refresh()
+        else:
+            return False
+        return True
+
+    def computer_key(self, name: str) -> bool:
+        """A computer's arrows move the cell cursor while the box is not being edited, and
+        Shift makes a range (its typing goes into the box)."""
+        steps = {"Arrow Up": (0, -1), "Arrow Down": (0, 1), "Arrow Left": (-1, 0),
+                 "Arrow Right": (1, 0)}  # fmt: skip
+        if name in steps and not self._editing():
+            self.move(*steps[name])
+            return True
+        if name == "Escape":
+            self.undo_line()
+            return True
+        return False
+
+    def move(self, columns: int, rows: int, *, extend: bool = False) -> None:
+        key = self.cursor.key
+        self.cursor.go((key[0] + columns, key[1] + rows), extend=extend)
+        self._load_line()
+        self.host.refresh()
+
+    # ---- taps and drags ------------------------------------------------------------------------
+
+    def _key_at(self, x: float, y: float) -> model.Key | None:
+        _, _, scale = self._size()
+        return model.cell_at(self.cursor, x, y, scale)
+
+    def _referring(self) -> bool:
+        """The box holds a formula being typed: a tap types a cell's name (p. 223)."""
+        return (self.line.value or "").startswith("=") and self._editing()
+
+    def _tap(self, event: ft.TapEvent) -> None:
+        if event.local_position is not None:
+            self.tap_at(event.local_position.x, event.local_position.y)
+
+    def tap_at(self, x: float, y: float) -> None:
+        """A tap on the grid: select the cell, or type its name into a formula."""
+        key = self._key_at(x, y)
+        if key is None:
+            return
+        if self._referring():
+            self.line.value = (self.line.value or "") + model.cell_name(key)
+            self.host.refresh()
+            self.host.page.run_task(self._focus)
+            return
+        self.cursor.go(key)
+        self._load_line()
+        self.host.refresh()
+
+    def _drag_start(self, event: ft.DragStartEvent) -> None:
+        if event.local_position is None:
+            return
+        key = self._key_at(event.local_position.x, event.local_position.y)
+        if key is None:
+            return
+        if self._referring():
+            text = self.line.value or ""
+            self.dragging_reference = (len(text), len(text))
+            self.line.value = text + model.cell_name(key)
+            self.reference_start = key
+        else:
+            self.dragging_reference = None
+            self.cursor.go(key)
+            self._load_line()
+        self.host.refresh()
+
+    def _drag(self, event: ft.DragUpdateEvent) -> None:
+        if event.local_position is None:
+            return
+        key = self._key_at(event.local_position.x, event.local_position.y)
+        if key is None:
+            return
+        if self.dragging_reference is not None:
+            at = self.dragging_reference[0]
+            text = (self.line.value or "")[:at]
+            first = model.cell_name(self.reference_start)
+            name = model.cell_name(key)
+            self.line.value = text + (first if name == first else f"{first}:{name}")
+        else:
+            self.cursor.go(key, extend=True)
+        self.host.refresh()
+
+    def _wheel(self, event: ft.ScrollEvent) -> None:
+        rows = 1 if event.scroll_delta.y > 0 else -1
+        self.cursor.top = max(0, min(model.ROWS - 1, self.cursor.top + rows))
+        self.host.refresh()
+
+    # ---- working the sheet out -----------------------------------------------------------------
+
+    def recalculate(self) -> None:
+        if not self.host.calculator.busy:
+            self.host.page.run_task(self.recalculate_now)
+
+    async def reload(self) -> None:
+        """Switching to the app works the sheet out (p. 227)."""
+        await self.recalculate_now()
+
+    async def recalculate_now(self) -> None:
+        sheet = self.sheet
+        for cell in sheet.cells.values():
+            if not cell.worked_out:
+                cell.settle()
+        order, looped = sheet.order()
+        for key in order:
+            cell = sheet.cells[key]
+            text = None if key in looped else sheet.engine_text(key)
+            if text is None or not text.strip():
+                cell.shown, cell.value = (model.ERROR, None) if text is None else ("", None)
+                continue
+            result = await self.host.calculator.evaluate(text, keep_ans=True)
+            if result.error:
+                cell.shown, cell.value = model.ERROR, None
+            elif len(result.text) > 1 and result.text[0] == result.text[-1] == '"':
+                cell.shown, cell.value = result.text[1:-1], None  # a string shows as text
+            else:
+                cell.shown, cell.value = result.text, result.full or result.text
+        self.host.refresh()
+
+    # ---- the menus -----------------------------------------------------------------------------
+
+    def menu(self, action: str) -> None:
+        verb, _, rest = action.partition(":")
+        if verb == "insert":
+            text = self.line.value or ""
+            self.line.value = (text or "=") + rest if not text else text + rest
+            self.host.refresh()
+            self.host.page.run_task(self._focus)
+            return
+        actions: dict[str, Callable[[], object]] = {
+            "recalculate": self.recalculate,
+            "cut": lambda: self._copy(cut=True),
+            "copy": self._copy,
+            "paste": self._paste,
+            "delete_cells": self._delete,
+            "fill_range": self.open_fill_range,
+            "fill_sequence": self.open_fill_sequence,
+            "goto": self.open_goto,
+            "select": self.open_select_range,
+        }
+        act = actions.get(action)
+        if act is not None:
+            act()
+
+    def toggle_type(self) -> None:
+        """The toolbar's third button: the selected cells between text and calculation; a
+        calculation cell's entry is worked out (p. 224)."""
+        start, end = self.cursor.selection()
+        keys = model.cells_in(start, end)
+        calc = not self.sheet.cell(self.cursor.key).calc
+        for key in keys:
+            cell = self.sheet.cell(key)
+            self.sheet.put(key, cell.entry, calc=calc)
+        self.recalculate()
+
+    def _copy(self, *, cut: bool = False) -> None:
+        start, end = self.cursor.selection()
+        kept = {}
+        for key in model.cells_in(start, end):
+            cell = self.sheet.cells.get(key)
+            if cell is not None:
+                kept[key[0] - start[0], key[1] - start[1]] = model.Cell(cell.entry, cell.calc)
+                if cut:
+                    del self.sheet.cells[key]
+        self.clipboard = (start, kept)
+        if cut:
+            self._load_line()
+            self.recalculate()
+
+    def _paste(self) -> None:
+        """The cells copied, from the selected cell; one cell copied fills a selected range.
+        A formula's relative references move with it (p. 227)."""
+        if self.clipboard is None:
+            return
+        origin, kept = self.clipboard
+        start, end = self.cursor.selection()
+        if list(kept) == [(0, 0)] and start != end:  # one cell into each cell of a range
+            targets = [(key, kept[0, 0]) for key in model.cells_in(start, end)]
+        else:
+            targets = [((start[0] + dc, start[1] + dr), cell) for (dc, dr), cell in kept.items()]
+        for key, cell in targets:
+            if key[0] >= model.COLUMNS or key[1] >= model.ROWS:
+                continue
+            source = (origin[0] + key[0] - start[0], origin[1] + key[1] - start[1])
+            if list(kept) == [(0, 0)]:
+                source = origin
+            entry = model.moved(cell.entry, key[0] - source[0], key[1] - source[1])
+            self.sheet.put(key, entry, calc=cell.calc)
+        self._load_line()
+        self.recalculate()
+
+    def _delete(self) -> None:
+        start, end = self.cursor.selection()
+        for key in model.cells_in(start, end):
+            self.sheet.cells.pop(key, None)
+        self._load_line()
+        self.recalculate()
+
+    # ---- dialogs -------------------------------------------------------------------------------
+
+    def _dialog(
+        self, title: str, fields: tuple[Field, ...],
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        again: Callable[[], object],
+    ) -> object:  # fmt: skip
+        if self.host.device:
+            return self.host.open_screen(title, fields, check, elsewhere=lambda _: again())
+        return computer_dialog(self.host, title, fields, check)
+
+    def open_fill_range(self) -> object:
+        """Fill Range: a formula or value into every cell of a range, which become
+        calculation cells; a relative reference moves as in a paste (p. 225)."""
+        fields = (
+            Field("formula", "Formula", ""),
+            Field("range", "Range", self.cursor.selection_name()),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found = model.parse_range(values["range"])
+            formula = values["formula"].strip()
+            if found is None or not formula:
+                return "Invalid data"
+            start, end = found
+
+            def fill() -> None:
+                for key in model.cells_in(start, end):
+                    entry = model.moved(formula, key[0] - start[0], key[1] - start[1])
+                    self.sheet.put(key, entry, calc=True)
+                self._load_line()
+                self.recalculate()
+
+            return fill
+
+        return self._dialog(FILL_RANGE, fields, check, self.open_fill_range)
+
+    def open_fill_sequence(self) -> object:
+        """Fill Sequence: `seq(Expr, Var, Low, High, Step)` down a column from Start (p.
+        225)."""
+        fields = (
+            Field("expr", "Expr.", ""),
+            Field("var", "Var.", "x"),
+            Field("low", "Low", "1"),
+            Field("high", "High", "10"),
+            Field("step", "Step", "1"),
+            Field("start", "Start", model.cell_name(self.cursor.key)),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            start = model.parse_cell(values["start"])
+            if start is None or not values["expr"].strip() or not values["var"].strip():
+                return "Invalid data"
+            line = (f"seq({values['expr']},{values['var']},{values['low']},"
+                    f"{values['high']},{values['step']})")  # fmt: skip
+            return lambda: self.host.page.run_task(self._fill_sequence, line, start)
+
+        return self._dialog(FILL_SEQUENCE, fields, check, self.open_fill_sequence)
+
+    async def _fill_sequence(self, line: str, start: model.Key) -> None:
+        result = await self.host.calculator.evaluate(line, keep_ans=True)
+        items = _items(result.full or result.text) if not result.error else None
+        if items is None:
+            self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Invalid data")
+            return
+        for at, item in enumerate(items):
+            if start[1] + at < model.ROWS:
+                self.sheet.put((start[0], start[1] + at), item, calc=True)
+        self._load_line()
+        await self.recalculate_now()
+
+    def open_goto(self) -> object:
+        fields = (Field("cell", "Cell", model.cell_name(self.cursor.key)),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            key = model.parse_cell(values["cell"])
+            if key is None:
+                return "Invalid data"
+            return lambda: self._select(key, key)
+
+        return self._dialog(GOTO, fields, check, self.open_goto)
+
+    def open_select_range(self) -> object:
+        fields = (Field("range", "Range", self.cursor.selection_name()),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found = model.parse_range(values["range"])
+            if found is None:
+                return "Invalid data"
+            return lambda: self._select(*found)
+
+        return self._dialog(SELECT_RANGE, fields, check, self.open_select_range)
+
+    def _select(self, start: model.Key, end: model.Key) -> None:
+        self.cursor.go(start)
+        if end != start:
+            self.cursor.go(end, extend=True)
+            self.cursor.anchor, self.cursor.column, self.cursor.row = end, *start
+        self._load_line()
+        self.host.refresh()
+
+    # ---- the document --------------------------------------------------------------------------
+
+    def dump(self) -> dict[str, object]:
+        return self.sheet.to_dict() if self.sheet.cells else {}
+
+    async def load(self, raw: object) -> None:
+        self.sheet = model.Spreadsheet.from_dict(raw)
+        self.cursor = model.SheetCursor()
+        self._load_line()
+        await self.recalculate_now()
+
+
+def _items(text: str) -> list[str] | None:
+    """A list's items, `{1,4,9}` as ["1", "4", "9"]; None for anything else."""
+    text = text.strip()
+    if not (text.startswith("{") and text.endswith("}")):
+        return None
+    with contextlib.suppress(ValueError):
+        from cassim.devices.classpad.statistics import items_of  # noqa: PLC0415
+
+        found = items_of(text)
+        return None if found is None else list(found)
+    return None

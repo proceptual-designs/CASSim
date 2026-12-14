@@ -60,6 +60,7 @@ class Saved:
     theta: tuple[float, float, float] | None = None  # View Window's tθ min, max and step
     statistics: dict[str, Any] = field(default_factory=dict)  # the Stat Editor's lists
     sequence: dict[str, Any] = field(default_factory=dict)  # the Sequence Editor's lines
+    spreadsheet: dict[str, Any] = field(default_factory=dict)  # the Spreadsheet's cells
 
     @property
     def labels(self) -> bool:
@@ -110,6 +111,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     theta: tuple[float, float, float] | None = None,
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
+    spreadsheet: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -140,6 +142,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         document["statistics"] = statistics
     if sequence:  # the Sequence application's lines, type and Table Input
         document["sequence"] = sequence
+    if spreadsheet:  # the Spreadsheet application's cells
+        document["spreadsheet"] = spreadsheet
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -194,6 +198,7 @@ def loads(text: str) -> Saved:
         _theta(part),
         _statistics(data.get("statistics")),
         _statistics(data.get("sequence")),
+        _statistics(data.get("spreadsheet")),
     )
 
 
