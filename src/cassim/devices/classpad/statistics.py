@@ -228,6 +228,7 @@ class Report:
     rows: tuple[tuple[str, str], ...]
     formula: str = ""
     equation: str = ""  # the fitted function of x, in the dialect's line form
+    curve: Callable[[float], float] | None = field(default=None, compare=False)  # drawn
 
 
 ONE_VARIABLE, TWO_VARIABLE = "One-Variable", "Two-Variable"
@@ -367,7 +368,7 @@ def regression(
     if command != "MedMed Line":
         rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
     equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
-    return Report(command, tuple(rows), formula, equation.replace("+-", "-"))
+    return Report(command, tuple(rows), formula, equation.replace("+-", "-"), predict)
 
 
 _Fitted = tuple[dict[str, float], Callable[[float], float], float | None, float | None, bool]
@@ -530,8 +531,8 @@ CALC_MENU = (
     Choice("DispStat", "disp_stat"),
 )
 SETGRAPH_MENU = (
-    Choice("Setting..."),
-    *(Choice(f"StatGraph{n}", rule=n == 1) for n in range(1, 10)),
+    Choice("Setting...", "graph_setting"),
+    *(Choice(f"StatGraph{n}", f"graph_toggle:{n}", rule=n == 1) for n in range(1, 10)),
     Choice("Graph Function", rule=True),
     Choice("Previous Reg"),
 )
