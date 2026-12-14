@@ -20,9 +20,11 @@ from cassim.app.scene_canvas import layer_shapes
 from cassim.device.wizard import Field
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
+from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.menus import Choice
-from cassim.devices.classpad.ui.statistics_view import computer_dialog
+from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
 
 FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
+ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
 _LIST_STATISTICS = ("min", "max", "mean", "median", "mode", "Q1", "Q3", "percentile",
                     "stdDev", "variance")  # fmt: skip
 _LIST_CALCULATION = ("sum", "prod", "cuml", "⊿list", "percent", "polyEval", "sequence",
@@ -81,20 +84,27 @@ MENUS = (
     (
         "Graph",
         (
-            *tuple(
-                Choice(name)
-                for name in ("Line", "Scatter", "Column", "Bar", "Pie", "Histogram", "Box Whisker")
-            ),
-            Choice("Row Series", rule=True),
-            Choice("Column Series"),
+            # Line, Column and Bar have Clustered, Stacked and 100% Stacked (p. 232): Clustered
+            Choice(charts.LINE, "graph:" + charts.LINE),
+            Choice(charts.SCATTER, "graph:" + charts.SCATTER),
+            Choice(charts.COLUMN, "graph:" + charts.COLUMN),
+            Choice(charts.BAR, "graph:" + charts.BAR),
+            Choice(charts.PIE, "graph:" + charts.PIE),
+            Choice(charts.HISTOGRAM, "graph:" + charts.HISTOGRAM),
+            Choice(charts.BOX, "graph:" + charts.BOX),
+            Choice(ROW_SERIES, "series:row", rule=True),
+            Choice(COLUMN_SERIES, "series:column"),
         ),
     ),
     (
         "Calc",
         (
-            Choice("One-Variable"),
-            Choice("Two-Variable"),
-            Choice("Regression"),
+            Choice(stats.ONE_VARIABLE, "calc:" + stats.ONE_VARIABLE),
+            Choice(stats.TWO_VARIABLE, "calc:" + stats.TWO_VARIABLE),
+            Choice(
+                "Regression",
+                items=tuple(Choice(name, "calc:" + name) for name in stats.REGRESSIONS),
+            ),
             Choice("Test"),
             Choice("Interval"),
             Choice("Distribution"),
@@ -122,6 +132,12 @@ class SpreadsheetView:
         self.clipboard: tuple[model.Key, dict[model.Key, model.Cell]] | None = None
         self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
         self.reference_start: model.Key = (0, 0)  # where a dragged reference began
+        self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
+        self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
+        self.report: stats.Report | None = None  # Calc's results, open on the screen
+        self.graph_stack = ft.Stack()
+        self.graph_box = ft.Container(self.graph_stack, visible=False)
+        self.report_box = ft.Container(visible=False, expand=True)
         self.line = ft.TextField(
             dense=True,
             expand=True,
@@ -147,9 +163,22 @@ class SpreadsheetView:
         self.part = ft.Column(
             [
                 self.toolbar,
-                ft.Row([self.line, self.ok, self.cancel], spacing=0),
-                self.grid_box,
-                self.status,
+                ft.Stack(
+                    [
+                        ft.Column(
+                            [
+                                ft.Row([self.line, self.ok, self.cancel], spacing=0),
+                                self.grid_box,
+                                self.status,
+                                self.graph_box,
+                            ],
+                            spacing=2,
+                            expand=True,
+                        ),
+                        self.report_box,
+                    ],
+                    expand=True,
+                ),
             ],
             spacing=2,
             expand=True,
@@ -179,6 +208,7 @@ class SpreadsheetView:
             Tool(FILL_RANGE, self.open_fill_range, ft.Icons.FORMAT_COLOR_FILL),
             Tool(FILL_SEQUENCE, self.open_fill_sequence, ft.Icons.FORMAT_LIST_NUMBERED),
             Tool("Recalculate", self.recalculate, ft.Icons.REFRESH),
+            *([Tool("Close graph", self.close_graph, ft.Icons.CLOSE)] if self.plot else []),
             Tool("Main", lambda: self.host.show_app("main"), text="√α"),
         ]
 
@@ -186,7 +216,8 @@ class SpreadsheetView:
         host = self.host
         width, height = host.graph_size()
         scale = host.plan.scale if host.device else 1.0
-        return width, height * (1.6 if host.device else 1.4), scale
+        share = (1.6 if host.device else 1.4) * (0.5 if self.plot is not None else 1.0)
+        return width, height * share, scale
 
     def draw(self) -> None:
         host = self.host
@@ -214,6 +245,29 @@ class SpreadsheetView:
                 ft.OutlinedButton(t.label, on_click=lambda _, act=t.act: act and act())
                 for t in self.tools()
             ]
+        self._draw_graph(width, height)
+        self.report_box.visible = self.report is not None and host.device
+        if self.report is not None and host.device:
+            self.report_box.content = report_card(host, self.report, [("OK", self.close_report)])
+
+    def _draw_graph(self, width: float, height: float) -> None:
+        """The Graph window in the lower half, when a graph is drawn (p. 228)."""
+        host, plot, box = self.host, self.plot, self.graph_box
+        box.visible = plot is not None
+        if plot is None:
+            self.graph_stack.controls = []
+            return
+        size = host.plan.px(12) if host.device else 13
+        scene = plot.scene(width, height, label_size=size)
+        colours = host.graph_colours()
+        self.graph_stack.controls = [
+            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
+            for layer in scene.layers
+        ]
+        self.graph_stack.width, self.graph_stack.height = width, height
+        box.height = height
+        box.bgcolor = host.theme.screen
+        box.border = ft.Border.all(1, host.theme.chip_edge)
 
     # ---- the edit box --------------------------------------------------------------------------
 
@@ -252,6 +306,9 @@ class SpreadsheetView:
     def press(self, key: kb.Key) -> bool:
         """A device key; False for one left to the app."""
         action = key.action
+        if self.report is not None and action in (kb.EXE, kb.ESC, kb.CLEAR):
+            self.close_report()
+            return True
         steps = {kb.UP: (0, -1), kb.DOWN: (0, 1), kb.LEFT: (-1, 0), kb.RIGHT: (1, 0)}
         if action in steps:
             self.move(*steps[action])
@@ -397,6 +454,17 @@ class SpreadsheetView:
             self.host.refresh()
             self.host.page.run_task(self._focus)
             return
+        if verb == "graph":
+            self.draw_graph(rest)
+            return
+        if verb == "series":
+            self.by_row = rest == "row"
+            if self.plot is not None and self.kind:
+                self.draw_graph(self.kind)
+            return
+        if verb == "calc":
+            self.calculate(rest)
+            return
         actions: dict[str, Callable[[], object]] = {
             "recalculate": self.recalculate,
             "cut": lambda: self._copy(cut=True),
@@ -411,6 +479,58 @@ class SpreadsheetView:
         act = actions.get(action)
         if act is not None:
             act()
+
+    # ---- Graph and Calc ---------------------------------------------------------------------
+
+    kind = ""  # the graph drawn last
+
+    def draw_graph(self, kind: str) -> None:
+        """Graph ▸ `kind`: the selected range drawn in the Graph window (pp. 232-234)."""
+        start, end = self.cursor.selection()
+        data = charts.series(self.sheet, start, end, by_row=self.by_row)
+        try:
+            self.plot = charts.plot(kind, data)
+        except ValueError as error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
+            return
+        self.kind = kind
+        self.host.refresh()
+
+    def close_graph(self) -> None:
+        self.plot, self.kind = None, ""
+        self.host.refresh()
+
+    def calculate(self, command: str) -> None:
+        """Calc ▸ One-Variable, Two-Variable or a regression on the selected range's columns
+        (p. 237): the results shown, and a regression drawn over the data's scatter (p. 234).
+        The device asks in a wizard first, its ranges filled in from the selection [TBC, AM]."""
+        start, end = self.cursor.selection()
+        try:
+            data = charts.columns_of(self.sheet, start, end)
+            report = charts.calculate(command, data)
+        except ValueError as error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
+            return
+        if report.curve is not None:
+            xs, ys = (tuple(map(float, column)) for column in data[:2])
+            size = min(len(xs), len(ys))
+            graph = charts.graphs.StatGraph(draw=True)
+            drawn = charts.graphs.Drawn(1, graph, xs[:size], ys[:size])
+            self.plot = charts.graphs.Plot([drawn], curve=report.curve)
+            self.kind = ""
+        self.report = report
+        if not self.host.device:
+            report_dialog(self.host, report, [("OK", self.close_report)], self._forget_report)
+        self.host.refresh()
+
+    def close_report(self) -> None:
+        if self.report is not None and not self.host.device:
+            self.host.page.pop_dialog()
+        self._forget_report()
+
+    def _forget_report(self) -> None:
+        self.report = None
+        self.host.refresh()
 
     def toggle_type(self) -> None:
         """The toolbar's third button: the selected cells between text and calculation; a

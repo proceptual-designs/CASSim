@@ -9,14 +9,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+from fractions import Fraction
 from typing import Any
 
+import pytest
 from tests.devices.classpad.test_classpad_main import started
 from tests.devices.classpad.test_classpad_statistics import run
 
 from cassim.devices.classpad import document
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
+from cassim.devices.classpad import statistics as stats
+from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.ui.app import APP_LABELS, SHEET_APP, ClassPadApp
 from cassim.graph.scene import Label
 
@@ -203,6 +208,104 @@ def test_handheld_keys_a_reference_tap_and_a_document() -> None:
     assert other.sheet.sheet.cell((1, 0)).shown == "14"
 
 
+# ---- Graph and Calc (13-2, 13-3) ---------------------------------------------------------------
+
+
+def _filled(rows: list[tuple[str, ...]]) -> model.Spreadsheet:
+    sheet = model.Spreadsheet()
+    for row, values in enumerate(rows):
+        for column, value in enumerate(values):
+            if value:
+                sheet.put((column, row), value)
+    for cell in sheet.cells.values():
+        cell.settle()
+    return sheet
+
+
+def test_a_range_gives_a_series_a_column_or_a_row() -> None:
+    """Column Series reads each column, Row Series each row; text cells are left out."""
+    sheet = _filled([("1", "2"), ("3", "x"), ("5", "6")])
+    by_column = charts.series(sheet, (0, 0), (1, 2))
+    assert by_column == [charts.Series("A", (1.0, 3.0, 5.0)), charts.Series("B", (2.0, 6.0))]
+    by_row = charts.series(sheet, (0, 0), (1, 2), by_row=True)
+    assert [item.name for item in by_row] == ["1", "2", "3"]
+    assert by_row[0].values == (1.0, 2.0)
+
+
+def test_each_graph_kind_draws_from_its_series() -> None:
+    """pp. 232-234: Scatter takes the first series as x; Pie and Histogram use the first."""
+    data = [charts.Series("A", (1.0, 2.0, 3.0)), charts.Series("B", (2.0, 4.0, 5.0)),
+            charts.Series("C", (1.0, 1.0, 2.0))]  # fmt: skip
+    scatter = charts.plot(charts.SCATTER, data)
+    assert isinstance(scatter, Plot)
+    assert [(d.xs, d.ys) for d in scatter.drawn] == [
+        ((1.0, 2.0, 3.0), (2.0, 4.0, 5.0)), ((1.0, 2.0, 3.0), (1.0, 1.0, 2.0)),
+    ]  # fmt: skip
+    line = charts.plot(charts.LINE, data[:1])
+    assert isinstance(line, Plot)
+    assert line.drawn[0].xs == (1.0, 2.0, 3.0)  # against 1, 2, 3
+    boxes = charts.plot(charts.BOX, data)
+    assert isinstance(boxes, Plot)
+    assert len(boxes.drawn) == 3
+    for kind in charts.KINDS:
+        scene = charts.plot(kind, data).scene(300, 200)
+        curves = scene.layer("curves")
+        assert curves is not None
+        assert curves.shapes, kind
+    pie = charts.plot(charts.PIE, data).scene(300, 200).layer("curves")
+    assert pie is not None
+    assert len(pie.shapes) == 3  # a slice for each of A's values
+    with pytest.raises(ValueError, match="Too few data"):
+        charts.plot(charts.LINE, [charts.Series("A", ())])
+
+
+def test_calc_works_on_the_selected_columns() -> None:
+    """p. 237: One-Variable on (a) or (b), the paired ones on (c) or (d)."""
+    sheet = _filled([("1", "2", "1"), ("2", "4", "2"), ("3", "7", "1"), ("4", "8", "1")])
+    one = charts.calculate(stats.ONE_VARIABLE, charts.columns_of(sheet, (0, 0), (0, 3)))
+    assert one == stats.one_variable([Fraction(n) for n in (1, 2, 3, 4)])
+    weighted = charts.calculate(stats.ONE_VARIABLE, charts.columns_of(sheet, (0, 0), (2, 3))[::2])
+    assert weighted == stats.one_variable([Fraction(n) for n in (1, 2, 2, 3, 4)])
+    fit = charts.calculate("Linear Reg", charts.columns_of(sheet, (0, 0), (1, 3)))
+    xs, ys = [Fraction(n) for n in (1, 2, 3, 4)], [Fraction(n) for n in (2, 4, 7, 8)]
+    assert fit == stats.regression("Linear Reg", xs, ys)
+    paired = charts.calculate(stats.TWO_VARIABLE, charts.columns_of(sheet, (0, 0), (2, 3)))
+    assert paired == stats.two_variable([*xs[:2], xs[1], *xs[2:]], [*ys[:2], ys[1], *ys[2:]])
+    text = _filled([("1",), ("a",)])
+    with pytest.raises(ValueError, match="Invalid data type"):
+        charts.columns_of(text, (0, 0), (0, 1))
+
+
+def test_the_graph_window_and_calc_in_the_app() -> None:
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("A3", "3"), ("B1", "3"), ("B2", "5"),
+                        ("B3", "7")):  # fmt: skip
+        type_cell(app, name, entry)
+    full = view._size()[1]
+    view._select((0, 0), (1, 2))
+    view.menu("graph:" + charts.SCATTER)
+    assert isinstance(view.plot, Plot)
+    assert view.graph_box.visible
+    assert view._size()[1] == full / 2  # the sheet gives the lower half to the graph
+    view.menu("series:row")
+    assert view.by_row
+    view.close_graph()
+    assert view.plot is None
+    view.menu("calc:Linear Reg")
+    assert view.report is not None
+    assert dict(view.report.rows)["a"].strip() == "2"
+    assert isinstance(view.plot, Plot)
+    assert view.plot.curve is not None
+    assert view.plot.curve(4) == 9
+    view.press(kb.Key("EXE", action=kb.EXE))
+    assert view.report is None
+    type_cell(app, "A4", "x")
+    view._select((0, 0), (0, 3))
+    view.menu("calc:" + stats.ONE_VARIABLE)
+    assert app.shell.notices[-1][1] == "Invalid data type"
+
+
 def test_the_spreadsheet_screen_loads_without_mpmath() -> None:
     """The app's screens run in the browser's Python, which has no mpmath or SymPy."""
     import os  # noqa: PLC0415
@@ -217,6 +320,7 @@ def test_the_spreadsheet_screen_loads_without_mpmath() -> None:
         "            raise ImportError(name)\n"
         "sys.meta_path.insert(0, Block())\n"
         "from cassim.devices.classpad.ui import spreadsheet_view\n"
+        "from cassim.devices.classpad import sheet_graph\n"
         "print(spreadsheet_view.model.moved('=A1', 1, 1))\n"
     )
     done = subprocess.run(
