@@ -61,6 +61,7 @@ class EvalOp(TypedDict):
     op: Literal["eval"]
     line: str
     approximate: bool
+    keep_ans: NotRequired[bool]  # leave Ans as it was (a Stat Editor cell: Cauchy's Statistics)
 
 
 class GraphCompileOp(TypedDict):
@@ -349,11 +350,18 @@ def check_op(raw: object) -> Op:
         if not isinstance(approximate, bool):
             msg = "eval needs approximate: true or false"
             raise EngineError(msg)
-        return {
+        checked: EvalOp = {
             "op": "eval",
             "line": _text(raw.get("line"), "the entry"),
             "approximate": approximate,
         }
+        keep = raw.get("keep_ans", False)
+        if not isinstance(keep, bool):
+            msg = "eval's keep_ans must be true or false"
+            raise EngineError(msg)
+        if keep:
+            checked["keep_ans"] = True
+        return checked
     checks = {
         "graph_compile": _check_graph_compile_op,
         "graph_calc": _check_graph_calc_op,
@@ -493,8 +501,12 @@ def settings_op(settings: Settings) -> SettingsOp:
     return {"op": "settings", "values": {k: str(v) for k, v in asdict(settings).items()}}
 
 
-def eval_op(line: str, *, approximate: bool) -> EvalOp:
-    return {"op": "eval", "line": line, "approximate": approximate}
+def eval_op(line: str, *, approximate: bool, keep_ans: bool = False) -> EvalOp:
+    """Evaluate `line`; with `keep_ans`, Ans stays as it was (a store from another app)."""
+    op: EvalOp = {"op": "eval", "line": line, "approximate": approximate}
+    if keep_ans:
+        op["keep_ans"] = True
+    return op
 
 
 # The variables a graph's expression may be in: x, or a ClassPad line's y (x=), t (xt=, yt=)
@@ -675,7 +687,8 @@ class EngineCore:
                 case "ans":
                     session.set_ans(op["line"])
                 case "eval":
-                    done = session.eval(op["line"], approximate=op["approximate"])
+                    run = session.preview if op.get("keep_ans") else session.eval
+                    done = run(op["line"], approximate=op["approximate"])
                     result = {
                         "text": done.text,
                         "latex": done.latex,

@@ -93,6 +93,7 @@ from cassim.devices.classpad.graph_table import (
     INEQUALITIES,
     PARAMETRIC,
     STYLES,
+    Y_TYPE,
     GraphFormat,
     GraphFunction,
     GraphTable,
@@ -102,6 +103,7 @@ from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
+from cassim.devices.classpad.ui.statistics_view import StatisticsView
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
@@ -131,11 +133,11 @@ if TYPE_CHECKING:
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
-MAIN_APP, GRAPH_APP, MENU_APP = "main", "graph", "menu"
+MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
-# `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Only Main and Graph & Table are
-# built; the others keep their places, greyed.
+# `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
+# Table are built; the others keep their places, greyed.
 # Each has a Material icon that suggests it (CASSim's own, not the device's pictures).
 DEVICE_APPS = (
     ("Main", "CALCULATE"),
@@ -157,7 +159,7 @@ DEVICE_APPS = (
     ("Communication", "USB"),
     ("System", "SETTINGS_APPLICATIONS"),
 )
-APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's names
+APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table", STAT_APP: "Statistics"}
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
@@ -249,6 +251,7 @@ class ClassPadApp:
             said=lambda text: shell.notice("Saved", text),
         )
         self._build()
+        self.stat = StatisticsView(self)  # the Statistics application
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -866,7 +869,11 @@ class ClassPadApp:
             spacing=0,
         )
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
-        if graph:
+        if self.app_name == STAT_APP:
+            tools = [
+                self._tool(t.label, t.act, icon=t.icon, text=t.text) for t in self.stat.tools()
+            ]
+        elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
             tools = [self._tool(t.tip, t.act, icon=t.icon, text=t.text) for t in pages[page]]
@@ -1011,6 +1018,8 @@ class ClassPadApp:
         Interactive, or the Graph & Table window's own."""
         if self.app_name == GRAPH_APP:
             return [self.settings_menu, *self.window_menus[self.active_window]]
+        if self.app_name == STAT_APP:
+            return [self.settings_menu, *self.stat.menus]
         return [self.settings_menu, self.edit_menu, self.action_menu, self.interactive_menu]
 
     def _draw_computer_bar(self) -> None:
@@ -1297,8 +1306,11 @@ class ClassPadApp:
         end = len(self.field.value or "")  # the keys type at the end of the app's line
         self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
+        parts[STAT_APP] = self.stat.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
+        if name == STAT_APP and not self.busy:  # Main may have changed a list
+            self.page.run_task(self.stat.reload)
 
     def _menu_key(self) -> None:
         """The icon panel's Menu: the application menu, on the screen as on the device; in
@@ -3486,6 +3498,40 @@ class ClassPadApp:
             )
         return controls
 
+    def menu_choices(
+        self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
+    ) -> list[ft.Control]:
+        """A device menu's items (another application's: Statistics)."""
+        return self._choices(choices, pick)
+
+    def menu_shown(self, change: int) -> None:
+        self._menu_shown(change)
+
+    def open_screen(
+        self,
+        title: str,
+        fields: tuple[Field, ...],
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        *,
+        elsewhere: Callable[[dict[str, str]], object] | None = None,
+        hint: str = "",
+    ) -> ScreenForm:
+        """A dialog on the device's screen, for another application (Statistics); `hint` is
+        a line above its boxes."""
+        form = self._open_screen(title, fields, check, elsewhere=elsewhere)
+        if hint:
+            form.hint = hint
+            self._draw_screen_form()
+        return form
+
+    def copy_formula(self, name: str, expression: str) -> None:
+        """Calc's Copy Formula: a regression's equation into Graph & Table's line `name`,
+        ticked (user's guide p. 138)."""
+        function = self.graph.named(name)
+        function.kind, function.checked = Y_TYPE, True
+        self.graph_rows[name][1].value = expression
+        self.define_graph(name, expression)
+
     def _choices(
         self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
     ) -> list[ft.Control]:
@@ -3566,6 +3612,9 @@ class ClassPadApp:
             return
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_computer_key(event)
+            return
+        if self.app_name == STAT_APP:  # its typing goes into its edit line, a text field
+            self.stat.computer_key(event.key)
             return
         action = _ANALYSIS_KEYS.get(event.key)
         if action == kb.ESC and self.box_zoom:
@@ -3761,6 +3810,8 @@ class ClassPadApp:
         self._draw_hard_keys()
         self._draw_app_tabs()
         self._draw_graph_part()
+        if self.app_name == STAT_APP:
+            self.stat.draw()
         busy = self.busy
         self._style_buttons()
         self.cancel_button.visible = busy
@@ -4543,6 +4594,8 @@ class ClassPadApp:
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
             return
+        if self.app_name == STAT_APP and self.stat.press(pressed):
+            return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
             self.refresh()  # the panel says which key the step wants
@@ -5315,6 +5368,7 @@ class ClassPadApp:
             ),
             graph_format=self.graph_format,
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
+            statistics=self.stat.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -5382,7 +5436,9 @@ class ClassPadApp:
             self._fill_graph_fields()
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
+            await self.stat.load(kept.statistics)  # Main's entries may use the lists
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+            await self.stat.reload()  # and change them
         finally:
             self.busy = False
             self.refresh()

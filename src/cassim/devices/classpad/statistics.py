@@ -1,0 +1,548 @@
+"""The ClassPad's Statistics application, as a model (no Flet; SDD-16; slice 8f).
+
+The Stat Editor shows lists as columns, `list1` to `list6` by default, three at a time, each with
+its name at the top and a `Cal▶` row at the foot (user's guide pp. 128-130). The lists are the
+engine's variables, as every list is (decision 0031): the editor keeps the items as the engine
+wrote them, for drawing, and writes a column back with `{…}⇒list1` when a cell changes.
+
+Calc works out One-Variable, Two-Variable and the regressions from the lists, with CASSim's
+statistics (`core.compat.statistics`: the school quartiles, as the device's default, p. 136), and
+shows them in the `Stat Calculation` dialog in the device's order (pp. 133-138). The forms and
+orders are from the user's guide and the How Do I book; none is checked on the emulator yet
+(simulator-todo AG).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from fractions import Fraction
+
+from cassim.core.compat import statistics as stats
+from cassim.device.wizard import Field
+from cassim.devices.classpad.menus import Choice
+from cassim.stats.data import NumericExpression
+
+LISTS = tuple(f"list{n}" for n in range(1, 7))
+SHOWN = 3  # columns across (Graph Format's Cell Width Pattern: 3 Cells, the default, p. 37)
+NAME, CAL = -1, -2  # the rows above and below the data: the list's name, and `Cal▶`
+TITLE = "Stat Calculation"  # the result dialog (p. 134)
+SET_TITLE = "Set Calculation"  # the Calc commands' dialog (p. 134)
+FREQ_ONE = "1"
+_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,7}$")  # up to 8 bytes (p. 129)
+_BARE_ROOT = re.compile(r"√(\d+(?:\.\d+)?|[A-Za-zπ])")
+
+
+# ---- the editor ------------------------------------------------------------------------------
+
+
+@dataclass
+class StatEditor:
+    """The columns shown, what each holds (the engine's text for each item), and the cell the
+    cursor is on."""
+
+    names: list[str] = field(default_factory=lambda: list(LISTS))
+    items: dict[str, list[str]] = field(default_factory=dict)
+    column: int = 0
+    row: int = 0  # a data row from 0; NAME or CAL for the rows above and below
+    first: int = 0  # the leftmost column shown
+    formulas: dict[str, str] = field(default_factory=dict)  # a column's Cal= formula
+    last: Report | None = None  # DispStat shows it again
+
+    @property
+    def name(self) -> str:
+        return self.names[self.column]
+
+    def column_items(self, name: str) -> list[str]:
+        return self.items.get(name, [])
+
+    def move(self, *, down: int = 0, across: int = 0) -> None:
+        """The cursor keys: down past the last item to the empty cell after it (where a new
+        item goes), up to the name; across the columns, the view following."""
+        if across:
+            self.column = max(0, min(len(self.names) - 1, self.column + across))
+            if self.column < self.first:
+                self.first = self.column
+            elif self.column >= self.first + SHOWN:
+                self.first = self.column - SHOWN + 1
+        if down:
+            last = len(self.column_items(self.name))  # the empty cell after the items
+            order = [NAME, *range(last + 1)]
+            at = order.index(self.row) if self.row in order else len(order) - 1
+            self.row = order[max(0, min(len(order) - 1, at + down))]
+
+    def select(self, column: int, row: int) -> None:
+        self.column = max(0, min(len(self.names) - 1, column))
+        self.row = row
+        if not self.first <= self.column < self.first + SHOWN:
+            self.first = max(0, min(self.column, len(self.names) - SHOWN))
+
+    def prompt(self) -> str:
+        """The edit line's label (p. 128; How Do I p. 141): `[  5]=` for a cell, `list=` for a
+        name, `Cal=` for the Cal row."""
+        if self.row == NAME:
+            return "list="
+        if self.row == CAL:
+            return "Cal="
+        return f"[{self.row + 1:>3}]="
+
+    def current_text(self) -> str:
+        """What the selected cell holds, for the edit line."""
+        if self.row == NAME:
+            return self.name
+        if self.row == CAL:
+            return self.formulas.get(self.name, "")
+        items = self.column_items(self.name)
+        return items[self.row] if 0 <= self.row < len(items) else ""
+
+    def put(self, text: str) -> list[str]:
+        """The selected cell's new item (the engine's text for it): the column with it, to be
+        stored. A cell past the end adds an item; the cursor goes down, as on the device."""
+        items = list(self.column_items(self.name))
+        if self.row >= len(items):
+            items.append(text)
+        else:
+            items[self.row] = text
+        self.items[self.name] = items
+        self.row += 1
+        return items
+
+    def delete_cell(self) -> list[str] | None:
+        """Edit ▸ Delete ▸ Cell: the item goes and the ones below move up."""
+        items = list(self.column_items(self.name))
+        if not 0 <= self.row < len(items):
+            return None
+        del items[self.row]
+        self.items[self.name] = items
+        return items
+
+    def insert_cell(self) -> list[str] | None:
+        """Edit ▸ Insert Cell: a 0 above the cursor (to check, AG4)."""
+        items = list(self.column_items(self.name))
+        if not 0 <= self.row <= len(items):
+            return None
+        items.insert(self.row, "0")
+        self.items[self.name] = items
+        return items
+
+    def rename(self, name: str) -> str | None:
+        """A name typed in the name cell: that list in this column (an existing one's items
+        come with it, p. 129). The reason it will not do, or None."""
+        if not _NAME.match(name):
+            return "Invalid name"
+        if name in self.names and self.names.index(name) != self.column:
+            return "Invalid name"  # already a column (to check, AG5)
+        self.names[self.column] = name
+        self.row = 0
+        return None
+
+
+def list_text(items: Sequence[str]) -> str:
+    """A column as a list for the engine: `{1,1/3,5/2}`."""
+    return "{" + ",".join(items) + "}"
+
+
+def items_of(text: str) -> list[str] | None:
+    """The items of a list the engine wrote, `{1,1/3,5/2}`; None if it is not a list (an
+    undefined name comes back as itself)."""
+    text = text.strip()
+    if not (text.startswith("{") and text.endswith("}")):
+        return None
+    inner = text[1:-1].strip()
+    if not inner:
+        return []
+    found, depth, start = [], 0, 0
+    for index, character in enumerate(inner):
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif character == "," and depth == 0:
+            found.append(inner[start:index].strip())
+            start = index + 1
+    found.append(inner[start:].strip())
+    return found
+
+
+def number(text: str) -> Fraction | float | None:
+    """An item as a number: `1/3`, `-4`, `2.5`, `√2`, `3·π`; None for anything else."""
+    shown = _BARE_ROOT.sub(r"√(\1)", text.replace("−", "-"))
+    try:
+        return NumericExpression().evaluate(shown)
+    except Exception:  # any item that is not a number
+        return None
+
+
+def numbers(items: Sequence[str]) -> list[Fraction] | None:
+    """A column's items as exact numbers (a decimal as the fraction it stands for); None if an
+    item is not a number."""
+    found: list[Fraction] = []
+    for item in items:
+        value = number(item)
+        if value is None or (isinstance(value, float) and not math.isfinite(value)):
+            return None
+        found.append(Fraction(value))
+    return found
+
+
+# ---- shown values -----------------------------------------------------------------------------
+
+
+WIDTH = 9  # a result's characters: digits, point and sign (`0.9243376`, `-1221.535`)
+
+
+def shown(value: float | Fraction) -> str:
+    """A result as the Stat Calculation dialog shows it: 9 characters, so 8 digits and a
+    point, a minus sign taking one (`0.9243376`, `11.263214`, `-1221.535`; How Do I pp. 59,
+    144), and ᴇ below 0.01, as Normal 1 does (`2.7465ᴇ-3`; p. 138)."""
+    value = float(value)
+    if not math.isfinite(value):
+        return "Undefined"
+    if value == 0:
+        return "0"
+    size = abs(value)
+    digits = WIDTH - 1 - (value < 0)
+    if size < 0.01 or size >= 10**digits:  # noqa: PLR2004 (Normal 1's switch)
+        mantissa, _, exponent = f"{value:.{digits - 1}e}".partition("e")
+        mantissa = mantissa.rstrip("0").rstrip(".")
+        return f"{mantissa}ᴇ{int(exponent)}"
+    whole = max(1, math.floor(math.log10(size)) + 1)
+    text = f"{value:.{max(0, digits - whole)}f}"
+    if abs(float(text)) >= 10**whole:  # 9.99999999 rounds up to 10.000000: one digit fewer
+        text = f"{value:.{max(0, digits - whole - 1)}f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+# ---- Calc ------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Report:
+    """What `Stat Calculation` shows: the command, a model's formula, and `label =value`
+    rows in order. `formula` and `coefficients` are a regression's, for Copy Formula."""
+
+    command: str
+    rows: tuple[tuple[str, str], ...]
+    formula: str = ""
+    equation: str = ""  # the fitted function of x, in the dialect's line form
+
+
+ONE_VARIABLE, TWO_VARIABLE = "One-Variable", "Two-Variable"
+# Calc ▸ Regression, in the device's order (How Do I p. 144; UG p. 133): the command, the
+# model shown, the coefficient letters, whether r is shown, and whether r² is
+_Model = tuple[str, str, bool, bool]
+REGRESSIONS: dict[str, _Model] = {
+    "Linear Reg": ("y=a·x+b", "ab", True, True),
+    "MedMed Line": ("y=a·x+b", "ab", False, False),
+    "Quadratic Reg": ("y=a·x²+b·x+c", "abc", False, True),
+    "Cubic Reg": ("y=a·x³+b·x²+c·x+d", "abcd", False, True),
+    "Quartic Reg": ("y=a·x⁴+b·x³+c·x²+d·x+e", "abcde", False, True),
+    "Logarithmic Reg": ("y=a+b·ln(x)", "ab", True, True),
+    "Exponential Reg": ("y=a·e^(b·x)", "ab", True, True),
+    "abExponential Reg": ("y=a·b^x", "ab", True, True),
+    "Power Reg": ("y=a·x^b", "ab", True, True),
+    "Sinusoidal Reg": ("y=a·sin(b·x+c)+d", "abcd", False, False),
+    "Logistic Reg": ("y=c/(1+a·e^(-b·x))", "abc", False, False),
+}
+LINEAR_FORMS = ("y=a·x+b", "y=a+b·x")  # Linear Reg's formula drop-down (HDI p. 144)
+# the equation each puts in a Graph Editor line (Copy Formula), from the letters' values
+_EQUATIONS: dict[str, Callable[[dict[str, str]], str]] = {
+    "y=a·x+b": lambda v: f"{v['a']}·x+{v['b']}",
+    "y=a+b·x": lambda v: f"{v['a']}+{v['b']}·x",
+    "y=a·x²+b·x+c": lambda v: f"{v['a']}·x^2+{v['b']}·x+{v['c']}",
+    "y=a·x³+b·x²+c·x+d": lambda v: f"{v['a']}·x^3+{v['b']}·x^2+{v['c']}·x+{v['d']}",
+    "y=a·x⁴+b·x³+c·x²+d·x+e": lambda v: (
+        f"{v['a']}·x^4+{v['b']}·x^3+{v['c']}·x^2+{v['d']}·x+{v['e']}"
+    ),
+    "y=a+b·ln(x)": lambda v: f"{v['a']}+{v['b']}·ln(x)",
+    "y=a·e^(b·x)": lambda v: f"{v['a']}·ⅇ^({v['b']}·x)",
+    "y=a·b^x": lambda v: f"{v['a']}·{v['b']}^x",
+    "y=a·x^b": lambda v: f"{v['a']}·x^{v['b']}",
+    "y=a·sin(b·x+c)+d": lambda v: f"{v['a']}·sin({v['b']}·x+{v['c']})+{v['d']}",
+    "y=c/(1+a·e^(-b·x))": lambda v: f"{v['c']}/(1+{v['a']}·ⅇ^(-{v['b']}·x))",
+}
+# the parameters each model has, for MSe's divisor n - p (p. 138: n - 2 for the two-letter
+# models and, as printed, for Sinusoidal and Logistic; n - 3, n - 4, n - 5 for the polynomials)
+_DIVISOR = {"Quadratic Reg": 3, "Cubic Reg": 4, "Quartic Reg": 5}
+
+
+def expanded(values: Sequence[Fraction], frequencies: Sequence[Fraction] | None) -> list[Fraction]:
+    """The values with each repeated its frequency's times. A frequency must be a whole number
+    of 0 or more here (the device takes decimals for One-Variable: to come)."""
+    if frequencies is None:
+        return list(values)
+    if len(frequencies) != len(values):
+        raise ValueError("Dimension mismatch")
+    found: list[Fraction] = []
+    for value, frequency in zip(values, frequencies, strict=True):
+        if frequency < 0 or frequency.denominator != 1:
+            raise ValueError("Invalid data")
+        found.extend([value] * int(frequency))
+    return found
+
+
+def one_variable(values: Sequence[Fraction]) -> Report:
+    """x̄ Σx Σx² σx sx n minX Q₁ Med Q₃ maxX Mode ModeN ModeF (p. 136; How Do I p. 59)."""
+    if not values:
+        raise ValueError("Too few data")
+    summary = stats.summarise(sorted(values))
+    counts = Counter(values)
+    top = max(counts.values())
+    modes = sorted(value for value, count in counts.items() if count == top)
+    sx = summary.sample_deviation
+    rows = (
+        ("x̄", shown(summary.mean)),
+        ("Σx", shown(summary.total)),
+        ("Σx²", shown(summary.total_squares)),
+        ("σx", shown(summary.population_deviation)),
+        ("sx", shown(sx) if summary.n > 1 else "Undefined"),
+        ("n", str(summary.n)),
+        ("minX", shown(summary.minimum)),
+        ("Q₁", shown(summary.q1)),
+        ("Med", shown(summary.median)),
+        ("Q₃", shown(summary.q3)),
+        ("maxX", shown(summary.maximum)),
+        ("Mode", shown(modes[0]) if len(modes) == 1 else "▶ModeStat"),
+        ("ModeN", str(len(modes))),
+        ("ModeF", str(top)),
+    )
+    return Report(ONE_VARIABLE, rows)
+
+
+def two_variable(xs: Sequence[Fraction], ys: Sequence[Fraction]) -> Report:
+    """x̄ Σx Σx² σx sx n ȳ Σy Σy² (How Do I p. 143), then σy sy Σxy minX maxX minY maxY (the
+    guide lists them; their order to check, AG2)."""
+    if len(xs) != len(ys):
+        raise ValueError("Dimension mismatch")
+    if not xs:
+        raise ValueError("Too few data")
+    x, y = stats.summarise(sorted(xs)), stats.summarise(sorted(ys))
+
+    def deviation(summary: stats.Summary) -> str:
+        return shown(summary.sample_deviation) if summary.n > 1 else "Undefined"
+
+    rows = (
+        ("x̄", shown(x.mean)),
+        ("Σx", shown(x.total)),
+        ("Σx²", shown(x.total_squares)),
+        ("σx", shown(x.population_deviation)),
+        ("sx", deviation(x)),
+        ("n", str(x.n)),
+        ("ȳ", shown(y.mean)),
+        ("Σy", shown(y.total)),
+        ("Σy²", shown(y.total_squares)),
+        ("σy", shown(y.population_deviation)),
+        ("sy", deviation(y)),
+        ("Σxy", shown(stats.cross_total(xs, ys))),
+        ("minX", shown(x.minimum)),
+        ("maxX", shown(x.maximum)),
+        ("minY", shown(y.minimum)),
+        ("maxY", shown(y.maximum)),
+    )
+    return Report(TWO_VARIABLE, rows)
+
+
+def regression(
+    command: str, xs: Sequence[Fraction], ys: Sequence[Fraction], form: str = ""
+) -> Report:
+    """A Calc ▸ Regression command's results: a, b, … then r, r² and MSe as the model has
+    them (p. 138)."""
+    if len(xs) != len(ys):
+        raise ValueError("Dimension mismatch")
+    formula, letters, with_r, with_r2 = REGRESSIONS[command]
+    if command == "Linear Reg" and form in LINEAR_FORMS:
+        formula = form
+    needed = max(len(letters), 2) + (1 if command in ("Sinusoidal Reg", "Logistic Reg") else 0)
+    if len(xs) < needed:
+        raise ValueError("Too few data")
+    values, predict, r, r_squared, logged = _fit(command, formula, list(xs), list(ys))
+    rows = [(letter, shown(values[letter])) for letter in letters]
+    if with_r and r is not None:
+        rows.append(("r", shown(r)))
+    if with_r2 and r_squared is not None:
+        rows.append(("r²", shown(r_squared)))
+    if command != "MedMed Line":
+        rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
+    equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
+    return Report(command, tuple(rows), formula, equation.replace("+-", "-"))
+
+
+_Fitted = tuple[dict[str, float], Callable[[float], float], float | None, float | None, bool]
+
+
+def _fit(command: str, formula: str, xs: list[Fraction], ys: list[Fraction]) -> _Fitted:
+    """The coefficients by the device's letters, the model, r, r² and whether it was fitted to
+    ln y, from CASSim's fits (`core.compat.statistics`)."""
+    names = {
+        "Linear Reg": "LinRegBx" if formula == "y=a+b·x" else "LinRegMx",
+        "MedMed Line": "MedMed",
+        "Quadratic Reg": "QuadReg",
+        "Cubic Reg": "CubicReg",
+        "Quartic Reg": "QuartReg",
+        "Logarithmic Reg": "LnReg",
+        "Exponential Reg": "ExpReg",
+        "abExponential Reg": "ExpReg",
+        "Power Reg": "PowerReg",
+        "Sinusoidal Reg": "SinReg",
+        "Logistic Reg": "Logistic",
+    }
+    fit = stats.fit_regression(names[command], xs, ys)
+    values = dict(fit.coefficients)
+    if "m" in values:  # a·x+b: the slope is a
+        values = {"a": values["m"], "b": values["b"]}
+    predict = fit.predict
+    if command == "Exponential Reg":  # a·e^(b·x) from a·b^x: b is ln of the other's b
+        a, b = values["a"], math.log(values["b"])
+        values = {"a": a, "b": b}
+
+        def predict(x: float) -> float:
+            return a * math.exp(b * x)
+
+    return values, predict, fit.r, fit.r_squared, fit.transformed and command != "Logarithmic Reg"
+
+
+def _mse(
+    command: str,
+    xs: Sequence[Fraction],
+    ys: Sequence[Fraction],
+    predict: Callable[[float], float],
+    *,
+    logged: bool,
+) -> float:
+    """The mean square error, Σ residual² / (n - p); on ln y for the models fitted that way
+    (p. 138)."""
+    total = 0.0
+    for x, y in zip(xs, ys, strict=True):
+        guess = predict(float(x))
+        if logged:
+            total += (math.log(float(y)) - math.log(guess)) ** 2
+        else:
+            total += (float(y) - guess) ** 2
+    divisor = len(xs) - _DIVISOR.get(command, 2)
+    return total / divisor if divisor > 0 else math.nan
+
+
+def _exact(value: float) -> str:
+    """A coefficient for a Graph Editor line, in full: `-1221.5347`, `2.5ᴇ-3` as `2.5E-3`."""
+    text = repr(round(value, 12))
+    if "e" in text:
+        mantissa, _, exponent = text.partition("e")
+        return f"{mantissa}*10^({int(exponent)})"
+    return text.removesuffix(".0")
+
+
+# ---- the dialogs ------------------------------------------------------------------------------
+
+
+def list_choices(editor: StatEditor) -> tuple[tuple[str, str], ...]:
+    return tuple((name, name) for name in editor.names)
+
+
+def calc_fields(editor: StatEditor, command: str) -> tuple[Field, ...]:
+    """Set Calculation's fields (p. 134; How Do I pp. 137, 143-144): XList, then YList for two
+    lists, Freq, and for a regression Copy Formula and Copy Residual. Linear Reg's formula
+    choice comes first."""
+    lists = list_choices(editor)
+    first = editor.names[0]
+    second = editor.names[1] if len(editor.names) > 1 else first
+    found: list[Field] = []
+    if command == "Linear Reg":
+        forms = tuple((form, form) for form in LINEAR_FORMS)
+        found.append(Field("form", "Formula", LINEAR_FORMS[0], choices=forms))
+    found.append(Field("xlist", "XList", first, choices=lists))
+    if command != ONE_VARIABLE:
+        found.append(Field("ylist", "YList", second, choices=lists))
+    found.append(Field("freq", "Freq", FREQ_ONE, choices=((FREQ_ONE, FREQ_ONE), *lists)))
+    if command in REGRESSIONS:
+        lines = tuple((f"y{n}", f"y{n}") for n in range(1, 21))
+        found.append(Field("copy", "Copy Formula", "Off", choices=(("Off", "Off"), *lines)))
+        found.append(Field("residual", "Copy Residual", "Off", choices=(("Off", "Off"),)))
+    return tuple(found)
+
+
+def calculate(editor: StatEditor, command: str, values: dict[str, str]) -> Report:
+    """OK on Set Calculation: the command worked out from the lists chosen. Raises ValueError
+    with the device's kind of message when the data will not do."""
+    xs = _column(editor, values["xlist"])
+    frequency = values.get("freq", FREQ_ONE)
+    weights = None if frequency == FREQ_ONE else _column(editor, frequency)
+    if command == ONE_VARIABLE:
+        report = one_variable(expanded(xs, weights))
+    else:
+        ys = _column(editor, values["ylist"])
+        if len(xs) != len(ys):
+            raise ValueError("Dimension mismatch")
+        if weights is not None:
+            places = expanded([Fraction(i) for i in range(len(xs))], weights)
+            xs, ys = [xs[int(i)] for i in places], [ys[int(i)] for i in places]
+        if command == TWO_VARIABLE:
+            report = two_variable(xs, ys)
+        else:
+            report = regression(command, xs, ys, values.get("form", ""))
+    editor.last = report
+    return report
+
+
+def _column(editor: StatEditor, name: str) -> list[Fraction]:
+    found = numbers(editor.column_items(name))
+    if found is None:
+        raise ValueError("Invalid data type")
+    return found
+
+
+# ---- the menus --------------------------------------------------------------------------------
+
+# The Stat Editor's menus in the device's order (Edit: a video, D2MhA_1dTtI 0:10; Calc: UG
+# p. 237 and How Do I p. 137; Regression: How Do I p. 144; SetGraph: How Do I p. 146). An item
+# with no action is greyed: not built yet.
+EDIT_MENU = (
+    Choice("Open List"),
+    Choice("Close List", "close_list"),
+    Choice("CSV", items=(Choice("Import"), Choice("Export"))),
+    Choice("Jump", items=(Choice("Top", "jump_top"), Choice("Bottom", "jump_bottom"))),
+    Choice("Sort", items=(Choice("Ascending", "sort_up"), Choice("Descending", "sort_down"))),
+    Choice(
+        "Delete",
+        items=(
+            Choice("Cell", "delete_cell"),
+            Choice("Column", "delete_column"),
+            Choice("List Variable", "delete_list"),
+        ),
+    ),
+    Choice("Insert Cell", "insert_cell"),
+    Choice("Cut", rule=True),
+    Choice("Copy"),
+    Choice("Paste"),
+    Choice("Select All"),
+    Choice("Clear All", "clear_all", rule=True),
+)
+CALC_MENU = (
+    Choice(ONE_VARIABLE, "calc:" + ONE_VARIABLE),
+    Choice(TWO_VARIABLE, "calc:" + TWO_VARIABLE),
+    Choice("Regression", items=tuple(Choice(name, "calc:" + name) for name in REGRESSIONS)),
+    Choice("Test"),
+    Choice("Interval"),
+    Choice("Distribution"),
+    Choice("Inv. Distribution"),
+    Choice("DispStat", "disp_stat"),
+)
+SETGRAPH_MENU = (
+    Choice("Setting..."),
+    *(Choice(f"StatGraph{n}", rule=n == 1) for n in range(1, 10)),
+    Choice("Graph Function", rule=True),
+    Choice("Previous Reg"),
+)
+DIAMOND_MENU = (Choice("Stat Window Auto"),)
+MENUS = (("Edit", EDIT_MENU), ("Calc", CALC_MENU), ("SetGraph", SETGRAPH_MENU), ("◆", DIAMOND_MENU))
+
+
+def sorted_items(items: Sequence[str], *, descending: bool = False) -> list[str] | None:
+    """Edit ▸ Sort: the items in order of size; None when one is not a number."""
+    values = numbers(items)
+    if values is None:
+        return None
+    order = sorted(range(len(items)), key=lambda i: values[i], reverse=descending)
+    return [items[i] for i in order]
