@@ -23,7 +23,6 @@ Nothing here imports Flet.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from cassim.core.compat.math_source import compile_math_source
@@ -32,6 +31,7 @@ from cassim.graph.sampling import (
     Viewport,
     Window,
     sample_function,
+    sample_traced,
     tick_values,
 )
 from cassim.graph.scene import (
@@ -341,34 +341,6 @@ class GraphTable:
         return Scene(width, height, layers)
 
 
-def _traced(
-    point: Callable[[float], tuple[float, float]],
-    viewport: Viewport,
-    theta: tuple[float, float, float],
-    stroke: Stroke,
-) -> list[Polyline]:
-    """A curve through `point(t)` for t from tθ min to tθ max in tθ step's, broken where it is
-    undefined (an r= or a parametric line, check 4, P12)."""
-    low, high, step = theta
-    window, width, height = viewport.window, viewport.width, viewport.height
-    if not (step > 0 and math.isfinite(low) and math.isfinite(high)) or high < low:
-        return []
-    count = min(int((high - low) / step + 1e-9), 10_000)
-    pieces: list[list[tuple[float, float]]] = [[]]
-    for n in range(count + 1):
-        t = high if n == count and low + n * step > high else low + n * step
-        try:
-            x, y = point(t)
-            if not (math.isfinite(x) and math.isfinite(y)):
-                raise ValueError
-        except ArithmeticError, ValueError, TypeError:
-            if pieces[-1]:
-                pieces.append([])
-            continue
-        pieces[-1].append(window.to_screen(x, y, width, height))
-    return [Polyline(tuple(piece), stroke) for piece in pieces if len(piece) > 1]
-
-
 def _polar(
     r: CompiledFunction, viewport: Viewport, theta: tuple[float, float, float], stroke: Stroke
 ) -> list[Polyline]:
@@ -376,7 +348,7 @@ def _polar(
         radius = float(r(t))
         return radius * math.cos(t), radius * math.sin(t)
 
-    return _traced(point, viewport, theta, stroke)
+    return sample_traced(point, viewport, theta, stroke)
 
 
 def _parametric(
@@ -386,7 +358,7 @@ def _parametric(
     theta: tuple[float, float, float],
     stroke: Stroke,
 ) -> list[Polyline]:
-    return _traced(lambda t: (float(xt(t)), float(yt(t))), viewport, theta, stroke)
+    return sample_traced(lambda t: (float(xt(t)), float(yt(t))), viewport, theta, stroke)
 
 
 def _of_y(function: CompiledFunction, viewport: Viewport, stroke: Stroke) -> list[Polyline]:

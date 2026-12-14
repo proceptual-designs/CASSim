@@ -543,9 +543,7 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     return Session(settings, dialect=dialect)
 
 
-def _compile_graph(
-    session: Session, name: str, expression: str, of: str = "x"
-) -> GraphCompileReply:
+def compile_graph(session: Session, name: str, expression: str, of: str = "x") -> GraphCompileReply:
     definition = session.eval(f"{name}({of}):={expression}")
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
@@ -639,7 +637,7 @@ class EngineCore:
                     }
                 case "graph_compile":
                     graph_compiles.append(
-                        _compile_graph(
+                        compile_graph(
                             session, op["name"], op["expression"], op.get("variable", "x")
                         )
                     )

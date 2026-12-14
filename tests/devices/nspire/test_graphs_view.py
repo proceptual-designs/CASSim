@@ -1176,3 +1176,71 @@ def test_a_selected_labels_box_follows_a_window_change() -> None:
         if isinstance(shape, cv.Rect)
     ]
     assert any(abs(x - left) < 3 and abs(y - top) < 3 for x, y in rects), (left, top, rects)
+
+
+def test_a_parametric_entry_shows_both_lines_and_its_t_range() -> None:
+    """FR-GRAPH-001: x1(t) = and y1(t) = with the t range under them; a click on a line picks
+    it, and on the range opens its dialog."""
+    actions: list[tuple[Action, str]] = []
+    view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.open_kind("parametric")
+    index = graphs.active_index
+    view.refresh(graphs, 600, 400)
+
+    container = view.functions.controls[0]
+    assert isinstance(container, ft.Container)
+    row = container.content
+    assert isinstance(row, ft.Row)
+    assert isinstance(row.controls[0], ft.Checkbox)
+    column = row.controls[1]
+    assert isinstance(column, ft.Column)
+    prompts = []
+    for line in column.controls[:2]:
+        assert isinstance(line, ft.Row)
+        prompt = line.controls[0]
+        assert isinstance(prompt, ft.Text)
+        prompts.append(prompt.value)
+    assert prompts == [
+        "x1(t) =",
+        "y1(t) =",
+    ]
+    second = column.controls[1]
+    assert isinstance(second, ft.Row)
+    area = second.controls[1]
+    assert isinstance(area, ft.GestureDetector)
+    assert area.on_tap is not None
+    tap: Callable[..., object] = area.on_tap
+    tap(None)
+    assert actions == [("graphs", f"part:{index}:1"), ("place", f"{index}::0")]
+    span = column.controls[2]
+    assert isinstance(span, ft.GestureDetector)
+    assert isinstance(span.content, ft.Container)
+    text = span.content.content
+    assert isinstance(text, ft.Text)
+    assert text.value == "0≤t≤6.28  tstep=0.13"  # as the device shows it (graphs6)
+    assert span.on_tap is not None
+    open_range: Callable[..., object] = span.on_tap
+    open_range(None)
+    assert actions[-1] == ("graphs", "dialog:span")
+
+
+def test_a_scatter_entry_shows_x_and_y_boxes_and_no_range() -> None:
+    """FR-GRAPH-001: `s1  x←` and `y←` (emulator-graphs2 results); no t range."""
+    view = GraphsView(DARK, lambda _action, _argument: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.open_kind("scatter")
+    view.refresh(graphs, 600, 400)
+    container = view.functions.controls[0]
+    assert isinstance(container, ft.Container)
+    row = container.content
+    assert isinstance(row, ft.Row)
+    column = row.controls[1]
+    assert isinstance(column, ft.Column)
+    prompts = []
+    for line in column.controls[:2]:
+        assert isinstance(line, ft.Row)
+        assert isinstance(line.controls[0], ft.Text)
+        prompts.append(line.controls[0].value)
+    assert prompts == ["s1  x←", "y←"]
+    assert column.controls[2].visible is False

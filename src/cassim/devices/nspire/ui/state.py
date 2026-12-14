@@ -39,7 +39,7 @@ from cassim.devices.nspire.pages import (
     graph_tools,
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
-from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of
+from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of, span_wizard
 from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
@@ -256,8 +256,9 @@ def _graphs_actions_menu() -> MenuItem:
 
 
 def _graph_entry_menu() -> MenuItem:
-    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions; the
-    other entry types and the Equation templates keep their places, greyed."""
+    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions,
+    parametric and polar graphs and scatter plots; the other entry types and the Equation
+    templates keep their places, greyed."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
@@ -293,9 +294,9 @@ def _graph_entry_menu() -> MenuItem:
                     templates("Conic", "6", "General"),
                 ),
             ),
-            todo("Parametric", "4"),
-            todo("Polar", "5"),
-            todo("Scatter plot", "6"),
+            MenuItem("Parametric", "graphs", "kind:parametric", key="4"),
+            MenuItem("Polar", "graphs", "kind:polar", key="5"),
+            MenuItem("Scatter plot", "graphs", "kind:scatter", key="6"),
             todo("Sequence", "7"),
             todo("Diff eq", "8"),
         ),
@@ -908,6 +909,8 @@ class AppState:
             # stays when the key moves to a function with no error.
             graphs.entry_shown = True
         if action in ("enter", "approximate"):
+            if graphs.next_part():
+                return True  # from a parametric graph's xN(t) line to its yN(t)
             if graphs.functions and graphs.entry_visible:
                 entry = graphs.functions[graphs.active_index]
                 if entry.expression or not entry.editing.editor.is_empty:
@@ -974,6 +977,7 @@ class AppState:
             "dialog:trace_step": graph_tools.trace_step_wizard,
             "dialog:table": graph_table.settings_wizard,
             "dialog:settings": graph_axis.settings_wizard,
+            "dialog:span": span_wizard,
         }
         if argument in dialogs:
             self._show_wizard(dialogs[argument](graphs))
@@ -982,7 +986,8 @@ class AppState:
             self._ask_delete_all(graphs)
             return
         if (
-            graph_context.perform(graphs, argument)
+            graphs.perform_entry(argument)
+            or graph_context.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
             or graph_table.perform(graphs, argument)
         ):
@@ -1030,6 +1035,8 @@ class AppState:
             return
         if binding.action == "graphs_select":
             graphs.select_function(int(binding.arg))
+        elif binding.action == "tab" and graphs.next_part():
+            return  # x to y, in a parametric graph or a scatter plot
         elif binding.action == "goto" or (
             # Tab opens the entry line on the first empty fN, as ctrl+G does (Simon's note 2);
             # inside a template it moves between the slots (R6-A9)

@@ -15,7 +15,7 @@ from cassim.device.editor import Kind, Node, Template, estimated_width
 from cassim.device.editor_ast import result_latex, result_row, text_ems
 from cassim.device.menu import MenuView
 from cassim.devices.nspire.pages.calculator import calculator_of, calculator_on
-from cassim.devices.nspire.pages.graphs import graphs_of
+from cassim.devices.nspire.pages.graphs import entry_text, graphs_of
 from cassim.devices.nspire.pages.spreadsheet import SheetScreen, spreadsheet_of
 from cassim.devices.nspire.pages.statistics import statistics_of
 from cassim.doc.document import Document, Page
@@ -158,9 +158,7 @@ def thumbnail(page: Page, rows: int = 3, names: Mapping[str, str] | None = None)
         return (page_name(page, names), variables, statistics.plot_type.value)
     graphs = graphs_of(page)
     if graphs is not None:
-        functions = (
-            f"{item.name}(x)={item.expression}" for item in graphs.functions if item.expression
-        )
+        functions = (entry_text(item) for item in graphs.functions if item.expression)
         return (page_name(page, names), *functions)
     if calculator_of(page) is None:
         return (page_name(page, names), "(not built yet)")

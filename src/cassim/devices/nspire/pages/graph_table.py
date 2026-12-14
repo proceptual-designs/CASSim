@@ -93,7 +93,11 @@ def number_text(value: float | None) -> str:
 def plotted(graphs: Graphs) -> list[str]:
     """The functions a new table shows: every one with a definition, hidden or not (run 6
     R6-D6: f1 hidden is still listed)."""
-    return [entry.name for entry in graphs.functions if entry.expression and not entry.error]
+    return [
+        entry.name
+        for entry in graphs.functions
+        if entry.kind == "function" and entry.expression and not entry.error
+    ]
 
 
 def can_open(graphs: Graphs) -> bool:
@@ -340,7 +344,7 @@ def choose_menu(graphs: Graphs) -> MenuItem:
         items=tuple(
             MenuItem(f"{entry.name}(x)={entry.expression}", "graphs", f"table_choose:{entry.name}")
             for entry in graphs.functions
-            if entry.expression and not entry.error
+            if entry.kind == "function" and entry.expression and not entry.error
         ),
     )
 
