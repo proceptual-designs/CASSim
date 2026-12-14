@@ -104,6 +104,7 @@ from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pa
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
 from cassim.devices.classpad.ui.sequence_view import SequenceView
+from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
@@ -135,7 +136,7 @@ AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
-SEQ_APP = "sequence"
+SEQ_APP, SHEET_APP = "sequence", "spreadsheet"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -166,6 +167,7 @@ APP_LABELS = {
     GRAPH_APP: "Graph & Table",
     STAT_APP: "Statistics",
     SEQ_APP: "Sequence",
+    SHEET_APP: "Spreadsheet",
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
@@ -260,6 +262,7 @@ class ClassPadApp:
         self._build()
         self.stat = StatisticsView(self)  # the Statistics application
         self.seq = SequenceView(self)  # the Sequence application
+        self.sheet = SpreadsheetView(self)  # the Spreadsheet application
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -1313,15 +1316,19 @@ class ClassPadApp:
         self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
         parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
+        parts[SHEET_APP] = self.sheet.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
             self.page.run_task(self.stat.reload)
+        if name == SHEET_APP and not self.busy:  # worked out again on the way in (UG p. 227)
+            self.page.run_task(self.sheet.reload)
 
-    def _other_view(self) -> StatisticsView | SequenceView | None:
+    def _other_view(self) -> StatisticsView | SequenceView | SpreadsheetView | None:
         """The application on the screen when it has a view of its own (Statistics,
         Sequence), else None (Main, Graph & Table and the menu are the app's own)."""
-        return {STAT_APP: self.stat, SEQ_APP: self.seq}.get(self.app_name)
+        views = {STAT_APP: self.stat, SEQ_APP: self.seq, SHEET_APP: self.sheet}
+        return views.get(self.app_name)
 
     def _menu_key(self) -> None:
         """The icon panel's Menu: the application menu, on the screen as on the device; in
@@ -5388,6 +5395,7 @@ class ClassPadApp:
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
+            spreadsheet=self.sheet.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -5457,6 +5465,7 @@ class ClassPadApp:
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
             await self.seq.load(kept.sequence)
+            await self.sheet.load(kept.spreadsheet)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
             await self.stat.reload()  # and change them
         finally:

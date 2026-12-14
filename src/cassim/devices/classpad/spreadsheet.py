@@ -1,0 +1,461 @@
+"""The Spreadsheet application's model: cells, references and what a recalculation works out
+(UG ch. 13, 13-1).
+
+A sheet has 64 columns (A to BL) and 999 rows. A cell holds what was typed and its data type:
+a new cell is text, where a single number is a constant and anything else is text; a
+calculation cell works its entry out (`2^3` shows 8). An entry that starts with `=` is a
+formula in either type. A formula's references are relative (`A1`), absolute (`$A$1`) or
+mixed (`$A1`, `A$1`), and a range (`A1:B3`) is a list read down each column in turn
+(`{A1,A2,A3,B1,B2,B3}`: UG p. 242). Copy and paste moves a relative reference with the cell
+(p. 223). The cell functions `row`, `col` and `count` are worked out here and `cellif` is
+the engine's `when` (p. 241); everything else is the engine's, so a formula's cell
+references are replaced by their values before the engine sees it.
+
+A recalculation goes through the formula and calculation cells in an order where every cell
+comes after the cells it uses; a cell in a loop, or one that uses a cell showing `#ERR`, shows
+`#ERR` (p. 224). Guesses [TBC, emulator rows AL]: an empty cell in a range is left out; an
+empty cell referenced alone is 0; a text cell referenced is its text in quotes; `count`
+counts the cells that are not empty. Nothing here imports Flet or SymPy.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+from cassim.graph.scene import Align, Box, Fill, Label, Layer, Point, Scene, Segments, Shape, Stroke
+
+COLUMNS = 64  # A to BL (UG p. 219)
+ROWS = 999
+ERROR = "#ERR"
+type Key = tuple[int, int]  # (column, row), both from 0
+
+_REF = r"(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,2})"
+REFERENCE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}(?![A-Za-z0-9_(])")
+RANGE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}:{_REF}(?![A-Za-z0-9_(])")
+_NUMBER = re.compile(r"[+\-−]?(?:\d+\.?\d*|\.\d+)(?:ᴇ[+\-−]?\d+)?")
+
+
+def column_name(column: int) -> str:
+    """`A` for 0, `Z` for 25, `AA` for 26, `BL` for 63."""
+    if column < 26:  # noqa: PLR2004
+        return chr(65 + column)
+    return chr(64 + column // 26) + chr(65 + column % 26)
+
+
+def column_index(name: str) -> int | None:
+    """The column a name stands for, or None past BL."""
+    if not name.isalpha() or not name.isupper() or not 1 <= len(name) <= 2:  # noqa: PLR2004
+        return None
+    index = ord(name[-1]) - 65 + (26 * (ord(name[0]) - 64) if len(name) == 2 else 0)  # noqa: PLR2004
+    return index if index < COLUMNS else None
+
+
+def cell_name(key: Key) -> str:
+    return f"{column_name(key[0])}{key[1] + 1}"
+
+
+def parse_cell(text: str) -> Key | None:
+    """`B3` as (1, 2); `$B$3` too; None for anything else."""
+    found = re.fullmatch(_REF, text.strip().upper())
+    if found is None:
+        return None
+    column = column_index(found.group(2))
+    row = int(found.group(4)) - 1
+    if column is None or row >= ROWS:
+        return None
+    return column, row
+
+
+def parse_range(text: str) -> tuple[Key, Key] | None:
+    """`A1:B3` (or one cell) as its top left and bottom right cells."""
+    first, _, last = text.partition(":")
+    start, end = parse_cell(first), parse_cell(last or first)
+    if start is None or end is None:
+        return None
+    return (
+        (min(start[0], end[0]), min(start[1], end[1])),
+        (max(start[0], end[0]), max(start[1], end[1])),
+    )
+
+
+def cells_in(start: Key, end: Key) -> list[Key]:
+    """The cells of a range, down each column in turn (UG p. 242)."""
+    return [(c, r) for c in range(start[0], end[0] + 1) for r in range(start[1], end[1] + 1)]
+
+
+@dataclass
+class Cell:
+    """What was typed into a cell and its data type (`calc`: calculation, else text); `shown`
+    and `value` are what the last recalculation made of it: the text drawn and the engine's
+    form for a formula that uses the cell (None for an empty or text cell)."""
+
+    entry: str = ""
+    calc: bool = False
+    shown: str = ""
+    value: str | None = None
+
+    @property
+    def worked_out(self) -> bool:
+        """Whether the engine works the entry out: a formula, or a calculation cell's entry."""
+        return self.entry.startswith("=") or (self.calc and bool(self.entry.strip()))
+
+    def settle(self) -> None:
+        """A cell the engine does not work out: a number is a constant, the rest text."""
+        entry = self.entry.strip()
+        self.shown = entry
+        self.value = entry.replace("−", "-") if _NUMBER.fullmatch(entry) else None
+
+    def to_dict(self) -> dict[str, object]:
+        found: dict[str, object] = {"entry": self.entry}
+        if self.calc:
+            found["calc"] = True
+        return found
+
+
+@dataclass
+class Spreadsheet:
+    cells: dict[Key, Cell] = field(default_factory=dict)
+
+    def cell(self, key: Key) -> Cell:
+        return self.cells.get(key) or Cell()
+
+    def put(self, key: Key, entry: str, *, calc: bool | None = None) -> None:
+        """Type `entry` into a cell (an empty one is deleted unless it keeps a data type)."""
+        cell = self.cells.get(key) or Cell()
+        cell.entry = entry
+        if calc is not None:
+            cell.calc = calc
+        if not entry and not cell.calc:
+            self.cells.pop(key, None)
+            return
+        self.cells[key] = cell
+
+    def last(self) -> Key:
+        """The last column and row with something in them (0, 0 when empty)."""
+        if not self.cells:
+            return 0, 0
+        return max(c for c, _ in self.cells), max(r for _, r in self.cells)
+
+    def order(self) -> tuple[list[Key], set[Key]]:
+        """The worked-out cells in an order where each comes after those it uses, and the
+        cells in (or after) a loop."""
+        uses = {key: uses_of(cell.entry) for key, cell in self.cells.items() if cell.worked_out}
+        done: list[Key] = []
+        state: dict[Key, int] = {}  # 1: being visited, 2: done
+        looped: set[Key] = set()
+
+        def visit(key: Key) -> bool:
+            if state.get(key) == 2:  # noqa: PLR2004
+                return key not in looped
+            if state.get(key) == 1:
+                return False
+            state[key] = 1
+            fine = True
+            for used in uses.get(key, ()):
+                if used in uses and not visit(used):
+                    fine = False
+            state[key] = 2
+            if not fine:
+                looped.add(key)
+            done.append(key)
+            return fine
+
+        for key in sorted(uses):
+            visit(key)
+        return done, looped
+
+    def engine_text(self, key: Key) -> str | None:
+        """A worked-out cell's entry as the engine reads it: references replaced by values,
+        `row`, `col` and `count` worked out, `cellif` as `when`. None when it uses a
+        cell showing #ERR."""
+        cell = self.cell(key)
+        text = cell.entry[1:] if cell.entry.startswith("=") else cell.entry
+        try:
+            text = _cell_functions(text, self)
+            text = RANGE.sub(self._range_text, text)
+            text = REFERENCE.sub(self._reference_text, text)
+        except _UsesError:
+            return None
+        return _cellif(text)
+
+    def _reference_text(self, match: re.Match[str]) -> str:
+        key = parse_cell(match.group(0))
+        if key is None:
+            return match.group(0)
+        cell = self.cells.get(key)
+        if cell is None or not cell.entry.strip():
+            return "0"
+        if cell.shown == ERROR:
+            raise _UsesError
+        if cell.value is None:
+            return '"' + cell.shown.replace('"', "") + '"'
+        return f"({cell.value})"
+
+    def _range_text(self, match: re.Match[str]) -> str:
+        found = parse_range(match.group(0))
+        if found is None:
+            return match.group(0)
+        items = []
+        for key in cells_in(*found):
+            cell = self.cells.get(key)
+            if cell is None or not cell.entry.strip():
+                continue
+            if cell.shown == ERROR:
+                raise _UsesError
+            items.append(cell.value if cell.value is not None else f'"{cell.shown}"')
+        return "{" + ",".join(items) + "}"
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "cells": {cell_name(key): cell.to_dict() for key, cell in sorted(self.cells.items())}
+        }
+
+    @classmethod
+    def from_dict(cls, raw: object) -> Spreadsheet:
+        sheet = cls()
+        cells = raw.get("cells") if isinstance(raw, dict) else None
+        if not isinstance(cells, dict):
+            return sheet
+        for name, kept in cells.items():
+            key = parse_cell(str(name))
+            if key is None or not isinstance(kept, dict):
+                continue
+            entry = kept.get("entry", "")
+            sheet.put(key, str(entry), calc=bool(kept.get("calc", False)))
+        return sheet
+
+
+class _UsesError(Exception):
+    """A formula uses a cell showing #ERR."""
+
+
+def closed(entry: str) -> str:
+    """A formula with the closing brackets it lacks put in, as the device does when it is
+    stored (UG p. 222: `=mean(B1:B3`)."""
+    if not entry.startswith("="):
+        return entry
+    depth = 0
+    for ch in entry:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+    return entry + ")" * max(0, depth)
+
+
+def uses_of(entry: str) -> set[Key]:
+    """The cells a formula or calculation entry uses."""
+    found: set[Key] = set()
+    for match in RANGE.finditer(entry):
+        ends = parse_range(match.group(0))
+        if ends is not None:
+            found.update(cells_in(*ends))
+    for match in REFERENCE.finditer(RANGE.sub(" ", entry)):
+        key = parse_cell(match.group(0))
+        if key is not None:
+            found.add(key)
+    return found
+
+
+def moved(entry: str, columns: int, rows: int) -> str:
+    """A formula pasted `columns` right and `rows` down: its relative references move with it,
+    the `$` parts stay (UG p. 223). A reference moved off the sheet is `#REF` [TBC]."""
+    if not entry.startswith("="):
+        return entry
+
+    def move(match: re.Match[str]) -> str:
+        fixed_column, name, fixed_row, row = match.groups()
+        column = column_index(name)
+        if column is None:
+            return match.group(0)
+        new_column = column if fixed_column else column + columns
+        new_row = int(row) - 1 if fixed_row else int(row) - 1 + rows
+        if not (0 <= new_column < COLUMNS and 0 <= new_row < ROWS):
+            return "#REF"
+        return f"{fixed_column}{column_name(new_column)}{fixed_row}{new_row + 1}"
+
+    return "=" + REFERENCE.sub(move, entry[1:])
+
+
+def _arguments(text: str, start: int) -> tuple[list[str], int]:
+    """The arguments of a call whose `(` is at `start`, split at the top-level commas, and
+    the index after its `)` (the end of the text if it is not closed)."""
+    depth, pieces, begin = 0, [], start + 1
+    for at in range(start, len(text)):
+        ch = text[at]
+        if ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth -= 1
+            if depth == 0:
+                pieces.append(text[begin:at])
+                return pieces, at + 1
+        elif ch == "," and depth == 1:
+            pieces.append(text[begin:at])
+            begin = at + 1
+    pieces.append(text[begin:])
+    return pieces, len(text)
+
+
+_CELL_FUNCTION = re.compile(r"(?<![A-Za-z0-9_])(row|col|count)\(")
+
+
+def _cell_functions(text: str, sheet: Spreadsheet) -> str:
+    """`row(B3)` is 3, `col(B3)` is 2 and `count(A1:B3)` the cells there that are not empty."""
+    while (match := _CELL_FUNCTION.search(text)) is not None:
+        arguments, end = _arguments(text, match.end() - 1)
+        found = parse_range(arguments[0]) if len(arguments) == 1 else None
+        if found is None:
+            raise _UsesError
+        name = match.group(1)
+        if name == "row":
+            value = found[0][1] + 1
+        elif name == "col":
+            value = found[0][0] + 1
+        else:
+            value = sum(1 for key in cells_in(*found) if sheet.cell(key).entry.strip())
+        text = text[: match.start()] + str(value) + text[end:]
+    return text
+
+
+_CELLIF = re.compile(r"(?<![A-Za-z0-9_])cellif\(")
+
+
+def _cellif(text: str) -> str:
+    """`cellif(test, if true, if false, if neither)` as the engine's `when`, which takes the
+    same four (UG p. 241)."""
+    return _CELLIF.sub("when(", text)
+
+
+def iter_rows(sheet: Spreadsheet, column: int) -> Iterator[Cell]:
+    """A column's cells from row 1 down to its last."""
+    _, last = sheet.last()
+    for row in range(last + 1):
+        yield sheet.cell((column, row))
+
+
+# ---- the window: the cell cursor, the selection and what is drawn ----------------------------
+
+ROW_H = 18.0  # px a row at a scale of 1
+COLUMN_W = 58.0  # px a column [TBC] AL6
+HEAD_W = 30.0  # px the row numbers' column
+
+
+@dataclass
+class SheetCursor:
+    """The selected cell, the other end of a selected range (`anchor`), and the top left cell
+    drawn."""
+
+    column: int = 0
+    row: int = 0
+    anchor: Key | None = None
+    left: int = 0
+    top: int = 0
+
+    @property
+    def key(self) -> Key:
+        return self.column, self.row
+
+    def selection(self) -> tuple[Key, Key]:
+        """The selected range's top left and bottom right cells (one cell when no range)."""
+        other = self.anchor or self.key
+        return (
+            (min(other[0], self.column), min(other[1], self.row)),
+            (max(other[0], self.column), max(other[1], self.row)),
+        )
+
+    def go(self, key: Key, *, extend: bool = False) -> None:
+        """Select a cell, or with `extend` make the range reach it."""
+        if extend and self.anchor is None:
+            self.anchor = self.key
+        elif not extend:
+            self.anchor = None
+        self.column = max(0, min(COLUMNS - 1, key[0]))
+        self.row = max(0, min(ROWS - 1, key[1]))
+
+    def keep_in_view(self, columns: int, rows: int) -> None:
+        self.left = min(max(self.left, self.column - columns + 1), self.column)
+        self.top = min(max(self.top, self.row - rows + 1), self.row)
+
+    def selection_name(self) -> str:
+        start, end = self.selection()
+        return cell_name(start) if start == end else f"{cell_name(start)}:{cell_name(end)}"
+
+
+def shown_size(width: float, height: float, scale: float = 1.0) -> tuple[int, int]:
+    """How many whole columns and rows fit beside and under the heads."""
+    columns = max(1, int((width - HEAD_W * scale) // (COLUMN_W * scale)))
+    rows = max(1, int(height // (ROW_H * scale)) - 1)
+    return columns, rows
+
+
+def cell_at(cursor: SheetCursor, x: float, y: float, scale: float = 1.0) -> Key | None:
+    """The cell under a point of the grid, or None on the heads."""
+    column = int((x - HEAD_W * scale) // (COLUMN_W * scale))
+    row = int(y // (ROW_H * scale)) - 1
+    if x < HEAD_W * scale or row < 0:
+        return None
+    key = (cursor.left + column, cursor.top + row)
+    return key if key[0] < COLUMNS and key[1] < ROWS else None
+
+
+def fitted(text: str, room: int) -> str:
+    """A cell's text cut to its column, with `…` [TBC] AL6."""
+    return text if len(text) <= room else text[: max(1, room - 1)] + "…"
+
+
+def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: float,
+                scale: float = 1.0) -> Scene:  # fmt: skip
+    """The grid: the column letters and row numbers, the cells shown (text to the left, numbers
+    to the right: UG p. 220), and the selection. Layers `grid`, `cells` and `cursor`."""
+    row_h, column_w, head_w = ROW_H * scale, COLUMN_W * scale, HEAD_W * scale
+    size = 12 * scale
+    columns, rows = shown_size(width, height, scale)
+    cursor.keep_in_view(columns, rows)
+    lines: list[Point] = [(0, row_h), (width, row_h), (head_w, 0), (head_w, height)]
+    heads: list[Shape] = []
+    for at in range(columns):
+        right = head_w + (at + 1) * column_w
+        lines.extend([(right, 0), (right, height)])
+        name = column_name(cursor.left + at) if cursor.left + at < COLUMNS else ""
+        heads.append(Label(right - column_w / 2, 2 * scale, name, size, "ink", Align.CENTRE))
+    for at in range(rows):
+        bottom = (at + 2) * row_h
+        lines.extend([(0, bottom), (width, bottom)])
+        number = cursor.top + at + 1
+        if number <= ROWS:
+            heads.append(Label(head_w - 3 * scale, (at + 1) * row_h + 2 * scale, str(number),
+                               size, "ink", Align.RIGHT))  # fmt: skip
+    room = max(1, int(column_w // (7 * scale)))
+    cells: list[Shape] = []
+    for (column, row), cell in sheet.cells.items():
+        at_c, at_r = column - cursor.left, row - cursor.top
+        if not (0 <= at_c < columns and 0 <= at_r < rows) or not cell.shown:
+            continue
+        left = head_w + at_c * column_w
+        y = (at_r + 1) * row_h + 2 * scale
+        text = fitted(cell.shown, room)
+        if cell.value is not None or cell.shown == ERROR:
+            cells.append(Label(left + column_w - 3 * scale, y, text, size, "ink", Align.RIGHT))
+        else:
+            cells.append(Label(left + 3 * scale, y, text, size, "ink"))
+    marks: list[Shape] = []
+    start, end = cursor.selection()
+    x0 = head_w + (start[0] - cursor.left) * column_w
+    y0 = (start[1] - cursor.top + 1) * row_h
+    x1 = head_w + (end[0] - cursor.left + 1) * column_w
+    y1 = (end[1] - cursor.top + 2) * row_h
+    x0, y0 = max(x0, head_w), max(y0, row_h)
+    x1, y1 = min(x1, width), min(y1, height)
+    if x1 > x0 and y1 > y0:
+        if start != end:
+            marks.append(Fill(((x0, y0), (x1, y0), (x1, y1), (x0, y1)), "cursor", 0.15))
+        marks.append(Box(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2, Stroke("cursor", 2)))
+    return Scene(
+        width,
+        height,
+        (
+            Layer("grid", (Segments(tuple(lines), Stroke("grid", 1)), *heads)),
+            Layer("cells", tuple(cells)),
+            Layer("cursor", tuple(marks)),
+        ),
+    )
