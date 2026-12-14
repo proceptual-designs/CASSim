@@ -876,6 +876,21 @@ class Graphs:
         )
         return (Dots(dots, colour, 4 + 2 * found.weight),) if dots else ()
 
+    def scatter_points(self) -> list[tuple[float, float]]:
+        """Every pair of numbers the shown scatter plots draw, in graph units: what Zoom - Data
+        and Zoom - Fit fit."""
+        return [
+            (x, y)
+            for entry in self.functions
+            if entry.kind == SCATTER and entry.visible and entry.drawn
+            for x, y in zip(
+                self.list_values(entry.expression),
+                self.list_values(entry.expression2),
+                strict=False,
+            )
+            if x is not None and y is not None
+        ]
+
     def list_values(self, text: str) -> tuple[float | None, ...]:
         """The numbers of a list typed in a scatter plot's box: a list's name (`xs`) or a typed
         list (`{1,2,3}`). Anything else gives nothing (not yet worked out by the engine)."""
