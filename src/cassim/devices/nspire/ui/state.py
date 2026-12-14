@@ -257,8 +257,8 @@ def _graphs_actions_menu() -> MenuItem:
 
 def _graph_entry_menu() -> MenuItem:
     """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions,
-    parametric and polar graphs; the other entry types and the Equation templates keep their
-    places, greyed."""
+    parametric and polar graphs and scatter plots; the other entry types and the Equation
+    templates keep their places, greyed."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
@@ -296,7 +296,7 @@ def _graph_entry_menu() -> MenuItem:
             ),
             MenuItem("Parametric", "graphs", "kind:parametric", key="4"),
             MenuItem("Polar", "graphs", "kind:polar", key="5"),
-            todo("Scatter plot", "6"),
+            MenuItem("Scatter plot", "graphs", "kind:scatter", key="6"),
             todo("Sequence", "7"),
             todo("Diff eq", "8"),
         ),
@@ -1035,6 +1035,8 @@ class AppState:
             return
         if binding.action == "graphs_select":
             graphs.select_function(int(binding.arg))
+        elif binding.action == "tab" and graphs.next_part():
+            return  # x to y, in a parametric graph or a scatter plot
         elif binding.action == "goto" or (
             # Tab opens the entry line on the first empty fN, as ctrl+G does (Simon's note 2);
             # inside a template it moves between the slots (R6-A9)

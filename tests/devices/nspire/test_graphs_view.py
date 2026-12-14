@@ -1223,3 +1223,24 @@ def test_a_parametric_entry_shows_both_lines_and_its_t_range() -> None:
     open_range: Callable[..., object] = span.on_tap
     open_range(None)
     assert actions[-1] == ("graphs", "dialog:span")
+
+
+def test_a_scatter_entry_shows_x_and_y_boxes_and_no_range() -> None:
+    """FR-GRAPH-001: `s1  x←` and `y←` (emulator-graphs2 results); no t range."""
+    view = GraphsView(DARK, lambda _action, _argument: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.open_kind("scatter")
+    view.refresh(graphs, 600, 400)
+    container = view.functions.controls[0]
+    assert isinstance(container, ft.Container)
+    row = container.content
+    assert isinstance(row, ft.Row)
+    column = row.controls[1]
+    assert isinstance(column, ft.Column)
+    prompts = []
+    for line in column.controls[:2]:
+        assert isinstance(line, ft.Row)
+        assert isinstance(line.controls[0], ft.Text)
+        prompts.append(line.controls[0].value)
+    assert prompts == ["s1  x←", "y←"]
+    assert column.controls[2].visible is False

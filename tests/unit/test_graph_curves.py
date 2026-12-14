@@ -8,6 +8,7 @@ from cassim.devices.nspire.pages.graphs import (
     DEFAULT_SPAN,
     PARAMETRIC,
     POLAR,
+    SCATTER,
     Graphs,
     entry_text,
     function_colour,
@@ -18,7 +19,7 @@ from cassim.devices.nspire.screen import thumbnail
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Polyline
+from cassim.graph.scene import Dots, Polyline
 
 
 def _graphs_page() -> tuple[AppState, Graphs]:
@@ -53,6 +54,22 @@ def _curve_points(graphs: Graphs) -> list[tuple[float, float]]:
             y = window.y_max - sy * (window.y_max - window.y_min) / 400
             points.append((x, y))
     return points
+
+
+def _dots(graphs: Graphs) -> list[tuple[float, float]]:
+    """The scatter dots drawn, in graph units (rounded), on a 400 by 400 plot."""
+    layer = graphs.scene(400, 400).layer("curves")
+    assert layer is not None
+    window = graphs.window
+    return [
+        (
+            round(window.x_min + sx * (window.x_max - window.x_min) / 400, 6),
+            round(window.y_max - sy * (window.y_max - window.y_min) / 400, 6),
+        )
+        for shape in layer.shapes
+        if isinstance(shape, Dots)
+        for sx, sy in shape.points
+    ]
 
 
 def test_menu_parametric_types_both_lines_and_draws_the_unit_circle() -> None:
@@ -203,3 +220,45 @@ def test_the_engine_compiles_both_parts_before_the_curve_is_drawn() -> None:
     assert entry.error == ""
     assert entry.drawn
     assert _curve_points(graphs)
+
+
+def test_a_scatter_plot_of_named_lists_follows_the_lists() -> None:
+    """Menu > 3 > 6 Scatter plot: `s1  x←` and `y←`, Tab between (emulator-graphs2); the
+    lists are read from the Problem, so a change to them moves the dots."""
+    state, graphs = _graphs_page()
+    session = state.document.problems[0].session
+    session.eval("xs:={1,2,3}")
+    session.eval("ys:={2,4,6}")
+    _menu(state, "3", "6")
+    entry = graphs.functions[graphs.active_index]
+    assert (entry.kind, entry.name, entry.prompts) == (SCATTER, "s1", ("s1  x←", "y←"))
+    _type(state, "xs")
+    state.key_event("Tab")
+    assert entry.part == 1
+    _type(state, "ys")
+    state.key_event("Enter")
+    assert entry.error == ""
+    assert entry_text(entry) == "s1: x←xs, y←ys"
+    assert _dots(graphs) == [(1, 2), (2, 4), (3, 6)]
+    session.eval("ys:={1,1,1,9}")
+    assert _dots(graphs) == [(1, 1), (2, 1), (3, 1)]  # as far as the shorter list
+    assert not session.is_defined("s1")  # a scatter plot defines nothing
+
+
+def test_a_scatter_plot_of_typed_lists_and_its_save() -> None:
+    state, graphs = _graphs_page()
+    graphs.open_kind(SCATTER)
+    graphs.submit(graphs.active_index, "{1,2,π}", "{-1,_,2}")
+    assert _dots(graphs) == [(1, -1), (round(math.pi, 6), 2)]  # the void pair is left out
+    restored = graphs_of(loads(dumps(state.document)).current)
+    assert restored is not None
+    found = next(entry for entry in restored.functions if entry.name == "s1")
+    assert (found.expression, found.expression2) == ("{1,2,π}", "{-1,_,2}")
+    assert _dots(restored) == _dots(graphs)
+
+
+def test_a_scatter_plot_needs_both_lists() -> None:
+    _, graphs = _graphs_page()
+    graphs.open_kind(SCATTER)
+    graphs.submit(graphs.active_index, "xs")
+    assert graphs.functions[graphs.active_index].error == "Enter a list for x and for y."

@@ -359,7 +359,7 @@ class GraphsView:
         scale = self.scale()
         rows: list[ft.Control] = []
         height = 0.0
-        for line, (name, session) in enumerate(zip(entry.names, entry.parts, strict=True)):
+        for line, (prompt_text, session) in enumerate(zip(entry.prompts, entry.parts, strict=True)):
             editor = session.editor
             line_height = max(
                 _FUNCTION_HEIGHT * scale * 0.8,
@@ -387,7 +387,7 @@ class GraphsView:
                 ),
             )
             prompt = ft.Text(
-                f"{name}({entry.variable}) =",
+                prompt_text,
                 size=13 * scale,
                 weight=ft.FontWeight.BOLD,
                 color=self.theme.screen_text,
@@ -404,7 +404,7 @@ class GraphsView:
             height += line_height
         low, high, step = (_span_text(value) for value in entry.span)
         variable = entry.variable
-        span_height = 22 * scale
+        span_height = 22 * scale if variable else 0.0  # a scatter plot has no range
         rows.append(
             ft.GestureDetector(
                 ft.Container(
@@ -420,6 +420,7 @@ class GraphsView:
                     bgcolor=HIT,
                 ),
                 on_tap=lambda _: self._act("graphs", "dialog:span"),
+                visible=bool(variable),
             )
         )
         height += span_height
