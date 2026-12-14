@@ -40,7 +40,7 @@ DEFAULT_VALUE = 1.0
 DEFAULT_DIGITS = "float3"  # D16: Display Digits Float 3
 # where a new slider goes, as shares of the plot: an offered one at the lower left, an inserted
 # one at the top right (graphs2 D16); each later one a little lower, so they do not cover
-SPOTS = {"offer": (0.03, 0.78), "insert": (0.62, 0.04)}
+SPOTS = {"offer": (0.03, 0.64), "insert": (0.62, 0.04)}  # above the » opener
 _SPACING = 0.12
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*$")
 # names that are not variables a slider could set
