@@ -263,6 +263,34 @@ def sample_function(
     return tuple(branches)
 
 
+def sample_traced(
+    point: Callable[[float], tuple[float, float]],
+    viewport: Viewport,
+    theta: tuple[float, float, float],
+    stroke: Stroke,
+) -> list[Polyline]:
+    """A curve through `point(t)` for t from `theta`'s low to high in its steps, broken where
+    it is undefined: a parametric or polar graph (Cauchy check 4, P12). At most 10,000 steps."""
+    low, high, step = theta
+    window, width, height = viewport.window, viewport.width, viewport.height
+    if not (step > 0 and math.isfinite(low) and math.isfinite(high)) or high < low:
+        return []
+    count = min(int((high - low) / step + 1e-9), 10_000)
+    pieces: list[list[tuple[float, float]]] = [[]]
+    for n in range(count + 1):
+        t = high if n == count and low + n * step > high else low + n * step
+        try:
+            x, y = point(t)
+            if not (math.isfinite(x) and math.isfinite(y)):
+                raise ValueError
+        except ArithmeticError, ValueError, TypeError:
+            if pieces[-1]:
+                pieces.append([])
+            continue
+        pieces[-1].append(window.to_screen(x, y, width, height))
+    return [Polyline(tuple(piece), stroke) for piece in pieces if len(piece) > 1]
+
+
 def function_scene(
     functions: Sequence[tuple[Callable[[float], float], Stroke]],
     viewport: Viewport,
