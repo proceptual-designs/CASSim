@@ -85,6 +85,20 @@ Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 
 
 Not built yet: the stacked graphs, dragging a graph's points, the graph window's own menus, Calc's Test, Interval and Distribution and its result output to the sheet, Import and Export, Insert and Delete Rows and Columns, Sort and Search, cell styles and number formats, and the Cell Viewer.
 
+## Financial
+
+Open it from **Menu ▸ Financial**. It starts with a list of its calculations; tap one to start.
+
+- **Pages.** Each calculation chosen from **Calc(1)** or **Calc(2)** opens a new page after the one you are on, and any pages after that one go. The toolbar's ◀ and ▶ move between pages. A new page starts with the values of the boxes it shares with the page before (the setting for this is in ⚙ ▸ Financial Format).
+- **Boxes.** Type a number or an expression (`120/2`, a variable) in a box; **EXE** moves to the next one. A box with a button beside it can be worked out: tap its button (or **Solve** below the boxes while the cursor is in it) and it is worked out from the others. Money paid out is negative, money received positive.
+- **Calc(1):** Simple Interest (SI and SFV), Compound Interest (any one of N, I%, PV, PMT and FV), Cash Flow (NPV, IRR, payback period and NFV of a list of cash flows, such as `{-1000,500,600}` or a list's name), Amortization (balance, interest and principal of payments PM1 to PM2), Interest Conversion (effective and nominal rates), Cost/Sell/Margin, Day Count (days between two dates, or a date from a count) and Depreciation (straight-line, fixed-percentage, sum-of-the-years'-digits and declining-balance).
+- **Calc(2):** Break-Even Point, Margin of Safety, Operating, Financial and Combined Leverage, and Quantity Conversion.
+- **Format and Help.** Each page has a Format tab with the settings it uses (days in the year, payments at the start or end of each period, the odd period, profit as an amount or a ratio) and a Help tab saying what each box holds. **⚙ ▸ Financial Format** sets what a new page starts with, and the date format.
+- **Edit** has Delete Page, Clear Page and Clear All. The pages are kept in the document.
+- **Main's commands.** Action and Interactive ▸ Financial type the same calculations as commands: `cmpdPmt(60,6,20000,0,12,12)`, `cashNPV(5,{-1000,500,600})`, `dayCount(1,1,2026,12,25,2026)`. They use payments at the end of each period and a 365-day year.
+
+Not built yet: Bond Calculation and the bond commands, and the odd period's effect when N is worked out.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 18 lessons:
@@ -108,7 +122,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Financial and the rest): Financial is next. In the Spreadsheet, the stacked graphs and Calc's tests. In Statistics, the χ² tests and the ANOVAs.
+- The other applications (Geometry and the rest), and Financial's Bond Calculation. In the Spreadsheet, the stacked graphs and Calc's tests. In Statistics, the χ² tests and the ANOVAs.
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 

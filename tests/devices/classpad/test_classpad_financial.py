@@ -1,0 +1,356 @@
+"""The ClassPad's Financial application and its Action ▸ Financial commands (UG ch. 11).
+
+The figures are worked by hand from the guide's formulas (section 11-3) and standard loan
+tables; none is from the emulator yet (the evidence repo's ClassPad check list has rows).
+FR-FIN-001 is the Nspire's Finance Solver: these are the ClassPad's equivalent.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime
+import json
+from typing import Any
+
+import flet as ft
+import pytest
+from tests.devices.classpad.test_classpad_main import started
+
+from cassim.core.session import Session
+from cassim.devices.classpad import document
+from cassim.devices.classpad import financial as model
+from cassim.devices.classpad.dialect import CLASSPAD
+from cassim.devices.classpad.menus import READY
+from cassim.devices.classpad.ui.app import APP_LABELS, FIN_APP, ClassPadApp
+
+LOAN_PMT = -386.65603058855714  # $20000 over 5 years at 6% a year, monthly
+
+
+def page(kind: str) -> model.Page:
+    found = model.Page(kind)
+    found.clear()
+    return found
+
+
+# ---- the formulas -------------------------------------------------------------------------------
+
+
+def test_simple_interest_and_its_future_value() -> None:
+    """FR-FIN-001: SI = -(Days/365 × PV × I%); SFV = -(PV + SI')."""
+    values: dict[str, model.Value] = {"Days": 730.0, "I%": 5.0, "PV": -3000.0}
+    assert model.solve(page(model.SIMPLE), "SI", values) == pytest.approx(300)
+    assert model.solve(page(model.SIMPLE), "SFV", values) == pytest.approx(3300)
+    days_360 = page(model.SIMPLE)
+    days_360.settings[model.DAYS] = "360"
+    assert model.solve(days_360, "SI", values) == pytest.approx(304.1666667)
+
+
+def test_compound_interest_solves_each_of_its_five_boxes() -> None:
+    """FR-FIN-001: a monthly loan; each box worked out from the other four gives it back."""
+    known: dict[str, model.Value] = {
+        "N": 60.0,
+        "I%": 6.0,
+        "PV": 20000.0,
+        "PMT": LOAN_PMT,
+        "FV": 0.0,
+        "P/Y": 12.0,
+        "C/Y": 12.0,
+    }
+    for name in ("N", "I%", "PV", "PMT", "FV"):
+        answer = model.solve(page(model.COMPOUND), name, known)
+        assert answer == pytest.approx(known[name], abs=1e-6), name
+
+
+def test_payments_at_the_beginning_of_each_period_are_smaller() -> None:
+    begin = page(model.COMPOUND)
+    begin.settings[model.PAYMENT] = "Begin"
+    known: dict[str, model.Value] = {
+        "N": 60.0, "I%": 6.0, "PV": 20000.0, "FV": 0.0, "P/Y": 12.0, "C/Y": 12.0
+    }  # fmt: skip
+    assert model.solve(begin, "PMT", known) == pytest.approx(LOAN_PMT / 1.005)
+
+
+def test_cash_flow_npv_irr_payback_and_nfv() -> None:
+    values: dict[str, model.Value] = {"I%": 5.0, "Cash": [-1000.0, 500.0, 600.0]}
+    cash = page(model.CASH)
+    assert model.solve(cash, "NPV", values) == pytest.approx(-1000 + 500 / 1.05 + 600 / 1.05**2)
+    assert model.solve(cash, "NFV", values) == pytest.approx(22.5)
+    assert model.solve(cash, "IRR", values) == pytest.approx(6.394102980)
+    assert model.solve(cash, "PBP", values) == pytest.approx(1.9625)
+    with pytest.raises(model.FinanceError, match=model.NO_SOLUTION):  # never paid back at 10%
+        model.solve(cash, "PBP", values | {"I%": 10.0})
+
+
+def test_amortization_of_the_first_year_of_a_loan() -> None:
+    values: dict[str, model.Value] = {
+        "PM1": 1.0,
+        "PM2": 12.0,
+        "I%": 6.0,
+        "PV": 20000.0,
+        "PMT": LOAN_PMT,
+        "P/Y": 12.0,
+        "C/Y": 12.0,
+    }
+    loan = page(model.AMORTIZATION)
+    assert model.solve(loan, "INT", values) == pytest.approx(-100)  # 0.5% of 20000
+    assert model.solve(loan, "PRN", values) == pytest.approx(LOAN_PMT + 100)
+    assert model.solve(loan, "BAL", values) == pytest.approx(16463.93666, abs=1e-4)
+    total = model.solve(loan, "ΣINT", values) + model.solve(loan, "ΣPRN", values)  # ty: ignore[unsupported-operator]
+    assert total == pytest.approx(12 * LOAN_PMT)
+    assert model.solve(loan, "ΣPRN", values) == pytest.approx(16463.93666 - 20000, abs=1e-4)
+
+
+def test_interest_conversion_both_ways() -> None:
+    conversion = page(model.CONVERSION)
+    assert model.solve(conversion, "EFF", {"N": 4.0, "APR": 12.0}) == pytest.approx(12.550881)
+    assert model.solve(conversion, "APR", {"N": 4.0, "EFF": 12.550881}) == pytest.approx(12)
+
+
+def test_cost_sell_and_margin() -> None:
+    cost = page(model.COST)
+    assert model.solve(cost, "Sell", {"Cost": 60.0, "Margin": 40.0}) == pytest.approx(100)
+    assert model.solve(cost, "Cost", {"Sell": 100.0, "Margin": 40.0}) == pytest.approx(60)
+    assert model.solve(cost, "Margin", {"Cost": 60.0, "Sell": 100.0}) == pytest.approx(40)
+    with pytest.raises(model.FinanceError):
+        model.solve(cost, "Sell", {"Cost": 60.0, "Margin": 100.0})
+
+
+def test_day_count_and_a_date_from_a_count() -> None:
+    days = page(model.DAY_COUNT)
+    first, second = datetime.date(2026, 1, 1), datetime.date(2026, 12, 25)
+    assert model.solve(days, "Days", {"d1": first, "d2": second}) == 358
+    assert model.solve(days, "d2", {"d1": first, "Days": 358.0}) == second
+    assert model.solve(days, "d1", {"d2": second, "Days": 358.0}) == first
+    days.settings[model.DAYS] = "360"  # 30-day months
+    assert model.solve(days, "Days", {"d1": first, "d2": second}) == 354
+
+
+def test_dates_are_typed_in_the_date_format() -> None:
+    assert model.parse_date("12/25/2026", "MM/DD/YYYY") == datetime.date(2026, 12, 25)
+    assert model.parse_date("25/12/2026", "DD/MM/YYYY") == datetime.date(2026, 12, 25)
+    assert model.show_date(datetime.date(2026, 1, 2), "YYYY/MM/DD") == "2026/01/02"
+    for wrong in ("13/01/2026", "1/1/1800", "1/1"):
+        with pytest.raises(model.FinanceError):
+            model.parse_date(wrong, "MM/DD/YYYY")
+
+
+def test_depreciation_by_each_method() -> None:
+    values: dict[str, model.Value] = {
+        "N": 5.0, "I%": 25.0, "PV": 10000.0, "FV": 0.0, "j": 2.0, "YR1": 12.0
+    }  # fmt: skip
+    asset = page(model.DEPRECIATION)
+    assert model.solve(asset, "SL", values) == pytest.approx(2000)
+    assert model.solve(asset, "RDV", values) == pytest.approx(6000)  # after the SL just done
+    assert model.solve(asset, "SYD", values) == pytest.approx(10000 * 4 / 15)
+    assert model.solve(asset, "FP", values) == pytest.approx(7500 * 0.25)
+    assert model.solve(asset, "RDV", values) == pytest.approx(10000 - 2500 - 1875)
+    assert model.solve(asset, "DB", values) == pytest.approx(9500 * 0.05)  # 25%/N each year
+    part_year = values | {"YR1": 6.0, "j": 1.0}
+    assert model.solve(asset, "SL", part_year) == pytest.approx(1000)
+
+
+def test_break_even_by_amount_and_by_ratio() -> None:
+    values: dict[str, model.Value] = {"PRC": 50.0, "VCU": 30.0, "FC": 2000.0, "PRF": 1000.0}
+    even = page(model.BREAK_EVEN)
+    assert model.solve(even, "QBE", values) == pytest.approx(150)
+    assert model.solve(even, "SBE", values) == pytest.approx(7500)
+    even.settings[model.PROFIT] = "Ratio"
+    assert model.solve(even, "QBE", values | {"PRF": 10.0}) == pytest.approx(2000 / 15)
+
+
+def test_the_calc_2_ratios() -> None:
+    assert model.solve(page(model.SAFETY), "MOS", {"SAL": 10000.0, "SBE": 7500.0}) == 0.25
+    sales: dict[str, model.Value] = {"SAL": 10000.0, "VC": 6000.0, "FC": 2000.0, "INT": 1000.0}
+    assert model.solve(page(model.OPERATING), "DOL", sales) == pytest.approx(2)
+    assert model.solve(page(model.COMBINED), "DCL", sales) == pytest.approx(4)
+    assert model.solve(page(model.FINANCIAL), "DFL", {"EBIT": 2000.0, "INT": 1000.0}) == 2
+    units = page(model.QUANTITY)
+    assert model.solve(units, "SAL", {"PRC": 50.0, "QTY": 20.0}) == 1000
+    assert model.solve(units, "QTY", {"SAL": 1000.0, "PRC": 50.0}) == 20
+    assert model.solve(units, "VCU", {"VC": 600.0, "QTY₂": 20.0}) == 30
+
+
+def test_an_empty_box_is_an_error() -> None:
+    with pytest.raises(model.FinanceError, match=model.ERROR):
+        model.solve(page(model.SIMPLE), "SI", {"Days": 30.0, "I%": None, "PV": 100.0})
+
+
+def test_answers_show_ten_digits() -> None:
+    assert model.shown(-386.65603058855714) == "-386.6560306"
+    assert model.shown(-0.0) == "0"
+    assert model.shown(2.5e-12) == "2.5ᴇ-12"
+
+
+# ---- pages ------------------------------------------------------------------------------------
+
+
+def test_a_new_page_copies_the_boxes_it_shares_and_drops_later_pages() -> None:
+    """UG p. 180: a calculation chosen on page 3 of 5 becomes page 4 of 4."""
+    book = model.Book()
+    first = book.add(model.COMPOUND)
+    first.values["I%"], first.values["PV"] = "6", "20000"
+    first.settings[model.PAYMENT] = "Begin"
+    second = book.add(model.AMORTIZATION)
+    assert second.values["I%"] == "6"
+    assert second.values["PV"] == "20000"
+    assert second.values["PM1"] == ""
+    assert second.setting(model.PAYMENT) == "Begin"
+    for kind in (model.COST, model.CASH, model.SIMPLE):
+        book.add(kind)
+    book.step(-1)
+    book.step(-1)
+    assert (book.at, len(book.pages)) == (2, 5)
+    book.add(model.CONVERSION)
+    assert (book.at, len(book.pages)) == (3, 4)
+    assert not book.step(1)
+
+
+def test_copying_common_boxes_can_be_turned_off() -> None:
+    book = model.Book()
+    book.defaults[model.COPY] = "0"
+    book.add(model.SIMPLE).values["I%"] = "5"
+    assert book.add(model.COMPOUND).values["I%"] == ""
+
+
+def test_deleting_the_last_page_leaves_the_menu_window() -> None:
+    book = model.Book()
+    book.add(model.SIMPLE)
+    book.add(model.COST)
+    book.delete()
+    assert book.page is not None
+    assert book.page.kind == model.SIMPLE
+    book.delete()
+    assert book.page is None
+
+
+def test_the_pages_go_through_a_document_and_back() -> None:
+    book = model.Book()
+    book.add(model.CASH).values["Cash"] = "{-100,60,60}"
+    book.add(model.DAY_COUNT).settings[model.DAYS] = "360"
+    book.defaults[model.DATE_FORMAT] = "DD/MM/YYYY"
+    again = model.Book.from_dict(json.loads(json.dumps(book.to_dict())))
+    assert again.to_dict() == book.to_dict()
+    assert model.Book.from_dict({"pages": [{"kind": "nonsense"}], "at": 7}).pages == []
+
+
+# ---- Action ▸ Financial ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "value"),
+    [
+        ("simpInt(730,5,-3000)", 300),
+        ("simpFV(730,5,-3000)", 3300),
+        ("cmpdPmt(60,6,20000,0,12,12)", LOAN_PMT),
+        ("cmpdFV(10,5,-100,0)", 162.8894627),
+        ("cmpdIR(60,20000,-386.656030589,0,12,12)", 6),
+        ("cmpdN(6,20000,-386.656030589,0,12,12)", 60),
+        ("cmpdPV(60,6,-386.656030589,0,12,12)", 20000),
+        ("cashNPV(5,{-1000,500,600})", 20.40816327),
+        ("cashIRR({-1000,500,600})", 6.39410298),
+        ("cashPBP(5,{-1000,500,600})", 1.9625),
+        ("cashNFV(5,{-1000,500,600})", 22.5),
+        ("amortBal(1,12,6,20000,-386.656030589,12,12)", 16463.93666),
+        ("amortInt(1,12,6,20000,-386.656030589,12,12)", -100),
+        ("amortSumInt(1,12,6,20000,-386.656030589,12,12)", -1103.809022),
+        ("convEff(4,12)", 12.550881),
+        ("convNom(4,12.550881)", 12),
+        ("priceSell(60,40)", 100),
+        ("priceCost(100,40)", 60),
+        ("priceMargin(60,100)", 40),
+        ("dayCount(1,1,2026,12,25,2026)", 358),
+    ],
+)
+def test_the_main_commands(line: str, value: float) -> None:
+    """FR-FIN-001: the Financial calculations as Main commands (UG 11-4)."""
+    shown = Session(dialect=CLASSPAD).eval(line).text
+    assert float(shown) == pytest.approx(value, rel=1e-7)
+
+
+def test_the_main_commands_are_ready_on_the_menu() -> None:
+    for name in ("simpInt", "cmpdN", "cashIRR", "amortSumPrn", "convNom", "dayCount"):
+        assert name in READY
+    assert "bondPriceDate" not in READY
+
+
+def test_a_bad_argument_gives_an_error() -> None:
+    assert Session(dialect=CLASSPAD).eval("priceSell(60,100)").error
+    assert Session(dialect=CLASSPAD).eval("dayCount(2,30,2026,1,1,2027)").error
+
+
+# ---- the app ----------------------------------------------------------------------------------
+
+
+def run(app: ClassPadApp) -> None:
+    page_: Any = app.page
+    page_.run_tasks()
+
+
+def opened() -> ClassPadApp:
+    app = started()
+    app.show_app(FIN_APP)
+    run(app)
+    return app
+
+
+def test_the_financial_app_starts_with_its_menu_window() -> None:
+    assert APP_LABELS[FIN_APP] == "Financial"
+    app = opened()
+    assert app.fin.part is app.body.content
+    labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
+    assert "Compound Interest" in labels
+    assert "Quantity Conversion" in labels
+
+
+def test_a_box_button_works_out_its_value() -> None:
+    app = opened()
+    app.fin.add(model.COMPOUND)
+    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0")):
+        app.fin.boxes[name].value = text
+        app.fin._typed(name, text)
+    assert asyncio.run(app.fin.work_out("PMT"))
+    assert app.fin.boxes["PMT"].value == "-386.6560306"
+
+
+def test_a_box_may_hold_an_expression() -> None:
+    app = opened()
+    app.fin.add(model.COST)
+    app.fin._typed("Cost", "120/2")
+    app.fin._typed("Margin", "√(1600)")
+    assert asyncio.run(app.fin.work_out("Sell"))
+    assert app.fin.boxes["Sell"].value == "100"
+
+
+def test_cash_flows_from_a_list() -> None:
+    app = opened()
+    app.fin.add(model.CASH)
+    app.fin._typed("I%", "5")
+    app.fin._typed("Cash", "{-1000,500,600}")
+    assert asyncio.run(app.fin.work_out("NPV"))
+    assert app.fin.boxes["NPV"].value == "20.40816327"
+
+
+def test_a_calculation_that_cannot_be_done_shows_an_error() -> None:
+    app = opened()
+    app.fin.add(model.SIMPLE)
+    assert not asyncio.run(app.fin.work_out("SI"))
+
+
+def test_the_toolbar_arrows_go_between_pages() -> None:
+    app = opened()
+    app.fin.add(model.SIMPLE)
+    app.fin.add(model.COST)
+    tools = {tool.label: tool for tool in app.fin.tools()}
+    assert tools["Next page"].act is None
+    assert tools["Previous page"].act is not None
+    tools["Previous page"].act()
+    assert app.fin.book.at == 0
+
+
+def test_the_pages_are_saved_with_the_document() -> None:
+    """FR-DOC-010: a document keeps the Financial app's pages."""
+    app = opened()
+    app.fin.add(model.SIMPLE)
+    app.fin._typed("Days", "30")
+    saved = document.loads(app._dump("Loan"))
+    assert saved.financial["pages"][0]["values"]["Days"] == "30"

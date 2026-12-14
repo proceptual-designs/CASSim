@@ -103,6 +103,7 @@ from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
+from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView
@@ -136,7 +137,7 @@ AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
-SEQ_APP, SHEET_APP = "sequence", "spreadsheet"
+SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -168,6 +169,7 @@ APP_LABELS = {
     STAT_APP: "Statistics",
     SEQ_APP: "Sequence",
     SHEET_APP: "Spreadsheet",
+    FIN_APP: "Financial",
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
@@ -263,6 +265,7 @@ class ClassPadApp:
         self.stat = StatisticsView(self)  # the Statistics application
         self.seq = SequenceView(self)  # the Sequence application
         self.sheet = SpreadsheetView(self)  # the Spreadsheet application
+        self.fin = FinancialView(self)  # the Financial application
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -1316,7 +1319,7 @@ class ClassPadApp:
         self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
         parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
-        parts[SHEET_APP] = self.sheet.part
+        parts[SHEET_APP], parts[FIN_APP] = self.sheet.part, self.fin.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
@@ -1324,10 +1327,17 @@ class ClassPadApp:
         if name == SHEET_APP and not self.busy:  # worked out again on the way in (UG p. 227)
             self.page.run_task(self.sheet.reload)
 
-    def _other_view(self) -> StatisticsView | SequenceView | SpreadsheetView | None:
+    def _other_view(
+        self,
+    ) -> StatisticsView | SequenceView | SpreadsheetView | FinancialView | None:
         """The application on the screen when it has a view of its own (Statistics,
         Sequence), else None (Main, Graph & Table and the menu are the app's own)."""
-        views = {STAT_APP: self.stat, SEQ_APP: self.seq, SHEET_APP: self.sheet}
+        views: dict[str, StatisticsView | SequenceView | SpreadsheetView | FinancialView] = {
+            STAT_APP: self.stat,
+            SEQ_APP: self.seq,
+            SHEET_APP: self.sheet,
+            FIN_APP: self.fin,
+        }
         return views.get(self.app_name)
 
     def _menu_key(self) -> None:
@@ -5009,6 +5019,8 @@ class ClassPadApp:
             self.tap_tool("View Window")
         elif action == "graph_format":
             self.open_graph_format()
+        elif action == "financial_format":
+            self.fin.open_format()
 
     def open_graph_format(
         self, values: dict[str, str] | None = None
@@ -5398,6 +5410,7 @@ class ClassPadApp:
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
             spreadsheet=self.sheet.dump(),
+            financial=self.fin.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -5468,6 +5481,7 @@ class ClassPadApp:
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
             await self.seq.load(kept.sequence)
             await self.sheet.load(kept.spreadsheet)
+            await self.fin.load(kept.financial)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
             await self.stat.reload()  # and change them
         finally:

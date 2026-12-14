@@ -126,7 +126,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 5 more |
-| FR-DOC-010 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_devices.py` and 8 more |
+| FR-DOC-010 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_devices.py` and 9 more |
 | FR-DOC-009 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-DOC-006 | Would | `tests/device/test_serialize.py`, `tests/devices/nspire/test_documents.py` |
 | FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 9 more |
@@ -144,7 +144,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-002 | Must | `tests/devices/classpad/test_classpad_statistics.py`, `tests/unit/test_sheet_stats.py`, `tests/unit/test_statistics.py` |
 | FR-STAT-003 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py` and 2 more |
 | FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_distribution.py` and 7 more |
-| FR-FIN-001 | Must | `tests/unit/test_distributions_finance.py` |
+| FR-FIN-001 | Must | `tests/devices/classpad/test_classpad_financial.py`, `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/devices/classpad/test_classpad_sequence.py`, `tests/devices/nspire/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py` and 3 more |
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_check4.py` and 14 more |
 | FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 9 more |

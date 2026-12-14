@@ -182,6 +182,28 @@ WORDS = frozenset({"and", "or", "xor", "not", "Define", "DelVar", CLEAR_VARIABLE
 # loading the catalog loads SymPy, which the UI leaves to the engine; a test keeps it in step.
 READY = frozenset(
     [
+        "simpInt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "simpFV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdN",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdIR",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdPV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdPmt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdFV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashNPV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashIRR",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashPBP",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashNFV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortBal",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortInt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortPrn",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortSumInt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortSumPrn",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "convEff",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "convNom",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "priceCost",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "priceSell",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "priceMargin",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "dayCount",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "diag",  # shared with the Nspire (2026-12-14; UG p. 74-75)
@@ -457,7 +479,7 @@ SETTINGS = (
     Choice("Graph Format", "graph_format"),
     Choice("Geometry Format"),
     Choice("Advanced Format"),
-    Choice("Financial Format"),
+    Choice("Financial Format", "financial_format"),
     Choice("Default Setup", "default_setup"),
     Choice("Main", rule=True),
     Choice("Keyboard", "keyboard", rule=True),

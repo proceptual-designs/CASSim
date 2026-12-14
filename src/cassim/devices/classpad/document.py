@@ -61,6 +61,7 @@ class Saved:
     statistics: dict[str, Any] = field(default_factory=dict)  # the Stat Editor's lists
     sequence: dict[str, Any] = field(default_factory=dict)  # the Sequence Editor's lines
     spreadsheet: dict[str, Any] = field(default_factory=dict)  # the Spreadsheet's cells
+    financial: dict[str, Any] = field(default_factory=dict)  # the Financial app's pages
 
     @property
     def labels(self) -> bool:
@@ -112,6 +113,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
     spreadsheet: dict[str, Any] | None = None,
+    financial: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -144,6 +146,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         document["sequence"] = sequence
     if spreadsheet:  # the Spreadsheet application's cells
         document["spreadsheet"] = spreadsheet
+    if financial:  # the Financial application's pages and Financial Format
+        document["financial"] = financial
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -199,6 +203,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("statistics")),
         _statistics(data.get("sequence")),
         _statistics(data.get("spreadsheet")),
+        _statistics(data.get("financial")),
     )
 
 
