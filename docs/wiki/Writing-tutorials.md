@@ -126,8 +126,8 @@ Save this as `quadratics.c.cassim`:
 | Field | What it holds |
 |---|---|
 | `course` | The settings: `"methods"` (the default), `"specialist"`, `"general"` or `"none"`. |
-| `pages` | Noether: `["calculator"]` or `["graphs"]`. Cauchy: `["calculator"]` (Main) or `["graph"]` (Graph & Table). |
-| `data` | Functions already drawn, by name: `{"f1": "x^2-4*x-5"}` (Noether) or `{"y1": "x^2-2x-3"}` (Cauchy). |
+| `pages` | Noether: `["calculator"]` or `["graphs"]`. Cauchy: `["calculator"]` (Main), `["graph"]` (Graph & Table), or `["statistics"]`, `["financial"]`, `["sequence"]` or `["spreadsheet"]` to start in that application. |
+| `data` | Functions already drawn, by name: `{"f1": "x^2-4*x-5"}` (Noether) or `{"y1": "x^2-2x-3"}` (Cauchy). Cauchy's Stat Editor lists too: `{"list1": "{2,3,5}"}`. |
 | `window` | Noether's graph window: `[x min, x max, y min, y max]`. |
 
 ### A step
@@ -190,6 +190,14 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `table=0,5,1` | Table Input is start 0, end 5, step 1, with the table showing |
 | `cell=0` | the table's selected value is this |
 | `readout=xc=1 yc=-4` | G-Solve shows this answer under the graph |
+| `list1={7,9,6}` | the Stat Editor's list1 holds these |
+| `stat=x̄=7.5` | the results showing (Stat Calculation, a wizard's, the Spreadsheet's) have this row |
+| `plot=Histogram` | a graph of this kind is drawn: a StatGraph's type, the Sequence graph's `connect` or `plot`, a Spreadsheet chart's |
+| `box=PMT=-2101.06` | the Financial page's box holds this |
+| `term=a5=1276.28` | the Sequence table shows this term of line a at n = 5 (`Σa5` for its sum) |
+| `sheet=B6=11092.6` | the Spreadsheet's cell shows this |
+
+In the Statistics, Financial, Sequence and Spreadsheet checks a number passes when it rounds to the one written, to the decimal places written: `box=PMT=-2101.06` passes for -2101.062708. In those applications a `menu` act names the application's own menus (`["Calc", "Regression", "Linear Reg"]`), a `tap` its toolbar buttons by their names (`"Draw stat graph"`, `"Ordered pair table"`), a Financial page's buttons (`"PMT"`, `"Solve"`) or a wizard's `"Next >>"`, and a `fill` a Financial page's box (`{"fill": "I%", "text": "6.2"}`) or a dialog's.
 
 ### The challenge
 
