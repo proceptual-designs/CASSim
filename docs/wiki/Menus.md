@@ -39,7 +39,7 @@ Refresh libraries, Login and Press-to-Test are greyed. [[Documents and sharing]]
 The **CASSim** button is in the Computer toolbar and above **doc** on the Handheld keypad. It is the same menu, in the same order, in every CASSim app and on Home:
 
 - **Home**, in the all-in-one app
-- the views (● marks the one you are in) and the panels you can show or hide (✓ when shown): here **Computer view**, **Tablet view**, **Handheld view** and **Keypad**; then **Fullscreen** (on an installed phone, **Avoid cutout** instead, ✓ while the calculator keeps clear of the camera cutout)
+- the views (● marks the one you are in) and the panels you can show or hide (✓ when shown): here **Computer view**, **Tablet view**, **Handheld view**, **Keypad** and **Tutorials**; then **Fullscreen** (on an installed phone, **Avoid cutout** instead, ✓ while the calculator keeps clear of the camera cutout)
 - **Settings…** and **Appearance…**
 - **Install CASSim…** or **Uninstall CASSim…**, **Check for updates** and the offline status
 - **Help (wiki)…** (F1) and **About CASSim…**
