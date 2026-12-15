@@ -572,3 +572,53 @@ def test_help_keeps_the_page_befores_line_until_a_box_is_selected() -> None:
     assert texts(app)[-1] == vcu
     app.fin._focused("PV")
     assert texts(app)[-1] == "PV: " + model.KINDS[model.SIMPLE].box("PV").help
+
+
+def test_menu_window_edit_menu_and_reopening_on_the_last_page() -> None:
+    """ClassPad check 5 AO1: the menu window lists the 15 calculations with ◁ ▷ greyed and
+    the Help and Format tabs below; Edit is Cut, Copy, Paste, Delete, Delete Page, Clear Page,
+    Clear All; the app reopens on the last page used."""
+    from cassim.devices.classpad.ui.financial_view import _menus  # noqa: PLC0415
+
+    app = opened()
+    app.fin.draw()
+    labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
+    assert len(labels) == 15
+    assert {t.label: t.act for t in app.fin.tools()}["Previous page"] is None
+    assert {t.label: t.act for t in app.fin.tools()}["Next page"] is None
+    tabs = app.fin.body.controls[-1]
+    assert isinstance(tabs, ft.Row)
+    tab_texts = [c.content for c in tabs.controls if isinstance(c, ft.Container)]
+    assert [t.value for t in tab_texts if isinstance(t, ft.Text)] == ["Help", "Format"]
+    edit = dict(_menus())["Edit"]
+    assert [c.label for c in edit] == [
+        "Cut", "Copy", "Paste", "Delete", "Delete Page", "Clear Page", "Clear All",
+    ]  # fmt: skip
+    assert all(c.action for c in edit)  # none greyed
+    app.fin.add(model.SIMPLE)
+    app.fin.add(model.COST)
+    app.fin.step(-1)
+    app.show_app("main")
+    run(app)
+    app.show_app(FIN_APP)
+    run(app)
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.kind == model.SIMPLE
+
+
+def test_edit_cut_copy_paste_act_on_the_box() -> None:
+    """ClassPad check 5 AO1: Edit's Cut, Copy, Paste and Delete work on the box the cursor is
+    in (its whole value: CASSim keeps no selection there)."""
+    app = opened()
+    app.fin.add(model.SIMPLE)
+    app.fin._put("Days", "730")
+    app.fin.menu("copy")
+    app.fin._focused("PV")
+    app.fin.menu("paste")
+    app.fin.menu("erase")
+    page_ = app.fin.book.page
+    assert page_ is not None
+    assert page_.values["PV"] == "73"
+    app.fin.menu("cut")
+    assert page_.values["PV"] == ""
+    assert app.fin.clip == "73"

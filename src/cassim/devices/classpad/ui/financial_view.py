@@ -36,11 +36,17 @@ CALCULATION, FORMAT, HELP = "calc", "format", "help"
 
 
 def _menus() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
-    """Edit, Calc(1) and Calc(2), after ⚙ (UG pp. 179-182)."""
+    """Edit, Calc(1) and Calc(2), after ⚙ (UG pp. 179-182); Edit's items as on the emulator
+    (ClassPad check 5 AO1), none greyed. Cut, Copy, Paste and Delete act on the box the cursor
+    is in: CASSim keeps no selection in a box, so they take its whole value [TBC]."""
     return (
         (
             "Edit",
             (
+                Choice("Cut", "cut"),
+                Choice("Copy", "copy"),
+                Choice("Paste", "paste"),
+                Choice("Delete", "erase"),
                 Choice("Delete Page", "delete"),
                 Choice("Clear Page", "clear"),
                 Choice(CLEAR_ALL, "clear_all"),
@@ -66,6 +72,7 @@ class FinancialView:
         self.focus = ""  # the box the cursor is in
         self.message = ""  # the Help pane's message after a box needed was found empty
         self.helped = ""  # the Help line kept from the page before, until a box is selected
+        self.clip = ""  # what Edit ▸ Cut or Copy took last
         self.last_help = ""  # the Help line of the box selected last
         self.boxes: dict[str, ft.TextField] = {}
         self.boxes_for: model.Page | None = None  # the page the boxes were made for
@@ -164,7 +171,8 @@ class FinancialView:
         return _help(page.calculation.box(self.focus if self.focus in names else names[0]))
 
     def _menu_window(self, size: float) -> list[ft.Control]:
-        """The Financial menu window, while there is no page: each calculation, to tap."""
+        """The Financial menu window, while there is no page: each calculation, to tap, then
+        the Help and Format tabs, with nothing in them (ClassPad check 5 AO1)."""
         theme = self.host.theme
         found: list[ft.Control] = [ft.Text("Financial", size=size, color=theme.screen_text)]
         for kind in (*model.CALC_1, *model.CALC_2):
@@ -178,6 +186,9 @@ class FinancialView:
                     ),
                 )
             )
+        found.append(
+            ft.Row([self._tab("Help", HELP, size), self._tab("Format", FORMAT, size)], spacing=0)
+        )
         return found
 
     def _tab(self, label: str, tab: str, size: float) -> ft.Control:
@@ -333,6 +344,9 @@ class FinancialView:
         if verb == "add":
             self.add(rest)
             return
+        if verb in {"cut", "copy", "paste", "erase"}:
+            self._edit(verb)
+            return
         if verb == "clear_all":  # asks first, then the menu window (ClassPad check 5 AO11)
             self.host.confirm(CLEAR_ALL, "Are you sure?", self.clear_all)
             return
@@ -341,6 +355,24 @@ class FinancialView:
         elif verb == "clear" and book.page is not None:
             book.page.clear()
         self.boxes_for = None
+        self.host.refresh()
+
+    def _edit(self, verb: str) -> None:
+        """Edit ▸ Cut, Copy, Paste or Delete, on the box the cursor is in."""
+        page = self.book.page
+        if page is None or self.tab != CALCULATION or self.focus not in self.boxes:
+            return
+        text = page.values.get(self.focus, "")
+        if verb in {"cut", "copy"}:
+            self.clip = text
+            self.host.shell.copy(text)
+        if verb == "paste":
+            text += self.clip
+        elif verb == "erase":
+            text = text[:-1]
+        elif verb == "cut":
+            text = ""
+        self._put(self.focus, text)
         self.host.refresh()
 
     def clear_all(self) -> None:
