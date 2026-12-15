@@ -431,8 +431,9 @@ class Calculator:
         self.pending = None
         if result.error is not None:
             # a dialog, and the entry stays in the history with the message as a quoted string
+            # after `Error: ` (emulator run 12, AN4: `"Error: Argument Error"`)
             self.error = result.explained  # the dialog says what in particular is wrong
-            result = Result(f'"{result.error}"', "", None, result.error)
+            result = Result(f'"Error: {result.error}"', "", None, result.error)
         # undo goes back to the entry as typed, cursor at its end
         before = self.entry.snapshot()
         before.path, before.pos, before.selected, before.anchor = [], len(before.root), False, None
