@@ -1,6 +1,6 @@
 # SDD-17. Tutorials for the Nspire and the ClassPad
 
-Status: agreed with the changes in section 14 (Simon, 2026-12-04); partly built (sections 8.1, 8.2, 12 and 13 say what). Requirements: none in the SRS yet; section 11 proposes them. It builds on the Scientific tutorials (SDD-14 section 7, FR-FX-TUT-001 to -006, `devices/scientific/tutorials.py`) and on the shared interface (SDD-15 sections 4, 6 and 8).
+Status: agreed with the changes in section 14 (Simon, 2026-12-04); partly built (sections 8.1, 8.2, 12 and 13 say what). Requirements: section 11 proposes them; only the tutorial files are in the SRS so far (FR-FX-TUT-007 to -010, decision 0050). It builds on the Scientific tutorials (SDD-14 section 7, FR-FX-TUT-001 to -006, `devices/scientific/tutorials.py`) and on the shared interface (SDD-15 sections 4, 6 and 8).
 Conventions: clean room (decision 0028). A lesson's key sequence is the device's behaviour and may match it; every word of a lesson is CASSim's own. No lesson copies a guide's prose, a maker's worked example or an exam question.
 
 ---
