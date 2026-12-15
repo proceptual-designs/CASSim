@@ -152,7 +152,7 @@ Save this as `quadratics.c.cassim`:
 | `fill` | Put text in a dialog's box, by its label | `{"fill": "XMin", "text": "-4"}` |
 | `point` | Tap the graph at a point (not available yet) | `{"point": [1, 2]}` |
 
-A `type` act is finished when the entry line reads as it says, whichever keys the student used, so write the whole line as it should end up, including what the menu typed. Noether's key names are the keypad's: `enter`, `menu`, `esc`, `tab`, `del`, `doc`, `up`, `down`, `left`, `right`, `div`, `times`, `minus`, `plus`, `pow`, `square`, `templates`, `catalog`, `var`, `trig`, `pi`, and `ctrl+enter` for a key after [ctrl]; a digit or a letter is its own name. Cauchy's are the labels on its keys: `EXE`, `÷`, `×`, `−`, `(−)`, `▲`, `▼`, `◀`, `▶`, `⌫`, `Clear`, `Keyboard` and the soft keyboards' keys.
+A `type` act is finished when the entry line reads as it says, whichever keys the student used, so write the whole line as it should end up, including what the menu typed. While the student types, the key for the next character glows; in Noether, `:=` is one key, [ctrl] then the templates key (▦), so a step that stores a value should say so in its words ("Type a, press [ctrl] then [▦] for :=, then type 5."). Noether's key names are the keypad's: `enter`, `menu`, `esc`, `tab`, `del`, `doc`, `up`, `down`, `left`, `right`, `div`, `times`, `minus`, `plus`, `pow`, `square`, `templates`, `catalog`, `var`, `trig`, `pi`, and `ctrl+enter` for a key after [ctrl]; a digit or a letter is its own name. Cauchy's are the labels on its keys: `EXE`, `÷`, `×`, `−`, `(−)`, `▲`, `▼`, `◀`, `▶`, `⌫`, `Clear`, `Keyboard` and the soft keyboards' keys.
 
 ### When a step is finished
 
