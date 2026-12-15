@@ -40,6 +40,7 @@ if TYPE_CHECKING:
 
 FORMULA = -1  # a line's formula box; 0 and 1 are its first terms
 VIEW_WINDOW = "View Window"
+TABLE_TYPES = "Table types"  # the ▼ beside the table button: the table kinds (check 5 AK3)
 GRAPH_TYPE = "Type"  # the graph's terms or sums, asked with Σdisplay On (check 5 AK6)
 
 
@@ -112,7 +113,11 @@ class SequenceView:
         )
         self.upper = ft.Container(expand=True)
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
-        self.part = ft.Column([self.toolbar, self.upper, self.table_box], spacing=4, expand=True)
+        self.table_types_open = False  # the ▼ beside the table button (ClassPad check 5 AK3)
+        self.table_types = ft.Column(spacing=0, visible=False)
+        self.part = ft.Column(
+            [self.toolbar, self.table_types, self.upper, self.table_box], spacing=4, expand=True
+        )
         self.menus: list[ft.SubmenuButton] = []
         for label, choices in _menus(self.editor.kind):
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
@@ -134,12 +139,14 @@ class SequenceView:
     # ---- drawing ------------------------------------------------------------------------------
 
     def tools(self) -> list[Tool]:
-        """The toolbar: the table, Sequence Table Input, the two graphs, View Window and Main
-        (the RUN window's place); Zoom Auto with a graph, and Computer view's Close graph."""
+        """The toolbar: the table, the ▼ of table kinds beside it, Sequence Table Input, the two
+        graphs, View Window and Main (the RUN window's place); Zoom Auto with a graph, and
+        Computer view's Close graph."""
         from cassim.devices.classpad.ui.app import Tool  # noqa: PLC0415 (the app imports this)
 
         found = [
             Tool(model.TABLE_KINDS[self.editor.table], self.make_table, ft.Icons.TABLE_ROWS),
+            Tool(TABLE_TYPES, self.toggle_table_types, text="▼"),
             Tool(model.TABLE_INPUT, self.open_table_input, ft.Icons.TABLE_CHART),
             Tool("Connect graph", lambda: self.draw_graph(model.CONNECT), ft.Icons.SHOW_CHART),
             Tool("Plot graph", lambda: self.draw_graph(model.PLOT), ft.Icons.SCATTER_PLOT),
@@ -147,16 +154,36 @@ class SequenceView:
             Tool("Main", lambda: self.host.show_app("main"), text="√α"),
         ]
         if self.graph_on:
-            found.insert(4, Tool("Zoom Auto", self.zoom_auto, ft.Icons.FIT_SCREEN))
+            found.insert(5, Tool("Zoom Auto", self.zoom_auto, ft.Icons.FIT_SCREEN))
             if not self.host.device:
                 found.append(Tool("Close graph", self.close_graph, ft.Icons.CLOSE))
         return found
+
+    def toggle_table_types(self) -> None:
+        """The ▼ beside the table button: the list of table kinds opens, or closes."""
+        self.table_types_open = not self.table_types_open
+        self.host.refresh()
+
+    def choose_table(self, kind: str) -> None:
+        """A table kind from the ▼'s list: the list closes and that table is made at once;
+        the table button keeps its picture (ClassPad check 5 AK3)."""
+        self.table_types_open = False
+        self.menu(f"table:{kind}")
 
     def draw(self) -> None:
         host, editor = self.host, self.editor
         theme = host.theme
         px = host.plan.px if host.device else (lambda size: size)
         size = px(13)
+        self.table_types.visible = self.table_types_open
+        self.table_types.controls = [
+            ft.TextButton(
+                f"{'●' if key == editor.table else '○'} {label}",
+                on_click=lambda _, key=key: self.choose_table(key),
+                style=ft.ButtonStyle(color=theme.screen_text),
+            )
+            for key, label in model.TABLE_KINDS.items()
+        ]
         colours = host.graph_colours()
         keyboard = host.keyboard_type()  # none on a touch screen: the device's keys type
         for field in self.boxes.values():

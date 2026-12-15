@@ -6,7 +6,9 @@ two-term types), each with its first terms under it (`a₀=0`); Explicit holds `
 to its End, and into the graph. Besides the ordered pair table the toolbar makes four tables
 that check a sequence's kind (UG p. 126): arithmetic adds `Dfrn` (aₙ - aₙ₋₁), geometric `Quot`
 (aₙ ÷ aₙ₋₁), progression of difference `Dfrn` and the `Quot` of the Dfrns, and Fibonacci
-`Sum` (aₙ₋₁ + aₙ); a first row with nothing before it is `Undefined`. With ◆ ▸ Σdisplay On each
+`Sum` (aₙ₋₁ + aₙ), or with Σdisplay On only `Σaₙ` (ClassPad check 5 AK3); a first row with
+nothing before it is `Undefined`. The table kinds are chosen from the ▼ beside the toolbar's
+table button, which makes the table at once (AK3). With ◆ ▸ Σdisplay On each
 line's column is followed by `Σaₙ`, the running sum of its terms from the first term, a₀ or
 a₁, even when the table starts later (ClassPad check 5 AK4 and Example 0601: Σaₙ of
 1, 1, 2, 3, 5 is 1, 2, 4, 7, 12).
@@ -261,7 +263,8 @@ class SequenceEditor:
             table.append(Column(name, tuple(values)))
             if self.sigma:
                 table.append(Column("Σ" + name, tuple(sums[line.name].get(n) for n in ns)))
-            table.extend(_checks(self.table, values))
+            if not (self.sigma and self.table == FIBONACCI):  # Σaₙ in Sum's place (AK3)
+                table.extend(_checks(self.table, values))
         return table
 
     def points(self, *, sigma: bool = False) -> list[tuple[int, list[tuple[float, float]]]]:

@@ -98,6 +98,18 @@ def test_fibonacci_table_of_example_0601(calculator: Calculator) -> None:
     }
 
 
+def test_fibonacci_table_with_sigma_display_shows_sums_not_sum(calculator: Calculator) -> None:
+    """ClassPad check 5 AK3: with Σdisplay On the Fibonacci table shows Σaₙ in place of its
+    Sum column (Example 0601)."""
+    editor = editor_with(calculator, "aₙ₊₁+aₙ", (1, 1), kind=model.KINDS[3], sigma=True)
+    editor.table = model.FIBONACCI
+    assert table(editor) == {
+        "n": (1, 2, 3, 4, 5),
+        "aₙ": (1, 1, 2, 3, 5),
+        "Σaₙ": (1, 2, 4, 7, 12),
+    }
+
+
 def test_sigma_display_adds_from_the_first_term(calculator: Calculator) -> None:
     """ClassPad check 5 AK4: aₙ₊₁=aₙ+bₙ, a₀=1 and bₙ₊₁=n·aₙ, b₀=0 with Σdisplay On give the
     columns n, aₙ, Σaₙ, bₙ, Σbₙ, the sums from a₀ and b₀ though the table starts at n = 1.
@@ -458,3 +470,28 @@ def test_the_view_window_writes_an_exponent_with_e_marker() -> None:
     page: Any = app.page
     boxes = [b.value for b in page.dialogs[-1].content.controls if hasattr(b, "label")]
     assert (boxes[0], boxes[1], boxes[3]) == ("-1ᴇ12", "1ᴇ12", "-2.5ᴇ-7")  # xscale between
+
+
+def test_the_table_kinds_come_from_the_arrow_beside_the_table_button() -> None:
+    """ClassPad check 5 AK3: the ▼ beside the table button lists the table kinds; choosing
+    one closes the list and makes that table at once."""
+    app = started()
+    app.show_app(SEQ_APP)
+    run(app)
+    view = app.seq
+    view.boxes[model.RECURSIVE, 0, FORMULA].value = "3aₙ"
+    view.focus = (0, FORMULA)
+    app.press(kb.Key("EXE", action=kb.EXE))
+    run(app)
+    assert [t.label for t in view.tools()][:2] == [model.TABLE_KINDS[model.ORDERED], "Table types"]
+    act = {t.label: t for t in view.tools()}["Table types"].act
+    assert act is not None
+    act()
+    view.draw()
+    assert view.table_types.visible
+    assert len(view.table_types.controls) == len(model.TABLE_KINDS)
+    view.choose_table(model.GEOMETRIC)
+    run(app)
+    assert view.table_on
+    assert not view.table_types_open
+    assert [c.name for c in view.editor.columns()] == ["n", "aₙ", "Quot"]
