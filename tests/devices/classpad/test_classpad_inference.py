@@ -199,6 +199,23 @@ def test_linear_reg_and_f_tests_agree_with_mpmath() -> None:
     assert near(found["prob"], p)
 
 
+def test_f_test_from_lists_adds_the_means() -> None:
+    """FR-STAT-004, ClassPad check 5 AJ5: typed values give no x̄ rows; from lists (1 to 6,
+    and 2.1 to 12.2) x̄₁ and x̄₂ come after prob, before sx₁ and sx₂, as on the emulator."""
+    typed = rows("Two-Sample F-Test", cond="≠", sx1="3", n1="10", sx2="2", n2="12")
+    assert list(typed) == ["σ1≠", "F", "prob", "sx₁", "sx₂", "n₁", "n₂"]
+    assert (typed["F"], typed["prob"]) == ("2.25", "0.2055789")
+    lists = {"list1": column(1, 2, 3, 4, 5, 6), "list2": column(2.1, 3.9, 6.2, 7.8, 10.1, 12.2)}
+    found = rows(
+        "Two-Sample F-Test", infer.LIST, lists,
+        cond="≠", list1="list1", freq1="1", list2="list2", freq2="1",
+    )  # fmt: skip
+    assert list(found) == ["σ1≠", "F", "prob", "x̄₁", "x̄₂", "sx₁", "sx₂", "n₁", "n₂"]
+    assert [found[k] for k in ("F", "prob", "x̄₁", "x̄₂", "sx₁", "sx₂", "n₁", "n₂")] == [
+        "0.2446355", "0.1484413", "3.5", "7.05", "1.8708287", "3.7824595", "6", "6",
+    ]  # fmt: skip
+
+
 @pytest.mark.parametrize(
     ("name", "values"),
     [

@@ -528,11 +528,10 @@ def _f_test(
     f = s1.sx**2 / s2.sx**2
     df1, df2 = s1.n - 1, s2.n - 1
     prob = _p_value(lambda x: densities.f_cdf(0, x, df1, df2), f, condition)
-    rows = [(f"σ1{condition}", "σ2"), ("F", shown(f)), ("prob", shown(prob)),
-            ("sx₁", shown(s1.sx)), ("sx₂", shown(s2.sx))]  # fmt: skip
-    if s1.listed:
+    rows = [(f"σ1{condition}", "σ2"), ("F", shown(f)), ("prob", shown(prob))]
+    if s1.listed:  # the means only from lists, before sx (ClassPad check 5 AJ5)
         rows += [("x̄₁", shown(s1.mean)), ("x̄₂", shown(s2.mean))]
-    rows += [("n₁", str(s1.n)), ("n₂", str(s2.n))]
+    rows += [("sx₁", shown(s1.sx)), ("sx₂", shown(s2.sx)), ("n₁", str(s1.n)), ("n₂", str(s2.n))]
     high = max(5.0, min(f * 1.5, 20.0))
     upper_side = condition == ">" or (condition == "≠" and densities.f_cdf(0, f, df1, df2) > 0.5)  # noqa: PLR2004
     lower, upper = (f, math.inf) if upper_side else (0.0, f)
