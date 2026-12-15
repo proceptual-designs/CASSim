@@ -8,7 +8,9 @@ examples are the guide's; the defaults, the error wording, the inverse t, χ² a
 graphs' windows are a guess (simulator-todo AI).
 
 The continuous distributions are `densities` (`math` only: the browser's UI has no mpmath); the
-discrete ones are worked out here, exactly, from their terms.
+discrete ones are worked out here from their terms, in floating point (each term from `lgamma`,
+so a large Numtrial or a tiny pos stays quick), summed outward from the mode until the terms
+left are too small to change the sum.
 """
 
 from __future__ import annotations
@@ -30,8 +32,11 @@ COMMAND = "command"  # the first page's box
 INFINITY, MINUS_INFINITY = "∞", "-∞"
 TAILS = ("Left", "Right", "Center")  # Inverse Normal CD's Tail setting (p. 145)
 _ERROR = "Invalid data"
-_DRAWN = 0.9999  # the share of a discrete distribution drawn when it has no end
 _MANY = 60  # a discrete distribution with more values than this is drawn in part
+_FAINT = 1e-4  # a bar this share of the tallest or less is not drawn (a guess, AI)
+_BARS = 500  # at most this many bars each side of the mode
+_NEGLIGIBLE = 1e-17  # a term this share of the sum so far ends the sum (past the mode)
+_WALK = 10**6  # a sum needing more terms than this each side is refused, not left to run
 
 
 @dataclass(frozen=True)
@@ -152,17 +157,33 @@ def _positive(text: str) -> float:
 
 @dataclass(frozen=True)
 class Discrete:
-    """A discrete distribution: its least and greatest values and its terms."""
+    """A discrete distribution: its least and greatest values, its terms and a mode (the terms
+    rise to it and fall after it, for each of the four)."""
 
     low: int
     high: int | None  # None: no greatest value (Poisson, geometric)
-    term: Callable[[int], Fraction | float]
+    term: Callable[[int], float]
+    mode: int = 0
 
     def total(self, lower: int, upper: int) -> float:
-        """P(lower ≤ X ≤ upper)."""
+        """P(lower ≤ X ≤ upper): the terms from the mode (or the end of the range nearest it)
+        outward, until a term is too small to matter or the range ends."""
         start = max(lower, self.low)
         end = upper if self.high is None else min(upper, self.high)
-        return float(sum((self.term(k) for k in range(start, end + 1)), Fraction(0)))
+        if start > end:
+            return 0.0
+        middle = min(max(self.mode, start), end)
+        found = 0.0
+        for keys in (range(middle, end + 1), range(middle - 1, start - 1, -1)):
+            for steps, k in enumerate(keys):
+                value = self.term(k)
+                found += value
+                falling = k > self.mode if keys.step > 0 else k < self.mode
+                if falling and value <= found * _NEGLIGIBLE:
+                    break
+                if steps > _WALK:
+                    raise ValueError(_ERROR)
+        return found
 
     def least_with(self, prob: float) -> int:
         """The least x with P(X ≤ x) at least `prob` (the inverse commands, p. 86)."""
@@ -178,46 +199,67 @@ class Discrete:
                 raise ValueError(_ERROR)
 
     def span(self) -> tuple[int, int]:
-        """The values drawn: all of them, or the likely ones when there are many."""
-        mean = sum(k * float(self.term(k)) for k in range(self.low, self._reach() + 1))
+        """The values drawn: all of them, or when there are many the ones around the mode
+        whose bars can be seen, at most `_BARS` each side."""
         if self.high is not None and self.high - self.low <= _MANY:
             return self.low, self.high
-        return self.low, max(self._reach(), int(mean) + 1)
+        faint = self.term(self.mode) * _FAINT
+        low = high = self.mode
+        while low > self.low and self.mode - low < _BARS and self.term(low - 1) > faint:
+            low -= 1
+        while (
+            (self.high is None or high < self.high)
+            and high - self.mode < _BARS
+            and self.term(high + 1) > faint
+        ):
+            high += 1
+        return low, high
 
-    def _reach(self) -> int:
-        """Where the terms left are below 1 in 10⁴ of the whole."""
-        k, total = self.low, 0.0
-        while total < _DRAWN and (self.high is None or k <= self.high):
-            total += float(self.term(k))
-            k += 1
-        return k - 1
+
+def _log_choose(n: int, k: int) -> float:
+    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
 
 
 def binomial(trials: int, pos: Fraction) -> Discrete:
-    return Discrete(0, trials, lambda k: math.comb(trials, k) * pos**k * (1 - pos) ** (trials - k))
+    if pos in (0, 1):  # every trial fails, or every one succeeds
+        certain = 0 if pos == 0 else trials
+        return Discrete(0, trials, lambda k: float(k == certain), certain)
+    log_p, log_q = math.log(pos), math.log1p(-float(pos))
+
+    def term(k: int) -> float:
+        return math.exp(_log_choose(trials, k) + k * log_p + (trials - k) * log_q)
+
+    return Discrete(0, trials, term, min(trials, math.floor((trials + 1) * pos)))
 
 
 def poisson(lam: float) -> Discrete:
-    return Discrete(0, None, lambda k: math.exp(k * math.log(lam) - lam - math.lgamma(k + 1)))
+    return Discrete(
+        0, None, lambda k: math.exp(k * math.log(lam) - lam - math.lgamma(k + 1)), math.floor(lam)
+    )
 
 
 def geometric(pos: Fraction) -> Discrete:
     if pos == 0:
         raise ValueError(_ERROR)
-    return Discrete(1, None, lambda k: (1 - pos) ** (k - 1) * pos)
+    if pos == 1:
+        return Discrete(1, None, lambda k: float(k == 1), 1)
+    log_q, p = math.log1p(-float(pos)), float(pos)
+    return Discrete(1, None, lambda k: math.exp((k - 1) * log_q) * p, 1)
 
 
 def hypergeometric(sample: int, successes: int, population: int) -> Discrete:
     if not sample <= population or not successes <= population:
         raise ValueError(_ERROR)
-    whole = math.comb(population, sample)
-    return Discrete(
-        max(0, sample + successes - population),
-        min(sample, successes),
-        lambda k: Fraction(
-            math.comb(successes, k) * math.comb(population - successes, sample - k), whole
-        ),
-    )
+    whole = _log_choose(population, sample)
+    low, high = max(0, sample + successes - population), min(sample, successes)
+
+    def term(k: int) -> float:
+        return math.exp(
+            _log_choose(successes, k) + _log_choose(population - successes, sample - k) - whole
+        )
+
+    mode = (sample + 1) * (successes + 1) // (population + 2)
+    return Discrete(low, high, term, min(max(mode, low), high))
 
 
 def _discrete(name: str, values: dict[str, str]) -> Discrete:
