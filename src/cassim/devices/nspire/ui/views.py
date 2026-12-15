@@ -1801,7 +1801,10 @@ def settings_dialog(
         fields[box.name] = ft.Dropdown(
             label=box.label,
             value=box.default,
-            options=[ft.DropdownOption(key=key, text=text) for key, text in box.choices],
+            options=[
+                ft.DropdownOption(key=key, text=text, disabled=key in box.greyed)
+                for key, text in box.choices
+            ],
             width=240,
         )
         controls.append(fields[box.name])
@@ -1981,7 +1984,10 @@ def field_box(
         return ft.Dropdown(
             label=field.label,
             value=field.default,
-            options=[ft.DropdownOption(key=value, text=text) for value, text in field.choices],
+            options=[
+                ft.DropdownOption(key=value, text=text, disabled=value in field.greyed)
+                for value, text in field.choices
+            ],
             width=280,
         )
     return ft.TextField(

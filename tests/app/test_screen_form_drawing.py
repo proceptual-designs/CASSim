@@ -210,6 +210,28 @@ def test_one_tap_opens_a_choice_boxs_list_and_a_tap_on_an_option_sets_it() -> No
     assert first.listing
 
 
+def test_a_greyed_option_keeps_its_place_in_the_disabled_colour_and_takes_no_tap() -> None:
+    """SDD-15 (Simon, 2026-12-15: greyed, not hidden): an option CASSim has not built is in the
+    open list where the device has it, in `menu_disabled`, with nothing to tap."""
+    box = Field("test", "Test", "a", choices=(("a", "A"), ("b", "B"), ("c", "C")), greyed=("b",))
+    form = opened((box,))
+    form.key(Binding("form", "tap:0"))
+    picked: list[str] = []
+    layer = draw(form, look(), picked.append, FormScroll())
+    listing = cast("ft.Stack", layer).controls[-1]  # drawn last, over the rows
+    theme = THEMES["Dark"]
+    colours = {c.value: c.color for c, _ in walk(listing) if isinstance(c, ft.Text)}
+    assert colours == {"A": theme.accent_text, "B": theme.menu_disabled, "C": theme.screen_text}
+    tappable: dict[str, object] = {}
+    for control, _ in walk(listing):
+        inner = getattr(getattr(control, "content", None), "content", None)
+        if isinstance(control, ft.GestureDetector) and isinstance(inner, ft.Text):
+            tappable[str(inner.value)] = control
+    assert sorted(tappable) == ["A", "C"]
+    tap(tappable["C"])
+    assert picked == ["pick:c"]
+
+
 def test_the_keyboard_button_is_on_every_touch_screen_dialog() -> None:
     """TIN-D4: the button that hands a box to the system keyboard was drawn only while a text
     box had the focus, so Simon saw none. On a touch screen it is now always at the dialog's

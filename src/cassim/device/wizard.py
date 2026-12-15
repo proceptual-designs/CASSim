@@ -19,11 +19,13 @@ __all__ = ["CURSOR", "Field", "Wizard"]
 
 @dataclass(frozen=True)
 class Field:
-    """One box of a dialog. `choices` makes it a drop-down of (value, label) pairs; `whole`
-    requires a whole number in that range; `toggle` makes a checkbox with values "0" and "1";
-    `suggestions` are what the ▸ of a text box offers on the device's screen in place of the
-    variables (Window Settings' XScale: `Auto` and `1`; emulator run 10, R10-B3); an `optional`
-    box may be left empty in a dialog that asks for every other box."""
+    """One box of a dialog. `choices` makes it a drop-down of (value, label) pairs, and the
+    values in `greyed` are listed there but cannot be chosen: the device has them and CASSim
+    does not yet (SDD-15: greyed, not hidden); `whole` requires a whole number in that range;
+    `toggle` makes a checkbox with values "0" and "1"; `suggestions` are what the ▸ of a text
+    box offers on the device's screen in place of the variables (Window Settings' XScale:
+    `Auto` and `1`; emulator run 10, R10-B3); an `optional` box may be left empty in a dialog
+    that asks for every other box."""
 
     name: str
     label: str
@@ -33,12 +35,14 @@ class Field:
     toggle: bool = False
     suggestions: tuple[str, ...] = ()
     optional: bool = False
+    greyed: tuple[str, ...] = ()
 
     def problem(self, value: str) -> str | None:
         """Why `value` will not do, or None."""
         if self.toggle and value not in ("0", "1"):
             return f"{self.label}: choose whether to enable this option"
-        if self.choices and value not in {choice for choice, _ in self.choices}:
+        known = {choice for choice, _ in self.choices}
+        if self.choices and (value not in known or value in self.greyed):
             return f"{self.label}: choose one of the options"
         if self.whole is None:
             return None

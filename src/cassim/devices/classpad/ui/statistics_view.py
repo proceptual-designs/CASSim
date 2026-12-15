@@ -808,7 +808,9 @@ def computer_dialog(
             boxes[f.name] = ft.Dropdown(
                 label=f.label,
                 value=f.default,
-                options=[ft.DropdownOption(key=k, text=t) for k, t in f.choices],
+                options=[
+                    ft.DropdownOption(key=k, text=t, disabled=k in f.greyed) for k, t in f.choices
+                ],
                 dense=True,
                 on_select=changed,
             )
