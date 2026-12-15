@@ -8,7 +8,7 @@ device's mouse list: Move, Settings..., Minimize, Animate, Delete. Delete all le
 sliders on the page, as the device does.
 
 Guessed, to check on the emulator (simulator-todo AE): the automatic step is a tenth of the
-range; a value typed outside the range widens it; the slider's place is a share of the plot.
+range; the slider's place is a share of the plot.
 Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
 D16: from 1 toward -5 and back); its pace is CASSim's. Not built: Move by keys or menu, the
 vertical style.
@@ -40,9 +40,9 @@ DEFAULT_RANGE = (-5.0, 5.0)  # D16: Minimum -5, Maximum 5, Value 1
 DEFAULT_VALUE = 1.0
 DEFAULT_DIGITS = "float3"  # D16: Display Digits Float 3
 # where a new slider goes, as shares of the plot: an offered one at the lower left, an inserted
-# one at the top right (graphs2 D16); each later one a little lower, so they do not cover
+# one at the top right (graphs2 D16). A later one goes in the same place, over the one before:
+# the device does not stack them (emulator run 12, AE5)
 SPOTS = {"offer": (0.03, 0.64), "insert": (0.62, 0.04)}  # above the » opener
-_SPACING = 0.12
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*$")
 # names that are not variables a slider could set
 _NOT_VARIABLES = frozenset(
@@ -144,15 +144,6 @@ def next_variable(graphs: Graphs) -> str:
     while graphs.session.is_defined(f"v{n}") or find(graphs, f"v{n}") is not None:
         n += 1
     return f"v{n}"
-
-
-def _spot(graphs: Graphs, where: str) -> tuple[float, float]:
-    left, top = SPOTS[where]
-    taken = {slider.place for slider in graphs.sliders}
-    step = -_SPACING if where == "offer" else _SPACING
-    while (left, top) in taken and 0 <= top + step <= 1:
-        top = round(top + step, 6)
-    return left, top
 
 
 def add(graphs: Graphs, slider: Slider) -> None:
@@ -334,7 +325,7 @@ def _create(graphs: Graphs, index: int, names: list[str]) -> None:
     graphs.slider_offer = None
     for name in names:
         if find(graphs, name) is None:
-            add(graphs, Slider(name, place=_spot(graphs, "offer")))
+            add(graphs, Slider(name, place=SPOTS["offer"]))
     if 0 <= index < len(graphs.functions):
         entry = graphs.functions[index]
         graphs.submit(index, entry.expression)
@@ -345,7 +336,7 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     slider = find(graphs, variable) if variable else None
     new = slider is None
     if slider is None:
-        slider = Slider(str(values["variable"]), place=_spot(graphs, "insert"))
+        slider = Slider(str(values["variable"]), place=SPOTS["insert"])
     old = slider.variable
     slider.variable = str(values["variable"])
     slider.minimum = _typed(values["minimum"])
