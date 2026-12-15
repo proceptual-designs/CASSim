@@ -2654,6 +2654,36 @@ def test_the_fraction_button_gives_an_irrational_decimals_exact_form() -> None:
     assert app.area.pairs[-1].text == "2"  # ans is still the last result
 
 
+def test_the_fraction_button_does_not_work_out_an_entry_that_now_gives_another_value() -> None:
+    """Batch review (FR-CPD-001): the exact form comes from the entry only when it still gives
+    the decimal shown. `a:=2`, `√(a)` (1.414213562), `a:=3`: 0.5⇄½ on the first result must
+    not show √3; nor after `√(2)` is changed to `√(3)` and left with ▲ (result unchanged)."""
+    app = started()
+    page: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "a:=2")
+    type_entry(app, "√(a)")
+    type_entry(app, "a:=3")
+    assert app.area.pairs[1].text == "1.414213562"
+    app.choose((1, "result"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[1].text not in ("√3", "1.732050808")
+
+    app = started()
+    again: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "√(2)")
+    app.start_editing(0)
+    app._set_entry("√(3)", field=app.entry)
+    app.press(hard("▲"))
+    assert (app.area.pairs[0].entry, app.area.pairs[0].text) == ("√(3)", "1.414213562")
+    app.choose((0, "result"))
+    app.tap_tool("0.5⇄½")
+    again.run_tasks()
+    assert app.area.pairs[0].text not in ("√3", "1.732050808")
+
+
 def test_clear_all_lets_a_history_selection_go() -> None:
     """Batch review: a result selected before Edit ▸ Clear All is not selected in the new
     history, and the keypad types into the entry line again."""
