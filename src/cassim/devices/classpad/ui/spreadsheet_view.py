@@ -706,7 +706,9 @@ class SpreadsheetView:
 
     def open_fill_range(self) -> object:
         """Fill Range: a formula or value into every cell of a range, which become
-        calculation cells; a relative reference moves as in a paste (p. 225)."""
+        calculation cells; a relative reference moves as in a paste (p. 225; ClassPad check 5
+        AL8: `=B1*2` over A6:A9 puts `=B1*2` in A6 and `=B4*2` in A9). A range that is not one
+        (`A9A6:A9`) is an Invalid Syntax."""
         fields = (
             Field("formula", "Formula", ""),
             Field("range", "Range", self.cursor.selection_name()),
@@ -715,7 +717,9 @@ class SpreadsheetView:
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             found = model.parse_range(values["range"])
             formula = values["formula"].strip()
-            if found is None or not formula:
+            if found is None:
+                return SYNTAX
+            if not formula:
                 return "Invalid data"
             start, end = found
 
@@ -731,8 +735,8 @@ class SpreadsheetView:
         return self._dialog(FILL_RANGE, fields, check, self.open_fill_range)
 
     def open_fill_sequence(self) -> object:
-        """Fill Sequence: `seq(Expr, Var, Low, High, Step)` down a column from Start (p.
-        225)."""
+        """Fill Sequence: `seq(Expr, Var, Low, High, Step)` down a column from Start, as values,
+        not formulas (p. 225; ClassPad check 5 AL8: `x^2`, 1 to 4 from B6 puts 1, 4, 9, 16)."""
         fields = (
             Field("expr", "Expr.", ""),
             Field("var", "Var.", "x"),

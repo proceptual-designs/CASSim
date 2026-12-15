@@ -199,6 +199,40 @@ def test_a_drag_from_inside_a_selection_copies_it() -> None:
     assert view.cursor.selection() == ((0, 4), (0, 5))
 
 
+def test_fill_range_writes_formulas_and_fill_sequence_values() -> None:
+    """ClassPad check 5 AL8: Fill Range `=B1*2` over A6:A9 writes relative formulas (A6 holds
+    `=B1*2`); Fill Sequence `x^2` from 1 to 4 at B6 writes the values 1, 4, 9, 16; a Range of
+    `A9A6:A9` is an Invalid Syntax."""
+    app = opened()
+    view = app.sheet
+    page: Any = app.page
+    for row, entry in enumerate(("2", "4", "7", "8"), start=1):
+        type_cell(app, f"B{row}", entry)
+    view._select((0, 5), (0, 5))
+    view.open_fill_range()
+    dialog = page.dialogs[-1]
+    formula, cells = (b for b in dialog.content.controls if hasattr(b, "label"))
+    formula.value, cells.value = "=B1*2", "A9A6:A9"
+    dialog.actions[-1].on_click(None)
+    assert dialog.content.controls[-1].value == "Invalid Syntax"  # the dialog's error line
+    cells.value = "A6:A9"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert [view.sheet.cell((0, r)).entry for r in range(5, 9)] == [
+        "=B1*2", "=B2*2", "=B3*2", "=B4*2",
+    ]  # fmt: skip
+    assert [shown(app, f"A{r}") for r in range(6, 10)] == ["4", "8", "14", "16"]
+    view._select((1, 5), (1, 5))
+    view.open_fill_sequence()
+    dialog = page.dialogs[-1]
+    boxes = {b.label: b for b in dialog.content.controls if hasattr(b, "label")}
+    assert boxes["Start"].value == "B6"
+    boxes["Expr."].value, boxes["Low"].value, boxes["High"].value = "x^2", "1", "4"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert [view.sheet.cell((1, r)).entry for r in range(5, 9)] == ["1", "4", "9", "16"]
+
+
 def test_copy_paste_fill_and_delete() -> None:
     app = opened()
     view = app.sheet
