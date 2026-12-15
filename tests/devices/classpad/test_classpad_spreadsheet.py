@@ -654,3 +654,24 @@ def test_a_result_that_is_not_whole_shows_as_a_decimal() -> None:
     assert [shown(app, n) for n in ("B5", "C5", "D5")] == ["2.33333", "10.3333", "7"]
     assert shown(app, "E5") != "0.333333"  # not a number: as the engine gives it
     assert model.decimal(1 / 3e7) == "3.33333ᴇ-8"
+
+
+def test_linear_reg_form_is_shared_with_statistics() -> None:
+    """FR-STAT-004, ClassPad check 5 AG3: Linear Reg's form, chosen on its results, is
+    remembered in the Spreadsheet's Linear Reg too, and the other way round."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("A3", "3"), ("B1", "3"), ("B2", "5"),
+                        ("B3", "7")):  # fmt: skip
+        type_cell(app, name, entry)
+    app.stat.linear_form = "y=a+b·x"  # chosen in the Statistics application
+    view._select((0, 0), (1, 2))
+    view.menu("calc:Linear Reg")
+    assert view.report is not None
+    assert view.report.formula == "y=a+b·x"
+    assert (dict(view.report.rows)["a"].strip(), dict(view.report.rows)["b"].strip()) == ("1", "2")
+    again = view.change_form("y=a·x+b")
+    assert again is not None
+    assert again.formula == "y=a·x+b"
+    assert dict(again.rows)["a"].strip() == "2"
+    assert app.stat.linear_form == "y=a·x+b"

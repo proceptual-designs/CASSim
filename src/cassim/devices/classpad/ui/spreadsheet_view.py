@@ -32,6 +32,7 @@ from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_c
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from fractions import Fraction
 
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
@@ -164,6 +165,7 @@ class SpreadsheetView:
         self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
+        self.report_data: list[list[Fraction]] = []  # the columns they came from
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(self.graph_stack, visible=False)
         self.report_box = ft.Container(visible=False, expand=True)
@@ -281,7 +283,9 @@ class SpreadsheetView:
         self._draw_graph(width, height)
         self.report_box.visible = self.report is not None and host.device
         if self.report is not None and host.device:
-            self.report_box.content = report_card(host, self.report, [("OK", self.close_report)])
+            self.report_box.content = report_card(
+                host, self.report, [("OK", self.close_report)], self.change_form
+            )
 
     def _draw_graph(self, width: float, height: float) -> None:
         """The Graph window in the lower half, when a graph is drawn (p. 228)."""
@@ -621,14 +625,36 @@ class SpreadsheetView:
         start, end = self.cursor.selection()
         try:
             data = charts.columns_of(self.sheet, start, end)
-            report = charts.calculate(command, data)
+            report = charts.calculate(command, data, self.host.stat.linear_form)
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
-        self.report = report
+        self.report, self.report_data = report, data
         if not self.host.device:
-            report_dialog(self.host, report, [("OK", self.close_report)], self._forget_report)
+            report_dialog(
+                self.host,
+                report,
+                [("OK", self.close_report)],
+                self._forget_report,
+                self.change_form,
+            )
         self.host.refresh()
+
+    def change_form(self, form: str) -> stats.Report | None:
+        """Linear Reg's form chosen on its results: worked out again in it, and remembered for
+        the Statistics application's Linear Reg too (ClassPad check 5 AG3)."""
+        report = self.report
+        if report is None or report.command != "Linear Reg" or form not in stats.LINEAR_FORMS:
+            return None
+        self.host.stat.linear_form = form
+        try:
+            report = charts.calculate("Linear Reg", self.report_data, form)
+        except ValueError:
+            return None
+        self.report = report
+        if self.host.device:
+            self.host.refresh()
+        return report
 
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:

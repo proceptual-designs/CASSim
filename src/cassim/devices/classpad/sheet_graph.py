@@ -278,8 +278,9 @@ def columns_of(sheet: Spreadsheet, start: Key, end: Key) -> list[list[Fraction]]
     return found
 
 
-def calculate(command: str, data: list[list[Fraction]]) -> stats.Report:
-    """One-Variable, Two-Variable or a regression on the range's columns (p. 237)."""
+def calculate(command: str, data: list[list[Fraction]], form: str = "") -> stats.Report:
+    """One-Variable, Two-Variable or a regression on the range's columns (p. 237); `form` is
+    Linear Reg's, shared with the Statistics application (ClassPad check 5 AG3)."""
     if command == stats.ONE_VARIABLE:
         if not data or len(data) > 2:  # noqa: PLR2004
             raise ValueError("Invalid data")
@@ -291,7 +292,7 @@ def calculate(command: str, data: list[list[Fraction]]) -> stats.Report:
         xs, ys = _paired(xs, ys, data[2])
     if command == stats.TWO_VARIABLE:
         return stats.two_variable(xs, ys)
-    return stats.regression(command, xs, ys)
+    return stats.regression(command, xs, ys, form)
 
 
 def _paired(
