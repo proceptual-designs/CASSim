@@ -35,17 +35,19 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 
 **CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. It also steps aside by itself while a menu or dialog is open. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
 
-There are 45 lessons:
+There are 45 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
-- **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation, solve a trigonometric equation, find an inverse function; for Specialist, complex solutions, modulus, conjugate and reciprocal, roots of a complex number, factorise a polynomial over the complex numbers.
-- **Calculus:** differentiate and find a gradient, find a local maximum, the tangent at a point, find an antiderivative, a definite integral, area between two curves; for Specialist, solve a differential equation.
-- **Graphs:** graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values, and (Methods) explore a family of graphs with a slider. These start on a Graphs page.
+- **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
+- **Functions and graphs:** find an inverse function; graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values, explore a family of graphs with a slider (these start on a Graphs page).
+- **Trigonometry:** solve a trigonometric equation.
+- **Calculus:** differentiate and find a gradient, find a local maximum, the tangent at a point, find an antiderivative, a definite integral, area between two curves, solve a differential equation.
+- **Complex numbers:** complex solutions; modulus, conjugate and reciprocal; roots of a complex number; factorise a polynomial over the complex numbers.
+- **Matrices and vectors:** length, dot product and cross product; the angle between two lines; where a line meets a plane; simultaneous equations with a matrix and `rref`.
 - **Probability:** normal and binomial probabilities, with the distribution dialogs; inverse normal, the mean and variance of a discrete distribution, a conditional normal probability, how many trials are needed.
-- **Vectors (Specialist):** length, dot product and cross product; the angle between two lines; where a line meets a plane.
-- **Matrices (General and Specialist):** simultaneous equations with a matrix and `rref`.
-- **Statistics (General):** summary statistics of a list, a box plot and a histogram, fit a line to two lists, a scatterplot and the least squares line. These start with the data already in a Lists & Spreadsheet page.
-- **Recursion and finance (General):** a recurrence relation, loan repayments, an investment with regular deposits.
+- **Statistics:** summary statistics of a list, a box plot and a histogram, fit a line to two lists, a scatterplot and the least squares line. These start with the data already in a Lists & Spreadsheet page.
+- **Sequences:** a recurrence relation.
+- **Finance:** loan repayments, an investment with regular deposits.
 
 A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked against the TI-Nspire CX CAS in December 2026; the others have not been checked yet.
 

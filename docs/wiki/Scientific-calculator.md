@@ -59,7 +59,7 @@ Switch on the TABLE extra first, then press MODE, 4. Type f(X) (ALPHA then ) typ
 
 ## Tutorials
 
-The **Tutorials** panel teaches the skills students need, in the keys of the calculator you chose. On the fx-82 keys there are fourteen: resetting the calculator, the frequency column, mean and standard deviation, five-number summaries, frequency tables, regression, fractions, trigonometry, percentages, memories, rounding with Fix, the angle unit, prime factorisation and tables (with the TABLE extra on). The SX-II, EL-531, 10s, TI-30X and TI-34 have their own lists ([[Choosing your calculator]]).
+The **Tutorials** panel teaches the skills students need, in the keys of the calculator you chose. On the fx-82 keys there are fourteen: resetting the calculator, the frequency column, mean and standard deviation, five-number summaries, frequency tables, regression, fractions, trigonometry, percentages, memories, rounding with Fix, the angle unit, prime factorisation and tables (with the TABLE extra on). The SX-II, EL-531, 10s, TI-30X and TI-34 have their own lists ([[Choosing your calculator]]). The lessons are listed with their topics (Getting started, Number, Functions and graphs, Trigonometry, Statistics), and the topic choice above the list (it starts at **All topics**) lists one topic's lessons only, as in Noether and Cauchy; it is remembered for next time.
 
 - **Guide me**: you press every key. The next key glows; a wrong key gives a hint and changes nothing.
 - **Show me**: the lesson plays itself, at a speed you choose.
