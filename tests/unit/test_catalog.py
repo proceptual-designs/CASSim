@@ -391,7 +391,7 @@ def test_approx_of_a_relation_or_an_and_or_combination():
     ("line", "wanted"),
     [
         ("getNum(x/(x+1)+2/x)", "x^2+2*x+2"),
-        ("getDenom(x/(x+1)+2/x)", "x^2+x"),
+        ("getDenom(x/(x+1)+2/x)", "x*(x+1)"),  # factored (run 12 AN1)
         ("getNum(x/2+y/3)", "3*x+2*y"),
         ("polyQuotient(x^3+2x-1,x-1)", "x^2+x+3"),
         ("polyRemainder(x^3+2x-1,x-1)", "2"),

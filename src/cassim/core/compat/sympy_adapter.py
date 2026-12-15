@@ -3629,10 +3629,17 @@ def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | Non
 
 
 def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
-    """`getNum` and `getDenom`: over a reduced common denominator."""
+    """`getNum` and `getDenom`: over a reduced common denominator, the numerator expanded and
+    the denominator factored (emulator run 12, AN1: `getDenom(x/(x+1)+2/x)` is `x·(x+1)`)."""
     numerator, denominator = sp.fraction(sp.together(raw))
     common = sp.gcd(numerator, denominator)
-    return sp.cancel(numerator / common), sp.cancel(denominator / common)
+    return sp.cancel(numerator / common), sp.factor(sp.cancel(denominator / common))
+
+
+def denominator_has_variables(raw: Raw) -> bool:
+    """Whether `raw` over a common denominator divides by a variable: its getNum and getDenom
+    are then defined where it is not (emulator run 12, AN1: the domain triangle)."""
+    return bool(sp.fraction(sp.together(raw))[1].free_symbols)
 
 
 def _generators(variable: Raw | None) -> tuple[Raw, ...]:

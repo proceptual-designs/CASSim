@@ -117,15 +117,25 @@ def prop_frac(host: Host, args: list[Value]) -> Value:
 # ---- Fraction tools and Polynomial tools (Menu ▸ Algebra) -------------------------------------
 
 
+def _fraction_part(host: Host, value: Value, part: int) -> Value:
+    """getNum's or getDenom's part of one value; a variable in the denominator gives the
+    domain warning (emulator run 12, AN1)."""
+    raw = raw_of(value)
+    if cas.denominator_has_variables(raw):
+        host.warn(errors.DOMAIN_WIDER)
+    return Expr(cas.numerator_denominator(raw)[part])
+
+
 @eager("getNum", 1)
 def get_numerator(host: Host, args: list[Value]) -> Value:
     """The numerator over a reduced common denominator."""
-    return map_value(lambda v: Expr(cas.numerator_denominator(raw_of(v))[0]), args[0])
+    return map_value(lambda v: _fraction_part(host, v, 0), args[0])
 
 
 @eager("getDenom", 1)
 def get_denominator(host: Host, args: list[Value]) -> Value:
-    return map_value(lambda v: Expr(cas.numerator_denominator(raw_of(v))[1]), args[0])
+    """The denominator over a reduced common denominator, factored (`x·(x+1)`)."""
+    return map_value(lambda v: _fraction_part(host, v, 1), args[0])
 
 
 def _variable(args: list[Value], index: int) -> Raw | None:
