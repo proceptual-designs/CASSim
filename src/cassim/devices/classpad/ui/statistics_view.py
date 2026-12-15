@@ -51,6 +51,8 @@ class StatisticsView:
         self.plot: graphs.Plot | dist.Graph | None = None  # the graph under the editor
         self.region: dist.Region | None = None  # the open result's graph, for its Draw button
         self.regression: tuple[model.Report, dict[str, str]] | None = None  # drawn after OK
+        self.linear_form = model.LINEAR_FORMS[0]  # Linear Reg's form, remembered
+        self.calc_values: dict[str, str] = {}  # Set Calculation's, for a new form
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(self.graph_stack, visible=False)
         self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
@@ -62,7 +64,12 @@ class StatisticsView:
             expand=True,
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
+            on_change=lambda _: self._edited(),
+            on_click=lambda _: self._edit_value(),
         )
+        # The selected cell's entry, shown faintly in the empty edit line: typing replaces it
+        # (check 5 AG11), EXE keeps it, and Backspace or a tap on the line edits it
+        self.fresh = False
         self.report_box = ft.Container(visible=False, expand=True)
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
         self.edit_row = ft.Row([self.prompt, self.line], spacing=4)
@@ -168,6 +175,8 @@ class StatisticsView:
         self.prompt.size = size
         self.prompt.color = theme.screen_text if host.device else theme.panel_text
         self.line.text_size = size
+        ink = theme.screen_text if host.device else theme.panel_text
+        self.line.hint_style = ft.TextStyle(size=size, color=ft.Colors.with_opacity(0.6, ink))
         self.toolbar.visible = not host.device
         if not host.device:
             self.toolbar.controls = [
@@ -229,7 +238,7 @@ class StatisticsView:
         buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
         if self.region is not None:
             buttons.insert(0, ("Draw", self.draw_region))
-        box.content = report_card(self.host, report, buttons)
+        box.content = report_card(self.host, report, buttons, self.change_form)
 
     # ---- the cursor and the edit line ------------------------------------------------------------
 
@@ -245,7 +254,25 @@ class StatisticsView:
         self.host.refresh()
 
     def _load_line(self) -> None:
-        self.line.value = self.editor.current_text()
+        """The selected cell's entry, as a hint in the empty line: what is typed replaces it."""
+        text = self.editor.current_text()
+        self.line.value = ""
+        self.line.hint_text = text or None
+        self.fresh = bool(text)
+
+    def _edit_value(self) -> str:
+        """The entry shown as a hint put in the line to be edited; the line's text."""
+        if self.fresh:
+            self.line.value = self.line.hint_text or ""
+            self._edited()
+        return self.line.value or ""
+
+    def _edited(self) -> None:
+        """The line typed in: the hint has gone for good."""
+        if self.fresh or self.line.hint_text:
+            self.fresh = False
+            self.line.hint_text = None
+            _update(self.line)
 
     async def _focus(self) -> None:
         with contextlib.suppress(RuntimeError, AssertionError):  # not on the page (a test)
@@ -269,16 +296,18 @@ class StatisticsView:
         elif action == kb.EXE:
             self.exe()
         elif action == kb.BACKSPACE:
-            text = self.line.value or ""
+            text = self._edit_value()
             self.line.value = text[:-1]
             self.host.refresh()
         elif action == kb.CLEAR:
             self.line.value = ""
+            self._edited()
             self.host.refresh()
         elif action and action not in (kb.COPY, kb.PASTE, kb.CAPS):
             return False
         elif not action:
-            text = self.line.value or ""
+            text = "" if self.fresh else self.line.value or ""  # typing replaces the entry
+            self._edited()
             typed, _ = kb.typed(text, len(text), len(text), key, ans=False)
             self.line.value = typed
             self.host.refresh()
@@ -310,15 +339,19 @@ class StatisticsView:
             return
         if self.host.calculator.busy:
             return
-        self.host.page.run_task(self._exe, (self.line.value or "").strip())
+        text = (self.line.value or "").strip()
+        if not text and self.fresh:  # the entry left as it was
+            text = (self.line.hint_text or "").strip()
+        self.host.page.run_task(self._exe, text)
 
     async def _exe(self, text: str) -> None:
         editor = self.editor
         if editor.row == NAME:
             await self.open_list(text)
         elif editor.row == CAL:
-            await self._cal(text)
-        elif text:
+            if editor.name:
+                await self._cal(text)
+        elif text and editor.name:  # a closed column has no list to type into
             items = list(editor.column_items(editor.name))
             if editor.row >= len(items):
                 items.append(text)
@@ -372,8 +405,9 @@ class StatisticsView:
 
     async def reload(self) -> None:
         """Every column read again from the engine (the app shown, a document opened)."""
-        for name in self.editor.names:
-            await self._read(name)
+        for name in dict.fromkeys(self.editor.names):
+            if name:
+                await self._read(name)
         self._load_line()
         self.host.refresh()
 
@@ -419,6 +453,8 @@ class StatisticsView:
         """Sort, Delete and Insert Cell: the selected column changed and stored."""
         editor = self.editor
         name = editor.name
+        if not name:  # a closed column
+            return
         items = list(editor.column_items(name))
         if action in ("sort_up", "sort_down"):
             ordered = model.sorted_items(items, descending=action == "sort_down")
@@ -434,22 +470,18 @@ class StatisticsView:
             changed = editor.insert_cell()
             if changed is not None:
                 await self._store(name, changed)
-        elif action == "delete_column":
+        elif action == "delete_column":  # the column empties; its name stays (AG4)
             await self._store(name, [])
         elif action == "delete_list":
             await self.host.calculator.evaluate(f"DelVar {name}", keep_ans=True)
             editor.items[name] = []
 
     def _close_list(self) -> None:
-        """Edit ▸ Close List: the column goes from view; the list is kept (p. 129). The device
-        leaves an empty column for a name (to check, AG5): here a default name comes back."""
+        """Edit ▸ Close List: the column is left empty with an empty name cell; the list is
+        kept, and typing its name in a name cell shows it again (p. 129; check 5 AG4)."""
         editor = self.editor
-        spare = next((n for n in model.LISTS if n not in editor.names), None)
-        if spare is None:
-            return
-        editor.names[editor.column] = spare
+        editor.names[editor.column] = ""
         editor.row = NAME
-        self.host.page.run_task(self._read, spare)
 
     # ---- Calc -----------------------------------------------------------------------------------
 
@@ -458,6 +490,8 @@ class StatisticsView:
         fields = model.calc_fields(self.editor, command)
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
+            if command == "Linear Reg":
+                values = {**values, "form": self.linear_form}
             try:
                 report = model.calculate(self.editor, command, values)
             except ValueError as error:
@@ -490,7 +524,28 @@ class StatisticsView:
             self.host.copy_formula(line, report.equation)
         if report.curve is not None:
             self.regression = (report, values)
+        self.calc_values = values
         self.show_report(report)
+
+    def change_form(self, form: str) -> model.Report | None:
+        """Linear Reg's form chosen on its results: worked out again in that form, which is
+        remembered for the next time (check 5 AG3). The new results, or None."""
+        report = self.report
+        if report is None or report.command != "Linear Reg" or form not in model.LINEAR_FORMS:
+            return None
+        self.linear_form = form
+        values = {**self.calc_values, "form": form}
+        try:
+            report = model.calculate(self.editor, "Linear Reg", values)
+        except ValueError:
+            return None
+        self.calc_values = values
+        if self.regression is not None:
+            self.regression = (report, values)
+        self.report = report
+        if self.host.device:
+            self.host.refresh()
+        return report
 
     def show_report(self, report: model.Report) -> None:
         """Stat Calculation: on the device's screen, or Computer view's dialog."""
@@ -501,7 +556,7 @@ class StatisticsView:
         buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
         if self.region is not None:
             buttons.insert(0, ("Draw graph", self.draw_region))
-        report_dialog(self.host, report, buttons, self._forget_report)
+        report_dialog(self.host, report, buttons, self._forget_report, self.change_form)
 
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:
@@ -598,7 +653,7 @@ class StatisticsView:
 
     def open_inference_boxes(self, kind: str, name: str, data: str) -> object:
         """The command's boxes; OK works it out and shows the results (pp. 140-144)."""
-        boxes = infer.fields(name, data, self.editor.names)
+        boxes = infer.fields(name, data, [n for n, _ in model.list_choices(self.editor)])
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             try:
@@ -682,7 +737,7 @@ class StatisticsView:
     def open_setting(self, number: int = 1) -> object:
         """Set StatGraphs: a tab for each StatGraph, here a StatGraph box whose choice shows
         that one's settings; what is changed on each is kept until OK (pp. 130-131)."""
-        lists = self.editor.names
+        lists = [n for n, _ in model.list_choices(self.editor)]
         edited = {n: graphs.setting_values(g, n, lists) for n, g in enumerate(self.graphs, 1)}
         shown = [number]
 
@@ -868,14 +923,40 @@ def _cal_text(editor: model.StatEditor, name: str) -> str:
     return "Cal▶" if formula is None else _short(f'"{formula}', 6)
 
 
+def _forms(
+    report: model.Report,
+    on_form: Callable[[str], object] | None,
+    size: float | None = None,
+    color: str | None = None,
+) -> ft.Control | None:
+    """Linear Reg's form drop-down in place of its formula line (check 5 AG3); None for the
+    other results."""
+    if on_form is None or report.command != "Linear Reg":
+        return None
+    return ft.Dropdown(
+        value=report.formula,
+        options=[ft.DropdownOption(key=form, text=form) for form in model.LINEAR_FORMS],
+        dense=True,
+        text_size=size,
+        color=color,
+        on_select=lambda event: on_form(event.control.value or ""),
+    )
+
+
 def report_card(
-    host: ClassPadApp, report: model.Report, buttons: list[tuple[str, Callable[[], object]]]
+    host: ClassPadApp,
+    report: model.Report,
+    buttons: list[tuple[str, Callable[[], object]]],
+    on_form: Callable[[str], object] | None = None,
 ) -> ft.Container:
-    """Stat Calculation on the device's screen: the command, a model's formula, the rows and
-    the buttons (UG p. 134)."""
+    """Stat Calculation on the device's screen: the command, a model's formula (Linear Reg's a
+    drop-down), the rows and the buttons (UG p. 134)."""
     theme, px = host.theme, host.plan.px
     lines: list[ft.Control] = [ft.Text(report.command, size=px(13), color=theme.screen_text)]
-    if report.formula:
+    forms = _forms(report, on_form, px(13), theme.screen_text)
+    if forms is not None:
+        lines.append(forms)
+    elif report.formula:
         lines.append(ft.Text(report.formula, size=px(13), color=theme.screen_text))
     lines += [
         ft.Text(f"{label} ={value}", size=px(13), color=theme.screen_text)
@@ -916,15 +997,32 @@ def report_dialog(
     report: model.Report,
     buttons: list[tuple[str, Callable[[], object]]],
     on_dismiss: Callable[[], object],
+    on_form: Callable[[str], model.Report | None] | None = None,
 ) -> None:
-    """Stat Calculation as Computer view's dialog."""
-    lines: list[ft.Control] = [ft.Text(report.command, weight=ft.FontWeight.W_600)]
-    if report.formula:
-        lines.append(ft.Text(report.formula))
-    lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in report.rows]
+    """Stat Calculation as Computer view's dialog; Linear Reg's form drop-down works it out
+    again in the form chosen."""
+    content = ft.Column(tight=True, spacing=4, scroll=ft.ScrollMode.AUTO)
+
+    def fill(shown: model.Report) -> None:
+        lines: list[ft.Control] = [ft.Text(shown.command, weight=ft.FontWeight.W_600)]
+        forms = _forms(shown, on_form and changed)
+        if forms is not None:
+            lines.append(forms)
+        elif shown.formula:
+            lines.append(ft.Text(shown.formula))
+        lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in shown.rows]
+        content.controls = lines
+
+    def changed(form: str) -> None:
+        again = on_form(form) if on_form is not None else None
+        if again is not None:
+            fill(again)
+            _update(content)
+
+    fill(report)
     dialog = ft.AlertDialog(
         title=ft.Text(model.TITLE),
-        content=ft.Column(lines, tight=True, spacing=4, scroll=ft.ScrollMode.AUTO),
+        content=content,
         actions=[ft.TextButton(label, on_click=lambda _, act=act: act()) for label, act in buttons],
         on_dismiss=lambda _: on_dismiss(),
     )

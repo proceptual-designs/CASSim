@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import math
+from decimal import Decimal
 from fractions import Fraction
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -30,17 +32,19 @@ def rows(report: model.Report) -> dict[str, str]:
 
 
 def test_one_variable_rows_in_the_device_order_with_school_quartiles() -> None:
-    """FR-STAT-001: the order of How Do I p. 59; Q1 and Q3 are the medians of the halves."""
+    """FR-STAT-001: the order of How Do I p. 59; Q1 and Q3 are the medians of the halves.
+    Check 5 AG1 (emulator): every mode has its own `Mode` row, with no ▶ModeStat."""
     report = model.one_variable(SQUARES)
     assert [label for label, _ in report.rows] == [
         "x̄", "Σx", "Σx²", "σx", "sx", "n", "minX", "Q₁", "Med", "Q₃", "maxX",
-        "Mode", "ModeN", "ModeF",
+        *["Mode"] * 8, "ModeN", "ModeF",
     ]  # fmt: skip
     found = rows(report)
     assert (found["x̄"], found["Σx"], found["Σx²"], found["n"]) == ("25.5", "204", "8772", "8")
     assert (found["Q₁"], found["Med"], found["Q₃"]) == ("6.5", "20.5", "42.5")
     assert (found["σx"], found["sx"]) == ("21.12463", "22.58318")
-    assert found["Mode"] == "▶ModeStat"  # every value a mode: they go to ModeStat
+    modes = [value for label, value in report.rows if label == "Mode"]
+    assert modes == ["1", "4", "9", "16", "25", "36", "49", "64"]
     assert (found["ModeN"], found["ModeF"]) == ("8", "1")
 
 
@@ -103,6 +107,24 @@ def test_each_regression_shows_its_rows(command: str, labels: list[str]) -> None
     assert report.formula == model.REGRESSIONS[command][0]
 
 
+def test_sinusoidal_reg_on_line_like_data_matches_the_emulator() -> None:
+    """Check 5 AG3 (FR-STAT-002): b stops at π/20, not a huge flat wave (a was 84576.694);
+    Sinusoidal and Logistic show MSe and no r, abExponential shows r."""
+    report = model.regression("Sinusoidal Reg", LINE_X, LINE_Y)
+    assert report.rows == (
+        ("a", "13.311916"), ("b", "0.1570796"), ("c", "-0.715757"), ("d", "9.1710411"),
+        ("MSe", "0.0282358"),
+    )  # fmt: skip
+    assert [label for label, _ in model.regression("abExponential Reg", LINE_X, LINE_Y).rows][
+        2
+    ] == "r"
+    assert "r" not in rows(model.regression("Logistic Reg", LINE_X, LINE_Y))
+    xs = [Fraction(x) for x in range(13)]  # a real wave is still found
+    ys = [Fraction(3 * math.sin(0.5 * float(x) + 1) + 2) for x in xs]
+    wave = rows(model.regression("Sinusoidal Reg", xs, ys))
+    assert (wave["a"], wave["b"], wave["c"], wave["d"]) == ("3", "0.5", "1", "2")
+
+
 def test_exponential_forms_agree() -> None:
     """a·e^(b·x) and a·b^x are the same curve: b is ln of the other's b."""
     e_form = rows(model.regression("Exponential Reg", LINE_X, LINE_Y))
@@ -139,14 +161,18 @@ def test_too_few_data_and_mismatched_lists_are_errors() -> None:
         (92776.8143, "92776.814"),
         (0.0027465, "2.7465ᴇ-3"),
         (-0.00395, "-3.95ᴇ-3"),
+        (0.0064814815, "6.4815ᴇ-3"),  # check 5 AG3: the exponent takes the mantissa's room
+        (0.0010087412, "1.0087ᴇ-3"),
+        (Decimal("7.1512e-509"), "7.15ᴇ-509"),  # check 5 AG12: beyond a float
         (177.8, "177.8"),
         (Fraction(51, 2), "25.5"),
         (9.999999999, "10"),
         (math.nan, "Undefined"),
     ],
 )
-def test_results_show_nine_characters(value: float | Fraction, text: str) -> None:
-    """How Do I pp. 59, 144 and UG p. 138: `0.9243376`, `-1221.535`, `2.7465ᴇ-3`."""
+def test_results_show_nine_characters(value: float | Fraction | Decimal, text: str) -> None:
+    """How Do I pp. 59, 144 and UG p. 138: `0.9243376`, `-1221.535`, `2.7465ᴇ-3`; the ᴇ form
+    is 9 characters too (emulator, check 5 AG3 and AG12; FR-STAT-002)."""
     assert model.shown(value) == text
 
 
@@ -179,15 +205,16 @@ def test_the_cursor_and_the_edit_lines_label() -> None:
 
 
 def test_set_calculation_fields() -> None:
-    """UG p. 134: XList, YList, Freq, Copy Formula, Copy Residual; Linear Reg's form first."""
+    """UG p. 134: XList, YList, Freq, Copy Formula, Copy Residual. Linear Reg's form is on the
+    results, not here (check 5 AG3)."""
     editor = model.StatEditor()
     one = model.calc_fields(editor, model.ONE_VARIABLE)
     assert [(f.label, f.default) for f in one] == [("XList", "list1"), ("Freq", "1")]
     linear = model.calc_fields(editor, "Linear Reg")
     assert [f.label for f in linear] == [
-        "Formula", "XList", "YList", "Freq", "Copy Formula", "Copy Residual",
+        "XList", "YList", "Freq", "Copy Formula", "Copy Residual",
     ]  # fmt: skip
-    assert linear[2].default == "list2"
+    assert linear[1].default == "list2"
 
 
 def test_calculate_uses_a_frequency_list() -> None:
@@ -197,7 +224,7 @@ def test_calculate_uses_a_frequency_list() -> None:
     assert rows(report)["n"] == "4"
     assert rows(report)["x̄"] == "1.75"
     assert editor.last is report  # DispStat shows it again
-    editor.items["list3"] = ["a"]
+    editor.items["list3"] = ["{1,2}"]
     with pytest.raises(ValueError, match="Invalid data type"):
         model.calculate(editor, model.ONE_VARIABLE, {"xlist": "list3", "freq": "1"})
 
@@ -336,6 +363,38 @@ def test_a_regression_copies_its_formula_to_a_graph_line() -> None:
     assert app.graph.named("y1").expression == "2·x+1"
     type_entry(app, "y1(10)")
     assert app.area.pairs[-1].text == "21"
+
+
+def test_linear_regs_form_is_chosen_on_the_results_and_remembered() -> None:
+    """Check 5 AG3 and AG9 (FR-STAT-002): the results' drop-down works Linear Reg out again in
+    the other form; the next Linear Reg and its Copy Formula use it."""
+    app = started()
+    type_entry(app, "{1,2,3,4,5,6}=>list1")
+    type_entry(app, "{2.1,3.9,6.2,7.8,10.1,12.2}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    page: Any = app.page
+    app.stat.open_calc("Linear Reg")
+    page.dialogs[-1].actions[-1].on_click(None)
+    run(app)
+    results = page.dialogs[-1]
+    forms = results.content.controls[1]
+    assert forms.value == "y=a·x+b"
+    assert [option.key for option in forms.options] == list(model.LINEAR_FORMS)
+    forms.value = "y=a+b·x"
+    forms.on_select(SimpleNamespace(control=forms))
+    assert app.stat.report is not None
+    assert (rows(app.stat.report)["a"], rows(app.stat.report)["b"]) == ("-0.02", "2.02")
+    assert results.content.controls[1].value == "y=a+b·x"
+    assert results.content.controls[2].value == "a =-0.02"
+    app.stat.close_report()
+    app.stat.open_calc("Linear Reg")
+    dialog = page.dialogs[-1]
+    copy = next(b for b in dialog.content.controls if getattr(b, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert app.graph.named("y1").expression == "-0.02+2.02·x"
 
 
 def test_the_handheld_view_draws_the_editor_and_the_result_box() -> None:
@@ -546,3 +605,154 @@ def test_a_tap_below_a_lists_end_selects_the_cell_after_it() -> None:
     type_cell(app, "9")
     assert app.stat.editor.items["list1"] == ["1", "2", "9"]
     assert app.stat.editor.row == 3
+
+
+def test_insert_cell_delete_column_and_close_list() -> None:
+    """Check 5 AG4 (FR-STAT-001): Insert Cell puts in Undefined; Delete Column empties the
+    column and keeps its name; Close List leaves an empty name cell and keeps the list, which
+    its name brings back."""
+    app = started()
+    type_entry(app, "{1,2,3}=>list1")
+    type_entry(app, "{4,5}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 1)
+    app.stat.menu("insert_cell")
+    run(app)
+    assert app.stat.editor.items["list1"] == ["1", "Undefined", "2", "3"]
+    app.stat.tap(1, 0)
+    app.stat.menu("delete_column")
+    run(app)
+    assert app.stat.editor.names[1] == "list2"
+    assert app.stat.editor.items["list2"] == []
+    app.stat.tap(0, 0)
+    app.stat.menu("close_list")
+    run(app)
+    assert app.stat.editor.names[0] == ""
+    assert ("", "") not in model.list_choices(app.stat.editor)
+    type_entry(app, "list1")
+    assert app.area.pairs[-1].text == "{1,Undefined,2,3}"  # the variable is kept
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 0)
+    type_cell(app, "7")  # nothing to type into
+    assert app.stat.editor.names[0] == ""
+    app.stat.tap(0, NAME)
+    type_cell(app, "list1")
+    assert app.stat.editor.items["list1"] == ["1", "Undefined", "2", "3"]
+
+
+def test_a_list_can_be_shown_in_two_columns() -> None:
+    """Check 5 AG5 (FR-STAT-001): list2 typed in list1's name cell while list2 is shown is no
+    error; both columns show list2, and a change in one shows in the other."""
+    app = started()
+    type_entry(app, "{4,5}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, NAME)
+    type_cell(app, "list2")
+    shell: Any = app.shell
+    assert not shell.notices or shell.notices[-1][1] != "Invalid name"
+    assert app.stat.editor.names[:2] == ["list2", "list2"]
+    app.stat.tap(0, 0)
+    type_cell(app, "9")
+    assert app.stat.editor.shown_item("list2", 0) == "9"  # the one list, in both columns
+    assert [n for n, _ in model.list_choices(app.stat.editor)][:2] == ["list2", "list3"]
+
+
+def test_a_typed_decimal_stays_a_decimal_in_standard() -> None:
+    """Check 5 AG6 (FR-STAT-001): in Standard a cell typed `1.5` stays 1.5 (not 3/2), `1/3+1`
+    gives 4/3, and a list stored from Main shows its decimals as fractions (2.1 as 21/10)."""
+    assert model.list_text(["1.5", "-2.5ᴇ-3", "1/3+1", "21/10"]) == (
+        "{approx(1.5),approx(-2.5ᴇ-3),1/3+1,21/10}"
+    )
+    app = started()
+    type_entry(app, "{2.1,3}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.editor.items["list2"] == ["21/10", "3"]
+    for text in ("1.5", "1/3+1", "2"):
+        type_cell(app, text)
+    assert app.stat.editor.items["list1"] == ["1.5", "4/3", "2"]  # 1.5 kept on a later store
+    report = model.calculate(app.stat.editor, model.ONE_VARIABLE, {"xlist": "list1"})
+    assert rows(report)["Σx"] == "4.8333333"
+
+
+def test_the_emulators_messages_and_a_two_point_regression() -> None:
+    """Check 5 AG7 (FR-STAT-002): lists of different lengths are Invalid Dimension, a list
+    holding `x` is Undefined Variable, and two points calculate with MSe left blank."""
+    editor = model.StatEditor(
+        items={"list1": ["1", "2", "3"], "list2": ["3", "5"], "list3": ["1", "x"]}
+    )
+    with pytest.raises(ValueError, match=r"^Invalid Dimension$"):
+        model.calculate(editor, model.TWO_VARIABLE, {"xlist": "list1", "ylist": "list2"})
+    with pytest.raises(ValueError, match=r"^Undefined Variable$"):
+        model.calculate(editor, model.ONE_VARIABLE, {"xlist": "list3"})
+    two = model.regression("Linear Reg", [Fraction(0), Fraction(1)], [Fraction(1), Fraction(3)])
+    assert two.rows == (("a", "2"), ("b", "1"), ("r", "1"), ("r²", "1"), ("MSe", ""))
+
+
+def test_typing_on_a_selected_cell_replaces_its_entry() -> None:
+    """Check 5 AG11 (FR-STAT-001): a cell holding 3, selected, then 1 on the keypad gives 1,
+    not 31. The entry shows faintly in the empty edit line; EXE alone keeps it, Backspace edits
+    it."""
+    from cassim.devices.classpad import keyboards as kb  # noqa: PLC0415
+
+    app = started()
+    type_entry(app, "{3,5}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    view = app.stat
+    view.tap(0, 0)
+    assert (view.line.value, view.line.hint_text, view.fresh) == ("", "3", True)
+    view.press(kb.Key("1", "1"))
+    assert (view.line.value, view.line.hint_text) == ("1", None)
+    view.exe()
+    run(app)
+    assert view.editor.items["list1"] == ["1", "5"]
+    assert view.line.hint_text == "5"  # the next cell's entry
+    view.exe()  # EXE alone keeps it and moves down
+    run(app)
+    assert view.editor.items["list1"] == ["1", "5"]
+    assert view.editor.row == 2
+    view.tap(0, 1)
+    view.press(kb.Key("⌫", action=kb.BACKSPACE))
+    assert view.line.value == ""  # 5 put in the line, then its last character deleted
+    view.press(kb.Key("7", "7"))
+    view.exe()
+    run(app)
+    assert view.editor.items["list1"] == ["1", "7"]
+    view.tap(0, NAME)
+    assert view.line.hint_text == "list1"
+
+
+def test_an_exponential_reg_with_a_beyond_a_float_calculates_and_graphs() -> None:
+    """Check 5 AG12 (FR-STAT-002): years 2000 to 2005 give a = 7.15ᴇ-509, not Invalid data;
+    the fit is kept in logs, and the copied formula carries ln a in the power so it graphs."""
+    xs = [Fraction(x) for x in range(2000, 2006)]
+    ys = [Fraction(y) for y in (3, 5, 9, 16, 30, 55)]
+    report = model.regression("Exponential Reg", xs, ys)
+    assert report.rows == (
+        ("a", "7.15ᴇ-509"), ("b", "0.5855499"), ("r", "0.9995229"), ("r²", "0.999046"),
+        ("MSe", "1.4324ᴇ-3"),
+    )  # fmt: skip
+    assert report.equation.startswith("ⅇ^(0.5855499152")
+    assert report.curve is not None
+    assert math.isclose(report.curve(2003), 16.563, rel_tol=1e-4)
+    ab = rows(model.regression("abExponential Reg", xs, ys))
+    assert (ab["a"], ab["b"], ab["r"]) == ("7.15ᴇ-509", "1.7959784", "0.9995229")
+    app = started()
+    type_entry(app, "{2000,2001,2002,2003,2004,2005}=>list1")
+    type_entry(app, "{3,5,9,16,30,55}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.open_calc("Exponential Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    copy = next(b for b in dialog.content.controls if getattr(b, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    compiled = app.graph.named("y1").compiled
+    assert compiled is not None
+    assert math.isclose(compiled(2003.0), 16.563, rel_tol=1e-4)  # the graph's floats draw it

@@ -187,7 +187,8 @@ class Drawn:
 
 def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
     """The StatGraphs whose Draw is On, with their lists' data. Raises ValueError with the
-    device's kind of message when a list will not do (a guess at the wording, AH6)."""
+    device's kind of message when a list will not do (a guess at the wording, AH6; lists of
+    different lengths are the emulator's Invalid Dimension, check 5 AH7)."""
     found: list[Drawn] = []
     for number, graph in enumerate(graphs, start=1):
         if not graph.draw:
@@ -195,7 +196,7 @@ def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
         xs = _list(columns, graph.xlist)
         weights = None if graph.freq == FREQ_ONE else _list(columns, graph.freq)
         if weights is not None and len(weights) != len(xs):
-            raise ValueError("Dimension mismatch")
+            raise ValueError("Invalid Dimension")
         if graph.kind in ONE_LIST:
             repeated = _repeat(xs, weights)
             if not repeated:
@@ -204,7 +205,7 @@ def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
             continue
         ys = _list(columns, graph.ylist)
         if len(xs) != len(ys):
-            raise ValueError("Dimension mismatch")
+            raise ValueError("Invalid Dimension")
         if not xs:
             raise ValueError("Too few data")
         found.append(Drawn(number, graph, tuple(map(float, xs)), tuple(map(float, ys))))

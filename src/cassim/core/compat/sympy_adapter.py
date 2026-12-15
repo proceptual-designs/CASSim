@@ -3702,10 +3702,13 @@ def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
     return sp.Integer(poly.total_degree() if variable is None else poly.degree(variable))
 
 
-def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list[Raw]]:
+def matrix_ref(
+    rows: list[list[Raw]], tolerance: Raw | None = None, *, largest: bool = True
+) -> list[list[Raw]]:
     """Row echelon form as the Nspire gives it: down each column the row with the largest
     entry in size is swapped up (partial pivoting), its row divided to make the entry 1, and
-    the entries below cleared.
+    the entries below cleared. With `largest` False the first row with a nonzero entry is
+    taken instead, as the ClassPad does (`[[1,2,3][4,5,6]]` gives `[[1,2,3][0,1,2]]`).
 
     A matrix with a decimal in it is worked in decimals, and an entry smaller in size than
     the tolerance counts as zero (the Reference Guide's Tol): `tolerance` if given, else
@@ -3721,6 +3724,10 @@ def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list
         if top >= height:
             break
         sizes = [(_size(matrix[row, column]), row) for row in range(top, height)]
+        if not largest:  # the first entry that is not zero
+            sizes = [
+                pair for pair in sizes if pair[0] != 0 and (smallest is None or pair[0] > smallest)
+            ][:1] or [(0, top)]
         best, pivot = max(sizes, key=lambda pair: pair[0])
         if best == 0 or (smallest is not None and best <= smallest):
             continue
