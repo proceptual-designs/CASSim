@@ -316,3 +316,13 @@ def test_the_densities_agree_with_mpmath(df: float) -> None:
         assert mine.inv_f(area, df, 7) == pytest.approx(exact.inv_f(area, df, 7), rel=1e-9)
         assert mine.inv_norm(area, 3, 2) == pytest.approx(exact.inv_norm(area, 3, 2), rel=1e-12)
     assert mine.norm_cdf(8, 9, 0, 1) == pytest.approx(exact.norm_cdf(8, 9, 0, 1), rel=1e-9)
+
+
+def test_the_symmetric_inverses_at_half_the_area_are_the_centre_exactly() -> None:
+    """Review fix: invNorm and invT at area 0.5 give the centre, not a tiny -6.96ᴇ-17
+    (FR-STAT-004)."""
+    from cassim.devices.classpad import densities  # noqa: PLC0415
+
+    assert densities.inv_norm(0.5, 0, 1) == 0
+    assert densities.inv_norm(0.5, 3, 2) == 3
+    assert densities.inv_t(0.5, 5) == 0
