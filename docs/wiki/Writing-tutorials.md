@@ -126,8 +126,8 @@ Save this as `quadratics.c.cassim`:
 | Field | What it holds |
 |---|---|
 | `course` | The settings: `"methods"` (the default), `"specialist"`, `"general"` or `"none"`. |
-| `pages` | Noether: `["calculator"]` or `["graphs"]`. Cauchy: `["calculator"]` (Main) or `["graph"]` (Graph & Table). |
-| `data` | Functions already drawn, by name: `{"f1": "x^2-4*x-5"}` (Noether) or `{"y1": "x^2-2x-3"}` (Cauchy). |
+| `pages` | Noether: the pages of Problem 1 in order, from `"calculator"`, `"graphs"`, `"spreadsheet"` (Lists & Spreadsheet) and `"statistics"` (Data & Statistics); the lesson opens on the first. Cauchy: `["calculator"]` (Main) or `["graph"]` (Graph & Table). |
+| `data` | Functions already drawn, by name: `{"f1": "x^2-4*x-5"}` (Noether) or `{"y1": "x^2-2x-3"}` (Cauchy). On Noether, lists instead: `{"hours": "{1,2,4}", "score": "{42,47,58}"}` fills columns A, B, ... of the first Lists & Spreadsheet page, named. |
 | `window` | Noether's graph window: `[x min, x max, y min, y max]`. |
 
 ### A step
@@ -148,7 +148,7 @@ Save this as `quadratics.c.cassim`:
 | `soft` | Cauchy only: press a key on a soft keyboard, showing its tab first | `{"soft": "√", "tab": "Math1"}` |
 | `menu` | Choose from a menu by its labels; the app finds the numbers | `{"menu": ["Algebra", "Solve"]}` |
 | `type` | Make the entry line read this, by any keys | `{"type": "solve(x+5=2,x)"}` |
-| `tap` | Tap a named place: a dialog's OK, a status word, a toolbar button | `{"tap": "OK"}` |
+| `tap` | Tap a named place: a dialog's OK, a status word, a toolbar button; on Noether also `Slider ▶` and `Slider ◀`, a step of the Graphs page's slider (dragging it does the same) | `{"tap": "OK"}` |
 | `fill` | Put text in a dialog's box, by its label | `{"fill": "XMin", "text": "-4"}` |
 | `point` | Tap the graph at a point (not available yet) | `{"point": [1, 2]}` |
 
@@ -177,6 +177,12 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `window=-4,8,-12,10` | the graph window is this |
 | `point=(2,-9)` | Analyze Graph has marked this point |
 | `table=0,1` | the function table shows, starting at 0 in steps of 1 (`table` alone: any table) |
+| `slider:a=2` | the Graphs page's slider for a is at 2 |
+| `page=statistics` | this kind of page is showing (`calculator`, `graphs`, `spreadsheet`, `statistics`) |
+| `cell:E3=4.84` | this Lists & Spreadsheet cell shows this |
+| `plot:x=hours` | the Data & Statistics plot has this list on its x-axis (`plot:y` for the y-axis) |
+| `plot:type=Box Plot` | the plot is of this type: `Dot Plot`, `Box Plot`, `Histogram`, `Scatter Plot`, ... |
+| `plot:regression=LinRegMx` | the plot shows this regression (`LinRegMx`, `LinRegBx`, `MedMed`, `QuadReg`, ...) |
 
 | Cauchy | Passes when |
 |---|---|
