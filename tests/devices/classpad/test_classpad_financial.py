@@ -502,3 +502,18 @@ def test_delete_page_shows_the_next_page_and_clear_all_asks_first() -> None:
     assert app.fin.book.page is None
     labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
     assert "Compound Interest" in labels  # the menu window
+
+
+def test_mains_commands_do_not_follow_the_apps_days_in_year() -> None:
+    """FR-FIN-001, ClassPad check 5 AO12: with 360 days in the Financial app's Format, Main
+    still counts 358 days and `simpInt(730,5,-3000)` is still +300."""
+    from tests.devices.classpad.test_classpad_main import type_entry  # noqa: PLC0415
+
+    app = opened()
+    app.fin.book.defaults[model.DAYS] = "360"
+    app.fin.add(model.DAY_COUNT)
+    app.show_app("main")
+    run(app)
+    type_entry(app, "simpInt(730,5,-3000)")
+    type_entry(app, "dayCount(1,1,2026,12,25,2026)")
+    assert [pair.text for pair in app.area.pairs[-2:]] == ["300", "358"]
