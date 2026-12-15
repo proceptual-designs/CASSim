@@ -764,8 +764,8 @@ class Tutorials:
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key, the menu's path, or the next character."""
         match target.act:
-            case Menu(path):
-                return " ▸ ".join(path)
+            case Menu(path):  # only the next item to choose: the menus open so far are passed
+                return panel.short_label(path[min(self.app.menus_open, len(path) - 1)])
             case Type():
                 label = self._typing(target)[1]
                 return label if len(label) > 1 else _DEVICE_CHARS.get(target.char, target.char)

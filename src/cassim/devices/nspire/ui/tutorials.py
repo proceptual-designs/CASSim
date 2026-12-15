@@ -19,6 +19,7 @@ from cassim.app.math_canvas import draw
 from cassim.app.my_tutorials import MyTutorials
 from cassim.device.editor_ast import result_row
 from cassim.device.lessons import Fill, Key, Menu, Mode, Progress, Tap, Target, Type, Waiting
+from cassim.device.menu import MenuState, item_keys
 from cassim.devices.nspire import lessons
 from cassim.devices.nspire.ui.state import Mode as View
 
@@ -32,6 +33,22 @@ GAP = panel.GAP
 EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
 KEYPAD_NAMES = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
+
+
+def _next_item(menu: MenuState, path: tuple[str, ...]) -> str:
+    """The Next chip while a menu is open: the item of `path` that the open level lists (the
+    one at the open depth, else the furthest along, as a submenu may open another menu), with
+    the key that chooses it, its label shortened to fit a phone (Simon, 2026-12-16: the whole
+    path overflowed the tab)."""
+    level = menu.level.item
+    keys = item_keys(level)
+    labels = [item.label for item in level.items]
+    depth = min(len(menu.levels) - 1, len(path) - 1)  # the path's item at this depth first
+    for label in (path[depth], *reversed(path)):
+        if label in labels:
+            key = "" if level.columns or level.jump else keys[labels.index(label)]
+            return f"{key} {panel.short_label(label)}".strip()
+    return panel.short_label(path[depth])
 
 
 def _safe_update(control: ft.Control) -> None:
@@ -166,16 +183,17 @@ class Tutorials:
         match act:
             case Menu(path) if state.menu is None or not state.menu.open:
                 text = lessons.menu_key(state, path)
-            case Menu(path):
-                numbers = lessons.menu_numbers(state, path)
-                text = "  ".join(f"{n} {label}" for n, label in zip(numbers, path, strict=True))
+            case Menu(path):  # the menu is open: only the next item to choose
+                assert state.menu is not None
+                text = _next_item(state.menu, path)
             case Type() if run is not None and run.leaves(target.char):
                 text = "▶"
             case Type():
                 press = run.press() if run is not None else None
                 text = press.label if press is not None and press.label else target.char
-            case Fill(field, value):
-                text = f"{field}: {value}"
+            case Fill(field, value):  # the box's name short, as the menus' (no "(Optional)")
+                name = field.split(" (", 1)[0]
+                text = f"{panel.short_label(name, 12)}: {value}"
             case Tap(name):
                 text = name
             case Key(name):

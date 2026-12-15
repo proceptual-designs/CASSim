@@ -208,10 +208,12 @@ def menu_numbers(state: AppState, path: tuple[str, ...]) -> list[str]:
 # The keys whose lists a typing step takes words and symbols from, in the order Guide me looks
 # in them: sin is chosen from the trig key's list, not spelt out, as a lesson's words say
 # (Simon, 2026-12-16: the trig and π▸ keys were refused in a typing step)
-LIST_KEYS = ("pi", "ctrl+=", "trig", "punct")
+LIST_KEYS = ("pi", "ctrl+=", "trig", "punct", "var")
 # The lists a typing step lets a student open, to choose what types: those above, and the
 # templates and the Catalog, which hold the same and more
-TYPING_LISTS = frozenset({"symbols", "relations", "trig", "punctuation", "templates", "catalog"})
+TYPING_LISTS = frozenset(
+    {"symbols", "relations", "trig", "punctuation", "variables", "templates", "catalog"}
+)
 # Text no key types by itself: the chord or key that does
 CHORDS = {":=": "ctrl+templates", "ⅇ^": "exp", "√": "ctrl+square", "[": "ctrl+(", "{": "ctrl+)"}
 _CLOSERS = "]}"  # the closer of a pair no key types: ▶ goes past it
@@ -251,6 +253,8 @@ def _from_list(state: AppState, rest: str, before: str) -> Press | None:
     for key in LIST_KEYS:
         for index, item in enumerate(list_items(state, key)):
             text = item_text(item)
+            if key == "var" and "." not in text:
+                continue  # a result's name (`stat.r`) is chosen from var; a letter is typed
             if text and rest.startswith(text) and len(text) > longest:
                 best, longest = Press(key, index, item.label), len(text)
     return best

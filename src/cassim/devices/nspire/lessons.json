@@ -1781,7 +1781,7 @@
           "done": {"holds": "page=calculator"}
         },
         {
-          "say": "Type stat.Q3X-stat.Q1X and press [enter].",
+          "say": "Press [var] and choose stat.Q3X, type −, press [var] and choose stat.Q1X, then press [enter].",
           "do": [{"type": "stat.Q3X-stat.Q1X"}, {"key": "enter"}],
           "done": {"result": "10.5"},
           "why": "The interquartile range is Q3 − Q1 = 25.5 − 15. The quartiles are the medians of the lower and upper halves, leaving out the median when n is odd.",
@@ -1897,10 +1897,10 @@
           "why": "Both pages are in the same Problem, so the Calculator can use the results."
         },
         {
-          "say": "Type stat.r and press [enter].",
+          "say": "Press [var], choose stat.r and press [enter].",
           "do": [{"type": "stat.r"}, {"key": "enter"}],
           "done": {"result": "0.99752005"},
-          "why": "r is close to 1: a strong, positive, linear association. stat. lists every result: press [var] to see them.",
+          "why": "r is close to 1: a strong, positive, linear association. Every result of the regression is in the [var] list, named stat. and its letter; typing stat.r works too.",
           "expect": "0.99752005"
         },
         {

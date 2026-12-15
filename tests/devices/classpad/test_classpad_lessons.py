@@ -588,6 +588,9 @@ def test_a_solve_challenge_takes_the_solutions_in_any_order_and_in_decimal_mode(
     assert not run.same_value("{x=1}", "{x=-3/2,x=1}")
 
 
+CHIP_MOST = 24  # characters: the Next chip on the tucked tab fits a phone (Simon, 2026-12-16)
+
+
 def _guided(app: ClassPadApp) -> str:
     """The open lesson worked through in Guide me, every typing step by what glows: a key on
     the keypad or the keyboard showing, else the tab whose keyboard has it (or CAPS), which is
@@ -599,6 +602,9 @@ def _guided(app: ClassPadApp) -> str:
         act = session.next_act
         if session.finished or act is None:
             return "" if session.finished else f"step {session.step + 1} waits for nothing"
+        chip = app.tutorials.target_text(target) if (target := session.target()) else ""
+        if len(chip) > CHIP_MOST:
+            return f"step {session.step + 1}: the Next chip {chip!r} is too long for a phone"
         if not isinstance(act, Type):
             do(app, act)
             continue

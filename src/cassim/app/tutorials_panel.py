@@ -79,6 +79,16 @@ class Shown:
     feedback_ok: bool = False
 
 
+CHIP_LABEL = 18  # the most of a menu item's label the Next chip shows (Simon, 2026-12-16)
+
+
+def short_label(label: str, room: int = CHIP_LABEL) -> str:
+    """A menu item's label for the Next chip, which must fit a phone: no trailing `…` (the
+    dialog it opens is no news), and a long label cut short with one."""
+    label = label.removesuffix("…").rstrip()
+    return label if len(label) <= room else label[: room - 1].rstrip() + "…"
+
+
 def lesson_shown(shown: Shown) -> Lesson | None:
     """The lesson the picker is on: the open one, else the first."""
     by_id = {lesson.id: lesson for lesson in shown.lessons}
