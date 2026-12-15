@@ -286,8 +286,8 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-001 | Must | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-002 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-003 | Should | `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 10 more |
+| FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_key_history.py`, `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 12 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | NFR-PERF-006 | Should | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py`, `tests/devices/nspire/test_sheet_view.py` |

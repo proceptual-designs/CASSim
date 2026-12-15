@@ -124,3 +124,61 @@ def test_a_lesson_takes_the_right_keys_a_step_at_a_time(browser: Browser, site) 
         assert app.until("step", "2"), app.logs
     finally:
         page.close()
+
+
+# Keys whose faces the default font lacks, a few from each family of layouts: the layout's name
+# in the calculators' menu and its id, then each key's spoken name and face.
+UNUSUAL_KEYS = (
+    ("fx-82", "fx82", (("Exact or decimal", "S⇔D"), ("Reciprocal", "x⁻¹"))),
+    ("SX-II", "sx2", (("Fraction or decimal", "F↔D"), ("Power", "xʸ"))),
+    ("TI-30X", "ti30xs", (("Toggle the answer", "◂▸"), ("Store", "sto▸"), ("Ten to", "×10ⁿ"))),
+)
+
+
+def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> None:
+    """FR-FX-UI-005: in Computer view each key pressed shows in the key press history with its
+    face, and drawing it fetches no font the site lacks. The fx-82's S⇔D drew as S▯D there: the
+    browser went for a Chinese font, for ⇔, that the site does not ship (Simon, 2026-12-16)."""
+    page = browser.new_page(viewport=VIEWPORT)
+    failed: list[str] = []
+    page.on(
+        "response",
+        lambda r: failed.append(r.url) if r.status >= 400 and "/fonts/" in r.url else None,
+    )
+
+    def chips(face: str) -> int:
+        """The texts on the page that read as `face` and are not the keypad's keys (buttons,
+        named otherwise): the history's chips, and any legend that reads the same."""
+        return page.evaluate(
+            """(face) => [...document.querySelectorAll("flt-semantics")].filter(
+                (n) => n.getAttribute("role") !== "button"
+                    && !n.querySelector("flt-semantics")
+                    && ((n.getAttribute("aria-label") || "").trim() === face
+                        || n.textContent.trim() === face)
+            ).length""",
+            face,
+        )
+
+    try:
+        app = ScientificPage(page, site[1])
+        menu = re.compile("^Calculator keys: choose a calculator")
+        for model, layout_id, keys in UNUSUAL_KEYS:
+            if layout_id != "fx82":  # the first calculator shown
+                page.get_by_role("button", name=menu).click()
+                item = page.get_by_role("button", name=re.compile(rf"{model}.*, off$"))
+                assert app.wait(lambda item=item: item.count() == 1), f"{model} not in the menu"
+                item.click()
+                assert app.until("model", layout_id), app.logs
+            before = set(failed)  # the page asks for one at start already (not for a key)
+            for name, face in keys:
+                key = page.get_by_role("button", name=re.compile(rf"^{re.escape(name)}\b"))
+                shown = chips(face)
+                key.first.click()
+                page.mouse.move(5, VIEWPORT["height"] - 5)  # away, so its tooltip goes
+                assert app.wait(lambda face=face, shown=shown: chips(face) > shown), (
+                    f"{model} {face}: no chip"
+                )
+            page.wait_for_timeout(1500)  # a missing glyph's font is fetched after the frame
+            assert set(failed) - before == set(), f"{model}: fonts the site lacks"
+    finally:
+        page.close()
