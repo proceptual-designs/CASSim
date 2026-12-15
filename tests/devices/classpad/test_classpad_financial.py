@@ -521,3 +521,23 @@ def test_mains_commands_do_not_follow_the_apps_days_in_year() -> None:
     type_entry(app, "simpInt(730,5,-3000)")
     type_entry(app, "dayCount(1,1,2026,12,25,2026)")
     assert [pair.text for pair in app.area.pairs[-2:]] == ["300", "358"]
+
+
+def test_mains_commands_do_not_follow_the_apps_payment_date() -> None:
+    """FR-FIN-001, ClassPad check 5 AO12: with Payment Date Beginning in the Financial app
+    (its own PMT is then -384.7323687), Main's `cmpdPmt` still gives the End value."""
+    from tests.devices.classpad.test_classpad_main import type_entry  # noqa: PLC0415
+
+    app = opened()
+    app.fin.book.defaults[model.PAYMENT] = "Begin"
+    app.fin.add(model.COMPOUND)
+    begin = app.fin.book.page
+    assert begin is not None
+    values: dict[str, model.Value] = {
+        "N": 60.0, "I%": 6.0, "PV": 20000.0, "FV": 0.0, "P/Y": 12.0, "C/Y": 12.0,
+    }  # fmt: skip
+    assert model.solve(begin, "PMT", values) == pytest.approx(-384.7323687)
+    app.show_app("main")
+    run(app)
+    type_entry(app, "cmpdPmt(60,6,20000,0,12,12)")
+    assert app.area.pairs[-1].text == "-386.6560306"
