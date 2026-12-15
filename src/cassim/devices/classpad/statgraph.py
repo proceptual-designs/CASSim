@@ -45,7 +45,9 @@ HISTOGRAM, MED_BOX, N_DIST, BROKEN = "Histogram", "MedBox", "NDist", "Broken"
 TYPES = (SCATTER, XY_LINE, NP_PLOT, HISTOGRAM, MED_BOX, N_DIST, BROKEN)
 ONE_LIST = frozenset({NP_PLOT, HISTOGRAM, MED_BOX, N_DIST, BROKEN})
 BINNED = frozenset({HISTOGRAM, BROKEN})  # they ask Set Interval
-MARKS = ("square", "cross", "dot", "point")  # Mark's drop-down (p. 131)
+MARKS = ("square", "cross", "dot", "point")  # Mark's drop-down (p. 131), as kept
+# and as shown: square, cross, large dot, dot (check 5 AH1)
+_MARK_LABELS = {"dot": "large dot", "point": "dot"}
 _MARKERS = {"square": Marker.SQUARE, "cross": Marker.CROSS, "dot": Marker.DOT, "point": Marker.DOT}
 _MARK_SIZE = {"square": 6.0, "cross": 7.0, "dot": 5.0, "point": 2.5}
 ON, OFF = "On", "Off"
@@ -114,7 +116,9 @@ def setting_fields(graph: StatGraph, number: int, lists: Sequence[str]) -> tuple
         Field("xlist", "XList", _known(graph.xlist, lists), choices=names),
         Field("ylist", "YList", _known(graph.ylist, lists), choices=names),
         Field("freq", "Freq", graph.freq, choices=((FREQ_ONE, FREQ_ONE), *names)),
-        Field("mark", "Mark", graph.mark, choices=tuple((m, m) for m in MARKS)),
+        Field(
+            "mark", "Mark", graph.mark, choices=tuple((m, _MARK_LABELS.get(m, m)) for m in MARKS)
+        ),
         Field("outliers", "Show Outliers", "1" if graph.outliers else "0", toggle=True),
     )
 

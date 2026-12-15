@@ -49,6 +49,8 @@ def test_set_statgraphs_fields_and_their_values() -> None:
         "StatGraph", "Draw", "Type", "XList", "YList", "Freq", "Mark", "Show Outliers",
     ]  # fmt: skip
     assert [t for t, _ in fields[2].choices] == list(graphs.TYPES)
+    # check 5 AH1: Mark's list reads square, cross, large dot, dot
+    assert [label for _, label in fields[6].choices] == ["square", "cross", "large dot", "dot"]
     values = graphs.setting_values(graph, 2, model.LISTS)
     assert (values["graph"], values["draw"], values["kind"], values["xlist"]) == (
         "2", "On", "Histogram", "list3",
