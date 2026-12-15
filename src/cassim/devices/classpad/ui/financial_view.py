@@ -97,6 +97,17 @@ class FinancialView:
         px = host.plan.px if host.device else (lambda size: size)
         size = px(13)
         page = self.book.page
+        self.toolbar.visible = not host.device  # on the device, the toolbar shows tools()
+        if not host.device:
+            self.toolbar.controls = [
+                ft.OutlinedButton(
+                    content=tool.label,
+                    icon=tool.icon,
+                    disabled=tool.act is None,
+                    on_click=lambda _, act=tool.act: act and act(),
+                )
+                for tool in self.tools()
+            ]
         if page is None:
             self.body.controls = self._menu_window(size)
             return
@@ -347,17 +358,19 @@ class FinancialView:
                 if box.name != name:
                     values[box.name] = await self._read(page, box)
             answer = model.solve(page, name, values)
+            text = self._shown(answer)
         except model.FinanceError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             self.host.refresh()
             return False
-        if isinstance(answer, datetime.date):
-            text = model.show_date(answer, self.book.defaults[model.DATE_FORMAT])
-        else:
-            text = model.shown(answer)
         self._put(name, text)
         self.host.refresh()
         return True
+
+    def _shown(self, answer: model.Answer) -> str:
+        if isinstance(answer, datetime.date):
+            return model.show_date(answer, self.book.defaults[model.DATE_FORMAT])
+        return model.shown(answer)
 
     async def _read(self, page: model.Page, box: model.Box) -> model.Value:
         """A box's value: a number, a list of flows or a date; None if it is empty."""
@@ -371,7 +384,7 @@ class FinancialView:
         value = typed_number(text)
         if value is not None:
             return float(value)
-        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=False)
+        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
         found = None if result.error else typed_number(result.full or result.text)
         if found is None:
             raise model.FinanceError(model.ERROR)
@@ -379,7 +392,7 @@ class FinancialView:
 
     async def _flows(self, text: str) -> list[float]:
         """Cash: a list typed (`{-1000,500,600}`) or a list's name (`list1`)."""
-        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=False)
+        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
         shown = (result.full or result.text or "").strip()
         if result.error or not (shown.startswith("{") and shown.endswith("}")):
             raise model.FinanceError(model.ERROR)
