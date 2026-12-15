@@ -171,3 +171,18 @@ def test_a_relation_is_saved_and_drawn_again_when_opened() -> None:
     assert reopened is not None
     found = [entry for entry in reopened.functions if entry.kind == RELATION and entry.expression]
     assert [(entry.name, entry.symbol, entry.drawn) for entry in found] == [("rel1", "≥", True)]
+
+
+def test_a_relation_leaves_a_users_own_rel1_alone() -> None:
+    """Review: a relation was compiled as rel1 and then `DelVar rel1`, deleting a variable of
+    the user's by that name. It is compiled under an internal name."""
+    state, graphs = _graphs_page()
+    session = state.document.problems[0].session
+    session.eval("rel1:=7")
+    _menu(state, "3", "2")
+    entry = graphs.functions[graphs.active_index]
+    _type(state, "x*x+y*y=9")
+    state.key_event("Enter")
+    assert entry.drawn
+    assert session.is_defined("rel1")
+    assert [row.text for row in session.variables() if row.name == "rel1"] == ["7"]

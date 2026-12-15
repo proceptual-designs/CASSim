@@ -115,7 +115,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
 | FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
-| FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 1 more |
+| FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 2 more |
 | FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 25 more |
 | FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 6 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |

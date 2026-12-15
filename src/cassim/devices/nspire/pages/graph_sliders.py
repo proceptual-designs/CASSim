@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 from cassim.core.ast import Name, Node
 from cassim.core.builtin_names import is_builtin
 from cassim.core.parser import parse_expression
+from cassim.core.settings import variable_key
 from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.dialect.numbers import decimal_text
@@ -242,6 +243,15 @@ def _number(text: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def _typed(text: object) -> float:
+    """A number the dialog's check passed, as typed (`1ᴇ-1`, `−5`)."""
+    value = _number(str(text))
+    if value is None:
+        msg = f"not a number: {text!r}"
+        raise ValueError(msg)
+    return value
+
+
 def _problems(graphs: Graphs, values: Mapping[str, str], slider: Slider | None) -> list[str]:
     found = []
     variable = values.get("variable", "")
@@ -338,16 +348,16 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
         slider = Slider(str(values["variable"]), place=_spot(graphs, "insert"))
     old = slider.variable
     slider.variable = str(values["variable"])
-    slider.minimum = float(values["minimum"])
-    slider.maximum = float(values["maximum"])
+    slider.minimum = _typed(values["minimum"])
+    slider.maximum = _typed(values["maximum"])
     step = str(values.get("step", AUTOMATIC))
-    slider.step = None if step == AUTOMATIC else float(step)
+    slider.step = None if step == AUTOMATIC else _typed(step)
     digits = str(values.get("digits", DEFAULT_DIGITS))
     slider.digits = digits if digits in DIGITS else DEFAULT_DIGITS
     slider.minimized = values.get("minimized") == "1"
     slider.show_variable = values.get("show_variable") != "0"
     slider.show_scale = values.get("show_scale") != "0"
-    value = float(values["value"])
+    value = _typed(values["value"])
     # a value outside the range widens it (to check, AE2)
     slider.minimum, slider.maximum = min(slider.minimum, value), max(slider.maximum, value)
     slider.value = round(value, 12)
@@ -378,13 +388,30 @@ def dump(graphs: Graphs) -> list[dict[str, Any]]:
 
 
 def load(graphs: Graphs, saved: object) -> None:
-    """The page's sliders, their values put back in the Problem before its graphs are drawn."""
+    """The page's sliders, their values put back in the Problem before its graphs are drawn.
+    A variable the Problem has already (set on another page, decision 0031) keeps its value,
+    and the slider shows it when it is a number: the saved value is only the slider's own."""
     if not isinstance(saved, list):
         return
     for item in saved:
         slider = _loaded(item)
-        if slider is not None and find(graphs, slider.variable) is None:
+        if slider is None or find(graphs, slider.variable) is not None:
+            continue
+        if not graphs.session.is_defined(slider.variable):
             add(graphs, slider)
+            continue
+        known = _problem_value(graphs, slider.variable)
+        if known is not None:
+            slider.value = round(known, 12)
+            slider.minimum, slider.maximum = min(slider.minimum, known), max(slider.maximum, known)
+        graphs.sliders.append(slider)
+
+
+def _problem_value(graphs: Graphs, variable: str) -> float | None:
+    """The variable's value in the Problem, if it is a number."""
+    key = variable_key(graphs.session.settings, variable)
+    row = next((row for row in graphs.session.variables() if row.name == key), None)
+    return None if row is None else _number(row.text)
 
 
 def _loaded(item: object) -> Slider | None:

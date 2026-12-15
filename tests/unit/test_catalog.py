@@ -438,8 +438,47 @@ def test_ref_matches_the_reference_guides_example() -> None:
 
 
 @pytest.mark.parametrize(
+    ("line", "wanted"),
+    [
+        # a rounding residue is not a pivot: the last row is zero (Reference Guide: Tol)
+        ("ref([0.1,0.3;0.3,0.9])", "[1.,3.;0,0]"),
+        ("ref([1.,2,3;4,5,6;7,8,9])", "[1.,1.1428571,1.2857143;0,1.,2.;0,0,0]"),
+        # a Tol given is used; an exact matrix ignores it
+        ("ref([1.,2;2.,4.0000000000001],1@E-20)", "[1.,2.;0,1.]"),
+        ("ref([1.,2;2.,4.0000000000001])", "[1.,2.;0,0]"),
+        ("ref([1,2;3,4],0.1)", "[1,4/3;0,1]"),
+    ],
+)
+def test_ref_of_a_decimal_matrix_treats_entries_below_tol_as_zero(line: str, wanted: str) -> None:
+    """FR-CAT-001: for a matrix with decimals, entries smaller than Tol (default
+    5ᴇ-14·max(dim)·rowNorm) count as zero (Reference Guide, ref)."""
+    assert text(line) == wanted
+
+
+@pytest.mark.parametrize(
+    ("line", "wanted"),
+    [("polyQuotient(5,2)", "5/2"), ("polyRemainder(5,2)", "0"), ("polyCoeffs(5)", "{5}")],
+)
+def test_the_polynomial_tools_take_numbers(line: str, wanted: str) -> None:
+    """FR-CAT-001: a number is a polynomial of degree 0 (was an internal error)."""
+    assert text(line) == wanted
+
+
+@pytest.mark.parametrize(
     "line",
-    ["polyQuotient(sin(x),x)", "polyGcd(sin(x),x)", "polyCoeffs(1/x,x)", "rowSwap([1,2],1,3)"],
+    [
+        "polyQuotient(sin(x),x)",
+        "polyGcd(sin(x),x)",
+        "polyCoeffs(1/x,x)",
+        "rowSwap([1,2],1,3)",
+        "polyQuotient(x^2=1,x)",
+        "polyQuotient(x^2+1,x=2)",
+        "polyGcd(x=1,x)",
+        "polyCoeffs(x=1)",
+        "polyDegree(x=1)",
+    ],
 )
 def test_the_tools_refuse_what_is_not_theirs(line: str) -> None:
-    assert error(line) is not None
+    found = error(line)
+    assert found is not None
+    assert "Internal" not in found  # the device's own error, not a crash

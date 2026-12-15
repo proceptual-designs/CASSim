@@ -190,7 +190,8 @@ def column_augment(host: Host, args: list[Value]) -> Value:
 
 @eager("ref", 1, 2)
 def ref(host: Host, args: list[Value]) -> Value:
-    return matrix_of(cas.matrix_ref(raw_rows(args[0])))
+    tolerance = raw_of(args[1]) if len(args) > 1 else None
+    return matrix_of(cas.matrix_ref(raw_rows(args[0]), tolerance))
 
 
 def _norm(rows: list[list[Raw]]) -> Raw:
