@@ -16,7 +16,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 # ---- key names in a lesson's words --------------------------------------------------------------
 
@@ -416,6 +416,9 @@ class Session:
         self.hint = ""
         self.passed: bool | None = None  # Test me: the last Check's answer
         self._differs = False
+        # Told of every act the gate judges, with its verdict: the Tutorials box over a phone's
+        # screen tucks itself away at a key (SDD-17 section 3.3)
+        self.on_act: Callable[[Act, Verdict], None] | None = None
 
     # -- where it is ----------------------------------------------------------------------------
 
@@ -461,7 +464,14 @@ class Session:
     # -- the gate -------------------------------------------------------------------------------
 
     def allow(self, act: Act) -> Verdict:
-        """Whether `act` may run. A refusal leaves the calculator as it was and sets `hint`."""
+        """Whether `act` may run. A refusal leaves the calculator as it was and sets `hint`.
+        `on_act`, when set, hears of it."""
+        verdict = self._allow(act)
+        if self.on_act is not None:
+            self.on_act(act, verdict)
+        return verdict
+
+    def _allow(self, act: Act) -> Verdict:
         self.hint = ""
         if self.mode is Mode.TEST or self.finished:
             return Verdict.HARMLESS

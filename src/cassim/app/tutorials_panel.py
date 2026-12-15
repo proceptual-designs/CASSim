@@ -12,6 +12,7 @@ Tutorials box resizes. Words longer than the box scroll inside it.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import re
 from dataclasses import dataclass
@@ -25,11 +26,14 @@ from cassim.app.press import pressable
 from cassim.app.sizes import POINTER_TARGET, TOUCH_TARGET
 from cassim.device.lessons import (
     ALL_TOPICS,
+    Key,
     Lesson,
     Mode,
     Progress,
     Session,
+    Soft,
     Target,
+    Type,
     Waiting,
     in_topic,
     marked,
@@ -38,7 +42,7 @@ from cassim.device.lessons import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Coroutine, Sequence
 
     from cassim.app.theme import Theme
 
@@ -48,6 +52,9 @@ MIN_HEIGHT = 200.0  # beside a device
 OVER_WIDTH = 420.0  # the most the box takes over a device (a narrow window, a phone)
 MIN_OVER = 240.0  # over a device: the least height, when its screen is shorter
 GAP = 12  # between the device and the panel
+HINT_SECONDS = 3.0  # how long the tucked tab shows a refused act's hint
+PULSE_SECONDS = 0.22  # the tab's one pulse when a step or the lesson is done while it is tucked
+PULSE_SCALE = 1.06
 SPEEDS = (0.5, 1.0, 1.5, 2.0)  # Show me's, as the Scientific app's
 _MODES = ((Mode.GUIDE, "Guide me"), (Mode.SHOW, "Show me"), (Mode.TEST, "Test me"))
 _START = {Mode.GUIDE: "Start lesson", Mode.SHOW: "Play lesson", Mode.TEST: "Start test"}
@@ -528,19 +535,33 @@ def strip(shown: Shown, look: Look) -> list[ft.Control]:
     return [
         count,
         ft.Text("Next", size=12, color=theme.menu_hint),
-        ft.Container(
-            ft.Text(
-                look.target_text(target),
-                size=12,
-                color=theme.panel_accent,
-                weight=ft.FontWeight.BOLD,
-                no_wrap=True,
-            ),
-            border=ft.Border.all(1.5, theme.panel_accent),
-            border_radius=6,
-            padding=ft.Padding.symmetric(horizontal=6, vertical=1),
-        ),
+        _cap(look.target_text(target), theme),
     ]
+
+
+def _cap(text: str, theme: Theme) -> ft.Control:
+    """What to press, boxed as the tab draws it."""
+    return ft.Container(
+        ft.Text(
+            text,
+            size=12,
+            color=theme.panel_accent,
+            weight=ft.FontWeight.BOLD,
+            no_wrap=True,
+        ),
+        border=ft.Border.all(1.5, theme.panel_accent),
+        border_radius=6,
+        padding=ft.Padding.symmetric(horizontal=6, vertical=1),
+    )
+
+
+def refused(target: Target | None, target_text: Callable[[Target], str]) -> tuple[str, str]:
+    """What the tucked tab says for a refused act (SDD-17 section 3.3): the words, then what
+    to press instead ("Not that key: try", "trig"); empty when there is nothing to try."""
+    if target is None:
+        return "", ""
+    lead = "Not that key: try" if isinstance(target.act, (Key, Soft, Type)) else "Not that: try"
+    return lead, target_text(target)
 
 
 # ---- the box the panel sits in ------------------------------------------------------------------
@@ -568,7 +589,13 @@ class Frame:
     (SDD-17 section 3.3): the device keeps its full fit, and the box slides in from the right
     edge over the device's screen, leaving the keys free; hidden, a tab at the right edge shows
     the step and the next key, and a tap on it brings the box back. The grip then sets the
-    height. The sizes chosen are kept for the visit."""
+    height. The sizes chosen are kept for the visit.
+
+    During a lesson over the device (Simon, 2026-12-16) any calculator key the student presses
+    tucks the box away, so the screen can be seen (`pressed`); it comes back only when the
+    student taps the tab. Tucked, the tab says when a step or the lesson is done, with one short
+    pulse, and shows a refused act's hint for a moment. The device says which lesson is open
+    with `follow`."""
 
     def __init__(self, on_resized: Callable[[], None]) -> None:
         self.on_resized = on_resized
@@ -585,6 +612,14 @@ class Frame:
         self.revealed = True  # over the device: the box is in, not only its tab
         self._screen_busy = False  # a menu or dialog on the device's screen
         self._back_after = False  # the box stepped aside for it, and comes back after
+        self.session: Session | None = None  # the lesson open, from `follow`
+        self._seen_step = 0  # the step the student last saw, or pressed a key in
+        self._hint: tuple[str, str] = ("", "")  # a refused act, said on the tab for a moment
+        self._hints = 0  # bumped with each hint, so an old one's timer leaves a new one alone
+        self._notice = ""  # what the tab says of a finished step or lesson
+        self.pulses = 0  # how many times the tab has pulsed (one for each new notice)
+        self._strip: list[ft.Control] = []
+        self._theme: Theme | None = None
         self._drag_from: tuple[float, float, float, float] | None = None
         self.box = ft.Container(visible=False, padding=16, border_radius=12)
         self.grip_icon = ft.Icon(ft.Icons.DRAG_HANDLE, size=15)
@@ -655,6 +690,67 @@ class Frame:
         self.reveal(False)
         return True
 
+    # -- a lesson over the device -------------------------------------------------------------
+
+    def follow(self, session: Session | None) -> None:
+        """The lesson open now (None for none), told with every drawing. A new session (a start,
+        Back, Restart) starts with nothing to say on the tab."""
+        if session is not self.session:
+            self.session = session
+            self._seen_step = session.step if session is not None else 0
+            self._hint, self._notice = ("", ""), ""
+
+    def pressed(self, hint: tuple[str, str] = ("", "")) -> None:
+        """The student pressed a calculator key during a lesson (or chose from a menu or
+        toolbar; the device leaves out ctrl, shift and keyboard tabs on their own, taps in the
+        box and Back). Over the device a box in view tucks itself away so the screen can be
+        seen; it comes back only at the tab. `hint` is a refused act's ("Not that key: try",
+        "trig"), which the tab shows for a moment while the box is tucked."""
+        session = self.session
+        if session is None or not self.visible or self.beside:
+            return
+        self._seen_step = session.step
+        if self.revealed:
+            self.reveal(False)
+        if hint[0]:
+            self._hint = hint
+            self._hints += 1
+            self._later(self._hint_over, self._hints)
+        else:
+            self._hint = ("", "")
+        self._draw_tab()
+
+    async def _hint_over(self, which: int) -> None:
+        await asyncio.sleep(HINT_SECONDS)
+        if which == self._hints:
+            self.hint_over()
+
+    def hint_over(self) -> None:
+        """A refused act's hint has had its moment: the tab says the step again."""
+        self._hint = ("", "")
+        self._draw_tab()
+        _safe_update(self.tab)
+
+    def _later(self, work: Callable[..., Coroutine[object, object, None]], *args: object) -> None:
+        """Run `work` on the page (not when the tab is on none: a test)."""
+        try:
+            page = self.tab.page
+        except RuntimeError:
+            return
+        page.run_task(work, *args)
+
+    def notice(self) -> str:
+        """What the tucked tab says of the lesson instead of the step: the lesson done; in Guide
+        me, a step done since the student last saw the box or pressed a key; else nothing."""
+        session = self.session
+        if session is None or self.shown or session.mode is Mode.TEST:
+            return ""
+        if session.finished:
+            return "Lesson done · tap to see"
+        if session.mode is Mode.GUIDE and session.step > self._seen_step:
+            return f"Step {session.step} done · tap for step {session.step + 1}"
+        return ""
+
     # -- the grip ---------------------------------------------------------------------------
 
     def _drag_start(self, event: ft.DragStartEvent) -> None:
@@ -697,14 +793,17 @@ class Frame:
         """Over the device: slide the box in (or out; the other way when `shown` is None)."""
         self.revealed = not self.revealed if shown is None else shown
         self._back_after = False
+        if self.revealed and self.session is not None:  # the student sees where the lesson is
+            self._seen_step, self._hint, self._notice = self.session.step, ("", ""), ""
         self._slide()
 
     def screen_busy(self, busy: bool) -> None:
         """A menu or a dialog is open on the device's screen (or has closed): over the device
         the box steps aside so the student can see it, and comes back when it closes, unless
-        the student moved the box meanwhile. The tab names what to choose."""
+        the student moved the box meanwhile. The tab names what to choose. During a lesson it
+        stays away until the student taps the tab (Simon, 2026-12-16)."""
         if busy and not self._screen_busy and self.revealed and not self.beside:
-            self.revealed, self._back_after = False, True
+            self.revealed, self._back_after = False, self.session is None
         elif not busy and self._screen_busy and self._back_after:
             self.revealed, self._back_after = True, False
         self._screen_busy = busy
@@ -759,10 +858,8 @@ class Frame:
             if over
             else None
         )
-        self.tab_content.controls = [
-            ft.Icon(ft.Icons.CHEVRON_LEFT, size=18, color=theme.panel_accent),
-            *strip,
-        ]
+        self._strip, self._theme = list(strip), theme
+        self._draw_tab()
         self.tab.content = ft.Semantics(
             content=pressable(
                 ft.Container(
@@ -783,3 +880,41 @@ class Frame:
         self.tab.top = self.tab_top()
         self.box.offset = ft.Offset(1.08, 0) if over and not self.revealed else ft.Offset(0, 0)
         self.tab.visible = self.box.visible and over and not self.revealed
+
+    def _draw_tab(self) -> None:
+        """The tab's words: a refused act's hint for a moment, else a step or the lesson done,
+        else the step and what to press next (`fill`'s strip). A new notice pulses the tab once."""
+        theme = self._theme
+        if theme is None:
+            return
+        notice = self.notice()
+        said: list[ft.Control]
+        if self._hint[0] and not self.shown:
+            lead, cap = self._hint
+            said = [ft.Text(lead, size=12, color=theme.warning, weight=ft.FontWeight.BOLD)]
+            said += [_cap(cap, theme)] if cap else []
+        elif notice:
+            said = [ft.Text(notice, size=12, color=theme.panel_text, weight=ft.FontWeight.BOLD)]
+        else:
+            said = self._strip
+        self.tab_content.controls = [
+            ft.Icon(ft.Icons.CHEVRON_LEFT, size=18, color=theme.panel_accent),
+            *said,
+        ]
+        if notice != self._notice:
+            self._notice = notice
+            if notice:
+                self.pulse()
+
+    def pulse(self) -> None:
+        """The tab grows a little and settles back, once: something is done."""
+        self.pulses += 1
+        self._later(self._pulse)
+
+    async def _pulse(self) -> None:
+        tab = self.tab
+        tab.animate_scale = ft.Animation(int(PULSE_SECONDS * 1000), ft.AnimationCurve.EASE_OUT)
+        for scale in (PULSE_SCALE, 1.0):
+            tab.scale = scale
+            _safe_update(tab)
+            await asyncio.sleep(PULSE_SECONDS)

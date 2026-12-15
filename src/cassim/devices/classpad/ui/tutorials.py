@@ -74,6 +74,10 @@ _MOVES = ("Arrow", "Home", "End", "shift+Arrow", "shift+Home", "shift+End", "ctr
 # The session reads an entry with the computer's operators; the keys and the panel show the
 # device's. The device shows / for ÷ (ClassPad tutorials check, CT1 and CT4).
 _DEVICE_CHARS = {"*": "×", "-": "−"}
+# Keys that change nothing on the screen, which leave the lesson's box where it is over the
+# device (SDD-17 section 3.3): capitals and the soft keyboard shown or hidden. Shift and the
+# keyboard's tabs never reach the gate.
+_QUIET = frozenset({Key("CAPS"), Key("Keyboard")})
 # The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
 # with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
@@ -678,6 +682,7 @@ class Tutorials:
             session = run.session
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
+        self.frame.follow(self.shown.session)
         # Over the device the lesson steps aside while a dialog is on its screen
         self.frame.screen_busy(self.app.screen_form is not None)
         theme = self.app.theme
@@ -856,7 +861,20 @@ class Tutorials:
         app.show_app(_first_app(lesson.start.pages))
         self.run = LessonRun(app, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
+        self.run.session.on_act = self._acted
         app.gate = self.run
+
+    def _acted(self, act: Act, verdict: Verdict) -> None:
+        """The gate judged a key, a menu choice or a tap of the student's: over the device the
+        box tucks itself away (SDD-17 section 3.3), except at a key that changes nothing on the
+        screen. Show me's own keys are its playback's (`_play`)."""
+        run = self.run
+        if run is None or run.session.mode is Mode.SHOW or act in _QUIET:
+            return
+        wrong = verdict is Verdict.REFUSED
+        self.frame.pressed(
+            panel.refused(run.session.target(), self.target_text) if wrong else ("", "")
+        )
 
     def start(self) -> None:
         """Start, Play or Start test: the student's document is put aside until the end."""
@@ -970,7 +988,10 @@ class Tutorials:
             self.app.refresh()
 
     async def _play(self, token: int) -> None:
-        """Show me: the route's acts one at a time, each after a pause, waiting for answers."""
+        """Show me: the route's acts one at a time, each after a pause, waiting for answers.
+        Over the device the box tucks itself away as the first act runs, so the screen is seen;
+        the student brings it back at the tab, and it stays."""
+        first = True
         while token == self.playing and self.run is not None:
             run, app = self.run, self.app
             session = run.session
@@ -992,5 +1013,8 @@ class Tutorials:
             if act is None:
                 run.settled()
             else:
+                if first:
+                    self.frame.pressed()
+                    first = False
                 run.perform(act)
             app.refresh()

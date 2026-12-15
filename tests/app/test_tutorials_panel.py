@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-FX-TUT-001, FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005
 """The shared Tutorials panel (SDD-17 section 3): what it shows for a session, and what its
 buttons ask for."""
 
@@ -601,3 +601,135 @@ def test_over_the_device_the_topic_choice_scrolls_with_the_lesson_picker() -> No
     assert isinstance(view, ft.Column)
     assert dropdowns(view.controls[0]) == []  # the title row
     assert len(dropdowns(view.controls[1])) == 2  # the scrolling body
+
+
+# ---- the box tucks itself away at a key, over the device (Simon, 2026-12-16) -------------------
+
+
+def over_frame(
+    session: Session | None, *, beside: bool = False
+) -> tuple[panel.Frame, panel.Shown, panel.Look]:
+    """A frame over (or beside) the device, Tutorials on, the box in view, `session` open."""
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Noether", lambda target: target.char or "enter", compact=not beside)
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=beside, width=400, height=800, cover=320)
+    frame.visible = True
+    refill(frame, shown, look)
+    return frame, shown, look
+
+
+def refill(frame: panel.Frame, shown: panel.Shown, look: panel.Look) -> None:
+    """What a device does at each drawing."""
+    frame.follow(shown.session)
+    frame.fill(panel.build(shown, built_actions(), look), DARK, panel.strip(shown, look))
+
+
+def test_a_key_in_a_lesson_tucks_the_box_over_the_device_and_only_the_tab_brings_it_back() -> None:
+    """FR-FX-TUT-001, SDD-17 section 3.3: on a phone the box covers the screen, so a key the
+    student presses during a lesson slides it out to its tab; it never comes back by itself
+    (a menu closing leaves it away), only when the student taps the tab."""
+    frame, shown, look = over_frame(Session(LESSONS[0], Calc()))
+    assert frame.revealed
+    frame.pressed()
+    assert not frame.revealed
+    assert frame.tab.visible
+    assert frame.box.offset is not None
+    assert frame.box.offset.x > 1
+    frame.screen_busy(True)
+    frame.screen_busy(False)  # the menu the key opened closes: the box stays away
+    refill(frame, shown, look)
+    assert not frame.revealed
+    assert texts(frame.tab)[:3] == ["1/2", "Next", "1"]  # the step goes on as before
+    buttons(frame.tab)["Show the lesson"](None)
+    assert frame.revealed
+    assert not frame.tab.visible
+    frame.screen_busy(True)  # a menu opened in a lesson: aside, and it stays aside
+    frame.screen_busy(False)
+    assert not frame.revealed
+
+
+def test_beside_the_device_or_with_no_lesson_a_key_moves_nothing() -> None:
+    beside, _, _ = over_frame(Session(LESSONS[0], Calc()), beside=True)
+    beside.pressed()
+    assert beside.shown
+    assert not beside.tab.visible
+    idle, _, _ = over_frame(None)  # Tutorials on over the device, no lesson started
+    idle.pressed()
+    assert idle.revealed
+    idle.screen_busy(True)  # with no lesson a menu still sends it aside until it closes
+    idle.screen_busy(False)
+    assert idle.revealed
+
+
+def test_the_tucked_tab_says_when_a_step_and_the_lesson_are_done_with_one_pulse() -> None:
+    """The student cannot see the box: the tab says a step is done and the next is waiting,
+    pulsing once, and goes back to the step and its key when the student presses on."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    frame, shown, look = over_frame(session)
+    frame.pressed()  # the last character of step 1
+    calc.line = "1+2"
+    session.settled()
+    refill(frame, shown, look)
+    assert session.step == 1
+    assert texts(frame.tab) == ["Step 1 done · tap for step 2"]
+    assert frame.pulses == 1
+    refill(frame, shown, look)
+    assert frame.pulses == 1  # once, not at every drawing
+    frame.pressed()  # on with step 2 without looking
+    refill(frame, shown, look)
+    assert texts(frame.tab)[:3] == ["2/2", "Next", "enter"]
+    calc.answer = "3"
+    session.acted(Key("enter"), session.allow(Key("enter")))
+    refill(frame, shown, look)
+    assert session.finished
+    assert texts(frame.tab) == ["Lesson done · tap to see"]
+    assert frame.pulses == 2
+    buttons(frame.tab)["Show the lesson"](None)
+    refill(frame, shown, look)
+    assert frame.revealed
+    assert "Lesson complete" in texts(frame.box)
+
+
+def test_a_tab_notice_fits_a_phone_and_each_lesson_starts_with_none() -> None:
+    """Sentence case and short: the tab is on a 360 dp wide phone, beside nothing else."""
+    long = replace(LESSONS[0], steps=LESSONS[0].steps * 7)  # 14 steps
+    session = Session(long, Calc())
+    session.step = 11
+    frame, shown, look = over_frame(session)
+    frame.pressed()
+    session.step = 12
+    refill(frame, shown, look)
+    (said,) = texts(frame.tab)
+    assert said == "Step 12 done · tap for step 13"
+    assert len(said) <= 32
+    again = Session(LESSONS[0], Calc())  # Restart or Back: a new session, nothing to say
+    shown.session = again
+    refill(frame, shown, look)
+    assert texts(frame.tab)[0] == "1/2"
+
+
+def test_a_refused_key_while_tucked_shows_the_hint_on_the_tab_for_a_moment() -> None:
+    """FR-FX-TUT-003: the hint names the right key where the student can see it; then the tab
+    says the step again."""
+    session = Session(LESSONS[0], Calc())
+    frame, shown, look = over_frame(session)
+    told: list[tuple[L.Act, L.Verdict]] = []
+    session.on_act = lambda act, verdict: told.append((act, verdict))
+    assert session.allow(Key("menu")) is L.Verdict.REFUSED
+    assert told == [(Key("menu"), L.Verdict.REFUSED)]  # the device hears each act judged
+    hint = panel.refused(session.target(), look.target_text)
+    assert hint == ("Not that key: try", "1")
+    frame.pressed(hint)
+    refill(frame, shown, look)
+    assert not frame.revealed
+    assert texts(frame.tab) == ["Not that key: try", "1"]
+    frame.hint_over()
+    assert texts(frame.tab)[:3] == ["1/2", "Next", "1"]
+    menu = L.Target(L.Menu(("Algebra", "Solve")))
+    assert panel.refused(menu, lambda target: "Algebra ▸ Solve")[0] == "Not that: try"
+    assert panel.refused(None, look.target_text) == ("", "")
+    buttons(frame.tab)["Show the lesson"](None)
+    frame.pressed(hint)  # the box in view: it tucks, and the tab says the hint
+    assert texts(frame.tab)[0] == "Not that key: try"

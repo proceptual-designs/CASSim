@@ -267,9 +267,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-STA-004 | Must | `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-005 | Must | `tests/devices/scientific/test_scientific_stat.py`, `tests/devices/scientific/test_scientific_ti_data.py` |
 | FR-FX-STA-006 | Must | `tests/devices/scientific/test_scientific_stat.py` |
-| FR-FX-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 2 more |
+| FR-FX-TUT-001 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py` and 5 more |
 | FR-FX-TUT-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-TUT-003 | Must | `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_lessons.py` and 4 more |
+| FR-FX-TUT-003 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 5 more |
 | FR-FX-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 3 more |
 | FR-FX-TUT-005 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 6 more |
 | FR-FX-TUT-006 | Must | `tests/device/test_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py`, `tests/devices/scientific/test_scientific_tutorials.py` |

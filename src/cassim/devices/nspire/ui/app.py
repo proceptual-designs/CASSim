@@ -1550,9 +1550,14 @@ class App:
             return levels, id(form), form.listing, state.sorting, len(form.alert)
 
         before = screen_open()
+        tutorials = self.tutorials
         if any(before):
             # a submenu goes back to the menu it is in, one level a press, as the left arrow does
-            state.run(Binding("menu_back" if before[0] > 1 and not before[1] else "escape"))
+            tutorials.quiet = True  # Back's own: it does not tuck the lesson's box (below)
+            try:
+                state.run(Binding("menu_back" if before[0] > 1 and not before[1] else "escape"))
+            finally:
+                tutorials.quiet = False
             self.refresh()
             if screen_open() != before:
                 return True

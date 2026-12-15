@@ -165,6 +165,8 @@ def test_the_lesson_steps_aside_for_the_dialog_over_a_phones_device() -> None:
         do(app, act)
     assert not frame.revealed  # out of the way of the dialog
     app.form_key(Binding("form", "press:Cancel"))
+    assert not frame.revealed  # in a lesson it stays away until the tab is tapped (2026-12-16)
+    frame.reveal(True)
     assert frame.revealed
 
 
