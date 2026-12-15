@@ -360,3 +360,21 @@ def test_the_spreadsheet_screen_loads_without_mpmath() -> None:
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "=B2"
+
+
+def test_scatter_and_calc_pair_the_columns_row_by_row() -> None:
+    """Review fix: a blank cell in one column leaves out its row in Scatter and Calc, so x and
+    y stay paired (FR-SHEET-001)."""
+    sheet = _filled([("1", "10"), ("2", ""), ("3", "30"), ("4", "40")])
+    scatter = charts.plot(charts.SCATTER, charts.series(sheet, (0, 0), (1, 3)))
+    assert isinstance(scatter, Plot)
+    assert (scatter.drawn[0].xs, scatter.drawn[0].ys) == ((1.0, 3.0, 4.0), (10.0, 30.0, 40.0))
+    texts = _filled([("1", "10"), ("2", "x"), ("3", "30")])
+    scatter = charts.plot(charts.SCATTER, charts.series(texts, (0, 0), (1, 2)))
+    assert isinstance(scatter, Plot)
+    assert (scatter.drawn[0].xs, scatter.drawn[0].ys) == ((1.0, 3.0), (10.0, 30.0))
+    xs, ys = charts.columns_of(sheet, (0, 0), (1, 3))
+    assert (xs, ys) == ([1, 3, 4], [10, 30, 40])
+    fit = charts.calculate("Linear Reg", [xs, ys])
+    assert fit == stats.regression("Linear Reg", [Fraction(n) for n in (1, 3, 4)],
+                                   [Fraction(n) for n in (10, 30, 40)])  # fmt: skip
