@@ -17,7 +17,7 @@ from tests.devices.classpad.test_classpad_statistics import run
 
 from cassim.core.compat.math_source import ARGUMENTS, compile_many_source
 from cassim.device.engine import EngineError, LocalEngine, check_op, graph_compile_op
-from cassim.devices.classpad import document
+from cassim.devices.classpad import document, number_table
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sequence_editor as model
 from cassim.devices.classpad.dialect import CLASSPAD
@@ -120,6 +120,18 @@ def test_the_pictured_geometric_and_arithmetic_tables(calculator: Calculator) ->
     # Example 0604's table from the toolbar's first kind, and the check 4 P10 table
     editor = editor_with(calculator, "aₙ+2", (1, 0))
     assert table(editor) == {"n": (1, 2, 3, 4, 5), "aₙ": (3, 5, 7, 9, 11)}
+
+
+def test_the_table_shows_decimals(calculator: Calculator) -> None:
+    """ClassPad check 5 AK7: aₙ₊₁=aₙ/3, a₀=1 shows decimals in Standard too, never
+    fractions: 1, 0.3333, 0.1111, 0.0370, 0.0123, 4.1ᴇ-3; the foot has 0.333333333333333."""
+    editor = editor_with(calculator, "aₙ/3", (1, 0), start=0, end=5)
+    values = table(editor)["aₙ"]
+    assert [number_table.cell_text(v) for v in values] == [
+        "1", "0.3333", "0.1111", "0.0370", "0.0123", "4.1ᴇ-3",
+    ]  # fmt: skip
+    assert number_table.full_text(values[1]) == "0.333333333333333"
+    assert number_table.cell_text(0.1 + 0.2) == "0.3"  # exact as typed: no zeros
 
 
 def test_the_explicit_tab(calculator: Calculator) -> None:
