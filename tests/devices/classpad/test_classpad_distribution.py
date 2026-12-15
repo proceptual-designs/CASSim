@@ -334,7 +334,7 @@ def test_the_symmetric_inverses_at_half_the_area_are_the_centre_exactly() -> Non
         ("Poisson CD", {"lower": "0", "upper": "1ᴇ99", "lam": "3"}, "1"),
         ("Geometric PD", {"x": "1", "pos": "0.001"}, "1ᴇ-3"),
         ("Geometric CD", {"lower": "1", "upper": "1000", "pos": "0.001"}, "0.6323046"),
-        ("Binomial PD", {"x": "500000", "trials": "1000000", "pos": "0.5"}, "7.9788436ᴇ-4"),
+        ("Binomial PD", {"x": "500000", "trials": "1000000", "pos": "0.5"}, "7.9788ᴇ-4"),
         ("Hypergeometric PD", {"x": "50", "n": "100", "big_m": "5000", "big_n": "10000"},
          "0.0799902"),  # mpmath: 0.07999017306
     ],

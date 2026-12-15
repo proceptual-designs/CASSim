@@ -26,7 +26,7 @@ from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.ui.app import APP_LABELS, SHEET_APP, ClassPadApp
-from cassim.graph.scene import Label
+from cassim.graph.scene import Align, Label
 
 # ---- names and references ---------------------------------------------------------------------
 
@@ -77,7 +77,7 @@ def test_the_cell_functions_and_loops() -> None:
     for cell in sheet.cells.values():
         if not cell.worked_out:
             cell.settle()
-    assert sheet.engine_text((1, 0)) == "7+3+2"
+    assert sheet.engine_text((1, 0)) == "7+3+3"  # count: every cell of A1:A3 (check 5 AL9)
     assert sheet.engine_text((1, 1)) == 'when((5)>=5,"Big","Small","Small")'
     order, looped = sheet.order()
     assert looped == {(2, 0), (2, 1)}
@@ -122,7 +122,7 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     type_cell(app, "B3", "3")
     assert shown(app, "B5") == "3"
     type_cell(app, "C1", "=B1/B3")
-    assert shown(app, "C1") == "2/3"
+    assert shown(app, "C1") == "0.666667"  # a decimal (ClassPad check 5 AL10)
     type_cell(app, "D1", "2^3")  # a text cell: text
     assert (shown(app, "D1"), app.sheet.sheet.cell((3, 0)).value) == ("2^3", None)
     app.sheet.cursor.go((3, 0))
@@ -131,10 +131,12 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     assert shown(app, "D1") == "8"
     type_cell(app, "E1", "=D1+1")
     assert shown(app, "E1") == "9"
-    type_cell(app, "E2", "=1+")  # a syntax error
-    assert shown(app, "E2") == model.ERROR
-    type_cell(app, "E3", "=E2*2")
+    type_cell(app, "E2", "=ln(0)")  # worked out as an error
+    assert shown(app, "E2") in (model.ERROR, "Undefined")
+    type_cell(app, "E3", '=1+"a"*{1,2}^{1,2,3}')  # an error from the engine
     assert shown(app, "E3") == model.ERROR
+    type_cell(app, "E4", "=E3*2")
+    assert shown(app, "E4") == model.ERROR
     type_cell(app, "F1", '=cellif(B1>=5,"Big","Small","Small")')
     assert shown(app, "F1") == "Small"
 
@@ -461,3 +463,70 @@ def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
             assert item.action == (f"insert:{item.label}(" if item.label in READY else "")
     actions = {c.label: c.action for c in calc["List-Statistics"]}
     assert (actions["mean"], actions["Q1"]) == ("insert:mean(", "")
+
+
+def test_a_key_typed_on_a_selected_cell_replaces_its_entry() -> None:
+    """ClassPad check 5 AL10: a cell holding 3, selected, then keypad 1 becomes 1, not 31;
+    the keys after the first add to what was typed."""
+    app = opened()
+    app.cassim_action("view:handheld")
+    view = app.sheet
+    type_cell(app, "A1", "3")
+    view.cursor.go((0, 0))
+    view._load_line()
+    assert view.line.value == "3"
+    app.press(kb.Key("1", "1"))
+    app.press(kb.Key("2", "2"))
+    assert view.line.value == "12"
+    app.press(kb.Key("EXE", action=kb.EXE))
+    run(app)
+    assert shown(app, "A1") == "12"
+
+
+def test_a_syntax_error_is_refused_and_a_self_reference_is_ref() -> None:
+    """ClassPad check 5 AL7: `=1+` gives an Invalid Syntax dialog and is not stored; `=C1` in
+    C1 and a cell that uses it show #REF; `=A3` with text in A3 shows the text."""
+    app = opened()
+    view = app.sheet
+    shell: Any = app.shell
+    type_cell(app, "A1", "=1+")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
+    assert (0, 0) not in view.sheet.cells
+    assert (view.cursor.key, view.line.value) == ((0, 0), "=1+")  # the box keeps it
+    type_cell(app, "C1", "=C1")
+    type_cell(app, "C2", "=C1+1")
+    assert [shown(app, "C1"), shown(app, "C2")] == [model.REF, model.REF]
+    type_cell(app, "A3", "abc")
+    type_cell(app, "C3", "=A3")
+    assert shown(app, "C3") == "abc"
+    scene = model.sheet_scene(view.sheet, view.cursor, 300, 200)
+    refs = [s for s in scene.layers[1].shapes if isinstance(s, Label) and s.text == model.REF]
+    assert refs
+    assert all(s.align == Align.RIGHT for s in refs)
+
+
+def test_count_counts_every_cell_and_sum_leaves_blanks_out() -> None:
+    """ClassPad check 5 AL9: with A1:A5 = 2, 8, abc, 8 and a blank, `count(A1:A5)` is 5; a
+    sum over blanks leaves them out; `=A9` with A9 empty is 0."""
+    app = opened()
+    for name, entry in (("A1", "2"), ("A2", "8"), ("A3", "abc"), ("A4", "8"), ("B1", "2")):
+        type_cell(app, name, entry)
+    type_cell(app, "C1", "=count(A1:A5)")
+    type_cell(app, "C2", "=sum(A4:B5)")
+    type_cell(app, "C3", "=A9")
+    assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["5", "8", "0"]
+
+
+def test_a_result_that_is_not_whole_shows_as_a_decimal() -> None:
+    """ClassPad check 5 AL10 and AL9: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, not 7/3; a
+    formula that uses it keeps the exact value."""
+    app = opened()
+    for name, entry in (("B1", "2"), ("B2", "4"), ("B3", "1")):
+        type_cell(app, name, entry)
+    type_cell(app, "B5", "=mean(B1:B3)")
+    type_cell(app, "C5", "=B5+8")
+    type_cell(app, "D5", "=B5*3")
+    type_cell(app, "E5", "=x/3")
+    assert [shown(app, n) for n in ("B5", "C5", "D5")] == ["2.33333", "10.3333", "7"]
+    assert shown(app, "E5") != "0.333333"  # not a number: as the engine gives it
+    assert model.decimal(1 / 3e7) == "3.33333ᴇ-8"

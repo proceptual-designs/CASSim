@@ -4873,7 +4873,9 @@ class ClassPadApp:
         elif action in (kb.CLEAR, kb.ESC):
             self.choose(None)
         elif action == kb.COPY:
-            self.shell.copy(pair.entry if part == ENTRY else pair.error or pair.text)
+            self.shell.copy(
+                pair.entry if part == ENTRY else pair.error or history_model.copied(pair.text)
+            )
         elif action:
             return False
         return True

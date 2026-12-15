@@ -347,18 +347,23 @@ def _sine_terms(
     return solution, error
 
 
-def sine_fit(xs: Vector, ys: Vector) -> list[float]:
+def sine_fit(xs: Vector, ys: Vector, *, lowest: float | None = None) -> list[float]:
     """y = a*sin(b*x + c) + d, with b in radians per unit of x. Returns [a, b, c, d].
 
     For a fixed frequency the model is linear, so the frequency is found by a scan followed by a
-    golden-section search, and a, c, d then follow from a linear fit.
+    golden-section search, and a, c, d then follow from a linear fit. `lowest`, if given, is the
+    smallest frequency the scan tries (a device that will not stretch one wave over the data).
     """
     x_values, y_values = [float(x) for x in xs], [float(y) for y in ys]
     spacing = min(
         b - a for a, b in zip(sorted(x_values), sorted(x_values)[1:], strict=False) if b > a
     )
     limit = math.pi / spacing
-    grid = [limit * (i + 1) / _FREQUENCY_GRID for i in range(_FREQUENCY_GRID)]
+    if lowest is None:
+        grid = [limit * (i + 1) / _FREQUENCY_GRID for i in range(_FREQUENCY_GRID)]
+    else:
+        step = (limit - lowest) / (_FREQUENCY_GRID - 1)
+        grid = [lowest + step * i for i in range(_FREQUENCY_GRID)]
     errors = [_sine_terms(f, x_values, y_values)[1] for f in grid]
     best = min(range(len(grid)), key=errors.__getitem__)
     low, high = grid[max(best - 1, 0)], grid[min(best + 1, len(grid) - 1)]

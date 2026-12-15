@@ -20,7 +20,7 @@ from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eag
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, SYNTAX, TIError
 from cassim.core.settings import Angle, Domain, variable_key
-from cassim.core.valueops import map_value, raw_of, vector_parts
+from cassim.core.valueops import map_value, matrix_of, raw_of, raw_rows, vector_parts
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
 from cassim.devices.classpad.dialect import finance
 
@@ -242,6 +242,15 @@ def _prop_frac(host: Host, args: list[Value]) -> Value:
         return Shown(Expr(raw), f"-{host.text(Expr(rest))}-{host.text(Expr(whole))}")
 
     return map_value(proper, args[0])
+
+
+@eager("ref", 1, 2, into=CATALOG)
+def row_echelon(host: Host, args: list[Value]) -> Value:
+    """Row echelon form without the Nspire's choice of the largest entry: down each column the
+    first row whose entry is not zero is the pivot (ClassPad check 5 AN9: `[[1,2,3][4,5,6]]`
+    gives `[[1,2,3][0,1,2]]`, where the Nspire gives `[[1,5/4,3/2][0,1,2]]`)."""
+    tolerance = raw_of(args[1]) if len(args) > 1 else None
+    return matrix_of(cas.matrix_ref(raw_rows(args[0]), tolerance, largest=False))
 
 
 @eager("simplify", 1, into=CATALOG)
