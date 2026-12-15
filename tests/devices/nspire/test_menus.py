@@ -677,17 +677,24 @@ def test_complete_square_menu_inserts_the_command() -> None:
     assert _calculator(state).editor.linear() == "completeSquare()"
 
 
-def test_unimplemented_convert_submenu_stays_greyed() -> None:
+def test_convert_expression_has_exp_sin_and_cos() -> None:
+    """Convert to ln and logbase are greyed (a base-b log is kept as ln(x)/ln(b) and shown as
+    log(x,b), so ▶ln would show no change); exp, sin and cos type their conversion."""
     state = AppState()
     state.key_event("F2")
     state.key_event("3")
-    state.key_event("A")  # Convert Expression: it opens to show the device's items, greyed
+    state.key_event("A")
     view = _menu(state)
     assert view.title == "Menu > Algebra > Convert expression"
-    assert [row.label for row in view.rows][:2] == ["Convert to ln", "Convert to logbase"]
-    assert not any(row.enabled for row in view.rows)
-    state.key_event("Escape")
-    assert _calculator(state).editor.linear() == ""
+    assert [(row.label, row.enabled) for row in view.rows] == [
+        ("Convert to ln", False),
+        ("Convert to logbase", False),
+        ("Convert to exp", True),
+        ("Convert to sin", True),
+        ("Convert to cos", True),
+    ]
+    state.key_event("4")
+    assert _calculator(state).editor.linear() == "▶sin"
 
 
 @pytest.mark.parametrize(

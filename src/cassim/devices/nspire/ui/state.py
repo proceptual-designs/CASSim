@@ -35,11 +35,12 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_context,
     graph_drag,
+    graph_sliders,
     graph_table,
     graph_tools,
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
-from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of
+from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of, span_wizard
 from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
@@ -251,19 +252,45 @@ def _graphs_actions_menu() -> MenuItem:
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
             todo("Redefine", "A"),
+            MenuItem("Insert slider", "graphs", "dialog:slider_insert", key="B"),
+            todo("MathDraw", "C"),
         ),
     )
 
 
+# Menu > 3 > 3 Equation templates: each opens a relation with the device's form, its letters to
+# be replaced (emulator-graphs2 results, the menu's own labels; whether the device gives boxes
+# for the letters instead: simulator-todo AD3)
+EQUATION_TEMPLATES = {
+    "Line slope intercept": "y=m*x+b",
+    "Vertical line": "x=c",
+    "Line standard": "a*x+b*y=c",
+    "Vertex form y": "y=a*(x-h)^2+k",
+    "Standard form y": "y=a*x^2+b*x+c",
+    "Vertex form x": "x=a*(y-k)^2+h",
+    "Standard form x": "x=a*y^2+b*y+c",
+    "Center form": "(x-h)^2+(y-k)^2=r^2",
+    "Standard form": "a*x^2+a*y^2+b*x+c*y+d=0",
+    "Ellipse center form": "(x-h)^2/a^2+(y-k)^2/b^2=1",
+    "East-West": "(x-h)^2/a^2-(y-k)^2/b^2=1",
+    "South-North": "(y-k)^2/b^2-(x-h)^2/a^2=1",
+    "General": "a*x^2+b*x*y+c*y^2+d*x+e*y+f=0",
+}
+
+
 def _graph_entry_menu() -> MenuItem:
-    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions; the
-    other entry types and the Equation templates keep their places, greyed."""
+    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions,
+    parametric and polar graphs and scatter plots; the other entry types and the Equation
+    templates keep their places, greyed."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
             label,
             key=key,
-            items=tuple(todo(form, str(n)) for n, form in enumerate(forms, start=1)),
+            items=tuple(
+                MenuItem(form, "graphs", f"template:{EQUATION_TEMPLATES[form]}", key=str(n))
+                for n, form in enumerate(forms, start=1)
+            ),
         )
 
     return MenuItem(
@@ -271,7 +298,7 @@ def _graph_entry_menu() -> MenuItem:
         key="3",
         items=(
             MenuItem("Function", "goto", key="1"),
-            todo("Relation", "2"),
+            MenuItem("Relation", "graphs", "kind:relation", key="2"),
             MenuItem(
                 "Equation templates",
                 key="3",
@@ -288,14 +315,25 @@ def _graph_entry_menu() -> MenuItem:
                         "Standard form x",
                     ),
                     templates("Circle", "3", "Center form", "Standard form"),
-                    templates("Ellipse", "4", "Center form"),
+                    MenuItem(
+                        "Ellipse",
+                        key="4",
+                        items=(
+                            MenuItem(
+                                "Center form",
+                                "graphs",
+                                f"template:{EQUATION_TEMPLATES['Ellipse center form']}",
+                                key="1",
+                            ),
+                        ),
+                    ),
                     templates("Hyperbola", "5", "East-West", "South-North"),
                     templates("Conic", "6", "General"),
                 ),
             ),
-            todo("Parametric", "4"),
-            todo("Polar", "5"),
-            todo("Scatter plot", "6"),
+            MenuItem("Parametric", "graphs", "kind:parametric", key="4"),
+            MenuItem("Polar", "graphs", "kind:polar", key="5"),
+            MenuItem("Scatter plot", "graphs", "kind:scatter", key="6"),
             todo("Sequence", "7"),
             todo("Diff eq", "8"),
         ),
@@ -772,6 +810,8 @@ class AppState:
         graphs = self.graphs
         if graphs is not None:
             self._graphs_key(graphs, binding)
+            if graphs.slider_offer is not None and self.form is None:
+                self._show_wizard(graph_sliders.offer_wizard(graphs))  # Create sliders (D16)
             return
         if statistics is not None or self.notes is not None:
             self._other_page_key(statistics, binding)
@@ -908,6 +948,8 @@ class AppState:
             # stays when the key moves to a function with no error.
             graphs.entry_shown = True
         if action in ("enter", "approximate"):
+            if graphs.next_part():
+                return True  # from a parametric graph's xN(t) line to its yN(t)
             if graphs.functions and graphs.entry_visible:
                 entry = graphs.functions[graphs.active_index]
                 if entry.expression or not entry.editing.editor.is_empty:
@@ -974,15 +1016,23 @@ class AppState:
             "dialog:trace_step": graph_tools.trace_step_wizard,
             "dialog:table": graph_table.settings_wizard,
             "dialog:settings": graph_axis.settings_wizard,
+            "dialog:span": span_wizard,
+            "dialog:slider_insert": graph_sliders.settings_wizard,
         }
         if argument in dialogs:
             self._show_wizard(dialogs[argument](graphs))
+            return
+        if argument.startswith("dialog:slider_settings:"):
+            variable = argument.removeprefix("dialog:slider_settings:")
+            self._show_wizard(graph_sliders.settings_wizard(graphs, variable))
             return
         if argument == "ask:delete_all":  # Actions > Delete all asks first (R8-B5)
             self._ask_delete_all(graphs)
             return
         if (
-            graph_context.perform(graphs, argument)
+            graphs.perform_entry(argument)
+            or graph_context.perform(graphs, argument)
+            or graph_sliders.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
             or graph_table.perform(graphs, argument)
         ):
@@ -1030,6 +1080,8 @@ class AppState:
             return
         if binding.action == "graphs_select":
             graphs.select_function(int(binding.arg))
+        elif binding.action == "tab" and graphs.next_part():
+            return  # x to y, in a parametric graph or a scatter plot
         elif binding.action == "goto" or (
             # Tab opens the entry line on the first empty fN, as ctrl+G does (Simon's note 2);
             # inside a template it moves between the slots (R6-A9)
@@ -1076,7 +1128,7 @@ class AppState:
         except ValueError as error:
             raise ValueError(f"invalid graph entry index {index_text!r}") from error
         if separator:
-            graphs.submit(index, expression)
+            graphs.submit(index, expression, offer=True)
         else:
             graphs.submit_editor(index)
 

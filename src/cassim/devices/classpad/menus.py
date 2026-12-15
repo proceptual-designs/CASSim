@@ -182,6 +182,37 @@ WORDS = frozenset({"and", "or", "xor", "not", "Define", "DelVar", CLEAR_VARIABLE
 # loading the catalog loads SymPy, which the UI leaves to the engine; a test keeps it in step.
 READY = frozenset(
     [
+        "simpInt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "simpFV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdN",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdIR",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdPV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdPmt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cmpdFV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashNPV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashIRR",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashPBP",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "cashNFV",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortBal",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortInt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortPrn",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortSumInt",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "amortSumPrn",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "convEff",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "convNom",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "priceCost",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "priceSell",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "priceMargin",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "dayCount",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "diag",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "mRow",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "mRowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "ref",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "rowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "rowDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "rowNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "absExpand",
         "angle",
         "approx",
@@ -430,6 +461,8 @@ LABELS = "Labels"
 AXES, GRID = "Axes", "Grid"
 AXES_CHOICES = (("on", "On"), ("off", "Off"), ("number", "Number"))
 GRID_CHOICES = (("on", "On"), ("off", "Off"), ("line", "Line"))
+INEQUALITY_PLOT = "Inequality Plot"
+INEQUALITY_CHOICES = (("union", "Union"), ("intersection", "Intersection"))
 # The Style Settings dialog a tap on a Graph Editor line's style area opens (user's guide p. 98)
 STYLE_SETTINGS = "Style Settings"
 GRAPH_PLOT = "Graph Plot"
@@ -446,7 +479,7 @@ SETTINGS = (
     Choice("Graph Format", "graph_format"),
     Choice("Geometry Format"),
     Choice("Advanced Format"),
-    Choice("Financial Format"),
+    Choice("Financial Format", "financial_format"),
     Choice("Default Setup", "default_setup"),
     Choice("Main", rule=True),
     Choice("Keyboard", "keyboard", rule=True),

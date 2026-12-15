@@ -179,6 +179,7 @@ Simon chose to follow the emulator on each of these.
 - **Sequence subscripts** (N13): the history keeps `rSolve(aₙ₊₁=2aₙ,a₁=1)` as typed, the engine reads it with calls, and the answer is shown `{aₙ=2ⁿ⁻¹}` (simple powers raised, `·` for `*`); an entry typed with calls is shown with calls.
 - **Graph Editor line types** (O7): `y=` sets the type and opens nothing; the ▼ beside it opens the palette of 13 types, three to a row, in the device's order. Only `y=` is built; the rest are greyed (check 4 builds more: section 5.6).
 - **Axis numbers and grid** (O14): the graph starts with Axes `Number` (each scale mark's value, under the x axis and left of the y axis; every other one past 16) and Grid `Line`; Graph Format has Axes (On, Off, Number) and Grid (On: dots, Off, Line) before Labels, and a document keeps what differs from the start. The guide's "maximum and minimum value of each axis" for Number is not what the emulator draws.
+- **Inequality Plot** (Q10, Simon 2026-12-13): Graph Format's Inequality Plot comes after Grid: Union (the start, check 3, O13) shades each inequality's region; Intersection shades only where every drawn inequality holds, found column by column, in the last inequality's colour (a guess; the guide p. 99). Each region is a pale blend of its line's colour, not the device's 50% checkerboard: see `docs/design/deliberate-differences.md`.
 
 ### 5.6 Check 4 (2026-12-11)
 

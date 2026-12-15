@@ -18,7 +18,7 @@ from cassim.graph.scene import Box, Dots, Fill, Label, Layer, Polyline
 from cassim.stats.plots import PlottedPoint, PlotType
 
 AXIS_LABEL_HEIGHT = 20
-PROMPT_SCALE = 0.8  # the empty y axis's prompt, beside the stacked plots' names
+PROMPT_OPACITY = 0.6  # an axis with no list: its prompt greyed (Simon's check H2, 2026-12-13)
 AXIS_TEXT_SIZE = 13  # an axis's list name or prompt: larger than the plot's values (Simon)
 PROMPT = "Click to add variable"
 AXIS_HIT_MARGIN = 28
@@ -130,11 +130,12 @@ class StatisticsView:
             expand=True,
         )
 
-    def _axis_text(self, name: str, scale: float = 1.0) -> ft.Text:
+    def _axis_text(self, name: str) -> ft.Text:
+        colour = self.theme.screen_text
         return ft.Text(
             name or PROMPT,
-            size=AXIS_TEXT_SIZE * self.text_scale() * scale,
-            color=self.theme.screen_text,
+            size=AXIS_TEXT_SIZE * self.text_scale(),
+            color=colour if name else ft.Colors.with_opacity(PROMPT_OPACITY, colour),
             no_wrap=True,
             overflow=ft.TextOverflow.ELLIPSIS,
             text_align=ft.TextAlign.CENTER,
@@ -148,20 +149,23 @@ class StatisticsView:
             return self._axis_text(names[0] if names else "")
         text = self._axis_text("")
         text.value = ""
+        colours = statistics.x_colours()
+        text.color = self.theme.screen_text
         text.spans = [
             span
-            for name, colour in zip(names, statistics.x_colours(), strict=True)
+            for index, (name, colour) in enumerate(zip(names, colours, strict=True))
             for span in (
                 ft.TextSpan("● ", ft.TextStyle(color=self.colours.get(colour, colour))),
-                ft.TextSpan(f"{name}  "),
+                ft.TextSpan(name if index == len(names) - 1 else f"{name}  "),
             )
         ]
         return text
 
-    def _axis_width(self, text: str, room: float, scale: float = 1.0) -> float:
-        """An axis box's width: about its text's, within `room`."""
-        size = AXIS_TEXT_SIZE * self.text_scale() * scale
-        return max(min(0.6 * size * len(text) + 16, room), 40)
+    def _axis_width(self, text: str, room: float) -> float:
+        """An axis box's width: about its text's, within `room` (a little generous, so three
+        lists' legend is not cut short: Simon's check H10, 2026-12-13)."""
+        size = AXIS_TEXT_SIZE * self.text_scale()
+        return max(min(0.62 * size * len(text) + 20, room), 40)
 
     def refresh(self, statistics: Statistics, width: float, height: float) -> None:
         self.statistics = statistics
@@ -194,7 +198,8 @@ class StatisticsView:
         if len(statistics.x_names) < 2:  # noqa: PLR2004
             x_text = statistics.x_name
         self.x_button.content = self._x_axis_text(statistics)
-        self._x_axis_gesture.width = self._axis_width(x_text or PROMPT, min(260, self._width - 16))
+        room = self._width - 16 if len(statistics.x_names) > 1 else min(260, self._width - 16)
+        self._x_axis_gesture.width = self._axis_width(x_text or PROMPT, room)
         self._x_axis_gesture.height = box_height
         self._x_axis_gesture.left = (self._width - self._x_axis_gesture.width) / 2
         self._x_axis_gesture.top = max(self._chart_height - box_height - 1, 0)
@@ -202,14 +207,13 @@ class StatisticsView:
         self.x_button.height = box_height
 
         y_text = ", ".join(statistics.y_names)
-        # the prompt is smaller and kept to the left edge, clear of the names a stacked plot
-        # writes upwards beside its plots (Simon's check H2, 2026-12-12)
-        scale = 1.0 if y_text else PROMPT_SCALE
-        y_height = box_height * scale
+        # the same size as the x axis's box, at the left edge; the plot's left margin keeps
+        # the names a stacked plot writes upwards clear of it (Simon's check H2, 2026-12-13)
+        y_height = box_height
         label_length = self._axis_width(
-            y_text or PROMPT, min(max(self._chart_height - 24, 80), 220), scale
+            y_text or PROMPT, min(max(self._chart_height - 24, 80), 220)
         )
-        self.y_button.content = self._axis_text(y_text, scale)
+        self.y_button.content = self._axis_text(y_text)
         self._y_axis_gesture.width = label_length
         self._y_axis_gesture.height = y_height
         self._y_axis_gesture.left = -(label_length - y_height) / 2

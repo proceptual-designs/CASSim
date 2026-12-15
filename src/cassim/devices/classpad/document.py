@@ -15,7 +15,7 @@ import json
 import math
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cassim import devices
@@ -58,6 +58,10 @@ class Saved:
     scales: tuple[float, float] | None = None  # View Window's x and y scales
     graph_format: GraphFormat = START_FORMAT  # Axes, Grid and Labels
     theta: tuple[float, float, float] | None = None  # View Window's tθ min, max and step
+    statistics: dict[str, Any] = field(default_factory=dict)  # the Stat Editor's lists
+    sequence: dict[str, Any] = field(default_factory=dict)  # the Sequence Editor's lines
+    spreadsheet: dict[str, Any] = field(default_factory=dict)  # the Spreadsheet's cells
+    financial: dict[str, Any] = field(default_factory=dict)  # the Financial app's pages
 
     @property
     def labels(self) -> bool:
@@ -106,6 +110,10 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     scales: tuple[float, float] | None = None,
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
+    statistics: dict[str, Any] | None = None,
+    sequence: dict[str, Any] | None = None,
+    spreadsheet: dict[str, Any] | None = None,
+    financial: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -132,6 +140,14 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     if kept:  # only what differs from the device's start
         graph_table["graph_format"] = kept
     document["graph_table"] = graph_table
+    if statistics:  # the Statistics application's lists, columns and Cal formulas
+        document["statistics"] = statistics
+    if sequence:  # the Sequence application's lines, type and Table Input
+        document["sequence"] = sequence
+    if spreadsheet:  # the Spreadsheet application's cells
+        document["spreadsheet"] = spreadsheet
+    if financial:  # the Financial application's pages and Financial Format
+        document["financial"] = financial
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -184,7 +200,18 @@ def loads(text: str) -> Saved:
         _scales(part),
         _graph_format(part),
         _theta(part),
+        _statistics(data.get("statistics")),
+        _statistics(data.get("sequence")),
+        _statistics(data.get("spreadsheet")),
+        _statistics(data.get("financial")),
     )
+
+
+def _statistics(part: object) -> dict[str, Any]:
+    """The Statistics or Sequence application's part, if the document has one (checked when
+    it is loaded: `StatisticsView.load` takes only names and text, and `SequenceEditor` only
+    what it knows)."""
+    return dict(part) if isinstance(part, dict) else {}
 
 
 def _theta(part: object) -> tuple[float, float, float] | None:
@@ -216,12 +243,19 @@ def _graph_format(part: object) -> GraphFormat:
     labels = None if graph_format is None else graph_format.get("labels", start.labels)
     axes = None if graph_format is None else graph_format.get("axes", start.axes)
     grid = None if graph_format is None else graph_format.get("grid", start.grid)
+    inequality = None if graph_format is None else graph_format.get("inequality", start.inequality)
     axes_names = {key for key, _ in menus.AXES_CHOICES}
     grid_names = {key for key, _ in menus.GRID_CHOICES}
-    if not isinstance(labels, bool) or axes not in axes_names or grid not in grid_names:
+    inequality_names = {key for key, _ in menus.INEQUALITY_CHOICES}
+    if (
+        not isinstance(labels, bool)
+        or axes not in axes_names
+        or grid not in grid_names
+        or inequality not in inequality_names
+    ):
         msg = "the Graph Format settings are damaged"
         raise DocumentFileError(msg)
-    return GraphFormat(labels, str(axes), str(grid))
+    return GraphFormat(labels, str(axes), str(grid), str(inequality))
 
 
 def _scales(part: object) -> tuple[float, float] | None:

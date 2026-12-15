@@ -7,6 +7,10 @@ import math
 from collections.abc import Callable
 from typing import cast
 
+# A compiled source's arguments, in order: x, then a relation's y, then more (a ClassPad
+# sequence's terms, which are in n, aₙ, aₙ₊₁, bₙ and the rest)
+ARGUMENTS = ("x", "y", "z", "u", "v", "w", "s", "t")
+
 _MATH_NAMES = frozenset(
     {
         "sin",
@@ -67,14 +71,15 @@ _ALLOWED_AST_NODES = (
 )
 
 
-def check_math_source(source: str) -> None:
-    """Reject syntax, names and calls outside the small graph-worker expression grammar."""
+def check_math_source(source: str, variables: tuple[str, ...] = ("x",)) -> None:
+    """Reject syntax, names and calls outside the small graph-worker expression grammar; the
+    names allowed are `variables` (x, or x and y for a relation)."""
     tree = ast.parse(source, mode="eval")
     for node in ast.walk(tree):
         if not isinstance(node, _ALLOWED_AST_NODES):
             msg = f"unsupported syntax in graph expression: {type(node).__name__}"
             raise ValueError(msg)
-        if isinstance(node, ast.Name) and node.id not in {"x", "math", "min", "max"}:
+        if isinstance(node, ast.Name) and node.id not in {*variables, "math", "min", "max"}:
             msg = f"unsupported name in graph expression: {node.id}"
             raise ValueError(msg)
         if isinstance(node, ast.Attribute) and (
@@ -108,3 +113,27 @@ def compile_math_source(source: str) -> Callable[[float], float]:
     code = compile(tree, "<cassim-graph>", "eval")
     compiled = eval(code, {"__builtins__": {}, "math": math, "min": min, "max": max}, {})
     return cast(Callable[[float], float], compiled)
+
+
+def compile_relation_source(source: str) -> Callable[[float, float], float]:
+    """Compile a checked math expression in x and y (a relation's left side less its right),
+    with no builtins or ambient globals."""
+    check_math_source(source, ("x", "y"))
+    tree = ast.parse(f"lambda x, y: ({source})", mode="eval")
+    code = compile(tree, "<cassim-relation>", "eval")
+    compiled = eval(code, {"__builtins__": {}, "math": math, "min": min, "max": max}, {})
+    return cast(Callable[[float, float], float], compiled)
+
+
+def compile_many_source(source: str, count: int) -> Callable[..., float]:
+    """Compile a checked math expression in the first `count` of `ARGUMENTS`, with no
+    builtins or ambient globals."""
+    if not 1 <= count <= len(ARGUMENTS):
+        msg = f"a graph expression has 1 to {len(ARGUMENTS)} variables"
+        raise ValueError(msg)
+    names = ARGUMENTS[:count]
+    check_math_source(source, names)
+    tree = ast.parse(f"lambda {', '.join(names)}: ({source})", mode="eval")
+    code = compile(tree, "<cassim-many>", "eval")
+    compiled = eval(code, {"__builtins__": {}, "math": math, "min": min, "max": max}, {})
+    return cast(Callable[..., float], compiled)

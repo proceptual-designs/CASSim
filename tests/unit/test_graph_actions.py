@@ -171,6 +171,8 @@ def test_the_graphs_menu_has_actions_and_graph_entry_numbered_as_on_the_device()
         ("8", "Coordinates and equations", True),
         ("9", "Calculate", True),
         ("A", "Redefine", False),
+        ("B", "Insert slider", True),  # D16
+        ("C", "MathDraw", False),
     ]
     assert [(item.label, item.enabled) for item in actions.items[1].items] == [
         ("Region", True),

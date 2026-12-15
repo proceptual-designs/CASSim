@@ -1,0 +1,453 @@
+"""Sliders on a Noether Graphs page (FR-GRAPH-005; emulator-graphs2 and graphs3, D16).
+
+A slider sets a variable of the Problem. A function line with names that are neither x nor
+defined offers to make a slider for each (`Create sliders`, every name ticked); OK makes them,
+value 1 from -5 to 5, and draws the graph. Menu > 1 Actions > B Insert slider asks for one in
+the Slider settings dialog, its variable `v1` (the next free vN). A slider's own menu has the
+device's mouse list: Move, Settings..., Minimize, Animate, Delete. Delete all leaves the
+sliders on the page, as the device does.
+
+Guessed, to check on the emulator (simulator-todo AE): the automatic step is a tenth of the
+range; a value typed outside the range widens it; the slider's place is a share of the plot.
+Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
+D16: from 1 toward -5 and back); its pace is CASSim's. Not built: Move by keys or menu, the
+vertical style.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any, TypeGuard
+
+from cassim.core.ast import Name, Node
+from cassim.core.builtin_names import is_builtin
+from cassim.core.parser import parse_expression
+from cassim.core.settings import variable_key
+from cassim.device.keys import Binding
+from cassim.device.wizard import Field, Wizard
+from cassim.devices.nspire.dialect.numbers import decimal_text
+from cassim.devices.nspire.pages.graph_axis import DIGITS
+
+if TYPE_CHECKING:
+    from cassim.devices.nspire.pages.graphs import Graphs
+
+DEFAULT_RANGE = (-5.0, 5.0)  # D16: Minimum -5, Maximum 5, Value 1
+DEFAULT_VALUE = 1.0
+DEFAULT_DIGITS = "float3"  # D16: Display Digits Float 3
+# where a new slider goes, as shares of the plot: an offered one at the lower left, an inserted
+# one at the top right (graphs2 D16); each later one a little lower, so they do not cover
+SPOTS = {"offer": (0.03, 0.64), "insert": (0.62, 0.04)}  # above the » opener
+_SPACING = 0.12
+_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*$")
+# names that are not variables a slider could set
+_NOT_VARIABLES = frozenset(
+    {"x", "pi", "π", "ⅇ", "ⅈ", "∞", "infinity", "true", "false", "ans", "undef"}
+)
+
+
+@dataclass
+class Slider:
+    """One slider: its variable and the Slider settings dialog's values."""
+
+    variable: str
+    value: float = DEFAULT_VALUE
+    minimum: float = DEFAULT_RANGE[0]
+    maximum: float = DEFAULT_RANGE[1]
+    step: float | None = None  # None: Automatic
+    digits: str = DEFAULT_DIGITS
+    minimized: bool = False
+    show_variable: bool = True
+    show_scale: bool = True
+    place: tuple[float, float] = SPOTS["offer"]  # its top left, as shares of the plot
+    # Animate: the step it moves by each tick, +1 or -1 strides; 0 while still (graphs3 D16)
+    animating: int = 0
+
+    @property
+    def stride(self) -> float:
+        """The step a drag moves in: the one set, or a tenth of the range (to check, AE1)."""
+        return self.step or (self.maximum - self.minimum) / 10
+
+    def snapped(self, value: float) -> float:
+        """`value` kept in range and on a step from the minimum."""
+        value = min(max(value, self.minimum), self.maximum)
+        steps = round((value - self.minimum) / self.stride)
+        return round(min(self.minimum + steps * self.stride, self.maximum), 12)
+
+
+def value_text(value: float, digits: str = DEFAULT_DIGITS) -> str:
+    """The value as the slider shows it: `1.` and `-4.` in Float 3, with the point a result
+    has (graphs2 D16: `a =1.`, the scale `-5.` to `5.`)."""
+    if not math.isfinite(value):
+        return ""
+    text = decimal_text(abs(Decimal(repr(value))), digits)
+    return f"-{text}" if value < 0 and text.strip("0.") else text
+
+
+def slider_names(expression: str, is_defined: Callable[[str], bool]) -> list[str]:
+    """The names in a function line that a slider could set, in the order typed: not x, not a
+    built-in or constant, not defined in the Problem (graphs2 D16: `a*x^2` offers `a`,
+    `t^2` offers `t`). None for text that does not parse; its error comes when it is entered."""
+    try:
+        tree = parse_expression(expression)
+    except Exception:
+        return []
+    found: list[str] = []
+    for node in _nodes(tree):
+        if not isinstance(node, Name):
+            continue
+        name = node.text
+        if (
+            name in found
+            or name.casefold() in _NOT_VARIABLES
+            or not _NAME.match(name)
+            or is_builtin(name)
+            or is_defined(name)
+        ):
+            continue
+        found.append(name)
+    return found
+
+
+def _nodes(node: object) -> list[Node]:
+    """Every node in a tree, parents first, left to right."""
+    if isinstance(node, tuple | list):
+        return [found for item in node for found in _nodes(item)]
+    if not isinstance(node, Node):
+        return []
+    found: list[Node] = [node]
+    for field in getattr(node, "__dataclass_fields__", {}):
+        found.extend(_nodes(getattr(node, field)))
+    return found
+
+
+def uses(expression: str, variable: str) -> bool:
+    """Whether a line mentions `variable` as a name."""
+    try:
+        tree = parse_expression(expression)
+    except Exception:
+        return False
+    return any(isinstance(node, Name) and node.text == variable for node in _nodes(tree))
+
+
+def find(graphs: Graphs, variable: str) -> Slider | None:
+    return next((slider for slider in graphs.sliders if slider.variable == variable), None)
+
+
+def next_variable(graphs: Graphs) -> str:
+    """Insert slider's variable: `v1`, or the next vN that is neither defined nor a slider's."""
+    n = 1
+    while graphs.session.is_defined(f"v{n}") or find(graphs, f"v{n}") is not None:
+        n += 1
+    return f"v{n}"
+
+
+def _spot(graphs: Graphs, where: str) -> tuple[float, float]:
+    left, top = SPOTS[where]
+    taken = {slider.place for slider in graphs.sliders}
+    step = -_SPACING if where == "offer" else _SPACING
+    while (left, top) in taken and 0 <= top + step <= 1:
+        top = round(top + step, 6)
+    return left, top
+
+
+def add(graphs: Graphs, slider: Slider) -> None:
+    """Put a slider on the page and its value in the Problem."""
+    graphs.sliders.append(slider)
+    graphs.session.store_numbers({slider.variable: slider.value})
+
+
+def set_value(graphs: Graphs, variable: str, value: float) -> None:
+    """A slider moved: its value in the Problem, and every graph that uses it drawn again."""
+    slider = find(graphs, variable)
+    if slider is None:
+        return
+    slider.value = slider.snapped(value)
+    graphs.session.store_numbers({variable: slider.value})
+    graphs.redraw_using(variable)
+
+
+def offer_wizard(graphs: Graphs) -> Wizard:
+    """`Create sliders`: a ticked box for each name the function line needs (graphs2 D16). Esc
+    closes the entry line and draws nothing; the function's place stays taken."""
+    offer = graphs.slider_offer
+    index, names = offer if offer is not None else (graphs.active_index, ())
+    fields = tuple(Field(name, name, "1", toggle=True) for name in names)
+
+    def steps(values: Mapping[str, str]) -> list[Binding]:
+        chosen = ",".join(name for name in names if values.get(name) == "1")
+        return [Binding("graphs", f"sliders_create:{index}:{chosen}")]
+
+    return Wizard(
+        "Create sliders",
+        fields,
+        steps=steps,
+        back=(Binding("graphs", f"sliders_cancel:{index}"),),
+        variables=False,
+    )
+
+
+_WHOLE = 1e15  # below this a whole value is typed without its point
+_FIELDS = ("variable", "value", "minimum", "maximum", "step")
+AUTOMATIC = "Automatic"
+
+
+def settings_wizard(graphs: Graphs, variable: str = "") -> Wizard:
+    """Slider settings, in the device's order (graphs3 D16): a slider's own, or Insert
+    slider's with the next vN. The Style drop-down (Horizontal) is left out until a vertical
+    slider is built."""
+    slider = find(graphs, variable) if variable else None
+    shown = slider if slider is not None else Slider(next_variable(graphs))
+    step = AUTOMATIC if shown.step is None else repr(shown.step)
+    fields = (
+        Field("variable", "Variable", shown.variable),
+        Field("value", "Value", _plain(shown.value)),
+        Field("minimum", "Minimum", _plain(shown.minimum)),
+        Field("maximum", "Maximum", _plain(shown.maximum)),
+        Field("step", "Step size", step, suggestions=(AUTOMATIC,)),
+        Field(
+            "digits",
+            "Display digits",
+            shown.digits,
+            choices=tuple((name, name.title()) for name in DIGITS),
+        ),
+        Field("minimized", "Minimized", "1" if shown.minimized else "0", toggle=True),
+        Field("show_variable", "Show variable", "1" if shown.show_variable else "0", toggle=True),
+        Field("show_scale", "Show scale", "1" if shown.show_scale else "0", toggle=True),
+    )
+
+    def problems(values: Mapping[str, str]) -> list[str]:
+        return _problems(graphs, values, slider)
+
+    def steps(values: Mapping[str, str]) -> list[Binding]:
+        found = {name: values.get(name, "") for name in (*_FIELDS, "digits", "minimized")}
+        found |= {name: values.get(name, "") for name in ("show_variable", "show_scale")}
+        return [Binding("graphs", f"slider_set:{variable}:{json.dumps(found)}")]
+
+    return Wizard("Slider settings", fields, steps=steps, check=problems, variables=False)
+
+
+def _plain(value: float) -> str:
+    return str(int(value)) if value == int(value) and abs(value) < _WHOLE else repr(value)
+
+
+def _number(text: str) -> float | None:
+    try:
+        value = float(text.replace("−", "-").replace("ᴇ", "e"))
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _typed(text: object) -> float:
+    """A number the dialog's check passed, as typed (`1ᴇ-1`, `−5`)."""
+    value = _number(str(text))
+    if value is None:
+        msg = f"not a number: {text!r}"
+        raise ValueError(msg)
+    return value
+
+
+def _problems(graphs: Graphs, values: Mapping[str, str], slider: Slider | None) -> list[str]:
+    found = []
+    variable = values.get("variable", "")
+    if not _NAME.match(variable) or is_builtin(variable) or variable.casefold() in _NOT_VARIABLES:
+        found.append("Variable: enter a name such as a or v1")
+    elif find(graphs, variable) not in (None, slider):
+        found.append(f"Variable: {variable} has a slider already")
+    for name, label in (("value", "Value"), ("minimum", "Minimum"), ("maximum", "Maximum")):
+        if _number(values.get(name, "")) is None:
+            found.append(f"{label}: enter a number")
+    step = values.get("step", "")
+    if step != AUTOMATIC and ((_number(step) or 0) <= 0):
+        found.append("Step size: Automatic or a number more than 0")
+    if found:
+        return found
+    low, high = _number(values["minimum"]), _number(values["maximum"])
+    if low is not None and high is not None and not low < high:
+        found.append("Minimum must be less than Maximum")
+    return found
+
+
+def perform(graphs: Graphs, argument: str) -> bool:
+    """The sliders' `graphs` actions. False if `argument` is not one."""
+    verb, _, rest = argument.partition(":")
+    if verb == "sliders_create":
+        index_text, _, names = rest.partition(":")
+        _create(graphs, int(index_text), [name for name in names.split(",") if name])
+    elif verb == "sliders_cancel":
+        graphs.slider_offer = None
+        graphs.entry_shown = False
+    elif verb == "slider_set":
+        variable, _, values = rest.partition(":")
+        _settle(graphs, variable, json.loads(values))
+    elif verb == "slider_value":
+        variable, _, value = rest.rpartition(":")
+        set_value(graphs, variable, float(value))
+    elif verb in ("slider_minimize", "slider_animate"):
+        slider = find(graphs, rest)
+        if slider is not None and verb == "slider_minimize":
+            slider.minimized = not slider.minimized
+        elif slider is not None:
+            slider.animating = 0 if slider.animating else -1  # downwards first, as on D16
+    elif verb == "slider_tick":
+        tick(graphs)
+    elif verb == "slider_delete":
+        graphs.sliders[:] = [slider for slider in graphs.sliders if slider.variable != rest]
+    elif verb == "slider_place":
+        variable, _, place = rest.partition(":")
+        slider = find(graphs, variable)
+        left, top = (float(share) for share in place.split(","))
+        if slider is not None:
+            slider.place = (min(max(left, 0.0), 0.95), min(max(top, 0.0), 0.95))
+    else:
+        return False
+    return True
+
+
+ANIMATION_TICK = 0.4  # seconds between an animated slider's steps (CASSim's pace)
+
+
+def animating(graphs: Graphs) -> bool:
+    return any(slider.animating for slider in graphs.sliders)
+
+
+def tick(graphs: Graphs) -> None:
+    """One step of every animated slider, turning back at each end."""
+    for slider in graphs.sliders:
+        if not slider.animating:
+            continue
+        value = slider.value + slider.animating * slider.stride
+        if not slider.minimum - 1e-9 <= value <= slider.maximum + 1e-9:
+            slider.animating = -slider.animating
+            value = slider.value + slider.animating * slider.stride
+        set_value(graphs, slider.variable, value)
+
+
+def _create(graphs: Graphs, index: int, names: list[str]) -> None:
+    """OK on `Create sliders`: a slider for each name ticked, then the function drawn (an
+    unticked name leaves it undefined, and the function's error says so)."""
+    graphs.slider_offer = None
+    for name in names:
+        if find(graphs, name) is None:
+            add(graphs, Slider(name, place=_spot(graphs, "offer")))
+    if 0 <= index < len(graphs.functions):
+        entry = graphs.functions[index]
+        graphs.submit(index, entry.expression)
+
+
+def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
+    """OK on Slider settings: the slider changed, or a new one put on the page."""
+    slider = find(graphs, variable) if variable else None
+    new = slider is None
+    if slider is None:
+        slider = Slider(str(values["variable"]), place=_spot(graphs, "insert"))
+    old = slider.variable
+    slider.variable = str(values["variable"])
+    slider.minimum = _typed(values["minimum"])
+    slider.maximum = _typed(values["maximum"])
+    step = str(values.get("step", AUTOMATIC))
+    slider.step = None if step == AUTOMATIC else _typed(step)
+    digits = str(values.get("digits", DEFAULT_DIGITS))
+    slider.digits = digits if digits in DIGITS else DEFAULT_DIGITS
+    slider.minimized = values.get("minimized") == "1"
+    slider.show_variable = values.get("show_variable") != "0"
+    slider.show_scale = values.get("show_scale") != "0"
+    value = _typed(values["value"])
+    # a value outside the range widens it (to check, AE2)
+    slider.minimum, slider.maximum = min(slider.minimum, value), max(slider.maximum, value)
+    slider.value = round(value, 12)
+    if new:
+        add(graphs, slider)
+    else:
+        graphs.session.store_numbers({slider.variable: slider.value})
+    graphs.redraw_using(slider.variable)
+    if old != slider.variable:
+        graphs.redraw_using(old)
+
+
+def dump(graphs: Graphs) -> list[dict[str, Any]]:
+    return [
+        {
+            "variable": slider.variable,
+            "value": slider.value,
+            "range": [slider.minimum, slider.maximum],
+            "step": slider.step,
+            "digits": slider.digits,
+            "minimized": slider.minimized,
+            "show_variable": slider.show_variable,
+            "show_scale": slider.show_scale,
+            "place": list(slider.place),
+        }
+        for slider in graphs.sliders
+    ]
+
+
+def load(graphs: Graphs, saved: object) -> None:
+    """The page's sliders, their values put back in the Problem before its graphs are drawn.
+    A variable the Problem has already (set on another page, decision 0031) keeps its value,
+    and the slider shows it when it is a number: the saved value is only the slider's own."""
+    if not isinstance(saved, list):
+        return
+    for item in saved:
+        slider = _loaded(item)
+        if slider is None or find(graphs, slider.variable) is not None:
+            continue
+        if not graphs.session.is_defined(slider.variable):
+            add(graphs, slider)
+            continue
+        known = _problem_value(graphs, slider.variable)
+        if known is not None:
+            slider.value = round(known, 12)
+            slider.minimum, slider.maximum = min(slider.minimum, known), max(slider.maximum, known)
+        graphs.sliders.append(slider)
+
+
+def _problem_value(graphs: Graphs, variable: str) -> float | None:
+    """The variable's value in the Problem, if it is a number."""
+    key = variable_key(graphs.session.settings, variable)
+    row = next((row for row in graphs.session.variables() if row.name == key), None)
+    return None if row is None else _number(row.text)
+
+
+def _loaded(item: object) -> Slider | None:
+    if not isinstance(item, dict) or not isinstance(item.get("variable"), str):
+        return None
+    variable = item["variable"]
+    if not _NAME.match(variable):
+        return None
+    found = [item.get("value"), *(item.get("range") or [None, None])]
+    numbers = [float(number) for number in found if _finite(number)]
+    if len(found) != 3 or len(numbers) != 3:  # noqa: PLR2004 (the value and the two ends)
+        return None
+    value, low, high = numbers
+    if not low < high:
+        return None
+    step = item.get("step")
+    place = item.get("place")
+    spot = (
+        (float(place[0]), float(place[1]))
+        if isinstance(place, list) and len(place) == 2 and all(_finite(n) for n in place)  # noqa: PLR2004
+        else SPOTS["offer"]
+    )
+    digits = item.get("digits")
+    return Slider(
+        variable,
+        value,
+        low,
+        high,
+        float(step) if _finite(step) and float(step) > 0 else None,
+        digits if digits in DIGITS else DEFAULT_DIGITS,
+        item.get("minimized") is True,
+        item.get("show_variable") is not False,
+        item.get("show_scale") is not False,
+        spot,
+    )
+
+
+def _finite(value: object) -> TypeGuard[int | float]:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)

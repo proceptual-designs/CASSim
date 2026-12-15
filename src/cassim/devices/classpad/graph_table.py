@@ -23,15 +23,16 @@ Nothing here imports Flet.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from cassim.core.compat.math_source import compile_math_source
+from cassim.graph.implicit import traced_fills
 from cassim.graph.sampling import (
     CompiledFunction,
     Viewport,
     Window,
     sample_function,
+    sample_traced,
     tick_values,
 )
 from cassim.graph.scene import (
@@ -87,6 +88,9 @@ _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automat
 # numbers on the axes and grid lines (check 3, O14)
 AXES_ON, AXES_OFF, AXES_NUMBER = "on", "off", "number"
 GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
+# Graph Format's Inequality Plot: Union shades each inequality's region (the device's start,
+# check 3, O13); Intersection shades only where every drawn inequality holds (user's guide p. 99)
+UNION, INTERSECTION = "union", "intersection"
 _MOST_NUMBERS = 16  # numbers on an axis before only every other one is written (a guess)
 _GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
 GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
@@ -100,6 +104,7 @@ class GraphFormat:
     labels: bool = True
     axes: str = AXES_NUMBER
     grid: str = GRID_LINE
+    inequality: str = UNION
 
 
 START_FORMAT = GraphFormat()  # as the device starts
@@ -301,6 +306,14 @@ class GraphTable:
         (check 3, N4; the device also makes it flash, which CASSim does not)."""
         viewport = Viewport(self.window, width, height)
         curves: list[Shape] = []
+        regions = [
+            (kind, compiled, self.colour(name))
+            for name, compiled in self.shown()
+            if (kind := self._shown_as(name)[0]) in INEQUALITIES
+        ]
+        overlap = look.inequality == INTERSECTION and len(regions) > 1
+        if overlap:  # only where every inequality holds, in the last one's colour
+            curves.extend(_intersection(regions, viewport))
         for name, compiled in self.shown():
             function = self.named(name)
             colour = "chosen" if function.name == chosen else self.colour(function.name)
@@ -314,45 +327,19 @@ class GraphTable:
                 curves.extend(_of_y(compiled, viewport, stroke))
             elif kind in INEQUALITIES and kind[0] == "x":
                 lines = tuple(_of_y(compiled, viewport, stroke))
-                curves.extend(_shaded_across(compiled, viewport, kind, colour))
+                if not overlap:
+                    curves.extend(_shaded_across(compiled, viewport, kind, colour))
                 curves.extend(lines)
             elif kind in INEQUALITIES:
                 lines = sample_function(compiled, viewport, stroke=stroke)
-                curves.extend(_shaded(compiled, viewport, kind, colour))
+                if not overlap:
+                    curves.extend(_shaded(compiled, viewport, kind, colour))
                 curves.extend(lines)
             else:
                 curves.extend(sample_function(compiled, viewport, stroke=stroke))
         axes_layer = axes(viewport, self.scales, look=look, label_size=label_size)
         layers = (axes_layer, Layer("curves", tuple(curves)))
         return Scene(width, height, layers)
-
-
-def _traced(
-    point: Callable[[float], tuple[float, float]],
-    viewport: Viewport,
-    theta: tuple[float, float, float],
-    stroke: Stroke,
-) -> list[Polyline]:
-    """A curve through `point(t)` for t from tθ min to tθ max in tθ step's, broken where it is
-    undefined (an r= or a parametric line, check 4, P12)."""
-    low, high, step = theta
-    window, width, height = viewport.window, viewport.width, viewport.height
-    if not (step > 0 and math.isfinite(low) and math.isfinite(high)) or high < low:
-        return []
-    count = min(int((high - low) / step + 1e-9), 10_000)
-    pieces: list[list[tuple[float, float]]] = [[]]
-    for n in range(count + 1):
-        t = high if n == count and low + n * step > high else low + n * step
-        try:
-            x, y = point(t)
-            if not (math.isfinite(x) and math.isfinite(y)):
-                raise ValueError
-        except ArithmeticError, ValueError, TypeError:
-            if pieces[-1]:
-                pieces.append([])
-            continue
-        pieces[-1].append(window.to_screen(x, y, width, height))
-    return [Polyline(tuple(piece), stroke) for piece in pieces if len(piece) > 1]
 
 
 def _polar(
@@ -362,7 +349,7 @@ def _polar(
         radius = float(r(t))
         return radius * math.cos(t), radius * math.sin(t)
 
-    return _traced(point, viewport, theta, stroke)
+    return sample_traced(point, viewport, theta, stroke)
 
 
 def _parametric(
@@ -372,7 +359,7 @@ def _parametric(
     theta: tuple[float, float, float],
     stroke: Stroke,
 ) -> list[Polyline]:
-    return _traced(lambda t: (float(xt(t)), float(yt(t))), viewport, theta, stroke)
+    return sample_traced(lambda t: (float(xt(t)), float(yt(t))), viewport, theta, stroke)
 
 
 def _of_y(function: CompiledFunction, viewport: Viewport, stroke: Stroke) -> list[Polyline]:
@@ -410,6 +397,81 @@ def _shaded_across(
         Fill(tuple((width - sy, height - sx) for sx, sy in fill.points), fill.colour, fill.opacity)
         for fill in fills
     ]
+
+
+Span = tuple[float, float]  # a stretch of a screen column, top to bottom
+
+
+def _value(function: CompiledFunction, at: float) -> float:
+    try:
+        return float(function(at))
+    except ArithmeticError, ValueError, TypeError:
+        return math.nan
+
+
+def _meet(spans: list[Span], others: list[Span]) -> list[Span]:
+    """Where two sets of stretches of a column overlap."""
+    return [
+        (max(top, other_top), min(bottom, other_bottom))
+        for top, bottom in spans
+        for other_top, other_bottom in others
+        if max(top, other_top) < min(bottom, other_bottom)
+    ]
+
+
+def _rows_where(holds: list[bool], row_height: float) -> list[Span]:
+    """The stretches of a column made of the rows where `holds`."""
+    spans: list[Span] = []
+    start: int | None = None
+    for row, flag in enumerate([*holds, False]):
+        if flag and start is None:
+            start = row
+        elif not flag and start is not None:
+            spans.append((start * row_height, row * row_height))
+            start = None
+    return spans
+
+
+def _intersection(
+    regions: list[tuple[str, CompiledFunction, str]], viewport: Viewport
+) -> list[Fill]:
+    """Inequality Plot ▸ Intersection: the part of the screen where every inequality holds,
+    found column by column, pale in the last inequality's colour (the colour is a guess)."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    rows = max(1, math.ceil(height))
+    row_height = height / rows
+    row_ys = [window.y_max - (window.y_max - window.y_min) * (r + 0.5) / rows for r in range(rows)]
+    across = [  # each x inequality's boundary, as a screen x for every row
+        (kind, [window.to_screen(_value(f, y), y, width, height)[0] for y in row_ys])
+        for kind, f, _ in regions
+        if kind[0] == "x"
+    ]
+    columns = max(1, math.ceil(width))
+    found: list[tuple[float, list[Span]]] = []
+    for column in range(columns + 1):
+        sx = width * column / columns
+        x = window.x_min + (window.x_max - window.x_min) * column / columns
+        spans: list[Span] = [(0.0, height)]
+        for kind, f, _ in regions:
+            if kind[0] != "y":
+                continue
+            y = _value(f, x)
+            if not math.isfinite(y):
+                spans = []
+                break
+            sy = min(max(window.to_screen(x, y, width, height)[1], 0.0), height)
+            spans = _meet(spans, [(0.0, sy)] if kind in ("y>", "y≥") else [(sy, height)])
+        for kind, edges in across:
+            right = kind in ("x>", "x≥")
+            holds = [math.isfinite(e) and (sx > e if right else sx < e) for e in edges]
+            spans = _meet(spans, _rows_where(holds, row_height))
+        found.append((sx, spans))
+    return _traced_fills(found, regions[-1][2])
+
+
+def _traced_fills(found: list[tuple[float, list[Span]]], colour: str) -> list[Fill]:
+    """Each column's stretches joined into regions (`cassim.graph.implicit.traced_fills`)."""
+    return traced_fills(found, colour, _SHADE)
 
 
 def _column_fills(

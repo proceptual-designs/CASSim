@@ -20,7 +20,7 @@ from sympy.printing.latex import LatexPrinter
 from sympy.simplify.fu import TR8
 
 from cassim.core import ast
-from cassim.core.compat.math_source import check_math_source
+from cassim.core.compat.math_source import ARGUMENTS, check_math_source
 from cassim.core.conventions import Conventions
 from cassim.core.settings import CasMode, Settings
 from cassim.core.values import Raw
@@ -574,8 +574,12 @@ _GRAPH_BINARY_OPERATORS = {
 
 
 class _GraphMathPrinter:
-    def __init__(self, variable: Raw) -> None:
+    def __init__(
+        self, variable: Raw, second: Raw | None = None, more: tuple[Raw, ...] = ()
+    ) -> None:
         self.variable = variable
+        self.second = second  # a relation's y, printed `y`
+        self.more = more  # after y, printed z, u, v and on (`ARGUMENTS`)
 
     def emit(self, raw: Raw) -> str:
         for printer in (
@@ -593,8 +597,9 @@ class _GraphMathPrinter:
         raise ValueError(msg)
 
     def _constant(self, raw: Raw) -> str | None:
-        if raw == self.variable:
-            return "x"
+        variables = (self.variable, *([] if self.second is None else [self.second]), *self.more)
+        if raw in variables:
+            return ARGUMENTS[variables.index(raw)]
         for value, source in (
             (sp.true, "True"),
             (sp.false, "False"),
@@ -677,13 +682,21 @@ class _GraphMathPrinter:
         return f"math.{function_name}({args})"
 
 
-def math_source(expression: Raw, variable: Raw) -> str:
-    """Print a real-valued expression as a checked Python expression over `math`."""
-    if not variable.is_Symbol:
+def math_source(
+    expression: Raw, variable: Raw, second: Raw | None = None, more: tuple[Raw, ...] = ()
+) -> str:
+    """Print a real-valued expression as a checked Python expression over `math`, in `x`, and
+    in `y` too when a `second` variable is given (a relation), and in z, u and on for `more`
+    (`ARGUMENTS`)."""
+    given = (variable, *([] if second is None else [second]), *more)
+    if not all(each.is_Symbol for each in given) or (more and second is None):
         msg = "the graph variable must be a symbol"
         raise ValueError(msg)
-    source = _GraphMathPrinter(variable).emit(expression)
-    check_math_source(source)
+    if len(given) > len(ARGUMENTS):
+        msg = f"a graph expression has at most {len(ARGUMENTS)} variables"
+        raise ValueError(msg)
+    source = _GraphMathPrinter(variable, second, more).emit(expression)
+    check_math_source(source, ARGUMENTS[: len(given)])
     return source
 
 
@@ -776,8 +789,35 @@ class _TILatexPrinter(LatexPrinter):
         if expr is sp.nan and "undefined" in constants:
             return constants["undefined"]  # SymPy would print NaN
         if isinstance(expr, sp.exp) and "e" in constants:
-            return rf"{constants['e']}^{{{self._print(expr.exp)}}}"
+            return rf"{constants['e']}^{{{self._exponent(expr.exp)}}}"
+        if (
+            self.conventions.imaginary_last
+            and not self.in_exponent
+            and isinstance(expr, sp.Mul)
+            and sp.I in expr.args
+        ):
+            return self._imaginary_last(expr)
         return super()._print(expr, **kwargs)
+
+    in_exponent = False
+
+    def _exponent(self, exponent: Raw) -> str:
+        """An exponent, where ⅈ keeps its place: `ⅇ^(ⅈ·π/2)`."""
+        before, self.in_exponent = self.in_exponent, True
+        try:
+            return self._print(exponent)
+        finally:
+            self.in_exponent = before
+
+    def _imaginary_last(self, expr: Raw) -> str:
+        """A term with ⅈ written last: `\\frac{\\pi}{2} i`, as TI writes `π/2·ⅈ`."""
+        rest = expr / sp.I
+        sign = "-" if rest.could_extract_minus_sign() else ""
+        inner = -rest if sign else rest
+        text = self._print(inner)
+        if isinstance(inner, sp.Add):
+            text = rf"\left({text}\right)"
+        return rf"{sign}{text} {self._print(sp.I)}"
 
     def _joined(self, expr: Any, words: str, symbol: str, inner: type) -> str:  # noqa: ANN401
         """The arguments of an `And` or `Or`; the other connective inside is bracketed."""
@@ -899,6 +939,22 @@ def _bare_variables(term: Raw) -> bool:
     return False
 
 
+def _monomial_in(term: Raw, variable: Raw) -> bool:
+    """Whether `variable` is in `term` only as a power that is a factor: `3·x²·h` and `h` are,
+    `a/(b·x+c)`, `(x+h)²` and `sin(x)` are not."""
+    rest = sp.Mul(*(f for f in sp.Mul.make_args(term) if f.as_base_exp()[0] != variable))
+    return variable not in rest.free_symbols
+
+
+def _power_of(term: Raw, variable: Raw) -> float:
+    """The power of `variable` that is a factor of `term`: 2 for `3·x²·h`, 0 for `sin(x)`."""
+    for factor in sp.Mul.make_args(term):
+        base, exponent = factor.as_base_exp()
+        if base == variable and exponent.is_number and exponent.is_real:
+            return float(exponent)
+    return 0.0
+
+
 def _integers_before_pi(factors: list[Raw]) -> list[Raw]:
     """A factor with an arbitrary integer before π: TI writes `n2·π` and `(2·n1-1)·π/2`
     (emulator run 6, R6-B2 and R6-B3)."""
@@ -931,6 +987,14 @@ class _Printer:
     def __init__(self, decimal_text: Callable[[Decimal], str], conventions: Conventions) -> None:
         self._decimal_text = decimal_text
         self._conventions = conventions
+        self._in_exponent = False  # ⅈ keeps its place in an exponent: `ⅇ^(ⅈ·π/2)`
+
+    def _exponent(self, raw: Raw) -> ast.Expr:
+        before, self._in_exponent = self._in_exponent, True
+        try:
+            return self.node(raw)
+        finally:
+            self._in_exponent = before
 
     def node(self, raw: Raw) -> ast.Expr:
         if raw is sp.true or raw is sp.false:
@@ -956,7 +1020,7 @@ class _Printer:
         return (
             (sp.Add, self._sum),
             (sp.Mul, self._product),
-            (sp.exp, lambda raw: ast.Binary("^", self._constant(sp.E), self.node(raw.exp))),
+            (sp.exp, lambda raw: ast.Binary("^", self._constant(sp.E), self._exponent(raw.exp))),
             (sp.Pow, self._power),
             (sp.core.relational.Relational, self._relation),
             (sp.Piecewise, self._when),
@@ -990,6 +1054,16 @@ class _Printer:
         terms = raw.as_ordered_terms(order="grlex")
         if self._conventions.negative_sum_out and _multiple_angle_sum(terms):
             terms.sort(key=lambda term: -_angle_multiple(term))
+        main = self._conventions.main_variable
+        found = [s for s in raw.free_symbols if s.name == main] if main else []
+        if (
+            found
+            and len(raw.free_symbols) > 1
+            and all(_monomial_in(term, found[0]) for term in terms)
+        ):
+            # x leads, its highest power first: `x+h`, `x²+2·h·x+h²` (decision 0052);
+            # the sort is stable, so terms with the same power keep their order
+            terms.sort(key=lambda term: -_power_of(term, found[0]))
         return terms
 
     def _sum(self, raw: Raw, *, numerator: bool = False) -> ast.Expr:
@@ -1021,6 +1095,9 @@ class _Printer:
         coefficient, _ = raw.as_coeff_Mul()
         if coefficient.is_negative:
             return _negate(self.node(-raw))
+        if self._conventions.imaginary_last and not self._in_exponent and sp.I in raw.args:
+            # TI writes ⅈ after the rest of the term: `π/2·ⅈ`, `5·√(3)/2·ⅈ` (decision 0052)
+            return ast.Binary("*", self.node(raw / sp.I), self._number(sp.I))
         numerator, denominator = _split_quotient(raw)
         if denominator != 1:
             top = None
@@ -1080,7 +1157,7 @@ class _Printer:
             return ast.Call(self._conventions.square_root, (inside,))
         if exponent.is_negative:
             return ast.Binary("/", ast.Number("1"), self.node(1 / raw))
-        return ast.Binary("^", self.node(base), self.node(exponent))
+        return ast.Binary("^", self.node(base), self._exponent(exponent))
 
     def _symbol(self, rel_op: str) -> str:
         return self._conventions.relations.get(rel_op, rel_op)
@@ -3132,6 +3209,19 @@ def _sampled_extremum(
     return sp.Float((left + right) / 2)
 
 
+def approaches_a_limit(expression: Raw, variable: Raw, found: Raw) -> bool:
+    """Whether a numeric extremum at the end of the search (±1.ᴇ13) is where `expression` only
+    approaches a finite limit, as `-ⅇ^(-x)` does 0, rather than growing without end, as `x` does
+    (emulator run 11, Q6)."""
+    if not (isinstance(found, sp.Float) and abs(float(found)) == _SEARCH_END):
+        return False
+    try:
+        limit = sp.limit(expression, variable, sp.oo if found > 0 else -sp.oo)
+    except NotImplementedError, ValueError, TypeError:
+        return False
+    return bool(limit.is_finite)
+
+
 def underflows_at_infinity(expression: Raw, variable: Raw, found: Raw) -> bool:
     """Whether an extremum found at x=∞ alone is where an exponential in the expression shrinks
     towards 0: the device warns of an underflow for `fMin(ⅇ^(-x),x)`, `x=∞`, though not for
@@ -3532,3 +3622,166 @@ def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | Non
         return None
     scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
     return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))
+
+
+# Polynomial and fraction tools, row echelon form and the ▶ rewrites (Nspire Menu ▸ Algebra,
+# Matrix & vector)
+
+
+def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
+    """`getNum` and `getDenom`: over a reduced common denominator."""
+    numerator, denominator = sp.fraction(sp.together(raw))
+    common = sp.gcd(numerator, denominator)
+    return sp.cancel(numerator / common), sp.cancel(denominator / common)
+
+
+def _generators(variable: Raw | None) -> tuple[Raw, ...]:
+    return () if variable is None else (variable,)
+
+
+def polynomial_division(left: Raw, right: Raw, variable: Raw | None) -> tuple[Raw, Raw] | None:
+    """`polyQuotient` and `polyRemainder`; None when they are not polynomials. Two numbers
+    divide exactly: `polyQuotient(5,2)` is 5/2, its remainder 0."""
+    if right == 0 or not _is_polynomial(left, variable) or not _is_polynomial(right, variable):
+        return None
+    if variable is None and not left.free_symbols and not right.free_symbols:
+        return left / right, sp.Integer(0)
+    try:
+        quotient, remainder = sp.div(sp.expand(left), sp.expand(right), *_generators(variable))
+    except sp.PolynomialError:
+        return None
+    return sp.expand(quotient), sp.expand(remainder)
+
+
+def _is_polynomial(raw: Raw, variable: Raw | None) -> bool:
+    """A polynomial in `variable`, or in every symbol it has when none is given. An equation
+    is not one, and nor is a variable that is not a name (`x=2`)."""
+    if not isinstance(raw, sp.Expr) or (variable is not None and not variable.is_Symbol):
+        return False
+    symbols = (variable,) if variable is not None else tuple(raw.free_symbols)
+    return bool(raw.is_polynomial(*symbols)) and not raw.has(sp.Function)
+
+
+def polynomial_gcd(left: Raw, right: Raw) -> Raw | None:
+    if not _is_polynomial(left, None) or not _is_polynomial(right, None):
+        return None
+    try:
+        return sp.gcd(left, right)
+    except sp.PolynomialError:
+        return None
+
+
+def _polynomial(raw: Raw, variable: Raw | None) -> sp.Poly | None:
+    if not _is_polynomial(raw, variable):
+        return None
+    try:
+        return sp.Poly(sp.expand(raw), *_generators(variable))
+    except sp.PolynomialError, sp.GeneratorsNeeded:
+        return None
+
+
+def polynomial_coefficients(raw: Raw, variable: Raw | None) -> list[Raw] | None:
+    """`polyCoeffs`: highest power first; a constant is a list of one."""
+    if variable is None and not raw.free_symbols:
+        return [raw]
+    poly = _polynomial(raw, variable)
+    if poly is None or len(poly.gens) != 1:
+        return None
+    return list(poly.all_coeffs())
+
+
+def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
+    """`polyDegree`: 0 for a constant and undef for 0 itself (as the guide's example has it)."""
+    if raw == 0:
+        return sp.nan
+    if variable is None and not raw.free_symbols:
+        return sp.Integer(0)
+    poly = _polynomial(raw, variable)
+    if poly is None:
+        return None
+    return sp.Integer(poly.total_degree() if variable is None else poly.degree(variable))
+
+
+def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list[Raw]]:
+    """Row echelon form as the Nspire gives it: down each column the row with the largest
+    entry in size is swapped up (partial pivoting), its row divided to make the entry 1, and
+    the entries below cleared.
+
+    A matrix with a decimal in it is worked in decimals, and an entry smaller in size than
+    the tolerance counts as zero (the Reference Guide's Tol): `tolerance` if given, else
+    5ᴇ-14 times the larger dimension times the row norm. So a residue such as 1ᴇ-16 left by
+    rounding is not taken as a pivot. An exact matrix is worked exactly, with no tolerance."""
+    matrix = sp.Matrix(rows)
+    height, width = matrix.shape
+    smallest = _ref_tolerance(matrix, tolerance)
+    if smallest is not None:
+        matrix = matrix.applyfunc(sp.N)
+    top = 0
+    for column in range(width):
+        if top >= height:
+            break
+        sizes = [(_size(matrix[row, column]), row) for row in range(top, height)]
+        best, pivot = max(sizes, key=lambda pair: pair[0])
+        if best == 0 or (smallest is not None and best <= smallest):
+            continue
+        matrix.row_swap(top, pivot)
+        matrix[top, :] = matrix[top, :] / matrix[top, column]
+        for row in range(top + 1, height):
+            matrix[row, :] = (matrix[row, :] - matrix[row, column] * matrix[top, :]).applyfunc(
+                sp.simplify
+            )
+        top += 1
+    if smallest is not None:
+        matrix = matrix.applyfunc(lambda cell: sp.Integer(0) if _size(cell) <= smallest else cell)
+    return matrix.tolist()
+
+
+def _ref_tolerance(matrix: sp.Matrix, tolerance: Raw | None) -> float | None:
+    """The size below which `matrix_ref` takes an entry as zero; None to work exactly (no
+    decimal in the matrix, or a symbol in it)."""
+    if not matrix.has(sp.Float) or matrix.free_symbols:
+        return None
+    if tolerance is not None:
+        return _size(tolerance)
+    height, width = matrix.shape
+    row_norm = max(sum(_size(cell) for cell in matrix.row(row)) for row in range(height))
+    return 5e-14 * max(height, width) * row_norm
+
+
+def _size(raw: Raw) -> float:
+    try:
+        return float(abs(sp.N(raw)))
+    except TypeError:  # a symbol: taken as not zero, after every number
+        return 0.5 if raw != 0 else 0.0
+
+
+def rewritten(raw: Raw, target: str) -> Raw:
+    """`▶exp`, `▶sin` and `▶cos`. ▶exp writes trigonometric and hyperbolic functions with ⅇ;
+    ▶sin writes tan, cot, sec and csc with sin and cos and an even power of cos with sin
+    (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference Guide's example has it); ▶cos the other
+    way about."""
+    if target == "exp":
+        return raw.rewrite(sp.exp)
+    found = (
+        raw.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u))
+        .replace(sp.cot, lambda u: sp.cos(u) / sp.sin(u))
+        .replace(sp.sec, lambda u: 1 / sp.cos(u))
+        .replace(sp.csc, lambda u: 1 / sp.sin(u))
+    )
+    gone, kept = (sp.cos, sp.sin) if target == "sin" else (sp.sin, sp.cos)
+
+    def even_power(node: Raw) -> bool:
+        return (
+            node.is_Pow
+            and isinstance(node.base, gone)
+            and node.exp.is_Integer
+            and node.exp % 2 == 0
+        )
+
+    return found.replace(
+        even_power, lambda node: (1 - kept(node.base.args[0]) ** 2) ** (node.exp // 2)
+    )
+
+
+def magnitude(raw: Raw) -> Raw:
+    return sp.Abs(raw)

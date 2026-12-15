@@ -61,6 +61,7 @@ class EvalOp(TypedDict):
     op: Literal["eval"]
     line: str
     approximate: bool
+    keep_ans: NotRequired[bool]  # leave Ans as it was (a Stat Editor cell: Cauchy's Statistics)
 
 
 class GraphCompileOp(TypedDict):
@@ -68,6 +69,9 @@ class GraphCompileOp(TypedDict):
     name: str
     expression: str
     variable: NotRequired[str]  # the expression's variable: x unless given (`GRAPH_VARIABLES`)
+    # A relation's second variable, y; or more, separated by commas (a ClassPad sequence's
+    # terms), compiled as y, z, u and on (`math_source.ARGUMENTS`)
+    second: NotRequired[str]
 
 
 class GraphCalcOp(TypedDict):
@@ -348,11 +352,18 @@ def check_op(raw: object) -> Op:
         if not isinstance(approximate, bool):
             msg = "eval needs approximate: true or false"
             raise EngineError(msg)
-        return {
+        checked: EvalOp = {
             "op": "eval",
             "line": _text(raw.get("line"), "the entry"),
             "approximate": approximate,
         }
+        keep = raw.get("keep_ans", False)
+        if not isinstance(keep, bool):
+            msg = "eval's keep_ans must be true or false"
+            raise EngineError(msg)
+        if keep:
+            checked["keep_ans"] = True
+        return checked
     checks = {
         "graph_compile": _check_graph_compile_op,
         "graph_calc": _check_graph_calc_op,
@@ -384,7 +395,7 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
     # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
     # other line types' r, x, xt and yt
-    if not re.fullmatch(r"(?:[fyrx]|xt|yt)[1-9]\d?", graph_name):
+    if not re.fullmatch(r"(?:[fyrx]|xt|yt|rel|seq)[1-9]\d?", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     op: GraphCompileOp = {
@@ -398,6 +409,12 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
         raise EngineError(msg)
     if variable != "x":
         op["variable"] = str(variable)
+    second = raw.get("second", "")
+    if not isinstance(second, str) or (second and not _SECONDS.fullmatch(second)):
+        msg = f"invalid second graph variable {second!r}"
+        raise EngineError(msg)
+    if second:
+        op["second"] = second
     return op
 
 
@@ -486,19 +503,29 @@ def settings_op(settings: Settings) -> SettingsOp:
     return {"op": "settings", "values": {k: str(v) for k, v in asdict(settings).items()}}
 
 
-def eval_op(line: str, *, approximate: bool) -> EvalOp:
-    return {"op": "eval", "line": line, "approximate": approximate}
+def eval_op(line: str, *, approximate: bool, keep_ans: bool = False) -> EvalOp:
+    """Evaluate `line`; with `keep_ans`, Ans stays as it was (a store from another app)."""
+    op: EvalOp = {"op": "eval", "line": line, "approximate": approximate}
+    if keep_ans:
+        op["keep_ans"] = True
+    return op
 
 
 # The variables a graph's expression may be in: x, or a ClassPad line's y (x=), t (xt=, yt=)
 # or θ (r=)
-GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ"})
+GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ", "n"})  # n: a ClassPad sequence's
+# A relation's y, or a sequence's terms: up to seven names after the first variable
+_SECONDS = re.compile(r"[A-Za-z]\w{0,15}(?:,[A-Za-z]\w{0,15}){0,6}")
 
 
-def graph_compile_op(name: str, expression: str, variable: str = "x") -> GraphCompileOp:
+def graph_compile_op(
+    name: str, expression: str, variable: str = "x", second: str = ""
+) -> GraphCompileOp:
     op: GraphCompileOp = {"op": "graph_compile", "name": name, "expression": expression}
     if variable != "x":
         op["variable"] = variable
+    if second:
+        op["second"] = second
     return op
 
 
@@ -520,6 +547,10 @@ def graph_calc(
 
 
 _ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b|\bdelvar\b)")
+# the name a line stores: `a:=5`, `f(x):=...`, `5→a`, `Define f(x)=...`
+_ASSIGNED = re.compile(
+    r"([^\W\d]\w*)\s*(?:\([^()]*\))?\s*:=|→\s*([^\W\d]\w*)|(?i:\bdefine\b)\s+([^\W\d]\w*)"
+)
 
 
 def _assigns(line: str) -> bool:
@@ -543,9 +574,19 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     return Session(settings, dialect=dialect)
 
 
-def _compile_graph(
-    session: Session, name: str, expression: str, of: str = "x"
+def compile_graph(
+    session: Session, name: str, expression: str, of: str = "x", second: str = ""
 ) -> GraphCompileReply:
+    """Define `name` and compile it for drawing. With a `second` variable (a relation's y) the
+    definition is only a step, under an internal name that is deleted again: a relation
+    defines nothing, and a variable of the user's called rel1 is left alone (review)."""
+    if second:
+        step = "_cassim_graph_relation"
+        while session.is_defined(step):
+            step += "_"
+        reply = _compile_relation(session, step, expression, of, second)
+        session.eval(f"DelVar {step}")
+        return {**reply, "name": name}
     definition = session.eval(f"{name}({of}):={expression}")
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
@@ -568,6 +609,37 @@ def _compile_graph(
 
     try:
         source = math_source(expanded.value.raw, variable.value.raw)
+    except ValueError as error:
+        return {"name": name, "source": None, "error": str(error)}
+    return {"name": name, "source": source, "error": None}
+
+
+def _compile_relation(
+    session: Session, name: str, expression: str, of: str, second: str
+) -> GraphCompileReply:
+    """A relation's `expression` (its left side less its right) as a source in x and y; or,
+    with more names in `second` (a sequence's terms), in x, y, z and on."""
+    definition = session.eval(f"{name}({of},{second}):={expression}")
+    if definition.error is not None:
+        return {"name": name, "source": None, "error": definition.error}
+    parameters = []
+    for base in ["_cassim_graph_parameter", *(f"_cassim_graph_{n}" for n in second.split(","))]:
+        parameter = base
+        while session.is_defined(parameter):
+            parameter += "_"
+        parameters.append(parameter)
+    expanded = session.preview(f"{name}({','.join(parameters)})")
+    variables = [session.preview(parameter) for parameter in parameters]
+    if expanded.error is not None or not isinstance(expanded.value, Expr):
+        return {"name": name, "source": None, "error": expanded.error or "not real-valued"}
+    if any(v.error is not None or not isinstance(v.value, Expr) for v in variables):
+        return {"name": name, "source": None, "error": "could not create graph parameter"}
+
+    from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
+
+    first, last, *more = (cast(Expr, v.value).raw for v in variables)
+    try:
+        source = math_source(expanded.value.raw, first, last, tuple(more))
     except ValueError as error:
         return {"name": name, "source": None, "error": str(error)}
     return {"name": name, "source": source, "error": None}
@@ -628,7 +700,8 @@ class EngineCore:
                 case "ans":
                     session.set_ans(op["line"])
                 case "eval":
-                    done = session.eval(op["line"], approximate=op["approximate"])
+                    run = session.preview if op.get("keep_ans") else session.eval
+                    done = run(op["line"], approximate=op["approximate"])
                     result = {
                         "text": done.text,
                         "latex": done.latex,
@@ -639,8 +712,12 @@ class EngineCore:
                     }
                 case "graph_compile":
                     graph_compiles.append(
-                        _compile_graph(
-                            session, op["name"], op["expression"], op.get("variable", "x")
+                        compile_graph(
+                            session,
+                            op["name"],
+                            op["expression"],
+                            op.get("variable", "x"),
+                            op.get("second", ""),
                         )
                     )
                 case "graph_calc":
@@ -842,7 +919,29 @@ class RemoteSession:
         return is_builtin(name.casefold()) or (row is not None and row.is_function)
 
     def is_defined(self, name: str) -> bool:
-        return self._row(name) is not None
+        """Defined in the engine's reply, or by an op still queued for it: at load in the
+        browser a Notes Math Box's `a:=5` or a slider's value has not been sent yet, and a
+        Graphs page must not offer a slider that would set it back to 1 (review)."""
+        key = variable_key(self._settings, name)
+        return self.store.get(key) is not None or key in self._queued_names()
+
+    def _queued_names(self) -> frozenset[str]:
+        """The names the queued ops may store, as the store keys them. A false alarm only
+        means a slider is not offered; a new Problem queued starts again with nothing."""
+        found: list[str] = []
+        for op in self.outbox:
+            line = ""
+            if op["op"] == "new_problem":
+                found.clear()
+            elif op["op"] == "store":
+                found.extend(op["numbers"])
+            elif op["op"] == "graph_compile":
+                found.append(op["name"])
+            elif op["op"] == "eval" or op["op"] == "graph_calc":
+                line = op["line"]
+            for match in _ASSIGNED.finditer(line):
+                found.extend(name for name in match.groups() if name)
+        return frozenset(variable_key(self._settings, name) for name in found)
 
     def variables(self) -> list[VariableInfo]:
         return self.store.variables()

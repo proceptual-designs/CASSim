@@ -380,3 +380,105 @@ def test_approx_of_a_relation_or_an_and_or_combination():
     assert text("approx(solve(x^2=2,x))") == "x=-1.4142136 or x=1.4142136"
     assert text("approx(x=1/3)") == "x=0.33333333"
     assert text("approx(solve({x+y=1,x-y=1/3},{x,y}))") == "x=0.66666667 and y=0.33333333"
+
+
+# ---- Menu ▸ Algebra's polynomial, fraction and convert tools; Calculus ▸ Arc length; Matrix
+# & vector's create, norms, dimensions, row operations and trace; List operations' ΔList and mid
+# (2026-12-14, Reference Guide 3.2; emulator rows AN)
+
+
+@pytest.mark.parametrize(
+    ("line", "wanted"),
+    [
+        ("getNum(x/(x+1)+2/x)", "x^2+2*x+2"),
+        ("getDenom(x/(x+1)+2/x)", "x^2+x"),
+        ("getNum(x/2+y/3)", "3*x+2*y"),
+        ("polyQuotient(x^3+2x-1,x-1)", "x^2+x+3"),
+        ("polyRemainder(x^3+2x-1,x-1)", "2"),
+        ("polyQuotient(x^2*y+y,x+1,x)", "x*y-y"),
+        ("polyGcd(x^2-1,x^2+3x+2)", "x+1"),
+        ("polyCoeffs(3x^2-2x+5)", "{3,-2,5}"),
+        ("polyCoeffs(a*x^2+b,x)", "{a,0,b}"),
+        ("polyDegree(x^3+2x)", "3"),
+        ("polyDegree(5)", "0"),
+        ("polyDegree(0)", "undef"),
+        ("arcLen(√(1-x^2),x,0,1)", "π/2"),
+        ("arcLen({x,2x},x,0,1)", "{√(2),√(5)}"),
+        ("cos(x)^2▶sin", "1-sin(x)^2"),
+        ("sin(x)^2▶cos", "1-cos(x)^2"),
+        ("tan(x)▶sin", "sin(x)/cos(x)"),
+        ("rowNorm([1,-2;3,4])", "7"),
+        ("colNorm([1,-2;3,4])", "6"),
+        ("rowDim([1,2;3,4;5,6])", "3"),
+        ("colDim([1,2;3,4;5,6])", "2"),
+        ("newMat(2,3)", "[0,0,0;0,0,0]"),
+        ("diag({1,2,3})", "[1,0,0;0,2,0;0,0,3]"),
+        ("diag([1,2;3,4])", "[1,4]"),
+        ("colAugment([1,2],[3,4])", "[1,2;3,4]"),
+        ("rowSwap([1,2;3,4],1,2)", "[3,4;1,2]"),
+        ("rowAdd([1,2;3,4],1,2)", "[1,2;4,6]"),
+        ("mRow(3,[1,2;3,4],2)", "[1,2;9,12]"),
+        ("mRowAdd(-3,[1,2;3,4],1,2)", "[1,2;0,-2]"),
+        ("trace([1,2;3,4])", "5"),
+        ("deltaList({1,4,9,16})", "{3,5,7}"),
+        ("mid({1,2,3,4,5},2,3)", "{2,3,4}"),
+        ('mid("hello",2)', '"ello"'),
+    ],
+)
+def test_the_menus_tools_built_on_2026_12_14(line: str, wanted: str) -> None:
+    """FR-CAT-001: each gives what the Reference Guide's definition does."""
+    assert text(line) == wanted
+
+
+def test_ref_matches_the_reference_guides_example() -> None:
+    """ref() by partial pivoting, the largest entry in size to the top of each column."""
+    assert text("ref([-2,-2,0,-6;1,-1,9,-9;-5,2,4,-4])") == (
+        "[1,-2/5,-4/5,4/5;0,1,4/7,11/7;0,0,1,-62/71]"
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "wanted"),
+    [
+        # a rounding residue is not a pivot: the last row is zero (Reference Guide: Tol)
+        ("ref([0.1,0.3;0.3,0.9])", "[1.,3.;0,0]"),
+        ("ref([1.,2,3;4,5,6;7,8,9])", "[1.,1.1428571,1.2857143;0,1.,2.;0,0,0]"),
+        # a Tol given is used; an exact matrix ignores it
+        ("ref([1.,2;2.,4.0000000000001],1@E-20)", "[1.,2.;0,1.]"),
+        ("ref([1.,2;2.,4.0000000000001])", "[1.,2.;0,0]"),
+        ("ref([1,2;3,4],0.1)", "[1,4/3;0,1]"),
+    ],
+)
+def test_ref_of_a_decimal_matrix_treats_entries_below_tol_as_zero(line: str, wanted: str) -> None:
+    """FR-CAT-001: for a matrix with decimals, entries smaller than Tol (default
+    5ᴇ-14·max(dim)·rowNorm) count as zero (Reference Guide, ref)."""
+    assert text(line) == wanted
+
+
+@pytest.mark.parametrize(
+    ("line", "wanted"),
+    [("polyQuotient(5,2)", "5/2"), ("polyRemainder(5,2)", "0"), ("polyCoeffs(5)", "{5}")],
+)
+def test_the_polynomial_tools_take_numbers(line: str, wanted: str) -> None:
+    """FR-CAT-001: a number is a polynomial of degree 0 (was an internal error)."""
+    assert text(line) == wanted
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "polyQuotient(sin(x),x)",
+        "polyGcd(sin(x),x)",
+        "polyCoeffs(1/x,x)",
+        "rowSwap([1,2],1,3)",
+        "polyQuotient(x^2=1,x)",
+        "polyQuotient(x^2+1,x=2)",
+        "polyGcd(x=1,x)",
+        "polyCoeffs(x=1)",
+        "polyDegree(x=1)",
+    ],
+)
+def test_the_tools_refuse_what_is_not_theirs(line: str) -> None:
+    found = error(line)
+    assert found is not None
+    assert "Internal" not in found  # the device's own error, not a crash

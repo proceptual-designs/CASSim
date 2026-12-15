@@ -181,6 +181,8 @@ def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) 
     found = cas.numeric_extremum(
         searched, cas.symbol(name), host.constraints, bounds, maximum=maximum
     )
+    if found is not None and cas.approaches_a_limit(searched, cas.symbol(name), found):
+        host.warn(errors.NOT_REACHED)  # `nfMax(-ⅇ^(-x),x)` (emulator run 11, Q6)
     return _result(found, "nfMax" if maximum else "nfMin", expression, name)
 
 
@@ -346,3 +348,18 @@ def euler(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
     rows = cas.euler_table(slope, (start, end), initial, step, substeps)
     return matrix_of(rows)
+
+
+@lazy("arcLen", 4)
+def arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`arcLen(Expr,Var,Start,End)`: the integral of √(1+(dy/dx)²) from Start to End; a list
+    of expressions gives a list of lengths."""
+    expression, variable, low, high = args
+    if isinstance(expression, ast.ListLit):
+        return ListValue(
+            tuple(arc_length(host, (item, variable, low, high)) for item in expression.items)
+        )
+    slope = ast.Call("derivative", (expression, variable))
+    square = ast.Binary("^", slope, ast.Number("2"))
+    length = ast.Call("√", (ast.Binary("+", ast.Number("1"), square),))
+    return host.expr(ast.Call("∫", (length, variable, low, high)))

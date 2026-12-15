@@ -130,11 +130,13 @@ class Calculator:
         self.session.accept(sent, reply)
         return reply
 
-    async def evaluate(self, entry: str) -> Result:
+    async def evaluate(self, entry: str, *, keep_ans: bool = False) -> Result:
         """`entry`'s result. Raises `asyncio.CancelledError` if Cancel ended it. A sequence's
-        terms, `aₙ₊₁`, go to the engine as calls, `a(n+1)`."""
+        terms, `aₙ₊₁`, go to the engine as calls, `a(n+1)`. With `keep_ans`, `ans` stays as
+        it was (the Statistics app's cells and lists are not Main's results)."""
+        op = eval_op(sequences.as_calls(entry), approximate=False, keep_ans=keep_ans)
         try:
-            reply = await self._send([eval_op(sequences.as_calls(entry), approximate=False)])
+            reply = await self._send([op])
         except EngineError as error:
             return Result(str(error), "", None, str(error))
         found = reply["result"]
@@ -147,16 +149,17 @@ class Calculator:
         )  # fmt: skip
 
     async def define_graph(
-        self, name: str, expression: str, variable: str = "x"
+        self, name: str, expression: str, variable: str = "x", second: str = ""
     ) -> tuple[str | None, str | None]:
         """Define Graph Editor entry `name` (y1…, r6, x8) as `expression` in `variable`, for
         drawing and for Main; an empty one is deleted. Returns the engine's math source, or
-        None and why not."""
+        None and why not. With `second` (names, separated by commas: a sequence's terms) the
+        source is in them too, and nothing stays defined."""
         if not expression.strip():
             await self._send([eval_op(f"DelVar {name}", approximate=False)])
             return None, None
         try:
-            reply = await self._send([graph_compile_op(name, expression, variable)])
+            reply = await self._send([graph_compile_op(name, expression, variable, second)])
         except EngineError as error:
             return None, str(error)
         self.session.graph_inbox.pop(name, None)  # the reply is read here, not from the inbox

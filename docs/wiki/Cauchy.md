@@ -39,6 +39,66 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **The table** shows x and each drawn graph's values; Table Input sets the start, end and step, and the Table button shows the table. The first x is selected; ▼ walks down the x column and ▶ goes to the graphs' values. Type a number on an x cell to change that row's x.
 - **Dialogs.** View Window, Table Input, Factor, Enter Value, Style Settings, Graph Format and the Interactive menu's dialogs open on the calculator's screen in the Handheld and Tablet views, above the soft keyboard, as on the ClassPad. Type into them with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. Tap a box to move to it; **EXE** goes on to the next box, **Esc** is Cancel, and on a computer **Tab** moves on and **Enter** is OK. On a touch screen the small keyboard button in the dialog lets you type with the system keyboard instead. In the Computer view the dialogs open in the middle of the window. Basic Format still opens in the middle of the window in every view.
 
+## Statistics
+
+Open it from **Menu ▸ Statistics**. The **Stat Editor** shows lists as columns, `list1` to `list6`, three at a time.
+
+- **Entering data.** Tap a cell (or move to it with the cursor keys), type a number or a calculation, and press **EXE**: the result goes in the cell and the cursor moves down. The lists are ordinary variables, so `list1` works in Main and a list made in Main shows in the editor.
+- **Naming a column.** Tap the name at the top of a column and type a name: an existing list opens in that column, and a new name starts an empty list.
+- **Cal▶.** Tap `Cal▶` at the foot of a column and type a formula such as `list1^2`: the whole column is filled from it.
+- **Edit** sorts a column, deletes or inserts a cell, empties a column, deletes a list, and clears everything (Clear All).
+- **Calc** works out **One-Variable** and **Two-Variable** statistics and eleven regressions (linear, med-med, quadratic, cubic, quartic, logarithmic, exponential, ab-exponential, power, sinusoidal and logistic), with a frequency list if you choose one. Quartiles are the median of the lower and upper halves, as the ClassPad works them out by default. **Copy Formula** puts a regression's equation in a Graph & Table line, so `y1(23)` works in Main. **DispStat** shows the last results again.
+- **Stat graphs.** **SetGraph ▸ Setting...** (or the toolbar's Set StatGraphs button) sets up nine StatGraphs: whether each is drawn, its type (Scatter, xyLine, NPPlot, Histogram, MedBox, NDist or Broken), its lists, a frequency list and the mark. Choose a StatGraph at the top to set that one. The SetGraph menu ticks a StatGraph on or off. The draw button draws every StatGraph that is ticked under the editor, in a window that fits the data. A histogram asks for **HStart** and **HStep** first. A MedBox can show outliers. **Esc** closes the graph.
+- After a regression, **OK** on its results draws the data with the fitted curve.
+- **Calc ▸ Distribution** works out a probability from 16 distributions: normal, Student's t, χ², F, binomial, Poisson, geometric and hypergeometric, each as a PD (one value) or a CD (from Lower to Upper). **Calc ▸ Inv. Distribution** goes the other way: inverse normal (with Left, Right or Center tails), t, χ², F, binomial, Poisson, geometric and hypergeometric. Choose the command, press OK, fill in its boxes, and press OK again for the results. **Draw** shows the distribution with the region shaded under the editor.
+- **Calc ▸ Test** and **Calc ▸ Interval** work the same way. Choose the command and whether your data are in a list (**List**) or typed as values such as x̄ and n (**Variable**), then fill in the boxes. The tests are the one- and two-sample Z and t tests, the one- and two-proportion Z tests, Linear Reg t-Test and Two-Sample F-Test. A test's **Draw** shades its p-value. The intervals are the one- and two-sample Z and t intervals and the one- and two-proportion Z intervals; C-Level is typed as a decimal, so 0.95 for 95%.
+- The lists and the StatGraph settings are kept in the document.
+
+Not built yet: Graph Function and Previous Reg, zooming and tracing a stat graph, the χ² tests and the ANOVAs, Copy Residual, and CSV.
+
+## Sequence
+
+Open it from **Menu ▸ Sequence**. The **Sequence Editor** has two tabs.
+
+- **Recursive** has the lines `aₙ₊₁`, `bₙ₊₁` and `cₙ₊₁`, each with its first term under it (`a₀=0`). Type a formula such as `2aₙ+1` (the **n,aₙ** menu types `n`, `aₙ`, `bₙ` and `cₙ`) and press **EXE**: the line is stored and ticked, and the cursor moves to its first term, highlighted so that a number types over it. **Type** changes the kind of recursion: `aₙ₊₁` from `a₀` or from `a₁`, or `aₙ₊₂` from `a₀` and `a₁` or from `a₁` and `a₂`. A line can use the others' terms, so `aₙ₊₁=aₙ+bₙ` and `bₙ₊₁=naₙ` step together.
+- **Explicit** has `aₙE`, `bₙE` and `cₙE`, formulas in n such as `n^2-2`.
+- **The table.** The toolbar's table button shows the ticked lines' terms under the editor, from n = 1 to 5; **Sequence Table Input** changes the first and last n. The **◆** menu chooses the kind of table: an ordered pair table, or one that checks the sequence, with `Dfrn` (arithmetic: each term less the one before), `Quot` (geometric: each term over the one before), `Dfrn` and its `Quot` (progression of difference) or `Sum` (Fibonacci: each term plus the one before). Tap the table to move around it with the cursor keys.
+- **The graph.** The Connect button joins the terms with lines, and the G-Plot button draws them as points, where the editor was, with the table under the graph. The graph fits the terms until you set **View Window**; **Zoom Auto** fits them again. **Esc** brings back the editor.
+- **Edit ▸ Clear All** empties both tabs; **◆ ▸ Clear Sheet** empties the tab shown. The lines are kept in the document.
+- The Sequence RUN window is Main: `rSolve(aₙ₊₁=aₙ+2,a₁=1)` and `Σ(n^2+2n-1,n,2,10)` work there.
+
+Not built yet: the cobweb diagram, Σdisplay, Set Sequence, Table to List and Link Trace.
+
+## Spreadsheet
+
+Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 to 999.
+
+- **Entering data.** Tap a cell (or move to it with the cursor keys), type in the edit box above the grid and press **EXE** or ✓: the cell is stored, the sheet is worked out again, and the cursor moves down. ✗ (or **Esc** on a computer) puts the cell's entry back. The line under the grid names the selected cell and shows its value.
+- **Text and calculation cells.** A new cell is a text cell: a number there is a value, and anything else is text. The toolbar's first button makes the selected cells calculation cells, which work their entry out (`2^3` shows 8).
+- **Formulas** start with `=` in either kind of cell: `=A1+B1`, `=mean(B1:B3)`. A range such as `A1:B3` is a list read down each column in turn. While you type a formula, tapping a cell types its name. A missing closing bracket is put in for you. A cell whose formula cannot be worked out, or that uses such a cell or itself, shows `#ERR`.
+- **References.** `A1` is relative: copied one cell down it becomes `A2`. `$A$1` stays as it is, and `$A1` and `A$1` keep their column or their row.
+- **Calc** types the cell functions `row`, `col`, `count` and `cellif`, and the list functions such as `mean`, `sum` and `stdDev`, into the edit box.
+- **Edit** has Cut, Copy and Paste (one cell copied pastes into every cell of a selected range), Delete ▸ Cells, Select ▸ Goto Cell and Select Range, and Fill ▸ **Fill Range** (a value or formula into a range) and **Fill Sequence** (an expression such as `x^2` for x from Low to High, down a column). Drag across cells to select a range.
+- **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
+- **Graph** draws the selected cells in a graph window under the sheet: Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker. Each column is a series (Column Series), or each row (Row Series). Scatter takes the first series as x and plots each other one against it; Pie and Histogram use the first series; Box Whisker draws a box for each. On a computer, **Close graph** closes it.
+- **Calc ▸ One-Variable, Two-Variable and Regression** work on the selected columns, as Statistics' do: one column (and a second for frequencies) for One-Variable, two (and a third for frequencies) for the others. A regression is drawn over the data's scatter.
+
+Not built yet: the stacked graphs, dragging a graph's points, the graph window's own menus, Calc's Test, Interval and Distribution and its result output to the sheet, Import and Export, Insert and Delete Rows and Columns, Sort and Search, cell styles and number formats, and the Cell Viewer.
+
+## Financial
+
+Open it from **Menu ▸ Financial**. It starts with a list of its calculations; tap one to start.
+
+- **Pages.** Each calculation chosen from **Calc(1)** or **Calc(2)** opens a new page after the one you are on, and any pages after that one go. The toolbar's ◀ and ▶ move between pages. A new page starts with the values of the boxes it shares with the page before (the setting for this is in ⚙ ▸ Financial Format).
+- **Boxes.** Type a number or an expression (`120/2`, a variable) in a box; **EXE** moves to the next one. A box with a button beside it can be worked out: tap its button (or **Solve** below the boxes while the cursor is in it) and it is worked out from the others. Money paid out is negative, money received positive.
+- **Calc(1):** Simple Interest (SI and SFV), Compound Interest (any one of N, I%, PV, PMT and FV), Cash Flow (NPV, IRR, payback period and NFV of a list of cash flows, such as `{-1000,500,600}` or a list's name), Amortization (balance, interest and principal of payments PM1 to PM2), Interest Conversion (effective and nominal rates), Cost/Sell/Margin, Day Count (days between two dates, or a date from a count) and Depreciation (straight-line, fixed-percentage, sum-of-the-years'-digits and declining-balance).
+- **Calc(2):** Break-Even Point, Margin of Safety, Operating, Financial and Combined Leverage, and Quantity Conversion.
+- **Format and Help.** Each page has a Format tab with the settings it uses (days in the year, payments at the start or end of each period, the odd period, profit as an amount or a ratio) and a Help tab saying what each box holds. **⚙ ▸ Financial Format** sets what a new page starts with, and the date format.
+- **Edit** has Delete Page, Clear Page and Clear All. The pages are kept in the document.
+- **Main's commands.** Action and Interactive ▸ Financial type the same calculations as commands: `cmpdPmt(60,6,20000,0,12,12)`, `cashNPV(5,{-1000,500,600})`, `dayCount(1,1,2026,12,25,2026)`. They use payments at the end of each period and a 365-day year.
+
+Not built yet: Bond Calculation and the bond commands, and the odd period's effect when N is worked out.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 18 lessons:
@@ -62,7 +122,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Statistics, Spreadsheet, Sequence, Financial and the rest): Statistics, Spreadsheet, Sequence and Financial are next.
+- The other applications (Geometry and the rest), and Financial's Bond Calculation. In the Spreadsheet, the stacked graphs, Calc's tests, and the list commands Main does not have yet (mode, Q1, Q3, percentile, prod, cuml, ⊿list, percent and sequence, greyed in Calc's List-Statistics and List-Calculation). In Statistics, the χ² tests and the ANOVAs (greyed in Calc ▸ Test's list).
 - The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 

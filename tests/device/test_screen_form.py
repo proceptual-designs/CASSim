@@ -86,6 +86,29 @@ def test_the_arrows_change_a_choice_and_space_a_toggle() -> None:
     assert changes[-1]["matrix"] == "1"
 
 
+def test_a_greyed_option_is_listed_but_never_chosen() -> None:
+    """SDD-15: an option the device has and CASSim does not yet stays in the list, greyed. The
+    arrows pass over it, open or closed, a tap on it does nothing, and it will not do as a value
+    (the ClassPad's χ² tests and ANOVAs in Calc ▸ Test; Simon, 2026-12-15)."""
+    box = Field("test", "Test", "a", choices=(("a", "A"), ("b", "B"), ("c", "C")), greyed=("b",))
+    form = ScreenForm("Test", (box,), lambda _: None)
+    form.key(Binding("down"))
+    assert form.value("test") == "c"  # over b
+    form.key(Binding("down"))
+    assert form.value("test") == "a"  # round again
+    form.key(Binding("up"))
+    assert form.value("test") == "c"
+    form.key(Binding("form", "tap:0"))
+    assert form.listing
+    assert [form.greyed(value) for value, _ in form.options()] == [False, True, False]
+    form.key(Binding("form", "pick:b"))
+    assert (form.listing, form.value("test")) == (True, "c")  # nothing happened
+    form.key(Binding("up"))
+    assert form.value("test") == "a"  # the open list's ▲ passes over it too
+    assert box.problem("b") == "Test: choose one of the options"
+    assert box.problem("a") is None
+
+
 def test_enter_is_ok_esc_is_escape_and_a_button_presses_itself() -> None:
     form, pressed, _ = opened()
     form.key(Binding("enter"))

@@ -153,11 +153,39 @@ def _menu(graphs: Graphs, target: str) -> MenuItem | None:
         return _graph(graphs, which) or _plot()
     if kind == "label":
         return _object(f"Label {which}", f"label_toggle:{which}")
+    return _thing(graphs, kind, which) or _plot()
+
+
+def _thing(graphs: Graphs, kind: str, which: str) -> MenuItem | None:
+    """The menu of a piece of text, a point or a slider on the page; None if it is not there."""
     if kind == "text" and which.isdigit() and int(which) < len(graphs.texts):
         return _object("Text", f"delete_text:{which}")
     if kind == "point" and which.isdigit() and int(which) < len(graphs.objects):
         return _object("Point", f"delete_object:{which}")
-    return _plot()
+    found = [slider for slider in graphs.sliders if slider.variable == which]
+    if kind == "slider" and found:
+        return _slider(which, animating=bool(found[0].animating))
+    return None
+
+
+def _slider(variable: str, *, animating: bool = False) -> MenuItem:
+    """A slider's menu, the device's mouse list (graphs2 D2): Move, Settings..., Minimize,
+    Animate (Stop animate while it runs, graphs3 D16), Delete. Move is a drag here."""
+    return MenuItem(
+        f"Slider {variable}",
+        items=(
+            _grey("Move", "1"),
+            MenuItem("Settings...", "graphs", f"dialog:slider_settings:{variable}", key="2"),
+            MenuItem("Minimize", "graphs", f"slider_minimize:{variable}", key="3"),
+            MenuItem(
+                "Stop animate" if animating else "Animate",
+                "graphs",
+                f"slider_animate:{variable}",
+                key="4",
+            ),
+            MenuItem("Delete", "graphs", f"slider_delete:{variable}", key="5"),
+        ),
+    )
 
 
 def perform(graphs: Graphs, argument: str) -> bool:

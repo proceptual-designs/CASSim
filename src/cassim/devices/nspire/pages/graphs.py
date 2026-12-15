@@ -8,24 +8,34 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from cassim.core.compat.math_source import compile_math_source
+from cassim.core.builtin_names import is_builtin
+from cassim.core.compat.math_source import compile_math_source, compile_relation_source
+from cassim.core.settings import variable_key
 from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
 from cassim.device.editor_ast import row_from_text
-from cassim.device.engine import RemoteSession, graph_calc_op, graph_compile_op
+from cassim.device.engine import (
+    RemoteSession,
+    compile_graph,
+    graph_calc_op,
+    graph_compile_op,
+)
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
+from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
     graph_axis,
     graph_drag,
+    graph_sliders,
     graph_table,
     graph_tools,
     notes,
 )
 from cassim.doc.document import PageType
+from cassim.graph import implicit
 from cassim.graph.sampling import (
     FINE,
     ROUGH,
@@ -33,17 +43,35 @@ from cassim.graph.sampling import (
     Viewport,
     Window,
     sample_function,
+    sample_traced,
 )
 from cassim.graph.scene import Box, Dots, Label, Layer, Scene, Segments, Stroke
+from cassim.graph.zoom import parse_window_value, window_text
+from cassim.stats.data import as_numbers, parse_items
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
 
     from cassim.core.session import Session
     from cassim.doc.document import Page, Problem
     from cassim.graph.scene import Shape
 
 _FUNCTION_RE = re.compile(r"f([1-9]\d?)$")
+# a parametric xN (with yN), a polar rN or a scatter plot sN
+_CURVE_RE = re.compile(r"(rel|[xrs])([1-9]\d?)$")  # and a relation relN
+# The kinds of graph entry built (Menu > 3 Graph entry/edit): fN(x), xN(t) with yN(t),
+# rN(θ), and sN, a scatter plot of two lists
+FUNCTION, PARAMETRIC, POLAR, SCATTER = "function", "parametric", "polar", "scatter"
+RELATION = "relation"  # relN(x,y): `x^2+y^2=9`, `y<x+1`, `x=3`
+# A relation's relation symbols, typed or as the editor shows them, by what g = left -
+# right must be where it holds
+_RELATION_SYMBOLS = (
+    ("<=", "≤"), (">=", "≥"), ("≤", "≤"), ("≥", "≥"), ("=", "="), ("<", "<"), (">", ">"),
+)  # fmt: skip
+# A new parametric or polar graph's t or θ runs from 0 to 2π in steps of π/24, shown as
+# `0≤t≤6.28  tstep=0.13` (emulator-graphs6 results; whether the step is π/24 or 0.13: AB1)
+DEFAULT_SPAN = (0.0, 2 * math.pi, math.pi / 24)
+SPAN_FIELDS = ("min", "max", "step")
 _PAGE_UNDO_DEPTH = 30
 _MAX_FUNCTION_NUMBER = 99
 _WINDOW_FIELDS = 4
@@ -61,10 +89,25 @@ FUNCTION_COLOURS = (
 
 
 def function_colour(name: str) -> str:
-    """A function's colour follows its number, so it is the same on every page of a Problem."""
-    match = _FUNCTION_RE.fullmatch(name)
-    number = int(match[1]) if match is not None else 1
+    """A function's colour follows its number, so it is the same on every page of a Problem.
+    A parametric or polar graph's follows its own number the same way (a guess: check list)."""
+    match = _FUNCTION_RE.fullmatch(name) or _CURVE_RE.fullmatch(name)
+    number = int(match.groups()[-1]) if match is not None else 1
     return FUNCTION_COLOURS[(number - 1) % len(FUNCTION_COLOURS)]
+
+
+def kind_of(name: str) -> str:
+    """The kind of graph an entry's name gives: f1 a function, x1 (with y1) parametric, r1
+    polar, s1 a scatter plot."""
+    match = _CURVE_RE.fullmatch(name)
+    if match is None:
+        return FUNCTION
+    return {"x": PARAMETRIC, "r": POLAR, "rel": RELATION}.get(match[1], SCATTER)
+
+
+def is_entry_name(name: str) -> bool:
+    """A name a graph entry can have: fN, xN, rN, sN or relN."""
+    return bool(_FUNCTION_RE.fullmatch(name) or _CURVE_RE.fullmatch(name))
 
 
 _RELATIONS = frozenset("<>≤≥≠")
@@ -160,14 +203,86 @@ GRAPH_ANS = "Ans cannot be used in a graph: type the value or expression instead
 
 @dataclass
 class FunctionEntry:
+    """A graph entry: a function fN(x), a parametric graph xN(t) and yN(t), a polar rN(θ), or a
+    scatter plot sN of two lists (`xs`, `ys` or typed `{1,2,3}`).
+
+    Only a function has `compiled`, so what works on y = f(x) alone (Trace, Analyze Graph, the
+    table, a curve drag, labels) passes the others by; theirs are in `traced`."""
+
     name: str
-    editing: EntrySession = field(repr=False)  # no `Ans` in front of an operator typed first
+    # the lines typed in, two for a parametric graph; no `Ans` in front of an operator typed
+    # first
+    parts: list[EntrySession] = field(repr=False)
     expression: str = ""
     latex: str = ""
     visible: bool = True
     source: str | None = field(default=None, repr=False)
     compiled: CompiledFunction | None = field(default=None, repr=False)
     error: str = ""
+    kind: str = FUNCTION
+    part: int = 0  # the line being typed in
+    expression2: str = ""  # a parametric graph's yN(t), a scatter plot's y list
+    span: tuple[float, float, float] = DEFAULT_SPAN  # t or θ: min, max and step
+    traced: list[CompiledFunction | None] = field(default_factory=list, repr=False)
+    # a relation: g(x, y) = left - right, and its symbol (=, <, ≤, >, ≥)
+    relation: Callable[[float, float], float] | None = field(default=None, repr=False)
+    symbol: str = ""
+
+    @property
+    def editing(self) -> EntrySession:
+        return self.parts[self.part]
+
+    @property
+    def variable(self) -> str:
+        """What the entry is a function of: x, t or θ (a scatter plot: nothing)."""
+        return {PARAMETRIC: "t", POLAR: "θ", SCATTER: ""}.get(self.kind, "x")
+
+    @property
+    def prompts(self) -> tuple[str, ...]:
+        """What the entry line shows before each line: `f1(x) =`; `x1(t) =` and `y1(t) =`; a
+        scatter plot's `s1  x←` and `y←` (emulator-graphs2 results)."""
+        if self.kind == SCATTER:
+            return f"{self.name}  x←", "y←"
+        if self.kind == RELATION:
+            return (f"{self.name}(x,y)",)  # emulator-graphs2 D15
+        return tuple(f"{name}({self.variable}) =" for name in self.names)
+
+    @property
+    def has_span(self) -> bool:
+        """Whether the entry has a t or θ range: a parametric or polar graph."""
+        return self.kind in (PARAMETRIC, POLAR)
+
+    @property
+    def defined(self) -> tuple[str, ...]:
+        """The functions the entry defines in the Problem: none for a scatter plot."""
+        return () if self.kind in (SCATTER, RELATION) else self.names
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The functions the entry defines: `x1` and `y1` for a parametric graph."""
+        return (self.name, "y" + self.name[1:]) if self.kind == PARAMETRIC else (self.name,)
+
+    @property
+    def drawn(self) -> bool:
+        """A parametric or polar graph with every part compiled; a scatter plot entered."""
+        if self.kind == SCATTER:
+            return bool(self.expression and self.expression2)
+        if self.kind == RELATION:
+            return self.relation is not None
+        return len(self.traced) == len(self.names) and all(part is not None for part in self.traced)
+
+
+def entry_text(entry: FunctionEntry) -> str:
+    """An entry as text: `f1(x)=x^2`, `x1(t)=cos(t), y1(t)=sin(t)`, `r1(θ)=2` or a scatter
+    plot's `s1: x←xs, y←ys`."""
+    texts = (entry.expression, entry.expression2)
+    if entry.kind == SCATTER:
+        return f"{entry.name}: x←{texts[0]}, y←{texts[1]}"
+    if entry.kind == RELATION:
+        return f"{entry.name}(x,y): {texts[0]}"
+    return ", ".join(
+        f"{name}({entry.variable})={text}" for name, text in zip(entry.names, texts, strict=False)
+    )
 
 
 class Graphs:
@@ -191,6 +306,10 @@ class Graphs:
         self.entry_shown = True
         self.grid_style = GridStyle.NONE
         self._reserved_names = set(reserved)
+        # sliders set Problem variables; a function line's undefined names wait in
+        # `slider_offer` (its index and the names) for the Create sliders dialog (D16)
+        self.sliders: list[graph_sliders.Slider] = []
+        self.slider_offer: tuple[int, tuple[str, ...]] | None = None
         first = self._next_function_name(reserved)
         self.functions = [self._entry(first)] if int(first[1:]) <= _MAX_FUNCTION_NUMBER else []
         self.active_index = 0
@@ -231,7 +350,10 @@ class Graphs:
         return self._viewport_width, self._viewport_height
 
     def _entry(self, name: str) -> FunctionEntry:
-        return FunctionEntry(name, EntrySession(self.clipboard, EntryRules(nspire=True)))
+        kind = kind_of(name)
+        count = 2 if kind in (PARAMETRIC, SCATTER) else 1
+        parts = [EntrySession(self.clipboard, EntryRules(nspire=True)) for _ in range(count)]
+        return FunctionEntry(name, parts, kind=kind)
 
     def _next_function_name(self, reserved: tuple[str, ...]) -> str:
         numbers = [
@@ -265,6 +387,90 @@ class Graphs:
     def reserve_function_name(self, name: str) -> None:
         self._reserved_names.add(name)
 
+    def add_curve(self, kind: str) -> FunctionEntry:
+        """A new empty parametric, polar or scatter entry, numbered by the first number free
+        for its kind: x1 and y1 both free, r1, or s1 (not on the page: it defines nothing)."""
+        taken = {name for entry in self.functions for name in entry.names} | self._reserved_names
+        letters = {PARAMETRIC: ("x", "y"), POLAR: ("r",), RELATION: ("rel",)}.get(kind, ("s",))
+        for number in range(1, _MAX_FUNCTION_NUMBER + 1):
+            names = [f"{letter}{number}" for letter in letters]
+            if not any(
+                name in taken or (kind not in (SCATTER, RELATION) and self.session.is_defined(name))
+                for name in names
+            ):
+                entry = self._entry(names[0])
+                self.functions.append(entry)
+                return entry
+        msg = "all graph slots of this kind are in use"
+        raise ValueError(msg)
+
+    def open_kind(self, kind: str) -> None:
+        """Menu > Graph entry/edit: the entry line shows the first empty entry of that kind, or
+        a new one."""
+        if kind == FUNCTION:
+            self.select_empty_function()
+        else:
+            index = next(
+                (
+                    n
+                    for n, entry in enumerate(self.functions)
+                    if entry.kind == kind and not entry.expression
+                ),
+                None,
+            )
+            if index is None:
+                try:
+                    self.add_curve(kind)
+                except ValueError:
+                    return
+                index = len(self.functions) - 1
+            self.functions[index].part = 0
+            self.active_index = index
+        self.entry_shown = True
+
+    def next_part(self) -> bool:
+        """Enter or Tab on a parametric graph's xN(t) line goes on to its yN(t) line, and on a
+        scatter plot's x← to its y← (Tab: emulator-graphs2 results; Enter: to check)."""
+        if not self.functions or not self.entry_visible:
+            return False
+        entry = self.functions[self.active_index]
+        if len(entry.parts) < 2 or entry.part != 0:  # noqa: PLR2004 (two lines)
+            return False
+        entry.part = 1
+        return True
+
+    def perform_entry(self, argument: str) -> bool:
+        """The entry line's own actions: `kind:<kind>` (Menu > Graph entry/edit), `part:<index>
+        :<line>` (a click on a parametric graph's line) and `span:<index>:<min>,<max>,<step>`
+        (the t or θ range dialog) and `template:<relation>` (Menu > Graph entry/edit >
+        Equation templates: a relation entry with the form typed in). False for any other
+        argument."""
+        name, _, rest = argument.partition(":")
+        if name == "kind" and rest in (FUNCTION, PARAMETRIC, POLAR, SCATTER, RELATION):
+            self.open_kind(rest)
+        elif name == "template":
+            self.open_kind(RELATION)
+            entry = self.functions[self.active_index]
+            editor = entry.editing.editor
+            editor.clear()
+            editor.root = row_from_text(rest)
+            editor.pos = len(editor.root)
+        elif name == "part":
+            index, _, line = rest.partition(":")
+            entry = self.select_function(int(index))
+            if 0 <= int(line) < len(entry.parts):
+                entry.part = int(line)
+        elif name == "span":
+            index, _, values = rest.partition(":")
+            low, high, step = (float(value) for value in values.split(","))
+            if not (low < high and step > 0):
+                msg = f"not a range: {values!r}"
+                raise ValueError(msg)
+            self.select_function(int(index)).span = (low, high, step)
+        else:
+            return False
+        return True
+
     @property
     def entry_visible(self) -> bool:
         """The entry line is on the screen: asked for, or it has an error to show."""
@@ -283,19 +489,30 @@ class Graphs:
             raise IndexError(msg)
         self.active_index = index
         entry = self.functions[index]
-        editor = entry.editing.editor
-        editor.complete_brackets()
-        if editor.linear().strip() != entry.expression:
+        for part in entry.parts:
+            part.editor.complete_brackets()
+        texts = [part.editor.linear() for part in entry.parts]
+        if [text.strip() for text in texts] != [entry.expression, entry.expression2][: len(texts)]:
             # A function entered is a page step too, so ctrl+Z takes back the latest change:
             # undoing an earlier curve drag took the functions entered after it off the page.
             self.remember(entering=index)
-        self.submit(index, editor.linear())
+        self.submit(index, *texts, offer=True)
 
-    def submit(self, index: int, expression: str) -> None:
+    def submit(
+        self, index: int, expression: str, expression2: str = "", *, offer: bool = False
+    ) -> None:
+        """Enter an entry: a function's expression, or a parametric graph's xN(t) and yN(t).
+        `offer`: the user pressed Enter, so a name that is not defined offers Create sliders
+        (D16). Every other path (OK on that dialog, a document opened, an undo step, a drag)
+        compiles the line as it is: an undefined name is then the function's error, and a
+        declined offer does not come back (review)."""
         if not 0 <= index < len(self.functions):
             msg = f"no graph function at index {index}"
             raise IndexError(msg)
         entry = self.functions[index]
+        if entry.kind != FUNCTION:
+            self._submit_curve(entry, expression, expression2)
+            return
         expression = expression.strip()
         editor = entry.editing.editor
         if editor.linear() != expression:
@@ -314,6 +531,23 @@ class Graphs:
             return
         if entry.expression != expression:
             self.label_places.pop(entry.name, None)  # where the old curve's label was put
+        offered = [
+            name
+            for name in (
+                graph_sliders.slider_names(expression, self.session.is_defined) if offer else ()
+            )
+            if graph_sliders.find(self, name) is None
+        ]
+        if offered:
+            # a name to make a slider for: the line is taken, drawn after Create sliders
+            entry.expression = expression
+            entry.latex = label_latex(editor.root, self.session.is_defined)
+            entry.error = ""
+            entry.compiled = None
+            entry.source = None
+            self.slider_offer = (index, tuple(offered))
+            self._add_next_function()  # the line stays taken whatever the answer (D16)
+            return
         entry.expression = expression
         entry.latex = label_latex(editor.root, self.session.is_defined)
         entry.error = ""
@@ -324,14 +558,144 @@ class Graphs:
             entry.error = PLOTTING
         else:
             self._compile_local(self.session, entry)
+        self._add_next_function()
+
+    def _add_next_function(self) -> None:
+        """A function was entered: an empty line for the next, if none is left."""
         next_name = f"f{self._next_name}"
         if (
-            index == len(self.functions) - 1
+            not any(other.kind == FUNCTION and not other.expression for other in self.functions)
             and self._next_name <= _MAX_FUNCTION_NUMBER
             and not self.session.is_defined(next_name)
             and next_name not in self._reserved_names
         ):
             self.add_function()
+
+    def redraw_using(self, variable: str) -> None:
+        """A slider's variable changed: compile again every graph whose line names it (a
+        function that calls one of the user's is compiled again too, as any line may). The
+        lines as entered are compiled, not what is in their editors, and a curve stays drawn
+        until its new parts come (review)."""
+        for entry in self.functions:
+            texts = [text for text in (entry.expression, entry.expression2) if text]
+            if (
+                not texts
+                or entry.kind == SCATTER
+                or not (
+                    any(graph_sliders.uses(text, variable) for text in texts)
+                    or any(_calls_function(text) for text in texts)
+                )
+            ):
+                continue
+            if entry.kind != FUNCTION:
+                self._recompile_curve(entry)
+            elif isinstance(self.session, RemoteSession):
+                # the curve stays until the engine's reply replaces it: no flicker
+                self.session.outbox.append(
+                    graph_compile_op(entry.name, graph_definition(entry.expression))
+                )
+            else:
+                entry.error = ""
+                self._compile_local(self.session, entry)
+
+    def _recompile_curve(self, entry: FunctionEntry) -> None:
+        """A parametric, polar or relation graph compiled again as it was entered, its lines'
+        editors left as they are. In the browser its parts stay drawn till the replies."""
+        texts = [entry.expression, entry.expression2][: len(entry.parts)]
+        if not all(texts) or len(entry.traced) != len(texts):
+            return  # never entered whole: nothing drawn to follow the slider
+        if entry.kind == RELATION:
+            found = split_relation(texts[0])
+            if found is None:
+                return
+            texts = [found[0]]
+        if isinstance(self.session, RemoteSession):
+            error = entry.error
+            self._compile_curve(entry, texts)
+            entry.error = PLOTTING if error else ""  # a past error shows till the reply
+            return
+        entry.error = ""
+        if not self._compile_curve(entry, texts):
+            entry.traced = [None] * len(entry.traced)  # not drawn as it was: the error shows
+            entry.relation = None
+
+    def _submit_curve(self, entry: FunctionEntry, *typed: str) -> None:
+        """Enter a parametric or polar graph: define xN(t) and yN(t), or rN(θ), and compile
+        them. Both of a parametric graph's lines are needed."""
+        texts = [text.strip() for text in (*typed, "")[: len(entry.parts)]]
+        for session, text in zip(entry.parts, texts, strict=True):
+            editor = session.editor
+            if editor.linear() != text:
+                editor.clear()
+                editor.root = row_from_text(text)
+                editor.pos = len(editor.root)
+                session.forget_undo()
+        if not all(texts):
+            if entry.kind == SCATTER:
+                entry.error = "Enter a list for x and for y."
+                return
+            needed = " and ".join(f"{name}({entry.variable})" for name in entry.names)
+            entry.error = f"Enter an expression for {needed}."
+            return
+        if any(_ANS.search(text) for text in texts):
+            entry.error = GRAPH_ANS
+            return
+        entry.expression = texts[0]
+        entry.expression2 = texts[1] if len(texts) > 1 else ""
+        entry.error = ""
+        entry.traced = [None] * len(texts)
+        if entry.kind == RELATION:
+            found = split_relation(texts[0])
+            if found is None:
+                entry.error = RELATION_HELP
+                return
+            entry.relation, entry.symbol = None, found[1]
+            texts = [found[0]]
+        # a scatter plot's lists are read from the Problem each time it is drawn
+        if entry.kind != SCATTER and not self._compile_curve(entry, texts):
+            return
+        if not any(other.kind == entry.kind and not other.expression for other in self.functions):
+            try:
+                self.add_curve(entry.kind)
+            except ValueError:
+                return
+
+    def _compile_curve(self, entry: FunctionEntry, texts: list[str]) -> bool:
+        """Define and compile a parametric or polar graph's parts, here or in the engine.
+        False when one will not compile."""
+        definitions = [graph_definition(text) for text in texts]
+        second = "y" if entry.kind == RELATION else ""
+        if isinstance(self.session, RemoteSession):
+            for name, definition in zip(entry.names, definitions, strict=True):
+                self.session.outbox.append(
+                    graph_compile_op(name, definition, entry.variable, second)
+                )
+            entry.error = PLOTTING
+            return True
+        for n, (name, definition) in enumerate(zip(entry.names, definitions, strict=True)):
+            reply = compile_graph(self.session, name, definition, entry.variable, second)
+            source = reply["source"]
+            if source is None:
+                entry.error = reply["error"] or "Graph function must be real-valued."
+                return False
+            _take_source(entry, n, source)
+        return True
+
+    def _take_curve_replies(self, entry: FunctionEntry, session: RemoteSession) -> None:
+        """The engine's compiled parts of a parametric or polar graph."""
+        for n, name in enumerate(entry.names):
+            replies = session.graph_inbox.pop(name, [])
+            if not replies or n >= len(entry.traced):
+                continue
+            reply = replies[-1]
+            source = reply["source"]
+            if source is None:
+                entry.error = reply["error"] or "Graph function must be real-valued."
+                entry.traced[n] = None
+                continue
+            _take_source(entry, n, source)
+        if entry.error == PLOTTING and entry.drawn:
+            entry.error = ""
 
     def _compile_local(self, session: Session, entry: FunctionEntry) -> None:
         from cassim.core.compat.sympy_adapter import compile_math  # noqa: PLC0415 (lazy SymPy import)
@@ -368,6 +732,9 @@ class Graphs:
         for reply in calculated:
             graph_actions.place_calculation(self, reply["index"], reply["text"])
         for entry in self.functions:
+            if entry.kind != FUNCTION:
+                self._take_curve_replies(entry, self.session)
+                continue
             replies = self.session.graph_inbox.pop(entry.name, [])
             if not replies:
                 continue
@@ -406,19 +773,31 @@ class Graphs:
         return self.functions[index]
 
     def move_function(self, step: int) -> FunctionEntry:
+        """Up or down: to the next line of a parametric graph, else the next entry of the
+        same kind."""
         if not self.functions:
             raise ValueError("no graph functions to select")
-        self.active_index = (self.active_index + step) % len(self.functions)
-        return self.functions[self.active_index]
+        entry = self.functions[self.active_index]
+        if 0 <= entry.part + step < len(entry.parts):
+            entry.part += step
+            return entry
+        same = [n for n, other in enumerate(self.functions) if other.kind == entry.kind]
+        position = same.index(self.active_index) if self.active_index in same else 0
+        self.active_index = same[(position + step) % len(same)]
+        found = self.functions[self.active_index]
+        found.part = 0 if step > 0 else len(found.parts) - 1
+        return found
 
     def select_empty_function(self) -> FunctionEntry:
+        functions = [n for n, entry in enumerate(self.functions) if entry.kind == FUNCTION]
         index = next(
             (
                 item
-                for item, entry in enumerate(self.functions)
-                if not entry.expression and entry.editing.editor.is_empty
+                for item in functions
+                if not self.functions[item].expression
+                and self.functions[item].editing.editor.is_empty
             ),
-            len(self.functions) - 1,
+            functions[-1] if functions else len(self.functions) - 1,
         )
         return self.select_function(index)
 
@@ -499,7 +878,6 @@ class Graphs:
                         shape
                         for entry in self.functions
                         if (entry.visible or self.tools.tool is graph_tools.Tool.HIDE_SHOW)
-                        and entry.compiled is not None
                         for shape in self._curve_shapes(entry, viewport, rough=rough)
                     ),
                 ),
@@ -536,6 +914,8 @@ class Graphs:
         """A graph drawn with its attributes: weight, style and discrete points (emulator run 7,
         R7-B8). A hidden graph is grey while Hide/Show is on, and a selected one pale (R8-B5,
         R8-FU-3). Its label is drawn by the view, typeset, in the label style."""
+        if entry.kind != FUNCTION:
+            return self._other_shapes(entry, viewport, rough=rough)
         compiled = entry.compiled
         if compiled is None:
             return ()
@@ -569,6 +949,112 @@ class Graphs:
             dotted=found.style == 1,
         )
         return tuple(sample_function(compiled, viewport, stroke=stroke, mesh=mesh))
+
+    def _other_shapes(
+        self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
+    ) -> tuple[Shape, ...]:
+        """A scatter plot, a relation, or a parametric or polar graph."""
+        if entry.kind == SCATTER:
+            return self._scatter_shapes(entry, viewport)
+        if entry.kind == RELATION:
+            return self._relation_shapes(entry, viewport, rough=rough)
+        return self._traced_shapes(entry, viewport)
+
+    def _relation_shapes(
+        self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False
+    ) -> tuple[Shape, ...]:
+        """A relation: where g = 0, and an inequality's region shaded in its colour under it
+        (emulator-graphs2 D15: translucent, overlaps blend, a bold edge)."""
+        relation = entry.relation
+        if relation is None:
+            return ()
+        found = self.attributes.get(entry.name) or graph_actions.Attributes()
+        colour = function_colour(entry.name) if entry.visible else "axis"
+        stroke = Stroke(
+            colour,
+            graph_actions.WEIGHT_PIXELS[found.weight],
+            dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
+            dotted=found.style == 1,
+        )
+        cell = implicit.ROUGH_CELL if rough else implicit.CELL
+        holds = _HOLDS.get(entry.symbol)
+        fills = (
+            () if holds is None else implicit.region(relation, viewport, holds, colour, cell=cell)
+        )
+        return (*fills, *implicit.curve(relation, viewport, stroke, cell=cell))
+
+    def _traced_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
+        """A parametric or polar graph: its points for t or θ from min to max in its steps.
+        θ is in radians (a Degree document's polar graph is still to do)."""
+        first = entry.traced[0] if entry.drawn else None
+        if first is None:
+            return ()
+        found = self.attributes.get(entry.name) or graph_actions.Attributes()
+        stroke = Stroke(
+            function_colour(entry.name) if entry.visible else "axis",
+            graph_actions.WEIGHT_PIXELS[found.weight],
+            dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
+            dotted=found.style == 1,
+        )
+        second = entry.traced[-1]
+        if entry.kind == POLAR or second is None:
+
+            def point(t: float) -> tuple[float, float]:
+                radius = float(first(t))
+                return radius * math.cos(t), radius * math.sin(t)
+
+        else:
+
+            def point(t: float) -> tuple[float, float]:
+                return float(first(t)), float(second(t))
+
+        return tuple(sample_traced(point, viewport, entry.span, stroke))
+
+    def _scatter_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
+        """A scatter plot: a dot at each pair of numbers in its two lists, as far as the shorter
+        goes; a pair with a void or text item is left out."""
+        if not entry.drawn:
+            return ()
+        found = self.attributes.get(entry.name) or graph_actions.Attributes()
+        colour = function_colour(entry.name) if entry.visible else "axis"
+        window = viewport.window
+        dots = tuple(
+            window.to_screen(x, y, viewport.width, viewport.height)
+            for x, y in zip(
+                self.list_values(entry.expression),
+                self.list_values(entry.expression2),
+                strict=False,
+            )
+            if x is not None and y is not None
+        )
+        return (Dots(dots, colour, 4 + 2 * found.weight),) if dots else ()
+
+    def scatter_points(self) -> list[tuple[float, float]]:
+        """Every pair of numbers the shown scatter plots draw, in graph units: what Zoom - Data
+        and Zoom - Fit fit."""
+        return [
+            (x, y)
+            for entry in self.functions
+            if entry.kind == SCATTER and entry.visible and entry.drawn
+            for x, y in zip(
+                self.list_values(entry.expression),
+                self.list_values(entry.expression2),
+                strict=False,
+            )
+            if x is not None and y is not None
+        ]
+
+    def list_values(self, text: str) -> tuple[float | None, ...]:
+        """The numbers of a list typed in a scatter plot's box: a list's name (`xs`) or a typed
+        list (`{1,2,3}`). Anything else gives nothing (not yet worked out by the engine)."""
+        text = text.strip()
+        if text.startswith("{") and text.endswith("}"):
+            return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))
+        key = variable_key(self.session.settings, text)  # `Height` is the Problem's `height`
+        row = next((row for row in self.session.variables() if row.name == key), None)
+        if row is None or row.items is None or not row.text.startswith("{"):
+            return ()
+        return as_numbers(parse_items(row.items))
 
     # ---- the page's own undo steps --------------------------------------------------------
 
@@ -637,9 +1123,10 @@ class Graphs:
             }
             self._delete_functions(
                 [
-                    entry.name
+                    name
                     for entry in self.functions
                     if entry.expression and entry.name not in staying
+                    for name in entry.defined
                 ]
             )
         _restore_functions(self, data.get("functions"))
@@ -663,7 +1150,7 @@ class Graphs:
         self.functions = [
             restored.get(name) or self._entry(name)
             for name in names
-            if isinstance(name, str) and _FUNCTION_RE.fullmatch(name)
+            if isinstance(name, str) and is_entry_name(name)
         ]
         if isinstance(next_name, int) and not isinstance(next_name, bool):
             self._next_name = next_name
@@ -676,7 +1163,7 @@ class Graphs:
         Problem too, so the next one entered is f1 again (R9-B4: the var list shows `<none>`);
         ctrl+Z defines them again."""
         self.remember()
-        names = [entry.name for entry in self.functions if entry.expression]
+        names = [name for entry in self.functions if entry.expression for name in entry.defined]
         self._delete_functions(names)
         self._next_name = 1
         self.functions = []
@@ -761,6 +1248,101 @@ class Graphs:
         return tuple(boxes)
 
 
+RELATION_HELP = (
+    "Enter a relation in x and y with one of = < ≤ > ≥, such as x^2+y^2=9 or y<x+1; a"
+    " condition can follow | or and."
+)  # CASSim's wording; the device's message is longer (emulator-graphs2 D15)
+# Where a relation's region is, by its symbol, from g = left - right
+_HOLDS: dict[str, Callable[[float], bool]] = {
+    "<": lambda g: g < 0,
+    "≤": lambda g: g <= 0,
+    ">": lambda g: g > 0,
+    "≥": lambda g: g >= 0,
+}
+
+
+def split_relation(text: str) -> tuple[str, str] | None:
+    """A relation typed on the entry line as g = left - right and its symbol: `x^2+y^2=9` is
+    `(x^2+y^2)-(9)` and `=`. A condition after a top-level `|` or ` and ` restricts it, as a
+    `|` restricts a function: `y=sin(x) and -2π<x≤2π`. None when there is no symbol, or more
+    than one before the condition."""
+    text = text.strip()
+    depth = 0
+    cut = len(text)
+    for index, character in enumerate(text):
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif depth == 0 and (character == "|" or text.startswith(" and ", index)):
+            cut = index
+            break
+    main, condition = text[:cut], text[cut:].removeprefix("|").removeprefix(" and ").strip()
+    found: list[tuple[int, str, str]] = []
+    depth = 0
+    index = 0
+    while index < len(main):
+        character = main[index]
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif depth == 0:
+            match = next(
+                (
+                    (typed, symbol)
+                    for typed, symbol in _RELATION_SYMBOLS
+                    if main.startswith(typed, index)
+                ),
+                None,
+            )
+            if match is not None:
+                found.append((index, *match))
+                index += len(match[0])
+                continue
+        index += 1
+    if len(found) != 1:
+        return None
+    at, typed, symbol = found[0]
+    left, right = main[:at].strip(), main[at + len(typed) :].strip()
+    if not left or not right:
+        return None
+    difference = f"({left})-({right})"
+    return (f"{difference}|{condition}" if condition else difference), symbol
+
+
+def _calls_function(text: str) -> bool:
+    """Whether a line calls a function that is not built in (fN, xN, rN or a user's own):
+    such a function may use a slider's variable; `cos(` does not."""
+    return any(not is_builtin(name.casefold()) for name in _CALLED.findall(text))
+
+
+_CALLED = re.compile(r"([^\W\d]\w*)\(")
+
+
+def _take_source(entry: FunctionEntry, n: int, source: str) -> None:
+    """A compiled part: a relation's g(x, y), or a parametric or polar graph's part."""
+    if entry.kind == RELATION:
+        entry.relation = compile_relation_source(source)
+    else:
+        entry.traced[n] = CompiledFunction(source, compile_math_source(source))
+
+
+def _top_level_items(text: str) -> list[str]:
+    """`1,2,(3,4)` split at its top-level commas: `1`, `2`, `(3,4)`."""
+    items, depth, start = [], 0, 0
+    for index, character in enumerate(text):
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif character == "," and depth == 0:
+            items.append(text[start:index])
+            start = index + 1
+    items.append(text[start:])
+    return [item for item in items if item.strip()]
+
+
 def _grid_shapes(
     viewport: Viewport, style: GridStyle, scales: tuple[float | None, float | None] = (None, None)
 ) -> list[Shape]:
@@ -789,8 +1371,42 @@ def new_graphs(problem: Problem) -> Graphs:
         if (graphs := graphs_of(page)) is not None
         for entry in graphs.functions
         if entry.expression
+        for name in entry.defined
     )
     return Graphs(problem.session, reserved, problem.clipboard)
+
+
+def span_wizard(graphs: Graphs) -> Wizard:
+    """The t or θ range of the parametric or polar graph on the entry line: min, max, step."""
+    index = graphs.active_index
+    entry = graphs.functions[index]
+    variable = entry.variable
+    fields = tuple(
+        Field(which, f"{variable}{which}", window_text(value))
+        for which, value in zip(SPAN_FIELDS, entry.span, strict=True)
+    )
+
+    def problems(values: Mapping[str, str]) -> list[str]:
+        found = []
+        for which in SPAN_FIELDS:
+            try:
+                parse_window_value(values.get(which, ""))
+            except ValueError:
+                found.append(f"{variable}{which}: enter a number")
+        if found:
+            return found
+        low, high, step = (parse_window_value(values[which]) for which in SPAN_FIELDS)
+        if not low < high:
+            found.append(f"{variable}min must be less than {variable}max")
+        if not step > 0:
+            found.append(f"{variable}step must be more than 0")
+        return found
+
+    def steps(values: Mapping[str, str]) -> list[Binding]:
+        numbers = ",".join(repr(parse_window_value(values[which])) for which in SPAN_FIELDS)
+        return [Binding("graphs", f"span:{index}:{numbers}")]
+
+    return Wizard(f"{variable} range", fields, steps=steps, check=problems, variables=False)
 
 
 def dump_graphs(graphs: Graphs) -> dict[str, Any]:
@@ -812,6 +1428,7 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
         "objects": [item.dump() for item in graphs.objects],
         "attributes": {name: found.dump() for name, found in graphs.attributes.items()},
         "texts": [item.dump() for item in graphs.texts],
+        "sliders": graph_sliders.dump(graphs),
         "label_places": {name: list(place) for name, place in graphs.label_places.items()},
         "hidden_labels": sorted(graphs.hidden_labels),
         "table": None if graphs.table is None else graphs.table.dump(),
@@ -821,12 +1438,39 @@ def dump_graphs(graphs: Graphs) -> dict[str, Any]:
                 "name": item.name,
                 "expression": item.expression,
                 "visible": item.visible,
-                "nodes": dump_nodes(item.editing.editor.root),
+                "nodes": dump_nodes(item.parts[0].editor.root),
+                **_curve_fields(item),
             }
             for item in graphs.functions
-            if item.expression or not item.editing.editor.is_empty
+            if item.expression or any(not part.editor.is_empty for part in item.parts)
         ],
     }
+
+
+def _curve_fields(entry: FunctionEntry) -> dict[str, Any]:
+    """What a parametric or polar entry saves besides a function's: its range, and a
+    parametric graph's yN(t)."""
+    from cassim.devices.nspire.pages import dump_nodes  # noqa: PLC0415
+
+    if entry.kind == FUNCTION:
+        return {}
+    found: dict[str, Any] = {"span": list(entry.span)} if entry.has_span else {}
+    if len(entry.parts) > 1:
+        found["expression2"] = entry.expression2
+        found["nodes2"] = dump_nodes(entry.parts[1].editor.root)
+    return found
+
+
+def _saved_span(saved: object) -> tuple[float, float, float] | None:
+    """A saved t or θ range: three finite numbers, min below max, a step above 0."""
+    if not isinstance(saved, list) or len(saved) != len(SPAN_FIELDS):
+        return None
+    if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in saved):
+        return None
+    low, high, step = (float(value) for value in saved)
+    if not all(math.isfinite(v) for v in (low, high, step)) or not (low < high and step > 0):
+        return None
+    return low, high, step
 
 
 def _load_objects(graphs: Graphs, data: dict[str, Any]) -> None:
@@ -904,7 +1548,6 @@ def _saved_digits(saved: object) -> str:
 def _restore_functions(graphs: Graphs, entries: object, *, loading: bool = False) -> None:
     """Put back the function entries saved as `dump_graphs` keeps them: from a document, or
     for an undo step (then an empty list leaves one empty entry)."""
-    from cassim.devices.nspire.pages import load_nodes  # noqa: PLC0415
 
     if not isinstance(entries, list):
         return
@@ -913,32 +1556,46 @@ def _restore_functions(graphs: Graphs, entries: object, *, loading: bool = False
         if not isinstance(saved, dict):
             continue
         name, expression = saved.get("name"), saved.get("expression")
-        if not isinstance(name, str) or not _FUNCTION_RE.fullmatch(name):
+        if not isinstance(name, str) or not is_entry_name(name):
             continue
         if not isinstance(expression, str):
             continue
         saved_entries.append((name, expression, saved))
     if saved_entries:
         graphs.functions = [graphs._entry(name) for name, _, _ in saved_entries]
-        graphs._next_name = max(
-            graphs._next_name, max(int(name[1:]) for name, _, _ in saved_entries) + 1
-        )
+        numbers = [int(name[1:]) for name, _, _ in saved_entries if kind_of(name) == FUNCTION]
+        graphs._next_name = max(graphs._next_name, max(numbers, default=0) + 1)
     elif not loading:
         graphs.functions = []
         graphs._new_empty_entry()
-    for index, (name, expression, saved) in enumerate(saved_entries):
-        entry = graphs.functions[index]
-        graphs.reserve_function_name(name)
-        entry.visible = saved.get("visible") is not False
-        if expression.strip():
-            graphs.submit(index, expression)
-        nodes = saved.get("nodes")
+    for index, (_, expression, saved) in enumerate(saved_entries):
+        _restore_entry(graphs, index, expression, saved)
+    if saved_entries and not any(entry.kind == FUNCTION for entry in graphs.functions):
+        graphs._next_name = 1  # the first free fN, as on a new page
+        graphs._new_empty_entry()  # a page of parametric or polar graphs: f1 is still there
+
+
+def _restore_entry(graphs: Graphs, index: int, expression: str, saved: dict[str, Any]) -> None:
+    """Put back one saved entry: what it was entered as, and what was typed in its lines."""
+    from cassim.devices.nspire.pages import load_nodes  # noqa: PLC0415
+
+    entry = graphs.functions[index]
+    for each in entry.defined:
+        graphs.reserve_function_name(each)
+    entry.visible = saved.get("visible") is not False
+    entry.span = _saved_span(saved.get("span")) or entry.span
+    second = saved.get("expression2")
+    second = second if isinstance(second, str) else ""
+    if expression.strip() or second.strip():
+        graphs.submit(index, expression, second)
+    for part, key in zip(entry.parts, ("nodes", "nodes2"), strict=False):
+        nodes = saved.get(key)
         if isinstance(nodes, str | list):
-            editor = entry.editing.editor
+            editor = part.editor
             editor.clear()
             editor.root = load_nodes(nodes)
             editor.pos = len(editor.root)
-            entry.editing.forget_undo()
+            part.forget_undo()
 
 
 def load_graphs(
@@ -966,6 +1623,7 @@ def load_graphs(
             and bounds[2] < bounds[3]
         ):
             graphs.window = Window(*bounds)
+    graph_sliders.load(graphs, data.get("sliders"))  # their values first: graphs use them
     _restore_functions(graphs, data.get("functions"), loading=True)
     _load_objects(graphs, data)
     _load_active(graphs, data)

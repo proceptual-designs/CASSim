@@ -95,8 +95,8 @@ def test_t_collect_reduces_a_square() -> None:
 def test_a_function_of_a_sum_takes_the_sum_out() -> None:
     """T10: f(x+h) for f(x)=x²-3·x is `(x+h)·(x+h-3)`; a value without that factor is not
     changed, and neither is the ClassPad."""
-    assert result("Define f(x)=x^2-3x", "f(x+h)").text == "(h+x)*(h+x-3)"
-    assert result("Define g(x)=2x+1", "g(x+h)").text == "2*h+2*x+1"
+    assert result("Define f(x)=x^2-3x", "f(x+h)").text == "(x+h)*(x+h-3)"
+    assert result("Define g(x)=2x+1", "g(x+h)").text == "2*x+2*h+1"
     assert result("Define f(x)=x^2-3x", "f(2)").text == "-2"
     session = Session(dialect=ClassPadDialect())
     session.eval("Define f(x)=x^2-3x")
@@ -156,10 +156,10 @@ def test_a_sum_argument_is_factored_only_in_a_whole_result() -> None:
     """T10 factors `f(x+h)` when it is the whole result; inside `f(x+h)-f(x)` the call is not
     factored on its own (batch review). The device's form for the difference is to be checked
     (simulator-todo U1); here only its value and the absence of the half-factored product."""
-    assert result("Define f(x)=x^2-3*x", "f(x+h)").text == "(h+x)*(h+x-3)"
+    assert result("Define f(x)=x^2-3*x", "f(x+h)").text == "(x+h)*(x+h-3)"
     found = result("Define f(x)=x^2-3*x", "f(x+h)-f(x)")
-    assert "(h+x)*(h+x-3)" not in found.text
-    assert result("Define f(x)=x^2-3*x", f"expand({found.text})").text == "h^2+2*h*x-3*h"
+    assert "(x+h)*(x+h-3)" not in found.text
+    assert result("Define f(x)=x^2-3*x", f"expand({found.text})").text == "2*h*x+h^2-3*h"
 
 
 @pytest.mark.parametrize(

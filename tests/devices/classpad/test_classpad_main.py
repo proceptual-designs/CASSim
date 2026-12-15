@@ -42,7 +42,7 @@ from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
 from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
-from cassim.devices.classpad.ui.app import ClassPadApp
+from cassim.devices.classpad.ui.app import SEQ_APP, SHEET_APP, STAT_APP, ClassPadApp
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import encode_text
 from cassim.graph.sampling import Viewport, Window
@@ -680,7 +680,10 @@ def test_the_edit_and_settings_menus_are_the_emulators() -> None:
         "Clear All Variables", "Clear All",
     ]  # fmt: skip
     built = [choice.label for choice in menus.SETTINGS if choice.action]
-    assert built == ["View Window", "Basic Format", "Graph Format", "Default Setup", "Keyboard"]
+    assert built == [
+        "View Window", "Basic Format", "Graph Format", "Financial Format", "Default Setup",
+        "Keyboard",
+    ]  # fmt: skip
     assert [choice.label for choice in menus.SETTINGS][:3] == [
         "Variable Manager",
         "View Window",
@@ -1346,6 +1349,17 @@ def test_on_a_touch_screen_handheld_and_tablet_do_not_open_the_phones_keyboard()
     assert app.entry.value == "2"
     app.show_app("graph")
     assert app.graph_rows["y1"][1].keyboard_type == ft.KeyboardType.NONE
+    # The Stat Editor's, Sequence's and Spreadsheet's edit lines too: on the Pixel the
+    # Spreadsheet's took the focus after EXE and its keyboard typed letters (2026-12-15)
+    fields = {
+        STAT_APP: lambda: [app.stat.line],
+        SEQ_APP: lambda: list(app.seq.boxes.values()),
+        SHEET_APP: lambda: [app.sheet.line],
+    }
+    for name, found in fields.items():
+        app.show_app(name)
+        assert {field.keyboard_type for field in found()} == {ft.KeyboardType.NONE}, name
+    app.show_app("main")
     app.set_view(sizes.COMPUTER, chosen=True)
     assert app.entry.keyboard_type == ft.KeyboardType.TEXT
     assert app.graph_rows["y1"][1].keyboard_type == ft.KeyboardType.TEXT

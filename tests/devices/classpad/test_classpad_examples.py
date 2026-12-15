@@ -155,7 +155,6 @@ MAIN = [
         ("dayCount(7,4,1976,7,4,2013)",),
         STANDARD,
         "13514",
-        marks=gap("dayCount stays unevaluated (Financial, release 2)"),
     ),
 ]
 

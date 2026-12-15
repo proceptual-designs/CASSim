@@ -26,12 +26,15 @@ from cassim.devices.nspire.pages import (
     graph_context,
     graph_drag,
     graph_pick,
+    graph_sliders,
     graph_tools,
 )
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
+    FUNCTION,
     FUNCTION_COLOURS,
+    FunctionEntry,
     Graphs,
     axis_drag_factor,
     function_colour,
@@ -133,6 +136,16 @@ def _cut(
     if sign * (end - here) > 0:
         pieces.append((here, end))
     return pieces
+
+
+def _span_text(value: float) -> str:
+    """A t or θ range value on the entry line, to two decimal places as the device shows them
+    (`0≤t≤6.28  tstep=0.13`, emulator-graphs6 results)."""
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return ("0" if text in ("", "-0") else text).replace("-", "−")
+
+
+_SLIDER_STEPS = 1000  # more steps than this: the track moves freely, snapped on release
 
 
 class GraphsView:
@@ -247,77 +260,10 @@ class GraphsView:
         if graphs.functions and graphs.entry_visible:
             index = graphs.active_index
             entry = graphs.functions[index]
-            function_height = max(
-                _FUNCTION_HEIGHT * scale,
-                lines(entry.editing.editor.root) * self.math_size() + 2 * PAD + 8 * scale,
-            )
-            field = MathLine(
-                self.theme,
-                self.math_size(),
-                lambda path, pos: self._place(index, path, pos, self.extend_click()),
-                graphs.session.is_defined,
-                lambda path, pos: self._place(index, path, pos, True),
-            ).build(entry.editing.editor, active=True)
-            field_area = ft.GestureDetector(
-                ft.Container(
-                    ft.Row([field], scroll=ft.ScrollMode.AUTO),
-                    height=function_height,
-                    alignment=ft.Alignment.CENTER_LEFT,
-                    bgcolor=HIT,
-                ),
-                expand=True,
-                on_tap=lambda _, editor=entry.editing.editor: self._place(
-                    index, [], len(editor.root), self.extend_click()
-                ),
-                on_long_press_start=lambda _, editor=entry.editing.editor: self._place(
-                    index, [], len(editor.root), True
-                ),
-            )
-            controls.append(
-                ft.Container(
-                    ft.Row(
-                        [
-                            ft.Checkbox(
-                                value=entry.visible,
-                                on_change=lambda _, name=entry.name: self._act(
-                                    "graphs_toggle", name
-                                ),
-                                fill_color=self.theme.accent,
-                                check_color=self.theme.screen_text,
-                                visual_density=ft.VisualDensity.COMPACT,
-                                semantics_label=f"Show {entry.name}",
-                            ),
-                            ft.Text(
-                                f"{entry.name}(x) =",
-                                size=13 * scale,
-                                weight=ft.FontWeight.BOLD,
-                                color=self.theme.screen_text,
-                                no_wrap=True,
-                            ),
-                            field_area,
-                            ft.TextButton(
-                                content=ft.Semantics(
-                                    content=ft.Icon(
-                                        ft.Icons.LIST,
-                                        color=self.theme.menu_accent,
-                                        size=20 * scale,
-                                    ),
-                                    label="Graph function history",
-                                ),
-                                tooltip="Graph function history",
-                                style=ft.ButtonStyle(padding=ft.Padding.all(2 * scale)),
-                                on_click=lambda _: self._act("open_menu", "graphs_history"),
-                            ),
-                        ],
-                        spacing=2 * scale,
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        height=function_height,
-                    ),
-                    border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.accent)),
-                    padding=ft.Padding.symmetric(horizontal=4 * scale),
-                )
-            )
-            controls_height += function_height
+            if entry.kind == FUNCTION:
+                controls_height += self._function_entry(graphs, index, entry, controls)
+            else:
+                controls_height += self._curve_entry(graphs, index, entry, controls)
             if entry.error:
                 controls.append(
                     ft.Text(
@@ -333,6 +279,184 @@ class GraphsView:
         self._plot_top = controls_height + _CONTROL_SPACING * scale * max(len(controls) - 1, 0)
         self._plot_height = max(self._height - controls_height, 100)
         self.draw_plot(graphs)
+
+    def _function_entry(
+        self, graphs: Graphs, index: int, entry: FunctionEntry, controls: list[ft.Control]
+    ) -> float:
+        """A function's entry line, `f1(x) =`; returns its height."""
+        scale = self.scale()
+        function_height = max(
+            _FUNCTION_HEIGHT * scale,
+            lines(entry.editing.editor.root) * self.math_size() + 2 * PAD + 8 * scale,
+        )
+        field = MathLine(
+            self.theme,
+            self.math_size(),
+            lambda path, pos: self._place(index, path, pos, self.extend_click()),
+            graphs.session.is_defined,
+            lambda path, pos: self._place(index, path, pos, True),
+        ).build(entry.editing.editor, active=True)
+        field_area = ft.GestureDetector(
+            ft.Container(
+                ft.Row([field], scroll=ft.ScrollMode.AUTO),
+                height=function_height,
+                alignment=ft.Alignment.CENTER_LEFT,
+                bgcolor=HIT,
+            ),
+            expand=True,
+            on_tap=lambda _, editor=entry.editing.editor: self._place(
+                index, [], len(editor.root), self.extend_click()
+            ),
+            on_long_press_start=lambda _, editor=entry.editing.editor: self._place(
+                index, [], len(editor.root), True
+            ),
+        )
+        controls.append(
+            ft.Container(
+                ft.Row(
+                    [
+                        ft.Checkbox(
+                            value=entry.visible,
+                            on_change=lambda _, name=entry.name: self._act("graphs_toggle", name),
+                            fill_color=self.theme.accent,
+                            check_color=self.theme.screen_text,
+                            visual_density=ft.VisualDensity.COMPACT,
+                            semantics_label=f"Show {entry.name}",
+                        ),
+                        ft.Text(
+                            f"{entry.name}(x) =",
+                            size=13 * scale,
+                            weight=ft.FontWeight.BOLD,
+                            color=self.theme.screen_text,
+                            no_wrap=True,
+                        ),
+                        field_area,
+                        ft.TextButton(
+                            content=ft.Semantics(
+                                content=ft.Icon(
+                                    ft.Icons.LIST,
+                                    color=self.theme.menu_accent,
+                                    size=20 * scale,
+                                ),
+                                label="Graph function history",
+                            ),
+                            tooltip="Graph function history",
+                            style=ft.ButtonStyle(padding=ft.Padding.all(2 * scale)),
+                            on_click=lambda _: self._act("open_menu", "graphs_history"),
+                        ),
+                    ],
+                    spacing=2 * scale,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    height=function_height,
+                ),
+                border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.accent)),
+                padding=ft.Padding.symmetric(horizontal=4 * scale),
+            )
+        )
+        return function_height
+
+    def _curve_entry(
+        self, graphs: Graphs, index: int, entry: FunctionEntry, controls: list[ft.Control]
+    ) -> float:
+        """A parametric graph's `x1(t) =` and `y1(t) =` lines, or a polar graph's `r1(θ) =`,
+        with the t or θ range under them: a click on it opens its dialog. Returns the height."""
+        scale = self.scale()
+        rows: list[ft.Control] = []
+        height = 0.0
+        for line, (prompt_text, session) in enumerate(zip(entry.prompts, entry.parts, strict=True)):
+            editor = session.editor
+            line_height = max(
+                _FUNCTION_HEIGHT * scale * 0.8,
+                lines(editor.root) * self.math_size() + 2 * PAD + 4 * scale,
+            )
+            field = MathLine(
+                self.theme,
+                self.math_size(),
+                lambda path, pos, line=line: self._place_part(
+                    index, line, path, pos, self.extend_click()
+                ),
+                graphs.session.is_defined,
+                lambda path, pos, line=line: self._place_part(index, line, path, pos, True),
+            ).build(editor, active=line == entry.part)
+            area = ft.GestureDetector(
+                ft.Container(
+                    ft.Row([field], scroll=ft.ScrollMode.AUTO),
+                    height=line_height,
+                    alignment=ft.Alignment.CENTER_LEFT,
+                    bgcolor=HIT,
+                ),
+                expand=True,
+                on_tap=lambda _, line=line, editor=editor: self._place_part(
+                    index, line, [], len(editor.root), self.extend_click()
+                ),
+            )
+            prompt = ft.Text(
+                prompt_text,
+                size=13 * scale,
+                weight=ft.FontWeight.BOLD,
+                color=self.theme.screen_text,
+                no_wrap=True,
+            )
+            rows.append(
+                ft.Row(
+                    [prompt, area],
+                    spacing=2 * scale,
+                    height=line_height,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
+            )
+            height += line_height
+        low, high, step = (_span_text(value) for value in entry.span)
+        variable = entry.variable
+        span_height = 22 * scale if entry.has_span else 0.0  # parametric and polar only
+        rows.append(
+            ft.GestureDetector(
+                ft.Container(
+                    ft.Text(
+                        f"{low}≤{variable}≤{high}  {variable}step={step}",
+                        size=12 * scale,
+                        color=self.theme.screen_text,
+                        no_wrap=True,
+                        tooltip=f"Change the {variable} range",
+                    ),
+                    height=span_height,
+                    alignment=ft.Alignment.CENTER_LEFT,
+                    bgcolor=HIT,
+                ),
+                on_tap=lambda _: self._act("graphs", "dialog:span"),
+                visible=entry.has_span,
+            )
+        )
+        height += span_height
+        controls.append(
+            ft.Container(
+                ft.Row(
+                    [
+                        ft.Checkbox(
+                            value=entry.visible,
+                            on_change=lambda _, name=entry.name: self._act("graphs_toggle", name),
+                            fill_color=self.theme.accent,
+                            check_color=self.theme.screen_text,
+                            visual_density=ft.VisualDensity.COMPACT,
+                            semantics_label=f"Show {entry.name}",
+                        ),
+                        ft.Column(rows, spacing=0, expand=True),
+                    ],
+                    spacing=2 * scale,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                ),
+                border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.accent)),
+                padding=ft.Padding.symmetric(horizontal=4 * scale),
+            )
+        )
+        return height
+
+    def _place_part(
+        self, index: int, line: int, path: Sequence[tuple[int, int]], pos: int, extend: bool
+    ) -> None:
+        """A click in one of a parametric graph's lines: that line is typed in, at the click."""
+        self._act("graphs", f"part:{index}:{line}")
+        self._place(index, path, pos, extend)
 
     def draw_plot(self, graphs: Graphs) -> None:
         """Draw the plot alone, at the size the last refresh gave it. A pinch or wheel zoom
@@ -379,7 +503,100 @@ class GraphsView:
         region = (
             [self._region_cover()] if self.touch() and graph_tools.drawing_region(graphs) else []
         )
-        self._stack.controls = [self._isolated, *outer, *opener, *region]
+        sliders = [self._slider(slider) for slider in graphs.sliders]
+        self._stack.controls = [self._isolated, *outer, *sliders, *opener, *region]
+
+    def _slider(self, slider: graph_sliders.Slider) -> ft.Control:
+        """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
+        box with `a =1.`, its track, and the ends under it; minimized, the name and value only.
+        A drag on its name moves it; a right click or a long press opens its menu."""
+        scale = self.scale()
+        name = slider.variable
+        width = 150 * scale
+
+        def caption(value: float) -> str:
+            shown = graph_sliders.value_text(value, slider.digits)
+            return f"{name} ={shown}" if slider.show_variable else shown
+
+        label = ft.Text(caption(slider.value), size=12 * scale, color=self.theme.screen_text)
+        rows: list[ft.Control] = []
+        box = ft.Container(
+            ft.Column(rows, spacing=0, tight=True),
+            padding=ft.Padding.symmetric(horizontal=6 * scale, vertical=3 * scale),
+            bgcolor=self.theme.screen,
+            border=ft.Border.all(1, self.theme.accent),
+            border_radius=4 * scale,
+        )
+        placed = ft.Container(box, left=0.0, top=0.0)
+
+        def menu(_: object = None) -> None:
+            self._act("context_menu", f"{graph_context.PREFIX}slider:{name}")
+
+        def move(event: ft.DragUpdateEvent) -> None:
+            delta = event.local_delta
+            if delta is not None:
+                placed.left = cast("float", placed.left) + delta.x
+                placed.top = cast("float", placed.top) + delta.y
+                placed.update()
+
+        def put(_: ft.DragEndEvent) -> None:
+            left = cast("float", placed.left) / max(self._width, 1.0)
+            top = cast("float", placed.top) / max(self._plot_height, 1.0)
+            self._act("graphs", f"slider_place:{name}:{left!r},{top!r}")
+
+        rows.append(
+            ft.GestureDetector(
+                label,
+                on_pan_update=move,
+                on_pan_end=put,
+                on_secondary_tap_down=menu,
+                on_long_press_start=menu,
+                mouse_cursor=ft.MouseCursor.MOVE,
+            )
+        )
+        if not slider.minimized:
+            span = slider.maximum - slider.minimum
+            steps = round(span / slider.stride)
+
+            def moving(event: ft.Event[ft.Slider]) -> None:
+                label.value = caption(slider.snapped(event.control.value or 0.0))
+                label.update()
+
+            def moved(event: ft.Event[ft.Slider]) -> None:
+                self._act("graphs", f"slider_value:{name}:{event.control.value or 0.0!r}")
+
+            rows.append(
+                ft.Slider(
+                    value=slider.value,
+                    min=slider.minimum,
+                    max=slider.maximum,
+                    divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
+                    width=width,
+                    active_color=self.theme.accent,
+                    on_change=moving,
+                    on_change_end=moved,
+                    label=f"{name} {{value}}",
+                )
+            )
+            if slider.show_scale:
+                ends = (slider.minimum, slider.maximum)
+                rows.append(
+                    ft.Row(
+                        [
+                            ft.Text(
+                                graph_sliders.value_text(end, slider.digits),
+                                size=10 * scale,
+                                color=self.theme.screen_text,
+                            )
+                            for end in ends
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        width=width,
+                    )
+                )
+        placed.left = slider.place[0] * self._width
+        placed.top = slider.place[1] * self._plot_height
+        return placed
 
     def _region_cover(self) -> ft.Control:
         def move(event: ft.DragUpdateEvent) -> None:

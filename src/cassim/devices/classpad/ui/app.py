@@ -93,6 +93,7 @@ from cassim.devices.classpad.graph_table import (
     INEQUALITIES,
     PARAMETRIC,
     STYLES,
+    Y_TYPE,
     GraphFormat,
     GraphFunction,
     GraphTable,
@@ -102,6 +103,10 @@ from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
+from cassim.devices.classpad.ui.financial_view import FinancialView
+from cassim.devices.classpad.ui.sequence_view import SequenceView
+from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
+from cassim.devices.classpad.ui.statistics_view import StatisticsView
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
@@ -131,11 +136,12 @@ if TYPE_CHECKING:
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
-MAIN_APP, GRAPH_APP, MENU_APP = "main", "graph", "menu"
+MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
+SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
-# `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Only Main and Graph & Table are
-# built; the others keep their places, greyed.
+# `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
+# Table are built; the others keep their places, greyed.
 # Each has a Material icon that suggests it (CASSim's own, not the device's pictures).
 DEVICE_APPS = (
     ("Main", "CALCULATE"),
@@ -157,7 +163,14 @@ DEVICE_APPS = (
     ("Communication", "USB"),
     ("System", "SETTINGS_APPLICATIONS"),
 )
-APP_LABELS = {MAIN_APP: "Main", GRAPH_APP: "Graph & Table"}  # the device's names
+APP_LABELS = {
+    MAIN_APP: "Main",
+    GRAPH_APP: "Graph & Table",
+    STAT_APP: "Statistics",
+    SEQ_APP: "Sequence",
+    SHEET_APP: "Spreadsheet",
+    FIN_APP: "Financial",
+}
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
 MATHS_SIZE = 18  # the history's maths, in pixels per em
@@ -249,6 +262,10 @@ class ClassPadApp:
             said=lambda text: shell.notice("Saved", text),
         )
         self._build()
+        self.stat = StatisticsView(self)  # the Statistics application
+        self.seq = SequenceView(self)  # the Sequence application
+        self.sheet = SpreadsheetView(self)  # the Spreadsheet application
+        self.fin = FinancialView(self)  # the Financial application
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -785,7 +802,7 @@ class ClassPadApp:
         box.padding = ft.Padding.all(0) if self.device else ft.Padding.symmetric(horizontal=8)
         if self.device:
             box.height = None
-        keyboard = self._keyboard_type()
+        keyboard = self.keyboard_type()
         for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
             field.keyboard_type = keyboard
         if self.device:
@@ -804,7 +821,7 @@ class ClassPadApp:
             entry.color = entry.cursor_color = None
             entry.expand = True
 
-    def _keyboard_type(self) -> ft.KeyboardType:
+    def keyboard_type(self) -> ft.KeyboardType:
         """The on-screen keyboard the fields ask for. Handheld and Tablet on a touch screen ask
         for none: a key gives the entry line the focus to show the caret, and on a phone that
         opened its keyboard over half the device (Pixel 6, 2026-12-02). The field stays
@@ -866,7 +883,9 @@ class ClassPadApp:
             spacing=0,
         )
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
-        if graph:
+        if (view := self._other_view()) is not None:
+            tools = [self._tool(t.label, t.act, icon=t.icon, text=t.text) for t in view.tools()]
+        elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
             tools = [self._tool(t.tip, t.act, icon=t.icon, text=t.text) for t in pages[page]]
@@ -1011,6 +1030,8 @@ class ClassPadApp:
         Interactive, or the Graph & Table window's own."""
         if self.app_name == GRAPH_APP:
             return [self.settings_menu, *self.window_menus[self.active_window]]
+        if (view := self._other_view()) is not None:
+            return [self.settings_menu, *view.menus]
         return [self.settings_menu, self.edit_menu, self.action_menu, self.interactive_menu]
 
     def _draw_computer_bar(self) -> None:
@@ -1193,7 +1214,7 @@ class ClassPadApp:
             field = ft.TextField(
                 dense=True,
                 expand=True,
-                keyboard_type=self._keyboard_type(),
+                keyboard_type=self.keyboard_type(),
                 on_submit=lambda event, name=name: self._graph_submit(
                     name, event.control.value or ""
                 ),
@@ -1219,7 +1240,7 @@ class ClassPadApp:
             field2 = ft.TextField(
                 dense=True,
                 expand=True,
-                keyboard_type=self._keyboard_type(),
+                keyboard_type=self.keyboard_type(),
                 on_submit=lambda event, name=name: self._graph_submit2(
                     name, event.control.value or ""
                 ),
@@ -1297,8 +1318,27 @@ class ClassPadApp:
         end = len(self.field.value or "")  # the keys type at the end of the app's line
         self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
+        parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
+        parts[SHEET_APP], parts[FIN_APP] = self.sheet.part, self.fin.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
+        if name == STAT_APP and not self.busy:  # Main may have changed a list
+            self.page.run_task(self.stat.reload)
+        if name == SHEET_APP and not self.busy:  # worked out again on the way in (UG p. 227)
+            self.page.run_task(self.sheet.reload)
+
+    def _other_view(
+        self,
+    ) -> StatisticsView | SequenceView | SpreadsheetView | FinancialView | None:
+        """The application on the screen when it has a view of its own (Statistics,
+        Sequence), else None (Main, Graph & Table and the menu are the app's own)."""
+        views: dict[str, StatisticsView | SequenceView | SpreadsheetView | FinancialView] = {
+            STAT_APP: self.stat,
+            SEQ_APP: self.seq,
+            SHEET_APP: self.sheet,
+            FIN_APP: self.fin,
+        }
+        return views.get(self.app_name)
 
     def _menu_key(self) -> None:
         """The icon panel's Menu: the application menu, on the screen as on the device; in
@@ -3486,6 +3526,47 @@ class ClassPadApp:
             )
         return controls
 
+    def menu_choices(
+        self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
+    ) -> list[ft.Control]:
+        """A device menu's items (another application's: Statistics)."""
+        return self._choices(choices, pick)
+
+    def menu_shown(self, change: int) -> None:
+        self._menu_shown(change)
+
+    def open_screen(
+        self,
+        title: str,
+        fields: tuple[Field, ...],
+        check: Callable[[dict[str, str]], str | Callable[[], object]],
+        *,
+        elsewhere: Callable[[dict[str, str]], object] | None = None,
+        hint: str = "",
+    ) -> ScreenForm:
+        """A dialog on the device's screen, for another application (Statistics); `hint` is
+        a line above its boxes."""
+        form = self._open_screen(title, fields, check, elsewhere=elsewhere)
+        if hint:
+            form.hint = hint
+            self._draw_screen_form()
+        return form
+
+    def graph_size(self) -> tuple[float, float]:
+        """The lower window's width and height, for another application's graph (Statistics)."""
+        return self._graph_width(), self._graph_height()
+
+    def graph_colours(self) -> dict[str, str]:
+        return _graph_colours(self.theme)
+
+    def copy_formula(self, name: str, expression: str) -> None:
+        """Calc's Copy Formula: a regression's equation into Graph & Table's line `name`,
+        ticked (user's guide p. 138)."""
+        function = self.graph.named(name)
+        function.kind, function.checked = Y_TYPE, True
+        self.graph_rows[name][1].value = expression
+        self.define_graph(name, expression)
+
     def _choices(
         self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
     ) -> list[ft.Control]:
@@ -3566,6 +3647,9 @@ class ClassPadApp:
             return
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_computer_key(event)
+            return
+        if (view := self._other_view()) is not None:  # its typing goes into its text fields
+            view.computer_key(event.key)
             return
         action = _ANALYSIS_KEYS.get(event.key)
         if action == kb.ESC and self.box_zoom:
@@ -3761,6 +3845,8 @@ class ClassPadApp:
         self._draw_hard_keys()
         self._draw_app_tabs()
         self._draw_graph_part()
+        if (view := self._other_view()) is not None:
+            view.draw()
         busy = self.busy
         self._style_buttons()
         self.cancel_button.visible = busy
@@ -4528,6 +4614,8 @@ class ClassPadApp:
         self.keyboard_panel.visible = not self.keyboard_panel.visible
         if self.app_name == GRAPH_APP:
             self._draw_graph_part()  # the graph takes half of the room the keyboard leaves
+        elif (view := self._other_view()) is not None:
+            view.draw()  # a Spreadsheet's grid fills the room (it kept five rows on a Pixel)
         _safe_update(self.root)
 
     def toggle_keypad(self) -> None:
@@ -4542,6 +4630,8 @@ class ClassPadApp:
             return
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
+            return
+        if (view := self._other_view()) is not None and view.press(pressed):
             return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
@@ -4929,24 +5019,31 @@ class ClassPadApp:
             self.tap_tool("View Window")
         elif action == "graph_format":
             self.open_graph_format()
+        elif action == "financial_format":
+            self.fin.open_format()
 
     def open_graph_format(
         self, values: dict[str, str] | None = None
     ) -> ft.AlertDialog | ScreenForm:
-        """⚙ ▸ Graph Format: Axes (On, Off, Number), Grid (On: dots, Off, Line) and Labels,
-        the axes' names, in the device's order; it starts with Number, Line and Labels on
-        (user's guide p. 36; check 3, O14). The device's other settings are not built yet."""
+        """⚙ ▸ Graph Format: Axes (On, Off, Number), Grid (On: dots, Off, Line), Inequality
+        Plot (Union, Intersection) and Labels, the axes' names, in the device's order; it
+        starts with Number, Line, Union and Labels on (user's guide p. 36; check 3, O13 and
+        O14). The device's other settings are not built yet."""
         look = self.graph_format
         values = values or {}
         axes_value = values.get("axes", look.axes)
         grid_value = values.get("grid", look.grid)
+        inequality_value = values.get("inequality", look.inequality)
         on = values.get("labels", "1" if look.labels else "0")
         if self.device:
 
             def check(chosen: dict[str, str]) -> Callable[[], object]:
                 def done() -> None:
                     self.graph_format = GraphFormat(
-                        chosen["labels"] == "1", chosen["axes"], chosen["grid"]
+                        chosen["labels"] == "1",
+                        chosen["axes"],
+                        chosen["grid"],
+                        chosen["inequality"],
                     )
                     self.refresh()
 
@@ -4957,6 +5054,12 @@ class ClassPadApp:
                 (
                     Field("axes", menus.AXES, axes_value, choices=menus.AXES_CHOICES),
                     Field("grid", menus.GRID, grid_value, choices=menus.GRID_CHOICES),
+                    Field(
+                        "inequality",
+                        menus.INEQUALITY_PLOT,
+                        inequality_value,
+                        choices=menus.INEQUALITY_CHOICES,
+                    ),
                     Field("labels", menus.LABELS, on, toggle=True),
                 ),
                 check,
@@ -4972,19 +5075,27 @@ class ClassPadApp:
             value=grid_value,
             options=[ft.dropdown.Option(key, text) for key, text in menus.GRID_CHOICES],
         )
+        inequality = ft.Dropdown(
+            label=menus.INEQUALITY_PLOT,
+            value=inequality_value,
+            options=[ft.dropdown.Option(key, text) for key, text in menus.INEQUALITY_CHOICES],
+        )
         labels = ft.Checkbox(label=menus.LABELS, value=on == "1")
 
         def done(_: object) -> None:
             self.page.pop_dialog()
             self.graph_format = GraphFormat(
-                bool(labels.value), axes.value or look.axes, grid.value or look.grid
+                bool(labels.value),
+                axes.value or look.axes,
+                grid.value or look.grid,
+                inequality.value or look.inequality,
             )
             self.refresh()
 
         dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text(menus.GRAPH_FORMAT),
-            content=ft.Column([axes, grid, labels], tight=True),
+            content=ft.Column([axes, grid, inequality, labels], tight=True),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
                 ft.TextButton("OK", on_click=done),
@@ -5121,7 +5232,10 @@ class ClassPadApp:
                 box: ft.TextField | ft.Dropdown = ft.Dropdown(
                     label=field.label,
                     value=values[field.name],
-                    options=[ft.DropdownOption(key=key, text=text) for key, text in field.choices],
+                    options=[
+                        ft.DropdownOption(key=key, text=text, disabled=key in field.greyed)
+                        for key, text in field.choices
+                    ],
                     dense=True,
                 )
             else:
@@ -5254,6 +5368,7 @@ class ClassPadApp:
                         return
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
+            await self.stat.reload()  # the entry may have changed a list: the document keeps it
             self._set_entry("", field=self.entry)
             self.editing = None
             if self.debug and self.area.pairs:  # the entry calculated or changed
@@ -5296,6 +5411,10 @@ class ClassPadApp:
             ),
             graph_format=self.graph_format,
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
+            statistics=self.stat.dump(),
+            sequence=self.seq.dump(),
+            spreadsheet=self.sheet.dump(),
+            financial=self.fin.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -5363,7 +5482,15 @@ class ClassPadApp:
             self._fill_graph_fields()
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
+            await self.stat.load(kept.statistics)  # Main's entries may use the lists
+            await self.fin.load(kept.financial)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+            # the lists as they were when it was saved, over what the entries made of them
+            await self.stat.store_lists(kept.statistics)
+            await self.stat.reload()
+            # after the entries, so a formula or a cell can use a variable they define
+            await self.seq.load(kept.sequence)
+            await self.sheet.load(kept.spreadsheet)
         finally:
             self.busy = False
             self.refresh()

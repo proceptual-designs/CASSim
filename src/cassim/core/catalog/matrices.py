@@ -12,7 +12,7 @@ from cassim.core.valueops import (
     vector_like,
     vector_parts,
 )
-from cassim.core.values import Expr, MatrixValue, Raw, Value
+from cassim.core.values import Expr, ListValue, MatrixValue, Raw, Value
 
 
 def _square(value: Value) -> list[list[Raw]]:
@@ -141,3 +141,128 @@ def unit_vector(host: Host, args: list[Value]) -> Value:
     if length == 0:
         raise TIError(errors.DOMAIN)
     return vector_like(args[0], [part / length for part in parts])
+
+
+# ---- Create, Norms, Dimensions, Row operations and Advanced (Menu ▸ Matrix & vector) ----------
+
+
+@eager("newMat", 2)
+def new_matrix(host: Host, args: list[Value]) -> Value:
+    """A matrix of zeros."""
+    height, width = _whole(args[0]), _whole(args[1])
+    if height < 1 or width < 1:
+        raise TIError(errors.DOMAIN)
+    return matrix_of([[cas.integer(0)] * width for _ in range(height)])
+
+
+@eager("diag", 1)
+def diagonal(host: Host, args: list[Value]) -> Value:
+    """A list, or a row or column matrix, on a matrix's diagonal; a square matrix's diagonal
+    as a row matrix."""
+    value = args[0]
+    if isinstance(value, MatrixValue) and len(value.rows) > 1 and len(value.rows[0]) > 1:
+        rows = _square(value)
+        return matrix_of([[rows[n][n] for n in range(len(rows))]])
+    items = list_of_items(value)
+    zero = cas.integer(0)
+    return matrix_of([[item if r == c else zero for c in range(len(items))]
+                      for r, item in enumerate(items)])  # fmt: skip
+
+
+def list_of_items(value: Value) -> list[Raw]:
+    if isinstance(value, MatrixValue):
+        return [cell for row in raw_rows(value) for cell in row]
+    return (
+        list(vector_parts(value))
+        if not isinstance(value, ListValue)
+        else [raw_of(item) for item in value.items]
+    )
+
+
+@eager("colAugment", 2)
+def column_augment(host: Host, args: list[Value]) -> Value:
+    """Matrix2's rows under Matrix1's."""
+    top, bottom = raw_rows(args[0]), raw_rows(args[1])
+    if len(top[0]) != len(bottom[0]):
+        raise TIError(errors.DIMENSION_MISMATCH)
+    return matrix_of(top + bottom)
+
+
+@eager("ref", 1, 2)
+def ref(host: Host, args: list[Value]) -> Value:
+    tolerance = raw_of(args[1]) if len(args) > 1 else None
+    return matrix_of(cas.matrix_ref(raw_rows(args[0]), tolerance))
+
+
+def _norm(rows: list[list[Raw]]) -> Raw:
+    return cas.largest([cas.add_all([cas.magnitude(cell) for cell in row]) for row in rows])
+
+
+@eager("rowNorm", 1)
+def row_norm(host: Host, args: list[Value]) -> Value:
+    """The largest sum of a row's entries' sizes."""
+    return Expr(_norm(raw_rows(args[0])))
+
+
+@eager("colNorm", 1)
+def column_norm(host: Host, args: list[Value]) -> Value:
+    rows = raw_rows(args[0])
+    return Expr(_norm([list(column) for column in zip(*rows, strict=True)]))
+
+
+@eager("rowDim", 1)
+def row_dimension(host: Host, args: list[Value]) -> Value:
+    return Expr(cas.integer(len(raw_rows(args[0]))))
+
+
+@eager("colDim", 1)
+def column_dimension(host: Host, args: list[Value]) -> Value:
+    return Expr(cas.integer(len(raw_rows(args[0])[0])))
+
+
+def _row(rows: list[list[Raw]], value: Value) -> int:
+    index = _whole(value)
+    if not 1 <= index <= len(rows):
+        raise TIError(errors.DOMAIN)
+    return index - 1
+
+
+@eager("rowSwap", 3)
+def row_swap(host: Host, args: list[Value]) -> Value:
+    rows = raw_rows(args[0])
+    first, second = _row(rows, args[1]), _row(rows, args[2])
+    rows[first], rows[second] = rows[second], rows[first]
+    return matrix_of(rows)
+
+
+@eager("rowAdd", 3)
+def row_add(host: Host, args: list[Value]) -> Value:
+    """Row rIndex2 replaced by the sum of rows rIndex1 and rIndex2."""
+    rows = raw_rows(args[0])
+    first, second = _row(rows, args[1]), _row(rows, args[2])
+    rows[second] = [a + b for a, b in zip(rows[first], rows[second], strict=True)]
+    return matrix_of(rows)
+
+
+@eager("mRow", 3)
+def multiply_row(host: Host, args: list[Value]) -> Value:
+    factor, rows = raw_of(args[0]), raw_rows(args[1])
+    index = _row(rows, args[2])
+    rows[index] = [cas.expand(factor * cell) for cell in rows[index]]
+    return matrix_of(rows)
+
+
+@eager("mRowAdd", 4)
+def multiply_row_add(host: Host, args: list[Value]) -> Value:
+    """Row Index2 replaced by Expr × row Index1 + row Index2."""
+    factor, rows = raw_of(args[0]), raw_rows(args[1])
+    first, second = _row(rows, args[2]), _row(rows, args[3])
+    rows[second] = [cas.expand(factor * a + b) for a, b in zip(rows[first], rows[second],
+                                                                 strict=True)]  # fmt: skip
+    return matrix_of(rows)
+
+
+@eager("trace", 1)
+def trace(host: Host, args: list[Value]) -> Value:
+    rows = _square(args[0])
+    return Expr(cas.add_all([rows[n][n] for n in range(len(rows))]))
