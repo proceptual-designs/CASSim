@@ -33,6 +33,15 @@ def test_get_denom_is_factored_and_both_parts_carry_the_domain_triangle() -> Non
     assert (plain.text, plain.warnings) == ("3*x+2*y", ())
 
 
+def test_get_denom_with_a_decimal_is_not_factored() -> None:
+    """Batch review (FR-CAT-001): getDenom factors only a denominator with no decimal in it;
+    SymPy's factoring of decimals (`1.5·x·(0.33333333·x+1.)`) is left out. getNum is never
+    factored."""
+    assert result("getDenom(1/(0.5x^2+1.5x))").text == "0.5*x^2+1.5*x"
+    assert result("getDenom(x/(x+1)+2/x)").text == "x*(x+1)"
+    assert result("getNum((0.5x^2-0.5)/x)").text == "0.5*x^2-0.5"
+
+
 def test_poly_degree_of_zero_is_zero() -> None:
     """Run 12 AN3: `polyDegree(0)` is 0 on the device (the Reference Guide's example says
     undef); with a variable too."""

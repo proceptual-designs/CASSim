@@ -22,7 +22,7 @@ from cassim.device.wizard import Field
 from cassim.devices.classpad import financial as model
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
-from cassim.devices.classpad.menus import CLEAR_ALL, Choice
+from cassim.devices.classpad.menus import CLEAR_ALL, Choice, MenuBar
 from cassim.devices.classpad.statistics import number as typed_number
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
 
@@ -33,9 +33,10 @@ if TYPE_CHECKING:
 
 TITLE = "Financial Format"
 CALCULATION, FORMAT, HELP = "calc", "format", "help"
+SOLVE = "Solve"  # under the boxes: works out the box the cursor is in
 
 
-def _menus() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
+def menu_bar() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
     """Edit, Calc(1) and Calc(2), after ⚙ (UG pp. 179-182); Edit's items as on the emulator
     (ClassPad check 5 AO1), none greyed. Cut, Copy, Paste and Delete act on the box the cursor
     is in: CASSim keeps no selection in a box, so they take its whole value [TBC]."""
@@ -80,7 +81,7 @@ class FinancialView:
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
         self.part = ft.Column([self.toolbar, self.body], spacing=4, expand=True)
         self.menus: list[ft.SubmenuButton] = []
-        for label, choices in _menus():
+        for label, choices in menu_bar():
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
             menu.on_open = lambda _: host.menu_shown(1)
             menu.on_close = lambda _: host.menu_shown(-1)
@@ -148,7 +149,7 @@ class FinancialView:
                 rows.append(
                     ft.TextButton(
                         "Solve",
-                        on_click=lambda _: self.solve(self.focus),
+                        on_click=lambda _: self.host.tap_tool(SOLVE),
                         style=ft.ButtonStyle(color=theme.screen_text),
                     )
                 )
@@ -179,7 +180,11 @@ class FinancialView:
             found.append(
                 ft.TextButton(
                     kind.label,
-                    on_click=(lambda _, key=kind.key: self.add(key)) if kind.built else None,
+                    on_click=(
+                        (lambda _, key=kind.key: self.host.other_choice(f"add:{key}", self.menu))
+                        if kind.built
+                        else None
+                    ),
                     disabled=not kind.built,
                     style=ft.ButtonStyle(
                         color=theme.screen_text if kind.built else theme.chip_edge
@@ -208,7 +213,7 @@ class FinancialView:
         if box.solves:
             label: ft.Control = ft.OutlinedButton(
                 box.shown_label,
-                on_click=lambda _, name=box.name: self.solve(name),
+                on_click=lambda _, name=box.name: self.host.tap_tool(name),
                 width=width,
                 style=ft.ButtonStyle(
                     color=theme.screen_text, padding=ft.Padding.symmetric(horizontal=2)
@@ -279,6 +284,7 @@ class FinancialView:
         if page is not None:
             page.values[name] = text or ""
         self.message = ""
+        self._told()
 
     def _put(self, name: str, text: str) -> None:
         page = self.book.page
@@ -287,6 +293,50 @@ class FinancialView:
         page.values[name] = text
         if name in self.boxes:
             self.boxes[name].value = text
+        self._told()
+
+    # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
+
+    def _told(self) -> None:
+        """A box changed: a lesson open sees whether a box it wants filled is done."""
+        gate, page = self.host.gate, self.book.page
+        if gate is not None and page is not None:
+            gate.filled(dict(page.values))
+            self.host.lesson_moved()
+
+    def menu_model(self) -> MenuBar:
+        return menu_bar()
+
+    def lesson_entry(self) -> str:
+        page = self.book.page
+        return "" if page is None else page.values.get(self.focus, "")
+
+    def lesson_type(self, text: str) -> None:
+        self._put(self.focus, text)
+        self.host.refresh()
+
+    def fill(self, name: str, text: str) -> None:
+        """A box given `text`, with the cursor in it (Show me, and Back's replay)."""
+        page = self.book.page
+        if page is None or name not in self.boxes:
+            return
+        self.tab = CALCULATION
+        self._focused(name)
+        self._put(name, text)
+        self.host.refresh()
+
+    def lesson_taps(self) -> dict[str, Callable[[], object]]:
+        """The page's buttons: each box that works out its value, and Solve."""
+        page = self.book.page
+        if page is None:
+            return {}
+        found: dict[str, Callable[[], object]] = {
+            box.name: lambda name=box.name: self.solve(name)
+            for box in page.calculation.boxes
+            if box.solves
+        }
+        found[SOLVE] = lambda: self.solve(self.focus)
+        return found
 
     def press(self, key: kb.Key) -> bool:
         """A device key in the Financial app; False for one it leaves to the app."""

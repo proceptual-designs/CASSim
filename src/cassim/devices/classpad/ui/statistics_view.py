@@ -34,7 +34,7 @@ from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statgraph as graphs
 from cassim.devices.classpad import statistics as model
-from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.menus import Choice, MenuBar
 from cassim.devices.classpad.statistics import CAL, NAME, SHOWN
 
 if TYPE_CHECKING:
@@ -83,7 +83,7 @@ class StatisticsView:
             expand=True,
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
-            on_change=lambda _: self._edited(),
+            on_change=lambda _: self._changed(),
             on_click=lambda _: self._edit_value(),
         )
         # The selected cell's entry, shown faintly in the empty edit line: typing replaces it
@@ -630,6 +630,7 @@ class StatisticsView:
             kind, fields, check, elsewhere=elsewhere, buttons=(NEXT,), other=other
         )
         before = [dict(form.values)]
+        told = form.on_change  # a lesson open: it sees each change (`ClassPadApp`)
 
         def on_change(values: dict[str, str]) -> None:
             now = infer.wizard_changed(before[0], values)
@@ -640,6 +641,8 @@ class StatisticsView:
                 form.values.clear()
                 form.values.update({box.name: box.default for box in shown})
             before[0] = dict(form.values)
+            if told is not None:
+                told(dict(form.values))
 
         form.on_change = on_change
         return form
@@ -894,8 +897,12 @@ class StatisticsView:
                 graphs.SET_TITLE, fields, check, elsewhere=lambda _: self.open_setting(shown[0])
             )
 
+            told = form.on_change  # a lesson open: it sees each change (`ClassPadApp`)
+
             def on_change(values: dict[str, str]) -> None:
                 form.values.update(switch(values))
+                if told is not None:
+                    told(dict(form.values))
 
             form.on_change = on_change
             return form
@@ -907,6 +914,32 @@ class StatisticsView:
             for number, graph in enumerate(self.graphs, 1)
         ]
         self.host.refresh()
+
+    # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
+
+    def menu_model(self) -> MenuBar:
+        return model.MENUS
+
+    def lesson_entry(self) -> str:
+        """What the edit line holds, as a typing step reads it ("" while it shows a hint)."""
+        return "" if self.fresh else self.line.value or ""
+
+    def lesson_type(self, text: str) -> None:
+        """The edit line made to read `text` (Show me)."""
+        self._edited()
+        self.line.value = text
+        self.host.refresh()
+
+    def fill(self, name: str, text: str) -> None:
+        del name, text  # the Stat Editor has no named boxes
+
+    def lesson_taps(self) -> dict[str, Callable[[], object]]:
+        return {}
+
+    def _changed(self) -> None:
+        """A computer's typing in the edit line."""
+        self._edited()
+        self.host.lesson_moved()
 
     # ---- the document ---------------------------------------------------------------------------
 

@@ -616,6 +616,20 @@ def test_a_syntax_error_is_refused_and_a_self_reference_is_ref() -> None:
     assert all(s.align == Align.RIGHT for s in refs)
 
 
+def test_a_question_mark_in_a_string_is_not_a_lost_reference() -> None:
+    """Batch review (FR-SHEET-002): a `?` inside quotes is text, not a reference pushed off the
+    sheet (check 5 AL5), so `="Is it OK?"` and a `cellif` with it do not show #REF;
+    a `?8` outside quotes still does."""
+    app = opened()
+    type_cell(app, "A1", "2")
+    type_cell(app, "B1", '="Is it OK?"')
+    type_cell(app, "B2", '=cellif(A1>0,"Is it OK?","NO")')
+    assert model.REF not in (shown(app, "B1"), shown(app, "B2"))
+    sheet = app.sheet.sheet
+    sheet.put((1, 2), '=cellif(A1>0,?8,"OK?")')  # as a paste leaves it (AL5)
+    assert sheet.formula((1, 2)) == (None, model.REF)
+
+
 def test_count_counts_every_cell_and_sum_leaves_blanks_out() -> None:
     """ClassPad check 5 AL9: with A1:A5 = 2, 8, abc, 8 and a blank, `count(A1:A5)` is 5; a
     sum over blanks leaves them out; `=A9` with A9 empty is 0."""
