@@ -1535,10 +1535,10 @@ class App:
 
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5): what esc would close on the screen (a dialog
-        drawn there, a menu or submenu, the page sorter; then on the page, what `escapable`
-        lists: a cell being edited, a Graphs tool, the entry line...), else the Tutorials box
-        over the handheld slides out to its tab. False when none is open, or a lesson's gate
-        kept it."""
+        drawn there, a menu or submenu, the page sorter); then the Tutorials box over the
+        handheld slides out to its tab, as it covers the page (as on Cauchy); then on the page,
+        what `escapable` lists: a cell being edited, a Graphs tool, the entry line... False
+        when none is open, or a lesson's gate kept it."""
         state = self.state
 
         def screen_open() -> tuple[int, int, bool, bool, int]:
@@ -1556,6 +1556,8 @@ class App:
             self.refresh()
             if screen_open() != before:
                 return True
+        if self.tutorials.frame.tuck():
+            return True
         on_page = state.escapable()
         if any(on_page):
             seen = (on_page, state.selection())
@@ -1563,7 +1565,7 @@ class App:
             self.refresh()
             if (state.escapable(), state.selection()) != seen:
                 return True
-        return self.tutorials.frame.tuck()
+        return False
 
     def say(self, text: str) -> None:
         """Show `text` in the status line now, without redrawing the rest."""
