@@ -235,6 +235,17 @@ def test_a_box_that_will_not_do(name: str, values: dict[str, str]) -> None:
         infer.calculate(name, infer.VARIABLE, values, {})
 
 
+def test_a_one_value_list_for_t_int() -> None:
+    """ClassPad check 5 AJ6: One-Sample t Int on a one-value list reads "Stat Calculation"."""
+    with pytest.raises(ValueError, match=r"^Stat Calculation$"):
+        infer.calculate(
+            "One-Sample t Int",
+            infer.LIST,
+            {"level": "0.95", "list": "list6", "freq": "1"},
+            {"list6": column(5)},
+        )
+
+
 def test_a_list_that_will_not_do() -> None:
     with pytest.raises(ValueError, match="Dimension mismatch"):
         infer.calculate(
