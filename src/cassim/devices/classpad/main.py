@@ -261,7 +261,11 @@ class MainArea:
             # P18), with `ans` the result above it as when it was first worked out
             above = [p.full for p in self.pairs[:index] if p.error is None and p.full]
             await calculator.set_ans(f"({above[-1]})" if above else None)
-            source = pair.entry
+            # only while the entry still gives the decimal shown: a variable may have changed
+            # since, or the entry be a change kept but never calculated (batch review)
+            again = await calculator.evaluate(pair.entry)
+            if again.error is None and (again.full or again.text) == pair.full:
+                source = pair.entry
         calculator.settings = basic_format.settings({"format": wanted}, base=kept)
         try:
             result = await calculator.evaluate(source)

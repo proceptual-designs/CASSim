@@ -43,6 +43,7 @@ RANGE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}:{_REF}(?![A-Za-z0-9_(])")
 _NUMBER = re.compile(r"[+\-−]?(?:\d+\.?\d*|\.\d+)(?:ᴇ[+\-−]?\d+)?")
 # A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`)
 LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?)")
+_STRING = re.compile(r'"[^"]*"')  # a quoted string: its `?` is text, not a lost reference
 
 
 def column_name(column: int) -> str:
@@ -188,7 +189,7 @@ class Spreadsheet:
         this cell shows: #REF if any it uses shows #REF, else #ERR)."""
         cell = self.cell(key)
         text = cell.entry[1:] if cell.entry.startswith("=") else cell.entry
-        if LOST.search(text):
+        if LOST.search(_STRING.sub('""', text)):
             return None, REF
         try:
             text = _cell_functions(text)
