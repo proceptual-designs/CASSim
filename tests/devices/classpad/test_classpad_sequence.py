@@ -303,6 +303,43 @@ def test_a_line_with_another_variable_is_stored() -> None:
     assert view.table_on
 
 
+def test_the_graph_keeps_the_view_window_and_asks_for_the_type() -> None:
+    """ClassPad check 5 AK6: the graph uses the View Window as it stands, not fitted to the
+    terms; with Σdisplay On a Type dialog (aₙ or Σaₙ) comes first."""
+    app = started()
+    app.show_app(SEQ_APP)
+    view = app.seq
+    view.boxes[model.RECURSIVE, 0, FORMULA].value = "aₙ/3"
+    view.exe()
+    run(app)
+    view.boxes[model.RECURSIVE, 0, 0].value = "1"
+    view.exe()
+    run(app)
+    window = Window(-4, 4, -0.15, 0.5)
+    view.graph.window = window
+    view.draw_graph(model.CONNECT)
+    assert view.graph_on
+    assert view.graph.window == window  # (0, 1) is off the top, as on the device
+    view.close_graph()
+    view.menu("sigma:on")
+    assert view.editor.sigma
+    page: Any = app.page
+    dialogs = len(page.dialogs)
+    view.draw_graph(model.PLOT)
+    assert not view.graph_on
+    dialog = page.dialogs[-1]
+    assert len(page.dialogs) == dialogs + 1
+    (kind,) = (b for b in dialog.content.controls if hasattr(b, "label"))
+    assert [o.text for o in kind.options] == ["aₙ", "Σaₙ"]
+    kind.value = "sigma"
+    dialog.actions[-1].on_click(None)
+    assert view.graph_on
+    assert view.graph_sigma
+    assert view.graph.window == window
+    view.zoom_auto()
+    assert view.graph.window.y_max > 1.4  # fitted to the sums, which reach 1.4979
+
+
 def test_the_tables_messages() -> None:
     """ClassPad check 5 AK5: Start 3, End 1 is taken; making the table gives Invalid Table
     Input Value, and with nothing ticked No Sequences Selected."""

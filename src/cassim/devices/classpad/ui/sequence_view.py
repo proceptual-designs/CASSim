@@ -5,7 +5,8 @@ The editor's tabs, Recursive and Explicit, each have three lines: a tick box, th
 the first terms under it (`a₀=0`). EXE stores the line the cursor is in and moves to the
 next box; a stored formula is ticked. The toolbar makes the table under the editor (the kind
 chosen in ◆, CASSim's stand-in for the toolbar button's ▾), opens Sequence Table Input, and
-draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was;
+draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was,
+in the View Window as it stands;
 Esc (or Computer view's Close graph) brings the editor back. The RUN window is Main, where
 rSolve and Σ work with the same terms.
 """
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
 
 FORMULA = -1  # a line's formula box; 0 and 1 are its first terms
 VIEW_WINDOW = "View Window"
+GRAPH_TYPE = "Type"  # the graph's terms or sums, asked with Σdisplay On (check 5 AK6)
 
 
 def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
@@ -94,7 +96,7 @@ class SequenceView:
         self.cursor = number_table.TableCursor()
         self.focus: tuple[int, int] = (0, FORMULA)  # the line, and its box
         self.fresh = False  # the box EXE moved to is highlighted: a key types over it (P10)
-        self.window_set = False  # View Window was set: the graph keeps it, else it fits
+        self.graph_sigma = False  # the graph draws the Σ column (the Type dialog's Σaₙ)
         self.boxes: dict[tuple[str, int, int], ft.TextField] = {}
         for tab in model.TABS:
             for at in range(len(model.NAMES)):
@@ -252,7 +254,8 @@ class SequenceView:
 
     def _draw_graph(self, width: float, height: float) -> None:
         size = self.host.plan.px(12) if self.host.device else 13
-        scene = self.graph.scene(self.editor.points(), width, height, label_size=size)
+        points = self.editor.points(sigma=self.graph_sigma)
+        scene = self.graph.scene(points, width, height, label_size=size)
         colours = self.host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -544,12 +547,28 @@ class SequenceView:
 
     # ---- the graph -----------------------------------------------------------------------------
 
-    def draw_graph(self, style: str) -> None:
+    def draw_graph(self, style: str) -> object:
+        """The ticked lines' terms in the View Window as it stands, not fitted to them; with
+        Σdisplay On the Type dialog asks first for the terms or their sums (ClassPad check 5
+        AK6)."""
         if self._cannot_tabulate():
-            return
-        self.graph.style = style
-        if not self.window_set:  # [TBC] AK6: the device's own window may stay as it was
-            self.graph.fit(self.editor.points())
+            return None
+        if not self.editor.sigma:
+            self._show_graph(style, sigma=False)
+            return None
+        fields = (Field("type", "Type", "a", choices=(("a", "aₙ"), ("sigma", "Σaₙ"))),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            return lambda: self._show_graph(style, sigma=values["type"] == "sigma")
+
+        if self.host.device:
+            return self.host.open_screen(
+                GRAPH_TYPE, fields, check, elsewhere=lambda _: self.draw_graph(style)
+            )
+        return computer_dialog(self.host, GRAPH_TYPE, fields, check)
+
+    def _show_graph(self, style: str, *, sigma: bool) -> None:
+        self.graph.style, self.graph_sigma = style, sigma
         self.graph_on = True
         self.table_on = True  # the graph is drawn from the table, which stays under it
         self.host.refresh()
@@ -559,7 +578,7 @@ class SequenceView:
         self.host.refresh()
 
     def zoom_auto(self) -> None:
-        self.graph.fit(self.editor.points())
+        self.graph.fit(self.editor.points(sigma=self.graph_sigma))
         self.host.refresh()
 
     def open_view_window(self) -> object:
@@ -588,7 +607,6 @@ class SequenceView:
 
             def use() -> None:
                 self.graph.window, self.graph.scales = window, scales
-                self.window_set = True
                 self.host.refresh()
 
             return use
