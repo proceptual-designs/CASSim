@@ -32,6 +32,7 @@ NAME, CAL = -1, -2  # the rows above and below the data: the list's name, and `C
 TITLE = "Stat Calculation"  # the result dialog (p. 134)
 SET_TITLE = "Set Calculation"  # the Calc commands' dialog (p. 134)
 FREQ_ONE = "1"
+UNDEFINED = "Undefined"  # what Insert Cell puts in (check 5 AG4)
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,7}$")  # up to 8 bytes (p. 129)
 _BARE_ROOT = re.compile(r"√(\d+(?:\.\d+)?|[A-Za-zπ])")
 
@@ -44,7 +45,7 @@ class StatEditor:
     """The columns shown, what each holds (the engine's text for each item at full precision,
     and as the Number Format shows it), and the cell the cursor is on."""
 
-    names: list[str] = field(default_factory=lambda: list(LISTS))
+    names: list[str] = field(default_factory=lambda: list(LISTS))  # "" for a closed column
     items: dict[str, list[str]] = field(default_factory=dict)  # worked out and stored from
     shown: dict[str, list[str]] = field(default_factory=dict)  # drawn in the cells
     column: int = 0
@@ -144,11 +145,11 @@ class StatEditor:
         return items
 
     def insert_cell(self) -> list[str] | None:
-        """Edit ▸ Insert Cell: a 0 above the cursor (to check, AG4)."""
+        """Edit ▸ Insert Cell: `Undefined` above the cursor (emulator, check 5 AG4)."""
         items = list(self.column_items(self.name))
-        if not 0 <= self.row <= len(items):
+        if not self.name or not 0 <= self.row <= len(items):
             return None
-        items.insert(self.row, "0")
+        items.insert(self.row, UNDEFINED)
         self.items[self.name] = items
         self.shown.pop(self.name, None)  # the cells show the items until they are stored
         return items
@@ -501,7 +502,8 @@ def _exact(value: float) -> str:
 
 
 def list_choices(editor: StatEditor) -> tuple[tuple[str, str], ...]:
-    return tuple((name, name) for name in editor.names)
+    """The lists in the columns, for XList, YList and Freq (a closed column has none)."""
+    return tuple((name, name) for name in dict.fromkeys(editor.names) if name)
 
 
 def calc_fields(editor: StatEditor, command: str) -> tuple[Field, ...]:
@@ -509,8 +511,8 @@ def calc_fields(editor: StatEditor, command: str) -> tuple[Field, ...]:
     lists, Freq, and for a regression Copy Formula and Copy Residual. Linear Reg's formula is
     chosen on the results instead (check 5 AG3)."""
     lists = list_choices(editor)
-    first = editor.names[0]
-    second = editor.names[1] if len(editor.names) > 1 else first
+    first = lists[0][0] if lists else LISTS[0]
+    second = lists[1][0] if len(lists) > 1 else first
     found: list[Field] = []
     found.append(Field("xlist", "XList", first, choices=lists))
     if command != ONE_VARIABLE:

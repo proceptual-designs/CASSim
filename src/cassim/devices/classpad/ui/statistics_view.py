@@ -319,8 +319,9 @@ class StatisticsView:
         if editor.row == NAME:
             await self.open_list(text)
         elif editor.row == CAL:
-            await self._cal(text)
-        elif text:
+            if editor.name:
+                await self._cal(text)
+        elif text and editor.name:  # a closed column has no list to type into
             items = list(editor.column_items(editor.name))
             if editor.row >= len(items):
                 items.append(text)
@@ -374,8 +375,9 @@ class StatisticsView:
 
     async def reload(self) -> None:
         """Every column read again from the engine (the app shown, a document opened)."""
-        for name in self.editor.names:
-            await self._read(name)
+        for name in dict.fromkeys(self.editor.names):
+            if name:
+                await self._read(name)
         self._load_line()
         self.host.refresh()
 
@@ -421,6 +423,8 @@ class StatisticsView:
         """Sort, Delete and Insert Cell: the selected column changed and stored."""
         editor = self.editor
         name = editor.name
+        if not name:  # a closed column
+            return
         items = list(editor.column_items(name))
         if action in ("sort_up", "sort_down"):
             ordered = model.sorted_items(items, descending=action == "sort_down")
@@ -436,22 +440,18 @@ class StatisticsView:
             changed = editor.insert_cell()
             if changed is not None:
                 await self._store(name, changed)
-        elif action == "delete_column":
+        elif action == "delete_column":  # the column empties; its name stays (AG4)
             await self._store(name, [])
         elif action == "delete_list":
             await self.host.calculator.evaluate(f"DelVar {name}", keep_ans=True)
             editor.items[name] = []
 
     def _close_list(self) -> None:
-        """Edit ▸ Close List: the column goes from view; the list is kept (p. 129). The device
-        leaves an empty column for a name (to check, AG5): here a default name comes back."""
+        """Edit ▸ Close List: the column is left empty with an empty name cell; the list is
+        kept, and typing its name in a name cell shows it again (p. 129; check 5 AG4)."""
         editor = self.editor
-        spare = next((n for n in model.LISTS if n not in editor.names), None)
-        if spare is None:
-            return
-        editor.names[editor.column] = spare
+        editor.names[editor.column] = ""
         editor.row = NAME
-        self.host.page.run_task(self._read, spare)
 
     # ---- Calc -----------------------------------------------------------------------------------
 
@@ -623,7 +623,7 @@ class StatisticsView:
 
     def open_inference_boxes(self, kind: str, name: str, data: str) -> object:
         """The command's boxes; OK works it out and shows the results (pp. 140-144)."""
-        boxes = infer.fields(name, data, self.editor.names)
+        boxes = infer.fields(name, data, [n for n, _ in model.list_choices(self.editor)])
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             try:
@@ -707,7 +707,7 @@ class StatisticsView:
     def open_setting(self, number: int = 1) -> object:
         """Set StatGraphs: a tab for each StatGraph, here a StatGraph box whose choice shows
         that one's settings; what is changed on each is kept until OK (pp. 130-131)."""
-        lists = self.editor.names
+        lists = [n for n, _ in model.list_choices(self.editor)]
         edited = {n: graphs.setting_values(g, n, lists) for n, g in enumerate(self.graphs, 1)}
         shown = [number]
 

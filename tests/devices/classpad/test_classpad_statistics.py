@@ -600,3 +600,38 @@ def test_a_tap_below_a_lists_end_selects_the_cell_after_it() -> None:
     type_cell(app, "9")
     assert app.stat.editor.items["list1"] == ["1", "2", "9"]
     assert app.stat.editor.row == 3
+
+
+def test_insert_cell_delete_column_and_close_list() -> None:
+    """Check 5 AG4 (FR-STAT-001): Insert Cell puts in Undefined; Delete Column empties the
+    column and keeps its name; Close List leaves an empty name cell and keeps the list, which
+    its name brings back."""
+    app = started()
+    type_entry(app, "{1,2,3}=>list1")
+    type_entry(app, "{4,5}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 1)
+    app.stat.menu("insert_cell")
+    run(app)
+    assert app.stat.editor.items["list1"] == ["1", "Undefined", "2", "3"]
+    app.stat.tap(1, 0)
+    app.stat.menu("delete_column")
+    run(app)
+    assert app.stat.editor.names[1] == "list2"
+    assert app.stat.editor.items["list2"] == []
+    app.stat.tap(0, 0)
+    app.stat.menu("close_list")
+    run(app)
+    assert app.stat.editor.names[0] == ""
+    assert ("", "") not in model.list_choices(app.stat.editor)
+    type_entry(app, "list1")
+    assert app.area.pairs[-1].text == "{1,Undefined,2,3}"  # the variable is kept
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 0)
+    type_cell(app, "7")  # nothing to type into
+    assert app.stat.editor.names[0] == ""
+    app.stat.tap(0, NAME)
+    type_cell(app, "list1")
+    assert app.stat.editor.items["list1"] == ["1", "Undefined", "2", "3"]
