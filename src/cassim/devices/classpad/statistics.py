@@ -226,6 +226,8 @@ def numbers(items: Sequence[str]) -> list[Fraction] | None:
 
 
 WIDTH = 9  # a result's characters: digits, point and sign (`0.9243376`, `-1221.535`)
+_LARGEST_POWER = 700.0  # e to it is about a float's largest
+_SMALLEST = 1e-300  # a float's full precision ends about here
 
 
 def box_text(value: float) -> str:
@@ -440,12 +442,16 @@ def regression(
             mse = _mse(command, xs, ys, predict, logged=logged)
             rows.append(("MSe", "" if math.isnan(mse) else shown(mse)))  # blank: n ≤ p (AG7)
         equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
+        if isinstance(values["a"], Decimal):  # a beyond a float: the graph's floats overflow
+            equation = _logged_equation(command, values)
     except (ArithmeticError, TypeError, ValueError) as error:  # the wording a guess [TBC]
         raise ValueError("Invalid data") from error
     return Report(command, tuple(rows), formula, equation.replace("+-", "-"), predict)
 
 
-_Fitted = tuple[dict[str, float], Callable[[float], float], float | None, float | None, bool]
+_Fitted = tuple[
+    dict[str, float | Decimal], Callable[[float], float], float | None, float | None, bool
+]
 
 
 def _fit(command: str, formula: str, xs: list[Fraction], ys: list[Fraction]) -> _Fitted:
@@ -465,19 +471,38 @@ def _fit(command: str, formula: str, xs: list[Fraction], ys: list[Fraction]) -> 
     }
     if command == "Sinusoidal Reg":
         return _sine(xs, ys)
+    if command in ("Exponential Reg", "abExponential Reg"):
+        return _exponential(xs, ys, ab=command == "abExponential Reg")
     fit = stats.fit_regression(names[command], xs, ys)
-    values = dict(fit.coefficients)
+    values: dict[str, float | Decimal] = dict(fit.coefficients)
     if "m" in values:  # a·x+b: the slope is a
         values = {"a": values["m"], "b": values["b"]}
-    predict = fit.predict
-    if command == "Exponential Reg":  # a·e^(b·x) from a·b^x: b is ln of the other's b
-        a, b = values["a"], math.log(values["b"])
-        values = {"a": a, "b": b}
+    return (
+        values,
+        fit.predict,
+        fit.r,
+        fit.r_squared,
+        fit.transformed and command != "Logarithmic Reg",
+    )
 
-        def predict(x: float) -> float:
-            return a * math.exp(b * x)
 
-    return values, predict, fit.r, fit.r_squared, fit.transformed and command != "Logarithmic Reg"
+def _exponential(xs: list[Fraction], ys: list[Fraction], *, ab: bool) -> _Fitted:
+    """Exponential Reg (a·e^(b·x)) and abExponential Reg (a·b^x), from the line through
+    (x, ln y), kept in logs: for x = 2000 to 2005, a = e^(-1170.6…) = 7.15ᴇ-509, beyond a float
+    (it was Invalid data; check 5 AG12), so a is a Decimal."""
+    if any(y <= 0 for y in ys):
+        raise ValueError("Invalid data")
+    line = stats.line_fit(xs, [Fraction(math.log(y)) for y in ys])
+    start, slope = line.intercept, line.slope
+    exact = Decimal(start).exp()
+    near = float(exact)
+    a: float | Decimal = near if _SMALLEST < abs(near) < math.inf else exact  # a float if it can
+
+    def predict(x: float) -> float:
+        return math.exp(min(start + slope * x, _LARGEST_POWER))
+
+    values: dict[str, float | Decimal] = {"a": a, "b": math.exp(slope) if ab else slope}
+    return values, predict, line.r, line.r_squared, True
 
 
 def _sine(xs: list[Fraction], ys: list[Fraction]) -> _Fitted:
@@ -517,13 +542,23 @@ def _mse(
     return total / divisor if divisor > 0 else math.nan
 
 
-def _exact(value: float) -> str:
+def _logged_equation(command: str, values: dict[str, float | Decimal]) -> str:
+    """An exponential model whose a is beyond a float, with ln a in the power so the graph
+    can draw it: `ⅇ^(0.5855…·x-1170.6…)` for a·e^(b·x) with a = 7.15ᴇ-509 (check 5 AG12)."""
+    a, b = values["a"], float(values["b"])
+    log_a = float(Decimal(a).ln())
+    rate = math.log(b) if command == "abExponential Reg" else b
+    return f"ⅇ^({_exact(rate)}·x+{_exact(log_a)})"
+
+
+def _exact(value: float | Decimal) -> str:
     """A coefficient for a Graph Editor line to 15 significant figures: `-1221.5347`, and a
     small or large one with the exponent marker, bracketed so it splices into any template
     (`(4.18217176431ᴇ-41)·ⅇ^(…)`; rounding to decimal places made that 0)."""
     text = f"{value:.15g}"
-    if "e" in text:
-        mantissa, _, exponent = text.partition("e")
+    if "e" in text.lower():
+        mantissa, _, exponent = text.lower().partition("e")
+        mantissa = mantissa.rstrip("0").rstrip(".") if "." in mantissa else mantissa
         sign, mantissa = ("-", mantissa[1:]) if mantissa.startswith("-") else ("", mantissa)
         return f"{sign}({mantissa}ᴇ{int(exponent)})"
     return text

@@ -724,3 +724,35 @@ def test_typing_on_a_selected_cell_replaces_its_entry() -> None:
     assert view.editor.items["list1"] == ["1", "7"]
     view.tap(0, NAME)
     assert view.line.hint_text == "list1"
+
+
+def test_an_exponential_reg_with_a_beyond_a_float_calculates_and_graphs() -> None:
+    """Check 5 AG12 (FR-STAT-002): years 2000 to 2005 give a = 7.15ᴇ-509, not Invalid data;
+    the fit is kept in logs, and the copied formula carries ln a in the power so it graphs."""
+    xs = [Fraction(x) for x in range(2000, 2006)]
+    ys = [Fraction(y) for y in (3, 5, 9, 16, 30, 55)]
+    report = model.regression("Exponential Reg", xs, ys)
+    assert report.rows == (
+        ("a", "7.15ᴇ-509"), ("b", "0.5855499"), ("r", "0.9995229"), ("r²", "0.999046"),
+        ("MSe", "1.4324ᴇ-3"),
+    )  # fmt: skip
+    assert report.equation.startswith("ⅇ^(0.5855499152")
+    assert report.curve is not None
+    assert math.isclose(report.curve(2003), 16.563, rel_tol=1e-4)
+    ab = rows(model.regression("abExponential Reg", xs, ys))
+    assert (ab["a"], ab["b"], ab["r"]) == ("7.15ᴇ-509", "1.7959784", "0.9995229")
+    app = started()
+    type_entry(app, "{2000,2001,2002,2003,2004,2005}=>list1")
+    type_entry(app, "{3,5,9,16,30,55}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.open_calc("Exponential Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    copy = next(b for b in dialog.content.controls if getattr(b, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    compiled = app.graph.named("y1").compiled
+    assert compiled is not None
+    assert math.isclose(compiled(2003.0), 16.563, rel_tol=1e-4)  # the graph's floats draw it
