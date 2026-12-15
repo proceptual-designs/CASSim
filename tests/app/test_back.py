@@ -15,7 +15,10 @@ from typing import Any, cast
 
 import flet as ft
 import pytest
+from tests.devices.classpad.test_classpad_screen_dialogs import device as classpad_device
 from tests.devices.nspire.test_splitter_drag import handheld_app
+from tests.devices.scientific.test_scientific_ui import FakePage as ScientificPage
+from tests.devices.scientific.test_scientific_ui import started as scientific_started
 
 from cassim.app import back as back_module
 from cassim.app.back import (
@@ -241,13 +244,15 @@ def test_back_closes_the_submenu_opened_last_and_keeps_the_apps_handlers(
     fire(outer.on_open)
     fire(inner.on_open)
     assert calls == ["inner"]
-    assert menus.close()
+    assert asyncio.run(menus.close())
     assert menus.open == [outer]
-    assert menus.close()
-    assert not menus.close()
+    assert calls == ["inner"]
+    assert asyncio.run(menus.close())
+    assert calls == ["inner", "closed"]  # the app hears of it, as from Flet (Scientific's keys)
+    assert not asyncio.run(menus.close())
     assert len(menus_update) == 2
-    fire(outer.on_close)
-    assert calls == ["inner", "closed"]
+    fire(outer.on_close)  # a close Flet sends itself
+    assert calls == ["inner", "closed", "closed"]
 
 
 def test_a_menu_no_longer_on_the_page_is_passed_over() -> None:
@@ -255,7 +260,7 @@ def test_a_menu_no_longer_on_the_page_is_passed_over() -> None:
     gone = ft.SubmenuButton(content=ft.Text("Doc"))
     menus.watch(gone)
     fire(gone.on_open)
-    assert not menus.close()  # its redraw fails: it went with the app that drew it
+    assert not asyncio.run(menus.close())  # its redraw fails: it went with the app that drew it
     assert menus.open == []
 
 
@@ -434,3 +439,27 @@ def test_the_tutorials_box_over_a_device_tucks_away_and_beside_one_stays() -> No
     assert not beside.tuck()
     off = Frame(on_resized=lambda: None)
     assert not off.tuck()
+
+
+def test_the_cauchy_closes_its_screen_dialog_then_its_keyboard() -> None:
+    app = classpad_device()
+    app.open_view_window()
+    assert app.screen_form is not None
+    assert app.shell.close_topmost()
+    assert app.screen_form is None
+    if not app.keyboard_panel.visible:
+        app.toggle_keyboard()
+    assert app.shell.close_topmost()
+    assert not app.keyboard_panel.visible
+    assert not app.shell.close_topmost()
+    page: Any = app.page
+    page.run_tasks()
+
+
+def test_the_scientific_on_a_phone_closes_its_tutorials() -> None:
+    app, _shell, page = scientific_started(ScientificPage(390, 844))
+    assert not app.shell.close_topmost()  # hidden at first on a phone
+    app.toggle_panel()
+    assert app.shell.close_topmost()
+    assert not app.panel_open
+    page.drop_tasks()

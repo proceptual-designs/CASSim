@@ -96,7 +96,7 @@ class OpenMenus:
     be called on the whole page again whenever the app has drawn new menus."""
 
     def __init__(self) -> None:
-        self.open: list[ft.Control] = []
+        self.open: list[ft.SubmenuButton] = []
         self._closes = 0
         self._watched: dict[int, weakref.ref[ft.SubmenuButton]] = {}  # unhashable controls
 
@@ -122,8 +122,9 @@ class OpenMenus:
 
         menu.on_open, menu.on_close = opened, closed
 
-    def close(self) -> bool:
-        """Close the menu opened last (a submenu before the menu it is in). True if one closed."""
+    async def close(self) -> bool:
+        """Close the menu opened last (a submenu before the menu it is in), and tell the app's
+        `on_close` as Flet would have. True if one closed."""
         while self.open:
             menu = self.open.pop()
             self._closes += 1
@@ -132,10 +133,11 @@ class OpenMenus:
                 menu.update()
             except RuntimeError, AssertionError:
                 continue  # no longer on the page: it closed with whatever held it
+            await _call(menu.on_close, None)  # the redrawn menu sends no close of its own
             return True
         return False
 
-    def _forget(self, menu: ft.Control) -> None:
+    def _forget(self, menu: ft.SubmenuButton) -> None:
         self.open = [item for item in self.open if item is not menu]
 
     def clear(self) -> None:
@@ -233,18 +235,19 @@ class BackButton:
         if not self.armed:
             return  # not a Back from the guard (Home's second press goes past the app)
         self.armed = False
-        if self.press():
+        if await self.press():
             await self.arm()
         else:
             self.page.run_task(self._arm_later)
 
-    def press(self) -> bool:
+    async def press(self) -> bool:
         """One Back. True when it closed something or went Home (the app stays), False at Home
         on the first press, when it only shows the message."""
         self.menus.watch(self.page)  # menus drawn since the last press
-        for layer in (self._dialog, self.menus.close, self.close_device, self.leave):
-            if layer():
-                return True
+        if self._dialog() or await self.menus.close():
+            return True
+        if self.close_device() or self.leave():
+            return True
         self.say(EXIT_MESSAGE.format(product=about.installed_name()))
         return False
 

@@ -1280,6 +1280,7 @@ class ScientificApp:
         self.page.on_resize = lambda _: self.on_resize()
         self.shell.changed = self.on_bridge
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         error = await self.shell.load_appearance()
         await self._load_prefs()
         self.view = starting_view(self.page.width, self.page.height, self.start_view)
@@ -1649,6 +1650,14 @@ class ScientificApp:
         _safe_update(self.top_bar)
         _safe_update(self.restore_button)
         self.fit()
+
+    def close_topmost(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5): the tutorials below the calculator close, as
+        CASSim ▸ Tutorials would. Its menus and dialogs are the shell's to close first."""
+        if self.phone and self.panel_open:
+            self.toggle_panel()
+            return True
+        return False
 
     def toggle_panel(self) -> None:
         """Show or hide the tutorials (the Tutorials button, or CASSim ▸ Show/Hide tutorials). On a
