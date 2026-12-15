@@ -346,3 +346,12 @@ def test_a_histogram_with_hstart_past_every_value_draws_no_bars() -> None:
         plot = graphs.Plot(graphs.gather([graph], data), {1: graphs.Interval(10, 1)})
         assert shapes(plot.scene(300, 200)) == []
         assert plot.window is not None
+
+
+def test_set_interval_writes_an_exponent_with_e_marker() -> None:
+    """Review fix: Set Interval's boxes showed Python's `1e-07` (and rounded a tiny step to
+    0); they write ᴇ, which the boxes read back (FR-STAT-005)."""
+    fields = graphs.interval_fields(graphs.Interval(-2.5e12, 1.5e-7))
+    assert [f.default for f in fields] == ["-2.5ᴇ12", "1.5ᴇ-7"]
+    assert graphs.interval_fields(graphs.Interval(0, 2))[1].default == "2"
+    assert model.number("1.5ᴇ-7") == Fraction(15, 10**8)

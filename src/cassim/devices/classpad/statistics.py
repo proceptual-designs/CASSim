@@ -216,6 +216,16 @@ def numbers(items: Sequence[str]) -> list[Fraction] | None:
 WIDTH = 9  # a result's characters: digits, point and sign (`0.9243376`, `-1221.535`)
 
 
+def box_text(value: float) -> str:
+    """A number for a setting's box (Set Interval, View Window): 10 significant figures, the
+    exponent written with ᴇ as the device writes it (`1.5ᴇ-7`, not Python's `1.5e-07`)."""
+    text = f"{value:.10g}"
+    if "e" in text:
+        mantissa, _, exponent = text.partition("e")
+        return f"{mantissa}ᴇ{int(exponent)}"
+    return text
+
+
 def shown(value: float | Fraction) -> str:
     """A result as the Stat Calculation dialog shows it: 9 characters, so 8 digits and a
     point, a minus sign taking one (`0.9243376`, `11.263214`, `-1221.535`; How Do I pp. 59,

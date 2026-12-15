@@ -21,6 +21,7 @@ from fractions import Fraction
 
 from cassim.device.wizard import Field
 from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.statistics import box_text
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
 from cassim.graph.scene import (
     Box,
@@ -164,8 +165,7 @@ def interval_fields(interval: Interval) -> tuple[Field, ...]:
 
 
 def _plain(value: float) -> str:
-    text = repr(round(value, 10))
-    return text.removesuffix(".0")
+    return box_text(value)
 
 
 # ---- the data a graph draws ------------------------------------------------------------------

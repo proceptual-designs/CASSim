@@ -26,6 +26,7 @@ from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sequence_editor as model
 from cassim.devices.classpad.graph_table import Scales
 from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.statistics import box_text
 from cassim.devices.classpad.statistics import number as typed_number
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
 from cassim.graph.sampling import Window
@@ -614,4 +615,4 @@ def _float(text: str) -> float | None:
 
 
 def _shown(value: float) -> str:
-    return f"{value:.10g}"
+    return box_text(value)
