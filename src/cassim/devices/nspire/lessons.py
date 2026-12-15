@@ -48,11 +48,19 @@ from cassim.device.tutorial_check import Vocabulary, play_route
 from cassim.device.tutorial_check import check_tutorial as check
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.keymap import HANDHELD
-from cassim.devices.nspire.pages import PageKind, graph_analyze, graph_table, graph_tools
+from cassim.devices.nspire.pages import (
+    PageKind,
+    graph_analyze,
+    graph_sliders,
+    graph_table,
+    graph_tools,
+)
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.devices.nspire.pages.spreadsheet import letter, load, spreadsheet_of
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
+from cassim.sheet import refs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -83,6 +91,9 @@ _FIELDS = frozenset(
 )
 _TOLERANCE = 1e-6  # numbers in a check are equal to this (relative) tolerance
 _POINT_TOLERANCE = 1e-3  # a graph's found point, as the screen shows it to 3 figures
+# A slider's step arrows, which a lesson taps (`Tap("Slider ▶")`): the first slider on the
+# Graphs page one step up or down. Dragging its track is another way to the same value.
+SLIDER_TAPS = {"Slider ▶": 1, "Slider ◀": -1}
 
 
 def key_name(binding: Binding) -> str:
@@ -116,6 +127,13 @@ def bindings(act: Act, state: AppState) -> list[Binding]:
             return [menu_leaf(state, path)]
         case Type(text):
             return [Binding("insert_linear", text)]
+        case Tap(target) if target in SLIDER_TAPS:
+            graphs = state.graphs
+            if graphs is None or not graphs.sliders:
+                msg = f"there is no slider to tap {target!r} on"
+                raise LookupError(msg)
+            variable = graphs.sliders[0].variable
+            return [Binding("graphs", f"slider_step:{variable}:{SLIDER_TAPS[target]}")]
         case Fill() | Tap():
             return []
         case _:
@@ -136,13 +154,21 @@ def menu_key(state: AppState, path: tuple[str, ...]) -> str:
 
 def _walk(state: AppState, path: tuple[str, ...]) -> list[tuple[int, MenuItem]]:
     """Each item along `path` with its place in its menu."""
-    return _walk_from(state._menu_root(menu_key(state, path)), path)
+    return _walk_from(state._menu_root(menu_key(state, path)), path, state._menu_root)
 
 
-def _walk_from(item: MenuItem | None, path: tuple[str, ...]) -> list[tuple[int, MenuItem]]:
-    """Each item along `path` from the menu `item`, with its place in its menu."""
+def _walk_from(
+    item: MenuItem | None,
+    path: tuple[str, ...],
+    opens: Callable[[str], MenuItem | None] | None = None,
+) -> list[tuple[int, MenuItem]]:
+    """Each item along `path` from the menu `item`, with its place in its menu. An item that
+    opens another menu (Data & Statistics' Add X variable, a list of the Problem's lists) goes
+    on in that menu, when `opens` builds it."""
     found: list[tuple[int, MenuItem]] = []
     for label in path:
+        if item is not None and item.action == "open_menu" and opens is not None:
+            item = opens(item.arg)
         items = item.items if item else ()
         index = next((i for i, x in enumerate(items) if x.label == label), None)
         if index is None:
@@ -151,6 +177,15 @@ def _walk_from(item: MenuItem | None, path: tuple[str, ...]) -> list[tuple[int, 
         item = items[index]
         found.append((index, item))
     return found
+
+
+def menu_openers(state: AppState, path: tuple[str, ...]) -> list[Binding]:
+    """The items along `path` that open another menu on the way to its leaf."""
+    return [
+        Binding(item.action, item.arg)
+        for _, item in _walk(state, path)[:-1]
+        if item.action == "open_menu"
+    ]
 
 
 def menu_leaf(state: AppState, path: tuple[str, ...]) -> Binding:
@@ -167,9 +202,33 @@ def menu_numbers(state: AppState, path: tuple[str, ...]) -> list[str]:
     return [item.key or str(index + 1) for index, item in _walk(state, path)]
 
 
+def _list_values(text: str) -> list[str]:
+    """The entries of a list in a lesson's data: `{2,4,5}` gives 2, 4 and 5."""
+    return [part.strip() for part in text.strip().strip("{}").split(",") if part.strip()]
+
+
+def _fill_sheet(document: Document, data: tuple[tuple[str, str], ...]) -> bool:
+    """`data`'s lists as named columns A, B, ... of the first Lists & Spreadsheet page, as if
+    typed there; False when the lesson has no such page."""
+    for page in document.problems[0].pages:
+        sheet = spreadsheet_of(page)
+        if sheet is None:
+            continue
+        cells: list[list[object]] = []
+        columns: dict[str, list[str | None]] = {}
+        for column, (name, values) in enumerate(data):
+            columns[letter(column)] = [name, name, None]
+            cells += [[column, row, "entry", v] for row, v in enumerate(_list_values(values), 1)]
+        load(sheet, {"cells": cells, "columns": columns})
+        sheet.loaded()
+        return True
+    return False
+
+
 def start_document(state: AppState, start: Start) -> Document:
     """The document a lesson begins in: the course's settings and its pages (the first is
-    shown), with the functions `start.data` names already graphed on a Graphs page."""
+    shown), with the functions `start.data` names already graphed on a Graphs page, or the
+    lists it names in the columns of a Lists & Spreadsheet page."""
     document = Document(settings=PRESETS[start.course], sessions=state.sessions)
     problem = document.problems[0]
     kinds = [PageKind(kind) for kind in start.pages]
@@ -177,11 +236,12 @@ def start_document(state: AppState, start: Start) -> Document:
         problem.pages[0] = problem.new_page(kinds[0])
     for kind in kinds[1:]:
         document.add_page(kind, remember=False)
+    filled = _fill_sheet(document, start.data) if start.data else False
     document.go(0, 0)
     graphs = graphs_of(problem.pages[0])
     if graphs is not None and start.window is not None:
         graphs.set_window(Window(*start.window))
-    if graphs is not None and start.data:
+    if graphs is not None and start.data and not filled:
         for name, expression in start.data:
             index = next(i for i, entry in enumerate(graphs.functions) if entry.name == name)
             graphs.submit(index, expression)
@@ -278,7 +338,12 @@ class DialogSession(Session):
 
 def _dialog_start(step: Step) -> int:
     """Where a step's dialog acts (its boxes and OK) begin."""
-    return next((n for n, act in enumerate(step.do) if isinstance(act, (Fill, Tap))), 0)
+    return next((n for n, act in enumerate(step.do) if _in_dialog(act)), 0)
+
+
+def _in_dialog(act: Act) -> bool:
+    """Whether `act` fills or closes a dialog (a slider's arrows are on the page)."""
+    return isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in SLIDER_TAPS)
 
 
 class LessonRun:
@@ -319,6 +384,9 @@ class LessonRun:
         if isinstance(wanted, Menu) and binding == menu_leaf(self.state, wanted.path):
             self._act, self._verdict = wanted, Verdict.NEXT
             return True
+        if isinstance(wanted, Menu) and binding in menu_openers(self.state, wanted.path):
+            self._act, self._verdict = Key("menu"), Verdict.HARMLESS  # on to the next menu
+            return True
         if isinstance(wanted, Type) and binding.action in _TYPING:
             return True
         if self._cassim_item(binding):  # SDD-17 section 6.1: Tutorials off, a view, Help...
@@ -357,8 +425,9 @@ class LessonRun:
             return []
         acts: list[Fill | Tap] = []
         for act in step.do[self.session.done_acts :]:
-            if not isinstance(act, (Fill, Tap)):
+            if not _in_dialog(act):
                 break
+            assert isinstance(act, (Fill, Tap))
             acts.append(act)
         return acts
 
@@ -498,11 +567,15 @@ class LessonRun:
     def perform(self, act: Act) -> None:
         """Do `act` as Show me and Back's replay do: through the gate, like the student's own.
         A menu item is chosen outright, a typing act types what the field still lacks, and a
-        dialog's boxes are filled and its OK pressed."""
+        dialog's boxes are filled and its OK pressed. The page is brought up to date first, as
+        it is before it is drawn (a Data & Statistics page learns the Problem's lists then)."""
         state = self.state
-        if isinstance(act, (Fill, Tap)):
+        state.prepare()
+        if isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in SLIDER_TAPS):
             self._perform_dialog(act)
             return
+        if isinstance(act, Tap):
+            self._showing = act
         if isinstance(act, Menu):
             state.menu = None
             self._showing = act
@@ -582,9 +655,12 @@ class LessonRun:
         """Checks on what the document shows, joined by ` & `: `ans=text` (the last result),
         `history=n` (the page has n lines), `setting:name=value` (a Document Setting),
         `form=Title` (that dialog is open), `graph:f1` (f1 is drawn), `window=xmin,xmax,ymin,
-        ymax`, `point=(x,y)` (Analyze Graph has marked it) and `table=start,step` (the
-        function table shows). A variable's value is not asked for: in the browser the engine
-        answers later, in another worker."""
+        ymax`, `point=(x,y)` (Analyze Graph has marked it), `table=start,step` (the
+        function table shows), `slider:v=value` (the Graphs page's slider for v), `page=kind`
+        (the page on show: `spreadsheet`, `statistics`, ...), `cell:D3=text` (a Lists &
+        Spreadsheet cell shows this text) and, on a Data & Statistics page, `plot:x=list`,
+        `plot:y=list`, `plot:type=Box Plot` and `plot:regression=LinRegMx`. A variable's
+        value is not asked for: in the browser the engine answers later, in another worker."""
         return all(self._holds(part.strip()) for part in check.split(" & "))
 
     def _holds(self, check: str) -> bool:  # noqa: PLR0911 (one return per check)
@@ -616,6 +692,33 @@ class LessonRun:
             return _close(table.start, start) and _close(table.step, step)
         if name in ("window", "point", "table"):
             return False  # not a Graphs page
+        return self._holds_on_page(name, value)
+
+    def _holds_on_page(self, name: str, value: str) -> bool:
+        """The checks on sliders, the page on show, a sheet's cells and a statistics plot."""
+        graphs, kind, _, detail = self.state.graphs, *name.partition(":")
+        if kind == "slider":
+            slider = graph_sliders.find(graphs, detail) if graphs is not None else None
+            return slider is not None and _close(slider.value, parse_window_value(value))
+        if kind == "page":
+            return str(self.state.document.current.kind) == value
+        if kind == "cell":
+            sheet, where = self.state.sheet, refs.address(detail.lower())
+            if sheet is None or where is None:
+                return False
+            shown = sheet.view.get((where.column, where.row))
+            return shown is not None and "".join(shown.text.split()) == "".join(value.split())
+        if kind == "plot":
+            statistics = self.state.statistics
+            if statistics is None:
+                return False
+            have = {
+                "x": statistics.x_name,
+                "y": statistics.y_name,
+                "type": statistics.plot_type.value,
+                "regression": statistics.regression,
+            }.get(detail)
+            return have is not None and have.casefold() == value.casefold()
         msg = f"no check named {name!r}"
         raise LookupError(msg)
 
@@ -625,6 +728,15 @@ class LessonRun:
             or self._binding.action in _HARMLESS
             or self._binding == _CASSIM_MENU  # CASSim's own menu is outside the gate
             or self._bound_tap()
+            or self._slider_move()
+        )
+
+    def _slider_move(self) -> bool:
+        """A slider dragged or stepped: free, as typing is, since the step's check reads the
+        value it comes to by whatever route."""
+        binding = self._binding
+        return binding.action == "graphs" and binding.arg.startswith(
+            ("slider_value:", "slider_step:")
         )
 
     def _bound_tap(self) -> bool:
@@ -682,8 +794,8 @@ COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
 
 # The named checks `LessonRun.holds` answers: `name=value`, or `setting:field=value` and
 # `graph:f1` with the name after the colon
-CHECKS = ("ans", "history", "form", "window", "point", "table")
-CHECKS_WITH_NAME = ("setting", "graph")
+CHECKS = ("ans", "history", "form", "window", "point", "table", "page")
+CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot")
 CHECK_JOIN = " & "
 
 
@@ -705,7 +817,10 @@ def _key_problem(name: str) -> str:
 
 
 def _menu_problem(path: tuple[str, ...], start: Start) -> str:
-    """ "" when `path` names an item in the menus of one of the lesson's pages."""
+    """ "" when `path` names an item in the menus of one of the lesson's pages. A Data &
+    Statistics page's menus follow the lists it plots (Plot type, Add X variable), which the
+    checker cannot see without an engine: there the first label is checked, and the rest when
+    the route is played (the tests play every built-in lesson)."""
     problem = f"no menu has {path[0]!r}" if path else "a menu path is empty"
     for page in start.pages:
         if page not in set(PageKind):
@@ -715,6 +830,8 @@ def _menu_problem(path: tuple[str, ...], start: Start) -> str:
         walks: list[Callable[[], object]] = [functools.partial(_walk, state, path)]
         if graphs is not None:  # the menu while the function table has the focus
             walks.append(functools.partial(_walk_from, graph_table.menu(graphs), path))
+        if page == PageKind.STATISTICS:
+            walks.append(functools.partial(_walk, state, path[:1]))
         for walk in walks:
             try:
                 walk()
@@ -737,7 +854,11 @@ def _check_problem(check: str) -> str:
         kind, colon, detail = name.partition(":")
         if colon and kind == "setting" and detail in settings and value:
             continue
-        if colon and kind == "graph" and detail:
+        if colon and kind in ("graph", "slider", "cell") and detail and (value or kind == "graph"):
+            if kind == "cell" and refs.address(detail.lower()) is None:
+                return f"'cell' takes a cell such as D3, not {detail!r}"
+            continue
+        if colon and kind == "plot" and detail in _PLOT_PARTS and value:
             continue
         if not colon and name in CHECKS and (value or name == "table"):
             if name == "history" and not value.isdigit():
@@ -746,10 +867,12 @@ def _check_problem(check: str) -> str:
             if problem:
                 return problem
             continue
-        known = ", ".join([*CHECKS, "setting:<name>", "graph:<name>"])
+        known = ", ".join([*CHECKS, *(f"{name}:<name>" for name in CHECKS_WITH_NAME)])
         return f"there is no check {part.strip()!r} (checks are {known}, joined by '&')"
     return ""
 
+
+_PLOT_PARTS = ("x", "y", "type", "regression")  # what `plot:` asks of a statistics plot
 
 # how many numbers these checks take: `window=-5,5,-5,5`, `point=(2,-9)`, `table=0,1` (or none)
 _NUMBERS = {"window": (4,), "point": (2,), "table": (0, 2)}
@@ -770,20 +893,29 @@ def _numbers_problem(name: str, value: str) -> str:
 
 
 def _data_problem(data: tuple[tuple[str, str], ...]) -> str:
-    """`start.data` names the functions graphed, f1, f2, ... in order (Cauchy's are y1 ...)."""
+    """`start.data` names the functions graphed, f1, f2, ... in order (Cauchy's are y1 ...), or
+    the lists put in a Lists & Spreadsheet page's columns, each written `{2,4,5}`."""
+    if all(value.strip().startswith("{") for _, value in data):
+        for name, _ in data:
+            if not name.isidentifier() or (name[:1] == "f" and name[1:].isdigit()):
+                return f"a list a lesson starts with needs a plain name, not {name!r}"
+        return ""
     for number, (name, _) in enumerate(data, 1):
         if name != f"f{number}":
             return f"the functions a lesson starts with are f1, f2, ... in order, not {name!r}"
     return ""
 
 
+# the pages a lesson may start with
+_LESSON_PAGES = (PageKind.CALCULATOR, PageKind.GRAPHS, PageKind.SPREADSHEET, PageKind.STATISTICS)
+
 VOCABULARY = Vocabulary(
     app="Noether",
     key=_key_problem,
     menu=_menu_problem,
     check=_check_problem,
-    pages=frozenset({PageKind.CALCULATOR.value, PageKind.GRAPHS.value}),
-    taps=frozenset({"OK"}),
+    pages=frozenset(kind.value for kind in _LESSON_PAGES),
+    taps=frozenset({"OK", *SLIDER_TAPS}),
     data=_data_problem,
 )
 
