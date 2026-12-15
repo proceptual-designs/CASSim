@@ -647,13 +647,20 @@ def _gamma(_host: Host, args: list[Value]) -> Value:
     return map_value(lambda value: Expr(cas.gamma(raw_of(value))), args[0])
 
 
-_FOURIER_PARAMETER = 1  # the fourth argument when none is given (the template's own: N14)
+# Advanced Format's Fourier Transform setting is one of these named definitions, not a number
+# (check 5 P24); the function's fourth argument is its place in this list, 0 to 4, matching the
+# constants `cas.fourier` uses. Advanced Format is not built: the device's default, Pure Math,
+# is the fourth argument when none is given, as the F□(□)[□] template copies it (`,1`: N14)
+FOURIER_DEFINITIONS = (
+    "Modern Physics", "Pure Math", "Probability", "Classical Physics", "Signal Processing"
+)  # fmt: skip
+FOURIER_DEFAULT = FOURIER_DEFINITIONS.index("Pure Math")
 
 
 @eager("fourier", 3, 4, into=CATALOG)
 def _fourier(_host: Host, args: list[Value]) -> Value:
     """`fourier(f(x),x,ω[,n])` (check 3, N14: `fourier(t,x,1,1)` is 0)."""
-    n = cas.real_float(raw_of(args[3])) if len(args) > 3 else _FOURIER_PARAMETER  # noqa: PLR2004
+    n = cas.real_float(raw_of(args[3])) if len(args) > 3 else FOURIER_DEFAULT  # noqa: PLR2004
     if n is None or n != int(n):
         raise TIError(DATA_TYPE)
     found = cas.fourier(raw_of(args[0]), raw_of(args[1]), raw_of(args[2]), int(n))

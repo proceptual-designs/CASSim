@@ -17,6 +17,7 @@ from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.templates import SPECS, Kind, register, spec_of, using
 from cassim.devices.classpad import keyboards, lessons
 from cassim.devices.classpad.dialect import CLASSPAD
+from cassim.devices.classpad.dialect.catalog import FOURIER_DEFAULT, FOURIER_DEFINITIONS
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
 from cassim.devices.classpad.ui import app as classpad_app
 from cassim.devices.classpad.ui.app import ClassPadApp
@@ -827,6 +828,21 @@ def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calcula
     assert last(app) == ("fourier(t,x,1,1)", "0")
     app.start_editing(1)  # the history reads it back as the template
     assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FOURIER]
+
+
+def test_the_fourier_templates_copy_names_the_pure_math_definition() -> None:
+    """Check 5 P24 (FR-CPD-001): F_x(t)[2] copies as `fourier(t,x,2,1)`: the third box is ω
+    and the fourth argument is Advanced Format's named definition, Pure Math, the second of
+    five; with no fourth argument Pure Math is used."""
+    assert FOURIER_DEFINITIONS[FOURIER_DEFAULT] == "Pure Math"
+    assert FOURIER_DEFINITIONS.index("Pure Math") == 1
+    app = started(line=False)
+    app.show_keyboard("Advance")
+    tap(app, "ℱ")  # noqa: RUF001 (the key's label)
+    key(app, "x", "Arrow Right", "t", "Arrow Right", "2", "Enter")
+    assert last(app) == ("fourier(t,x,2,1)", "0")
+    type_entry(app, "fourier(ⅇ^(-x^2),x,w)")
+    assert last(app)[1] == "√π*ⅇ^(-w^2/4)"  # Pure Math: no 1/√(2π) in front
 
 
 @pytest.mark.parametrize(
