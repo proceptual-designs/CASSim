@@ -144,7 +144,7 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
 
 def test_pasted_references_move_as_in_excel() -> None:
     """ClassPad check 5 AL5: C5:C8 = `=A1`, `=$A$1`, `=$A1`, `=A$1` pasted at C10 are `=A6`,
-    `=$A$1`, `=$A6`, `=A$1`; at B12 a column left, `=?8` and `=?$1` show #REF."""
+    `=$A$1`, `=$A6`, `=A$1`; at B12 a column left, `=?8` and `=?$1` show #REF (FR-SHEET-002)."""
     app = opened()
     view = app.sheet
     type_cell(app, "A1", "1")
@@ -171,7 +171,8 @@ def test_pasted_references_move_as_in_excel() -> None:
 
 def test_a_drag_from_inside_a_selection_copies_it() -> None:
     """ClassPad check 5 AL5: a drag from an unselected cell selects; one that starts inside
-    the selected range copies its cells where it ends, references moved as in a paste."""
+    the selected range copies its cells where it ends, references moved as in a paste
+    (FR-SHEET-006)."""
     app = opened()
     view = app.sheet
     for name, entry in (("A1", "1"), ("A2", "2"), ("B1", "=A1*10"), ("B2", "=A2*10")):
@@ -202,7 +203,7 @@ def test_a_drag_from_inside_a_selection_copies_it() -> None:
 def test_fill_range_writes_formulas_and_fill_sequence_values() -> None:
     """ClassPad check 5 AL8: Fill Range `=B1*2` over A6:A9 writes relative formulas (A6 holds
     `=B1*2`); Fill Sequence `x^2` from 1 to 4 at B6 writes the values 1, 4, 9, 16; a Range of
-    `A9A6:A9` is an Invalid Syntax."""
+    `A9A6:A9` is an Invalid Syntax (FR-SHEET-001)."""
     app = opened()
     view = app.sheet
     page: Any = app.page
@@ -625,6 +626,19 @@ def test_count_counts_every_cell_and_sum_leaves_blanks_out() -> None:
     type_cell(app, "C2", "=sum(A4:B5)")
     type_cell(app, "C3", "=A9")
     assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["5", "8", "0"]
+
+
+def test_sum_of_two_ranges_weights_the_first_by_the_second() -> None:
+    """Example 1305, seen on the emulator (ClassPad check 5 AL4): with A1:A3 = 1, 2, 3 and
+    B1:B3 = 5, 4, 6, `=sum(A1:A3,B1:B3)` is 31, as the booklet shows (1·5+2·4+3·6)."""
+    app = opened()
+    for column, values in (("A", ("1", "2", "3")), ("B", ("5", "4", "6"))):
+        for row, value in enumerate(values, start=1):
+            type_cell(app, f"{column}{row}", value)
+    type_cell(app, "C1", "=sum(A1:A3,B1:B3)")
+    type_cell(app, "C2", "=sum(A1:B3)")
+    type_cell(app, "C3", "=sum(A1:A3,2)")  # a start, not a range: as before
+    assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["31", "21", "5"]
 
 
 def test_a_result_that_is_not_whole_shows_as_a_decimal() -> None:

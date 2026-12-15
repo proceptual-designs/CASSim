@@ -188,6 +188,7 @@ class Spreadsheet:
             return None, REF
         try:
             text = _cell_functions(text)
+            text = _weighted_sums(text)
             text = RANGE.sub(self._range_text, text)
             text = REFERENCE.sub(self._reference_text, text)
         except _UsesError as error:
@@ -346,6 +347,25 @@ def _cell_functions(text: str) -> str:
         else:
             value = len(cells_in(*found))
         text = text[: match.start()] + str(value) + text[end:]
+    return text
+
+
+_SUM = re.compile(r"(?<![A-Za-z0-9_])sum\(")
+
+
+def _weighted_sums(text: str) -> str:
+    """`sum(A1:A3,B1:B3)`: the second range is the first's frequencies, so the sum is of the
+    products, 1·5+2·4+3·6 = 31 for 1, 2, 3 and 5, 4, 6 (Example 1305, seen on the emulator in
+    ClassPad check 5 AL4: not 21, the two ranges' total)."""
+    at = 0
+    while (match := _SUM.search(text, at)) is not None:
+        arguments, end = _arguments(text, match.end() - 1)
+        at = match.end()
+        if len(arguments) == 2 and all(RANGE.fullmatch(a.strip()) for a in arguments):  # noqa: PLR2004
+            first, second = (a.strip() for a in arguments)
+            product = f"sum(({first})*({second}))"
+            text = text[: match.start()] + product + text[end:]
+            at = match.start() + len(product)
     return text
 
 
