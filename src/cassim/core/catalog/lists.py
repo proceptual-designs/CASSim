@@ -292,7 +292,7 @@ def sort_descending(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _sort(host, args, descending=True)
 
 
-@eager("deltaList", 1)
+@eager("ΔList", 1)
 def delta_list(host: Host, args: list[Value]) -> Value:
     """`ΔList`: each element less the one before it."""
     items = raw_list(args[0])
