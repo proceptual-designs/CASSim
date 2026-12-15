@@ -21,9 +21,16 @@ from cassim.core.compat import finance as fin
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-ERROR = "Invalid Data Type"  # a box left empty or holding something that is not a number
+ERROR = "Invalid Data Type"  # a box holding something that is not a number
 DOMAIN = "Domain"  # [TBC] what the device says when a calculation has no answer
 NO_SOLUTION = "No Solution"  # [TBC] Newton's method found no I%, IRR or N
+# A box the value needs is empty: no dialog, the Help pane says so (ClassPad check 5 AO9)
+REQUIRED = "A box this value needs is empty: fill in the boxes it uses first."
+# Shown in the box worked out, with no dialog (check 5): Sell at Margin 100 is Undefined (AO9),
+# and a payback period never reached is Error (AO5) [TBC] the other divisions by zero
+UNDEFINED, BOX_ERROR = "Undefined", "Error"
+IN_BOX = frozenset({UNDEFINED, BOX_ERROR})
+INVALID = "invalid"  # a box's value when what it holds could not be read as a number
 
 DATE_FORMATS = ("MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD")
 LAST_PAYMENT = 9999  # [TBC] the device's largest PM2; a bigger one would take too long here
@@ -484,7 +491,9 @@ class Compound:
     odd: str = "Off"
 
     def _rate(self) -> float:
-        if self.percent is None or self.py <= 0 or self.cy <= 0:
+        if self.percent is None:
+            raise FinanceError(REQUIRED)
+        if self.py <= 0 or self.cy <= 0:
             raise FinanceError(ERROR)
         if self.py == self.cy == 1:
             return self.percent / 100
@@ -505,7 +514,7 @@ class Compound:
     def _known(self, *names: str) -> list[float]:
         found = [getattr(self, name) for name in names]
         if any(value is None for value in found):
-            raise FinanceError(ERROR)
+            raise FinanceError(REQUIRED)
         return [float(value) for value in found]
 
     def solve(self, name: str) -> float:
@@ -605,7 +614,7 @@ def payback(percent: float, cash: list[float]) -> float:
     for k in range(len(totals) - 1):
         if totals[k] <= 0 <= totals[k + 1]:
             return k - totals[k] / (totals[k + 1] - totals[k])
-    raise FinanceError(NO_SOLUTION)
+    raise FinanceError(BOX_ERROR)
 
 
 @dataclass(frozen=True)
@@ -679,13 +688,13 @@ def price_cost(sell: float, margin: float) -> float:
 
 def price_sell(cost: float, margin: float) -> float:
     if margin == 100:  # noqa: PLR2004
-        raise FinanceError(DOMAIN)
+        raise FinanceError(UNDEFINED)
     return cost / (1 - margin / 100)
 
 
 def price_margin(cost: float, sell: float) -> float:
     if sell == 0:
-        raise FinanceError(DOMAIN)
+        raise FinanceError(UNDEFINED)
     return (1 - cost / sell) * 100
 
 
@@ -748,20 +757,21 @@ def break_even(
     prc, vcu, fc = costs
     per_unit = prc * (1 - prf / 100) - vcu if ratio else prc - vcu
     if per_unit == 0:
-        raise FinanceError(DOMAIN)
+        raise FinanceError(UNDEFINED)
     units = fc / per_unit if ratio else (fc + prf) / per_unit
     return units, units * prc
 
 
 def _ratio(top: float, bottom: float) -> float:
     if bottom == 0:
-        raise FinanceError(DOMAIN)
+        raise FinanceError(UNDEFINED)
     return top / bottom
 
 
 # ---- a page's boxes worked out --------------------------------------------------------------
 
-Value = float | list[float] | datetime.date | None  # a box read: a number, flows or a date
+# a box read: a number, flows or a date; None if it is empty, INVALID if it could not be read
+Value = float | list[float] | datetime.date | str | None
 Answer = float | datetime.date
 
 
@@ -771,8 +781,14 @@ class _Read:
     def __init__(self, values: dict[str, Value]) -> None:
         self.values = values
 
+    def _filled(self, name: str) -> Value:
+        value = self.values.get(name)
+        if value is None:
+            raise FinanceError(REQUIRED)
+        return value
+
     def numbers(self, *names: str) -> list[float]:
-        found = [self.values.get(name) for name in names]
+        found = [self._filled(name) for name in names]
         if not all(isinstance(value, float | int) for value in found):
             raise FinanceError(ERROR)
         return [float(value) for value in found if isinstance(value, float | int)]
@@ -781,13 +797,13 @@ class _Read:
         return self.numbers(name)[0]
 
     def flows(self, name: str) -> list[float]:
-        value = self.values.get(name)
+        value = self._filled(name)
         if not isinstance(value, list) or not value:
             raise FinanceError(ERROR)
         return value
 
     def date(self, name: str) -> datetime.date:
-        value = self.values.get(name)
+        value = self._filled(name)
         if not isinstance(value, datetime.date):
             raise FinanceError(ERROR)
         return value
@@ -807,6 +823,8 @@ def _compound(page: Page, name: str, read: _Read) -> Answer:
     known: dict[str, float | None] = {}
     for key in _COMPOUND:
         value = read.values.get(key)
+        if key != name and value is not None and not isinstance(value, float | int):
+            raise FinanceError(ERROR)
         known[key] = float(value) if key != name and isinstance(value, float | int) else None
     return Compound(
         known["N"],
@@ -941,7 +959,8 @@ _SOLVERS = {
 
 def solve(page: Page, name: str, values: dict[str, Value]) -> Answer:
     """The box `name` on `page` worked out from `values` (each box's number, list of flows or
-    date, or None if it is empty). Raises `FinanceError` with the device's message."""
+    date, None if it is empty or INVALID). Raises `FinanceError` with the device's message:
+    REQUIRED for an empty box it needs, UNDEFINED or BOX_ERROR to show in the box."""
     work = _SOLVERS.get(page.kind)
     if work is None:
         raise FinanceError(ERROR)

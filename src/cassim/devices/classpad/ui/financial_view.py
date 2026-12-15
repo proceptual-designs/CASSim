@@ -63,6 +63,7 @@ class FinancialView:
         self.book = model.Book()
         self.tab = CALCULATION
         self.focus = ""  # the box the cursor is in
+        self.message = ""  # the Help pane's message after a box needed was found empty
         self.boxes: dict[str, ft.TextField] = {}
         self.boxes_for: model.Page | None = None  # the page the boxes were made for
         self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
@@ -141,8 +142,12 @@ class FinancialView:
                         style=ft.ButtonStyle(color=theme.screen_text),
                     )
                 )
+            if self.message:  # the device shows it in the Help pane, under the boxes
+                rows.append(ft.Text(self.message, size=size, color=theme.screen_text))
         elif self.tab == FORMAT:
             rows += self._settings(page, size)
+        elif self.message:
+            rows.append(ft.Text(self.message, size=size, color=theme.screen_text))
         else:
             rows += [
                 ft.Text(f"{box.shown_label}: {box.help}", size=size, color=theme.screen_text)
@@ -236,18 +241,21 @@ class FinancialView:
             self.boxes[box.name] = field
         self.boxes_for = page
         self.focus = page.calculation.boxes[0].name
+        self.message = ""
 
     # ---- typing -------------------------------------------------------------------------------
 
     def _focused(self, name: str) -> None:
         if name != self.focus:
             self.focus = name
+            self.message = ""
             self.host.refresh()
 
     def _typed(self, name: str, text: str | None) -> None:
         page = self.book.page
         if page is not None:
             page.values[name] = text or ""
+        self.message = ""
 
     def _put(self, name: str, text: str) -> None:
         page = self.book.page
@@ -347,20 +355,28 @@ class FinancialView:
         self.host.page.run_task(self.work_out, name)
 
     async def work_out(self, name: str) -> bool:
-        """`name` worked out and put in its box; False (the error shown) if it cannot be."""
+        """`name` worked out and put in its box; False if it cannot be. A box it needs left
+        empty is said in the Help pane, `Undefined` or `Error` goes in the box, and any other
+        error is a dialog (ClassPad check 5 AO5, AO9)."""
         page = self.book.page
         if page is None:
             return False
-        self.focus = name
+        self.focus, self.message = name, ""
         values: dict[str, model.Value] = {}
         try:
             for box in page.calculation.boxes:
                 if box.name != name:
-                    values[box.name] = await self._read(page, box)
+                    values[box.name] = await self._value(page, box)
             answer = model.solve(page, name, values)
             text = self._shown(answer)
         except model.FinanceError as error:
-            self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
+            message = str(error)
+            if message in model.IN_BOX:
+                self._put(name, message)
+            elif message == model.REQUIRED:
+                self.message = message
+            else:
+                self.host.shell.notice(gsolve.ERROR_TITLE, message)
             self.host.refresh()
             return False
         self._put(name, text)
@@ -371,6 +387,14 @@ class FinancialView:
         if isinstance(answer, datetime.date):
             return model.show_date(answer, self.book.defaults[model.DATE_FORMAT])
         return model.shown(answer)
+
+    async def _value(self, page: model.Page, box: model.Box) -> model.Value:
+        """A box's value, INVALID if it holds something that is not one: an error only if the
+        calculation needs that box."""
+        try:
+            return await self._read(page, box)
+        except model.FinanceError:
+            return model.INVALID
 
     async def _read(self, page: model.Page, box: model.Box) -> model.Value:
         """A box's value: a number, a list of flows or a date; None if it is empty."""

@@ -77,7 +77,7 @@ def test_cash_flow_npv_irr_payback_and_nfv() -> None:
     assert model.solve(cash, "NFV", values) == pytest.approx(22.5)
     assert model.solve(cash, "IRR", values) == pytest.approx(6.394102980)
     assert model.solve(cash, "PBP", values) == pytest.approx(1.9625)
-    with pytest.raises(model.FinanceError, match=model.NO_SOLUTION):  # never paid back at 10%
+    with pytest.raises(model.FinanceError, match=model.BOX_ERROR):  # never paid back at 10%
         model.solve(cash, "PBP", values | {"I%": 10.0})
 
 
@@ -111,7 +111,7 @@ def test_cost_sell_and_margin() -> None:
     assert model.solve(cost, "Sell", {"Cost": 60.0, "Margin": 40.0}) == pytest.approx(100)
     assert model.solve(cost, "Cost", {"Sell": 100.0, "Margin": 40.0}) == pytest.approx(60)
     assert model.solve(cost, "Margin", {"Cost": 60.0, "Sell": 100.0}) == pytest.approx(40)
-    with pytest.raises(model.FinanceError):
+    with pytest.raises(model.FinanceError, match=model.UNDEFINED):
         model.solve(cost, "Sell", {"Cost": 60.0, "Margin": 100.0})
 
 
@@ -171,8 +171,12 @@ def test_the_calc_2_ratios() -> None:
 
 
 def test_an_empty_box_is_an_error() -> None:
-    with pytest.raises(model.FinanceError, match=model.ERROR):
+    with pytest.raises(model.FinanceError, match=model.REQUIRED):
         model.solve(page(model.SIMPLE), "SI", {"Days": 30.0, "I%": None, "PV": 100.0})
+    with pytest.raises(model.FinanceError, match=model.REQUIRED):
+        model.solve(page(model.COMPOUND), "PMT", {"N": 60.0, "P/Y": 1.0, "C/Y": 1.0})
+    with pytest.raises(model.FinanceError, match=model.ERROR):
+        model.solve(page(model.SIMPLE), "SI", {"Days": 30.0, "I%": model.INVALID, "PV": 1.0})
 
 
 def test_answers_show_ten_digits() -> None:
@@ -345,10 +349,47 @@ def test_cash_flows_from_a_list() -> None:
     assert app.fin.boxes["NPV"].value == "20.40816327"
 
 
-def test_a_calculation_that_cannot_be_done_shows_an_error() -> None:
+def test_an_empty_box_needed_is_said_in_help_with_no_dialog() -> None:
+    """FR-FIN-001, ClassPad check 5 AO9: SI on an empty page gives no dialog; the Help pane
+    says the boxes it needs are not filled in."""
     app = opened()
     app.fin.add(model.SIMPLE)
+    shell: Any = app.shell
+    before = len(shell.notices)
     assert not asyncio.run(app.fin.work_out("SI"))
+    assert len(shell.notices) == before
+    assert model.REQUIRED in texts(app)
+    app.fin._typed("Days", "30")
+    assert model.REQUIRED not in texts(app)
+
+
+def texts(app: ClassPadApp) -> list[str]:
+    """The lines of text on the Financial page, as drawn."""
+    app.fin.draw()
+    return [str(c.value) for c in app.fin.body.controls if isinstance(c, ft.Text)]
+
+
+def test_undefined_and_error_go_in_the_box_with_no_dialog() -> None:
+    """FR-FIN-001, ClassPad check 5 AO9: Sell at Margin 100 is `Undefined`; AO5: a payback
+    period never reached is `Error`; neither shows a dialog."""
+    app = opened()
+    shell: Any = app.shell
+    before = len(shell.notices)
+    app.fin.add(model.COST)
+    app.fin._typed("Cost", "50")
+    app.fin._typed("Margin", "100")
+    assert not asyncio.run(app.fin.work_out("Sell"))
+    assert app.fin.boxes["Sell"].value == "Undefined"
+    app.fin._typed("Margin", "50")
+    assert asyncio.run(app.fin.work_out("Sell"))  # the word in the box is not read
+    assert app.fin.boxes["Sell"].value == "100"
+    assert asyncio.run(app.fin.work_out("Cost"))  # nor is a box it does not need
+    app.fin.add(model.CASH)
+    app.fin._typed("I%", "10")
+    app.fin._typed("Cash", "{-1000,500,600}")
+    assert not asyncio.run(app.fin.work_out("PBP"))
+    assert app.fin.boxes["PBP"].value == "Error"
+    assert len(shell.notices) == before
 
 
 def test_the_toolbar_arrows_go_between_pages() -> None:
