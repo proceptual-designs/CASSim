@@ -49,6 +49,8 @@ def test_set_statgraphs_fields_and_their_values() -> None:
         "StatGraph", "Draw", "Type", "XList", "YList", "Freq", "Mark", "Show Outliers",
     ]  # fmt: skip
     assert [t for t, _ in fields[2].choices] == list(graphs.TYPES)
+    # check 5 AH1: Mark's list reads square, cross, large dot, dot
+    assert [label for _, label in fields[6].choices] == ["square", "cross", "large dot", "dot"]
     values = graphs.setting_values(graph, 2, model.LISTS)
     assert (values["graph"], values["draw"], values["kind"], values["xlist"]) == (
         "2", "On", "Histogram", "list3",
@@ -61,16 +63,30 @@ def test_gather_takes_the_graphs_set_to_draw_and_checks_their_lists() -> None:
     data = columns(list1=[1, 2, 3], list2=[4, 5, 6], list3=[1, 2])
     drawn = graphs.gather(graphs.default_graphs(), data)
     assert [(d.number, d.xs, d.ys) for d in drawn] == [(1, (1.0, 2.0, 3.0), (4.0, 5.0, 6.0))]
-    uneven = [graphs.StatGraph(draw=True, ylist="list3")]
+    uneven = [graphs.StatGraph(draw=True, freq="list3")]
     with pytest.raises(ValueError, match="Invalid Dimension"):
         graphs.gather(uneven, data)
-    with pytest.raises(ValueError, match="No StatGraph"):
-        graphs.gather([graphs.StatGraph()], data)
     missing = [graphs.StatGraph(draw=True, xlist="list5")]
     with pytest.raises(ValueError, match="Invalid data type"):
         graphs.gather(missing, data)
     weighted = [graphs.StatGraph(draw=True, kind=graphs.MED_BOX, freq="list3", xlist="list3")]
     assert graphs.gather(weighted, data)[0].xs == (1.0, 2.0, 2.0)  # 1 once, 2 twice
+
+
+def test_drawing_errors_use_the_devices_words() -> None:
+    """Check 5 AH6: every StatGraph off is "No Stat Graphs Selected"; an empty list is
+    "Invalid Dimension"; a Scatter of lists of different lengths draws up to the shorter, with
+    no error (FR-STAT-005)."""
+    data = columns(list1=list(range(1, 21)), list2=[2, 4, 5, 9], list6=[])
+    with pytest.raises(ValueError, match=r"^No Stat Graphs Selected$"):
+        graphs.gather([graphs.StatGraph()], data)
+    empty = graphs.StatGraph(draw=True, kind=graphs.NP_PLOT, xlist="list6")
+    with pytest.raises(ValueError, match=r"^Invalid Dimension$"):
+        graphs.gather([empty], data)
+    with pytest.raises(ValueError, match=r"^Invalid Dimension$"):
+        graphs.gather([graphs.StatGraph(draw=True, ylist="list6")], data)
+    (drawn,) = graphs.gather([graphs.StatGraph(draw=True)], data)
+    assert (drawn.xs, drawn.ys) == ((1.0, 2.0, 3.0, 4.0), (2.0, 4.0, 5.0, 9.0))
 
 
 def test_a_scatter_marks_each_point_inside_the_auto_window() -> None:
@@ -88,6 +104,22 @@ def test_a_scatter_marks_each_point_inside_the_auto_window() -> None:
     assert marks.colour == "curve1"
     assert all(0 < x < 300 and 0 < y < 200 for x, y in marks.points)
     assert scene.layer("axes") is not None
+
+
+def test_the_auto_window_reaches_10_percent_of_x_and_20_percent_of_y_past_the_data() -> None:
+    """Check 5 AH3: list1 1…4 against 2, 4, 5, 9 gives View Window x 0.7 to 4.3 and y 0.6 to
+    10.4, scale 1 each; a histogram of 1…20 stands on y = 0 with 20% of its tallest bar below
+    and above it (shot C5-AH4-histogram-drawn) (FR-STAT-005)."""
+    data = columns(list1=[1, 2, 3, 4], list2=[2, 4, 5, 9])
+    window, scales = graphs.auto_window(graphs.gather(graphs.default_graphs(), data), {})
+    assert (window.x_min, window.x_max) == pytest.approx((0.7, 4.3))
+    assert (window.y_min, window.y_max) == pytest.approx((0.6, 10.4))
+    assert (scales.x, scales.y) == (1, 1)
+    bars = graphs.gather(
+        [graphs.StatGraph(draw=True, kind=graphs.HISTOGRAM)], columns(list1=list(range(1, 21)))
+    )
+    window, _ = graphs.auto_window(bars, {1: graphs.Interval(1, 2.12)})
+    assert (window.y_min, window.y_max) == pytest.approx((-0.6, 3.6))
 
 
 def test_xyline_joins_the_points_in_list_order() -> None:
@@ -116,13 +148,15 @@ def test_a_histogram_counts_each_interval_from_hstart() -> None:
     assert plot.window.y_min < 0 < plot.window.y_max
 
 
-def test_the_default_interval_starts_at_the_least_value_and_covers_the_greatest() -> None:
+def test_the_default_interval_starts_at_the_least_value() -> None:
+    """Check 5 AH4: Set Interval for list1 = 1…20 offers HStart 1 and HStep 2.12, which makes
+    nine bars of 3, 2, 2, 2, 2, 2, 2, 2, 3 (FR-STAT-005)."""
     values = [float(v) for v in range(1, 21)]
     interval = graphs.default_interval(values)
-    assert interval.start == 1
-    assert interval.start + interval.step * 6 > 20  # Sturges: 1 + ⌈log₂ 20⌉ = 6 bars
+    assert interval == graphs.Interval(1, 2.12)
+    assert [count for *_, count in graphs._bins(values, interval)] == [3, 2, 2, 2, 2, 2, 2, 2, 3]
     assert graphs.default_interval([5.0]).step == 1.0
-    assert graphs.default_interval([1.0, 2.0, 2.0, 4.0]) == graphs.Interval(1, 1)  # 3 bars
+    assert graphs.default_interval([1.0, 2.0, 2.0, 4.0]) == graphs.Interval(1, 0.75)
 
 
 def test_a_med_box_uses_the_school_quartiles_and_can_show_outliers() -> None:
@@ -138,6 +172,23 @@ def test_a_med_box_uses_the_school_quartiles_and_can_show_outliers() -> None:
     assert max(x for x, _ in found[1].points) < whisker_end
 
 
+def test_a_med_box_with_a_scatter_sits_at_the_top_above_its_points() -> None:
+    """Check 5 AH8: a MedBox drawn with a Scatter sits near the top of the window, above the
+    scatter's points; the window is the scatter's (FR-STAT-005)."""
+    data = columns(list1=[1, 2, 3, 4, 5, 40], list2=[2, 3, 4, 5], list3=[2, 3, 4, 5])
+    box = graphs.StatGraph(draw=True, kind=graphs.MED_BOX)
+    scatter = graphs.StatGraph(draw=True, xlist="list2", ylist="list3")
+    plot = graphs.Plot(graphs.gather([box, scatter], data))
+    found = shapes(plot.scene(300, 200))
+    assert plot.window is not None
+    assert (plot.window.y_min, plot.window.y_max) == pytest.approx((1.4, 5.6))
+    frame, _lines, marks = found
+    assert isinstance(frame, Box)
+    assert isinstance(marks, Dots)
+    assert frame.y + frame.height < min(y for _, y in marks.points)  # above every point
+    assert frame.y + frame.height < 20  # in the top tenth
+
+
 def test_npplot_ndist_and_broken_draw() -> None:
     data = columns(list1=[1, 2, 2, 3, 4, 6])
     for kind, wanted in ((graphs.NP_PLOT, Dots), (graphs.N_DIST, Polyline)):
@@ -149,7 +200,30 @@ def test_npplot_ndist_and_broken_draw() -> None:
     plot = graphs.Plot(graphs.gather([broken], data), {1: graphs.Interval(0, 2)})
     line, _dots = shapes(plot.scene(300, 200))
     assert isinstance(line, Polyline)
-    assert len(line.points) == 4
+    assert len(line.points) == 5  # four bars' tops, then down to 0
+
+
+def test_broken_ends_with_a_segment_down_to_0_after_the_last_bar() -> None:
+    """Check 5 AH5: Broken for 1…20 marks the nine bars' tops at their middles and ends at 0
+    in the middle of the next bar; the window, as a histogram's, holds that bar too
+    (FR-STAT-005)."""
+    data = columns(list1=list(range(1, 21)))
+    broken = graphs.StatGraph(draw=True, kind=graphs.BROKEN)
+    plot = graphs.Plot(graphs.gather([broken], data), {1: graphs.Interval(1, 2.12)})
+    line, _dots = shapes(plot.scene(300, 200))
+    window = plot.window
+    assert window is not None
+    assert (window.x_min, window.x_max) == pytest.approx((-1.12, 24.32))
+    model_points = [
+        (
+            window.x_min + x * (window.x_max - window.x_min) / 300,
+            window.y_max - y * (window.y_max - window.y_min) / 200,
+        )
+        for x, y in line.points
+    ]
+    assert [round(y, 6) for _, y in model_points] == [3, 2, 2, 2, 2, 2, 2, 2, 3, 0]
+    assert model_points[0][0] == pytest.approx(2.06)
+    assert model_points[-1][0] == pytest.approx(1 + 9.5 * 2.12)
 
 
 def test_each_statgraph_has_its_own_colour() -> None:
@@ -286,6 +360,64 @@ def test_a_regressions_ok_draws_its_curve_over_the_data() -> None:
     assert isinstance(found[-1], Polyline)
 
 
+def test_a_regressions_ok_draws_the_statgraphs_lists_not_its_own() -> None:
+    """Check 5 AH7: after a regression of list4 and list5, OK draws StatGraph1 (list1 against
+    list2), so an empty list1 is Invalid Dimension and nothing is drawn (FR-STAT-005)."""
+    app = stat_app("{1,2,3,4}=>list4", "{3,5,7,9}=>list5")
+    app.stat.open_calc("Linear Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    boxes = {box.label: box for box in dialog.content.controls if hasattr(box, "label")}
+    boxes["XList"].value, boxes["YList"].value = "list4", "list5"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert app.stat.report is not None
+    app.stat.close_report()
+    assert app.stat.plot is None
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("ERROR!", "Invalid Dimension")
+
+
+def test_previous_reg_draws_the_last_regressions_curve_with_the_statgraphs() -> None:
+    """Check 5 AH5, AH6 and AH10: a regression ticks SetGraph's Previous Reg; while it is
+    ticked the draw button draws the curve with the StatGraphs, alone and with no error when
+    every StatGraph is off; unticked, it is not drawn (FR-STAT-005)."""
+    app = stat_app("{1,2,3,4}=>list1", "{3,5,7,9}=>list2")
+    labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
+    assert "☐ Previous Reg" in labels
+    app.stat.open_calc("Linear Reg")
+    page: Any = app.page
+    page.dialogs[-1].actions[-1].on_click(None)
+    run(app)
+    app.stat.close_report()
+    labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
+    assert "☑ Previous Reg" in labels
+    app.stat.graphs[0].kind = graphs.N_DIST
+    app.stat.draw_graphs()
+    plot = app.stat.plot
+    assert isinstance(plot, graphs.Plot)
+    assert plot.curve is not None
+    assert plot.curve(10) == pytest.approx(21)
+    assert plot.drawn[0].graph.kind == graphs.N_DIST
+    app.stat.menu("graph_toggle:1")  # every StatGraph off: the curve alone
+    app.stat.draw_graphs()
+    assert isinstance(app.stat.plot, graphs.Plot)
+    assert app.stat.plot.drawn == []
+    assert app.stat.plot.curve is not None
+    app.stat.menu("previous_reg")
+    labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
+    assert "☐ Previous Reg" in labels
+    app.stat.close_graph()
+    app.stat.draw_graphs()
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("ERROR!", "No Stat Graphs Selected")
+    assert app.stat.plot is None
+    app.stat.menu("graph_toggle:1")
+    app.stat.draw_graphs()
+    assert isinstance(app.stat.plot, graphs.Plot)
+    assert app.stat.plot.curve is None
+
+
 def test_handheld_set_statgraphs_and_set_interval_are_on_the_screen() -> None:
     app = stat_app("{1,2,2,3,5}=>list1", view="handheld")
     form: Any = app.stat.open_setting()
@@ -302,7 +434,8 @@ def test_handheld_set_statgraphs_and_set_interval_are_on_the_screen() -> None:
     assert app.stat.plot is not None
     assert app.stat.graph_box.visible
     app.press(app_key("esc"))
-    assert app.stat.plot is None
+    assert app.stat.plot is not None  # Esc leaves it (check 5 AH9): its ✕ closes it
+    app.stat.close_graph()
     app.stat.graphs[0].kind = graphs.HISTOGRAM
     form = app.stat.draw_graphs()
     assert form is app.screen_form
@@ -355,3 +488,26 @@ def test_set_interval_writes_an_exponent_with_e_marker() -> None:
     assert [f.default for f in fields] == ["-2.5ᴇ12", "1.5ᴇ-7"]
     assert graphs.interval_fields(graphs.Interval(0, 2))[1].default == "2"
     assert model.number("1.5ᴇ-7") == Fraction(15, 10**8)
+
+
+def window_close(app: ClassPadApp) -> Any:
+    """The ✕ at the right of the screen's menu bar."""
+    row: Any = app.device_menu_row.content
+    return row.controls[-1]
+
+
+def test_on_the_screen_esc_leaves_the_graph_and_its_x_closes_it() -> None:
+    """ClassPad check 5 AH9 (FR-STAT-003): with the graph window active, Esc (the computer's
+    and the soft key) does nothing; the menu bar's ✕, greyed without a graph, closes it."""
+    from cassim.devices.classpad import keyboards as kb  # noqa: PLC0415
+
+    app = stat_app("{1,2,3}=>list1", "{2,4,8}=>list2", view="handheld")
+    assert window_close(app).on_click is None  # no graph: greyed
+    app.stat.draw_graphs()
+    assert app.stat.plot is not None
+    assert app.stat.computer_key("Escape")
+    assert app.stat.press(app_key(kb.ESC))
+    assert app.stat.plot is not None
+    window_close(app).on_click(None)
+    assert app.stat.plot is None
+    assert window_close(app).on_click is None

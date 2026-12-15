@@ -7,8 +7,8 @@ data (◆ ▸ Stat Window Auto, on by default). A Histogram or Broken graph firs
 for its HStart and HStep (p. 132). After a regression's Stat Calculation, OK draws the fitted
 curve over the graphs (p. 138).
 
-The defaults, the window's margins, the colours and the default HStep are a guess, as is how
-Broken and NDist look; simulator-todo AH lists them for the emulator.
+The defaults, the window's margins, the colours, the default HStep and how Broken and NDist look
+follow ClassPad check 5 (simulator-todo AH); what is still a guess says so.
 """
 
 from __future__ import annotations
@@ -45,14 +45,18 @@ HISTOGRAM, MED_BOX, N_DIST, BROKEN = "Histogram", "MedBox", "NDist", "Broken"
 TYPES = (SCATTER, XY_LINE, NP_PLOT, HISTOGRAM, MED_BOX, N_DIST, BROKEN)
 ONE_LIST = frozenset({NP_PLOT, HISTOGRAM, MED_BOX, N_DIST, BROKEN})
 BINNED = frozenset({HISTOGRAM, BROKEN})  # they ask Set Interval
-MARKS = ("square", "cross", "dot", "point")  # Mark's drop-down (p. 131)
+MARKS = ("square", "cross", "dot", "point")  # Mark's drop-down (p. 131), as kept
+# and as shown: square, cross, large dot, dot (check 5 AH1)
+_MARK_LABELS = {"dot": "large dot", "point": "dot"}
 _MARKERS = {"square": Marker.SQUARE, "cross": Marker.CROSS, "dot": Marker.DOT, "point": Marker.DOT}
 _MARK_SIZE = {"square": 6.0, "cross": 7.0, "dot": 5.0, "point": 2.5}
 ON, OFF = "On", "Off"
 FREQ_ONE = "1"
 _COLOURS = 5  # StatGraph1 to 5 in the Graph Editor's five colours, then round again
-_MARGIN = 0.1  # the window's margin past the data, each side, as a share of its range
+_MARGIN = 0.1  # the window's x margin past the data, each side, as a share of its range (AH3)
+_Y_MARGIN = 0.2  # and its y margin (check 5 AH3: 2 to 9 gives ymin 0.6 and ymax 10.4)
 _BOX_HEIGHT = 0.5  # a MedBox's box, as a share of its band
+_SHARED_BAND = 0.1  # the boxes' share of the window with other graphs (a guess, AH8)
 
 
 @dataclass
@@ -113,7 +117,9 @@ def setting_fields(graph: StatGraph, number: int, lists: Sequence[str]) -> tuple
         Field("xlist", "XList", _known(graph.xlist, lists), choices=names),
         Field("ylist", "YList", _known(graph.ylist, lists), choices=names),
         Field("freq", "Freq", graph.freq, choices=((FREQ_ONE, FREQ_ONE), *names)),
-        Field("mark", "Mark", graph.mark, choices=tuple((m, m) for m in MARKS)),
+        Field(
+            "mark", "Mark", graph.mark, choices=tuple((m, _MARK_LABELS.get(m, m)) for m in MARKS)
+        ),
         Field("outliers", "Show Outliers", "1" if graph.outliers else "0", toggle=True),
     )
 
@@ -149,12 +155,16 @@ class Interval:
 
 
 def default_interval(values: Sequence[float]) -> Interval:
-    """HStart the least value; HStep for about 1 + log₂ n bars (Sturges' rule; a guess, AH4),
-    rounded to two significant figures."""
+    """HStart the least value (check 5 AH4); HStep the range over 2√n, to three significant
+    figures: 2.12 for the 20 values 1…20 (check 5 AH4: 19/(2√20) = 2.124).
+
+    [TBC] One case only: the rule is the simplest that gives 2.12. The range over ⌈2√n⌉ bars
+    rounded up (19/9 = 2.111 → 2.12) fits too, and so do two decimal places for three figures.
+    1…10 tells the first two apart (1.42 against 1.29), and 0, 1000 with 18 values of 500 the
+    rounding (112 against 111.8)."""
     low, high = min(values), max(values)
-    bars = 1 + math.ceil(math.log2(len(values))) if len(values) > 1 else 1
-    width = (high - low) / bars if high > low else 1.0
-    return Interval(low, float(f"{width:.2g}") or 1.0)
+    width = (high - low) / (2 * math.sqrt(len(values))) if high > low else 1.0
+    return Interval(low, float(f"{width:.3g}") or 1.0)
 
 
 def interval_fields(interval: Interval) -> tuple[Field, ...]:
@@ -185,10 +195,14 @@ class Drawn:
     ys: tuple[float, ...] = ()
 
 
+NO_GRAPHS = "No Stat Graphs Selected"  # every StatGraph off (check 5 AH6)
+
+
 def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
     """The StatGraphs whose Draw is On, with their lists' data. Raises ValueError with the
-    device's kind of message when a list will not do (a guess at the wording, AH6; lists of
-    different lengths are the emulator's Invalid Dimension, check 5 AH7)."""
+    device's message when a list will not do: Invalid Dimension for an empty list (check 5
+    AH6) or a Freq list of another length (a guess), and NO_GRAPHS with none to draw. A
+    Scatter or xyLine of lists of different lengths draws up to the shorter (AH6)."""
     found: list[Drawn] = []
     for number, graph in enumerate(graphs, start=1):
         if not graph.draw:
@@ -200,17 +214,17 @@ def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
         if graph.kind in ONE_LIST:
             repeated = _repeat(xs, weights)
             if not repeated:
-                raise ValueError("Too few data")
+                raise ValueError("Invalid Dimension")
             found.append(Drawn(number, graph, tuple(float(x) for x in repeated)))
             continue
         ys = _list(columns, graph.ylist)
-        if len(xs) != len(ys):
+        shared = min(len(xs), len(ys))
+        if not shared:
             raise ValueError("Invalid Dimension")
-        if not xs:
-            raise ValueError("Too few data")
+        xs, ys = xs[:shared], ys[:shared]
         found.append(Drawn(number, graph, tuple(map(float, xs)), tuple(map(float, ys))))
     if not found:
-        raise ValueError("No StatGraph is set to Draw")
+        raise ValueError(NO_GRAPHS)
     return found
 
 
@@ -279,20 +293,21 @@ def _normal(values: Sequence[float]) -> tuple[float, float] | None:
 
 
 def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple[Window, Scales]:
-    """Stat Window Auto: a window that holds every drawn graph, with a margin (a guess at the
-    device's, AH3), and scale marks at a round step."""
+    """Stat Window Auto: a window that holds every drawn graph, reaching 10% of the x range
+    and 20% of the y range past the data (check 5 AH3), with its scales."""
     xs: list[float] = []
     ys: list[float] = []
-    banded = False
     for item in drawn:
         kind = item.graph.kind
         if kind in BINNED:
-            bins = _bins(item.xs, intervals[item.number])
+            interval = intervals[item.number]
+            bins = _bins(item.xs, interval)
             xs.extend(edge for left, right, _ in bins for edge in (left, right))
+            if bins:  # the window holds one more bar's width (C5-AH4, C5-AH5 shots)
+                xs.append(bins[-1][1] + interval.step)
             ys.extend([0.0, *(count for _, _, count in bins)])
         elif kind == MED_BOX:
             xs.extend(item.xs)
-            banded = True
         elif kind == NP_PLOT:
             xs.extend(item.xs)
             ys.extend(_z_scores(len(item.xs)))
@@ -311,16 +326,22 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
     x_min, x_max = _padded(min(xs), max(xs))
     if ys:
         low, high = min(ys), max(ys)
-        y_min, y_max = _padded(low, high)
+        y_min, y_max = _padded(low, high, margin=_Y_MARGIN)
         if low >= 0 and all(i.graph.kind in BINNED | {N_DIST} for i in drawn):
-            y_min = -(high - low) * _MARGIN or -1.0  # the bars stand on the x axis
+            y_min = -(high - low) * _Y_MARGIN or -1.0  # the bars stand on the x axis
     else:
         y_min, y_max = 0.0, 1.0
-    if banded and ys:  # boxes share the screen with other graphs: they go under them
-        y_min -= (y_max - y_min) * 0.5
     window = Window(x_min, x_max, y_min, y_max)
-    scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(y_min, y_max))
-    return window, scales
+    return window, Scales(_scale(x_min, x_max), _scale(y_min, y_max))
+
+
+_MOST_MARKS = 50  # a guess: past this many, a scale of 1 would crowd the axis
+
+
+def _scale(low: float, high: float) -> float:
+    """The scale Auto leaves: 1, as in every drawn window of check 5 (AH3, AH4, AH5), unless
+    that would crowd the axis, then a round step (a guess for a wide range)."""
+    return 1.0 if high - low <= _MOST_MARKS else automatic_tick_step(low, high)
 
 
 # ---- the scene --------------------------------------------------------------------------------
@@ -359,7 +380,8 @@ class Plot:
             else:
                 shapes.extend(_graph(item, viewport, self.intervals.get(item.number)))
         if self.curve is not None:
-            shapes.extend(sample_function(self.curve, viewport, stroke=Stroke("curve2", 2)))
+            # the regression's curve is blue, as StatGraph1 (check 5 AH7)
+            shapes.extend(sample_function(self.curve, viewport, stroke=Stroke("curve1", 2)))
         layers = (
             axes(viewport, scales, label_size=label_size),
             Layer("curves", tuple(shapes)),
@@ -405,9 +427,13 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
     bins = _bins(item.xs, interval)
     if not bins:  # HStart past every value
         return []
-    if item.graph.kind == BROKEN:  # the bars' tops joined at their middles (a guess, AH5)
-        middles = tuple(screen((left + right) / 2, count) for left, right, count in bins)
-        return [Polyline(middles, Stroke(paint, 1.5)), Dots(middles, paint, 4)]
+    if item.graph.kind == BROKEN:
+        # the bars' tops joined at their middles, then down to 0 at the next bar's middle
+        # (check 5 AH5; it starts at the first bar's top, with no segment up from 0)
+        middles = [((left + right) / 2, count) for left, right, count in bins]
+        middles.append((middles[-1][0] + interval.step, 0))
+        points = tuple(screen(x, y) for x, y in middles)
+        return [Polyline(points, Stroke(paint, 1.5)), Dots(points, paint, 4)]
     shapes: list[Shape] = []
     for left, right, count in bins:
         if not count:
@@ -420,11 +446,12 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
 
 
 def _band(index: int, count: int, window: Window, *, only: bool) -> tuple[float, float]:
-    """The y range a MedBox draws in: the window split among the boxes, top to bottom; under
-    the other graphs (the lower third) when there are some."""
+    """The y range a MedBox draws in: the window split among the boxes, top to bottom; with
+    other graphs, the top tenth, in the window's margin above their data (check 5 AH8: the
+    box sits near the top, above a scatter's points; its height is a guess)."""
     top, bottom = window.y_max, window.y_min
     if not only:
-        top = bottom + (top - bottom) / 3
+        bottom = top - (top - bottom) * _SHARED_BAND
     size = (top - bottom) / count
     return top - (index + 1) * size, top - index * size
 
