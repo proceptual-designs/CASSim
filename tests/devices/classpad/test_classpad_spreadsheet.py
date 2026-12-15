@@ -441,3 +441,23 @@ def test_the_graph_menu_greys_the_stacked_forms() -> None:
         assert [(c.label, bool(c.action)) for c in choice.items] == [
             ("Clustered", True), ("Stacked", False), ("100% Stacked", False),
         ]  # fmt: skip
+
+
+def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
+    """SDD-15 (Simon, 2026-12-15: commands not built are greyed, not hidden). Calc ▸
+    List-Statistics and List-Calculation type a command only when the ClassPad dialect has it,
+    as Main's Action menu does: Q1 typed `Q1(`, which came back unevaluated. The sheet's own
+    Cell-Calculation functions all type."""
+    from cassim.devices.classpad.menus import READY  # noqa: PLC0415
+    from cassim.devices.classpad.ui.spreadsheet_view import MENUS  # noqa: PLC0415
+
+    calc = {c.label: c.items for c in dict(MENUS)["Calc"] if c.items}
+    assert [(c.label, c.action) for c in calc["Cell-Calculation"]] == [
+        ("row", "insert:row("), ("col", "insert:col("), ("count", "insert:count("),
+        ("cellif", "insert:cellif("),
+    ]  # fmt: skip
+    for name in ("List-Statistics", "List-Calculation"):
+        for item in calc[name]:
+            assert item.action == (f"insert:{item.label}(" if item.label in READY else "")
+    actions = {c.label: c.action for c in calc["List-Statistics"]}
+    assert (actions["mean"], actions["Q1"]) == ("insert:mean(", "")

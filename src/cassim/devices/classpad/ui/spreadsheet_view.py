@@ -23,7 +23,7 @@ from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
-from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.menus import READY, Choice
 from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
 ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
+_CELL_CALCULATION = ("row", "col", "count", "cellif")  # the sheet's own (`spreadsheet`)
 _LIST_STATISTICS = ("min", "max", "mean", "median", "mode", "Q1", "Q3", "percentile",
                     "stdDev", "variance")  # fmt: skip
 _LIST_CALCULATION = ("sum", "prod", "cuml", "⊿list", "percent", "polyEval", "sequence",
@@ -41,7 +42,12 @@ _LIST_CALCULATION = ("sum", "prod", "cuml", "⊿list", "percent", "polyEval", "s
 
 
 def _inserts(names: tuple[str, ...]) -> tuple[Choice, ...]:
-    return tuple(Choice(name, f"insert:{name}(") for name in names)
+    """Items that type `name(`; one the ClassPad dialect does not have yet is greyed (SDD-15),
+    as in Main's Action menu."""
+    return tuple(
+        Choice(name, f"insert:{name}(" if name in _CELL_CALCULATION or name in READY else "")
+        for name in names
+    )
 
 
 # The menus after ⚙, in the device's order (UG pp. 219-220); greyed: not built yet
@@ -122,7 +128,7 @@ MENUS = (
             Choice(
                 "Cell-Calculation",
                 rule=True,
-                items=_inserts(("row", "col", "count", "cellif")),
+                items=_inserts(_CELL_CALCULATION),
             ),
             Choice("List-Statistics", items=_inserts(_LIST_STATISTICS)),
             Choice("List-Calculation", items=_inserts(_LIST_CALCULATION)),
