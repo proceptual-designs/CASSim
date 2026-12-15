@@ -3722,7 +3722,10 @@ class ClassPadApp:
                 self._move_entry(arrows[name])
             else:
                 names = {"Backspace": kb.BACKSPACE, "Delete": kb.BACKSPACE, "ctrl+c": kb.COPY}
-                self._chosen_key(kb.Key(name, action=names.get(name, "")))
+                if name in names:
+                    self._chosen_key(kb.Key(name, action=names[name]))
+                elif len(name) == 1 and not self._chosen_key(kb.Key(name)) and entry.key(name):
+                    self._draw_entry()  # a typed key replaced the selected entry (P16)
         elif name in edits:
             self.edit_action(edits[name])
         elif name in ("ArrowUp", "ArrowDown") and not entry.editor.path:
@@ -4878,8 +4881,9 @@ class ClassPadApp:
     def _chosen_key(self, key: kb.Key) -> bool:
         """A key while a history entry or result is selected; False for one that acts as
         usual (the cursor keys, the keyboards, Settings). EXE calculates the pair again in its
-        place; ⌫ on an entry deletes it, leaving its line empty to type in; ⌫ on a result and
-        a typing key do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
+        place; ⌫ on an entry deletes it, leaving its line empty to type in; a typing key on an
+        entry replaces it (check 5 P16: False, so the key then types into it); ⌫ and a typing
+        key on a result do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
         chosen = self._chosen()
         if chosen is None:
             return False
@@ -4898,6 +4902,9 @@ class ClassPadApp:
                 pair.entry if part == ENTRY else pair.error or history_model.copied(pair.text)
             )
         elif action:
+            return False
+        elif part == ENTRY:
+            self.start_editing(index, "")
             return False
         return True
 

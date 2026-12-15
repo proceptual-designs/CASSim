@@ -2487,6 +2487,37 @@ def test_left_on_a_selected_entry_puts_the_cursor_at_its_start(line: bool) -> No
     page.run_tasks()
 
 
+@pytest.mark.parametrize("line", [True, False])
+def test_typing_on_a_selected_entry_replaces_it(line: bool) -> None:
+    """Check 5 P16 (FR-CPD-001): `15×12`, ▲ ▲ (the entry), 3: the entry is replaced by `3`
+    and its old result stays until EXE; on a selected result typing does nothing."""
+    app = started(line=line)
+    page: Any = app.page
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("3"))  # the result selected: nothing
+    assert (app.chosen, app.entry_text()) == ((0, "result"), "")
+    app.press(hard("▲"))
+    app.press(hard("3"))
+    assert (app.chosen, app.editing, app.entry_text()) == (None, 0, "3")
+    assert app.area.pairs[0].text == "180"
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("3", "3")]
+
+
+def test_a_computer_key_on_a_selected_entry_replaces_it() -> None:
+    """Check 5 P16, from a computer's keyboard in the 2D entry line."""
+    app = started(line=False)
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app._entry_named("7", app.entry2d)
+    assert (app.editing, app.entry_text()) == (0, "7")
+    page: Any = app.page
+    page.run_tasks()
+
+
 def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
     app = started()
     page: Any = app.page
