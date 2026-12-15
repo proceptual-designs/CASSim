@@ -19,7 +19,7 @@ from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import loads
 from cassim.devices.nspire.pages import graph_context, graph_sliders
 from cassim.devices.nspire.pages.graph_sliders import Slider
-from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.devices.nspire.pages.graphs import PARAMETRIC, POLAR, Graphs, graphs_of
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
@@ -321,3 +321,60 @@ def test_a_name_set_by_a_queued_op_is_defined_in_the_browser() -> None:
     assert graphs.slider_offer is None
     remote.outbox.append({"op": "new_problem"})
     assert not remote.is_defined("a")  # a new Problem starts with nothing
+
+
+def test_a_slider_move_leaves_a_curves_half_typed_line_alone() -> None:
+    """Review: a slider change compiled parametric, polar and relation graphs again through
+    Enter, which reset each line's editor (a half-typed change lost, with no undo) and cleared
+    the drawn parts. It compiles them again as entered and leaves the lines alone."""
+    _, graphs = _graphs_page()
+    graph_sliders.add(graphs, Slider("a"))
+    graphs.open_kind(PARAMETRIC)
+    index = graphs.active_index
+    graphs.submit(index, "a*cos(t)", "sin(t)")
+    entry = graphs.functions[index]
+    editor = entry.parts[0].editor
+    entry.parts[0].insert("+1")  # typed, not entered
+    typed = editor.linear()
+    assert typed != "a*cos(t)"
+    graph_sliders.perform(graphs, "slider_value:a:3")
+    assert entry.parts[0].editor.linear() == typed
+    assert entry.parts[0].can_undo
+    assert entry.expression == "a*cos(t)"  # the curve drawn is still the one entered
+    traced = entry.traced[0]
+    assert traced is not None
+    assert traced(0.0) == 3.0
+
+
+def test_in_the_browser_a_slider_move_keeps_the_curve_till_the_reply() -> None:
+    """Review: the parts stay drawn until the engine's reply, as a function's does; a curve
+    that neither uses the variable nor calls a function of the user's is left alone."""
+    remote = RemoteSession(0)
+    engine = EngineCore()
+    graphs = Graphs(remote)
+    graph_sliders.add(graphs, Slider("a"))
+    graphs.open_kind(PARAMETRIC)
+    index = graphs.active_index
+    graphs.submit(index, "a*cos(t)", "sin(t)")
+    graphs.open_kind(POLAR)
+    graphs.submit(graphs.active_index, "cos(θ)")
+    sent = remote.take()
+    remote.accept(sent, engine.apply(0, sent))
+    graphs.update()
+    entry = graphs.functions[index]
+    before = list(entry.traced)
+    assert all(part is not None for part in before)
+    graph_sliders.perform(graphs, "slider_value:a:2")
+    sent = remote.take()
+    assert sent == [
+        store_op({"a": 2.0}),
+        graph_compile_op("x1", "a*cos(t)", "t"),
+        graph_compile_op("y1", "sin(t)", "t"),
+    ]
+    assert entry.traced == before  # no flicker
+    assert entry.error == ""
+    remote.accept(sent, engine.apply(0, sent))
+    graphs.update()
+    traced = entry.traced[0]
+    assert traced is not None
+    assert traced(0.0) == 2.0

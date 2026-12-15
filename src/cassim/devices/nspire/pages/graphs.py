@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from cassim.core.builtin_names import is_builtin
 from cassim.core.compat.math_source import compile_math_source, compile_relation_source
 from cassim.core.settings import variable_key
 from cassim.core.values import Expr
@@ -572,7 +573,9 @@ class Graphs:
 
     def redraw_using(self, variable: str) -> None:
         """A slider's variable changed: compile again every graph whose line names it (a
-        function that calls another is compiled again too, as any line may)."""
+        function that calls one of the user's is compiled again too, as any line may). The
+        lines as entered are compiled, not what is in their editors, and a curve stays drawn
+        until its new parts come (review)."""
         for entry in self.functions:
             texts = [text for text in (entry.expression, entry.expression2) if text]
             if (
@@ -585,7 +588,7 @@ class Graphs:
             ):
                 continue
             if entry.kind != FUNCTION:
-                self._submit_curve(entry, *texts)
+                self._recompile_curve(entry)
             elif isinstance(self.session, RemoteSession):
                 # the curve stays until the engine's reply replaces it: no flicker
                 self.session.outbox.append(
@@ -594,6 +597,27 @@ class Graphs:
             else:
                 entry.error = ""
                 self._compile_local(self.session, entry)
+
+    def _recompile_curve(self, entry: FunctionEntry) -> None:
+        """A parametric, polar or relation graph compiled again as it was entered, its lines'
+        editors left as they are. In the browser its parts stay drawn till the replies."""
+        texts = [entry.expression, entry.expression2][: len(entry.parts)]
+        if not all(texts) or len(entry.traced) != len(texts):
+            return  # never entered whole: nothing drawn to follow the slider
+        if entry.kind == RELATION:
+            found = split_relation(texts[0])
+            if found is None:
+                return
+            texts = [found[0]]
+        if isinstance(self.session, RemoteSession):
+            error = entry.error
+            self._compile_curve(entry, texts)
+            entry.error = PLOTTING if error else ""  # a past error shows till the reply
+            return
+        entry.error = ""
+        if not self._compile_curve(entry, texts):
+            entry.traced = [None] * len(entry.traced)  # not drawn as it was: the error shows
+            entry.relation = None
 
     def _submit_curve(self, entry: FunctionEntry, *typed: str) -> None:
         """Enter a parametric or polar graph: define xN(t) and yN(t), or rN(θ), and compile
@@ -1288,9 +1312,12 @@ def split_relation(text: str) -> tuple[str, str] | None:
 
 
 def _calls_function(text: str) -> bool:
-    """Whether a line calls a function by a name of the fN, xN, rN or a user's kind: such
-    a function may use a slider's variable."""
-    return bool(re.search(r"[A-Za-z_]\w*\(", text))
+    """Whether a line calls a function that is not built in (fN, xN, rN or a user's own):
+    such a function may use a slider's variable; `cos(` does not."""
+    return any(not is_builtin(name.casefold()) for name in _CALLED.findall(text))
+
+
+_CALLED = re.compile(r"([^\W\d]\w*)\(")
 
 
 def _take_source(entry: FunctionEntry, n: int, source: str) -> None:
