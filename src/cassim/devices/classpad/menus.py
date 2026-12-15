@@ -209,7 +209,7 @@ READY = frozenset(
         "diag",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "mRow",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "mRowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
-        "ref",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "ref",  # its own: no largest-entry pivot (check 5 AN9)
         "rowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "rowDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "rowNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)

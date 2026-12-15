@@ -67,6 +67,12 @@ def other_format(text: str) -> str:
     return "standard" if re.search(r"\d\.|\.\d", text) else "decimal"
 
 
+def copied(text: str) -> str:
+    """A result as Copy puts it on the clipboard: a matrix with commas between its rows,
+    `[[1,1,0,3],[0,1,-9/2,6]]` (check 5 AN9), which Main reads back as the same matrix."""
+    return text.replace("][", "],[") if text.startswith("[[") else text
+
+
 def _near_fraction(text: str) -> str:
     """A decimal result as the simple fraction it rounds (`0.66666666666667` is 2/3), so
     0.5⇄½ gives the fraction the decimal was; else the text as it is (the engine makes an
