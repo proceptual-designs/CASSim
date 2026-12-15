@@ -321,7 +321,11 @@ def calculate(name: str, data: str, values: dict[str, str], columns: Columns) ->
             rows = _interval(name, values, columns, by_list=by_list)
             return Result(Report(name, tuple(rows)), None)
         rows, region = _test(name, values, columns, by_list=by_list)
-    except (ArithmeticError, KeyError) as error:
+    except (ArithmeticError, KeyError, TypeError) as error:
+        raise ValueError(_ERROR) from error
+    except ValueError as error:  # a density's own check carries a number, not a message
+        if error.args and isinstance(error.args[0], str):
+            raise
         raise ValueError(_ERROR) from error
     return Result(Report(name, tuple(rows)), region)
 
@@ -359,7 +363,7 @@ def _mean_test(
         return _z_result((f"μ1{condition}", "μ2"), z, condition, rows)
     if name == "One-Sample t-Test":
         mu0, s = _value(v, "mu0"), sample(with_sx=True)
-        if not s.sx > 0:
+        if not s.sx > 0 or s.n < 2:  # noqa: PLR2004  (t needs n - 1 ≥ 1 degrees of freedom)
             raise ValueError(_ERROR)
         t = (s.mean - mu0) / (s.sx / math.sqrt(s.n))
         return _t_result((f"μ{condition}", shown(mu0)), t, s.n - 1, condition, _rows(s))

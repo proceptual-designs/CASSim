@@ -384,3 +384,52 @@ def asyncio_load(app: ClassPadApp, text: str) -> None:
     import asyncio  # noqa: PLC0415
 
     asyncio.run(app._load_saved(text, "Data"))
+
+
+@pytest.mark.parametrize(
+    ("command", "xs", "ys"),
+    [
+        ("Logistic Reg", range(2000, 2006), (10, 20, 40, 60, 75, 80)),  # it overflowed
+        ("Exponential Reg", (1, 2, 3), (-1, 2, 3)),  # ln of -1: the message was the list
+        ("Power Reg", (1, 2, 3), (-1, 2, 3)),
+        ("Logarithmic Reg", (0, 2, 3), (1, 2, 3)),
+        ("Linear Reg", (1, 1, 1), (1, 2, 3)),  # one x: the message was `1`
+    ],
+)
+def test_data_a_regression_cannot_take_is_invalid_data(command: str, xs: Any, ys: Any) -> None:
+    """Review fix: a fit that fails gives the device's kind of message, not Python's
+    (FR-STAT-002)."""
+    with pytest.raises(ValueError, match=r"^Invalid data$"):
+        model.regression(command, [Fraction(x) for x in xs], [Fraction(y) for y in ys])
+
+
+def test_copy_formula_keeps_a_tiny_coefficient_to_significant_figures() -> None:
+    """Review fix: a was rounded to 12 decimal places, so 4.18ᴇ-41 became 0 in y1 (FR-STAT-002)."""
+    xs = [Fraction(x) for x in range(2000, 2006)]
+    ys = [Fraction(100 * 1.05**k) for k in range(6)]
+    equation = model.regression("Exponential Reg", xs, ys).equation
+    assert equation.startswith("(4.182171")
+    assert "ᴇ-41)·ⅇ^(0.04879016416" in equation
+    assert model._exact(-5e-7) == "-(5ᴇ-7)"
+    assert model._exact(2.0) == "2"
+    assert model._exact(-1221.5347) == "-1221.5347"
+    small = model.regression("Linear Reg", xs[:4], [x / 1000 - Fraction(5, 10**7) for x in xs[:4]])
+    assert small.equation == "0.001·x-(5ᴇ-7)"
+
+
+def test_a_copied_formula_with_an_exponent_graphs() -> None:
+    app = started()
+    type_entry(app, "{2000,2001,2002,2003}=>list1")
+    type_entry(app, "{100,105,110.25,115.7625}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.open_calc("Exponential Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    copy = next(b for b in dialog.content.controls if getattr(b, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert "ᴇ-" in app.graph.named("y1").expression
+    type_entry(app, "approx(y1(2003))")
+    assert app.area.pairs[-1].text.startswith("115.76")

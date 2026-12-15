@@ -359,15 +359,18 @@ def regression(
     needed = max(len(letters), 2) + (1 if command in ("Sinusoidal Reg", "Logistic Reg") else 0)
     if len(xs) < needed:
         raise ValueError("Too few data")
-    values, predict, r, r_squared, logged = _fit(command, formula, list(xs), list(ys))
-    rows = [(letter, shown(values[letter])) for letter in letters]
-    if with_r and r is not None:
-        rows.append(("r", shown(r)))
-    if with_r2 and r_squared is not None:
-        rows.append(("r²", shown(r_squared)))
-    if command != "MedMed Line":
-        rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
-    equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
+    try:  # data the model cannot take: ln of a value ≤ 0, an overflow, a singular system
+        values, predict, r, r_squared, logged = _fit(command, formula, list(xs), list(ys))
+        rows = [(letter, shown(values[letter])) for letter in letters]
+        if with_r and r is not None:
+            rows.append(("r", shown(r)))
+        if with_r2 and r_squared is not None:
+            rows.append(("r²", shown(r_squared)))
+        if command != "MedMed Line":
+            rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
+        equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
+    except (ArithmeticError, TypeError, ValueError) as error:  # the wording a guess [TBC]
+        raise ValueError("Invalid data") from error
     return Report(command, tuple(rows), formula, equation.replace("+-", "-"), predict)
 
 
@@ -427,12 +430,15 @@ def _mse(
 
 
 def _exact(value: float) -> str:
-    """A coefficient for a Graph Editor line, in full: `-1221.5347`, `2.5ᴇ-3` as `2.5E-3`."""
-    text = repr(round(value, 12))
+    """A coefficient for a Graph Editor line to 15 significant figures: `-1221.5347`, and a
+    small or large one with the exponent marker, bracketed so it splices into any template
+    (`(4.18217176431ᴇ-41)·ⅇ^(…)`; rounding to decimal places made that 0)."""
+    text = f"{value:.15g}"
     if "e" in text:
         mantissa, _, exponent = text.partition("e")
-        return f"{mantissa}*10^({int(exponent)})"
-    return text.removesuffix(".0")
+        sign, mantissa = ("-", mantissa[1:]) if mantissa.startswith("-") else ("", mantissa)
+        return f"{sign}({mantissa}ᴇ{int(exponent)})"
+    return text
 
 
 # ---- the dialogs ------------------------------------------------------------------------------
