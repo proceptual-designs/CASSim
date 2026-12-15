@@ -31,7 +31,8 @@ DISTRIBUTION, INVERSE = "Distribution", "Inv. Distribution"
 COMMAND = "command"  # the first page's box
 INFINITY, MINUS_INFINITY = "∞", "-∞"
 TAILS = ("Center", "Left", "Right")  # Inverse Normal CD's Tail setting (p. 145; AI2)
-_ERROR = "Invalid data"
+_ERROR = "Stat Calculation"  # the emulator's message for a box that will not do (AI8)
+DOMAIN = "Domain"  # a sample or success count above the population (AI8)
 _MANY = 60  # a discrete distribution with more values than this is drawn in part
 _FAINT = 1e-4  # a bar this share of the tallest or less is not drawn (a guess, AI)
 _BARS = 500  # at most this many bars each side of the mode
@@ -249,7 +250,7 @@ def geometric(pos: Fraction) -> Discrete:
 
 def hypergeometric(sample: int, successes: int, population: int) -> Discrete:
     if not sample <= population or not successes <= population:
-        raise ValueError(_ERROR)
+        raise ValueError(DOMAIN)
     whole = _log_choose(population, sample)
     low, high = max(0, sample + successes - population), min(sample, successes)
 
@@ -358,18 +359,22 @@ def _normal(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region
         caption = f"p={shown(prob)} Lower={_bound(lower)} Upper={_bound(upper)}"
         return rows, Region(density, None, window, lower, upper, caption=caption)
     tail, prob = v.get("tail", "Center"), float(_chance(v["prob"]))
-    if not 0 < prob < 1:
-        raise ValueError(_ERROR)
+
+    def inverse(area: float) -> float:
+        """Prob 0 and 1 are -∞ and ∞, not an error (check 5 AI8)."""
+        if area <= 0:
+            return -math.inf
+        return math.inf if area >= 1 else dist.inv_norm(area, mu, sigma)
+
     if tail == "Center":
-        x1 = dist.inv_norm((1 - prob) / 2, mu, sigma)
-        x2 = dist.inv_norm((1 + prob) / 2, mu, sigma)
-        caption = f"x1={shown(x1)} x2={shown(x2)}"
-        rows = [("x₁InvN", shown(x1)), ("x₂InvN", shown(x2))]
+        x1, x2 = (mu, mu) if prob == 0 else (inverse((1 - prob) / 2), inverse((1 + prob) / 2))
+        caption = f"x1={_bound(x1)} x2={_bound(x2)}"
+        rows = [("x₁InvN", _bound(x1)), ("x₂InvN", _bound(x2))]
         return rows, Region(density, None, window, x1, x2, caption=caption)
-    x1 = dist.inv_norm(prob if tail == "Left" else 1 - prob, mu, sigma)
+    x1 = inverse(prob if tail == "Left" else 1 - prob)
     lower, upper = (-math.inf, x1) if tail == "Left" else (x1, math.inf)
-    region = Region(density, None, window, lower, upper, caption=f"x1={shown(x1)}")
-    return [("x₁InvN", shown(x1))], region
+    region = Region(density, None, window, lower, upper, caption=f"x1={_bound(x1)}")
+    return [("x₁InvN", _bound(x1))], region
 
 
 def _continuous(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region]:

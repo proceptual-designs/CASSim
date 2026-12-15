@@ -156,13 +156,27 @@ def test_the_boxes_values_follow_the_results() -> None:
         ("Binomial PD", {"x": "1.5", "trials": "10", "pos": "0.4"}),
         ("Binomial PD", {"x": "1", "trials": "10", "pos": "1.4"}),
         ("Poisson PD", {"x": "1", "lam": "x"}),
-        ("Inverse Normal CD", {"tail": "Left", "prob": "1", "sigma": "1", "mu": "0"}),
-        ("Hypergeometric PD", {"x": "1", "n": "30", "big_m": "8", "big_n": "20"}),
     ],
 )
 def test_a_box_that_will_not_do(name: str, values: dict[str, str]) -> None:
-    with pytest.raises(ValueError, match="Invalid data"):
+    """ClassPad check 5 AI8: pos 1.4, x 1.5 and σ 0 are "Stat Calculation" (FR-STAT-004)."""
+    with pytest.raises(ValueError, match=r"^Stat Calculation$"):
         dist.calculate(name, values)
+
+
+def test_more_drawn_than_there_are_is_a_domain_error() -> None:
+    """ClassPad check 5 AI8: Hypergeometric PD x 1, n 12, M 5, N 10 is "Domain"."""
+    with pytest.raises(ValueError, match=r"^Domain$"):
+        dist.calculate("Hypergeometric PD", {"x": "1", "n": "12", "big_m": "5", "big_n": "10"})
+
+
+def test_inverse_normal_of_prob_1_is_infinite_not_an_error() -> None:
+    """ClassPad check 5 AI8: Center gives -∞ and ∞, Left gives ∞ (and DispStat shows it)."""
+    centre = rows("Inverse Normal CD", tail="Center", prob="1", sigma="1", mu="0")
+    assert (centre["x₁InvN"], centre["x₂InvN"]) == ("-∞", "∞")
+    assert rows("Inverse Normal CD", tail="Left", prob="1", sigma="1", mu="0")["x₁InvN"] == "∞"
+    assert rows("Inverse Normal CD", tail="Right", prob="1", sigma="1", mu="0")["x₁InvN"] == "-∞"
+    assert rows("Inverse Normal CD", tail="Left", prob="0", sigma="1", mu="0")["x₁InvN"] == "-∞"
 
 
 # ---- the graphs --------------------------------------------------------------------------------
@@ -253,7 +267,7 @@ def test_a_box_that_will_not_do_stays_in_the_dialog() -> None:
     boxes["λ"].value = "-1"
     dialog.actions[-1].on_click(None)
     assert app.stat.report is None
-    assert dialog.content.controls[-1].value == "Invalid data"
+    assert dialog.content.controls[-1].value == "Stat Calculation"
 
 
 def test_the_wizard_on_the_handhelds_screen() -> None:
