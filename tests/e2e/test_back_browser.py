@@ -1,7 +1,7 @@
 """The browser's Back in the published site, on a phone-sized page (SDD-15 section 8.5).
 
 FR-PROF-016, NFR-PORT-002: Back closes an open menu, goes from an app to Home, and at Home asks
-for a second press before the browser leaves.
+for a second press before the browser leaves, with no tap between the presses.
 """
 
 from __future__ import annotations
@@ -26,6 +26,11 @@ def wait_for(page: Page, check: object, seconds: float = 60) -> bool:
     return False
 
 
+def guarded(page: Page) -> bool:
+    """The page is at one of Back's guard entries (`?back=1`, `?back=2`...)."""
+    return re.search(r"[?&]back=\d", page.url) is not None
+
+
 def enable_semantics(page: Page) -> None:
     placeholder = page.locator("flt-semantics-placeholder")
     if placeholder.count():
@@ -43,7 +48,7 @@ def test_back_closes_a_menu_goes_home_then_asks_before_leaving(browser: Browser,
         page.goto(BLANK)
         page.goto(site[1], wait_until="load")
         assert wait_for(page, lambda: "CASSIM: HOME" in logs), "Home never drew"
-        assert wait_for(page, lambda: "back=1" in page.url), "no guard entry"
+        assert wait_for(page, lambda: guarded(page)), "no guard entry"
         enable_semantics(page)
 
         page.get_by_role("button", name=re.compile("^CASSim")).click()
@@ -51,20 +56,20 @@ def test_back_closes_a_menu_goes_home_then_asks_before_leaving(browser: Browser,
         expect(appearance).to_be_attached()
         page.go_back()
         expect(appearance).not_to_be_attached()  # the menu closed; Home stays
-        assert wait_for(page, lambda: "back=1" in page.url)
+        assert wait_for(page, lambda: guarded(page))
 
         page.get_by_role("button", name=re.compile("Noether")).click()
         assert wait_for(page, lambda: "CASSIM: READY" in logs), "Noether did not open"
         logs.clear()
         # A new document opens on the list of applications, a menu: Back closes it first
-        assert wait_for(page, lambda: "back=1" in page.url)
+        assert wait_for(page, lambda: guarded(page))
         page.go_back()
-        assert wait_for(page, lambda: "back=1" in page.url), "no guard after the menu closed"
+        assert wait_for(page, lambda: guarded(page)), "no guard after the menu closed"
         page.wait_for_timeout(500)
         assert "CASSIM: HOME" not in logs
         page.go_back()
         assert wait_for(page, lambda: "CASSIM: HOME" in logs), "Back did not go Home"
-        assert wait_for(page, lambda: "back=1" in page.url)
+        assert wait_for(page, lambda: guarded(page))
 
         enable_semantics(page)
         page.go_back()
@@ -72,6 +77,8 @@ def test_back_closes_a_menu_goes_home_then_asks_before_leaving(browser: Browser,
             page.get_by_text("Press back again to close CASSim").first
         ).to_be_attached()  # the snack bar, also announced
         assert page.url.startswith(site[1])  # still here
+        # and back past the guards left, so that the next Back leaves
+        assert wait_for(page, lambda: not guarded(page), 10), "the guards are still below"
         page.go_back()
         assert wait_for(page, lambda: page.url == BLANK, 10), "a second Back did not leave"
     finally:

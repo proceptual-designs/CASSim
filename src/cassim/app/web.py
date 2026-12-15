@@ -150,6 +150,8 @@ class Bridge:
         # Called with the page's answer to `check_update`: "current", "downloading", "ready",
         # "offline" or "unsupported".
         self.on_update: Callable[[str], None] = lambda _result: None
+        # Called when the page has had a tap or a key since its last Back (`cassim.app.back`).
+        self.on_activated: Callable[[], None] = lambda: None
         self._channel = js.BroadcastChannel.new("cassim")
         self._callback = create_proxy(self._on_message)
         self._channel.onmessage = self._callback
@@ -192,9 +194,15 @@ class Bridge:
             if self.offline_state == "update_failed":
                 self.update_fetching = False
             self._changed()
+        elif op == "activated":
+            self.on_activated()
 
-    def _send(self, op: str) -> None:
-        self._channel.postMessage(to_js({"op": op}, dict_converter=js.Object.fromEntries))
+    def _send(self, op: str, **values: object) -> None:
+        self._channel.postMessage(to_js({"op": op, **values}, dict_converter=js.Object.fromEntries))
+
+    def history_go(self, delta: int) -> None:
+        """Move the page's history by `delta` entries (Back's guards, `cassim.app.back`)."""
+        self._send("history_go", delta=delta)
 
     def install(self) -> None:
         self._send("install")

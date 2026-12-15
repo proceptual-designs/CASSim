@@ -1549,7 +1549,8 @@ class App:
 
         before = screen_open()
         if any(before):
-            state.run(Binding("escape"))
+            # a submenu goes back to the menu it is in, one level a press, as the left arrow does
+            state.run(Binding("menu_back" if before[0] > 1 and not before[1] else "escape"))
             self.refresh()
             if screen_open() != before:
                 return True

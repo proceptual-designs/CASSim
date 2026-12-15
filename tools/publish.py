@@ -462,6 +462,19 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   document.addEventListener("pointerup", function () {
     if (fullscreenArmed) { fullscreenArmed = false; goFullscreen(); }
   }, true);
+  // Back (cassim.app.back): the app keeps history entries above its own, and Chrome skips those
+  // a page adds after a Back without a tap or a key since. So the first tap or key after a Back
+  // tells the app it may push them again; history_go takes the history back past them.
+  var backTopUp = true;
+  var lastPop = 0;
+  window.addEventListener("popstate", function () { backTopUp = true; lastPop = Date.now(); });
+  function activated(event) {
+    if (!backTopUp || (event.type === "keydown" && event.key === "Escape")) return;
+    backTopUp = false;
+    bus.postMessage({op: "activated"});
+  }
+  document.addEventListener("pointerup", activated, true);
+  window.addEventListener("keydown", activated, true);
   document.addEventListener("fullscreenchange", tell);
   window.addEventListener("resize", function () { requestAnimationFrame(tell); });
   window.addEventListener("beforeinstallprompt", function (e) {
@@ -483,6 +496,9 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
       tell();
     } else if (op === "fullscreen") goFullscreen();
     else if (op === "exit_fullscreen") exitFullscreen();
+    // Only the tab whose Back it answers: the channel reaches every tab of the site.
+    else if (op === "history_go" && document.visibilityState === "visible" &&
+             Date.now() - lastPop < 5000) history.go(m.data.delta);
     else if (op === "check_update") checkUpdate();
     else if (op === "retry_offline") retryOffline();
     else if (op === "reload_update" && waitingUpdate) {
