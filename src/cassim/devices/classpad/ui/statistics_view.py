@@ -51,6 +51,8 @@ class StatisticsView:
         self.plot: graphs.Plot | dist.Graph | None = None  # the graph under the editor
         self.region: dist.Region | None = None  # the open result's graph, for its Draw button
         self.regression: tuple[model.Report, dict[str, str]] | None = None  # drawn after OK
+        self.linear_form = model.LINEAR_FORMS[0]  # Linear Reg's form, remembered
+        self.calc_values: dict[str, str] = {}  # Set Calculation's, for a new form
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(self.graph_stack, visible=False)
         self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
@@ -229,7 +231,7 @@ class StatisticsView:
         buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
         if self.region is not None:
             buttons.insert(0, ("Draw", self.draw_region))
-        box.content = report_card(self.host, report, buttons)
+        box.content = report_card(self.host, report, buttons, self.change_form)
 
     # ---- the cursor and the edit line ------------------------------------------------------------
 
@@ -458,6 +460,8 @@ class StatisticsView:
         fields = model.calc_fields(self.editor, command)
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
+            if command == "Linear Reg":
+                values = {**values, "form": self.linear_form}
             try:
                 report = model.calculate(self.editor, command, values)
             except ValueError as error:
@@ -490,7 +494,28 @@ class StatisticsView:
             self.host.copy_formula(line, report.equation)
         if report.curve is not None:
             self.regression = (report, values)
+        self.calc_values = values
         self.show_report(report)
+
+    def change_form(self, form: str) -> model.Report | None:
+        """Linear Reg's form chosen on its results: worked out again in that form, which is
+        remembered for the next time (check 5 AG3). The new results, or None."""
+        report = self.report
+        if report is None or report.command != "Linear Reg" or form not in model.LINEAR_FORMS:
+            return None
+        self.linear_form = form
+        values = {**self.calc_values, "form": form}
+        try:
+            report = model.calculate(self.editor, "Linear Reg", values)
+        except ValueError:
+            return None
+        self.calc_values = values
+        if self.regression is not None:
+            self.regression = (report, values)
+        self.report = report
+        if self.host.device:
+            self.host.refresh()
+        return report
 
     def show_report(self, report: model.Report) -> None:
         """Stat Calculation: on the device's screen, or Computer view's dialog."""
@@ -501,7 +526,7 @@ class StatisticsView:
         buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
         if self.region is not None:
             buttons.insert(0, ("Draw graph", self.draw_region))
-        report_dialog(self.host, report, buttons, self._forget_report)
+        report_dialog(self.host, report, buttons, self._forget_report, self.change_form)
 
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:
@@ -868,14 +893,40 @@ def _cal_text(editor: model.StatEditor, name: str) -> str:
     return "Cal▶" if formula is None else _short(f'"{formula}', 6)
 
 
+def _forms(
+    report: model.Report,
+    on_form: Callable[[str], object] | None,
+    size: float | None = None,
+    color: str | None = None,
+) -> ft.Control | None:
+    """Linear Reg's form drop-down in place of its formula line (check 5 AG3); None for the
+    other results."""
+    if on_form is None or report.command != "Linear Reg":
+        return None
+    return ft.Dropdown(
+        value=report.formula,
+        options=[ft.DropdownOption(key=form, text=form) for form in model.LINEAR_FORMS],
+        dense=True,
+        text_size=size,
+        color=color,
+        on_select=lambda event: on_form(event.control.value or ""),
+    )
+
+
 def report_card(
-    host: ClassPadApp, report: model.Report, buttons: list[tuple[str, Callable[[], object]]]
+    host: ClassPadApp,
+    report: model.Report,
+    buttons: list[tuple[str, Callable[[], object]]],
+    on_form: Callable[[str], object] | None = None,
 ) -> ft.Container:
-    """Stat Calculation on the device's screen: the command, a model's formula, the rows and
-    the buttons (UG p. 134)."""
+    """Stat Calculation on the device's screen: the command, a model's formula (Linear Reg's a
+    drop-down), the rows and the buttons (UG p. 134)."""
     theme, px = host.theme, host.plan.px
     lines: list[ft.Control] = [ft.Text(report.command, size=px(13), color=theme.screen_text)]
-    if report.formula:
+    forms = _forms(report, on_form, px(13), theme.screen_text)
+    if forms is not None:
+        lines.append(forms)
+    elif report.formula:
         lines.append(ft.Text(report.formula, size=px(13), color=theme.screen_text))
     lines += [
         ft.Text(f"{label} ={value}", size=px(13), color=theme.screen_text)
@@ -916,15 +967,32 @@ def report_dialog(
     report: model.Report,
     buttons: list[tuple[str, Callable[[], object]]],
     on_dismiss: Callable[[], object],
+    on_form: Callable[[str], model.Report | None] | None = None,
 ) -> None:
-    """Stat Calculation as Computer view's dialog."""
-    lines: list[ft.Control] = [ft.Text(report.command, weight=ft.FontWeight.W_600)]
-    if report.formula:
-        lines.append(ft.Text(report.formula))
-    lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in report.rows]
+    """Stat Calculation as Computer view's dialog; Linear Reg's form drop-down works it out
+    again in the form chosen."""
+    content = ft.Column(tight=True, spacing=4, scroll=ft.ScrollMode.AUTO)
+
+    def fill(shown: model.Report) -> None:
+        lines: list[ft.Control] = [ft.Text(shown.command, weight=ft.FontWeight.W_600)]
+        forms = _forms(shown, on_form and changed)
+        if forms is not None:
+            lines.append(forms)
+        elif shown.formula:
+            lines.append(ft.Text(shown.formula))
+        lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in shown.rows]
+        content.controls = lines
+
+    def changed(form: str) -> None:
+        again = on_form(form) if on_form is not None else None
+        if again is not None:
+            fill(again)
+            _update(content)
+
+    fill(report)
     dialog = ft.AlertDialog(
         title=ft.Text(model.TITLE),
-        content=ft.Column(lines, tight=True, spacing=4, scroll=ft.ScrollMode.AUTO),
+        content=content,
         actions=[ft.TextButton(label, on_click=lambda _, act=act: act()) for label, act in buttons],
         on_dismiss=lambda _: on_dismiss(),
     )

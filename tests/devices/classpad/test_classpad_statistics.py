@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 from fractions import Fraction
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -199,15 +200,16 @@ def test_the_cursor_and_the_edit_lines_label() -> None:
 
 
 def test_set_calculation_fields() -> None:
-    """UG p. 134: XList, YList, Freq, Copy Formula, Copy Residual; Linear Reg's form first."""
+    """UG p. 134: XList, YList, Freq, Copy Formula, Copy Residual. Linear Reg's form is on the
+    results, not here (check 5 AG3)."""
     editor = model.StatEditor()
     one = model.calc_fields(editor, model.ONE_VARIABLE)
     assert [(f.label, f.default) for f in one] == [("XList", "list1"), ("Freq", "1")]
     linear = model.calc_fields(editor, "Linear Reg")
     assert [f.label for f in linear] == [
-        "Formula", "XList", "YList", "Freq", "Copy Formula", "Copy Residual",
+        "XList", "YList", "Freq", "Copy Formula", "Copy Residual",
     ]  # fmt: skip
-    assert linear[2].default == "list2"
+    assert linear[1].default == "list2"
 
 
 def test_calculate_uses_a_frequency_list() -> None:
@@ -356,6 +358,38 @@ def test_a_regression_copies_its_formula_to_a_graph_line() -> None:
     assert app.graph.named("y1").expression == "2·x+1"
     type_entry(app, "y1(10)")
     assert app.area.pairs[-1].text == "21"
+
+
+def test_linear_regs_form_is_chosen_on_the_results_and_remembered() -> None:
+    """Check 5 AG3 and AG9 (FR-STAT-002): the results' drop-down works Linear Reg out again in
+    the other form; the next Linear Reg and its Copy Formula use it."""
+    app = started()
+    type_entry(app, "{1,2,3,4,5,6}=>list1")
+    type_entry(app, "{2.1,3.9,6.2,7.8,10.1,12.2}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    page: Any = app.page
+    app.stat.open_calc("Linear Reg")
+    page.dialogs[-1].actions[-1].on_click(None)
+    run(app)
+    results = page.dialogs[-1]
+    forms = results.content.controls[1]
+    assert forms.value == "y=a·x+b"
+    assert [option.key for option in forms.options] == list(model.LINEAR_FORMS)
+    forms.value = "y=a+b·x"
+    forms.on_select(SimpleNamespace(control=forms))
+    assert app.stat.report is not None
+    assert (rows(app.stat.report)["a"], rows(app.stat.report)["b"]) == ("-0.02", "2.02")
+    assert results.content.controls[1].value == "y=a+b·x"
+    assert results.content.controls[2].value == "a =-0.02"
+    app.stat.close_report()
+    app.stat.open_calc("Linear Reg")
+    dialog = page.dialogs[-1]
+    copy = next(b for b in dialog.content.controls if getattr(b, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert app.graph.named("y1").expression == "-0.02+2.02·x"
 
 
 def test_the_handheld_view_draws_the_editor_and_the_result_box() -> None:

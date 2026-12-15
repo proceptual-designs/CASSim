@@ -283,7 +283,9 @@ REGRESSIONS: dict[str, _Model] = {
     "Sinusoidal Reg": ("y=a·sin(b·x+c)+d", "abcd", False, False),
     "Logistic Reg": ("y=c/(1+a·e^(-b·x))", "abc", False, False),
 }
-LINEAR_FORMS = ("y=a·x+b", "y=a+b·x")  # Linear Reg's formula drop-down (HDI p. 144)
+# Linear Reg's formula drop-down, on the Stat Calculation window and remembered (HDI p. 144;
+# emulator, check 5 AG3)
+LINEAR_FORMS = ("y=a·x+b", "y=a+b·x")
 # the equation each puts in a Graph Editor line (Copy Formula), from the letters' values
 _EQUATIONS: dict[str, Callable[[dict[str, str]], str]] = {
     "y=a·x+b": lambda v: f"{v['a']}·x+{v['b']}",
@@ -504,15 +506,12 @@ def list_choices(editor: StatEditor) -> tuple[tuple[str, str], ...]:
 
 def calc_fields(editor: StatEditor, command: str) -> tuple[Field, ...]:
     """Set Calculation's fields (p. 134; How Do I pp. 137, 143-144): XList, then YList for two
-    lists, Freq, and for a regression Copy Formula and Copy Residual. Linear Reg's formula
-    choice comes first."""
+    lists, Freq, and for a regression Copy Formula and Copy Residual. Linear Reg's formula is
+    chosen on the results instead (check 5 AG3)."""
     lists = list_choices(editor)
     first = editor.names[0]
     second = editor.names[1] if len(editor.names) > 1 else first
     found: list[Field] = []
-    if command == "Linear Reg":
-        forms = tuple((form, form) for form in LINEAR_FORMS)
-        found.append(Field("form", "Formula", LINEAR_FORMS[0], choices=forms))
     found.append(Field("xlist", "XList", first, choices=lists))
     if command != ONE_VARIABLE:
         found.append(Field("ylist", "YList", second, choices=lists))
