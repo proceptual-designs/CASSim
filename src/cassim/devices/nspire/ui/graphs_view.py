@@ -524,8 +524,9 @@ class GraphsView:
 
     def _slider(self, slider: graph_sliders.Slider, kept: dict[str, _SliderControls]) -> ft.Control:
         """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
-        box with `a =1.`, its track, and the ends under it; minimized, the name and value only.
-        A drag on its name moves it; a right click or a long press opens its menu."""
+        box with `a =1.`, its track, and the ends under it; minimized, one line with `<` and `>`
+        buttons that step the value, then the name and value (emulator run 12, AE4). A drag on
+        its name moves it; a right click or a long press opens its menu."""
         scale = self.scale()
         name = slider.variable
         width = 150 * scale
@@ -575,16 +576,15 @@ class GraphsView:
             top = cast("float", placed.top) / max(self._plot_height, 1.0)
             self._act("graphs", f"slider_place:{name}:{left!r},{top!r}")
 
-        rows.append(
-            ft.GestureDetector(
-                label,
-                on_pan_update=move,
-                on_pan_end=put,
-                on_secondary_tap_down=menu,
-                on_long_press_start=menu,
-                mouse_cursor=ft.MouseCursor.MOVE,
-            )
+        handle = ft.GestureDetector(
+            label,
+            on_pan_update=move,
+            on_pan_end=put,
+            on_secondary_tap_down=menu,
+            on_long_press_start=menu,
+            mouse_cursor=ft.MouseCursor.MOVE,
         )
+        rows.append(self._slider_head(slider, handle, scale))
         track: ft.Slider | None = None
         if not slider.minimized:
             span = slider.maximum - slider.minimum
@@ -629,6 +629,26 @@ class GraphsView:
         placed.top = slider.place[1] * self._plot_height
         self._sliders[name] = _SliderControls(shape, placed, label, track)
         return placed
+
+    def _slider_head(
+        self, slider: graph_sliders.Slider, handle: ft.Control, scale: float
+    ) -> ft.Control:
+        """A slider's first line: its name and value, after `<` and `>` when minimized."""
+        if not slider.minimized:
+            return handle
+        buttons = [self._slider_step(slider.variable, way, scale) for way in (-1, 1)]
+        return ft.Row([*buttons, handle], spacing=2 * scale, tight=True)
+
+    def _slider_step(self, name: str, way: int, scale: float) -> ft.Control:
+        """A minimized slider's `<` or `>`: a tap steps its value down or up (run 12, AE4)."""
+        return ft.GestureDetector(
+            ft.Container(
+                ft.Text("<" if way < 0 else ">", size=12 * scale, color=self.theme.accent),
+                padding=ft.Padding.symmetric(horizontal=4 * scale),
+            ),
+            on_tap=lambda _: self._act("graphs", f"slider_step:{name}:{way}"),
+            mouse_cursor=ft.MouseCursor.CLICK,
+        )
 
     def _region_cover(self) -> ft.Control:
         def move(event: ft.DragUpdateEvent) -> None:

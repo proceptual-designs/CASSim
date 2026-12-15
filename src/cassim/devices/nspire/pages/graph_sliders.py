@@ -162,6 +162,14 @@ def set_value(graphs: Graphs, variable: str, value: float) -> None:
     graphs.redraw_using(variable)
 
 
+def step(graphs: Graphs, variable: str, way: int) -> None:
+    """A minimized slider's `<` (way -1) or `>` (+1): the value one step down or up, kept in
+    range (emulator run 12, AE4: `>` took a from 1. to 2. to 3.)."""
+    slider = find(graphs, variable)
+    if slider is not None:
+        set_value(graphs, variable, slider.value + way * slider.stride)
+
+
 def offer_wizard(graphs: Graphs) -> Wizard:
     """`Create sliders`: a ticked box for each name the function line needs (graphs2 D16). Esc
     closes the entry line and draws nothing; the function's place stays taken."""
@@ -276,9 +284,8 @@ def perform(graphs: Graphs, argument: str) -> bool:
     elif verb == "slider_set":
         variable, _, values = rest.partition(":")
         _settle(graphs, variable, json.loads(values))
-    elif verb == "slider_value":
-        variable, _, value = rest.rpartition(":")
-        set_value(graphs, variable, float(value))
+    elif verb in ("slider_value", "slider_step"):
+        _move(graphs, verb, rest)
     elif verb in ("slider_minimize", "slider_animate"):
         slider = find(graphs, rest)
         if slider is not None and verb == "slider_minimize":
@@ -298,6 +305,16 @@ def perform(graphs: Graphs, argument: str) -> bool:
     else:
         return False
     return True
+
+
+def _move(graphs: Graphs, verb: str, rest: str) -> None:
+    """`slider_value:<variable>:<value>` from the track, or `slider_step:<variable>:<±1>` from a
+    minimized slider's `<` and `>`."""
+    variable, _, number = rest.rpartition(":")
+    if verb == "slider_step":
+        step(graphs, variable, 1 if int(number) > 0 else -1)
+    else:
+        set_value(graphs, variable, float(number))
 
 
 ANIMATION_TICK = 0.4  # seconds between an animated slider's steps (CASSim's pace)

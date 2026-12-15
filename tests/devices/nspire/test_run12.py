@@ -4,10 +4,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from typing import cast
+
+import flet as ft
+
+from cassim.app.theme import DARK
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.pages import graph_sliders
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
 from cassim.devices.nspire.pages.graphs import Graphs
+from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.state import AppState
 
 
@@ -86,3 +93,49 @@ def test_a_function_with_an_unticked_slider_name_is_silently_not_drawn() -> None
     session.accept(sent, engine.apply(0, sent))
     remote.update()
     assert (remote.functions[0].compiled, remote.functions[0].error) == (None, "")
+
+
+def _walk(control: ft.Control) -> Iterator[ft.Control]:
+    yield control
+    content = getattr(control, "content", None)
+    if isinstance(content, ft.Control):
+        yield from _walk(content)
+    for child in getattr(control, "controls", None) or []:
+        yield from _walk(child)
+
+
+def test_a_minimized_slider_has_step_buttons_before_its_value() -> None:
+    """Run 12 AE4: minimized, the slider is one line, `<` and `>` then `a =1.`; `>` steps the
+    value up by the step size (1. to 2. to 3.) and `<` down."""
+    state, graphs = _graphs_page()
+    graphs.submit(0, "a*x^2", offer=True)
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graph_sliders.perform(graphs, "slider_minimize:a")
+    actions: list[tuple[str, str]] = []
+    view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
+    view.refresh(graphs, 600, 400)
+    texts = [
+        control.value
+        for slider in view._stack.controls[1:]
+        for control in _walk(slider)
+        if isinstance(control, ft.Text)
+    ]
+    assert texts == ["<", ">", "a =1."]
+    assert not any(isinstance(c, ft.Slider) for s in view._stack.controls for c in _walk(s))
+    buttons = [
+        control
+        for slider in view._stack.controls[1:]
+        for control in _walk(slider)
+        if isinstance(control, ft.GestureDetector) and control.on_tap is not None
+    ]
+    for button in buttons:
+        cast("Callable[[object], None]", button.on_tap)(None)
+    assert actions == [("graphs", "slider_step:a:-1"), ("graphs", "slider_step:a:1")]
+    state.run_action("graphs", "slider_step:a:1")
+    state.run_action("graphs", "slider_step:a:1")
+    assert graphs.sliders[0].value == 3.0
+    state.run_action("graphs", "slider_step:a:-1")
+    assert graphs.sliders[0].value == 2.0
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(1.0) == 2.0  # the graph follows
