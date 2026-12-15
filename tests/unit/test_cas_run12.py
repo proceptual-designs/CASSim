@@ -78,3 +78,12 @@ def test_sin_to_exp_in_rectangular_mode_still_uses_complex_exponentials() -> Non
     """Run 12 AN6 tried Real mode only; Rectangular keeps CASSim's earlier form."""
     session = Session(Settings(domain=Domain.RECTANGULAR))
     assert "ⅈ" in session.eval("sin(x)▶exp").text
+
+
+def test_ref_with_a_variable_pivot_carries_the_domain_triangle() -> None:
+    """Run 12 AN7: `ref([a,1;2,3])` is `[1,3/2;0,1]` with the triangle (its second pivot,
+    1-3·a/2, is divided by); a matrix of numbers has none."""
+    symbolic = result("ref([a,1;2,3])")
+    assert (symbolic.text, symbolic.warnings) == ("[1,3/2;0,1]", WIDER)
+    numeric = result("ref([1,2;3,4])")
+    assert (numeric.text, numeric.warnings) == ("[1,4/3;0,1]", ())

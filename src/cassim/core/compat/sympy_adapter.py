@@ -3732,7 +3732,11 @@ def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
     return sp.Integer(poly.total_degree() if variable is None else poly.degree(variable))
 
 
-def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list[Raw]]:
+def matrix_ref(
+    rows: list[list[Raw]],
+    tolerance: Raw | None = None,
+    on_symbolic_pivot: Callable[[], None] | None = None,
+) -> list[list[Raw]]:
     """Row echelon form as the Nspire gives it: down each column the row with the largest
     entry in size is swapped up (partial pivoting), its row divided to make the entry 1, and
     the entries below cleared.
@@ -3740,7 +3744,11 @@ def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list
     A matrix with a decimal in it is worked in decimals, and an entry smaller in size than
     the tolerance counts as zero (the Reference Guide's Tol): `tolerance` if given, else
     5ᴇ-14 times the larger dimension times the row norm. So a residue such as 1ᴇ-16 left by
-    rounding is not taken as a pivot. An exact matrix is worked exactly, with no tolerance."""
+    rounding is not taken as a pivot. An exact matrix is worked exactly, with no tolerance.
+
+    `on_symbolic_pivot` is called when a row is divided by a pivot with a variable in it: the
+    result then holds where that pivot is 0 too (emulator run 12, AN7: `ref([a,1;2,3])` has
+    the domain triangle)."""
     matrix = sp.Matrix(rows)
     height, width = matrix.shape
     smallest = _ref_tolerance(matrix, tolerance)
@@ -3755,6 +3763,8 @@ def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list
         if best == 0 or (smallest is not None and best <= smallest):
             continue
         matrix.row_swap(top, pivot)
+        if on_symbolic_pivot is not None and matrix[top, column].free_symbols:
+            on_symbolic_pivot()
         matrix[top, :] = matrix[top, :] / matrix[top, column]
         for row in range(top + 1, height):
             matrix[row, :] = (matrix[row, :] - matrix[row, column] * matrix[top, :]).applyfunc(
