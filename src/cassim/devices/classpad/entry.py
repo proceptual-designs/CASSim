@@ -63,7 +63,9 @@ WALKS: dict[Kind, tuple[int, ...]] = {
     Kind.SUM: (0, 1, 3),
     Kind.PRODUCT: (0, 1, 3),
     Kind.LIMIT: (0, 1, 3),
-    Kind.SOLVE_SYSTEM: (0, 1, 2),  # from row 2 to the variables seen (CT14); from row 1 a guess
+    # ▶ from either row goes to the variables (CT14; check 5 P21: row 2 only by ▼ or a tap);
+    # ◀ from the variables to row 1 is a guess
+    Kind.SOLVE_SYSTEM: (0, 2),
 }
 # The boxes ▲ and ▼ go between (`Editor2D.up`): lower bound, upper bound, and the body that a
 # bound goes back to

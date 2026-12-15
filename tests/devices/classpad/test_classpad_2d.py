@@ -768,6 +768,17 @@ def test_math1s_brace_key_makes_two_equations_and_a_box_for_the_variables() -> N
     assert last(app) == ("solve({2x+y=7,x-y=2},{x,y})", "{x=3,y=1}")
 
 
+def test_right_at_the_end_of_the_first_equation_goes_to_the_variables() -> None:
+    """Check 5 P21 (FR-CALC-004): in `{■`, ▶ at the end of row 1 goes to the variables' box
+    after the bar, not to row 2; row 2 is reached by ▼."""
+    app = started(line=False)
+    tap(app, "{■")
+    key(app, *"x+y=3")
+    tap(app, "▶")
+    key(app, "7")
+    assert app.entry_text() == "solve({x+y=3,},{7})"
+
+
 def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calculate() -> None:
     """Check 3, N14: Γ(□) and F□(□)[□] are 2D templates; Γ(5) is 24 and F_x(t)[1] is 0, and
     they are kept as `gamma(5)` and `fourier(t,x,1,1)`."""
