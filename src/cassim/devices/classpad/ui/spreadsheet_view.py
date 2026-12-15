@@ -133,6 +133,9 @@ class SpreadsheetView:
         self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
         self.reference_start: model.Key = (0, 0)  # where a dragged reference began
         self.touched: tuple[float, float] | None = None  # where the finger went down
+        # where in the box a tap typed a cell's name, and the cell: a drag from that cell then
+        # makes it a range rather than typing the name again
+        self.tapped_reference: tuple[int, model.Key] | None = None
         self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
@@ -370,7 +373,9 @@ class SpreadsheetView:
         if key is None:
             return
         if self._referring():
-            self.line.value = (self.line.value or "") + model.cell_name(key)
+            text = self.line.value or ""
+            self.tapped_reference = (len(text), key)
+            self.line.value = text + model.cell_name(key)
             self.host.refresh()
             self.host.page.run_task(self._focus)
             return
@@ -400,6 +405,13 @@ class SpreadsheetView:
             return
         if self._referring():
             text = self.line.value or ""
+            tapped, self.tapped_reference = self.tapped_reference, None
+            if (
+                tapped is not None
+                and tapped[1] == key
+                and text[tapped[0] :] == model.cell_name(key)
+            ):
+                text = text[: tapped[0]]  # the tap's name becomes the range's start
             self.dragging_reference = (len(text), len(text))
             self.line.value = text + model.cell_name(key)
             self.reference_start = key
@@ -421,8 +433,9 @@ class SpreadsheetView:
             first = model.cell_name(self.reference_start)
             name = model.cell_name(key)
             self.line.value = text + (first if name == first else f"{first}:{name}")
-        else:
-            self.cursor.go(key, extend=True)
+        else:  # the selected cell stays where the drag began, as `_select` leaves it, so the
+            # box (that cell's entry) and EXE stay with it; the range reaches the finger
+            self.cursor.anchor = None if key == self.cursor.key else key
         self.host.refresh()
 
     def _wheel(self, event: ft.ScrollEvent) -> None:

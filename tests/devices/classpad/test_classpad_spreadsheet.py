@@ -378,3 +378,50 @@ def test_scatter_and_calc_pair_the_columns_row_by_row() -> None:
     fit = charts.calculate("Linear Reg", [xs, ys])
     assert fit == stats.regression("Linear Reg", [Fraction(n) for n in (1, 3, 4)],
                                    [Fraction(n) for n in (10, 30, 40)])  # fmt: skip
+
+
+def test_a_drag_keeps_the_selected_cell_where_it_began() -> None:
+    """Review fix: a drag moved the selected cell to its end while the box kept the start's
+    entry, so EXE wrote A1's 1 over A3's formula and the arrows stopped moving (FR-SHEET-006)."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("A3", "=A1+A2")):
+        type_cell(app, name, entry)
+    _, _, scale = view._size()
+    x = (model.HEAD_W + model.COLUMN_W / 2) * scale
+
+    def finger(row: int) -> Any:
+        return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
+
+    view._pan_down(finger(0))
+    view._drag_start(finger(0))
+    view._drag(finger(2))
+    assert view.cursor.selection() == ((0, 0), (0, 2))
+    assert view.cursor.key == (0, 0)
+    assert view.line.value == "1"
+    assert not view._editing()
+    view.exe()
+    run(app)
+    assert view.sheet.cell((0, 2)).entry == "=A1+A2"
+    assert shown(app, "A3") == "3"
+
+
+def test_a_tap_then_a_drag_in_a_formula_types_one_range() -> None:
+    """Review fix: a tap on A1 typed `A1`, and a drag from A1 then typed it again:
+    `=sum(A1A1:A3` (FR-SHEET-008)."""
+    app = opened()
+    view = app.sheet
+    view.cursor.go((1, 0))
+    view._load_line()
+    view.line.value = "=sum("
+    _, _, scale = view._size()
+    x = (model.HEAD_W + model.COLUMN_W / 2) * scale
+
+    def at(row: int) -> tuple[float, float]:
+        return x, model.ROW_H * (row + 1.5) * scale
+
+    view.tap_at(*at(0))
+    assert view.line.value == "=sum(A1"
+    view.drag_from(*at(0))
+    view._drag(SimpleNamespace(local_position=ft.Offset(*at(2))))
+    assert view.line.value == "=sum(A1:A3"
