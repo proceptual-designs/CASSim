@@ -218,7 +218,7 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
 def test_tutorials_list_the_lessons_and_import_a_tutorial(
     browser: Browser, site, tmp_path: Path
 ) -> None:
-    """FR-FX-TUT-008, FR-FX-TUT-010: the built-in lessons, data files in the build, are listed,
+    """FR-TUT-011, FR-TUT-012: the built-in lessons, data files in the build, are listed,
     and a tutorial file picked with the panel's Import tutorial… joins them (decision 0050)."""
     count = len(lessons.LESSONS)
     file = tmp_path / "adding.c.cassim"

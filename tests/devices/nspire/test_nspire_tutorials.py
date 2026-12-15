@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-005, FR-FX-TUT-006
+# Requirements traced here: FR-TUT-003, FR-TUT-005, FR-TUT-006
 """Tutorials in the Nspire app (SDD-17 sections 3, 6 and 7): the panel, the lesson's own document
 and the student's put aside."""
 
@@ -95,9 +95,9 @@ def test_the_handheld_gives_room_to_the_panel_and_a_narrow_window_puts_it_over()
 def test_on_a_phone_the_handheld_keeps_its_fit_and_the_lesson_covers_only_the_screen(
     width: int, height: int
 ) -> None:
-    """SDD-17 section 3.3 (Simon, 2026-12-05: "the handheld gets squished too small"): the
-    handheld is as large as with Tutorials off, and the lesson slides over its screen from the
-    right, its tab at the screen's foot, leaving every key free."""
+    """FR-TUT-007, SDD-17 section 3.3 (Simon, 2026-12-05: "the handheld gets squished too
+    small"): the handheld is as large as with Tutorials off, and the lesson slides over its
+    screen from the right, its tab at the screen's foot, leaving every key free."""
     alone, _ = handheld_app(width, height)
     assert alone.plan is not None
     app, page = handheld_app(width, height)
@@ -294,7 +294,8 @@ def test_a_lesson_starts_with_its_keys_as_keycaps() -> None:
 
 
 def test_a_lesson_runs_in_its_own_document_and_the_students_comes_back() -> None:
-    """Section 7: the student's document is put aside, never saved over, and restored."""
+    """FR-TUT-008, section 7: the student's document is put aside, never saved over, and
+    restored."""
     app, _ = handheld_app(1200, 800)
     typed(app, "7*6")
     app.state.run_action("enter")
@@ -336,7 +337,7 @@ def test_another_key_is_refused_with_a_hint_in_the_panel_and_the_key_glows() -> 
 
 
 def test_finishing_a_lesson_is_remembered_and_back_replays_to_the_step() -> None:
-    """FR-FX-TUT-006: progress goes to the app's own storage."""
+    """FR-TUT-006: progress goes to the app's own storage."""
     app, _ = handheld_app(1200, 800)
     app.show_dialog("panel:tutorials")
     app.tutorials.pick(lessons.LAST_ANSWER.id)
@@ -490,7 +491,7 @@ def _at_ctrl_enter(app: object) -> lessons.LessonRun:
 
 
 def test_ctrl_clears_a_refused_keys_hint_and_ctrl_enter_finishes_the_step() -> None:
-    """FR-FX-TUT-003 (Simon, 2026-12-06): [ctrl] only latches, so it is never refused; the
+    """FR-TUT-003 (Simon, 2026-12-06): [ctrl] only latches, so it is never refused; the
     hint a wrong [enter] left goes when it is pressed, and [ctrl] then [enter] goes on."""
     app, _ = handheld_app(1200, 800)
     run = _at_ctrl_enter(app)
@@ -545,7 +546,7 @@ COMBO_STEPS = [
 def test_every_combination_a_lesson_asks_for_can_be_pressed_key_by_key(
     lesson: object, number: int, combo: str
 ) -> None:
-    """FR-FX-TUT-003: a step that asks for [ctrl] then a key takes the two keypad taps, and
+    """FR-TUT-003: a step that asks for [ctrl] then a key takes the two keypad taps, and
     the [ctrl] tap is never refused."""
     app, _ = handheld_app(1200, 800)
     app.show_dialog("panel:tutorials")

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-DEV-009, FR-DEV-004, FR-DEV-003, FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-DEV-009, FR-DEV-004, FR-DEV-003, FR-TUT-004, FR-TUT-005
 """The ClassPad's dialogs on the device's screen in Handheld and Tablet views (decision 0047, as
 the Nspire's; Simon 2026-12-05, check CCP2: "the view window wouldn't close when I pressed OK -
 and covered up some of the tutorial"). They are typed into by the device's keys, with no browser

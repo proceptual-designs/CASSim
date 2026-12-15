@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005, FR-FX-TUT-010
+# Requirements traced here: FR-TUT-003, FR-TUT-004, FR-TUT-005, FR-TUT-012
 """The ClassPad's lessons run on the engine from start to end, its gate, and the Tutorials
 panel in the app (SDD-17 sections 8.2 and 10)."""
 
@@ -185,6 +185,7 @@ def test_only_the_steps_menu_item_runs() -> None:
 
 
 def test_the_students_document_is_put_aside_and_comes_back() -> None:
+    """FR-TUT-008: the lesson has a document of its own and the student's comes back."""
     app = started(line=False)
     type_entry(app, "2+2")
     kept = app.dump_document()
@@ -239,7 +240,8 @@ def test_test_me_lets_every_key_run_and_checks_the_answer() -> None:
 
 
 def test_the_panel_sits_beside_the_device_and_the_device_gives_it_room() -> None:
-    """SDD-17 section 3.1: the Handheld device at the left, the panel at its right."""
+    """FR-TUT-007, SDD-17 section 3.1: the Handheld device at the left, the panel at its
+    right."""
     app = started(line=False)
     page: Any = app.page
     page.width, page.height = 1400, 900
@@ -277,7 +279,7 @@ def dialog(app: ClassPadApp) -> Any:
 
 
 def test_a_tap_is_judged_and_the_wanted_one_glows() -> None:
-    """FR-FX-TUT-003: a status word, a toolbar button or an application is a step's target."""
+    """FR-TUT-003: a status word, a toolbar button or an application is a step's target."""
     app = opened(C.SET_UP)
     run = run_of(app)
     assert app.glow == "Standard"
@@ -518,8 +520,8 @@ def test_closing_tutorials_part_way_through_a_lesson_gives_the_calculator_back(
 
 
 def test_on_a_phone_the_device_keeps_its_fit_and_the_lesson_goes_over_it() -> None:
-    """SDD-17 section 3.3: the lesson slides over the device's screen from the right, down to
-    the soft keyboard, and the device is drawn as large as with Tutorials off."""
+    """FR-TUT-007, SDD-17 section 3.3: the lesson slides over the device's screen from the
+    right, down to the soft keyboard, and the device is drawn as large as with Tutorials off."""
     app = started(line=False)
     page: Any = app.page
     page.width, page.height = 412, 860
@@ -562,7 +564,7 @@ class Played:
 
 
 def test_the_checker_plays_a_cauchy_route_and_finds_where_it_stops() -> None:
-    """FR-FX-TUT-008, FR-FX-TUT-010: the checker's player on the ClassPad app."""
+    """FR-TUT-011, FR-TUT-012: the checker's player on the ClassPad app."""
     lesson = C.FIRST_CALCULATION
     assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""
     steps = list(lesson.steps)
@@ -574,7 +576,7 @@ def test_the_checker_plays_a_cauchy_route_and_finds_where_it_stops() -> None:
 
 
 def test_the_help_pages_cauchy_example_plays() -> None:
-    """FR-FX-TUT-007: the Cauchy example on the Writing tutorials page is true on the app."""
+    """FR-TUT-010: the Cauchy example on the Writing tutorials page is true on the app."""
     (lesson,) = lesson_file.loads(wiki_examples()["classpad"], "classpad").lessons
     assert play_route(lesson, lambda mode: Played(lesson, mode)) == ""
 

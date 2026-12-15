@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-005, FR-FX-TUT-006
+# Requirements traced here: FR-TUT-003, FR-TUT-005, FR-TUT-006
 """The shared lesson model and session (SDD-17 sections 5 to 7), on a toy calculator."""
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def test_the_route_runs_from_start_to_finish() -> None:
 
 
 def test_another_act_is_refused_with_a_hint_and_changes_nothing() -> None:
-    """FR-FX-TUT-003's rule, for a CAS: an act that is not the step's does not run."""
+    """FR-TUT-003's rule, for a CAS: an act that is not the step's does not run."""
     toy = Toy(line="1+2")
     session = Session(LESSON, toy)
     session.settled()
@@ -193,7 +193,7 @@ def test_back_goes_to_the_start_of_the_step_then_the_one_before() -> None:
 
 
 def test_test_me_opens_the_gate_and_the_check_decides() -> None:
-    """FR-FX-TUT-005: nothing glows or is refused; the check fails at the start and passes
+    """FR-TUT-005: nothing glows or is refused; the check fails at the start and passes
     after the model answer."""
     toy = Toy()
     session = Session(LESSON, toy, Mode.TEST)
@@ -207,7 +207,7 @@ def test_test_me_opens_the_gate_and_the_check_decides() -> None:
 
 
 def test_progress_is_local_data_and_survives_what_it_cannot_read() -> None:
-    """FR-FX-TUT-006: progress is a plain dictionary for the device's own storage."""
+    """FR-TUT-006: progress is a plain dictionary for the device's own storage."""
     progress = L.Progress({"toy-add"}, "toy-add", 2, Mode.SHOW, 1.5)
     assert L.Progress.from_dict(progress.to_dict()) == progress
     assert L.Progress.from_dict("nonsense") == L.Progress()

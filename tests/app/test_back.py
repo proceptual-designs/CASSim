@@ -815,6 +815,7 @@ def test_the_noether_closes_a_submenu_then_its_menu_then_nothing() -> None:
 
 
 def test_the_tutorials_box_over_a_device_tucks_away_and_beside_one_stays() -> None:
+    """FR-TUT-007: Back slides the box over a device out to its tab; beside one it stays."""
     over = Frame(on_resized=lambda: None)
     over.place(beside=False, width=360, height=600, cover=300)
     over.visible = True
@@ -845,6 +846,7 @@ def test_the_cauchy_closes_its_screen_dialog_then_its_keyboard() -> None:
 
 
 def test_the_scientific_on_a_phone_closes_its_tutorials() -> None:
+    """FR-TUT-007: on a phone Back closes the tutorials below the calculator."""
     app, _shell, page = scientific_started(ScientificPage(390, 844))
     assert not app.shell.close_topmost()  # hidden at first on a phone
     app.toggle_panel()
@@ -998,8 +1000,8 @@ def test_the_noether_closes_a_graphs_tool_then_its_entry_line() -> None:
 
 
 def test_the_noether_tucks_the_tutorials_box_before_the_page_under_it() -> None:
-    """The box over the handheld covers the page: Back slides it away first, so esc never
-    changes what the student cannot see (the entry line a lesson's next step needs)."""
+    """FR-TUT-007. The box over the handheld covers the page: Back slides it away first, so esc
+    never changes what the student cannot see (the entry line a lesson's next step needs)."""
     app, page = handheld_app()
     state = app.state
     state.run_action("add_page", "graphs")

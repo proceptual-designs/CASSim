@@ -1,6 +1,6 @@
 """CASSim Scientific keys: every key does something, and the computer keyboard reaches them.
 
-Requirements: FR-FX-DSP-004, FR-FX-UI-004 (keyboard), FR-FX-TUT-001.
+Requirements: FR-FX-DSP-004, FR-FX-UI-004 (keyboard), FR-TUT-001.
 """
 
 from __future__ import annotations

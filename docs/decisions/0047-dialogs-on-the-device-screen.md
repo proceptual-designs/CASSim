@@ -1,6 +1,6 @@
 # 0047: A calculator's dialogs open on its own screen in Handheld and Tablet views
 
-Status: accepted 2026-12-05 (Simon). Requirements: FR-DEV-003, FR-DEV-004, FR-DEV-009, FR-DOC-002, NFR-PORT-003, FR-FX-TUT-004, FR-FX-TUT-005. Changes SDD-15 sections 8.3 and 9 (new 9.6), SDD-05 "Dialogs and services" and SDD-17 section 8.1 (dialogs).
+Status: accepted 2026-12-05 (Simon). Requirements: FR-DEV-003, FR-DEV-004, FR-DEV-009, FR-DOC-002, NFR-PORT-003, FR-TUT-004, FR-TUT-005. Changes SDD-15 sections 8.3 and 9 (new 9.6), SDD-05 "Dialogs and services" and SDD-17 section 8.1 (dialogs).
 
 ## Context
 

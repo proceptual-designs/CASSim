@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-TUT-004, FR-TUT-005
 """The shared Tutorials panel (SDD-17 section 3): what it shows for a session, and what its
 buttons ask for."""
 
@@ -152,7 +152,7 @@ def test_show_me_has_its_speeds_and_test_me_its_own_start() -> None:
 
 
 def test_a_step_shows_what_to_do_why_what_is_next_and_the_expected_screen() -> None:
-    """FR-FX-TUT-004, for the CAS devices."""
+    """FR-TUT-004, for the CAS devices."""
     calc = Calc()
     session = Session(LESSONS[0], calc)
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
@@ -195,7 +195,7 @@ def test_a_wait_a_different_answer_and_the_end_are_said() -> None:
 
 
 def test_test_me_shows_the_problem_and_feedback() -> None:
-    """FR-FX-TUT-005: no steps and nothing highlighted, a problem and a check."""
+    """FR-TUT-005: no steps and nothing highlighted, a problem and a check."""
     session = Session(LESSONS[0], Calc(), Mode.TEST)
     shown = panel.Shown(LESSONS, L.Progress(lesson="first", mode=Mode.TEST), session)
     shown.feedback = "Not yet: the answer should be 7."
@@ -393,10 +393,10 @@ def test_the_grip_follows_the_pointer_one_to_one() -> None:
 
 
 def test_over_the_device_the_box_slides_out_to_a_tab_with_the_step() -> None:
-    """SDD-17 section 3.3 (Simon, 2026-12-05): on a phone the device keeps its full fit and the
-    lesson slides in from the right over its screen; tucked away, a tab at the right edge
-    shows the step and what to press next, and a tap brings the box back. A menu or dialog on
-    the screen sends the box aside until it closes."""
+    """FR-TUT-007, SDD-17 section 3.3 (Simon, 2026-12-05): on a phone the device keeps its full
+    fit and the lesson slides in from the right over its screen; tucked away, a tab at the right
+    edge shows the step and what to press next, and a tap brings the box back. A menu or dialog
+    on the screen sends the box aside until it closes."""
     calc = Calc()
     session = Session(LESSONS[0], calc)
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-TUT-003, FR-TUT-004, FR-TUT-005
 """The Nspire's lessons run on the engine from start to end, and its gate (SDD-17 section 10)."""
 
 from __future__ import annotations
@@ -263,7 +263,7 @@ def _by_id(lesson_id: str) -> L.Lesson:
 
 def test_a_slider_dragged_to_the_value_finishes_the_step() -> None:
     """Dragging the slider's track is free, like typing: the step's check reads the value, so
-    the drag finishes the step as the ▶ that Show me taps does (FR-FX-TUT-003)."""
+    the drag finishes the step as the ▶ that Show me taps does (FR-TUT-003)."""
     lesson = _by_id("slider-family")
     state, run = opened(lesson)
     for act in (*lesson.steps[0].do, *lesson.steps[1].do):

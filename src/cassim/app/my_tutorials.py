@@ -1,5 +1,5 @@
 """My tutorials: the tutorial files a teacher or student imports into Noether or Cauchy (decision
-0050, FR-FX-TUT-008, FR-FX-TUT-009).
+0050, FR-TUT-011, FR-TUT-012).
 
 An imported file is read, checked against the device and kept in the app's own storage (IndexedDB
 in the browser), as a tutorial file again. Its lessons are listed after the built-in ones under

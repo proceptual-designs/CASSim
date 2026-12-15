@@ -267,7 +267,7 @@ def test_the_ui_build_keeps_the_views(tmp_path: Path) -> None:
     publish.copy_package(tmp_path, publish.bundles()["all"], ui=True)
     assert (tmp_path / "cassim" / "devices" / "nspire" / "ui" / "app.py").exists()
     assert (tmp_path / "cassim" / "app" / "main.py").exists()
-    # The built-in lessons are data beside their code (decision 0050, FR-FX-TUT-010)
+    # The built-in lessons are data beside their code (decision 0050, FR-TUT-012)
     for device in ("nspire", "classpad"):
         assert (tmp_path / "cassim" / "devices" / device / "lessons.json").exists()
 
