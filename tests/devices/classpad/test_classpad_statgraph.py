@@ -341,6 +341,64 @@ def test_a_regressions_ok_draws_its_curve_over_the_data() -> None:
     assert isinstance(found[-1], Polyline)
 
 
+def test_a_regressions_ok_draws_the_statgraphs_lists_not_its_own() -> None:
+    """Check 5 AH7: after a regression of list4 and list5, OK draws StatGraph1 (list1 against
+    list2), so an empty list1 is Invalid Dimension and nothing is drawn (FR-STAT-005)."""
+    app = stat_app("{1,2,3,4}=>list4", "{3,5,7,9}=>list5")
+    app.stat.open_calc("Linear Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    boxes = {box.label: box for box in dialog.content.controls if hasattr(box, "label")}
+    boxes["XList"].value, boxes["YList"].value = "list4", "list5"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert app.stat.report is not None
+    app.stat.close_report()
+    assert app.stat.plot is None
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("ERROR!", "Invalid Dimension")
+
+
+def test_previous_reg_draws_the_last_regressions_curve_with_the_statgraphs() -> None:
+    """Check 5 AH5, AH6 and AH10: a regression ticks SetGraph's Previous Reg; while it is
+    ticked the draw button draws the curve with the StatGraphs, alone and with no error when
+    every StatGraph is off; unticked, it is not drawn (FR-STAT-005)."""
+    app = stat_app("{1,2,3,4}=>list1", "{3,5,7,9}=>list2")
+    labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
+    assert "☐ Previous Reg" in labels
+    app.stat.open_calc("Linear Reg")
+    page: Any = app.page
+    page.dialogs[-1].actions[-1].on_click(None)
+    run(app)
+    app.stat.close_report()
+    labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
+    assert "☑ Previous Reg" in labels
+    app.stat.graphs[0].kind = graphs.N_DIST
+    app.stat.draw_graphs()
+    plot = app.stat.plot
+    assert isinstance(plot, graphs.Plot)
+    assert plot.curve is not None
+    assert plot.curve(10) == pytest.approx(21)
+    assert plot.drawn[0].graph.kind == graphs.N_DIST
+    app.stat.menu("graph_toggle:1")  # every StatGraph off: the curve alone
+    app.stat.draw_graphs()
+    assert isinstance(app.stat.plot, graphs.Plot)
+    assert app.stat.plot.drawn == []
+    assert app.stat.plot.curve is not None
+    app.stat.menu("previous_reg")
+    labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
+    assert "☐ Previous Reg" in labels
+    app.stat.close_graph()
+    app.stat.draw_graphs()
+    shell: Any = app.shell
+    assert shell.notices[-1] == ("ERROR!", "No Stat Graphs Selected")
+    assert app.stat.plot is None
+    app.stat.menu("graph_toggle:1")
+    app.stat.draw_graphs()
+    assert isinstance(app.stat.plot, graphs.Plot)
+    assert app.stat.plot.curve is None
+
+
 def test_handheld_set_statgraphs_and_set_interval_are_on_the_screen() -> None:
     app = stat_app("{1,2,2,3,5}=>list1", view="handheld")
     form: Any = app.stat.open_setting()

@@ -50,7 +50,11 @@ class StatisticsView:
         self.graphs = graphs.default_graphs()  # Set StatGraphs' nine
         self.plot: graphs.Plot | dist.Graph | None = None  # the graph under the editor
         self.region: dist.Region | None = None  # the open result's graph, for its Draw button
-        self.regression: tuple[model.Report, dict[str, str]] | None = None  # drawn after OK
+        self.regression = False  # a regression's report is open: its OK draws the graphs
+        # SetGraph ▸ Previous Reg: the last regression's curve, drawn with the StatGraphs while
+        # ticked; a regression ticks it (UG p. 134; check 5 AH5, AH6, AH10)
+        self.previous_reg = False
+        self.previous_curve: Callable[[float], float] | None = None
         self.linear_form = model.LINEAR_FORMS[0]  # Linear Reg's form, remembered
         self.calc_values: dict[str, str] = {}  # Set Calculation's, for a new form
         self.graph_stack = ft.Stack()
@@ -194,13 +198,13 @@ class StatisticsView:
     def _draw_setgraph_menu(self) -> None:
         """SetGraph's StatGraph items, each ticked while its Draw is On (How Do I p. 146);
         built again only when a tick changes."""
-        ticks = tuple(graph.draw for graph in self.graphs)
+        ticks = (*(graph.draw for graph in self.graphs), self.previous_reg)
         if ticks == self._ticks:
             return
         self._ticks = ticks
         choices = tuple(
             Choice(f"{'☑' if ticks[n - 1] else '☐'} {choice.label}", choice.action, choice.rule)
-            if (n := _toggled(choice.action))
+            if (n := _toggled(choice.action) or (len(ticks) if choice.action == PREVIOUS else 0))
             else choice
             for choice in model.SETGRAPH_MENU
         )
@@ -427,6 +431,9 @@ class StatisticsView:
             graph = self.graphs[number - 1]
             graph.draw = not graph.draw
             self.host.refresh()
+        elif action == PREVIOUS:
+            self.previous_reg = not self.previous_reg
+            self.host.refresh()
         elif action == "disp_stat":
             if self.editor.last is not None:
                 self.show_report(self.editor.last)
@@ -523,7 +530,8 @@ class StatisticsView:
         if report.equation and line != "Off":
             self.host.copy_formula(line, report.equation)
         if report.curve is not None:
-            self.regression = (report, values)
+            self.regression = True
+            self.previous_reg, self.previous_curve = True, report.curve
         self.calc_values = values
         self.show_report(report)
 
@@ -540,8 +548,8 @@ class StatisticsView:
         except ValueError:
             return None
         self.calc_values = values
-        if self.regression is not None:
-            self.regression = (report, values)
+        if report.curve is not None and self.previous_curve is not None:
+            self.previous_curve = report.curve
         self.report = report
         if self.host.device:
             self.host.refresh()
@@ -565,30 +573,13 @@ class StatisticsView:
         self.host.refresh()
 
     def _forget_report(self) -> None:
-        """The report closes; a regression's OK draws its curve over its lists (p. 138)."""
+        """The report closes; a regression's OK draws the StatGraphs set to Draw, with its
+        curve (p. 138): the StatGraphs' lists, not the calculation's (check 5 AH7)."""
         self.report = None
         self.region = None
-        if self.regression is not None:
-            report, values = self.regression
-            self.regression = None
-            self._draw_regression(report, values)
-
-    def _draw_regression(self, report: model.Report, values: dict[str, str]) -> None:
-        """The regression's XList against its YList as a scatter, in StatGraph1's mark, and
-        the fitted curve (which graph the device draws under it is to check, AH7)."""
-        columns = self._columns()
-        xs, ys = columns.get(values.get("xlist", "")), columns.get(values.get("ylist", ""))
-        if not xs or not ys or len(xs) != len(ys):
-            return
-        graph = graphs.StatGraph(
-            draw=True,
-            xlist=values["xlist"],
-            ylist=values["ylist"],
-            mark=self.graphs[0].mark,
-        )
-        drawn = graphs.Drawn(1, graph, tuple(map(float, xs)), tuple(map(float, ys)))
-        self.plot = graphs.Plot([drawn], curve=report.curve)
-        self.host.refresh()
+        if self.regression:
+            self.regression = False
+            self.draw_graphs()
 
     # ---- Distribution and Inv. Distribution ------------------------------------------------------
 
@@ -699,15 +690,20 @@ class StatisticsView:
 
     def draw_graphs(self) -> object:
         """The draw button: the StatGraphs set to Draw, after Set Interval for a Histogram or
-        Broken graph (p. 132)."""
+        Broken graph (p. 132), and the last regression's curve while Previous Reg is ticked;
+        that alone is drawn with no error when every StatGraph is off (check 5 AH5, AH6)."""
+        curve = self.previous_curve if self.previous_reg else None
         try:
             drawn = graphs.gather(self.graphs, self._columns())
         except ValueError as error:
+            if curve is not None and str(error) == graphs.NO_GRAPHS:
+                self._show_plot(graphs.Plot([], curve=curve))
+                return None
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return None
         binned = [item for item in drawn if item.graph.kind in graphs.BINNED]
         if not binned:
-            self._show_plot(graphs.Plot(drawn))
+            self._show_plot(graphs.Plot(drawn, curve=curve))
             return None
         interval = graphs.default_interval(binned[0].xs)
         fields = graphs.interval_fields(interval)
@@ -718,7 +714,7 @@ class StatisticsView:
                 return "Invalid data"
             chosen = graphs.Interval(float(start), float(step))
             intervals = {item.number: chosen for item in binned}
-            return lambda: self._show_plot(graphs.Plot(drawn, intervals))
+            return lambda: self._show_plot(graphs.Plot(drawn, intervals, curve=curve))
 
         if self.host.device:
             return self.host.open_screen(
@@ -900,6 +896,9 @@ def computer_dialog(
 def _update(control: ft.Control) -> None:
     with contextlib.suppress(RuntimeError):  # not on a page (a test)
         control.update()
+
+
+PREVIOUS = "previous_reg"  # SetGraph ▸ Previous Reg
 
 
 def _toggled(action: str) -> int:

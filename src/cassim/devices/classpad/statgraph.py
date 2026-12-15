@@ -379,7 +379,8 @@ class Plot:
             else:
                 shapes.extend(_graph(item, viewport, self.intervals.get(item.number)))
         if self.curve is not None:
-            shapes.extend(sample_function(self.curve, viewport, stroke=Stroke("curve2", 2)))
+            # the regression's curve is blue, as StatGraph1 (check 5 AH7)
+            shapes.extend(sample_function(self.curve, viewport, stroke=Stroke("curve1", 2)))
         layers = (
             axes(viewport, scales, label_size=label_size),
             Layer("curves", tuple(shapes)),
