@@ -105,6 +105,24 @@ def test_each_regression_shows_its_rows(command: str, labels: list[str]) -> None
     assert report.formula == model.REGRESSIONS[command][0]
 
 
+def test_sinusoidal_reg_on_line_like_data_matches_the_emulator() -> None:
+    """Check 5 AG3 (FR-STAT-002): b stops at π/20, not a huge flat wave (a was 84576.694);
+    Sinusoidal and Logistic show MSe and no r, abExponential shows r."""
+    report = model.regression("Sinusoidal Reg", LINE_X, LINE_Y)
+    assert report.rows == (
+        ("a", "13.311916"), ("b", "0.1570796"), ("c", "-0.715757"), ("d", "9.1710411"),
+        ("MSe", "0.0282358"),
+    )  # fmt: skip
+    assert [label for label, _ in model.regression("abExponential Reg", LINE_X, LINE_Y).rows][
+        2
+    ] == "r"
+    assert "r" not in rows(model.regression("Logistic Reg", LINE_X, LINE_Y))
+    xs = [Fraction(x) for x in range(13)]  # a real wave is still found
+    ys = [Fraction(3 * math.sin(0.5 * float(x) + 1) + 2) for x in xs]
+    wave = rows(model.regression("Sinusoidal Reg", xs, ys))
+    assert (wave["a"], wave["b"], wave["c"], wave["d"]) == ("3", "0.5", "1", "2")
+
+
 def test_exponential_forms_agree() -> None:
     """a·e^(b·x) and a·b^x are the same curve: b is ln of the other's b."""
     e_form = rows(model.regression("Exponential Reg", LINE_X, LINE_Y))

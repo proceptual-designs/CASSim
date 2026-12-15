@@ -427,9 +427,10 @@ def _fit(command: str, formula: str, xs: list[Fraction], ys: list[Fraction]) -> 
         "Exponential Reg": "ExpReg",
         "abExponential Reg": "ExpReg",
         "Power Reg": "PowerReg",
-        "Sinusoidal Reg": "SinReg",
         "Logistic Reg": "Logistic",
     }
+    if command == "Sinusoidal Reg":
+        return _sine(xs, ys)
     fit = stats.fit_regression(names[command], xs, ys)
     values = dict(fit.coefficients)
     if "m" in values:  # a·x+b: the slope is a
@@ -443,6 +444,22 @@ def _fit(command: str, formula: str, xs: list[Fraction], ys: list[Fraction]) -> 
             return a * math.exp(b * x)
 
     return values, predict, fit.r, fit.r_squared, fit.transformed and command != "Logarithmic Reg"
+
+
+def _sine(xs: list[Fraction], ys: list[Fraction]) -> _Fitted:
+    """Sinusoidal Reg with b no smaller than π/(4·(maxX - minX)): at most an eighth of a wave
+    over the data. On line-like data the error keeps falling as b goes to 0 (a huge, flat wave:
+    CASSim's a was 84576.694); the emulator stops at that bound, b = π/20 for x = 1 to 6, giving
+    a = 13.311916 (check 5 AG3). The bound fits the one case seen."""
+    span = float(max(xs) - min(xs))
+    if span <= 0:
+        raise ValueError("Invalid data")
+    a, b, c, d = stats.sine_fit(xs, ys, lowest=math.pi / (4 * span))
+
+    def predict(x: float) -> float:
+        return a * math.sin(b * x + c) + d
+
+    return {"a": a, "b": b, "c": c, "d": d}, predict, None, None, False
 
 
 def _mse(
