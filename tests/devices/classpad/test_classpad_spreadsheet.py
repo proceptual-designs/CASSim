@@ -77,7 +77,7 @@ def test_the_cell_functions_and_loops() -> None:
     for cell in sheet.cells.values():
         if not cell.worked_out:
             cell.settle()
-    assert sheet.engine_text((1, 0)) == "7+3+2"
+    assert sheet.engine_text((1, 0)) == "7+3+3"  # count: every cell of A1:A3 (check 5 AL9)
     assert sheet.engine_text((1, 1)) == 'when((5)>=5,"Big","Small","Small")'
     order, looped = sheet.order()
     assert looped == {(2, 0), (2, 1)}
@@ -503,3 +503,15 @@ def test_a_syntax_error_is_refused_and_a_self_reference_is_ref() -> None:
     refs = [s for s in scene.layers[1].shapes if isinstance(s, Label) and s.text == model.REF]
     assert refs
     assert all(s.align == Align.RIGHT for s in refs)
+
+
+def test_count_counts_every_cell_and_sum_leaves_blanks_out() -> None:
+    """ClassPad check 5 AL9: with A1:A5 = 2, 8, abc, 8 and a blank, `count(A1:A5)` is 5; a
+    sum over blanks leaves them out; `=A9` with A9 empty is 0."""
+    app = opened()
+    for name, entry in (("A1", "2"), ("A2", "8"), ("A3", "abc"), ("A4", "8"), ("B1", "2")):
+        type_cell(app, name, entry)
+    type_cell(app, "C1", "=count(A1:A5)")
+    type_cell(app, "C2", "=sum(A4:B5)")
+    type_cell(app, "C3", "=A9")
+    assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["5", "8", "0"]

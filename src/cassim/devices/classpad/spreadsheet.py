@@ -181,7 +181,7 @@ class Spreadsheet:
         cell = self.cell(key)
         text = cell.entry[1:] if cell.entry.startswith("=") else cell.entry
         try:
-            text = _cell_functions(text, self)
+            text = _cell_functions(text)
             text = RANGE.sub(self._range_text, text)
             text = REFERENCE.sub(self._reference_text, text)
         except _UsesError as error:
@@ -323,8 +323,9 @@ def _arguments(text: str, start: int) -> tuple[list[str], int]:
 _CELL_FUNCTION = re.compile(r"(?<![A-Za-z0-9_])(row|col|count)\(")
 
 
-def _cell_functions(text: str, sheet: Spreadsheet) -> str:
-    """`row(B3)` is 3, `col(B3)` is 2 and `count(A1:B3)` the cells there that are not empty."""
+def _cell_functions(text: str) -> str:
+    """`row(B3)` is 3, `col(B3)` is 2 and `count(A1:B3)` the cells in the range, 6: blank and
+    text cells count too (ClassPad check 5 AL9)."""
     while (match := _CELL_FUNCTION.search(text)) is not None:
         arguments, end = _arguments(text, match.end() - 1)
         found = parse_range(arguments[0]) if len(arguments) == 1 else None
@@ -336,7 +337,7 @@ def _cell_functions(text: str, sheet: Spreadsheet) -> str:
         elif name == "col":
             value = found[0][0] + 1
         else:
-            value = sum(1 for key in cells_in(*found) if sheet.cell(key).entry.strip())
+            value = len(cells_in(*found))
         text = text[: match.start()] + str(value) + text[end:]
     return text
 
