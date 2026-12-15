@@ -547,6 +547,10 @@ def graph_calc(
 
 
 _ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b|\bdelvar\b)")
+# the name a line stores: `a:=5`, `f(x):=...`, `5→a`, `Define f(x)=...`
+_ASSIGNED = re.compile(
+    r"([^\W\d]\w*)\s*(?:\([^()]*\))?\s*:=|→\s*([^\W\d]\w*)|(?i:\bdefine\b)\s+([^\W\d]\w*)"
+)
 
 
 def _assigns(line: str) -> bool:
@@ -911,7 +915,29 @@ class RemoteSession:
         return is_builtin(name.casefold()) or (row is not None and row.is_function)
 
     def is_defined(self, name: str) -> bool:
-        return self._row(name) is not None
+        """Defined in the engine's reply, or by an op still queued for it: at load in the
+        browser a Notes Math Box's `a:=5` or a slider's value has not been sent yet, and a
+        Graphs page must not offer a slider that would set it back to 1 (review)."""
+        key = variable_key(self._settings, name)
+        return self.store.get(key) is not None or key in self._queued_names()
+
+    def _queued_names(self) -> frozenset[str]:
+        """The names the queued ops may store, as the store keys them. A false alarm only
+        means a slider is not offered; a new Problem queued starts again with nothing."""
+        found: list[str] = []
+        for op in self.outbox:
+            line = ""
+            if op["op"] == "new_problem":
+                found.clear()
+            elif op["op"] == "store":
+                found.extend(op["numbers"])
+            elif op["op"] == "graph_compile":
+                found.append(op["name"])
+            elif op["op"] == "eval" or op["op"] == "graph_calc":
+                line = op["line"]
+            for match in _ASSIGNED.finditer(line):
+                found.extend(name for name in match.groups() if name)
+        return frozenset(variable_key(self._settings, name) for name in found)
 
     def variables(self) -> list[VariableInfo]:
         return self.store.variables()

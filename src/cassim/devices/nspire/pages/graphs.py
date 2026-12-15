@@ -495,10 +495,16 @@ class Graphs:
             # A function entered is a page step too, so ctrl+Z takes back the latest change:
             # undoing an earlier curve drag took the functions entered after it off the page.
             self.remember(entering=index)
-        self.submit(index, *texts)
+        self.submit(index, *texts, offer=True)
 
-    def submit(self, index: int, expression: str, expression2: str = "") -> None:
-        """Enter an entry: a function's expression, or a parametric graph's xN(t) and yN(t)."""
+    def submit(
+        self, index: int, expression: str, expression2: str = "", *, offer: bool = False
+    ) -> None:
+        """Enter an entry: a function's expression, or a parametric graph's xN(t) and yN(t).
+        `offer`: the user pressed Enter, so a name that is not defined offers Create sliders
+        (D16). Every other path (OK on that dialog, a document opened, an undo step, a drag)
+        compiles the line as it is: an undefined name is then the function's error, and a
+        declined offer does not come back (review)."""
         if not 0 <= index < len(self.functions):
             msg = f"no graph function at index {index}"
             raise IndexError(msg)
@@ -526,7 +532,9 @@ class Graphs:
             self.label_places.pop(entry.name, None)  # where the old curve's label was put
         offered = [
             name
-            for name in graph_sliders.slider_names(expression, self.session.is_defined)
+            for name in (
+                graph_sliders.slider_names(expression, self.session.is_defined) if offer else ()
+            )
             if graph_sliders.find(self, name) is None
         ]
         if offered:

@@ -7,7 +7,14 @@ import flet as ft
 
 from cassim.app.theme import DARK
 from cassim.core.session import Session
-from cassim.device.engine import EngineCore, RemoteSession, graph_compile_op, store_op
+from cassim.device.engine import (
+    EngineCore,
+    RemoteSession,
+    eval_op,
+    graph_calc_op,
+    graph_compile_op,
+    store_op,
+)
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import loads
 from cassim.devices.nspire.pages import graph_context, graph_sliders
@@ -84,7 +91,7 @@ def test_esc_on_the_offer_puts_the_line_away_and_keeps_its_place() -> None:
 
 def test_moving_a_slider_snaps_to_its_step_and_redraws_the_graphs_that_use_it() -> None:
     _, graphs = _graphs_page()
-    graphs.submit(0, "a*x^2")
+    graphs.submit(0, "a*x^2", offer=True)
     graph_sliders.perform(graphs, "sliders_create:0:a")
     graph_sliders.perform(graphs, "slider_value:a:2.37")
     assert graphs.sliders[0].value == 2.0  # a tenth of the range: to check, AE1
@@ -99,7 +106,7 @@ def test_the_engine_hears_the_value_before_it_compiles_again() -> None:
     remote = RemoteSession(0)
     engine = EngineCore()
     graphs = Graphs(remote)
-    graphs.submit(0, "a*x^2")
+    graphs.submit(0, "a*x^2", offer=True)
     assert graphs.slider_offer == (0, ("a",))
     graph_sliders.perform(graphs, "sliders_create:0:a")
     sent = remote.take()
@@ -178,7 +185,7 @@ def test_the_sliders_menu_minimizes_and_deletes() -> None:
 def test_delete_all_leaves_the_sliders() -> None:
     """graphs2 D16 and D24: sliders stay after Delete all."""
     _, graphs = _graphs_page()
-    graphs.submit(0, "a*x")
+    graphs.submit(0, "a*x", offer=True)
     graph_sliders.perform(graphs, "sliders_create:0:a")
     graphs.delete_all()
     assert [slider.variable for slider in graphs.sliders] == ["a"]
@@ -186,7 +193,7 @@ def test_delete_all_leaves_the_sliders() -> None:
 
 def test_sliders_are_saved_and_their_values_set_before_the_graphs_are_drawn() -> None:
     state, graphs = _graphs_page()
-    graphs.submit(0, "a*x^2")
+    graphs.submit(0, "a*x^2", offer=True)
     graph_sliders.perform(graphs, "sliders_create:0:a")
     graph_sliders.perform(graphs, "slider_value:a:3")
     graph_sliders.perform(graphs, "slider_place:a:0.5,0.25")
@@ -239,7 +246,7 @@ def test_a_slider_is_drawn_over_the_plot_with_its_name_track_and_ends() -> None:
 def test_animate_runs_to_an_end_and_back_until_stopped() -> None:
     """graphs3 D16: Animate ran a from 1 toward -5 and back; the item then read Stop animate."""
     _, graphs = _graphs_page()
-    graphs.submit(0, "a*x")
+    graphs.submit(0, "a*x", offer=True)
     graph_sliders.perform(graphs, "sliders_create:0:a")
     graph_sliders.perform(graphs, "slider_animate:a")
     assert graph_sliders.animating(graphs)
@@ -256,3 +263,61 @@ def test_animate_runs_to_an_end_and_back_until_stopped() -> None:
     assert compiled(1.0) == -2.0  # the graph follows
     graph_sliders.perform(graphs, "slider_animate:a")
     assert not graph_sliders.animating(graphs)
+
+
+def test_ok_with_a_name_unticked_draws_and_does_not_ask_again() -> None:
+    """Review: `a*x+b`, Enter, untick b, OK made slider a and closed the dialog; it did not
+    reopen with b for ever. The line is compiled, with b left undefined."""
+    state, graphs = _graphs_page()
+    _type(state, "a*x+b")
+    state.key_event("Enter")
+    form = state.form
+    assert form is not None
+    assert [field.name for field in form.fields] == ["a", "b"]
+    state.finish_form({"a": "1", "b": "0"})
+    assert graphs.slider_offer is None
+    assert state.form is None
+    assert [slider.variable for slider in graphs.sliders] == ["a"]
+    entry = graphs.functions[0]
+    assert entry.expression == "a*x+b"
+    assert entry.compiled is not None or entry.error  # drawn, or its error says why
+
+
+def test_a_declined_offer_does_not_come_back_on_reopen_or_undo() -> None:
+    """Review: Esc on Create sliders, then the document reopened or ctrl+Z: no dialog."""
+    state, graphs = _graphs_page()
+    shown: list[Wizard] = []
+    state.show_wizard = shown.append
+    _type(state, "k*x")
+    state.key_event("Enter")
+    state.close_form()
+    state.escape_wizard(shown[-1])
+    reopened = graphs_of(loads(dumps(state.document)).current)
+    assert reopened is not None
+    assert reopened.slider_offer is None
+    assert reopened.functions[0].expression == "k*x"
+    _type(state, "x^2")
+    state.key_event("Enter")
+    assert graphs.slider_offer is None
+    assert graphs.undo()
+    assert graphs.slider_offer is None
+
+
+def test_a_name_set_by_a_queued_op_is_defined_in_the_browser() -> None:
+    """Review: at load in the browser a variable set by a Notes Math Box or another page's
+    slider is still queued; it counts as defined, so no slider is offered for it."""
+    remote = RemoteSession(0)
+    remote.outbox.append(graph_calc_op(1000, "a:=5"))
+    remote.outbox.append(store_op({"b": 2.0}))
+    remote.outbox.append(eval_op("3→Cc", approximate=False))
+    remote.outbox.append(eval_op("Define g(x)=x^2", approximate=False))
+    assert remote.is_defined("a")
+    assert remote.is_defined("b")
+    assert remote.is_defined("cc")
+    assert remote.is_defined("g")
+    assert not remote.is_defined("d")
+    graphs = Graphs(remote)
+    graphs.submit(0, "a*x+b+cc", offer=True)
+    assert graphs.slider_offer is None
+    remote.outbox.append({"op": "new_problem"})
+    assert not remote.is_defined("a")  # a new Problem starts with nothing
