@@ -3640,9 +3640,12 @@ def _generators(variable: Raw | None) -> tuple[Raw, ...]:
 
 
 def polynomial_division(left: Raw, right: Raw, variable: Raw | None) -> tuple[Raw, Raw] | None:
-    """`polyQuotient` and `polyRemainder`; None when they are not polynomials."""
+    """`polyQuotient` and `polyRemainder`; None when they are not polynomials. Two numbers
+    divide exactly: `polyQuotient(5,2)` is 5/2, its remainder 0."""
     if right == 0 or not _is_polynomial(left, variable) or not _is_polynomial(right, variable):
         return None
+    if variable is None and not left.free_symbols and not right.free_symbols:
+        return left / right, sp.Integer(0)
     try:
         quotient, remainder = sp.div(sp.expand(left), sp.expand(right), *_generators(variable))
     except sp.PolynomialError:
@@ -3651,7 +3654,10 @@ def polynomial_division(left: Raw, right: Raw, variable: Raw | None) -> tuple[Ra
 
 
 def _is_polynomial(raw: Raw, variable: Raw | None) -> bool:
-    """A polynomial in `variable`, or in every symbol it has when none is given."""
+    """A polynomial in `variable`, or in every symbol it has when none is given. An equation
+    is not one, and nor is a variable that is not a name (`x=2`)."""
+    if not isinstance(raw, sp.Expr) or (variable is not None and not variable.is_Symbol):
+        return False
     symbols = (variable,) if variable is not None else tuple(raw.free_symbols)
     return bool(raw.is_polynomial(*symbols)) and not raw.has(sp.Function)
 
@@ -3666,6 +3672,8 @@ def polynomial_gcd(left: Raw, right: Raw) -> Raw | None:
 
 
 def _polynomial(raw: Raw, variable: Raw | None) -> sp.Poly | None:
+    if not _is_polynomial(raw, variable):
+        return None
     try:
         return sp.Poly(sp.expand(raw), *_generators(variable))
     except sp.PolynomialError, sp.GeneratorsNeeded:
@@ -3694,19 +3702,27 @@ def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
     return sp.Integer(poly.total_degree() if variable is None else poly.degree(variable))
 
 
-def matrix_ref(rows: list[list[Raw]]) -> list[list[Raw]]:
+def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list[Raw]]:
     """Row echelon form as the Nspire gives it: down each column the row with the largest
     entry in size is swapped up (partial pivoting), its row divided to make the entry 1, and
-    the entries below cleared."""
+    the entries below cleared.
+
+    A matrix with a decimal in it is worked in decimals, and an entry smaller in size than
+    the tolerance counts as zero (the Reference Guide's Tol): `tolerance` if given, else
+    5ᴇ-14 times the larger dimension times the row norm. So a residue such as 1ᴇ-16 left by
+    rounding is not taken as a pivot. An exact matrix is worked exactly, with no tolerance."""
     matrix = sp.Matrix(rows)
     height, width = matrix.shape
+    smallest = _ref_tolerance(matrix, tolerance)
+    if smallest is not None:
+        matrix = matrix.applyfunc(sp.N)
     top = 0
     for column in range(width):
         if top >= height:
             break
         sizes = [(_size(matrix[row, column]), row) for row in range(top, height)]
         best, pivot = max(sizes, key=lambda pair: pair[0])
-        if best == 0:
+        if best == 0 or (smallest is not None and best <= smallest):
             continue
         matrix.row_swap(top, pivot)
         matrix[top, :] = matrix[top, :] / matrix[top, column]
@@ -3715,7 +3731,21 @@ def matrix_ref(rows: list[list[Raw]]) -> list[list[Raw]]:
                 sp.simplify
             )
         top += 1
+    if smallest is not None:
+        matrix = matrix.applyfunc(lambda cell: sp.Integer(0) if _size(cell) <= smallest else cell)
     return matrix.tolist()
+
+
+def _ref_tolerance(matrix: sp.Matrix, tolerance: Raw | None) -> float | None:
+    """The size below which `matrix_ref` takes an entry as zero; None to work exactly (no
+    decimal in the matrix, or a symbol in it)."""
+    if not matrix.has(sp.Float) or matrix.free_symbols:
+        return None
+    if tolerance is not None:
+        return _size(tolerance)
+    height, width = matrix.shape
+    row_norm = max(sum(_size(cell) for cell in matrix.row(row)) for row in range(height))
+    return 5e-14 * max(height, width) * row_norm
 
 
 def _size(raw: Raw) -> float:
