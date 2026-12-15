@@ -287,7 +287,7 @@ class SpreadsheetView:
             self.graph_stack.controls = []
             return
         size = host.plan.px(12) if host.device else 13
-        scene = plot.scene(width, height, label_size=size)
+        scene = charts.numbered(plot, width, height, label_size=size)
         colours = host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
