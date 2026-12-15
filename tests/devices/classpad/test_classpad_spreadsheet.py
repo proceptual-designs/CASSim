@@ -26,7 +26,7 @@ from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.ui.app import APP_LABELS, SHEET_APP, ClassPadApp
-from cassim.graph.scene import Label
+from cassim.graph.scene import Align, Label
 
 # ---- names and references ---------------------------------------------------------------------
 
@@ -131,10 +131,12 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     assert shown(app, "D1") == "8"
     type_cell(app, "E1", "=D1+1")
     assert shown(app, "E1") == "9"
-    type_cell(app, "E2", "=1+")  # a syntax error
-    assert shown(app, "E2") == model.ERROR
-    type_cell(app, "E3", "=E2*2")
+    type_cell(app, "E2", "=ln(0)")  # worked out as an error
+    assert shown(app, "E2") in (model.ERROR, "Undefined")
+    type_cell(app, "E3", '=1+"a"*{1,2}^{1,2,3}')  # an error from the engine
     assert shown(app, "E3") == model.ERROR
+    type_cell(app, "E4", "=E3*2")
+    assert shown(app, "E4") == model.ERROR
     type_cell(app, "F1", '=cellif(B1>=5,"Big","Small","Small")')
     assert shown(app, "F1") == "Small"
 
@@ -479,3 +481,25 @@ def test_a_key_typed_on_a_selected_cell_replaces_its_entry() -> None:
     app.press(kb.Key("EXE", action=kb.EXE))
     run(app)
     assert shown(app, "A1") == "12"
+
+
+def test_a_syntax_error_is_refused_and_a_self_reference_is_ref() -> None:
+    """ClassPad check 5 AL7: `=1+` gives an Invalid Syntax dialog and is not stored; `=C1` in
+    C1 and a cell that uses it show #REF; `=A3` with text in A3 shows the text."""
+    app = opened()
+    view = app.sheet
+    shell: Any = app.shell
+    type_cell(app, "A1", "=1+")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
+    assert (0, 0) not in view.sheet.cells
+    assert (view.cursor.key, view.line.value) == ((0, 0), "=1+")  # the box keeps it
+    type_cell(app, "C1", "=C1")
+    type_cell(app, "C2", "=C1+1")
+    assert [shown(app, "C1"), shown(app, "C2")] == [model.REF, model.REF]
+    type_cell(app, "A3", "abc")
+    type_cell(app, "C3", "=A3")
+    assert shown(app, "C3") == "abc"
+    scene = model.sheet_scene(view.sheet, view.cursor, 300, 200)
+    refs = [s for s in scene.layers[1].shapes if isinstance(s, Label) and s.text == model.REF]
+    assert refs
+    assert all(s.align == Align.RIGHT for s in refs)

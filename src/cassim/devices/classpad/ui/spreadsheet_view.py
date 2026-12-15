@@ -17,12 +17,14 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
+from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
+from cassim.devices.classpad.dialect.errors import MESSAGES
 from cassim.devices.classpad.menus import READY, Choice
 from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
 
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
 
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
+SYNTAX = MESSAGES[SYNTAX_CODE]  # Invalid Syntax
 FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
 ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
@@ -324,14 +327,24 @@ class SpreadsheetView:
 
     def exe(self) -> None:
         """EXE or ✓: the box into the selected cell, the sheet worked out, the cursor down
-        (Options' Cursor Movement, Down [TBC] AL6)."""
+        (Options' Cursor Movement, Down: ClassPad check 5 AL6)."""
         if self.host.calculator.busy:
             return
         key = self.cursor.key
-        self.sheet.put(key, model.closed((self.line.value or "").strip()))
+        self.host.page.run_task(self.store, key, model.closed((self.line.value or "").strip()))
+
+    async def store(self, key: model.Key, entry: str) -> None:
+        """`entry` into the cell at `key`, unless it has a syntax error: then an Invalid Syntax
+        dialog, and the box keeps it (ClassPad check 5 AL7)."""
+        if entry.startswith("=") or (entry and self.sheet.cell(key).calc):
+            probe = await self.host.calculator.evaluate(model.syntax_probe(entry), keep_ans=True)
+            if probe.error == SYNTAX:
+                self.host.shell.notice(gsolve.ERROR_TITLE, probe.error)
+                return
+        self.sheet.put(key, entry)
         self.cursor.go((key[0], key[1] + 1))
         self._load_line()
-        self.host.page.run_task(self.recalculate_now)
+        await self.recalculate_now()
 
     def press(self, key: kb.Key) -> bool:
         """A device key; False for one left to the app."""
@@ -488,9 +501,9 @@ class SpreadsheetView:
         order, looped = sheet.order()
         for key in order:
             cell = sheet.cells[key]
-            text = None if key in looped else sheet.engine_text(key)
+            text, failed = (None, model.REF) if key in looped else sheet.formula(key)
             if text is None or not text.strip():
-                cell.shown, cell.value = (model.ERROR, None) if text is None else ("", None)
+                cell.shown, cell.value = (failed, None) if text is None else ("", None)
                 continue
             result = await self.host.calculator.evaluate(text, keep_ans=True)
             if result.error:

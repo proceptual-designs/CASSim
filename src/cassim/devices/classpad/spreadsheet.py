@@ -12,10 +12,12 @@ the engine's `when` (p. 241); everything else is the engine's, so a formula's ce
 references are replaced by their values before the engine sees it.
 
 A recalculation goes through the formula and calculation cells in an order where every cell
-comes after the cells it uses; a cell in a loop, or one that uses a cell showing `#ERR`, shows
-`#ERR` (p. 224). Guesses [TBC, emulator rows AL]: an empty cell in a range is left out; an
-empty cell referenced alone is 0; a text cell referenced is its text in quotes; `count`
-counts the cells that are not empty. Nothing here imports Flet or SymPy.
+comes after the cells it uses; a cell that refers to itself (or is in a loop), and one that
+uses it, shows `#REF` (ClassPad check 5 AL7), and a cell whose formula cannot be worked out,
+or that uses one, shows `#ERR` (p. 224). A formula with a syntax error (`=1+`) is refused
+before it is stored (AL7: `syntax_probe`). An empty cell in a range is left out and one
+referenced alone is 0 (AL9); a text cell referenced is its text in quotes. Nothing here
+imports Flet or SymPy.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from cassim.graph.scene import Align, Box, Fill, Label, Layer, Point, Scene, Seg
 COLUMNS = 64  # A to BL (UG p. 219)
 ROWS = 999
 ERROR = "#ERR"
+REF = "#REF"  # a cell that refers to itself, or uses one that does (ClassPad check 5 AL7)
 type Key = tuple[int, int]  # (column, row), both from 0
 
 _REF = r"(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,2})"
@@ -169,16 +172,21 @@ class Spreadsheet:
     def engine_text(self, key: Key) -> str | None:
         """A worked-out cell's entry as the engine reads it: references replaced by values,
         `row`, `col` and `count` worked out, `cellif` as `when`. None when it uses a
-        cell showing #ERR."""
+        cell showing #ERR or #REF."""
+        return self.formula(key)[0]
+
+    def formula(self, key: Key) -> tuple[str | None, str]:
+        """(`engine_text`, "") or, when the cell uses one showing #ERR or #REF, (None, what
+        this cell shows: #REF if any it uses shows #REF, else #ERR)."""
         cell = self.cell(key)
         text = cell.entry[1:] if cell.entry.startswith("=") else cell.entry
         try:
             text = _cell_functions(text, self)
             text = RANGE.sub(self._range_text, text)
             text = REFERENCE.sub(self._reference_text, text)
-        except _UsesError:
-            return None
-        return _cellif(text)
+        except _UsesError as error:
+            return None, error.shown
+        return _cellif(text), ""
 
     def _reference_text(self, match: re.Match[str]) -> str:
         key = parse_cell(match.group(0))
@@ -187,8 +195,8 @@ class Spreadsheet:
         cell = self.cells.get(key)
         if cell is None or not cell.entry.strip():
             return "0"
-        if cell.shown == ERROR:
-            raise _UsesError
+        if cell.shown in FAILED:
+            raise _UsesError(cell.shown)
         if cell.value is None:
             return '"' + cell.shown.replace('"', "") + '"'
         return f"({cell.value})"
@@ -202,8 +210,8 @@ class Spreadsheet:
             cell = self.cells.get(key)
             if cell is None or not cell.entry.strip():
                 continue
-            if cell.shown == ERROR:
-                raise _UsesError
+            if cell.shown in FAILED:
+                raise _UsesError(cell.shown)
             items.append(cell.value if cell.value is not None else f'"{cell.shown}"')
         return "{" + ",".join(items) + "}"
 
@@ -228,7 +236,23 @@ class Spreadsheet:
 
 
 class _UsesError(Exception):
-    """A formula uses a cell showing #ERR."""
+    """A formula uses a cell showing #ERR or #REF (`shown`), or a cell function is wrong."""
+
+    def __init__(self, shown: str = ERROR) -> None:
+        super().__init__(shown)
+        self.shown = shown
+
+
+FAILED = (ERROR, REF)
+
+
+def syntax_probe(entry: str) -> str:
+    """A formula (or a calculation cell's entry) with every reference as 0 and every range as
+    {0}, for the engine to check its syntax before the cell is stored (ClassPad check 5 AL7:
+    `=1+` is refused with Invalid Syntax and not stored)."""
+    text = entry[1:] if entry.startswith("=") else entry
+    text = RANGE.sub("{0}", text)
+    return _cellif(REFERENCE.sub("0", text))
 
 
 def closed(entry: str) -> str:
@@ -434,7 +458,7 @@ def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: f
         left = head_w + at_c * column_w
         y = (at_r + 1) * row_h + 2 * scale
         text = fitted(cell.shown, room)
-        if cell.value is not None or cell.shown == ERROR:
+        if cell.value is not None or cell.shown in FAILED:
             cells.append(Label(left + column_w - 3 * scale, y, text, size, "ink", Align.RIGHT))
         else:
             cells.append(Label(left + 3 * scale, y, text, size, "ink"))
