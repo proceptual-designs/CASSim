@@ -43,14 +43,22 @@ from cassim.device.lessons import (
     same_entry,
     typed_so_far,
 )
-from cassim.devices.classpad import document, gsolve, lessons, number_table
+from cassim.devices.classpad import document, gsolve, lessons, number_table, spreadsheet
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from cassim.devices.classpad import menus
     from cassim.devices.classpad.ui.app import ClassPadApp
+    from cassim.devices.classpad.ui.financial_view import FinancialView
+    from cassim.devices.classpad.ui.sequence_view import SequenceView
+    from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
+    from cassim.devices.classpad.ui.statistics_view import StatisticsView
+
+    type OtherView = StatisticsView | SequenceView | SpreadsheetView | FinancialView
 
 PROGRESS_KEY = "tutorials"  # under the ClassPad's own storage prefix
 BESIDE_MIN = 760  # px of window width from which the panel sits beside the device
@@ -66,8 +74,14 @@ _MOVES = ("Arrow", "Home", "End", "shift+Arrow", "shift+Home", "shift+End", "ctr
 # The session reads an entry with the computer's operators; the keys and the panel show the
 # device's. The device shows / for ÷ (ClassPad tutorials check, CT1 and CT4).
 _DEVICE_CHARS = {"*": "×", "-": "−"}
-# The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`)
+# The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
+# with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
+OTHERS = frozenset({"statistics", "financial", "sequence", "spreadsheet"})
+# The icon panel's keys that leave another application: refused unless the step wants them
+_LEAVES = frozenset({kb.MENU, kb.MAIN, kb.SETTINGS})
+# A dialog's buttons that go ahead as OK does (a wizard's Next >>)
+_GO_AHEAD = ("OK", "Next >>")
 # The taps that open a dialog a lesson fills in
 _OPENERS = frozenset({"View Window", "Table input"})
 
@@ -131,6 +145,22 @@ def _close(numbers: tuple[float, ...], text: str) -> bool:
     )
 
 
+def to_places(got: str, wanted: str) -> bool:
+    """Whether `got` is `wanted`, as text or as a number rounded to the decimal places
+    `wanted` is written to (`-1876.04` for -1876.040439): the checks on another application's
+    numbers, which show ten figures."""
+    got, wanted = plain(got), plain(wanted)
+    if got == wanted:
+        return True
+    try:
+        have = float(got.replace("ᴇ", "e").replace("−", "-"))
+        want = float(wanted.replace("ᴇ", "e").replace("−", "-"))
+    except ValueError:
+        return False
+    places = len(wanted.partition(".")[2]) if "e" not in wanted.lower() else 12
+    return abs(have - want) <= 0.5 * 10.0**-places + 1e-12 * max(1.0, abs(want))
+
+
 def _solutions(text: str) -> list[tuple[str, float]] | None:
     """`{x=1,x=-1.5}` as sorted (name, value) pairs; None unless every part is a number."""
     if not (text.startswith("{") and text.endswith("}")):
@@ -173,6 +203,15 @@ def find_key(app: ClassPadApp, label: str) -> kb.Key | None:
     return next((key for row in rows for key in row if key.label == label), None)
 
 
+def _first_app(pages: tuple[str, ...]) -> str:
+    """The application a lesson starts in: another application `Start.pages` names, else
+    Graph & Table for `graph`, else Main."""
+    other = next((page for page in pages if page in OTHERS), None)
+    if other is not None:
+        return other
+    return GRAPH if lessons.GRAPH_PAGE in pages else MAIN
+
+
 class LessonRun:
     """One lesson open on the app: the app's gate, and the session's view of the calculator."""
 
@@ -209,7 +248,10 @@ class LessonRun:
         ):
             act = wanted
         types = not key.action or key.action in _EDITS
-        return self._judge(act, types=types, harmless=key.action in _HARMLESS)
+        harmless = key.action in _HARMLESS
+        if self.app.app_name in OTHERS:  # another application's keys move, type and store
+            harmless = key.action not in _LEAVES
+        return self._judge(act, types=types, harmless=harmless)
 
     def allow_computer(self, name: str) -> bool:
         """A computer's key, by its name (`Enter`, `ArrowLeft`, `a`, `ctrl+v`)."""
@@ -250,9 +292,12 @@ class LessonRun:
             self._filled = []
         return self._judge(Tap(name), types=False, harmless=False)
 
-    def chose(self, path: tuple[str, ...]) -> bool:
-        """An item of the Graph window's menus, by its path (`Analysis`, `G-Solve`, `Root`)."""
-        return self._judge(Menu(path), types=False, harmless=False)
+    def chose(self, path: tuple[str, ...], *, types: bool = False) -> bool:
+        """An item of the Graph window's menus, by its path (`Analysis`, `G-Solve`, `Root`), or
+        of another application's (`Calc`, `One-Variable`); one that types (`n,aₙ`, `aₙ`) is
+        typing."""
+        self._filled = []  # a dialog it opens starts with none of its fields done
+        return self._judge(Menu(path), types=types, harmless=False)
 
     def filled(self, values: dict[str, str]) -> None:
         """A field of the open dialog changed: each field the route wants next that now
@@ -280,7 +325,12 @@ class LessonRun:
                     f"Put {literal(missing.text)} in {literal(field_name(missing.field))}."
                 )
                 return False
-        return self._judge(Tap("OK"), types=False, harmless=False)
+        wanted = session.next_act
+        act = wanted if isinstance(wanted, Tap) and wanted.target in _GO_AHEAD else Tap("OK")
+        allowed = self._judge(act, types=False, harmless=False)
+        if allowed:
+            self._filled = []  # the next dialog (a wizard's next page) starts afresh
+        return allowed
 
     def cancelled(self) -> None:
         """Cancel in the open dialog, as Esc: back to the step that opened it."""
@@ -309,6 +359,8 @@ class LessonRun:
         """The entry line as EXE would send it: an operator first works on `ans`."""
         if self.app.app_name == GRAPH:  # the Graph Editor's selected line
             return self.app.field.value or ""
+        if (view := self._view()) is not None:  # the box or line it types in
+            return view.lesson_entry()
         text = self.app.entry_text()
         if text[:1] and text[0] in CLASSPAD.syntax.ans_before:
             return "ans" + text
@@ -337,6 +389,8 @@ class LessonRun:
 
     def after_cursor(self) -> str:
         app = self.app
+        if app.app_name in OTHERS:
+            return ""  # another application types at the end of its box
         if app.line_input or app.app_name == GRAPH:
             return (app.field.value or "")[max(app.selection) :]
         return app.entry2d.around_selection()[2]
@@ -385,8 +439,85 @@ class LessonRun:
             return plain(self._readout()) == plain(value)
         if name in {function.name for function in app.graph.functions}:
             return same_entry(app.graph.named(name).expression, value)
+        others: dict[str, Callable[[str], bool]] = {
+            "stat": self._report_row,
+            "plot": self._plot,
+            "box": self._box,
+            "term": self._term,
+            "sheet": self._sheet,
+        }
+        if name in others:
+            return others[name](value)
+        if lessons.LIST.fullmatch(name):
+            return self._list(name) == plain(value)
         msg = f"no check named {name!r}"
         raise LookupError(msg)
+
+    # -- the other applications' checks (`lessons` lists them) ----------------------------------
+
+    def _view(self) -> OtherView | None:
+        return self.app._other_view()
+
+    def _list(self, name: str) -> str:
+        """A Stat Editor list's items as `{1,2,3}`, as the engine keeps them."""
+        items = self.app.stat.editor.column_items(name)
+        return plain("{" + ",".join(items) + "}")
+
+    def _report_row(self, value: str) -> bool:
+        """`x̄=24`: a row of the results showing, the Stat Editor's or the Spreadsheet's."""
+        label, _, wanted = value.partition("=")
+        app = self.app
+        report = app.sheet.report if app.app_name == "spreadsheet" else app.stat.report
+        if report is None:
+            return False
+        rows = dict(report.rows)
+        return label.strip() in rows and to_places(rows[label.strip()], wanted)
+
+    def _plot(self, value: str) -> bool:
+        """A graph drawn in the application showing, of this kind: a StatGraph's type
+        (`Histogram`, `MedBox`), the Sequence graph's (`connect`, `plot`) or a Spreadsheet
+        chart's (`Scatter`)."""
+        app, wanted = self.app, value.strip()
+        if app.app_name == "statistics":
+            plot = app.stat.plot
+            drawn = getattr(plot, "drawn", None) or []
+            return any(item.graph.kind == wanted for item in drawn)
+        if app.app_name == "sequence":
+            return app.seq.graph_on and app.seq.graph.style == wanted
+        if app.app_name == "spreadsheet":
+            return app.sheet.plot is not None and app.sheet.kind == wanted
+        return False
+
+    def _box(self, value: str) -> bool:
+        """`PMT=-1876.04`: a box on the Financial page showing, to the places written."""
+        name, _, wanted = value.partition("=")
+        page = self.app.fin.book.page
+        return page is not None and to_places(page.values.get(name.strip(), ""), wanted)
+
+    def _term(self, value: str) -> bool:
+        """`a5=1276.28` (or `Σa5=...`): line a's term (or sum) at n=5 in the Sequence table
+        made, to the places written."""
+        app = self.app
+        where, _, wanted = value.partition("=")
+        found = lessons.TERM.fullmatch(where.strip())
+        if found is None or not app.seq.table_on:
+            return False
+        sigma, letter, n = found.group(1), found.group(2), int(found.group(3))
+        columns = {column.name: column for column in app.seq.editor.columns()}
+        ns = columns.get("n")
+        column = columns.get(f"{sigma}{letter}ₙ") or columns.get(f"{sigma}{letter}ₙE")
+        if ns is None or column is None or float(n) not in ns.values:
+            return False
+        got = column.values[ns.values.index(float(n))]
+        return got is not None and to_places(repr(got), wanted)
+
+    def _sheet(self, value: str) -> bool:
+        """`B3=21675`: a Spreadsheet cell as it shows, to the places written."""
+        name, _, wanted = value.partition("=")
+        key = spreadsheet.parse_cell(name.strip())
+        if key is None:
+            return False
+        return to_places(self.app.sheet.sheet.cell(key).shown, wanted)
 
     def _cell(self) -> str:
         """The table's selected value in full, as its foot line shows it."""
@@ -412,7 +543,7 @@ class LessonRun:
 
     # -- Show me, and Back's replay -------------------------------------------------------------
 
-    def perform(self, act: Act) -> None:
+    def perform(self, act: Act) -> None:  # noqa: PLR0912 (one way to do each act)
         """Do `act` through the gate, as the student's own: a key pressed, a menu item chosen,
         or the entry line made to read as a typing act asks."""
         app = self.app
@@ -432,8 +563,13 @@ class LessonRun:
                 app.press(key)
             case Menu(path) if path[:1] == (lessons.ANALYSIS,):
                 app.choose_gsolve(lessons.graph_action(path))
+            case Menu(path) if app.app_name in OTHERS:
+                app.choose_other(path)
             case Menu(path):
                 app.insert_command(lessons.menu_item(path))
+            case Type(text) if (view := self._view()) is not None:
+                view.lesson_type(text)
+                self.session.settled()
             case Type(text):
                 app.set_entry_text(text)
                 self.session.settled()
@@ -687,15 +823,30 @@ class Tutorials:
         with the gate on."""
         app = self.app
         lines = {function.name for function in app.graph.functions}
-        if any(name not in lines for name, _ in lesson.start.data):
+        data = lesson.start.data
+        if any(name not in lines and not lessons.LIST.fullmatch(name) for name, _ in data):
             return  # refused before anything of the student's is replaced (review)
         app.gate = None
+        app.close_screen_form()  # a dialog of the lesson's, open at Back or Restart
         settings = basic_format.from_core(PRESETS[lesson.start.course])
-        graphs = tuple(document.Graph(name, value) for name, value in lesson.start.data)
-        await app.open_document(document.Saved(document.UNTITLED, settings, (), graphs=graphs))
+        graphs = tuple(document.Graph(name, value) for name, value in data if name in lines)
+        lists = {name: lessons.items(value) for name, value in data if name not in lines}
+        await app.open_document(
+            document.Saved(
+                document.UNTITLED,
+                settings,
+                (),
+                graphs=graphs,
+                statistics={"lists": lists} if lists else {},
+            )
+        )
         app.lower, app.table_active, app.editor_focused = "graph", False, False
         app.graph_line = "y1"
-        app.show_app(GRAPH if lessons.GRAPH_PAGE in lesson.start.pages else MAIN)
+        stat, sheet = app.stat, app.sheet  # what another application had open goes
+        stat.report = stat.region = stat.previous_curve = None
+        stat.regression = stat.previous_reg = False
+        sheet.report, sheet.plot, sheet.kind = None, None, ""
+        app.show_app(_first_app(lesson.start.pages))
         self.run = LessonRun(app, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
         app.gate = self.run
@@ -770,9 +921,9 @@ class Tutorials:
         assert new is not None
         app.gate = None  # the replay is not the student's: nothing is judged
         for act in todo:
-            if act == Key(lessons.EXE):
+            if act == Key(lessons.EXE) and app.app_name not in OTHERS:
                 await app.exe_now()
-            else:
+            else:  # another application's EXE is its own (it stores a cell, a box, a rule)
                 new.perform(act)
         app.gate = new
         new.session.step, new.session.done_acts, new.session.hint = step, 0, ""
@@ -826,8 +977,8 @@ class Tutorials:
             await asyncio.sleep(STEP_SECONDS / self.shown.progress.speed)
             if token != self.playing or self.run is not run:
                 return
-            if app.busy or session.waiting is Waiting.RESULT:
-                continue  # the engine has not answered yet
+            if app.busy or app.calculator.busy or session.waiting is Waiting.RESULT:
+                continue  # the engine has not answered yet (another application's EXE too)
             if session.waiting is Waiting.DIFFERS:
                 session.go_on()
             act = session.next_act

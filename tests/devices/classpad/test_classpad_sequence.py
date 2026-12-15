@@ -135,6 +135,17 @@ def test_sigma_display_adds_from_the_first_term(calculator: Calculator) -> None:
     assert back.sigma
 
 
+def test_explicit_sigma_display_starts_where_the_formula_is_defined(calculator: Calculator) -> None:
+    """Batch review (FR-CPD-003): aₙE = 1/n is undefined at n = 0, so its running sums start
+    at n = 1 (1, 1.5, 1.8333…) instead of all being Undefined. [TBC] emulator row AP27."""
+    editor = editor_with(calculator, "1/n", (0, 0), tab=model.EXPLICIT, sigma=True, end=3)
+    sums = table(editor)["ΣaₙE"]
+    assert sums[:2] == (1, 1.5)
+    assert sums[2] == pytest.approx(11 / 6)
+    editor.start = 0
+    assert table(editor)["ΣaₙE"][:2] == (None, 1)
+
+
 def test_progression_of_difference_of_example_0604(calculator: Calculator) -> None:
     editor = editor_with(calculator, "2aₙ+1", (1, 0), kind=model.KINDS[1])
     editor.table = model.DIFFERENCE

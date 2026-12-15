@@ -27,7 +27,7 @@ from cassim.devices.classpad import gsolve, number_table
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sequence_editor as model
 from cassim.devices.classpad.graph_table import Scales
-from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.menus import Choice, MenuBar
 from cassim.devices.classpad.statistics import box_text
 from cassim.devices.classpad.statistics import number as typed_number
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
@@ -44,7 +44,7 @@ TABLE_TYPES = "Table types"  # the ▼ beside the table button: the table kinds 
 GRAPH_TYPE = "Type"  # the graph's terms or sums, asked with Σdisplay On (check 5 AK6)
 
 
-def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
+def menu_bar(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
     """The Sequence Editor's menus, after ⚙: Edit, Type, n,aₙ and ◆ (UG p. 125; check 4,
     P10). In n,aₙ the terms ahead of the type's are greyed, as the device has them."""
     terms = [Choice("n", "insert:n")]
@@ -119,7 +119,7 @@ class SequenceView:
             [self.toolbar, self.table_types, self.upper, self.table_box], spacing=4, expand=True
         )
         self.menus: list[ft.SubmenuButton] = []
-        for label, choices in _menus(self.editor.kind):
+        for label, choices in menu_bar(self.editor.kind):
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
             menu.on_open = lambda _: host.menu_shown(1)
             menu.on_close = lambda _: host.menu_shown(-1)
@@ -133,8 +133,31 @@ class SequenceView:
             border=ft.InputBorder.NONE,
             content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
             on_focus=lambda _: self._focused(at, part),
+            on_change=lambda _: self.host.lesson_moved(),
             on_submit=lambda _: self.exe(),
         )
+
+    # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
+
+    def menu_model(self) -> MenuBar:
+        return menu_bar(self.editor.kind)
+
+    def lesson_entry(self) -> str:
+        """The box the cursor is in, as a typing step reads it ("" while EXE's highlight
+        waits to be typed over)."""
+        return "" if self.fresh else self._focused_box().value or ""
+
+    def lesson_type(self, text: str) -> None:
+        self.fresh = False
+        self._focused_box().value = text
+        self.host.refresh()
+
+    def fill(self, name: str, text: str) -> None:
+        del name, text  # the boxes are typed in: `lesson_type`
+
+    def lesson_taps(self) -> dict[str, Callable[[], object]]:
+        """The editor's tabs, Recursive and Explicit."""
+        return {tab: lambda tab=tab: self.show_tab(tab) for tab in model.TABS}
 
     # ---- drawing ------------------------------------------------------------------------------
 
@@ -194,7 +217,7 @@ class SequenceView:
                 padding=ft.Padding.symmetric(horizontal=px(6), vertical=px(2)),
                 border=ft.Border.all(1, theme.chip_edge),
                 bgcolor=theme.screen if tab == editor.tab else theme.chip_edge,
-                on_click=lambda _, tab=tab: self.show_tab(tab),
+                on_click=lambda _, tab=tab: self.host.tap_tool(tab),
             )
             for tab in model.TABS
         ]
@@ -494,7 +517,7 @@ class SequenceView:
         self.table_on = self.graph_on = False
 
     def _remake_menus(self) -> None:
-        for menu, (_, choices) in zip(self.menus, _menus(self.editor.kind), strict=True):
+        for menu, (_, choices) in zip(self.menus, menu_bar(self.editor.kind), strict=True):
             menu.controls = self.host.menu_choices(choices, self.menu)
 
     # ---- the table -----------------------------------------------------------------------------

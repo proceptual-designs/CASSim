@@ -3675,10 +3675,14 @@ def _fourier_of_waves(expression: Raw, variable: Raw, parameter: Raw, b: Raw) ->
 
 def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
     """`getNum` and `getDenom`: over a reduced common denominator, the numerator expanded and
-    the denominator factored (emulator run 12, AN1: `getDenom(x/(x+1)+2/x)` is `x·(x+1)`)."""
+    the denominator factored (emulator run 12, AN1: `getDenom(x/(x+1)+2/x)` is `x·(x+1)`),
+    unless it has a decimal in it: SymPy would give `1.5·x·(0.33333333·x+1.)` (batch review)."""
     numerator, denominator = sp.fraction(sp.together(raw))
     common = sp.gcd(numerator, denominator)
-    return sp.cancel(numerator / common), sp.factor(sp.cancel(denominator / common))
+    denominator = sp.cancel(denominator / common)
+    if not denominator.has(sp.Float):
+        denominator = sp.factor(denominator)
+    return sp.cancel(numerator / common), denominator
 
 
 def denominator_has_variables(raw: Raw) -> bool:

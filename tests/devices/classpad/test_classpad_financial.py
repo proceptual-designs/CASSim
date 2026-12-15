@@ -578,7 +578,7 @@ def test_menu_window_edit_menu_and_reopening_on_the_last_page() -> None:
     """ClassPad check 5 AO1: the menu window lists the 15 calculations with ◁ ▷ greyed and
     the Help and Format tabs below; Edit is Cut, Copy, Paste, Delete, Delete Page, Clear Page,
     Clear All; the app reopens on the last page used."""
-    from cassim.devices.classpad.ui.financial_view import _menus  # noqa: PLC0415
+    from cassim.devices.classpad.ui.financial_view import menu_bar  # noqa: PLC0415
 
     app = opened()
     app.fin.draw()
@@ -590,7 +590,7 @@ def test_menu_window_edit_menu_and_reopening_on_the_last_page() -> None:
     assert isinstance(tabs, ft.Row)
     tab_texts = [c.content for c in tabs.controls if isinstance(c, ft.Container)]
     assert [t.value for t in tab_texts if isinstance(t, ft.Text)] == ["Help", "Format"]
-    edit = dict(_menus())["Edit"]
+    edit = dict(menu_bar())["Edit"]
     assert [c.label for c in edit] == [
         "Cut", "Copy", "Paste", "Delete", "Delete Page", "Clear Page", "Clear All",
     ]  # fmt: skip

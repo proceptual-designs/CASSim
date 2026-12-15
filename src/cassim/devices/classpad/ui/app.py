@@ -888,7 +888,10 @@ class ClassPadApp:
         )
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
         if (view := self._other_view()) is not None:
-            tools = [self._tool(t.label, t.act, icon=t.icon, text=t.text) for t in view.tools()]
+            tools = [
+                self._tool(t.label, self._gated_tool(t.label, t.act), icon=t.icon, text=t.text)
+                for t in view.tools()
+            ]
         elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
@@ -2719,6 +2722,9 @@ class ClassPadApp:
                 if item != "assistant"  # Alg: Assistant is not built
             },
         }
+        if (view := self._other_view()) is not None:  # its toolbar, and its own buttons
+            tools |= {t.label: t.act for t in view.tools() if t.act is not None}
+            tools |= view.lesson_taps()
         tool = tools.get(name)
         if tool is None:
             msg = f"nothing to tap named {name!r}"
@@ -2919,9 +2925,12 @@ class ClassPadApp:
             self._lesson_moved()
 
     def fill_field(self, name: str, text: str) -> None:
-        """Put `text` in the open dialog's field `name` (Show me, and Back's replay)."""
+        """Put `text` in the open dialog's field `name` (Show me, and Back's replay), or in
+        another application's box of that name (Financial's `PV`)."""
         form = self.screen_form
         if form is None:
+            if (view := self._other_view()) is not None:
+                view.fill(name, text)
             return
         form.set(name, text, focus=True)
         self._draw_screen_form()
@@ -3533,8 +3542,44 @@ class ClassPadApp:
     def menu_choices(
         self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
     ) -> list[ft.Control]:
-        """A device menu's items (another application's: Statistics)."""
-        return self._choices(choices, pick)
+        """A device menu's items (another application's: Statistics), each chosen past a
+        lesson's gate (`other_choice`)."""
+        return self._choices(choices, lambda action: self.other_choice(action, pick))
+
+    def other_choice(self, action: str, pick: Callable[[str], None]) -> None:
+        """An item of another application's menus (`action`), if a lesson open lets it: the
+        lesson knows it by its path of labels (`Calc`, `Regression`, `Linear Reg`)."""
+        gate, view = self.gate, self._other_view()
+        if gate is None or view is None:
+            pick(action)
+            return
+        path = menus.path_of(view.menu_model(), action)
+        if not gate.chose(path, types=action.startswith("insert:")):
+            self.refresh()
+            return
+        pick(action)
+        gate.ran()
+        self._lesson_moved()
+
+    def choose_other(self, path: tuple[str, ...]) -> None:
+        """Choose another application's menu item by its path (Show me, and Back's replay)."""
+        view = self._other_view()
+        if view is None:
+            msg = f"no application with a menu {path!r} is showing"
+            raise LookupError(msg)
+        self.other_choice(menus.action_at(view.menu_model(), path), view.menu)
+
+    def lesson_moved(self) -> None:
+        """Another application's typing changed what a lesson looks at."""
+        self._lesson_moved()
+
+    def _gated_tool(
+        self, label: str, act: Callable[[], object] | None
+    ) -> Callable[[], object] | None:
+        """Another application's toolbar button: past a lesson's gate when one is open."""
+        if act is None or self.gate is None:
+            return act
+        return lambda: self.tap_tool(label)
 
     def menu_shown(self, change: int) -> None:
         self._menu_shown(change)
@@ -3553,7 +3598,13 @@ class ClassPadApp:
         """A dialog on the device's screen, for another application (Statistics); `hint` is
         a line above its boxes; a button not OK or Cancel is `other`'s (a wizard's)."""
         form = self._open_screen(
-            title, fields, check, elsewhere=elsewhere, buttons=buttons, other=other
+            title,
+            fields,
+            check,
+            elsewhere=elsewhere,
+            buttons=buttons,
+            other=other,
+            lesson=self.gate is not None,
         )
         if hint:
             form.hint = hint
@@ -4666,13 +4717,14 @@ class ClassPadApp:
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
             return
-        if (view := self._other_view()) is not None and view.press(pressed):
-            return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
             self.refresh()  # the panel says which key the step wants
             return
-        if pressed.action or not self._value_key(pressed.text):  # else Enter Value opened
+        view = self._other_view()
+        if view is not None and view.press(pressed):
+            pass  # another application's key (Statistics, Financial, ...)
+        elif pressed.action or not self._value_key(pressed.text):  # else Enter Value opened
             self._press(pressed)
         if gate is not None:
             gate.ran()

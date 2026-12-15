@@ -27,7 +27,7 @@ from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.dialect.errors import MESSAGES
-from cassim.devices.classpad.menus import READY, Choice
+from cassim.devices.classpad.menus import READY, Choice, MenuBar
 from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
 
 if TYPE_CHECKING:
@@ -316,6 +316,28 @@ class SpreadsheetView:
     def _touched(self) -> None:
         """The box has been typed in, so the next key adds to it."""
         self.fresh = False
+        self.host.lesson_moved()
+
+    # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
+
+    def menu_model(self) -> MenuBar:
+        return MENUS
+
+    def lesson_entry(self) -> str:
+        """The edit box, as a typing step reads it ("" while it holds the cell's entry
+        untouched, which a key types over)."""
+        return "" if self.fresh else self.line.value or ""
+
+    def lesson_type(self, text: str) -> None:
+        self.line.value = text
+        self.fresh = False
+        self.host.refresh()
+
+    def fill(self, name: str, text: str) -> None:
+        del name, text  # the edit box is typed in: `lesson_type`
+
+    def lesson_taps(self) -> dict[str, Callable[[], object]]:
+        return {}
 
     async def _focus(self) -> None:
         """The edit box takes a computer's typing, the caret at its end (focusing a field in
