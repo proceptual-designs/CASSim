@@ -586,6 +586,15 @@ class Frame:
         """Whether the box is in view: always beside a device; over one, when revealed."""
         return self.beside or self.revealed
 
+    def tuck(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5): over the device, slide the box out to its tab,
+        as its own tuck button does; the lesson goes on. False when it was not in view over
+        the device (beside one it covers nothing, and Back goes on to Home)."""
+        if not self.visible or self.beside or not self.revealed:
+            return False
+        self.reveal(False)
+        return True
+
     # -- the grip ---------------------------------------------------------------------------
 
     def _drag_start(self, event: ft.DragStartEvent) -> None:
