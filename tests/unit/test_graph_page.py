@@ -7,7 +7,13 @@ import pytest
 
 from cassim.core.session import Session
 from cassim.device.editor import Kind, Template, format_target
-from cassim.device.engine import EngineCore, EngineError, RemoteSession, graph_compile_op
+from cassim.device.engine import (
+    UNDEFINED_NAME,
+    EngineCore,
+    EngineError,
+    RemoteSession,
+    graph_compile_op,
+)
 from cassim.device.keys import Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Wizard
@@ -440,7 +446,8 @@ def test_graph_compile_is_checked_and_returns_expression_errors() -> None:
     reply = engine.apply(0, [graph_compile_op("f1", "x+z")])
     assert reply["graph_compiles"] is not None
     assert reply["graph_compiles"][0]["source"] is None
-    assert "only use the variable" in (reply["graph_compiles"][0]["error"] or "")
+    # CASSim's words, with no internal parameter name in them (run 12 AE3)
+    assert reply["graph_compiles"][0]["error"] == UNDEFINED_NAME
     with pytest.raises(EngineError, match="invalid graph function name"):
         engine.apply(0, [{"op": "graph_compile", "name": "bad", "expression": "x"}])
 

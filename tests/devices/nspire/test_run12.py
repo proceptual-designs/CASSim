@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.pages import graph_sliders
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
 from cassim.devices.nspire.pages.graphs import Graphs
@@ -65,3 +66,23 @@ def test_sliders_are_not_stacked_each_new_one_covers_the_last() -> None:
     places = {slider.variable: slider.place for slider in graphs.sliders}
     insert, offer = graph_sliders.SPOTS["insert"], graph_sliders.SPOTS["offer"]
     assert places == {"v1": insert, "v2": insert, "c": offer, "d": offer}
+
+
+def test_a_function_with_an_unticked_slider_name_is_silently_not_drawn() -> None:
+    """Run 12 AE3: `a*x+b` with only a's slider made: no error anywhere, f1 not drawn, its
+    entry still ticked; in the browser too, where the engine compiles it."""
+    state, graphs = _graphs_page()
+    _type(state, "a*x+b")
+    state.key_event("Enter")
+    state.finish_form({"a": "1", "b": "0"})
+    entry = graphs.functions[0]
+    assert (entry.compiled, entry.error, entry.visible) == (None, "", True)
+    assert not graphs.entry_visible  # no error holds the entry line open
+
+    session, engine = RemoteSession(0), EngineCore()
+    remote = Graphs(session)
+    remote.submit(0, "c*x+d")
+    sent = session.take()
+    session.accept(sent, engine.apply(0, sent))
+    remote.update()
+    assert (remote.functions[0].compiled, remote.functions[0].error) == (None, "")

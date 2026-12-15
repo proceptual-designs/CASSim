@@ -320,8 +320,9 @@ def tick(graphs: Graphs) -> None:
 
 
 def _create(graphs: Graphs, index: int, names: list[str]) -> None:
-    """OK on `Create sliders`: a slider for each name ticked, then the function drawn (an
-    unticked name leaves it undefined, and the function's error says so)."""
+    """OK on `Create sliders`: a slider for each name ticked, then the function drawn. An
+    unticked name stays undefined, and the function is then not drawn, with no error shown
+    (emulator run 12, AE3)."""
     graphs.slider_offer = None
     for name in names:
         if find(graphs, name) is None:

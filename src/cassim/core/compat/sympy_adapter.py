@@ -573,6 +573,11 @@ _GRAPH_BINARY_OPERATORS = {
 }
 
 
+class GraphNameError(ValueError):
+    """A graph's expression has a name with no value: the graph is not drawn, and no error is
+    shown (emulator run 12, AE3: `a·x+b` with b undefined)."""
+
+
 class _GraphMathPrinter:
     def __init__(
         self, variable: Raw, second: Raw | None = None, more: tuple[Raw, ...] = ()
@@ -626,7 +631,7 @@ class _GraphMathPrinter:
             )
         if raw.is_Symbol:
             msg = f"graph expressions may only use the variable {self.variable}"
-            raise ValueError(msg)
+            raise GraphNameError(msg)
         return None
 
     def _relation(self, raw: Raw) -> str | None:
