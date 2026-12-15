@@ -433,3 +433,34 @@ def test_a_copied_formula_with_an_exponent_graphs() -> None:
     assert "ᴇ-" in app.graph.named("y1").expression
     type_entry(app, "approx(y1(2003))")
     assert app.area.pairs[-1].text.startswith("115.76")
+
+
+def fix_two(app: ClassPadApp) -> None:
+    page: Any = app.page
+    app.settings_action("basic_format")
+    dialog = page.dialogs[-1]
+    number, _angle, _complex, decimal_box = dialog.content.controls[:4]
+    decimal_box.value, number.value = True, "fix2"
+    dialog.actions[-1].on_click(None)
+
+
+def test_the_stat_editor_keeps_full_values_under_a_rounding_number_format() -> None:
+    """Review fix: Fix 2 rounded the cells' items, and editing a cell or Cal wrote the rounded
+    values back to the list (FR-STAT-001)."""
+    app = started()
+    fix_two(app)
+    type_entry(app, "{1.23456,2.5}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.editor.items["list1"] == ["1.23456", "2.5"]
+    assert app.stat.editor.shown_item("list1", 0) == "1.23"  # the cell as Fix 2 shows it
+    assert model.numbers(app.stat.editor.items["list1"]) == [Fraction("1.23456"), Fraction(5, 2)]
+    app.stat.tap(0, 1)
+    type_cell(app, "7.891")
+    app.stat.tap(1, CAL)
+    type_cell(app, "list1*2")
+    assert app.stat.editor.items["list2"] == ["2.46912", "15.782"]
+    type_entry(app, "list1[1]")
+    assert app.area.pairs[-1].full == "1.23456"
+    report = model.calculate(app.stat.editor, model.ONE_VARIABLE, {"xlist": "list1"})
+    assert dict(report.rows)["Σx"] != "9.12"  # 9.12456, shown by Statistics' own rounding

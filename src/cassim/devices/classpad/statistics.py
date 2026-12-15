@@ -41,11 +41,12 @@ _BARE_ROOT = re.compile(r"√(\d+(?:\.\d+)?|[A-Za-zπ])")
 
 @dataclass
 class StatEditor:
-    """The columns shown, what each holds (the engine's text for each item), and the cell the
-    cursor is on."""
+    """The columns shown, what each holds (the engine's text for each item at full precision,
+    and as the Number Format shows it), and the cell the cursor is on."""
 
     names: list[str] = field(default_factory=lambda: list(LISTS))
-    items: dict[str, list[str]] = field(default_factory=dict)
+    items: dict[str, list[str]] = field(default_factory=dict)  # worked out and stored from
+    shown: dict[str, list[str]] = field(default_factory=dict)  # drawn in the cells
     column: int = 0
     row: int = 0  # a data row from 0; NAME or CAL for the rows above and below
     first: int = 0  # the leftmost column shown
@@ -58,6 +59,24 @@ class StatEditor:
 
     def column_items(self, name: str) -> list[str]:
         return self.items.get(name, [])
+
+    def shown_item(self, name: str, row: int) -> str:
+        """A cell's text as the Number Format shows it (its full item if not known)."""
+        items, shown = self.column_items(name), self.shown.get(name, [])
+        if len(shown) != len(items):
+            shown = items
+        return shown[row] if 0 <= row < len(shown) else ""
+
+    def keep(self, name: str, result_text: str, result_full: str) -> list[str] | None:
+        """The engine's list `name` kept: its items at full precision for working out and
+        storing, and as shown for the cells. None if the result is not a list."""
+        items = items_of(result_full or result_text)
+        if items is None:
+            return None
+        shown = items_of(result_text)
+        self.items[name] = items
+        self.shown[name] = shown if shown is not None and len(shown) == len(items) else items
+        return items
 
     def move(self, *, down: int = 0, across: int = 0) -> None:
         """The cursor keys: down past the last item to the empty cell after it (where a new
@@ -107,6 +126,7 @@ class StatEditor:
         else:
             items[self.row] = text
         self.items[self.name] = items
+        self.shown.pop(self.name, None)  # the cells show the items until they are stored
         self.row += 1
         return items
 
@@ -117,6 +137,7 @@ class StatEditor:
             return None
         del items[self.row]
         self.items[self.name] = items
+        self.shown.pop(self.name, None)  # the cells show the items until they are stored
         return items
 
     def insert_cell(self) -> list[str] | None:
@@ -126,6 +147,7 @@ class StatEditor:
             return None
         items.insert(self.row, "0")
         self.items[self.name] = items
+        self.shown.pop(self.name, None)  # the cells show the items until they are stored
         return items
 
     def rename(self, name: str) -> str | None:
