@@ -1268,6 +1268,51 @@
       }
     },
     {
+      "id": "slider-family",
+      "title": "Explore a family of graphs with a slider",
+      "category": "Graphs",
+      "course": ["methods"],
+      "problem": "Graph f1(x) = a·x² and use a slider for a to see how a changes the parabola.",
+      "start": {"pages": ["graphs"]},
+      "steps": [
+        {
+          "say": "Type a*x^2 in the entry line and press [enter].",
+          "do": [{"type": "a*x^2"}, {"key": "enter"}],
+          "done": {"holds": "form=Create sliders"},
+          "why": "a has no value yet, so the calculator offers to make a slider for it."
+        },
+        {
+          "say": "a is ticked: press OK.",
+          "do": [{"tap": "OK"}],
+          "done": {"holds": "graph:f1 & slider:a=1"},
+          "why": "The slider starts at a = 1 and runs from −5 to 5, so the graph is y = x²."
+        },
+        {
+          "say": "Drag the slider to the right, to a = 2.",
+          "do": [{"tap": "Slider ▶"}],
+          "done": {"holds": "slider:a=2"},
+          "why": "The graph is drawn again as the slider moves. A larger a makes the parabola narrower."
+        },
+        {
+          "say": "Now drag the slider to the left, to a = −1.",
+          "do": [{"tap": "Slider ◀"}, {"tap": "Slider ◀"}, {"tap": "Slider ◀"}],
+          "done": {"holds": "slider:a=-1"},
+          "why": "When a is negative the parabola opens downwards. Every graph in the family goes through (0, 0)."
+        }
+      ],
+      "challenge": {
+        "problem": "Graph f1(x) = a·x² with a slider, then set a to 0. What does the graph become?",
+        "check": "graph:f1 & slider:a=0",
+        "answer": [
+          {"type": "a*x^2"},
+          {"key": "enter"},
+          {"tap": "OK"},
+          {"tap": "Slider ◀"}
+        ],
+        "hint": "With a = 0 every value of f1 is 0, so the graph lies along the x-axis."
+      }
+    },
+    {
       "id": "normal-binomial",
       "title": "Normal and binomial probabilities",
       "category": "Probability",
@@ -1633,6 +1678,310 @@
       }
     },
     {
+      "id": "row-reduce-a-matrix",
+      "title": "Simultaneous equations with a matrix",
+      "category": "Matrices",
+      "course": ["general", "specialist"],
+      "problem": "Solve x + y + z = 6, 2x − y + z = 3 and x + 2y − z = 2 by row-reducing the augmented matrix.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type m:= in the entry line.",
+          "do": [{"type": "m:="}],
+          "done": {"entry": "m:="},
+          "why": ":= is [ctrl] then the templates key. The matrix will be stored as m."
+        },
+        {
+          "say": "Press [menu], then choose Matrix & vector, Create, Matrix.",
+          "do": [{"key": "menu"}, {"menu": ["Matrix & vector", "Create", "Matrix…"]}],
+          "done": {"holds": "form=Create a matrix"}
+        },
+        {
+          "say": "Set Number of rows to 3 and Number of columns to 4, then press OK.",
+          "do": [
+            {"fill": "Number of rows", "text": "3"},
+            {"fill": "Number of columns", "text": "4"},
+            {"tap": "OK"}
+          ],
+          "why": "One row for each equation: the three coefficients, then the number on the right."
+        },
+        {
+          "say": "Type the rows, pressing [tab] after each number: 1, 1, 1, 6, then 2, −1, 1, 3, then 1, 2, −1, 2. Then press [enter].",
+          "do": [
+            {"type": "1"}, {"key": "tab"}, {"type": "1"}, {"key": "tab"}, {"type": "1"}, {"key": "tab"}, {"type": "6"}, {"key": "tab"},
+            {"type": "2"}, {"key": "tab"}, {"type": "-1"}, {"key": "tab"}, {"type": "1"}, {"key": "tab"}, {"type": "3"}, {"key": "tab"},
+            {"type": "1"}, {"key": "tab"}, {"type": "2"}, {"key": "tab"}, {"type": "-1"}, {"key": "tab"}, {"type": "2"},
+            {"key": "enter"}
+          ],
+          "done": {"result": "[1,1,1,6;2,-1,1,3;1,2,-1,2]"},
+          "why": "This is the augmented matrix of the system.",
+          "expect": "[1,1,1,6;2,-1,1,3;1,2,-1,2]"
+        },
+        {
+          "say": "Press [menu], then choose Matrix & vector, Reduced row-echelon form.",
+          "do": [{"key": "menu"}, {"menu": ["Matrix & vector", "Reduced row-echelon form"]}],
+          "done": {"entry": "rref()"}
+        },
+        {
+          "say": "Type m and press [enter].",
+          "do": [{"type": "rref(m)"}, {"key": "enter"}],
+          "done": {"result": "[1,0,0,1;0,1,0,2;0,0,1,3]"},
+          "why": "Each row now reads one unknown: x = 1, y = 2 and z = 3. A row of zeros would mean no unique solution.",
+          "expect": "[1,0,0,1;0,1,0,2;0,0,1,3]"
+        }
+      ],
+      "challenge": {
+        "problem": "Solve x + 2y = 5 and 3x − y = 1 by row-reducing a 2 × 3 matrix.",
+        "check": "ans=[1,0,1;0,1,2]",
+        "answer": [{"type": "rref([1,2,5;3,-1,1])"}, {"key": "enter"}],
+        "hint": "The matrix has rows 1, 2, 5 and 3, −1, 1."
+      }
+    },
+    {
+      "id": "summary-statistics",
+      "title": "Summary statistics of a list",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "Nine test marks are in a spreadsheet. Find their mean, median and quartiles, then the interquartile range.",
+      "start": {
+        "course": "general",
+        "pages": ["spreadsheet", "calculator"],
+        "data": {"mark": "{12,15,15,18,20,21,24,27,30}"}
+      },
+      "steps": [
+        {
+          "say": "The marks are in column A. Press [▶] to move to column B.",
+          "do": [{"key": "right"}],
+          "why": "The results fill two columns to the right of the cursor."
+        },
+        {
+          "say": "Press [menu], then choose Statistics, Stat calculations, One-variable statistics.",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Statistics", "Stat calculations", "One-variable statistics…"]}
+          ],
+          "done": {"holds": "form=One-variable statistics"}
+        },
+        {
+          "say": "One list: press OK.",
+          "do": [{"tap": "OK"}],
+          "done": {"holds": "form=One-Variable Statistics"},
+          "why": "The calculator can summarise several lists at once. Here there is one."
+        },
+        {
+          "say": "Put mark in X1 List and press OK.",
+          "do": [{"fill": "X1 List", "text": "mark"}, {"tap": "OK"}],
+          "done": {"holds": "cell:D2=20.222222"},
+          "why": "x̄ is the mean, about 20.2. Further down are sx (the sample standard deviation), n, MinX, Q₁X = 15, MedianX = 20, Q₃X = 25.5 and MaxX.",
+          "expect": "x̄ = 20.222222"
+        },
+        {
+          "say": "Press [ctrl] then [▶] to go to the Calculator page.",
+          "do": [{"key": "ctrl+right"}],
+          "done": {"holds": "page=calculator"}
+        },
+        {
+          "say": "Type stat.Q3X-stat.Q1X and press [enter].",
+          "do": [{"type": "stat.Q3X-stat.Q1X"}, {"key": "enter"}],
+          "done": {"result": "10.5"},
+          "why": "The interquartile range is Q3 − Q1 = 25.5 − 15. The quartiles are the medians of the lower and upper halves, leaving out the median when n is odd.",
+          "expect": "10.5"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the sample standard deviation of the marks.",
+        "check": "ans=5.9535237",
+        "answer": [
+          {"key": "right"},
+          {"key": "menu"},
+          {"menu": ["Statistics", "Stat calculations", "One-variable statistics…"]},
+          {"tap": "OK"},
+          {"fill": "X1 List", "text": "mark"},
+          {"tap": "OK"},
+          {"key": "ctrl+right"},
+          {"type": "stat.sx"},
+          {"key": "enter"}
+        ],
+        "hint": "It is sx in the results, and stat.sx on the Calculator page."
+      }
+    },
+    {
+      "id": "box-plot-and-histogram",
+      "title": "A box plot and a histogram",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "Show twelve reaction times as a dot plot, a box plot and a histogram.",
+      "start": {
+        "course": "general",
+        "pages": ["spreadsheet", "statistics"],
+        "data": {"time": "{21,23,24,24,26,27,27,28,30,31,33,45}"}
+      },
+      "steps": [
+        {
+          "say": "The times are in the spreadsheet. Press [ctrl] then [▶] to go to the Data & Statistics page.",
+          "do": [{"key": "ctrl+right"}],
+          "done": {"holds": "page=statistics"}
+        },
+        {
+          "say": "Press [menu], then choose Plot properties, Add X variable, time.",
+          "do": [{"key": "menu"}, {"menu": ["Plot properties", "Add X variable", "time"]}],
+          "done": {"holds": "plot:x=time & plot:type=Dot Plot"},
+          "why": "One numerical list is first shown as a dot plot: one dot for each value."
+        },
+        {
+          "say": "Press [menu], then choose Plot type, Box plot.",
+          "do": [{"key": "menu"}, {"menu": ["Plot type", "Box Plot"]}],
+          "done": {"holds": "plot:type=Box Plot"},
+          "why": "The box runs from Q1 to Q3 with the median inside. 45 is drawn as a separate point: it is more than 1.5 IQR above Q3, so it is an outlier. Point at the box to read the five-number summary."
+        },
+        {
+          "say": "Press [menu], then choose Plot type, Histogram.",
+          "do": [{"key": "menu"}, {"menu": ["Plot type", "Histogram"]}],
+          "done": {"holds": "plot:type=Histogram"},
+          "why": "A histogram shows the shape: most times are in the twenties, with a long tail to the right (positively skewed)."
+        }
+      ],
+      "challenge": {
+        "problem": "Show the reaction times as a box plot.",
+        "check": "plot:x=time & plot:type=Box Plot",
+        "answer": [
+          {"key": "ctrl+right"},
+          {"key": "menu"},
+          {"menu": ["Plot properties", "Add X variable", "time"]},
+          {"key": "menu"},
+          {"menu": ["Plot type", "Box Plot"]}
+        ],
+        "hint": "Add the variable first, then choose the plot type."
+      }
+    },
+    {
+      "id": "linear-regression",
+      "title": "Fit a line to two lists",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "Six students' study hours and test scores are in a spreadsheet. Fit the least squares line, read r, and predict the score for 6 hours of study.",
+      "start": {
+        "course": "general",
+        "pages": ["spreadsheet", "calculator"],
+        "data": {"hours": "{1,2,4,5,7,8}", "score": "{42,47,58,61,70,77}"}
+      },
+      "steps": [
+        {
+          "say": "The hours are in column A and the scores in column B. Press [▶] twice to move to column C.",
+          "do": [{"key": "right"}, {"key": "right"}],
+          "why": "The results are written in the columns to the right of the cursor, so they must not land on the data."
+        },
+        {
+          "say": "Press [menu], then choose Statistics, Stat calculations, Linear regression (mx+b).",
+          "do": [
+            {"key": "menu"},
+            {"menu": ["Statistics", "Stat calculations", "Linear regression (mx+b)…"]}
+          ],
+          "done": {"holds": "form=Linear regression (mx+b)"}
+        },
+        {
+          "say": "Put hours in X List and score in Y List, then press OK.",
+          "do": [
+            {"fill": "X List", "text": "hours"},
+            {"fill": "Y List", "text": "score"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "cell:E3=4.84 & cell:E4=37.386667"},
+          "why": "The explanatory variable goes in X List. The line is score = 4.84 × hours + 37.39, and r² = 0.995 is two rows further down. The equation is also saved as f1.",
+          "expect": "m = 4.84, b = 37.386667"
+        },
+        {
+          "say": "Press [ctrl] then [▶] to go to the Calculator page.",
+          "do": [{"key": "ctrl+right"}],
+          "done": {"holds": "page=calculator"},
+          "why": "Both pages are in the same Problem, so the Calculator can use the results."
+        },
+        {
+          "say": "Type stat.r and press [enter].",
+          "do": [{"type": "stat.r"}, {"key": "enter"}],
+          "done": {"result": "0.99752005"},
+          "why": "r is close to 1: a strong, positive, linear association. stat. lists every result: press [var] to see them.",
+          "expect": "0.99752005"
+        },
+        {
+          "say": "Type f1(6) and press [enter].",
+          "do": [{"type": "f1(6)"}, {"key": "enter"}],
+          "done": {"result": "66.426667"},
+          "why": "f1 is the saved line, so f1(6) is the predicted score for 6 hours: about 66. Six hours is inside the data, so this is interpolation.",
+          "expect": "66.426667"
+        }
+      ],
+      "challenge": {
+        "problem": "Use the same data to predict the score for 3 hours of study.",
+        "check": "ans=51.906667",
+        "answer": [
+          {"key": "right"},
+          {"key": "right"},
+          {"key": "menu"},
+          {"menu": ["Statistics", "Stat calculations", "Linear regression (mx+b)…"]},
+          {"fill": "X List", "text": "hours"},
+          {"fill": "Y List", "text": "score"},
+          {"tap": "OK"},
+          {"key": "ctrl+right"},
+          {"type": "f1(3)"},
+          {"key": "enter"}
+        ],
+        "hint": "Fit the line first; it is saved as f1."
+      }
+    },
+    {
+      "id": "scatterplot-and-line",
+      "title": "A scatterplot and the least squares line",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "Plot score against hours on a Data & Statistics page and show the least squares line.",
+      "start": {
+        "course": "general",
+        "pages": ["spreadsheet", "statistics"],
+        "data": {"hours": "{1,3,4,6,8,9}", "score": "{40,51,53,62,71,77}"}
+      },
+      "steps": [
+        {
+          "say": "The data is in the spreadsheet. Press [ctrl] then [▶] to go to the Data & Statistics page.",
+          "do": [{"key": "ctrl+right"}],
+          "done": {"holds": "page=statistics"},
+          "why": "A Data & Statistics page plots the lists of its Problem."
+        },
+        {
+          "say": "Press [menu], then choose Plot properties, Add X variable, hours.",
+          "do": [{"key": "menu"}, {"menu": ["Plot properties", "Add X variable", "hours"]}],
+          "done": {"holds": "plot:x=hours"},
+          "why": "The explanatory variable goes on the horizontal axis. With one list the page draws a dot plot. You can also click the axis's box."
+        },
+        {
+          "say": "Press [menu], then choose Plot properties, Add Y variable, score.",
+          "do": [{"key": "menu"}, {"menu": ["Plot properties", "Add Y variable", "score"]}],
+          "done": {"holds": "plot:y=score & plot:type=Scatter Plot"},
+          "why": "With a list on each axis the page draws a scatterplot. The points rise from left to right: a positive association."
+        },
+        {
+          "say": "Press [menu], then choose Analyze, Regression, Linear (mx+b).",
+          "do": [{"key": "menu"}, {"menu": ["Analyze", "Regression", "Linear (mx+b)"]}],
+          "done": {"holds": "plot:regression=LinRegMx"},
+          "why": "The least squares line is drawn with its equation. Read the slope: each extra hour of study goes with about 4.2 more marks."
+        }
+      ],
+      "challenge": {
+        "problem": "Draw the scatterplot of score against hours with a median-median line instead.",
+        "check": "plot:x=hours & plot:y=score & plot:regression=MedMed",
+        "answer": [
+          {"key": "ctrl+right"},
+          {"key": "menu"},
+          {"menu": ["Plot properties", "Add X variable", "hours"]},
+          {"key": "menu"},
+          {"menu": ["Plot properties", "Add Y variable", "score"]},
+          {"key": "menu"},
+          {"menu": ["Analyze", "Regression", "Median-Median"]}
+        ],
+        "hint": "Median-Median is in the same Regression menu."
+      }
+    },
+    {
       "id": "recurrence-relation",
       "title": "A recurrence relation",
       "category": "Recursion and finance",
@@ -1728,6 +2077,53 @@
         "check": "ans=-397.9139",
         "answer": [{"type": "tvmPmt(60,7.2,20000,0,12,12)"}, {"key": "enter"}],
         "hint": "N is 5 × 12 = 60."
+      }
+    },
+    {
+      "id": "investment-annuity",
+      "title": "An investment with regular deposits",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "$5000 is invested at 4.2% a year, compounding monthly, and $200 is added at the end of each month. Find the balance after 10 years, and how long it takes to reach $50 000.",
+      "start": {"course": "general"},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Finance, TVM functions, Future value.",
+          "do": [{"key": "menu"}, {"menu": ["Finance", "TVM functions", "Future value"]}],
+          "done": {"entry": "tvmFV()"}
+        },
+        {
+          "say": "Type 120,4.2,-5000,-200,12,12",
+          "do": [{"type": "tvmFV(120,4.2,-5000,-200,12,12)"}],
+          "done": {"entry": "tvmFV(120,4.2,-5000,-200,12,12)"},
+          "why": "In order: N = 10 × 12 payments; I% = 4.2; PV = −5000 and Pmt = −200, negative because the money is paid in; then 12 payments and 12 compounding periods a year."
+        },
+        {
+          "say": "Press [enter].",
+          "do": [{"key": "enter"}],
+          "done": {"result": "37366.854"},
+          "why": "The balance after 10 years is $37 366.85. It is positive: money that can be taken out.",
+          "expect": "37366.854"
+        },
+        {
+          "say": "Press [menu], then choose Finance, TVM functions, Number of periods.",
+          "do": [{"key": "menu"}, {"menu": ["Finance", "TVM functions", "Number of periods"]}],
+          "done": {"entry": "tvmN()"},
+          "why": "tvmN finds N from the other values. It has no N in its list."
+        },
+        {
+          "say": "Type 4.2,-5000,-200,50000,12,12 and press [enter].",
+          "do": [{"type": "tvmN(4.2,-5000,-200,50000,12,12)"}, {"key": "enter"}],
+          "done": {"result": "155.90854"},
+          "why": "After 155 deposits the balance is still short of $50 000, so it takes 156 months: 13 years.",
+          "expect": "155.90854"
+        }
+      ],
+      "challenge": {
+        "problem": "$10 000 is invested at 3.6% a year, compounding monthly, with no further deposits. Find the balance after 5 years.",
+        "check": "ans=11968.948",
+        "answer": [{"type": "tvmFV(60,3.6,-10000,0,12,12)"}, {"key": "enter"}],
+        "hint": "Pmt is 0 when nothing more is added."
       }
     }
   ]
