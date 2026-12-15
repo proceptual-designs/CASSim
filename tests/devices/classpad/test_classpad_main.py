@@ -205,6 +205,9 @@ class FakeShell:
     async def pasted(self) -> str:
         return getattr(self, "clipboard", "")
 
+    def watch_menus(self, root: object = None) -> None:
+        self.watched = root  # Back's menus (`Shell.watch_menus`)
+
 
 def started(store: dict[str, str] | None = None, *, line: bool = True) -> ClassPadApp:
     """The app, started. These tests type in line form unless `line` is false: the 2D entry

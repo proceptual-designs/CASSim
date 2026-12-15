@@ -334,6 +334,7 @@ class CodeApp:
             noun="program",
         )
         shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         # Computer, Tablet or Handheld (SDD-15 section 8.1); a phone follows its orientation,
         # and elsewhere the size picks until a view is chosen; Settings > Start in is kept
         self.view = COMPUTER
@@ -812,6 +813,15 @@ class CodeApp:
                 else f'sans-serif, "{MATH_FONT}"'
             )
             self.cm.getWrapperElement().style.fontFamily = family
+
+    def close_topmost(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5): the call window opened last closes, as its
+        close button does. Dialogs (the √π palette, Settings) and menus are the shell's to
+        close first. False when no call window is open."""
+        if not self.call_windows:
+            return False
+        self.call_windows[-1].close()  # its `on_close` takes it off the list
+        return True
 
     def unmount(self) -> None:
         if self.cm is not None:

@@ -190,8 +190,9 @@ def menu_items(app: Any) -> dict[str, bool]:
     found = []
 
     def walk(control: object) -> None:
-        if isinstance(control, ft.PopupMenuButton):
+        if isinstance(control, ft.SubmenuButton):
             found.append(control)
+            return
         for name in ("content", "controls"):
             child = getattr(control, name, None)
             for item in child if isinstance(child, list) else [child] if child else []:
@@ -199,7 +200,7 @@ def menu_items(app: Any) -> dict[str, bool]:
 
     walk(built)
     (more,) = found
-    return {item.content.value: not item.disabled for item in more.items}
+    return {item.content.value: item.on_click is not None for item in more.controls}
 
 
 def test_the_more_menu_imports_and_removes_only_an_imported_tutorial() -> None:

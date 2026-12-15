@@ -159,6 +159,7 @@ class Tutorials:
         self.frame.fill(
             panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
         )
+        self.app.shell.watch_menus(self.frame.box)  # its ⋯ menu, which Back closes
 
     def expected(self, text: str) -> ft.Control | None:
         """A step's expected screen drawn as the history draws a result (fractions stacked,

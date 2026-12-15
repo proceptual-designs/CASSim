@@ -18,7 +18,12 @@ from typing import Any, cast
 
 import flet as ft
 import pytest
+from tests.devices.classpad.test_classpad_main import started as classpad_started
 from tests.devices.classpad.test_classpad_screen_dialogs import device as classpad_device
+from tests.devices.classpad.test_classpad_spreadsheet import opened as sheet_opened
+from tests.devices.classpad.test_classpad_spreadsheet import type_cell
+from tests.devices.classpad.test_classpad_statgraph import stat_app
+from tests.devices.classpad.test_classpad_statistics import run as run_classpad
 from tests.devices.nspire.test_splitter_drag import handheld_app
 from tests.devices.scientific.test_scientific_ui import FakePage as ScientificPage
 from tests.devices.scientific.test_scientific_ui import started as scientific_started
@@ -38,6 +43,11 @@ from cassim.app.back import (
 from cassim.app.main import Application
 from cassim.app.shell import Shell
 from cassim.app.tutorials_panel import Frame
+from cassim.devices.classpad import sequence_editor as sequence_model
+from cassim.devices.classpad import sheet_graph as charts
+from cassim.devices.classpad.ui.app import SEQ_APP
+from cassim.devices.classpad.ui.sequence_view import FORMULA
+from cassim.devices.nspire.pages.graph_tools import Tool
 
 PRODUCT = "CASSim"
 
@@ -841,3 +851,147 @@ def test_the_scientific_on_a_phone_closes_its_tutorials() -> None:
     assert app.shell.close_topmost()
     assert not app.panel_open
     page.drop_tasks()
+
+
+def test_the_scientifics_title_menus_are_menus_back_closes(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """The CASSim menu and the calculators in the title on the calculator are Flet menus in a
+    plain menu bar (a popup's menu is a route Flet cannot close), so Back closes them, and the
+    app hears of it as from Flet: its keys go to the calculator again."""
+    app, _shell, page = scientific_started()
+    menus = OpenMenus()
+    menus.watch(app.calculator)
+    for badge in (app.badge_cassim, app.badge_model):
+        fire(badge.on_open)
+        assert app.open_menus
+        assert asyncio.run(menus.close())
+        assert not app.open_menus
+        assert menus_update[-2:] == [
+            ("SubmenuButton", f"cassim-back-{menus._closes}"),
+            ("MenuBar", f"cassim-back-{menus._closes}-from"),
+        ]
+    assert not asyncio.run(menus.close())
+    page.drop_tasks()
+
+
+def test_the_tutorials_more_menu_is_watched_when_drawn_and_back_closes_it(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """The Tutorials box's ⋯ menu (Import tutorial…) is a Flet menu in a plain menu bar; the
+    device tells Back of it each time the box is drawn, before it can be opened."""
+    app = classpad_device()
+    app.tutorials.toggle()
+    shell: Any = app.shell
+    assert shell.watched is app.tutorials.frame.box
+    menus = OpenMenus()
+    menus.watch(shell.watched)
+    (more,) = [menu for menu in menus._watched.values() if menu() is not None]
+    menu = cast("ft.SubmenuButton", more())
+    assert menu.tooltip == "More"
+    fire(menu.on_open)
+    assert asyncio.run(menus.close())
+    assert menus_update == [("SubmenuButton", "cassim-back-1"), ("MenuBar", "cassim-back-1-from")]
+    page: Any = app.page
+    page.run_tasks()
+
+
+def test_the_cauchy_closes_the_statistics_results_on_its_screen_then_the_graph() -> None:
+    """On the device's screen Stat Calculation's results close as Esc does; the stat graph
+    under the editor closes as its ✕ does (Esc leaves it there: check 5 AH9)."""
+    app = stat_app("{1,2,3}=>list1", "{2,4,8}=>list2", view="handheld")
+    app.stat.draw_graphs()
+    assert app.stat.plot is not None
+    app.stat.menu("calc:One-Variable")
+    form = app.screen_form
+    assert form is not None
+    form.on_press("OK")
+    run_classpad(app)
+    assert app.stat.report is not None
+    assert app.shell.close_topmost()
+    assert app.stat.report is None
+    assert app.stat.plot is not None
+    assert app.shell.close_topmost()
+    assert app.stat.plot is None
+    if app.keyboard_panel.visible:
+        assert app.shell.close_topmost()  # then the soft keyboard
+    assert not app.shell.close_topmost()
+
+
+def test_the_cauchy_leaves_statistics_results_in_a_dialog_to_the_shell() -> None:
+    """In Computer view the results are a dialog: Back's dialog step closes it, and the app's
+    own step does not pop another."""
+    app = stat_app("{1,2,3}=>list1")
+    app.stat.menu("calc:One-Variable")
+    page: Any = app.page
+    page.dialogs[-1].actions[-1].on_click(None)
+    run_classpad(app)
+    assert app.stat.report is not None
+    shown = len(page.dialogs)
+    assert not app.stat.close_window()
+    assert len(page.dialogs) == shown
+
+
+def test_the_cauchy_closes_the_spreadsheets_graph_window() -> None:
+    app = sheet_opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("B1", "3"), ("B2", "5")):
+        type_cell(app, name, entry)
+    view._select((0, 0), (1, 1))
+    view.menu("graph:" + charts.SCATTER)
+    assert view.plot is not None
+    assert app.shell.close_topmost()
+    assert view.plot is None
+    assert not view.close_window()
+
+
+def test_the_cauchy_closes_the_sequence_graph_back_to_its_editor() -> None:
+    app = classpad_started()
+    app.show_app(SEQ_APP)
+    view = app.seq
+    view.boxes[sequence_model.RECURSIVE, 0, FORMULA].value = "aₙ+2"
+    view.exe()
+    run_classpad(app)
+    view.make_table()
+    view.draw_graph(sequence_model.CONNECT)
+    assert view.graph_on
+    assert app.shell.close_topmost()
+    assert not view.graph_on
+    assert not view.close_window()
+    assert not app.fin.close_window()  # the Financial app opens no window
+
+
+def test_the_noether_closes_a_cell_being_edited_on_a_lists_and_spreadsheet_page() -> None:
+    """What esc closes on a page goes with Back too: a cell's entry, then nothing (a selection
+    is not something open)."""
+    app, page = handheld_app()
+    state = app.state
+    state.run_action("add_page", "spreadsheet")
+    sheet = state.sheet
+    assert sheet is not None
+    state.run_action("insert", "7")
+    assert sheet.editing is not None
+    assert app.shell.close_topmost()
+    assert sheet.editing is None
+    assert not any(state.escapable())
+    assert not app.shell.close_topmost()
+    for task in page.tasks:
+        task.close()
+
+
+def test_the_noether_closes_a_graphs_tool_then_its_entry_line() -> None:
+    app, page = handheld_app()
+    state = app.state
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.tools.tool = Tool.TRACE
+    graphs.entry_shown = True
+    assert app.shell.close_topmost()
+    assert graphs.tools.tool is None
+    while any(state.escapable()):
+        assert app.shell.close_topmost()
+    assert not graphs.entry_visible
+    assert not app.shell.close_topmost()
+    for task in page.tasks:
+        task.close()

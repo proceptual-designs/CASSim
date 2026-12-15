@@ -21,7 +21,6 @@ from cassim.app.cassim_menu import (
     mark_control,
     menu_bar_controls,
     needs_attention_tooltip,
-    popup_items,
 )
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.theme import DARK
@@ -197,7 +196,7 @@ def test_menu_marks_are_icons_centred_on_the_labels_line() -> None:
     """Simon, 2026-12-05: the ● was not centred on its label. As a glyph of the symbols font
     (Flutter's own fallback drew ✓ as a box on a Pixel 6) it sat high, that font's metrics not
     being the label's; the marks are now icons, centred in a box of the label's line height,
-    in every app's menu bar and popup and in the Nspire's numbered menu."""
+    in every app's menu bar and in the Nspire's numbered menu."""
     controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
     for item in (c for c in controls if isinstance(c, ft.MenuItemButton) and c.leading):
         box = cast("ft.Container", item.leading)
@@ -207,9 +206,6 @@ def test_menu_marks_are_icons_centred_on_the_labels_line() -> None:
         box = mark_control(glyph, 12)
         assert cast("ft.Icon", box.content).icon == icon
         assert box.alignment == ft.Alignment.CENTER
-    popup = popup_items(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
-    rows = [cast("Any", p.content).content for p in popup if p.content is not None]
-    assert all(r.vertical_alignment == ft.CrossAxisAlignment.CENTER for r in rows)
 
 
 def test_nspire_menu_marks_use_the_bundled_symbols_font() -> None:

@@ -353,11 +353,12 @@ class Shell:
 
     # ---- Back (`cassim.app.back`) ------------------------------------------------------------
 
-    def watch_menus(self) -> None:
-        """Let Back close the Flet menus now on the page: an app calls it when it has drawn new
-        menu bars (Back looks again at every press too)."""
+    def watch_menus(self, root: ft.Control | None = None) -> None:
+        """Let Back close the Flet menus now on the page, or under `root`: an app calls it when
+        it has drawn new menus (Back looks again at every press too, but a menu must be watched
+        before it opens for the guards to wait while it is open: `BackButton.activated`)."""
         if self.back is not None:
-            self.back.menus.watch(self.page)
+            self.back.menus.watch(self.page if root is None else root)
 
     def say(self, text: str) -> None:
         """A short message at the foot of the window, which goes by itself."""

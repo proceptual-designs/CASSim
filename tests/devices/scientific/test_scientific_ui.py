@@ -751,21 +751,20 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     assert [item.content for item in app.model_menu.controls] == [x.series for x in LAYOUTS]
     marks = [mark(item) for item in app.model_menu.controls]
     assert marks == ["●", "", "", "", "", ""]
-    assert [_texts(item) for item in app.badge_model.items] == [
-        ["●" if x is LAYOUTS[0] else "", x.series] for x in LAYOUTS
-    ]
+    assert [item.content for item in app.badge_model.controls] == [x.series for x in LAYOUTS]
+    assert [mark(item) for item in app.badge_model.controls] == marks
     target = LAYOUTS[4]
-    app.badge_model.items[4].on_click(None)
+    app.badge_model.controls[4].on_click(None)
     assert app.layout is target
-    assert app.model_label.value == app.badge_model.content.value == target.series
+    assert app.model_label.value == app.badge_model_face.value == target.series
     assert mark(app.model_menu.controls[4]) == "●"
     app.model_menu.controls[1].on_click(None)
     assert app.layout is LAYOUTS[1]
     title = app.calculator.content.controls[0].controls[0]
     assert "".join(_texts(title)) == f"CASSim Scientific ({LAYOUTS[1].series})"
-    for popup in (app.badge_cassim, app.badge_model):  # they open at once, as the bar's do
-        assert popup.popup_animation_style == ft.AnimationStyle(duration=0, reverse_duration=0)
-    assert [item.data for item in app.badge_cassim.items if item.data] == [
+    for badge in (app.badge_cassim, app.badge_model):  # Back closes them (SDD-15 section 8.5)
+        assert isinstance(badge, ft.SubmenuButton)
+    assert [item.data for item in app.badge_cassim.controls if item.data] == [
         item.data for item in app.cassim_menu.controls if isinstance(item, ft.MenuItemButton)
     ]
     page.drop_tasks()
