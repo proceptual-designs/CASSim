@@ -79,6 +79,9 @@ TABLE_KINDS = {
     FIBONACCI: "Fibonacci sequence table",
 }
 TABLE_INPUT = "Sequence Table Input"
+# End's greatest value: a recursion works out every term up to End on each refresh, so a huge
+# End would hold up the app (the device's own limit is to check [TBC], AK)
+MOST_END = 9999
 UNDEFINED = "Undefined"
 
 # A formula's terms as the engine's names for them, and the order they are compiled in after
@@ -248,11 +251,14 @@ class SequenceEditor:
         if not isinstance(raw, dict) or not raw:
             return cls()
         kind = raw.get("kind", 0)
+        start, end = _whole(raw.get("start"), 1), _whole(raw.get("end"), 5)
+        if table_input_error(start, end):  # a document's Start and End that will not do
+            start, end = 1, 5
         editor = cls(
             tab=str(raw.get("tab")) if raw.get("tab") in TABS else RECURSIVE,
             kind=KINDS[kind] if isinstance(kind, int) and 0 <= kind < len(KINDS) else KINDS[0],
-            start=_whole(raw.get("start"), 1),
-            end=_whole(raw.get("end"), 5),
+            start=start,
+            end=end,
             table=str(raw.get("table")) if raw.get("table") in TABLE_KINDS else ORDERED,
         )
         for tab in TABS:
@@ -324,7 +330,7 @@ def table_input_error(start: float | None, end: float | None) -> str:
     """Why Sequence Table Input's Start and End will not do, or ""."""
     if start is None or end is None or start != int(start) or end != int(end):
         return "Invalid data type"
-    if start < 0 or start > end or end - start + 1 > MOST_ROWS:
+    if start < 0 or start > end or end - start + 1 > MOST_ROWS or end > MOST_END:
         return "Invalid data"
     return ""
 
