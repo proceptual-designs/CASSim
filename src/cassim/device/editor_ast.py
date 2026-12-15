@@ -228,6 +228,10 @@ def _call(node: ast.Call) -> Row:
     """A call a template is written as becomes that template (the first that fits, in the order
     `SPECS` lists them); any other call stays a name and its bracketed arguments."""
     for kind, spec in specs_in_use():
+        read = spec.read(node) if spec.read is not None else None
+        if read is not None:
+            items: list[tuple[ast.Expr, ...]] = read  # ty: ignore[invalid-assignment]
+            return [Template(kind, [_joined(slot) for slot in items])]
         call = spec.call
         if call is None or call.name != node.func or len(call.arguments) != len(node.args):
             continue

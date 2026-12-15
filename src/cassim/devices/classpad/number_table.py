@@ -8,9 +8,11 @@ before it (the graph's function shows at the top of the table instead).
 From the emulator (check 2, rows I13, I14 and I20): Table Input starts at 1, 5 and 1; a cell
 holds six characters, sign included (`99.912`, `-0.037`, `0.0123`), and a value of a million or
 more is `1.0ᴇ+6` (two significant digits); a number typed with an x cell selected replaces that
-row's x. Still our guesses [TBC]: at most 999 rows; a small value (below 0.001) also goes to the
-ᴇ form; a negative ᴇ value keeps its two digits (`-1.2ᴇ+8`, seven characters); the foot's full
-value has 15 significant digits; a value that is not a real number shows `Undefined`. Nothing
+row's x. The Sequence table's cells (ClassPad check 5 AK7: 1/27 is `0.0370`, 1/243 `4.1ᴇ-3`)
+show that a value below 0.01 goes to the ᴇ form and that a rounded value keeps its last zero;
+Graph & Table's are taken to be the same [TBC]. Still our guesses [TBC]: at most 999 rows; a
+negative ᴇ value keeps its two digits (`-1.2ᴇ+8`, seven characters); the foot's full value has
+15 significant digits; a value that is not a real number shows `Undefined`. Nothing
 here imports Flet or SymPy.
 """
 
@@ -97,7 +99,8 @@ def columns(
 
 def cell_text(value: float | None, width: int = CELL_WIDTH) -> str:
     """A value as a cell shows it: as many decimal places as `width` characters hold (the sign
-    and point included), or `1.2ᴇ+6` when the whole part has `width` digits or more. The ᴇ form
+    and point included), or `1.2ᴇ+6` when the whole part has `width` digits or more or the value
+    is below 0.01. A rounded value keeps its zeros (`0.0370`), an exact one drops them. The ᴇ form
     has two significant digits if they fit in `width`, else one: `-2ᴇ-8`, `-1ᴇ+9` (check 3, N1:
     `1.6ᴇ-8` but `-2ᴇ-8`; `-78125` fits but `-279936` is `-3ᴇ+5`)."""
     if value is None:
@@ -117,7 +120,8 @@ def cell_text(value: float | None, width: int = CELL_WIDTH) -> str:
             text = _short(size, room)
         else:
             text = format(rounded, "f")
-            text = text.rstrip("0").rstrip(".") if "." in text else text
+            exact = Decimal(f"{abs(value):.10g}") == rounded  # 0.1+0.2 is 0.3, as typed
+            text = text.rstrip("0").rstrip(".") if "." in text and exact else text
     if text == "0":
         return "0"
     return f"-{text}" if value < 0 else text
@@ -129,7 +133,7 @@ def _short(size: Decimal, room: int) -> str:
     return text if len(text) <= room else decimal_text(size, "sci1")
 
 
-_SMALLEST_PLAIN = Decimal("0.001")  # [TBC] below this a cell is in the ᴇ form
+_SMALLEST_PLAIN = Decimal("0.01")  # below this a cell is in the ᴇ form (check 5 AK7)
 
 
 def full_text(value: float | None) -> str:

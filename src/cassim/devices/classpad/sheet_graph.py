@@ -11,8 +11,10 @@ Calc's One-Variable takes the first column (and the second as frequencies), Two-
 the regressions the first two (and the third as frequencies), the data formats (a) to (d) of
 p. 237; the results are Statistics' (`statistics`).
 
-Guesses [TBC, emulator rows AM]: the colours and the axes of Column, Bar and Pie; a cell that
-is not a number left out of a series; the stacked forms not built.
+Every graph but Pie writes one number on each axis (ClassPad check 5 AM1: `4` on x and `5`
+on y for 1…4 and 2…8). Guesses [TBC]: the colours; which number that is (a 1, 2 or 5 step
+near half the axis's positive part, and its last multiple); a cell that is not a number left
+out of a series; the stacked forms not built.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from cassim.devices.classpad.graph_table import Scales, axes
 from cassim.devices.classpad.spreadsheet import Key, Spreadsheet, column_name
 from cassim.devices.classpad.statgraph import Plot
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step
-from cassim.graph.scene import Box, Fill, Layer, Scene, Shape, Stroke
+from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Shape, Stroke
 
 LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX = (
     "Line",
@@ -41,6 +43,7 @@ LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX = (
 )
 KINDS = (LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX)
 CLUSTERED = "Clustered"
+INCORRECT_ARGUMENT = "Incorrect Argument"  # Calc on a range with text (check 5 AM6)
 _COLOURS = 5
 
 
@@ -137,6 +140,7 @@ class Chart:
         layers = (
             axes(viewport, self.scales, label_size=label_size),
             Layer("curves", tuple(shapes)),
+            axis_numbers(viewport, label_size),
         )
         return Scene(width, height, layers)
 
@@ -160,6 +164,57 @@ class Chart:
             shapes.append(Fill(tuple(points), colour(index), 0.8))
             angle += sweep
         return shapes
+
+
+def axis_numbers(viewport: Viewport, size: float, *, up: bool = True) -> Layer:
+    """One number on each axis, as the Spreadsheet's graphs have (check 5 AM1), under the x
+    axis and left of the y axis (at the window's edge when the axis is outside it); only the
+    x axis's without `up` (Box Whisker). Layer `numbers`."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    origin_x, origin_y = window.to_screen(0, 0, width, height)
+    origin_x = min(max(origin_x, size * 2), width)
+    origin_y = min(max(origin_y, 0.0), height - size * 1.2)
+    shapes: list[Shape] = []
+    x = _last_mark(window.x_min, window.x_max)
+    if x is not None:
+        left = window.to_screen(x, 0, width, height)[0]
+        shapes.append(Label(left, origin_y + 3, _mark(x), size * 0.8, "axis", Align.CENTRE))
+    y = _last_mark(window.y_min, window.y_max) if up else None
+    if y is not None:
+        top = window.to_screen(0, y, width, height)[1]
+        label = Label(origin_x - 4, top - size * 0.5, _mark(y), size * 0.8, "axis", Align.RIGHT)
+        shapes.append(label)
+    return Layer("numbers", tuple(shapes))
+
+
+def _last_mark(low: float, high: float) -> float | None:
+    """The number an axis shows [TBC]: a step of 1, 2 or 5 (times a power of ten) nearest half
+    the axis's positive part, and its last multiple in the window (`5` for y up to 8.6, `4`
+    for x from 0.7 to 4.3, as the device shows them)."""
+    half = (high - max(low, 0.0)) / 2
+    if not math.isfinite(half) or half <= 0:
+        return None
+    power = 10.0 ** math.floor(math.log10(half))
+    step = min((k * power for k in (1, 2, 5, 10)), key=lambda step: abs(step - half))
+    mark = math.floor(high / step + 1e-9) * step
+    return mark if mark > 0 and mark >= low else None
+
+
+def _mark(value: float) -> str:
+    return f"{value:.10g}".replace("-", "−")
+
+
+def numbered(
+    drawn: Plot | Chart, width: float, height: float, *, label_size: float = 12.0
+) -> Scene:
+    """The Graph window's scene: the graph and, but for Pie, one number on each axis (on the
+    x axis only for Box Whisker, which has no y scale)."""
+    scene = drawn.scene(width, height, label_size=label_size)
+    if isinstance(drawn, Plot) and drawn.window is not None:
+        viewport = Viewport(drawn.window, width, height)
+        boxes = all(item.graph.kind == graphs.MED_BOX for item in drawn.drawn)
+        scene = scene.replace(axis_numbers(viewport, label_size, up=not boxes))
+    return scene
 
 
 def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
@@ -202,7 +257,8 @@ def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
 
 def columns_of(sheet: Spreadsheet, start: Key, end: Key) -> list[list[Fraction]]:
     """The range's columns as exact numbers, read row by row so the columns stay paired: a row
-    with a blank cell is left out whole. Raises ValueError for a cell that is not a number."""
+    with a blank cell is left out whole. Raises ValueError (`Incorrect Argument`, as the device
+    words it: ClassPad check 5 AM6) for a cell that is not a number."""
 
     def blank(key: Key) -> bool:
         cell = sheet.cells.get(key)
@@ -217,13 +273,14 @@ def columns_of(sheet: Spreadsheet, start: Key, end: Key) -> list[list[Fraction]]
         for values, key in zip(found, keys, strict=True):
             value = _number(sheet, key)
             if value is None:
-                raise ValueError("Invalid data type")
+                raise ValueError(INCORRECT_ARGUMENT)
             values.append(Fraction(value))
     return found
 
 
-def calculate(command: str, data: list[list[Fraction]]) -> stats.Report:
-    """One-Variable, Two-Variable or a regression on the range's columns (p. 237)."""
+def calculate(command: str, data: list[list[Fraction]], form: str = "") -> stats.Report:
+    """One-Variable, Two-Variable or a regression on the range's columns (p. 237); `form` is
+    Linear Reg's, shared with the Statistics application (ClassPad check 5 AG3)."""
     if command == stats.ONE_VARIABLE:
         if not data or len(data) > 2:  # noqa: PLR2004
             raise ValueError("Invalid data")
@@ -235,7 +292,7 @@ def calculate(command: str, data: list[list[Fraction]]) -> stats.Report:
         xs, ys = _paired(xs, ys, data[2])
     if command == stats.TWO_VARIABLE:
         return stats.two_variable(xs, ys)
-    return stats.regression(command, xs, ys)
+    return stats.regression(command, xs, ys, form)
 
 
 def _paired(

@@ -455,3 +455,19 @@ def test_on_the_screen_calc_is_one_wizard_with_type_next_and_back() -> None:
     start.on_press("Next >>")
     other: Any = app.screen_form
     assert (other.value("x"), other.value("lam")) == ("", "")
+
+
+def test_a_second_answer_for_prob_less_a_step() -> None:
+    """FR-STAT-004, ClassPad check 5 AI5 (UG p. 86): Inverse Poisson CD at prob 1, λ 2.26 gives
+    xInv ∞, then a `prob−0.1` line and *xInv 4; Inverse Binomial CD at 0.6331 and 0.38228
+    (10, 0.4) gives one answer only, as the two agree."""
+    found = dist.calculate("Inverse Poisson CD", {"prob": "1", "lam": "2.26"}).report.rows
+    assert list(found) == [
+        ("xInv", "∞"), ("prob", "1"), ("λ", "2.26"), ("prob−0.1", ""), ("*xInv", "4"),
+    ]  # fmt: skip
+    for prob, x in (("0.6331", "4"), ("0.38228", "3")):
+        rows_ = dist.calculate(
+            "Inverse Binomial CD", {"prob": prob, "trials": "10", "pos": "0.4"}
+        ).report.rows
+        assert rows_[0] == ("xInv", x)
+        assert "*xInv" not in dict(rows_)

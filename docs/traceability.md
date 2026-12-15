@@ -143,7 +143,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-007 | Should | `tests/device/test_statistics_lists_and_axes.py`, `tests/unit/test_stats_axes_and_lists.py` |
 | FR-STAT-002 | Must | `tests/devices/classpad/test_classpad_copy_formula.py`, `tests/devices/classpad/test_classpad_statistics.py`, `tests/unit/test_sheet_stats.py` and 1 more |
 | FR-STAT-003 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py` and 3 more |
-| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_distribution.py` and 7 more |
+| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_distribution.py` and 8 more |
 | FR-FIN-001 | Must | `tests/devices/classpad/test_classpad_financial.py`, `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/devices/classpad/test_classpad_sequence.py`, `tests/devices/nspire/test_graphs_view.py`, `tests/e2e/test_graphs_browser.py` and 3 more |
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_check4.py` and 14 more |
@@ -224,10 +224,10 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EDT-003 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/devices/pseudocode/test_file_header.py` |
 | FR-EDT-004 | Should | `tests/app/test_pseudocode_view.py` |
 | FR-EDT-006 | Should | `tests/runtime/test_pseudocode_syntax.py` |
-| FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_main.py` |
+| FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_2d.py`, `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-CPD-002 | Could | `tests/corpus/test_classpad_corpus.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/unit/test_classpad_dialect.py` |
-| FR-CPD-003 | Could | `tests/devices/classpad/test_classpad_graph_feedback.py` |
-| FR-CPD-004 | Could | `tests/devices/classpad/test_classpad_graph_feedback.py` |
+| FR-CPD-003 | Could | `tests/devices/classpad/test_classpad_graph_check4.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` |
+| FR-CPD-004 | Could | `tests/devices/classpad/test_classpad_2d.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` |
 | FR-CPD-005 | Could | `tests/devices/classpad/test_classpad_main.py`, `tests/e2e/test_classpad_browser.py` |
 | FR-FX-MOD-001 | Must | `tests/devices/scientific/test_scientific_calc.py` |
 | FR-FX-MOD-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_stat.py` |

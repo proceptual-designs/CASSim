@@ -3730,7 +3730,10 @@ class ClassPadApp:
                 self._move_entry(arrows[name])
             else:
                 names = {"Backspace": kb.BACKSPACE, "Delete": kb.BACKSPACE, "ctrl+c": kb.COPY}
-                self._chosen_key(kb.Key(name, action=names.get(name, "")))
+                if name in names:
+                    self._chosen_key(kb.Key(name, action=names[name]))
+                elif len(name) == 1 and not self._chosen_key(kb.Key(name)) and entry.key(name):
+                    self._draw_entry()  # a typed key replaced the selected entry (P16)
         elif name in edits:
             self.edit_action(edits[name])
         elif name in ("ArrowUp", "ArrowDown") and not entry.editor.path:
@@ -4811,9 +4814,11 @@ class ClassPadApp:
 
     def _move_caret(self, step: int) -> None:
         chosen = self._chosen()
-        if chosen is not None:  # ▶ (or ◀) on a selected entry: a cursor in it, at the end
+        if chosen is not None:  # ▶ on a selected entry: a cursor at its end; ◀ at its start (P15)
             if chosen[1] == ENTRY:
                 self.start_editing(chosen[0])
+                if step < 0:
+                    self._caret_home()
             return
         if self.two_d:
             self.line2d.move("left" if step < 0 else "right")
@@ -4824,6 +4829,15 @@ class ClassPadApp:
         caret = (start if step < 0 else end) if start != end else start + step
         self._set_entry(text, max(0, min(len(text), caret)))
         self.page.run_task(self._focus)
+
+    def _caret_home(self) -> None:
+        """Main's entry line with the cursor at its start (check 5 P15)."""
+        if self.line_input:
+            self._set_entry(self.entry.value or "", 0, field=self.entry)
+            self.page.run_task(self._focus)
+        else:
+            self.entry2d.editor.home()
+            self._draw_main_entry()
 
     def _move_entry(self, step: int) -> None:
         """▲ and ▼: change the entry above or below; below the last, a new entry. In the
@@ -4838,10 +4852,21 @@ class ClassPadApp:
         if self.busy or (self.app_name != MAIN_APP):
             return
         chosen = history_model.moved(self._chosen(), self.editing, len(self.area.pairs), step)
-        if self.editing is not None:  # the change is left: the entry stays as it was
-            self.editing = None
-            self._set_entry("", field=self.entry)
+        self._keep_change()
         self.choose(chosen)
+
+    def _keep_change(self) -> None:
+        """Leave the entry being changed with the change kept in the history but not
+        calculated: its result stays as it was, and a later EXE elsewhere does not work it out
+        (check 5 P14: `1+1` changed to `1+10`, then ▲ or ▼, shows `1+10` with the result 2).
+        An entry emptied by ⌫ keeps its old text (a guess)."""
+        if self.editing is None:
+            return
+        text = self.entry_text().strip()
+        if text:
+            self.area.pairs[self.editing].entry = text
+        self.editing = None
+        self._set_entry("", field=self.entry)
 
     # ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------
 
@@ -4856,17 +4881,17 @@ class ClassPadApp:
         """Select a history entry or result (None: the entry line again)."""
         if self.busy:
             return
-        if chosen is not None and self.editing is not None:
-            self.editing = None
-            self._set_entry("", field=self.entry)
+        if chosen is not None:
+            self._keep_change()  # a tap on a result while an entry is changed (P14)
         self.chosen = chosen
         self.refresh()
 
     def _chosen_key(self, key: kb.Key) -> bool:
         """A key while a history entry or result is selected; False for one that acts as
         usual (the cursor keys, the keyboards, Settings). EXE calculates the pair again in its
-        place; ⌫ on an entry deletes it, leaving its line empty to type in; ⌫ on a result and
-        a typing key do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
+        place; ⌫ on an entry deletes it, leaving its line empty to type in; a typing key on an
+        entry replaces it (check 5 P16: False, so the key then types into it); ⌫ and a typing
+        key on a result do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
         chosen = self._chosen()
         if chosen is None:
             return False
@@ -4886,6 +4911,9 @@ class ClassPadApp:
             )
         elif action:
             return False
+        elif part == ENTRY:
+            self.start_editing(index, "")
+            return False
         return True
 
     def rerun(self, index: int, part: str = ENTRY) -> None:
@@ -4903,11 +4931,13 @@ class ClassPadApp:
 
     def convert_chosen(self) -> None:
         """0.5⇄½: the selected result as a fraction or a decimal, in its place; the Basic
-        Format stays (CT25). With nothing selected it does nothing."""
+        Format stays (CT25) and the selection goes, so a second press does nothing until ▲
+        selects it again (check 5 P18). With nothing selected it does nothing."""
         chosen = self._chosen()
         if chosen is None or chosen[1] != RESULT or self.busy:
             return
         self.busy = True
+        self.chosen = None
         self.refresh()
 
         async def convert() -> None:

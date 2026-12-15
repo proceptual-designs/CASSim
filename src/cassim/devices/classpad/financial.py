@@ -40,6 +40,7 @@ FIRST_YEAR, LAST_YEAR = 1902, 2097  # the dates the device takes (UG p. 188)
 # Settings: the Financial Format dialog's items and their choices, the first the device's start
 DAYS, PAYMENT, DATE_FORMAT, COPY = "days", "payment", "date_format", "copy"
 ODD, COMPOUNDING, BOND, PROFIT = "odd", "compounding", "bond", "profit"
+BREAK_VALUE = "break_value"
 CHOICES: dict[str, tuple[tuple[str, str], ...]] = {
     DAYS: (("365", "365 days"), ("360", "360 days")),
     PAYMENT: (("End", "End of period"), ("Begin", "Beginning of period")),
@@ -49,6 +50,7 @@ CHOICES: dict[str, tuple[tuple[str, str], ...]] = {
     COMPOUNDING: (("Annual", "Annual"), ("Semi-annual", "Semi-annual")),
     BOND: (("Term", "Term"), ("Date", "Date")),
     PROFIT: (("Amount", "Amount (PRF)"), ("Ratio", "Ratio (r%)")),
+    BREAK_VALUE: (("Quantity", "Quantity"), ("Sales", "Sales")),
 }
 SETTING_LABELS = {
     DAYS: "Days in Year",
@@ -59,6 +61,7 @@ SETTING_LABELS = {
     COMPOUNDING: "Compounding Frequency",
     BOND: "Bond Interval",
     PROFIT: "Profit Amount/Ratio",
+    BREAK_VALUE: "Break-Even Value",
 }
 DEFAULTS = {name: choices[0][0] for name, choices in CHOICES.items()}
 
@@ -144,7 +147,7 @@ CALC_1 = (
             _PY,
             _CY,
         ),
-        (PAYMENT, ODD),
+        (ODD, PAYMENT),  # the Format pane's order (ClassPad check 5 AO10)
     ),
     Kind(
         CASH,
@@ -236,7 +239,7 @@ CALC_2 = (
             _n("QBE", "Units to sell", solves=True),
             _n("SBE", "Sales to make", solves=True),
         ),
-        (PROFIT,),
+        (PROFIT, BREAK_VALUE),  # [TBC] what Break-Even Value changes: both boxes show
     ),
     Kind(
         SAFETY,

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from cassim.core import ast
 from cassim.device.templates import SPECS, Call, Kind, Spec, register
 
 NAME = "classpad"  # `ClassPadDialect.name`
@@ -57,7 +58,20 @@ def _piecewise(slots: list[str], cols: int) -> str:
     return text
 
 
+def _solve_system(node: object) -> list[tuple[object, ...]] | None:
+    """`solve({a,b},{x,y})` as the `{■` template's slots: the two equations, then the
+    variables. The history keeps the brace form, and so does an entry changed in it (check 5
+    P23: only Copy gives the line form)."""
+    match node:
+        case ast.Call(
+            func="solve", args=(ast.ListLit(items=(first, second)), ast.ListLit(items=names))
+        ) if names:
+            return [(first,), (second,), names]
+    return None
+
+
 OWN: dict[Kind, Spec] = {
+    Kind.SOLVE_SYSTEM: replace(SPECS[Kind.SOLVE_SYSTEM], read=_solve_system),
     Kind.PIECEWISE: replace(SPECS[Kind.PIECEWISE], linear=_piecewise),
     # the Math1 key's three boxes: the arrows go through them, and it is the dms function
     Kind.DMS: replace(SPECS[Kind.DMS], linear=_dms, call=Call("dms", (0, 1, 2)), walked=True),

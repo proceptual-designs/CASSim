@@ -24,6 +24,7 @@ CONVENTIONS = Conventions(
             "im": "im",
             "arg": "arg",
             "conjugate": "conjg",
+            "DiracDelta": "delta",  # a Fourier transform's: Copy gives `delta(` (check 5 P25)
         }
     ),
     relations=MappingProxyType({"==": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥"}),

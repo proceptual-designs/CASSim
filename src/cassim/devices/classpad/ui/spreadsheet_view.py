@@ -3,9 +3,10 @@
 Tap a cell (or move to it with the cursor keys) and type in the edit box; EXE (or the ✓ beside
 the box) stores it and the sheet is worked out again, and ✗ puts the cell's entry back. While
 the box holds a formula (`=` first), a tap on a cell types its name and a drag a range (p.
-223). A drag elsewhere selects a range. The toolbar switches the selected cells between text
-and calculation, and fills a range or a sequence; File ▸ Recalculate works the sheet out
-again, as switching to the app does (p. 227).
+223). A drag elsewhere selects a range; one that starts inside a selected range copies its
+cells to where the finger lifts (ClassPad check 5 AL5). The toolbar switches the selected
+cells between text and calculation, and fills a range or a sequence; File ▸ Recalculate
+works the sheet out again, as switching to the app does (p. 227).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_c
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from fractions import Fraction
 
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
@@ -152,6 +154,8 @@ class SpreadsheetView:
         self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
         self.reference_start: model.Key = (0, 0)  # where a dragged reference began
         self.touched: tuple[float, float] | None = None  # where the finger went down
+        # a drag from inside a selected range: the cell it began on, and the one it is over
+        self.carrying: tuple[model.Key, model.Key] | None = None
         # where in the box a tap typed a cell's name, and the cell: a drag from that cell then
         # makes it a range rather than typing the name again
         self.tapped_reference: tuple[int, model.Key] | None = None
@@ -161,6 +165,7 @@ class SpreadsheetView:
         self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
+        self.report_data: list[list[Fraction]] = []  # the columns they came from
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(self.graph_stack, visible=False)
         self.report_box = ft.Container(visible=False, expand=True)
@@ -183,6 +188,7 @@ class SpreadsheetView:
                 on_pan_down=self._pan_down,
                 on_pan_start=self._drag_start,
                 on_pan_update=self._drag,
+                on_pan_end=lambda _: self.drop(),
                 on_scroll=self._wheel,
             ),
             expand=True,
@@ -277,7 +283,9 @@ class SpreadsheetView:
         self._draw_graph(width, height)
         self.report_box.visible = self.report is not None and host.device
         if self.report is not None and host.device:
-            self.report_box.content = report_card(host, self.report, [("OK", self.close_report)])
+            self.report_box.content = report_card(
+                host, self.report, [("OK", self.close_report)], self.change_form
+            )
 
     def _draw_graph(self, width: float, height: float) -> None:
         """The Graph window in the lower half, when a graph is drawn (p. 228)."""
@@ -287,7 +295,7 @@ class SpreadsheetView:
             self.graph_stack.controls = []
             return
         size = host.plan.px(12) if host.device else 13
-        scene = plot.scene(width, height, label_size=size)
+        scene = charts.numbered(plot, width, height, label_size=size)
         colours = host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -376,8 +384,9 @@ class SpreadsheetView:
         return True
 
     def computer_key(self, name: str) -> bool:
-        """A computer's arrows move the cell cursor while the box is not being edited, and
-        Shift makes a range (its typing goes into the box)."""
+        """A computer's arrows move the cell cursor while the box is not being edited. Shift
+        does not make a range, with an arrow or a click: only a drag does (ClassPad check 5
+        AL5)."""
         steps = {"Arrow Up": (0, -1), "Arrow Down": (0, 1), "Arrow Left": (-1, 0),
                  "Arrow Right": (1, 0)}  # fmt: skip
         if name in steps and not self._editing():
@@ -456,17 +465,55 @@ class SpreadsheetView:
             self.dragging_reference = (len(text), len(text))
             self.line.value = text + model.cell_name(key)
             self.reference_start = key
+        elif self._inside_range(key):  # the range's cells go where the finger lifts (AL5)
+            self.dragging_reference = None
+            self.carrying = (key, key)
         else:
             self.dragging_reference = None
             self.cursor.go(key)
             self._load_line()
         self.host.refresh()
 
+    def _inside_range(self, key: model.Key) -> bool:
+        start, end = self.cursor.selection()
+        inside = start[0] <= key[0] <= end[0] and start[1] <= key[1] <= end[1]
+        return start != end and inside
+
+    def drop(self) -> None:
+        """The end of a drag that began inside a selected range: the range's cells copied so
+        the cell the drag began on lands where it ended, references moved as in a paste (check
+        5 AL5), and the copy selected."""
+        carrying, self.carrying = self.carrying, None
+        if carrying is None or carrying[0] == carrying[1]:
+            return
+        (from_c, from_r), (to_c, to_r) = carrying
+        columns, rows = to_c - from_c, to_r - from_r
+        start, end = self.cursor.selection()
+        copies = []  # kept first: the copy may land on the range itself
+        for key in model.cells_in(start, end):
+            cell = self.sheet.cells.get(key)
+            copies.append((key, None if cell is None else (cell.entry, cell.calc)))
+        for (column, row), kept in copies:
+            key = (column + columns, row + rows)
+            if not (0 <= key[0] < model.COLUMNS and 0 <= key[1] < model.ROWS):
+                continue
+            if kept is None:
+                self.sheet.cells.pop(key, None)
+            else:
+                self.sheet.put(key, model.moved(kept[0], columns, rows), calc=kept[1])
+        moved_start = (start[0] + columns, start[1] + rows)
+        moved_end = (end[0] + columns, end[1] + rows)
+        self._select(moved_start, moved_end)
+        self.recalculate()
+
     def _drag(self, event: ft.DragUpdateEvent) -> None:
         if event.local_position is None:
             return
         key = self._key_at(event.local_position.x, event.local_position.y)
         if key is None:
+            return
+        if self.carrying is not None:
+            self.carrying = (self.carrying[0], key)
             return
         if self.dragging_reference is not None:
             at = self.dragging_reference[0]
@@ -574,26 +621,41 @@ class SpreadsheetView:
 
     def calculate(self, command: str) -> None:
         """Calc ▸ One-Variable, Two-Variable or a regression on the selected range's columns
-        (p. 237): the results shown, and a regression drawn over the data's scatter (p. 234).
-        The device asks in a wizard first, its ranges filled in from the selection [TBC, AM]."""
+        (p. 237): the results only, with no wizard first (ClassPad check 5 AM4) and no graph
+        drawn for a regression (AM5)."""
         start, end = self.cursor.selection()
         try:
             data = charts.columns_of(self.sheet, start, end)
-            report = charts.calculate(command, data)
+            report = charts.calculate(command, data, self.host.stat.linear_form)
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
-        if report.curve is not None:
-            xs, ys = (tuple(map(float, column)) for column in data[:2])
-            size = min(len(xs), len(ys))
-            graph = charts.graphs.StatGraph(draw=True)
-            drawn = charts.graphs.Drawn(1, graph, xs[:size], ys[:size])
-            self.plot = charts.graphs.Plot([drawn], curve=report.curve)
-            self.kind = ""
-        self.report = report
+        self.report, self.report_data = report, data
         if not self.host.device:
-            report_dialog(self.host, report, [("OK", self.close_report)], self._forget_report)
+            report_dialog(
+                self.host,
+                report,
+                [("OK", self.close_report)],
+                self._forget_report,
+                self.change_form,
+            )
         self.host.refresh()
+
+    def change_form(self, form: str) -> stats.Report | None:
+        """Linear Reg's form chosen on its results: worked out again in it, and remembered for
+        the Statistics application's Linear Reg too (ClassPad check 5 AG3)."""
+        report = self.report
+        if report is None or report.command != "Linear Reg" or form not in stats.LINEAR_FORMS:
+            return None
+        self.host.stat.linear_form = form
+        try:
+            report = charts.calculate("Linear Reg", self.report_data, form)
+        except ValueError:
+            return None
+        self.report = report
+        if self.host.device:
+            self.host.refresh()
+        return report
 
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:
@@ -671,7 +733,9 @@ class SpreadsheetView:
 
     def open_fill_range(self) -> object:
         """Fill Range: a formula or value into every cell of a range, which become
-        calculation cells; a relative reference moves as in a paste (p. 225)."""
+        calculation cells; a relative reference moves as in a paste (p. 225; ClassPad check 5
+        AL8: `=B1*2` over A6:A9 puts `=B1*2` in A6 and `=B4*2` in A9). A range that is not one
+        (`A9A6:A9`) is an Invalid Syntax."""
         fields = (
             Field("formula", "Formula", ""),
             Field("range", "Range", self.cursor.selection_name()),
@@ -680,7 +744,9 @@ class SpreadsheetView:
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             found = model.parse_range(values["range"])
             formula = values["formula"].strip()
-            if found is None or not formula:
+            if found is None:
+                return SYNTAX
+            if not formula:
                 return "Invalid data"
             start, end = found
 
@@ -696,8 +762,8 @@ class SpreadsheetView:
         return self._dialog(FILL_RANGE, fields, check, self.open_fill_range)
 
     def open_fill_sequence(self) -> object:
-        """Fill Sequence: `seq(Expr, Var, Low, High, Step)` down a column from Start (p.
-        225)."""
+        """Fill Sequence: `seq(Expr, Var, Low, High, Step)` down a column from Start, as values,
+        not formulas (p. 225; ClassPad check 5 AL8: `x^2`, 1 to 4 from B6 puts 1, 4, 9, 16)."""
         fields = (
             Field("expr", "Expr.", ""),
             Field("var", "Var.", "x"),
@@ -773,10 +839,13 @@ class SpreadsheetView:
 
 def _shown(text: str) -> str:
     """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
-    2.33333; the toolbar's fraction button is not built), anything else as it is. The cell
-    keeps the exact value for the formulas that use it."""
+    2.33333; the toolbar's fraction button is not built), a whole one too long for the column
+    with `ᴇ` (2.3ᴇ+10, check 5 AL6), anything else as it is. The cell keeps the exact value
+    for the formulas that use it."""
     value = stats.number(text)
-    if value is None or not math.isfinite(value) or value == int(value):
+    if value is None or not math.isfinite(value):
+        return text
+    if value == int(value) and len(text) <= model.NUMBER_ROOM:
         return text
     return model.decimal(float(value))
 

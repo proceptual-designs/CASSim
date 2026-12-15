@@ -315,7 +315,41 @@ def calculate(name: str, values: dict[str, str]) -> Result:
     for key, label, _ in command.boxes:
         text = values.get(key, "").strip()
         echoed.append((label, text if key == "tail" else _bound(_value(text))))
-    return Result(Report(name, (*rows, *echoed)), region)
+    second = _second_answer(name, values, rows) if name in _DISCRETE_INVERSES else []
+    return Result(Report(name, (*rows, *echoed, *second)), region)
+
+
+_DISCRETE_INVERSES = ("Inverse Binomial CD", "Inverse Poisson CD", "Inverse Geo CD",
+                      "Inverse Hypergeometric")  # fmt: skip
+
+
+def _least(found: Discrete, prob: Fraction) -> str:
+    """xInv: the least x with P(X ≤ x) at least prob; ∞ for prob 1 when X has no greatest
+    value (Inverse Poisson CD, ClassPad check 5 AI5)."""
+    if prob == 1 and found.high is None:
+        return INFINITY
+    return str(found.least_with(float(prob)))
+
+
+def _second_answer(
+    name: str, values: dict[str, str], rows: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """The discrete inverses also work xInv out for prob less one in the digit after its last
+    (UG p. 86: `*xInv`), and show it under a `prob−0.1` line only when the two differ (ClassPad
+    check 5 AI5: prob 1, λ 2.26 gives xInv ∞ and *xInv 4; 0.6331 and 0.38228 for Inverse
+    Binomial CD give no second row). [TBC] the step for other probs: the one case seen is 1."""
+    text = values.get("prob", "").strip()
+    if not text.replace(".", "", 1).isdigit():
+        return []
+    places = len(text.partition(".")[2]) + 1
+    step = Fraction(1, 10**places)
+    lowered = _chance(text) - step
+    if lowered < 0:
+        return []
+    again = _least(_discrete(name, values), lowered)
+    if again == rows[0][1]:
+        return []
+    return [(f"prob−{shown(float(step))}", ""), ("*xInv", again)]
 
 
 def _worked(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region | None]:
@@ -327,7 +361,7 @@ def _worked(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region
         return _continuous_inverse(name, v), None
     found = _discrete(name, v)
     if name.startswith("Inverse"):
-        return [("xInv", str(found.least_with(float(_chance(v["prob"])))))], None
+        return [("xInv", _least(found, _chance(v["prob"])))], None
     if name.endswith("PD"):
         x = _whole(v["x"])
         prob = found.total(x, x)

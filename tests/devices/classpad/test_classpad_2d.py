@@ -13,10 +13,11 @@ import pytest
 from tests.devices.classpad.test_classpad_main import hard, started, type_entry
 
 from cassim.device.editor import Template, linear_text
-from cassim.device.editor_ast import row_from_text
+from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.templates import SPECS, Kind, register, spec_of, using
 from cassim.devices.classpad import keyboards, lessons
 from cassim.devices.classpad.dialect import CLASSPAD
+from cassim.devices.classpad.dialect.catalog import FOURIER_DEFAULT, FOURIER_DEFINITIONS
 from cassim.devices.classpad.entry import TEMPLATES, Entry2D
 from cassim.devices.classpad.ui import app as classpad_app
 from cassim.devices.classpad.ui.app import ClassPadApp
@@ -768,6 +769,47 @@ def test_math1s_brace_key_makes_two_equations_and_a_box_for_the_variables() -> N
     assert last(app) == ("solve({2x+y=7,x-y=2},{x,y})", "{x=3,y=1}")
 
 
+def test_right_at_the_end_of_the_first_equation_goes_to_the_variables() -> None:
+    """Check 5 P21 (FR-CALC-004): in `{■`, ▶ at the end of row 1 goes to the variables' box
+    after the bar, not to row 2; row 2 is reached by ▼."""
+    app = started(line=False)
+    tap(app, "{■")
+    key(app, *"x+y=3")
+    tap(app, "▶")
+    key(app, "7")
+    assert app.entry_text() == "solve({x+y=3,},{7})"
+
+
+def test_the_history_keeps_the_brace_form_and_copy_gives_the_line_form() -> None:
+    """Check 5 P23 (FR-CALC-004): `{x+y=3, x−y=1 | x,y}` EXE gives `{x=2,y=1}`; the history
+    draws the entry as the brace and it stays one when changed; Copy gives `solve(…)`."""
+    app = started(line=False)
+    tap(app, "{■")
+    key(app, *"x+y=3")
+    tap(app, "▼")
+    key(app, *"x-y=1")
+    tap(app, "▶")
+    key(app, *"x,y", "Enter")
+    assert last(app) == ("solve({x+y=3,x-y=1},{x,y})", "{x=2,y=1}")
+    drawn = result_row(app.area.pairs[0].entry, CLASSPAD.name)
+    assert drawn is not None
+    assert [getattr(n, "kind", n) for n in drawn] == [Kind.SOLVE_SYSTEM]
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    tap(app, "Copy")
+    assert app.shell.clipboard == "solve({x+y=3,x-y=1},{x,y})"
+    app.start_editing(0)
+    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.SOLVE_SYSTEM]
+    assert app.entry_text() == "solve({x+y=3,x-y=1},{x,y})"
+
+
+def test_the_brace_key_types_solve_with_line_on() -> None:
+    """Check 5 P22 (FR-CPD-004): with Line on, Math1's `{■` types `solve(`."""
+    app = started(line=False)
+    tap(app, "Line", "{■")
+    assert app.entry.value == "solve("
+
+
 def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calculate() -> None:
     """Check 3, N14: Γ(□) and F□(□)[□] are 2D templates; Γ(5) is 24 and F_x(t)[1] is 0, and
     they are kept as `gamma(5)` and `fourier(t,x,1,1)`."""
@@ -788,6 +830,21 @@ def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calcula
     assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.FOURIER]
 
 
+def test_the_fourier_templates_copy_names_the_pure_math_definition() -> None:
+    """Check 5 P24 (FR-CPD-001): F_x(t)[2] copies as `fourier(t,x,2,1)`: the third box is ω
+    and the fourth argument is Advanced Format's named definition, Pure Math, the second of
+    five; with no fourth argument Pure Math is used."""
+    assert FOURIER_DEFINITIONS[FOURIER_DEFAULT] == "Pure Math"
+    assert FOURIER_DEFINITIONS.index("Pure Math") == 1
+    app = started(line=False)
+    app.show_keyboard("Advance")
+    tap(app, "ℱ")  # noqa: RUF001 (the key's label)
+    key(app, "x", "Arrow Right", "t", "Arrow Right", "2", "Enter")
+    assert last(app) == ("fourier(t,x,2,1)", "0")
+    type_entry(app, "fourier(ⅇ^(-x^2),x,w)")
+    assert last(app)[1] == "√π*ⅇ^(-w^2/4)"  # Pure Math: no 1/√(2π) in front
+
+
 @pytest.mark.parametrize(
     ("entry", "result"),
     [
@@ -795,10 +852,21 @@ def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calcula
         ("gamma(5/2)", "3*√π/4"),
         ("gamma(x)", "gamma(x)"),
         ("fourier(ⅇ^(-x^2),x,w,0)", "ⅇ^(-w^2/4)*√2/2"),
-        ("fourier(sin(x),x,w,1)", "fourier(sin(x),x,w,1)"),  # not worked out: kept
+        ("fourier(cos(x),x,w,1)", "π*delta(w-1)+π*delta(w+1)"),
     ],
 )
 def test_gamma_and_fourier_values(entry: str, result: str) -> None:
     app = started()
     type_entry(app, entry)
     assert last(app)[1] == result
+
+
+def test_the_fourier_transform_of_a_sine_is_two_deltas_in_complex_mode() -> None:
+    """Check 5 P25 (FR-CPD-001): `fourier(sin(x),x,w,1)` is Non-Real in Calc in Real mode
+    and δ(w+1)·π·ⅈ−δ(w−1)·π·ⅈ in Cplx, which Copy writes with `delta(`."""
+    app = started()
+    type_entry(app, "fourier(sin(x),x,w,1)")
+    assert app.area.pairs[-1].error == "Non-Real in Calc"
+    app.tap_tool("Real")  # to Cplx
+    type_entry(app, "fourier(sin(x),x,w,1)")
+    assert last(app)[1] == "-ⅈ*π*delta(w-1)+ⅈ*π*delta(w+1)"

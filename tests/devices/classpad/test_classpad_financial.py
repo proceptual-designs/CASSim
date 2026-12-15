@@ -521,3 +521,104 @@ def test_mains_commands_do_not_follow_the_apps_days_in_year() -> None:
     type_entry(app, "simpInt(730,5,-3000)")
     type_entry(app, "dayCount(1,1,2026,12,25,2026)")
     assert [pair.text for pair in app.area.pairs[-2:]] == ["300", "358"]
+
+
+def test_mains_commands_do_not_follow_the_apps_payment_date() -> None:
+    """FR-FIN-001, ClassPad check 5 AO12: with Payment Date Beginning in the Financial app
+    (its own PMT is then -384.7323687), Main's `cmpdPmt` still gives the End value."""
+    from tests.devices.classpad.test_classpad_main import type_entry  # noqa: PLC0415
+
+    app = opened()
+    app.fin.book.defaults[model.PAYMENT] = "Begin"
+    app.fin.add(model.COMPOUND)
+    begin = app.fin.book.page
+    assert begin is not None
+    values: dict[str, model.Value] = {
+        "N": 60.0, "I%": 6.0, "PV": 20000.0, "FV": 0.0, "P/Y": 12.0, "C/Y": 12.0,
+    }  # fmt: skip
+    assert model.solve(begin, "PMT", values) == pytest.approx(-384.7323687)
+    app.show_app("main")
+    run(app)
+    type_entry(app, "cmpdPmt(60,6,20000,0,12,12)")
+    assert app.area.pairs[-1].text == "-386.6560306"
+
+
+def test_format_pane_settings_are_the_devices() -> None:
+    """ClassPad check 5 AO10: Compound Interest's Format pane is Odd Period then Payment Date,
+    Break-Even Point's is Profit Amount/Ratio then Break-Even Value (Quantity first), and a
+    calculation with no settings (Cash Flow) shows an empty pane."""
+    assert model.KINDS[model.COMPOUND].settings == (model.ODD, model.PAYMENT)
+    assert model.KINDS[model.BREAK_EVEN].settings == (model.PROFIT, model.BREAK_VALUE)
+    assert model.DEFAULTS[model.BREAK_VALUE] == "Quantity"
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin.show_tab("format")
+    assert [line for line in texts(app)][-2:] == ["Profit Amount/Ratio", "Break-Even Value"]
+    app.fin.add(model.CASH)
+    app.fin.show_tab("format")
+    app.fin.draw()
+    assert len(app.fin.body.controls) == 1  # the tabs' row only
+
+
+def test_help_keeps_the_page_befores_line_until_a_box_is_selected() -> None:
+    """ClassPad check 5 AO10: after a new page opens, Help still shows the last page's line;
+    selecting a box there shows that box's."""
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin._focused("VCU")
+    vcu = "VCU: " + model.KINDS[model.BREAK_EVEN].box("VCU").help
+    app.fin.add(model.SIMPLE)
+    app.fin.show_tab("help")
+    assert texts(app)[-1] == vcu
+    app.fin._focused("PV")
+    assert texts(app)[-1] == "PV: " + model.KINDS[model.SIMPLE].box("PV").help
+
+
+def test_menu_window_edit_menu_and_reopening_on_the_last_page() -> None:
+    """ClassPad check 5 AO1: the menu window lists the 15 calculations with ◁ ▷ greyed and
+    the Help and Format tabs below; Edit is Cut, Copy, Paste, Delete, Delete Page, Clear Page,
+    Clear All; the app reopens on the last page used."""
+    from cassim.devices.classpad.ui.financial_view import _menus  # noqa: PLC0415
+
+    app = opened()
+    app.fin.draw()
+    labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
+    assert len(labels) == 15
+    assert {t.label: t.act for t in app.fin.tools()}["Previous page"] is None
+    assert {t.label: t.act for t in app.fin.tools()}["Next page"] is None
+    tabs = app.fin.body.controls[-1]
+    assert isinstance(tabs, ft.Row)
+    tab_texts = [c.content for c in tabs.controls if isinstance(c, ft.Container)]
+    assert [t.value for t in tab_texts if isinstance(t, ft.Text)] == ["Help", "Format"]
+    edit = dict(_menus())["Edit"]
+    assert [c.label for c in edit] == [
+        "Cut", "Copy", "Paste", "Delete", "Delete Page", "Clear Page", "Clear All",
+    ]  # fmt: skip
+    assert all(c.action for c in edit)  # none greyed
+    app.fin.add(model.SIMPLE)
+    app.fin.add(model.COST)
+    app.fin.step(-1)
+    app.show_app("main")
+    run(app)
+    app.show_app(FIN_APP)
+    run(app)
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.kind == model.SIMPLE
+
+
+def test_edit_cut_copy_paste_act_on_the_box() -> None:
+    """ClassPad check 5 AO1: Edit's Cut, Copy, Paste and Delete work on the box the cursor is
+    in (its whole value: CASSim keeps no selection there)."""
+    app = opened()
+    app.fin.add(model.SIMPLE)
+    app.fin._put("Days", "730")
+    app.fin.menu("copy")
+    app.fin._focused("PV")
+    app.fin.menu("paste")
+    app.fin.menu("erase")
+    page_ = app.fin.book.page
+    assert page_ is not None
+    assert page_.values["PV"] == "73"
+    app.fin.menu("cut")
+    assert page_.values["PV"] == ""
+    assert app.fin.clip == "73"

@@ -88,6 +88,12 @@ def _near_fraction(text: str) -> str:
     return text
 
 
+def _replayable(entry: str) -> bool:
+    """Whether an entry can be worked out again for 0.5⇄½ without changing anything: it
+    stores, defines and deletes nothing, and has no random numbers."""
+    return not any(word in entry for word in ("⇒", ":=", "Define", "DelVar", "Clear", "rand"))
+
+
 @dataclass
 class Pair:
     """One entry and its result: the result's text, LaTeX, and error message if it failed."""
@@ -248,10 +254,17 @@ class MainArea:
         if pair.error is not None or not pair.full:
             return
         kept = calculator.settings
-        change: dict[str, object] = {"format": other_format(pair.text)}
-        calculator.settings = basic_format.settings(change, base=kept)
+        wanted = other_format(pair.text)
+        source = f"({_near_fraction(pair.full)})"
+        if wanted == "standard" and source == f"({pair.full})" and _replayable(pair.entry):
+            # no simple fraction: the entry's own exact result, √2 for 1.414213562 (check 5
+            # P18), with `ans` the result above it as when it was first worked out
+            above = [p.full for p in self.pairs[:index] if p.error is None and p.full]
+            await calculator.set_ans(f"({above[-1]})" if above else None)
+            source = pair.entry
+        calculator.settings = basic_format.settings({"format": wanted}, base=kept)
         try:
-            result = await calculator.evaluate(f"({_near_fraction(pair.full)})")
+            result = await calculator.evaluate(source)
         finally:
             calculator.settings = kept
         last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)

@@ -3616,6 +3616,11 @@ def gamma(raw: Raw) -> Raw:
     return sp.gamma(raw)
 
 
+def has_imaginary_unit(raw: Raw) -> bool:
+    """Whether ⅈ appears in `raw` (a symbolic result, not only a number)."""
+    return bool(raw.has(sp.I))
+
+
 # The Fourier transform's constants (a, b) for its parameter n, 0 to 4: modern physics, pure
 # mathematics, probability, classical physics and signal processing (the ClassPad's guide)
 _FOURIER = {0: (0, 1), 1: (1, -1), 2: (1, 1), 3: (-1, 1), 4: (0, -2 * sp.pi)}
@@ -3629,19 +3634,39 @@ def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | Non
     if constants is None or not isinstance(variable, sp.Symbol):
         return None
     a, b = constants
+    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
+    waves = _fourier_of_waves(expression, variable, parameter, b)
+    if waves is not None:  # constants, sines and cosines: deltas (check 5 P25)
+        return scale * waves
     k = sp.Dummy("k")
-    if not expression.has(variable):  # a constant's transform is a delta at 0
-        found = expression * sp.DiracDelta(k)
-    else:
-        try:
-            found = sp.fourier_transform(expression, variable, k, simplify=True)
-        except NotImplementedError, ValueError, TypeError:
-            return None
-    # SymPy gives 0 for some it cannot integrate (sin(x), whose transform is two deltas)
+    try:
+        found = sp.fourier_transform(expression, variable, k, simplify=True)
+    except NotImplementedError, ValueError, TypeError:
+        return None
+    # SymPy gives 0 for some it cannot integrate
     if found.has(sp.FourierTransform) or (found == 0 and expression != 0):
         return None
-    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
     return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))
+
+
+def _fourier_of_waves(expression: Raw, variable: Raw, parameter: Raw, b: Raw) -> Raw | None:
+    """The transform's integral, ∫f(x)·ⅇ^(ⅈ·b·ω·x)dx, of a sum of constant multiples of
+    ⅇ^(ⅈ·c·x) with c real (constants, sines and cosines, which SymPy cannot integrate): each
+    is 2π/|b|·δ(ω+c/b). `sin(x)` with Pure Math's b = -1 is δ(ω+1)·π·ⅈ-δ(ω-1)·π·ⅈ, as the
+    ClassPad gives it (check 5 P25). None for anything else."""
+    total = sp.Integer(0)
+    for term in sp.Add.make_args(sp.expand(expression.rewrite(sp.exp))):
+        coefficient, wave = term.as_independent(variable, as_Add=False)
+        if wave == 1:
+            c = sp.Integer(0)
+        elif isinstance(wave, sp.exp):
+            c = sp.expand(wave.args[0] / (sp.I * variable))
+            if c.has(variable) or c.is_real is not True:
+                return None
+        else:
+            return None
+        total += coefficient * 2 * sp.pi / sp.Abs(b) * sp.DiracDelta(parameter + c / b)
+    return total
 
 
 # Polynomial and fraction tools, row echelon form and the ▶ rewrites (Nspire Menu ▸ Algebra,

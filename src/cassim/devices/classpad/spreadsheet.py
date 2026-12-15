@@ -7,9 +7,11 @@ calculation cell works its entry out (`2^3` shows 8). An entry that starts with 
 formula in either type. A formula's references are relative (`A1`), absolute (`$A$1`) or
 mixed (`$A1`, `A$1`), and a range (`A1:B3`) is a list read down each column in turn
 (`{A1,A2,A3,B1,B2,B3}`: UG p. 242). Copy and paste moves a relative reference with the cell
-(p. 223). The cell functions `row`, `col` and `count` are worked out here and `cellif` is
-the engine's `when` (p. 241); everything else is the engine's, so a formula's cell
-references are replaced by their values before the engine sees it.
+(p. 223), as in Excel; one moved off the sheet has `?` for its column (or row) and the cell
+shows `#REF` (ClassPad check 5 AL5: `=A8` pasted a column left is `=?8`). The cell
+functions `row`, `col` and `count` are worked out here and `cellif` is the engine's `when`
+(p. 241); everything else is the engine's, so a formula's cell references are replaced by
+their values before the engine sees it.
 
 A recalculation goes through the formula and calculation cells in an order where every cell
 comes after the cells it uses; a cell that refers to itself (or is in a loop), and one that
@@ -22,6 +24,7 @@ imports Flet or SymPy.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -38,6 +41,8 @@ _REF = r"(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,2})"
 REFERENCE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}(?![A-Za-z0-9_(])")
 RANGE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}:{_REF}(?![A-Za-z0-9_(])")
 _NUMBER = re.compile(r"[+\-−]?(?:\d+\.?\d*|\.\d+)(?:ᴇ[+\-−]?\d+)?")
+# A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`)
+LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?)")
 
 
 def column_name(column: int) -> str:
@@ -109,6 +114,9 @@ class Cell:
         entry = self.entry.strip()
         self.shown = entry
         self.value = entry.replace("−", "-") if _NUMBER.fullmatch(entry) else None
+        if self.value is not None and len(entry) > NUMBER_ROOM:  # 2.3ᴇ+10 (check 5 AL6)
+            with contextlib.suppress(ValueError):
+                self.shown = decimal(float(self.value.replace("ᴇ", "e").replace("−", "-")))
 
     def to_dict(self) -> dict[str, object]:
         found: dict[str, object] = {"entry": self.entry}
@@ -180,8 +188,11 @@ class Spreadsheet:
         this cell shows: #REF if any it uses shows #REF, else #ERR)."""
         cell = self.cell(key)
         text = cell.entry[1:] if cell.entry.startswith("=") else cell.entry
+        if LOST.search(text):
+            return None, REF
         try:
             text = _cell_functions(text)
+            text = _weighted_sums(text)
             text = RANGE.sub(self._range_text, text)
             text = REFERENCE.sub(self._reference_text, text)
         except _UsesError as error:
@@ -282,7 +293,8 @@ def uses_of(entry: str) -> set[Key]:
 
 def moved(entry: str, columns: int, rows: int) -> str:
     """A formula pasted `columns` right and `rows` down: its relative references move with it,
-    the `$` parts stay (UG p. 223). A reference moved off the sheet is `#REF` [TBC]."""
+    the `$` parts stay (UG p. 223). A column or row moved off the sheet is `?` (check 5 AL5:
+    `=A8` a column left is `=?8`, `=A$1` is `=?$1`; the row's `A?` is a guess [TBC])."""
     if not entry.startswith("="):
         return entry
 
@@ -293,9 +305,9 @@ def moved(entry: str, columns: int, rows: int) -> str:
             return match.group(0)
         new_column = column if fixed_column else column + columns
         new_row = int(row) - 1 if fixed_row else int(row) - 1 + rows
-        if not (0 <= new_column < COLUMNS and 0 <= new_row < ROWS):
-            return "#REF"
-        return f"{fixed_column}{column_name(new_column)}{fixed_row}{new_row + 1}"
+        column_text = column_name(new_column) if 0 <= new_column < COLUMNS else "?"
+        row_text = str(new_row + 1) if 0 <= new_row < ROWS else "?"
+        return f"{fixed_column}{column_text}{fixed_row}{row_text}"
 
     return "=" + REFERENCE.sub(move, entry[1:])
 
@@ -342,6 +354,25 @@ def _cell_functions(text: str) -> str:
     return text
 
 
+_SUM = re.compile(r"(?<![A-Za-z0-9_])sum\(")
+
+
+def _weighted_sums(text: str) -> str:
+    """`sum(A1:A3,B1:B3)`: the second range is the first's frequencies, so the sum is of the
+    products, 1·5+2·4+3·6 = 31 for 1, 2, 3 and 5, 4, 6 (Example 1305, seen on the emulator in
+    ClassPad check 5 AL4: not 21, the two ranges' total)."""
+    at = 0
+    while (match := _SUM.search(text, at)) is not None:
+        arguments, end = _arguments(text, match.end() - 1)
+        at = match.end()
+        if len(arguments) == 2 and all(RANGE.fullmatch(a.strip()) for a in arguments):  # noqa: PLR2004
+            first, second = (a.strip() for a in arguments)
+            product = f"sum(({first})*({second}))"
+            text = text[: match.start()] + product + text[end:]
+            at = match.start() + len(product)
+    return text
+
+
 _CELLIF = re.compile(r"(?<![A-Za-z0-9_])cellif\(")
 
 
@@ -361,7 +392,8 @@ def iter_rows(sheet: Spreadsheet, column: int) -> Iterator[Cell]:
 # ---- the window: the cell cursor, the selection and what is drawn ----------------------------
 
 ROW_H = 18.0  # px a row at a scale of 1
-COLUMN_W = 58.0  # px a column [TBC] AL6
+COLUMN_W = 80.0  # px a column: the device's default Column Width (ClassPad check 5 AL6)
+NUMBER_ROOM = 7  # characters a number takes in a column 80 wide (0.33333, 2.3ᴇ+10; AL6)
 HEAD_W = 30.0  # px the row numbers' column
 
 
@@ -423,20 +455,29 @@ def cell_at(cursor: SheetCursor, x: float, y: float, scale: float = 1.0) -> Key 
     return key if key[0] < COLUMNS and key[1] < ROWS else None
 
 
-def decimal(value: float) -> str:
-    """A worked-out number that is not whole, as a cell shows it: a decimal to six significant
-    figures (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, and a sum 10.3333),
-    `ᴇ` for the very large or small [TBC whether the column's width sets the figures]."""
-    text = f"{value:.6g}"
-    if "e" in text:
-        mantissa, _, exponent = text.partition("e")
-        return f"{mantissa}ᴇ{int(exponent)}"
+def decimal(value: float, room: int = NUMBER_ROOM) -> str:
+    """A worked-out number as a cell shows it: as many significant figures as fit in `room`
+    characters (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, a sum 10.3333 and
+    `=1/3` 0.33333, AL6), else `ᴇ` with fewer (23456789012 shows 2.3ᴇ+10; the form of a
+    negative power is [TBC])."""
+    for figures in range(6, 0, -1):
+        text = f"{value:.{figures}g}"
+        if "e" not in text and len(text) <= room:
+            return text
+    for figures in range(6, 0, -1):
+        mantissa, _, power = f"{value:.{figures - 1}e}".partition("e")
+        if "." in mantissa:
+            mantissa = mantissa.rstrip("0").rstrip(".")
+        exponent = int(power)
+        text = f"{mantissa}ᴇ{'+' if exponent >= 0 else '-'}{abs(exponent)}"
+        if len(text) <= room:
+            return text
     return text
 
 
 def fitted(text: str, room: int) -> str:
-    """A cell's text cut to its column, with `…` [TBC] AL6."""
-    return text if len(text) <= room else text[: max(1, room - 1)] + "…"
+    """A cell's text cut at the column's edge, with no `…` (ClassPad check 5 AL6)."""
+    return text[:room]
 
 
 def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: float,
@@ -461,7 +502,7 @@ def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: f
         if number <= ROWS:
             heads.append(Label(head_w - 3 * scale, (at + 1) * row_h + 2 * scale, str(number),
                                size, "ink", Align.RIGHT))  # fmt: skip
-    room = max(1, int(column_w // (7 * scale)))
+    room = max(1, int(column_w // (8 * scale)))  # 10 letters in 80 (check 5 AL6)
     cells: list[Shape] = []
     for (column, row), cell in sheet.cells.items():
         at_c, at_r = column - cursor.left, row - cursor.top

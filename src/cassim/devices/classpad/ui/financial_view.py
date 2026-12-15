@@ -36,11 +36,17 @@ CALCULATION, FORMAT, HELP = "calc", "format", "help"
 
 
 def _menus() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
-    """Edit, Calc(1) and Calc(2), after ⚙ (UG pp. 179-182)."""
+    """Edit, Calc(1) and Calc(2), after ⚙ (UG pp. 179-182); Edit's items as on the emulator
+    (ClassPad check 5 AO1), none greyed. Cut, Copy, Paste and Delete act on the box the cursor
+    is in: CASSim keeps no selection in a box, so they take its whole value [TBC]."""
     return (
         (
             "Edit",
             (
+                Choice("Cut", "cut"),
+                Choice("Copy", "copy"),
+                Choice("Paste", "paste"),
+                Choice("Delete", "erase"),
                 Choice("Delete Page", "delete"),
                 Choice("Clear Page", "clear"),
                 Choice(CLEAR_ALL, "clear_all"),
@@ -65,6 +71,9 @@ class FinancialView:
         self.tab = CALCULATION
         self.focus = ""  # the box the cursor is in
         self.message = ""  # the Help pane's message after a box needed was found empty
+        self.helped = ""  # the Help line kept from the page before, until a box is selected
+        self.clip = ""  # what Edit ▸ Cut or Copy took last
+        self.last_help = ""  # the Help line of the box selected last
         self.boxes: dict[str, ft.TextField] = {}
         self.boxes_for: model.Page | None = None  # the page the boxes were made for
         self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
@@ -156,12 +165,14 @@ class FinancialView:
         the message after a box needed was found empty."""
         if self.message:
             return self.message
+        if self.helped:  # another page's line, until a box here is selected (check 5 AO10)
+            return self.helped
         names = [box.name for box in page.calculation.boxes]
-        box = page.calculation.box(self.focus if self.focus in names else names[0])
-        return f"{box.shown_label}: {box.help}"
+        return _help(page.calculation.box(self.focus if self.focus in names else names[0]))
 
     def _menu_window(self, size: float) -> list[ft.Control]:
-        """The Financial menu window, while there is no page: each calculation, to tap."""
+        """The Financial menu window, while there is no page: each calculation, to tap, then
+        the Help and Format tabs, with nothing in them (ClassPad check 5 AO1)."""
         theme = self.host.theme
         found: list[ft.Control] = [ft.Text("Financial", size=size, color=theme.screen_text)]
         for kind in (*model.CALC_1, *model.CALC_2):
@@ -175,6 +186,9 @@ class FinancialView:
                     ),
                 )
             )
+        found.append(
+            ft.Row([self._tab("Help", HELP, size), self._tab("Format", FORMAT, size)], spacing=0)
+        )
         return found
 
     def _tab(self, label: str, tab: str, size: float) -> ft.Control:
@@ -211,8 +225,8 @@ class FinancialView:
     def _settings(self, page: model.Page, size: float) -> list[ft.Control]:
         theme = self.host.theme
         own = page.calculation.settings
-        if not own:
-            return [ft.Text("No settings for this calculation", size=size, color=theme.screen_text)]
+        if not own:  # the device's pane is empty (ClassPad check 5 AO10)
+            return []
         found: list[ft.Control] = []
         for name in own:  # each setting's choices, ● the one chosen (the device: a drop-down)
             found.append(ft.Text(model.SETTING_LABELS[name], size=size, color=theme.screen_text))
@@ -247,13 +261,17 @@ class FinancialView:
         self.boxes_for = page
         self.focus = page.calculation.boxes[0].name
         self.message = ""
+        self.helped, self.last_help = self.last_help, _help(page.calculation.boxes[0])
 
     # ---- typing -------------------------------------------------------------------------------
 
     def _focused(self, name: str) -> None:
         if name != self.focus:
             self.focus = name
-            self.message = ""
+            self.message = self.helped = ""
+            page = self.book.page
+            if page is not None:
+                self.last_help = _help(page.calculation.box(name))
             self.host.refresh()
 
     def _typed(self, name: str, text: str | None) -> None:
@@ -326,6 +344,9 @@ class FinancialView:
         if verb == "add":
             self.add(rest)
             return
+        if verb in {"cut", "copy", "paste", "erase"}:
+            self._edit(verb)
+            return
         if verb == "clear_all":  # asks first, then the menu window (ClassPad check 5 AO11)
             self.host.confirm(CLEAR_ALL, "Are you sure?", self.clear_all)
             return
@@ -334,6 +355,24 @@ class FinancialView:
         elif verb == "clear" and book.page is not None:
             book.page.clear()
         self.boxes_for = None
+        self.host.refresh()
+
+    def _edit(self, verb: str) -> None:
+        """Edit ▸ Cut, Copy, Paste or Delete, on the box the cursor is in."""
+        page = self.book.page
+        if page is None or self.tab != CALCULATION or self.focus not in self.boxes:
+            return
+        text = page.values.get(self.focus, "")
+        if verb in {"cut", "copy"}:
+            self.clip = text
+            self.host.shell.copy(text)
+        if verb == "paste":
+            text += self.clip
+        elif verb == "erase":
+            text = text[:-1]
+        elif verb == "cut":
+            text = ""
+        self._put(self.focus, text)
         self.host.refresh()
 
     def clear_all(self) -> None:
@@ -480,6 +519,10 @@ class FinancialView:
         self.boxes_for = None
         self.tab = CALCULATION
         self.host.refresh()
+
+
+def _help(box: model.Box) -> str:
+    return f"{box.shown_label}: {box.help}"
 
 
 async def _focus(box: ft.TextField) -> None:
