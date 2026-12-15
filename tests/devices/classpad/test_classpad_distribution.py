@@ -56,7 +56,18 @@ def test_each_commands_boxes() -> None:
     assert labels("F CD") == ["Lower", "Upper", "n:df", "d:df"]
     assert labels("Inverse Normal CD") == ["Tail setting", "prob", "σ", "μ"]
     normal = {f.name: f.default for f in dist.fields("Normal CD")}
-    assert (normal["lower"], normal["sigma"], normal["mu"]) == ("-∞", "1", "0")
+    assert normal == {"lower": "", "upper": "", "sigma": "1", "mu": "0"}
+
+
+def test_every_box_starts_empty_but_sigma_and_mu() -> None:
+    """ClassPad check 5 AI2: only σ 1 and μ 0 are filled; Inverse Normal CD's Tail setting
+    comes first, Center by default, then Left and Right (FR-STAT-004)."""
+    for command in (*dist.DISTRIBUTIONS, *dist.INVERSES):
+        for box in dist.fields(command.name):
+            wanted = {"sigma": "1", "mu": "0", "tail": "Center"}.get(box.name, "")
+            assert box.default == wanted, (command.name, box.name)
+    tail = dist.fields("Inverse Normal CD")[0]
+    assert [value for value, _ in tail.choices] == ["Center", "Left", "Right"]
     kept = dist.fields("Normal CD", {"upper": "2"})
     assert kept[1].default == "2"  # what was typed comes back
 
@@ -219,6 +230,7 @@ def test_the_wizard_in_computer_view_and_its_graph() -> None:
     second = page.dialogs[-1]
     assert second.title.value == "Distribution: Normal CD"
     boxes = {b.label: b for b in second.content.controls if hasattr(b, "label")}
+    boxes["Lower"].value = "-∞"
     boxes["Upper"].value = "2"
     second.actions[-1].on_click(None)
     report = app.stat.report
@@ -252,6 +264,7 @@ def test_the_wizard_on_the_handhelds_screen() -> None:
     form.on_press("OK")  # Next >>: Inverse Normal CD, the first
     boxes: Any = app.screen_form
     assert boxes.hint == "Inverse Normal CD"
+    boxes.set("tail", "Left")
     boxes.set("prob", "0.7")
     boxes.set("sigma", "2")
     boxes.set("mu", "35")

@@ -4,8 +4,8 @@ slice 8h).
 Calc ▸ Distribution and Calc ▸ Inv. Distribution open a wizard: a command chosen from a list,
 then its boxes, then its results with the boxes' values after them, and a graph of the region
 (user's guide pp. 139-149; How Do I pp. 97-105; Examples booklet 0709-0714). The labels and the
-examples are the guide's; the defaults, the error wording, the inverse t, χ² and F tails and the
-graphs' windows are a guess (simulator-todo AI).
+examples are the guide's; the empty boxes, the error wording, the inverse tails and the bars are
+the emulator's (ClassPad check 5, rows AI); the continuous graphs' windows are a guess.
 
 The continuous distributions are `densities` (`math` only: the browser's UI has no mpmath); the
 discrete ones are worked out here from their terms, in floating point (each term from `lgamma`,
@@ -30,7 +30,7 @@ from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Segments, 
 DISTRIBUTION, INVERSE = "Distribution", "Inv. Distribution"
 COMMAND = "command"  # the first page's box
 INFINITY, MINUS_INFINITY = "∞", "-∞"
-TAILS = ("Left", "Right", "Center")  # Inverse Normal CD's Tail setting (p. 145)
+TAILS = ("Center", "Left", "Right")  # Inverse Normal CD's Tail setting (p. 145; AI2)
 _ERROR = "Invalid data"
 _MANY = 60  # a discrete distribution with more values than this is drawn in part
 _FAINT = 1e-4  # a bar this share of the tallest or less is not drawn (a guess, AI)
@@ -49,20 +49,20 @@ class Command:
     short: str
 
 
-_X, _LOWER, _UPPER = ("x", "x", "0"), ("lower", "Lower", "0"), ("upper", "Upper", "1")
-_C_LOWER = ("lower", "Lower", MINUS_INFINITY)  # Normal CD's Lower shows -∞ (Ex 0710)
+# Every box starts empty but σ 1 and μ 0 (check 5 AI2)
+_X, _LOWER, _UPPER = ("x", "x", ""), ("lower", "Lower", ""), ("upper", "Upper", "")
 _SIGMA, _MU = ("sigma", "σ", "1"), ("mu", "μ", "0")
-_DF, _NDF, _DDF = ("df", "df", "1"), ("ndf", "n:df", "1"), ("ddf", "d:df", "1")
-_TRIALS, _POS = ("trials", "Numtrial", "1"), ("pos", "pos", "0.5")
-_LAMBDA, _PROB = ("lam", "λ", "1"), ("prob", "prob", "0.5")
-_HYPER = (("n", "n", "1"), ("big_m", "M", "1"), ("big_n", "N", "1"))
+_DF, _NDF, _DDF = ("df", "df", ""), ("ndf", "n:df", ""), ("ddf", "d:df", "")
+_TRIALS, _POS = ("trials", "Numtrial", ""), ("pos", "pos", "")
+_LAMBDA, _PROB = ("lam", "λ", ""), ("prob", "prob", "")
+_HYPER = (("n", "n", ""), ("big_m", "M", ""), ("big_n", "N", ""))
 
 # Calc ▸ Distribution's list, in the guide's order (pp. 145-147)
 DISTRIBUTIONS: tuple[Command, ...] = (
     Command("Normal PD", (_X, _SIGMA, _MU), "NormPD"),
-    Command("Normal CD", (_C_LOWER, _UPPER, _SIGMA, _MU), "NormCD"),
+    Command("Normal CD", (_LOWER, _UPPER, _SIGMA, _MU), "NormCD"),
     Command("Student's t PD", (_X, _DF), "TPD"),
-    Command("Student's t CD", (_C_LOWER, _UPPER, _DF), "TCD"),
+    Command("Student's t CD", (_LOWER, _UPPER, _DF), "TCD"),
     Command("χ² PD", (_X, _DF), "ChiPD"),
     Command("χ² CD", (_LOWER, _UPPER, _DF), "ChiCD"),
     Command("F PD", (_X, _NDF, _DDF), "FPD"),
@@ -71,15 +71,15 @@ DISTRIBUTIONS: tuple[Command, ...] = (
     Command("Binomial CD", (_LOWER, _UPPER, _TRIALS, _POS), "BinomialCD"),
     Command("Poisson PD", (_X, _LAMBDA), "PoissonPD"),
     Command("Poisson CD", (_LOWER, _UPPER, _LAMBDA), "PoissonCD"),
-    Command("Geometric PD", (("x", "x", "1"), _POS), "GeoPD"),
-    Command("Geometric CD", (("lower", "Lower", "1"), _UPPER, _POS), "GeoCD"),
+    Command("Geometric PD", (_X, _POS), "GeoPD"),
+    Command("Geometric CD", (_LOWER, _UPPER, _POS), "GeoCD"),
     Command("Hypergeometric PD", (_X, *_HYPER), "HypergeoPD"),
     Command("Hypergeometric CD", (_LOWER, _UPPER, *_HYPER), "HypergeoCD"),
 )
 # Calc ▸ Inv. Distribution's list (p. 147)
 INVERSES: tuple[Command, ...] = (
     Command(
-        "Inverse Normal CD", (("tail", "Tail setting", "Left"), _PROB, _SIGMA, _MU), "InvNormCD"
+        "Inverse Normal CD", (("tail", "Tail setting", "Center"), _PROB, _SIGMA, _MU), "InvNormCD"
     ),
     Command("Inverse t CD", (_PROB, _DF), "InvTCD"),
     Command("Inverse χ² CD", (_PROB, _DF), "InvChiCD"),
@@ -357,7 +357,7 @@ def _normal(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region
                 ("z Up", _bound((upper - mu) / sigma))]  # fmt: skip
         caption = f"p={shown(prob)} Lower={_bound(lower)} Upper={_bound(upper)}"
         return rows, Region(density, None, window, lower, upper, caption=caption)
-    tail, prob = v.get("tail", "Left"), float(_chance(v["prob"]))
+    tail, prob = v.get("tail", "Center"), float(_chance(v["prob"]))
     if not 0 < prob < 1:
         raise ValueError(_ERROR)
     if tail == "Center":
