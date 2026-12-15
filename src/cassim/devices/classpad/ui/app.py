@@ -3565,6 +3565,8 @@ class ClassPadApp:
         function = self.graph.named(name)
         function.kind, function.checked = Y_TYPE, True
         self.graph_rows[name][1].value = expression
+        if name == self.graph_line:  # on the device the selected line shows its 2D editor
+            self._load_graph_2d(expression)
         self.define_graph(name, expression)
 
     def _choices(
