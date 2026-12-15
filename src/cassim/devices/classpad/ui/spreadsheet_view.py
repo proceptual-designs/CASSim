@@ -3,9 +3,10 @@
 Tap a cell (or move to it with the cursor keys) and type in the edit box; EXE (or the ✓ beside
 the box) stores it and the sheet is worked out again, and ✗ puts the cell's entry back. While
 the box holds a formula (`=` first), a tap on a cell types its name and a drag a range (p.
-223). A drag elsewhere selects a range. The toolbar switches the selected cells between text
-and calculation, and fills a range or a sequence; File ▸ Recalculate works the sheet out
-again, as switching to the app does (p. 227).
+223). A drag elsewhere selects a range; one that starts inside a selected range copies its
+cells to where the finger lifts (ClassPad check 5 AL5). The toolbar switches the selected
+cells between text and calculation, and fills a range or a sequence; File ▸ Recalculate
+works the sheet out again, as switching to the app does (p. 227).
 """
 
 from __future__ import annotations
@@ -152,6 +153,8 @@ class SpreadsheetView:
         self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
         self.reference_start: model.Key = (0, 0)  # where a dragged reference began
         self.touched: tuple[float, float] | None = None  # where the finger went down
+        # a drag from inside a selected range: the cell it began on, and the one it is over
+        self.carrying: tuple[model.Key, model.Key] | None = None
         # where in the box a tap typed a cell's name, and the cell: a drag from that cell then
         # makes it a range rather than typing the name again
         self.tapped_reference: tuple[int, model.Key] | None = None
@@ -183,6 +186,7 @@ class SpreadsheetView:
                 on_pan_down=self._pan_down,
                 on_pan_start=self._drag_start,
                 on_pan_update=self._drag,
+                on_pan_end=lambda _: self.drop(),
                 on_scroll=self._wheel,
             ),
             expand=True,
@@ -456,17 +460,55 @@ class SpreadsheetView:
             self.dragging_reference = (len(text), len(text))
             self.line.value = text + model.cell_name(key)
             self.reference_start = key
+        elif self._inside_range(key):  # the range's cells go where the finger lifts (AL5)
+            self.dragging_reference = None
+            self.carrying = (key, key)
         else:
             self.dragging_reference = None
             self.cursor.go(key)
             self._load_line()
         self.host.refresh()
 
+    def _inside_range(self, key: model.Key) -> bool:
+        start, end = self.cursor.selection()
+        inside = start[0] <= key[0] <= end[0] and start[1] <= key[1] <= end[1]
+        return start != end and inside
+
+    def drop(self) -> None:
+        """The end of a drag that began inside a selected range: the range's cells copied so
+        the cell the drag began on lands where it ended, references moved as in a paste (check
+        5 AL5), and the copy selected."""
+        carrying, self.carrying = self.carrying, None
+        if carrying is None or carrying[0] == carrying[1]:
+            return
+        (from_c, from_r), (to_c, to_r) = carrying
+        columns, rows = to_c - from_c, to_r - from_r
+        start, end = self.cursor.selection()
+        copies = []  # kept first: the copy may land on the range itself
+        for key in model.cells_in(start, end):
+            cell = self.sheet.cells.get(key)
+            copies.append((key, None if cell is None else (cell.entry, cell.calc)))
+        for (column, row), kept in copies:
+            key = (column + columns, row + rows)
+            if not (0 <= key[0] < model.COLUMNS and 0 <= key[1] < model.ROWS):
+                continue
+            if kept is None:
+                self.sheet.cells.pop(key, None)
+            else:
+                self.sheet.put(key, model.moved(kept[0], columns, rows), calc=kept[1])
+        moved_start = (start[0] + columns, start[1] + rows)
+        moved_end = (end[0] + columns, end[1] + rows)
+        self._select(moved_start, moved_end)
+        self.recalculate()
+
     def _drag(self, event: ft.DragUpdateEvent) -> None:
         if event.local_position is None:
             return
         key = self._key_at(event.local_position.x, event.local_position.y)
         if key is None:
+            return
+        if self.carrying is not None:
+            self.carrying = (self.carrying[0], key)
             return
         if self.dragging_reference is not None:
             at = self.dragging_reference[0]

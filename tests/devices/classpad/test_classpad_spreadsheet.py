@@ -169,6 +169,36 @@ def test_pasted_references_move_as_in_excel() -> None:
     assert shown(app, "D1") == "Small"
 
 
+def test_a_drag_from_inside_a_selection_copies_it() -> None:
+    """ClassPad check 5 AL5: a drag from an unselected cell selects; one that starts inside
+    the selected range copies its cells where it ends, references moved as in a paste."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("B1", "=A1*10"), ("B2", "=A2*10")):
+        type_cell(app, name, entry)
+    _, _, scale = view._size()
+
+    def finger(column: int, row: int) -> Any:
+        x = (model.HEAD_W + model.COLUMN_W * (column + 0.5)) * scale
+        return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
+
+    view._select((1, 0), (1, 1))  # B1:B2
+    view._pan_down(finger(1, 1))  # inside it, at B2
+    view._drag_start(finger(1, 1))
+    view._drag(finger(2, 3))  # to C4
+    assert view.sheet.cell((2, 2)).entry == ""  # nothing until the finger lifts
+    view.drop()
+    run(app)
+    assert [view.sheet.cell((2, r)).entry for r in (2, 3)] == ["=B3*10", "=B4*10"]
+    assert [shown(app, n) for n in ("B1", "C3", "C4")] == ["10", "0", "0"]
+    assert view.cursor.selection() == ((2, 2), (2, 3))
+    view._pan_down(finger(0, 4))  # outside: a new selection
+    view._drag_start(finger(0, 4))
+    view._drag(finger(0, 5))
+    view.drop()
+    assert view.cursor.selection() == ((0, 4), (0, 5))
+
+
 def test_copy_paste_fill_and_delete() -> None:
     app = opened()
     view = app.sheet
