@@ -51,7 +51,8 @@ _MARK_SIZE = {"square": 6.0, "cross": 7.0, "dot": 5.0, "point": 2.5}
 ON, OFF = "On", "Off"
 FREQ_ONE = "1"
 _COLOURS = 5  # StatGraph1 to 5 in the Graph Editor's five colours, then round again
-_MARGIN = 0.1  # the window's margin past the data, each side, as a share of its range
+_MARGIN = 0.1  # the window's x margin past the data, each side, as a share of its range (AH3)
+_Y_MARGIN = 0.2  # and its y margin (check 5 AH3: 2 to 9 gives ymin 0.6 and ymax 10.4)
 _BOX_HEIGHT = 0.5  # a MedBox's box, as a share of its band
 
 
@@ -283,8 +284,8 @@ def _normal(values: Sequence[float]) -> tuple[float, float] | None:
 
 
 def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple[Window, Scales]:
-    """Stat Window Auto: a window that holds every drawn graph, with a margin (a guess at the
-    device's, AH3), and scale marks at a round step."""
+    """Stat Window Auto: a window that holds every drawn graph, reaching 10% of the x range
+    and 20% of the y range past the data (check 5 AH3), with its scales."""
     xs: list[float] = []
     ys: list[float] = []
     banded = False
@@ -315,16 +316,24 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
     x_min, x_max = _padded(min(xs), max(xs))
     if ys:
         low, high = min(ys), max(ys)
-        y_min, y_max = _padded(low, high)
+        y_min, y_max = _padded(low, high, margin=_Y_MARGIN)
         if low >= 0 and all(i.graph.kind in BINNED | {N_DIST} for i in drawn):
-            y_min = -(high - low) * _MARGIN or -1.0  # the bars stand on the x axis
+            y_min = -(high - low) * _Y_MARGIN or -1.0  # the bars stand on the x axis
     else:
         y_min, y_max = 0.0, 1.0
     if banded and ys:  # boxes share the screen with other graphs: they go under them
         y_min -= (y_max - y_min) * 0.5
     window = Window(x_min, x_max, y_min, y_max)
-    scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(y_min, y_max))
-    return window, scales
+    return window, Scales(_scale(x_min, x_max), _scale(y_min, y_max))
+
+
+_MOST_MARKS = 50  # a guess: past this many, a scale of 1 would crowd the axis
+
+
+def _scale(low: float, high: float) -> float:
+    """The scale Auto leaves: 1, as in every drawn window of check 5 (AH3, AH4, AH5), unless
+    that would crowd the axis, then a round step (a guess for a wide range)."""
+    return 1.0 if high - low <= _MOST_MARKS else automatic_tick_step(low, high)
 
 
 # ---- the scene --------------------------------------------------------------------------------

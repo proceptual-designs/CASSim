@@ -90,6 +90,22 @@ def test_a_scatter_marks_each_point_inside_the_auto_window() -> None:
     assert scene.layer("axes") is not None
 
 
+def test_the_auto_window_reaches_10_percent_of_x_and_20_percent_of_y_past_the_data() -> None:
+    """Check 5 AH3: list1 1…4 against 2, 4, 5, 9 gives View Window x 0.7 to 4.3 and y 0.6 to
+    10.4, scale 1 each; a histogram of 1…20 stands on y = 0 with 20% of its tallest bar below
+    and above it (shot C5-AH4-histogram-drawn) (FR-STAT-005)."""
+    data = columns(list1=[1, 2, 3, 4], list2=[2, 4, 5, 9])
+    window, scales = graphs.auto_window(graphs.gather(graphs.default_graphs(), data), {})
+    assert (window.x_min, window.x_max) == pytest.approx((0.7, 4.3))
+    assert (window.y_min, window.y_max) == pytest.approx((0.6, 10.4))
+    assert (scales.x, scales.y) == (1, 1)
+    bars = graphs.gather(
+        [graphs.StatGraph(draw=True, kind=graphs.HISTOGRAM)], columns(list1=list(range(1, 21)))
+    )
+    window, _ = graphs.auto_window(bars, {1: graphs.Interval(1, 2.12)})
+    assert (window.y_min, window.y_max) == pytest.approx((-0.6, 3.6))
+
+
 def test_xyline_joins_the_points_in_list_order() -> None:
     data = columns(list1=[3, 1, 2], list2=[1, 2, 3])
     graph = graphs.StatGraph(draw=True, kind=graphs.XY_LINE, mark="cross")
