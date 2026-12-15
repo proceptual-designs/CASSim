@@ -17,6 +17,7 @@ from tests.devices.classpad.test_classpad_main import started, type_entry
 from tests.devices.classpad.test_classpad_statistics import run
 
 from cassim.core.compat import inference as exact
+from cassim.device.keys import Binding
 from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad import statistics as model
@@ -45,9 +46,12 @@ def column(*values: float) -> list[Fraction]:
 
 
 def test_the_lists_and_the_first_page() -> None:
+    """The guide's lists (pp. 141-144). The χ² tests and the ANOVAs are not built: they keep
+    their places, greyed rather than hidden (SDD-15; Simon, 2026-12-15)."""
     assert [c.name for c in infer.TESTS] == [
         "One-Sample Z-Test", "Two-Sample Z-Test", "One-Prop Z-Test", "Two-Prop Z-Test",
-        "One-Sample t-Test", "Two-Sample t-Test", "Linear Reg t-Test", "Two-Sample F-Test",
+        "One-Sample t-Test", "Two-Sample t-Test", "Linear Reg t-Test", "χ² Test", "χ² GOF Test",
+        "Two-Sample F-Test", "One-Way ANOVA", "Two-Way ANOVA",
     ]  # fmt: skip
     assert [c.name for c in infer.INTERVALS] == [
         "One-Sample Z Int", "Two-Sample Z Int", "One-Prop Z Int", "Two-Prop Z Int",
@@ -55,6 +59,11 @@ def test_the_lists_and_the_first_page() -> None:
     ]  # fmt: skip
     command, data = infer.first_fields(infer.TEST)
     assert (command.default, data.label, data.default) == ("One-Sample Z-Test", "Data", "Variable")
+    greyed = ("χ² Test", "χ² GOF Test", "One-Way ANOVA", "Two-Way ANOVA")
+    assert command.greyed == greyed
+    assert not set(greyed) & set(infer.COMMANDS)  # nothing to work out
+    assert command.problem("χ² Test") == "Test: choose one of the options"
+    assert infer.first_fields(infer.INTERVAL)[0].greyed == ()
 
 
 def test_the_boxes_for_variable_and_list() -> None:
@@ -266,6 +275,35 @@ def test_a_test_from_the_lists_in_computer_view() -> None:
     assert [a.content for a in page.dialogs[-1].actions] == ["Draw graph", "OK"]
     page.dialogs[-1].actions[0].on_click(None)
     assert isinstance(app.stat.plot, dist.Graph)
+
+
+def test_the_greyed_tests_cannot_be_chosen_in_either_view() -> None:
+    """SDD-15 (Simon, 2026-12-15: greyed, not hidden). Computer view's drop-down lists the χ²
+    tests and the ANOVAs disabled; on the handheld's screen the arrows pass over them, and OK
+    on one that got there anyway asks for a command."""
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.menu("infer:Test")
+    page: Any = app.page
+    command = next(b for b in page.dialogs[-1].content.controls if hasattr(b, "label"))
+    assert [o.key for o in command.options if o.disabled] == [
+        "χ² Test", "χ² GOF Test", "One-Way ANOVA", "Two-Way ANOVA",
+    ]  # fmt: skip
+    handheld = started()
+    handheld.cassim_action("view:handheld")
+    handheld.show_app(STAT_APP)
+    run(handheld)
+    form: Any = handheld.stat.open_inference(infer.TEST)
+    form.set(infer.COMMAND, "Linear Reg t-Test")
+    form.focus_field(infer.COMMAND)
+    form.key(Binding("down"))
+    assert form.value(infer.COMMAND) == "Two-Sample F-Test"  # over the two χ² tests
+    form.key(Binding("down"))
+    assert form.value(infer.COMMAND) == "One-Sample Z-Test"  # over the ANOVAs, round again
+    form.set(infer.COMMAND, "One-Way ANOVA")
+    form.on_press("OK")
+    assert (handheld.screen_form, form.problems) == (form, "Choose a command")
 
 
 def test_an_interval_on_the_handhelds_screen() -> None:

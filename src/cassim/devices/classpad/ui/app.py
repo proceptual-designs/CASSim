@@ -5232,7 +5232,10 @@ class ClassPadApp:
                 box: ft.TextField | ft.Dropdown = ft.Dropdown(
                     label=field.label,
                     value=values[field.name],
-                    options=[ft.DropdownOption(key=key, text=text) for key, text in field.choices],
+                    options=[
+                        ft.DropdownOption(key=key, text=text, disabled=key in field.greyed)
+                        for key, text in field.choices
+                    ],
                     dense=True,
                 )
             else:

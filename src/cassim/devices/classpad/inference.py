@@ -4,8 +4,8 @@ Calc ▸ Test and Calc ▸ Interval open the same wizard as Distribution: the co
 the data are a list or typed values (List or Variable), then the command's boxes, then the
 results (user's guide pp. 139-144 and 148-149; Examples booklet 0702-0708). A test's graph shades
 its p-value under the statistic's distribution. Built: the Z, t and proportion tests and
-intervals, Linear Reg t-Test and Two-Sample F-Test; χ² Test, χ² GOF Test and the ANOVAs are not
-in the lists yet.
+intervals, Linear Reg t-Test and Two-Sample F-Test; χ² Test, χ² GOF Test and the ANOVAs are in
+Test's list in their places, greyed (not built yet; SDD-15).
 
 The boxes after the guide's examples (1-Sample Z Test and Z Int) and the rows' order for the
 others are a guess (simulator-todo AJ). The normal, t and F distributions are `densities`
@@ -39,13 +39,19 @@ Columns = dict[str, list[Fraction]]
 @dataclass(frozen=True)
 class Command:
     """A Test or Interval command: its name, whether it takes List or Variable data, and the
-    status bar's name."""
+    status bar's name. One that is not `built` is listed greyed, and the rest is unused."""
 
     name: str
     sampled: bool  # List or Variable (a proportion's command has only values)
     short: str
+    built: bool = True
 
 
+def _greyed(name: str) -> Command:
+    return Command(name, False, "", built=False)
+
+
+# Calc ▸ Test's list in the guide's order (pp. 141-143)
 TESTS: tuple[Command, ...] = (
     Command("One-Sample Z-Test", True, "OneSampleZTest"),
     Command("Two-Sample Z-Test", True, "TwoSampleZTest"),
@@ -54,7 +60,11 @@ TESTS: tuple[Command, ...] = (
     Command("One-Sample t-Test", True, "OneSampleTTest"),
     Command("Two-Sample t-Test", True, "TwoSampleTTest"),
     Command("Linear Reg t-Test", False, "LinRegTTest"),
+    _greyed("χ² Test"),
+    _greyed("χ² GOF Test"),
     Command("Two-Sample F-Test", True, "TwoSampleFTest"),
+    _greyed("One-Way ANOVA"),
+    _greyed("Two-Way ANOVA"),
 )
 INTERVALS: tuple[Command, ...] = (
     Command("One-Sample Z Int", True, "OneSampleZInt"),
@@ -64,14 +74,20 @@ INTERVALS: tuple[Command, ...] = (
     Command("One-Sample t Int", True, "OneSampleTInt"),
     Command("Two-Sample t Int", True, "TwoSampleTInt"),
 )
-COMMANDS = {command.name: command for command in (*TESTS, *INTERVALS)}
+COMMANDS = {command.name: command for command in (*TESTS, *INTERVALS) if command.built}
 
 
 def first_fields(kind: str) -> tuple[Field, ...]:
     """The wizard's first page: the command, and List or Variable (p. 140)."""
     listed = TESTS if kind == TEST else INTERVALS
     return (
-        Field(COMMAND, kind, listed[0].name, choices=tuple((c.name, c.name) for c in listed)),
+        Field(
+            COMMAND,
+            kind,
+            listed[0].name,
+            choices=tuple((c.name, c.name) for c in listed),
+            greyed=tuple(c.name for c in listed if not c.built),
+        ),
         Field(DATA, "Data", VARIABLE, choices=((LIST, LIST), (VARIABLE, VARIABLE))),
     )
 

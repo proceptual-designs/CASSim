@@ -59,7 +59,9 @@ class ScreenForm:
     second dialog over this one (`alert`) instead (R9-I6).
     With `variables`, a text box's list is the Problem's variables, a tap on its ▸ opening it
     and a choice putting the name in the box (R9-FU-I-c); a box with `suggestions` lists those
-    instead, and a text box with neither has no ▸ (`has_list`; run 10, R10-B3)."""
+    instead, and a text box with neither has no ▸ (`has_list`; run 10, R10-B3). A choice box's
+    greyed options (`Field.greyed`) are in its list, but the arrows pass over them and a tap on
+    one does nothing."""
 
     title: str
     fields: tuple[Field, ...]
@@ -157,7 +159,7 @@ class ScreenForm:
         if box.toggle:
             self._store(box.name, "0" if self.value(box.name) == "1" else "1")
             return
-        options = [value for value, _ in box.choices]
+        options = [value for value, _ in box.choices if value not in box.greyed]
         if not options:
             return
         here = options.index(self.value(box.name)) if self.value(box.name) in options else 0
@@ -171,6 +173,11 @@ class ScreenForm:
         if self.var_list:
             return tuple((name, name) for name in self.var_list)
         return box.choices
+
+    def greyed(self, value: str) -> bool:
+        """Whether the open list's option `value` is greyed: listed, but not to be chosen."""
+        box = self.box
+        return box is not None and not self.var_list and value in box.greyed
 
     def has_list(self, box: Field) -> bool:
         """Whether a text box has a ▸: the variables, or its own suggestions (R10-B3)."""
@@ -193,9 +200,10 @@ class ScreenForm:
         self._list_start = self.value(box.name)
 
     def _step_list(self, step: int) -> None:
-        """▲ or ▼ in an open list: the next option shows in the box at once (R9-I7)."""
+        """▲ or ▼ in an open list: the next option shows in the box at once (R9-I7), over any
+        greyed one."""
         box = self.box
-        options = [value for value, _ in self.options()]
+        options = [value for value, _ in self.options() if not self.greyed(value)]
         if box is None or not options:
             return
         value = self.value(box.name)
@@ -332,7 +340,7 @@ class ScreenForm:
             self.focus_on(int(rest))
             if self.box is not None and self._is_text(self.box):
                 self._open_list(variables=True)
-        elif verb == "pick" and self.box is not None:
+        elif verb == "pick" and self.box is not None and not self.greyed(rest):
             self._store(self.box.name, rest)
             self._list_start = None
             self._close_list(keep=True)

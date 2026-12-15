@@ -642,29 +642,28 @@ def _options(
     form: ScreenForm, look: Look, act: Callable[[str], None], where: ListBox
 ) -> ft.Container:
     """A choice box's open list, over the rows (`list_box` says where): a tap picks an option.
-    The options are dark text on the screen's light ground, the one chosen in the accent."""
+    The options are dark text on the screen's light ground, the one chosen in the accent; a
+    greyed one (not built yet) is in `menu_disabled` and a tap on it does nothing."""
     theme, px = look.theme, look.px
     box = form.box
     assert box is not None
     value = form.value(box.name)
-    items: list[ft.Control] = [
-        pressable(
-            ft.Container(
-                ft.Text(
-                    label,
-                    size=px(VALUE),
-                    color=theme.accent_text if choice == value else theme.screen_text,
-                    no_wrap=True,
-                ),
-                bgcolor=theme.accent if choice == value else theme.screen,
-                padding=ft.Padding.symmetric(horizontal=px(4)),
-                height=px(BOX),
-                alignment=ft.Alignment.CENTER_LEFT,
+
+    def option(choice: str, label: str) -> ft.Control:
+        chosen, greyed = choice == value, form.greyed(choice)
+        colour = theme.menu_disabled if greyed else theme.screen_text
+        row = ft.Container(
+            ft.Text(
+                label, size=px(VALUE), color=theme.accent_text if chosen else colour, no_wrap=True
             ),
-            lambda choice=choice: act(f"pick:{choice}"),
+            bgcolor=theme.accent if chosen else theme.screen,
+            padding=ft.Padding.symmetric(horizontal=px(4)),
+            height=px(BOX),
+            alignment=ft.Alignment.CENTER_LEFT,
         )
-        for choice, label in form.options()
-    ]
+        return row if greyed else pressable(row, lambda: act(f"pick:{choice}"))
+
+    items: list[ft.Control] = [option(choice, label) for choice, label in form.options()]
     # Its own window, scrolled by a drag or the wheel, opening with the chosen option in view
     view = max(px(BOX), where.height - px(4) - 2)
     total = len(items) * px(BOX)
