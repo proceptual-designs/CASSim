@@ -321,7 +321,9 @@ def expanded(values: Sequence[Fraction], frequencies: Sequence[Fraction] | None)
 
 
 def one_variable(values: Sequence[Fraction]) -> Report:
-    """x̄ Σx Σx² σx sx n minX Q₁ Med Q₃ maxX Mode ModeN ModeF (p. 136; How Do I p. 59)."""
+    """x̄ Σx Σx² σx sx n minX Q₁ Med Q₃ maxX Mode ModeN ModeF (p. 136; How Do I p. 59). When
+    several values are modes, each has its own `Mode` row, smallest first (emulator, check 5
+    AG1)."""
     if not values:
         raise ValueError("Too few data")
     summary = stats.summarise(sorted(values))
@@ -341,7 +343,7 @@ def one_variable(values: Sequence[Fraction]) -> Report:
         ("Med", shown(summary.median)),
         ("Q₃", shown(summary.q3)),
         ("maxX", shown(summary.maximum)),
-        ("Mode", shown(modes[0]) if len(modes) == 1 else "▶ModeStat"),
+        *(("Mode", shown(mode)) for mode in modes),  # each its own row (check 5 AG1)
         ("ModeN", str(len(modes))),
         ("ModeF", str(top)),
     )

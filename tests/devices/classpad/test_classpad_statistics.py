@@ -30,17 +30,19 @@ def rows(report: model.Report) -> dict[str, str]:
 
 
 def test_one_variable_rows_in_the_device_order_with_school_quartiles() -> None:
-    """FR-STAT-001: the order of How Do I p. 59; Q1 and Q3 are the medians of the halves."""
+    """FR-STAT-001: the order of How Do I p. 59; Q1 and Q3 are the medians of the halves.
+    Check 5 AG1 (emulator): every mode has its own `Mode` row, with no ▶ModeStat."""
     report = model.one_variable(SQUARES)
     assert [label for label, _ in report.rows] == [
         "x̄", "Σx", "Σx²", "σx", "sx", "n", "minX", "Q₁", "Med", "Q₃", "maxX",
-        "Mode", "ModeN", "ModeF",
+        *["Mode"] * 8, "ModeN", "ModeF",
     ]  # fmt: skip
     found = rows(report)
     assert (found["x̄"], found["Σx"], found["Σx²"], found["n"]) == ("25.5", "204", "8772", "8")
     assert (found["Q₁"], found["Med"], found["Q₃"]) == ("6.5", "20.5", "42.5")
     assert (found["σx"], found["sx"]) == ("21.12463", "22.58318")
-    assert found["Mode"] == "▶ModeStat"  # every value a mode: they go to ModeStat
+    modes = [value for label, value in report.rows if label == "Mode"]
+    assert modes == ["1", "4", "9", "16", "25", "36", "49", "64"]
     assert (found["ModeN"], found["ModeF"]) == ("8", "1")
 
 
