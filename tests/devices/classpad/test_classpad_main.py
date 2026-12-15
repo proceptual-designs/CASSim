@@ -2470,6 +2470,23 @@ def test_up_selects_the_result_then_the_entry_and_right_gives_a_cursor_in_it() -
     assert (app.editing, app.chosen) == (None, None)
 
 
+@pytest.mark.parametrize("line", [True, False])
+def test_left_on_a_selected_entry_puts_the_cursor_at_its_start(line: bool) -> None:
+    """Check 5 P15 (FR-CPD-001): `15×12`, ▲ ▲ (the entry), ◀: the cursor is at its start."""
+    app = started(line=line)
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("◀"))
+    assert (app.chosen, app.editing, app.entry_text()) == (None, 0, "15*12")
+    if line:
+        assert app.selection == (0, 0)
+    else:
+        assert (app.entry2d.editor.path, app.entry2d.editor.pos) == ([], 0)
+    page: Any = app.page
+    page.run_tasks()
+
+
 def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
     app = started()
     page: Any = app.page

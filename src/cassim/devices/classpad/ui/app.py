@@ -4803,9 +4803,11 @@ class ClassPadApp:
 
     def _move_caret(self, step: int) -> None:
         chosen = self._chosen()
-        if chosen is not None:  # ▶ (or ◀) on a selected entry: a cursor in it, at the end
+        if chosen is not None:  # ▶ on a selected entry: a cursor at its end; ◀ at its start (P15)
             if chosen[1] == ENTRY:
                 self.start_editing(chosen[0])
+                if step < 0:
+                    self._caret_home()
             return
         if self.two_d:
             self.line2d.move("left" if step < 0 else "right")
@@ -4816,6 +4818,15 @@ class ClassPadApp:
         caret = (start if step < 0 else end) if start != end else start + step
         self._set_entry(text, max(0, min(len(text), caret)))
         self.page.run_task(self._focus)
+
+    def _caret_home(self) -> None:
+        """Main's entry line with the cursor at its start (check 5 P15)."""
+        if self.line_input:
+            self._set_entry(self.entry.value or "", 0, field=self.entry)
+            self.page.run_task(self._focus)
+        else:
+            self.entry2d.editor.home()
+            self._draw_main_entry()
 
     def _move_entry(self, step: int) -> None:
         """▲ and ▼: change the entry above or below; below the last, a new entry. In the
