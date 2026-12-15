@@ -852,10 +852,21 @@ def test_the_fourier_templates_copy_names_the_pure_math_definition() -> None:
         ("gamma(5/2)", "3*√π/4"),
         ("gamma(x)", "gamma(x)"),
         ("fourier(ⅇ^(-x^2),x,w,0)", "ⅇ^(-w^2/4)*√2/2"),
-        ("fourier(sin(x),x,w,1)", "fourier(sin(x),x,w,1)"),  # not worked out: kept
+        ("fourier(cos(x),x,w,1)", "π*delta(w-1)+π*delta(w+1)"),
     ],
 )
 def test_gamma_and_fourier_values(entry: str, result: str) -> None:
     app = started()
     type_entry(app, entry)
     assert last(app)[1] == result
+
+
+def test_the_fourier_transform_of_a_sine_is_two_deltas_in_complex_mode() -> None:
+    """Check 5 P25 (FR-CPD-001): `fourier(sin(x),x,w,1)` is Non-Real in Calc in Real mode
+    and δ(w+1)·π·ⅈ−δ(w−1)·π·ⅈ in Cplx, which Copy writes with `delta(`."""
+    app = started()
+    type_entry(app, "fourier(sin(x),x,w,1)")
+    assert app.area.pairs[-1].error == "Non-Real in Calc"
+    app.tap_tool("Real")  # to Cplx
+    type_entry(app, "fourier(sin(x),x,w,1)")
+    assert last(app)[1] == "-ⅈ*π*delta(w-1)+ⅈ*π*delta(w+1)"
