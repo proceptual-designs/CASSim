@@ -493,3 +493,111 @@ def test_the_tab_stays_in_the_room_and_clear_of_a_dialogs_buttons() -> None:
     frame.screen_busy(busy=False)
     frame.fill(ft.Text("lesson"), DARK)
     assert frame.tab.top == 20 + 240 - panel.TOUCH_TARGET - 6
+
+
+# ---- the topic choice (Simon, 2026-12-16: by topic, never by course) ----------------------------
+
+TOPICAL = (
+    replace(lesson("first", "A first calculation"), topic="Getting started"),
+    replace(lesson("solve", "Solve an equation"), topic="Algebra"),
+    replace(lesson("expand", "Expand and factorise"), topic="Algebra"),
+    replace(lesson("mean", "The mean of a list"), topic="Statistics"),
+    replace(lesson("mine/area", "My area lesson"), topic="Calculus"),  # an imported lesson
+)
+
+
+def dropdowns(control: object) -> list[ft.Dropdown]:
+    found = [control] if isinstance(control, ft.Dropdown) else []
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child] if child is not None else []:
+            found.extend(dropdowns(item))
+    return found
+
+
+def topical_view(shown: panel.Shown, calls: list[object]) -> ft.Control:
+    actions = replace(built_actions(calls), topic=lambda topic: calls.append(("topic", topic)))
+    look = panel.Look(DARK, "Noether", lambda target: str(target.act))
+    return panel.build(shown, actions, look)
+
+
+def test_the_topic_choice_lists_all_topics_then_the_topics_with_lessons() -> None:
+    """The topic choice sits above the lesson picker: All topics, then only the topics that
+    have lessons here (an imported lesson's too), in the fixed order. A course is never offered."""
+    calls: list[object] = []
+    view = topical_view(panel.Shown(TOPICAL, L.Progress()), calls)
+    topic, picker = dropdowns(view)
+    assert topic.value == L.ALL_TOPICS
+    assert [o.text for o in topic.options] == [
+        "All topics",
+        "Getting started",
+        "Algebra",
+        "Calculus",
+        "Statistics",
+    ]
+    assert not {"Methods", "Specialist", "General"} & {o.text for o in topic.options}
+    assert len(picker.options) == len(TOPICAL)  # All topics: every lesson
+    chosen: Any = topic.on_select
+    chosen(ft.Event("select", topic))
+    assert calls[-1] == ("topic", "")
+    topic.value = "Algebra"
+    chosen(ft.Event("select", topic))
+    assert calls[-1] == ("topic", "Algebra")
+
+
+def test_a_topic_narrows_the_lessons_and_keeps_the_lesson_when_it_can() -> None:
+    shown = panel.Shown(TOPICAL, L.Progress(lesson="expand"))
+    panel.choose_topic(shown, "Algebra")  # the open lesson is in the topic: it stays
+    assert (shown.progress.topic, shown.progress.lesson) == ("Algebra", "expand")
+    view = topical_view(shown, [])
+    topic, picker = dropdowns(view)
+    assert topic.value == "Algebra"
+    assert [o.text for o in picker.options] == [
+        "Algebra: Solve an equation",
+        "Algebra: Expand and factorise",
+    ]
+    assert picker.value == "expand"
+    assert "0 of 2 done" in texts(view)  # the topic's lessons
+    panel.choose_topic(shown, "Statistics")  # not in it: the topic's first lesson
+    assert (shown.progress.topic, shown.progress.lesson) == ("Statistics", "mean")
+    panel.choose_topic(shown, "")
+    assert (shown.progress.topic, shown.progress.lesson) == ("", "mean")
+    panel.choose_topic(shown, "Finance")  # no lessons here: All topics
+    assert shown.progress.topic == ""
+    assert len(panel.listed(shown)) == len(TOPICAL)
+
+
+def test_imported_lessons_are_filtered_and_shown_with_their_topic() -> None:
+    shown = panel.Shown(TOPICAL, L.Progress())
+    panel.choose_topic(shown, "Calculus")
+    assert [x.id for x in panel.listed(shown)] == ["mine/area"]
+    mine = panel.listed(shown)[0]
+    assert panel.option_text(mine, finished=True) == "✓ My tutorials · Calculus: My area lesson"
+    # A lesson just imported is picked; a topic that hides it goes back to All topics
+    panel.choose_topic(shown, "Algebra")
+    panel.show_lesson(shown, "mine/area")
+    assert (shown.progress.topic, shown.progress.lesson) == ("", "mine/area")
+    assert panel.lesson_shown(shown) == mine
+    panel.choose_topic(shown, "Calculus")
+    panel.show_lesson(shown, "mine/area")  # in the topic: it stays
+    assert shown.progress.topic == "Calculus"
+
+
+def test_the_topic_choice_is_locked_in_a_lesson_and_absent_with_one_topic() -> None:
+    session = Session(TOPICAL[1], Calc())
+    view = topical_view(panel.Shown(TOPICAL, L.Progress(lesson="solve"), session), [])
+    assert all(d.disabled for d in dropdowns(view))
+    one = topical_view(panel.Shown(LESSONS, L.Progress()), [])
+    assert len(dropdowns(one)) == 1  # every lesson Getting started: no choice to make
+    no_action = panel.Shown(TOPICAL, L.Progress())
+    assert panel.topic_picker(no_action, built_actions(), DARK, 300) is None  # not offered
+
+
+def test_over_the_device_the_topic_choice_scrolls_with_the_lesson_picker() -> None:
+    """Handheld and phone: the box is short; both choices scroll with the words."""
+    actions = replace(built_actions(), topic=lambda topic: None)
+    look = panel.Look(DARK, "Noether", lambda target: str(target.act), compact=True)
+    view = panel.build(panel.Shown(TOPICAL, L.Progress()), actions, look)
+    assert isinstance(view, ft.Column)
+    assert dropdowns(view.controls[0]) == []  # the title row
+    assert len(dropdowns(view.controls[1])) == 2  # the scrolling body

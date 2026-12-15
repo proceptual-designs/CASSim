@@ -23,7 +23,19 @@ from cassim.app.cassim_menu import MARK_FONTS, menu_over
 from cassim.app.my_tutorials import GROUP, is_mine
 from cassim.app.press import pressable
 from cassim.app.sizes import POINTER_TARGET, TOUCH_TARGET
-from cassim.device.lessons import Lesson, Mode, Progress, Session, Target, Waiting, marked, unmarked
+from cassim.device.lessons import (
+    ALL_TOPICS,
+    Lesson,
+    Mode,
+    Progress,
+    Session,
+    Target,
+    Waiting,
+    in_topic,
+    marked,
+    topics_in,
+    unmarked,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -66,6 +78,7 @@ class Actions:
     # The ⋯ menu (decision 0050): Import tutorial…, and Remove this tutorial for an imported one
     import_tutorial: Callable[[], None] | None = None
     remove: Callable[[str], None] | None = None  # by lesson id
+    topic: Callable[[str], None] | None = None  # the topic chosen ("" for All topics)
 
 
 @dataclass
@@ -79,10 +92,59 @@ class Shown:
     feedback_ok: bool = False
 
 
+def listed(shown: Shown) -> tuple[Lesson, ...]:
+    """The lessons the picker lists: the chosen topic's, or every lesson for All topics."""
+    return in_topic(shown.lessons, shown.progress.topic)
+
+
 def lesson_shown(shown: Shown) -> Lesson | None:
-    """The lesson the picker is on: the open one, else the first."""
-    by_id = {lesson.id: lesson for lesson in shown.lessons}
-    return by_id.get(shown.progress.lesson) or next(iter(shown.lessons), None)
+    """The lesson the picker is on: the open one, else the first of the topic chosen."""
+    lessons = listed(shown)
+    by_id = {lesson.id: lesson for lesson in lessons}
+    return by_id.get(shown.progress.lesson) or next(iter(lessons), None)
+
+
+def choose_topic(shown: Shown, topic: str) -> None:
+    """The student chose a topic ("" for All topics): the lesson open stays if it is in the
+    topic, else the topic's first lesson is picked. A topic with no lessons here is All topics."""
+    progress = shown.progress
+    progress.topic = topic if topic in topics_in(shown.lessons) else ""
+    lesson = lesson_shown(shown)
+    if lesson is not None:
+        progress.lesson = lesson.id
+
+
+def show_lesson(shown: Shown, lesson_id: str) -> None:
+    """Pick a lesson the student did not pick from the list (one just imported): the topic goes
+    back to All topics when the lesson is not in the one chosen, so the picker can show it."""
+    progress = shown.progress
+    progress.lesson = lesson_id
+    if all(lesson.id != lesson_id for lesson in listed(shown)):
+        progress.topic = ""
+
+
+def topic_picker(shown: Shown, actions: Actions, theme: Theme, width: float) -> ft.Control | None:
+    """The topic choice above the lesson picker: All topics, then each topic that has lessons
+    here. None when the device offers no choice or every lesson has one topic."""
+    choose = actions.topic
+    topics = topics_in(shown.lessons)
+    if choose is None or len(topics) < 2:  # noqa: PLR2004 (one topic is no choice)
+        return None
+    chosen = shown.progress.topic if shown.progress.topic in topics else ""
+    return ft.Dropdown(
+        value=chosen or ALL_TOPICS,
+        options=[ft.DropdownOption(key=topic, text=topic) for topic in (ALL_TOPICS, *topics)],
+        on_select=lambda event: choose(
+            "" if event.control.value in (None, ALL_TOPICS) else str(event.control.value)
+        ),
+        width=width,
+        dense=True,
+        disabled=shown.session is not None,
+        leading_icon=ft.Icon(ft.Icons.FILTER_LIST, size=16, color=theme.menu_hint),
+        tooltip="Topic",
+        text_style=ft.TextStyle(color=theme.panel_text, size=13),
+        data="topic",
+    )
 
 
 @dataclass(frozen=True)
@@ -100,8 +162,8 @@ class Look:
 
 
 def option_text(lesson: Lesson, finished: bool) -> str:
-    """A lesson in the picker: its category and title, an imported one under My tutorials."""
-    group = GROUP if is_mine(lesson.id) else lesson.category
+    """A lesson in the picker: its topic and title, an imported one under My tutorials too."""
+    group = f"{GROUP} · {lesson.topic}" if is_mine(lesson.id) else lesson.topic
     return ("✓ " if finished else "") + f"{group}: {lesson.title}"
 
 
@@ -222,7 +284,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
             return ft.Semantics(content=box, label=label, button=True, disabled=True)
         return ft.Semantics(content=pressable(box, action), label=label, button=True, selected=on)
 
-    lessons, progress, session = shown.lessons, shown.progress, shown.session
+    lessons, progress, session = listed(shown), shown.progress, shown.session
     lesson = lesson_shown(shown)
     tuck = (
         [
@@ -291,9 +353,11 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         disabled=session is not None,
         text_style=ft.TextStyle(color=theme.panel_text, size=13, font_family_fallback=MARK_FONTS),
     )
+    topics = topic_picker(shown, actions, theme, width - 32)
     mode = session.mode if session is not None else progress.mode
     top: list[ft.Control] = [
         title,
+        *([topics] if topics is not None else []),
         picker,
         ft.Row(
             [
@@ -356,7 +420,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
     if look.compact:
         # Over the device the box is short: only the title stays put, the choices scroll
         # with the words, and during a lesson the locked choices give way to its name
-        chosen = [text(f"{lesson.category}: {lesson.title}", size=12, muted=True)]
+        chosen = [text(f"{lesson.topic}: {lesson.title}", size=12, muted=True)]
         body = [*(top[1:] if session is None else chosen), *body]
         top = top[:1]
     return ft.Column(

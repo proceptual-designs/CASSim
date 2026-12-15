@@ -1444,3 +1444,45 @@ def test_the_info_flag_is_text_sized_in_the_shift_colour() -> None:
     assert app.hint_text.size == pytest.approx(13 * app.scale)
     assert app.hint_text.color == app._legend_colours()[0]
     page.drop_tasks()
+
+
+def _dropdowns(control: object) -> list[ft.Dropdown]:
+    found = [control] if isinstance(control, ft.Dropdown) else []
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child] if child is not None else []:
+            found.extend(_dropdowns(item))
+    return found
+
+
+def test_the_lesson_list_is_filtered_by_topic_and_the_topic_is_remembered() -> None:
+    """As in Noether and Cauchy (Simon, 2026-12-16): All topics, then this calculator's topics;
+    a topic narrows the lesson list and is kept with the preferences."""
+    app, shell, _ = started()
+    if not app.panel_open:
+        app.toggle_panel()
+    topic, picker = _dropdowns(app.panel)
+    assert topic.value == "All topics"
+    assert [o.text for o in topic.options] == [
+        "All topics",
+        "Getting started",
+        "Number",
+        "Trigonometry",
+        "Statistics",
+    ]  # Functions and graphs comes with the TABLE extra
+    assert len(picker.options) == len(app.lessons)
+    app.lesson_index = [lesson.id for lesson in app.lessons].index("fractions")
+    app.set_topic("Statistics")  # Fractions is not statistics: the topic's first lesson
+    assert {lesson.topic for lesson in app.listed} == {"Statistics"}
+    assert app.lesson.topic == "Statistics"
+    topic, picker = _dropdowns(app.panel)
+    assert topic.value == "Statistics"
+    assert all(str(o.text).startswith("Statistics: ") for o in picker.options)
+    assert json.loads(shell.store["prefs"])["topic"] == "Statistics"
+    again, _, _ = started(store=shell.store)
+    assert again.tutorial_topic == "Statistics"
+    assert again.lesson.topic == "Statistics"
+    again.set_layout("hp10s")  # another calculator: the topic stays, with its own lessons
+    assert {lesson.topic for lesson in again.listed} == {"Statistics"}
+    again.set_topic("")
+    assert len(again.listed) == len(again.lessons)

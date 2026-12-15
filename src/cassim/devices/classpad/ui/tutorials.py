@@ -618,6 +618,7 @@ class Tutorials:
             tuck=lambda: self.frame.reveal(False),
             import_tutorial=self.import_tutorial,
             remove=self.remove,
+            topic=self.set_topic,
         )
 
     # -- on and off -----------------------------------------------------------------------------
@@ -773,7 +774,7 @@ class Tutorials:
         picked, with the panel on to show it."""
         self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
         if new:
-            self.shown.progress.lesson = new[0]
+            panel.show_lesson(self.shown, new[0])
             self.shown.feedback_ok = True
             self.shown.feedback = (
                 f"{self.mine.title(new[0])} is now in My tutorials."
@@ -803,6 +804,11 @@ class Tutorials:
 
     def pick(self, lesson_id: str) -> None:
         self.shown.progress.lesson = lesson_id
+        self._changed()
+
+    def set_topic(self, topic: str) -> None:
+        """The topic choice: the list shows that topic's lessons, kept with the progress."""
+        panel.choose_topic(self.shown, topic)
         self._changed()
 
     def set_mode(self, mode: Mode) -> None:

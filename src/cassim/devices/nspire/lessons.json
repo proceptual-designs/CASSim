@@ -6,7 +6,7 @@
     {
       "id": "set-up",
       "title": "Set up for your course",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Change the document from Degree and Approximate to Radian and Auto, and see what changes.",
       "start": {"course": "general"},
@@ -60,7 +60,7 @@
     {
       "id": "first-calculation",
       "title": "A first calculation",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Add two fractions, read the exact answer, then get its decimal form.",
       "checked": "emulator 2026-12-04",
@@ -101,7 +101,7 @@
     {
       "id": "fix-a-mistake",
       "title": "Fix a mistake",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Work out 25×4, then change it to 25×8 without typing it all again.",
       "steps": [
@@ -148,7 +148,7 @@
     {
       "id": "last-answer",
       "title": "Use the last answer",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Work out 12×15, then divide the answer by 9 without typing it again.",
       "checked": "emulator 2026-12-04",
@@ -184,7 +184,7 @@
     {
       "id": "store-a-value",
       "title": "Store and use a value",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Store 5 as a, use it, then delete it.",
       "checked": "emulator 2026-12-04",
@@ -226,7 +226,7 @@
     {
       "id": "solve-from-the-menu",
       "title": "Find a command in the menu",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist"],
       "problem": "Solve x + 5 = 2 with the Solve command from the menu.",
       "checked": "emulator 2026-12-04",
@@ -260,7 +260,7 @@
     {
       "id": "solve-equation",
       "title": "Solve an equation",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve x² − x − 6 = 0, then keep only the positive solution.",
       "steps": [
@@ -304,7 +304,7 @@
     {
       "id": "define-function",
       "title": "Define a function and use it",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Define f(x) = x² − 3x, then work out f(2) and f(x + h).",
       "steps": [
@@ -343,7 +343,7 @@
     {
       "id": "expand-factorise",
       "title": "Expand and factorise",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Expand (x + 2)(x − 5), then factorise x² − x − 6.",
       "steps": [
@@ -380,7 +380,7 @@
     {
       "id": "simultaneous",
       "title": "Solve simultaneous equations",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve x + y = 5 and x − y = 1 together.",
       "steps": [
@@ -418,7 +418,7 @@
     {
       "id": "exponential-and-logarithm-equations",
       "title": "Solve an exponential equation",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve 2^(x+1) = 16 exactly, then find the solution of 5 × 3^x = 20 as a decimal.",
       "steps": [
@@ -458,7 +458,7 @@
     {
       "id": "trig-equations-on-an-interval",
       "title": "Solve a trigonometric equation",
-      "category": "Algebra",
+      "topic": "Trigonometry",
       "course": ["methods", "specialist"],
       "problem": "Solve 2 sin(x) = 1 for 0 ≤ x ≤ 2π.",
       "steps": [
@@ -496,7 +496,7 @@
     {
       "id": "inverse-function",
       "title": "Find an inverse function",
-      "category": "Algebra",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "Find the rule of the inverse of f(x) = eˣ + 2.",
       "steps": [
@@ -536,7 +536,7 @@
     {
       "id": "complex-solutions",
       "title": "Complex solutions",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Solve z² + 2z + 5 = 0 over the complex numbers, then write 1 + i in polar form.",
       "start": {"course": "specialist"},
@@ -587,7 +587,7 @@
     {
       "id": "complex-arithmetic",
       "title": "Modulus, conjugate and reciprocal",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Let z = 1 − 2i. Find |z|, the conjugate of z and 1/z.",
       "start": {"course": "specialist"},
@@ -638,7 +638,7 @@
     {
       "id": "roots-of-a-complex-number",
       "title": "Roots of a complex number",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Find the three cube roots of 8i, then check one of them.",
       "start": {"course": "specialist"},
@@ -674,7 +674,7 @@
     {
       "id": "factorise-a-polynomial-over-the-complex-numbers",
       "title": "Factorise a polynomial over the complex numbers",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Show that z + 2 is a factor of p(z) = z³ + 2z² + 9z + 18, then factorise p(z) into linear factors.",
       "start": {"course": "specialist"},
@@ -716,7 +716,7 @@
     {
       "id": "differentiate",
       "title": "Differentiate and find a gradient",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Differentiate x³ − 2x, then find the gradient at x = 2.",
       "steps": [
@@ -763,7 +763,7 @@
     {
       "id": "maximum-minimum",
       "title": "Find a local maximum",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find the local maximum of f(x) = x³ − 12x: where it is and its value.",
       "steps": [
@@ -810,7 +810,7 @@
     {
       "id": "tangent-line",
       "title": "The tangent at a point",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find the equation of the tangent to y = √x at x = 4.",
       "steps": [
@@ -842,7 +842,7 @@
     {
       "id": "find-an-antiderivative",
       "title": "Find an antiderivative",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find an antiderivative of 6x² + 4, then of e^(2x).",
       "steps": [
@@ -899,7 +899,7 @@
     {
       "id": "definite-integral",
       "title": "A definite integral",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Work out the integral of x(4 − x) from 0 to 4, exactly and as a decimal.",
       "steps": [
@@ -955,7 +955,7 @@
     {
       "id": "area-between-two-curves",
       "title": "Area between two curves",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find the area enclosed by y = x² and y = x + 6.",
       "steps": [
@@ -1012,7 +1012,7 @@
     {
       "id": "solve-a-differential-equation",
       "title": "Solve a differential equation",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["specialist"],
       "problem": "Solve dy/dx = −2y, first in general, then with y(0) = 5.",
       "start": {"course": "specialist"},
@@ -1073,7 +1073,7 @@
     {
       "id": "graph-window",
       "title": "Graph a function and set the window",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "Graph y = x² − 4x − 5, then set the window to show its intercepts and turning point.",
       "start": {"pages": ["graphs"]},
@@ -1121,7 +1121,7 @@
     {
       "id": "turning-point",
       "title": "Find a turning point and the intercepts",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "On the graph of y = x² − 4x − 5, find the turning point, an x-intercept and the y-intercept.",
       "start": {"pages": ["graphs"], "data": {"f1": "x^2-4*x-5"}, "window": [-4, 8, -12, 10]},
@@ -1179,7 +1179,7 @@
     {
       "id": "graphs-meet",
       "title": "Where two graphs meet",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "Find where y = x² and y = x + 2 meet.",
       "start": {"pages": ["graphs"], "data": {"f1": "x^2", "f2": "x+2"}},
@@ -1227,7 +1227,7 @@
     {
       "id": "table-of-values",
       "title": "A table of values",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "Show a table of y = x² − 4x − 5 from x = −2 in steps of 0.5.",
       "start": {"pages": ["graphs"], "data": {"f1": "x^2-4*x-5"}, "window": [-4, 8, -12, 10]},
@@ -1270,7 +1270,7 @@
     {
       "id": "slider-family",
       "title": "Explore a family of graphs with a slider",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods"],
       "problem": "Graph f1(x) = a·x² and use a slider for a to see how a changes the parabola.",
       "start": {"pages": ["graphs"]},
@@ -1315,7 +1315,7 @@
     {
       "id": "normal-binomial",
       "title": "Normal and binomial probabilities",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "Find Pr(−1 < Z < 1) for the standard normal, then Pr(X = 2) for X ~ Bi(10, 0.3).",
       "steps": [
@@ -1371,7 +1371,7 @@
     {
       "id": "inverse-normal",
       "title": "Inverse normal",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "Heights are normal with mean 170 cm and standard deviation 8 cm. Find the height that 90% of people are below.",
       "steps": [
@@ -1417,7 +1417,7 @@
     {
       "id": "expected-value-and-variance",
       "title": "Mean and variance of a discrete distribution",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X takes the values 0, 1, 2 and 3 with probabilities 0.2, 0.3, 0.4 and 0.1. Find E(X) and Var(X).",
       "steps": [
@@ -1456,7 +1456,7 @@
     {
       "id": "conditional-normal-probability",
       "title": "A conditional normal probability",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X is normal with mean 50 and standard deviation 6. Find Pr(X > 60 | X > 55).",
       "steps": [
@@ -1502,7 +1502,7 @@
     {
       "id": "binomial-trials",
       "title": "How many trials are needed",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "Each ticket wins with probability 0.1. How many tickets are needed for the chance of at least one win to be more than 0.95?",
       "steps": [
@@ -1542,7 +1542,7 @@
     {
       "id": "vectors",
       "title": "Length, dot product and cross product",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "For u = 2i − j + 2k and v = i + 3j − 2k, find |u|, u·v and u × v.",
       "start": {"course": "specialist"},
@@ -1603,7 +1603,7 @@
     {
       "id": "angle-between-two-lines-in-space",
       "title": "The angle between two lines",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "Two lines have directions i − j + 2k and 2i + j + k. Find the angle between them.",
       "start": {"course": "specialist"},
@@ -1638,7 +1638,7 @@
     {
       "id": "line-meets-plane",
       "title": "Where a line meets a plane",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "The line r(t) = (1 + t)i + (2 − t)j + 2t k meets the plane x + y + z = 7. Find the point.",
       "start": {"course": "specialist"},
@@ -1680,7 +1680,7 @@
     {
       "id": "row-reduce-a-matrix",
       "title": "Simultaneous equations with a matrix",
-      "category": "Matrices",
+      "topic": "Matrices and vectors",
       "course": ["general", "specialist"],
       "problem": "Solve x + y + z = 6, 2x − y + z = 3 and x + 2y − z = 2 by row-reducing the augmented matrix.",
       "start": {"course": "specialist"},
@@ -1740,7 +1740,7 @@
     {
       "id": "summary-statistics",
       "title": "Summary statistics of a list",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "Nine test marks are in a spreadsheet. Find their mean, median and quartiles, then the interquartile range.",
       "start": {
@@ -1808,7 +1808,7 @@
     {
       "id": "box-plot-and-histogram",
       "title": "A box plot and a histogram",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "Show twelve reaction times as a dot plot, a box plot and a histogram.",
       "start": {
@@ -1857,7 +1857,7 @@
     {
       "id": "linear-regression",
       "title": "Fit a line to two lists",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "Six students' study hours and test scores are in a spreadsheet. Fit the least squares line, read r, and predict the score for 6 hours of study.",
       "start": {
@@ -1932,7 +1932,7 @@
     {
       "id": "scatterplot-and-line",
       "title": "A scatterplot and the least squares line",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "Plot score against hours on a Data & Statistics page and show the least squares line.",
       "start": {
@@ -1984,7 +1984,7 @@
     {
       "id": "recurrence-relation",
       "title": "A recurrence relation",
-      "category": "Recursion and finance",
+      "topic": "Sequences",
       "course": ["general"],
       "problem": "A balance of $2000 earns 5% a year, and $150 is taken out at the end of each year. Find the balance after three years.",
       "start": {"course": "general"},
@@ -2034,7 +2034,7 @@
     {
       "id": "loan-repayments",
       "title": "Loan repayments",
-      "category": "Recursion and finance",
+      "topic": "Finance",
       "course": ["general"],
       "problem": "A loan of $350 000 is repaid monthly over 20 years at 5.4% a year. Find the monthly repayment and the interest paid.",
       "start": {"course": "general"},
@@ -2082,7 +2082,7 @@
     {
       "id": "investment-annuity",
       "title": "An investment with regular deposits",
-      "category": "Recursion and finance",
+      "topic": "Finance",
       "course": ["general"],
       "problem": "$5000 is invested at 4.2% a year, compounding monthly, and $200 is added at the end of each month. Find the balance after 10 years, and how long it takes to reach $50 000.",
       "start": {"course": "general"},

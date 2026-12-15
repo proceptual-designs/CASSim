@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from cassim.device.lessons import (
+    TOPICS,
     Act,
     Challenge,
     Did,
@@ -41,6 +42,8 @@ from cassim.device.lessons import (
     Step,
     Tap,
     Type,
+    topic_from_title,
+    topic_named,
 )
 
 FORMAT = "cassim-tutorial"
@@ -77,7 +80,18 @@ _ACT_FIELDS: dict[str, frozenset[str]] = {
 # `$schema` names the published schema, for an editor that checks a file as it is written
 _FILE_FIELDS = frozenset({"$schema", "format", "version", "device", "lessons", "title", "author"})
 _LESSON_FIELDS = frozenset(
-    {"id", "title", "category", "course", "problem", "start", "steps", "challenge", "checked"}
+    {
+        "id",
+        "title",
+        "topic",
+        "category",  # a file's older name for its lessons' groups, read as a topic
+        "course",
+        "problem",
+        "start",
+        "steps",
+        "challenge",
+        "checked",
+    }
 )
 _START_FIELDS = frozenset({"course", "pages", "data", "window"})
 _STEP_FIELDS = frozenset({"say", "do", "done", "why", "expect"})
@@ -179,7 +193,7 @@ def lesson_to_json(lesson: Lesson) -> dict[str, object]:
     out: dict[str, object] = {
         "id": lesson.id,
         "title": lesson.title,
-        "category": lesson.category,
+        "topic": lesson.topic,
         "course": list(lesson.course),
         "problem": lesson.problem,
     }
@@ -439,7 +453,7 @@ def lesson_from_json(value: object, where: str) -> Lesson:
                     "hyphens, such as \"solve-a-quadratic\"")  # fmt: skip
     where = f"{where} ({lesson_id})"
     title = _text(data, "title", where, limit=MAX_SHORT)
-    category = _text(data, "category", where, limit=MAX_SHORT)
+    topic, title = _topic(data, title, where)
     courses = _list(data.get("course"), where, "course", len(COURSES))
     for course in courses:
         if course not in COURSES:
@@ -459,7 +473,7 @@ def lesson_from_json(value: object, where: str) -> Lesson:
     return Lesson(
         id=lesson_id,
         title=title,
-        category=category,
+        topic=topic,
         course=tuple(str(course) for course in courses),
         problem=problem,
         start=start,
@@ -467,6 +481,22 @@ def lesson_from_json(value: object, where: str) -> Lesson:
         challenge=challenge,
         checked=checked,
     )
+
+
+def _topic(data: Mapping[str, object], title: str, where: str) -> tuple[str, str]:
+    """A lesson's topic, and its title. `topic` must be one of `TOPICS`. A file without one
+    (written before topics) has its `category` read as a topic, else a title written
+    "Topic: Title" gives it; a lesson none of them places is under Other."""
+    if "topic" in data:
+        topic = _text(data, "topic", where, limit=MAX_SHORT)
+        if topic not in TOPICS:
+            raise _fail(where, f"unknown topic {topic!r} (one of {', '.join(TOPICS)})")
+        return topic, title
+    category = _text(data, "category", where, limit=MAX_SHORT, required=False)
+    named = topic_named(category) if category else None
+    if named is not None:
+        return named, title
+    return topic_from_title(title)
 
 
 def from_json(data: object, *, most: int = MAX_LESSONS) -> TutorialFile:
