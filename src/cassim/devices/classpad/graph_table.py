@@ -84,6 +84,9 @@ _STROKES: dict[str, tuple[float, tuple[float, ...]]] = {
 }
 _TICK = 3.0  # px: half a scale mark's length
 _MOST_UNITS = 60  # a mark at every unit up to this many across; beyond, automatic ticks
+# no grid at all with more scale steps than this across or up: none at x −20…20 (40 steps),
+# one at the default's 15.4 (check 5 P26) [TBC] the limit between them
+_MOST_GRID_UNITS = 30
 # Graph Format's Axes (On, Off, Number) and Grid (Off, On: dots, Line); the device starts with
 # numbers on the axes and grid lines (check 3, O14)
 AXES_ON, AXES_OFF, AXES_NUMBER = "on", "off", "number"
@@ -560,10 +563,14 @@ def axes(
 
 def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
     """Graph Format's Grid: a cyan line about 2 dots wide (Line) or a 2×2 square dot (On) at
-    every scale step (check 4, P13)."""
+    every scale step (check 4, P13), none when the steps are too close (check 5 P26)."""
     if grid not in (GRID_LINE, GRID_DOTS):
         return []
     window, width, height = viewport.window, viewport.width, viewport.height
+    if (window.x_max - window.x_min) / scales.x > _MOST_GRID_UNITS or (
+        window.y_max - window.y_min
+    ) / scales.y > _MOST_GRID_UNITS:
+        return []  # too close together: the device draws none (check 5 P26)
     across = [
         window.to_screen(t, 0, width, height)[0]
         for t in _steps(window.x_min, window.x_max, scales.x)

@@ -14,7 +14,7 @@ from tests.devices.classpad.test_classpad_main import define, hard, started
 
 from cassim.app import scene_canvas
 from cassim.devices.classpad import document
-from cassim.devices.classpad.graph_table import GRID_OFF, GraphFormat, axes
+from cassim.devices.classpad.graph_table import GRID_COLOUR, GRID_LINE, GRID_OFF, GraphFormat, axes
 from cassim.devices.classpad.ui.app import ClassPadApp
 from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Fill, Label, Polyline, Segments
@@ -432,3 +432,17 @@ def test_a_wide_window_numbers_only_the_ends_of_its_x_axis() -> None:
     assert texts == ["−18", "18", "−4", "−3", "−2", "1", "2", "3", "4"]
     marks = [s for s in layer.shapes if isinstance(s, Segments)]
     assert len(marks[0].points) == 2 * 40
+
+
+def test_a_wide_window_draws_no_grid() -> None:
+    """Check 5 P26 (FR-CPD-003): Grid Line is drawn in the default window (x −7.7…7.7) but
+    not at x −20…20, scale 1 (the limit between them is [TBC])."""
+
+    def grid_lines(window: Window) -> list[Segments]:
+        layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_LINE))
+        return [
+            s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == GRID_COLOUR
+        ]
+
+    assert grid_lines(Window(-7.7, 7.7, -4.6, 4.6))
+    assert not grid_lines(Window(-20, 20, -4.6, 4.6))
