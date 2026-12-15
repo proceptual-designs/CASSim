@@ -51,6 +51,8 @@ The Back button or gesture (and the browser's Back on a computer) works inside C
 
 If two quick presses of Back with no tap between them close CASSim, tap the app once between them: Chrome skips history a page adds without a tap.
 
+A few small pop-up menus (the Scientific calculator's model badges, the Tutorials box's ⋮ menu) do not close with Back yet: tap outside them instead.
+
 ## Your first steps
 
 - **Noether:** choose **Add Calculator** from the list of applications, type `solve(x^2-2=0,x)` and press Enter. More in [[Noether]].
