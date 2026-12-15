@@ -159,6 +159,12 @@ class _SliderControls:
 _SLIDER_STEPS = 1000  # more steps than this: the track moves freely, snapped on release
 
 
+def _on_track(slider: graph_sliders.Slider) -> float:
+    """The track's value: the slider's, or the nearer end for one outside the range (whose
+    knob is not drawn, emulator run 12, AE2)."""
+    return min(max(slider.value, slider.minimum), slider.maximum)
+
+
 class GraphsView:
     def __init__(
         self,
@@ -537,6 +543,7 @@ class GraphsView:
 
         shape = (
             dataclasses.replace(slider, value=0.0, animating=0),
+            slider.inside,  # outside its range, the track has no knob (run 12 AE2)
             scale,
             self._width,
             self._plot_height,
@@ -546,7 +553,7 @@ class GraphsView:
         if old is not None and old.shape == shape:  # only the value moved: the same controls
             old.label.value = caption(slider.value)
             if old.track is not None:
-                old.track.value = slider.value
+                old.track.value = _on_track(slider)
             self._sliders[name] = old
             return old.placed
 
@@ -598,12 +605,14 @@ class GraphsView:
                 self._act("graphs", f"slider_value:{name}:{event.control.value or 0.0!r}")
 
             track = ft.Slider(
-                value=slider.value,
+                value=_on_track(slider),
                 min=slider.minimum,
                 max=slider.maximum,
                 divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
                 width=width,
                 active_color=self.theme.accent,
+                # a value outside the range: no knob, drawn in the box's own colour (AE2)
+                thumb_color=None if slider.inside else self.theme.screen,
                 on_change=moving,
                 on_change_end=moved,
                 label=f"{name} {{value}}",

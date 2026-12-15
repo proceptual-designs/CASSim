@@ -8,7 +8,8 @@ device's mouse list: Move, Settings..., Minimize, Animate, Delete. Delete all le
 sliders on the page, as the device does.
 
 Guessed, to check on the emulator (simulator-todo AE): the automatic step is a tenth of the
-range; the slider's place is a share of the plot.
+range; the slider's place is a share of the plot. A value outside the range keeps the range, a
+warning says so and no knob is drawn (emulator run 12, AE2).
 Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
 D16: from 1 toward -5 and back); its pace is CASSim's. Not built: Move by keys or menu, the
 vertical style.
@@ -66,6 +67,11 @@ class Slider:
     place: tuple[float, float] = SPOTS["offer"]  # its top left, as shares of the plot
     # Animate: the step it moves by each tick, +1 or -1 strides; 0 while still (graphs3 D16)
     animating: int = 0
+
+    @property
+    def inside(self) -> bool:
+        """Whether the value is in the range: one outside has no knob (emulator run 12, AE2)."""
+        return self.minimum <= self.value <= self.maximum
 
     @property
     def stride(self) -> float:
@@ -168,6 +174,17 @@ def step(graphs: Graphs, variable: str, way: int) -> None:
     slider = find(graphs, variable)
     if slider is not None:
         set_value(graphs, variable, slider.value + way * slider.stride)
+
+
+# CASSim's words for the device's Warning after a value outside the range (run 12 AE2)
+OUTSIDE_RANGE = "The value is outside the slider's range, so the slider cannot show it."
+
+
+def warning_wizard() -> Wizard:
+    """The Warning after Slider settings' OK with a value outside the range: OK alone."""
+    return Wizard(
+        "Warning", (), steps=lambda _: [], message=OUTSIDE_RANGE, notice=True, variables=False
+    )
 
 
 def offer_wizard(graphs: Graphs) -> Wizard:
@@ -366,10 +383,10 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     slider.minimized = values.get("minimized") == "1"
     slider.show_variable = values.get("show_variable") != "0"
     slider.show_scale = values.get("show_scale") != "0"
-    value = _typed(values["value"])
-    # a value outside the range widens it (to check, AE2)
-    slider.minimum, slider.maximum = min(slider.minimum, value), max(slider.maximum, value)
-    slider.value = round(value, 12)
+    # a value outside the range is kept, and the range too: a warning says the slider cannot
+    # show it, and it has no knob (emulator run 12, AE2)
+    slider.value = round(_typed(values["value"]), 12)
+    graphs.slider_warning = not slider.inside
     if new:
         add(graphs, slider)
     else:
@@ -411,8 +428,7 @@ def load(graphs: Graphs, saved: object) -> None:
             continue
         known = _problem_value(graphs, slider.variable)
         if known is not None:
-            slider.value = round(known, 12)
-            slider.minimum, slider.maximum = min(slider.minimum, known), max(slider.maximum, known)
+            slider.value = round(known, 12)  # outside the range: no knob (run 12 AE2)
         graphs.sliders.append(slider)
 
 

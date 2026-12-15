@@ -311,6 +311,8 @@ class Graphs:
         # `slider_offer` (its index and the names) for the Create sliders dialog (D16)
         self.sliders: list[graph_sliders.Slider] = []
         self.slider_offer: tuple[int, tuple[str, ...]] | None = None
+        # a value set outside its slider's range waits here for the Warning dialog (run 12 AE2)
+        self.slider_warning = False
         first = self._next_function_name(reserved)
         self.functions = [self._entry(first)] if int(first[1:]) <= _MAX_FUNCTION_NUMBER else []
         self.active_index = 0

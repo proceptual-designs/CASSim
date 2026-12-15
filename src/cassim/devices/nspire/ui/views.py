@@ -2047,6 +2047,29 @@ def _lesson_hooks(
         form.show, form.press = show, ok
 
 
+def _wizard_hint(wizard: Wizard) -> list[ft.Control]:
+    """The line above a dialog's boxes: a live dialog's hint, or the wizard's message."""
+    if wizard.calculate is not None:
+        return [ft.Text("Press ENTER in a box to calculate it.", size=12, italic=True)]
+    return [ft.Text(wizard.message)] if wizard.message else []
+
+
+def _wizard_actions(
+    wizard: Wizard,
+    ok: Callable[[], None],
+    cancel: Callable[[], None],
+    calculate: Callable[[], None],
+) -> list[ft.Control]:
+    """A dialog's buttons: Calculate for a live one, OK, and Cancel unless it only tells
+    (`notice`: the Graphs slider's Warning, emulator run 12, AE2)."""
+    actions: list[ft.Control] = [ft.TextButton("OK", on_click=lambda _: ok())]
+    if not wizard.notice:
+        actions.append(ft.TextButton("Cancel", on_click=lambda _: cancel()))
+    if wizard.calculate is not None:
+        actions.insert(0, ft.TextButton("Calculate", on_click=lambda _: calculate()))
+    return actions
+
+
 def wizard_dialog(
     page: ft.Page,
     state: AppState,
@@ -2129,20 +2152,12 @@ def wizard_dialog(
     first = next((box for box in boxes.values() if isinstance(box, ft.TextField)), None)
     if first is not None:
         first.autofocus = True
-    hint = (
-        [ft.Text("Press ENTER in a box to calculate it.", size=12, italic=True)]
-        if live is not None
-        else []
-    )
-    actions: list[ft.Control] = [
-        ft.TextButton("OK", on_click=lambda _: ok()),
-        ft.TextButton("Cancel", on_click=lambda _: closing.cancel()),
-    ]
-    if live is not None:
-        actions.insert(0, ft.TextButton("Calculate", on_click=lambda _: calculate(focused[0])))
+    actions = _wizard_actions(wizard, ok, closing.cancel, lambda: calculate(focused[0]))
     dialog = ft.AlertDialog(
         title=ft.Text(wizard.title),
-        content=ft.Column([*hint, *boxes.values(), problems], tight=True, spacing=10),
+        content=ft.Column(
+            [*_wizard_hint(wizard), *boxes.values(), problems], tight=True, spacing=10
+        ),
         actions=actions,
         on_dismiss=closing.dismissed,
     )

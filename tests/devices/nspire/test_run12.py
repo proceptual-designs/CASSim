@@ -15,7 +15,7 @@ from cassim.devices.nspire.pages import graph_sliders
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
 from cassim.devices.nspire.pages.graphs import Graphs
 from cassim.devices.nspire.ui.graphs_view import GraphsView
-from cassim.devices.nspire.ui.state import AppState
+from cassim.devices.nspire.ui.state import AppState, Mode
 
 
 def _calculator(state: AppState) -> Calculator:
@@ -139,3 +139,58 @@ def test_a_minimized_slider_has_step_buttons_before_its_value() -> None:
     compiled = graphs.functions[0].compiled
     assert compiled is not None
     assert compiled(1.0) == 2.0  # the graph follows
+
+
+def test_a_value_outside_the_range_is_kept_with_a_warning_and_no_knob() -> None:
+    """Run 12 AE2: Value 8 with Maximum 5, then OK: a Warning (OK alone, CASSim's words), the
+    label `a =8.`, the range still -5 to 5, and no knob on the track. Min > Max is refused."""
+    state, graphs = _graphs_page()
+    graphs.submit(0, "a*x^2", offer=True)
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    state.run_action("graphs", "dialog:slider_settings:a")
+    form = state.form
+    assert form is not None
+    assert form.title == "Slider settings"
+    defaults = {field.name: field.default for field in form.fields}
+    state.finish_form({**defaults, "value": "8"})
+    slider = graphs.sliders[0]
+    assert (slider.value, slider.minimum, slider.maximum, slider.inside) == (8.0, -5.0, 5.0, False)
+    warning = state.form
+    assert warning is not None
+    assert (warning.title, warning.fields) == ("Warning", ())
+    assert state.finish_form({}) == []
+    assert state.form is None
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(1.0) == 8.0  # the graph uses the value kept
+
+    view = GraphsView(DARK, lambda action, arg: None, lambda: 1.0)
+    view.refresh(graphs, 600, 400)
+    tracks = [c for s in view._stack.controls for c in _walk(s) if isinstance(c, ft.Slider)]
+    assert len(tracks) == 1
+    assert (tracks[0].value, tracks[0].thumb_color) == (5.0, DARK.screen)  # no knob
+    texts = [c.value for s in view._stack.controls[1:] for c in _walk(s) if isinstance(c, ft.Text)]
+    assert "a =8." in texts
+    assert [text for text in texts if text in ("-5.", "5.")] == ["-5.", "5."]
+
+    wizard = graph_sliders.settings_wizard(graphs, "a")
+    assert wizard.problems({**wizard.defaults(), "minimum": "5", "maximum": "-5"})
+
+
+def test_the_warning_dialog_has_ok_alone_on_the_screen() -> None:
+    """Run 12 AE2: the device's Warning has one button, OK."""
+    state, graphs = _graphs_page()
+    state.mode = Mode.HANDHELD
+    graph_sliders.add(graphs, graph_sliders.Slider("a"))
+    state.run_action("graphs", "dialog:slider_settings:a")
+    screen = state.screen_form
+    assert screen is not None
+    screen.values["value"] = "8"
+    screen.press("OK")
+    warning = state.screen_form
+    assert warning is not None
+    assert (warning.title, warning.buttons, warning.hint) == (
+        "Warning",
+        ("OK",),
+        graph_sliders.OUTSIDE_RANGE,
+    )
