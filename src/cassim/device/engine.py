@@ -578,11 +578,15 @@ def compile_graph(
     session: Session, name: str, expression: str, of: str = "x", second: str = ""
 ) -> GraphCompileReply:
     """Define `name` and compile it for drawing. With a `second` variable (a relation's y) the
-    definition is only a step: it is deleted again, so a relation defines nothing."""
+    definition is only a step, under an internal name that is deleted again: a relation
+    defines nothing, and a variable of the user's called rel1 is left alone (review)."""
     if second:
-        reply = _compile_relation(session, name, expression, of, second)
-        session.eval(f"DelVar {name}")
-        return reply
+        step = "_cassim_graph_relation"
+        while session.is_defined(step):
+            step += "_"
+        reply = _compile_relation(session, step, expression, of, second)
+        session.eval(f"DelVar {step}")
+        return {**reply, "name": name}
     definition = session.eval(f"{name}({of}):={expression}")
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
