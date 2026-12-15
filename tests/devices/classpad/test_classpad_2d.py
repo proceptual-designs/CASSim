@@ -779,6 +779,13 @@ def test_right_at_the_end_of_the_first_equation_goes_to_the_variables() -> None:
     assert app.entry_text() == "solve({x+y=3,},{7})"
 
 
+def test_the_brace_key_types_solve_with_line_on() -> None:
+    """Check 5 P22 (FR-CPD-004): with Line on, Math1's `{■` types `solve(`."""
+    app = started(line=False)
+    tap(app, "Line", "{■")
+    assert app.entry.value == "solve("
+
+
 def test_the_advance_keyboards_gamma_and_fourier_keys_are_templates_that_calculate() -> None:
     """Check 3, N14: Γ(□) and F□(□)[□] are 2D templates; Γ(5) is 24 and F_x(t)[1] is 0, and
     they are kept as `gamma(5)` and `fourier(t,x,1,1)`."""
