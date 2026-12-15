@@ -22,7 +22,7 @@ from cassim.device.wizard import Field
 from cassim.devices.classpad import financial as model
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
-from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.menus import CLEAR_ALL, Choice
 from cassim.devices.classpad.statistics import number as typed_number
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
 
@@ -43,7 +43,7 @@ def _menus() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
             (
                 Choice("Delete Page", "delete"),
                 Choice("Clear Page", "clear"),
-                Choice("Clear All", "clear_all"),
+                Choice(CLEAR_ALL, "clear_all"),
             ),
         ),
         ("Calc(1)", tuple(_choice(kind) for kind in model.CALC_1)),
@@ -326,12 +326,19 @@ class FinancialView:
         if verb == "add":
             self.add(rest)
             return
-        if verb == "delete":
+        if verb == "clear_all":  # asks first, then the menu window (ClassPad check 5 AO11)
+            self.host.confirm(CLEAR_ALL, "Are you sure?", self.clear_all)
+            return
+        if verb == "delete":  # the next page shows, or the menu window after the only one
             book.delete()
         elif verb == "clear" and book.page is not None:
             book.page.clear()
-        elif verb == "clear_all":
-            book.clear_all()
+        self.boxes_for = None
+        self.host.refresh()
+
+    def clear_all(self) -> None:
+        """Edit ▸ Clear All, once asked: every page goes and the menu window shows."""
+        self.book.clear_all()
         self.boxes_for = None
         self.host.refresh()
 

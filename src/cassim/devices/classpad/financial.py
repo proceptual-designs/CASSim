@@ -358,7 +358,8 @@ class Book:
         return True
 
     def delete(self) -> None:
-        """Edit ▸ Delete Page; with one page left, the menu shows again (no pages)."""
+        """Edit ▸ Delete Page: the next page shows (the one before if it was the last); with
+        one page left, the menu window shows again (ClassPad check 5 AO11)."""
         if self.pages:
             del self.pages[self.at]
             self.at = min(self.at, len(self.pages) - 1) if self.pages else 0

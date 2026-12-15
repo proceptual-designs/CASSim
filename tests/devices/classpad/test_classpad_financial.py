@@ -477,3 +477,28 @@ def test_help_is_one_line_for_the_box_the_cursor_is_in() -> None:
     lines = texts(app)
     assert lines[-1] == "SBE: " + model.KINDS[model.BREAK_EVEN].box("SBE").help
     assert not any(line.startswith("QBE") for line in lines)
+
+
+def test_delete_page_shows_the_next_page_and_clear_all_asks_first() -> None:
+    """ClassPad check 5 AO11: Delete Page on a middle page shows the next one, and on the only
+    page the menu window; Clear All asks, then goes back to the menu window."""
+    app = opened()
+    for kind in (model.SIMPLE, model.COST, model.CASH):
+        app.fin.add(kind)
+    app.fin.step(-1)
+    app.fin.menu("delete")
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.kind == model.CASH
+    assert {t.label: t.act for t in app.fin.tools()}["Next page"] is None
+    app.fin.menu("clear_all")
+    page_: Any = app.page
+    dialog = page_.dialogs[-1]
+    assert (dialog.title.value, dialog.content.value) == ("Clear All", "Are you sure?")
+    assert len(app.fin.book.pages) == 2  # nothing goes until OK
+    dialog.actions[-1].on_click(None)  # OK
+    assert app.fin.book.page is None
+    app.fin.add(model.SIMPLE)
+    app.fin.menu("delete")
+    assert app.fin.book.page is None
+    labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
+    assert "Compound Interest" in labels  # the menu window

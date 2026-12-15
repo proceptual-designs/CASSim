@@ -94,7 +94,7 @@ Open it from **Menu ▸ Financial**. It starts with a list of its calculations; 
 - **Calc(1):** Simple Interest (SI and SFV), Compound Interest (any one of N, I%, PV, PMT and FV), Cash Flow (NPV, IRR, payback period and NFV of a list of cash flows, such as `{-1000,500,600}` or a list's name), Amortization (balance, interest and principal of payments PM1 to PM2), Interest Conversion (effective and nominal rates), Cost/Sell/Margin, Day Count (days between two dates, or a date from a count) and Depreciation (straight-line, fixed-percentage, sum-of-the-years'-digits and declining-balance).
 - **Calc(2):** Break-Even Point, Margin of Safety, Operating, Financial and Combined Leverage, and Quantity Conversion.
 - **Format and Help.** Each page has a Format tab with the settings it uses (days in the year, payments at the start or end of each period, the odd period, profit as an amount or a ratio) and a Help tab saying what the box the cursor is in holds. **⚙ ▸ Financial Format** sets what a new page starts with, and the date format.
-- **Edit** has Delete Page, Clear Page and Clear All. The pages are kept in the document.
+- **Edit** has Delete Page (the next page shows, or the list of calculations after the only page), Clear Page and Clear All (it asks first, then goes back to the list of calculations). The pages are kept in the document.
 - **Main's commands.** Action and Interactive ▸ Financial type the same calculations as commands: `cmpdPmt(60,6,20000,0,12,12)`, `cashNPV(5,{-1000,500,600})`, `dayCount(1,1,2026,12,25,2026)`. They use payments at the end of each period and a 365-day year.
 
 Not built yet: Bond Calculation and the bond commands, and the odd period's effect when N is worked out.
