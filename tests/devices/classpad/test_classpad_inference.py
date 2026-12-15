@@ -253,7 +253,26 @@ def test_a_tests_graph_shades_its_p_value() -> None:
         {},
     )
     assert huge.region is not None
-    assert huge.region.upper < 5  # pulled into the window
+    assert shaded(huge) == []  # ClassPad check 5 AJ7: z = 56.58 is off the window
+
+
+def test_a_z_tests_window_stays_put() -> None:
+    """ClassPad check 5 AJ7 (FR-STAT-004): ≠ shades both tails beyond ±z; with z = 56.58 the
+    window stays at -3.7 to 3.7, nothing is shaded, and the caption still reads z and p."""
+    values = {"cond": "≠", "mu0": "0", "sigma": "1", "mean": "0.5", "n": "10"}
+    result = infer.calculate("One-Sample Z-Test", "Variable", values, {})
+    assert result.region is not None
+    assert result.region.caption == "z=1.5811388 p=0.1138463"
+    assert len(shaded(result)) == 2
+    far = infer.calculate(
+        "One-Sample Z-Test", "Variable", {**values, "mean": "56.58", "n": "1"}, {}
+    )
+    assert far.region is not None
+    assert far.region.caption == "z=56.58 p=0"
+    assert shaded(far) == []
+    scene = dist.Graph(far.region).scene(300, 200)
+    same = dist.Graph(result.region).scene(300, 200)
+    assert scene.layer("axes") == same.layer("axes")  # the same window
     interval = infer.calculate(
         "One-Prop Z Int", "Variable", {"level": ".95", "x": "4", "n": "9"}, {}
     )

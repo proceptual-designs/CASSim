@@ -31,7 +31,7 @@ LIST, VARIABLE = "List", "Variable"
 CONDITIONS = ("≠", "<", ">")
 RHO = "\N{GREEK SMALL LETTER RHO}"  # the population correlation
 _ERROR = "Stat Calculation"  # the emulator's message (check 5 AJ6)
-_WINDOW = 4.5  # z and t are drawn from -4.5 to 4.5, the statistic pulled inside
+_WINDOW = 3.7  # z and t are drawn from -3.7 to 3.7, whatever the statistic (check 5 AJ7)
 
 Columns = dict[str, list[Fraction]]
 
@@ -279,15 +279,16 @@ def _p_value(below: Callable[[float], float], statistic: float, condition: str) 
 def _symmetric_region(
     density: Callable[[float], float], statistic: float, condition: str, caption: str
 ) -> Region:
-    """z's or t's p-value shaded: one tail, or both for ≠ (the statistic pulled into the
-    window, so a large one still draws)."""
-    at = max(-_WINDOW + 0.1, min(_WINDOW - 0.1, statistic))
-    window = (-_WINDOW, _WINDOW)
+    """z's or t's p-value shaded: one tail, or both for ≠. The window stays as it is, so a
+    statistic far outside it shades nothing (check 5 AJ7: z = 56.58)."""
+    at, window = statistic, (-_WINDOW, _WINDOW)
     if condition == "<":
-        return Region(density, None, window, -math.inf, at, caption=caption)
+        return Region(density, None, window, -math.inf, at, caption=caption, fixed=True)
     if condition == ">":
-        return Region(density, None, window, at, math.inf, caption=caption)
-    return Region(density, None, window, -abs(at), abs(at), caption=caption, outside=True)
+        return Region(density, None, window, at, math.inf, caption=caption, fixed=True)
+    return Region(
+        density, None, window, -abs(at), abs(at), caption=caption, outside=True, fixed=True
+    )
 
 
 def _normal(x: float) -> float:

@@ -291,6 +291,7 @@ class Region:
     point: float | None = None
     caption: str = ""  # the line at the top (`p=0.6914624 Lower=-∞ Upper=0.5`)
     outside: bool = False  # shade both tails, outside `lower` to `upper` (a ≠ test)
+    fixed: bool = False  # the window is not widened to show a bound past it (a test, AJ7)
 
 
 @dataclass(frozen=True)
@@ -437,7 +438,7 @@ class Graph:
         if region.discrete is not None:  # the bar for k stands on [k, k + 1] (check 5 AI7)
             x_min, x_max = x_min - 0.5, x_max + 1.5
         for bound in (region.lower, region.upper, region.point):  # a bound past the window
-            if bound is not None and math.isfinite(bound):
+            if bound is not None and math.isfinite(bound) and not region.fixed:
                 x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
         tallest = self._tallest(x_min, x_max)
         y_max = tallest * 1.25 or 1.0
