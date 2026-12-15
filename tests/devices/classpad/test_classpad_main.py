@@ -2604,7 +2604,8 @@ def test_a_change_left_with_up_or_down_stays_in_the_history_uncalculated() -> No
 
 def test_the_fraction_button_converts_only_the_selected_result() -> None:
     """CT25: in Decimal, 1/4 gives 0.25; 0.5⇄½ with nothing selected does nothing; with the
-    result selected it shows 1/4, and again 0.25; the status bar stays Decimal."""
+    result selected it shows 1/4, and selected again 0.25; the status bar stays Decimal. The
+    selection goes with each press (check 5 P18)."""
     app = started()
     page: Any = app.page
     app.tap_tool("Standard")
@@ -2616,17 +2617,41 @@ def test_the_fraction_button_converts_only_the_selected_result() -> None:
     app.press(hard("▲"))
     app.tap_tool("0.5⇄½")
     page.run_tasks()
+    assert (app.area.pairs[0].text, app.chosen) == ("1/4", None)
+    app.tap_tool("0.5⇄½")  # nothing selected: nothing
+    page.run_tasks()
     assert app.area.pairs[0].text == "1/4"
+    app.press(hard("▲"))
     app.tap_tool("0.5⇄½")
     page.run_tasks()
     assert app.area.pairs[0].text == "0.25"
     assert basic_format.status_words(app.calculator.settings)[1] == "Decimal"
-    app.press(hard("Clear"))  # the result stays selected until Clear: EXE would run it again
     type_entry(app, "1/3")
     app.press(hard("▲"))
     app.tap_tool("0.5⇄½")
     page.run_tasks()
     assert app.area.pairs[1].text == "1/3"  # the fraction the 15-digit decimal was
+
+
+def test_the_fraction_button_gives_an_irrational_decimals_exact_form() -> None:
+    """Check 5 P18 (FR-CPD-001): in Decimal, √(2) is 1.414213562; ▲ and 0.5⇄½ give √2, not
+    the decimal's own fraction; ▲ and the button again give the decimal."""
+    app = started()
+    page: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "1+1")
+    type_entry(app, "√(2)")
+    assert app.area.pairs[1].text == "1.414213562"
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert (app.area.pairs[1].text, app.chosen) == ("√2", None)
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[1].text == "1.414213562"
+    type_entry(app, "ans^2")
+    assert app.area.pairs[-1].text == "2"  # ans is still the last result
 
 
 def test_clear_all_lets_a_history_selection_go() -> None:

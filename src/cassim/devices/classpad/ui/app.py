@@ -4923,11 +4923,13 @@ class ClassPadApp:
 
     def convert_chosen(self) -> None:
         """0.5⇄½: the selected result as a fraction or a decimal, in its place; the Basic
-        Format stays (CT25). With nothing selected it does nothing."""
+        Format stays (CT25) and the selection goes, so a second press does nothing until ▲
+        selects it again (check 5 P18). With nothing selected it does nothing."""
         chosen = self._chosen()
         if chosen is None or chosen[1] != RESULT or self.busy:
             return
         self.busy = True
+        self.chosen = None
         self.refresh()
 
         async def convert() -> None:
