@@ -62,7 +62,7 @@ def test_gather_takes_the_graphs_set_to_draw_and_checks_their_lists() -> None:
     drawn = graphs.gather(graphs.default_graphs(), data)
     assert [(d.number, d.xs, d.ys) for d in drawn] == [(1, (1.0, 2.0, 3.0), (4.0, 5.0, 6.0))]
     uneven = [graphs.StatGraph(draw=True, ylist="list3")]
-    with pytest.raises(ValueError, match="Dimension mismatch"):
+    with pytest.raises(ValueError, match="Invalid Dimension"):
         graphs.gather(uneven, data)
     with pytest.raises(ValueError, match="No StatGraph"):
         graphs.gather([graphs.StatGraph()], data)

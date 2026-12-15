@@ -219,7 +219,7 @@ def test_calculate_uses_a_frequency_list() -> None:
     assert rows(report)["n"] == "4"
     assert rows(report)["x̄"] == "1.75"
     assert editor.last is report  # DispStat shows it again
-    editor.items["list3"] = ["a"]
+    editor.items["list3"] = ["{1,2}"]
     with pytest.raises(ValueError, match="Invalid data type"):
         model.calculate(editor, model.ONE_VARIABLE, {"xlist": "list3", "freq": "1"})
 
@@ -671,3 +671,17 @@ def test_a_typed_decimal_stays_a_decimal_in_standard() -> None:
     assert app.stat.editor.items["list1"] == ["1.5", "4/3", "2"]  # 1.5 kept on a later store
     report = model.calculate(app.stat.editor, model.ONE_VARIABLE, {"xlist": "list1"})
     assert rows(report)["Σx"] == "4.8333333"
+
+
+def test_the_emulators_messages_and_a_two_point_regression() -> None:
+    """Check 5 AG7 (FR-STAT-002): lists of different lengths are Invalid Dimension, a list
+    holding `x` is Undefined Variable, and two points calculate with MSe left blank."""
+    editor = model.StatEditor(
+        items={"list1": ["1", "2", "3"], "list2": ["3", "5"], "list3": ["1", "x"]}
+    )
+    with pytest.raises(ValueError, match=r"^Invalid Dimension$"):
+        model.calculate(editor, model.TWO_VARIABLE, {"xlist": "list1", "ylist": "list2"})
+    with pytest.raises(ValueError, match=r"^Undefined Variable$"):
+        model.calculate(editor, model.ONE_VARIABLE, {"xlist": "list3"})
+    two = model.regression("Linear Reg", [Fraction(0), Fraction(1)], [Fraction(1), Fraction(3)])
+    assert two.rows == (("a", "2"), ("b", "1"), ("r", "1"), ("r²", "1"), ("MSe", ""))

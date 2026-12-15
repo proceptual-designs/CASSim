@@ -33,6 +33,9 @@ TITLE = "Stat Calculation"  # the result dialog (p. 134)
 SET_TITLE = "Set Calculation"  # the Calc commands' dialog (p. 134)
 FREQ_ONE = "1"
 UNDEFINED = "Undefined"  # what Insert Cell puts in (check 5 AG4)
+# the emulator's messages (check 5 AG7): lists of different lengths, and an item that is a name
+DIMENSION, UNDEFINED_VARIABLE = "Invalid Dimension", "Undefined Variable"
+_LETTER = re.compile(r"[A-Za-z]")
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,7}$")  # up to 8 bytes (p. 129)
 _BARE_ROOT = re.compile(r"√(\d+(?:\.\d+)?|[A-Za-zπ])")
 _DECIMAL = re.compile(r"[-−]?(?:\d+\.\d*|\.\d+|\d+(?=ᴇ))(?:ᴇ[-−+]?\d+)?$")  # `1.5`, `-2.5ᴇ-3`
@@ -318,7 +321,7 @@ def expanded(values: Sequence[Fraction], frequencies: Sequence[Fraction] | None)
     if frequencies is None:
         return list(values)
     if len(frequencies) != len(values):
-        raise ValueError("Dimension mismatch")
+        raise ValueError(DIMENSION)
     found: list[Fraction] = []
     for value, frequency in zip(values, frequencies, strict=True):
         if frequency < 0 or frequency.denominator != 1:
@@ -361,7 +364,7 @@ def two_variable(xs: Sequence[Fraction], ys: Sequence[Fraction]) -> Report:
     """x̄ Σx Σx² σx sx n ȳ Σy Σy² (How Do I p. 143), then σy sy Σxy minX maxX minY maxY (the
     guide lists them; their order to check, AG2)."""
     if len(xs) != len(ys):
-        raise ValueError("Dimension mismatch")
+        raise ValueError(DIMENSION)
     if not xs:
         raise ValueError("Too few data")
     x, y = stats.summarise(sorted(xs)), stats.summarise(sorted(ys))
@@ -396,7 +399,7 @@ def regression(
     """A Calc ▸ Regression command's results: a, b, … then r, r² and MSe as the model has
     them (p. 138)."""
     if len(xs) != len(ys):
-        raise ValueError("Dimension mismatch")
+        raise ValueError(DIMENSION)
     formula, letters, with_r, with_r2 = REGRESSIONS[command]
     if command == "Linear Reg" and form in LINEAR_FORMS:
         formula = form
@@ -411,7 +414,8 @@ def regression(
         if with_r2 and r_squared is not None:
             rows.append(("r²", shown(r_squared)))
         if command != "MedMed Line":
-            rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
+            mse = _mse(command, xs, ys, predict, logged=logged)
+            rows.append(("MSe", "" if math.isnan(mse) else shown(mse)))  # blank: n ≤ p (AG7)
         equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
     except (ArithmeticError, TypeError, ValueError) as error:  # the wording a guess [TBC]
         raise ValueError("Invalid data") from error
@@ -540,7 +544,7 @@ def calculate(editor: StatEditor, command: str, values: dict[str, str]) -> Repor
     else:
         ys = _column(editor, values["ylist"])
         if len(xs) != len(ys):
-            raise ValueError("Dimension mismatch")
+            raise ValueError(DIMENSION)
         if weights is not None:
             places = expanded([Fraction(i) for i in range(len(xs))], weights)
             xs, ys = [xs[int(i)] for i in places], [ys[int(i)] for i in places]
@@ -553,8 +557,14 @@ def calculate(editor: StatEditor, command: str, values: dict[str, str]) -> Repor
 
 
 def _column(editor: StatEditor, name: str) -> list[Fraction]:
-    found = numbers(editor.column_items(name))
+    """A list's items as numbers; an item holding a name such as `x` is the emulator's
+    Undefined Variable (check 5 AG7), anything else that is not a number Invalid data type."""
+    items = editor.column_items(name)
+    found = numbers(items)
     if found is None:
+        names = (item for item in items if item != UNDEFINED and number(item) is None)
+        if any(_LETTER.search(item) for item in names):
+            raise ValueError(UNDEFINED_VARIABLE)
         raise ValueError("Invalid data type")
     return found
 
