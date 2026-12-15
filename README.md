@@ -18,9 +18,11 @@ Built for the VCE Mathematics courses, but should be more generally useful.
 Usable on a desktop, laptop, netbook (Chromebook), tablet or a phone.
 
 > **Status: in development.** The all-in-one Home shell is working. Noether has Calculator, Graphs,
-> Lists & Spreadsheet and Data & Statistics; Pseudocode has an integrated editor, run/step and
-> trace-table app. Python execution, translation, Notes and later profiles are still in progress.
-> See [PLAN.md](PLAN.md) and [docs/SRS.md](docs/SRS.md).
+> Lists & Spreadsheet, Data & Statistics and Notes pages; Cauchy has Main and Graph & Table (and,
+> on the beta site, Statistics, Sequence, Spreadsheet and Financial); both have tutorials.
+> Pseudocode & Python runs pseudocode with trace tables and translates to and from Python;
+> Scientific follows six scientific calculators' keys. A real Python runtime, TI-Basic and later
+> devices are still to come. See [PLAN.md](PLAN.md) and [docs/SRS.md](docs/SRS.md).
 
 CASSim's apps are checked against the calculators they follow, so that using them feels
 familiar and what students practise carries over to the real thing. Where a screen, keyboard
@@ -58,9 +60,17 @@ projects. Wolfram Language and Mathematica are trademarks of Wolfram Research.
   and parser. Results are judged by symbolic and numeric equality, not TI's exact text.
 - **Data and graph pages** for spreadsheets, statistics, charts and function plotting, sharing the
   Problem's variables.
-- **Two views**: Handheld (a keypad you tap or type on) and Computer (a laptop layout).
-- **Pseudocode & Python app** with a standalone editor, pseudocode execution and vertical/horizontal
-  trace views. Python execution and translation remain planned.
+- **Cauchy, the Casio ClassPad II-style calculator**, with the device's applications, soft
+  keyboards and Action and Interactive menus, on the same engine with its own dialect.
+- **Scientific**, a natural-display scientific calculator with the keys of the fx-82, SX-II,
+  EL-531, HP 10s, TI-30X or TI-34 MultiView series, and interactive tutorials.
+- **Tutorials** beside Noether and Cauchy (Guide me, Show me, Test me), and lessons teachers
+  write as files.
+- **Three views**: Handheld (a keypad you tap or type on), Tablet (the keypad beside the screen)
+  and Computer (a laptop layout); Back on a phone closes what is open, then goes Home.
+- **Pseudocode & Python app** with a standalone editor, pseudocode execution, vertical/horizontal
+  trace views and translation between pseudocode and Python. Python is translated and
+  interpreted, never run as Python (decision 0040); a real Python runtime is not built.
 - **Private and offline.** No server, no telemetry, no account. Wait for “Offline: Ready” in the CASSim menu
   before disconnecting. Documents are saved in browser storage or as files
   or shared as a link that carries the document in the URL fragment.
@@ -98,12 +108,12 @@ You need [uv](https://docs.astral.sh/uv/). Python 3.14 is installed by uv.
 uv sync --group web
 uv run cassim                         # the app in a window (for development)
 uv run cassim --web                   # the app in your browser (for development)
-uv run cassim --app pseudocode        # skip Home and open one app (nspire, pseudocode or scientific)
-uv run cassim --view handheld         # choose the view (handheld or computer)
+uv run cassim --app pseudocode        # skip Home and open one app (nspire, classpad, pseudocode or scientific)
+uv run cassim --view handheld         # choose the view (handheld, tablet or computer)
 uv run cassim --course methods        # the app with the Methods settings
 uv run cassim --text                  # text interface, like the Calculator page
 uv run cassim -c "solve(x^2=2,x)"     # one entry, then exit
-uv run python -m tools.publish        # build the installable offline site (--bundle all|tin|pseudo)
+uv run python -m tools.publish        # build the installable offline site (--bundle all|tin|cp|pseudo|sci)
 ```
 
 The text interface is described in [docs/user/repl.md](docs/user/repl.md).
@@ -117,6 +127,7 @@ instead; this works on the published sites and on a local build of `tools.publis
 | `https://cassim.app/#/app/noether` | Noether |
 | `https://cassim.app/#/app/cauchy` | Cauchy |
 | `https://cassim.app/#/app/pseudocode` | Pseudocode & Python |
+| `https://cassim.app/#/app/scientific` | Scientific |
 | `https://cassim.app/` | Home |
 
 The short forms `#/noether` and `#/pseudocode` work too, and beta.cassim.app takes the same
