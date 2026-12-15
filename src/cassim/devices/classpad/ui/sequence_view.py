@@ -453,9 +453,17 @@ class SequenceView:
 
     # ---- the table -----------------------------------------------------------------------------
 
+    def _cannot_tabulate(self) -> bool:
+        """Show why the table cannot be made, if it cannot: nothing ticked, or Sequence Table
+        Input's Start and End (ClassPad check 5 AK5)."""
+        problem = "" if self.editor.ticked() else model.NO_SEQUENCES
+        problem = problem or model.table_input_error(self.editor.start, self.editor.end)
+        if problem:
+            self.host.shell.notice(gsolve.ERROR_TITLE, problem)
+        return bool(problem)
+
     def make_table(self) -> None:
-        if not self.editor.ticked():
-            self.host.shell.notice(gsolve.ERROR_TITLE, "No Item Selected")  # [TBC] AK5
+        if self._cannot_tabulate():
             return
         self.table_on, self.table_active = True, True
         self.cursor = number_table.TableCursor()
@@ -487,7 +495,9 @@ class SequenceView:
         self.host.refresh()
 
     def open_table_input(self) -> object:
-        """Sequence Table Input: Start and End, the n of the table's first and last rows."""
+        """Sequence Table Input: Start and End, the n of the table's first and last rows. Any
+        numbers are taken; the table checks them (ClassPad check 5 AK5: Start 3, End 1 is
+        stored, and making the table gives Invalid Table Input Value)."""
         editor = self.editor
         fields = (
             Field("start", "Start", str(editor.start)),
@@ -496,13 +506,14 @@ class SequenceView:
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             start, end = _float(values["start"]), _float(values["end"])
-            problem = model.table_input_error(start, end)
-            if problem or start is None or end is None:
-                return problem or "Invalid data type"
+            if start is None or end is None:
+                return "Invalid data type"  # [TBC] a box that is not a number
 
             def use() -> None:
-                editor.start, editor.end = int(start), int(end)
+                editor.start, editor.end = _whole_or(start), _whole_or(end)
                 self.cursor = number_table.TableCursor()
+                if self.table_on and self._cannot_tabulate():
+                    self.table_on = self.table_active = self.graph_on = False
                 self.host.refresh()
 
             return use
@@ -516,8 +527,7 @@ class SequenceView:
     # ---- the graph -----------------------------------------------------------------------------
 
     def draw_graph(self, style: str) -> None:
-        if not self.editor.ticked():
-            self.host.shell.notice(gsolve.ERROR_TITLE, "No Item Selected")
+        if self._cannot_tabulate():
             return
         self.graph.style = style
         if not self.window_set:  # [TBC] AK6: the device's own window may stay as it was
@@ -613,6 +623,11 @@ def _float(text: str) -> float | None:
     """A box's number (`1/2`, `√2`), or None."""
     value = typed_number(text)
     return None if value is None else float(value)
+
+
+def _whole_or(value: float) -> float:
+    """A whole number as an int (`5`, not `5.0`, in the dialog and the document)."""
+    return int(value) if value == int(value) else value
 
 
 def _shown(value: float) -> str:

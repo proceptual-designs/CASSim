@@ -142,19 +142,32 @@ def test_lines_step_together_and_undefined_terms(calculator: Calculator) -> None
     assert table(editor)["aₙ"][0] == 1  # a₀
 
 
-def test_sequence_table_input_checks() -> None:
+def test_sequence_table_input_checks(calculator: Calculator) -> None:
+    """ClassPad check 5 AK5: Start 0 and End 2000 are taken (2000 rows), Start 1.5 starts the
+    table at n = 2, and Start 3 with End 1 is an Invalid Table Input Value."""
+    bad = model.BAD_TABLE_INPUT
+    assert bad == "Invalid Table Input Value"
     assert model.table_input_error(1, 5) == ""
-    assert model.table_input_error(0, 998) == ""
-    assert model.table_input_error(1.5, 5) == "Invalid data type"
-    assert model.table_input_error(None, 5) == "Invalid data type"
-    assert model.table_input_error(5, 1) == "Invalid data"
-    assert model.table_input_error(-1, 5) == "Invalid data"
-    assert model.table_input_error(1, 1000) == "Invalid data"
+    assert model.table_input_error(0, 2000) == ""
+    assert model.table_input_error(1.5, 5) == ""
+    assert model.table_input_error(None, 5) == bad
+    assert model.table_input_error(3, 1) == bad
+    assert model.table_input_error(1.5, 1.7) == bad  # no whole n between them
+    assert model.table_input_error(-1, 5) == bad  # [TBC]
     # review fix: End is capped, so a recursion is not worked out to n = 10⁹ on each refresh
     assert model.table_input_error(9001, 9999) == ""
-    assert model.table_input_error(10**9, 10**9 + 5) == "Invalid data"
-    kept = model.SequenceEditor.from_dict({"start": 10**9, "end": 10**9 + 5})
-    assert (kept.start, kept.end) == (1, 5)
+    assert model.table_input_error(10**9, 10**9 + 5) == bad
+    editor = editor_with(calculator, "aₙ+1", (0, 0), start=1.5, end=5)
+    assert table(editor)["n"] == (2, 3, 4, 5)
+    assert table(editor)["aₙ"] == (2, 3, 4, 5)
+    editor.start, editor.end = 0, 2000
+    assert len(table(editor)["aₙ"]) == 2001
+    assert table(editor)["aₙ"][-1] == 2000
+    editor.start, editor.end = 3, 1
+    assert table(editor)["n"] == ()
+    kept = model.SequenceEditor.from_dict({"start": 3, "end": 1.5})
+    assert (kept.start, kept.end) == (3, 1.5)  # kept as typed: the table checks them
+    assert model.SequenceEditor.from_dict({"start": "x", "end": None}).end == 5
 
 
 def test_the_editor_keeps_in_a_document() -> None:
@@ -227,6 +240,38 @@ def test_the_sequence_app_in_computer_view() -> None:
     start.value, end.value = "2", "4"
     dialog.actions[-1].on_click(None)
     assert view.editor.columns()[0].values == (2, 3, 4)
+
+
+def test_the_tables_messages() -> None:
+    """ClassPad check 5 AK5: Start 3, End 1 is taken; making the table gives Invalid Table
+    Input Value, and with nothing ticked No Sequences Selected."""
+    app = started()
+    app.show_app(SEQ_APP)
+    view = app.seq
+    view.boxes[model.RECURSIVE, 0, FORMULA].value = "aₙ+2"
+    view.exe()
+    run(app)
+    view.make_table()
+    assert view.table_on
+    shell: Any = app.shell
+    page: Any = app.page
+    view.open_table_input()
+    dialog = page.dialogs[-1]
+    start, end = (b for b in dialog.content.controls if hasattr(b, "label"))
+    start.value, end.value = "3", "1"
+    dialog.actions[-1].on_click(None)
+    assert (view.editor.start, view.editor.end) == (3, 1)
+    assert shell.notices[-1] == ("ERROR!", "Invalid Table Input Value")
+    assert not view.table_on
+    view.make_table()
+    assert shell.notices[-1] == ("ERROR!", "Invalid Table Input Value")
+    assert not view.table_on
+    for line in view.editor.recursive:
+        line.ticked = False
+    view.make_table()
+    assert shell.notices[-1] == ("ERROR!", "No Sequences Selected")
+    view.draw_graph(model.CONNECT)
+    assert shell.notices[-1] == ("ERROR!", "No Sequences Selected")
 
 
 def test_typing_on_the_handhelds_keys_and_a_document() -> None:

@@ -14,9 +14,12 @@ worked out here, in floats, as Graph & Table's is (`number_table`).
 
 From the emulator: the editor at first and after Clear All (check 2, S0c and S0d; check 4,
 P10): `aₙ₊₁` Type `a₀`, `a₀=b₀=c₀=0`, nothing ticked; the table starts at n = 1 and ends at 5.
-Guesses [TBC, emulator rows AK]: Type's labels; the two-term types' first terms (`0`); the
-check tables' columns when two lines are ticked (each line's after it); Start may be 0;
-at most 999 rows; the graph's default window. Nothing here imports Flet or SymPy.
+Sequence Table Input takes any numbers; the table checks them when it is made ("Invalid Table
+Input Value" for Start 3, End 1), a Start of 1.5 starts it at n = 2, Start may be 0 and End
+2000 makes 2000 rows (ClassPad check 5 AK5). Guesses [TBC]: the check tables' columns when
+two lines are ticked (each line's after it); a negative Start, or an End past 9999 (CASSim's
+own limit), is an Invalid Table Input Value; the graph's default window. Nothing here imports
+Flet or SymPy.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from cassim.devices.classpad.graph_table import Scales, axes
-from cassim.devices.classpad.number_table import MOST_ROWS, Column
+from cassim.devices.classpad.number_table import Column
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step
 from cassim.graph.scene import Dots, Layer, Polyline, Scene, Shape, Stroke
 
@@ -80,9 +83,12 @@ TABLE_KINDS = {
 }
 TABLE_INPUT = "Sequence Table Input"
 # End's greatest value: a recursion works out every term up to End on each refresh, so a huge
-# End would hold up the app (the device's own limit is to check [TBC], AK)
+# End would hold up the app (the device made 2000 rows: check 5 AK5; its own limit [TBC])
 MOST_END = 9999
 UNDEFINED = "Undefined"
+# The device's messages (ClassPad check 5 AK5)
+NO_SEQUENCES = "No Sequences Selected"
+BAD_TABLE_INPUT = "Invalid Table Input Value"
 
 # A formula's terms as the engine's names for them, and the order they are compiled in after
 # n: aₙ, aₙ₊₁, bₙ, bₙ₊₁, cₙ, cₙ₊₁ (x is n, then y, z, u, v, w and s: `ARGUMENTS`)
@@ -164,8 +170,8 @@ class SequenceEditor:
     kind: Kind = KINDS[0]
     recursive: list[Line] = field(default_factory=lambda: [Line(n) for n in NAMES])
     explicit: list[Line] = field(default_factory=lambda: [Line(n) for n in NAMES])
-    start: int = 1
-    end: int = 5
+    start: float = 1
+    end: float = 5
     table: str = ORDERED
 
     def lines(self, tab: str | None = None) -> list[Line]:
@@ -185,7 +191,10 @@ class SequenceEditor:
         return [line for line in self.lines() if line.ticked and line.formula.strip()]
 
     def ns(self) -> list[int]:
-        return list(range(self.start, self.end + 1))
+        """The table's n: the whole numbers from Start to End (none when they will not do)."""
+        if table_input_error(self.start, self.end):
+            return []
+        return list(range(math.ceil(self.start), math.floor(self.end) + 1))
 
     def terms(self) -> dict[str, dict[int, float | None]]:
         """Every line's terms on the tab shown, from the first n up to End: a recursion's
@@ -203,7 +212,8 @@ class SequenceEditor:
                 if line.formula.strip()
                 else {}
             )
-        for n in range(kind.first + kind.ahead, self.end + 1):
+        last = max(self.ns(), default=kind.first)
+        for n in range(kind.first + kind.ahead, last + 1):
             before = n - kind.ahead  # the formula's n
             given: list[float | None] = []
             for name in NAMES:
@@ -251,9 +261,7 @@ class SequenceEditor:
         if not isinstance(raw, dict) or not raw:
             return cls()
         kind = raw.get("kind", 0)
-        start, end = _whole(raw.get("start"), 1), _whole(raw.get("end"), 5)
-        if table_input_error(start, end):  # a document's Start and End that will not do
-            start, end = 1, 5
+        start, end = _number(raw.get("start"), 1), _number(raw.get("end"), 5)
         editor = cls(
             tab=str(raw.get("tab")) if raw.get("tab") in TABS else RECURSIVE,
             kind=KINDS[kind] if isinstance(kind, int) and 0 <= kind < len(KINDS) else KINDS[0],
@@ -271,8 +279,11 @@ class SequenceEditor:
         return editor
 
 
-def _whole(value: object, default: int) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else default
+def _number(value: object, default: float) -> float:
+    """A document's Start or End: a finite number, else `default`."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return default
+    return value if math.isfinite(value) else default
 
 
 def _call(
@@ -327,11 +338,12 @@ def _over(before: float, value: float) -> float | None:
 
 
 def table_input_error(start: float | None, end: float | None) -> str:
-    """Why Sequence Table Input's Start and End will not do, or ""."""
-    if start is None or end is None or start != int(start) or end != int(end):
-        return "Invalid data type"
-    if start < 0 or start > end or end - start + 1 > MOST_ROWS or end > MOST_END:
-        return "Invalid data"
+    """Why the table cannot be made from Sequence Table Input's Start and End, or "". The
+    dialog takes any numbers; this is asked when the table is made (check 5 AK5)."""
+    if start is None or end is None or not math.isfinite(start) or not math.isfinite(end):
+        return BAD_TABLE_INPUT
+    if start < 0 or end > MOST_END or math.ceil(start) > math.floor(end):
+        return BAD_TABLE_INPUT
     return ""
 
 
