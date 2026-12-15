@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 import pytest
 from PIL import Image, ImageChops
 from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Error as PlaywrightError
 from test_flows_browser import AppPage
 from tools import publish
 from tools.flows import flow_settings, matches
@@ -29,10 +30,16 @@ pytestmark = pytest.mark.e2e
 
 
 def wait_for(page: Page, js: str, seconds: float = 240) -> bool:
+    """Poll `js` until it is true. A navigation while it runs (a reload, or the guard entries
+    `cassim.app.back` pushes once Home is drawn) is waited out, not a failure."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        if page.evaluate(js):
-            return True
+        try:
+            if page.evaluate(js):
+                return True
+        except PlaywrightError as error:
+            if "Execution context was destroyed" not in str(error):
+                raise
         page.wait_for_timeout(500)
     return False
 
