@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from cassim.core.builtin_names import is_builtin
 from cassim.core.compat.math_source import compile_math_source, compile_relation_source
+from cassim.core.settings import variable_key
 from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
@@ -494,10 +496,16 @@ class Graphs:
             # A function entered is a page step too, so ctrl+Z takes back the latest change:
             # undoing an earlier curve drag took the functions entered after it off the page.
             self.remember(entering=index)
-        self.submit(index, *texts)
+        self.submit(index, *texts, offer=True)
 
-    def submit(self, index: int, expression: str, expression2: str = "") -> None:
-        """Enter an entry: a function's expression, or a parametric graph's xN(t) and yN(t)."""
+    def submit(
+        self, index: int, expression: str, expression2: str = "", *, offer: bool = False
+    ) -> None:
+        """Enter an entry: a function's expression, or a parametric graph's xN(t) and yN(t).
+        `offer`: the user pressed Enter, so a name that is not defined offers Create sliders
+        (D16). Every other path (OK on that dialog, a document opened, an undo step, a drag)
+        compiles the line as it is: an undefined name is then the function's error, and a
+        declined offer does not come back (review)."""
         if not 0 <= index < len(self.functions):
             msg = f"no graph function at index {index}"
             raise IndexError(msg)
@@ -525,7 +533,9 @@ class Graphs:
             self.label_places.pop(entry.name, None)  # where the old curve's label was put
         offered = [
             name
-            for name in graph_sliders.slider_names(expression, self.session.is_defined)
+            for name in (
+                graph_sliders.slider_names(expression, self.session.is_defined) if offer else ()
+            )
             if graph_sliders.find(self, name) is None
         ]
         if offered:
@@ -563,7 +573,9 @@ class Graphs:
 
     def redraw_using(self, variable: str) -> None:
         """A slider's variable changed: compile again every graph whose line names it (a
-        function that calls another is compiled again too, as any line may)."""
+        function that calls one of the user's is compiled again too, as any line may). The
+        lines as entered are compiled, not what is in their editors, and a curve stays drawn
+        until its new parts come (review)."""
         for entry in self.functions:
             texts = [text for text in (entry.expression, entry.expression2) if text]
             if (
@@ -576,7 +588,7 @@ class Graphs:
             ):
                 continue
             if entry.kind != FUNCTION:
-                self._submit_curve(entry, *texts)
+                self._recompile_curve(entry)
             elif isinstance(self.session, RemoteSession):
                 # the curve stays until the engine's reply replaces it: no flicker
                 self.session.outbox.append(
@@ -585,6 +597,27 @@ class Graphs:
             else:
                 entry.error = ""
                 self._compile_local(self.session, entry)
+
+    def _recompile_curve(self, entry: FunctionEntry) -> None:
+        """A parametric, polar or relation graph compiled again as it was entered, its lines'
+        editors left as they are. In the browser its parts stay drawn till the replies."""
+        texts = [entry.expression, entry.expression2][: len(entry.parts)]
+        if not all(texts) or len(entry.traced) != len(texts):
+            return  # never entered whole: nothing drawn to follow the slider
+        if entry.kind == RELATION:
+            found = split_relation(texts[0])
+            if found is None:
+                return
+            texts = [found[0]]
+        if isinstance(self.session, RemoteSession):
+            error = entry.error
+            self._compile_curve(entry, texts)
+            entry.error = PLOTTING if error else ""  # a past error shows till the reply
+            return
+        entry.error = ""
+        if not self._compile_curve(entry, texts):
+            entry.traced = [None] * len(entry.traced)  # not drawn as it was: the error shows
+            entry.relation = None
 
     def _submit_curve(self, entry: FunctionEntry, *typed: str) -> None:
         """Enter a parametric or polar graph: define xN(t) and yN(t), or rN(θ), and compile
@@ -1017,7 +1050,8 @@ class Graphs:
         text = text.strip()
         if text.startswith("{") and text.endswith("}"):
             return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))
-        row = next((row for row in self.session.variables() if row.name == text), None)
+        key = variable_key(self.session.settings, text)  # `Height` is the Problem's `height`
+        row = next((row for row in self.session.variables() if row.name == key), None)
         if row is None or row.items is None or not row.text.startswith("{"):
             return ()
         return as_numbers(parse_items(row.items))
@@ -1278,9 +1312,12 @@ def split_relation(text: str) -> tuple[str, str] | None:
 
 
 def _calls_function(text: str) -> bool:
-    """Whether a line calls a function by a name of the fN, xN, rN or a user's kind: such
-    a function may use a slider's variable."""
-    return bool(re.search(r"[A-Za-z_]\w*\(", text))
+    """Whether a line calls a function that is not built in (fN, xN, rN or a user's own):
+    such a function may use a slider's variable; `cos(` does not."""
+    return any(not is_builtin(name.casefold()) for name in _CALLED.findall(text))
+
+
+_CALLED = re.compile(r"([^\W\d]\w*)\(")
 
 
 def _take_source(entry: FunctionEntry, n: int, source: str) -> None:

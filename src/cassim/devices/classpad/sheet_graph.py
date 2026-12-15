@@ -25,7 +25,7 @@ from fractions import Fraction
 from cassim.devices.classpad import statgraph as graphs
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.graph_table import Scales, axes
-from cassim.devices.classpad.spreadsheet import Key, Spreadsheet, cells_in, column_name
+from cassim.devices.classpad.spreadsheet import Key, Spreadsheet, column_name
 from cassim.devices.classpad.statgraph import Plot
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step
 from cassim.graph.scene import Box, Fill, Layer, Scene, Shape, Stroke
@@ -50,10 +50,16 @@ def colour(index: int) -> str:
 
 @dataclass(frozen=True)
 class Series:
-    """A series: its name (`A` or `3`) and its numbers, a cell that is not one left out."""
+    """A series: its name (`A` or `3`) and its numbers, a cell that is not one left out.
+    `cells` keeps each cell's place (None where it is not a number), so Scatter can pair x and
+    y cell by cell; empty means `values` are the cells."""
 
     name: str
     values: tuple[float, ...]
+    cells: tuple[float | None, ...] = field(default=(), compare=False)
+
+    def places(self) -> tuple[float | None, ...]:
+        return self.cells or self.values
 
 
 def series(sheet: Spreadsheet, start: Key, end: Key, *, by_row: bool = False) -> list[Series]:
@@ -66,13 +72,17 @@ def series(sheet: Spreadsheet, start: Key, end: Key, *, by_row: bool = False) ->
         lines = [[(c, r) for r in range(start[1], end[1] + 1)] for c in range(start[0], end[0] + 1)]
         names = [column_name(c) for c in range(start[0], end[0] + 1)]
     for name, keys in zip(names, lines, strict=True):
-        values = []
-        for key in keys:
-            value = _number(sheet, key)
-            if value is not None:
-                values.append(float(value))
-        found.append(Series(name, tuple(values)))
+        cells = tuple(None if (v := _number(sheet, key)) is None else float(v) for key in keys)
+        values = tuple(v for v in cells if v is not None)
+        found.append(Series(name, values, cells))
     return found
+
+
+def _pairs(x: Series, y: Series) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """x's and y's numbers cell by cell, a place where either is not a number left out."""
+    places = zip(x.places(), y.places(), strict=False)  # test-built series may differ
+    kept = [(a, b) for a, b in places if a is not None and b is not None]
+    return tuple(a for a, _ in kept), tuple(b for _, b in kept)
 
 
 def _number(sheet: Spreadsheet, key: Key) -> Fraction | float | None:
@@ -169,12 +179,10 @@ def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
         box = graphs.StatGraph(draw=True, kind=graphs.MED_BOX)
         return graphs.Plot([graphs.Drawn(n + 1, box, s.values) for n, s in enumerate(data)])
     if kind == SCATTER and len(data) > 1:
-        xs = data[0].values
         drawn = []
         for n, item in enumerate(data[1:]):
-            size = min(len(xs), len(item.values))
             graph = graphs.StatGraph(draw=True, kind=graphs.SCATTER)
-            drawn.append(graphs.Drawn(n + 1, graph, xs[:size], item.values[:size]))
+            drawn.append(graphs.Drawn(n + 1, graph, *_pairs(data[0], item)))
         return graphs.Plot(drawn)
     kind_of = graphs.XY_LINE if kind == LINE else graphs.SCATTER
     drawn = [
@@ -193,19 +201,24 @@ def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
 
 
 def columns_of(sheet: Spreadsheet, start: Key, end: Key) -> list[list[Fraction]]:
-    """The range's columns as exact numbers. Raises ValueError for a cell that is not one."""
-    found = []
-    for column in range(start[0], end[0] + 1):
-        values = []
-        for key in cells_in((column, start[1]), (column, end[1])):
-            cell = sheet.cells.get(key)
-            if cell is None or not cell.entry.strip():
-                continue
+    """The range's columns as exact numbers, read row by row so the columns stay paired: a row
+    with a blank cell is left out whole. Raises ValueError for a cell that is not a number."""
+
+    def blank(key: Key) -> bool:
+        cell = sheet.cells.get(key)
+        return cell is None or not cell.entry.strip()
+
+    columns = range(start[0], end[0] + 1)
+    found: list[list[Fraction]] = [[] for _ in columns]
+    for row in range(start[1], end[1] + 1):
+        keys = [(column, row) for column in columns]
+        if any(blank(key) for key in keys):
+            continue
+        for values, key in zip(found, keys, strict=True):
             value = _number(sheet, key)
             if value is None:
                 raise ValueError("Invalid data type")
             values.append(Fraction(value))
-        found.append(values)
     return found
 
 

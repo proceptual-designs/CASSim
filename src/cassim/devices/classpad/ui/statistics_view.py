@@ -337,11 +337,10 @@ class StatisticsView:
         result = await self.host.calculator.evaluate(
             f"{model.list_text(items)}⇒{name}", keep_ans=True
         )
-        stored = None if result.error else model.items_of(result.text)
-        if stored is None:
+        kept = None if result.error else self.editor.keep(name, result.text, result.full)
+        if kept is None:
             self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Invalid data type")
             return False
-        self.editor.items[name] = stored
         return True
 
     async def open_list(self, name: str) -> None:
@@ -354,8 +353,8 @@ class StatisticsView:
 
     async def _read(self, name: str) -> None:
         result = await self.host.calculator.evaluate(name, keep_ans=True)
-        found = None if result.error else model.items_of(result.text)
-        self.editor.items[name] = found or []
+        if result.error or self.editor.keep(name, result.text, result.full) is None:
+            self.editor.items[name] = self.editor.shown[name] = []
 
     async def _cal(self, formula: str) -> None:
         """`Cal=`: the column becomes the formula's list, its old items lost (p. 129)."""
@@ -364,7 +363,7 @@ class StatisticsView:
             editor.formulas.pop(editor.name, None)
             return
         result = await self.host.calculator.evaluate(formula, keep_ans=True)
-        items = None if result.error else model.items_of(result.text)
+        items = None if result.error else model.items_of(result.full or result.text)
         if items is None:
             self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Invalid data type")
             return
@@ -724,7 +723,9 @@ class StatisticsView:
     # ---- the document ---------------------------------------------------------------------------
 
     def dump(self) -> dict[str, object]:
-        """What the document keeps: the columns' names, each list's items, the Cal formulas."""
+        """What the document keeps: the columns' names, each list's items, the Cal formulas.
+        The items are the engine's: they are read again on the way into Statistics and after
+        each Main entry (`ClassPadApp._execute`), so a list Main changed is kept as it is."""
         editor = self.editor
         lists = {name: items for name, items in editor.items.items() if items}
         kept: dict[str, object] = {}
@@ -756,12 +757,18 @@ class StatisticsView:
         formulas = kept.get("formulas")
         if isinstance(formulas, dict):
             editor.formulas = {k: v for k, v in formulas.items() if isinstance(v, str)}
+        await self.store_lists(kept)
+        await self.reload()
+
+    async def store_lists(self, kept: dict[str, object]) -> None:
+        """A document's lists stored on the engine. Opening a document does it before Main's
+        entries run (they may use the lists) and again after (they may have changed them: the
+        lists kept are the engine's as they were when the document was saved)."""
         lists = kept.get("lists")
         if isinstance(lists, dict):
             for name, items in lists.items():
                 if isinstance(items, list) and all(isinstance(i, str) for i in items):
                     await self._store(name, items)
-        await self.reload()
 
 
 def computer_dialog(
@@ -845,8 +852,7 @@ def _toggled(action: str) -> int:
 
 
 def _item(editor: model.StatEditor, name: str, row: int) -> str:
-    items = editor.column_items(name)
-    return items[row] if row < len(items) else ""
+    return editor.shown_item(name, row)
 
 
 def _short(text: str, room: int = 6) -> str:

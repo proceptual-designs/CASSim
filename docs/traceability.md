@@ -115,7 +115,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
 | FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
-| FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 1 more |
+| FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 2 more |
 | FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 25 more |
 | FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 6 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
@@ -126,7 +126,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 5 more |
-| FR-DOC-010 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_devices.py` and 9 more |
+| FR-DOC-010 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_devices.py` and 10 more |
 | FR-DOC-009 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-DOC-006 | Would | `tests/device/test_serialize.py`, `tests/devices/nspire/test_documents.py` |
 | FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 9 more |

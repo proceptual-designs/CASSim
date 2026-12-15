@@ -182,7 +182,7 @@ def sample_function(
         evaluations += 1
         try:
             value = float(function(x))
-        except ArithmeticError, ValueError:
+        except ArithmeticError, ValueError, TypeError:  # TypeError: a complex value
             return None
         return value if math.isfinite(value) else None
 

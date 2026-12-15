@@ -320,3 +320,38 @@ def test_the_statgraphs_are_kept_in_the_document() -> None:
     asyncio_load(again, text)
     assert again.stat.graphs[2] == app.stat.graphs[2]
     assert again.stat.graphs[0] == graphs.StatGraph(draw=True)
+
+
+def test_a_power_regression_curve_left_of_zero_is_not_drawn_there() -> None:
+    """Review fix: a*x^b is complex for x < 0, inside the padded Auto window; it draws nothing
+    there instead of raising out of the scene (FR-STAT-005)."""
+    xs = [Fraction(v) for v in (1, 2, 5, 10, 20, 50)]
+    ys = [Fraction(v) for v in (3, 5, 9, 14, 22, 37)]
+    report = model.regression("Power Reg", xs, ys)
+    data = {"list1": xs, "list2": ys}
+    plot = graphs.Plot(graphs.gather([graphs.StatGraph(draw=True)], data), curve=report.curve)
+    found = shapes(plot.scene(300, 200))
+    assert plot.window is not None
+    assert plot.window.x_min < 0
+    assert isinstance(found[-1], Polyline)
+    assert shapes(plot.scene(300, 200))  # and again: a later refresh works too
+
+
+def test_a_histogram_with_hstart_past_every_value_draws_no_bars() -> None:
+    """Review fix: with HStart above every value there are no bars, and the window falls back
+    to a default range instead of failing (FR-STAT-005)."""
+    data = columns(list1=[1, 2, 3])
+    for kind in (graphs.HISTOGRAM, graphs.BROKEN):
+        graph = graphs.StatGraph(draw=True, kind=kind)
+        plot = graphs.Plot(graphs.gather([graph], data), {1: graphs.Interval(10, 1)})
+        assert shapes(plot.scene(300, 200)) == []
+        assert plot.window is not None
+
+
+def test_set_interval_writes_an_exponent_with_e_marker() -> None:
+    """Review fix: Set Interval's boxes showed Python's `1e-07` (and rounded a tiny step to
+    0); they write ᴇ, which the boxes read back (FR-STAT-005)."""
+    fields = graphs.interval_fields(graphs.Interval(-2.5e12, 1.5e-7))
+    assert [f.default for f in fields] == ["-2.5ᴇ12", "1.5ᴇ-7"]
+    assert graphs.interval_fields(graphs.Interval(0, 2))[1].default == "2"
+    assert model.number("1.5ᴇ-7") == Fraction(15, 10**8)

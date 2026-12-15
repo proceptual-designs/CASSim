@@ -24,6 +24,7 @@ from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.main import Calculator
 from cassim.devices.classpad.ui.app import APP_LABELS, SEQ_APP
 from cassim.devices.classpad.ui.sequence_view import FORMULA
+from cassim.graph.sampling import Window
 from cassim.graph.scene import Dots, Polyline
 
 # ---- the engine's compile in more variables ------------------------------------------------
@@ -149,6 +150,11 @@ def test_sequence_table_input_checks() -> None:
     assert model.table_input_error(5, 1) == "Invalid data"
     assert model.table_input_error(-1, 5) == "Invalid data"
     assert model.table_input_error(1, 1000) == "Invalid data"
+    # review fix: End is capped, so a recursion is not worked out to n = 10⁹ on each refresh
+    assert model.table_input_error(9001, 9999) == ""
+    assert model.table_input_error(10**9, 10**9 + 5) == "Invalid data"
+    kept = model.SequenceEditor.from_dict({"start": 10**9, "end": 10**9 + 5})
+    assert (kept.start, kept.end) == (1, 5)
 
 
 def test_the_editor_keeps_in_a_document() -> None:
@@ -296,3 +302,16 @@ def test_the_sequence_screens_load_without_mpmath() -> None:
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "2×seqa0"
+
+
+def test_the_view_window_writes_an_exponent_with_e_marker() -> None:
+    """Review fix: View Window's boxes showed Python's `1e+12` (FR-DEV-009)."""
+    app = started()
+    app.show_app(SEQ_APP)
+    run(app)
+    view = app.seq
+    view.graph.window = Window(-1e12, 1e12, -2.5e-7, 10)
+    view.open_view_window()
+    page: Any = app.page
+    boxes = [b.value for b in page.dialogs[-1].content.controls if hasattr(b, "label")]
+    assert (boxes[0], boxes[1], boxes[3]) == ("-1ᴇ12", "1ᴇ12", "-2.5ᴇ-7")  # xscale between

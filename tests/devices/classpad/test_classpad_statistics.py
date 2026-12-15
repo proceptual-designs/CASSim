@@ -384,3 +384,165 @@ def asyncio_load(app: ClassPadApp, text: str) -> None:
     import asyncio  # noqa: PLC0415
 
     asyncio.run(app._load_saved(text, "Data"))
+
+
+@pytest.mark.parametrize(
+    ("command", "xs", "ys"),
+    [
+        ("Logistic Reg", range(2000, 2006), (10, 20, 40, 60, 75, 80)),  # it overflowed
+        ("Exponential Reg", (1, 2, 3), (-1, 2, 3)),  # ln of -1: the message was the list
+        ("Power Reg", (1, 2, 3), (-1, 2, 3)),
+        ("Logarithmic Reg", (0, 2, 3), (1, 2, 3)),
+        ("Linear Reg", (1, 1, 1), (1, 2, 3)),  # one x: the message was `1`
+    ],
+)
+def test_data_a_regression_cannot_take_is_invalid_data(command: str, xs: Any, ys: Any) -> None:
+    """Review fix: a fit that fails gives the device's kind of message, not Python's
+    (FR-STAT-002)."""
+    with pytest.raises(ValueError, match=r"^Invalid data$"):
+        model.regression(command, [Fraction(x) for x in xs], [Fraction(y) for y in ys])
+
+
+def test_copy_formula_keeps_a_tiny_coefficient_to_significant_figures() -> None:
+    """Review fix: a was rounded to 12 decimal places, so 4.18ᴇ-41 became 0 in y1 (FR-STAT-002)."""
+    xs = [Fraction(x) for x in range(2000, 2006)]
+    ys = [Fraction(100 * 1.05**k) for k in range(6)]
+    equation = model.regression("Exponential Reg", xs, ys).equation
+    assert equation.startswith("(4.182171")
+    assert "ᴇ-41)·ⅇ^(0.04879016416" in equation
+    assert model._exact(-5e-7) == "-(5ᴇ-7)"
+    assert model._exact(2.0) == "2"
+    assert model._exact(-1221.5347) == "-1221.5347"
+    small = model.regression("Linear Reg", xs[:4], [x / 1000 - Fraction(5, 10**7) for x in xs[:4]])
+    assert small.equation == "0.001·x-(5ᴇ-7)"
+
+
+def test_a_copied_formula_with_an_exponent_graphs() -> None:
+    app = started()
+    type_entry(app, "{2000,2001,2002,2003}=>list1")
+    type_entry(app, "{100,105,110.25,115.7625}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.open_calc("Exponential Reg")
+    page: Any = app.page
+    dialog = page.dialogs[-1]
+    copy = next(b for b in dialog.content.controls if getattr(b, "label", "") == "Copy Formula")
+    copy.value = "y1"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert "ᴇ-" in app.graph.named("y1").expression
+    type_entry(app, "approx(y1(2003))")
+    assert app.area.pairs[-1].text.startswith("115.76")
+
+
+def fix_two(app: ClassPadApp) -> None:
+    page: Any = app.page
+    app.settings_action("basic_format")
+    dialog = page.dialogs[-1]
+    number, _angle, _complex, decimal_box = dialog.content.controls[:4]
+    decimal_box.value, number.value = True, "fix2"
+    dialog.actions[-1].on_click(None)
+
+
+def test_the_stat_editor_keeps_full_values_under_a_rounding_number_format() -> None:
+    """Review fix: Fix 2 rounded the cells' items, and editing a cell or Cal wrote the rounded
+    values back to the list (FR-STAT-001)."""
+    app = started()
+    fix_two(app)
+    type_entry(app, "{1.23456,2.5}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.editor.items["list1"] == ["1.23456", "2.5"]
+    assert app.stat.editor.shown_item("list1", 0) == "1.23"  # the cell as Fix 2 shows it
+    assert model.numbers(app.stat.editor.items["list1"]) == [Fraction("1.23456"), Fraction(5, 2)]
+    app.stat.tap(0, 1)
+    type_cell(app, "7.891")
+    app.stat.tap(1, CAL)
+    type_cell(app, "list1*2")
+    assert app.stat.editor.items["list2"] == ["2.46912", "15.782"]
+    type_entry(app, "list1[1]")
+    assert app.area.pairs[-1].full == "1.23456"
+    report = model.calculate(app.stat.editor, model.ONE_VARIABLE, {"xlist": "list1"})
+    assert dict(report.rows)["Σx"] != "9.12"  # 9.12456, shown by Statistics' own rounding
+
+
+def test_a_reopened_document_keeps_the_stat_editors_change_over_mains() -> None:
+    """Review fix: the saved lists were stored before Main's entries ran again, so Main's
+    `{1,2,3}⇒list1` undid a later Stat Editor change on reopening (FR-DOC-010)."""
+    app = started()
+    type_entry(app, "{1,2,3}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 1)
+    type_cell(app, "5")
+    text = app._dump("Data")
+    again = started({})
+    asyncio_load(again, text)
+    assert again.stat.editor.items["list1"] == ["1", "5", "3"]
+    type_entry(again, "list1")
+    assert again.area.pairs[-1].text == "{1,5,3}"
+
+
+def test_a_list_main_changed_after_the_stat_editor_is_kept() -> None:
+    """The lists kept are the engine's when saved, even when Statistics was not opened again
+    after Main changed one."""
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    type_cell(app, "4")
+    app.show_app("main")
+    run(app)
+    type_entry(app, "{7,8}=>list1")
+    text = app._dump("Data")
+    assert json.loads(text)["statistics"]["lists"]["list1"] == ["7", "8"]
+    again = started({})
+    asyncio_load(again, text)
+    type_entry(again, "list1")
+    assert again.area.pairs[-1].text == "{7,8}"
+
+
+def test_a_reopened_sequence_and_sheet_can_use_mains_variables() -> None:
+    """Review fix: the sequences were compiled and the sheet worked out before Main's entries
+    ran again, so a formula using Main's variable failed (FR-DOC-010)."""
+    from cassim.devices.classpad import sequence_editor as seq_model  # noqa: PLC0415
+    from cassim.devices.classpad.ui.app import SEQ_APP, SHEET_APP  # noqa: PLC0415
+
+    app = started()
+    type_entry(app, "2=>r")
+    app.show_app(SEQ_APP)
+    run(app)
+    view = app.seq
+    view.boxes[seq_model.RECURSIVE, 0, -1].value = "r·aₙ"
+    view.focus = (0, -1)
+    view.exe()
+    run(app)
+    assert view.editor.recursive[0].compiled is not None
+    app.show_app(SHEET_APP)
+    run(app)
+    app.sheet.cursor.go((0, 0))
+    app.sheet.line.value = "=r+1"
+    app.sheet.exe()
+    run(app)
+    assert app.sheet.sheet.cells[0, 0].shown == "3"
+    text = app._dump("Data")
+    again = started({})
+    shell: Any = again.shell
+    before = len(shell.notices)
+    asyncio_load(again, text)
+    assert len(shell.notices) == before  # no Invalid data type
+    assert again.seq.editor.recursive[0].compiled is not None
+    assert again.sheet.sheet.cells[0, 0].shown == "3"
+
+
+def test_a_tap_below_a_lists_end_selects_the_cell_after_it() -> None:
+    """Review fix: a tap five rows below a two-item list typed into the cell after the items
+    while the cursor showed the tapped one (FR-STAT-001)."""
+    app = started()
+    type_entry(app, "{1,2}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 6)
+    assert app.stat.editor.row == 2
+    type_cell(app, "9")
+    assert app.stat.editor.items["list1"] == ["1", "2", "9"]
+    assert app.stat.editor.row == 3

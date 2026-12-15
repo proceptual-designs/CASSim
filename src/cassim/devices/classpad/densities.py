@@ -17,6 +17,7 @@ _EPSILON = 1e-15
 _TINY = 1e-300
 _ITERATIONS = 500
 _BISECTIONS = 200
+_HALF = 0.5  # a symmetric distribution's area below its centre
 _DOUBLINGS = 200
 _ROOT_TWO = math.sqrt(2)
 
@@ -212,8 +213,12 @@ def f_cdf(lower: float, upper: float, n: float, d: float) -> float:
 
 
 def _invert(below: Callable[[float], float], area: float, *, two_sided: bool) -> float:
-    """x with P(X ≤ x) = area, for a rising distribution function, by bisection."""
+    """x with P(X ≤ x) = area, for a rising distribution function, by bisection. A two-sided
+    distribution here is symmetric about 0, so half its area is at 0 exactly (the bisection's
+    distribution function is 0.5 for |x| below about 7ᴇ-17, which would give a tiny x)."""
     _check_probability(area)
+    if two_sided and area == _HALF:
+        return 0.0
     low, high = (-1.0, 1.0) if two_sided else (0.0, 1.0)
     for _ in range(_DOUBLINGS):
         if below(low) <= area <= below(high):

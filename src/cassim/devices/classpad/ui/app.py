@@ -5365,6 +5365,7 @@ class ClassPadApp:
                         return
             else:
                 await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
+            await self.stat.reload()  # the entry may have changed a list: the document keeps it
             self._set_entry("", field=self.entry)
             self.editing = None
             if self.debug and self.area.pairs:  # the entry calculated or changed
@@ -5479,11 +5480,14 @@ class ClassPadApp:
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
-            await self.seq.load(kept.sequence)
-            await self.sheet.load(kept.spreadsheet)
             await self.fin.load(kept.financial)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
-            await self.stat.reload()  # and change them
+            # the lists as they were when it was saved, over what the entries made of them
+            await self.stat.store_lists(kept.statistics)
+            await self.stat.reload()
+            # after the entries, so a formula or a cell can use a variable they define
+            await self.seq.load(kept.sequence)
+            await self.sheet.load(kept.spreadsheet)
         finally:
             self.busy = False
             self.refresh()

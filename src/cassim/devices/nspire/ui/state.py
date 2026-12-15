@@ -1128,7 +1128,7 @@ class AppState:
         except ValueError as error:
             raise ValueError(f"invalid graph entry index {index_text!r}") from error
         if separator:
-            graphs.submit(index, expression)
+            graphs.submit(index, expression, offer=True)
         else:
             graphs.submit_editor(index)
 

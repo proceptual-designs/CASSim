@@ -21,6 +21,7 @@ from fractions import Fraction
 
 from cassim.device.wizard import Field
 from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.statistics import box_text
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
 from cassim.graph.scene import (
     Box,
@@ -164,8 +165,7 @@ def interval_fields(interval: Interval) -> tuple[Field, ...]:
 
 
 def _plain(value: float) -> str:
-    text = repr(round(value, 10))
-    return text.removesuffix(".0")
+    return box_text(value)
 
 
 # ---- the data a graph draws ------------------------------------------------------------------
@@ -305,6 +305,8 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
         else:
             xs.extend(item.xs)
             ys.extend(item.ys)
+    # no bars (HStart past every value): the x range of the values themselves, else a default
+    xs = xs or [x for item in drawn for x in item.xs] or [0.0, 1.0]
     x_min, x_max = _padded(min(xs), max(xs))
     if ys:
         low, high = min(ys), max(ys)
@@ -400,6 +402,8 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
         return window.to_screen(x, y, width, height)
 
     bins = _bins(item.xs, interval)
+    if not bins:  # HStart past every value
+        return []
     if item.graph.kind == BROKEN:  # the bars' tops joined at their middles (a guess, AH5)
         middles = tuple(screen((left + right) / 2, count) for left, right, count in bins)
         return [Polyline(middles, Stroke(paint, 1.5)), Dots(middles, paint, 4)]

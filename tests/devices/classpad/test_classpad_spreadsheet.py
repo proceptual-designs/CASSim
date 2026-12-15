@@ -360,3 +360,84 @@ def test_the_spreadsheet_screen_loads_without_mpmath() -> None:
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "=B2"
+
+
+def test_scatter_and_calc_pair_the_columns_row_by_row() -> None:
+    """Review fix: a blank cell in one column leaves out its row in Scatter and Calc, so x and
+    y stay paired (FR-SHEET-001)."""
+    sheet = _filled([("1", "10"), ("2", ""), ("3", "30"), ("4", "40")])
+    scatter = charts.plot(charts.SCATTER, charts.series(sheet, (0, 0), (1, 3)))
+    assert isinstance(scatter, Plot)
+    assert (scatter.drawn[0].xs, scatter.drawn[0].ys) == ((1.0, 3.0, 4.0), (10.0, 30.0, 40.0))
+    texts = _filled([("1", "10"), ("2", "x"), ("3", "30")])
+    scatter = charts.plot(charts.SCATTER, charts.series(texts, (0, 0), (1, 2)))
+    assert isinstance(scatter, Plot)
+    assert (scatter.drawn[0].xs, scatter.drawn[0].ys) == ((1.0, 3.0), (10.0, 30.0))
+    xs, ys = charts.columns_of(sheet, (0, 0), (1, 3))
+    assert (xs, ys) == ([1, 3, 4], [10, 30, 40])
+    fit = charts.calculate("Linear Reg", [xs, ys])
+    assert fit == stats.regression("Linear Reg", [Fraction(n) for n in (1, 3, 4)],
+                                   [Fraction(n) for n in (10, 30, 40)])  # fmt: skip
+
+
+def test_a_drag_keeps_the_selected_cell_where_it_began() -> None:
+    """Review fix: a drag moved the selected cell to its end while the box kept the start's
+    entry, so EXE wrote A1's 1 over A3's formula and the arrows stopped moving (FR-SHEET-006)."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("A3", "=A1+A2")):
+        type_cell(app, name, entry)
+    _, _, scale = view._size()
+    x = (model.HEAD_W + model.COLUMN_W / 2) * scale
+
+    def finger(row: int) -> Any:
+        return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
+
+    view._pan_down(finger(0))
+    view._drag_start(finger(0))
+    view._drag(finger(2))
+    assert view.cursor.selection() == ((0, 0), (0, 2))
+    assert view.cursor.key == (0, 0)
+    assert view.line.value == "1"
+    assert not view._editing()
+    view.exe()
+    run(app)
+    assert view.sheet.cell((0, 2)).entry == "=A1+A2"
+    assert shown(app, "A3") == "3"
+
+
+def test_a_tap_then_a_drag_in_a_formula_types_one_range() -> None:
+    """Review fix: a tap on A1 typed `A1`, and a drag from A1 then typed it again:
+    `=sum(A1A1:A3` (FR-SHEET-008)."""
+    app = opened()
+    view = app.sheet
+    view.cursor.go((1, 0))
+    view._load_line()
+    view.line.value = "=sum("
+    _, _, scale = view._size()
+    x = (model.HEAD_W + model.COLUMN_W / 2) * scale
+
+    def at(row: int) -> tuple[float, float]:
+        return x, model.ROW_H * (row + 1.5) * scale
+
+    view.tap_at(*at(0))
+    assert view.line.value == "=sum(A1"
+    view.drag_from(*at(0))
+    view._drag(SimpleNamespace(local_position=ft.Offset(*at(2))))
+    assert view.line.value == "=sum(A1:A3"
+
+
+def test_the_graph_menu_greys_the_stacked_forms() -> None:
+    """pp. 232-234: Line, Column and Bar each have Clustered, Stacked and 100% Stacked; the
+    stacked forms are not built, so greyed rather than hidden (SDD-15)."""
+    from cassim.devices.classpad.ui.spreadsheet_view import MENUS  # noqa: PLC0415
+
+    graph = dict(MENUS)["Graph"]
+    assert [c.label for c in graph] == [
+        "Line", "Column", "Bar", "Pie", "Scatter", "Histogram", "Box Whisker",
+        "Row Series", "Column Series",
+    ]  # fmt: skip
+    for choice in graph[:3]:
+        assert [(c.label, bool(c.action)) for c in choice.items] == [
+            ("Clustered", True), ("Stacked", False), ("100% Stacked", False),
+        ]  # fmt: skip

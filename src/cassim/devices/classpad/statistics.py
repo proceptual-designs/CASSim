@@ -41,11 +41,12 @@ _BARE_ROOT = re.compile(r"√(\d+(?:\.\d+)?|[A-Za-zπ])")
 
 @dataclass
 class StatEditor:
-    """The columns shown, what each holds (the engine's text for each item), and the cell the
-    cursor is on."""
+    """The columns shown, what each holds (the engine's text for each item at full precision,
+    and as the Number Format shows it), and the cell the cursor is on."""
 
     names: list[str] = field(default_factory=lambda: list(LISTS))
-    items: dict[str, list[str]] = field(default_factory=dict)
+    items: dict[str, list[str]] = field(default_factory=dict)  # worked out and stored from
+    shown: dict[str, list[str]] = field(default_factory=dict)  # drawn in the cells
     column: int = 0
     row: int = 0  # a data row from 0; NAME or CAL for the rows above and below
     first: int = 0  # the leftmost column shown
@@ -58,6 +59,24 @@ class StatEditor:
 
     def column_items(self, name: str) -> list[str]:
         return self.items.get(name, [])
+
+    def shown_item(self, name: str, row: int) -> str:
+        """A cell's text as the Number Format shows it (its full item if not known)."""
+        items, shown = self.column_items(name), self.shown.get(name, [])
+        if len(shown) != len(items):
+            shown = items
+        return shown[row] if 0 <= row < len(shown) else ""
+
+    def keep(self, name: str, result_text: str, result_full: str) -> list[str] | None:
+        """The engine's list `name` kept: its items at full precision for working out and
+        storing, and as shown for the cells. None if the result is not a list."""
+        items = items_of(result_full or result_text)
+        if items is None:
+            return None
+        shown = items_of(result_text)
+        self.items[name] = items
+        self.shown[name] = shown if shown is not None and len(shown) == len(items) else items
+        return items
 
     def move(self, *, down: int = 0, across: int = 0) -> None:
         """The cursor keys: down past the last item to the empty cell after it (where a new
@@ -75,8 +94,11 @@ class StatEditor:
             self.row = order[max(0, min(len(order) - 1, at + down))]
 
     def select(self, column: int, row: int) -> None:
+        """A tap on a cell. A cell below the empty one after the items selects that empty
+        cell, so what is typed goes where the cursor shows (as the cursor keys stop there;
+        the device's own behaviour is to check [TBC], AG)."""
         self.column = max(0, min(len(self.names) - 1, column))
-        self.row = row
+        self.row = row if row < 0 else min(row, len(self.column_items(self.name)))
         if not self.first <= self.column < self.first + SHOWN:
             self.first = max(0, min(self.column, len(self.names) - SHOWN))
 
@@ -107,6 +129,7 @@ class StatEditor:
         else:
             items[self.row] = text
         self.items[self.name] = items
+        self.shown.pop(self.name, None)  # the cells show the items until they are stored
         self.row += 1
         return items
 
@@ -117,6 +140,7 @@ class StatEditor:
             return None
         del items[self.row]
         self.items[self.name] = items
+        self.shown.pop(self.name, None)  # the cells show the items until they are stored
         return items
 
     def insert_cell(self) -> list[str] | None:
@@ -126,6 +150,7 @@ class StatEditor:
             return None
         items.insert(self.row, "0")
         self.items[self.name] = items
+        self.shown.pop(self.name, None)  # the cells show the items until they are stored
         return items
 
     def rename(self, name: str) -> str | None:
@@ -192,6 +217,16 @@ def numbers(items: Sequence[str]) -> list[Fraction] | None:
 
 
 WIDTH = 9  # a result's characters: digits, point and sign (`0.9243376`, `-1221.535`)
+
+
+def box_text(value: float) -> str:
+    """A number for a setting's box (Set Interval, View Window): 10 significant figures, the
+    exponent written with ᴇ as the device writes it (`1.5ᴇ-7`, not Python's `1.5e-07`)."""
+    text = f"{value:.10g}"
+    if "e" in text:
+        mantissa, _, exponent = text.partition("e")
+        return f"{mantissa}ᴇ{int(exponent)}"
+    return text
 
 
 def shown(value: float | Fraction) -> str:
@@ -359,15 +394,18 @@ def regression(
     needed = max(len(letters), 2) + (1 if command in ("Sinusoidal Reg", "Logistic Reg") else 0)
     if len(xs) < needed:
         raise ValueError("Too few data")
-    values, predict, r, r_squared, logged = _fit(command, formula, list(xs), list(ys))
-    rows = [(letter, shown(values[letter])) for letter in letters]
-    if with_r and r is not None:
-        rows.append(("r", shown(r)))
-    if with_r2 and r_squared is not None:
-        rows.append(("r²", shown(r_squared)))
-    if command != "MedMed Line":
-        rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
-    equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
+    try:  # data the model cannot take: ln of a value ≤ 0, an overflow, a singular system
+        values, predict, r, r_squared, logged = _fit(command, formula, list(xs), list(ys))
+        rows = [(letter, shown(values[letter])) for letter in letters]
+        if with_r and r is not None:
+            rows.append(("r", shown(r)))
+        if with_r2 and r_squared is not None:
+            rows.append(("r²", shown(r_squared)))
+        if command != "MedMed Line":
+            rows.append(("MSe", shown(_mse(command, xs, ys, predict, logged=logged))))
+        equation = _EQUATIONS[formula]({letter: _exact(values[letter]) for letter in letters})
+    except (ArithmeticError, TypeError, ValueError) as error:  # the wording a guess [TBC]
+        raise ValueError("Invalid data") from error
     return Report(command, tuple(rows), formula, equation.replace("+-", "-"), predict)
 
 
@@ -427,12 +465,15 @@ def _mse(
 
 
 def _exact(value: float) -> str:
-    """A coefficient for a Graph Editor line, in full: `-1221.5347`, `2.5ᴇ-3` as `2.5E-3`."""
-    text = repr(round(value, 12))
+    """A coefficient for a Graph Editor line to 15 significant figures: `-1221.5347`, and a
+    small or large one with the exponent marker, bracketed so it splices into any template
+    (`(4.18217176431ᴇ-41)·ⅇ^(…)`; rounding to decimal places made that 0)."""
+    text = f"{value:.15g}"
     if "e" in text:
         mantissa, _, exponent = text.partition("e")
-        return f"{mantissa}*10^({int(exponent)})"
-    return text.removesuffix(".0")
+        sign, mantissa = ("-", mantissa[1:]) if mantissa.startswith("-") else ("", mantissa)
+        return f"{sign}({mantissa}ᴇ{int(exponent)})"
+    return text
 
 
 # ---- the dialogs ------------------------------------------------------------------------------

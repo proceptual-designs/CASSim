@@ -316,3 +316,39 @@ def test_the_densities_agree_with_mpmath(df: float) -> None:
         assert mine.inv_f(area, df, 7) == pytest.approx(exact.inv_f(area, df, 7), rel=1e-9)
         assert mine.inv_norm(area, 3, 2) == pytest.approx(exact.inv_norm(area, 3, 2), rel=1e-12)
     assert mine.norm_cdf(8, 9, 0, 1) == pytest.approx(exact.norm_cdf(8, 9, 0, 1), rel=1e-9)
+
+
+def test_the_symmetric_inverses_at_half_the_area_are_the_centre_exactly() -> None:
+    """Review fix: invNorm and invT at area 0.5 give the centre, not a tiny -6.96ᴇ-17
+    (FR-STAT-004)."""
+    from cassim.devices.classpad import densities  # noqa: PLC0415
+
+    assert densities.inv_norm(0.5, 0, 1) == 0
+    assert densities.inv_norm(0.5, 3, 2) == 3
+    assert densities.inv_t(0.5, 5) == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "values", "wanted"),
+    [
+        ("Poisson CD", {"lower": "0", "upper": "1ᴇ99", "lam": "3"}, "1"),
+        ("Geometric PD", {"x": "1", "pos": "0.001"}, "1ᴇ-3"),
+        ("Geometric CD", {"lower": "1", "upper": "1000", "pos": "0.001"}, "0.6323046"),
+        ("Binomial PD", {"x": "500000", "trials": "1000000", "pos": "0.5"}, "7.9788436ᴇ-4"),
+        ("Hypergeometric PD", {"x": "50", "n": "100", "big_m": "5000", "big_n": "10000"},
+         "0.0799902"),  # mpmath: 0.07999017306
+    ],
+)  # fmt: skip
+def test_a_wide_or_long_discrete_distribution_is_quick(
+    name: str, values: dict[str, str], wanted: str
+) -> None:
+    """Review fix: the terms were summed exactly from Lower to Upper (Poisson to 1ᴇ99 never
+    ended; geometric pos 0.001 took seconds), and its graph's span the same (FR-STAT-004)."""
+    import time  # noqa: PLC0415
+
+    began = time.perf_counter()
+    result = dist.calculate(name, values)
+    assert dict(result.report.rows)["prob"] == wanted
+    assert result.region is not None
+    assert shapes(result)
+    assert time.perf_counter() - began < 2
