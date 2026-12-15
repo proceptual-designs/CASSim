@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+from decimal import Decimal
 from fractions import Fraction
 from types import SimpleNamespace
 from typing import Any
@@ -160,14 +161,18 @@ def test_too_few_data_and_mismatched_lists_are_errors() -> None:
         (92776.8143, "92776.814"),
         (0.0027465, "2.7465ᴇ-3"),
         (-0.00395, "-3.95ᴇ-3"),
+        (0.0064814815, "6.4815ᴇ-3"),  # check 5 AG3: the exponent takes the mantissa's room
+        (0.0010087412, "1.0087ᴇ-3"),
+        (Decimal("7.1512e-509"), "7.15ᴇ-509"),  # check 5 AG12: beyond a float
         (177.8, "177.8"),
         (Fraction(51, 2), "25.5"),
         (9.999999999, "10"),
         (math.nan, "Undefined"),
     ],
 )
-def test_results_show_nine_characters(value: float | Fraction, text: str) -> None:
-    """How Do I pp. 59, 144 and UG p. 138: `0.9243376`, `-1221.535`, `2.7465ᴇ-3`."""
+def test_results_show_nine_characters(value: float | Fraction | Decimal, text: str) -> None:
+    """How Do I pp. 59, 144 and UG p. 138: `0.9243376`, `-1221.535`, `2.7465ᴇ-3`; the ᴇ form
+    is 9 characters too (emulator, check 5 AG3 and AG12; FR-STAT-002)."""
     assert model.shown(value) == text
 
 

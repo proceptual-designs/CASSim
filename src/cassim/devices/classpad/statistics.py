@@ -19,6 +19,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
 
 from cassim.core.compat import statistics as stats
@@ -237,26 +238,48 @@ def box_text(value: float) -> str:
     return text
 
 
-def shown(value: float | Fraction) -> str:
+def shown(value: float | Fraction | Decimal) -> str:
     """A result as the Stat Calculation dialog shows it: 9 characters, so 8 digits and a
     point, a minus sign taking one (`0.9243376`, `11.263214`, `-1221.535`; How Do I pp. 59,
-    144), and ᴇ below 0.01, as Normal 1 does (`2.7465ᴇ-3`; p. 138)."""
-    value = float(value)
-    if not math.isfinite(value):
-        return "Undefined"
-    if value == 0:
+    144), and ᴇ below 0.01, as Normal 1 does (`2.7465ᴇ-3`; p. 138). A Decimal may be beyond
+    a float's range (`7.15ᴇ-509`)."""
+    exact = value if isinstance(value, Decimal) else None
+    if exact is not None:
+        if not exact.is_finite():
+            return "Undefined"
+        value = float(exact)
+    else:
+        value = float(value)
+        if not math.isfinite(value):
+            return "Undefined"
+        exact = Decimal(value)
+    if exact == 0:
         return "0"
-    size = abs(value)
-    digits = WIDTH - 1 - (value < 0)
-    if size < 0.01 or size >= 10**digits:  # noqa: PLR2004 (Normal 1's switch)
-        mantissa, _, exponent = f"{value:.{digits - 1}e}".partition("e")
-        mantissa = mantissa.rstrip("0").rstrip(".")
-        return f"{mantissa}ᴇ{int(exponent)}"
+    size = abs(exact)
+    digits = WIDTH - 1 - (exact < 0)
+    if size < Decimal("0.01") or size >= 10**digits:  # Normal 1's switch
+        return _exponent_form(exact)
     whole = max(1, math.floor(math.log10(size)) + 1)
     text = f"{value:.{max(0, digits - whole)}f}"
     if abs(float(text)) >= 10**whole:  # 9.99999999 rounds up to 10.000000: one digit fewer
         text = f"{value:.{max(0, digits - whole - 1)}f}"
     return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _exponent_form(value: Decimal) -> str:
+    """ᴇ form in the same 9 characters: the exponent takes room from the mantissa's digits
+    (`6.4815ᴇ-3`, `1.0087ᴇ-3`, `7.15ᴇ-509`; emulator, check 5 AG3 and AG12)."""
+    exponent = value.adjusted()
+    mantissa = value
+    for _ in range(2):  # rounding up may carry into the next power of 10 (9.99999ᴇ-3)
+        places = max(0, WIDTH - len(f"ᴇ{exponent}") - 2 - (value < 0))  # sign, digit, point
+        mantissa = value.scaleb(-exponent).quantize(Decimal(1).scaleb(-places), ROUND_HALF_EVEN)
+        if abs(mantissa) < 10:  # noqa: PLR2004 (one digit before the point)
+            break
+        exponent += 1
+    text = format(mantissa, "f")
+    text = text.rstrip("0").rstrip(".") if "." in text else text
+    return f"{text}ᴇ{exponent}"
 
 
 # ---- Calc ------------------------------------------------------------------------------------
