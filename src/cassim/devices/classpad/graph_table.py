@@ -91,7 +91,10 @@ GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
 # Graph Format's Inequality Plot: Union shades each inequality's region (the device's start,
 # check 3, O13); Intersection shades only where every drawn inequality holds (user's guide p. 99)
 UNION, INTERSECTION = "union", "intersection"
-_MOST_NUMBERS = 16  # numbers on an axis before only every other one is written (a guess)
+# Numbers on an axis before only the end ones are written: at x −20…20 (scale 1) the device
+# writes −18 and 18 only, two marks in from each end (check 5 P26; the limit is a guess)
+_MOST_NUMBERS = 16
+_END_NUMBER = 2  # marks in from the axis's end
 _GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
 GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
 
@@ -579,18 +582,19 @@ def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
 
 def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape]:
     """Axes Number: each scale mark's value, under the x axis and left of the y axis, where
-    the axis is in the window (check 3, O14-labels-on-closeup); with many, every other one.
+    the axis is in the window (check 3, O14-labels-on-closeup); with many, only the end
+    ones (check 5 P26).
     The first mark below 0 (−1 in the default window) is left out on both axes, where the
     origin's bold `O` sits (check 4, P13)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     shapes: list[Shape] = []
     if window.y_min <= 0 <= window.y_max:
-        for t in _thinned(_unlabelled(_units(window.x_min, window.x_max, scales.x), scales.x)):
+        for t in _numbered(_units(window.x_min, window.x_max, scales.x), scales.x):
             x = window.to_screen(t, 0, width, height)[0]
             shapes.append(Label(x, origin_y + _TICK + 1, _number(t), size, "axis", Align.CENTRE))
     if window.x_min <= 0 <= window.x_max:
-        for t in _thinned(_unlabelled(_units(window.y_min, window.y_max, scales.y), scales.y)):
+        for t in _numbered(_units(window.y_min, window.y_max, scales.y), scales.y):
             y = window.to_screen(0, t, width, height)[1]
             label = Label(
                 origin_x - _TICK - 1, y - size * 0.6, _number(t), size, "axis", Align.RIGHT
@@ -599,13 +603,13 @@ def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape
     return shapes
 
 
-def _unlabelled(values: list[float], scale: float) -> list[float]:
-    """The marks that get a number: all but the one a scale step below 0."""
-    return [t for t in values if not math.isclose(t, -scale)]
-
-
-def _thinned(values: list[float]) -> list[float]:
-    return values if len(values) <= _MOST_NUMBERS else values[1::2]
+def _numbered(marks: list[float], scale: float) -> list[float]:
+    """The marks that get a number: all but the one a scale step below 0; with more than
+    `_MOST_NUMBERS`, only the two `_END_NUMBER` marks in from the ends (check 5 P26)."""
+    values = [t for t in marks if not math.isclose(t, -scale)]
+    if len(values) <= _MOST_NUMBERS:
+        return values
+    return [marks[_END_NUMBER], marks[-1 - _END_NUMBER]]
 
 
 def _number(value: float) -> str:

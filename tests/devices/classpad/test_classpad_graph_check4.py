@@ -14,10 +14,10 @@ from tests.devices.classpad.test_classpad_main import define, hard, started
 
 from cassim.app import scene_canvas
 from cassim.devices.classpad import document
-from cassim.devices.classpad.graph_table import GraphFormat
+from cassim.devices.classpad.graph_table import GRID_OFF, GraphFormat, axes
 from cassim.devices.classpad.ui.app import ClassPadApp
-from cassim.graph.sampling import Window
-from cassim.graph.scene import Fill, Polyline, Segments
+from cassim.graph.sampling import Viewport, Window
+from cassim.graph.scene import Fill, Label, Polyline, Segments
 
 
 def dotted(app: ClassPadApp) -> list[Segments]:
@@ -421,3 +421,14 @@ def test_inequality_plot_is_in_graph_format_and_kept_in_a_document() -> None:
     assert document.loads(app._dump("T")).graph_format.inequality == "intersection"
     with pytest.raises(document.DocumentFileError):
         document._graph_format({"graph_format": {"inequality": "both"}})
+
+
+def test_a_wide_window_numbers_only_the_ends_of_its_x_axis() -> None:
+    """Check 5 P26 (FR-CPD-003): at x −20…20 (scale 1), y the default, the x axis has a mark
+    at every unit but only the numbers −18 and 18; y keeps 4 to −4 without −1."""
+    window = Window(-20, 20, -4.6, 4.6)
+    layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_OFF))
+    texts = [s.text for s in layer.shapes if isinstance(s, Label) and s.size < 12]
+    assert texts == ["−18", "18", "−4", "−3", "−2", "1", "2", "3", "4"]
+    marks = [s for s in layer.shapes if isinstance(s, Segments)]
+    assert len(marks[0].points) == 2 * 40
