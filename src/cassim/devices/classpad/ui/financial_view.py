@@ -3,10 +3,11 @@ or Calc(2) (or the Financial menu window shown while there are none), with ◀ a
 toolbar to go between pages.
 
 A page has three tabs: the calculation's boxes, Format (the page's own settings) and Help (a
-line about each box, in CASSim's words). A box with a button is an input/calculation box: the
-button works out its value from the others, and so does Solve under the boxes while the cursor
-is in one (the device puts Solve on the status bar). EXE moves to the next box. Edit has
-Delete Page, Clear Page and Clear All; ⚙ ▸ Financial Format sets what a new page starts with.
+line about the box the cursor is in, in CASSim's words). A box with a button is an
+input/calculation box: the button works out its value from the others, and so does Solve
+under the boxes while the cursor is in one (the device puts Solve on the status bar). EXE
+moves to the next box. Edit has Delete Page, Clear Page and Clear All; ⚙ ▸ Financial Format
+sets what a new page starts with.
 """
 
 from __future__ import annotations
@@ -146,14 +147,18 @@ class FinancialView:
                 rows.append(ft.Text(self.message, size=size, color=theme.screen_text))
         elif self.tab == FORMAT:
             rows += self._settings(page, size)
-        elif self.message:
-            rows.append(ft.Text(self.message, size=size, color=theme.screen_text))
         else:
-            rows += [
-                ft.Text(f"{box.shown_label}: {box.help}", size=size, color=theme.screen_text)
-                for box in page.calculation.boxes
-            ]
+            rows.append(ft.Text(self.help_line(page), size=size, color=theme.screen_text))
         self.body.controls = rows
+
+    def help_line(self, page: model.Page) -> str:
+        """The Help tab: one line, for the box the cursor is in (ClassPad check 5 AO10), or
+        the message after a box needed was found empty."""
+        if self.message:
+            return self.message
+        names = [box.name for box in page.calculation.boxes]
+        box = page.calculation.box(self.focus if self.focus in names else names[0])
+        return f"{box.shown_label}: {box.help}"
 
     def _menu_window(self, size: float) -> list[ft.Control]:
         """The Financial menu window, while there is no page: each calculation, to tap."""

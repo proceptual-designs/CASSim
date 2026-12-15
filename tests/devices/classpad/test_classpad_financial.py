@@ -466,3 +466,14 @@ def test_computer_view_has_the_page_buttons() -> None:
     labels = {b.content: b for b in app.fin.toolbar.controls if isinstance(b, ft.OutlinedButton)}
     assert not labels["Previous page"].disabled
     assert labels["Next page"].disabled
+
+
+def test_help_is_one_line_for_the_box_the_cursor_is_in() -> None:
+    """ClassPad check 5 AO10: Help shows a line for the selected box, not every box."""
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin._focused("SBE")
+    app.fin.show_tab("help")
+    lines = texts(app)
+    assert lines[-1] == "SBE: " + model.KINDS[model.BREAK_EVEN].box("SBE").help
+    assert not any(line.startswith("QBE") for line in lines)
