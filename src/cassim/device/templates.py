@@ -48,6 +48,9 @@ class Kind(StrEnum):
 type Writer = Callable[[list[str], int], str]  # slots' text (Tab order) and a grid's columns
 # A call's arguments in order: a slot number, or literal text the argument must be (`2` for d²/dx²)
 type Arguments = tuple[int | str, ...]
+# A template read back from a call a `Call` cannot describe: the call's AST node in, each slot's
+# expressions out (joined by commas in the slot), or None when the call is not this template's
+type Reader = Callable[[object], list[tuple[object, ...]] | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +74,7 @@ class Spec:
     grid: int | None = None  # a grid's fixed number of columns (0: chosen when made); None: not one
     walked: bool = False  # Left and Right go through the slots in Tab order before leaving
     joins: bool = True  # after a term the linear text needs a `*` (`x` then |□| is not `xabs(`)
+    read: Reader | None = None  # read back from a call by this, where `call` cannot say how
 
 
 def _called(

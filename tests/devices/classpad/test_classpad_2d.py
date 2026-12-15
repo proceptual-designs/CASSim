@@ -13,7 +13,7 @@ import pytest
 from tests.devices.classpad.test_classpad_main import hard, started, type_entry
 
 from cassim.device.editor import Template, linear_text
-from cassim.device.editor_ast import row_from_text
+from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.templates import SPECS, Kind, register, spec_of, using
 from cassim.devices.classpad import keyboards, lessons
 from cassim.devices.classpad.dialect import CLASSPAD
@@ -777,6 +777,29 @@ def test_right_at_the_end_of_the_first_equation_goes_to_the_variables() -> None:
     tap(app, "▶")
     key(app, "7")
     assert app.entry_text() == "solve({x+y=3,},{7})"
+
+
+def test_the_history_keeps_the_brace_form_and_copy_gives_the_line_form() -> None:
+    """Check 5 P23 (FR-CALC-004): `{x+y=3, x−y=1 | x,y}` EXE gives `{x=2,y=1}`; the history
+    draws the entry as the brace and it stays one when changed; Copy gives `solve(…)`."""
+    app = started(line=False)
+    tap(app, "{■")
+    key(app, *"x+y=3")
+    tap(app, "▼")
+    key(app, *"x-y=1")
+    tap(app, "▶")
+    key(app, *"x,y", "Enter")
+    assert last(app) == ("solve({x+y=3,x-y=1},{x,y})", "{x=2,y=1}")
+    drawn = result_row(app.area.pairs[0].entry, CLASSPAD.name)
+    assert drawn is not None
+    assert [getattr(n, "kind", n) for n in drawn] == [Kind.SOLVE_SYSTEM]
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    tap(app, "Copy")
+    assert app.shell.clipboard == "solve({x+y=3,x-y=1},{x,y})"
+    app.start_editing(0)
+    assert [getattr(n, "kind", n) for n in app.entry2d.editor.root] == [Kind.SOLVE_SYSTEM]
+    assert app.entry_text() == "solve({x+y=3,x-y=1},{x,y})"
 
 
 def test_the_brace_key_types_solve_with_line_on() -> None:
