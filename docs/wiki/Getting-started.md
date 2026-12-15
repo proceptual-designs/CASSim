@@ -30,6 +30,17 @@ The first visit must be able to reach the site and finish downloading the offlin
 
 Use the same device and browser profile; clearing browser storage can remove the offline copy. Updates need a connection to the site, but the offline copy still runs when an update check fails.
 
+## Back on a phone or tablet
+
+The Back button or gesture (and the browser's Back on a computer) works inside CASSim:
+
+- It closes what is open first, one thing a press: a dialog, a menu or submenu, the Tutorials box over the calculator, the Cauchy's soft keyboard.
+- With nothing open, it takes you from an app back to Home, as **CASSim ▸ Home** does. Your work is saved as you go.
+- At Home it shows **Press back again to close CASSim**. Press Back again within 3 seconds to leave (or close the installed app).
+- On a site with only one app (such as noether.cassim.app) the app is its Home, so Back there asks the same way.
+
+If two quick presses of Back with no tap between them close CASSim, tap the app once between them: Chrome skips history a page adds without a tap.
+
 ## Your first steps
 
 - **Noether:** choose **Add Calculator** from the list of applications, type `solve(x^2-2=0,x)` and press Enter. More in [[Noether]].
