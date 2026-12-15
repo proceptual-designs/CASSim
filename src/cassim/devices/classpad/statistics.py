@@ -94,8 +94,11 @@ class StatEditor:
             self.row = order[max(0, min(len(order) - 1, at + down))]
 
     def select(self, column: int, row: int) -> None:
+        """A tap on a cell. A cell below the empty one after the items selects that empty
+        cell, so what is typed goes where the cursor shows (as the cursor keys stop there;
+        the device's own behaviour is to check [TBC], AG)."""
         self.column = max(0, min(len(self.names) - 1, column))
-        self.row = row
+        self.row = row if row < 0 else min(row, len(self.column_items(self.name)))
         if not self.first <= self.column < self.first + SHOWN:
             self.first = max(0, min(self.column, len(self.names) - SHOWN))
 

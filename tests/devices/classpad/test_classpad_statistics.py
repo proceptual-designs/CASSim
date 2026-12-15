@@ -532,3 +532,17 @@ def test_a_reopened_sequence_and_sheet_can_use_mains_variables() -> None:
     assert len(shell.notices) == before  # no Invalid data type
     assert again.seq.editor.recursive[0].compiled is not None
     assert again.sheet.sheet.cells[0, 0].shown == "3"
+
+
+def test_a_tap_below_a_lists_end_selects_the_cell_after_it() -> None:
+    """Review fix: a tap five rows below a two-item list typed into the cell after the items
+    while the cursor showed the tapped one (FR-STAT-001)."""
+    app = started()
+    type_entry(app, "{1,2}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 6)
+    assert app.stat.editor.row == 2
+    type_cell(app, "9")
+    assert app.stat.editor.items["list1"] == ["1", "2", "9"]
+    assert app.stat.editor.row == 3
