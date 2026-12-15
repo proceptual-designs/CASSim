@@ -145,9 +145,10 @@ def test_a_stray_closing_bracket_adds_an_opening_one_at_the_start() -> None:
     assert editor.pos == len("((abc)")
 
 
-def test_backspace_on_a_typed_pair_deletes_both_brackets() -> None:
-    """Run 10, R10-B5: `(` then `2+3` is `(2+3)`; Home, Right, backspace leaves `2+3`. A stray
-    `)` that made `(abc)` goes with its `(` too, and so does the `)` of a typed `(`."""
+def test_backspace_deletes_one_bracket_of_a_typed_pair() -> None:
+    """Simon, 2026-12-16: backspace takes only the bracket before the cursor, so `f(x+1)` can be
+    edited to `f(x+1` and closed again (the emulator deletes both, run 10, R10-B5). An empty
+    typed pair still goes together: `(` then backspace leaves nothing."""
     editor = _nspire_editor()
     editor.insert_text("(")
     editor.backspace()
@@ -157,17 +158,82 @@ def test_backspace_on_a_typed_pair_deletes_both_brackets() -> None:
     editor.home()
     editor.right()
     editor.backspace()
-    assert (editor.linear(), editor.pos) == ("2+3", 0)
-    editor.end()
-    editor.insert_text(")")
+    assert (editor.linear(), editor.pos) == ("2+3)", 0)
+    editor = _nspire_editor()
+    editor.insert_text("2+3)")  # a stray `)` makes `(2+3)`
     assert editor.linear() == "(2+3)"
     editor.backspace()
-    assert (editor.linear(), editor.pos) == ("2+3", len("2+3"))
+    assert (editor.linear(), editor.pos) == ("(2+3", len("(2+3"))
     editor = _nspire_editor()
     editor.insert_text("(x")
     editor.right()  # past the `)` the `(` brought
     editor.backspace()
-    assert (editor.linear(), editor.pos) == ("x", 1)
+    assert (editor.linear(), editor.pos) == ("(x", 2)
+
+
+def test_deleting_the_close_bracket_of_f_of_x_plus_1_leaves_the_open_one() -> None:
+    """`f(x+1)`, backspace after the `)`: `f(x+1`, drawn with the `(` alone; `)` closes it again."""
+    editor = _nspire_editor()
+    editor.insert_text("f(x+1")
+    editor.insert_text(")")  # steps over the `)` the `(` brought
+    assert (editor.linear(), editor.pos) == ("f(x+1)", 6)
+    editor.backspace()
+    assert (editor.linear(), editor.pos) == ("f(x+1", 5)
+    assert editor.missing_closers() == ")"
+    assert "(" in editor.latex()
+    assert ")" not in editor.latex()
+    editor.insert_text(")")
+    assert (editor.linear(), editor.pos) == ("f(x+1)", 6)
+
+
+def test_deleting_the_open_bracket_leaves_the_close_one_and_a_typed_open_closes_it() -> None:
+    """`f(|x+1)`, backspace: `fx+1)`; `(` typed there is one bracket, not a new pair."""
+    editor = _nspire_editor()
+    editor.insert_text("f(x+1)")
+    editor.home()
+    editor.right()
+    editor.right()
+    editor.backspace()
+    assert (editor.linear(), editor.pos) == ("fx+1)", 1)
+    assert ")" in editor.latex()
+    editor.insert_text("(")
+    assert (editor.linear(), editor.pos) == ("f(x+1)", 2)
+    editor.insert_text("(")  # balanced again: a typed `(` brings its `)`
+    assert editor.linear() == "f(()x+1)"
+
+
+def test_a_line_with_a_lone_bracket_is_entered_as_the_handheld_enters_it() -> None:
+    """Enter closes an open bracket at the end (`f(x+1` is `f(x+1)`, as on the handheld) and a
+    `)` with nothing to close is a syntax error."""
+    state = AppState()
+    calculator = _calculator(state)
+    _type(state, "f(x):=x^2")
+    _keys(state, "right", "enter")
+    _type(state, "f(x+1)")
+    _keys(state, "del")
+    assert calculator.editor.linear() == "f(x+1"
+    _keys(state, "enter")
+    assert calculator.history[-1].text == "f(x+1)"
+    assert state.screen().error is None
+    _type(state, "f(x+1)")
+    for _ in "x+1)":
+        _keys(state, "left")
+    _keys(state, "del")
+    assert calculator.editor.linear() == "fx+1)"
+    _keys(state, "enter")
+    assert state.screen().error is not None
+
+
+def test_undo_brings_back_a_deleted_bracket() -> None:
+    state = AppState()
+    calculator = _calculator(state)
+    _type(state, "f(x+1)")
+    _keys(state, "del")
+    assert calculator.editor.linear() == "f(x+1"
+    _keys(state, "ctrl", "esc")
+    assert calculator.editor.linear() == "f(x+1)"
+    _keys(state, "del")  # the pair is a pair again: only the `)` goes
+    assert calculator.editor.linear() == "f(x+1"
 
 
 def test_backspace_on_a_pasted_bracket_takes_only_that_one() -> None:

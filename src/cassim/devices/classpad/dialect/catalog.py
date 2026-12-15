@@ -596,7 +596,14 @@ def _factor_complex(host: Host, args: list[Value]) -> Value:
         return real.run(host, args)
     if len(args) > 1:
         return real.run(host, args)
-    return map_value(lambda value: Expr(cas.factor_over_complex(raw_of(value))), args[0])
+
+    def each(value: Value) -> Value:
+        raw = raw_of(value)
+        if raw.is_Rational:  # a number is factored into primes in any mode
+            return real.run(host, [value])
+        return Expr(cas.factor_over_complex(raw))
+
+    return map_value(each, args[0])
 
 
 CATALOG.add_function(EagerEntry("factor", _factor_complex, 1, 2, cas=False))

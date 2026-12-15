@@ -285,6 +285,9 @@ class Waiting(StrEnum):
 
 ESCAPE = "esc"  # the key that is never refused: it closes what is open, as on the device
 BACKSPACE = "backspace"
+# Store, `:=`, is one key on the handheld (ctrl, then the templates key), so a typing step's
+# next character is the pair, not `:` then `=`; a computer keyboard still types it in two.
+ASSIGN = ":="
 
 
 _KEYS = str.maketrans(
@@ -316,7 +319,7 @@ def typed_so_far(got: str, wanted: str, after: str = "") -> int | None:
 @dataclass(frozen=True)
 class Target:
     """What should glow: the route's next act, or for a typing step the next character still
-    missing (`char`), or backspace when the entry has left the route."""
+    missing (`char`; `:=` whole), or backspace when the entry has left the route."""
 
     act: Act
     char: str = ""
@@ -371,7 +374,10 @@ class Session:
             have = calculator.typed_so_far(calculator.entry(), act.text, calculator.after_cursor())
             if have is None:
                 return Target(Key(BACKSPACE))
-            return Target(act, plain(act.text)[have : have + 1])
+            rest = plain(act.text)[have:]
+            if rest.startswith(ASSIGN):  # one key types it on the handheld: ctrl, then ▦
+                return Target(act, ASSIGN)
+            return Target(act, rest[:1])
         return Target(act)
 
     # -- the gate -------------------------------------------------------------------------------

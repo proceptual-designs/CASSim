@@ -566,3 +566,38 @@ def test_every_combination_a_lesson_asks_for_can_be_pressed_key_by_key(
     app.press(key)
     assert run.session.hint == ""
     assert run.session.step > number or run.session.finished
+
+
+def test_store_glows_ctrl_then_templates_and_both_routes_type_it() -> None:
+    """`:=` is taught as the handheld types it: ctrl, then the templates key (▦), one press for
+    the pair. A computer keyboard's `:` then `=` still finishes the step."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.STORE_A_VALUE.id)
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    assert "[ctrl] then [▦]" in lessons.STORE_A_VALUE.steps[0].say
+    app.press("a")
+    target = run.session.target()
+    assert target is not None
+    assert target.char == ":="
+    assert app.tutorials.target_text(target) == ":="
+    assert app.tutorials.glowing() == "ctrl+templates"
+    app.press("ctrl")
+    app.press("templates")
+    assert run.entry() == "a:="
+    assert app.tutorials.glowing() == "5"
+    app.press("5")
+    assert run.session.step == 1  # the entry reads a:=5
+    app.tutorials.stop()
+    app.press("enter")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    typed(app, "a:")  # a computer keyboard: a colon, then an equals sign
+    target = run.session.target()
+    assert target is not None
+    assert target.char == "="
+    typed(app, "=5")
+    assert run.session.step == 1

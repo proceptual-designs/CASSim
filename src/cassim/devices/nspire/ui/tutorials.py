@@ -38,6 +38,7 @@ _LISTED = {
     **dict.fromkeys("πⅈⅇ∞θ", "pi"),  # the π key's symbols
     "{": "ctrl+)",
     "[": "ctrl+(",
+    ":=": "ctrl+templates",  # store: ctrl, then ▦
 }
 
 

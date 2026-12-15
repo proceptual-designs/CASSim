@@ -2696,3 +2696,15 @@ def test_clear_all_lets_a_history_selection_go() -> None:
     assert app.chosen is None
     app.press(hard("4"))
     assert app.entry.value == "4"
+
+
+def test_factor_of_a_number_shows_its_prime_powers() -> None:
+    """FR-CAT-001: Main shows `factor(360)` as `2^3·3^2·5`, drawn with raised powers, and the
+    answer is still 360."""
+    app = started()
+    type_entry(app, "factor(360)")
+    pair = app.area.pairs[-1]
+    assert (pair.text, pair.error) == ("2^3*3^2*5", None)
+    assert pair.latex == r"2^{3} \cdot 3^{2} \cdot 5"
+    type_entry(app, "ans+1")
+    assert app.area.pairs[-1].text == "361"

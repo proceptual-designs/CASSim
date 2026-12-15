@@ -4,6 +4,9 @@ FR-PROF-016, FR-PROF-018, FR-DOC-007, NFR-PORT-002.
 
 Back closes the topmost thing first (a dialog, then a menu, then what the app has open), then
 goes from an app to Home, and at Home (or a single-app site's app) asks for a second press.
+The history here behaves as Chrome's did on a Pixel 6 (2026-12-15): an entry a page adds after a
+Back with no tap or key since makes the page's entries skipped by the next Back, and a tap
+counts them again.
 """
 
 from __future__ import annotations
@@ -22,10 +25,12 @@ from tests.devices.scientific.test_scientific_ui import started as scientific_st
 
 from cassim.app import back as back_module
 from cassim.app.back import (
+    DEPTH,
     EXIT_MESSAGE,
     BackButton,
     OpenMenus,
     close_top_dialog,
+    guard_index,
     guard_route,
     is_guard,
     without_guard,
@@ -43,7 +48,11 @@ class Dialogs(SimpleNamespace):
 
 
 class WebPage(SimpleNamespace):
-    """Enough of a Flet page in the browser: its route, history pushes, dialogs, tasks."""
+    """Enough of a Flet page in the browser: its route and history, dialogs, tasks.
+
+    The history is Chrome's: `push_route` adds an entry (Flet reports the new route before the
+    push returns), `press_back` goes to the entry below that is not skipped, `go` is the page's
+    `history.go`. `tap` is a tap on the page, which the page's bridge reports after a Back."""
 
     def __init__(self, route: str = "/", url: str = "http://site/") -> None:
         super().__init__(
@@ -52,17 +61,75 @@ class WebPage(SimpleNamespace):
         self.pushed: list[str] = []
         self._dialogs = Dialogs(controls=[])
         self.tasks: list[Coroutine[Any, Any, None]] = []
+        self.entries = [route]
+        self.skipped = [False]
+        self.at = 0
+        self.tapped = True  # a tap or a key since the last Back
+        self.report_tap = True  # the page's bridge tells the app of the next tap
+        self.left = False  # the browser went back past the app (or closed it)
+        self.on_tap: Callable[[], object] | None = None
 
     async def push_route(self, route: str) -> None:
         self.pushed.append(route)
+        if not self.tapped:
+            self.skipped = [True] * len(self.skipped)
+        del self.entries[self.at + 1 :], self.skipped[self.at + 1 :]
+        self.entries.append(route)
+        self.skipped.append(False)
+        self.at += 1
         self.route = route
+        if self.on_route_change is not None:
+            await self.on_route_change(SimpleNamespace(route=route))
+
+    async def _arrive(self, at: int) -> None:
+        self.at, self.tapped, self.report_tap = at, False, True
+        self.route = self.entries[at]
+        await self.on_route_change(SimpleNamespace(route=self.route))
+
+    def press_back(self) -> None:
+        """The phone's Back: the entry below that Chrome does not skip, else out of the app."""
+        below = self.at - 1
+        while below >= 0 and self.skipped[below]:
+            below -= 1
+        if below < 0:
+            self.left = True
+            return
+        asyncio.run(self._arrive(below))
+
+    def go(self, delta: int) -> None:
+        """`history.go` on the page, which skips nothing; the route comes after it returns."""
+        self.run_task(self._go, delta)
+
+    async def _go(self, delta: int) -> None:
+        await self._arrive(self.at + delta)
+
+    def tap(self) -> None:
+        self.skipped = [False] * len(self.skipped)
+        self.tapped = True
+        if self.report_tap and self.on_tap is not None:
+            self.report_tap = False
+            reported = self.on_tap()
+            if asyncio.iscoroutine(reported):
+                asyncio.run(reported)
 
     def run_task(self, handler: Callable[..., Coroutine[Any, Any, None]], *args: object) -> None:
         self.tasks.append(handler(*args))
 
     def run_queued(self) -> None:
+        """Every task, Home's timer too (its time is over)."""
         while self.tasks:
             asyncio.run(self.tasks.pop(0))
+
+    def run_go(self) -> None:
+        """Only the `history.go` the app asked for, not Home's timer."""
+        for task in [t for t in self.tasks if getattr(t, "__name__", "") == "_go"]:
+            self.tasks.remove(task)
+            asyncio.run(task)
+
+    def drop_tasks(self) -> None:
+        for task in self.tasks:
+            task.close()
+        self.tasks.clear()
 
     def show_dialog(self, dialog: ft.DialogControl) -> None:
         dialog.open = True
@@ -75,14 +142,15 @@ class WebPage(SimpleNamespace):
                 return dialog
         return None
 
-    def press_back(self) -> None:
-        """The browser goes back from the guard to the entry below it."""
-        below = without_guard(self.route)
-        self.route = below
-        asyncio.run(self.on_route_change(SimpleNamespace(route=below)))
+    @property
+    def guard(self) -> int:
+        return guard_index(self.route)
 
 
 class Recorder:
+    """The app's side of Back: things open in it, and whether it can go Home (it is at Home
+    once it has gone, or `can_leave` is False from the start)."""
+
     def __init__(self) -> None:
         self.said: list[str] = []
         self.device_open = 0
@@ -98,6 +166,7 @@ class Recorder:
     def leave(self) -> bool:
         if self.can_leave:
             self.left += 1
+            self.can_leave = False  # now at Home
             return True
         return False
 
@@ -111,14 +180,18 @@ def fire(handler: object) -> None:
     asyncio.run(cast("Callable[[object], Coroutine[Any, Any, None]]", handler)(None))
 
 
-def started(page: WebPage, recorder: Recorder) -> BackButton:
+def started(page: WebPage, recorder: Recorder, *, bridge: bool = True) -> BackButton:
+    """Back on `page`, with the page's bridge (`go`, taps reported) unless `bridge` is False."""
     button = BackButton(
         cast("ft.Page", page),
         close_device=recorder.close_device,
         leave=recorder.leave,
         say=recorder.said.append,
-        sleep=no_wait,
+        go=page.go if bridge else None,
     )
+    button.sleep = no_wait
+    if bridge:
+        page.on_tap = button.activated
     asyncio.run(button.start())
     return button
 
@@ -129,50 +202,67 @@ def _cassim_name(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def menus_update(monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
-    """A menu's redraw, recorded: its key is what closes it in the browser."""
-    keys: list[str | None] = []
+def menus_update(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str | None]]:
+    """A menu's or menu bar's redraw, recorded: a new key on a menu, then on what it hangs
+    from, closes it in the browser."""
+    keys: list[tuple[str, str | None]] = []
 
-    def update(self: ft.SubmenuButton) -> None:
-        keys.append(cast("str | None", self.key))
+    def update(self: ft.Control) -> None:
+        keys.append((type(self).__name__, cast("str | None", self.key)))
 
     monkeypatch.setattr(ft.SubmenuButton, "update", update)
+    monkeypatch.setattr(ft.MenuBar, "update", update)
     return keys
 
 
-# ---- the guard entry ----------------------------------------------------------------------------
+# ---- the guard entries --------------------------------------------------------------------------
 
 
-def test_the_guard_is_the_same_address_with_back_in_its_query() -> None:
+def test_the_guards_are_the_same_address_with_back_and_their_number() -> None:
     assert guard_route("/") == "/?back=1"
-    assert guard_route("/app/noether") == "/app/noether?back=1"
+    assert guard_route("/", 3) == "/?back=3"
+    assert guard_route("/app/noether", 2) == "/app/noether?back=2"
     assert guard_route("/?x=2") == "/?x=2&back=1"
-    assert guard_route("/?back=1") == "/?back=1"  # never stacked
+    assert guard_route("/?back=1", 2) == "/?back=2"  # never stacked in one address
+    assert [guard_index(r) for r in ("/", "/?back=1", "/?x=2&back=4", "/?back=x")] == [0, 1, 4, 0]
     assert is_guard("/?back=1")
-    assert is_guard("/?x=2&back=1")
+    assert is_guard("/?x=2&back=3")
     assert not is_guard("/")
     assert not is_guard("/doc=back=1")
-    assert without_guard("/?x=2&back=1") == "/?x=2"
-    assert without_guard("http://site/?back=1") == "http://site/"
+    assert without_guard("/?x=2&back=3") == "/?x=2"
+    assert without_guard("http://site/?back=4") == "http://site/"
+    assert without_guard("/?back=x") == "/?back=x"
 
 
-def test_start_pushes_one_guard_and_back_pushes_the_same_one_again() -> None:
+def test_start_pushes_a_stack_of_guards_when_the_page_can_go_back_past_them() -> None:
+    page = WebPage()
+    started(page, Recorder())
+    assert page.pushed == [f"/?back={n}" for n in range(1, DEPTH + 1)]
+    assert page.guard == DEPTH
+    assert DEPTH >= 3  # Simon, 2026-12-15: three or four
+
+
+def test_without_the_pages_bridge_there_is_one_guard_pushed_again_after_each_back() -> None:
+    """The development server has no bridge: one guard, as before the stack. In Chrome the
+    second Back with no tap between then leaves, which is what the stack is for."""
     page = WebPage()
     recorder = Recorder()
-    started(page, recorder)
+    recorder.device_open = 2
+    started(page, recorder, bridge=False)
     assert page.pushed == ["/?back=1"]
-    asyncio.run(page.on_route_change(SimpleNamespace(route="/?back=1")))  # Flet's echo
-    page.press_back()  # app to Home
-    assert recorder.left == 1
-    assert page.pushed == ["/?back=1", "/?back=1"]  # the same entry: history does not grow
-
-
-def test_a_reload_at_the_guard_pushes_nothing_more() -> None:
-    page = WebPage(route="/?back=1")
-    started(page, Recorder())
-    assert page.pushed == []
     page.press_back()
-    assert page.pushed == ["/?back=1"]
+    assert recorder.device_open == 1
+    assert page.pushed == ["/?back=1"] * 2  # the same address: the history does not grow
+    page.press_back()
+    assert page.left  # Chrome skipped the guard pushed with no tap since the Back
+    assert recorder.device_open == 1
+
+
+def test_a_reload_at_a_guard_pushes_only_the_ones_above_it() -> None:
+    page = WebPage(route="/?back=3")
+    started(page, Recorder())
+    assert page.pushed == [f"/?back={n}" for n in range(4, DEPTH + 1)]
+    assert page.guard == DEPTH
 
 
 def test_on_the_desktop_back_does_nothing() -> None:
@@ -183,20 +273,191 @@ def test_on_the_desktop_back_does_nothing() -> None:
     assert page.on_route_change is None
 
 
+# ---- a run of Backs -----------------------------------------------------------------------------
+
+
+def test_a_run_of_backs_with_no_tap_between_does_one_layer_each_then_leaves() -> None:
+    """Simon's Pixel 6: with a submenu open in Noether, Back closed it, then the menu, then went
+    Home, then asked, then left; before the stack the second Back closed the app."""
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 2  # a submenu and its menu, say
+    started(page, recorder)
+    pushes = len(page.pushed)
+
+    page.press_back()
+    assert (recorder.device_open, page.guard) == (1, DEPTH - 1)
+    page.press_back()
+    assert (recorder.device_open, page.guard) == (0, DEPTH - 2)
+    page.press_back()
+    assert recorder.left == 1  # Home
+    assert recorder.said == []
+    page.press_back()
+    assert recorder.said == [EXIT_MESSAGE.format(product=PRODUCT)]
+    assert len(page.pushed) == pushes  # nothing pushed since the start: Chrome skips nothing
+    assert not page.left
+    page.run_go()  # back past the guards left
+    assert page.route == "/"
+    page.press_back()
+    assert page.left
+    page.drop_tasks()
+
+
+def test_a_tap_puts_the_used_guards_back() -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 9
+    started(page, recorder)
+    page.press_back()
+    page.press_back()
+    assert page.guard == DEPTH - 2
+    page.tap()  # the bridge reports the first tap after a Back
+    assert page.guard == DEPTH
+    page.tap()  # and only the first
+    assert len(page.pushed) == DEPTH + 2
+    for _ in range(DEPTH):
+        page.press_back()
+    assert recorder.device_open == 9 - 2 - DEPTH
+    assert not page.left
+
+
+def test_with_every_guard_used_they_are_pushed_again_and_count_after_a_tap() -> None:
+    """More layers than guards and no tap: the guards are pushed again at once, which Chrome
+    skips (the next Back leaves) unless there is a tap first."""
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = DEPTH + 2
+    started(page, recorder)
+    for _ in range(DEPTH):
+        page.press_back()
+    assert page.guard == DEPTH  # pushed again
+    assert recorder.device_open == 2
+    page.tap()
+    page.press_back()
+    assert recorder.device_open == 1
+    assert not page.left
+
+
+class BackDuringPush(WebPage):
+    """A Back comes while each push is on its way."""
+
+    button: BackButton | None = None
+
+    async def push_route(self, route: str) -> None:
+        self.pushed.append(route)
+        if self.button is not None:
+            self.button._backs += 1
+
+
+def test_a_back_while_the_guards_go_up_stops_them() -> None:
+    page = BackDuringPush()
+    button = started(page, Recorder())
+    page.pushed.clear()
+    page.button = button
+    button.index = 1
+    backs = button._backs
+    asyncio.run(button.top_up())
+    assert page.pushed == ["/?back=2"]  # one, then it stopped
+    assert button._backs == backs + 1
+
+
+def test_a_route_flet_reports_late_is_still_known_as_a_guard_pushed_here() -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 3
+    button = started(page, recorder)
+    button._pushed = [3, 4]  # reports still to come
+    asyncio.run(button.on_route_change(SimpleNamespace(route="/?back=4")))
+    assert (recorder.device_open, button._pushed) == (3, [])
+    page.press_back()
+    assert recorder.device_open == 2
+
+
+def test_a_tap_that_opens_a_menu_waits_for_it_to_close_before_the_guards_go_up(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """A push closes an open Flet menu (Pixel 6): the guards wait until the menus close."""
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 5
+    button = started(page, recorder)
+    menu = ft.SubmenuButton(content=ft.Text("CASSim"))
+    button.menus.watch(ft.MenuBar(controls=[menu]))
+    page.press_back()
+    fire(menu.on_open)  # the tap opened a menu
+    page.tap()
+    assert page.guard == DEPTH - 1
+    fire(menu.on_close)  # closed by a tap outside it, or a choice in it: no Back
+    page.run_queued()
+    assert page.guard == DEPTH
+    assert menus_update == []
+
+
+def test_a_menu_back_closes_does_not_put_the_guards_back(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 5
+    button = started(page, recorder)
+    menu = ft.SubmenuButton(content=ft.Text("CASSim"))
+    bar = ft.MenuBar(controls=[menu])
+    button.menus.watch(bar)
+    page.press_back()
+    fire(menu.on_open)
+    page.tap()
+    page.press_back()  # closes the menu
+    assert len(menus_update) == 2
+    page.run_queued()
+    assert page.guard == DEPTH - 2  # Chrome would skip a push now
+    assert recorder.device_open == 4
+
+
+def test_a_back_soon_after_a_tap_stops_the_guards_going_up() -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 5
+    button = started(page, recorder)
+    page.press_back()
+
+    async def back_meanwhile(_seconds: float) -> None:
+        button._backs += 1
+
+    button.sleep = back_meanwhile
+    page.tap()
+    assert page.guard == DEPTH - 1
+
+
+def test_a_hidden_tab_waits_for_its_own_tap() -> None:
+    """The page's channel reaches every tab of the site: another tab's tap is not this one's."""
+    page = WebPage()
+    page.app_visible = False
+    recorder = Recorder()
+    recorder.device_open = 5
+    button = started(page, recorder)
+    page.press_back()
+    asyncio.run(button.activated())
+    assert page.guard == DEPTH - 1
+    page.app_visible = True
+    asyncio.run(button.activated())
+    assert page.guard == DEPTH
+
+
 # ---- the layers ---------------------------------------------------------------------------------
 
 
 def test_back_closes_a_dialog_first_then_a_menu_then_the_apps_own_then_goes_home(
-    menus_update: list[str | None],
+    menus_update: list[tuple[str, str | None]],
 ) -> None:
     page = WebPage()
     recorder = Recorder()
     recorder.device_open = 1  # e.g. a dialog drawn on the calculator's screen
     button = started(page, recorder)
     menu = ft.SubmenuButton(content=ft.Text("CASSim"))
-    page.controls.append(menu)
+    bar = ft.MenuBar(controls=[menu])
+    page.controls.append(bar)
     page.views.append(SimpleNamespace())  # not a control: skipped
-    button.menus.watch(ft.MenuBar(controls=[menu]))
+    button.menus.watch(bar)
     fire(menu.on_open)
     dialog = ft.AlertDialog(title=ft.Text("Save as"))
     page.show_dialog(dialog)
@@ -207,7 +468,7 @@ def test_back_closes_a_dialog_first_then_a_menu_then_the_apps_own_then_goes_home
     assert (recorder.device_open, recorder.left) == (1, 0)
 
     page.press_back()
-    assert menus_update == ["cassim-back-1"]  # redrawn with a new key: closed
+    assert menus_update == [("SubmenuButton", "cassim-back-1"), ("MenuBar", "cassim-back-1-from")]
     assert (recorder.device_open, recorder.left) == (1, 0)
 
     page.press_back()
@@ -216,7 +477,8 @@ def test_back_closes_a_dialog_first_then_a_menu_then_the_apps_own_then_goes_home
     page.press_back()
     assert recorder.left == 1
     assert recorder.said == []
-    assert page.pushed.count("/?back=1") == 5  # the guard again after every press
+    assert page.guard == DEPTH  # every guard used: pushed again
+    page.drop_tasks()
 
 
 def test_a_snack_bar_is_not_a_dialog_back_closes() -> None:
@@ -230,29 +492,52 @@ def test_a_snack_bar_is_not_a_dialog_back_closes() -> None:
     assert not dialog.open
 
 
-def test_back_closes_the_submenu_opened_last_and_keeps_the_apps_handlers(
-    menus_update: list[str | None],
+def test_back_closes_the_submenu_opened_last_then_its_menu_and_keeps_the_apps_handlers(
+    menus_update: list[tuple[str, str | None]],
 ) -> None:
+    """One level a press: the submenu, redrawn and then the menu it is in redrawn (which stays
+    open), then that menu and its bar (Cauchy's Action ▸ Advanced, on a Pixel 6)."""
     calls: list[str] = []
     inner = ft.SubmenuButton(content=ft.Text("View"), on_open=lambda _: calls.append("inner"))
     outer = ft.SubmenuButton(
         content=ft.Text("CASSim"), controls=[inner], on_close=lambda: calls.append("closed")
     )
+    bar = ft.MenuBar(controls=[outer])
     menus = OpenMenus()
-    menus.watch(ft.Row([ft.MenuBar(controls=[outer])]))
+    menus.watch(ft.Row([bar]))
     menus.watch(outer)  # watched once only
     fire(outer.on_open)
     fire(inner.on_open)
     assert calls == ["inner"]
     assert asyncio.run(menus.close())
     assert menus.open == [outer]
+    assert menus_update == [
+        ("SubmenuButton", "cassim-back-1"),
+        ("SubmenuButton", "cassim-back-1-from"),  # the menu it was in: redrawn, still open
+    ]
+    assert (inner.key, outer.key) == ("cassim-back-1", "cassim-back-1-from")
     assert calls == ["inner"]
     assert asyncio.run(menus.close())
+    assert menus_update[-2:] == [
+        ("SubmenuButton", "cassim-back-2"),
+        ("MenuBar", "cassim-back-2-from"),
+    ]
     assert calls == ["inner", "closed"]  # the app hears of it, as from Flet (Scientific's keys)
     assert not asyncio.run(menus.close())
-    assert len(menus_update) == 2
+    assert len(menus_update) == 4
     fire(outer.on_close)  # a close Flet sends itself
     assert calls == ["inner", "closed", "closed"]
+
+
+def test_a_menu_with_no_bar_or_menu_above_gets_the_new_key_only_itself(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    menus = OpenMenus()
+    alone = ft.SubmenuButton(content=ft.Text("⋮"))
+    menus.watch(ft.Row([alone]))
+    fire(alone.on_open)
+    assert asyncio.run(menus.close())
+    assert menus_update == [("SubmenuButton", "cassim-back-1")]
 
 
 def test_a_menu_no_longer_on_the_page_is_passed_over() -> None:
@@ -267,29 +552,83 @@ def test_a_menu_no_longer_on_the_page_is_passed_over() -> None:
 # ---- at Home ----------------------------------------------------------------------------------
 
 
-def test_at_home_the_first_back_asks_and_a_second_leaves() -> None:
+def test_at_home_the_first_back_asks_and_goes_below_the_guards_so_a_second_leaves() -> None:
     page = WebPage()
     recorder = Recorder()
     recorder.can_leave = False  # Home, or a single-app site's app
     started(page, recorder)
     page.press_back()
-    assert recorder.said == [EXIT_MESSAGE.format(product=PRODUCT)]
+    assert recorder.said == ["Press back again to close CASSim"]
+    assert page.guard == DEPTH - 1
+    page.run_go()  # the page's history.go
+    assert page.route == "/"  # no guard below: a second Back now leaves the app
+    page.press_back()
+    assert page.left
+    assert len(recorder.said) == 1
+    page.drop_tasks()
+
+
+def test_at_home_when_the_time_is_over_the_guards_come_back() -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.can_leave = False
+    started(page, recorder)
+    page.press_back()
+    page.run_queued()  # history.go, then EXIT_SECONDS later
+    assert page.guard == DEPTH
+    assert page.pushed[-DEPTH:] == [f"/?back={n}" for n in range(1, DEPTH + 1)]
+    page.tap()  # Chrome counts them once there is a tap
+    page.press_back()
+    assert len(recorder.said) == 2  # asks again
+    assert not page.left
+    page.drop_tasks()
+
+
+def test_at_home_a_tap_after_the_message_puts_the_guards_back() -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.can_leave = False
+    started(page, recorder)
+    page.press_back()
+    page.run_go()
+    page.tap()
+    assert page.guard == DEPTH
+    page.press_back()
+    assert len(recorder.said) == 2
+    assert not page.left
+    page.drop_tasks()
+
+
+def test_without_the_bridge_home_waits_before_pushing_the_guard_again() -> None:
+    page = WebPage()
+    recorder = Recorder()
+    recorder.can_leave = False
+    started(page, recorder, bridge=False)
+    page.press_back()
     assert recorder.said == ["Press back again to close CASSim"]
     assert page.pushed == ["/?back=1"]  # no guard: a second Back now leaves the app
     page.run_queued()  # EXIT_SECONDS later
     assert page.pushed == ["/?back=1", "/?back=1"]  # the guard is back
-    page.press_back()
-    assert len(recorder.said) == 2
-    page.run_queued()
 
 
 # ---- with the app -----------------------------------------------------------------------------
 
 
+class Bridge:
+    """The page's bridge, as far as Back uses it."""
+
+    def __init__(self, page: WebPage) -> None:
+        self.page = page
+        self.on_activated: Callable[[], None] = lambda: None
+
+    def history_go(self, delta: int) -> None:
+        self.page.go(delta)
+
+
 class AppShell:
     """The shell's part Back uses, around a `WebPage`."""
 
-    def __init__(self, page: WebPage) -> None:
+    def __init__(self, page: WebPage, *, bridge: bool) -> None:
         self.page = cast("ft.Page", page)
         self.route = "/"
         self.available_devices: tuple[str, ...] = ()
@@ -298,6 +637,7 @@ class AppShell:
         self.close_topmost: Callable[[], bool] = lambda: False
         self.said: list[str] = []
         self.back: BackButton | None = None
+        self.bridge = Bridge(page) if bridge else None
 
     def say(self, text: str) -> None:
         self.said.append(text)
@@ -336,10 +676,10 @@ class HomeScreen:
 
 
 def application(
-    monkeypatch: pytest.MonkeyPatch, bundle_name: str, open_things: int = 0
+    monkeypatch: pytest.MonkeyPatch, bundle_name: str, open_things: int = 0, *, bridge: bool
 ) -> tuple[Application, WebPage, AppShell, Mounted]:
     page = WebPage()
-    shell = AppShell(page)
+    shell = AppShell(page, bridge=bridge)
     mounted = Mounted(shell, open_things)
     device = SimpleNamespace(id="nspire", ui="cassim.devices.nspire.ui")
     monkeypatch.setattr("cassim.app.main.devices.load", lambda _item: device)
@@ -354,17 +694,26 @@ def application(
         available=("nspire",),
     )
     app.back.sleep = no_wait
+    if shell.bridge is not None:
+        on_activated = shell.bridge.on_activated
+
+        def tapped() -> None:
+            on_activated()
+            page.run_queued()
+
+        page.on_tap = tapped
     return app, page, shell, mounted
 
 
 def test_back_from_an_app_goes_home_after_what_it_has_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """FR-PROF-016: Back with nothing open is the CASSim menu's Home."""
-    app, page, shell, mounted = application(monkeypatch, "all", open_things=1)
+    """FR-PROF-016: Back with nothing open is the CASSim menu's Home; then Home asks, and the
+    next Back leaves, all with no tap between."""
+    app, page, shell, mounted = application(monkeypatch, "all", open_things=1, bridge=True)
     asyncio.run(app.open_device("nspire"))
     asyncio.run(app.back.start())
-    assert page.pushed == ["/?back=1"]
+    assert page.guard == DEPTH
     HomeScreen.started = 0
 
     page.press_back()  # the app's own thing closes
@@ -377,31 +726,59 @@ def test_back_from_an_app_goes_home_after_what_it_has_open(
     assert app.active is None
     assert shell.close_topmost() is False  # the app's hook went with it
 
-    page.press_back()  # at Home: the message, and no guard until it is over
+    page.press_back()  # at Home: the message, and back past the guards
     assert shell.said == ["Press back again to close CASSim"]
-    assert page.pushed == ["/?back=1"] * 3
+    page.run_go()
+    assert page.route == "/"
+    page.press_back()
+    assert page.left
+    page.drop_tasks()
+
+
+def test_a_tap_in_the_app_puts_the_guards_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, page, _shell, mounted = application(monkeypatch, "all", open_things=3, bridge=True)
+    asyncio.run(app.open_device("nspire"))
+    asyncio.run(app.back.start())
+    page.press_back()
+    page.press_back()
+    page.tap()
+    assert page.guard == DEPTH
+    assert mounted.open_things == 1
+
+
+def test_without_the_bridge_the_app_keeps_one_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, page, shell, _mounted = application(monkeypatch, "all", bridge=False)
+    asyncio.run(app.open_device("nspire"))
+    asyncio.run(app.back.start())
+    assert page.pushed == ["/?back=1"]
+    page.press_back()
     page.run_queued()
-    assert page.pushed == ["/?back=1"] * 4
+    assert app.active is None
+    assert page.pushed == ["/?back=1"] * 2
+    page.tap()
+    page.press_back()
+    assert shell.said == ["Press back again to close CASSim"]
+    page.drop_tasks()
 
 
 def test_a_single_app_sites_app_is_its_home(monkeypatch: pytest.MonkeyPatch) -> None:
     """FR-PROF-018: no Home, so the app's first Back with nothing open asks to close."""
-    app, page, shell, mounted = application(monkeypatch, "noether")
+    app, page, shell, mounted = application(monkeypatch, "noether", bridge=True)
     asyncio.run(app.start())
-    assert page.pushed == ["/?back=1"]
+    assert page.guard == DEPTH
     page.press_back()
     assert shell.said == ["Press back again to close CASSim"]
     assert mounted.unmounted == 0
-    page.run_queued()
+    page.drop_tasks()
 
 
 def test_the_share_link_in_the_address_is_the_route_the_apps_read() -> None:
     """FR-DOC-007: the published site uses Flet's path strategy, so a share link's fragment is
-    not the page's route; Back's guard is never part of what an app reads either."""
+    not the page's route; Back's guards are never part of what an app reads either."""
     page = SimpleNamespace(route="/", url="http://site/#/doc=abc", services=[])
     shell = Shell(cast("ft.Page", page))
     assert shell.route == "/doc=abc"
-    page.route, page.url = "/?back=1", "http://site/?back=1"
+    page.route, page.url = "/?back=3", "http://site/?back=3"
     assert shell.route == "/"
     assert shell.link("doc=xyz") == "http://site/#/doc=xyz"
 
@@ -410,17 +787,18 @@ def test_the_share_link_in_the_address_is_the_route_the_apps_read() -> None:
 
 
 def test_the_noether_closes_a_submenu_then_its_menu_then_nothing() -> None:
+    """One level a press, as the left arrow goes back in a menu: Menu ▸ Algebra, then Menu."""
     app, page = handheld_app()
     state = app.state
     state.run_action("open_menu", "menu")
     state.run_action("right")  # into the first submenu
     assert state.menu is not None
-    depth = len(state.menu.levels)
+    assert len(state.menu.levels) == 2
     assert app.shell.close_topmost()
-    after = len(state.menu.levels) if state.menu is not None and state.menu.open else 0
-    assert after < depth
-    while state.menu is not None and state.menu.open:
-        assert app.shell.close_topmost()
+    assert state.menu.open
+    assert len(state.menu.levels) == 1  # the submenu closed, its menu is still open
+    assert app.shell.close_topmost()
+    assert state.menu is None or not state.menu.open
     assert not app.shell.close_topmost()
     for task in page.tasks:
         task.close()  # the autosave a refresh queues

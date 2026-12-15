@@ -190,10 +190,10 @@
       "checked": "emulator 2026-12-04",
       "steps": [
         {
-          "say": "Type a:=5.",
+          "say": "Type a, press [ctrl] then [▦] for :=, then type 5.",
           "do": [{"type": "a:=5"}],
           "done": {"entry": "a:=5"},
-          "why": ":= ([ctrl], then the templates key [▦]) stores what is on its right in the name on its left."
+          "why": ":= ([ctrl], then the templates key) stores what is on its right in the name on its left. On a computer keyboard, type : then =."
         },
         {"say": "Press [enter].", "do": [{"key": "enter"}], "done": {"result": "5"}, "expect": "5"},
         {"say": "Type 2*a+1.", "do": [{"type": "2*a+1"}], "done": {"entry": "2*a+1"}},
@@ -593,7 +593,7 @@
       "start": {"course": "specialist"},
       "steps": [
         {
-          "say": "Type z:=1-2ⅈ and press [enter].",
+          "say": "Type z, press [ctrl] then [▦] for :=, type 1-2ⅈ and press [enter].",
           "do": [{"type": "z:=1-2*ⅈ"}, {"key": "enter"}],
           "why": "ⅈ is on the [π] key's list. Stored as z, the number need not be typed again."
         },
@@ -1422,12 +1422,12 @@
       "problem": "X takes the values 0, 1, 2 and 3 with probabilities 0.2, 0.3, 0.4 and 0.1. Find E(X) and Var(X).",
       "steps": [
         {
-          "say": "Type x:={0,1,2,3} and press [enter].",
+          "say": "Type x, press [ctrl] then [▦] for :=, type {0,1,2,3} and press [enter].",
           "do": [{"type": "x:={0,1,2,3}"}, {"key": "enter"}],
-          "why": "[ctrl] then [)] types a pair of braces: a list. := is [ctrl] then [▦]."
+          "why": "[ctrl] then [)] types a pair of braces: a list."
         },
         {
-          "say": "Type p:={0.2,0.3,0.4,0.1} and press [enter].",
+          "say": "Type p, press [ctrl] then [▦] for :=, type {0.2,0.3,0.4,0.1} and press [enter].",
           "do": [{"type": "p:={0.2,0.3,0.4,0.1}"}, {"key": "enter"}],
           "why": "The probabilities in the same order as the values. They add to 1."
         },
@@ -1548,12 +1548,12 @@
       "start": {"course": "specialist"},
       "steps": [
         {
-          "say": "Type u:=, press [ctrl] then [(], type 2,-1,2 inside the square brackets, then press [enter].",
+          "say": "Type u, press [ctrl] then [▦] for :=, press [ctrl] then [(], type 2,-1,2 inside the square brackets, then press [enter].",
           "do": [{"type": "u:=[2,-1,2]"}, {"key": "enter"}],
           "why": "A vector is a row of its components in square brackets: u is stored as 2i − j + 2k."
         },
         {
-          "say": "Store v the same way: type v:=, press [ctrl] then [(], type 1,3,-2, then press [enter].",
+          "say": "Store v the same way: type v, press [ctrl] then [▦], press [ctrl] then [(], type 1,3,-2, then press [enter].",
           "do": [{"type": "v:=[1,3,-2]"}, {"key": "enter"}]
         },
         {
@@ -1609,12 +1609,12 @@
       "start": {"course": "specialist"},
       "steps": [
         {
-          "say": "Type d1:=, press [ctrl] then [(], type 1,-1,2, then press [enter].",
+          "say": "Type d1, press [ctrl] then [▦] for :=, press [ctrl] then [(], type 1,-1,2, then press [enter].",
           "do": [{"type": "d1:=[1,-1,2]"}, {"key": "enter"}],
           "why": "Only the directions of the lines matter for the angle."
         },
         {
-          "say": "Store d2 the same way: type d2:=, press [ctrl] then [(], type 2,1,1, then press [enter].",
+          "say": "Store d2 the same way: type d2, press [ctrl] then [▦], press [ctrl] then [(], type 2,1,1, then press [enter].",
           "do": [{"type": "d2:=[2,1,1]"}, {"key": "enter"}]
         },
         {
@@ -1686,10 +1686,10 @@
       "start": {"course": "specialist"},
       "steps": [
         {
-          "say": "Type m:= in the entry line.",
+          "say": "Type m in the entry line, then press [ctrl] then [▦] for :=.",
           "do": [{"type": "m:="}],
           "done": {"entry": "m:="},
-          "why": ":= is [ctrl] then the templates key. The matrix will be stored as m."
+          "why": "The matrix will be stored as m. On a computer keyboard, type : then =."
         },
         {
           "say": "Press [menu], then choose Matrix & vector, Create, Matrix.",
