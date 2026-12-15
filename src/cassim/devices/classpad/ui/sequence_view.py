@@ -627,6 +627,14 @@ class SequenceView:
         self.graph_on = False
         self.host.refresh()
 
+    def close_window(self) -> bool:
+        """Back (SDD-15 section 8.5): the graph drawn where the editor was closes, as Esc does,
+        and the editor comes back. False when no graph is drawn."""
+        if not self.graph_on:
+            return False
+        self.close_graph()
+        return True
+
     def zoom_auto(self) -> None:
         self.graph.fit(self.editor.points(sigma=self.graph_sigma))
         self.host.refresh()

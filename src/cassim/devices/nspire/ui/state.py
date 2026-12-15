@@ -2196,6 +2196,35 @@ class AppState:
             assert form is not None
             gate.changed_form(form, values)
 
+    def escapable(self) -> tuple[object, ...]:
+        """What esc would close on the current page, for Back (SDD-15 section 8.5): on Lists &
+        Spreadsheet a dialog drawn on the sheet, a cell being edited, Fill or Move; on Graphs a
+        tool in use (Trace, Zoom, Analyze Graph...) or its typed value, a curve held, an axis
+        value typed over, the entry line; on Data & Statistics Zoom In or Out, an axis value.
+        All false when none is open (a selection is not: esc only lets it go)."""
+        sheet, graphs, statistics = self.sheet, self.graphs, self.statistics
+        if sheet is not None:  # its keys go to the sheet, even with a plot beside it
+            return (len(sheet.dialogs), sheet.editing is not None, sheet.mode)
+        if graphs is not None:
+            tools = graphs.tools
+            held = tools.grab is not None
+            return (
+                tools.tool,
+                tools.typed,
+                tools.message,
+                held,
+                graphs.axis_edit is not None,
+                graphs.entry_visible,
+            )
+        if statistics is not None:
+            return (statistics.zoom_tool, statistics.axis_edit is not None)
+        return ()
+
+    def selection(self) -> int:
+        """How many things are selected on a Graphs page (esc lets them go before a tool)."""
+        graphs = self.graphs
+        return len(graphs.selected) if graphs is not None else 0
+
     def screen_form_elsewhere(self) -> None:
         """The view has changed to Computer: an on-screen dialog becomes the GUI's own."""
         form, reopen = self.screen_form, self._reopen

@@ -44,14 +44,12 @@ Use the same device and browser profile; clearing browser storage can remove the
 
 The Back button or gesture (and the browser's Back on a computer) works inside CASSim:
 
-- It closes what is open first, one thing a press: a dialog, a submenu and then its menu, the Tutorials box over the calculator, Cauchy's soft keyboard.
+- It closes what is open first, one thing a press: a dialog, a submenu and then its menu, the Tutorials box over the calculator, a cell you are typing in or a Graphs tool in Noether, a results or graph window in Cauchy's Statistics, Spreadsheet and Sequence, Cauchy's soft keyboard, a call window in Pseudocode & Python.
 - With nothing open, it takes you from an app back to Home, as **CASSim ▸ Home** does. Your work is saved as you go.
 - At Home it shows **Press back again to close CASSim**. Press Back again within 3 seconds to leave (or close the installed app).
 - On a site with only one app (such as noether.cassim.app) the app is its Home, so Back there asks the same way.
 
 You can press Back several times in a row without tapping the app in between. After a long run of presses (more than four layers at once) Chrome may close CASSim early; a tap on the app resets this.
-
-A few small pop-up menus (the Scientific calculator's model badges, the Tutorials box's ⋮ menu) do not close with Back yet: tap outside them instead.
 
 ## Your first steps
 

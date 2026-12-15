@@ -338,6 +338,10 @@ class FinancialView:
         found[SOLVE] = lambda: self.solve(self.focus)
         return found
 
+    def close_window(self) -> bool:
+        """Back (SDD-15 section 8.5): the Financial app opens no window over its page."""
+        return False
+
     def press(self, key: kb.Key) -> bool:
         """A device key in the Financial app; False for one it leaves to the app."""
         page = self.book.page

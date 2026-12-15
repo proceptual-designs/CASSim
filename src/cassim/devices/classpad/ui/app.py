@@ -4678,8 +4678,9 @@ class ClassPadApp:
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
         (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
-        the Tutorials box over the device (to its tab), then the soft keyboard. False when
-        none is open."""
+        the Tutorials box over the device (to its tab), a window of Statistics, Spreadsheet
+        or Sequence (results, then a graph: as Esc or its close button), then the soft
+        keyboard. False when none is open."""
         form = self.screen_form
         if form is not None:
             before = (form.listing, len(form.alert))
@@ -4690,6 +4691,9 @@ class ClassPadApp:
             self.toggle_type_palette()
             return True
         if self.tutorials.frame.tuck():
+            return True
+        view = self._other_view()
+        if view is not None and view.close_window():
             return True
         if self.keyboard_panel.visible and self.app_name != MENU_APP:
             self.toggle_keyboard()

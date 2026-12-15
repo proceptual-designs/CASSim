@@ -1631,3 +1631,21 @@ def test_the_vertical_trace_widths_follow_the_run_not_a_reused_id() -> None:
     app.update_trace()
     assert app.vertical_widths[0] is app.result
     assert app.vertical_widths[0] is not first[0]
+
+
+def test_back_closes_the_call_window_opened_last_then_the_one_below() -> None:
+    """SDD-15 section 8.5: Back closes a call window as its close button does, the newest
+    first (a call opened from inside another), then goes on (False)."""
+    app = call_window_app()
+    assert app.shell.close_topmost == app.close_topmost
+    app.show_call(1)
+    first = app.call_windows[-1]
+    app.show_call(1)
+    assert len(app.call_windows) == 2
+    assert app.close_topmost()
+    assert app.call_windows == [first]
+    assert app.page.overlay == [first.host]
+    assert app.close_topmost()
+    assert app.call_windows == []
+    assert app.page.overlay == []
+    assert not app.close_topmost()

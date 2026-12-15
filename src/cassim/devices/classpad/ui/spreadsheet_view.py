@@ -679,6 +679,19 @@ class SpreadsheetView:
             self.host.refresh()
         return report
 
+    def close_window(self) -> bool:
+        """Back (SDD-15 section 8.5): the window on the screen closes, as on the device: Calc's
+        results (as Esc or OK), else the Graph window under the sheet (as Close graph). In
+        Computer view the results are a dialog, the shell's to close. False when neither is
+        open."""
+        if self.report is not None and self.host.device:
+            self.close_report()
+            return True
+        if self.plot is not None:
+            self.close_graph()
+            return True
+        return False
+
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:
             self.host.page.pop_dialog()

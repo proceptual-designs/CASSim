@@ -585,6 +585,19 @@ class StatisticsView:
             buttons.insert(0, ("Draw graph", self.draw_region))
         report_dialog(self.host, report, buttons, self._forget_report, self.change_form)
 
+    def close_window(self) -> bool:
+        """Back (SDD-15 section 8.5): the window on the screen closes, as on the device: Stat
+        Calculation's results (as Esc or OK), else the stat graph under the editor (as its ✕,
+        or Esc in Computer view). In Computer view the results are a dialog, the shell's to
+        close. False when neither is open."""
+        if self.report is not None and self.host.device:
+            self.close_report()
+            return True
+        if self.plot is not None:
+            self.close_graph()
+            return True
+        return False
+
     def close_report(self) -> None:
         if self.report is not None and not self.host.device:
             self.host.page.pop_dialog()

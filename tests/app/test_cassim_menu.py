@@ -20,8 +20,8 @@ from cassim.app.cassim_menu import (
     cassim_sections,
     mark_control,
     menu_bar_controls,
+    menu_over,
     needs_attention_tooltip,
-    popup_items,
 )
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.theme import DARK
@@ -197,7 +197,7 @@ def test_menu_marks_are_icons_centred_on_the_labels_line() -> None:
     """Simon, 2026-12-05: the ● was not centred on its label. As a glyph of the symbols font
     (Flutter's own fallback drew ✓ as a box on a Pixel 6) it sat high, that font's metrics not
     being the label's; the marks are now icons, centred in a box of the label's line height,
-    in every app's menu bar and popup and in the Nspire's numbered menu."""
+    in every app's menu bar and in the Nspire's numbered menu."""
     controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
     for item in (c for c in controls if isinstance(c, ft.MenuItemButton) and c.leading):
         box = cast("ft.Container", item.leading)
@@ -207,9 +207,6 @@ def test_menu_marks_are_icons_centred_on_the_labels_line() -> None:
         box = mark_control(glyph, 12)
         assert cast("ft.Icon", box.content).icon == icon
         assert box.alignment == ft.Alignment.CENTER
-    popup = popup_items(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
-    rows = [cast("Any", p.content).content for p in popup if p.content is not None]
-    assert all(r.vertical_alignment == ft.CrossAxisAlignment.CENTER for r in rows)
 
 
 def test_nspire_menu_marks_use_the_bundled_symbols_font() -> None:
@@ -316,3 +313,22 @@ def test_a_single_app_site_names_itself_in_the_menu(monkeypatch: pytest.MonkeyPa
     (*_, the_app, help_items) = cassim_sections(BrowserOffers(installed=True), APP)
     assert the_app[0].label == "Uninstall CASSim Noether…"
     assert help_items[-1].label == "About CASSim Noether…"
+
+
+def test_a_marked_item_and_a_menu_over_a_control_have_names_a_screen_reader_hears() -> None:
+    """A ✓ or ● item is read with its state ("Keypad, on"): the label goes in the field Flet's
+    client reads (Flet 1.0.5's own `semantic_label` never reached the browser). A menu laid
+    over plain text or an icon (`menu_over`) is a button named by its tooltip, or a label."""
+    controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), lambda _: None, DARK)
+    labels = [cast("Any", c).semantics_label for c in controls if isinstance(c, ft.MenuItemButton)]
+    assert "Computer view, on" in labels
+    assert "Handheld view, off" in labels
+    over = menu_over(ft.Text("fx-82"), ft.SubmenuButton(tooltip="Choose a calculator"))
+    assert isinstance(over, ft.Semantics)
+    assert (over.label, over.button) == ("Choose a calculator", True)
+    assert (
+        cast(
+            "ft.Semantics", menu_over(ft.Icon(ft.Icons.MORE_HORIZ), ft.SubmenuButton(), "More")
+        ).label
+        == "More"
+    )

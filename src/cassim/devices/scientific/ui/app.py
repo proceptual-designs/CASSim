@@ -20,6 +20,7 @@ from cassim import devices
 from cassim.app import about
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
+    PLAIN_BAR,
     STANDARD_VIEWS,
     VIEW_SHORTCUTS,
     AppMenu,
@@ -28,7 +29,7 @@ from cassim.app.cassim_menu import (
     cassim_sections,
     fill_cassim_menu,
     menu_bar_controls,
-    popup_items,
+    menu_over,
 )
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
@@ -194,15 +195,6 @@ def _shortcut_names() -> dict[str, str]:
 SHORTCUTS = _shortcut_names()
 
 
-# A menu bar that draws nothing of its own: only its buttons show
-_PLAIN_MENU = ft.MenuStyle(
-    bgcolor=ft.Colors.TRANSPARENT,
-    elevation=0,
-    padding=0,
-    shadow_color=ft.Colors.TRANSPARENT,
-)
-
-
 class ScientificApp:
     """The mounted CASSim Scientific app."""
 
@@ -325,23 +317,20 @@ class ScientificApp:
         )
         self.model_menu.on_open = lambda _: self.open_menus.add("calculators")
         self.model_menu.on_close = lambda _: self.open_menus.discard("calculators")
-        # In the title they are popup menus, whose buttons are the title's own plain text
+        # In the title their buttons are the title's own plain text (`menu_over`): menus Back
+        # can close, as it closes the bar's (SDD-15 section 8.5)
         self._model_menus_for: tuple[str, object] | None = None
-        self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
+        self.badge_cassim = ft.SubmenuButton(tooltip="The CASSim menu")
         # ⓘ beside the calculator's name while a terse menu is open: a plain-English note on
         # its choices, in CASSim's notice dialog (Simon, 2026-12-13; `menu_hints`)
         self.hint_text, self.hint_button = self._hint_flag()
-        self.badge_model = ft.PopupMenuButton(
-            tooltip="Calculator keys: choose a calculator", menu_padding=0
-        )
-        for popup in (self.badge_cassim, self.badge_model):
-            # No opening animation: over the calculator's keys it was slow and jerky, and the
-            # same menus in the bar open at once (Simon, 2026-12-04)
-            popup.popup_animation_style = ft.AnimationStyle(duration=0, reverse_duration=0)
-            name = f"popup {id(popup)}"
-            popup.on_open = lambda _, name=name: self.open_menus.add(name)
-            popup.on_cancel = lambda _, name=name: self.open_menus.discard(name)
-            popup.on_select = lambda _, name=name: self.open_menus.discard(name)
+        self.badge_model = ft.SubmenuButton(tooltip="Calculator keys: choose a calculator")
+        for badge in (self.badge_cassim, self.badge_model):
+            # A menu opens at once, as the bar's do (a popup's animation over the calculator's
+            # keys was slow and jerky: Simon, 2026-12-04)
+            name = f"badge {id(badge)}"
+            badge.on_open = lambda _, name=name: self.open_menus.add(name)
+            badge.on_close = lambda _, name=name: self.open_menus.discard(name)
         self.refresh_cassim_menu()
         self.mode_chip = self._chip("COMP", "Calculation mode: click for the MODE menu (Ctrl+M)")
         self.mode_chip.on_click = lambda _: self.on_key(k.MODE)
@@ -366,7 +355,7 @@ class ScientificApp:
             ft.Row(
                 [
                     ft.MenuBar(controls=[self.cassim_menu, self.doc_menu]),
-                    ft.MenuBar(controls=[self.model_menu], style=_PLAIN_MENU),
+                    ft.MenuBar(controls=[self.model_menu], style=PLAIN_BAR),
                     *(
                         self._tap_area(chip)
                         for chip in (self.mode_chip, self.angle_chip, self.io_chip)
@@ -541,12 +530,17 @@ class ScientificApp:
 
         # It reads as plain text, "CASSim Scientific (fx-82)": CASSim is the CASSim menu and
         # the name in brackets the menu of calculators
-        self.badge_cassim.content = title("CASSim")
-        self.badge_model.content = title(layout.series)
+        self.badge_cassim_face = title("CASSim")
+        self.badge_model_face = title(layout.series)
         badge = ft.Row(
             [
                 ft.Row(
-                    [self.badge_cassim, title(" Scientific ("), self.badge_model, title(")")],
+                    [
+                        menu_over(self.badge_cassim_face, self.badge_cassim),
+                        title(" Scientific ("),
+                        menu_over(self.badge_model_face, self.badge_model),
+                        title(")"),
+                    ],
                     spacing=0,
                     tight=True,
                 ),
@@ -1330,7 +1324,7 @@ class ScientificApp:
         facts = self._menu_facts()
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
         if hasattr(self, "badge_cassim"):  # the same menu, in the title on the calculator
-            self.badge_cassim.items = popup_items(
+            self.badge_cassim.controls = menu_bar_controls(
                 cassim_sections(self.offers, facts), self.cassim_action, self.theme
             )
             _safe_update(self.badge_cassim)
@@ -1342,7 +1336,7 @@ class ScientificApp:
             for layout in LAYOUTS
         )
         self.model_menu.controls = menu_bar_controls([section], self.set_layout, self.theme)
-        self.badge_model.items = popup_items([section], self.set_layout, self.theme)
+        self.badge_model.controls = menu_bar_controls([section], self.set_layout, self.theme)
 
     def _menu_facts(self) -> AppMenu:
         return AppMenu(

@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
-from cassim.app.cassim_menu import MARK_FONTS
+from cassim.app.cassim_menu import MARK_FONTS, menu_over
 from cassim.app.my_tutorials import GROUP, is_mine
 from cassim.app.press import pressable
 from cassim.app.sizes import POINTER_TARGET, TOUCH_TARGET
@@ -125,23 +125,19 @@ def more_menu(shown: Shown, actions: Actions, theme: Theme) -> ft.Control | None
         ("Import tutorial…", importing, not busy),
         ("Remove this tutorial", remove, mine and not busy),
     ]
-    button = ft.PopupMenuButton(
-        icon=ft.Icons.MORE_HORIZ,
-        icon_color=theme.menu_hint,
-        icon_size=18,
+    menu = ft.SubmenuButton(  # not a popup: Back closes it (SDD-15 section 8.5)
         tooltip="More",
-        menu_padding=0,
-        items=[
-            ft.PopupMenuItem(
+        controls=[
+            ft.MenuItemButton(
                 content=ft.Text(label, size=14),
-                on_click=lambda _, action=action: action(),
-                disabled=not enabled,
-                height=36,
+                on_click=(lambda _, action=action: action()) if enabled else None,  # None: greyed
+                data=label,
             )
             for label, action, enabled in items
         ],
     )
-    return ft.Semantics(content=button, label="More", button=True)
+    face = ft.Container(ft.Icon(ft.Icons.MORE_HORIZ, size=18, color=theme.menu_hint), padding=8)
+    return menu_over(face, menu, "More")
 
 
 def drawn_as_maths(text: str) -> bool:

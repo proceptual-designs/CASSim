@@ -239,11 +239,11 @@ def test_tutorials_list_the_lessons_and_import_a_tutorial(
     try:
         app = ClassPadPage(page, site[1])
         page.get_by_role("button", name=re.compile("^CASSim")).first.click()
-        page.get_by_role("button", name="Tutorials", exact=True).click()
+        page.get_by_role("button", name=re.compile(r"^Tutorials, (on|off)$")).click()
         expect(page.get_by_text(f"0 of {count} done")).to_be_attached(timeout=30000)
         page.get_by_role("button", name="More").click()
         with page.expect_file_chooser() as chooser:
-            page.get_by_role("menuitem", name="Import tutorial…").click()
+            page.get_by_role("button", name="Import tutorial…").click()  # a Flet menu's item
         chooser.value.set_files(file)
         expect(page.get_by_text(f"0 of {count + 1} done")).to_be_attached(timeout=30000)
         assert app.logs  # the app is still running

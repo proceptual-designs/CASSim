@@ -232,6 +232,15 @@ def menu_bar_controls(
     return controls
 
 
+@ft.control
+class MenuItem(ft.MenuItemButton):
+    """A Flet `MenuItemButton` whose screen-reader label reaches the browser: Flet 1.0.5's own
+    field is `semantic_label`, but its client reads `semantics_label`, so the label was lost
+    (a ✓ or ● item read as its label alone, not "Keypad, on")."""
+
+    semantics_label: str | None = None
+
+
 def _menu_bar_item(
     item: Item, run: Callable[[str], None], theme: Theme, *, marked: bool
 ) -> ft.MenuItemButton:
@@ -240,52 +249,40 @@ def _menu_bar_item(
         leading = mark_control(item.mark if item.mark and item.on else "", 13)
     trailing = ft.Text(item.shortcut, size=12, color=theme.menu_hint) if item.shortcut else None
     action = item.action
-    return ft.MenuItemButton(
+    return MenuItem(
         content=item.label,
         leading=leading,
         trailing=trailing,
         on_click=(lambda _: run(action)) if item.enabled else None,  # None draws it greyed
         tooltip=item.hint or None,
-        semantic_label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
+        semantics_label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
         data=action,
     )
 
 
-def popup_items(
-    sections: Sequence[Section], run: Callable[[str], None], theme: Theme
-) -> list[ft.PopupMenuItem]:
-    """The same items for a `PopupMenuButton`, whose button can be any control: plain text in
-    the title on a calculator's skin, where a menu bar's button would not sit in the line."""
-    marked = any(item.mark for section in sections for item in section)
-    items: list[ft.PopupMenuItem] = []
-    for number, section in enumerate(sections):
-        if number:
-            items.append(ft.PopupMenuItem())  # drawn as a divider
-        for item in section:
-            mark = mark_control(item.mark if item.mark and item.on else "", 13)
-            row: list[ft.Control] = [mark] if marked else []
-            row.append(ft.Text(item.label, size=14, expand=True))
-            if item.shortcut:
-                row.append(ft.Text(item.shortcut, size=12, color=theme.menu_hint))
-            action = item.action
-            items.append(
-                ft.PopupMenuItem(
-                    content=ft.Semantics(
-                        content=ft.Row(
-                            row,
-                            spacing=8,
-                            tooltip=item.hint or None,
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        ),
-                        label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
-                    ),
-                    on_click=lambda _, action=action: run(action),
-                    disabled=not item.enabled,
-                    height=36,
-                    data=action,
-                )
-            )
-    return items
+# A menu bar that draws nothing of its own: only its buttons show
+PLAIN_BAR = ft.MenuStyle(
+    bgcolor=ft.Colors.TRANSPARENT,
+    elevation=0,
+    padding=0,
+    shadow_color=ft.Colors.TRANSPARENT,
+)
+
+
+def menu_over(face: ft.Control, menu: ft.SubmenuButton, label: str = "") -> ft.Control:
+    """A menu whose button is `face`, any control (plain text in the title on a calculator's
+    skin, an icon in a panel's title), at `face`'s own size: `menu` (with no content of its own)
+    lies over it in a `PLAIN_BAR`, clipped to it, so a tap on `face` opens it. A Flet
+    `SubmenuButton`, not a `PopupMenuButton`: Back closes it with a new key (SDD-15 section 8.5),
+    and a popup's menu is a route Flet gives Python no way to close. A menu button is at least
+    64 by 48, so it is clipped, and `face` decides the size. A screen reader hears a button
+    named `label` (else the menu's tooltip): the menu's own button has no content to name it."""
+    menu.content = None
+    menu.style = ft.ButtonStyle(padding=0, shape=ft.RoundedRectangleBorder(radius=4))
+    bar = ft.MenuBar(controls=[menu], style=PLAIN_BAR, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+    stack = ft.Stack([face, ft.Container(bar, left=0, top=0, right=0, bottom=0)])
+    tip = menu.tooltip if isinstance(menu.tooltip, str) else ""
+    return ft.Semantics(content=stack, label=label or tip or None, button=True)
 
 
 def fill_cassim_menu(
