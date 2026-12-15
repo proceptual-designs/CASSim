@@ -1455,6 +1455,44 @@ def factor(raw: Raw) -> Raw:
     return sp.factor(raw)
 
 
+# Numbers up to this size are factored fully: two 15-digit primes take well under a second.
+# A larger one is factored only if what is left after dividing out its small primes is prime or
+# within this size; otherwise it stays as it is, where the handheld would run on for days.
+_FACTOR_FULLY_BELOW = 10**30
+_SMALL_PRIMES_BELOW = 2**16
+
+type PrimePowers = list[tuple[int, int]]
+
+
+def _prime_powers(n: int) -> PrimePowers | None:
+    """The prime powers of a whole number n >= 1, smallest prime first; None if too hard."""
+    if n < _FACTOR_FULLY_BELOW:
+        found = sp.factorint(n)
+    else:
+        found = {}
+        for part, power in sp.factorint(n, limit=_SMALL_PRIMES_BELOW).items():
+            if part < _FACTOR_FULLY_BELOW or sp.isprime(part):
+                for prime, inner in sp.factorint(part).items():
+                    found[prime] = found.get(prime, 0) + inner * power
+            else:
+                return None
+    return sorted((int(prime), int(power)) for prime, power in found.items())
+
+
+def prime_factors(raw: Raw) -> tuple[int, PrimePowers, PrimePowers] | None:
+    """`factor` of an exact rational number (Reference Guide, factor(rationalNumber)): its sign
+    and the prime powers of its numerator and denominator. None when there is nothing to
+    factor (not an exact rational, 0, ±1, or a prime) or the number is too hard to factor."""
+    if not raw.is_Rational or raw.is_zero or abs(raw) == 1:
+        return None
+    top, bottom = _prime_powers(abs(int(raw.p))), _prime_powers(int(raw.q))
+    if top is None or bottom is None:
+        return None
+    if not bottom and len(top) == 1 and top[0][1] == 1:
+        return None  # a prime is itself
+    return (-1 if raw.p < 0 else 1), top, bottom
+
+
 _QUADRATIC_DEGREE = 2
 
 

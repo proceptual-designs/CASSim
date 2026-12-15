@@ -38,11 +38,13 @@ class Unevaluated:
 class Shown:
     """A number that prints differently from its usual form: `0hFF`, `30°30'`, `2+1/3`.
 
-    Arithmetic and comparison use `value`; only printing uses `text`.
+    Arithmetic and comparison use `value`; only printing uses `text`, and `latex` in the 2D
+    display when it is given (the powers of `factor(360)`).
     """
 
     value: Value
     text: str
+    latex: str = ""
 
 
 @dataclass(frozen=True, slots=True)
