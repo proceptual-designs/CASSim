@@ -108,7 +108,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then the **divide** key: fraction; ctrl then the **square** key: square root; ctrl then **^**: nth root
 - shift then **+** or **−**: integral or derivative template
 - ctrl then **eˣ**: natural logarithm; ctrl then **10ˣ**: logarithm with a base
-- **(** comes with its **)**, the cursor between them; a typed **)** steps over a closing bracket that is already there, and a **)** with nothing to close puts a **(** at the start of the line
+- **(** comes with its **)**, the cursor between them; a typed **)** steps over a closing bracket that is already there, and a **)** with nothing to close puts a **(** at the start of the line; **del** deletes one bracket only, so `f(x+1)` becomes `f(x+1` and **)** closes it again (an empty **()** goes together)
 - ctrl then **(** or **)**: insert paired square or curly brackets
 - ctrl then **×**: insert paired quotes; shift then **divide**: insert `\`
 - ctrl then **(−)**: insert `Ans`; ctrl then **space**: insert `_`

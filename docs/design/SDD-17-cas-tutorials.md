@@ -167,7 +167,7 @@ The next target of the route glows with the accent ring the Scientific keys use:
 - a toolbar button, page tab or status word;
 - a dialog field, then its confirming button.
 
-For a `Type` step the glow follows the entry: the panel works out the next character or token still missing and lights a key that types it. If the entry has gone off the route (it is no longer a prefix of the target) the backspace key glows and the hint says what to delete. A student typing on a computer keyboard sees the same glow and may ignore it.
+For a `Type` step the glow follows the entry: the panel works out the next character or token still missing and lights a key that types it. Store, `:=`, is one token: on the Nspire ctrl then the templates key (▦) glows for it, and the lessons say so (Simon, 2026-12-16); `:` then `=` from a computer keyboard is the same entry. If the entry has gone off the route (it is no longer a prefix of the target) the backspace key glows and the hint says what to delete. A student typing on a computer keyboard sees the same glow and may ignore it.
 
 `Point` steps mark the place on the graph with a ring and accept a tap within a tolerance in pixels.
 
