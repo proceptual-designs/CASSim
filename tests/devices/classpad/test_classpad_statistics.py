@@ -464,3 +464,71 @@ def test_the_stat_editor_keeps_full_values_under_a_rounding_number_format() -> N
     assert app.area.pairs[-1].full == "1.23456"
     report = model.calculate(app.stat.editor, model.ONE_VARIABLE, {"xlist": "list1"})
     assert dict(report.rows)["Σx"] != "9.12"  # 9.12456, shown by Statistics' own rounding
+
+
+def test_a_reopened_document_keeps_the_stat_editors_change_over_mains() -> None:
+    """Review fix: the saved lists were stored before Main's entries ran again, so Main's
+    `{1,2,3}⇒list1` undid a later Stat Editor change on reopening (FR-DOC-010)."""
+    app = started()
+    type_entry(app, "{1,2,3}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, 1)
+    type_cell(app, "5")
+    text = app._dump("Data")
+    again = started({})
+    asyncio_load(again, text)
+    assert again.stat.editor.items["list1"] == ["1", "5", "3"]
+    type_entry(again, "list1")
+    assert again.area.pairs[-1].text == "{1,5,3}"
+
+
+def test_a_list_main_changed_after_the_stat_editor_is_kept() -> None:
+    """The lists kept are the engine's when saved, even when Statistics was not opened again
+    after Main changed one."""
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    type_cell(app, "4")
+    app.show_app("main")
+    run(app)
+    type_entry(app, "{7,8}=>list1")
+    text = app._dump("Data")
+    assert json.loads(text)["statistics"]["lists"]["list1"] == ["7", "8"]
+    again = started({})
+    asyncio_load(again, text)
+    type_entry(again, "list1")
+    assert again.area.pairs[-1].text == "{7,8}"
+
+
+def test_a_reopened_sequence_and_sheet_can_use_mains_variables() -> None:
+    """Review fix: the sequences were compiled and the sheet worked out before Main's entries
+    ran again, so a formula using Main's variable failed (FR-DOC-010)."""
+    from cassim.devices.classpad import sequence_editor as seq_model  # noqa: PLC0415
+    from cassim.devices.classpad.ui.app import SEQ_APP, SHEET_APP  # noqa: PLC0415
+
+    app = started()
+    type_entry(app, "2=>r")
+    app.show_app(SEQ_APP)
+    run(app)
+    view = app.seq
+    view.boxes[seq_model.RECURSIVE, 0, -1].value = "r·aₙ"
+    view.focus = (0, -1)
+    view.exe()
+    run(app)
+    assert view.editor.recursive[0].compiled is not None
+    app.show_app(SHEET_APP)
+    run(app)
+    app.sheet.cursor.go((0, 0))
+    app.sheet.line.value = "=r+1"
+    app.sheet.exe()
+    run(app)
+    assert app.sheet.sheet.cells[0, 0].shown == "3"
+    text = app._dump("Data")
+    again = started({})
+    shell: Any = again.shell
+    before = len(shell.notices)
+    asyncio_load(again, text)
+    assert len(shell.notices) == before  # no Invalid data type
+    assert again.seq.editor.recursive[0].compiled is not None
+    assert again.sheet.sheet.cells[0, 0].shown == "3"
