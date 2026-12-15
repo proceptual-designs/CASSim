@@ -172,6 +172,23 @@ def test_a_med_box_uses_the_school_quartiles_and_can_show_outliers() -> None:
     assert max(x for x, _ in found[1].points) < whisker_end
 
 
+def test_a_med_box_with_a_scatter_sits_at_the_top_above_its_points() -> None:
+    """Check 5 AH8: a MedBox drawn with a Scatter sits near the top of the window, above the
+    scatter's points; the window is the scatter's (FR-STAT-005)."""
+    data = columns(list1=[1, 2, 3, 4, 5, 40], list2=[2, 3, 4, 5], list3=[2, 3, 4, 5])
+    box = graphs.StatGraph(draw=True, kind=graphs.MED_BOX)
+    scatter = graphs.StatGraph(draw=True, xlist="list2", ylist="list3")
+    plot = graphs.Plot(graphs.gather([box, scatter], data))
+    found = shapes(plot.scene(300, 200))
+    assert plot.window is not None
+    assert (plot.window.y_min, plot.window.y_max) == pytest.approx((1.4, 5.6))
+    frame, _lines, marks = found
+    assert isinstance(frame, Box)
+    assert isinstance(marks, Dots)
+    assert frame.y + frame.height < min(y for _, y in marks.points)  # above every point
+    assert frame.y + frame.height < 20  # in the top tenth
+
+
 def test_npplot_ndist_and_broken_draw() -> None:
     data = columns(list1=[1, 2, 2, 3, 4, 6])
     for kind, wanted in ((graphs.NP_PLOT, Dots), (graphs.N_DIST, Polyline)):

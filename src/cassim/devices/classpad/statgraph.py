@@ -56,6 +56,7 @@ _COLOURS = 5  # StatGraph1 to 5 in the Graph Editor's five colours, then round a
 _MARGIN = 0.1  # the window's x margin past the data, each side, as a share of its range (AH3)
 _Y_MARGIN = 0.2  # and its y margin (check 5 AH3: 2 to 9 gives ymin 0.6 and ymax 10.4)
 _BOX_HEIGHT = 0.5  # a MedBox's box, as a share of its band
+_SHARED_BAND = 0.1  # the boxes' share of the window with other graphs (a guess, AH8)
 
 
 @dataclass
@@ -296,7 +297,6 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
     and 20% of the y range past the data (check 5 AH3), with its scales."""
     xs: list[float] = []
     ys: list[float] = []
-    banded = False
     for item in drawn:
         kind = item.graph.kind
         if kind in BINNED:
@@ -308,7 +308,6 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
             ys.extend([0.0, *(count for _, _, count in bins)])
         elif kind == MED_BOX:
             xs.extend(item.xs)
-            banded = True
         elif kind == NP_PLOT:
             xs.extend(item.xs)
             ys.extend(_z_scores(len(item.xs)))
@@ -332,8 +331,6 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
             y_min = -(high - low) * _Y_MARGIN or -1.0  # the bars stand on the x axis
     else:
         y_min, y_max = 0.0, 1.0
-    if banded and ys:  # boxes share the screen with other graphs: they go under them
-        y_min -= (y_max - y_min) * 0.5
     window = Window(x_min, x_max, y_min, y_max)
     return window, Scales(_scale(x_min, x_max), _scale(y_min, y_max))
 
@@ -449,11 +446,12 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
 
 
 def _band(index: int, count: int, window: Window, *, only: bool) -> tuple[float, float]:
-    """The y range a MedBox draws in: the window split among the boxes, top to bottom; under
-    the other graphs (the lower third) when there are some."""
+    """The y range a MedBox draws in: the window split among the boxes, top to bottom; with
+    other graphs, the top tenth, in the window's margin above their data (check 5 AH8: the
+    box sits near the top, above a scatter's points; its height is a guess)."""
     top, bottom = window.y_max, window.y_min
     if not only:
-        top = bottom + (top - bottom) / 3
+        bottom = top - (top - bottom) * _SHARED_BAND
     size = (top - bottom) / count
     return top - (index + 1) * size, top - index * size
 
