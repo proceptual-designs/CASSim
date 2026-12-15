@@ -574,8 +574,8 @@ class SpreadsheetView:
 
     def calculate(self, command: str) -> None:
         """Calc ▸ One-Variable, Two-Variable or a regression on the selected range's columns
-        (p. 237): the results shown, and a regression drawn over the data's scatter (p. 234).
-        The device asks in a wizard first, its ranges filled in from the selection [TBC, AM]."""
+        (p. 237): the results only, with no wizard first (ClassPad check 5 AM4) and no graph
+        drawn for a regression (AM5)."""
         start, end = self.cursor.selection()
         try:
             data = charts.columns_of(self.sheet, start, end)
@@ -583,13 +583,6 @@ class SpreadsheetView:
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
-        if report.curve is not None:
-            xs, ys = (tuple(map(float, column)) for column in data[:2])
-            size = min(len(xs), len(ys))
-            graph = charts.graphs.StatGraph(draw=True)
-            drawn = charts.graphs.Drawn(1, graph, xs[:size], ys[:size])
-            self.plot = charts.graphs.Plot([drawn], curve=report.curve)
-            self.kind = ""
         self.report = report
         if not self.host.device:
             report_dialog(self.host, report, [("OK", self.close_report)], self._forget_report)

@@ -328,9 +328,7 @@ def test_the_graph_window_and_calc_in_the_app() -> None:
     view.menu("calc:Linear Reg")
     assert view.report is not None
     assert dict(view.report.rows)["a"].strip() == "2"
-    assert isinstance(view.plot, Plot)
-    assert view.plot.curve is not None
-    assert view.plot.curve(4) == 9
+    assert view.plot is None  # check 5 AM5: the results only, no graph
     view.press(kb.Key("EXE", action=kb.EXE))
     assert view.report is None
     type_cell(app, "A4", "x")
