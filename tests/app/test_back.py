@@ -995,3 +995,24 @@ def test_the_noether_closes_a_graphs_tool_then_its_entry_line() -> None:
     assert not app.shell.close_topmost()
     for task in page.tasks:
         task.close()
+
+
+def test_the_noether_tucks_the_tutorials_box_before_the_page_under_it() -> None:
+    """The box over the handheld covers the page: Back slides it away first, so esc never
+    changes what the student cannot see (the entry line a lesson's next step needs)."""
+    app, page = handheld_app()
+    state = app.state
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.entry_shown = True
+    frame = app.tutorials.frame
+    frame.place(beside=False, width=360, height=600, cover=300)
+    frame.visible = True
+    assert app.shell.close_topmost()
+    assert not frame.revealed
+    assert graphs.entry_visible
+    assert app.shell.close_topmost()
+    assert not graphs.entry_visible
+    for task in page.tasks:
+        task.close()
