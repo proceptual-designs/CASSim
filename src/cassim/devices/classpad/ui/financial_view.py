@@ -65,6 +65,8 @@ class FinancialView:
         self.tab = CALCULATION
         self.focus = ""  # the box the cursor is in
         self.message = ""  # the Help pane's message after a box needed was found empty
+        self.helped = ""  # the Help line kept from the page before, until a box is selected
+        self.last_help = ""  # the Help line of the box selected last
         self.boxes: dict[str, ft.TextField] = {}
         self.boxes_for: model.Page | None = None  # the page the boxes were made for
         self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
@@ -156,9 +158,10 @@ class FinancialView:
         the message after a box needed was found empty."""
         if self.message:
             return self.message
+        if self.helped:  # another page's line, until a box here is selected (check 5 AO10)
+            return self.helped
         names = [box.name for box in page.calculation.boxes]
-        box = page.calculation.box(self.focus if self.focus in names else names[0])
-        return f"{box.shown_label}: {box.help}"
+        return _help(page.calculation.box(self.focus if self.focus in names else names[0]))
 
     def _menu_window(self, size: float) -> list[ft.Control]:
         """The Financial menu window, while there is no page: each calculation, to tap."""
@@ -211,8 +214,8 @@ class FinancialView:
     def _settings(self, page: model.Page, size: float) -> list[ft.Control]:
         theme = self.host.theme
         own = page.calculation.settings
-        if not own:
-            return [ft.Text("No settings for this calculation", size=size, color=theme.screen_text)]
+        if not own:  # the device's pane is empty (ClassPad check 5 AO10)
+            return []
         found: list[ft.Control] = []
         for name in own:  # each setting's choices, ● the one chosen (the device: a drop-down)
             found.append(ft.Text(model.SETTING_LABELS[name], size=size, color=theme.screen_text))
@@ -247,13 +250,17 @@ class FinancialView:
         self.boxes_for = page
         self.focus = page.calculation.boxes[0].name
         self.message = ""
+        self.helped, self.last_help = self.last_help, _help(page.calculation.boxes[0])
 
     # ---- typing -------------------------------------------------------------------------------
 
     def _focused(self, name: str) -> None:
         if name != self.focus:
             self.focus = name
-            self.message = ""
+            self.message = self.helped = ""
+            page = self.book.page
+            if page is not None:
+                self.last_help = _help(page.calculation.box(name))
             self.host.refresh()
 
     def _typed(self, name: str, text: str | None) -> None:
@@ -480,6 +487,10 @@ class FinancialView:
         self.boxes_for = None
         self.tab = CALCULATION
         self.host.refresh()
+
+
+def _help(box: model.Box) -> str:
+    return f"{box.shown_label}: {box.help}"
 
 
 async def _focus(box: ft.TextField) -> None:

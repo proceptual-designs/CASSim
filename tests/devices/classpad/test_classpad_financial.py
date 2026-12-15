@@ -541,3 +541,34 @@ def test_mains_commands_do_not_follow_the_apps_payment_date() -> None:
     run(app)
     type_entry(app, "cmpdPmt(60,6,20000,0,12,12)")
     assert app.area.pairs[-1].text == "-386.6560306"
+
+
+def test_format_pane_settings_are_the_devices() -> None:
+    """ClassPad check 5 AO10: Compound Interest's Format pane is Odd Period then Payment Date,
+    Break-Even Point's is Profit Amount/Ratio then Break-Even Value (Quantity first), and a
+    calculation with no settings (Cash Flow) shows an empty pane."""
+    assert model.KINDS[model.COMPOUND].settings == (model.ODD, model.PAYMENT)
+    assert model.KINDS[model.BREAK_EVEN].settings == (model.PROFIT, model.BREAK_VALUE)
+    assert model.DEFAULTS[model.BREAK_VALUE] == "Quantity"
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin.show_tab("format")
+    assert [line for line in texts(app)][-2:] == ["Profit Amount/Ratio", "Break-Even Value"]
+    app.fin.add(model.CASH)
+    app.fin.show_tab("format")
+    app.fin.draw()
+    assert len(app.fin.body.controls) == 1  # the tabs' row only
+
+
+def test_help_keeps_the_page_befores_line_until_a_box_is_selected() -> None:
+    """ClassPad check 5 AO10: after a new page opens, Help still shows the last page's line;
+    selecting a box there shows that box's."""
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin._focused("VCU")
+    vcu = "VCU: " + model.KINDS[model.BREAK_EVEN].box("VCU").help
+    app.fin.add(model.SIMPLE)
+    app.fin.show_tab("help")
+    assert texts(app)[-1] == vcu
+    app.fin._focused("PV")
+    assert texts(app)[-1] == "PV: " + model.KINDS[model.SIMPLE].box("PV").help
