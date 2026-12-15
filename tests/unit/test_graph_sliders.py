@@ -417,3 +417,25 @@ def test_a_reopened_slider_does_not_undo_a_value_set_elsewhere() -> None:
     compiled = page.functions[0].compiled
     assert compiled is not None
     assert compiled(1.0) == 3.0
+
+
+def test_an_animation_tick_keeps_the_sliders_controls_so_a_long_press_can_stop_it() -> None:
+    """Phone check: each tick (0.4 s) built the slider again, which ended a long press (about
+    0.5 s) before it opened the slider's menu, so Stop animate was out of reach by touch."""
+    view = GraphsView(DARK, lambda action, arg: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graph_sliders.add(graphs, Slider("a", place=(0.5, 0.25)))
+    view.refresh(graphs, 600, 400)
+    first = [control for control in view._stack.controls if isinstance(control, ft.Container)]
+    graph_sliders.perform(graphs, "slider_animate:a")
+    graph_sliders.perform(graphs, "slider_tick")
+    view.refresh(graphs, 600, 400)
+    again = [control for control in view._stack.controls if isinstance(control, ft.Container)]
+    slider = next(control for control in again if control in first and control.left == 300)
+    box = cast("ft.Container", slider.content)
+    name, track, _ = cast("ft.Column", box.content).controls
+    assert cast("ft.Text", cast("ft.GestureDetector", name).content).value == "a =0."
+    assert cast("ft.Slider", track).value == 0.0
+    graphs.sliders[0].minimum = -10.0  # a setting changed: built again
+    view.refresh(graphs, 600, 400)
+    assert slider not in view._stack.controls

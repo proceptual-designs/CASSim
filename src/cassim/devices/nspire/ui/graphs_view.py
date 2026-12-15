@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import math
 import time
 from collections.abc import Callable, Sequence
@@ -145,6 +146,16 @@ def _span_text(value: float) -> str:
     return ("0" if text in ("", "-0") else text).replace("-", "−")
 
 
+@dataclasses.dataclass
+class _SliderControls:
+    """A slider's controls and what they were built for, all but its value."""
+
+    shape: object
+    placed: ft.Container
+    label: ft.Text
+    track: ft.Slider | None
+
+
 _SLIDER_STEPS = 1000  # more steps than this: the track moves freely, snapped on release
 
 
@@ -201,6 +212,10 @@ class GraphsView:
         self._stack = ft.Stack()
         self._drawing: ft.Stack | None = None
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
+        # Each slider's controls by its variable, kept while only its value changes: an
+        # animation tick rebuilt them, which ended a long press on a phone before it opened
+        # the slider's menu, so Stop animate could not be reached by touch
+        self._sliders: dict[str, _SliderControls] = {}
         self.rough = False  # a gesture or resize is going: draw the curves from a coarse mesh
         self._context_region = context_menu_region()
         # The page moves and scales the drawn plot itself while a pan or pinch goes (an
@@ -503,10 +518,11 @@ class GraphsView:
         region = (
             [self._region_cover()] if self.touch() and graph_tools.drawing_region(graphs) else []
         )
-        sliders = [self._slider(slider) for slider in graphs.sliders]
+        kept, self._sliders = self._sliders, {}
+        sliders = [self._slider(slider, kept) for slider in graphs.sliders]
         self._stack.controls = [self._isolated, *outer, *sliders, *opener, *region]
 
-    def _slider(self, slider: graph_sliders.Slider) -> ft.Control:
+    def _slider(self, slider: graph_sliders.Slider, kept: dict[str, _SliderControls]) -> ft.Control:
         """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
         box with `a =1.`, its track, and the ends under it; minimized, the name and value only.
         A drag on its name moves it; a right click or a long press opens its menu."""
@@ -517,6 +533,21 @@ class GraphsView:
         def caption(value: float) -> str:
             shown = graph_sliders.value_text(value, slider.digits)
             return f"{name} ={shown}" if slider.show_variable else shown
+
+        shape = (
+            dataclasses.replace(slider, value=0.0, animating=0),
+            scale,
+            self._width,
+            self._plot_height,
+            self.theme,
+        )
+        old = kept.get(name)
+        if old is not None and old.shape == shape:  # only the value moved: the same controls
+            old.label.value = caption(slider.value)
+            if old.track is not None:
+                old.track.value = slider.value
+            self._sliders[name] = old
+            return old.placed
 
         label = ft.Text(caption(slider.value), size=12 * scale, color=self.theme.screen_text)
         rows: list[ft.Control] = []
@@ -554,6 +585,7 @@ class GraphsView:
                 mouse_cursor=ft.MouseCursor.MOVE,
             )
         )
+        track: ft.Slider | None = None
         if not slider.minimized:
             span = slider.maximum - slider.minimum
             steps = round(span / slider.stride)
@@ -565,19 +597,18 @@ class GraphsView:
             def moved(event: ft.Event[ft.Slider]) -> None:
                 self._act("graphs", f"slider_value:{name}:{event.control.value or 0.0!r}")
 
-            rows.append(
-                ft.Slider(
-                    value=slider.value,
-                    min=slider.minimum,
-                    max=slider.maximum,
-                    divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
-                    width=width,
-                    active_color=self.theme.accent,
-                    on_change=moving,
-                    on_change_end=moved,
-                    label=f"{name} {{value}}",
-                )
+            track = ft.Slider(
+                value=slider.value,
+                min=slider.minimum,
+                max=slider.maximum,
+                divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
+                width=width,
+                active_color=self.theme.accent,
+                on_change=moving,
+                on_change_end=moved,
+                label=f"{name} {{value}}",
             )
+            rows.append(track)
             if slider.show_scale:
                 ends = (slider.minimum, slider.maximum)
                 rows.append(
@@ -596,6 +627,7 @@ class GraphsView:
                 )
         placed.left = slider.place[0] * self._width
         placed.top = slider.place[1] * self._plot_height
+        self._sliders[name] = _SliderControls(shape, placed, label, track)
         return placed
 
     def _region_cover(self) -> ft.Control:
