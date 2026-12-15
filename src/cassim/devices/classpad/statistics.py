@@ -667,7 +667,7 @@ SETGRAPH_MENU = (
     Choice("Setting...", "graph_setting"),
     *(Choice(f"StatGraph{n}", f"graph_toggle:{n}", rule=n == 1) for n in range(1, 10)),
     Choice("Graph Function", rule=True),
-    Choice("Previous Reg"),
+    Choice("Previous Reg", "previous_reg"),
 )
 DIAMOND_MENU = (Choice("Stat Window Auto"),)
 MENUS = (("Edit", EDIT_MENU), ("Calc", CALC_MENU), ("SetGraph", SETGRAPH_MENU), ("◆", DIAMOND_MENU))

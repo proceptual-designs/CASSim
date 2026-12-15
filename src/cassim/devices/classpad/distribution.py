@@ -4,8 +4,8 @@ slice 8h).
 Calc ▸ Distribution and Calc ▸ Inv. Distribution open a wizard: a command chosen from a list,
 then its boxes, then its results with the boxes' values after them, and a graph of the region
 (user's guide pp. 139-149; How Do I pp. 97-105; Examples booklet 0709-0714). The labels and the
-examples are the guide's; the defaults, the error wording, the inverse t, χ² and F tails and the
-graphs' windows are a guess (simulator-todo AI).
+examples are the guide's; the empty boxes, the error wording, the inverse tails and the bars are
+the emulator's (ClassPad check 5, rows AI); the continuous graphs' windows are a guess.
 
 The continuous distributions are `densities` (`math` only: the browser's UI has no mpmath); the
 discrete ones are worked out here from their terms, in floating point (each term from `lgamma`,
@@ -30,8 +30,9 @@ from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Segments, 
 DISTRIBUTION, INVERSE = "Distribution", "Inv. Distribution"
 COMMAND = "command"  # the first page's box
 INFINITY, MINUS_INFINITY = "∞", "-∞"
-TAILS = ("Left", "Right", "Center")  # Inverse Normal CD's Tail setting (p. 145)
-_ERROR = "Invalid data"
+TAILS = ("Center", "Left", "Right")  # Inverse Normal CD's Tail setting (p. 145; AI2)
+_ERROR = "Stat Calculation"  # the emulator's message for a box that will not do (AI8)
+DOMAIN = "Domain"  # a sample or success count above the population (AI8)
 _MANY = 60  # a discrete distribution with more values than this is drawn in part
 _FAINT = 1e-4  # a bar this share of the tallest or less is not drawn (a guess, AI)
 _BARS = 500  # at most this many bars each side of the mode
@@ -49,20 +50,20 @@ class Command:
     short: str
 
 
-_X, _LOWER, _UPPER = ("x", "x", "0"), ("lower", "Lower", "0"), ("upper", "Upper", "1")
-_C_LOWER = ("lower", "Lower", MINUS_INFINITY)  # Normal CD's Lower shows -∞ (Ex 0710)
+# Every box starts empty but σ 1 and μ 0 (check 5 AI2)
+_X, _LOWER, _UPPER = ("x", "x", ""), ("lower", "Lower", ""), ("upper", "Upper", "")
 _SIGMA, _MU = ("sigma", "σ", "1"), ("mu", "μ", "0")
-_DF, _NDF, _DDF = ("df", "df", "1"), ("ndf", "n:df", "1"), ("ddf", "d:df", "1")
-_TRIALS, _POS = ("trials", "Numtrial", "1"), ("pos", "pos", "0.5")
-_LAMBDA, _PROB = ("lam", "λ", "1"), ("prob", "prob", "0.5")
-_HYPER = (("n", "n", "1"), ("big_m", "M", "1"), ("big_n", "N", "1"))
+_DF, _NDF, _DDF = ("df", "df", ""), ("ndf", "n:df", ""), ("ddf", "d:df", "")
+_TRIALS, _POS = ("trials", "Numtrial", ""), ("pos", "pos", "")
+_LAMBDA, _PROB = ("lam", "λ", ""), ("prob", "prob", "")
+_HYPER = (("n", "n", ""), ("big_m", "M", ""), ("big_n", "N", ""))
 
 # Calc ▸ Distribution's list, in the guide's order (pp. 145-147)
 DISTRIBUTIONS: tuple[Command, ...] = (
     Command("Normal PD", (_X, _SIGMA, _MU), "NormPD"),
-    Command("Normal CD", (_C_LOWER, _UPPER, _SIGMA, _MU), "NormCD"),
+    Command("Normal CD", (_LOWER, _UPPER, _SIGMA, _MU), "NormCD"),
     Command("Student's t PD", (_X, _DF), "TPD"),
-    Command("Student's t CD", (_C_LOWER, _UPPER, _DF), "TCD"),
+    Command("Student's t CD", (_LOWER, _UPPER, _DF), "TCD"),
     Command("χ² PD", (_X, _DF), "ChiPD"),
     Command("χ² CD", (_LOWER, _UPPER, _DF), "ChiCD"),
     Command("F PD", (_X, _NDF, _DDF), "FPD"),
@@ -71,15 +72,15 @@ DISTRIBUTIONS: tuple[Command, ...] = (
     Command("Binomial CD", (_LOWER, _UPPER, _TRIALS, _POS), "BinomialCD"),
     Command("Poisson PD", (_X, _LAMBDA), "PoissonPD"),
     Command("Poisson CD", (_LOWER, _UPPER, _LAMBDA), "PoissonCD"),
-    Command("Geometric PD", (("x", "x", "1"), _POS), "GeoPD"),
-    Command("Geometric CD", (("lower", "Lower", "1"), _UPPER, _POS), "GeoCD"),
+    Command("Geometric PD", (_X, _POS), "GeoPD"),
+    Command("Geometric CD", (_LOWER, _UPPER, _POS), "GeoCD"),
     Command("Hypergeometric PD", (_X, *_HYPER), "HypergeoPD"),
     Command("Hypergeometric CD", (_LOWER, _UPPER, *_HYPER), "HypergeoCD"),
 )
 # Calc ▸ Inv. Distribution's list (p. 147)
 INVERSES: tuple[Command, ...] = (
     Command(
-        "Inverse Normal CD", (("tail", "Tail setting", "Left"), _PROB, _SIGMA, _MU), "InvNormCD"
+        "Inverse Normal CD", (("tail", "Tail setting", "Center"), _PROB, _SIGMA, _MU), "InvNormCD"
     ),
     Command("Inverse t CD", (_PROB, _DF), "InvTCD"),
     Command("Inverse χ² CD", (_PROB, _DF), "InvChiCD"),
@@ -249,7 +250,7 @@ def geometric(pos: Fraction) -> Discrete:
 
 def hypergeometric(sample: int, successes: int, population: int) -> Discrete:
     if not sample <= population or not successes <= population:
-        raise ValueError(_ERROR)
+        raise ValueError(DOMAIN)
     whole = _log_choose(population, sample)
     low, high = max(0, sample + successes - population), min(sample, successes)
 
@@ -290,6 +291,7 @@ class Region:
     point: float | None = None
     caption: str = ""  # the line at the top (`p=0.6914624 Lower=-∞ Upper=0.5`)
     outside: bool = False  # shade both tails, outside `lower` to `upper` (a ≠ test)
+    fixed: bool = False  # the window is not widened to show a bound past it (a test, AJ7)
 
 
 @dataclass(frozen=True)
@@ -329,11 +331,11 @@ def _worked(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region
     if name.endswith("PD"):
         x = _whole(v["x"])
         prob = found.total(x, x)
-        caption = f"p={shown(prob)}"
-        return [("prob", shown(prob))], Region(None, found, found.span(), x, x, x, caption)
+        # no caption: the graph opens in trace at x, `xc=3  Fc=0.2149908` (check 5 AI7)
+        return [("prob", shown(prob))], Region(None, found, found.span(), x, x, x)
     lower, upper = _whole(v["lower"]), _whole(v["upper"])
     prob = found.total(lower, upper)
-    caption = f"p={shown(prob)} Lower={lower} Upper={upper}"
+    caption = f"p={shown(prob)}"  # the bounds are not shown (check 5 AI7)
     return [("prob", shown(prob))], Region(None, found, found.span(), lower, upper, None, caption)
 
 
@@ -357,19 +359,23 @@ def _normal(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region
                 ("z Up", _bound((upper - mu) / sigma))]  # fmt: skip
         caption = f"p={shown(prob)} Lower={_bound(lower)} Upper={_bound(upper)}"
         return rows, Region(density, None, window, lower, upper, caption=caption)
-    tail, prob = v.get("tail", "Left"), float(_chance(v["prob"]))
-    if not 0 < prob < 1:
-        raise ValueError(_ERROR)
+    tail, prob = v.get("tail", "Center"), float(_chance(v["prob"]))
+
+    def inverse(area: float) -> float:
+        """Prob 0 and 1 are -∞ and ∞, not an error (check 5 AI8)."""
+        if area <= 0:
+            return -math.inf
+        return math.inf if area >= 1 else dist.inv_norm(area, mu, sigma)
+
     if tail == "Center":
-        x1 = dist.inv_norm((1 - prob) / 2, mu, sigma)
-        x2 = dist.inv_norm((1 + prob) / 2, mu, sigma)
-        caption = f"x1={shown(x1)} x2={shown(x2)}"
-        rows = [("x₁InvN", shown(x1)), ("x₂InvN", shown(x2))]
+        x1, x2 = (mu, mu) if prob == 0 else (inverse((1 - prob) / 2), inverse((1 + prob) / 2))
+        caption = f"x1={_bound(x1)} x2={_bound(x2)}"
+        rows = [("x₁InvN", _bound(x1)), ("x₂InvN", _bound(x2))]
         return rows, Region(density, None, window, x1, x2, caption=caption)
-    x1 = dist.inv_norm(prob if tail == "Left" else 1 - prob, mu, sigma)
+    x1 = inverse(prob if tail == "Left" else 1 - prob)
     lower, upper = (-math.inf, x1) if tail == "Left" else (x1, math.inf)
-    region = Region(density, None, window, lower, upper, caption=f"x1={shown(x1)}")
-    return [("x₁InvN", shown(x1))], region
+    region = Region(density, None, window, lower, upper, caption=f"x1={_bound(x1)}")
+    return [("x₁InvN", _bound(x1))], region
 
 
 def _continuous(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region]:
@@ -429,17 +435,20 @@ class Graph:
     def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
         region = self.region
         x_min, x_max = region.window
-        if region.discrete is not None:
-            x_min, x_max = x_min - 0.5, x_max + 0.5
+        if region.discrete is not None:  # the bar for k stands on [k, k + 1] (check 5 AI7)
+            x_min, x_max = x_min - 0.5, x_max + 1.5
         for bound in (region.lower, region.upper, region.point):  # a bound past the window
-            if bound is not None and math.isfinite(bound):
+            if bound is not None and math.isfinite(bound) and not region.fixed:
                 x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
         tallest = self._tallest(x_min, x_max)
         y_max = tallest * 1.25 or 1.0
-        window = Window(x_min, x_max, -y_max * 0.08, y_max)
+        foot = 0.2 if region.discrete is not None and region.point is not None else 0.08
+        window = Window(x_min, x_max, -y_max * foot, y_max)  # a trace's readout under the axis
         viewport = Viewport(window, width, height)
         scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(0, y_max))
-        shapes = self._discrete(viewport) if region.discrete else self._density(viewport)
+        shapes = (
+            self._discrete(viewport, label_size) if region.discrete else self._density(viewport)
+        )
         if region.caption:
             shapes.append(Label(width - 4, 2, region.caption, label_size, "ink", Align.RIGHT))
         layers = (axes(viewport, scales, label_size=label_size), Layer("curves", tuple(shapes)))
@@ -479,22 +488,32 @@ class Graph:
         shapes.extend(sample_function(density, viewport, stroke=stroke))
         return shapes
 
-    def _discrete(self, viewport: Viewport) -> list[Shape]:
+    def _discrete(self, viewport: Viewport, label_size: float) -> list[Shape]:
+        """The bars, each standing on [k, k + 1] and shaded alike, the CD's range no
+        differently; a PD's graph opens in trace at its x: a cursor on top of x's bar and
+        the readout `xc=3  Fc=0.2149908` at the foot (check 5 AI7)."""
         region, window = self.region, viewport.window
+        width, height = viewport.width, viewport.height
         found = region.discrete
         assert found is not None
         low, high = found.span()
         shapes: list[Shape] = []
         for k in range(low, high + 1):
-            left, base = window.to_screen(k - 0.4, 0, viewport.width, viewport.height)
-            right, top = window.to_screen(
-                k + 0.4, float(found.term(k)), viewport.width, viewport.height
-            )
-            inside = region.lower <= k <= region.upper
-            if inside:
-                corners = ((left, base), (right, base), (right, top), (left, top))
-                shapes.append(Fill(corners, "curve1", 0.5))
+            left, base = window.to_screen(k, 0, width, height)
+            right, top = window.to_screen(k + 1, float(found.term(k)), width, height)
+            corners = ((left, base), (right, base), (right, top), (left, top))
+            shapes.append(Fill(corners, "curve1", 0.25))
             shapes.append(Box(left, top, right - left, base - top, Stroke("curve1", 1)))
+        if region.point is not None:
+            k = int(region.point)
+            x, y = window.to_screen(k + 0.5, float(found.term(k)), width, height)
+            arm = 6.0
+            cross = ((x - arm, y), (x + arm, y), (x, y - arm), (x, y + arm))
+            shapes.append(Segments(cross, Stroke("curve2", 2)))
+            foot = height - label_size - 2
+            shapes.append(Label(4, foot, f"xc={k}", label_size, "ink"))
+            readout = f"Fc={shown(found.total(k, k))}"
+            shapes.append(Label(width - 4, foot, readout, label_size, "ink", Align.RIGHT))
         return shapes
 
 

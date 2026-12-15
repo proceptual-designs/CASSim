@@ -56,7 +56,18 @@ def test_each_commands_boxes() -> None:
     assert labels("F CD") == ["Lower", "Upper", "n:df", "d:df"]
     assert labels("Inverse Normal CD") == ["Tail setting", "prob", "σ", "μ"]
     normal = {f.name: f.default for f in dist.fields("Normal CD")}
-    assert (normal["lower"], normal["sigma"], normal["mu"]) == ("-∞", "1", "0")
+    assert normal == {"lower": "", "upper": "", "sigma": "1", "mu": "0"}
+
+
+def test_every_box_starts_empty_but_sigma_and_mu() -> None:
+    """ClassPad check 5 AI2: only σ 1 and μ 0 are filled; Inverse Normal CD's Tail setting
+    comes first, Center by default, then Left and Right (FR-STAT-004)."""
+    for command in (*dist.DISTRIBUTIONS, *dist.INVERSES):
+        for box in dist.fields(command.name):
+            wanted = {"sigma": "1", "mu": "0", "tail": "Center"}.get(box.name, "")
+            assert box.default == wanted, (command.name, box.name)
+    tail = dist.fields("Inverse Normal CD")[0]
+    assert [value for value, _ in tail.choices] == ["Center", "Left", "Right"]
     kept = dist.fields("Normal CD", {"upper": "2"})
     assert kept[1].default == "2"  # what was typed comes back
 
@@ -145,13 +156,27 @@ def test_the_boxes_values_follow_the_results() -> None:
         ("Binomial PD", {"x": "1.5", "trials": "10", "pos": "0.4"}),
         ("Binomial PD", {"x": "1", "trials": "10", "pos": "1.4"}),
         ("Poisson PD", {"x": "1", "lam": "x"}),
-        ("Inverse Normal CD", {"tail": "Left", "prob": "1", "sigma": "1", "mu": "0"}),
-        ("Hypergeometric PD", {"x": "1", "n": "30", "big_m": "8", "big_n": "20"}),
     ],
 )
 def test_a_box_that_will_not_do(name: str, values: dict[str, str]) -> None:
-    with pytest.raises(ValueError, match="Invalid data"):
+    """ClassPad check 5 AI8: pos 1.4, x 1.5 and σ 0 are "Stat Calculation" (FR-STAT-004)."""
+    with pytest.raises(ValueError, match=r"^Stat Calculation$"):
         dist.calculate(name, values)
+
+
+def test_more_drawn_than_there_are_is_a_domain_error() -> None:
+    """ClassPad check 5 AI8: Hypergeometric PD x 1, n 12, M 5, N 10 is "Domain"."""
+    with pytest.raises(ValueError, match=r"^Domain$"):
+        dist.calculate("Hypergeometric PD", {"x": "1", "n": "12", "big_m": "5", "big_n": "10"})
+
+
+def test_inverse_normal_of_prob_1_is_infinite_not_an_error() -> None:
+    """ClassPad check 5 AI8: Center gives -∞ and ∞, Left gives ∞ (and DispStat shows it)."""
+    centre = rows("Inverse Normal CD", tail="Center", prob="1", sigma="1", mu="0")
+    assert (centre["x₁InvN"], centre["x₂InvN"]) == ("-∞", "∞")
+    assert rows("Inverse Normal CD", tail="Left", prob="1", sigma="1", mu="0")["x₁InvN"] == "∞"
+    assert rows("Inverse Normal CD", tail="Right", prob="1", sigma="1", mu="0")["x₁InvN"] == "-∞"
+    assert rows("Inverse Normal CD", tail="Left", prob="0", sigma="1", mu="0")["x₁InvN"] == "-∞"
 
 
 # ---- the graphs --------------------------------------------------------------------------------
@@ -178,9 +203,26 @@ def test_a_pd_marks_its_x_and_a_discrete_one_shades_its_bars() -> None:
     found = shapes(dist.calculate("Normal PD", {"x": "1", "sigma": "1", "mu": "0"}))
     assert any(isinstance(s, Segments) for s in found)
     assert not any(isinstance(s, Fill) for s in found)
-    bars = dist.calculate("Binomial CD", {"lower": "2", "upper": "4", "trials": "10", "pos": ".4"})
+
+
+def test_a_binomial_graph_stands_each_bar_on_k_to_k_plus_1() -> None:
+    """ClassPad check 5 AI7 (FR-STAT-004): every bar is shaded alike, the CD's range no
+    differently, and the bar for k stands on [k, k + 1]; the CD's caption is p alone, and a
+    PD's graph opens in trace at x with the readout `xc=3  Fc=0.2149908`."""
+    bars = dist.calculate("Binomial CD", {"lower": "0", "upper": "6", "trials": "10", "pos": ".4"})
     found = shapes(bars)
-    assert len([s for s in found if isinstance(s, Fill)]) == 3  # 2, 3 and 4
+    fills = [s for s in found if isinstance(s, Fill)]
+    assert len(fills) == 11  # 0 to 10, each alike
+    assert len({(f.colour, f.opacity) for f in fills}) == 1
+    widths = {round(max(x for x, _ in f.points) - min(x for x, _ in f.points), 6) for f in fills}
+    assert len(widths) == 1  # touching: each is one unit wide
+    first, second = fills[0].points, fills[1].points
+    assert math.isclose(max(x for x, _ in first), min(x for x, _ in second))
+    assert [s.text for s in found if isinstance(s, Label)] == ["p=0.9452381"]
+    pd = dist.calculate("Binomial PD", {"x": "3", "trials": "10", "pos": "0.4"})
+    labels = [s.text for s in shapes(pd) if isinstance(s, Label)]
+    assert labels == ["xc=3", "Fc=0.2149908"]
+    assert any(isinstance(s, Segments) for s in shapes(pd))  # the trace cursor
 
 
 def test_only_inverse_normal_of_the_inverses_has_a_graph() -> None:
@@ -219,6 +261,7 @@ def test_the_wizard_in_computer_view_and_its_graph() -> None:
     second = page.dialogs[-1]
     assert second.title.value == "Distribution: Normal CD"
     boxes = {b.label: b for b in second.content.controls if hasattr(b, "label")}
+    boxes["Lower"].value = "-∞"
     boxes["Upper"].value = "2"
     second.actions[-1].on_click(None)
     report = app.stat.report
@@ -241,7 +284,7 @@ def test_a_box_that_will_not_do_stays_in_the_dialog() -> None:
     boxes["λ"].value = "-1"
     dialog.actions[-1].on_click(None)
     assert app.stat.report is None
-    assert dialog.content.controls[-1].value == "Invalid data"
+    assert dialog.content.controls[-1].value == "Stat Calculation"
 
 
 def test_the_wizard_on_the_handhelds_screen() -> None:
@@ -252,6 +295,7 @@ def test_the_wizard_on_the_handhelds_screen() -> None:
     form.on_press("OK")  # Next >>: Inverse Normal CD, the first
     boxes: Any = app.screen_form
     assert boxes.hint == "Inverse Normal CD"
+    boxes.set("tail", "Left")
     boxes.set("prob", "0.7")
     boxes.set("sigma", "2")
     boxes.set("mu", "35")
@@ -352,3 +396,62 @@ def test_a_wide_or_long_discrete_distribution_is_quick(
     assert result.region is not None
     assert shapes(result)
     assert time.perf_counter() - began < 2
+
+
+def card_buttons(app: ClassPadApp) -> dict[str, Any]:
+    """The results' buttons on the screen, by label."""
+    card: Any = app.stat.report_box.content
+    row = card.content.controls[-1]
+    return {button.content: button for button in row.controls}
+
+
+def test_on_the_screen_calc_is_one_wizard_with_type_next_and_back() -> None:
+    """ClassPad check 5 AI1, AI2 (FR-STAT-004): a first page with Type (Test, Interval,
+    Distribution, Inv. Distribution: a choice swaps the command list in place), the command
+    and Next >>; the boxes with << Back and Next >>, and the results with << Back. Back then
+    Next keeps what was typed; another command shows empty boxes again."""
+    app = stat_app("handheld")
+    form: Any = app.stat.open_distribution(dist.DISTRIBUTION)
+    assert form.buttons == ("Next >>",)
+    assert [(f.name, f.default) for f in form.fields] == [
+        ("type", "Distribution"), ("command", "Normal PD"),
+    ]  # fmt: skip
+    assert [value for value, _ in form.fields[0].choices] == [
+        "Test", "Interval", "Distribution", "Inv. Distribution",
+    ]  # fmt: skip
+    form.set("type", "Test")
+    assert (form.title, form.value("command")) == ("Test", "One-Sample Z-Test")
+    assert [f.name for f in form.fields] == ["type", "command", "data"]
+    form.set("type", "Inv. Distribution")
+    assert (form.title, form.value("command")) == ("Inv. Distribution", "Inverse Normal CD")
+    form.set("type", "Distribution")
+    form.set("command", "Binomial PD")
+    form.on_press("Next >>")
+    boxes: Any = app.screen_form
+    assert (boxes.hint, boxes.buttons) == ("Binomial PD", ("<< Back", "Next >>"))
+    boxes.set("x", "3")
+    boxes.set("trials", "10")
+    boxes.on_press("<< Back")
+    first: Any = app.screen_form
+    assert first.value("command") == "Binomial PD"
+    first.on_press("Next >>")
+    kept: Any = app.screen_form
+    assert (kept.value("x"), kept.value("trials"), kept.value("pos")) == ("3", "10", "")
+    kept.set("pos", "0.4")
+    kept.on_press("Next >>")
+    assert app.screen_form is None
+    report = app.stat.report
+    assert report is not None
+    assert dict(report.rows)["prob"] == "0.2149908"
+    buttons = card_buttons(app)
+    assert list(buttons) == ["<< Back", "Draw", "OK"]
+    buttons["<< Back"].on_click(None)
+    assert app.stat.report is None
+    again: Any = app.screen_form
+    assert (again.hint, again.value("pos")) == ("Binomial PD", "0.4")
+    again.on_press("<< Back")
+    start: Any = app.screen_form
+    start.set("command", "Poisson PD")
+    start.on_press("Next >>")
+    other: Any = app.screen_form
+    assert (other.value("x"), other.value("lam")) == ("", "")
