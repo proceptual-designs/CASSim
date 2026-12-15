@@ -62,7 +62,8 @@ def test_relative_references_move_and_absolute_ones_stay() -> None:
     assert model.moved("=$A1", 1, 11) == "=$A12"
     assert model.moved("=A$1", 1, 11) == "=B$1"
     assert model.moved("=A1+mean(A1:A3)", 0, 2) == "=A3+mean(A3:A5)"
-    assert model.moved("=A1", -1, 0) == "=#REF"
+    assert model.moved("=A1", -1, 0) == "=?1"  # check 5 AL5
+    assert model.moved("=A1", 0, -1) == "=A?"  # [TBC]
     assert model.moved("A1", 1, 1) == "A1"  # text is pasted as it is
 
 
@@ -139,6 +140,33 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     assert shown(app, "E4") == model.ERROR
     type_cell(app, "F1", '=cellif(B1>=5,"Big","Small","Small")')
     assert shown(app, "F1") == "Small"
+
+
+def test_pasted_references_move_as_in_excel() -> None:
+    """ClassPad check 5 AL5: C5:C8 = `=A1`, `=$A$1`, `=$A1`, `=A$1` pasted at C10 are `=A6`,
+    `=$A$1`, `=$A6`, `=A$1`; at B12 a column left, `=?8` and `=?$1` show #REF."""
+    app = opened()
+    view = app.sheet
+    type_cell(app, "A1", "1")
+    for row, entry in zip((5, 6, 7, 8), ("=A1", "=$A$1", "=$A1", "=A$1"), strict=True):
+        type_cell(app, f"C{row}", entry)
+    view._select((2, 4), (2, 7))
+    view.menu("copy")
+    view._select((2, 9), (2, 9))
+    view.menu("paste")
+    run(app)
+    entries = [view.sheet.cell((2, row)).entry for row in range(9, 13)]
+    assert entries == ["=A6", "=$A$1", "=$A6", "=A$1"]
+    view._select((1, 11), (1, 11))
+    view.menu("paste")
+    run(app)
+    entries = [view.sheet.cell((1, row)).entry for row in range(11, 15)]
+    assert entries == ["=?8", "=$A$1", "=$A8", "=?$1"]
+    assert [shown(app, f"B{row}") for row in range(12, 16)] == [model.REF, "1", "0", model.REF]
+    view._select((1, 11), (1, 11))
+    assert view.line.value == "=?8"  # the edit box writes the missing column `?`
+    type_cell(app, "D1", '=cellif(A1>2,"Big?","Small")')  # a ? in text is not a reference
+    assert shown(app, "D1") == "Small"
 
 
 def test_copy_paste_fill_and_delete() -> None:
