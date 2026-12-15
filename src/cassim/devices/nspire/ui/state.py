@@ -630,9 +630,11 @@ class AppState:
             link_for(problem.session).retain(sheets)
 
     def _open_sheet_wizard(self, sheet: Spreadsheet) -> None:
-        if sheet.wizard is not None and self.can_present():
+        """A dialog the sheet asks for (Stat Calculations, Generate Sequence), kept as the open
+        `form` so that a lesson can fill it, as a Calculator page's dialogs are."""
+        if sheet.wizard is not None and (self.can_present() or self.gate is not None):
             wizard, sheet.wizard = sheet.wizard, None
-            self.present(wizard)
+            self._show_wizard(wizard)
 
     def new_document(self) -> None:
         """A blank document with the current Document Settings, once any unsaved changes have

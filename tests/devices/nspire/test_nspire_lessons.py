@@ -30,6 +30,8 @@ def resolves(act: L.Act, state: AppState) -> None:
         case Fill(field):
             assert state.form is not None
             assert state.form.field(field)
+        case Tap(target) if target in N.SLIDER_TAPS:
+            assert N.bindings(act, state)  # the page has a slider to step
         case Tap(target):
             assert state.form is not None
             assert target == "OK"
@@ -253,3 +255,71 @@ def test_the_turning_point_bounds_can_be_set_by_clicking_the_graph() -> None:
         assert run.session.hint == ""  # not refused
     assert run.session.step == 2  # the minimum is marked: the step is done
     assert run.holds("point=(2,-9)")
+
+
+def _by_id(lesson_id: str) -> L.Lesson:
+    return next(lesson for lesson in N.LESSONS if lesson.id == lesson_id)
+
+
+def test_a_slider_dragged_to_the_value_finishes_the_step() -> None:
+    """Dragging the slider's track is free, like typing: the step's check reads the value, so
+    the drag finishes the step as the ▶ that Show me taps does (FR-FX-TUT-003)."""
+    lesson = _by_id("slider-family")
+    state, run = opened(lesson)
+    for act in (*lesson.steps[0].do, *lesson.steps[1].do):
+        run.perform(act)
+    assert run.session.step == 2
+    assert run.holds("slider:a=1")
+    state.run_action("graphs", "slider_value:a:1.4")  # part way: it snaps back to 1
+    assert (run.session.step, run.session.hint) == (2, "")
+    state.run_action("graphs", "slider_value:a:2")
+    assert run.session.step == 3
+    state.run(HANDHELD["enter"])  # another key is still refused
+    assert run.session.hint
+
+
+def test_a_list_menu_opened_from_a_menu_is_walked_by_its_numbers() -> None:
+    """Add X variable opens a second menu, the Problem's lists: the lesson's path goes on in it,
+    the keys choose it as on the device, and another list does not run."""
+    lesson = _by_id("box-plot-and-histogram")
+    state, run = opened(lesson)
+    state.press_keypad("ctrl")
+    state.press_keypad("right")
+    assert run.session.step == 1
+    path = ("Plot properties", "Add X variable", "time")
+    state.prepare()
+    assert N.menu_numbers(state, path) == ["2", "5", "2"]
+    for key in ("menu", "2", "5", "up", "enter"):  # (none), not time
+        state.press_keypad(key)
+    assert run.session.step == 1
+    assert run.session.hint == "Choose Plot properties ▸ Add X variable ▸ time from the menu."
+    for key in ("menu", "2", "5", "enter"):  # the list menu opens on the first list
+        state.press_keypad(key)
+    assert run.session.step == 2
+    assert run.holds("plot:x=time & plot:type=Dot Plot")
+
+
+def test_a_lesson_starts_with_its_lists_in_the_spreadsheet() -> None:
+    lesson = _by_id("linear-regression")
+    state, run = opened(lesson)
+    sheet = state.sheet
+    assert sheet is not None
+    assert [name for name, _, _ in sheet.columns[:3]] == ["hours", "score", None]
+    state.prepare()
+    assert run.holds("page=spreadsheet & cell:A1=1. & cell:B6=77.")
+    assert not run.holds("page=calculator")
+    assert not run.holds("cell:A1=2.")
+    assert not run.holds("plot:x=hours")  # not a Data & Statistics page
+
+
+def test_the_checker_knows_the_new_checks_and_lists() -> None:
+    """Decision 0050: a tutorial file's checks and start lists are read against Noether."""
+    check, data = N.VOCABULARY.check, N.VOCABULARY.data
+    assert data is not None
+    for good in ("cell:D3=4.84", "page=statistics", "plot:type=Box Plot", "slider:a=-1"):
+        assert check(good) == "", good
+    assert "cell such as D3" in check("cell:3D=1")
+    assert "there is no check" in check("plot:colour=red")
+    assert data((("hours", "{1,2}"), ("score", "{3,4}"))) == ""
+    assert "plain name" in data((("f1", "{1,2}"),))
+    assert "f1, f2" in data((("f2", "x^2"),))
