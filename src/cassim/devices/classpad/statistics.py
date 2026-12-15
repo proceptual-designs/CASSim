@@ -156,11 +156,10 @@ class StatEditor:
 
     def rename(self, name: str) -> str | None:
         """A name typed in the name cell: that list in this column (an existing one's items
-        come with it, p. 129). The reason it will not do, or None."""
+        come with it, p. 129). A list already in another column may be shown in both (check 5
+        AG5). The reason it will not do, or None."""
         if not _NAME.match(name):
             return "Invalid name"
-        if name in self.names and self.names.index(name) != self.column:
-            return "Invalid name"  # already a column (to check, AG5)
         self.names[self.column] = name
         self.row = 0
         return None

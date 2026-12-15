@@ -635,3 +635,21 @@ def test_insert_cell_delete_column_and_close_list() -> None:
     app.stat.tap(0, NAME)
     type_cell(app, "list1")
     assert app.stat.editor.items["list1"] == ["1", "Undefined", "2", "3"]
+
+
+def test_a_list_can_be_shown_in_two_columns() -> None:
+    """Check 5 AG5 (FR-STAT-001): list2 typed in list1's name cell while list2 is shown is no
+    error; both columns show list2, and a change in one shows in the other."""
+    app = started()
+    type_entry(app, "{4,5}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.tap(0, NAME)
+    type_cell(app, "list2")
+    shell: Any = app.shell
+    assert not shell.notices or shell.notices[-1][1] != "Invalid name"
+    assert app.stat.editor.names[:2] == ["list2", "list2"]
+    app.stat.tap(0, 0)
+    type_cell(app, "9")
+    assert app.stat.editor.shown_item("list2", 0) == "9"  # the one list, in both columns
+    assert [n for n, _ in model.list_choices(app.stat.editor)][:2] == ["list2", "list3"]
