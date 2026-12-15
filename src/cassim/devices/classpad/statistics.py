@@ -35,6 +35,7 @@ FREQ_ONE = "1"
 UNDEFINED = "Undefined"  # what Insert Cell puts in (check 5 AG4)
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,7}$")  # up to 8 bytes (p. 129)
 _BARE_ROOT = re.compile(r"√(\d+(?:\.\d+)?|[A-Za-zπ])")
+_DECIMAL = re.compile(r"[-−]?(?:\d+\.\d*|\.\d+|\d+(?=ᴇ))(?:ᴇ[-−+]?\d+)?$")  # `1.5`, `-2.5ᴇ-3`
 
 
 # ---- the editor ------------------------------------------------------------------------------
@@ -166,8 +167,12 @@ class StatEditor:
 
 
 def list_text(items: Sequence[str]) -> str:
-    """A column as a list for the engine: `{1,1/3,5/2}`."""
-    return "{" + ",".join(items) + "}"
+    """A column as a list for the engine: `{1,1/3,5/2}`. A decimal typed in a cell stays a
+    decimal even in Standard, where Main makes `1.5` 3/2 (check 5 AG6), so it is stored as
+    `approx(1.5)`; a calculation such as `1/3+1` is worked out as Main would (4/3)."""
+    return (
+        "{" + ",".join(f"approx({item})" if _DECIMAL.match(item) else item for item in items) + "}"
+    )
 
 
 def items_of(text: str) -> list[str] | None:

@@ -653,3 +653,21 @@ def test_a_list_can_be_shown_in_two_columns() -> None:
     type_cell(app, "9")
     assert app.stat.editor.shown_item("list2", 0) == "9"  # the one list, in both columns
     assert [n for n, _ in model.list_choices(app.stat.editor)][:2] == ["list2", "list3"]
+
+
+def test_a_typed_decimal_stays_a_decimal_in_standard() -> None:
+    """Check 5 AG6 (FR-STAT-001): in Standard a cell typed `1.5` stays 1.5 (not 3/2), `1/3+1`
+    gives 4/3, and a list stored from Main shows its decimals as fractions (2.1 as 21/10)."""
+    assert model.list_text(["1.5", "-2.5ᴇ-3", "1/3+1", "21/10"]) == (
+        "{approx(1.5),approx(-2.5ᴇ-3),1/3+1,21/10}"
+    )
+    app = started()
+    type_entry(app, "{2.1,3}=>list2")
+    app.show_app(STAT_APP)
+    run(app)
+    assert app.stat.editor.items["list2"] == ["21/10", "3"]
+    for text in ("1.5", "1/3+1", "2"):
+        type_cell(app, text)
+    assert app.stat.editor.items["list1"] == ["1.5", "4/3", "2"]  # 1.5 kept on a later store
+    report = model.calculate(app.stat.editor, model.ONE_VARIABLE, {"xlist": "list1"})
+    assert rows(report)["Σx"] == "4.8333333"
