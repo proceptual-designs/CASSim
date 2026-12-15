@@ -3685,6 +3685,7 @@ class ClassPadApp:
         if error:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         chosen = None if settings is None else basic_format.from_core(settings)
         await self._restore(chosen)
@@ -4673,6 +4674,27 @@ class ClassPadApp:
     def show_keyboard(self, name: str) -> None:
         self.keyboard_name = name
         self.refresh()
+
+    def close_topmost(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
+        (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
+        the Tutorials box over the device (to its tab), then the soft keyboard. False when
+        none is open."""
+        form = self.screen_form
+        if form is not None:
+            before = (form.listing, len(form.alert))
+            self.form_key(Binding("escape"))
+            if self.screen_form is not form or (form.listing, len(form.alert)) != before:
+                return True
+        if self.type_palette_open:
+            self.toggle_type_palette()
+            return True
+        if self.tutorials.frame.tuck():
+            return True
+        if self.keyboard_panel.visible and self.app_name != MENU_APP:
+            self.toggle_keyboard()
+            return True
+        return False
 
     def toggle_keyboard(self) -> None:
         self.keyboard_panel.visible = not self.keyboard_panel.visible

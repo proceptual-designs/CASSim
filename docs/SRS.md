@@ -589,7 +589,7 @@ Seven of the sixteen are written (2026-11-26). Until the others are, their mater
 
 ---
 
-## Appendix B. Implementation status (2026-11-18; CASSim Scientific row 2026-11-25)
+## Appendix B. Implementation status (2026-11-18; CASSim Scientific row 2026-11-25; Graphs and ClassPad rows 2026-12-15)
 
 A summary, not a substitute for the traceability table (`docs/traceability.md`, NFR-MAINT-006).
 
@@ -602,10 +602,10 @@ A summary, not a substitute for the traceability table (`docs/traceability.md`, 
 | PWA, offline, engine worker | 4.11, FR-EVAL-006 | Built and tested on Chromium; the Cloudflare Pages site passed a headless smoke test with an offline reload; Safari, iOS and Chromebook not yet run. |
 | Device interface and bundles | FR-PROF-001/002/008/009 | Complete through M2x; the Nspire package boundary, registered page types and bundle-aware publishing are implemented. |
 | Lists & Spreadsheet, Data & Statistics, Finance page | 4.5, 4.6, FR-DOC-008, FR-DOC-009 | Mostly met (M3): sheet and data page models/UI, categorical and numeric plots, inference, split panes, Quick Graph/Summary Plot, CSV/XLSX, and the Finance Solver are built. Remaining exit work is General Maths flows, timing reports and simulator checks of selected defaults/save-reload behaviour. |
-| Graphs, Table and Notes | 4.7, 4.7a | M4 is in progress: the function Graphs page now has worker compilation, adaptive plotting, one-row expression navigation, curve labels, view controls and save/load. Trace/Analyze UI, other entry types, Table/sliders and Notes remain. |
+| Graphs, Table and Notes | 4.7, 4.7a | M4 is in progress (2026-12-15): functions with Trace and Analyze Graph, parametric and polar graphs, scatter plots, relations with the equation templates, the table from a graph, sliders, and Notes with Math Boxes are built. Sequence and differential-equation graphs, the table from a sheet, and Trace and Analyze on the other entry types remain. |
 | Pseudocode runtime and Code view | 4.12 (FR-RUN-005/006/009, FR-PSE, FR-TRC, FR-SYN-001 to 009) | Built ahead of schedule as M5b; 58 golden programs are green. The standalone device now has editor and file workflows, responsive and resizable panes, Symbols and scrolling/resizable trace tables, settings, typing/display controls, supported-subset Python/Pseudocode translation, examples and console/trace polish. Direct CPython execution and Nspire Code page types remain incomplete. |
 | Python runtime | FR-RUN-002/003 | Not started; the sandbox spike in 5a comes first. |
 | TI-Basic, libraries | 4.8 | Not started (M6, Could). |
 | CASSim Scientific scientific calculator | FR-FX (4.12) | Built in `devices/scientific` (COMP, STAT with all eight types, TABLE, VERIFY, natural display, exact answers, tutorials, keyboard, files and links); CMPLX/VECTOR remain; checked on the makers' emulators (checks 1 and 2, TI-SmartView), not on a physical calculator (SDD-14 section 8). |
-| Multi-app shell, ClassPad, HP Prime | FR-PROF, FR-CPD, FR-HPP | Home, device switching, bundle-specific device lists and the Nspire/Pseudocode device boundary are built. Per-device lazy caching is follow-up; ClassPad remains M8 and HP Prime M9. |
+| Multi-app shell, ClassPad, HP Prime | FR-PROF, FR-CPD, FR-HPP | Home, device switching, bundle-specific device lists and the Nspire/Pseudocode device boundary are built. Per-device lazy caching is follow-up. The ClassPad (Cauchy, M8) has Main and Graph & Table in 0.3.0, and Statistics, Sequence, Spreadsheet and Financial on `main` (2026-12-15); HP Prime remains M9. |
 | Non-functional | 5 | Traceability, accessibility notes and per-package coverage floors exist. Primary-browser matrix gaps and the M7 release audits remain open. |

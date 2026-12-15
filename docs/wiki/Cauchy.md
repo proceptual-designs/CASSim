@@ -2,11 +2,11 @@
 
 > Cauchy is CASSim's own app, styled on the Casio ClassPad II. It is not made or endorsed by Casio, and it is not an approved exam calculator. ClassPad is a trademark of Casio Computer Co., Ltd.
 
-Cauchy is CASSim's Casio ClassPad-style calculator: a simulator of the Casio fx-CP400 ClassPad II for VCE Mathematical Methods and Specialist Mathematics. It has the calculator's **Main** and **Graph & Table** applications, with its menus, keyboards and settings arranged as on the device.
+Cauchy is CASSim's Casio ClassPad-style calculator: a simulator of the Casio fx-CP400 ClassPad II for VCE Mathematical Methods and Specialist Mathematics. It has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet** and **Financial** applications, with its menus, keyboards and settings arranged as on the device.
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://cauchy.cassim.app/>, which opens straight into it.
 
-Cauchy is new (version 0.3.0). CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
+Cauchy is new: version 0.3.0 has Main and Graph & Table, and the beta site has the other applications too (see [[Which site to use]]). CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
 
 ## Main
 
@@ -119,7 +119,7 @@ How they work:
 ## Views, documents and settings
 
 - The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.
-- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim` files (Export names them `homework.c.cassim`, the `c` for Cauchy). A document keeps the settings, the Main entries, the Graph Editor and the window, and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. Opening a link asks first, because it replaces what is open. For a document too big for a link, the app says to use Export file… instead.
+- **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim` files (Export names them `homework.c.cassim`, the `c` for Cauchy). A document keeps the settings, the Main entries, the Graph Editor and the window, and the other applications' lists, sequences, cells and pages, and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. Opening a link asks first, because it replaces what is open. For a document too big for a link, the app says to use Export file… instead.
 - **CASSim ▸ Appearance…** changes the theme for every app.
 
 ## Not built yet

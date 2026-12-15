@@ -1,6 +1,6 @@
 # SDD-16. ClassPad device (Cauchy)
 
-Status: plan, agreed with Simon 2026-11-30 (engine, interaction, model and first scope). Nothing is built yet. Requirements: FR-CPD-001 to FR-CPD-005, FR-PROF-001 to FR-PROF-009, NFR-LEG-005, NFR-LEG-006, NFR-LEG-008. Milestone M8 (PLAN.md). The device as a whole is Could (SRS 4.12).
+Status: plan, agreed with Simon 2026-11-30 (engine, interaction, model and first scope). Built since: Main and Graph & Table (release 1, in 0.3.0), then Statistics, Sequence, Spreadsheet and Financial (release 2, on `main` from 2026-12-15); PLAN.md M8 has the progress. Requirements: FR-CPD-001 to FR-CPD-005, FR-PROF-001 to FR-PROF-009, NFR-LEG-005, NFR-LEG-006, NFR-LEG-008. Milestone M8 (PLAN.md). The device as a whole is Could (SRS 4.12).
 Conventions: clean room (decision 0028). Behaviour, menu structure, names, syntax and key or tab layouts follow the device; prose, artwork, icons and fonts are CASSim's own.
 
 ---

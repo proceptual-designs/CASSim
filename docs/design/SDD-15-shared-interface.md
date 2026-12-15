@@ -143,6 +143,19 @@ On the first visit the screen size picks the view, and keeps picking it on resiz
 
 **A calculator starts in Tablet or Handheld (Simon, 2026-12-05).** The Nspire and the ClassPad open in Tablet view on a large window and in Handheld on a phone (Tablet on its side): Computer view does not look like the device a student practises on, so it opens only when chosen, from the CASSim menu for the session or, in the Nspire, by Settings ▸ Start in, whose first choice is now *By window size*. The Nspire tells a choice from the old default this way: its settings now keep `start_view` (null when not chosen); an older save has only `start_mode`, written with every setting and `computer` by default, so a saved `computer` there counts as not chosen, while `tablet` or `handheld` there was a choice. The Scientific app is different and keeps its views and default: it always shows the handheld, with the display and the key-press history beside it, its display never apart from the keys. Pseudocode & Python keeps Computer. The browser tests name the view in the address (`#/debug/computer`, `#/classpad/debug/handheld`, read by `cassim.app.sizes.route_view`) rather than relying on the window's size.
 
+### 8.5 Back (Simon, 2026-12-15: layered)
+
+Android's Back button or gesture, and the browser's Back, work inside CASSim (`cassim.app.back`, one implementation for Home and every app):
+
+1. **The topmost thing closes first, one a press:** a dialog (not a snack bar); then the Flet menu or submenu opened last; then what the app itself has open, through `Shell.close_topmost`, which each app sets when it starts. The Noether closes what esc would on its screen (a dialog drawn there, a menu or submenu, the page sorter), then slides the Tutorials box over the handheld out to its tab (the lesson goes on). The Cauchy closes the dialog on its screen (as Esc), the Graph Editor's palette of line types, the Tutorials box over the device, then its soft keyboard. The Scientific app on a phone closes the tutorials below the calculator. Pseudocode & Python has nothing of its own beyond the shell's.
+2. **With nothing open, Back from an app goes Home,** as CASSim ▸ Home does: the app saves as it goes, so nothing is lost.
+3. **At Home the first Back says "Press back again to close CASSim"** (a snack bar, about 3 seconds) and stays; a second Back within 3 seconds lets the browser go back, or closes the installed app.
+4. **A single-app site's app is its Home** for rule 3 (the message names the site's app).
+
+How: the page keeps one history entry ahead of where it is, the same address with `?back=1`, pushed with Flet's `page.push_route`; a Back lands on the entry below and Flet reports it as a route change. Each press does one layer and pushes the guard again, so the history never grows; only Home's first press waits 3 seconds first. A reload at the guard keeps it. A share link (`#/doc=...`) is read from the address the page was opened at (`Shell.route`), never from the route, and a link made later leaves `?back=1` out. On the desktop app there is no Back and nothing is pushed.
+
+Chrome skips, on Back, history entries a page added with no tap or key since (its history manipulation intervention): two Backs with no tap between them may leave the app; a tap between them never does. A new overlay an app adds must close with Back: through the shell's dialogs or a Flet `SubmenuButton` (both closed by the shell), or through the app's `close_topmost`.
+
 ## 9. Dialogs and wording
 
 ### 9.1 Dialog buttons (Material 3)
@@ -217,6 +230,7 @@ Paths are under `src/cassim/`; line numbers are approximate. The list is ordered
 
 | # | Gap | Where | Change |
 |---|---|---|---|
+| 18 | Back cannot close a Flet `PopupMenuButton`'s menu (the Scientific app's badges, the Tutorials panel's ⋮ menu): its menu is a route Flet gives Python no way to pop, so Back goes on to the next layer (and Home) with it open. Pseudocode & Python's panes do not close with Back | `app/back.py`, `devices/scientific/ui/app.py`, `app/tutorials_panel.py` | Use a `SubmenuButton` (closed by a new key), or a way to pop the route when Flet has one. |
 | 17 | Two sets of colours are not tokens yet: the cursor bar the editor writes into its LaTeX and the maths selection's defaults (`COLOURS_LEFT` in `tests/test_interface_rules.py`). The frame round the code editor keeps the Dracula background (`code_background`) in the Light preset, where the editor itself is light | `device/editor.py`, `app/math_canvas.py`, `devices/pseudocode/ui/app.py` | Pass the theme's `accent` and `selection` to the editor's LaTeX; `code_background` per preset. |
 
 ## 11. Checklist for a new extra
@@ -229,5 +243,6 @@ Before a CASSim-own feature, panel or app merges, check that the items below hol
 - [ ] It works in each view the app has (Computer, Tablet, Handheld), by touch, at phone size (360 px wide, in both orientations; NFR-PORT-003).
 - [ ] Its toggles and choices use the kinds in section 6, and its remembered states fit the table there.
 - [ ] It asks before discarding work.
+- [ ] What it opens over the app (a dialog, a menu, a panel over the device) closes with Back (section 8.5): through the shell's dialogs or a `SubmenuButton`, or the app's `close_topmost`.
 - [ ] It can be reached by keyboard, with a visible focus ring. Any gaps are listed in `docs/accessibility.md`.
 - [ ] Its help page in `docs/wiki/` and this document are updated in the same change.
