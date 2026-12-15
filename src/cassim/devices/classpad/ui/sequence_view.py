@@ -20,6 +20,7 @@ import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.compat.math_source import compile_many_source
+from cassim.device import engine
 from cassim.device.wizard import Field
 from cassim.devices.classpad import gsolve, number_table
 from cassim.devices.classpad import keyboards as kb
@@ -335,7 +336,7 @@ class SequenceView:
         if source is None:
             # A variable the formula does not have (`x`): the engine's words name its own
             # placeholder, so the device's general error is shown [TBC] AK9
-            if not error or "_cassim" in error:
+            if not error or "_cassim" in error or error == engine.UNDEFINED_NAME:
                 error = "Invalid data type"
             self.host.shell.notice(gsolve.ERROR_TITLE, error)
             return False

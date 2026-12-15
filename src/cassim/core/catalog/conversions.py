@@ -8,7 +8,7 @@ from cassim.core.catalog.registry import Host, conversion, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle
+from cassim.core.settings import Angle, Domain
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -264,7 +264,8 @@ def matrix_to_list(host: Host, args: list[Value]) -> Value:
 
 def _rewrite_as(target: str) -> Callable[[Host, Value, list[Value]], Value]:
     def run(host: Host, value: Value, args: list[Value]) -> Value:
-        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target)), value)
+        real = host.settings.domain == Domain.REAL  # `sin(x)▶exp` stays (run 12, AN6)
+        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target, real=real)), value)
 
     return run
 

@@ -204,6 +204,7 @@ READY = frozenset(
         "priceSell",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "priceMargin",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "dayCount",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "ΔList",  # the Nspire's, filed under its own name since run 12 (AN8)
         "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "diag",  # shared with the Nspire (2026-12-14; UG p. 74-75)

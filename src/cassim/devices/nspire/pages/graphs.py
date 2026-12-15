@@ -16,6 +16,7 @@ from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
 from cassim.device.editor_ast import row_from_text
 from cassim.device.engine import (
+    UNDEFINED_NAME,
     RemoteSession,
     compile_graph,
     graph_calc_op,
@@ -310,6 +311,8 @@ class Graphs:
         # `slider_offer` (its index and the names) for the Create sliders dialog (D16)
         self.sliders: list[graph_sliders.Slider] = []
         self.slider_offer: tuple[int, tuple[str, ...]] | None = None
+        # a value set outside its slider's range waits here for the Warning dialog (run 12 AE2)
+        self.slider_warning = False
         first = self._next_function_name(reserved)
         self.functions = [self._entry(first)] if int(first[1:]) <= _MAX_FUNCTION_NUMBER else []
         self.active_index = 0
@@ -504,8 +507,9 @@ class Graphs:
         """Enter an entry: a function's expression, or a parametric graph's xN(t) and yN(t).
         `offer`: the user pressed Enter, so a name that is not defined offers Create sliders
         (D16). Every other path (OK on that dialog, a document opened, an undo step, a drag)
-        compiles the line as it is: an undefined name is then the function's error, and a
-        declined offer does not come back (review)."""
+        compiles the line as it is: a function with an undefined name is then not drawn, with
+        no error, its entry still ticked (emulator run 12, AE3), and a declined offer does not
+        come back (review)."""
         if not 0 <= index < len(self.functions):
             msg = f"no graph function at index {index}"
             raise IndexError(msg)
@@ -676,7 +680,7 @@ class Graphs:
             reply = compile_graph(self.session, name, definition, entry.variable, second)
             source = reply["source"]
             if source is None:
-                entry.error = reply["error"] or "Graph function must be real-valued."
+                entry.error = _compile_error(reply["error"])
                 return False
             _take_source(entry, n, source)
         return True
@@ -690,7 +694,7 @@ class Graphs:
             reply = replies[-1]
             source = reply["source"]
             if source is None:
-                entry.error = reply["error"] or "Graph function must be real-valued."
+                entry.error = _compile_error(reply["error"])
                 entry.traced[n] = None
                 continue
             _take_source(entry, n, source)
@@ -698,7 +702,10 @@ class Graphs:
             entry.error = ""
 
     def _compile_local(self, session: Session, entry: FunctionEntry) -> None:
-        from cassim.core.compat.sympy_adapter import compile_math  # noqa: PLC0415 (lazy SymPy import)
+        from cassim.core.compat.sympy_adapter import (  # noqa: PLC0415 (lazy SymPy import)
+            GraphNameError,
+            compile_math,
+        )
 
         definition = session.eval(f"{entry.name}(x):={graph_definition(entry.expression)}")
         if definition.error is not None:
@@ -719,6 +726,9 @@ class Graphs:
             source, _ = compile_math(expanded.value.raw, variable.value.raw)
             entry.source = source
             entry.compiled = CompiledFunction(source, compile_math_source(source))
+        except GraphNameError:
+            entry.error = ""  # a name with no value: not drawn, and no error (run 12 AE3)
+            entry.source = entry.compiled = None
         except ValueError as error:
             entry.error = str(error)
 
@@ -740,7 +750,8 @@ class Graphs:
                 continue
             reply = replies[-1]
             entry.source = reply["source"]
-            entry.error = reply["error"] or ""
+            error = reply["error"]
+            entry.error = "" if error in (None, UNDEFINED_NAME) else error  # run 12 AE3
             entry.compiled = (
                 None
                 if entry.source is None
@@ -1246,6 +1257,14 @@ class Graphs:
             if box is not None and kind != "graph":
                 boxes.append(Box(*box, Stroke("grid", 2)))
         return tuple(boxes)
+
+
+def _compile_error(error: str | None) -> str:
+    """What a graph that did not compile shows: its error, or nothing for a name with no
+    value (emulator run 12, AE3: `a·x+b` with b undefined is silently not drawn)."""
+    if error == UNDEFINED_NAME:
+        return ""
+    return error or "Graph function must be real-valued."
 
 
 RELATION_HELP = (

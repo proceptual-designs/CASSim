@@ -190,8 +190,11 @@ def column_augment(host: Host, args: list[Value]) -> Value:
 
 @eager("ref", 1, 2)
 def ref(host: Host, args: list[Value]) -> Value:
+    """Row echelon form; dividing by a pivot with a variable in it gives the domain warning
+    (emulator run 12, AN7)."""
     tolerance = raw_of(args[1]) if len(args) > 1 else None
-    return matrix_of(cas.matrix_ref(raw_rows(args[0]), tolerance))
+    rows = cas.matrix_ref(raw_rows(args[0]), tolerance, lambda: host.warn(errors.DOMAIN_WIDER))
+    return matrix_of(rows)
 
 
 def _norm(rows: list[list[Raw]]) -> Raw:

@@ -29,7 +29,7 @@ from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.values import Expr
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from cassim.core.session import Session
     from cassim.device.sheets import ProblemSheets
@@ -574,6 +574,11 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     return Session(settings, dialect=dialect)
 
 
+# A graph's expression has a name with no value. CASSim's words, with no internal names in them;
+# Noether shows nothing and leaves the graph undrawn (emulator run 12, AE3).
+UNDEFINED_NAME = "A name in the expression has no value"
+
+
 def compile_graph(
     session: Session, name: str, expression: str, of: str = "x", second: str = ""
 ) -> GraphCompileReply:
@@ -607,8 +612,18 @@ def compile_graph(
 
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
+    raw, of_raw = expanded.value.raw, variable.value.raw
+    return _sourced(name, lambda: math_source(raw, of_raw))
+
+
+def _sourced(name: str, make: Callable[[], str]) -> GraphCompileReply:
+    """The reply for a graph whose math source `make` writes, or the error it raises."""
+    from cassim.core.compat.sympy_adapter import GraphNameError  # noqa: PLC0415 (lazy SymPy)
+
     try:
-        source = math_source(expanded.value.raw, variable.value.raw)
+        source = make()
+    except GraphNameError:
+        return {"name": name, "source": None, "error": UNDEFINED_NAME}
     except ValueError as error:
         return {"name": name, "source": None, "error": str(error)}
     return {"name": name, "source": source, "error": None}
@@ -638,11 +653,8 @@ def _compile_relation(
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
     first, last, *more = (cast(Expr, v.value).raw for v in variables)
-    try:
-        source = math_source(expanded.value.raw, first, last, tuple(more))
-    except ValueError as error:
-        return {"name": name, "source": None, "error": str(error)}
-    return {"name": name, "source": source, "error": None}
+    raw = expanded.value.raw
+    return _sourced(name, lambda: math_source(raw, first, last, tuple(more)))
 
 
 # ---- the engine side ----------------------------------------------------------------------------

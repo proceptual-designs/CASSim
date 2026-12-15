@@ -26,8 +26,9 @@ def test_error_history_uses_ascii_quotes() -> None:
     view = CalculatorView(state)
     view.refresh()
 
-    # the history keeps the device's message; the dialog adds what in particular is wrong
-    expected = f'"{(state.screen().error or "").partition(": ")[0]}"'
+    # the history keeps the device's message after `Error: ` (run 12 AN4); the dialog adds
+    # what in particular is wrong
+    expected = f'"Error: {(state.screen().error or "").partition(": ")[0]}"'
     error_text = [
         control
         for control in walk(view.history)

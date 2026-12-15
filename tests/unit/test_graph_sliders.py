@@ -267,7 +267,8 @@ def test_animate_runs_to_an_end_and_back_until_stopped() -> None:
 
 def test_ok_with_a_name_unticked_draws_and_does_not_ask_again() -> None:
     """Review: `a*x+b`, Enter, untick b, OK made slider a and closed the dialog; it did not
-    reopen with b for ever. The line is compiled, with b left undefined."""
+    reopen with b for ever. The line is compiled, with b left undefined: not drawn, and no
+    error shown (emulator run 12, AE3)."""
     state, graphs = _graphs_page()
     _type(state, "a*x+b")
     state.key_event("Enter")
@@ -280,7 +281,7 @@ def test_ok_with_a_name_unticked_draws_and_does_not_ask_again() -> None:
     assert [slider.variable for slider in graphs.sliders] == ["a"]
     entry = graphs.functions[0]
     assert entry.expression == "a*x+b"
-    assert entry.compiled is not None or entry.error  # drawn, or its error says why
+    assert (entry.compiled, entry.error, entry.visible) == (None, "", True)
 
 
 def test_a_declined_offer_does_not_come_back_on_reopen_or_undo() -> None:

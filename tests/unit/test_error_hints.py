@@ -50,7 +50,8 @@ def test_the_dialog_shows_the_hint_and_the_history_the_devices_message() -> None
     page.finish(Session().eval("solve(x^2,x)"), "solve(x^2,x)", approximate=False)
     assert page.error is not None
     assert page.error.startswith("Syntax error: an equation or inequality is needed")
-    assert page.history[-1].result.text == '"Syntax error"'
+    # the history writes `Error: ` before it, as the device does (run 12 AN4)
+    assert page.history[-1].result.text == '"Error: Syntax error"'
 
 
 def test_the_hint_comes_back_from_the_engine() -> None:
