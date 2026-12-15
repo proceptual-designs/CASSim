@@ -278,6 +278,29 @@ def test_a_slider_dragged_to_the_value_finishes_the_step() -> None:
     assert run.session.hint
 
 
+@pytest.mark.parametrize("mode", [Mode.GUIDE, Mode.SHOW])
+def test_the_slider_leaves_a_value_in_a_until_delvar_deletes_it(mode: Mode) -> None:
+    """The slider lesson's last steps: a Calculator page added by the doc menu's keys shares
+    the Problem's variables, so 2*a+1 is the slider's -1 until DelVar a (FR-FX-TUT-003)."""
+    lesson = _by_id("slider-family")
+    state, run = opened(lesson, mode)
+    for step in lesson.steps[:4]:
+        for act in step.do:
+            run.perform(act)
+    assert run.session.step == 4
+    for key in ("doc", "4", "3"):  # Insert, Calculator by the menu's numbers
+        state.press_keypad(key)
+    assert run.holds("page=calculator")
+    assert run.session.step == 5
+    for act in lesson.steps[5].do:
+        run.perform(act)
+    assert run.result() == "-1"
+    for act in lesson.steps[6].do:
+        run.perform(act)
+    assert run.result() == "2*a+1"
+    assert run.session.finished
+
+
 def test_a_list_menu_opened_from_a_menu_is_walked_by_its_numbers() -> None:
     """Add X variable opens a second menu, the Problem's lists: the lesson's path goes on in it,
     the keys choose it as on the device, and another list does not run."""
