@@ -45,3 +45,11 @@ def test_poly_gcd_takes_a_function_call_as_a_variable_of_its_own() -> None:
     assert result("polyGcd(sin(x)^2-1,sin(x)-1)").text == "sin(x)-1"
     assert result("polyQuotient(sin(x),x)").error == "Argument error"
     assert result("polyCoeffs(1/x,x)").error == "Argument error"
+
+
+def test_arc_len_is_a_decimal_where_the_slope_is_unbounded_at_an_end() -> None:
+    """Run 12 AN5: `arcLen(√(1-x^2),x,0,1)` is 1.5707963 in Auto mode, while x² and {x,2x}
+    stay exact. CASSim takes the slope unbounded at x=1 as the reason."""
+    assert result("arcLen(√(1-x^2),x,0,1)").text == "1.5707963"
+    assert result("arcLen(x^2,x,0,1)").text == "ln(2+√(5))/4+√(5)/2"
+    assert result("arcLen({x,2x},x,0,1)").text == "{√(2),√(5)}"

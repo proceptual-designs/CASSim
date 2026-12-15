@@ -2232,6 +2232,21 @@ def substitute(raw: Raw, variable: Raw, value: Raw) -> Raw:
     return raw.subs(variable, value)
 
 
+def unbounded_at(raw: Raw, variable: Raw, points: tuple[Raw, ...]) -> bool:
+    """Whether `raw` has no finite value at one of the `points` (a numeric one): the slope
+    of `√(1-x²)` at 1, for arcLen."""
+    for point in points:
+        if not isinstance(point, sp.Expr) or point.free_symbols:
+            continue
+        try:
+            value = sp.simplify(raw.subs(variable, point))
+        except TypeError, ValueError:
+            continue
+        if value.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
+            return True
+    return False
+
+
 def _polynomial_denominator(raw: Raw) -> Raw:
     """The factors of a term's denominator that are powers of a polynomial in its variables,
     whole or fractional: `(x+1)/(x-1)²` has `(x-1)²` and `1/√(t²+k)` has `√(t²+k)`, while

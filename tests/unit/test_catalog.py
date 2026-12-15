@@ -402,7 +402,7 @@ def test_approx_of_a_relation_or_an_and_or_combination():
         ("polyDegree(x^3+2x)", "3"),
         ("polyDegree(5)", "0"),
         ("polyDegree(0)", "0"),  # run 12 AN3
-        ("arcLen(√(1-x^2),x,0,1)", "π/2"),
+        ("arcLen(√(1-x^2),x,0,1)", "1.5707963"),  # a decimal (run 12 AN5)
         ("arcLen({x,2x},x,0,1)", "{√(2),√(5)}"),
         ("cos(x)^2▶sin", "1-sin(x)^2"),
         ("sin(x)^2▶cos", "1-cos(x)^2"),

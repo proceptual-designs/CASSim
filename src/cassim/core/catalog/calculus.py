@@ -353,7 +353,9 @@ def euler(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 @lazy("arcLen", 4)
 def arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`arcLen(Expr,Var,Start,End)`: the integral of √(1+(dy/dx)²) from Start to End; a list
-    of expressions gives a list of lengths."""
+    of expressions gives a list of lengths. Where the slope is unbounded at an end the length
+    is a decimal, even in Auto mode: `arcLen(√(1-x^2),x,0,1)` is 1.5707963, not π/2 (emulator
+    run 12, AN5; that the unbounded slope is the reason is CASSim's reading of three cases)."""
     expression, variable, low, high = args
     if isinstance(expression, ast.ListLit):
         return ListValue(
@@ -362,4 +364,11 @@ def arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     slope = ast.Call("derivative", (expression, variable))
     square = ast.Binary("^", slope, ast.Number("2"))
     length = ast.Call("√", (ast.Binary("+", ast.Number("1"), square),))
-    return host.expr(ast.Call("∫", (length, variable, low, high)))
+    integral = ast.Call("∫", (length, variable, low, high))
+    name = _name_of(host, variable)
+    steep = cas.unbounded_at(
+        _expression(host, slope, [name]),
+        cas.symbol(name),
+        (raw_of(host.expr(low)), raw_of(host.expr(high))),
+    )
+    return host.expr(ast.Call("approx", (integral,)) if steep else integral)
