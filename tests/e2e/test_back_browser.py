@@ -68,7 +68,9 @@ def test_back_closes_a_menu_goes_home_then_asks_before_leaving(browser: Browser,
 
         enable_semantics(page)
         page.go_back()
-        expect(page.get_by_text("Press back again to close CASSim")).to_be_attached()
+        expect(
+            page.get_by_text("Press back again to close CASSim").first
+        ).to_be_attached()  # the snack bar, also announced
         assert page.url.startswith(site[1])  # still here
         page.go_back()
         assert wait_for(page, lambda: page.url == BLANK, 10), "a second Back did not leave"
