@@ -36,3 +36,12 @@ def test_poly_degree_of_zero_is_zero() -> None:
     assert result("polyDegree(0)").text == "0"
     assert result("polyDegree(0,x)").text == "0"
     assert result("polyDegree(5)").text == "0"
+
+
+def test_poly_gcd_takes_a_function_call_as_a_variable_of_its_own() -> None:
+    """Run 12 AN4: `polyGcd(sin(x),x)` is 1, not an Argument error; polyQuotient and
+    polyCoeffs of a non-polynomial still refuse it."""
+    assert result("polyGcd(sin(x),x)").text == "1"
+    assert result("polyGcd(sin(x)^2-1,sin(x)-1)").text == "sin(x)-1"
+    assert result("polyQuotient(sin(x),x)").error == "Argument error"
+    assert result("polyCoeffs(1/x,x)").error == "Argument error"

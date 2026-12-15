@@ -468,7 +468,6 @@ def test_the_polynomial_tools_take_numbers(line: str, wanted: str) -> None:
     "line",
     [
         "polyQuotient(sin(x),x)",
-        "polyGcd(sin(x),x)",
         "polyCoeffs(1/x,x)",
         "rowSwap([1,2],1,3)",
         "polyQuotient(x^2=1,x)",

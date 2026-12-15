@@ -3669,8 +3669,17 @@ def _is_polynomial(raw: Raw, variable: Raw | None) -> bool:
     return bool(raw.is_polynomial(*symbols)) and not raw.has(sp.Function)
 
 
+def _is_polynomial_in_kernels(raw: Raw) -> bool:
+    """A polynomial once each function call in it is taken as a variable of its own: `sin(x)`
+    and `x` are two, so `polyGcd(sin(x),x)` is 1 (emulator run 12, AN4)."""
+    if not isinstance(raw, sp.Expr):
+        return False
+    frozen = raw.xreplace({call: sp.Dummy() for call in raw.atoms(sp.Function)})
+    return bool(frozen.is_polynomial(*frozen.free_symbols))
+
+
 def polynomial_gcd(left: Raw, right: Raw) -> Raw | None:
-    if not _is_polynomial(left, None) or not _is_polynomial(right, None):
+    if not _is_polynomial_in_kernels(left) or not _is_polynomial_in_kernels(right):
         return None
     try:
         return sp.gcd(left, right)
