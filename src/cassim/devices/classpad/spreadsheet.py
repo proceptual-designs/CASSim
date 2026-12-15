@@ -24,6 +24,7 @@ imports Flet or SymPy.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -113,6 +114,9 @@ class Cell:
         entry = self.entry.strip()
         self.shown = entry
         self.value = entry.replace("−", "-") if _NUMBER.fullmatch(entry) else None
+        if self.value is not None and len(entry) > NUMBER_ROOM:  # 2.3ᴇ+10 (check 5 AL6)
+            with contextlib.suppress(ValueError):
+                self.shown = decimal(float(self.value.replace("ᴇ", "e").replace("−", "-")))
 
     def to_dict(self) -> dict[str, object]:
         found: dict[str, object] = {"entry": self.entry}
@@ -388,7 +392,8 @@ def iter_rows(sheet: Spreadsheet, column: int) -> Iterator[Cell]:
 # ---- the window: the cell cursor, the selection and what is drawn ----------------------------
 
 ROW_H = 18.0  # px a row at a scale of 1
-COLUMN_W = 58.0  # px a column [TBC] AL6
+COLUMN_W = 80.0  # px a column: the device's default Column Width (ClassPad check 5 AL6)
+NUMBER_ROOM = 7  # characters a number takes in a column 80 wide (0.33333, 2.3ᴇ+10; AL6)
 HEAD_W = 30.0  # px the row numbers' column
 
 
@@ -450,20 +455,29 @@ def cell_at(cursor: SheetCursor, x: float, y: float, scale: float = 1.0) -> Key 
     return key if key[0] < COLUMNS and key[1] < ROWS else None
 
 
-def decimal(value: float) -> str:
-    """A worked-out number that is not whole, as a cell shows it: a decimal to six significant
-    figures (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, and a sum 10.3333),
-    `ᴇ` for the very large or small [TBC whether the column's width sets the figures]."""
-    text = f"{value:.6g}"
-    if "e" in text:
-        mantissa, _, exponent = text.partition("e")
-        return f"{mantissa}ᴇ{int(exponent)}"
+def decimal(value: float, room: int = NUMBER_ROOM) -> str:
+    """A worked-out number as a cell shows it: as many significant figures as fit in `room`
+    characters (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, a sum 10.3333 and
+    `=1/3` 0.33333, AL6), else `ᴇ` with fewer (23456789012 shows 2.3ᴇ+10; the form of a
+    negative power is [TBC])."""
+    for figures in range(6, 0, -1):
+        text = f"{value:.{figures}g}"
+        if "e" not in text and len(text) <= room:
+            return text
+    for figures in range(6, 0, -1):
+        mantissa, _, power = f"{value:.{figures - 1}e}".partition("e")
+        if "." in mantissa:
+            mantissa = mantissa.rstrip("0").rstrip(".")
+        exponent = int(power)
+        text = f"{mantissa}ᴇ{'+' if exponent >= 0 else '-'}{abs(exponent)}"
+        if len(text) <= room:
+            return text
     return text
 
 
 def fitted(text: str, room: int) -> str:
-    """A cell's text cut to its column, with `…` [TBC] AL6."""
-    return text if len(text) <= room else text[: max(1, room - 1)] + "…"
+    """A cell's text cut at the column's edge, with no `…` (ClassPad check 5 AL6)."""
+    return text[:room]
 
 
 def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: float,
@@ -488,7 +502,7 @@ def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: f
         if number <= ROWS:
             heads.append(Label(head_w - 3 * scale, (at + 1) * row_h + 2 * scale, str(number),
                                size, "ink", Align.RIGHT))  # fmt: skip
-    room = max(1, int(column_w // (7 * scale)))
+    room = max(1, int(column_w // (8 * scale)))  # 10 letters in 80 (check 5 AL6)
     cells: list[Shape] = []
     for (column, row), cell in sheet.cells.items():
         at_c, at_r = column - cursor.left, row - cursor.top

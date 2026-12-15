@@ -838,10 +838,13 @@ class SpreadsheetView:
 
 def _shown(text: str) -> str:
     """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
-    2.33333; the toolbar's fraction button is not built), anything else as it is. The cell
-    keeps the exact value for the formulas that use it."""
+    2.33333; the toolbar's fraction button is not built), a whole one too long for the column
+    with `ᴇ` (2.3ᴇ+10, check 5 AL6), anything else as it is. The cell keeps the exact value
+    for the formulas that use it."""
     value = stats.number(text)
-    if value is None or not math.isfinite(value) or value == int(value):
+    if value is None or not math.isfinite(value):
+        return text
+    if value == int(value) and len(text) <= model.NUMBER_ROOM:
         return text
     return model.decimal(float(value))
 

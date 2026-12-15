@@ -123,7 +123,7 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     type_cell(app, "B3", "3")
     assert shown(app, "B5") == "3"
     type_cell(app, "C1", "=B1/B3")
-    assert shown(app, "C1") == "0.666667"  # a decimal (ClassPad check 5 AL10)
+    assert shown(app, "C1") == "0.66667"  # a decimal (ClassPad check 5 AL10), 7 wide (AL6)
     type_cell(app, "D1", "2^3")  # a text cell: text
     assert (shown(app, "D1"), app.sheet.sheet.cell((3, 0)).value) == ("2^3", None)
     app.sheet.cursor.go((3, 0))
@@ -653,7 +653,25 @@ def test_a_result_that_is_not_whole_shows_as_a_decimal() -> None:
     type_cell(app, "E5", "=x/3")
     assert [shown(app, n) for n in ("B5", "C5", "D5")] == ["2.33333", "10.3333", "7"]
     assert shown(app, "E5") != "0.333333"  # not a number: as the engine gives it
-    assert model.decimal(1 / 3e7) == "3.33333ᴇ-8"
+    assert model.decimal(1 / 3e7) == "3.33ᴇ-8"
+
+
+def test_values_fit_the_column_and_text_is_cut_with_no_ellipsis() -> None:
+    """ClassPad check 5 AL6: column width 80; `=1/3` shows 0.33333, 23456789012 shows
+    2.3ᴇ+10 (its box keeps every digit), and `abcdefghijklmnop` shows `abcdefghij`."""
+    assert model.COLUMN_W == 80
+    app = opened()
+    type_cell(app, "C3", "=1/3")
+    type_cell(app, "C4", "23456789012")
+    type_cell(app, "D1", "1234567")
+    assert [shown(app, n) for n in ("C3", "C4", "D1")] == ["0.33333", "2.3ᴇ+10", "1234567"]
+    type_cell(app, "A1", "abcdefghijklmnop")
+    scene = model.sheet_scene(app.sheet.sheet, app.sheet.cursor, 400, 200)
+    layer = scene.layer("cells")
+    assert layer is not None
+    texts = [s.text for s in layer.shapes if isinstance(s, Label)]
+    assert "abcdefghij" in texts
+    assert not any("…" in text for text in texts)
 
 
 def test_linear_reg_form_is_shared_with_statistics() -> None:
