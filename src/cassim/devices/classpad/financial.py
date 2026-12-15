@@ -94,8 +94,10 @@ def _n(name: str, help_text: str, *, solves: bool = False, start: str = "") -> B
     return Box(name, solves=solves, start=start, help=help_text)
 
 
-_PY = _n("P/Y", "Payments per year", start="12")  # [TBC] the pages' start values
-_CY = _n("C/Y", "Compounding periods per year", start="12")
+# Compound Interest starts with P/Y 1 and C/Y 1 (ClassPad check 5 AO2); Amortization shares
+# the boxes [TBC] its own start values (on the emulator it copied 12 from the page before)
+_PY = _n("P/Y", "Payments per year", start="1")
+_CY = _n("C/Y", "Compounding periods per year", start="1")
 _RATE = _n("I%", "Annual interest rate, as a percent")
 
 SIMPLE, COMPOUND, CASH, AMORTIZATION, CONVERSION = "simple", "compound", "cash", "amort", "conv"

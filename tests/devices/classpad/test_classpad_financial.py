@@ -302,10 +302,25 @@ def test_the_financial_app_starts_with_its_menu_window() -> None:
     assert "Quantity Conversion" in labels
 
 
+def test_compound_interest_starts_with_one_payment_a_year() -> None:
+    """FR-FIN-001, ClassPad check 5 AO2: P/Y and C/Y start at 1, the other boxes empty."""
+    app = opened()
+    app.fin.add(model.COMPOUND)
+    page_ = app.fin.book.page
+    assert page_ is not None
+    assert (page_.values["P/Y"], page_.values["C/Y"]) == ("1", "1")
+    assert page_.values["N"] == page_.values["PMT"] == ""
+    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0")):
+        app.fin._typed(name, text)
+    assert asyncio.run(app.fin.work_out("PMT"))
+    assert app.fin.boxes["PMT"].value == "-1237.51443"  # as the emulator showed with 1 and 1
+
+
 def test_a_box_button_works_out_its_value() -> None:
     app = opened()
     app.fin.add(model.COMPOUND)
-    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0")):
+    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0"), ("P/Y", "12"),
+                       ("C/Y", "12")):  # fmt: skip
         app.fin.boxes[name].value = text
         app.fin._typed(name, text)
     assert asyncio.run(app.fin.work_out("PMT"))
