@@ -92,15 +92,26 @@ def test_every_dialog_lesson_runs_with_its_dialog_on_the_screen(lesson: L.Lesson
     for number, step in enumerate(lesson.steps):
         assert run.session.step == number, step.say
         for act in step.do:
-            if isinstance(act, Fill):
+            form = app.screen_form
+            if isinstance(act, Fill) and form is not None and _typed(form, act.field, act.text):
                 type_in(app, act.field, act.text)
-            elif act == Tap("OK"):
+            elif act == Tap("OK") and form is not None:
                 assert app.tutorials.form_glow() == "OK"  # OK glows on the screen's dialog
                 app.form_key(Binding("form", "press:OK"))
                 assert app.screen_form is None, step.say
-            else:
+                page: Any = app.page
+                page.run_tasks()  # what OK started (Fill Sequence's values)
+                app.refresh()
+            else:  # a choice box, another application's box, a wizard's Next >>
                 do(app, act)
     assert run.session.finished
+
+
+def _typed(form: ScreenForm, field: str, text: str) -> bool:
+    """Whether the dialog's box `field` is typed in (not a choice or a toggle) with keys `press`
+    finds (a capital, as in a cell name `B1`, needs the abc keyboard's caps)."""
+    box = next(box for box in form.fields if box.name == field)
+    return not box.choices and not box.toggle and not any(c.isupper() for c in text)
 
 
 def test_ok_that_the_lesson_refuses_says_why_in_the_dialog() -> None:

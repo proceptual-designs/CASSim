@@ -50,6 +50,7 @@ SCHEMA_NAME = "cassim-tutorial.schema.json"  # published with the help pages
 # What a file may hold. A built-in lesson has three to seven steps; a teacher's may run longer.
 MAX_BYTES = 256_000
 MAX_LESSONS = 50
+MAX_BUILTIN = 200  # a device's own lessons.json, which CASSim writes and the tests read
 MAX_STEPS = 30
 MAX_ACTS = 40  # in one step's route, or a challenge's answer
 MAX_TEXT = 1000  # characters in a lesson's words: its problem, a step's say, why or expect
@@ -468,8 +469,8 @@ def lesson_from_json(value: object, where: str) -> Lesson:
     )
 
 
-def from_json(data: object) -> TutorialFile:
-    """A tutorial file's lessons, from its parsed JSON."""
+def from_json(data: object, *, most: int = MAX_LESSONS) -> TutorialFile:
+    """A tutorial file's lessons, from its parsed JSON: at most `most` of them."""
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise TutorialFileError(f'this is not a tutorial file (it needs "format": "{FORMAT}")')
     version = data.get("version")
@@ -487,7 +488,7 @@ def from_json(data: object) -> TutorialFile:
                                 "\"nspire\" or \"classpad\"")  # fmt: skip
     if "lessons" not in fields:
         raise TutorialFileError("'lessons' is missing")
-    items = _list(fields["lessons"], "", "lessons", MAX_LESSONS)
+    items = _list(fields["lessons"], "", "lessons", most)
     lessons = tuple(lesson_from_json(item, f"lesson {n}") for n, item in enumerate(items, 1))
     seen: set[str] = set()
     for n, lesson in enumerate(lessons, 1):
@@ -500,7 +501,11 @@ def from_json(data: object) -> TutorialFile:
 
 
 def loads(
-    text: str, device: str | None = None, names: Mapping[str, str] | None = None
+    text: str,
+    device: str | None = None,
+    names: Mapping[str, str] | None = None,
+    *,
+    most: int = MAX_LESSONS,
 ) -> TutorialFile:
     """The tutorial in a file's text. With `device`, a file for another app is refused by the
     apps' names from `names` ("this tutorial is for Cauchy, not Noether")."""
@@ -520,10 +525,11 @@ def loads(
             known = names or {}
             here_name, there_name = known.get(device, device), known.get(there, there)
             raise TutorialFileError(f"this tutorial is for {there_name}, not {here_name}")
-    return from_json(data)
+    return from_json(data, most=most)
 
 
 def load_builtin(text: str, device: str) -> tuple[Lesson, ...]:
     """A device's own lessons, from the `lessons.json` in its package. A fault there is CASSim's
-    and is raised as it is (the tests read every built-in file)."""
-    return loads(text, device).lessons
+    and is raised as it is (the tests read every built-in file). It may hold more lessons than
+    a file a teacher imports."""
+    return loads(text, device, most=MAX_BUILTIN).lessons

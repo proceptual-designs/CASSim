@@ -1805,6 +1805,681 @@
         "answer": [{"type": "mean({12,7,9,14,8})"}, {"key": "EXE"}],
         "hint": "mean is in Action, List, Statistics."
       }
+    },
+    {
+      "id": "loan-repayments-with-the-financial-app",
+      "title": "Loan repayments with the Financial app",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "A $320 000 loan at 6.2% a year, compounding monthly, is repaid monthly over 25 years. Find the repayment, then how many months the loan takes at $2500 a month.",
+      "start": {"course": "general", "pages": ["financial"]},
+      "steps": [
+        {
+          "say": "Choose Calc(1), then Compound Interest.",
+          "do": [{"menu": ["Calc(1)", "Compound Interest"]}],
+          "why": "A page opens with a box for each part of the loan. Tapping Compound Interest in the list on the screen does the same."
+        },
+        {
+          "say": "Fill in the loan: N 300, I% 6.2, PV 320000, FV 0, P/Y 12 and C/Y 12. Tap a box and type; [EXE] goes to the next box.",
+          "do": [
+            {"fill": "N", "text": "300"},
+            {"fill": "I%", "text": "6.2"},
+            {"fill": "PV", "text": "320000"},
+            {"fill": "FV", "text": "0"},
+            {"fill": "P/Y", "text": "12"},
+            {"fill": "C/Y", "text": "12"}
+          ],
+          "why": "N is 25 × 12 months. PV is positive: the lender gives you the money. FV is 0: nothing is owed at the end."
+        },
+        {
+          "say": "Tap the PMT button beside its box.",
+          "do": [{"tap": "PMT"}],
+          "done": {"holds": "box=PMT=-2101.06"},
+          "why": "PMT is negative: you pay it. The repayment is $2101.06 a month, to the cent.",
+          "expect": "PMT=-2101.06"
+        },
+        {
+          "say": "Put -2500 in the PMT box, then tap the N button.",
+          "do": [{"fill": "PMT", "text": "-2500"}, {"tap": "N"}],
+          "done": {"holds": "box=N=210.10"},
+          "why": "N is not whole: 210 full repayments and a smaller last one, 211 in all, about 17.6 years.",
+          "expect": "N=210.10"
+        }
+      ],
+      "challenge": {
+        "problem": "The same loan is repaid monthly over 20 years. Find the monthly repayment.",
+        "check": "box=PMT=-2329.65",
+        "answer": [
+          {"menu": ["Calc(1)", "Compound Interest"]},
+          {"fill": "N", "text": "240"},
+          {"fill": "I%", "text": "6.2"},
+          {"fill": "PV", "text": "320000"},
+          {"fill": "FV", "text": "0"},
+          {"fill": "P/Y", "text": "12"},
+          {"fill": "C/Y", "text": "12"},
+          {"tap": "PMT"}
+        ],
+        "hint": "N is 20 × 12. Fill every box but PMT, then tap PMT."
+      }
+    },
+    {
+      "id": "an-amortisation-table",
+      "title": "Interest, principal and balance of a loan",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "$320 000 is borrowed at 6.2% a year, compounding monthly, and repaid at $2101.08 a month. Find how much of the first repayment is interest and how much pays off the loan, and what is owed after one year.",
+      "start": {"course": "general", "pages": ["financial"]},
+      "steps": [
+        {
+          "say": "Choose Calc(1), then Amortization.",
+          "do": [{"menu": ["Calc(1)", "Amortization"]}],
+          "why": "Amortization works out the rows of a loan's amortisation table, from repayment PM1 to repayment PM2."
+        },
+        {
+          "say": "Fill in PM1 1, PM2 12, I% 6.2, PV 320000, PMT -2101.08, P/Y 12 and C/Y 12.",
+          "do": [
+            {"fill": "PM1", "text": "1"},
+            {"fill": "PM2", "text": "12"},
+            {"fill": "I%", "text": "6.2"},
+            {"fill": "PV", "text": "320000"},
+            {"fill": "PMT", "text": "-2101.08"},
+            {"fill": "P/Y", "text": "12"},
+            {"fill": "C/Y", "text": "12"}
+          ],
+          "why": "PM1 to PM2 is the first year: repayments 1 to 12."
+        },
+        {
+          "say": "Tap the INT button.",
+          "do": [{"tap": "INT"}],
+          "done": {"holds": "box=INT=-1653.33"},
+          "why": "INT is the interest in repayment PM1: 6.2% ÷ 12 of $320 000.",
+          "expect": "INT=-1653.33"
+        },
+        {
+          "say": "Tap the PRN button.",
+          "do": [{"tap": "PRN"}],
+          "done": {"holds": "box=PRN=-447.75"},
+          "why": "PRN is the rest of the repayment: what it takes off the loan.",
+          "expect": "PRN=-447.75"
+        },
+        {
+          "say": "Tap the BAL button.",
+          "do": [{"tap": "BAL"}],
+          "done": {"holds": "box=BAL=314471.70"},
+          "why": "BAL is what is still owed after repayment PM2.",
+          "expect": "BAL=314471.70"
+        },
+        {
+          "say": "Tap the ΣINT button.",
+          "do": [{"tap": "ΣINT"}],
+          "done": {"holds": "box=ΣINT=-19684.66"},
+          "why": "ΣINT is all the interest paid in repayments PM1 to PM2: most of the first year's repayments is interest.",
+          "expect": "ΣINT=-19684.66"
+        }
+      ],
+      "challenge": {
+        "problem": "For the same loan, find what is still owed after 5 years.",
+        "check": "box=BAL=288599.61",
+        "answer": [
+          {"menu": ["Calc(1)", "Amortization"]},
+          {"fill": "PM1", "text": "1"},
+          {"fill": "PM2", "text": "60"},
+          {"fill": "I%", "text": "6.2"},
+          {"fill": "PV", "text": "320000"},
+          {"fill": "PMT", "text": "-2101.08"},
+          {"fill": "P/Y", "text": "12"},
+          {"fill": "C/Y", "text": "12"},
+          {"tap": "BAL"}
+        ],
+        "hint": "5 years is 60 repayments: PM2 is 60."
+      }
+    },
+    {
+      "id": "simple-interest-and-days-between-dates",
+      "title": "Simple interest and the days between two dates",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "$8000 is invested at 4.5% a year simple interest from 1 March 2026 to 15 August 2026. Find the number of days, the interest and the amount at the end.",
+      "start": {"course": "general", "pages": ["financial"]},
+      "steps": [
+        {
+          "say": "Choose Calc(1), then Day Count.",
+          "do": [{"menu": ["Calc(1)", "Day Count"]}]
+        },
+        {
+          "say": "Dates are written month first. Put 03/01/2026 in d1 and 08/15/2026 in d2.",
+          "do": [{"fill": "d1", "text": "03/01/2026"}, {"fill": "d2", "text": "08/15/2026"}],
+          "why": "⚙ ▸ Financial Format can change the date format to day first."
+        },
+        {
+          "say": "Tap the Days button.",
+          "do": [{"tap": "Days"}],
+          "done": {"holds": "box=Days=167"},
+          "why": "Days counts from d1 to d2, in a 365-day year.",
+          "expect": "Days=167"
+        },
+        {
+          "say": "Choose Calc(1), then Simple Interest. A new page opens.",
+          "do": [{"menu": ["Calc(1)", "Simple Interest"]}],
+          "why": "Days is copied from the page before: a new page takes the boxes it shares with the last one."
+        },
+        {
+          "say": "Put 4.5 in I% and 8000 in PV, then tap the SI button.",
+          "do": [{"fill": "I%", "text": "4.5"}, {"fill": "PV", "text": "8000"}, {"tap": "SI"}],
+          "done": {"holds": "box=SI=-164.71"},
+          "why": "SI is the interest: 4.5% of $8000 for 167/365 of a year. Its sign is the opposite of PV's.",
+          "expect": "SI=-164.71"
+        },
+        {
+          "say": "Tap the SFV button.",
+          "do": [{"tap": "SFV"}],
+          "done": {"holds": "box=SFV=-8164.71"},
+          "why": "SFV is the principal and the interest together: $8164.71.",
+          "expect": "SFV=-8164.71"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the simple interest on $5000 at 3.8% a year for 200 days.",
+        "check": "box=SI=-104.11",
+        "answer": [
+          {"menu": ["Calc(1)", "Simple Interest"]},
+          {"fill": "Days", "text": "200"},
+          {"fill": "I%", "text": "3.8"},
+          {"fill": "PV", "text": "5000"},
+          {"tap": "SI"}
+        ],
+        "hint": "Simple Interest is in Calc(1). Fill Days, I% and PV, then tap SI."
+      }
+    },
+    {
+      "id": "summary-statistics-in-the-stat-editor",
+      "title": "Enter data and find summary statistics",
+      "category": "Statistics",
+      "course": ["general", "methods"],
+      "problem": "Eight students slept 7, 9, 6, 8, 10, 7, 5 and 8 hours. Enter the data in the Stat Editor and find the mean, standard deviation and five-number summary.",
+      "start": {"course": "general", "pages": ["statistics"]},
+      "steps": [
+        {
+          "say": "list1's first cell is selected. Type each value and press [EXE]: 7, 9, 6, 8, 10, 7, 5, 8.",
+          "do": [
+            {"type": "7"}, {"key": "EXE"},
+            {"type": "9"}, {"key": "EXE"},
+            {"type": "6"}, {"key": "EXE"},
+            {"type": "8"}, {"key": "EXE"},
+            {"type": "10"}, {"key": "EXE"},
+            {"type": "7"}, {"key": "EXE"},
+            {"type": "5"}, {"key": "EXE"},
+            {"type": "8"}, {"key": "EXE"}
+          ],
+          "done": {"holds": "list1={7,9,6,8,10,7,5,8}"},
+          "why": "[EXE] stores the value and moves down a cell. A wrong value: tap its cell and type it again."
+        },
+        {
+          "say": "Choose Calc, then One-Variable. XList is list1 and Freq is 1: tap OK.",
+          "do": [{"menu": ["Calc", "One-Variable"]}, {"tap": "OK"}],
+          "done": {"holds": "stat=x̄=7.5;stat=sx=1.6036"},
+          "why": "x̄ is the mean. sx is the sample standard deviation, which divides by n − 1; σx divides by n.",
+          "expect": "x̄=7.5"
+        },
+        {
+          "say": "Scroll down the results to read minX, Q₁, Med, Q₃ and maxX: the five-number summary. Press [EXE] to close them.",
+          "do": [{"key": "EXE"}],
+          "why": "Q₁ is the median of the lower half of the data, Q₃ of the upper half."
+        },
+        {
+          "say": "Choose Calc, then DispStat.",
+          "do": [{"menu": ["Calc", "DispStat"]}],
+          "done": {"holds": "stat=Q₁=6.5;stat=Q₃=8.5"},
+          "why": "DispStat shows the last results again, without working them out.",
+          "expect": "Q₁=6.5"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the mean of 12, 15, 9, 14 and 10 with One-Variable.",
+        "check": "stat=x̄=12",
+        "answer": [
+          {"type": "12"}, {"key": "EXE"},
+          {"type": "15"}, {"key": "EXE"},
+          {"type": "9"}, {"key": "EXE"},
+          {"type": "14"}, {"key": "EXE"},
+          {"type": "10"}, {"key": "EXE"},
+          {"menu": ["Calc", "One-Variable"]},
+          {"tap": "OK"}
+        ],
+        "hint": "Type the values into list1, then choose Calc, One-Variable."
+      }
+    },
+    {
+      "id": "a-least-squares-line",
+      "title": "A least-squares line and a prediction",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "list1 holds the hours six students studied and list2 their test scores. Fit a least-squares line, read r and r², and predict the score for 7 hours.",
+      "start": {
+        "course": "general",
+        "pages": ["statistics"],
+        "data": {"list1": "{2,3,5,6,8,9}", "list2": "{50,57,61,68,72,79}"}
+      },
+      "steps": [
+        {
+          "say": "Choose Calc, Regression, then Linear Reg. XList is list1 and YList list2. Set Copy Formula to y1 and tap OK.",
+          "do": [{"menu": ["Calc", "Regression", "Linear Reg"]}, {"fill": "copy", "text": "y1"}, {"tap": "OK"}],
+          "done": {"holds": "stat=a=3.8;stat=b=43.6"},
+          "why": "The line is y = a·x + b: score = 3.8 × hours + 43.6. Copy Formula puts it in y1 of Graph & Table.",
+          "expect": "a=3.8"
+        },
+        {
+          "say": "Read r and r² in the results, then press [EXE] to close them.",
+          "do": [{"key": "EXE"}],
+          "done": {"holds": "plot=Scatter"},
+          "why": "r is close to 1: a strong positive linear association. r² is the share of the variation in score explained by hours. The scatterplot is drawn with the line."
+        },
+        {
+          "say": "Press [Main] (the icon panel's √α) to go to Main.",
+          "do": [{"key": "Main"}]
+        },
+        {
+          "say": "Type y1(7) and press [EXE].",
+          "do": [{"type": "y1(7)"}, {"key": "EXE"}],
+          "done": {"result": "70.2"},
+          "why": "y1 is the line Copy Formula made: the predicted score for 7 hours. 7 is inside the data's 2 to 9 hours, so this is interpolation.",
+          "expect": "70.2"
+        }
+      ],
+      "challenge": {
+        "problem": "Fit the line again, copied to y1, and predict the score for 4 hours.",
+        "check": "ans=58.8",
+        "answer": [
+          {"menu": ["Calc", "Regression", "Linear Reg"]},
+          {"fill": "copy", "text": "y1"},
+          {"tap": "OK"},
+          {"key": "EXE"},
+          {"key": "Main"},
+          {"type": "y1(4)"},
+          {"key": "EXE"}
+        ],
+        "hint": "Copy Formula is in Linear Reg's dialog. Then in Main, y1(4)."
+      }
+    },
+    {
+      "id": "fit-an-exponential-model",
+      "title": "Fit an exponential model",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "list1 holds the hours since a culture was started and list2 the number of bacteria. Compare a linear fit with an exponential one.",
+      "start": {
+        "course": "general",
+        "pages": ["statistics"],
+        "data": {"list1": "{0,1,2,3,4,5}", "list2": "{120,170,250,350,510,720}"}
+      },
+      "steps": [
+        {
+          "say": "Choose Calc, Regression, then Linear Reg, and tap OK.",
+          "do": [{"menu": ["Calc", "Regression", "Linear Reg"]}, {"tap": "OK"}],
+          "done": {"holds": "stat=r²=0.9409"},
+          "why": "r² is high, but the points bend upwards away from a line.",
+          "expect": "r²=0.9409"
+        },
+        {
+          "say": "Press [EXE] to close the results.",
+          "do": [{"key": "EXE"}]
+        },
+        {
+          "say": "Choose Calc, Regression, then Exponential Reg, and tap OK.",
+          "do": [{"menu": ["Calc", "Regression", "Exponential Reg"]}, {"tap": "OK"}],
+          "done": {"holds": "stat=r²=0.9998"},
+          "why": "The model is y = a·e^(b·x). Its r² is closer to 1: it fits better than the line.",
+          "expect": "r²=0.9998"
+        },
+        {
+          "say": "Read a and b, then press [EXE] to see the curve through the points.",
+          "do": [{"key": "EXE"}],
+          "why": "a is about the count at hour 0, and b the growth rate: the count grows by a factor of e^b, about 1.43, each hour."
+        }
+      ],
+      "challenge": {
+        "problem": "Fit y = a·b^x with abExponential Reg and find b.",
+        "check": "stat=b=1.43",
+        "answer": [{"menu": ["Calc", "Regression", "abExponential Reg"]}, {"tap": "OK"}],
+        "hint": "abExponential Reg is in Calc, Regression."
+      }
+    },
+    {
+      "id": "a-histogram-and-a-box-plot",
+      "title": "A histogram and a box plot",
+      "category": "Statistics",
+      "course": ["general"],
+      "problem": "list1 holds twenty test scores. Draw a histogram of them with bars 10 wide from 40, then a box plot.",
+      "start": {
+        "course": "general",
+        "pages": ["statistics"],
+        "data": {"list1": "{45,52,58,61,63,65,66,68,70,71,72,74,75,77,79,81,84,88,91,96}"}
+      },
+      "steps": [
+        {
+          "say": "Choose SetGraph, then Setting.... StatGraph1 is set to draw list1. Set Type to Histogram and tap OK.",
+          "do": [{"menu": ["SetGraph", "Setting..."]}, {"fill": "kind", "text": "Histogram"}, {"tap": "OK"}],
+          "why": "Each StatGraph has its own settings: Draw On or Off, the Type of graph and its lists."
+        },
+        {
+          "say": "Tap the draw button (the toolbar's first). Set HStart to 40 and HStep to 10, and tap OK.",
+          "do": [{"tap": "Draw stat graph"}, {"fill": "start", "text": "40"}, {"fill": "step", "text": "10"}, {"tap": "OK"}],
+          "done": {"holds": "plot=Histogram"},
+          "why": "HStart is where the first bar begins and HStep the width of each bar. The graph is drawn under the Stat Editor."
+        },
+        {
+          "say": "Choose SetGraph, then Setting... again. Set Type to MedBox and tap OK.",
+          "do": [{"menu": ["SetGraph", "Setting..."]}, {"fill": "kind", "text": "MedBox"}, {"tap": "OK"}],
+          "why": "MedBox is the box plot."
+        },
+        {
+          "say": "Tap the draw button.",
+          "do": [{"tap": "Draw stat graph"}],
+          "done": {"holds": "plot=MedBox"},
+          "why": "The box runs from Q₁ to Q₃, with the median inside it. Show Outliers, in the same settings, marks any outliers separately."
+        }
+      ],
+      "challenge": {
+        "problem": "Draw a histogram of list1 with bars 5 wide, starting at 45.",
+        "check": "plot=Histogram",
+        "answer": [
+          {"menu": ["SetGraph", "Setting..."]},
+          {"fill": "kind", "text": "Histogram"},
+          {"tap": "OK"},
+          {"tap": "Draw stat graph"},
+          {"fill": "start", "text": "45"},
+          {"fill": "step", "text": "5"},
+          {"tap": "OK"}
+        ],
+        "hint": "Set the Type in SetGraph, Setting..., then draw: HStart and HStep come next."
+      }
+    },
+    {
+      "id": "probabilities-from-the-distribution-wizard",
+      "title": "Probabilities from the Distribution wizard",
+      "category": "Probability",
+      "course": ["methods", "specialist"],
+      "problem": "X is normal with mean 70 and standard deviation 8. Find Pr(60 < X < 80). Then Y is binomial with n = 10 and p = 0.25: find Pr(Y ≤ 3).",
+      "start": {"pages": ["statistics"]},
+      "steps": [
+        {
+          "say": "Choose Calc, then Distribution. Set the Distribution box to Normal CD and tap Next >>.",
+          "do": [{"menu": ["Calc", "Distribution"]}, {"fill": "command", "text": "Normal CD"}, {"tap": "Next >>"}],
+          "why": "CD is the cumulative distribution: the probability between two values. PD gives a density or a single probability."
+        },
+        {
+          "say": "Put 60 in Lower, 80 in Upper, 8 in σ and 70 in μ, then tap Next >>.",
+          "do": [
+            {"fill": "lower", "text": "60"},
+            {"fill": "upper", "text": "80"},
+            {"fill": "sigma", "text": "8"},
+            {"fill": "mu", "text": "70"},
+            {"tap": "Next >>"}
+          ],
+          "done": {"holds": "stat=prob=0.7887"},
+          "why": "The results show the probability and the z-scores of 60 and 80. Main's normCDf(60,80,8,70) gives the same number on one line: the lesson Normal and binomial probabilities.",
+          "expect": "prob=0.7887"
+        },
+        {
+          "say": "Press [EXE] to close the results.",
+          "do": [{"key": "EXE"}]
+        },
+        {
+          "say": "Choose Calc, then Distribution. Set the Distribution box to Binomial CD and tap Next >>.",
+          "do": [{"menu": ["Calc", "Distribution"]}, {"fill": "command", "text": "Binomial CD"}, {"tap": "Next >>"}]
+        },
+        {
+          "say": "Put 0 in Lower, 3 in Upper, 10 in Numtrial and 0.25 in pos, then tap Next >>.",
+          "do": [
+            {"fill": "lower", "text": "0"},
+            {"fill": "upper", "text": "3"},
+            {"fill": "trials", "text": "10"},
+            {"fill": "pos", "text": "0.25"},
+            {"tap": "Next >>"}
+          ],
+          "done": {"holds": "stat=prob=0.7759"},
+          "why": "Pr(Y ≤ 3) is Pr(0 ≤ Y ≤ 3). pos is the probability of a success on each trial.",
+          "expect": "prob=0.7759"
+        }
+      ],
+      "challenge": {
+        "problem": "X is normal with mean 70 and standard deviation 8. Find Pr(X > 85) with the wizard.",
+        "check": "stat=prob=0.0304",
+        "answer": [
+          {"menu": ["Calc", "Distribution"]},
+          {"fill": "command", "text": "Normal CD"},
+          {"tap": "Next >>"},
+          {"fill": "lower", "text": "85"},
+          {"fill": "upper", "text": "∞"},
+          {"fill": "sigma", "text": "8"},
+          {"fill": "mu", "text": "70"},
+          {"tap": "Next >>"}
+        ],
+        "hint": "For no upper limit, Upper is ∞ (on the Math2 keyboard)."
+      }
+    },
+    {
+      "id": "a-confidence-interval-for-a-proportion",
+      "title": "A confidence interval for a proportion",
+      "category": "Probability",
+      "course": ["methods"],
+      "problem": "In a random sample of 400 voters, 132 support a new policy. Find an approximate 95% confidence interval for the proportion of all voters who support it.",
+      "start": {"pages": ["statistics"]},
+      "steps": [
+        {
+          "say": "Choose Calc, then Interval. Set the Interval box to One-Prop Z Int and tap Next >>.",
+          "do": [{"menu": ["Calc", "Interval"]}, {"fill": "command", "text": "One-Prop Z Int"}, {"tap": "Next >>"}],
+          "why": "One-Prop Z Int is the interval for one proportion, from a sample's count."
+        },
+        {
+          "say": "Put 0.95 in C-Level, 132 in x and 400 in n, then tap Next >>.",
+          "do": [
+            {"fill": "level", "text": "0.95"},
+            {"fill": "x", "text": "132"},
+            {"fill": "n", "text": "400"},
+            {"tap": "Next >>"}
+          ],
+          "done": {"holds": "stat=Lower=0.2839;stat=Upper=0.3761"},
+          "why": "x is the number in the sample with the property. p̂ = 132/400 = 0.33, and the interval is about (0.284, 0.376).",
+          "expect": "Lower=0.2839"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the 99% confidence interval for the same sample. What is its upper end?",
+        "check": "stat=Upper=0.3906",
+        "answer": [
+          {"menu": ["Calc", "Interval"]},
+          {"fill": "command", "text": "One-Prop Z Int"},
+          {"tap": "Next >>"},
+          {"fill": "level", "text": "0.99"},
+          {"fill": "x", "text": "132"},
+          {"fill": "n", "text": "400"},
+          {"tap": "Next >>"}
+        ],
+        "hint": "C-Level is 0.99."
+      }
+    },
+    {
+      "id": "a-recurrence-relation-in-the-sequence-app",
+      "title": "A recurrence relation in the Sequence app",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "A car bought for $24 000 loses 15% of its value each year: Vₙ₊₁ = 0.85Vₙ, V₀ = 24 000. Make a table of its value and graph it.",
+      "start": {"course": "general", "pages": ["sequence"]},
+      "steps": [
+        {
+          "say": "The cursor is in aₙ₊₁'s line. Type 0.85, then choose n,aₙ, then aₙ.",
+          "do": [{"type": "0.85"}, {"menu": ["n,aₙ", "aₙ"]}],
+          "done": {"entry": "0.85aₙ"},
+          "why": "aₙ is the term before; the rule gives the next term from it."
+        },
+        {
+          "say": "Press [EXE], type 24000 in a₀ and press [EXE].",
+          "do": [{"key": "EXE"}, {"type": "24000"}, {"key": "EXE"}],
+          "why": "[EXE] stores the rule and goes to a₀, the first term."
+        },
+        {
+          "say": "Tap the table button (the toolbar's first).",
+          "do": [{"tap": "Ordered pair table"}],
+          "done": {"holds": "term=a3=14739"},
+          "why": "The table shows n and aₙ from n = 1 to 5. After 3 years the car is worth $14 739.",
+          "expect": "14739"
+        },
+        {
+          "say": "Tap the connected graph button.",
+          "do": [{"tap": "Connect graph"}],
+          "done": {"holds": "plot=connect"},
+          "why": "The graph is drawn in the View Window as it is set."
+        },
+        {
+          "say": "Tap Zoom Auto to fit the window to the points.",
+          "do": [{"tap": "Zoom Auto"}],
+          "why": "The values fall by a smaller amount each year: a geometric decay."
+        }
+      ],
+      "challenge": {
+        "problem": "Make a table of aₙ₊₁ = 1.1aₙ + 50 with a₀ = 200 and find a₄.",
+        "check": "term=a4=524.87",
+        "answer": [
+          {"type": "1.1"},
+          {"menu": ["n,aₙ", "aₙ"]},
+          {"type": "1.1aₙ+50"},
+          {"key": "EXE"},
+          {"type": "200"},
+          {"key": "EXE"},
+          {"tap": "Ordered pair table"}
+        ],
+        "hint": "aₙ is in the n,aₙ menu. Type the rule, [EXE], then a₀ and [EXE], then the table button."
+      }
+    },
+    {
+      "id": "sums-of-a-sequence",
+      "title": "Sums of a sequence with Σdisplay",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "Sam saves $50 in the first week and $10 more each week after that. Find the total saved after 10 weeks.",
+      "start": {"course": "general", "pages": ["sequence"]},
+      "steps": [
+        {
+          "say": "Choose Type, then aₙ₊₁Type a₁.",
+          "do": [{"menu": ["Type", "aₙ₊₁Type a₁"]}],
+          "why": "The first term is then a₁: week 1."
+        },
+        {
+          "say": "Choose n,aₙ, then aₙ. Type +10 and press [EXE].",
+          "do": [{"menu": ["n,aₙ", "aₙ"]}, {"type": "aₙ+10"}, {"key": "EXE"}],
+          "why": "Each week's saving is $10 more than the week before."
+        },
+        {
+          "say": "Type 50 in a₁ and press [EXE].",
+          "do": [{"type": "50"}, {"key": "EXE"}]
+        },
+        {
+          "say": "Choose ◆, Σdisplay, then On.",
+          "do": [{"menu": ["◆", "Σdisplay", "On"]}],
+          "why": "The table gets a column of running sums beside the terms."
+        },
+        {
+          "say": "Tap the toolbar's Sequence Table Input button. Set Start to 1 and End to 10, and tap OK.",
+          "do": [{"tap": "Sequence Table Input"}, {"fill": "start", "text": "1"}, {"fill": "end", "text": "10"}, {"tap": "OK"}]
+        },
+        {
+          "say": "Tap the table button.",
+          "do": [{"tap": "Ordered pair table"}],
+          "done": {"holds": "term=Σa10=950"},
+          "why": "The Σ column's row for n = 10 is the total of the first ten terms: $950.",
+          "expect": "950"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the total saved after 20 weeks.",
+        "check": "term=Σa20=2900",
+        "answer": [
+          {"menu": ["Type", "aₙ₊₁Type a₁"]},
+          {"menu": ["n,aₙ", "aₙ"]},
+          {"type": "aₙ+10"},
+          {"key": "EXE"},
+          {"type": "50"},
+          {"key": "EXE"},
+          {"menu": ["◆", "Σdisplay", "On"]},
+          {"tap": "Sequence Table Input"},
+          {"fill": "start", "text": "1"},
+          {"fill": "end", "text": "20"},
+          {"tap": "OK"},
+          {"tap": "Ordered pair table"}
+        ],
+        "hint": "End is 20 in Sequence Table Input."
+      }
+    },
+    {
+      "id": "spreadsheet-formulas-and-a-graph",
+      "title": "Spreadsheet formulas, Fill Range and a graph",
+      "category": "Recursion and finance",
+      "course": ["general"],
+      "problem": "A machine bought for $25 000 loses 15% of its value each year. Tabulate its value for 5 years in the Spreadsheet and graph it.",
+      "start": {"course": "general", "pages": ["spreadsheet"]},
+      "steps": [
+        {
+          "say": "A1 is selected. Choose Edit, Fill, then Fill Sequence. Put x in Expr., 0 in Low and 5 in High, keep Start A1, and tap OK.",
+          "do": [
+            {"menu": ["Edit", "Fill", "Fill Sequence"]},
+            {"fill": "expr", "text": "x"},
+            {"fill": "low", "text": "0"},
+            {"fill": "high", "text": "5"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "sheet=A6=5"},
+          "why": "Fill Sequence puts the years 0 to 5 down column A."
+        },
+        {
+          "say": "Press [▶] to go to B1. Type 25000 and press [EXE].",
+          "do": [{"key": "▶"}, {"type": "25000"}, {"key": "EXE"}],
+          "done": {"holds": "sheet=B1=25000"},
+          "why": "[EXE] stores the cell and moves down to B2."
+        },
+        {
+          "say": "Type =B1*0.85 and press [EXE].",
+          "do": [{"type": "=B1*0.85"}, {"key": "EXE"}],
+          "done": {"holds": "sheet=B2=21250"},
+          "why": "A formula starts with =. B2 is 85% of B1: the value after one year."
+        },
+        {
+          "say": "Choose Edit, Fill, then Fill Range. Put =B1*0.85 in Formula and B2:B6 in Range, and tap OK.",
+          "do": [
+            {"menu": ["Edit", "Fill", "Fill Range"]},
+            {"fill": "formula", "text": "=B1*0.85"},
+            {"fill": "range", "text": "B2:B6"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "sheet=B6=11092.6"},
+          "why": "Fill Range copies the formula down the column: B3 gets =B2*0.85, and so on. After 5 years it is worth about $11 093.",
+          "expect": "11092.6"
+        },
+        {
+          "say": "Choose Edit, Select, then Select Range. Put A1:B6 in Range and tap OK.",
+          "do": [{"menu": ["Edit", "Select", "Select Range"]}, {"fill": "range", "text": "A1:B6"}, {"tap": "OK"}],
+          "why": "Dragging across the cells selects them too."
+        },
+        {
+          "say": "Choose Graph, then Scatter.",
+          "do": [{"menu": ["Graph", "Scatter"]}],
+          "done": {"holds": "plot=Scatter"},
+          "why": "Column A gives the x values and column B the y values."
+        }
+      ],
+      "challenge": {
+        "problem": "Put 1000 in A1 and, in A2 to A10, a formula that adds 5% to the cell above. What is A10?",
+        "check": "sheet=A10=1551.33",
+        "answer": [
+          {"type": "1000"},
+          {"key": "EXE"},
+          {"menu": ["Edit", "Fill", "Fill Range"]},
+          {"fill": "formula", "text": "=A1*1.05"},
+          {"fill": "range", "text": "A2:A10"},
+          {"tap": "OK"}
+        ],
+        "hint": "Fill Range with =A1*1.05 over A2:A10."
+      }
     }
   ]
 }
