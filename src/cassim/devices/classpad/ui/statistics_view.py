@@ -8,18 +8,26 @@ Computer view's own) and show `Stat Calculation` with the results (`statistics.R
 
 SetGraph ▸ Setting... and the toolbar's Set StatGraphs open `Set StatGraphs`; the draw button
 draws the StatGraphs set to Draw under the editor (`statgraph.Plot`), asking a Histogram's
-`Set Interval` first. Esc (or Computer view's Close graph) closes the graph.
+`Set Interval` first. The menu bar's ✕ (or Computer view's Esc and Close graph) closes the
+graph.
+
+On the screen Calc's Test, Interval, Distribution and Inv. Distribution are one wizard, as on
+the device: a first page with Type, the command and List or Variable, then the command's
+boxes, then the results, each with Next >> and << Back (check 5 AI1). Computer view keeps its
+own dialogs.
 """
 
 from __future__ import annotations
 
 import contextlib
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import flet as ft
 import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
+from cassim.device.screen_form import OK
 from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import inference as infer
@@ -32,10 +40,13 @@ from cassim.devices.classpad.statistics import CAL, NAME, SHOWN
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from cassim.device.screen_form import ScreenForm
     from cassim.device.wizard import Field
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
 ROWS = 8  # data rows drawn at least: the rest scroll
+NEXT, BACK = "Next >>", "<< Back"  # the wizard's buttons (check 5 AI1)
+_DISTRIBUTIONS = (dist.DISTRIBUTION, dist.INVERSE)
 NUMBER_WIDTH = 26  # px: the row numbers' column
 
 
@@ -57,6 +68,10 @@ class StatisticsView:
         self.previous_curve: Callable[[float], float] | None = None
         self.linear_form = model.LINEAR_FORMS[0]  # Linear Reg's form, remembered
         self.calc_values: dict[str, str] = {}  # Set Calculation's, for a new form
+        # The wizard's command and what was typed in its boxes, which << Back then Next >>
+        # keep (check 5 AI2); its results' << Back
+        self.wizard_typed: tuple[tuple[str, str, str], dict[str, str]] | None = None
+        self.wizard_back: Callable[[], object] | None = None
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(self.graph_stack, visible=False)
         self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
@@ -242,6 +257,8 @@ class StatisticsView:
         buttons: list[tuple[str, Callable[[], object]]] = [("OK", self.close_report)]
         if self.region is not None:
             buttons.insert(0, ("Draw", self.draw_region))
+        if self.wizard_back is not None:
+            buttons.insert(0, (BACK, self._back_from_results))
         box.content = report_card(self.host, report, buttons, self.change_form)
 
     # ---- the cursor and the edit line ------------------------------------------------------------
@@ -525,7 +542,7 @@ class StatisticsView:
         check: Callable[[dict[str, str]], str | Callable[[], object]],
         on_change: Callable[[dict[str, str]], dict[str, str]] | None = None,
     ) -> ft.AlertDialog:
-        return computer_dialog(self.host, title, fields, check, on_change)
+        return computer_dialog(self.host, title, fields, check, on_change=on_change)
 
     def _calculated(self, report: model.Report, values: dict[str, str]) -> None:
         line = values.get("copy", "Off")
@@ -579,14 +596,125 @@ class StatisticsView:
         curve (p. 138): the StatGraphs' lists, not the calculation's (check 5 AH7)."""
         self.report = None
         self.region = None
+        self.wizard_back = None
         if self.regression:
             self.regression = False
             self.draw_graphs()
 
     # ---- Distribution and Inv. Distribution ------------------------------------------------------
 
+    def open_wizard(self, kind: str, command: str = "", data: str = infer.LIST) -> ScreenForm:
+        """The wizard's first page on the screen: Type, whose choice swaps the command list in
+        place, the command, and List or Variable for a command that takes a list; Next >>
+        (pp. 139-140; check 5 AI1, AJ1)."""
+        fields = infer.wizard_fields(kind, command, data)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            chosen, name = values.get(infer.TYPE, kind), values.get(infer.COMMAND, "")
+            if name not in (dist.COMMANDS if chosen in _DISTRIBUTIONS else infer.COMMANDS):
+                return "Choose a command"
+            way = values.get(infer.DATA, infer.LIST) if infer.takes_list(name) else infer.VARIABLE
+            return lambda: self._wizard_boxes(chosen, name, way)
+
+        def other(button: str, form: ScreenForm) -> None:
+            if button == NEXT:
+                form.on_press(OK)
+
+        def elsewhere(_: dict[str, str]) -> object:
+            chosen = before[0].get(infer.TYPE, kind)
+            if chosen in _DISTRIBUTIONS:
+                return self.open_distribution(chosen)
+            return self.open_inference(chosen)
+
+        form = self.host.open_screen(
+            kind, fields, check, elsewhere=elsewhere, buttons=(NEXT,), other=other
+        )
+        before = [dict(form.values)]
+
+        def on_change(values: dict[str, str]) -> None:
+            now = infer.wizard_changed(before[0], values)
+            old = (before[0].get(infer.TYPE), before[0].get(infer.COMMAND))
+            if (now[infer.TYPE], now[infer.COMMAND]) != old:
+                shown = infer.wizard_fields(now[infer.TYPE], now[infer.COMMAND])
+                form.fields, form.title = shown, now[infer.TYPE]
+                form.values.clear()
+                form.values.update({box.name: box.default for box in shown})
+            before[0] = dict(form.values)
+
+        form.on_change = on_change
+        return form
+
+    def _wizard_boxes(
+        self, kind: str, name: str, data: str, values: dict[str, str] | None = None
+    ) -> ScreenForm:
+        """The wizard's second page: the command's boxes, with what was typed for it last
+        (<< Back then Next >> keeps it), << Back and Next >> (check 5 AI1, AI2)."""
+        key = (kind, name, data)
+        if values is None and self.wizard_typed is not None and self.wizard_typed[0] == key:
+            values = self.wizard_typed[1]
+        if kind in _DISTRIBUTIONS:
+            boxes = dist.fields(name, values)
+        else:
+            lists = [n for n, _ in model.list_choices(self.editor)]
+            kept = values or {}
+            boxes = tuple(
+                replace(box, default=kept.get(box.name, box.default))
+                for box in infer.fields(name, data, lists)
+            )
+
+        def check(typed: dict[str, str]) -> str | Callable[[], object]:
+            self.wizard_typed = (key, dict(typed))
+            try:
+                if kind in _DISTRIBUTIONS:
+                    result = dist.calculate(name, typed)
+                else:
+                    result = infer.calculate(name, data, typed, self._columns())
+            except ValueError as error:
+                return str(error)
+            return lambda: self._wizard_result(result, key, dict(typed))
+
+        def other(button: str, form: ScreenForm) -> None:
+            if button == NEXT:
+                form.on_press(OK)
+            elif button == BACK:
+                self.wizard_typed = (key, dict(form.values))
+                self.open_wizard(kind, name, data)
+
+        def elsewhere(typed: dict[str, str]) -> object:
+            if kind in _DISTRIBUTIONS:
+                return self.open_distribution_boxes(kind, name, typed)
+            return self.open_inference_boxes(kind, name, data)
+
+        return self.host.open_screen(
+            kind,
+            boxes,
+            check,
+            elsewhere=elsewhere,
+            hint=name,
+            buttons=(BACK, NEXT),
+            other=other,
+        )
+
+    def _wizard_result(
+        self, result: dist.Result, key: tuple[str, str, str], typed: dict[str, str]
+    ) -> None:
+        """The wizard's results, whose << Back goes to the boxes as they were typed."""
+        self._distributed(result)
+        kind, name, data = key
+        self.wizard_back = lambda: self._wizard_boxes(kind, name, data, typed)
+        self.host.refresh()
+
+    def _back_from_results(self) -> None:
+        back = self.wizard_back
+        self.close_report()
+        if back is not None:
+            back()
+
     def open_distribution(self, kind: str) -> object:
-        """The wizard's first page: the command (pp. 139-140; Next >> is OK here)."""
+        """The wizard's first page: the command (pp. 139-140); on the screen, the whole
+        wizard (`open_wizard`)."""
+        if self.host.device:
+            return self.open_wizard(kind)
         first = (dist.command_field(kind),)
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
@@ -595,10 +723,6 @@ class StatisticsView:
                 return "Choose a command"
             return lambda: self.open_distribution_boxes(kind, name)
 
-        if self.host.device:
-            return self.host.open_screen(
-                kind, first, check, elsewhere=lambda _: self.open_distribution(kind)
-            )
         return self._computer_dialog(kind, first, check)
 
     def open_distribution_boxes(
@@ -628,8 +752,23 @@ class StatisticsView:
     # ---- Test and Interval -----------------------------------------------------------------------
 
     def open_inference(self, kind: str) -> object:
-        """Test's or Interval's first page: the command, and List or Variable (p. 140)."""
+        """Test's or Interval's first page: the command, and List or Variable, hidden for a
+        command that takes no list and set to List again when the command changes (p. 140;
+        check 5 AJ1); on the screen, the whole wizard (`open_wizard`)."""
+        if self.host.device:
+            return self.open_wizard(kind)
         first = infer.first_fields(kind)
+        chosen = [first[0].default]
+
+        def on_change(values: dict[str, str]) -> dict[str, str]:
+            name = values.get(infer.COMMAND, "")
+            if name != chosen[0]:
+                chosen[0] = name
+                return {**values, infer.DATA: infer.LIST}
+            return values
+
+        def hidden(values: dict[str, str]) -> set[str]:
+            return set() if infer.takes_list(values.get(infer.COMMAND, "")) else {infer.DATA}
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             name = values.get(infer.COMMAND, "")
@@ -638,11 +777,7 @@ class StatisticsView:
             data = values.get(infer.DATA, infer.VARIABLE)
             return lambda: self.open_inference_boxes(kind, name, data)
 
-        if self.host.device:
-            return self.host.open_screen(
-                kind, first, check, elsewhere=lambda _: self.open_inference(kind)
-            )
-        return self._computer_dialog(kind, first, check)
+        return computer_dialog(self.host, kind, first, check, on_change=on_change, hidden=hidden)
 
     def open_inference_boxes(self, kind: str, name: str, data: str) -> object:
         """The command's boxes; OK works it out and shows the results (pp. 140-144)."""
@@ -824,16 +959,19 @@ class StatisticsView:
                     await self._store(name, items)
 
 
-def computer_dialog(
+def computer_dialog(  # noqa: PLR0913 (the dialog, then what a change does)
     host: ClassPadApp,
     title: str,
     fields: tuple[Field, ...],
     check: Callable[[dict[str, str]], str | Callable[[], object]],
+    *,
     on_change: Callable[[dict[str, str]], dict[str, str]] | None = None,
+    hidden: Callable[[dict[str, str]], set[str]] | None = None,
 ) -> ft.AlertDialog:
     """Computer view's own dialog for `fields`: a drop-down for a choice, a checkbox for a
     toggle, a text box for the rest. `on_change` gives the boxes' new values after a box
-    changes (Set StatGraphs' tab)."""
+    changes (Set StatGraphs' tab); `hidden` names the boxes not shown for those values (Test's
+    List or Variable, check 5 AJ1)."""
     boxes: dict[str, ft.Dropdown | ft.Checkbox | ft.TextField] = {}
 
     def values() -> dict[str, str]:
@@ -845,6 +983,11 @@ def computer_dialog(
                 found[name] = box.value or ""
         return found
 
+    def hide() -> None:
+        gone = hidden(values()) if hidden is not None else set()
+        for name, box in boxes.items():
+            box.visible = name not in gone
+
     def changed(_: object) -> None:
         if on_change is None:
             return
@@ -854,6 +997,7 @@ def computer_dialog(
                 box.value = value == "1"
             else:
                 box.value = value
+        hide()
         _update(dialog)
 
     for f in fields:
@@ -872,6 +1016,7 @@ def computer_dialog(
         else:
             boxes[f.name] = ft.TextField(label=f.label, value=f.default, dense=True)
     problem = ft.Text("", color=host.theme.error)
+    hide()
 
     def ok(_: object) -> None:
         done = check(values())

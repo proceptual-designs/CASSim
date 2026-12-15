@@ -396,3 +396,62 @@ def test_a_wide_or_long_discrete_distribution_is_quick(
     assert result.region is not None
     assert shapes(result)
     assert time.perf_counter() - began < 2
+
+
+def card_buttons(app: ClassPadApp) -> dict[str, Any]:
+    """The results' buttons on the screen, by label."""
+    card: Any = app.stat.report_box.content
+    row = card.content.controls[-1]
+    return {button.content: button for button in row.controls}
+
+
+def test_on_the_screen_calc_is_one_wizard_with_type_next_and_back() -> None:
+    """ClassPad check 5 AI1, AI2 (FR-STAT-004): a first page with Type (Test, Interval,
+    Distribution, Inv. Distribution: a choice swaps the command list in place), the command
+    and Next >>; the boxes with << Back and Next >>, and the results with << Back. Back then
+    Next keeps what was typed; another command shows empty boxes again."""
+    app = stat_app("handheld")
+    form: Any = app.stat.open_distribution(dist.DISTRIBUTION)
+    assert form.buttons == ("Next >>",)
+    assert [(f.name, f.default) for f in form.fields] == [
+        ("type", "Distribution"), ("command", "Normal PD"),
+    ]  # fmt: skip
+    assert [value for value, _ in form.fields[0].choices] == [
+        "Test", "Interval", "Distribution", "Inv. Distribution",
+    ]  # fmt: skip
+    form.set("type", "Test")
+    assert (form.title, form.value("command")) == ("Test", "One-Sample Z-Test")
+    assert [f.name for f in form.fields] == ["type", "command", "data"]
+    form.set("type", "Inv. Distribution")
+    assert (form.title, form.value("command")) == ("Inv. Distribution", "Inverse Normal CD")
+    form.set("type", "Distribution")
+    form.set("command", "Binomial PD")
+    form.on_press("Next >>")
+    boxes: Any = app.screen_form
+    assert (boxes.hint, boxes.buttons) == ("Binomial PD", ("<< Back", "Next >>"))
+    boxes.set("x", "3")
+    boxes.set("trials", "10")
+    boxes.on_press("<< Back")
+    first: Any = app.screen_form
+    assert first.value("command") == "Binomial PD"
+    first.on_press("Next >>")
+    kept: Any = app.screen_form
+    assert (kept.value("x"), kept.value("trials"), kept.value("pos")) == ("3", "10", "")
+    kept.set("pos", "0.4")
+    kept.on_press("Next >>")
+    assert app.screen_form is None
+    report = app.stat.report
+    assert report is not None
+    assert dict(report.rows)["prob"] == "0.2149908"
+    buttons = card_buttons(app)
+    assert list(buttons) == ["<< Back", "Draw", "OK"]
+    buttons["<< Back"].on_click(None)
+    assert app.stat.report is None
+    again: Any = app.screen_form
+    assert (again.hint, again.value("pos")) == ("Binomial PD", "0.4")
+    again.on_press("<< Back")
+    start: Any = app.screen_form
+    start.set("command", "Poisson PD")
+    start.on_press("Next >>")
+    other: Any = app.screen_form
+    assert (other.value("x"), other.value("lam")) == ("", "")

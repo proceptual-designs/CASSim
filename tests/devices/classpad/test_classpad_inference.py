@@ -58,7 +58,7 @@ def test_the_lists_and_the_first_page() -> None:
         "One-Sample t Int", "Two-Sample t Int",
     ]  # fmt: skip
     command, data = infer.first_fields(infer.TEST)
-    assert (command.default, data.label, data.default) == ("One-Sample Z-Test", "Data", "Variable")
+    assert (command.default, data.label, data.default) == ("One-Sample Z-Test", "Data", "List")
     greyed = ("χ² Test", "χ² GOF Test", "One-Way ANOVA", "Two-Way ANOVA")
     assert command.greyed == greyed
     assert not set(greyed) & set(infer.COMMANDS)  # nothing to work out
@@ -400,3 +400,41 @@ def test_linear_reg_t_test_shows_its_formula_first_and_seb_last() -> None:
     found = dict(report.rows)
     assert (found["t"], found["a"], found["b"]) == ("47.238425", "-0.02", "2.02")
     assert (found["se"], found["SEb"]) == ("0.1788854", "0.0427618")
+
+
+def test_list_or_variable_is_hidden_for_a_command_without_a_list() -> None:
+    """ClassPad check 5 AJ1 (FR-STAT-004): List is first; for χ² Test, One-Prop Z Int and
+    Linear Reg t-Test the List and Variable choice is hidden, not greyed; another command
+    sets List again."""
+    assert infer.takes_list("One-Sample Z-Test")
+    for name in ("χ² Test", "One-Prop Z Int", "Linear Reg t-Test"):
+        assert not infer.takes_list(name)
+    assert [f.name for f in infer.wizard_fields(infer.TEST)] == ["type", "command", "data"]
+    assert infer.wizard_fields(infer.TEST)[2].default == infer.LIST
+    for name in ("χ² Test", "Linear Reg t-Test"):
+        assert [f.name for f in infer.wizard_fields(infer.TEST, name)] == ["type", "command"]
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.menu("infer:Test")
+    page: Any = app.page
+    command, data = (b for b in page.dialogs[-1].content.controls if hasattr(b, "label"))
+    assert (data.visible, data.value) == (True, "List")
+    data.value = "Variable"
+    command.value = "Linear Reg t-Test"
+    command.on_select(None)
+    assert data.visible is False
+    command.value = "Two-Sample t-Test"
+    command.on_select(None)
+    assert (data.visible, data.value) == (True, "List")
+    handheld = started()
+    handheld.cassim_action("view:handheld")
+    handheld.show_app(STAT_APP)
+    run(handheld)
+    form: Any = handheld.stat.open_inference(infer.INTERVAL)
+    assert [f.name for f in form.fields] == ["type", "command", "data"]
+    form.set(infer.DATA, infer.VARIABLE)
+    form.set(infer.COMMAND, "One-Prop Z Int")
+    assert [f.name for f in form.fields] == ["type", "command"]
+    form.set(infer.COMMAND, "One-Sample t Int")
+    assert form.value(infer.DATA) == infer.LIST

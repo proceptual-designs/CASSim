@@ -3539,7 +3539,7 @@ class ClassPadApp:
     def menu_shown(self, change: int) -> None:
         self._menu_shown(change)
 
-    def open_screen(
+    def open_screen(  # noqa: PLR0913 (the dialog, then its buttons and what they do)
         self,
         title: str,
         fields: tuple[Field, ...],
@@ -3547,10 +3547,14 @@ class ClassPadApp:
         *,
         elsewhere: Callable[[dict[str, str]], object] | None = None,
         hint: str = "",
+        buttons: tuple[str, ...] = (OK, CANCEL),
+        other: Callable[[str, ScreenForm], object] | None = None,
     ) -> ScreenForm:
         """A dialog on the device's screen, for another application (Statistics); `hint` is
-        a line above its boxes."""
-        form = self._open_screen(title, fields, check, elsewhere=elsewhere)
+        a line above its boxes; a button not OK or Cancel is `other`'s (a wizard's)."""
+        form = self._open_screen(
+            title, fields, check, elsewhere=elsewhere, buttons=buttons, other=other
+        )
         if hint:
             form.hint = hint
             self._draw_screen_form()

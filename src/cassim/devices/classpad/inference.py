@@ -17,16 +17,22 @@ from __future__ import annotations
 import math
 import statistics
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from cassim.device.wizard import Field
 from cassim.devices.classpad import densities
-from cassim.devices.classpad.distribution import Region, Result
+from cassim.devices.classpad.distribution import (
+    DISTRIBUTION,
+    INVERSE,
+    Region,
+    Result,
+    command_field,
+)
 from cassim.devices.classpad.statistics import Report, number, shown
 
 TEST, INTERVAL = "Test", "Interval"
-COMMAND, DATA = "command", "data"
+COMMAND, DATA, TYPE = "command", "data", "type"
 LIST, VARIABLE = "List", "Variable"
 CONDITIONS = ("≠", "<", ">")
 RHO = "\N{GREEK SMALL LETTER RHO}"  # the population correlation
@@ -79,7 +85,8 @@ COMMANDS = {command.name: command for command in (*TESTS, *INTERVALS) if command
 
 
 def first_fields(kind: str) -> tuple[Field, ...]:
-    """The wizard's first page: the command, and List or Variable (p. 140)."""
+    """The wizard's first page: the command, and List or Variable, List first (p. 140;
+    check 5 AJ1)."""
     listed = TESTS if kind == TEST else INTERVALS
     return (
         Field(
@@ -89,8 +96,47 @@ def first_fields(kind: str) -> tuple[Field, ...]:
             choices=tuple((c.name, c.name) for c in listed),
             greyed=tuple(c.name for c in listed if not c.built),
         ),
-        Field(DATA, "Data", VARIABLE, choices=((LIST, LIST), (VARIABLE, VARIABLE))),
+        Field(DATA, "Data", LIST, choices=((LIST, LIST), (VARIABLE, VARIABLE))),
     )
+
+
+def takes_list(command: str) -> bool:
+    """Whether the command offers List or Variable: χ² Test, Linear Reg t-Test and the
+    proportions' commands hide the choice (check 5 AJ1; the proportions' tests a guess)."""
+    found = COMMANDS.get(command)
+    return found is not None and found.sampled
+
+
+# Calc's wizard: its first page's Type list, which swaps the command list in place (AI1)
+TYPES = (TEST, INTERVAL, DISTRIBUTION, INVERSE)
+
+
+def wizard_fields(kind: str, command: str = "", data: str = LIST) -> tuple[Field, ...]:
+    """The wizard's first page on the screen: Type, the command, and List or Variable for a
+    command that takes a list (check 5 AI1, AJ1)."""
+    found = [Field(TYPE, "Type", kind, choices=tuple((t, t) for t in TYPES))]
+    if kind in (TEST, INTERVAL):
+        listed, data_box = first_fields(kind)
+    else:
+        listed, data_box = command_field(kind), None
+    if command:
+        listed = replace(listed, default=command)
+    found.append(listed)
+    if data_box is not None and takes_list(listed.default):
+        found.append(replace(data_box, default=data))
+    return tuple(found)
+
+
+def wizard_changed(before: dict[str, str], after: dict[str, str]) -> dict[str, str]:
+    """The first page's values after a box changed: another Type lists its own commands from
+    the first, and another command sets List again (check 5 AJ1)."""
+    kind = after.get(TYPE, before.get(TYPE, TEST))
+    command = after.get(COMMAND, "")
+    if kind != before.get(TYPE):
+        command = wizard_fields(kind)[1].default
+    elif command == before.get(COMMAND):
+        return {**after, TYPE: kind}
+    return {TYPE: kind, COMMAND: command, DATA: LIST}
 
 
 # ---- the boxes -------------------------------------------------------------------------------
