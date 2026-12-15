@@ -693,3 +693,18 @@ def test_linear_reg_form_is_shared_with_statistics() -> None:
     assert again.formula == "y=a·x+b"
     assert dict(again.rows)["a"].strip() == "2"
     assert app.stat.linear_form == "y=a·x+b"
+
+
+def test_a_click_or_an_arrow_does_not_extend_a_selection() -> None:
+    """ClassPad check 5 AL5: shift+click and shift+arrows do not extend a selection; a tap
+    or an arrow moves to one cell (only a drag selects a range)."""
+    app = opened()
+    view = app.sheet
+    view._select((0, 0), (1, 2))
+    _, _, scale = view._size()
+    view.tap_at((model.HEAD_W + model.COLUMN_W * 2.5) * scale, model.ROW_H * 1.5 * scale)
+    assert view.cursor.selection() == ((2, 0), (2, 0))
+    view._select((0, 0), (1, 2))
+    assert view.computer_key("Arrow Down")
+    start, end = view.cursor.selection()
+    assert start == end

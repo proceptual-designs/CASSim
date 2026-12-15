@@ -384,8 +384,9 @@ class SpreadsheetView:
         return True
 
     def computer_key(self, name: str) -> bool:
-        """A computer's arrows move the cell cursor while the box is not being edited, and
-        Shift makes a range (its typing goes into the box)."""
+        """A computer's arrows move the cell cursor while the box is not being edited. Shift
+        does not make a range, with an arrow or a click: only a drag does (ClassPad check 5
+        AL5)."""
         steps = {"Arrow Up": (0, -1), "Arrow Down": (0, 1), "Arrow Left": (-1, 0),
                  "Arrow Right": (1, 0)}  # fmt: skip
         if name in steps and not self._editing():
