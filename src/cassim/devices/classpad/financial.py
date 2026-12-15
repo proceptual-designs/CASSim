@@ -33,7 +33,8 @@ IN_BOX = frozenset({UNDEFINED, BOX_ERROR})
 INVALID = "invalid"  # a box's value when what it holds could not be read as a number
 
 DATE_FORMATS = ("MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD")
-LAST_PAYMENT = 9999  # [TBC] the device's largest PM2; a bigger one would take too long here
+LAST_PAYMENT = 9999  # the device's largest PM2 (ClassPad check 5 AO14)
+PAYMENT_RANGE = "PM1 and PM2 must be from 1 to 9999"  # the dialog for 10000 (AO14)
 FIRST_YEAR, LAST_YEAR = 1902, 2097  # the dates the device takes (UG p. 188)
 
 # Settings: the Financial Format dialog's items and their choices, the first the device's start
@@ -647,7 +648,9 @@ class Loan:
         """The guide's schedule, unrounded: PRN = PMT + BAL·i, INT = PMT - PRN, BAL += PRN;
         with payments at the beginning the first payment is all principal."""
         first, last = self.first, self.last
-        if first != int(first) or last != int(last) or not 1 <= first <= last <= LAST_PAYMENT:
+        if not (1 <= first <= LAST_PAYMENT and 1 <= last <= LAST_PAYMENT):
+            raise FinanceError(PAYMENT_RANGE)
+        if first != int(first) or last != int(last) or first > last:
             raise FinanceError(ERROR)
         if self.py <= 0 or self.cy <= 0:
             raise FinanceError(ERROR)

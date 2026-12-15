@@ -432,12 +432,16 @@ def test_a_rate_too_big_to_work_out_is_an_error_not_a_crash() -> None:
 
 
 def test_a_huge_last_payment_is_refused_rather_than_worked_through() -> None:
+    """ClassPad check 5 AO14: PM2 9999 is taken; 10000 is refused with a dialog saying the
+    range."""
     values: dict[str, model.Value] = {
         "PM1": 1.0, "PM2": 1e9, "I%": 6.0, "PV": 20000.0, "PMT": LOAN_PMT, "P/Y": 12.0,
         "C/Y": 12.0,
     }  # fmt: skip
-    with pytest.raises(model.FinanceError, match=model.ERROR):
-        model.solve(page(model.AMORTIZATION), "BAL", values)
+    for last in (1e9, 10000.0):
+        with pytest.raises(model.FinanceError, match=model.PAYMENT_RANGE):
+            model.solve(page(model.AMORTIZATION), "BAL", values | {"PM2": last})
+    assert model.solve(page(model.AMORTIZATION), "BAL", values | {"PM2": 9999.0})
 
 
 def test_working_a_box_out_leaves_mains_ans_alone() -> None:
