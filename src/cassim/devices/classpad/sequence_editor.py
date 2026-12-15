@@ -89,6 +89,7 @@ UNDEFINED = "Undefined"
 # The device's messages (ClassPad check 5 AK5)
 NO_SEQUENCES = "No Sequences Selected"
 BAD_TABLE_INPUT = "Invalid Table Input Value"
+BAD_TERM = "Invalid Data Type"  # a line with a variable not its own (`bₙ₊₁=x`: AK9)
 
 # A formula's terms as the engine's names for them, and the order they are compiled in after
 # n: aₙ, aₙ₊₁, bₙ, bₙ₊₁, cₙ, cₙ₊₁ (x is n, then y, z, u, v, w and s: `ARGUMENTS`)

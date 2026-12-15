@@ -313,7 +313,10 @@ class SequenceView:
         else:
             value = model.number(text) if text else None
             if value is None and text:
-                value = await self._worked_out(text)
+                # one the engine works out shows its decimal (check 5 AK9: √2 is 1.414213562)
+                value, shown = await self._worked_out_shown(text)
+                if value is not None:
+                    text = self.boxes[tab, at, part].value = shown
             done = value is not None
             if done:
                 line.starts[part], line.values[part] = text, value
@@ -334,18 +337,25 @@ class SequenceView:
             name, model.engine_formula(text), "n", model.PARAMETERS
         )
         if source is None:
-            # A variable the formula does not have (`x`): the engine's words name its own
-            # placeholder, so the device's general error is shown [TBC] AK9
+            # A variable the formula does not have (`x`): the device stores the line, ticked,
+            # and the table gives Invalid Data Type (ClassPad check 5 AK9)
             if not error or "_cassim" in error or error == engine.UNDEFINED_NAME:
-                error = "Invalid data type"
+                line.formula, line.compiled, line.error = text, None, model.BAD_TERM
+                return True
             self.host.shell.notice(gsolve.ERROR_TITLE, error)
             return False
         line.formula, line.compiled, line.error = text, _compiled(source), None
         return True
 
     async def _worked_out(self, text: str) -> float | None:
+        return (await self._worked_out_shown(text))[0]
+
+    async def _worked_out_shown(self, text: str) -> tuple[float | None, str]:
+        """A first term the engine works out: its value, and its decimal as the device shows
+        it (`1.414213562`)."""
         result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
-        return None if result.error else _float(result.full or result.text)
+        value = None if result.error else _float(result.full or result.text)
+        return value, result.text
 
     def press(self, key: kb.Key) -> bool:
         """A device key in the Sequence app; False for one it leaves to the app."""
@@ -456,8 +466,10 @@ class SequenceView:
     def _cannot_tabulate(self) -> bool:
         """Show why the table cannot be made, if it cannot: nothing ticked, or Sequence Table
         Input's Start and End (ClassPad check 5 AK5)."""
-        problem = "" if self.editor.ticked() else model.NO_SEQUENCES
+        ticked = self.editor.ticked()
+        problem = "" if ticked else model.NO_SEQUENCES
         problem = problem or model.table_input_error(self.editor.start, self.editor.end)
+        problem = problem or next((line.error for line in ticked if line.error), "")
         if problem:
             self.host.shell.notice(gsolve.ERROR_TITLE, problem)
         return bool(problem)

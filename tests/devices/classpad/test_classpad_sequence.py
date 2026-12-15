@@ -231,13 +231,6 @@ def test_the_sequence_app_in_computer_view() -> None:
     assert line.values[0] == 1
     view.make_table()
     assert [c.values for c in view.editor.columns()][1] == (3, 5, 7, 9, 11)
-    view.boxes[model.RECURSIVE, 1, FORMULA].value = "bₙ+x"  # x is not the formula's
-    view.focus = (1, FORMULA)
-    view.exe()
-    run(app)
-    shell: Any = app.shell
-    assert "Invalid data type" in str(shell.notices[-1])
-    assert view.editor.recursive[1].formula == ""
     view.cursor.column = 1
     app.refresh()
     view.draw_graph(model.CONNECT)
@@ -252,6 +245,37 @@ def test_the_sequence_app_in_computer_view() -> None:
     start.value, end.value = "2", "4"
     dialog.actions[-1].on_click(None)
     assert view.editor.columns()[0].values == (2, 3, 4)
+
+
+def test_a_line_with_another_variable_is_stored() -> None:
+    """ClassPad check 5 AK9: `bₙ₊₁=x` is stored and ticked with no error; making the table
+    gives Invalid Data Type. A first term √2 shows 1.414213562 once stored."""
+    app = started()
+    app.show_app(SEQ_APP)
+    view = app.seq
+    shell: Any = app.shell
+    view.boxes[model.RECURSIVE, 0, FORMULA].value = "aₙ+1"
+    view.exe()
+    run(app)
+    view.boxes[model.RECURSIVE, 0, 0].value = "√(2)"
+    view.exe()
+    run(app)
+    assert view.boxes[model.RECURSIVE, 0, 0].value == "1.414213562"
+    assert view.editor.recursive[0].values[0] == pytest.approx(2**0.5)
+    notices = len(shell.notices)
+    view.boxes[model.RECURSIVE, 1, FORMULA].value = "x"  # x is not the formula's
+    view.focus = (1, FORMULA)
+    view.exe()
+    run(app)
+    assert len(shell.notices) == notices  # no error yet
+    line = view.editor.recursive[1]
+    assert (line.formula, line.ticked) == ("x", True)
+    view.make_table()
+    assert shell.notices[-1] == ("ERROR!", "Invalid Data Type")
+    assert not view.table_on
+    line.ticked = False
+    view.make_table()
+    assert view.table_on
 
 
 def test_the_tables_messages() -> None:
