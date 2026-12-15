@@ -7,9 +7,11 @@ calculation cell works its entry out (`2^3` shows 8). An entry that starts with 
 formula in either type. A formula's references are relative (`A1`), absolute (`$A$1`) or
 mixed (`$A1`, `A$1`), and a range (`A1:B3`) is a list read down each column in turn
 (`{A1,A2,A3,B1,B2,B3}`: UG p. 242). Copy and paste moves a relative reference with the cell
-(p. 223). The cell functions `row`, `col` and `count` are worked out here and `cellif` is
-the engine's `when` (p. 241); everything else is the engine's, so a formula's cell
-references are replaced by their values before the engine sees it.
+(p. 223), as in Excel; one moved off the sheet has `?` for its column (or row) and the cell
+shows `#REF` (ClassPad check 5 AL5: `=A8` pasted a column left is `=?8`). The cell
+functions `row`, `col` and `count` are worked out here and `cellif` is the engine's `when`
+(p. 241); everything else is the engine's, so a formula's cell references are replaced by
+their values before the engine sees it.
 
 A recalculation goes through the formula and calculation cells in an order where every cell
 comes after the cells it uses; a cell that refers to itself (or is in a loop), and one that
@@ -38,6 +40,8 @@ _REF = r"(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,2})"
 REFERENCE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}(?![A-Za-z0-9_(])")
 RANGE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}:{_REF}(?![A-Za-z0-9_(])")
 _NUMBER = re.compile(r"[+\-−]?(?:\d+\.?\d*|\.\d+)(?:ᴇ[+\-−]?\d+)?")
+# A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`)
+LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?)")
 
 
 def column_name(column: int) -> str:
@@ -180,8 +184,11 @@ class Spreadsheet:
         this cell shows: #REF if any it uses shows #REF, else #ERR)."""
         cell = self.cell(key)
         text = cell.entry[1:] if cell.entry.startswith("=") else cell.entry
+        if LOST.search(text):
+            return None, REF
         try:
             text = _cell_functions(text)
+            text = _weighted_sums(text)
             text = RANGE.sub(self._range_text, text)
             text = REFERENCE.sub(self._reference_text, text)
         except _UsesError as error:
@@ -282,7 +289,8 @@ def uses_of(entry: str) -> set[Key]:
 
 def moved(entry: str, columns: int, rows: int) -> str:
     """A formula pasted `columns` right and `rows` down: its relative references move with it,
-    the `$` parts stay (UG p. 223). A reference moved off the sheet is `#REF` [TBC]."""
+    the `$` parts stay (UG p. 223). A column or row moved off the sheet is `?` (check 5 AL5:
+    `=A8` a column left is `=?8`, `=A$1` is `=?$1`; the row's `A?` is a guess [TBC])."""
     if not entry.startswith("="):
         return entry
 
@@ -293,9 +301,9 @@ def moved(entry: str, columns: int, rows: int) -> str:
             return match.group(0)
         new_column = column if fixed_column else column + columns
         new_row = int(row) - 1 if fixed_row else int(row) - 1 + rows
-        if not (0 <= new_column < COLUMNS and 0 <= new_row < ROWS):
-            return "#REF"
-        return f"{fixed_column}{column_name(new_column)}{fixed_row}{new_row + 1}"
+        column_text = column_name(new_column) if 0 <= new_column < COLUMNS else "?"
+        row_text = str(new_row + 1) if 0 <= new_row < ROWS else "?"
+        return f"{fixed_column}{column_text}{fixed_row}{row_text}"
 
     return "=" + REFERENCE.sub(move, entry[1:])
 
@@ -339,6 +347,25 @@ def _cell_functions(text: str) -> str:
         else:
             value = len(cells_in(*found))
         text = text[: match.start()] + str(value) + text[end:]
+    return text
+
+
+_SUM = re.compile(r"(?<![A-Za-z0-9_])sum\(")
+
+
+def _weighted_sums(text: str) -> str:
+    """`sum(A1:A3,B1:B3)`: the second range is the first's frequencies, so the sum is of the
+    products, 1·5+2·4+3·6 = 31 for 1, 2, 3 and 5, 4, 6 (Example 1305, seen on the emulator in
+    ClassPad check 5 AL4: not 21, the two ranges' total)."""
+    at = 0
+    while (match := _SUM.search(text, at)) is not None:
+        arguments, end = _arguments(text, match.end() - 1)
+        at = match.end()
+        if len(arguments) == 2 and all(RANGE.fullmatch(a.strip()) for a in arguments):  # noqa: PLR2004
+            first, second = (a.strip() for a in arguments)
+            product = f"sum(({first})*({second}))"
+            text = text[: match.start()] + product + text[end:]
+            at = match.start() + len(product)
     return text
 
 

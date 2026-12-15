@@ -5,7 +5,8 @@ The editor's tabs, Recursive and Explicit, each have three lines: a tick box, th
 the first terms under it (`a₀=0`). EXE stores the line the cursor is in and moves to the
 next box; a stored formula is ticked. The toolbar makes the table under the editor (the kind
 chosen in ◆, CASSim's stand-in for the toolbar button's ▾), opens Sequence Table Input, and
-draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was;
+draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was,
+in the View Window as it stands;
 Esc (or Computer view's Close graph) brings the editor back. The RUN window is Main, where
 rSolve and Σ work with the same terms.
 """
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
 
 FORMULA = -1  # a line's formula box; 0 and 1 are its first terms
 VIEW_WINDOW = "View Window"
+GRAPH_TYPE = "Type"  # the graph's terms or sums, asked with Σdisplay On (check 5 AK6)
 
 
 def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
@@ -64,7 +66,11 @@ def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
             "◆",
             (
                 *tables,
-                Choice("Σdisplay", rule=True),
+                Choice(
+                    "Σdisplay",
+                    rule=True,
+                    items=(Choice("On", "sigma:on"), Choice("Off", "sigma:off")),
+                ),
                 Choice("Set Sequence"),
                 Choice("Clear Sheet", "clear_sheet"),
                 Choice("Table to List", rule=True),
@@ -90,7 +96,7 @@ class SequenceView:
         self.cursor = number_table.TableCursor()
         self.focus: tuple[int, int] = (0, FORMULA)  # the line, and its box
         self.fresh = False  # the box EXE moved to is highlighted: a key types over it (P10)
-        self.window_set = False  # View Window was set: the graph keeps it, else it fits
+        self.graph_sigma = False  # the graph draws the Σ column (the Type dialog's Σaₙ)
         self.boxes: dict[tuple[str, int, int], ft.TextField] = {}
         for tab in model.TABS:
             for at in range(len(model.NAMES)):
@@ -229,7 +235,7 @@ class SequenceView:
         ticked = self.editor.ticked()
         column = self.cursor.column
         if 0 < column < len(table):  # a term's cell: its line's formula over the heads (UG p. 125)
-            name = table[column].name[0]
+            name = table[column].name.lstrip("Σ")[0]
             line = next((line for line in ticked if line.name == name), None)
             if line is not None:
                 function = (
@@ -248,7 +254,8 @@ class SequenceView:
 
     def _draw_graph(self, width: float, height: float) -> None:
         size = self.host.plan.px(12) if self.host.device else 13
-        scene = self.graph.scene(self.editor.points(), width, height, label_size=size)
+        points = self.editor.points(sigma=self.graph_sigma)
+        scene = self.graph.scene(points, width, height, label_size=size)
         colours = self.host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -313,7 +320,10 @@ class SequenceView:
         else:
             value = model.number(text) if text else None
             if value is None and text:
-                value = await self._worked_out(text)
+                # one the engine works out shows its decimal (check 5 AK9: √2 is 1.414213562)
+                value, shown = await self._worked_out_shown(text)
+                if value is not None:
+                    text = self.boxes[tab, at, part].value = shown
             done = value is not None
             if done:
                 line.starts[part], line.values[part] = text, value
@@ -334,18 +344,25 @@ class SequenceView:
             name, model.engine_formula(text), "n", model.PARAMETERS
         )
         if source is None:
-            # A variable the formula does not have (`x`): the engine's words name its own
-            # placeholder, so the device's general error is shown [TBC] AK9
+            # A variable the formula does not have (`x`): the device stores the line, ticked,
+            # and the table gives Invalid Data Type (ClassPad check 5 AK9)
             if not error or "_cassim" in error or error == engine.UNDEFINED_NAME:
-                error = "Invalid data type"
+                line.formula, line.compiled, line.error = text, None, model.BAD_TERM
+                return True
             self.host.shell.notice(gsolve.ERROR_TITLE, error)
             return False
         line.formula, line.compiled, line.error = text, _compiled(source), None
         return True
 
     async def _worked_out(self, text: str) -> float | None:
+        return (await self._worked_out_shown(text))[0]
+
+    async def _worked_out_shown(self, text: str) -> tuple[float | None, str]:
+        """A first term the engine works out: its value, and its decimal as the device shows
+        it (`1.414213562`)."""
         result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
-        return None if result.error else _float(result.full or result.text)
+        value = None if result.error else _float(result.full or result.text)
+        return value, result.text
 
     def press(self, key: kb.Key) -> bool:
         """A device key in the Sequence app; False for one it leaves to the app."""
@@ -427,6 +444,8 @@ class SequenceView:
             editor.table = rest
             self.make_table()
             return
+        elif verb == "sigma":  # Σdisplay: each line's running sums beside it (check 5 AK4)
+            editor.sigma = rest == "on"
         elif action == "clear_all":
             self._clear(model.TABS)
         elif action == "clear_sheet":
@@ -453,9 +472,19 @@ class SequenceView:
 
     # ---- the table -----------------------------------------------------------------------------
 
+    def _cannot_tabulate(self) -> bool:
+        """Show why the table cannot be made, if it cannot: nothing ticked, or Sequence Table
+        Input's Start and End (ClassPad check 5 AK5)."""
+        ticked = self.editor.ticked()
+        problem = "" if ticked else model.NO_SEQUENCES
+        problem = problem or model.table_input_error(self.editor.start, self.editor.end)
+        problem = problem or next((line.error for line in ticked if line.error), "")
+        if problem:
+            self.host.shell.notice(gsolve.ERROR_TITLE, problem)
+        return bool(problem)
+
     def make_table(self) -> None:
-        if not self.editor.ticked():
-            self.host.shell.notice(gsolve.ERROR_TITLE, "No Item Selected")  # [TBC] AK5
+        if self._cannot_tabulate():
             return
         self.table_on, self.table_active = True, True
         self.cursor = number_table.TableCursor()
@@ -487,7 +516,9 @@ class SequenceView:
         self.host.refresh()
 
     def open_table_input(self) -> object:
-        """Sequence Table Input: Start and End, the n of the table's first and last rows."""
+        """Sequence Table Input: Start and End, the n of the table's first and last rows. Any
+        numbers are taken; the table checks them (ClassPad check 5 AK5: Start 3, End 1 is
+        stored, and making the table gives Invalid Table Input Value)."""
         editor = self.editor
         fields = (
             Field("start", "Start", str(editor.start)),
@@ -496,13 +527,14 @@ class SequenceView:
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             start, end = _float(values["start"]), _float(values["end"])
-            problem = model.table_input_error(start, end)
-            if problem or start is None or end is None:
-                return problem or "Invalid data type"
+            if start is None or end is None:
+                return "Invalid data type"  # [TBC] a box that is not a number
 
             def use() -> None:
-                editor.start, editor.end = int(start), int(end)
+                editor.start, editor.end = _whole_or(start), _whole_or(end)
                 self.cursor = number_table.TableCursor()
+                if self.table_on and self._cannot_tabulate():
+                    self.table_on = self.table_active = self.graph_on = False
                 self.host.refresh()
 
             return use
@@ -515,13 +547,28 @@ class SequenceView:
 
     # ---- the graph -----------------------------------------------------------------------------
 
-    def draw_graph(self, style: str) -> None:
-        if not self.editor.ticked():
-            self.host.shell.notice(gsolve.ERROR_TITLE, "No Item Selected")
-            return
-        self.graph.style = style
-        if not self.window_set:  # [TBC] AK6: the device's own window may stay as it was
-            self.graph.fit(self.editor.points())
+    def draw_graph(self, style: str) -> object:
+        """The ticked lines' terms in the View Window as it stands, not fitted to them; with
+        Σdisplay On the Type dialog asks first for the terms or their sums (ClassPad check 5
+        AK6)."""
+        if self._cannot_tabulate():
+            return None
+        if not self.editor.sigma:
+            self._show_graph(style, sigma=False)
+            return None
+        fields = (Field("type", "Type", "a", choices=(("a", "aₙ"), ("sigma", "Σaₙ"))),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            return lambda: self._show_graph(style, sigma=values["type"] == "sigma")
+
+        if self.host.device:
+            return self.host.open_screen(
+                GRAPH_TYPE, fields, check, elsewhere=lambda _: self.draw_graph(style)
+            )
+        return computer_dialog(self.host, GRAPH_TYPE, fields, check)
+
+    def _show_graph(self, style: str, *, sigma: bool) -> None:
+        self.graph.style, self.graph_sigma = style, sigma
         self.graph_on = True
         self.table_on = True  # the graph is drawn from the table, which stays under it
         self.host.refresh()
@@ -531,7 +578,7 @@ class SequenceView:
         self.host.refresh()
 
     def zoom_auto(self) -> None:
-        self.graph.fit(self.editor.points())
+        self.graph.fit(self.editor.points(sigma=self.graph_sigma))
         self.host.refresh()
 
     def open_view_window(self) -> object:
@@ -560,7 +607,6 @@ class SequenceView:
 
             def use() -> None:
                 self.graph.window, self.graph.scales = window, scales
-                self.window_set = True
                 self.host.refresh()
 
             return use
@@ -613,6 +659,11 @@ def _float(text: str) -> float | None:
     """A box's number (`1/2`, `√2`), or None."""
     value = typed_number(text)
     return None if value is None else float(value)
+
+
+def _whole_or(value: float) -> float:
+    """A whole number as an int (`5`, not `5.0`, in the dialog and the document)."""
+    return int(value) if value == int(value) else value
 
 
 def _shown(value: float) -> str:
