@@ -11,18 +11,21 @@ again, as switching to the app does (p. 227).
 from __future__ import annotations
 
 import contextlib
+import math
 from typing import TYPE_CHECKING
 
 import flet as ft
 import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
+from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
 from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
+from cassim.devices.classpad.dialect.errors import MESSAGES
 from cassim.devices.classpad.menus import READY, Choice
 from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
 
@@ -31,6 +34,7 @@ if TYPE_CHECKING:
 
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
+SYNTAX = MESSAGES[SYNTAX_CODE]  # Invalid Syntax
 FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
 ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
@@ -151,6 +155,9 @@ class SpreadsheetView:
         # where in the box a tap typed a cell's name, and the cell: a drag from that cell then
         # makes it a range rather than typing the name again
         self.tapped_reference: tuple[int, model.Key] | None = None
+        # the box holds the selected cell's entry, untouched: a key typed replaces it (ClassPad
+        # check 5 AL10: 3, then 1, gives 1)
+        self.fresh = True
         self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
@@ -162,6 +169,7 @@ class SpreadsheetView:
             expand=True,
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
+            on_change=lambda _: self._touched(),
         )
         self.ok = ft.IconButton(ft.Icons.CHECK, on_click=lambda _: self.exe(), tooltip="Store")
         self.cancel = ft.IconButton(ft.Icons.CLOSE, on_click=lambda _: self.undo_line(),
@@ -294,7 +302,12 @@ class SpreadsheetView:
 
     def _load_line(self) -> None:
         self.line.value = self.sheet.cell(self.cursor.key).entry
+        self.fresh = True
         self.host.page.run_task(self._focus)
+
+    def _touched(self) -> None:
+        """The box has been typed in, so the next key adds to it."""
+        self.fresh = False
 
     async def _focus(self) -> None:
         """The edit box takes a computer's typing, the caret at its end (focusing a field in
@@ -315,14 +328,24 @@ class SpreadsheetView:
 
     def exe(self) -> None:
         """EXE or ✓: the box into the selected cell, the sheet worked out, the cursor down
-        (Options' Cursor Movement, Down [TBC] AL6)."""
+        (Options' Cursor Movement, Down: ClassPad check 5 AL6)."""
         if self.host.calculator.busy:
             return
         key = self.cursor.key
-        self.sheet.put(key, model.closed((self.line.value or "").strip()))
+        self.host.page.run_task(self.store, key, model.closed((self.line.value or "").strip()))
+
+    async def store(self, key: model.Key, entry: str) -> None:
+        """`entry` into the cell at `key`, unless it has a syntax error: then an Invalid Syntax
+        dialog, and the box keeps it (ClassPad check 5 AL7)."""
+        if entry.startswith("=") or (entry and self.sheet.cell(key).calc):
+            probe = await self.host.calculator.evaluate(model.syntax_probe(entry), keep_ans=True)
+            if probe.error == SYNTAX:
+                self.host.shell.notice(gsolve.ERROR_TITLE, probe.error)
+                return
+        self.sheet.put(key, entry)
         self.cursor.go((key[0], key[1] + 1))
         self._load_line()
-        self.host.page.run_task(self.recalculate_now)
+        await self.recalculate_now()
 
     def press(self, key: kb.Key) -> bool:
         """A device key; False for one left to the app."""
@@ -337,13 +360,16 @@ class SpreadsheetView:
             self.exe()
         elif action == kb.BACKSPACE:
             self.line.value = (self.line.value or "")[:-1]
+            self._touched()
             self.host.refresh()
         elif action == kb.CLEAR:
             self.line.value = ""
+            self._touched()
             self.host.refresh()
         elif not action:
-            text = self.line.value or ""
+            text = "" if self.fresh else self.line.value or ""
             self.line.value, _ = kb.typed(text, len(text), len(text), key, ans=False)
+            self._touched()
             self.host.refresh()
         else:
             return False
@@ -476,9 +502,9 @@ class SpreadsheetView:
         order, looped = sheet.order()
         for key in order:
             cell = sheet.cells[key]
-            text = None if key in looped else sheet.engine_text(key)
+            text, failed = (None, model.REF) if key in looped else sheet.formula(key)
             if text is None or not text.strip():
-                cell.shown, cell.value = (model.ERROR, None) if text is None else ("", None)
+                cell.shown, cell.value = (failed, None) if text is None else ("", None)
                 continue
             result = await self.host.calculator.evaluate(text, keep_ans=True)
             if result.error:
@@ -486,7 +512,7 @@ class SpreadsheetView:
             elif len(result.text) > 1 and result.text[0] == result.text[-1] == '"':
                 cell.shown, cell.value = result.text[1:-1], None  # a string shows as text
             else:
-                cell.shown, cell.value = result.text, result.full or result.text
+                cell.shown, cell.value = _shown(result.text), result.full or result.text
         self.host.refresh()
 
     # ---- the menus -----------------------------------------------------------------------------
@@ -496,6 +522,7 @@ class SpreadsheetView:
         if verb == "insert":
             text = self.line.value or ""
             self.line.value = (text or "=") + rest if not text else text + rest
+            self._touched()
             self.host.refresh()
             self.host.page.run_task(self._focus)
             return
@@ -742,6 +769,16 @@ class SpreadsheetView:
         self.cursor = model.SheetCursor()
         self._load_line()
         await self.recalculate_now()
+
+
+def _shown(text: str) -> str:
+    """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
+    2.33333; the toolbar's fraction button is not built), anything else as it is. The cell
+    keeps the exact value for the formulas that use it."""
+    value = stats.number(text)
+    if value is None or not math.isfinite(value) or value == int(value):
+        return text
+    return model.decimal(float(value))
 
 
 def _items(text: str) -> list[str] | None:
