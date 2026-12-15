@@ -205,6 +205,7 @@ def test_linear_reg_and_f_tests_agree_with_mpmath() -> None:
         ("One-Sample Z-Test", {"cond": "≠", "mu0": "0", "sigma": "0", "mean": "1", "n": "4"}),
         ("One-Prop Z-Test", {"cond": "≠", "p0": "0.5", "x": "12", "n": "10"}),
         ("One-Prop Z Int", {"level": "1.2", "x": "4", "n": "10"}),
+        ("One-Prop Z Int", {"level": "0.95", "x": "120", "n": "100"}),
         ("One-Sample t Int", {"level": "0.95", "mean": "1", "sx": "2", "n": "1"}),
         # review fix: n = 1 leaves t no degrees of freedom (it showed the message `0`)
         ("One-Sample t-Test", {"cond": "≠", "mu0": "0", "mean": "1", "sx": "2", "n": "1"}),
@@ -212,7 +213,8 @@ def test_linear_reg_and_f_tests_agree_with_mpmath() -> None:
     ],
 )
 def test_a_box_that_will_not_do(name: str, values: dict[str, str]) -> None:
-    with pytest.raises(ValueError, match="Invalid data"):
+    """ClassPad check 5 AJ6: σ 0, C-Level 1.2 and x above n read "Stat Calculation"."""
+    with pytest.raises(ValueError, match=r"^Stat Calculation$"):
         infer.calculate(name, infer.VARIABLE, values, {})
 
 

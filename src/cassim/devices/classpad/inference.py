@@ -30,7 +30,7 @@ COMMAND, DATA = "command", "data"
 LIST, VARIABLE = "List", "Variable"
 CONDITIONS = ("≠", "<", ">")
 RHO = "\N{GREEK SMALL LETTER RHO}"  # the population correlation
-_ERROR = "Invalid data"
+_ERROR = "Stat Calculation"  # the emulator's message (check 5 AJ6)
 _WINDOW = 4.5  # z and t are drawn from -4.5 to 4.5, the statistic pulled inside
 
 Columns = dict[str, list[Fraction]]
