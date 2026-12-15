@@ -149,12 +149,16 @@ class Interval:
 
 
 def default_interval(values: Sequence[float]) -> Interval:
-    """HStart the least value; HStep for about 1 + log₂ n bars (Sturges' rule; a guess, AH4),
-    rounded to two significant figures."""
+    """HStart the least value (check 5 AH4); HStep the range over 2√n, to three significant
+    figures: 2.12 for the 20 values 1…20 (check 5 AH4: 19/(2√20) = 2.124).
+
+    [TBC] One case only: the rule is the simplest that gives 2.12. The range over ⌈2√n⌉ bars
+    rounded up (19/9 = 2.111 → 2.12) fits too, and so do two decimal places for three figures.
+    1…10 tells the first two apart (1.42 against 1.29), and 0, 1000 with 18 values of 500 the
+    rounding (112 against 111.8)."""
     low, high = min(values), max(values)
-    bars = 1 + math.ceil(math.log2(len(values))) if len(values) > 1 else 1
-    width = (high - low) / bars if high > low else 1.0
-    return Interval(low, float(f"{width:.2g}") or 1.0)
+    width = (high - low) / (2 * math.sqrt(len(values))) if high > low else 1.0
+    return Interval(low, float(f"{width:.3g}") or 1.0)
 
 
 def interval_fields(interval: Interval) -> tuple[Field, ...]:

@@ -116,13 +116,15 @@ def test_a_histogram_counts_each_interval_from_hstart() -> None:
     assert plot.window.y_min < 0 < plot.window.y_max
 
 
-def test_the_default_interval_starts_at_the_least_value_and_covers_the_greatest() -> None:
+def test_the_default_interval_starts_at_the_least_value() -> None:
+    """Check 5 AH4: Set Interval for list1 = 1…20 offers HStart 1 and HStep 2.12, which makes
+    nine bars of 3, 2, 2, 2, 2, 2, 2, 2, 3 (FR-STAT-005)."""
     values = [float(v) for v in range(1, 21)]
     interval = graphs.default_interval(values)
-    assert interval.start == 1
-    assert interval.start + interval.step * 6 > 20  # Sturges: 1 + ⌈log₂ 20⌉ = 6 bars
+    assert interval == graphs.Interval(1, 2.12)
+    assert [count for *_, count in graphs._bins(values, interval)] == [3, 2, 2, 2, 2, 2, 2, 2, 3]
     assert graphs.default_interval([5.0]).step == 1.0
-    assert graphs.default_interval([1.0, 2.0, 2.0, 4.0]) == graphs.Interval(1, 1)  # 3 bars
+    assert graphs.default_interval([1.0, 2.0, 2.0, 4.0]) == graphs.Interval(1, 0.75)
 
 
 def test_a_med_box_uses_the_school_quartiles_and_can_show_outliers() -> None:
