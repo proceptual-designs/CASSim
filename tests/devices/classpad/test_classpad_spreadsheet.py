@@ -425,3 +425,19 @@ def test_a_tap_then_a_drag_in_a_formula_types_one_range() -> None:
     view.drag_from(*at(0))
     view._drag(SimpleNamespace(local_position=ft.Offset(*at(2))))
     assert view.line.value == "=sum(A1:A3"
+
+
+def test_the_graph_menu_greys_the_stacked_forms() -> None:
+    """pp. 232-234: Line, Column and Bar each have Clustered, Stacked and 100% Stacked; the
+    stacked forms are not built, so greyed rather than hidden (SDD-15)."""
+    from cassim.devices.classpad.ui.spreadsheet_view import MENUS  # noqa: PLC0415
+
+    graph = dict(MENUS)["Graph"]
+    assert [c.label for c in graph] == [
+        "Line", "Column", "Bar", "Pie", "Scatter", "Histogram", "Box Whisker",
+        "Row Series", "Column Series",
+    ]  # fmt: skip
+    for choice in graph[:3]:
+        assert [(c.label, bool(c.action)) for c in choice.items] == [
+            ("Clustered", True), ("Stacked", False), ("100% Stacked", False),
+        ]  # fmt: skip

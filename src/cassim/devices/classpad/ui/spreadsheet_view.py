@@ -84,12 +84,21 @@ MENUS = (
     (
         "Graph",
         (
-            # Line, Column and Bar have Clustered, Stacked and 100% Stacked (p. 232): Clustered
-            Choice(charts.LINE, "graph:" + charts.LINE),
-            Choice(charts.SCATTER, "graph:" + charts.SCATTER),
-            Choice(charts.COLUMN, "graph:" + charts.COLUMN),
-            Choice(charts.BAR, "graph:" + charts.BAR),
+            # in the order of pp. 232-234; Line, Column and Bar have Clustered, Stacked and
+            # 100% Stacked: Clustered is built, the stacked forms greyed (SDD-15)
+            *(
+                Choice(
+                    kind,
+                    items=(
+                        Choice(charts.CLUSTERED, "graph:" + kind),
+                        Choice("Stacked"),
+                        Choice("100% Stacked"),
+                    ),
+                )
+                for kind in (charts.LINE, charts.COLUMN, charts.BAR)
+            ),
             Choice(charts.PIE, "graph:" + charts.PIE),
+            Choice(charts.SCATTER, "graph:" + charts.SCATTER),
             Choice(charts.HISTOGRAM, "graph:" + charts.HISTOGRAM),
             Choice(charts.BOX, "graph:" + charts.BOX),
             Choice(ROW_SERIES, "series:row", rule=True),
