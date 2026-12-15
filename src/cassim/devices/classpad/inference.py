@@ -119,33 +119,33 @@ def fields(name: str, data: str, lists: Sequence[str]) -> tuple[Field, ...]:
             default = first if suffix in ("", "1") else second
             return [chosen(f"list{suffix}", f"List{suffix and f'({suffix})'}", default),
                     freq(f"freq{suffix}", f"Freq{suffix and f'({suffix})'}")]  # fmt: skip
-        found = [Field(f"mean{suffix}", f"x̄{_sub(suffix)}", "0")]
+        found = [Field(f"mean{suffix}", f"x̄{_sub(suffix)}", "")]
         if with_sx:
-            found.append(Field(f"sx{suffix}", f"sx{_sub(suffix)}", "1"))
-        found.append(Field(f"n{suffix}", f"n{_sub(suffix)}", "1"))
+            found.append(Field(f"sx{suffix}", f"sx{_sub(suffix)}", ""))
+        found.append(Field(f"n{suffix}", f"n{_sub(suffix)}", ""))
         return found
 
-    level = Field("level", "C-Level", "0.95")
+    level = Field("level", "C-Level", "")
     pooled = Field("pooled", "Pooled", "Off", choices=(("Off", "Off"), ("On", "On")))
     boxes: dict[str, list[Field]] = {
         "One-Sample Z-Test": [
-            _condition("cond", "μ condition"), Field("mu0", "μ₀", "0"),
-            Field("sigma", "σ", "1"), *one(),
+            _condition("cond", "μ condition"), Field("mu0", "μ₀", ""),
+            Field("sigma", "σ", ""), *one(),
         ],
         "Two-Sample Z-Test": [
-            _condition("cond", "μ1 condition"), Field("sigma1", "σ₁", "1"),
-            Field("sigma2", "σ₂", "1"), *one("1"), *one("2"),
+            _condition("cond", "μ1 condition"), Field("sigma1", "σ₁", ""),
+            Field("sigma2", "σ₂", ""), *one("1"), *one("2"),
         ],
         "One-Prop Z-Test": [
-            _condition("cond", "Prop condition"), Field("p0", "p₀", "0.5"),
-            Field("x", "x", "0"), Field("n", "n", "1"),
+            _condition("cond", "Prop condition"), Field("p0", "p₀", ""),
+            Field("x", "x", ""), Field("n", "n", ""),
         ],
         "Two-Prop Z-Test": [
-            _condition("cond", "p1 condition"), Field("x1", "x₁", "0"), Field("n1", "n₁", "1"),
-            Field("x2", "x₂", "0"), Field("n2", "n₂", "1"),
+            _condition("cond", "p1 condition"), Field("x1", "x₁", ""), Field("n1", "n₁", ""),
+            Field("x2", "x₂", ""), Field("n2", "n₂", ""),
         ],
         "One-Sample t-Test": [
-            _condition("cond", "μ condition"), Field("mu0", "μ₀", "0"), *one(with_sx=True),
+            _condition("cond", "μ condition"), Field("mu0", "μ₀", ""), *one(with_sx=True),
         ],
         "Two-Sample t-Test": [
             _condition("cond", "μ1 condition"), *one("1", with_sx=True),
@@ -158,14 +158,14 @@ def fields(name: str, data: str, lists: Sequence[str]) -> tuple[Field, ...]:
         "Two-Sample F-Test": [
             _condition("cond", "σ1 condition"), *_f_samples(by_list, chosen, freq, first, second),
         ],
-        "One-Sample Z Int": [level, Field("sigma", "σ", "1"), *one()],
+        "One-Sample Z Int": [level, Field("sigma", "σ", ""), *one()],
         "Two-Sample Z Int": [
-            level, Field("sigma1", "σ₁", "1"), Field("sigma2", "σ₂", "1"), *one("1"), *one("2"),
+            level, Field("sigma1", "σ₁", ""), Field("sigma2", "σ₂", ""), *one("1"), *one("2"),
         ],
-        "One-Prop Z Int": [level, Field("x", "x", "0"), Field("n", "n", "1")],
+        "One-Prop Z Int": [level, Field("x", "x", ""), Field("n", "n", "")],
         "Two-Prop Z Int": [
-            level, Field("x1", "x₁", "0"), Field("n1", "n₁", "1"),
-            Field("x2", "x₂", "0"), Field("n2", "n₂", "1"),
+            level, Field("x1", "x₁", ""), Field("n1", "n₁", ""),
+            Field("x2", "x₂", ""), Field("n2", "n₂", ""),
         ],
         "One-Sample t Int": [level, *one(with_sx=True)],
         "Two-Sample t Int": [level, *one("1", with_sx=True), *one("2", with_sx=True), pooled],
@@ -183,8 +183,8 @@ def _f_samples(
     if by_list:
         return [chosen("list1", "List(1)", first), freq("freq1", "Freq(1)"),
                 chosen("list2", "List(2)", second), freq("freq2", "Freq(2)")]  # fmt: skip
-    return [Field("sx1", "sx₁", "1"), Field("n1", "n₁", "1"),
-            Field("sx2", "sx₂", "1"), Field("n2", "n₂", "1")]  # fmt: skip
+    return [Field("sx1", "sx₁", ""), Field("n1", "n₁", ""),
+            Field("sx2", "sx₂", ""), Field("n2", "n₂", "")]  # fmt: skip
 
 
 def _sub(suffix: str) -> str:

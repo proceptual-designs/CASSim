@@ -85,6 +85,20 @@ def test_the_boxes_for_variable_and_list() -> None:
     assert [c for c, _ in conditions.choices] == ["≠", "<", ">"]
 
 
+def test_every_number_box_starts_empty() -> None:
+    """ClassPad check 5 AJ2: no x̄ 0, n 1, σ 1, μ₀ 0 or C-Level 0.95; the conditions start
+    at ≠, the lists at list1, Freq at 1 and Pooled at Off (FR-STAT-004)."""
+    for name in infer.COMMANDS:
+        for data in (infer.VARIABLE, infer.LIST):
+            for box in infer.fields(name, data, LISTS):
+                if box.choices:
+                    assert box.default, (name, box.name)
+                else:
+                    assert box.default == "", (name, box.name)
+    pooled = infer.fields("Two-Sample t-Test", infer.LIST, LISTS)[-1]
+    assert (pooled.label, pooled.default) == ("Pooled", "Off")
+
+
 # ---- the guide's examples ----------------------------------------------------------------------
 
 
@@ -317,6 +331,7 @@ def test_an_interval_on_the_handhelds_screen() -> None:
     form.on_press("OK")
     boxes: Any = app.screen_form
     assert boxes.hint == "One-Prop Z Int"
+    boxes.set("level", "0.95")
     boxes.set("x", "42")
     boxes.set("n", "100")
     boxes.on_press("OK")
