@@ -434,7 +434,8 @@ def test_handheld_set_statgraphs_and_set_interval_are_on_the_screen() -> None:
     assert app.stat.plot is not None
     assert app.stat.graph_box.visible
     app.press(app_key("esc"))
-    assert app.stat.plot is None
+    assert app.stat.plot is not None  # Esc leaves it (check 5 AH9): its ✕ closes it
+    app.stat.close_graph()
     app.stat.graphs[0].kind = graphs.HISTOGRAM
     form = app.stat.draw_graphs()
     assert form is app.screen_form
@@ -487,3 +488,26 @@ def test_set_interval_writes_an_exponent_with_e_marker() -> None:
     assert [f.default for f in fields] == ["-2.5ᴇ12", "1.5ᴇ-7"]
     assert graphs.interval_fields(graphs.Interval(0, 2))[1].default == "2"
     assert model.number("1.5ᴇ-7") == Fraction(15, 10**8)
+
+
+def window_close(app: ClassPadApp) -> Any:
+    """The ✕ at the right of the screen's menu bar."""
+    row: Any = app.device_menu_row.content
+    return row.controls[-1]
+
+
+def test_on_the_screen_esc_leaves_the_graph_and_its_x_closes_it() -> None:
+    """ClassPad check 5 AH9 (FR-STAT-003): with the graph window active, Esc (the computer's
+    and the soft key) does nothing; the menu bar's ✕, greyed without a graph, closes it."""
+    from cassim.devices.classpad import keyboards as kb  # noqa: PLC0415
+
+    app = stat_app("{1,2,3}=>list1", "{2,4,8}=>list2", view="handheld")
+    assert window_close(app).on_click is None  # no graph: greyed
+    app.stat.draw_graphs()
+    assert app.stat.plot is not None
+    assert app.stat.computer_key("Escape")
+    assert app.stat.press(app_key(kb.ESC))
+    assert app.stat.plot is not None
+    window_close(app).on_click(None)
+    assert app.stat.plot is None
+    assert window_close(app).on_click is None

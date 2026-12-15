@@ -858,13 +858,17 @@ class ClassPadApp:
             self.device_menu_row.padding = ft.Padding.only(left=px(6))
             return
         shown: list[ft.Control] = list(self._app_menus())
+        # ✕ closes Statistics' graph window, the only way to (check 5 AH9); else greyed
+        closing = self.stat.close_graph if self.app_name == STAT_APP and self.stat.plot else None
+        ink = theme.screen_text if closing else theme.menu_disabled
         close = ft.Container(
-            ft.Text("✕", size=px(12), color=theme.menu_disabled),
+            ft.Text("✕", size=px(12), color=ink),
             width=px(18),
             height=px(16),
             alignment=ft.Alignment.CENTER,
-            border=ft.Border.all(1, theme.menu_disabled),
-            tooltip="Close: Main has one window here",
+            border=ft.Border.all(1, ink),
+            tooltip="Close the graph window" if closing else "Close: Main has one window here",
+            on_click=(lambda _: closing()) if closing else None,
         )
         self.device_menu_row.content = ft.Row(
             [

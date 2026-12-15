@@ -290,7 +290,8 @@ class StatisticsView:
                 self.close_report()
             return True
         if key.action == kb.ESC and self.plot is not None:
-            self.close_graph()
+            if not self.host.device:  # on the screen Esc leaves the graph: its ✕ closes it
+                self.close_graph()  # (check 5 AH9)
             return True
         steps = {kb.UP: (-1, 0), kb.DOWN: (1, 0), kb.LEFT: (0, -1), kb.RIGHT: (0, 1)}
         action = key.action
@@ -327,7 +328,8 @@ class StatisticsView:
                 return True
             return False
         if name == "Escape" and self.plot is not None:
-            self.close_graph()
+            if not self.host.device:  # on the screen Esc leaves the graph (check 5 AH9)
+                self.close_graph()
             return True
         steps = {"Arrow Up": (-1, 0), "Arrow Down": (1, 0)}
         if name in steps:
