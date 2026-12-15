@@ -6,7 +6,7 @@ from cassim.core import ast, errors
 from cassim.core.catalog.registry import Host, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
-from cassim.core.settings import variable_key
+from cassim.core.settings import Calc, variable_key
 from cassim.core.valueops import map_value, raw_of
 from cassim.core.values import Expr, ListValue, Raw, Shown, Value
 
@@ -37,7 +37,47 @@ def expand(host: Host, args: list[Value]) -> Value:
     return map_value(each, args[0])
 
 
-eager("factor", 1, 2)(_rewrite(cas.factor))
+def _product_text(powers: cas.PrimePowers) -> tuple[str, str]:
+    """Prime powers as a product, in linear text and in LaTeX: `2^3*3^2*5`."""
+    text = "*".join(f"{p}^{e}" if e > 1 else str(p) for p, e in powers)
+    latex = r" \cdot ".join(f"{p}^{{{e}}}" if e > 1 else str(p) for p, e in powers)
+    return text, latex
+
+
+def _factored_number(raw: Raw) -> Value | None:
+    """A rational number factored into primes, kept unevaluated for display only (Reference
+    Guide, factor(rationalNumber)): `2^3·3^2·5`, `-2^2·3`, `2^2·3/(5·7)`. None if there is
+    nothing to factor."""
+    found = cas.prime_factors(raw)
+    if found is None:
+        return None
+    sign, top, bottom = found
+    text, latex = _product_text(top) if top else ("1", "1")
+    if bottom:
+        under, under_latex = _product_text(bottom)
+        text = f"{text}/({under})" if len(bottom) > 1 else f"{text}/{under}"
+        latex = rf"\frac{{{latex}}}{{{under_latex}}}"
+    if sign < 0:
+        text, latex = f"-{text}", f"-{latex}"
+    return Shown(Expr(raw), text, latex)
+
+
+@eager("factor", 1, 2)
+def factor(host: Host, args: list[Value]) -> Value:
+    """`factor(expr[, var])`. An exact rational number is factored into primes, except in
+    Approximate mode, where it is a decimal [TBC: the handheld's Approximate form]."""
+
+    def each(value: Value) -> Value:
+        raw = raw_of(value)
+        if host.settings.calc is not Calc.APPROXIMATE:
+            shown = _factored_number(raw)
+            if shown is not None:
+                return shown
+        return Expr(cas.factor(raw))
+
+    return map_value(each, args[0])
+
+
 eager("comDenom", 1, 2)(_rewrite(cas.common_denominator))
 eager("cFactor", 1, 2, cas=True)(_rewrite(cas.factor_over_gaussian_integers))
 eager("tExpand", 1, cas=True)(_rewrite(cas.expand_trig))

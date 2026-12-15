@@ -82,6 +82,8 @@ def drawing(
 def _atom_latex(value: Str | Bool | Void | Empty | Shown, conventions: Conventions) -> str:
     if isinstance(value, Empty):
         return r"\_"
+    if isinstance(value, Shown) and value.latex:
+        return value.latex
     if isinstance(value, Shown):
         # a whole number kept whole, as getMode's `16` (emulator run 10, R10-O9), is maths
         return value.text if value.text.isdigit() else rf"\text{{{value.text}}}"

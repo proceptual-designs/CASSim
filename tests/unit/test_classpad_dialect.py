@@ -3,6 +3,7 @@
 Nspire's but not the default; its numbers, words, errors, store key and solution lists."""
 
 import time
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -498,3 +499,15 @@ def test_a_negative_zero_keeps_its_sign_in_fix() -> None:
         basic_format.settings({"format": "decimal", "number_format": "fix2"}), dialect=CLASSPAD
     )
     assert session.eval("-0.0016666").text == "-0.00"
+
+
+@pytest.mark.parametrize("domain", [Domain.REAL, Domain.RECTANGULAR])
+def test_factor_of_a_number_is_its_prime_factors_on_the_classpad(domain: Domain) -> None:
+    """FR-CAT-001: `factor(360)` is `2^3·3^2·5` on the ClassPad as on the Nspire, in Real and
+    in Complex mode (where `factor` otherwise factors over the complex numbers)."""
+    session = classpad()
+    session.settings = replace(session.settings, domain=domain)
+    result = session.eval("factor(360)")
+    assert (result.text, result.latex) == ("2^3*3^2*5", r"2^{3} \cdot 3^{2} \cdot 5")
+    assert session.eval("factor(-12)").text == "-2^2*3"
+    assert session.eval("ans+12").text == "0"
