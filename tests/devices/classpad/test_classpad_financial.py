@@ -354,3 +354,59 @@ def test_the_pages_are_saved_with_the_document() -> None:
     app.fin._typed("Days", "30")
     saved = document.loads(app._dump("Loan"))
     assert saved.financial["pages"][0]["values"]["Days"] == "30"
+
+
+# ---- the review's cases (2026-12-15) -----------------------------------------------------------
+
+
+def test_no_interest_is_zero_not_a_rate_near_it() -> None:
+    known: dict[str, model.Value] = {
+        "N": 10.0, "PV": 1000.0, "PMT": -100.0, "FV": 0.0, "P/Y": 1.0, "C/Y": 1.0
+    }  # fmt: skip
+    assert model.solve(page(model.COMPOUND), "I%", known) == 0
+
+
+def test_a_rate_too_big_to_work_out_is_an_error_not_a_crash() -> None:
+    """With a sign slip (PV and FV both positive) and a long term, (1+i)^N overflows."""
+    known: dict[str, model.Value] = {
+        "N": 480.0, "PV": 10000.0, "PMT": 0.0, "FV": 20000.0, "P/Y": 12.0, "C/Y": 12.0
+    }  # fmt: skip
+    with pytest.raises(model.FinanceError, match=model.NO_SOLUTION):
+        model.solve(page(model.COMPOUND), "I%", known)
+
+
+def test_a_huge_last_payment_is_refused_rather_than_worked_through() -> None:
+    values: dict[str, model.Value] = {
+        "PM1": 1.0, "PM2": 1e9, "I%": 6.0, "PV": 20000.0, "PMT": LOAN_PMT, "P/Y": 12.0,
+        "C/Y": 12.0,
+    }  # fmt: skip
+    with pytest.raises(model.FinanceError, match=model.ERROR):
+        model.solve(page(model.AMORTIZATION), "BAL", values)
+
+
+def test_working_a_box_out_leaves_mains_ans_alone() -> None:
+    from tests.devices.classpad.test_classpad_main import type_entry  # noqa: PLC0415
+
+    app = started()
+    type_entry(app, "2+3")
+    app.show_app(FIN_APP)
+    run(app)
+    app.fin.add(model.CASH)
+    app.fin._typed("I%", "5")
+    app.fin._typed("Cash", "{-1000,500,600}")
+    assert asyncio.run(app.fin.work_out("NPV"))
+    app.show_app("main")
+    run(app)
+    type_entry(app, "ans+1")
+    assert app.area.pairs[-1].text == "6"
+
+
+def test_computer_view_has_the_page_buttons() -> None:
+    app = opened()
+    assert not app.device
+    app.fin.add(model.SIMPLE)
+    app.fin.add(model.COST)
+    app.fin.draw()
+    labels = {b.content: b for b in app.fin.toolbar.controls if isinstance(b, ft.OutlinedButton)}
+    assert not labels["Previous page"].disabled
+    assert labels["Next page"].disabled

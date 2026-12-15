@@ -26,6 +26,7 @@ DOMAIN = "Domain"  # [TBC] what the device says when a calculation has no answer
 NO_SOLUTION = "No Solution"  # [TBC] Newton's method found no I%, IRR or N
 
 DATE_FORMATS = ("MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD")
+LAST_PAYMENT = 9999  # [TBC] the device's largest PM2; a bigger one would take too long here
 FIRST_YEAR, LAST_YEAR = 1902, 2097  # the dates the device takes (UG p. 188)
 
 # Settings: the Financial Format dialog's items and their choices, the first the device's start
@@ -535,6 +536,9 @@ class Compound:
             growth, annuity = self._factors(n, rate)
             return growth * pv + annuity * pmt + fv
 
+        size = max(abs(pv), abs(pmt) * max(n, 1), abs(fv), 1.0)
+        if abs(residual(0.0)) <= 1e-12 * size:  # no interest: 0, not a rate near it
+            return 0.0
         rate = _root(residual, (-0.9, -0.5, -0.1, -0.01, 1e-9, 0.001, 0.01, 0.05, 0.1, 0.5, 1, 5))
         if self.py == self.cy == 1:
             return rate * 100
@@ -544,16 +548,23 @@ class Compound:
 def _root(residual: Callable[[float], float], scan: tuple[float, ...]) -> float:
     """A zero of `residual`, bisected between the first two points of `scan` it changes sign
     between."""
+
+    def safe(rate: float) -> float:  # nan where the sum is too big, or undefined, at `rate`
+        try:
+            return residual(rate)
+        except OverflowError, ZeroDivisionError:
+            return math.nan
+
     previous = scan[0]
     for current in scan[1:]:
-        low_value = residual(previous)
+        low_value = safe(previous)
         if low_value == 0:
             return previous
-        if low_value * residual(current) < 0:
+        if low_value * safe(current) < 0:
             low, high = previous, current
             for _ in range(200):
                 middle = (low + high) / 2
-                if residual(low) * residual(middle) <= 0:
+                if safe(low) * safe(middle) <= 0:
                     high = middle
                 else:
                     low = middle
@@ -624,7 +635,7 @@ class Loan:
         """The guide's schedule, unrounded: PRN = PMT + BAL·i, INT = PMT - PRN, BAL += PRN;
         with payments at the beginning the first payment is all principal."""
         first, last = self.first, self.last
-        if first != int(first) or last != int(last) or not 1 <= first <= last:
+        if first != int(first) or last != int(last) or not 1 <= first <= last <= LAST_PAYMENT:
             raise FinanceError(ERROR)
         if self.py <= 0 or self.cy <= 0:
             raise FinanceError(ERROR)
@@ -932,7 +943,15 @@ def solve(page: Page, name: str, values: dict[str, Value]) -> Answer:
     work = _SOLVERS.get(page.kind)
     if work is None:
         raise FinanceError(ERROR)
-    return work(page, name, _Read(values))
+    try:
+        answer = work(page, name, _Read(values))
+    except FinanceError:
+        raise
+    except (ArithmeticError, TypeError, ValueError) as error:  # too big, or no real answer
+        raise FinanceError(DOMAIN) from error
+    if isinstance(answer, complex):
+        raise FinanceError(DOMAIN)
+    return answer
 
 
 def shown(value: float) -> str:
