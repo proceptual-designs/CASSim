@@ -1089,6 +1089,12 @@ def _forms(
     )
 
 
+def _row(label: str, value: str) -> str:
+    """A result's line: `xInv =4`; a line with no value is its label alone (`prob−0.1`, the
+    heading of a second answer, ClassPad check 5 AI5)."""
+    return f"{label} ={value}" if value else label
+
+
 def report_card(
     host: ClassPadApp,
     report: model.Report,
@@ -1105,7 +1111,7 @@ def report_card(
     elif report.formula:
         lines.append(ft.Text(report.formula, size=px(13), color=theme.screen_text))
     lines += [
-        ft.Text(f"{label} ={value}", size=px(13), color=theme.screen_text)
+        ft.Text(_row(label, value), size=px(13), color=theme.screen_text)
         for label, value in report.rows
     ]
     return ft.Container(
@@ -1156,7 +1162,7 @@ def report_dialog(
             lines.append(forms)
         elif shown.formula:
             lines.append(ft.Text(shown.formula))
-        lines += [ft.Text(f"{label} ={value}", selectable=True) for label, value in shown.rows]
+        lines += [ft.Text(_row(label, value), selectable=True) for label, value in shown.rows]
         content.controls = lines
 
     def changed(form: str) -> None:
