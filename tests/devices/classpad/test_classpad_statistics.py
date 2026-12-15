@@ -685,3 +685,37 @@ def test_the_emulators_messages_and_a_two_point_regression() -> None:
         model.calculate(editor, model.ONE_VARIABLE, {"xlist": "list3"})
     two = model.regression("Linear Reg", [Fraction(0), Fraction(1)], [Fraction(1), Fraction(3)])
     assert two.rows == (("a", "2"), ("b", "1"), ("r", "1"), ("r²", "1"), ("MSe", ""))
+
+
+def test_typing_on_a_selected_cell_replaces_its_entry() -> None:
+    """Check 5 AG11 (FR-STAT-001): a cell holding 3, selected, then 1 on the keypad gives 1,
+    not 31. The entry shows faintly in the empty edit line; EXE alone keeps it, Backspace edits
+    it."""
+    from cassim.devices.classpad import keyboards as kb  # noqa: PLC0415
+
+    app = started()
+    type_entry(app, "{3,5}=>list1")
+    app.show_app(STAT_APP)
+    run(app)
+    view = app.stat
+    view.tap(0, 0)
+    assert (view.line.value, view.line.hint_text, view.fresh) == ("", "3", True)
+    view.press(kb.Key("1", "1"))
+    assert (view.line.value, view.line.hint_text) == ("1", None)
+    view.exe()
+    run(app)
+    assert view.editor.items["list1"] == ["1", "5"]
+    assert view.line.hint_text == "5"  # the next cell's entry
+    view.exe()  # EXE alone keeps it and moves down
+    run(app)
+    assert view.editor.items["list1"] == ["1", "5"]
+    assert view.editor.row == 2
+    view.tap(0, 1)
+    view.press(kb.Key("⌫", action=kb.BACKSPACE))
+    assert view.line.value == ""  # 5 put in the line, then its last character deleted
+    view.press(kb.Key("7", "7"))
+    view.exe()
+    run(app)
+    assert view.editor.items["list1"] == ["1", "7"]
+    view.tap(0, NAME)
+    assert view.line.hint_text == "list1"

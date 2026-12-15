@@ -64,7 +64,12 @@ class StatisticsView:
             expand=True,
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
+            on_change=lambda _: self._edited(),
+            on_click=lambda _: self._edit_value(),
         )
+        # The selected cell's entry, shown faintly in the empty edit line: typing replaces it
+        # (check 5 AG11), EXE keeps it, and Backspace or a tap on the line edits it
+        self.fresh = False
         self.report_box = ft.Container(visible=False, expand=True)
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
         self.edit_row = ft.Row([self.prompt, self.line], spacing=4)
@@ -170,6 +175,8 @@ class StatisticsView:
         self.prompt.size = size
         self.prompt.color = theme.screen_text if host.device else theme.panel_text
         self.line.text_size = size
+        ink = theme.screen_text if host.device else theme.panel_text
+        self.line.hint_style = ft.TextStyle(size=size, color=ft.Colors.with_opacity(0.6, ink))
         self.toolbar.visible = not host.device
         if not host.device:
             self.toolbar.controls = [
@@ -247,7 +254,25 @@ class StatisticsView:
         self.host.refresh()
 
     def _load_line(self) -> None:
-        self.line.value = self.editor.current_text()
+        """The selected cell's entry, as a hint in the empty line: what is typed replaces it."""
+        text = self.editor.current_text()
+        self.line.value = ""
+        self.line.hint_text = text or None
+        self.fresh = bool(text)
+
+    def _edit_value(self) -> str:
+        """The entry shown as a hint put in the line to be edited; the line's text."""
+        if self.fresh:
+            self.line.value = self.line.hint_text or ""
+            self._edited()
+        return self.line.value or ""
+
+    def _edited(self) -> None:
+        """The line typed in: the hint has gone for good."""
+        if self.fresh or self.line.hint_text:
+            self.fresh = False
+            self.line.hint_text = None
+            _update(self.line)
 
     async def _focus(self) -> None:
         with contextlib.suppress(RuntimeError, AssertionError):  # not on the page (a test)
@@ -271,16 +296,18 @@ class StatisticsView:
         elif action == kb.EXE:
             self.exe()
         elif action == kb.BACKSPACE:
-            text = self.line.value or ""
+            text = self._edit_value()
             self.line.value = text[:-1]
             self.host.refresh()
         elif action == kb.CLEAR:
             self.line.value = ""
+            self._edited()
             self.host.refresh()
         elif action and action not in (kb.COPY, kb.PASTE, kb.CAPS):
             return False
         elif not action:
-            text = self.line.value or ""
+            text = "" if self.fresh else self.line.value or ""  # typing replaces the entry
+            self._edited()
             typed, _ = kb.typed(text, len(text), len(text), key, ans=False)
             self.line.value = typed
             self.host.refresh()
@@ -312,7 +339,10 @@ class StatisticsView:
             return
         if self.host.calculator.busy:
             return
-        self.host.page.run_task(self._exe, (self.line.value or "").strip())
+        text = (self.line.value or "").strip()
+        if not text and self.fresh:  # the entry left as it was
+            text = (self.line.hint_text or "").strip()
+        self.host.page.run_task(self._exe, text)
 
     async def _exe(self, text: str) -> None:
         editor = self.editor
