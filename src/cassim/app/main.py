@@ -107,13 +107,18 @@ class Application:
         self.active: MountedApp | None = None
         self.home: Home | None = None
         # Back on a phone, and the browser's (SDD-15 section 8.5): looked up when pressed, as the
-        # app or Home sets `close_topmost` when it starts.
+        # app or Home sets `close_topmost` when it starts. The page's bridge moves the history
+        # and says when there has been a tap, so Back can keep a stack of guard entries.
+        bridge = getattr(self.shell, "bridge", None)
         self.back = BackButton(
             page,
             close_device=self._close_topmost,
             leave=self.back_to_home,
             say=self._say,
+            go=None if bridge is None else bridge.history_go,
         )
+        if bridge is not None:
+            bridge.on_activated = lambda: self.page.run_task(self.back.activated)
         self.shell.back = self.back
 
     async def start(self) -> None:

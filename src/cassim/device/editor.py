@@ -214,7 +214,11 @@ class Editor:
         elif char == "√" and not quoted:
             self.insert_template(Kind.ROOT)
         elif self.pair_brackets and not quoted and char == "(":
-            self.row()[self.pos : self.pos] = [_Paired("("), _Paired(")")]
+            row = self.row()
+            if any(index >= self.pos for index in _unmatched_closer_indices(row)):
+                row.insert(self.pos, _Typed(char))  # it closes a lone `)`: `f|x+1)` is `f(x+1)`
+            else:
+                row[self.pos : self.pos] = [_Paired("("), _Paired(")")]
             self.pos += 1
         elif self.pair_brackets and not quoted and char == ")":
             row = self.row()
@@ -642,12 +646,12 @@ class Editor:
             previous = row[self.pos - 1]
             if isinstance(previous, Template):
                 self.selected = True
-            elif (partner := _typed_partner(row, self.pos - 1)) is not None:
-                # a typed pair goes together: `(|2+3)` is `2+3` (emulator run 10, R10-B5)
-                first, last = sorted((self.pos - 1, partner))
-                del row[last]
-                del row[first]
-                self.pos = first if self.pos - 1 == first else last - 1
+            elif _typed_partner(row, self.pos - 1) == self.pos:
+                # an empty typed pair goes together: `(|)` is nothing. Any other bracket goes
+                # alone, so `f(x+1)|` leaves `f(x+1`: easier to edit than the emulator, which
+                # deletes both (run 10, R10-B5; Simon, 2026-12-16).
+                del row[self.pos - 1 : self.pos + 1]
+                self.pos -= 1
             else:
                 del row[self.pos - 1]
                 self.pos -= 1
@@ -1231,14 +1235,14 @@ class _Typed(str):
 
 class _Paired(str):
     """A bracket of a pair made by typing: a typed `(` and the `)` it brought, or a typed `)`
-    with no `(` to close and the `(` put at the start of the line for it. Backspace on either
-    deletes both (emulator run 10, R10-B5)."""
+    with no `(` to close and the `(` put at the start of the line for it. Backspace between
+    an empty pair deletes both; otherwise a bracket is deleted alone (`Editor.backspace`)."""
 
     __slots__ = ()
 
 
 class _TypedPaired(_Typed, _Paired):
-    """A typed `)` that made its own pair: not stepped over, and deleted with its `(`."""
+    """A typed `)` that made its own pair: not stepped over."""
 
     __slots__ = ()
 
@@ -1269,15 +1273,21 @@ def _matching_close(row: Row, open_: int) -> int | None:
 
 def _unmatched_closers(row: Row) -> int:
     """How many `)` in the row have no `(` before them to close."""
-    depth = unmatched = 0
-    for node in row:
+    return len(_unmatched_closer_indices(row))
+
+
+def _unmatched_closer_indices(row: Row) -> list[int]:
+    """Where the `)` in the row are that have no `(` before them to close."""
+    depth = 0
+    unmatched: list[int] = []
+    for index, node in enumerate(row):
         if node == "(":
             depth += 1
         elif node == ")":
             if depth:
                 depth -= 1
             else:
-                unmatched += 1
+                unmatched.append(index)
     return unmatched
 
 

@@ -4,7 +4,7 @@
 import pytest
 
 from cassim.core.session import Session, same_value
-from cassim.core.settings import Angle, CasMode, Settings
+from cassim.core.settings import Angle, Calc, CasMode, Settings
 
 DEGREE = Settings(angle=Angle.DEGREE)
 GRADIAN = Settings(angle=Angle.GRADIAN)
@@ -314,6 +314,54 @@ def test_a_name_that_is_not_a_function_echoes_even_with_a_list_argument():
 )
 def test_algebra(line, wanted):
     same(line, wanted)
+
+
+@pytest.mark.parametrize(
+    ("line", "shown", "latex"),
+    [
+        ("factor(360)", "2^3*3^2*5", r"2^{3} \cdot 3^{2} \cdot 5"),
+        ("factor(99)", "3^2*11", r"3^{2} \cdot 11"),
+        ("factor(-12)", "-2^2*3", r"-2^{2} \cdot 3"),
+        ("factor(12/35)", "2^2*3/(5*7)", r"\frac{2^{2} \cdot 3}{5 \cdot 7}"),
+        ("factor(12/25)", "2^2*3/5^2", r"\frac{2^{2} \cdot 3}{5^{2}}"),
+        ("factor(-1/8)", "-1/2^3", r"-\frac{1}{2^{3}}"),
+        ("factor(2^40-1)", "3*5^2*11*17*31*41*61681", None),
+        ("factor(7)", "7", "7"),
+        ("factor(0)", "0", "0"),
+        ("factor(1)", "1", "1"),
+        ("factor(-1)", "-1", "-1"),
+        ("factor(360.)", "360.", "360."),
+        ("factor({12,7,x^2-1})", "{2^2*3,7,(x-1)*(x+1)}", None),
+    ],
+)
+def test_factor_of_a_rational_number_is_its_prime_factors(line, shown, latex) -> None:
+    """FR-CAT-001: factor(rationalNumber) factors it into primes (Reference Guide), shown as an
+    unevaluated product, smallest prime first; a prime, 0, ±1 and decimals stay as they are."""
+    result = run(line)
+    assert result.error is None, result.error
+    assert result.text == shown
+    if latex is not None:
+        assert result.latex == latex
+
+
+def test_a_factored_number_is_still_the_number() -> None:
+    assert text("factor(360)+1") == "361"
+    assert text("factor(360)", "ans+1") == "361"
+    assert text("factor(12/35)", "ans*35") == "12"
+    same("factor(360)", "360")
+
+
+def test_factor_of_a_number_in_approximate_mode_is_a_decimal() -> None:
+    assert text("factor(360)", settings=Settings(calc=Calc.APPROXIMATE)) == "360."
+
+
+def test_a_number_too_hard_to_factor_stays_as_it_is() -> None:
+    """Past 30 digits only small primes are divided out: two 21-digit primes stay a product
+    the handheld would take days over (Reference Guide), and come back at once."""
+    p, q = 100000000000000000039, 1000000000000000000117
+    assert text(f"factor({p * q})") == str(p * q)
+    assert text(f"factor({p * p})") == f"{p}^2"
+    assert text("factor(2^100+1)") == "17*401*61681*340801*2787601*3173389601"
 
 
 def test_complete_square_handles_equations() -> None:
