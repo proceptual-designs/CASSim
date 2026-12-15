@@ -61,16 +61,30 @@ def test_gather_takes_the_graphs_set_to_draw_and_checks_their_lists() -> None:
     data = columns(list1=[1, 2, 3], list2=[4, 5, 6], list3=[1, 2])
     drawn = graphs.gather(graphs.default_graphs(), data)
     assert [(d.number, d.xs, d.ys) for d in drawn] == [(1, (1.0, 2.0, 3.0), (4.0, 5.0, 6.0))]
-    uneven = [graphs.StatGraph(draw=True, ylist="list3")]
+    uneven = [graphs.StatGraph(draw=True, freq="list3")]
     with pytest.raises(ValueError, match="Invalid Dimension"):
         graphs.gather(uneven, data)
-    with pytest.raises(ValueError, match="No StatGraph"):
-        graphs.gather([graphs.StatGraph()], data)
     missing = [graphs.StatGraph(draw=True, xlist="list5")]
     with pytest.raises(ValueError, match="Invalid data type"):
         graphs.gather(missing, data)
     weighted = [graphs.StatGraph(draw=True, kind=graphs.MED_BOX, freq="list3", xlist="list3")]
     assert graphs.gather(weighted, data)[0].xs == (1.0, 2.0, 2.0)  # 1 once, 2 twice
+
+
+def test_drawing_errors_use_the_devices_words() -> None:
+    """Check 5 AH6: every StatGraph off is "No Stat Graphs Selected"; an empty list is
+    "Invalid Dimension"; a Scatter of lists of different lengths draws up to the shorter, with
+    no error (FR-STAT-005)."""
+    data = columns(list1=list(range(1, 21)), list2=[2, 4, 5, 9], list6=[])
+    with pytest.raises(ValueError, match=r"^No Stat Graphs Selected$"):
+        graphs.gather([graphs.StatGraph()], data)
+    empty = graphs.StatGraph(draw=True, kind=graphs.NP_PLOT, xlist="list6")
+    with pytest.raises(ValueError, match=r"^Invalid Dimension$"):
+        graphs.gather([empty], data)
+    with pytest.raises(ValueError, match=r"^Invalid Dimension$"):
+        graphs.gather([graphs.StatGraph(draw=True, ylist="list6")], data)
+    (drawn,) = graphs.gather([graphs.StatGraph(draw=True)], data)
+    assert (drawn.xs, drawn.ys) == ((1.0, 2.0, 3.0, 4.0), (2.0, 4.0, 5.0, 9.0))
 
 
 def test_a_scatter_marks_each_point_inside_the_auto_window() -> None:

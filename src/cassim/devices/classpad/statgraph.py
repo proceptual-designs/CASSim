@@ -190,10 +190,14 @@ class Drawn:
     ys: tuple[float, ...] = ()
 
 
+NO_GRAPHS = "No Stat Graphs Selected"  # every StatGraph off (check 5 AH6)
+
+
 def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
     """The StatGraphs whose Draw is On, with their lists' data. Raises ValueError with the
-    device's kind of message when a list will not do (a guess at the wording, AH6; lists of
-    different lengths are the emulator's Invalid Dimension, check 5 AH7)."""
+    device's message when a list will not do: Invalid Dimension for an empty list (check 5
+    AH6) or a Freq list of another length (a guess), and NO_GRAPHS with none to draw. A
+    Scatter or xyLine of lists of different lengths draws up to the shorter (AH6)."""
     found: list[Drawn] = []
     for number, graph in enumerate(graphs, start=1):
         if not graph.draw:
@@ -205,17 +209,17 @@ def gather(graphs: Sequence[StatGraph], columns: Columns) -> list[Drawn]:
         if graph.kind in ONE_LIST:
             repeated = _repeat(xs, weights)
             if not repeated:
-                raise ValueError("Too few data")
+                raise ValueError("Invalid Dimension")
             found.append(Drawn(number, graph, tuple(float(x) for x in repeated)))
             continue
         ys = _list(columns, graph.ylist)
-        if len(xs) != len(ys):
+        shared = min(len(xs), len(ys))
+        if not shared:
             raise ValueError("Invalid Dimension")
-        if not xs:
-            raise ValueError("Too few data")
+        xs, ys = xs[:shared], ys[:shared]
         found.append(Drawn(number, graph, tuple(map(float, xs)), tuple(map(float, ys))))
     if not found:
-        raise ValueError("No StatGraph is set to Draw")
+        raise ValueError(NO_GRAPHS)
     return found
 
 
