@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from cassim.core.compat.math_source import compile_math_source, compile_relation_source
+from cassim.core.settings import variable_key
 from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
@@ -1017,7 +1018,8 @@ class Graphs:
         text = text.strip()
         if text.startswith("{") and text.endswith("}"):
             return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))
-        row = next((row for row in self.session.variables() if row.name == text), None)
+        key = variable_key(self.session.settings, text)  # `Height` is the Problem's `height`
+        row = next((row for row in self.session.variables() if row.name == key), None)
         if row is None or row.items is None or not row.text.startswith("{"):
             return ()
         return as_numbers(parse_items(row.items))

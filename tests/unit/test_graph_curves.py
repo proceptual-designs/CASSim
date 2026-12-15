@@ -257,6 +257,18 @@ def test_a_scatter_plot_of_typed_lists_and_its_save() -> None:
     assert _dots(restored) == _dots(graphs)
 
 
+def test_a_scatter_plot_finds_a_list_named_with_capitals() -> None:
+    """Names are not case sensitive: `Height` is the Problem's `height` (review)."""
+    state, graphs = _graphs_page()
+    session = state.document.problems[0].session
+    session.eval("Height:={1,2,3}")
+    session.eval("wt:={4,5,6}")
+    graphs.open_kind(SCATTER)
+    graphs.submit(graphs.active_index, "Height", "WT")
+    assert _dots(graphs) == [(1, 4), (2, 5), (3, 6)]
+    assert graphs.scatter_points() == [(1, 4), (2, 5), (3, 6)]
+
+
 def test_a_scatter_plot_needs_both_lists() -> None:
     _, graphs = _graphs_page()
     graphs.open_kind(SCATTER)
