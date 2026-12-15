@@ -77,7 +77,7 @@ def test_an_error_result_is_not_drawn_from_the_tree() -> None:
     calc.finish(Result('"x"', r"\text{x}", None, "Syntax error"), "2+", approximate=False)
     document = Document()
     document.current.model = calc
-    assert render(document).lines[1].latex == r'\text{"Syntax error"}'
+    assert render(document).lines[1].latex == r'\text{"Error: Syntax error"}'
 
 
 def test_a_constant_typed_as_at_e_is_still_upright_bold() -> None:
