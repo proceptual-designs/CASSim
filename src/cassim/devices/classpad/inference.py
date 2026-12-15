@@ -30,6 +30,7 @@ COMMAND, DATA = "command", "data"
 LIST, VARIABLE = "List", "Variable"
 CONDITIONS = ("≠", "<", ">")
 RHO = "\N{GREEK SMALL LETTER RHO}"  # the population correlation
+LINEAR_FORMULA = "ŷ=a+b·x"  # Linear Reg t-Test's first row (check 5 AJ4)
 _ERROR = "Stat Calculation"  # the emulator's message (check 5 AJ6)
 _WINDOW = 3.7  # z and t are drawn from -3.7 to 3.7, whatever the statistic (check 5 AJ7)
 
@@ -338,13 +339,14 @@ def calculate(name: str, data: str, values: dict[str, str], columns: Columns) ->
             rows = _interval(name, values, columns, by_list=by_list)
             return Result(Report(name, tuple(rows)), None)
         rows, region = _test(name, values, columns, by_list=by_list)
+        formula = LINEAR_FORMULA if name == "Linear Reg t-Test" else ""
     except (ArithmeticError, KeyError, TypeError) as error:
         raise ValueError(_ERROR) from error
     except ValueError as error:  # a density's own check carries a number, not a message
         if error.args and isinstance(error.args[0], str):
             raise
         raise ValueError(_ERROR) from error
-    return Result(Report(name, tuple(rows)), region)
+    return Result(Report(name, tuple(rows), formula=formula), region)
 
 
 def _test(
@@ -438,7 +440,8 @@ def _two_sample_spread(
 def _linear_reg_t(
     v: dict[str, str], columns: Columns, condition: str
 ) -> tuple[list[tuple[str, str]], Region]:
-    """β and rho: the slope of y=a+b·x tested against 0 (p. 142; the rows' order, AJ4)."""
+    """β and rho: the slope of y=a+b·x tested against 0 (p. 142); the rows end with the
+    slope's standard error SEb (check 5 AJ4)."""
     xs = [float(x) for x in _expanded(columns, v["xlist"], v.get("freq", "1"))]
     ys = [float(y) for y in _expanded(columns, v["ylist"], v.get("freq", "1"))]
     if len(xs) != len(ys):
@@ -461,7 +464,7 @@ def _linear_reg_t(
     t = b / (se / math.sqrt(sxx))
     r = sxy / math.sqrt(sxx * syy) if syy else math.nan
     rows = [("a", shown(a)), ("b", shown(b)), ("se", shown(se)), ("r", shown(r)),
-            ("r²", shown(r * r))]  # fmt: skip
+            ("r²", shown(r * r)), ("SEb", shown(se / math.sqrt(sxx)))]  # fmt: skip
     return _t_result((f"β&{RHO}{condition}", "0"), t, n - 2, condition, rows)
 
 

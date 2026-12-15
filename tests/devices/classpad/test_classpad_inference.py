@@ -384,3 +384,19 @@ def test_the_wizards_load_without_mpmath() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "-0.430714"  # 1 - 2.262157·2/√10
+
+
+def test_linear_reg_t_test_shows_its_formula_first_and_seb_last() -> None:
+    """ClassPad check 5 AJ4 (FR-STAT-004): list1 = 1…6 and list2 = 2.1 … 12.2 give the
+    formula row ŷ=a+b·x, then the β & rho row, t, prob, df, a, b, se, r, r² and SEb 0.0427618."""
+    columns = {"list1": column(1, 2, 3, 4, 5, 6),
+               "list2": column(2.1, 3.9, 6.2, 7.8, 10.1, 12.2)}  # fmt: skip
+    values = {"cond": "≠", "xlist": "list1", "ylist": "list2", "freq": "1"}
+    report = infer.calculate("Linear Reg t-Test", infer.LIST, values, columns).report
+    assert report.formula == "ŷ=a+b·x"
+    assert [label for label, _ in report.rows] == [
+        f"β&{infer.RHO}≠", "t", "prob", "df", "a", "b", "se", "r", "r²", "SEb",
+    ]  # fmt: skip
+    found = dict(report.rows)
+    assert (found["t"], found["a"], found["b"]) == ("47.238425", "-0.02", "2.02")
+    assert (found["se"], found["SEb"]) == ("0.1788854", "0.0427618")
