@@ -330,11 +330,11 @@ def _worked(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Region
     if name.endswith("PD"):
         x = _whole(v["x"])
         prob = found.total(x, x)
-        caption = f"p={shown(prob)}"
-        return [("prob", shown(prob))], Region(None, found, found.span(), x, x, x, caption)
+        # no caption: the graph opens in trace at x, `xc=3  Fc=0.2149908` (check 5 AI7)
+        return [("prob", shown(prob))], Region(None, found, found.span(), x, x, x)
     lower, upper = _whole(v["lower"]), _whole(v["upper"])
     prob = found.total(lower, upper)
-    caption = f"p={shown(prob)} Lower={lower} Upper={upper}"
+    caption = f"p={shown(prob)}"  # the bounds are not shown (check 5 AI7)
     return [("prob", shown(prob))], Region(None, found, found.span(), lower, upper, None, caption)
 
 
@@ -434,17 +434,20 @@ class Graph:
     def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
         region = self.region
         x_min, x_max = region.window
-        if region.discrete is not None:
-            x_min, x_max = x_min - 0.5, x_max + 0.5
+        if region.discrete is not None:  # the bar for k stands on [k, k + 1] (check 5 AI7)
+            x_min, x_max = x_min - 0.5, x_max + 1.5
         for bound in (region.lower, region.upper, region.point):  # a bound past the window
             if bound is not None and math.isfinite(bound):
                 x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
         tallest = self._tallest(x_min, x_max)
         y_max = tallest * 1.25 or 1.0
-        window = Window(x_min, x_max, -y_max * 0.08, y_max)
+        foot = 0.2 if region.discrete is not None and region.point is not None else 0.08
+        window = Window(x_min, x_max, -y_max * foot, y_max)  # a trace's readout under the axis
         viewport = Viewport(window, width, height)
         scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(0, y_max))
-        shapes = self._discrete(viewport) if region.discrete else self._density(viewport)
+        shapes = (
+            self._discrete(viewport, label_size) if region.discrete else self._density(viewport)
+        )
         if region.caption:
             shapes.append(Label(width - 4, 2, region.caption, label_size, "ink", Align.RIGHT))
         layers = (axes(viewport, scales, label_size=label_size), Layer("curves", tuple(shapes)))
@@ -484,22 +487,32 @@ class Graph:
         shapes.extend(sample_function(density, viewport, stroke=stroke))
         return shapes
 
-    def _discrete(self, viewport: Viewport) -> list[Shape]:
+    def _discrete(self, viewport: Viewport, label_size: float) -> list[Shape]:
+        """The bars, each standing on [k, k + 1] and shaded alike, the CD's range no
+        differently; a PD's graph opens in trace at its x: a cursor on top of x's bar and
+        the readout `xc=3  Fc=0.2149908` at the foot (check 5 AI7)."""
         region, window = self.region, viewport.window
+        width, height = viewport.width, viewport.height
         found = region.discrete
         assert found is not None
         low, high = found.span()
         shapes: list[Shape] = []
         for k in range(low, high + 1):
-            left, base = window.to_screen(k - 0.4, 0, viewport.width, viewport.height)
-            right, top = window.to_screen(
-                k + 0.4, float(found.term(k)), viewport.width, viewport.height
-            )
-            inside = region.lower <= k <= region.upper
-            if inside:
-                corners = ((left, base), (right, base), (right, top), (left, top))
-                shapes.append(Fill(corners, "curve1", 0.5))
+            left, base = window.to_screen(k, 0, width, height)
+            right, top = window.to_screen(k + 1, float(found.term(k)), width, height)
+            corners = ((left, base), (right, base), (right, top), (left, top))
+            shapes.append(Fill(corners, "curve1", 0.25))
             shapes.append(Box(left, top, right - left, base - top, Stroke("curve1", 1)))
+        if region.point is not None:
+            k = int(region.point)
+            x, y = window.to_screen(k + 0.5, float(found.term(k)), width, height)
+            arm = 6.0
+            cross = ((x - arm, y), (x + arm, y), (x, y - arm), (x, y + arm))
+            shapes.append(Segments(cross, Stroke("curve2", 2)))
+            foot = height - label_size - 2
+            shapes.append(Label(4, foot, f"xc={k}", label_size, "ink"))
+            readout = f"Fc={shown(found.total(k, k))}"
+            shapes.append(Label(width - 4, foot, readout, label_size, "ink", Align.RIGHT))
         return shapes
 
 

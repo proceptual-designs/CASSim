@@ -203,9 +203,26 @@ def test_a_pd_marks_its_x_and_a_discrete_one_shades_its_bars() -> None:
     found = shapes(dist.calculate("Normal PD", {"x": "1", "sigma": "1", "mu": "0"}))
     assert any(isinstance(s, Segments) for s in found)
     assert not any(isinstance(s, Fill) for s in found)
-    bars = dist.calculate("Binomial CD", {"lower": "2", "upper": "4", "trials": "10", "pos": ".4"})
+
+
+def test_a_binomial_graph_stands_each_bar_on_k_to_k_plus_1() -> None:
+    """ClassPad check 5 AI7 (FR-STAT-004): every bar is shaded alike, the CD's range no
+    differently, and the bar for k stands on [k, k + 1]; the CD's caption is p alone, and a
+    PD's graph opens in trace at x with the readout `xc=3  Fc=0.2149908`."""
+    bars = dist.calculate("Binomial CD", {"lower": "0", "upper": "6", "trials": "10", "pos": ".4"})
     found = shapes(bars)
-    assert len([s for s in found if isinstance(s, Fill)]) == 3  # 2, 3 and 4
+    fills = [s for s in found if isinstance(s, Fill)]
+    assert len(fills) == 11  # 0 to 10, each alike
+    assert len({(f.colour, f.opacity) for f in fills}) == 1
+    widths = {round(max(x for x, _ in f.points) - min(x for x, _ in f.points), 6) for f in fills}
+    assert len(widths) == 1  # touching: each is one unit wide
+    first, second = fills[0].points, fills[1].points
+    assert math.isclose(max(x for x, _ in first), min(x for x, _ in second))
+    assert [s.text for s in found if isinstance(s, Label)] == ["p=0.9452381"]
+    pd = dist.calculate("Binomial PD", {"x": "3", "trials": "10", "pos": "0.4"})
+    labels = [s.text for s in shapes(pd) if isinstance(s, Label)]
+    assert labels == ["xc=3", "Fc=0.2149908"]
+    assert any(isinstance(s, Segments) for s in shapes(pd))  # the trace cursor
 
 
 def test_only_inverse_normal_of_the_inverses_has_a_graph() -> None:
