@@ -461,3 +461,21 @@ def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
             assert item.action == (f"insert:{item.label}(" if item.label in READY else "")
     actions = {c.label: c.action for c in calc["List-Statistics"]}
     assert (actions["mean"], actions["Q1"]) == ("insert:mean(", "")
+
+
+def test_a_key_typed_on_a_selected_cell_replaces_its_entry() -> None:
+    """ClassPad check 5 AL10: a cell holding 3, selected, then keypad 1 becomes 1, not 31;
+    the keys after the first add to what was typed."""
+    app = opened()
+    app.cassim_action("view:handheld")
+    view = app.sheet
+    type_cell(app, "A1", "3")
+    view.cursor.go((0, 0))
+    view._load_line()
+    assert view.line.value == "3"
+    app.press(kb.Key("1", "1"))
+    app.press(kb.Key("2", "2"))
+    assert view.line.value == "12"
+    app.press(kb.Key("EXE", action=kb.EXE))
+    run(app)
+    assert shown(app, "A1") == "12"

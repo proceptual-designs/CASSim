@@ -151,6 +151,9 @@ class SpreadsheetView:
         # where in the box a tap typed a cell's name, and the cell: a drag from that cell then
         # makes it a range rather than typing the name again
         self.tapped_reference: tuple[int, model.Key] | None = None
+        # the box holds the selected cell's entry, untouched: a key typed replaces it (ClassPad
+        # check 5 AL10: 3, then 1, gives 1)
+        self.fresh = True
         self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
@@ -162,6 +165,7 @@ class SpreadsheetView:
             expand=True,
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
+            on_change=lambda _: self._touched(),
         )
         self.ok = ft.IconButton(ft.Icons.CHECK, on_click=lambda _: self.exe(), tooltip="Store")
         self.cancel = ft.IconButton(ft.Icons.CLOSE, on_click=lambda _: self.undo_line(),
@@ -294,7 +298,12 @@ class SpreadsheetView:
 
     def _load_line(self) -> None:
         self.line.value = self.sheet.cell(self.cursor.key).entry
+        self.fresh = True
         self.host.page.run_task(self._focus)
+
+    def _touched(self) -> None:
+        """The box has been typed in, so the next key adds to it."""
+        self.fresh = False
 
     async def _focus(self) -> None:
         """The edit box takes a computer's typing, the caret at its end (focusing a field in
@@ -337,13 +346,16 @@ class SpreadsheetView:
             self.exe()
         elif action == kb.BACKSPACE:
             self.line.value = (self.line.value or "")[:-1]
+            self._touched()
             self.host.refresh()
         elif action == kb.CLEAR:
             self.line.value = ""
+            self._touched()
             self.host.refresh()
         elif not action:
-            text = self.line.value or ""
+            text = "" if self.fresh else self.line.value or ""
             self.line.value, _ = kb.typed(text, len(text), len(text), key, ans=False)
+            self._touched()
             self.host.refresh()
         else:
             return False
@@ -496,6 +508,7 @@ class SpreadsheetView:
         if verb == "insert":
             text = self.line.value or ""
             self.line.value = (text or "=") + rest if not text else text + rest
+            self._touched()
             self.host.refresh()
             self.host.page.run_task(self._focus)
             return

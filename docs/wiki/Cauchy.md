@@ -73,7 +73,7 @@ Not built yet: the cobweb diagram, Σdisplay, Set Sequence, Table to List and Li
 
 Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 to 999.
 
-- **Entering data.** Tap a cell (or move to it with the cursor keys), type in the edit box above the grid and press **EXE** or ✓: the cell is stored, the sheet is worked out again, and the cursor moves down. ✗ (or **Esc** on a computer) puts the cell's entry back. The line under the grid names the selected cell and shows its value.
+- **Entering data.** Tap a cell (or move to it with the cursor keys), type in the edit box above the grid and press **EXE** or ✓: the cell is stored, the sheet is worked out again, and the cursor moves down. On the keypad, the first key typed on a selected cell replaces what it holds. ✗ (or **Esc** on a computer) puts the cell's entry back. The line under the grid names the selected cell and shows its value.
 - **Text and calculation cells.** A new cell is a text cell: a number there is a value, and anything else is text. The toolbar's first button makes the selected cells calculation cells, which work their entry out (`2^3` shows 8).
 - **Formulas** start with `=` in either kind of cell: `=A1+B1`, `=mean(B1:B3)`. A range such as `A1:B3` is a list read down each column in turn. While you type a formula, tapping a cell types its name. A missing closing bracket is put in for you. A cell whose formula cannot be worked out, or that uses such a cell or itself, shows `#ERR`.
 - **References.** `A1` is relative: copied one cell down it becomes `A2`. `$A$1` stays as it is, and `$A1` and `A$1` keep their column or their row.
