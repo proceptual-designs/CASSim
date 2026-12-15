@@ -137,7 +137,7 @@ def more_menu(shown: Shown, actions: Actions, theme: Theme) -> ft.Control | None
         ],
     )
     face = ft.Container(ft.Icon(ft.Icons.MORE_HORIZ, size=18, color=theme.menu_hint), padding=8)
-    return ft.Semantics(content=menu_over(face, menu), label="More", button=True)
+    return menu_over(face, menu, "More")
 
 
 def drawn_as_maths(text: str) -> bool:

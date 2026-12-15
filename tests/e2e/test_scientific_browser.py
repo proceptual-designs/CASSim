@@ -83,7 +83,8 @@ def test_the_titles_menus_open_and_choose_a_calculator(browser: Browser, site) -
         assert app.wait(lambda: bool(app.shown())), app.logs
         before = app.shown()["model"]
         page.get_by_role("button", name=re.compile("^Calculator keys: choose a calculator")).click()
-        items = page.get_by_role("menuitem")
+        # A Flet menu's items are buttons; each calculator's says whether it is the one showing
+        items = page.get_by_role("button", name=re.compile(r", (on|off)$"))
         assert app.wait(lambda: items.count() >= 4), "the calculators' menu did not open"
         names = [
             items.nth(i).get_attribute("aria-label") or items.nth(i).inner_text()
@@ -93,9 +94,10 @@ def test_the_titles_menus_open_and_choose_a_calculator(browser: Browser, site) -
         items.nth(next(i for i, name in enumerate(names) if "SX-II" in name)).click()
         assert app.wait(lambda: app.shown().get("model") not in ("", before, None)), app.logs
         page.get_by_role("button", name=re.compile("^The CASSim menu")).click()
-        assert app.wait(lambda: page.get_by_role("menuitem").count() >= 6), "no CASSim menu"
+        appearance = page.get_by_role("button", name=re.compile("^Appearance"))
+        assert app.wait(lambda: appearance.count() == 1), "no CASSim menu"
         page.keyboard.press("Escape")
-        assert app.wait(lambda: page.get_by_role("menuitem").count() == 0)
+        assert app.wait(lambda: appearance.count() == 0)
         page.keyboard.press("o")  # ON: a fresh line on the new calculator
         page.keyboard.type("7*6", delay=80)
         page.keyboard.press("Enter")
