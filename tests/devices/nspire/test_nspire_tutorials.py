@@ -601,3 +601,109 @@ def test_store_glows_ctrl_then_templates_and_both_routes_type_it() -> None:
     assert target.char == "="
     typed(app, "=5")
     assert run.session.step == 1
+
+
+def _guided(lesson: object, choose: str) -> str:
+    """`lesson` worked through in Guide me, every typing step by the keys that glow: a list key
+    (π▸, the = key's list, trig) opens its list and the item the panel names is chosen there,
+    by a tap (`choose="tap"`) or by the arrows and enter. Other acts take the route. "" when
+    the lesson finishes, else where it stuck."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    session = run.session
+    for _ in range(600):
+        if session.finished:
+            return ""
+        act = session.next_act
+        if not isinstance(act, lessons.Type):
+            if act is None:
+                return f"step {session.step + 1} waits for nothing"
+            run.perform(act)
+            app.refresh()
+            continue
+        target = session.target()
+        assert target is not None
+        glow = app.tutorials.glowing()
+        where = f"step {session.step + 1} at {run.entry()!r} ({act.text!r})"
+        if not glow:
+            return f"{where}: nothing glows for {target.char!r}"
+        before = (session.step, session.done_acts, run.after_cursor(), run.entry())
+        for key in glow.split("+"):  # a chord: ctrl or shift, then the key
+            app.press(key)
+        problem = _choose_listed(app, target, choose)
+        if (
+            problem
+            or session.hint
+            or before
+            == (
+                session.step,
+                session.done_acts,
+                run.after_cursor(),
+                run.entry(),
+            )
+        ):
+            return f"{where}: {glow} {problem or 'did nothing'} ({session.hint!r})"
+    return "the lesson does not end"
+
+
+def _choose_listed(app: object, target: object, choose: str) -> str:
+    """With a list open, the item the panel names chosen from it; "" when done or no list
+    is open, else what is wrong."""
+    state = app.state  # ty: ignore[unresolved-attribute]
+    menu = state.menu
+    if menu is None or not menu.open:
+        return ""
+    named = app.tutorials.target_text(target)  # ty: ignore[unresolved-attribute]
+    labels = [row.label for row in menu.view().rows]
+    if app.tutorials.glowing() or named not in labels:  # ty: ignore[unresolved-attribute]
+        return f"opened a list without {named!r}, or a key still glows"
+    index = labels.index(named)
+    if choose == "tap":
+        state.run_action("menu_pick", f"0:{index}")
+    else:
+        while menu.level.index != index:
+            app.press("right")  # ty: ignore[unresolved-attribute]
+        app.press("enter")  # ty: ignore[unresolved-attribute]
+    app.refresh()  # ty: ignore[unresolved-attribute]
+    return ""
+
+
+@pytest.mark.parametrize("choose", ["tap", "arrows"])
+@pytest.mark.parametrize("lesson", lessons.LESSONS, ids=lambda lesson: lesson.id)
+def test_every_typing_step_can_be_done_by_the_keys_that_glow(lesson: object, choose: str) -> None:
+    """FR-FX-TUT-003: Guide me's glow is a route for every character a lesson types. A key that
+    opens a list (π▸ for ⅈ, π and ∞; the = key's for |, < and ≤; trig for sin and cos⁻¹) is
+    let through in a typing step and its item is named and taken, by a tap or by the arrows
+    and enter (Simon, 2026-12-16: π▸ did nothing in Modulus, conjugate and reciprocal)."""
+    assert _guided(lesson, choose) == ""
+
+
+def test_the_pi_key_opens_its_list_in_a_typing_step_and_the_panel_names_i() -> None:
+    """FR-FX-TUT-003: in Modulus, conjugate and reciprocal, after `z:=1-2*` the π▸ key glows;
+    pressed, its list opens with nothing refused, the panel names ⅈ, and choosing it finishes
+    the entry. Spelling the computer's way still works too."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("complex-arithmetic")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    typed(app, "z:=1-2*")
+    target = run.session.target()
+    assert target is not None
+    assert target.char == "ⅈ"
+    assert app.tutorials.glowing() == "pi"
+    app.press("pi")
+    assert run.session.hint == ""
+    assert app.state.menu is not None
+    assert app.state.menu.open
+    assert app.tutorials.glowing() == ""
+    assert app.tutorials.target_text(target) == "ⅈ"
+    app.press("right")  # π, then ⅈ
+    app.press("enter")
+    assert run.entry() == "z:=1-2*ⅈ"
+    assert run.session.done_acts == 1

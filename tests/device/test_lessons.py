@@ -226,6 +226,9 @@ def test_entries_compare_without_their_spaces() -> None:
     assert L.typed_so_far("solve()", "solve(x^2=9,x)", ")") == 6  # the cursor is in the brackets
     assert L.typed_so_far("solve(x^2)", "solve(x^2=9,x)", ")") == 9
     assert L.typed_so_far("solve(y)", "solve(x^2=9,x)", ")") is None
+    # a bracket pair's closer that comes later than the end: `[|]` on the way to `[2,1]⇒a`
+    assert L.typed_so_far("[2]", "[2,1]⇒a", "]") == 2
+    assert L.typed_so_far("[2]", "[2,1]⇒a", "}") is None
 
 
 def test_a_hint_names_each_kind_of_target() -> None:

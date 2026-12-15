@@ -18,7 +18,6 @@ from cassim.app import tutorials_panel as panel
 from cassim.app.math_canvas import draw
 from cassim.app.my_tutorials import MyTutorials
 from cassim.device.editor_ast import result_row
-from cassim.device.keys import Binding
 from cassim.device.lessons import Fill, Key, Menu, Mode, Progress, Tap, Target, Type, Waiting
 from cassim.devices.nspire import lessons
 from cassim.devices.nspire.ui.state import Mode as View
@@ -32,14 +31,7 @@ BESIDE_MIN = 760  # px of window width from which the panel sits beside the hand
 GAP = panel.GAP
 EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
-# Characters no key types itself: the key that opens the list they are chosen from
-_LISTED = {
-    **dict.fromkeys("|<>≠≤≥", "ctrl+="),  # the relations
-    **dict.fromkeys("πⅈⅇ∞θ", "pi"),  # the π key's symbols
-    "{": "ctrl+)",
-    "[": "ctrl+(",
-    ":=": "ctrl+templates",  # store: ctrl, then ▦
-}
+KEYPAD_NAMES = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
 
 
 def _safe_update(control: ft.Control) -> None:
@@ -177,8 +169,11 @@ class Tutorials:
             case Menu(path):
                 numbers = lessons.menu_numbers(state, path)
                 text = "  ".join(f"{n} {label}" for n, label in zip(numbers, path, strict=True))
+            case Type() if run is not None and run.leaves(target.char):
+                text = "▶"
             case Type():
-                text = "▶" if run is not None and self._leave(run, target) else target.char
+                press = run.press() if run is not None else None
+                text = press.label if press is not None and press.label else target.char
             case Fill(field, value):
                 text = f"{field}: {value}"
             case Tap(name):
@@ -197,7 +192,7 @@ class Tutorials:
             return ""
         match target.act:
             case Key(name):
-                return name
+                return KEYPAD_NAMES.get(name, name)
             case Menu(path):
                 state = self.app.state
                 if state.menu is not None and state.menu.open:
@@ -205,25 +200,20 @@ class Tutorials:
                 return lessons.menu_key(state, path)
             case Type():
                 assert run is not None
-                return "right" if self._leave(run, target) else self._typing_key(target.char)
+                return self._typing_glow(run, target)
             case _:
                 return ""  # a dialog's box or button: the panel names it
 
-    @staticmethod
-    def _leave(run: lessons.LessonRun, target: Target) -> bool:
-        """Whether the cursor must come down out of an exponent before the next character:
-        it is still up there and the next character is an operator, a bracket or a sign."""
-        return run.nested() and bool(target.char) and not target.char.isalnum()
-
-    def _typing_key(self, char: str) -> str:
-        """The keypad key that types `char` ("" when none does: it is typed on a computer)."""
-        names = {key.name for row in self.app.state.keypad for key in row}
-        if char in names:
-            return char
-        if char in _LISTED:
-            return _LISTED[char]
-        name = lessons.key_name(Binding("insert", char)) if char else ""
-        return name if name.rpartition("+")[2] in names else ""
+    def _typing_glow(self, run: lessons.LessonRun, target: Target) -> str:
+        """In a typing step: ▶ out of a finished exponent, else the key for the next character,
+        or the key whose list holds it (π▸ for ⅈ, trig for sin). While a list is open nothing
+        on the keypad glows: the panel names the item to choose."""
+        if run.leaves(target.char):
+            return "right"
+        press, menu = run.press(), self.app.state.menu
+        if press is None or (menu is not None and menu.open):
+            return ""
+        return press.key
 
     # -- My tutorials (decision 0050) -----------------------------------------------------------
 

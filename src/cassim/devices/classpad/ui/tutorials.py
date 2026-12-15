@@ -47,6 +47,7 @@ from cassim.devices.classpad import document, gsolve, lessons, number_table, spr
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.entry import TEMPLATES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -74,6 +75,67 @@ _MOVES = ("Arrow", "Home", "End", "shift+Arrow", "shift+Home", "shift+End", "ctr
 # The session reads an entry with the computer's operators; the keys and the panel show the
 # device's. The device shows / for ÷ (ClassPad tutorials check, CT1 and CT4).
 _DEVICE_CHARS = {"*": "×", "-": "−"}
+_KEY_LABELS = {"backspace": "⌫"}  # a lesson's key names that the device labels otherwise
+# The soft keyboards Guide me looks on for a typing step's next character or word, in order
+# (the Catalog is a list, not keys)
+_BOARDS = tuple(
+    (name, capitals)
+    for name in kb.NAMES
+    if name != kb.CATALOG
+    for capitals in ((False, True) if name in ("Var", "abc") else (False,))
+)
+
+
+def _typed(key: kb.Key) -> str:
+    """What `key` types before the caret, as a lesson's text is compared ("" for a key that
+    types nothing): `{ }` types `{`, its `}` waiting after the caret."""
+    if key.action or not key.enabled:
+        return ""
+    return plain(key.text[: len(key.text) - key.back])
+
+
+def _fits(key: kb.Key, rest: str) -> int:
+    """How much of what `key` leaves after the caret (a matrix's `,][,]]`) the rest of the text
+    goes on to have, in order: the 2 × 2 matrix key, not the row's, for `[[2,3][1,-1]]`."""
+    tail = plain(key.text[len(key.text) - key.back :]) if key.back else ""
+    left = iter(rest[len(_typed(key)) :])
+    return len(tail) if all(char in left for char in tail) else -1
+
+
+def typing_key(  # noqa: PLR0913 (what the screen shows, all of it)
+    rest: str, before: str, board: str, capitals: bool, after: str = "", *, two_d: bool = False
+) -> tuple[str, str]:
+    """For the start of `rest`, the plain text a typing step still lacks: what glows (a key on
+    the keypad, else the keyboard showing, else the tab whose keyboard has it, or CAPS) and the
+    key's label. A key that types a word (`solve(` on Math1, `sin(` on Trig, `ans`) is taken
+    over spelling it at the start of a word, as the lessons' words say; `before` is what is
+    typed already. In the 2D line a key that puts in a template (d/d■, a matrix) is taken
+    only when no other key types the next character: its boxes are not filled in the order
+    the text is written, so the letters are spelt (`diff(`) and brackets typed instead."""
+    if rest[:1] and not rest[0].isalnum() and plain(after).startswith(rest[0]):
+        return "▶", "▶"  # a closer or a box's edge the key or template put there: step past
+    showing = () if board == kb.CATALOG else kb.keyboard(board, capitals=capitals).rows
+    places = [("", kb.KEYPAD.rows), ("", showing)]
+    places += [(name, kb.keyboard(name, capitals=caps).rows) for name, caps in _BOARDS]
+    found, best, where = "", (False, 0, 0), ""
+    for tab, rows in places:
+        for key in (key for row in rows for key in row):
+            text = _typed(key)
+            if not text or not rest.startswith(text):
+                continue
+            if len(text) > 1 and text[0].isalpha() and before[-1:].isalpha():
+                continue  # in the middle of a word: its letters, not a word's key
+            plain_key = not (two_d and key.label in TEMPLATES)
+            score = (plain_key, len(text), _fits(key, rest) if len(text) > 1 else 0)
+            if score > best:
+                found, best, where = key.label, score, tab
+    if not found or not where:
+        return found, found
+    if where == board:  # on the keyboard showing, with the other case
+        return "CAPS", found
+    return where, found
+
+
 # The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
 # with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
@@ -705,7 +767,8 @@ class Tutorials:
             case Menu(path):
                 return " ▸ ".join(path)
             case Type():
-                return _DEVICE_CHARS.get(target.char, target.char)
+                label = self._typing(target)[1]
+                return label if len(label) > 1 else _DEVICE_CHARS.get(target.char, target.char)
             case Key(name) | Tap(name):
                 return name
             case Soft(tab, label):
@@ -724,11 +787,11 @@ class Tutorials:
             return ""
         match target.act:
             case Key(name) | Tap(name):
-                return name
+                return _KEY_LABELS.get(name, name)
             case Soft(tab, label):  # its keyboard's tab, then the key
                 return label if self.app.keyboard_name == tab else tab
             case Type():
-                return self._typing_key(target.char)
+                return self._typing(target)[0]
             case _:
                 return ""
 
@@ -746,15 +809,21 @@ class Tutorials:
             case _:
                 return ""
 
-    def _typing_key(self, char: str) -> str:
-        app = self.app
-        wanted = _DEVICE_CHARS.get(char, char)
-        board = kb.keyboard(app.keyboard_name, capitals=app.capitals)
-        for row in (*kb.KEYPAD.rows, *board.rows):
-            for key in row:
-                if not key.action and key.text in (char, wanted):
-                    return key.label
-        return ""
+    def _typing(self, target: Target) -> tuple[str, str]:
+        """What glows for a typing step's next character, and the label of the key that types
+        it (`typing_key`): ("", "") when no key does."""
+        run, app = self.run, self.app
+        act = run.session.next_act if run is not None else None
+        if run is None or not isinstance(act, Type):
+            return "", ""
+        after = run.after_cursor()
+        have = run.typed_so_far(run.entry(), act.text, after)
+        if have is None:
+            return "", ""
+        want = plain(act.text)
+        return typing_key(
+            want[have:], want[:have], app.keyboard_name, app.capitals, after, two_d=app.two_d
+        )
 
     # -- My tutorials (decision 0050) -----------------------------------------------------------
 
