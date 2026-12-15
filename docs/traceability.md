@@ -105,7 +105,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EVAL-003 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-004 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-005 | Must | `tests/devices/nspire/test_error_overlay.py`, `tests/unit/test_internal_errors.py`, `tests/unit/test_lexer.py` |
-| FR-EVAL-006 | Must | `tests/device/test_engine.py` |
+| FR-EVAL-006 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
 | FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 12 more |
@@ -292,9 +292,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | NFR-PERF-006 | Should | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py`, `tests/devices/nspire/test_sheet_view.py` |
 | NFR-PERF-007 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
-| NFR-PERF-004 | Must | `tests/e2e/test_pwa.py`, `tests/unit/test_classpad_dialect.py` |
+| NFR-PERF-004 | Must | `tests/app/test_spare_engine.py`, `tests/devices/classpad/test_classpad_spare_setting.py`, `tests/devices/nspire/test_spare_engine_setting.py` and 2 more |
 | NFR-REL-001 | Must | `tests/device/test_serialize.py` |
-| NFR-REL-002 | Must | `tests/device/test_engine.py` |
+| NFR-REL-002 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | NFR-SEC-001 | Must | `tests/app/test_about.py`, `tests/devices/scientific/test_scientific_files.py` |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |

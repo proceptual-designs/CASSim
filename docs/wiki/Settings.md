@@ -1,6 +1,6 @@
 # Settings
 
-Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers Appearance and About, which every CASSim app shares.
+Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers the spare engine, Appearance and About, which CASSim apps share.
 
 ## Document settings
 
@@ -31,8 +31,21 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 | Centre key pointer | Joystick or Touchpad: how the round key in the middle of the arrows moves the pointer ([[Keys and shortcuts]]) |
 | Drag graphs to change their functions | On (the default): on a Graphs page a drag on a curve, with a mouse, the keypad's pointer or a finger after a hold, moves or stretches it and rewrites its function. Off: a drag on a curve moves the plane; labels, points and text still move |
 | Column headers and buttons (Computer view only) | Gives each column a header you can drag to move it, and makes the column arrows and resize buttons reachable with Tab. It changes nothing in Handheld or Tablet view |
+| Spare engine | Last in the dialog: see Spare engine below |
 
 The dialog also has an **Appearance…** button.
+
+## Spare engine
+
+**CASSim ▸ Settings… ▸ Spare engine**, at the bottom of the dialog, in Noether and Cauchy. In the browser, calculations run in a separate engine so that **Cancel** can stop them at once. A spare engine is a second one, kept ready, so that the next calculation after Cancel starts at once; without it, the next calculation waits a few seconds while a new engine starts. The spare uses more memory, so:
+
+| Choice | What it does |
+|---|---|
+| Automatic (the default) | Keeps a spare if the browser reports at least 6 GB of memory (Chrome, Edge and Android report it). If the browser does not say (Safari, Firefox), keeps one on a computer but not on a phone or tablet. The choice shows what it does on your device: *Automatic (on here)* or *Automatic (off here)* |
+| On | Always keeps a spare |
+| Off | Never keeps a spare: uses less memory, and Cancel's next calculation waits for a new engine |
+
+The choice is shared by every CASSim app in this browser and takes effect as soon as you press OK. In the desktop app the engine runs inside the app, so the choice is greyed.
 
 ## Appearance
 
