@@ -167,7 +167,30 @@ def test_npplot_ndist_and_broken_draw() -> None:
     plot = graphs.Plot(graphs.gather([broken], data), {1: graphs.Interval(0, 2)})
     line, _dots = shapes(plot.scene(300, 200))
     assert isinstance(line, Polyline)
-    assert len(line.points) == 4
+    assert len(line.points) == 5  # four bars' tops, then down to 0
+
+
+def test_broken_ends_with_a_segment_down_to_0_after_the_last_bar() -> None:
+    """Check 5 AH5: Broken for 1…20 marks the nine bars' tops at their middles and ends at 0
+    in the middle of the next bar; the window, as a histogram's, holds that bar too
+    (FR-STAT-005)."""
+    data = columns(list1=list(range(1, 21)))
+    broken = graphs.StatGraph(draw=True, kind=graphs.BROKEN)
+    plot = graphs.Plot(graphs.gather([broken], data), {1: graphs.Interval(1, 2.12)})
+    line, _dots = shapes(plot.scene(300, 200))
+    window = plot.window
+    assert window is not None
+    assert (window.x_min, window.x_max) == pytest.approx((-1.12, 24.32))
+    model_points = [
+        (
+            window.x_min + x * (window.x_max - window.x_min) / 300,
+            window.y_max - y * (window.y_max - window.y_min) / 200,
+        )
+        for x, y in line.points
+    ]
+    assert [round(y, 6) for _, y in model_points] == [3, 2, 2, 2, 2, 2, 2, 2, 3, 0]
+    assert model_points[0][0] == pytest.approx(2.06)
+    assert model_points[-1][0] == pytest.approx(1 + 9.5 * 2.12)
 
 
 def test_each_statgraph_has_its_own_colour() -> None:

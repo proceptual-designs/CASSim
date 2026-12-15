@@ -7,8 +7,8 @@ data (◆ ▸ Stat Window Auto, on by default). A Histogram or Broken graph firs
 for its HStart and HStep (p. 132). After a regression's Stat Calculation, OK draws the fitted
 curve over the graphs (p. 138).
 
-The defaults, the window's margins, the colours and the default HStep are a guess, as is how
-Broken and NDist look; simulator-todo AH lists them for the emulator.
+The defaults, the window's margins, the colours, the default HStep and how Broken and NDist look
+follow ClassPad check 5 (simulator-todo AH); what is still a guess says so.
 """
 
 from __future__ import annotations
@@ -292,8 +292,11 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
     for item in drawn:
         kind = item.graph.kind
         if kind in BINNED:
-            bins = _bins(item.xs, intervals[item.number])
+            interval = intervals[item.number]
+            bins = _bins(item.xs, interval)
             xs.extend(edge for left, right, _ in bins for edge in (left, right))
+            if bins:  # the window holds one more bar's width (C5-AH4, C5-AH5 shots)
+                xs.append(bins[-1][1] + interval.step)
             ys.extend([0.0, *(count for _, _, count in bins)])
         elif kind == MED_BOX:
             xs.extend(item.xs)
@@ -418,9 +421,13 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
     bins = _bins(item.xs, interval)
     if not bins:  # HStart past every value
         return []
-    if item.graph.kind == BROKEN:  # the bars' tops joined at their middles (a guess, AH5)
-        middles = tuple(screen((left + right) / 2, count) for left, right, count in bins)
-        return [Polyline(middles, Stroke(paint, 1.5)), Dots(middles, paint, 4)]
+    if item.graph.kind == BROKEN:
+        # the bars' tops joined at their middles, then down to 0 at the next bar's middle
+        # (check 5 AH5; it starts at the first bar's top, with no segment up from 0)
+        middles = [((left + right) / 2, count) for left, right, count in bins]
+        middles.append((middles[-1][0] + interval.step, 0))
+        points = tuple(screen(x, y) for x, y in middles)
+        return [Polyline(points, Stroke(paint, 1.5)), Dots(points, paint, 4)]
     shapes: list[Shape] = []
     for left, right, count in bins:
         if not count:
