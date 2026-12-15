@@ -1,4 +1,4 @@
-"""Decision 0052: Noether writes terms in the TI-Nspire's order (FR-CAS-002)."""
+"""Decision 0052: Noether writes terms in the TI-Nspire's order (FR-CALC-003)."""
 
 import pytest
 
