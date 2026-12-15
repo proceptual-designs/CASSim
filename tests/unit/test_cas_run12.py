@@ -28,3 +28,11 @@ def test_get_denom_is_factored_and_both_parts_carry_the_domain_triangle() -> Non
     assert (denominator.text, denominator.warnings) == ("x*(x+1)", WIDER)
     plain = result("getNum(x/2+y/3)")
     assert (plain.text, plain.warnings) == ("3*x+2*y", ())
+
+
+def test_poly_degree_of_zero_is_zero() -> None:
+    """Run 12 AN3: `polyDegree(0)` is 0 on the device (the Reference Guide's example says
+    undef); with a variable too."""
+    assert result("polyDegree(0)").text == "0"
+    assert result("polyDegree(0,x)").text == "0"
+    assert result("polyDegree(5)").text == "0"

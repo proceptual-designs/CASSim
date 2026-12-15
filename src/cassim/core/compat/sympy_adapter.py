@@ -3698,10 +3698,9 @@ def polynomial_coefficients(raw: Raw, variable: Raw | None) -> list[Raw] | None:
 
 
 def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
-    """`polyDegree`: 0 for a constant and undef for 0 itself (as the guide's example has it)."""
-    if raw == 0:
-        return sp.nan
-    if variable is None and not raw.free_symbols:
+    """`polyDegree`: 0 for a constant, 0 itself too (emulator run 12, AN3; the guide's example
+    has undef)."""
+    if raw == 0 or (variable is None and not raw.free_symbols):
         return sp.Integer(0)
     poly = _polynomial(raw, variable)
     if poly is None:
