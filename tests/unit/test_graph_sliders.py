@@ -378,3 +378,42 @@ def test_in_the_browser_a_slider_move_keeps_the_curve_till_the_reply() -> None:
     traced = entry.traced[0]
     assert traced is not None
     assert traced(0.0) == 2.0
+
+
+def test_slider_settings_take_a_value_typed_with_the_ee_key() -> None:
+    """Review: `1ᴇ-1` passed the dialog's check but OK failed on it."""
+    _, graphs = _graphs_page()
+    wizard = graph_sliders.settings_wizard(graphs)
+    values = {**wizard.defaults(), "value": "1ᴇ-1", "minimum": "−1", "step": "5ᴇ-2"}
+    assert wizard.problems(values) == []
+    assert wizard.steps is not None
+    for binding in wizard.steps(values):
+        graph_sliders.perform(graphs, binding.arg)
+    slider = graph_sliders.find(graphs, "v1")
+    assert slider is not None
+    assert (slider.value, slider.minimum, slider.step) == (0.1, -1.0, 0.05)
+
+
+def test_a_reopened_slider_does_not_undo_a_value_set_elsewhere() -> None:
+    """Decision 0031 (review): the Problem's variable is the only copy. A slider moved to 2,
+    then `a:=3` on the Calculator: reopened, a is still 3 and the slider shows it."""
+    state, graphs = _graphs_page()
+    graphs.submit(0, "a*x", offer=True)
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graph_sliders.perform(graphs, "slider_value:a:2")
+    state.document.go(0, 0)
+    _type(state, "a:=3")
+    state.key_event("Enter")
+    here = state.document.problems[0].session
+    assert isinstance(here, Session)
+    assert here.preview("a").text == "3"
+    reopened = loads(dumps(state.document))
+    session = reopened.problems[0].session
+    assert isinstance(session, Session)
+    assert session.preview("a").text == "3"
+    page = graphs_of(reopened.problems[0].pages[1])
+    assert page is not None
+    assert page.sliders[0].value == 3.0
+    compiled = page.functions[0].compiled
+    assert compiled is not None
+    assert compiled(1.0) == 3.0
