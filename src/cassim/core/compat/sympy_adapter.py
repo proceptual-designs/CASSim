@@ -3785,19 +3785,20 @@ def _size(raw: Raw) -> float:
         return 0.5 if raw != 0 else 0.0
 
 
-def rewritten(raw: Raw, target: str) -> Raw:
-    """`▶exp`, `▶sin` and `▶cos`. ▶exp writes trigonometric and hyperbolic functions with ⅇ;
-    ▶sin writes tan, cot, sec and csc with sin and cos and an even power of cos with sin
-    (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference Guide's example has it); ▶cos the other
-    way about."""
+_HYPERBOLIC = (sp.sinh, sp.cosh, sp.tanh, sp.coth, sp.sech, sp.csch)
+
+
+def rewritten(raw: Raw, target: str, *, real: bool = False) -> Raw:
+    """`▶exp`, `▶sin` and `▶cos`, as the emulator gives them (run 12, AN6).
+
+    ▶exp writes hyperbolic functions with ⅇ, and trigonometric ones too unless `real` (Real
+    mode): there `sin(x)▶exp` stays `sin(x)`. ▶sin writes tan, cot, sec and csc with sin and
+    cos and an even power of cos with sin (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference
+    Guide's example has it); ▶cos the other way about. A term that keeps a cos (a sin for
+    ▶cos) is left as it was: `tan(x)▶sin` is `tan(x)`. A denominator is written with its
+    highest power positive: `sec(x)^2▶sin` is `-1/(sin(x)^2-1)`."""
     if target == "exp":
-        return raw.rewrite(sp.exp)
-    found = (
-        raw.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u))
-        .replace(sp.cot, lambda u: sp.cos(u) / sp.sin(u))
-        .replace(sp.sec, lambda u: 1 / sp.cos(u))
-        .replace(sp.csc, lambda u: 1 / sp.sin(u))
-    )
+        return raw.rewrite(list(_HYPERBOLIC), sp.exp) if real else raw.rewrite(sp.exp)
     gone, kept = (sp.cos, sp.sin) if target == "sin" else (sp.sin, sp.cos)
 
     def even_power(node: Raw) -> bool:
@@ -3808,9 +3809,35 @@ def rewritten(raw: Raw, target: str) -> Raw:
             and node.exp % 2 == 0
         )
 
-    return found.replace(
-        even_power, lambda node: (1 - kept(node.base.args[0]) ** 2) ** (node.exp // 2)
-    )
+    def convert(term: Raw) -> Raw:
+        found = (
+            term.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u))
+            .replace(sp.cot, lambda u: sp.cos(u) / sp.sin(u))
+            .replace(sp.sec, lambda u: 1 / sp.cos(u))
+            .replace(sp.csc, lambda u: 1 / sp.sin(u))
+            .replace(even_power, lambda node: (1 - kept(node.base.args[0]) ** 2) ** (node.exp // 2))
+        )
+        return term if found.has(gone) else _leading_positive_denominator(found, kept)
+
+    if isinstance(raw, sp.Add):
+        return sp.Add(*(convert(term) for term in raw.args))
+    return convert(raw) if isinstance(raw, sp.Expr) else raw
+
+
+def _leading_positive_denominator(raw: Raw, kept: Callable[..., Raw]) -> Raw:
+    """`1/(1-sin(x)^2)` as `-1/(sin(x)^2-1)`: a denominator whose highest power of the kept
+    function has a negative coefficient is negated, and the numerator with it."""
+    numerator, denominator = sp.fraction(raw)
+    if not isinstance(denominator, sp.Add):
+        return raw
+    calls = sorted(denominator.atoms(kept), key=sp.default_sort_key)
+    if not calls:
+        return raw
+    try:
+        leading = sp.Poly(denominator, *calls).LC()
+    except sp.PolynomialError:
+        return raw
+    return -numerator / -denominator if leading.is_negative else raw
 
 
 def magnitude(raw: Raw) -> Raw:

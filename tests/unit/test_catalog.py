@@ -406,7 +406,7 @@ def test_approx_of_a_relation_or_an_and_or_combination():
         ("arcLen({x,2x},x,0,1)", "{√(2),√(5)}"),
         ("cos(x)^2▶sin", "1-sin(x)^2"),
         ("sin(x)^2▶cos", "1-cos(x)^2"),
-        ("tan(x)▶sin", "sin(x)/cos(x)"),
+        ("tan(x)▶sin", "tan(x)"),  # unchanged (run 12 AN6)
         ("rowNorm([1,-2;3,4])", "7"),
         ("colNorm([1,-2;3,4])", "6"),
         ("rowDim([1,2;3,4;5,6])", "3"),

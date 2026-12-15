@@ -6,8 +6,11 @@ Requirements: FR-CALC-007, FR-CAT-001.
 
 from __future__ import annotations
 
+import pytest
+
 from cassim.core import errors
 from cassim.core.session import Session
+from cassim.core.settings import Domain, Settings
 
 WIDER = (errors.DOMAIN_WIDER,)
 
@@ -53,3 +56,25 @@ def test_arc_len_is_a_decimal_where_the_slope_is_unbounded_at_an_end() -> None:
     assert result("arcLen(√(1-x^2),x,0,1)").text == "1.5707963"
     assert result("arcLen(x^2,x,0,1)").text == "ln(2+√(5))/4+√(5)/2"
     assert result("arcLen({x,2x},x,0,1)").text == "{√(2),√(5)}"
+
+
+@pytest.mark.parametrize(
+    ("line", "wanted"),
+    [
+        ("cos(x)^2▶sin", "1-sin(x)^2"),
+        ("sin(x)^2▶cos", "1-cos(x)^2"),
+        ("tan(x)▶sin", "tan(x)"),  # a cos would be left: unchanged
+        ("sec(x)^2▶sin", "-1/(sin(x)^2-1)"),
+        ("sin(x)▶exp", "sin(x)"),  # Real mode
+        ("sinh(x)▶exp", "ⅇ^x/2-ⅇ^(-x)/2"),
+    ],
+)
+def test_the_convert_tools_as_the_device_gives_them(line: str, wanted: str) -> None:
+    """Run 12 AN6, in Real mode."""
+    assert result(line).text == wanted
+
+
+def test_sin_to_exp_in_rectangular_mode_still_uses_complex_exponentials() -> None:
+    """Run 12 AN6 tried Real mode only; Rectangular keeps CASSim's earlier form."""
+    session = Session(Settings(domain=Domain.RECTANGULAR))
+    assert "ⅈ" in session.eval("sin(x)▶exp").text
