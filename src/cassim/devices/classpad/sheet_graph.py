@@ -41,6 +41,7 @@ LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX = (
 )
 KINDS = (LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX)
 CLUSTERED = "Clustered"
+INCORRECT_ARGUMENT = "Incorrect Argument"  # Calc on a range with text (check 5 AM6)
 _COLOURS = 5
 
 
@@ -202,7 +203,8 @@ def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
 
 def columns_of(sheet: Spreadsheet, start: Key, end: Key) -> list[list[Fraction]]:
     """The range's columns as exact numbers, read row by row so the columns stay paired: a row
-    with a blank cell is left out whole. Raises ValueError for a cell that is not a number."""
+    with a blank cell is left out whole. Raises ValueError (`Incorrect Argument`, as the device
+    words it: ClassPad check 5 AM6) for a cell that is not a number."""
 
     def blank(key: Key) -> bool:
         cell = sheet.cells.get(key)
@@ -217,7 +219,7 @@ def columns_of(sheet: Spreadsheet, start: Key, end: Key) -> list[list[Fraction]]
         for values, key in zip(found, keys, strict=True):
             value = _number(sheet, key)
             if value is None:
-                raise ValueError("Invalid data type")
+                raise ValueError(INCORRECT_ARGUMENT)
             values.append(Fraction(value))
     return found
 

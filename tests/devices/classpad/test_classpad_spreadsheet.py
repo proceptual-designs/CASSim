@@ -305,7 +305,7 @@ def test_calc_works_on_the_selected_columns() -> None:
     paired = charts.calculate(stats.TWO_VARIABLE, charts.columns_of(sheet, (0, 0), (2, 3)))
     assert paired == stats.two_variable([*xs[:2], xs[1], *xs[2:]], [*ys[:2], ys[1], *ys[2:]])
     text = _filled([("1",), ("a",)])
-    with pytest.raises(ValueError, match="Invalid data type"):
+    with pytest.raises(ValueError, match="Incorrect Argument"):  # check 5 AM6
         charts.columns_of(text, (0, 0), (0, 1))
 
 
@@ -336,7 +336,7 @@ def test_the_graph_window_and_calc_in_the_app() -> None:
     type_cell(app, "A4", "x")
     view._select((0, 0), (0, 3))
     view.menu("calc:" + stats.ONE_VARIABLE)
-    assert app.shell.notices[-1][1] == "Invalid data type"
+    assert app.shell.notices[-1] == ("ERROR!", "Incorrect Argument")  # check 5 AM6
 
 
 def test_the_spreadsheet_screen_loads_without_mpmath() -> None:
