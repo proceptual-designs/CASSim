@@ -2531,6 +2531,29 @@ def test_clear_and_esc_leave_the_selection_and_a_tap_on_a_result_selects_it() ->
     assert (app.chosen, app.editing, app.area.pairs[0].entry) == ((0, "result"), None, "7*8")
 
 
+def test_a_change_left_with_up_or_down_stays_in_the_history_uncalculated() -> None:
+    """Check 5 P14 (FR-CPD-001): `1+1` changed to `1+10`, then ▲, then ▼: the entry reads
+    `1+10` with its result still 2, and a later EXE on the entry line does not work it out."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "1+1")
+    type_entry(app, "2+2")
+    app.start_editing(0)
+    app._set_entry("1+10", field=app.entry)
+    app.press(hard("▲"))
+    assert (app.editing, app.area.pairs[0].entry, app.area.pairs[0].text) == (None, "1+10", "2")
+    app.press(hard("▼"))
+    assert app.chosen == (0, "result")
+    app.press(hard("Clear"))
+    type_entry(app, "3+3")
+    assert [(p.entry, p.text) for p in app.area.pairs] == [
+        ("1+10", "2"),
+        ("2+2", "4"),
+        ("3+3", "6"),
+    ]
+    page.run_tasks()
+
+
 def test_the_fraction_button_converts_only_the_selected_result() -> None:
     """CT25: in Decimal, 1/4 gives 0.25; 0.5⇄½ with nothing selected does nothing; with the
     result selected it shows 1/4, and again 0.25; the status bar stays Decimal."""

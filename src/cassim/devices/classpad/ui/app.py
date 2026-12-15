@@ -4830,10 +4830,21 @@ class ClassPadApp:
         if self.busy or (self.app_name != MAIN_APP):
             return
         chosen = history_model.moved(self._chosen(), self.editing, len(self.area.pairs), step)
-        if self.editing is not None:  # the change is left: the entry stays as it was
-            self.editing = None
-            self._set_entry("", field=self.entry)
+        self._keep_change()
         self.choose(chosen)
+
+    def _keep_change(self) -> None:
+        """Leave the entry being changed with the change kept in the history but not
+        calculated: its result stays as it was, and a later EXE elsewhere does not work it out
+        (check 5 P14: `1+1` changed to `1+10`, then ▲ or ▼, shows `1+10` with the result 2).
+        An entry emptied by ⌫ keeps its old text (a guess)."""
+        if self.editing is None:
+            return
+        text = self.entry_text().strip()
+        if text:
+            self.area.pairs[self.editing].entry = text
+        self.editing = None
+        self._set_entry("", field=self.entry)
 
     # ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------
 
@@ -4848,9 +4859,8 @@ class ClassPadApp:
         """Select a history entry or result (None: the entry line again)."""
         if self.busy:
             return
-        if chosen is not None and self.editing is not None:
-            self.editing = None
-            self._set_entry("", field=self.entry)
+        if chosen is not None:
+            self._keep_change()  # a tap on a result while an entry is changed (P14)
         self.chosen = chosen
         self.refresh()
 
