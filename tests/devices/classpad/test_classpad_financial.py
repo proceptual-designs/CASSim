@@ -77,7 +77,7 @@ def test_cash_flow_npv_irr_payback_and_nfv() -> None:
     assert model.solve(cash, "NFV", values) == pytest.approx(22.5)
     assert model.solve(cash, "IRR", values) == pytest.approx(6.394102980)
     assert model.solve(cash, "PBP", values) == pytest.approx(1.9625)
-    with pytest.raises(model.FinanceError, match=model.NO_SOLUTION):  # never paid back at 10%
+    with pytest.raises(model.FinanceError, match=model.BOX_ERROR):  # never paid back at 10%
         model.solve(cash, "PBP", values | {"I%": 10.0})
 
 
@@ -111,7 +111,7 @@ def test_cost_sell_and_margin() -> None:
     assert model.solve(cost, "Sell", {"Cost": 60.0, "Margin": 40.0}) == pytest.approx(100)
     assert model.solve(cost, "Cost", {"Sell": 100.0, "Margin": 40.0}) == pytest.approx(60)
     assert model.solve(cost, "Margin", {"Cost": 60.0, "Sell": 100.0}) == pytest.approx(40)
-    with pytest.raises(model.FinanceError):
+    with pytest.raises(model.FinanceError, match=model.UNDEFINED):
         model.solve(cost, "Sell", {"Cost": 60.0, "Margin": 100.0})
 
 
@@ -171,8 +171,12 @@ def test_the_calc_2_ratios() -> None:
 
 
 def test_an_empty_box_is_an_error() -> None:
-    with pytest.raises(model.FinanceError, match=model.ERROR):
+    with pytest.raises(model.FinanceError, match=model.REQUIRED):
         model.solve(page(model.SIMPLE), "SI", {"Days": 30.0, "I%": None, "PV": 100.0})
+    with pytest.raises(model.FinanceError, match=model.REQUIRED):
+        model.solve(page(model.COMPOUND), "PMT", {"N": 60.0, "P/Y": 1.0, "C/Y": 1.0})
+    with pytest.raises(model.FinanceError, match=model.ERROR):
+        model.solve(page(model.SIMPLE), "SI", {"Days": 30.0, "I%": model.INVALID, "PV": 1.0})
 
 
 def test_answers_show_ten_digits() -> None:
@@ -302,10 +306,25 @@ def test_the_financial_app_starts_with_its_menu_window() -> None:
     assert "Quantity Conversion" in labels
 
 
+def test_compound_interest_starts_with_one_payment_a_year() -> None:
+    """FR-FIN-001, ClassPad check 5 AO2: P/Y and C/Y start at 1, the other boxes empty."""
+    app = opened()
+    app.fin.add(model.COMPOUND)
+    page_ = app.fin.book.page
+    assert page_ is not None
+    assert (page_.values["P/Y"], page_.values["C/Y"]) == ("1", "1")
+    assert page_.values["N"] == page_.values["PMT"] == ""
+    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0")):
+        app.fin._typed(name, text)
+    assert asyncio.run(app.fin.work_out("PMT"))
+    assert app.fin.boxes["PMT"].value == "-1237.51443"  # as the emulator showed with 1 and 1
+
+
 def test_a_box_button_works_out_its_value() -> None:
     app = opened()
     app.fin.add(model.COMPOUND)
-    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0")):
+    for name, text in (("N", "60"), ("I%", "6"), ("PV", "20000"), ("FV", "0"), ("P/Y", "12"),
+                       ("C/Y", "12")):  # fmt: skip
         app.fin.boxes[name].value = text
         app.fin._typed(name, text)
     assert asyncio.run(app.fin.work_out("PMT"))
@@ -330,10 +349,47 @@ def test_cash_flows_from_a_list() -> None:
     assert app.fin.boxes["NPV"].value == "20.40816327"
 
 
-def test_a_calculation_that_cannot_be_done_shows_an_error() -> None:
+def test_an_empty_box_needed_is_said_in_help_with_no_dialog() -> None:
+    """FR-FIN-001, ClassPad check 5 AO9: SI on an empty page gives no dialog; the Help pane
+    says the boxes it needs are not filled in."""
     app = opened()
     app.fin.add(model.SIMPLE)
+    shell: Any = app.shell
+    before = len(shell.notices)
     assert not asyncio.run(app.fin.work_out("SI"))
+    assert len(shell.notices) == before
+    assert model.REQUIRED in texts(app)
+    app.fin._typed("Days", "30")
+    assert model.REQUIRED not in texts(app)
+
+
+def texts(app: ClassPadApp) -> list[str]:
+    """The lines of text on the Financial page, as drawn."""
+    app.fin.draw()
+    return [str(c.value) for c in app.fin.body.controls if isinstance(c, ft.Text)]
+
+
+def test_undefined_and_error_go_in_the_box_with_no_dialog() -> None:
+    """FR-FIN-001, ClassPad check 5 AO9: Sell at Margin 100 is `Undefined`; AO5: a payback
+    period never reached is `Error`; neither shows a dialog."""
+    app = opened()
+    shell: Any = app.shell
+    before = len(shell.notices)
+    app.fin.add(model.COST)
+    app.fin._typed("Cost", "50")
+    app.fin._typed("Margin", "100")
+    assert not asyncio.run(app.fin.work_out("Sell"))
+    assert app.fin.boxes["Sell"].value == "Undefined"
+    app.fin._typed("Margin", "50")
+    assert asyncio.run(app.fin.work_out("Sell"))  # the word in the box is not read
+    assert app.fin.boxes["Sell"].value == "100"
+    assert asyncio.run(app.fin.work_out("Cost"))  # nor is a box it does not need
+    app.fin.add(model.CASH)
+    app.fin._typed("I%", "10")
+    app.fin._typed("Cash", "{-1000,500,600}")
+    assert not asyncio.run(app.fin.work_out("PBP"))
+    assert app.fin.boxes["PBP"].value == "Error"
+    assert len(shell.notices) == before
 
 
 def test_the_toolbar_arrows_go_between_pages() -> None:
@@ -376,12 +432,16 @@ def test_a_rate_too_big_to_work_out_is_an_error_not_a_crash() -> None:
 
 
 def test_a_huge_last_payment_is_refused_rather_than_worked_through() -> None:
+    """ClassPad check 5 AO14: PM2 9999 is taken; 10000 is refused with a dialog saying the
+    range."""
     values: dict[str, model.Value] = {
         "PM1": 1.0, "PM2": 1e9, "I%": 6.0, "PV": 20000.0, "PMT": LOAN_PMT, "P/Y": 12.0,
         "C/Y": 12.0,
     }  # fmt: skip
-    with pytest.raises(model.FinanceError, match=model.ERROR):
-        model.solve(page(model.AMORTIZATION), "BAL", values)
+    for last in (1e9, 10000.0):
+        with pytest.raises(model.FinanceError, match=model.PAYMENT_RANGE):
+            model.solve(page(model.AMORTIZATION), "BAL", values | {"PM2": last})
+    assert model.solve(page(model.AMORTIZATION), "BAL", values | {"PM2": 9999.0})
 
 
 def test_working_a_box_out_leaves_mains_ans_alone() -> None:
@@ -410,3 +470,155 @@ def test_computer_view_has_the_page_buttons() -> None:
     labels = {b.content: b for b in app.fin.toolbar.controls if isinstance(b, ft.OutlinedButton)}
     assert not labels["Previous page"].disabled
     assert labels["Next page"].disabled
+
+
+def test_help_is_one_line_for_the_box_the_cursor_is_in() -> None:
+    """ClassPad check 5 AO10: Help shows a line for the selected box, not every box."""
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin._focused("SBE")
+    app.fin.show_tab("help")
+    lines = texts(app)
+    assert lines[-1] == "SBE: " + model.KINDS[model.BREAK_EVEN].box("SBE").help
+    assert not any(line.startswith("QBE") for line in lines)
+
+
+def test_delete_page_shows_the_next_page_and_clear_all_asks_first() -> None:
+    """ClassPad check 5 AO11: Delete Page on a middle page shows the next one, and on the only
+    page the menu window; Clear All asks, then goes back to the menu window."""
+    app = opened()
+    for kind in (model.SIMPLE, model.COST, model.CASH):
+        app.fin.add(kind)
+    app.fin.step(-1)
+    app.fin.menu("delete")
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.kind == model.CASH
+    assert {t.label: t.act for t in app.fin.tools()}["Next page"] is None
+    app.fin.menu("clear_all")
+    page_: Any = app.page
+    dialog = page_.dialogs[-1]
+    assert (dialog.title.value, dialog.content.value) == ("Clear All", "Are you sure?")
+    assert len(app.fin.book.pages) == 2  # nothing goes until OK
+    dialog.actions[-1].on_click(None)  # OK
+    assert app.fin.book.page is None
+    app.fin.add(model.SIMPLE)
+    app.fin.menu("delete")
+    assert app.fin.book.page is None
+    labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
+    assert "Compound Interest" in labels  # the menu window
+
+
+def test_mains_commands_do_not_follow_the_apps_days_in_year() -> None:
+    """FR-FIN-001, ClassPad check 5 AO12: with 360 days in the Financial app's Format, Main
+    still counts 358 days and `simpInt(730,5,-3000)` is still +300."""
+    from tests.devices.classpad.test_classpad_main import type_entry  # noqa: PLC0415
+
+    app = opened()
+    app.fin.book.defaults[model.DAYS] = "360"
+    app.fin.add(model.DAY_COUNT)
+    app.show_app("main")
+    run(app)
+    type_entry(app, "simpInt(730,5,-3000)")
+    type_entry(app, "dayCount(1,1,2026,12,25,2026)")
+    assert [pair.text for pair in app.area.pairs[-2:]] == ["300", "358"]
+
+
+def test_mains_commands_do_not_follow_the_apps_payment_date() -> None:
+    """FR-FIN-001, ClassPad check 5 AO12: with Payment Date Beginning in the Financial app
+    (its own PMT is then -384.7323687), Main's `cmpdPmt` still gives the End value."""
+    from tests.devices.classpad.test_classpad_main import type_entry  # noqa: PLC0415
+
+    app = opened()
+    app.fin.book.defaults[model.PAYMENT] = "Begin"
+    app.fin.add(model.COMPOUND)
+    begin = app.fin.book.page
+    assert begin is not None
+    values: dict[str, model.Value] = {
+        "N": 60.0, "I%": 6.0, "PV": 20000.0, "FV": 0.0, "P/Y": 12.0, "C/Y": 12.0,
+    }  # fmt: skip
+    assert model.solve(begin, "PMT", values) == pytest.approx(-384.7323687)
+    app.show_app("main")
+    run(app)
+    type_entry(app, "cmpdPmt(60,6,20000,0,12,12)")
+    assert app.area.pairs[-1].text == "-386.6560306"
+
+
+def test_format_pane_settings_are_the_devices() -> None:
+    """ClassPad check 5 AO10: Compound Interest's Format pane is Odd Period then Payment Date,
+    Break-Even Point's is Profit Amount/Ratio then Break-Even Value (Quantity first), and a
+    calculation with no settings (Cash Flow) shows an empty pane."""
+    assert model.KINDS[model.COMPOUND].settings == (model.ODD, model.PAYMENT)
+    assert model.KINDS[model.BREAK_EVEN].settings == (model.PROFIT, model.BREAK_VALUE)
+    assert model.DEFAULTS[model.BREAK_VALUE] == "Quantity"
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin.show_tab("format")
+    assert [line for line in texts(app)][-2:] == ["Profit Amount/Ratio", "Break-Even Value"]
+    app.fin.add(model.CASH)
+    app.fin.show_tab("format")
+    app.fin.draw()
+    assert len(app.fin.body.controls) == 1  # the tabs' row only
+
+
+def test_help_keeps_the_page_befores_line_until_a_box_is_selected() -> None:
+    """ClassPad check 5 AO10: after a new page opens, Help still shows the last page's line;
+    selecting a box there shows that box's."""
+    app = opened()
+    app.fin.add(model.BREAK_EVEN)
+    app.fin._focused("VCU")
+    vcu = "VCU: " + model.KINDS[model.BREAK_EVEN].box("VCU").help
+    app.fin.add(model.SIMPLE)
+    app.fin.show_tab("help")
+    assert texts(app)[-1] == vcu
+    app.fin._focused("PV")
+    assert texts(app)[-1] == "PV: " + model.KINDS[model.SIMPLE].box("PV").help
+
+
+def test_menu_window_edit_menu_and_reopening_on_the_last_page() -> None:
+    """ClassPad check 5 AO1: the menu window lists the 15 calculations with ◁ ▷ greyed and
+    the Help and Format tabs below; Edit is Cut, Copy, Paste, Delete, Delete Page, Clear Page,
+    Clear All; the app reopens on the last page used."""
+    from cassim.devices.classpad.ui.financial_view import menu_bar  # noqa: PLC0415
+
+    app = opened()
+    app.fin.draw()
+    labels = [c.content for c in app.fin.body.controls if isinstance(c, ft.TextButton)]
+    assert len(labels) == 15
+    assert {t.label: t.act for t in app.fin.tools()}["Previous page"] is None
+    assert {t.label: t.act for t in app.fin.tools()}["Next page"] is None
+    tabs = app.fin.body.controls[-1]
+    assert isinstance(tabs, ft.Row)
+    tab_texts = [c.content for c in tabs.controls if isinstance(c, ft.Container)]
+    assert [t.value for t in tab_texts if isinstance(t, ft.Text)] == ["Help", "Format"]
+    edit = dict(menu_bar())["Edit"]
+    assert [c.label for c in edit] == [
+        "Cut", "Copy", "Paste", "Delete", "Delete Page", "Clear Page", "Clear All",
+    ]  # fmt: skip
+    assert all(c.action for c in edit)  # none greyed
+    app.fin.add(model.SIMPLE)
+    app.fin.add(model.COST)
+    app.fin.step(-1)
+    app.show_app("main")
+    run(app)
+    app.show_app(FIN_APP)
+    run(app)
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.kind == model.SIMPLE
+
+
+def test_edit_cut_copy_paste_act_on_the_box() -> None:
+    """ClassPad check 5 AO1: Edit's Cut, Copy, Paste and Delete work on the box the cursor is
+    in (its whole value: CASSim keeps no selection there)."""
+    app = opened()
+    app.fin.add(model.SIMPLE)
+    app.fin._put("Days", "730")
+    app.fin.menu("copy")
+    app.fin._focused("PV")
+    app.fin.menu("paste")
+    app.fin.menu("erase")
+    page_ = app.fin.book.page
+    assert page_ is not None
+    assert page_.values["PV"] == "73"
+    app.fin.menu("cut")
+    assert page_.values["PV"] == ""
+    assert app.fin.clip == "73"

@@ -204,12 +204,13 @@ READY = frozenset(
         "priceSell",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "priceMargin",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "dayCount",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "ΔList",  # the Nspire's, filed under its own name since run 12 (AN8)
         "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "diag",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "mRow",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "mRowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
-        "ref",  # shared with the Nspire (2026-12-14; UG p. 74-75)
+        "ref",  # its own: no largest-entry pivot (check 5 AN9)
         "rowAdd",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "rowDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "rowNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
@@ -309,6 +310,47 @@ class Choice:
     action: str = ""
     rule: bool = False
     items: tuple[Choice, ...] = ()
+
+
+# Another application's menu bar (Statistics, Financial, ...): each menu's label and its items
+type MenuBar = tuple[tuple[str, tuple[Choice, ...]], ...]
+
+
+def path_of(bar: MenuBar, action: str) -> tuple[str, ...]:
+    """The labels from the menu bar down to the item that does `action` (`Calc`,
+    `Regression`, `Linear Reg`), as a lesson names it; `(action,)` when no item does."""
+
+    def inside(choices: tuple[Choice, ...]) -> tuple[str, ...] | None:
+        for choice in choices:
+            if choice.action == action and not choice.items:
+                return (choice.label,)
+            found = inside(choice.items)
+            if found is not None:
+                return (choice.label, *found)
+        return None
+
+    for label, choices in bar:
+        found = inside(choices)
+        if found is not None:
+            return (label, *found)
+    return (action,)
+
+
+def action_at(bar: MenuBar, path: tuple[str, ...]) -> str:
+    """The action of the item at `path` on the menu bar; LookupError when there is none, or
+    it is greyed (not built) or opens a submenu."""
+    choices = next((items for label, items in bar if path[:1] == (label,)), None)
+    found: Choice | None = None
+    for label in path[1:]:
+        found = next((c for c in choices or () if c.label == label), None)
+        if found is None:
+            msg = f"no menu item {label!r} in {path!r}"
+            raise LookupError(msg)
+        choices = found.items
+    if found is None or found.items or not found.action:
+        msg = f"not a command: {path!r}" if found is None or found.items else f"not built: {path!r}"
+        raise LookupError(msg)
+    return found.action
 
 
 # Main's Edit menu, seen on the emulator (classpad-shots/B2-edit-menu-nonempty.png) and in a

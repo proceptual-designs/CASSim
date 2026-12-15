@@ -5,7 +5,8 @@ The editor's tabs, Recursive and Explicit, each have three lines: a tick box, th
 the first terms under it (`a₀=0`). EXE stores the line the cursor is in and moves to the
 next box; a stored formula is ticked. The toolbar makes the table under the editor (the kind
 chosen in ◆, CASSim's stand-in for the toolbar button's ▾), opens Sequence Table Input, and
-draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was;
+draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was,
+in the View Window as it stands;
 Esc (or Computer view's Close graph) brings the editor back. The RUN window is Main, where
 rSolve and Σ work with the same terms.
 """
@@ -20,12 +21,13 @@ import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.compat.math_source import compile_many_source
+from cassim.device import engine
 from cassim.device.wizard import Field
 from cassim.devices.classpad import gsolve, number_table
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sequence_editor as model
 from cassim.devices.classpad.graph_table import Scales
-from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.menus import Choice, MenuBar
 from cassim.devices.classpad.statistics import box_text
 from cassim.devices.classpad.statistics import number as typed_number
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
@@ -38,9 +40,11 @@ if TYPE_CHECKING:
 
 FORMULA = -1  # a line's formula box; 0 and 1 are its first terms
 VIEW_WINDOW = "View Window"
+TABLE_TYPES = "Table types"  # the ▼ beside the table button: the table kinds (check 5 AK3)
+GRAPH_TYPE = "Type"  # the graph's terms or sums, asked with Σdisplay On (check 5 AK6)
 
 
-def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
+def menu_bar(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
     """The Sequence Editor's menus, after ⚙: Edit, Type, n,aₙ and ◆ (UG p. 125; check 4,
     P10). In n,aₙ the terms ahead of the type's are greyed, as the device has them."""
     terms = [Choice("n", "insert:n")]
@@ -63,7 +67,11 @@ def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
             "◆",
             (
                 *tables,
-                Choice("Σdisplay", rule=True),
+                Choice(
+                    "Σdisplay",
+                    rule=True,
+                    items=(Choice("On", "sigma:on"), Choice("Off", "sigma:off")),
+                ),
                 Choice("Set Sequence"),
                 Choice("Clear Sheet", "clear_sheet"),
                 Choice("Table to List", rule=True),
@@ -89,7 +97,7 @@ class SequenceView:
         self.cursor = number_table.TableCursor()
         self.focus: tuple[int, int] = (0, FORMULA)  # the line, and its box
         self.fresh = False  # the box EXE moved to is highlighted: a key types over it (P10)
-        self.window_set = False  # View Window was set: the graph keeps it, else it fits
+        self.graph_sigma = False  # the graph draws the Σ column (the Type dialog's Σaₙ)
         self.boxes: dict[tuple[str, int, int], ft.TextField] = {}
         for tab in model.TABS:
             for at in range(len(model.NAMES)):
@@ -105,9 +113,13 @@ class SequenceView:
         )
         self.upper = ft.Container(expand=True)
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
-        self.part = ft.Column([self.toolbar, self.upper, self.table_box], spacing=4, expand=True)
+        self.table_types_open = False  # the ▼ beside the table button (ClassPad check 5 AK3)
+        self.table_types = ft.Column(spacing=0, visible=False)
+        self.part = ft.Column(
+            [self.toolbar, self.table_types, self.upper, self.table_box], spacing=4, expand=True
+        )
         self.menus: list[ft.SubmenuButton] = []
-        for label, choices in _menus(self.editor.kind):
+        for label, choices in menu_bar(self.editor.kind):
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
             menu.on_open = lambda _: host.menu_shown(1)
             menu.on_close = lambda _: host.menu_shown(-1)
@@ -121,18 +133,43 @@ class SequenceView:
             border=ft.InputBorder.NONE,
             content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
             on_focus=lambda _: self._focused(at, part),
+            on_change=lambda _: self.host.lesson_moved(),
             on_submit=lambda _: self.exe(),
         )
+
+    # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
+
+    def menu_model(self) -> MenuBar:
+        return menu_bar(self.editor.kind)
+
+    def lesson_entry(self) -> str:
+        """The box the cursor is in, as a typing step reads it ("" while EXE's highlight
+        waits to be typed over)."""
+        return "" if self.fresh else self._focused_box().value or ""
+
+    def lesson_type(self, text: str) -> None:
+        self.fresh = False
+        self._focused_box().value = text
+        self.host.refresh()
+
+    def fill(self, name: str, text: str) -> None:
+        del name, text  # the boxes are typed in: `lesson_type`
+
+    def lesson_taps(self) -> dict[str, Callable[[], object]]:
+        """The editor's tabs, Recursive and Explicit."""
+        return {tab: lambda tab=tab: self.show_tab(tab) for tab in model.TABS}
 
     # ---- drawing ------------------------------------------------------------------------------
 
     def tools(self) -> list[Tool]:
-        """The toolbar: the table, Sequence Table Input, the two graphs, View Window and Main
-        (the RUN window's place); Zoom Auto with a graph, and Computer view's Close graph."""
+        """The toolbar: the table, the ▼ of table kinds beside it, Sequence Table Input, the two
+        graphs, View Window and Main (the RUN window's place); Zoom Auto with a graph, and
+        Computer view's Close graph."""
         from cassim.devices.classpad.ui.app import Tool  # noqa: PLC0415 (the app imports this)
 
         found = [
             Tool(model.TABLE_KINDS[self.editor.table], self.make_table, ft.Icons.TABLE_ROWS),
+            Tool(TABLE_TYPES, self.toggle_table_types, text="▼"),
             Tool(model.TABLE_INPUT, self.open_table_input, ft.Icons.TABLE_CHART),
             Tool("Connect graph", lambda: self.draw_graph(model.CONNECT), ft.Icons.SHOW_CHART),
             Tool("Plot graph", lambda: self.draw_graph(model.PLOT), ft.Icons.SCATTER_PLOT),
@@ -140,16 +177,36 @@ class SequenceView:
             Tool("Main", lambda: self.host.show_app("main"), text="√α"),
         ]
         if self.graph_on:
-            found.insert(4, Tool("Zoom Auto", self.zoom_auto, ft.Icons.FIT_SCREEN))
+            found.insert(5, Tool("Zoom Auto", self.zoom_auto, ft.Icons.FIT_SCREEN))
             if not self.host.device:
                 found.append(Tool("Close graph", self.close_graph, ft.Icons.CLOSE))
         return found
+
+    def toggle_table_types(self) -> None:
+        """The ▼ beside the table button: the list of table kinds opens, or closes."""
+        self.table_types_open = not self.table_types_open
+        self.host.refresh()
+
+    def choose_table(self, kind: str) -> None:
+        """A table kind from the ▼'s list: the list closes and that table is made at once;
+        the table button keeps its picture (ClassPad check 5 AK3)."""
+        self.table_types_open = False
+        self.menu(f"table:{kind}")
 
     def draw(self) -> None:
         host, editor = self.host, self.editor
         theme = host.theme
         px = host.plan.px if host.device else (lambda size: size)
         size = px(13)
+        self.table_types.visible = self.table_types_open
+        self.table_types.controls = [
+            ft.TextButton(
+                f"{'●' if key == editor.table else '○'} {label}",
+                on_click=lambda _, key=key: self.choose_table(key),
+                style=ft.ButtonStyle(color=theme.screen_text),
+            )
+            for key, label in model.TABLE_KINDS.items()
+        ]
         colours = host.graph_colours()
         keyboard = host.keyboard_type()  # none on a touch screen: the device's keys type
         for field in self.boxes.values():
@@ -160,7 +217,7 @@ class SequenceView:
                 padding=ft.Padding.symmetric(horizontal=px(6), vertical=px(2)),
                 border=ft.Border.all(1, theme.chip_edge),
                 bgcolor=theme.screen if tab == editor.tab else theme.chip_edge,
-                on_click=lambda _, tab=tab: self.show_tab(tab),
+                on_click=lambda _, tab=tab: self.host.tap_tool(tab),
             )
             for tab in model.TABS
         ]
@@ -228,7 +285,7 @@ class SequenceView:
         ticked = self.editor.ticked()
         column = self.cursor.column
         if 0 < column < len(table):  # a term's cell: its line's formula over the heads (UG p. 125)
-            name = table[column].name[0]
+            name = table[column].name.lstrip("Σ")[0]
             line = next((line for line in ticked if line.name == name), None)
             if line is not None:
                 function = (
@@ -247,7 +304,8 @@ class SequenceView:
 
     def _draw_graph(self, width: float, height: float) -> None:
         size = self.host.plan.px(12) if self.host.device else 13
-        scene = self.graph.scene(self.editor.points(), width, height, label_size=size)
+        points = self.editor.points(sigma=self.graph_sigma)
+        scene = self.graph.scene(points, width, height, label_size=size)
         colours = self.host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -312,7 +370,10 @@ class SequenceView:
         else:
             value = model.number(text) if text else None
             if value is None and text:
-                value = await self._worked_out(text)
+                # one the engine works out shows its decimal (check 5 AK9: √2 is 1.414213562)
+                value, shown = await self._worked_out_shown(text)
+                if value is not None:
+                    text = self.boxes[tab, at, part].value = shown
             done = value is not None
             if done:
                 line.starts[part], line.values[part] = text, value
@@ -333,18 +394,25 @@ class SequenceView:
             name, model.engine_formula(text), "n", model.PARAMETERS
         )
         if source is None:
-            # A variable the formula does not have (`x`): the engine's words name its own
-            # placeholder, so the device's general error is shown [TBC] AK9
-            if not error or "_cassim" in error:
-                error = "Invalid data type"
+            # A variable the formula does not have (`x`): the device stores the line, ticked,
+            # and the table gives Invalid Data Type (ClassPad check 5 AK9)
+            if not error or "_cassim" in error or error == engine.UNDEFINED_NAME:
+                line.formula, line.compiled, line.error = text, None, model.BAD_TERM
+                return True
             self.host.shell.notice(gsolve.ERROR_TITLE, error)
             return False
         line.formula, line.compiled, line.error = text, _compiled(source), None
         return True
 
     async def _worked_out(self, text: str) -> float | None:
+        return (await self._worked_out_shown(text))[0]
+
+    async def _worked_out_shown(self, text: str) -> tuple[float | None, str]:
+        """A first term the engine works out: its value, and its decimal as the device shows
+        it (`1.414213562`)."""
         result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
-        return None if result.error else _float(result.full or result.text)
+        value = None if result.error else _float(result.full or result.text)
+        return value, result.text
 
     def press(self, key: kb.Key) -> bool:
         """A device key in the Sequence app; False for one it leaves to the app."""
@@ -426,6 +494,8 @@ class SequenceView:
             editor.table = rest
             self.make_table()
             return
+        elif verb == "sigma":  # Σdisplay: each line's running sums beside it (check 5 AK4)
+            editor.sigma = rest == "on"
         elif action == "clear_all":
             self._clear(model.TABS)
         elif action == "clear_sheet":
@@ -447,14 +517,24 @@ class SequenceView:
         self.table_on = self.graph_on = False
 
     def _remake_menus(self) -> None:
-        for menu, (_, choices) in zip(self.menus, _menus(self.editor.kind), strict=True):
+        for menu, (_, choices) in zip(self.menus, menu_bar(self.editor.kind), strict=True):
             menu.controls = self.host.menu_choices(choices, self.menu)
 
     # ---- the table -----------------------------------------------------------------------------
 
+    def _cannot_tabulate(self) -> bool:
+        """Show why the table cannot be made, if it cannot: nothing ticked, or Sequence Table
+        Input's Start and End (ClassPad check 5 AK5)."""
+        ticked = self.editor.ticked()
+        problem = "" if ticked else model.NO_SEQUENCES
+        problem = problem or model.table_input_error(self.editor.start, self.editor.end)
+        problem = problem or next((line.error for line in ticked if line.error), "")
+        if problem:
+            self.host.shell.notice(gsolve.ERROR_TITLE, problem)
+        return bool(problem)
+
     def make_table(self) -> None:
-        if not self.editor.ticked():
-            self.host.shell.notice(gsolve.ERROR_TITLE, "No Item Selected")  # [TBC] AK5
+        if self._cannot_tabulate():
             return
         self.table_on, self.table_active = True, True
         self.cursor = number_table.TableCursor()
@@ -486,7 +566,9 @@ class SequenceView:
         self.host.refresh()
 
     def open_table_input(self) -> object:
-        """Sequence Table Input: Start and End, the n of the table's first and last rows."""
+        """Sequence Table Input: Start and End, the n of the table's first and last rows. Any
+        numbers are taken; the table checks them (ClassPad check 5 AK5: Start 3, End 1 is
+        stored, and making the table gives Invalid Table Input Value)."""
         editor = self.editor
         fields = (
             Field("start", "Start", str(editor.start)),
@@ -495,13 +577,14 @@ class SequenceView:
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             start, end = _float(values["start"]), _float(values["end"])
-            problem = model.table_input_error(start, end)
-            if problem or start is None or end is None:
-                return problem or "Invalid data type"
+            if start is None or end is None:
+                return "Invalid data type"  # [TBC] a box that is not a number
 
             def use() -> None:
-                editor.start, editor.end = int(start), int(end)
+                editor.start, editor.end = _whole_or(start), _whole_or(end)
                 self.cursor = number_table.TableCursor()
+                if self.table_on and self._cannot_tabulate():
+                    self.table_on = self.table_active = self.graph_on = False
                 self.host.refresh()
 
             return use
@@ -514,13 +597,28 @@ class SequenceView:
 
     # ---- the graph -----------------------------------------------------------------------------
 
-    def draw_graph(self, style: str) -> None:
-        if not self.editor.ticked():
-            self.host.shell.notice(gsolve.ERROR_TITLE, "No Item Selected")
-            return
-        self.graph.style = style
-        if not self.window_set:  # [TBC] AK6: the device's own window may stay as it was
-            self.graph.fit(self.editor.points())
+    def draw_graph(self, style: str) -> object:
+        """The ticked lines' terms in the View Window as it stands, not fitted to them; with
+        Σdisplay On the Type dialog asks first for the terms or their sums (ClassPad check 5
+        AK6)."""
+        if self._cannot_tabulate():
+            return None
+        if not self.editor.sigma:
+            self._show_graph(style, sigma=False)
+            return None
+        fields = (Field("type", "Type", "a", choices=(("a", "aₙ"), ("sigma", "Σaₙ"))),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            return lambda: self._show_graph(style, sigma=values["type"] == "sigma")
+
+        if self.host.device:
+            return self.host.open_screen(
+                GRAPH_TYPE, fields, check, elsewhere=lambda _: self.draw_graph(style)
+            )
+        return computer_dialog(self.host, GRAPH_TYPE, fields, check)
+
+    def _show_graph(self, style: str, *, sigma: bool) -> None:
+        self.graph.style, self.graph_sigma = style, sigma
         self.graph_on = True
         self.table_on = True  # the graph is drawn from the table, which stays under it
         self.host.refresh()
@@ -530,7 +628,7 @@ class SequenceView:
         self.host.refresh()
 
     def zoom_auto(self) -> None:
-        self.graph.fit(self.editor.points())
+        self.graph.fit(self.editor.points(sigma=self.graph_sigma))
         self.host.refresh()
 
     def open_view_window(self) -> object:
@@ -559,7 +657,6 @@ class SequenceView:
 
             def use() -> None:
                 self.graph.window, self.graph.scales = window, scales
-                self.window_set = True
                 self.host.refresh()
 
             return use
@@ -612,6 +709,11 @@ def _float(text: str) -> float | None:
     """A box's number (`1/2`, `√2`), or None."""
     value = typed_number(text)
     return None if value is None else float(value)
+
+
+def _whole_or(value: float) -> float:
+    """A whole number as an int (`5`, not `5.0`, in the dialog and the document)."""
+    return int(value) if value == int(value) else value
 
 
 def _shown(value: float) -> str:

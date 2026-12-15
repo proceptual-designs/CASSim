@@ -58,7 +58,7 @@ def test_the_lists_and_the_first_page() -> None:
         "One-Sample t Int", "Two-Sample t Int",
     ]  # fmt: skip
     command, data = infer.first_fields(infer.TEST)
-    assert (command.default, data.label, data.default) == ("One-Sample Z-Test", "Data", "Variable")
+    assert (command.default, data.label, data.default) == ("One-Sample Z-Test", "Data", "List")
     greyed = ("χ² Test", "χ² GOF Test", "One-Way ANOVA", "Two-Way ANOVA")
     assert command.greyed == greyed
     assert not set(greyed) & set(infer.COMMANDS)  # nothing to work out
@@ -83,6 +83,20 @@ def test_the_boxes_for_variable_and_list() -> None:
     assert labels("Linear Reg t-Test")[1:] == ["XList", "YList", "Freq"]
     conditions = infer.fields("One-Prop Z-Test", infer.VARIABLE, LISTS)[0]
     assert [c for c, _ in conditions.choices] == ["≠", "<", ">"]
+
+
+def test_every_number_box_starts_empty() -> None:
+    """ClassPad check 5 AJ2: no x̄ 0, n 1, σ 1, μ₀ 0 or C-Level 0.95; the conditions start
+    at ≠, the lists at list1, Freq at 1 and Pooled at Off (FR-STAT-004)."""
+    for name in infer.COMMANDS:
+        for data in (infer.VARIABLE, infer.LIST):
+            for box in infer.fields(name, data, LISTS):
+                if box.choices:
+                    assert box.default, (name, box.name)
+                else:
+                    assert box.default == "", (name, box.name)
+    pooled = infer.fields("Two-Sample t-Test", infer.LIST, LISTS)[-1]
+    assert (pooled.label, pooled.default) == ("Pooled", "Off")
 
 
 # ---- the guide's examples ----------------------------------------------------------------------
@@ -185,12 +199,30 @@ def test_linear_reg_and_f_tests_agree_with_mpmath() -> None:
     assert near(found["prob"], p)
 
 
+def test_f_test_from_lists_adds_the_means() -> None:
+    """FR-STAT-004, ClassPad check 5 AJ5: typed values give no x̄ rows; from lists (1 to 6,
+    and 2.1 to 12.2) x̄₁ and x̄₂ come after prob, before sx₁ and sx₂, as on the emulator."""
+    typed = rows("Two-Sample F-Test", cond="≠", sx1="3", n1="10", sx2="2", n2="12")
+    assert list(typed) == ["σ1≠", "F", "prob", "sx₁", "sx₂", "n₁", "n₂"]
+    assert (typed["F"], typed["prob"]) == ("2.25", "0.2055789")
+    lists = {"list1": column(1, 2, 3, 4, 5, 6), "list2": column(2.1, 3.9, 6.2, 7.8, 10.1, 12.2)}
+    found = rows(
+        "Two-Sample F-Test", infer.LIST, lists,
+        cond="≠", list1="list1", freq1="1", list2="list2", freq2="1",
+    )  # fmt: skip
+    assert list(found) == ["σ1≠", "F", "prob", "x̄₁", "x̄₂", "sx₁", "sx₂", "n₁", "n₂"]
+    assert [found[k] for k in ("F", "prob", "x̄₁", "x̄₂", "sx₁", "sx₂", "n₁", "n₂")] == [
+        "0.2446355", "0.1484413", "3.5", "7.05", "1.8708287", "3.7824595", "6", "6",
+    ]  # fmt: skip
+
+
 @pytest.mark.parametrize(
     ("name", "values"),
     [
         ("One-Sample Z-Test", {"cond": "≠", "mu0": "0", "sigma": "0", "mean": "1", "n": "4"}),
         ("One-Prop Z-Test", {"cond": "≠", "p0": "0.5", "x": "12", "n": "10"}),
         ("One-Prop Z Int", {"level": "1.2", "x": "4", "n": "10"}),
+        ("One-Prop Z Int", {"level": "0.95", "x": "120", "n": "100"}),
         ("One-Sample t Int", {"level": "0.95", "mean": "1", "sx": "2", "n": "1"}),
         # review fix: n = 1 leaves t no degrees of freedom (it showed the message `0`)
         ("One-Sample t-Test", {"cond": "≠", "mu0": "0", "mean": "1", "sx": "2", "n": "1"}),
@@ -198,8 +230,20 @@ def test_linear_reg_and_f_tests_agree_with_mpmath() -> None:
     ],
 )
 def test_a_box_that_will_not_do(name: str, values: dict[str, str]) -> None:
-    with pytest.raises(ValueError, match="Invalid data"):
+    """ClassPad check 5 AJ6: σ 0, C-Level 1.2 and x above n read "Stat Calculation"."""
+    with pytest.raises(ValueError, match=r"^Stat Calculation$"):
         infer.calculate(name, infer.VARIABLE, values, {})
+
+
+def test_a_one_value_list_for_t_int() -> None:
+    """ClassPad check 5 AJ6: One-Sample t Int on a one-value list reads "Stat Calculation"."""
+    with pytest.raises(ValueError, match=r"^Stat Calculation$"):
+        infer.calculate(
+            "One-Sample t Int",
+            infer.LIST,
+            {"level": "0.95", "list": "list6", "freq": "1"},
+            {"list6": column(5)},
+        )
 
 
 def test_a_list_that_will_not_do() -> None:
@@ -237,7 +281,26 @@ def test_a_tests_graph_shades_its_p_value() -> None:
         {},
     )
     assert huge.region is not None
-    assert huge.region.upper < 5  # pulled into the window
+    assert shaded(huge) == []  # ClassPad check 5 AJ7: z = 56.58 is off the window
+
+
+def test_a_z_tests_window_stays_put() -> None:
+    """ClassPad check 5 AJ7 (FR-STAT-004): ≠ shades both tails beyond ±z; with z = 56.58 the
+    window stays at -3.7 to 3.7, nothing is shaded, and the caption still reads z and p."""
+    values = {"cond": "≠", "mu0": "0", "sigma": "1", "mean": "0.5", "n": "10"}
+    result = infer.calculate("One-Sample Z-Test", "Variable", values, {})
+    assert result.region is not None
+    assert result.region.caption == "z=1.5811388 p=0.1138463"
+    assert len(shaded(result)) == 2
+    far = infer.calculate(
+        "One-Sample Z-Test", "Variable", {**values, "mean": "56.58", "n": "1"}, {}
+    )
+    assert far.region is not None
+    assert far.region.caption == "z=56.58 p=0"
+    assert shaded(far) == []
+    scene = dist.Graph(far.region).scene(300, 200)
+    same = dist.Graph(result.region).scene(300, 200)
+    assert scene.layer("axes") == same.layer("axes")  # the same window
     interval = infer.calculate(
         "One-Prop Z Int", "Variable", {"level": ".95", "x": "4", "n": "9"}, {}
     )
@@ -317,6 +380,7 @@ def test_an_interval_on_the_handhelds_screen() -> None:
     form.on_press("OK")
     boxes: Any = app.screen_form
     assert boxes.hint == "One-Prop Z Int"
+    boxes.set("level", "0.95")
     boxes.set("x", "42")
     boxes.set("n", "100")
     boxes.on_press("OK")
@@ -348,3 +412,57 @@ def test_the_wizards_load_without_mpmath() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "-0.430714"  # 1 - 2.262157·2/√10
+
+
+def test_linear_reg_t_test_shows_its_formula_first_and_seb_last() -> None:
+    """ClassPad check 5 AJ4 (FR-STAT-004): list1 = 1…6 and list2 = 2.1 … 12.2 give the
+    formula row ŷ=a+b·x, then the β & rho row, t, prob, df, a, b, se, r, r² and SEb 0.0427618."""
+    columns = {"list1": column(1, 2, 3, 4, 5, 6),
+               "list2": column(2.1, 3.9, 6.2, 7.8, 10.1, 12.2)}  # fmt: skip
+    values = {"cond": "≠", "xlist": "list1", "ylist": "list2", "freq": "1"}
+    report = infer.calculate("Linear Reg t-Test", infer.LIST, values, columns).report
+    assert report.formula == "ŷ=a+b·x"
+    assert [label for label, _ in report.rows] == [
+        f"β&{infer.RHO}≠", "t", "prob", "df", "a", "b", "se", "r", "r²", "SEb",
+    ]  # fmt: skip
+    found = dict(report.rows)
+    assert (found["t"], found["a"], found["b"]) == ("47.238425", "-0.02", "2.02")
+    assert (found["se"], found["SEb"]) == ("0.1788854", "0.0427618")
+
+
+def test_list_or_variable_is_hidden_for_a_command_without_a_list() -> None:
+    """ClassPad check 5 AJ1 (FR-STAT-004): List is first; for χ² Test, One-Prop Z Int and
+    Linear Reg t-Test the List and Variable choice is hidden, not greyed; another command
+    sets List again."""
+    assert infer.takes_list("One-Sample Z-Test")
+    for name in ("χ² Test", "One-Prop Z Int", "Linear Reg t-Test"):
+        assert not infer.takes_list(name)
+    assert [f.name for f in infer.wizard_fields(infer.TEST)] == ["type", "command", "data"]
+    assert infer.wizard_fields(infer.TEST)[2].default == infer.LIST
+    for name in ("χ² Test", "Linear Reg t-Test"):
+        assert [f.name for f in infer.wizard_fields(infer.TEST, name)] == ["type", "command"]
+    app = started()
+    app.show_app(STAT_APP)
+    run(app)
+    app.stat.menu("infer:Test")
+    page: Any = app.page
+    command, data = (b for b in page.dialogs[-1].content.controls if hasattr(b, "label"))
+    assert (data.visible, data.value) == (True, "List")
+    data.value = "Variable"
+    command.value = "Linear Reg t-Test"
+    command.on_select(None)
+    assert data.visible is False
+    command.value = "Two-Sample t-Test"
+    command.on_select(None)
+    assert (data.visible, data.value) == (True, "List")
+    handheld = started()
+    handheld.cassim_action("view:handheld")
+    handheld.show_app(STAT_APP)
+    run(handheld)
+    form: Any = handheld.stat.open_inference(infer.INTERVAL)
+    assert [f.name for f in form.fields] == ["type", "command", "data"]
+    form.set(infer.DATA, infer.VARIABLE)
+    form.set(infer.COMMAND, "One-Prop Z Int")
+    assert [f.name for f in form.fields] == ["type", "command"]
+    form.set(infer.COMMAND, "One-Sample t Int")
+    assert form.value(infer.DATA) == infer.LIST

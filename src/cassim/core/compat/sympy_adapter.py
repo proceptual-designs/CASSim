@@ -573,6 +573,11 @@ _GRAPH_BINARY_OPERATORS = {
 }
 
 
+class GraphNameError(ValueError):
+    """A graph's expression has a name with no value: the graph is not drawn, and no error is
+    shown (emulator run 12, AE3: `a·x+b` with b undefined)."""
+
+
 class _GraphMathPrinter:
     def __init__(
         self, variable: Raw, second: Raw | None = None, more: tuple[Raw, ...] = ()
@@ -626,7 +631,7 @@ class _GraphMathPrinter:
             )
         if raw.is_Symbol:
             msg = f"graph expressions may only use the variable {self.variable}"
-            raise ValueError(msg)
+            raise GraphNameError(msg)
         return None
 
     def _relation(self, raw: Raw) -> str | None:
@@ -2232,6 +2237,21 @@ def substitute(raw: Raw, variable: Raw, value: Raw) -> Raw:
     return raw.subs(variable, value)
 
 
+def unbounded_at(raw: Raw, variable: Raw, points: tuple[Raw, ...]) -> bool:
+    """Whether `raw` has no finite value at one of the `points` (a numeric one): the slope
+    of `√(1-x²)` at 1, for arcLen."""
+    for point in points:
+        if not isinstance(point, sp.Expr) or point.free_symbols:
+            continue
+        try:
+            value = sp.simplify(raw.subs(variable, point))
+        except TypeError, ValueError:
+            continue
+        if value.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
+            return True
+    return False
+
+
 def _polynomial_denominator(raw: Raw) -> Raw:
     """The factors of a term's denominator that are powers of a polynomial in its variables,
     whole or fractional: `(x+1)/(x-1)²` has `(x-1)²` and `1/√(t²+k)` has `√(t²+k)`, while
@@ -3596,6 +3616,11 @@ def gamma(raw: Raw) -> Raw:
     return sp.gamma(raw)
 
 
+def has_imaginary_unit(raw: Raw) -> bool:
+    """Whether ⅈ appears in `raw` (a symbolic result, not only a number)."""
+    return bool(raw.has(sp.I))
+
+
 # The Fourier transform's constants (a, b) for its parameter n, 0 to 4: modern physics, pure
 # mathematics, probability, classical physics and signal processing (the ClassPad's guide)
 _FOURIER = {0: (0, 1), 1: (1, -1), 2: (1, 1), 3: (-1, 1), 4: (0, -2 * sp.pi)}
@@ -3609,19 +3634,39 @@ def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | Non
     if constants is None or not isinstance(variable, sp.Symbol):
         return None
     a, b = constants
+    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
+    waves = _fourier_of_waves(expression, variable, parameter, b)
+    if waves is not None:  # constants, sines and cosines: deltas (check 5 P25)
+        return scale * waves
     k = sp.Dummy("k")
-    if not expression.has(variable):  # a constant's transform is a delta at 0
-        found = expression * sp.DiracDelta(k)
-    else:
-        try:
-            found = sp.fourier_transform(expression, variable, k, simplify=True)
-        except NotImplementedError, ValueError, TypeError:
-            return None
-    # SymPy gives 0 for some it cannot integrate (sin(x), whose transform is two deltas)
+    try:
+        found = sp.fourier_transform(expression, variable, k, simplify=True)
+    except NotImplementedError, ValueError, TypeError:
+        return None
+    # SymPy gives 0 for some it cannot integrate
     if found.has(sp.FourierTransform) or (found == 0 and expression != 0):
         return None
-    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
     return sp.simplify(scale * found.subs(k, -b * parameter / (2 * sp.pi)))
+
+
+def _fourier_of_waves(expression: Raw, variable: Raw, parameter: Raw, b: Raw) -> Raw | None:
+    """The transform's integral, ∫f(x)·ⅇ^(ⅈ·b·ω·x)dx, of a sum of constant multiples of
+    ⅇ^(ⅈ·c·x) with c real (constants, sines and cosines, which SymPy cannot integrate): each
+    is 2π/|b|·δ(ω+c/b). `sin(x)` with Pure Math's b = -1 is δ(ω+1)·π·ⅈ-δ(ω-1)·π·ⅈ, as the
+    ClassPad gives it (check 5 P25). None for anything else."""
+    total = sp.Integer(0)
+    for term in sp.Add.make_args(sp.expand(expression.rewrite(sp.exp))):
+        coefficient, wave = term.as_independent(variable, as_Add=False)
+        if wave == 1:
+            c = sp.Integer(0)
+        elif isinstance(wave, sp.exp):
+            c = sp.expand(wave.args[0] / (sp.I * variable))
+            if c.has(variable) or c.is_real is not True:
+                return None
+        else:
+            return None
+        total += coefficient * 2 * sp.pi / sp.Abs(b) * sp.DiracDelta(parameter + c / b)
+    return total
 
 
 # Polynomial and fraction tools, row echelon form and the ▶ rewrites (Nspire Menu ▸ Algebra,
@@ -3629,10 +3674,21 @@ def fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | Non
 
 
 def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
-    """`getNum` and `getDenom`: over a reduced common denominator."""
+    """`getNum` and `getDenom`: over a reduced common denominator, the numerator expanded and
+    the denominator factored (emulator run 12, AN1: `getDenom(x/(x+1)+2/x)` is `x·(x+1)`),
+    unless it has a decimal in it: SymPy would give `1.5·x·(0.33333333·x+1.)` (batch review)."""
     numerator, denominator = sp.fraction(sp.together(raw))
     common = sp.gcd(numerator, denominator)
-    return sp.cancel(numerator / common), sp.cancel(denominator / common)
+    denominator = sp.cancel(denominator / common)
+    if not denominator.has(sp.Float):
+        denominator = sp.factor(denominator)
+    return sp.cancel(numerator / common), denominator
+
+
+def denominator_has_variables(raw: Raw) -> bool:
+    """Whether `raw` over a common denominator divides by a variable: its getNum and getDenom
+    are then defined where it is not (emulator run 12, AN1: the domain triangle)."""
+    return bool(sp.fraction(sp.together(raw))[1].free_symbols)
 
 
 def _generators(variable: Raw | None) -> tuple[Raw, ...]:
@@ -3662,8 +3718,17 @@ def _is_polynomial(raw: Raw, variable: Raw | None) -> bool:
     return bool(raw.is_polynomial(*symbols)) and not raw.has(sp.Function)
 
 
+def _is_polynomial_in_kernels(raw: Raw) -> bool:
+    """A polynomial once each function call in it is taken as a variable of its own: `sin(x)`
+    and `x` are two, so `polyGcd(sin(x),x)` is 1 (emulator run 12, AN4)."""
+    if not isinstance(raw, sp.Expr):
+        return False
+    frozen = raw.xreplace({call: sp.Dummy() for call in raw.atoms(sp.Function)})
+    return bool(frozen.is_polynomial(*frozen.free_symbols))
+
+
 def polynomial_gcd(left: Raw, right: Raw) -> Raw | None:
-    if not _is_polynomial(left, None) or not _is_polynomial(right, None):
+    if not _is_polynomial_in_kernels(left) or not _is_polynomial_in_kernels(right):
         return None
     try:
         return sp.gcd(left, right)
@@ -3691,10 +3756,9 @@ def polynomial_coefficients(raw: Raw, variable: Raw | None) -> list[Raw] | None:
 
 
 def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
-    """`polyDegree`: 0 for a constant and undef for 0 itself (as the guide's example has it)."""
-    if raw == 0:
-        return sp.nan
-    if variable is None and not raw.free_symbols:
+    """`polyDegree`: 0 for a constant, 0 itself too (emulator run 12, AN3; the guide's example
+    has undef)."""
+    if raw == 0 or (variable is None and not raw.free_symbols):
         return sp.Integer(0)
     poly = _polynomial(raw, variable)
     if poly is None:
@@ -3702,15 +3766,26 @@ def polynomial_degree(raw: Raw, variable: Raw | None) -> Raw | None:
     return sp.Integer(poly.total_degree() if variable is None else poly.degree(variable))
 
 
-def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list[Raw]]:
+def matrix_ref(
+    rows: list[list[Raw]],
+    tolerance: Raw | None = None,
+    on_symbolic_pivot: Callable[[], None] | None = None,
+    *,
+    largest: bool = True,
+) -> list[list[Raw]]:
     """Row echelon form as the Nspire gives it: down each column the row with the largest
     entry in size is swapped up (partial pivoting), its row divided to make the entry 1, and
-    the entries below cleared.
+    the entries below cleared. With `largest` False the first row with a nonzero entry is
+    taken instead, as the ClassPad does (`[[1,2,3][4,5,6]]` gives `[[1,2,3][0,1,2]]`).
 
     A matrix with a decimal in it is worked in decimals, and an entry smaller in size than
     the tolerance counts as zero (the Reference Guide's Tol): `tolerance` if given, else
     5ᴇ-14 times the larger dimension times the row norm. So a residue such as 1ᴇ-16 left by
-    rounding is not taken as a pivot. An exact matrix is worked exactly, with no tolerance."""
+    rounding is not taken as a pivot. An exact matrix is worked exactly, with no tolerance.
+
+    `on_symbolic_pivot` is called when a row is divided by a pivot with a variable in it: the
+    result then holds where that pivot is 0 too (emulator run 12, AN7: `ref([a,1;2,3])` has
+    the domain triangle)."""
     matrix = sp.Matrix(rows)
     height, width = matrix.shape
     smallest = _ref_tolerance(matrix, tolerance)
@@ -3721,10 +3796,16 @@ def matrix_ref(rows: list[list[Raw]], tolerance: Raw | None = None) -> list[list
         if top >= height:
             break
         sizes = [(_size(matrix[row, column]), row) for row in range(top, height)]
+        if not largest:  # the first entry that is not zero
+            sizes = [
+                pair for pair in sizes if pair[0] != 0 and (smallest is None or pair[0] > smallest)
+            ][:1] or [(0, top)]
         best, pivot = max(sizes, key=lambda pair: pair[0])
         if best == 0 or (smallest is not None and best <= smallest):
             continue
         matrix.row_swap(top, pivot)
+        if on_symbolic_pivot is not None and matrix[top, column].free_symbols:
+            on_symbolic_pivot()
         matrix[top, :] = matrix[top, :] / matrix[top, column]
         for row in range(top + 1, height):
             matrix[row, :] = (matrix[row, :] - matrix[row, column] * matrix[top, :]).applyfunc(
@@ -3755,19 +3836,20 @@ def _size(raw: Raw) -> float:
         return 0.5 if raw != 0 else 0.0
 
 
-def rewritten(raw: Raw, target: str) -> Raw:
-    """`▶exp`, `▶sin` and `▶cos`. ▶exp writes trigonometric and hyperbolic functions with ⅇ;
-    ▶sin writes tan, cot, sec and csc with sin and cos and an even power of cos with sin
-    (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference Guide's example has it); ▶cos the other
-    way about."""
+_HYPERBOLIC = (sp.sinh, sp.cosh, sp.tanh, sp.coth, sp.sech, sp.csch)
+
+
+def rewritten(raw: Raw, target: str, *, real: bool = False) -> Raw:
+    """`▶exp`, `▶sin` and `▶cos`, as the emulator gives them (run 12, AN6).
+
+    ▶exp writes hyperbolic functions with ⅇ, and trigonometric ones too unless `real` (Real
+    mode): there `sin(x)▶exp` stays `sin(x)`. ▶sin writes tan, cot, sec and csc with sin and
+    cos and an even power of cos with sin (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference
+    Guide's example has it); ▶cos the other way about. A term that keeps a cos (a sin for
+    ▶cos) is left as it was: `tan(x)▶sin` is `tan(x)`. A denominator is written with its
+    highest power positive: `sec(x)^2▶sin` is `-1/(sin(x)^2-1)`."""
     if target == "exp":
-        return raw.rewrite(sp.exp)
-    found = (
-        raw.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u))
-        .replace(sp.cot, lambda u: sp.cos(u) / sp.sin(u))
-        .replace(sp.sec, lambda u: 1 / sp.cos(u))
-        .replace(sp.csc, lambda u: 1 / sp.sin(u))
-    )
+        return raw.rewrite(list(_HYPERBOLIC), sp.exp) if real else raw.rewrite(sp.exp)
     gone, kept = (sp.cos, sp.sin) if target == "sin" else (sp.sin, sp.cos)
 
     def even_power(node: Raw) -> bool:
@@ -3778,9 +3860,35 @@ def rewritten(raw: Raw, target: str) -> Raw:
             and node.exp % 2 == 0
         )
 
-    return found.replace(
-        even_power, lambda node: (1 - kept(node.base.args[0]) ** 2) ** (node.exp // 2)
-    )
+    def convert(term: Raw) -> Raw:
+        found = (
+            term.replace(sp.tan, lambda u: sp.sin(u) / sp.cos(u))
+            .replace(sp.cot, lambda u: sp.cos(u) / sp.sin(u))
+            .replace(sp.sec, lambda u: 1 / sp.cos(u))
+            .replace(sp.csc, lambda u: 1 / sp.sin(u))
+            .replace(even_power, lambda node: (1 - kept(node.base.args[0]) ** 2) ** (node.exp // 2))
+        )
+        return term if found.has(gone) else _leading_positive_denominator(found, kept)
+
+    if isinstance(raw, sp.Add):
+        return sp.Add(*(convert(term) for term in raw.args))
+    return convert(raw) if isinstance(raw, sp.Expr) else raw
+
+
+def _leading_positive_denominator(raw: Raw, kept: Callable[..., Raw]) -> Raw:
+    """`1/(1-sin(x)^2)` as `-1/(sin(x)^2-1)`: a denominator whose highest power of the kept
+    function has a negative coefficient is negated, and the numerator with it."""
+    numerator, denominator = sp.fraction(raw)
+    if not isinstance(denominator, sp.Add):
+        return raw
+    calls = sorted(denominator.atoms(kept), key=sp.default_sort_key)
+    if not calls:
+        return raw
+    try:
+        leading = sp.Poly(denominator, *calls).LC()
+    except sp.PolynomialError:
+        return raw
+    return -numerator / -denominator if leading.is_negative else raw
 
 
 def magnitude(raw: Raw) -> Raw:

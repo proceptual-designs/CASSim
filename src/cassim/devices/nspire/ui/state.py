@@ -630,9 +630,11 @@ class AppState:
             link_for(problem.session).retain(sheets)
 
     def _open_sheet_wizard(self, sheet: Spreadsheet) -> None:
-        if sheet.wizard is not None and self.can_present():
+        """A dialog the sheet asks for (Stat Calculations, Generate Sequence), kept as the open
+        `form` so that a lesson can fill it, as a Calculator page's dialogs are."""
+        if sheet.wizard is not None and (self.can_present() or self.gate is not None):
             wizard, sheet.wizard = sheet.wizard, None
-            self.present(wizard)
+            self._show_wizard(wizard)
 
     def new_document(self) -> None:
         """A blank document with the current Document Settings, once any unsaved changes have
@@ -810,8 +812,7 @@ class AppState:
         graphs = self.graphs
         if graphs is not None:
             self._graphs_key(graphs, binding)
-            if graphs.slider_offer is not None and self.form is None:
-                self._show_wizard(graph_sliders.offer_wizard(graphs))  # Create sliders (D16)
+            self._slider_dialogs(graphs)
             return
         if statistics is not None or self.notes is not None:
             self._other_page_key(statistics, binding)
@@ -2081,6 +2082,17 @@ class AppState:
         )
         return MenuItem("Variables", jump=True, items=items or (MenuItem("(none)", "escape"),))
 
+    def _slider_dialogs(self, graphs: Graphs) -> None:
+        """After a key on a Graphs page: Create sliders for a line's undefined names (D16), or
+        the Warning for a slider value outside its range (emulator run 12, AE2)."""
+        if self.form is not None:
+            return
+        if graphs.slider_offer is not None:
+            self._show_wizard(graph_sliders.offer_wizard(graphs))
+        elif graphs.slider_warning:
+            graphs.slider_warning = False
+            self._show_wizard(graph_sliders.warning_wizard())
+
     def _open_wizard(self, name: str) -> None:
         wizard = self.profile.wizards.get(name)
         if wizard is not None:
@@ -2142,8 +2154,8 @@ class AppState:
             wizard.title,
             wizard.fields,
             press,
-            buttons=(CALCULATE, OK, CANCEL) if live is not None else (OK, CANCEL),
-            hint="Press ENTER in a box to calculate it." if live is not None else "",
+            buttons=(CALCULATE, OK, CANCEL) if live is not None else _buttons(wizard),
+            hint="Press ENTER in a box to calculate it." if live is not None else wizard.message,
             live=live is not None,
             copies=wizard.copies,
             values=dict(values or {}),
@@ -2396,3 +2408,8 @@ def _page_undo_state(page: Page) -> object:
     steps, as before."""
     calculator = calculator_of(page)
     return None if calculator is None else calculator.entry.depth
+
+
+def _buttons(wizard: Wizard) -> tuple[str, ...]:
+    """A dialog's buttons on the screen: OK alone for one that only tells (run 12 AE2)."""
+    return (OK,) if wizard.notice else (OK, CANCEL)

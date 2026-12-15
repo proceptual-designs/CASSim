@@ -18,9 +18,9 @@ from cassim.core import angles, ast
 from cassim.core.catalog import SHARED, Catalog
 from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
-from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, SYNTAX, TIError
+from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, NON_REAL, SYNTAX, TIError
 from cassim.core.settings import Angle, Domain, variable_key
-from cassim.core.valueops import map_value, raw_of, vector_parts
+from cassim.core.valueops import map_value, matrix_of, raw_of, raw_rows, vector_parts
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
 from cassim.devices.classpad.dialect import finance
 
@@ -242,6 +242,15 @@ def _prop_frac(host: Host, args: list[Value]) -> Value:
         return Shown(Expr(raw), f"-{host.text(Expr(rest))}-{host.text(Expr(whole))}")
 
     return map_value(proper, args[0])
+
+
+@eager("ref", 1, 2, into=CATALOG)
+def row_echelon(host: Host, args: list[Value]) -> Value:
+    """Row echelon form without the Nspire's choice of the largest entry: down each column the
+    first row whose entry is not zero is the pivot (ClassPad check 5 AN9: `[[1,2,3][4,5,6]]`
+    gives `[[1,2,3][0,1,2]]`, where the Nspire gives `[[1,5/4,3/2][0,1,2]]`)."""
+    tolerance = raw_of(args[1]) if len(args) > 1 else None
+    return matrix_of(cas.matrix_ref(raw_rows(args[0]), tolerance, largest=False))
 
 
 @eager("simplify", 1, into=CATALOG)
@@ -638,17 +647,29 @@ def _gamma(_host: Host, args: list[Value]) -> Value:
     return map_value(lambda value: Expr(cas.gamma(raw_of(value))), args[0])
 
 
-_FOURIER_PARAMETER = 1  # the fourth argument when none is given (the template's own: N14)
+# Advanced Format's Fourier Transform setting is one of these named definitions, not a number
+# (check 5 P24); the function's fourth argument is its place in this list, 0 to 4, matching the
+# constants `cas.fourier` uses. Advanced Format is not built: the device's default, Pure Math,
+# is the fourth argument when none is given, as the F□(□)[□] template copies it (`,1`: N14)
+FOURIER_DEFINITIONS = (
+    "Modern Physics", "Pure Math", "Probability", "Classical Physics", "Signal Processing"
+)  # fmt: skip
+FOURIER_DEFAULT = FOURIER_DEFINITIONS.index("Pure Math")
 
 
 @eager("fourier", 3, 4, into=CATALOG)
-def _fourier(_host: Host, args: list[Value]) -> Value:
-    """`fourier(f(x),x,ω[,n])` (check 3, N14: `fourier(t,x,1,1)` is 0)."""
-    n = cas.real_float(raw_of(args[3])) if len(args) > 3 else _FOURIER_PARAMETER  # noqa: PLR2004
+def _fourier(host: Host, args: list[Value]) -> Value:
+    """`fourier(f(x),x,ω[,n])` (check 3, N14: `fourier(t,x,1,1)` is 0). A transform with ⅈ
+    in it is Non-Real in Calc in Real mode (check 5 P25: `fourier(sin(x),x,w,1)`)."""
+    n = cas.real_float(raw_of(args[3])) if len(args) > 3 else FOURIER_DEFAULT  # noqa: PLR2004
     if n is None or n != int(n):
         raise TIError(DATA_TYPE)
     found = cas.fourier(raw_of(args[0]), raw_of(args[1]), raw_of(args[2]), int(n))
-    return Unevaluated("fourier", tuple(args)) if found is None else Expr(found)
+    if found is None:
+        return Unevaluated("fourier", tuple(args))
+    if host.settings.domain is Domain.REAL and cas.has_imaginary_unit(found):
+        raise TIError(NON_REAL)
+    return Expr(found)
 
 
 # ---- Action ▸ Financial (UG 11-4) ---------------------------------------------------------------

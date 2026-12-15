@@ -84,6 +84,10 @@ class Wizard:
     # Whether its text boxes' ▸ on the device's screen lists the Problem's variables: Normal
     # Cdf's do, Window Settings' bounds have no ▸ (emulator run 10, R10-B3)
     variables: bool = True
+    # A line of text above the boxes, and `notice`: OK alone, for a dialog that only tells (the
+    # Graphs slider's Warning, emulator run 12, AE2)
+    message: str = ""
+    notice: bool = False
 
     def defaults(self) -> dict[str, str]:
         return {field.name: field.default for field in self.fields}

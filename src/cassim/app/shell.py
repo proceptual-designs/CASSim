@@ -18,9 +18,11 @@ import flet as ft
 from cassim import bundle
 from cassim.app import about
 from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
+from cassim.app.back import without_guard
 from cassim.app.theme import DARK
 
 if TYPE_CHECKING:
+    from cassim.app.back import BackButton
     from cassim.app.web import Bridge, TextStore
     from cassim.device.engine import Engine
     from cassim.devices import Device
@@ -180,6 +182,10 @@ class Shell:
         self.changed: Callable[[], None] = lambda: None
         # Set by the device's UI: whether its work has changes not saved, so Reload asks first.
         self.has_unsaved: Callable[[], bool] = lambda: False
+        # Set by the device's UI (and Home): close the topmost thing it has open (a dialog on its
+        # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
+        self.close_topmost: Callable[[], bool] = lambda: False
+        self.back: BackButton | None = None  # the page's Back (`cassim.app.back`), from main
         self.bridge = make_bridge(self._offers_changed)
         self.clipboard = ft.Clipboard()
         self.files = ft.FilePicker()
@@ -325,18 +331,39 @@ class Shell:
 
     @property
     def route(self) -> str:
-        """The page's address fragment: the hash URL strategy makes `#/doc=...` the route."""
-        return self.page.route
+        """The route the app was opened at: the address's fragment (`#/doc=...`, a share link),
+        else the page's route without Back's guard (`cassim.app.back`). The published site
+        keeps Flet's path strategy, so the fragment is never the page's route there: it is read
+        from the address the page was opened at, which `page.url` keeps."""
+        url = getattr(self.page, "url", "") or ""
+        if "#" in url:
+            return url.partition("#")[2]
+        return without_guard(self.page.route or "")
 
     def link(self, fragment: str) -> str:
         """The address of this page with `fragment`, for a share link (FR-DOC-007)."""
         # the dev server reports a socket URL
         base = (self.page.url or "").partition("#")[0].replace("ws", "http", 1)
+        base = without_guard(base)  # a page reloaded at Back's guard has `?back=1`
         return f"{base.rstrip('/')}/#/{fragment}"
 
     def help(self, page: str = "") -> None:
         """Open the help site at `page` (an app's own page, or the help home)."""
         self.page.run_task(self.launcher.launch_url, about.WIKI_URL + page)
+
+    # ---- Back (`cassim.app.back`) ------------------------------------------------------------
+
+    def watch_menus(self) -> None:
+        """Let Back close the Flet menus now on the page: an app calls it when it has drawn new
+        menu bars (Back looks again at every press too)."""
+        if self.back is not None:
+            self.back.menus.watch(self.page)
+
+    def say(self, text: str) -> None:
+        """A short message at the foot of the window, which goes by itself."""
+        self.page.show_dialog(
+            ft.SnackBar(ft.Text(text), duration=ft.Duration(seconds=3), show_close_icon=False)
+        )
 
     # ---- dialogs ------------------------------------------------------------------------------
 

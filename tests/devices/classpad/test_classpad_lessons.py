@@ -21,9 +21,9 @@ from cassim.device import lessons as L
 from cassim.device.keys import Binding
 from cassim.device.lessons import Key, Menu, Mode, Type
 from cassim.device.tutorial_check import play_route
+from cassim.devices.classpad import financial, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
-from cassim.devices.classpad import menus
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import VIEW_FIELDS, ClassPadApp
 from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
@@ -33,6 +33,10 @@ TAPS = {"View Window", "Table input", "Table", "Graph", "OK", "Main", "Graph & T
 TAPS |= {"Draw", "Default"}  # the draw button; View Window's Default
 TAPS |= {"Standard", "Decimal", "Real", "Cplx", "Rad", "Deg", "Gra"}
 FIELDS = {*VIEW_FIELDS, "Start", "End", "Step"}
+# The other applications' toolbar buttons and own buttons a lesson taps, and a wizard's Next >>
+OTHER_TAPS = {"Draw stat graph", "Set StatGraphs", "Next >>", "Solve", "Recursive", "Explicit"}
+OTHER_TAPS |= {"Ordered pair table", "Sequence Table Input", "Connect graph", "Plot graph"}
+OTHER_TAPS |= {"Zoom Auto", "View Window", "Main", "OK"}
 
 
 def opened(lesson: L.Lesson, mode: Mode = Mode.GUIDE, *, line: bool = False) -> ClassPadApp:
@@ -41,7 +45,10 @@ def opened(lesson: L.Lesson, mode: Mode = Mode.GUIDE, *, line: bool = False) -> 
     app.tutorials.toggle()
     app.tutorials.pick(lesson.id)
     app.tutorials.set_mode(mode)
-    asyncio.run(app.tutorials._start(lesson)) if mode is not Mode.SHOW else None
+    if mode is not Mode.SHOW:
+        asyncio.run(app.tutorials._start(lesson))
+        page: Any = app.page
+        page.run_tasks()  # what opening the lesson's application started (Statistics' lists)
     return app
 
 
@@ -78,6 +85,7 @@ def test_every_lessons_route_runs_and_gives_what_it_says(lesson: L.Lesson, line:
 @pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
 def test_every_act_resolves_and_every_challenge_can_be_passed(lesson: L.Lesson) -> None:
     app = opened(lesson, Mode.TEST)
+    other = next((page for page in lesson.start.pages if page in C.OTHER_APPS), None)
     for act in (*L.route(lesson), *lesson.challenge.answer):
         match act:
             case Key(name):
@@ -86,18 +94,29 @@ def test_every_act_resolves_and_every_challenge_can_be_passed(lesson: L.Lesson) 
                 assert any(k.label == label for row in kb.keyboard(tab).rows for k in row)
             case Menu(path) if path[0] == C.ANALYSIS:
                 assert C.gsolve_path(C.graph_action(path)) == path
+            case Menu(path) if other is not None and path[0] != C.ACTION:
+                assert menus.action_at(C.other_menus(other), path)
             case Menu(path):
                 assert menus.enabled(C.menu_item(path))
             case L.Tap(name):
-                assert name in TAPS
+                assert name in _taps(other)
             case L.Fill(name, _):
-                assert name in FIELDS
+                assert other is not None or name in FIELDS  # another's: its run proves it
             case _:
                 assert isinstance(act, Type)
     assert not run_of(app).session.check()  # not passed by doing nothing
     for act in lesson.challenge.answer:
         do(app, act)
     assert run_of(app).session.check()
+
+
+def _taps(other: str | None) -> set[str]:
+    """What a lesson that starts in `other` (an application, or None for Main) may tap."""
+    if other is None:
+        return TAPS
+    if other == "financial":  # its pages' buttons too
+        return OTHER_TAPS | {box.name for kind in financial.KINDS.values() for box in kind.boxes}
+    return OTHER_TAPS
 
 
 def test_another_key_does_not_run_and_the_wanted_one_does() -> None:
@@ -360,7 +379,78 @@ def test_back_replays_a_graph_lessons_taps_dialogs_and_exe() -> None:
     assert app.graph_line == "y2"
 
 
-@pytest.mark.parametrize("lesson", [C.GRAPH_AND_WINDOW, C.TABLE_OF_VALUES], ids=lambda x: x.id)
+# ---- the other applications: Statistics, Financial, Sequence, Spreadsheet ----------------------
+
+
+def test_another_applications_menu_item_is_judged_and_the_steps_one_opens_its_dialog() -> None:
+    app = opened(C.SUMMARY_STATISTICS)
+    run = run_of(app)
+    for act in C.SUMMARY_STATISTICS.steps[0].do:
+        do(app, act)
+    assert run.session.step == 1
+    app.choose_other(("Calc", "Two-Variable"))
+    assert app.screen_form is None  # not the step's: it does not run
+    assert L.unmarked(run.session.hint) == "Choose Calc ▸ One-Variable from the menu."
+    app.choose_other(("Calc", "One-Variable"))
+    assert app.screen_form is not None
+    assert app.screen_form.title == "Set Calculation"
+
+
+def test_another_applications_keys_type_and_move_but_do_not_leave_it() -> None:
+    """In the Financial app the keys type in the box with the cursor, and the box filled
+    finishes the step's fill; the icon panel's Menu, not the step's, is refused."""
+    app = opened(C.LOAN_REPAYMENTS)
+    run = run_of(app)
+    do(app, Menu(("Calc(1)", "Compound Interest")))
+    tap(app, "3", "0", "0")  # the cursor is in N
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.values["N"] == "300"
+    assert run.session.next_act == L.Fill("I%", "6.2")
+    app.press(next(key for key in kb.ICON_PANEL if key.action == kb.MENU))
+    assert app.app_name == "financial"
+    assert run.session.hint.startswith("Put")
+
+
+def test_a_financial_button_is_a_tap_and_its_answer_finishes_the_step() -> None:
+    app = opened(C.LOAN_REPAYMENTS)
+    run = run_of(app)
+    for step in C.LOAN_REPAYMENTS.steps[:2]:
+        for act in step.do:
+            do(app, act)
+    app.tap_tool("N")  # not the step's button
+    assert app.fin.book.page is not None
+    assert app.fin.book.page.values["N"] == "300"
+    assert L.unmarked(run.session.hint) == "Tap PMT."
+    app.tap_tool("PMT")
+    page: Any = app.page
+    page.run_tasks()
+    app.refresh()
+    assert run.holds("box=PMT=-2101.06")
+    assert not run.holds("box=PMT=-2101.07")  # to the places written
+    assert run.session.step == 3
+
+
+def test_back_replays_another_applications_keys_and_dialogs() -> None:
+    app = opened(C.SUMMARY_STATISTICS)
+    for step in C.SUMMARY_STATISTICS.steps[:2]:
+        for act in step.do:
+            do(app, act)
+    run = run_of(app)
+    assert run.session.step == 2
+    app.tutorials.back()
+    page: Any = app.page
+    page.run_tasks()
+    run = run_of(app)
+    assert run.session.step == 1
+    assert run.holds("list1={7,9,6,8,10,7,5,8}")
+    assert app.area.pairs == []  # EXE stored the cells; Main calculated nothing
+
+
+SHOWN = (C.GRAPH_AND_WINDOW, C.TABLE_OF_VALUES, C.SUMMARY_STATISTICS, C.DISTRIBUTION_WIZARD)
+SHOWN += (C.LOAN_REPAYMENTS, C.SEQUENCE_SUMS, C.SPREADSHEET)  # one in each other application
+
+
+@pytest.mark.parametrize("lesson", SHOWN, ids=lambda x: x.id)
 def test_show_me_plays_a_graph_lesson_to_the_end(
     lesson: L.Lesson, monkeypatch: pytest.MonkeyPatch
 ) -> None:

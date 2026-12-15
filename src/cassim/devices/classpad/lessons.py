@@ -17,6 +17,22 @@ The lessons are data in `lessons.json` beside this module, in the tutorial file 
 - `window=xmin,xmax,ymin,ymax`: the View Window; `table=start,end,step`: Table Input, with the
   table showing; `cell=0`: the table's selected value, as its foot line shows it;
 - `readout=xc=1 yc=-4`: the line under the graph while G-Solve shows an answer.
+
+In the other applications (a lesson whose `Start.pages` names `statistics`, `financial`,
+`sequence` or `spreadsheet` begins in it; `start.data` may fill Stat Editor lists, `list1`), a
+number is right when it rounds to the one written, to its decimal places:
+
+- `list1={12,15,9}`: a Stat Editor list's items;
+- `stat=x̄=24`: a row of the results showing (Stat Calculation, a wizard's, the Spreadsheet's);
+- `plot=Histogram`: a graph drawn there of this kind (a StatGraph's type, the Sequence graph's
+  `connect` or `plot`, a Spreadsheet chart's);
+- `box=PMT=-1876.04`: a box on the Financial page showing;
+- `term=a5=1276.28`, `term=Σa5=...`: line a's term, or its sum, at n=5 in the Sequence table;
+- `sheet=B3=21675`: a Spreadsheet cell as it shows.
+
+Another application's menus are named by their labels from its menu bar (`Calc`,
+`Regression`, `Linear Reg`); its toolbar buttons and a Financial page's buttons (`PMT`,
+`Solve`) are taps; its dialogs' and a Financial page's boxes are filled by name.
 """
 
 from __future__ import annotations
@@ -129,18 +145,65 @@ TABLE_OF_VALUES = _BY_ID["a-table-of-values"]
 DISTRIBUTIONS = _BY_ID["normal-and-binomial-probabilities"]
 SIMULTANEOUS = _BY_ID["solve-simultaneous-equations"]
 COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
+# The other applications' (General and Methods, 2026-12-15)
+LOAN_REPAYMENTS = _BY_ID["loan-repayments-with-the-financial-app"]
+AMORTISATION = _BY_ID["an-amortisation-table"]
+SIMPLE_INTEREST = _BY_ID["simple-interest-and-days-between-dates"]
+SUMMARY_STATISTICS = _BY_ID["summary-statistics-in-the-stat-editor"]
+LEAST_SQUARES = _BY_ID["a-least-squares-line"]
+EXPONENTIAL_MODEL = _BY_ID["fit-an-exponential-model"]
+HISTOGRAM_AND_BOX_PLOT = _BY_ID["a-histogram-and-a-box-plot"]
+DISTRIBUTION_WIZARD = _BY_ID["probabilities-from-the-distribution-wizard"]
+PROPORTION_INTERVAL = _BY_ID["a-confidence-interval-for-a-proportion"]
+SEQUENCE_RECURRENCE = _BY_ID["a-recurrence-relation-in-the-sequence-app"]
+SEQUENCE_SUMS = _BY_ID["sums-of-a-sequence"]
+SPREADSHEET = _BY_ID["spreadsheet-formulas-and-a-graph"]
 
 
 # ---- the checker's view of the ClassPad (decision 0050) -----------------------------------------
 
 # The named checks `LessonRun.holds` answers, `name=value` joined by `;`, and a Graph Editor
-# line's expression by its name (`y1=x^2-4`)
+# line's expression by its name (`y1=x^2-4`) and a Stat Editor list's by its (`list1={1,2}`)
 CHECKS = ("ans", "history", "status", "line", "drawn", "window", "table", "cell", "readout")
+CHECKS += ("stat", "plot", "box", "term", "sheet")  # the other applications'
 CHECK_JOIN = ";"
 _LINE = re.compile(r"y([1-9]|1[0-9]|20)")  # the Graph Editor's lines, y1 to y20
+LIST = re.compile(r"list[1-6]")  # the Stat Editor's lists
+TERM = re.compile(r"(Σ?)([abc])(\d+)")  # a Sequence table's term: `a5`, `Σa5`
 _NUMBERS = {"window": 4, "table": 3}  # how many numbers these checks take, comma-separated
-# What `Start.pages` may hold: the calculator page is Main; `graph` starts in Graph & Table
-PAGES = frozenset({"calculator", GRAPH_PAGE})
+_NAMED = frozenset({"stat", "box", "term", "sheet"})  # these take `name=value`
+# The applications with menus, toolbars and boxes of their own, as `Start.pages` names them
+OTHER_APPS = ("statistics", "financial", "sequence", "spreadsheet")
+# What `Start.pages` may hold: the calculator page is Main; `graph` starts in Graph & Table;
+# another application's name starts in it
+PAGES = frozenset({"calculator", GRAPH_PAGE, *OTHER_APPS})
+
+
+def items(value: str) -> list[str]:
+    """A list's items from `start.data` (`{12,15,9}`), as the Stat Editor keeps them."""
+    inside = value.strip().removeprefix("{").removesuffix("}")
+    return [item.strip() for item in inside.split(",") if item.strip()]
+
+
+def other_menus(app: str) -> menus.MenuBar:
+    """Another application's menu bar, as the lesson's checker reads its paths."""
+    # the applications' views hold their menus; they are imported only to check a lesson
+    if app == "statistics":
+        from cassim.devices.classpad import statistics  # noqa: PLC0415
+
+        return statistics.MENUS
+    if app == "financial":
+        from cassim.devices.classpad.ui import financial_view  # noqa: PLC0415
+
+        return financial_view.menu_bar()
+    if app == "sequence":
+        from cassim.devices.classpad import sequence_editor  # noqa: PLC0415
+        from cassim.devices.classpad.ui import sequence_view  # noqa: PLC0415
+
+        return sequence_view.menu_bar(sequence_editor.KINDS[0])
+    from cassim.devices.classpad.ui import spreadsheet_view  # noqa: PLC0415
+
+    return spreadsheet_view.MENUS
 
 
 def _labels(*boards: kb.Keyboard) -> set[str]:
@@ -167,8 +230,11 @@ def _soft_problem(tab: str, label: str) -> str:
 
 
 def _menu_problem(path: tuple[str, ...], start: Start) -> str:
+    other = next((page for page in start.pages if page in OTHER_APPS), None)
     try:
-        if path[:1] == (ANALYSIS,):
+        if other is not None and path[:1] != (ACTION,):
+            menus.action_at(other_menus(other), path)
+        elif path[:1] == (ANALYSIS,):
             graph_action(path)
         elif not menus.enabled(menu_item(path)):
             return f"{' ▸ '.join(path)!r} is not built yet"
@@ -182,9 +248,11 @@ def _check_problem(check: str) -> str:
         name, equals, value = part.strip().partition("=")
         if not equals or not value:
             return f"the check {part.strip()!r} needs a value after '='"
-        if name not in CHECKS and not _LINE.fullmatch(name):
-            known = ", ".join([*CHECKS, "y1 to y20"])
+        if name not in CHECKS and not _LINE.fullmatch(name) and not LIST.fullmatch(name):
+            known = ", ".join([*CHECKS, "y1 to y20", "list1 to list6"])
             return f"there is no check {name!r} (checks are {known}, joined by ';')"
+        if name in _NAMED and not value.partition("=")[2]:
+            return f"'{name}' takes a name, '=' and a value, not {value!r}"
         if name == "history" and not value.isdigit():
             return f"'history' takes a whole number of entries, not {value!r}"
         if name in _NUMBERS and not _numbers_problem(value, _NUMBERS[name]):
@@ -203,10 +271,14 @@ def _numbers_problem(value: str, count: int) -> bool:
 
 
 def _data_problem(data: tuple[tuple[str, str], ...]) -> str:
-    """`start.data` names Graph Editor lines, y1 to y20 (Noether's are f1, f2, ...)."""
+    """`start.data` names Graph Editor lines, y1 to y20 (Noether's are f1, f2, ...), and Stat
+    Editor lists, list1 to list6."""
     for name, _ in data:
-        if not _LINE.fullmatch(name):
-            return f"{name!r} is not a Graph Editor line of Cauchy's (y1 to y20)"
+        if not _LINE.fullmatch(name) and not LIST.fullmatch(name):
+            return (
+                f"{name!r} is not a Graph Editor line (y1 to y20) or a list (list1 to list6)"
+                " of Cauchy's"
+            )
     return ""
 
 

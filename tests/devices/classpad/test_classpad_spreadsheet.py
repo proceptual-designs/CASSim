@@ -26,7 +26,7 @@ from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.ui.app import APP_LABELS, SHEET_APP, ClassPadApp
-from cassim.graph.scene import Label
+from cassim.graph.scene import Align, Label
 
 # ---- names and references ---------------------------------------------------------------------
 
@@ -62,7 +62,8 @@ def test_relative_references_move_and_absolute_ones_stay() -> None:
     assert model.moved("=$A1", 1, 11) == "=$A12"
     assert model.moved("=A$1", 1, 11) == "=B$1"
     assert model.moved("=A1+mean(A1:A3)", 0, 2) == "=A3+mean(A3:A5)"
-    assert model.moved("=A1", -1, 0) == "=#REF"
+    assert model.moved("=A1", -1, 0) == "=?1"  # check 5 AL5
+    assert model.moved("=A1", 0, -1) == "=A?"  # [TBC]
     assert model.moved("A1", 1, 1) == "A1"  # text is pasted as it is
 
 
@@ -77,7 +78,7 @@ def test_the_cell_functions_and_loops() -> None:
     for cell in sheet.cells.values():
         if not cell.worked_out:
             cell.settle()
-    assert sheet.engine_text((1, 0)) == "7+3+2"
+    assert sheet.engine_text((1, 0)) == "7+3+3"  # count: every cell of A1:A3 (check 5 AL9)
     assert sheet.engine_text((1, 1)) == 'when((5)>=5,"Big","Small","Small")'
     order, looped = sheet.order()
     assert looped == {(2, 0), (2, 1)}
@@ -122,7 +123,7 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     type_cell(app, "B3", "3")
     assert shown(app, "B5") == "3"
     type_cell(app, "C1", "=B1/B3")
-    assert shown(app, "C1") == "2/3"
+    assert shown(app, "C1") == "0.66667"  # a decimal (ClassPad check 5 AL10), 7 wide (AL6)
     type_cell(app, "D1", "2^3")  # a text cell: text
     assert (shown(app, "D1"), app.sheet.sheet.cell((3, 0)).value) == ("2^3", None)
     app.sheet.cursor.go((3, 0))
@@ -131,12 +132,106 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     assert shown(app, "D1") == "8"
     type_cell(app, "E1", "=D1+1")
     assert shown(app, "E1") == "9"
-    type_cell(app, "E2", "=1+")  # a syntax error
-    assert shown(app, "E2") == model.ERROR
-    type_cell(app, "E3", "=E2*2")
+    type_cell(app, "E2", "=ln(0)")  # worked out as an error
+    assert shown(app, "E2") in (model.ERROR, "Undefined")
+    type_cell(app, "E3", '=1+"a"*{1,2}^{1,2,3}')  # an error from the engine
     assert shown(app, "E3") == model.ERROR
+    type_cell(app, "E4", "=E3*2")
+    assert shown(app, "E4") == model.ERROR
     type_cell(app, "F1", '=cellif(B1>=5,"Big","Small","Small")')
     assert shown(app, "F1") == "Small"
+
+
+def test_pasted_references_move_as_in_excel() -> None:
+    """ClassPad check 5 AL5: C5:C8 = `=A1`, `=$A$1`, `=$A1`, `=A$1` pasted at C10 are `=A6`,
+    `=$A$1`, `=$A6`, `=A$1`; at B12 a column left, `=?8` and `=?$1` show #REF (FR-SHEET-002)."""
+    app = opened()
+    view = app.sheet
+    type_cell(app, "A1", "1")
+    for row, entry in zip((5, 6, 7, 8), ("=A1", "=$A$1", "=$A1", "=A$1"), strict=True):
+        type_cell(app, f"C{row}", entry)
+    view._select((2, 4), (2, 7))
+    view.menu("copy")
+    view._select((2, 9), (2, 9))
+    view.menu("paste")
+    run(app)
+    entries = [view.sheet.cell((2, row)).entry for row in range(9, 13)]
+    assert entries == ["=A6", "=$A$1", "=$A6", "=A$1"]
+    view._select((1, 11), (1, 11))
+    view.menu("paste")
+    run(app)
+    entries = [view.sheet.cell((1, row)).entry for row in range(11, 15)]
+    assert entries == ["=?8", "=$A$1", "=$A8", "=?$1"]
+    assert [shown(app, f"B{row}") for row in range(12, 16)] == [model.REF, "1", "0", model.REF]
+    view._select((1, 11), (1, 11))
+    assert view.line.value == "=?8"  # the edit box writes the missing column `?`
+    type_cell(app, "D1", '=cellif(A1>2,"Big?","Small")')  # a ? in text is not a reference
+    assert shown(app, "D1") == "Small"
+
+
+def test_a_drag_from_inside_a_selection_copies_it() -> None:
+    """ClassPad check 5 AL5: a drag from an unselected cell selects; one that starts inside
+    the selected range copies its cells where it ends, references moved as in a paste
+    (FR-SHEET-006)."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("B1", "=A1*10"), ("B2", "=A2*10")):
+        type_cell(app, name, entry)
+    _, _, scale = view._size()
+
+    def finger(column: int, row: int) -> Any:
+        x = (model.HEAD_W + model.COLUMN_W * (column + 0.5)) * scale
+        return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
+
+    view._select((1, 0), (1, 1))  # B1:B2
+    view._pan_down(finger(1, 1))  # inside it, at B2
+    view._drag_start(finger(1, 1))
+    view._drag(finger(2, 3))  # to C4
+    assert view.sheet.cell((2, 2)).entry == ""  # nothing until the finger lifts
+    view.drop()
+    run(app)
+    assert [view.sheet.cell((2, r)).entry for r in (2, 3)] == ["=B3*10", "=B4*10"]
+    assert [shown(app, n) for n in ("B1", "C3", "C4")] == ["10", "0", "0"]
+    assert view.cursor.selection() == ((2, 2), (2, 3))
+    view._pan_down(finger(0, 4))  # outside: a new selection
+    view._drag_start(finger(0, 4))
+    view._drag(finger(0, 5))
+    view.drop()
+    assert view.cursor.selection() == ((0, 4), (0, 5))
+
+
+def test_fill_range_writes_formulas_and_fill_sequence_values() -> None:
+    """ClassPad check 5 AL8: Fill Range `=B1*2` over A6:A9 writes relative formulas (A6 holds
+    `=B1*2`); Fill Sequence `x^2` from 1 to 4 at B6 writes the values 1, 4, 9, 16; a Range of
+    `A9A6:A9` is an Invalid Syntax (FR-SHEET-001)."""
+    app = opened()
+    view = app.sheet
+    page: Any = app.page
+    for row, entry in enumerate(("2", "4", "7", "8"), start=1):
+        type_cell(app, f"B{row}", entry)
+    view._select((0, 5), (0, 5))
+    view.open_fill_range()
+    dialog = page.dialogs[-1]
+    formula, cells = (b for b in dialog.content.controls if hasattr(b, "label"))
+    formula.value, cells.value = "=B1*2", "A9A6:A9"
+    dialog.actions[-1].on_click(None)
+    assert dialog.content.controls[-1].value == "Invalid Syntax"  # the dialog's error line
+    cells.value = "A6:A9"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert [view.sheet.cell((0, r)).entry for r in range(5, 9)] == [
+        "=B1*2", "=B2*2", "=B3*2", "=B4*2",
+    ]  # fmt: skip
+    assert [shown(app, f"A{r}") for r in range(6, 10)] == ["4", "8", "14", "16"]
+    view._select((1, 5), (1, 5))
+    view.open_fill_sequence()
+    dialog = page.dialogs[-1]
+    boxes = {b.label: b for b in dialog.content.controls if hasattr(b, "label")}
+    assert boxes["Start"].value == "B6"
+    boxes["Expr."].value, boxes["Low"].value, boxes["High"].value = "x^2", "1", "4"
+    dialog.actions[-1].on_click(None)
+    run(app)
+    assert [view.sheet.cell((1, r)).entry for r in range(5, 9)] == ["1", "4", "9", "16"]
 
 
 def test_copy_paste_fill_and_delete() -> None:
@@ -290,6 +385,26 @@ def test_each_graph_kind_draws_from_its_series() -> None:
         charts.plot(charts.LINE, [charts.Series("A", ())])
 
 
+def test_every_graph_has_one_number_on_each_axis() -> None:
+    """ClassPad check 5 AM1: every graph type (Pie has no axes) writes one number on each
+    axis: for A1:B4 = 1…4 and 2, 4, 7, 8, x 4 and y 5 (Line, Column, Scatter), y 4 and x 5
+    (Bar), x 4 and y 1 (Histogram); Box Whisker has its x number only."""
+    data = [charts.Series("A", (1.0, 2.0, 3.0, 4.0)), charts.Series("B", (2.0, 4.0, 7.0, 8.0))]
+    for kind in charts.KINDS:
+        scene = charts.numbered(charts.plot(kind, data), 300, 200)
+        numbers = scene.layer("numbers")
+        if kind == charts.PIE:
+            assert numbers is None
+            continue
+        assert numbers is not None, kind
+        labels = [s for s in numbers.shapes if isinstance(s, Label)]
+        assert len(labels) == (1 if kind == charts.BOX else 2), kind  # boxes: x only
+        texts = [s.text for s in labels]
+        seen = {charts.BAR: ["5", "4"], charts.HISTOGRAM: ["4", "1"]}.get(kind, ["4", "5"])
+        if kind != charts.BOX:  # the device's 8 on Box Whisker's x axis is not matched [TBC]
+            assert texts == seen, kind
+
+
 def test_calc_works_on_the_selected_columns() -> None:
     """p. 237: One-Variable on (a) or (b), the paired ones on (c) or (d)."""
     sheet = _filled([("1", "2", "1"), ("2", "4", "2"), ("3", "7", "1"), ("4", "8", "1")])
@@ -303,7 +418,7 @@ def test_calc_works_on_the_selected_columns() -> None:
     paired = charts.calculate(stats.TWO_VARIABLE, charts.columns_of(sheet, (0, 0), (2, 3)))
     assert paired == stats.two_variable([*xs[:2], xs[1], *xs[2:]], [*ys[:2], ys[1], *ys[2:]])
     text = _filled([("1",), ("a",)])
-    with pytest.raises(ValueError, match="Invalid data type"):
+    with pytest.raises(ValueError, match="Incorrect Argument"):  # check 5 AM6
         charts.columns_of(text, (0, 0), (0, 1))
 
 
@@ -326,15 +441,13 @@ def test_the_graph_window_and_calc_in_the_app() -> None:
     view.menu("calc:Linear Reg")
     assert view.report is not None
     assert dict(view.report.rows)["a"].strip() == "2"
-    assert isinstance(view.plot, Plot)
-    assert view.plot.curve is not None
-    assert view.plot.curve(4) == 9
+    assert view.plot is None  # check 5 AM5: the results only, no graph
     view.press(kb.Key("EXE", action=kb.EXE))
     assert view.report is None
     type_cell(app, "A4", "x")
     view._select((0, 0), (0, 3))
     view.menu("calc:" + stats.ONE_VARIABLE)
-    assert app.shell.notices[-1][1] == "Invalid data type"
+    assert app.shell.notices[-1] == ("ERROR!", "Incorrect Argument")  # check 5 AM6
 
 
 def test_the_spreadsheet_screen_loads_without_mpmath() -> None:
@@ -461,3 +574,151 @@ def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
             assert item.action == (f"insert:{item.label}(" if item.label in READY else "")
     actions = {c.label: c.action for c in calc["List-Statistics"]}
     assert (actions["mean"], actions["Q1"]) == ("insert:mean(", "")
+
+
+def test_a_key_typed_on_a_selected_cell_replaces_its_entry() -> None:
+    """ClassPad check 5 AL10: a cell holding 3, selected, then keypad 1 becomes 1, not 31;
+    the keys after the first add to what was typed."""
+    app = opened()
+    app.cassim_action("view:handheld")
+    view = app.sheet
+    type_cell(app, "A1", "3")
+    view.cursor.go((0, 0))
+    view._load_line()
+    assert view.line.value == "3"
+    app.press(kb.Key("1", "1"))
+    app.press(kb.Key("2", "2"))
+    assert view.line.value == "12"
+    app.press(kb.Key("EXE", action=kb.EXE))
+    run(app)
+    assert shown(app, "A1") == "12"
+
+
+def test_a_syntax_error_is_refused_and_a_self_reference_is_ref() -> None:
+    """ClassPad check 5 AL7: `=1+` gives an Invalid Syntax dialog and is not stored; `=C1` in
+    C1 and a cell that uses it show #REF; `=A3` with text in A3 shows the text."""
+    app = opened()
+    view = app.sheet
+    shell: Any = app.shell
+    type_cell(app, "A1", "=1+")
+    assert shell.notices[-1] == ("ERROR!", "Invalid Syntax")
+    assert (0, 0) not in view.sheet.cells
+    assert (view.cursor.key, view.line.value) == ((0, 0), "=1+")  # the box keeps it
+    type_cell(app, "C1", "=C1")
+    type_cell(app, "C2", "=C1+1")
+    assert [shown(app, "C1"), shown(app, "C2")] == [model.REF, model.REF]
+    type_cell(app, "A3", "abc")
+    type_cell(app, "C3", "=A3")
+    assert shown(app, "C3") == "abc"
+    scene = model.sheet_scene(view.sheet, view.cursor, 300, 200)
+    refs = [s for s in scene.layers[1].shapes if isinstance(s, Label) and s.text == model.REF]
+    assert refs
+    assert all(s.align == Align.RIGHT for s in refs)
+
+
+def test_a_question_mark_in_a_string_is_not_a_lost_reference() -> None:
+    """Batch review (FR-SHEET-002): a `?` inside quotes is text, not a reference pushed off the
+    sheet (check 5 AL5), so `="Is it OK?"` and a `cellif` with it do not show #REF;
+    a `?8` outside quotes still does."""
+    app = opened()
+    type_cell(app, "A1", "2")
+    type_cell(app, "B1", '="Is it OK?"')
+    type_cell(app, "B2", '=cellif(A1>0,"Is it OK?","NO")')
+    assert model.REF not in (shown(app, "B1"), shown(app, "B2"))
+    sheet = app.sheet.sheet
+    sheet.put((1, 2), '=cellif(A1>0,?8,"OK?")')  # as a paste leaves it (AL5)
+    assert sheet.formula((1, 2)) == (None, model.REF)
+
+
+def test_count_counts_every_cell_and_sum_leaves_blanks_out() -> None:
+    """ClassPad check 5 AL9: with A1:A5 = 2, 8, abc, 8 and a blank, `count(A1:A5)` is 5; a
+    sum over blanks leaves them out; `=A9` with A9 empty is 0."""
+    app = opened()
+    for name, entry in (("A1", "2"), ("A2", "8"), ("A3", "abc"), ("A4", "8"), ("B1", "2")):
+        type_cell(app, name, entry)
+    type_cell(app, "C1", "=count(A1:A5)")
+    type_cell(app, "C2", "=sum(A4:B5)")
+    type_cell(app, "C3", "=A9")
+    assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["5", "8", "0"]
+
+
+def test_sum_of_two_ranges_weights_the_first_by_the_second() -> None:
+    """Example 1305, seen on the emulator (ClassPad check 5 AL4): with A1:A3 = 1, 2, 3 and
+    B1:B3 = 5, 4, 6, `=sum(A1:A3,B1:B3)` is 31, as the booklet shows (1·5+2·4+3·6)."""
+    app = opened()
+    for column, values in (("A", ("1", "2", "3")), ("B", ("5", "4", "6"))):
+        for row, value in enumerate(values, start=1):
+            type_cell(app, f"{column}{row}", value)
+    type_cell(app, "C1", "=sum(A1:A3,B1:B3)")
+    type_cell(app, "C2", "=sum(A1:B3)")
+    type_cell(app, "C3", "=sum(A1:A3,2)")  # a start, not a range: as before
+    assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["31", "21", "5"]
+
+
+def test_a_result_that_is_not_whole_shows_as_a_decimal() -> None:
+    """ClassPad check 5 AL10 and AL9: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, not 7/3; a
+    formula that uses it keeps the exact value."""
+    app = opened()
+    for name, entry in (("B1", "2"), ("B2", "4"), ("B3", "1")):
+        type_cell(app, name, entry)
+    type_cell(app, "B5", "=mean(B1:B3)")
+    type_cell(app, "C5", "=B5+8")
+    type_cell(app, "D5", "=B5*3")
+    type_cell(app, "E5", "=x/3")
+    assert [shown(app, n) for n in ("B5", "C5", "D5")] == ["2.33333", "10.3333", "7"]
+    assert shown(app, "E5") != "0.333333"  # not a number: as the engine gives it
+    assert model.decimal(1 / 3e7) == "3.33ᴇ-8"
+
+
+def test_values_fit_the_column_and_text_is_cut_with_no_ellipsis() -> None:
+    """ClassPad check 5 AL6: column width 80; `=1/3` shows 0.33333, 23456789012 shows
+    2.3ᴇ+10 (its box keeps every digit), and `abcdefghijklmnop` shows `abcdefghij`."""
+    assert model.COLUMN_W == 80
+    app = opened()
+    type_cell(app, "C3", "=1/3")
+    type_cell(app, "C4", "23456789012")
+    type_cell(app, "D1", "1234567")
+    assert [shown(app, n) for n in ("C3", "C4", "D1")] == ["0.33333", "2.3ᴇ+10", "1234567"]
+    type_cell(app, "A1", "abcdefghijklmnop")
+    scene = model.sheet_scene(app.sheet.sheet, app.sheet.cursor, 400, 200)
+    layer = scene.layer("cells")
+    assert layer is not None
+    texts = [s.text for s in layer.shapes if isinstance(s, Label)]
+    assert "abcdefghij" in texts
+    assert not any("…" in text for text in texts)
+
+
+def test_linear_reg_form_is_shared_with_statistics() -> None:
+    """FR-STAT-004, ClassPad check 5 AG3: Linear Reg's form, chosen on its results, is
+    remembered in the Spreadsheet's Linear Reg too, and the other way round."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2"), ("A3", "3"), ("B1", "3"), ("B2", "5"),
+                        ("B3", "7")):  # fmt: skip
+        type_cell(app, name, entry)
+    app.stat.linear_form = "y=a+b·x"  # chosen in the Statistics application
+    view._select((0, 0), (1, 2))
+    view.menu("calc:Linear Reg")
+    assert view.report is not None
+    assert view.report.formula == "y=a+b·x"
+    assert (dict(view.report.rows)["a"].strip(), dict(view.report.rows)["b"].strip()) == ("1", "2")
+    again = view.change_form("y=a·x+b")
+    assert again is not None
+    assert again.formula == "y=a·x+b"
+    assert dict(again.rows)["a"].strip() == "2"
+    assert app.stat.linear_form == "y=a·x+b"
+
+
+def test_a_click_or_an_arrow_does_not_extend_a_selection() -> None:
+    """ClassPad check 5 AL5: shift+click and shift+arrows do not extend a selection; a tap
+    or an arrow moves to one cell (only a drag selects a range)."""
+    app = opened()
+    view = app.sheet
+    view._select((0, 0), (1, 2))
+    _, _, scale = view._size()
+    view.tap_at((model.HEAD_W + model.COLUMN_W * 2.5) * scale, model.ROW_H * 1.5 * scale)
+    assert view.cursor.selection() == ((2, 0), (2, 0))
+    view._select((0, 0), (1, 2))
+    assert view.computer_key("Arrow Down")
+    start, end = view.cursor.selection()
+    assert start == end

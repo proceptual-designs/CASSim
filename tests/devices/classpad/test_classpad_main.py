@@ -351,7 +351,7 @@ KEYED = [
     ([("Math1", "log₁₀(■)"), "1000)"], "3"),
     ([("Math1", "solve("), "x^2=4,x)"], "{x=-2,x=2}"),
     (
-        [("Math1", "solve("), ("Math1", "{■"), "x+y=3,x-y=1},{x,y})"],
+        [("Math1", "{■"), "{x+y=3,x-y=1},{x,y})"],  # Line on: `solve(` (check 5 P22)
         "{x=2,y=1}",
     ),
     ([("Math1", "sin"), "30", ("Math1", "°"), ")"], "1/2"),
@@ -2470,6 +2470,54 @@ def test_up_selects_the_result_then_the_entry_and_right_gives_a_cursor_in_it() -
     assert (app.editing, app.chosen) == (None, None)
 
 
+@pytest.mark.parametrize("line", [True, False])
+def test_left_on_a_selected_entry_puts_the_cursor_at_its_start(line: bool) -> None:
+    """Check 5 P15 (FR-CPD-001): `15×12`, ▲ ▲ (the entry), ◀: the cursor is at its start."""
+    app = started(line=line)
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app.press(hard("◀"))
+    assert (app.chosen, app.editing, app.entry_text()) == (None, 0, "15*12")
+    if line:
+        assert app.selection == (0, 0)
+    else:
+        assert (app.entry2d.editor.path, app.entry2d.editor.pos) == ([], 0)
+    page: Any = app.page
+    page.run_tasks()
+
+
+@pytest.mark.parametrize("line", [True, False])
+def test_typing_on_a_selected_entry_replaces_it(line: bool) -> None:
+    """Check 5 P16 (FR-CPD-001): `15×12`, ▲ ▲ (the entry), 3: the entry is replaced by `3`
+    and its old result stays until EXE; on a selected result typing does nothing."""
+    app = started(line=line)
+    page: Any = app.page
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("3"))  # the result selected: nothing
+    assert (app.chosen, app.entry_text()) == ((0, "result"), "")
+    app.press(hard("▲"))
+    app.press(hard("3"))
+    assert (app.chosen, app.editing, app.entry_text()) == (None, 0, "3")
+    assert app.area.pairs[0].text == "180"
+    app.press(hard("EXE"))
+    page.run_tasks()
+    assert [(p.entry, p.text) for p in app.area.pairs] == [("3", "3")]
+
+
+def test_a_computer_key_on_a_selected_entry_replaces_it() -> None:
+    """Check 5 P16, from a computer's keyboard in the 2D entry line."""
+    app = started(line=False)
+    type_entry(app, "15*12")
+    app.press(hard("▲"))
+    app.press(hard("▲"))
+    app._entry_named("7", app.entry2d)
+    assert (app.editing, app.entry_text()) == (0, "7")
+    page: Any = app.page
+    page.run_tasks()
+
+
 def test_backspace_on_a_selected_entry_empties_it_in_its_place() -> None:
     app = started()
     page: Any = app.page
@@ -2531,9 +2579,33 @@ def test_clear_and_esc_leave_the_selection_and_a_tap_on_a_result_selects_it() ->
     assert (app.chosen, app.editing, app.area.pairs[0].entry) == ((0, "result"), None, "7*8")
 
 
+def test_a_change_left_with_up_or_down_stays_in_the_history_uncalculated() -> None:
+    """Check 5 P14 (FR-CPD-001): `1+1` changed to `1+10`, then ▲, then ▼: the entry reads
+    `1+10` with its result still 2, and a later EXE on the entry line does not work it out."""
+    app = started()
+    page: Any = app.page
+    type_entry(app, "1+1")
+    type_entry(app, "2+2")
+    app.start_editing(0)
+    app._set_entry("1+10", field=app.entry)
+    app.press(hard("▲"))
+    assert (app.editing, app.area.pairs[0].entry, app.area.pairs[0].text) == (None, "1+10", "2")
+    app.press(hard("▼"))
+    assert app.chosen == (0, "result")
+    app.press(hard("Clear"))
+    type_entry(app, "3+3")
+    assert [(p.entry, p.text) for p in app.area.pairs] == [
+        ("1+10", "2"),
+        ("2+2", "4"),
+        ("3+3", "6"),
+    ]
+    page.run_tasks()
+
+
 def test_the_fraction_button_converts_only_the_selected_result() -> None:
     """CT25: in Decimal, 1/4 gives 0.25; 0.5⇄½ with nothing selected does nothing; with the
-    result selected it shows 1/4, and again 0.25; the status bar stays Decimal."""
+    result selected it shows 1/4, and selected again 0.25; the status bar stays Decimal. The
+    selection goes with each press (check 5 P18)."""
     app = started()
     page: Any = app.page
     app.tap_tool("Standard")
@@ -2545,17 +2617,71 @@ def test_the_fraction_button_converts_only_the_selected_result() -> None:
     app.press(hard("▲"))
     app.tap_tool("0.5⇄½")
     page.run_tasks()
+    assert (app.area.pairs[0].text, app.chosen) == ("1/4", None)
+    app.tap_tool("0.5⇄½")  # nothing selected: nothing
+    page.run_tasks()
     assert app.area.pairs[0].text == "1/4"
+    app.press(hard("▲"))
     app.tap_tool("0.5⇄½")
     page.run_tasks()
     assert app.area.pairs[0].text == "0.25"
     assert basic_format.status_words(app.calculator.settings)[1] == "Decimal"
-    app.press(hard("Clear"))  # the result stays selected until Clear: EXE would run it again
     type_entry(app, "1/3")
     app.press(hard("▲"))
     app.tap_tool("0.5⇄½")
     page.run_tasks()
     assert app.area.pairs[1].text == "1/3"  # the fraction the 15-digit decimal was
+
+
+def test_the_fraction_button_gives_an_irrational_decimals_exact_form() -> None:
+    """Check 5 P18 (FR-CPD-001): in Decimal, √(2) is 1.414213562; ▲ and 0.5⇄½ give √2, not
+    the decimal's own fraction; ▲ and the button again give the decimal."""
+    app = started()
+    page: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "1+1")
+    type_entry(app, "√(2)")
+    assert app.area.pairs[1].text == "1.414213562"
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert (app.area.pairs[1].text, app.chosen) == ("√2", None)
+    app.press(hard("▲"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[1].text == "1.414213562"
+    type_entry(app, "ans^2")
+    assert app.area.pairs[-1].text == "2"  # ans is still the last result
+
+
+def test_the_fraction_button_does_not_work_out_an_entry_that_now_gives_another_value() -> None:
+    """Batch review (FR-CPD-001): the exact form comes from the entry only when it still gives
+    the decimal shown. `a:=2`, `√(a)` (1.414213562), `a:=3`: 0.5⇄½ on the first result must
+    not show √3; nor after `√(2)` is changed to `√(3)` and left with ▲ (result unchanged)."""
+    app = started()
+    page: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "a:=2")
+    type_entry(app, "√(a)")
+    type_entry(app, "a:=3")
+    assert app.area.pairs[1].text == "1.414213562"
+    app.choose((1, "result"))
+    app.tap_tool("0.5⇄½")
+    page.run_tasks()
+    assert app.area.pairs[1].text not in ("√3", "1.732050808")
+
+    app = started()
+    again: Any = app.page
+    app.tap_tool("Standard")
+    type_entry(app, "√(2)")
+    app.start_editing(0)
+    app._set_entry("√(3)", field=app.entry)
+    app.press(hard("▲"))
+    assert (app.area.pairs[0].entry, app.area.pairs[0].text) == ("√(3)", "1.414213562")
+    app.choose((0, "result"))
+    app.tap_tool("0.5⇄½")
+    again.run_tasks()
+    assert app.area.pairs[0].text not in ("√3", "1.732050808")
 
 
 def test_clear_all_lets_a_history_selection_go() -> None:

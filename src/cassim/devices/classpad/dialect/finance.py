@@ -1,9 +1,10 @@
 """The ClassPad's financial functions, on Action ▸ Financial (UG 11-4): the Financial
 application's calculations as commands, with its formulas (`cassim.devices.classpad.financial`).
 
-They use the Financial Format's start settings: payments at the end of each period and a
-365-day year [TBC] whether the commands follow the Financial Format dialog. P/Y and C/Y may be
-left out of the compound-interest functions (both 1). Not built: the bond functions.
+They use the Financial Format's start settings, payments at the end of each period and a
+365-day year, whatever the Financial app's Format says: with 360 days there, `dayCount` is still
+358 and `simpInt(730,5,-3000)` still 300 (ClassPad check 5 AO12) [TBC] the payment date. P/Y and
+C/Y may be left out of the compound-interest functions (both 1). Not built: the bond functions.
 """
 
 from __future__ import annotations

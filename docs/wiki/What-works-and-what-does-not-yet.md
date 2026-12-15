@@ -11,9 +11,11 @@ CASSim is still being built. This page says what you can use now, what is not bu
 - A new Noether document opens on the list of applications, as the handheld does
 - Document settings, Problems and Pages, undo and redo
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard
+- Tutorials beside the calculator: 45 lessons in Noether and 54 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
 - Save and open files, share links, autosave, install and offline use
+- Back on a phone closes what is open, then goes Home (see [[Getting started]])
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
-- The **Scientific** app: natural display, statistics, tables and interactive tutorials, with the keys and key sequences of the fx-82, SX-II, EL-531 or 10s series (see [[Scientific calculator]] and [[Choosing your calculator]]). Not built there: complex numbers and vectors (they need an fx-100 series layout), and `:` between calculations. Its answers have not yet been checked against a physical calculator
+- The **Scientific** app: natural display, statistics, tables and interactive tutorials, with the keys and key sequences of the fx-82, SX-II, EL-531 or 10s series, and (partly built) the TI-30X and TI-34 MultiView (see [[Scientific calculator]] and [[Choosing your calculator]]). Not built there: complex numbers and vectors (they need an fx-100 series layout), and on the TI keys the constant K and ▸simp. Its answers have not yet been checked against a physical calculator
 - A site of its own for each app, as well as the all-in-one site (see [[Which site to use]])
 
 ## Not built yet (Noether)
@@ -29,7 +31,7 @@ Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 ## Other calculators
 
-The **Cauchy** app (Casio ClassPad-style, from version 0.3.0) has Main and Graph & Table; see [[Cauchy]] for what is built and what is not yet. Its Statistics, Spreadsheet, Sequence and Financial apps come next. Pascal (HP Prime-style) is planned for later and cannot be used yet.
+The **Cauchy** app (Casio ClassPad-style, from version 0.3.0) has Main and Graph & Table, and on the beta site the Statistics, Sequence, Spreadsheet and Financial applications too; see [[Cauchy]] for what is built and what is not yet. Pascal (HP Prime-style) is planned for later and cannot be used yet.
 
 What is coming, and in which version each part arrived, is on the [[Roadmap]].
 

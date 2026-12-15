@@ -90,10 +90,24 @@ def test_every_built_in_lesson_round_trips_and_fits_the_schema(device: str) -> N
     """FR-FX-TUT-010: the built-in lessons are in the same format as a teacher's."""
     lessons = BUILT_IN[device]
     text = F.dumps(device, lessons)
-    assert F.loads(text, device).lessons == lessons
-    jsonschema.validate(json.loads(text), SCHEMA)
+    assert F.loads(text, device, most=F.MAX_BUILTIN).lessons == lessons
+    data = json.loads(text)
+    for at in range(0, len(lessons), F.MAX_LESSONS):  # a teacher's file holds 50 at most
+        jsonschema.validate({**data, "lessons": data["lessons"][at : at + F.MAX_LESSONS]}, SCHEMA)
     shipped = ROOT / "src" / "cassim" / "devices" / device / "lessons.json"
-    assert json.loads(shipped.read_text(encoding="utf-8")) == json.loads(text)
+    assert json.loads(shipped.read_text(encoding="utf-8")) == data
+
+
+def test_a_built_in_file_may_hold_more_lessons_than_a_teachers() -> None:
+    """A device's own lessons.json is read with a larger limit; an imported file keeps 50."""
+    data = minimal()
+    lessons = data["lessons"]
+    assert isinstance(lessons, list)
+    data["lessons"] = [{**lessons[0], "id": f"lesson-{n}"} for n in range(F.MAX_LESSONS + 1)]
+    text = json.dumps(data)
+    with pytest.raises(F.TutorialFileError, match=f"more than {F.MAX_LESSONS} items"):
+        F.loads(text)
+    assert len(F.load_builtin(text, str(data["device"]))) == F.MAX_LESSONS + 1
 
 
 def test_a_did_outcome_may_be_written_and_a_file_may_name_itself() -> None:

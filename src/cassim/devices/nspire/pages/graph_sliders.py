@@ -8,7 +8,8 @@ device's mouse list: Move, Settings..., Minimize, Animate, Delete. Delete all le
 sliders on the page, as the device does.
 
 Guessed, to check on the emulator (simulator-todo AE): the automatic step is a tenth of the
-range; a value typed outside the range widens it; the slider's place is a share of the plot.
+range; the slider's place is a share of the plot. A value outside the range keeps the range, a
+warning says so and no knob is drawn (emulator run 12, AE2).
 Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
 D16: from 1 toward -5 and back); its pace is CASSim's. Not built: Move by keys or menu, the
 vertical style.
@@ -40,9 +41,9 @@ DEFAULT_RANGE = (-5.0, 5.0)  # D16: Minimum -5, Maximum 5, Value 1
 DEFAULT_VALUE = 1.0
 DEFAULT_DIGITS = "float3"  # D16: Display Digits Float 3
 # where a new slider goes, as shares of the plot: an offered one at the lower left, an inserted
-# one at the top right (graphs2 D16); each later one a little lower, so they do not cover
+# one at the top right (graphs2 D16). A later one goes in the same place, over the one before:
+# the device does not stack them (emulator run 12, AE5)
 SPOTS = {"offer": (0.03, 0.64), "insert": (0.62, 0.04)}  # above the » opener
-_SPACING = 0.12
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*$")
 # names that are not variables a slider could set
 _NOT_VARIABLES = frozenset(
@@ -66,6 +67,11 @@ class Slider:
     place: tuple[float, float] = SPOTS["offer"]  # its top left, as shares of the plot
     # Animate: the step it moves by each tick, +1 or -1 strides; 0 while still (graphs3 D16)
     animating: int = 0
+
+    @property
+    def inside(self) -> bool:
+        """Whether the value is in the range: one outside has no knob (emulator run 12, AE2)."""
+        return self.minimum <= self.value <= self.maximum
 
     @property
     def stride(self) -> float:
@@ -146,15 +152,6 @@ def next_variable(graphs: Graphs) -> str:
     return f"v{n}"
 
 
-def _spot(graphs: Graphs, where: str) -> tuple[float, float]:
-    left, top = SPOTS[where]
-    taken = {slider.place for slider in graphs.sliders}
-    step = -_SPACING if where == "offer" else _SPACING
-    while (left, top) in taken and 0 <= top + step <= 1:
-        top = round(top + step, 6)
-    return left, top
-
-
 def add(graphs: Graphs, slider: Slider) -> None:
     """Put a slider on the page and its value in the Problem."""
     graphs.sliders.append(slider)
@@ -169,6 +166,25 @@ def set_value(graphs: Graphs, variable: str, value: float) -> None:
     slider.value = slider.snapped(value)
     graphs.session.store_numbers({variable: slider.value})
     graphs.redraw_using(variable)
+
+
+def step(graphs: Graphs, variable: str, way: int) -> None:
+    """A minimized slider's `<` (way -1) or `>` (+1): the value one step down or up, kept in
+    range (emulator run 12, AE4: `>` took a from 1. to 2. to 3.)."""
+    slider = find(graphs, variable)
+    if slider is not None:
+        set_value(graphs, variable, slider.value + way * slider.stride)
+
+
+# CASSim's words for the device's Warning after a value outside the range (run 12 AE2)
+OUTSIDE_RANGE = "The value is outside the slider's range, so the slider cannot show it."
+
+
+def warning_wizard() -> Wizard:
+    """The Warning after Slider settings' OK with a value outside the range: OK alone."""
+    return Wizard(
+        "Warning", (), steps=lambda _: [], message=OUTSIDE_RANGE, notice=True, variables=False
+    )
 
 
 def offer_wizard(graphs: Graphs) -> Wizard:
@@ -285,9 +301,8 @@ def perform(graphs: Graphs, argument: str) -> bool:
     elif verb == "slider_set":
         variable, _, values = rest.partition(":")
         _settle(graphs, variable, json.loads(values))
-    elif verb == "slider_value":
-        variable, _, value = rest.rpartition(":")
-        set_value(graphs, variable, float(value))
+    elif verb in ("slider_value", "slider_step"):
+        _move(graphs, verb, rest)
     elif verb in ("slider_minimize", "slider_animate"):
         slider = find(graphs, rest)
         if slider is not None and verb == "slider_minimize":
@@ -307,6 +322,16 @@ def perform(graphs: Graphs, argument: str) -> bool:
     else:
         return False
     return True
+
+
+def _move(graphs: Graphs, verb: str, rest: str) -> None:
+    """`slider_value:<variable>:<value>` from the track, or `slider_step:<variable>:<±1>` from a
+    minimized slider's `<` and `>`."""
+    variable, _, number = rest.rpartition(":")
+    if verb == "slider_step":
+        step(graphs, variable, 1 if int(number) > 0 else -1)
+    else:
+        set_value(graphs, variable, float(number))
 
 
 ANIMATION_TICK = 0.4  # seconds between an animated slider's steps (CASSim's pace)
@@ -329,12 +354,13 @@ def tick(graphs: Graphs) -> None:
 
 
 def _create(graphs: Graphs, index: int, names: list[str]) -> None:
-    """OK on `Create sliders`: a slider for each name ticked, then the function drawn (an
-    unticked name leaves it undefined, and the function's error says so)."""
+    """OK on `Create sliders`: a slider for each name ticked, then the function drawn. An
+    unticked name stays undefined, and the function is then not drawn, with no error shown
+    (emulator run 12, AE3)."""
     graphs.slider_offer = None
     for name in names:
         if find(graphs, name) is None:
-            add(graphs, Slider(name, place=_spot(graphs, "offer")))
+            add(graphs, Slider(name, place=SPOTS["offer"]))
     if 0 <= index < len(graphs.functions):
         entry = graphs.functions[index]
         graphs.submit(index, entry.expression)
@@ -345,7 +371,7 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     slider = find(graphs, variable) if variable else None
     new = slider is None
     if slider is None:
-        slider = Slider(str(values["variable"]), place=_spot(graphs, "insert"))
+        slider = Slider(str(values["variable"]), place=SPOTS["insert"])
     old = slider.variable
     slider.variable = str(values["variable"])
     slider.minimum = _typed(values["minimum"])
@@ -357,10 +383,10 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     slider.minimized = values.get("minimized") == "1"
     slider.show_variable = values.get("show_variable") != "0"
     slider.show_scale = values.get("show_scale") != "0"
-    value = _typed(values["value"])
-    # a value outside the range widens it (to check, AE2)
-    slider.minimum, slider.maximum = min(slider.minimum, value), max(slider.maximum, value)
-    slider.value = round(value, 12)
+    # a value outside the range is kept, and the range too: a warning says the slider cannot
+    # show it, and it has no knob (emulator run 12, AE2)
+    slider.value = round(_typed(values["value"]), 12)
+    graphs.slider_warning = not slider.inside
     if new:
         add(graphs, slider)
     else:
@@ -402,8 +428,7 @@ def load(graphs: Graphs, saved: object) -> None:
             continue
         known = _problem_value(graphs, slider.variable)
         if known is not None:
-            slider.value = round(known, 12)
-            slider.minimum, slider.maximum = min(slider.minimum, known), max(slider.maximum, known)
+            slider.value = round(known, 12)  # outside the range: no knob (run 12 AE2)
         graphs.sliders.append(slider)
 
 

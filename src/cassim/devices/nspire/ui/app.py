@@ -334,6 +334,7 @@ class App:
         state.show_dialog = self.show_dialog
         state.cassim_menu = self.cassim_menu
         shell.has_unsaved = self.has_unsaved  # a reload for an update asks first
+        shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         state.show_wizard = self.show_wizard
         state.request_paste = self.request_paste
         self.typing_dialog: ft.AlertDialog | None = None  # its text boxes take the keyboard
@@ -1531,6 +1532,28 @@ class App:
     def has_unsaved(self) -> bool:
         """The document has changes since it was last saved (so a reload asks first)."""
         return self.documents.dirty()
+
+    def close_topmost(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5): what esc would close on the screen (a dialog
+        drawn there, a menu or submenu, the page sorter), else the Tutorials box over the
+        handheld slides out to its tab. False when none is open, or a lesson's gate kept it."""
+        state = self.state
+
+        def screen_open() -> tuple[int, int, bool, bool, int]:
+            menu = state.menu
+            levels = len(menu.levels) if menu is not None and menu.open else 0
+            form = state.screen_form
+            if form is None:
+                return levels, 0, False, state.sorting, 0
+            return levels, id(form), form.listing, state.sorting, len(form.alert)
+
+        before = screen_open()
+        if any(before):
+            state.run(Binding("escape"))
+            self.refresh()
+            if screen_open() != before:
+                return True
+        return self.tutorials.frame.tuck()
 
     def say(self, text: str) -> None:
         """Show `text` in the status line now, without redrawing the rest."""

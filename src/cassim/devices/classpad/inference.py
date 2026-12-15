@@ -17,21 +17,28 @@ from __future__ import annotations
 import math
 import statistics
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from cassim.device.wizard import Field
 from cassim.devices.classpad import densities
-from cassim.devices.classpad.distribution import Region, Result
+from cassim.devices.classpad.distribution import (
+    DISTRIBUTION,
+    INVERSE,
+    Region,
+    Result,
+    command_field,
+)
 from cassim.devices.classpad.statistics import Report, number, shown
 
 TEST, INTERVAL = "Test", "Interval"
-COMMAND, DATA = "command", "data"
+COMMAND, DATA, TYPE = "command", "data", "type"
 LIST, VARIABLE = "List", "Variable"
 CONDITIONS = ("≠", "<", ">")
 RHO = "\N{GREEK SMALL LETTER RHO}"  # the population correlation
-_ERROR = "Invalid data"
-_WINDOW = 4.5  # z and t are drawn from -4.5 to 4.5, the statistic pulled inside
+LINEAR_FORMULA = "ŷ=a+b·x"  # Linear Reg t-Test's first row (check 5 AJ4)
+_ERROR = "Stat Calculation"  # the emulator's message (check 5 AJ6)
+_WINDOW = 3.7  # z and t are drawn from -3.7 to 3.7, whatever the statistic (check 5 AJ7)
 
 Columns = dict[str, list[Fraction]]
 
@@ -78,7 +85,8 @@ COMMANDS = {command.name: command for command in (*TESTS, *INTERVALS) if command
 
 
 def first_fields(kind: str) -> tuple[Field, ...]:
-    """The wizard's first page: the command, and List or Variable (p. 140)."""
+    """The wizard's first page: the command, and List or Variable, List first (p. 140;
+    check 5 AJ1)."""
     listed = TESTS if kind == TEST else INTERVALS
     return (
         Field(
@@ -88,8 +96,47 @@ def first_fields(kind: str) -> tuple[Field, ...]:
             choices=tuple((c.name, c.name) for c in listed),
             greyed=tuple(c.name for c in listed if not c.built),
         ),
-        Field(DATA, "Data", VARIABLE, choices=((LIST, LIST), (VARIABLE, VARIABLE))),
+        Field(DATA, "Data", LIST, choices=((LIST, LIST), (VARIABLE, VARIABLE))),
     )
+
+
+def takes_list(command: str) -> bool:
+    """Whether the command offers List or Variable: χ² Test, Linear Reg t-Test and the
+    proportions' commands hide the choice (check 5 AJ1; the proportions' tests a guess)."""
+    found = COMMANDS.get(command)
+    return found is not None and found.sampled
+
+
+# Calc's wizard: its first page's Type list, which swaps the command list in place (AI1)
+TYPES = (TEST, INTERVAL, DISTRIBUTION, INVERSE)
+
+
+def wizard_fields(kind: str, command: str = "", data: str = LIST) -> tuple[Field, ...]:
+    """The wizard's first page on the screen: Type, the command, and List or Variable for a
+    command that takes a list (check 5 AI1, AJ1)."""
+    found = [Field(TYPE, "Type", kind, choices=tuple((t, t) for t in TYPES))]
+    if kind in (TEST, INTERVAL):
+        listed, data_box = first_fields(kind)
+    else:
+        listed, data_box = command_field(kind), None
+    if command:
+        listed = replace(listed, default=command)
+    found.append(listed)
+    if data_box is not None and takes_list(listed.default):
+        found.append(replace(data_box, default=data))
+    return tuple(found)
+
+
+def wizard_changed(before: dict[str, str], after: dict[str, str]) -> dict[str, str]:
+    """The first page's values after a box changed: another Type lists its own commands from
+    the first, and another command sets List again (check 5 AJ1)."""
+    kind = after.get(TYPE, before.get(TYPE, TEST))
+    command = after.get(COMMAND, "")
+    if kind != before.get(TYPE):
+        command = wizard_fields(kind)[1].default
+    elif command == before.get(COMMAND):
+        return {**after, TYPE: kind}
+    return {TYPE: kind, COMMAND: command, DATA: LIST}
 
 
 # ---- the boxes -------------------------------------------------------------------------------
@@ -119,33 +166,33 @@ def fields(name: str, data: str, lists: Sequence[str]) -> tuple[Field, ...]:
             default = first if suffix in ("", "1") else second
             return [chosen(f"list{suffix}", f"List{suffix and f'({suffix})'}", default),
                     freq(f"freq{suffix}", f"Freq{suffix and f'({suffix})'}")]  # fmt: skip
-        found = [Field(f"mean{suffix}", f"x̄{_sub(suffix)}", "0")]
+        found = [Field(f"mean{suffix}", f"x̄{_sub(suffix)}", "")]
         if with_sx:
-            found.append(Field(f"sx{suffix}", f"sx{_sub(suffix)}", "1"))
-        found.append(Field(f"n{suffix}", f"n{_sub(suffix)}", "1"))
+            found.append(Field(f"sx{suffix}", f"sx{_sub(suffix)}", ""))
+        found.append(Field(f"n{suffix}", f"n{_sub(suffix)}", ""))
         return found
 
-    level = Field("level", "C-Level", "0.95")
+    level = Field("level", "C-Level", "")
     pooled = Field("pooled", "Pooled", "Off", choices=(("Off", "Off"), ("On", "On")))
     boxes: dict[str, list[Field]] = {
         "One-Sample Z-Test": [
-            _condition("cond", "μ condition"), Field("mu0", "μ₀", "0"),
-            Field("sigma", "σ", "1"), *one(),
+            _condition("cond", "μ condition"), Field("mu0", "μ₀", ""),
+            Field("sigma", "σ", ""), *one(),
         ],
         "Two-Sample Z-Test": [
-            _condition("cond", "μ1 condition"), Field("sigma1", "σ₁", "1"),
-            Field("sigma2", "σ₂", "1"), *one("1"), *one("2"),
+            _condition("cond", "μ1 condition"), Field("sigma1", "σ₁", ""),
+            Field("sigma2", "σ₂", ""), *one("1"), *one("2"),
         ],
         "One-Prop Z-Test": [
-            _condition("cond", "Prop condition"), Field("p0", "p₀", "0.5"),
-            Field("x", "x", "0"), Field("n", "n", "1"),
+            _condition("cond", "Prop condition"), Field("p0", "p₀", ""),
+            Field("x", "x", ""), Field("n", "n", ""),
         ],
         "Two-Prop Z-Test": [
-            _condition("cond", "p1 condition"), Field("x1", "x₁", "0"), Field("n1", "n₁", "1"),
-            Field("x2", "x₂", "0"), Field("n2", "n₂", "1"),
+            _condition("cond", "p1 condition"), Field("x1", "x₁", ""), Field("n1", "n₁", ""),
+            Field("x2", "x₂", ""), Field("n2", "n₂", ""),
         ],
         "One-Sample t-Test": [
-            _condition("cond", "μ condition"), Field("mu0", "μ₀", "0"), *one(with_sx=True),
+            _condition("cond", "μ condition"), Field("mu0", "μ₀", ""), *one(with_sx=True),
         ],
         "Two-Sample t-Test": [
             _condition("cond", "μ1 condition"), *one("1", with_sx=True),
@@ -158,14 +205,14 @@ def fields(name: str, data: str, lists: Sequence[str]) -> tuple[Field, ...]:
         "Two-Sample F-Test": [
             _condition("cond", "σ1 condition"), *_f_samples(by_list, chosen, freq, first, second),
         ],
-        "One-Sample Z Int": [level, Field("sigma", "σ", "1"), *one()],
+        "One-Sample Z Int": [level, Field("sigma", "σ", ""), *one()],
         "Two-Sample Z Int": [
-            level, Field("sigma1", "σ₁", "1"), Field("sigma2", "σ₂", "1"), *one("1"), *one("2"),
+            level, Field("sigma1", "σ₁", ""), Field("sigma2", "σ₂", ""), *one("1"), *one("2"),
         ],
-        "One-Prop Z Int": [level, Field("x", "x", "0"), Field("n", "n", "1")],
+        "One-Prop Z Int": [level, Field("x", "x", ""), Field("n", "n", "")],
         "Two-Prop Z Int": [
-            level, Field("x1", "x₁", "0"), Field("n1", "n₁", "1"),
-            Field("x2", "x₂", "0"), Field("n2", "n₂", "1"),
+            level, Field("x1", "x₁", ""), Field("n1", "n₁", ""),
+            Field("x2", "x₂", ""), Field("n2", "n₂", ""),
         ],
         "One-Sample t Int": [level, *one(with_sx=True)],
         "Two-Sample t Int": [level, *one("1", with_sx=True), *one("2", with_sx=True), pooled],
@@ -183,8 +230,8 @@ def _f_samples(
     if by_list:
         return [chosen("list1", "List(1)", first), freq("freq1", "Freq(1)"),
                 chosen("list2", "List(2)", second), freq("freq2", "Freq(2)")]  # fmt: skip
-    return [Field("sx1", "sx₁", "1"), Field("n1", "n₁", "1"),
-            Field("sx2", "sx₂", "1"), Field("n2", "n₂", "1")]  # fmt: skip
+    return [Field("sx1", "sx₁", ""), Field("n1", "n₁", ""),
+            Field("sx2", "sx₂", ""), Field("n2", "n₂", "")]  # fmt: skip
 
 
 def _sub(suffix: str) -> str:
@@ -279,15 +326,16 @@ def _p_value(below: Callable[[float], float], statistic: float, condition: str) 
 def _symmetric_region(
     density: Callable[[float], float], statistic: float, condition: str, caption: str
 ) -> Region:
-    """z's or t's p-value shaded: one tail, or both for ≠ (the statistic pulled into the
-    window, so a large one still draws)."""
-    at = max(-_WINDOW + 0.1, min(_WINDOW - 0.1, statistic))
-    window = (-_WINDOW, _WINDOW)
+    """z's or t's p-value shaded: one tail, or both for ≠. The window stays as it is, so a
+    statistic far outside it shades nothing (check 5 AJ7: z = 56.58)."""
+    at, window = statistic, (-_WINDOW, _WINDOW)
     if condition == "<":
-        return Region(density, None, window, -math.inf, at, caption=caption)
+        return Region(density, None, window, -math.inf, at, caption=caption, fixed=True)
     if condition == ">":
-        return Region(density, None, window, at, math.inf, caption=caption)
-    return Region(density, None, window, -abs(at), abs(at), caption=caption, outside=True)
+        return Region(density, None, window, at, math.inf, caption=caption, fixed=True)
+    return Region(
+        density, None, window, -abs(at), abs(at), caption=caption, outside=True, fixed=True
+    )
 
 
 def _normal(x: float) -> float:
@@ -337,13 +385,14 @@ def calculate(name: str, data: str, values: dict[str, str], columns: Columns) ->
             rows = _interval(name, values, columns, by_list=by_list)
             return Result(Report(name, tuple(rows)), None)
         rows, region = _test(name, values, columns, by_list=by_list)
+        formula = LINEAR_FORMULA if name == "Linear Reg t-Test" else ""
     except (ArithmeticError, KeyError, TypeError) as error:
         raise ValueError(_ERROR) from error
     except ValueError as error:  # a density's own check carries a number, not a message
         if error.args and isinstance(error.args[0], str):
             raise
         raise ValueError(_ERROR) from error
-    return Result(Report(name, tuple(rows)), region)
+    return Result(Report(name, tuple(rows), formula=formula), region)
 
 
 def _test(
@@ -437,7 +486,8 @@ def _two_sample_spread(
 def _linear_reg_t(
     v: dict[str, str], columns: Columns, condition: str
 ) -> tuple[list[tuple[str, str]], Region]:
-    """β and rho: the slope of y=a+b·x tested against 0 (p. 142; the rows' order, AJ4)."""
+    """β and rho: the slope of y=a+b·x tested against 0 (p. 142); the rows end with the
+    slope's standard error SEb (check 5 AJ4)."""
     xs = [float(x) for x in _expanded(columns, v["xlist"], v.get("freq", "1"))]
     ys = [float(y) for y in _expanded(columns, v["ylist"], v.get("freq", "1"))]
     if len(xs) != len(ys):
@@ -460,7 +510,7 @@ def _linear_reg_t(
     t = b / (se / math.sqrt(sxx))
     r = sxy / math.sqrt(sxx * syy) if syy else math.nan
     rows = [("a", shown(a)), ("b", shown(b)), ("se", shown(se)), ("r", shown(r)),
-            ("r²", shown(r * r))]  # fmt: skip
+            ("r²", shown(r * r)), ("SEb", shown(se / math.sqrt(sxx)))]  # fmt: skip
     return _t_result((f"β&{RHO}{condition}", "0"), t, n - 2, condition, rows)
 
 
@@ -478,11 +528,10 @@ def _f_test(
     f = s1.sx**2 / s2.sx**2
     df1, df2 = s1.n - 1, s2.n - 1
     prob = _p_value(lambda x: densities.f_cdf(0, x, df1, df2), f, condition)
-    rows = [(f"σ1{condition}", "σ2"), ("F", shown(f)), ("prob", shown(prob)),
-            ("sx₁", shown(s1.sx)), ("sx₂", shown(s2.sx))]  # fmt: skip
-    if s1.listed:
+    rows = [(f"σ1{condition}", "σ2"), ("F", shown(f)), ("prob", shown(prob))]
+    if s1.listed:  # the means only from lists, before sx (ClassPad check 5 AJ5)
         rows += [("x̄₁", shown(s1.mean)), ("x̄₂", shown(s2.mean))]
-    rows += [("n₁", str(s1.n)), ("n₂", str(s2.n))]
+    rows += [("sx₁", shown(s1.sx)), ("sx₂", shown(s2.sx)), ("n₁", str(s1.n)), ("n₂", str(s2.n))]
     high = max(5.0, min(f * 1.5, 20.0))
     upper_side = condition == ">" or (condition == "≠" and densities.f_cdf(0, f, df1, df2) > 0.5)  # noqa: PLR2004
     lower, upper = (f, math.inf) if upper_side else (0.0, f)

@@ -11,11 +11,15 @@ import re
 
 # `sin⁻¹` and `arcsin` are one function; the catalog knows it by the typed name.
 _INVERSE_SPELLING = re.compile(r"(sin|cos|tan|sec|csc|cot)(h?)⁻¹")
+# ASCII spellings the device takes for a name that starts with a symbol: a typed `deltaList(`
+# runs ΔList and is shown as `ΔList(` (emulator run 12, AN8)
+_ASCII_SPELLINGS = {"deltalist": "δlist"}
 
 
 def canonical(name: str) -> str:
     """The key the catalog files a function under."""
-    return _INVERSE_SPELLING.sub(r"arc\1\2", name.casefold())
+    folded = name.casefold()
+    return _INVERSE_SPELLING.sub(r"arc\1\2", _ASCII_SPELLINGS.get(folded, folded))
 
 
 def is_builtin(name: str) -> bool:
@@ -29,8 +33,10 @@ def is_function_name(name: str) -> bool:
 
 
 def spelling(name: str) -> str | None:
-    """The Catalog's spelling of a built-in function typed in any case (`SOLVE` is `solve`)."""
-    return SPELLINGS.get(name.casefold())
+    """The Catalog's spelling of a built-in function typed in any case (`SOLVE` is `solve`,
+    `deltaList` is `ΔList`)."""
+    folded = name.casefold()
+    return SPELLINGS.get(_ASCII_SPELLINGS.get(folded, folded))
 
 
 SPELLINGS: dict[str, str] = {
@@ -73,7 +79,6 @@ SPELLINGS: dict[str, str] = {
     "csolve": "cSolve",
     "cumulativesum": "cumulativeSum",
     "czeros": "cZeros",
-    "deltalist": "deltaList",
     "delvoid": "delVoid",
     "derivative": "derivative",
     "desolve": "deSolve",
@@ -212,6 +217,7 @@ SPELLINGS: dict[str, str] = {
     "when": "when",
     "zeroes": "zeroes",
     "zeros": "zeros",
+    "δlist": "ΔList",
     "π": "Π",
     "σ": "Σ",
     "σint": "ΣInt",

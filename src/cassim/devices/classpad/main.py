@@ -67,6 +67,12 @@ def other_format(text: str) -> str:
     return "standard" if re.search(r"\d\.|\.\d", text) else "decimal"
 
 
+def copied(text: str) -> str:
+    """A result as Copy puts it on the clipboard: a matrix with commas between its rows,
+    `[[1,1,0,3],[0,1,-9/2,6]]` (check 5 AN9), which Main reads back as the same matrix."""
+    return text.replace("][", "],[") if text.startswith("[[") else text
+
+
 def _near_fraction(text: str) -> str:
     """A decimal result as the simple fraction it rounds (`0.66666666666667` is 2/3), so
     0.5⇄½ gives the fraction the decimal was; else the text as it is (the engine makes an
@@ -80,6 +86,12 @@ def _near_fraction(text: str) -> str:
     if near not in (0, value) and abs(near - value) <= Fraction(1, 10**12) * max(1, abs(value)):
         return f"{near.numerator}/{near.denominator}"
     return text
+
+
+def _replayable(entry: str) -> bool:
+    """Whether an entry can be worked out again for 0.5⇄½ without changing anything: it
+    stores, defines and deletes nothing, and has no random numbers."""
+    return not any(word in entry for word in ("⇒", ":=", "Define", "DelVar", "Clear", "rand"))
 
 
 @dataclass
@@ -242,10 +254,21 @@ class MainArea:
         if pair.error is not None or not pair.full:
             return
         kept = calculator.settings
-        change: dict[str, object] = {"format": other_format(pair.text)}
-        calculator.settings = basic_format.settings(change, base=kept)
+        wanted = other_format(pair.text)
+        source = f"({_near_fraction(pair.full)})"
+        if wanted == "standard" and source == f"({pair.full})" and _replayable(pair.entry):
+            # no simple fraction: the entry's own exact result, √2 for 1.414213562 (check 5
+            # P18), with `ans` the result above it as when it was first worked out
+            above = [p.full for p in self.pairs[:index] if p.error is None and p.full]
+            await calculator.set_ans(f"({above[-1]})" if above else None)
+            # only while the entry still gives the decimal shown: a variable may have changed
+            # since, or the entry be a change kept but never calculated (batch review)
+            again = await calculator.evaluate(pair.entry)
+            if again.error is None and (again.full or again.text) == pair.full:
+                source = pair.entry
+        calculator.settings = basic_format.settings({"format": wanted}, base=kept)
         try:
-            result = await calculator.evaluate(f"({_near_fraction(pair.full)})")
+            result = await calculator.evaluate(source)
         finally:
             calculator.settings = kept
         last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)

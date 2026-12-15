@@ -16,7 +16,7 @@ FUNCTIONS: dict[str, str] = {
     "colAugment": "colAugment(Matrix1,Matrix2)",
     "colDim": "colDim(Matrix)",
     "colNorm": "colNorm(Matrix)",
-    "deltaList": "ΔList(List)",
+    "ΔList": "ΔList(List)",
     "diag": "diag(List) or diag(squareMatrix)",
     "getDenom": "getDenom(Expr)",
     "getNum": "getNum(Expr)",

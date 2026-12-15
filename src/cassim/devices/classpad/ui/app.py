@@ -858,13 +858,17 @@ class ClassPadApp:
             self.device_menu_row.padding = ft.Padding.only(left=px(6))
             return
         shown: list[ft.Control] = list(self._app_menus())
+        # ✕ closes Statistics' graph window, the only way to (check 5 AH9); else greyed
+        closing = self.stat.close_graph if self.app_name == STAT_APP and self.stat.plot else None
+        ink = theme.screen_text if closing else theme.menu_disabled
         close = ft.Container(
-            ft.Text("✕", size=px(12), color=theme.menu_disabled),
+            ft.Text("✕", size=px(12), color=ink),
             width=px(18),
             height=px(16),
             alignment=ft.Alignment.CENTER,
-            border=ft.Border.all(1, theme.menu_disabled),
-            tooltip="Close: Main has one window here",
+            border=ft.Border.all(1, ink),
+            tooltip="Close the graph window" if closing else "Close: Main has one window here",
+            on_click=(lambda _: closing()) if closing else None,
         )
         self.device_menu_row.content = ft.Row(
             [
@@ -884,7 +888,10 @@ class ClassPadApp:
         )
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
         if (view := self._other_view()) is not None:
-            tools = [self._tool(t.label, t.act, icon=t.icon, text=t.text) for t in view.tools()]
+            tools = [
+                self._tool(t.label, self._gated_tool(t.label, t.act), icon=t.icon, text=t.text)
+                for t in view.tools()
+            ]
         elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
@@ -2715,6 +2722,9 @@ class ClassPadApp:
                 if item != "assistant"  # Alg: Assistant is not built
             },
         }
+        if (view := self._other_view()) is not None:  # its toolbar, and its own buttons
+            tools |= {t.label: t.act for t in view.tools() if t.act is not None}
+            tools |= view.lesson_taps()
         tool = tools.get(name)
         if tool is None:
             msg = f"nothing to tap named {name!r}"
@@ -2915,9 +2925,12 @@ class ClassPadApp:
             self._lesson_moved()
 
     def fill_field(self, name: str, text: str) -> None:
-        """Put `text` in the open dialog's field `name` (Show me, and Back's replay)."""
+        """Put `text` in the open dialog's field `name` (Show me, and Back's replay), or in
+        another application's box of that name (Financial's `PV`)."""
         form = self.screen_form
         if form is None:
+            if (view := self._other_view()) is not None:
+                view.fill(name, text)
             return
         form.set(name, text, focus=True)
         self._draw_screen_form()
@@ -3529,13 +3542,49 @@ class ClassPadApp:
     def menu_choices(
         self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
     ) -> list[ft.Control]:
-        """A device menu's items (another application's: Statistics)."""
-        return self._choices(choices, pick)
+        """A device menu's items (another application's: Statistics), each chosen past a
+        lesson's gate (`other_choice`)."""
+        return self._choices(choices, lambda action: self.other_choice(action, pick))
+
+    def other_choice(self, action: str, pick: Callable[[str], None]) -> None:
+        """An item of another application's menus (`action`), if a lesson open lets it: the
+        lesson knows it by its path of labels (`Calc`, `Regression`, `Linear Reg`)."""
+        gate, view = self.gate, self._other_view()
+        if gate is None or view is None:
+            pick(action)
+            return
+        path = menus.path_of(view.menu_model(), action)
+        if not gate.chose(path, types=action.startswith("insert:")):
+            self.refresh()
+            return
+        pick(action)
+        gate.ran()
+        self._lesson_moved()
+
+    def choose_other(self, path: tuple[str, ...]) -> None:
+        """Choose another application's menu item by its path (Show me, and Back's replay)."""
+        view = self._other_view()
+        if view is None:
+            msg = f"no application with a menu {path!r} is showing"
+            raise LookupError(msg)
+        self.other_choice(menus.action_at(view.menu_model(), path), view.menu)
+
+    def lesson_moved(self) -> None:
+        """Another application's typing changed what a lesson looks at."""
+        self._lesson_moved()
+
+    def _gated_tool(
+        self, label: str, act: Callable[[], object] | None
+    ) -> Callable[[], object] | None:
+        """Another application's toolbar button: past a lesson's gate when one is open."""
+        if act is None or self.gate is None:
+            return act
+        return lambda: self.tap_tool(label)
 
     def menu_shown(self, change: int) -> None:
         self._menu_shown(change)
 
-    def open_screen(
+    def open_screen(  # noqa: PLR0913 (the dialog, then its buttons and what they do)
         self,
         title: str,
         fields: tuple[Field, ...],
@@ -3543,10 +3592,20 @@ class ClassPadApp:
         *,
         elsewhere: Callable[[dict[str, str]], object] | None = None,
         hint: str = "",
+        buttons: tuple[str, ...] = (OK, CANCEL),
+        other: Callable[[str, ScreenForm], object] | None = None,
     ) -> ScreenForm:
         """A dialog on the device's screen, for another application (Statistics); `hint` is
-        a line above its boxes."""
-        form = self._open_screen(title, fields, check, elsewhere=elsewhere)
+        a line above its boxes; a button not OK or Cancel is `other`'s (a wizard's)."""
+        form = self._open_screen(
+            title,
+            fields,
+            check,
+            elsewhere=elsewhere,
+            buttons=buttons,
+            other=other,
+            lesson=self.gate is not None,
+        )
         if hint:
             form.hint = hint
             self._draw_screen_form()
@@ -3565,6 +3624,8 @@ class ClassPadApp:
         function = self.graph.named(name)
         function.kind, function.checked = Y_TYPE, True
         self.graph_rows[name][1].value = expression
+        if name == self.graph_line:  # on the device the selected line shows its 2D editor
+            self._load_graph_2d(expression)
         self.define_graph(name, expression)
 
     def _choices(
@@ -3624,6 +3685,7 @@ class ClassPadApp:
         if error:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         chosen = None if settings is None else basic_format.from_core(settings)
         await self._restore(chosen)
@@ -3720,7 +3782,10 @@ class ClassPadApp:
                 self._move_entry(arrows[name])
             else:
                 names = {"Backspace": kb.BACKSPACE, "Delete": kb.BACKSPACE, "ctrl+c": kb.COPY}
-                self._chosen_key(kb.Key(name, action=names.get(name, "")))
+                if name in names:
+                    self._chosen_key(kb.Key(name, action=names[name]))
+                elif len(name) == 1 and not self._chosen_key(kb.Key(name)) and entry.key(name):
+                    self._draw_entry()  # a typed key replaced the selected entry (P16)
         elif name in edits:
             self.edit_action(edits[name])
         elif name in ("ArrowUp", "ArrowDown") and not entry.editor.path:
@@ -4610,6 +4675,27 @@ class ClassPadApp:
         self.keyboard_name = name
         self.refresh()
 
+    def close_topmost(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
+        (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
+        the Tutorials box over the device (to its tab), then the soft keyboard. False when
+        none is open."""
+        form = self.screen_form
+        if form is not None:
+            before = (form.listing, len(form.alert))
+            self.form_key(Binding("escape"))
+            if self.screen_form is not form or (form.listing, len(form.alert)) != before:
+                return True
+        if self.type_palette_open:
+            self.toggle_type_palette()
+            return True
+        if self.tutorials.frame.tuck():
+            return True
+        if self.keyboard_panel.visible and self.app_name != MENU_APP:
+            self.toggle_keyboard()
+            return True
+        return False
+
     def toggle_keyboard(self) -> None:
         self.keyboard_panel.visible = not self.keyboard_panel.visible
         if self.app_name == GRAPH_APP:
@@ -4631,13 +4717,14 @@ class ClassPadApp:
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
             return
-        if (view := self._other_view()) is not None and view.press(pressed):
-            return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
             self.refresh()  # the panel says which key the step wants
             return
-        if pressed.action or not self._value_key(pressed.text):  # else Enter Value opened
+        view = self._other_view()
+        if view is not None and view.press(pressed):
+            pass  # another application's key (Statistics, Financial, ...)
+        elif pressed.action or not self._value_key(pressed.text):  # else Enter Value opened
             self._press(pressed)
         if gate is not None:
             gate.ran()
@@ -4801,9 +4888,11 @@ class ClassPadApp:
 
     def _move_caret(self, step: int) -> None:
         chosen = self._chosen()
-        if chosen is not None:  # ▶ (or ◀) on a selected entry: a cursor in it, at the end
+        if chosen is not None:  # ▶ on a selected entry: a cursor at its end; ◀ at its start (P15)
             if chosen[1] == ENTRY:
                 self.start_editing(chosen[0])
+                if step < 0:
+                    self._caret_home()
             return
         if self.two_d:
             self.line2d.move("left" if step < 0 else "right")
@@ -4814,6 +4903,15 @@ class ClassPadApp:
         caret = (start if step < 0 else end) if start != end else start + step
         self._set_entry(text, max(0, min(len(text), caret)))
         self.page.run_task(self._focus)
+
+    def _caret_home(self) -> None:
+        """Main's entry line with the cursor at its start (check 5 P15)."""
+        if self.line_input:
+            self._set_entry(self.entry.value or "", 0, field=self.entry)
+            self.page.run_task(self._focus)
+        else:
+            self.entry2d.editor.home()
+            self._draw_main_entry()
 
     def _move_entry(self, step: int) -> None:
         """▲ and ▼: change the entry above or below; below the last, a new entry. In the
@@ -4828,10 +4926,21 @@ class ClassPadApp:
         if self.busy or (self.app_name != MAIN_APP):
             return
         chosen = history_model.moved(self._chosen(), self.editing, len(self.area.pairs), step)
-        if self.editing is not None:  # the change is left: the entry stays as it was
-            self.editing = None
-            self._set_entry("", field=self.entry)
+        self._keep_change()
         self.choose(chosen)
+
+    def _keep_change(self) -> None:
+        """Leave the entry being changed with the change kept in the history but not
+        calculated: its result stays as it was, and a later EXE elsewhere does not work it out
+        (check 5 P14: `1+1` changed to `1+10`, then ▲ or ▼, shows `1+10` with the result 2).
+        An entry emptied by ⌫ keeps its old text (a guess)."""
+        if self.editing is None:
+            return
+        text = self.entry_text().strip()
+        if text:
+            self.area.pairs[self.editing].entry = text
+        self.editing = None
+        self._set_entry("", field=self.entry)
 
     # ---- the history's selection (the tutorials check, CT10, CT22, CT23, CT25) ----------------
 
@@ -4846,17 +4955,17 @@ class ClassPadApp:
         """Select a history entry or result (None: the entry line again)."""
         if self.busy:
             return
-        if chosen is not None and self.editing is not None:
-            self.editing = None
-            self._set_entry("", field=self.entry)
+        if chosen is not None:
+            self._keep_change()  # a tap on a result while an entry is changed (P14)
         self.chosen = chosen
         self.refresh()
 
     def _chosen_key(self, key: kb.Key) -> bool:
         """A key while a history entry or result is selected; False for one that acts as
         usual (the cursor keys, the keyboards, Settings). EXE calculates the pair again in its
-        place; ⌫ on an entry deletes it, leaving its line empty to type in; ⌫ on a result and
-        a typing key do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
+        place; ⌫ on an entry deletes it, leaving its line empty to type in; a typing key on an
+        entry replaces it (check 5 P16: False, so the key then types into it); ⌫ and a typing
+        key on a result do nothing (CT10, CT23); Clear and Esc go back to the entry line."""
         chosen = self._chosen()
         if chosen is None:
             return False
@@ -4871,8 +4980,13 @@ class ClassPadApp:
         elif action in (kb.CLEAR, kb.ESC):
             self.choose(None)
         elif action == kb.COPY:
-            self.shell.copy(pair.entry if part == ENTRY else pair.error or pair.text)
+            self.shell.copy(
+                pair.entry if part == ENTRY else pair.error or history_model.copied(pair.text)
+            )
         elif action:
+            return False
+        elif part == ENTRY:
+            self.start_editing(index, "")
             return False
         return True
 
@@ -4891,11 +5005,13 @@ class ClassPadApp:
 
     def convert_chosen(self) -> None:
         """0.5⇄½: the selected result as a fraction or a decimal, in its place; the Basic
-        Format stays (CT25). With nothing selected it does nothing."""
+        Format stays (CT25) and the selection goes, so a second press does nothing until ▲
+        selects it again (check 5 P18). With nothing selected it does nothing."""
         chosen = self._chosen()
         if chosen is None or chosen[1] != RESULT or self.busy:
             return
         self.busy = True
+        self.chosen = None
         self.refresh()
 
         async def convert() -> None:

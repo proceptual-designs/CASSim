@@ -10,6 +10,7 @@ from typing import Protocol, runtime_checkable
 import flet as ft
 
 from cassim import bundle, devices
+from cassim.app.back import BackButton
 from cassim.app.home import Home
 from cassim.app.shell import Shell
 from cassim.doc.share import PREFIX, unpack
@@ -105,6 +106,15 @@ class Application:
         )
         self.active: MountedApp | None = None
         self.home: Home | None = None
+        # Back on a phone, and the browser's (SDD-15 section 8.5): looked up when pressed, as the
+        # app or Home sets `close_topmost` when it starts.
+        self.back = BackButton(
+            page,
+            close_device=self._close_topmost,
+            leave=self.back_to_home,
+            say=self._say,
+        )
+        self.shell.back = self.back
 
     async def start(self) -> None:
         url = getattr(self.page, "url", "") or ""
@@ -122,6 +132,7 @@ class Application:
             await self.show_home()
         else:
             await self.open_device(selected)
+        await self.back.start()  # after the route has been read: the guard changes it
 
     async def open_device(self, device_id: str) -> None:
         if device_id not in self.available:
@@ -132,6 +143,7 @@ class Application:
         self.home = None
         self.page.on_resize = None  # Home's: a resize while the device starts must not redraw it
         self.page.controls.clear()
+        self._forget_back()
         device = devices.load(device_id)
         self.shell.select(device)
         ui = import_module(device.ui)
@@ -142,18 +154,40 @@ class Application:
         self.active = mounted
         # `app` chose the device; the device's own start() takes only its view options.
         await mounted.start(**{key: v for key, v in self.options.items() if key != "app"})
+        self.back.menus.watch(self.page)
 
     async def show_home(self) -> None:
         if self.active is not None:
             self.active.unmount()
             self.active = None
         self.shell.device = None
+        self._forget_back()
         self.home = Home(self.shell, lambda item: self.page.run_task(self.open_device, item))
         await self.home.start()
+        self.back.menus.watch(self.page)
+
+    def _forget_back(self) -> None:
+        """What Back could close belonged to the app or Home that is going."""
+        self.shell.close_topmost = lambda: False
+        self.back.menus.clear()
 
     def request_home(self) -> None:
         if self.bundle_name == "all" and self.active is not None:
             self.page.run_task(self.show_home)
+
+    def _close_topmost(self) -> bool:
+        return self.shell.close_topmost()  # the app's, set when it starts
+
+    def _say(self, text: str) -> None:
+        self.shell.say(text)
+
+    def back_to_home(self) -> bool:
+        """Back with nothing open in an app: Home, as the CASSim menu's Home does (the app saves
+        its work as it goes). False at Home, and in a single-app site, whose app is its Home."""
+        if self.bundle_name != "all" or self.active is None:
+            return False
+        self.request_home()
+        return True
 
 
 async def main(page: ft.Page, **options: object) -> None:
