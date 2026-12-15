@@ -612,11 +612,12 @@ def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape
 
 def _numbered(marks: list[float], scale: float) -> list[float]:
     """The marks that get a number: all but the one a scale step below 0; with more than
-    `_MOST_NUMBERS`, only the two `_END_NUMBER` marks in from the ends (check 5 P26)."""
+    `_MOST_NUMBERS`, only the two `_END_NUMBER` numbered marks in from the ends (check 5 P26;
+    [TBC] which ones when −1 is among them: here never −1, batch review)."""
     values = [t for t in marks if not math.isclose(t, -scale)]
     if len(values) <= _MOST_NUMBERS:
         return values
-    return [marks[_END_NUMBER], marks[-1 - _END_NUMBER]]
+    return [values[_END_NUMBER], values[-1 - _END_NUMBER]]
 
 
 def _number(value: float) -> str:

@@ -434,6 +434,16 @@ def test_a_wide_window_numbers_only_the_ends_of_its_x_axis() -> None:
     assert len(marks[0].points) == 2 * 40
 
 
+def test_a_wide_window_never_numbers_the_mark_below_the_origin() -> None:
+    """Batch review (FR-CPD-003): at x −3…20 (scale 1) only the end numbers are written, and
+    they are taken from the numbered marks, so −1 (where the origin's O sits) stays blank."""
+    window = Window(-3, 20, -4.6, 4.6)
+    layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_OFF))
+    texts = [s.text for s in layer.shapes if isinstance(s, Label) and s.size < 12]
+    assert texts[:2] == ["1", "18"]
+    assert "−1" not in texts
+
+
 def test_a_wide_window_draws_no_grid() -> None:
     """Check 5 P26 (FR-CPD-003): Grid Line is drawn in the default window (x −7.7…7.7) but
     not at x −20…20, scale 1 (the limit between them is [TBC])."""
