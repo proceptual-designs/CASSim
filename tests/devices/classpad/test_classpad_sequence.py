@@ -98,6 +98,31 @@ def test_fibonacci_table_of_example_0601(calculator: Calculator) -> None:
     }
 
 
+def test_sigma_display_adds_from_the_first_term(calculator: Calculator) -> None:
+    """ClassPad check 5 AK4: aₙ₊₁=aₙ+bₙ, a₀=1 and bₙ₊₁=n·aₙ, b₀=0 with Σdisplay On give the
+    columns n, aₙ, Σaₙ, bₙ, Σbₙ, the sums from a₀ and b₀ though the table starts at n = 1.
+    Example 0601 (AK3): the Σ column is plain running sums, 1, 2, 4, 7, 12."""
+    editor = editor_with(calculator, "aₙ+bₙ", (1, 0), sigma=True)
+    b = editor.recursive[1]
+    b.formula, b.ticked = "naₙ", True
+    b.values = [0.0, 0.0]
+    b.compiled = compiled(calculator, "naₙ")
+    assert table(editor) == {
+        "n": (1, 2, 3, 4, 5),
+        "aₙ": (1, 1, 2, 4, 10),
+        "Σaₙ": (2, 3, 5, 9, 19),
+        "bₙ": (0, 1, 2, 6, 16),
+        "Σbₙ": (0, 1, 3, 9, 25),
+    }
+    assert [c.name for c in editor.columns()] == ["n", "aₙ", "Σaₙ", "bₙ", "Σbₙ"]
+    editor = editor_with(calculator, "aₙ₊₁+aₙ", (1, 1), kind=model.KINDS[3], sigma=True)
+    assert table(editor)["Σaₙ"] == (1, 2, 4, 7, 12)
+    editor = editor_with(calculator, "n^2-2", (0, 0), tab=model.EXPLICIT, sigma=True, start=0)
+    assert table(editor)["ΣaₙE"] == (-2, -3, -1, 6, 20, 43)  # AK8
+    back = model.SequenceEditor.from_dict(json.loads(json.dumps(editor.to_dict())))
+    assert back.sigma
+
+
 def test_progression_of_difference_of_example_0604(calculator: Calculator) -> None:
     editor = editor_with(calculator, "2aₙ+1", (1, 0), kind=model.KINDS[1])
     editor.table = model.DIFFERENCE

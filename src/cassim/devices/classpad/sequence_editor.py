@@ -6,7 +6,10 @@ two-term types), each with its first terms under it (`a₀=0`); Explicit holds `
 to its End, and into the graph. Besides the ordered pair table the toolbar makes four tables
 that check a sequence's kind (UG p. 126): arithmetic adds `Dfrn` (aₙ - aₙ₋₁), geometric `Quot`
 (aₙ ÷ aₙ₋₁), progression of difference `Dfrn` and the `Quot` of the Dfrns, and Fibonacci
-`Sum` (aₙ₋₁ + aₙ); a first row with nothing before it is `Undefined`.
+`Sum` (aₙ₋₁ + aₙ); a first row with nothing before it is `Undefined`. With ◆ ▸ Σdisplay On each
+line's column is followed by `Σaₙ`, the running sum of its terms from the first term, a₀ or
+a₁, even when the table starts later (ClassPad check 5 AK4 and Example 0601: Σaₙ of
+1, 1, 2, 3, 5 is 1, 2, 4, 7, 12).
 
 A formula goes to the engine with its terms renamed (`aₙ`, `aₙ₊₁` to `seqa0`, `seqa1`) and
 comes back as one math source in n and the six terms (`compile_many_source`), so the table is
@@ -17,7 +20,8 @@ P10): `aₙ₊₁` Type `a₀`, `a₀=b₀=c₀=0`, nothing ticked; the table st
 Sequence Table Input takes any numbers; the table checks them when it is made ("Invalid Table
 Input Value" for Start 3, End 1), a Start of 1.5 starts it at n = 2, Start may be 0 and End
 2000 makes 2000 rows (ClassPad check 5 AK5). Guesses [TBC]: the check tables' columns when
-two lines are ticked (each line's after it); a negative Start, or an End past 9999 (CASSim's
+two lines are ticked (each line's after it, after its Σ column); an Explicit line's Σ summed
+from n = 0; a negative Start, or an End past 9999 (CASSim's
 own limit), is an Invalid Table Input Value; the graph's default window. Nothing here imports
 Flet or SymPy.
 """
@@ -174,6 +178,7 @@ class SequenceEditor:
     start: float = 1
     end: float = 5
     table: str = ORDERED
+    sigma: bool = False  # ◆ ▸ Σdisplay
 
     def lines(self, tab: str | None = None) -> list[Line]:
         return self.recursive if (tab or self.tab) == RECURSIVE else self.explicit
@@ -224,21 +229,45 @@ class SequenceEditor:
                     found[line.name][n] = _call(line.compiled, before, given)
         return found
 
+    def sums(self) -> dict[str, dict[int, float | None]]:
+        """Every line's running sums (Σdisplay): each term added to those before it, from the
+        first term (a₀ or a₁; n = 0 on the Explicit tab [TBC]); Undefined after an Undefined
+        term."""
+        terms = self.terms()
+        if self.tab == EXPLICIT:
+            last = max(self.ns(), default=0)
+            for line in self.explicit:
+                terms[line.name] = {n: _call(line.compiled, n, ()) for n in range(last + 1)}
+        found: dict[str, dict[int, float | None]] = {}
+        for name, values in terms.items():
+            total: float | None = 0.0
+            found[name] = sums = {}
+            for n in sorted(values):
+                value = values[n]
+                total = None if total is None or value is None else total + value
+                sums[n] = total
+        return found
+
     def columns(self) -> list[Column]:
-        """The table: n, then each ticked line's terms, and its check columns after it."""
+        """The table: n, then each ticked line's terms, its Σ column (Σdisplay On) and its
+        check columns after it."""
         ns = self.ns()
         table = [Column("n", tuple(float(n) for n in ns))]
         terms = self.terms()
+        sums = self.sums() if self.sigma else {}
         for line in self.ticked():
             values = [terms[line.name].get(n) for n in ns]
-            table.append(Column(self.column_name(line), tuple(values)))
+            name = self.column_name(line)
+            table.append(Column(name, tuple(values)))
+            if self.sigma:
+                table.append(Column("Σ" + name, tuple(sums[line.name].get(n) for n in ns)))
             table.extend(_checks(self.table, values))
         return table
 
-    def points(self) -> list[tuple[int, list[tuple[float, float]]]]:
-        """Each ticked line's (n, term) points, those that are real numbers, with the line's
-        number (1 for a, 2 for b, 3 for c: its colour)."""
-        terms = self.terms()
+    def points(self, *, sigma: bool = False) -> list[tuple[int, list[tuple[float, float]]]]:
+        """Each ticked line's (n, term) points, or with `sigma` its (n, Σ) points, those that
+        are real numbers, with the line's number (1 for a, 2 for b, 3 for c: its colour)."""
+        terms = self.sums() if sigma else self.terms()
         found = []
         for line in self.ticked():
             pairs = [(float(n), terms[line.name].get(n)) for n in self.ns()]
@@ -255,6 +284,7 @@ class SequenceEditor:
             "start": self.start,
             "end": self.end,
             "table": self.table,
+            "sigma": self.sigma,
         }
 
     @classmethod
@@ -269,6 +299,7 @@ class SequenceEditor:
             start=start,
             end=end,
             table=str(raw.get("table")) if raw.get("table") in TABLE_KINDS else ORDERED,
+            sigma=raw.get("sigma") is True,
         )
         for tab in TABS:
             kept = raw.get(tab.lower())

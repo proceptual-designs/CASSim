@@ -64,7 +64,11 @@ def _menus(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
             "◆",
             (
                 *tables,
-                Choice("Σdisplay", rule=True),
+                Choice(
+                    "Σdisplay",
+                    rule=True,
+                    items=(Choice("On", "sigma:on"), Choice("Off", "sigma:off")),
+                ),
                 Choice("Set Sequence"),
                 Choice("Clear Sheet", "clear_sheet"),
                 Choice("Table to List", rule=True),
@@ -229,7 +233,7 @@ class SequenceView:
         ticked = self.editor.ticked()
         column = self.cursor.column
         if 0 < column < len(table):  # a term's cell: its line's formula over the heads (UG p. 125)
-            name = table[column].name[0]
+            name = table[column].name.lstrip("Σ")[0]
             line = next((line for line in ticked if line.name == name), None)
             if line is not None:
                 function = (
@@ -437,6 +441,8 @@ class SequenceView:
             editor.table = rest
             self.make_table()
             return
+        elif verb == "sigma":  # Σdisplay: each line's running sums beside it (check 5 AK4)
+            editor.sigma = rest == "on"
         elif action == "clear_all":
             self._clear(model.TABS)
         elif action == "clear_sheet":
