@@ -122,7 +122,7 @@ def test_formulas_work_out_and_follow_their_cells() -> None:
     type_cell(app, "B3", "3")
     assert shown(app, "B5") == "3"
     type_cell(app, "C1", "=B1/B3")
-    assert shown(app, "C1") == "2/3"
+    assert shown(app, "C1") == "0.666667"  # a decimal (ClassPad check 5 AL10)
     type_cell(app, "D1", "2^3")  # a text cell: text
     assert (shown(app, "D1"), app.sheet.sheet.cell((3, 0)).value) == ("2^3", None)
     app.sheet.cursor.go((3, 0))
@@ -515,3 +515,18 @@ def test_count_counts_every_cell_and_sum_leaves_blanks_out() -> None:
     type_cell(app, "C2", "=sum(A4:B5)")
     type_cell(app, "C3", "=A9")
     assert [shown(app, n) for n in ("C1", "C2", "C3")] == ["5", "8", "0"]
+
+
+def test_a_result_that_is_not_whole_shows_as_a_decimal() -> None:
+    """ClassPad check 5 AL10 and AL9: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, not 7/3; a
+    formula that uses it keeps the exact value."""
+    app = opened()
+    for name, entry in (("B1", "2"), ("B2", "4"), ("B3", "1")):
+        type_cell(app, name, entry)
+    type_cell(app, "B5", "=mean(B1:B3)")
+    type_cell(app, "C5", "=B5+8")
+    type_cell(app, "D5", "=B5*3")
+    type_cell(app, "E5", "=x/3")
+    assert [shown(app, n) for n in ("B5", "C5", "D5")] == ["2.33333", "10.3333", "7"]
+    assert shown(app, "E5") != "0.333333"  # not a number: as the engine gives it
+    assert model.decimal(1 / 3e7) == "3.33333ᴇ-8"

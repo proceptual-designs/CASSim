@@ -423,6 +423,17 @@ def cell_at(cursor: SheetCursor, x: float, y: float, scale: float = 1.0) -> Key 
     return key if key[0] < COLUMNS and key[1] < ROWS else None
 
 
+def decimal(value: float) -> str:
+    """A worked-out number that is not whole, as a cell shows it: a decimal to six significant
+    figures (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, and a sum 10.3333),
+    `ᴇ` for the very large or small [TBC whether the column's width sets the figures]."""
+    text = f"{value:.6g}"
+    if "e" in text:
+        mantissa, _, exponent = text.partition("e")
+        return f"{mantissa}ᴇ{int(exponent)}"
+    return text
+
+
 def fitted(text: str, room: int) -> str:
     """A cell's text cut to its column, with `…` [TBC] AL6."""
     return text if len(text) <= room else text[: max(1, room - 1)] + "…"

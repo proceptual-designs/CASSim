@@ -11,6 +11,7 @@ again, as switching to the app does (p. 227).
 from __future__ import annotations
 
 import contextlib
+import math
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -511,7 +512,7 @@ class SpreadsheetView:
             elif len(result.text) > 1 and result.text[0] == result.text[-1] == '"':
                 cell.shown, cell.value = result.text[1:-1], None  # a string shows as text
             else:
-                cell.shown, cell.value = result.text, result.full or result.text
+                cell.shown, cell.value = _shown(result.text), result.full or result.text
         self.host.refresh()
 
     # ---- the menus -----------------------------------------------------------------------------
@@ -768,6 +769,16 @@ class SpreadsheetView:
         self.cursor = model.SheetCursor()
         self._load_line()
         await self.recalculate_now()
+
+
+def _shown(text: str) -> str:
+    """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
+    2.33333; the toolbar's fraction button is not built), anything else as it is. The cell
+    keeps the exact value for the formulas that use it."""
+    value = stats.number(text)
+    if value is None or not math.isfinite(value) or value == int(value):
+        return text
+    return model.decimal(float(value))
 
 
 def _items(text: str) -> list[str] | None:
