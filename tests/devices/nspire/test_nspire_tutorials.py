@@ -16,6 +16,7 @@ from cassim.device.templates import Kind
 from cassim.devices.nspire import keymap, lessons
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.ui import tutorials
+from cassim.devices.nspire.ui.app import App
 from cassim.devices.nspire.ui.layout import MARGIN, STATUS_H, handheld_width, physical_ratio
 from cassim.devices.nspire.ui.state import Mode
 
@@ -870,3 +871,115 @@ def test_stat_r_is_chosen_from_the_var_list_after_the_regression_on_the_sheet() 
     labels = [row.label for row in menu.view().rows]
     app.state.run_action("menu_pick", f"0:{labels.index('stat.r')}")
     assert run.entry() == "stat.r"
+
+
+def _regression(width: int = 1200, height: int = 800) -> tuple[App, lessons.LessonRun]:
+    app, _ = handheld_app(width, height)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("linear-regression")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    return app, run
+
+
+def test_a_tap_on_the_cell_the_arrows_lead_to_does_the_step() -> None:
+    """FR-TUT-003 (Simon's tester, Pixel 6, 2026-12-16): in Fit a line to two lists, step 1
+    is "Press [▶] twice, or tap cell C1": a tap on C1 was refused ("Not that key: try ▶").
+    A tap on the cell the step's arrows lead to does the step; a tap elsewhere is refused with
+    the hint, and the cursor stays."""
+    app, run = _regression()
+    session = run.session
+    assert "tap cell C1" in session.lesson.steps[0].say
+    sheet = app.state.sheet
+    assert sheet is not None
+    assert sheet.cursor == (0, 1)  # A1
+    assert run.route_cell() == (2, 1)  # C1
+    app.state.run_action("sheet_tap", "1,1")  # B1: refused
+    assert session.step == 0
+    assert sheet.cursor == (0, 1)
+    assert session.hint == "Press [▶]."
+    app.press("right")  # one ▶, then the tap on C1 does the rest
+    assert run.route_cell() == (2, 1)
+    app.state.run_action("sheet_tap", "2,1")
+    assert sheet.cursor == (2, 1)
+    assert session.step == 1
+    assert session.hint == ""
+    assert run.route_cell() is None  # the next step is a menu: no tap does it
+
+
+def test_a_tap_on_the_cell_tucks_the_box_on_a_phone_and_a_wrong_one_says_why() -> None:
+    """SDD-17 section 3.3: on a phone the tap is the student's act, so the box tucks away;
+    a wrong cell shows the hint on the tab."""
+    app, run = _regression(412, 860)
+    app.page.overlay = []  # ty: ignore[invalid-assignment]
+    frame = app.tutorials.frame
+    app.state.run_action("sheet_tap", "3,4")
+    app.refresh()
+    assert not frame.revealed
+    assert texts(frame.tab)[:2] == ["Not that key: try", "▶"]
+    frame.hint_over()
+    app.state.run_action("sheet_tap", "2,1")
+    app.refresh()
+    assert run.session.step == 1
+    assert texts(frame.tab) == ["Step 1 done · tap for step 2"]
+
+
+def test_a_wrong_submenu_shows_the_key_back_and_a_hint() -> None:
+    """FR-TUT-003 (Simon's tester, Pixel 6, 2026-12-16): at "menu ▸ 4 Statistics ▸ 1 Stat
+    calculations", the student opened 2 Insert: the chip said "Stat calculations", as if the
+    right submenu were open, and there was no hint. The chip now names the key that goes back
+    (◀, which glows), the hint says so, and once back the chip names the right item again."""
+    app, run = _regression()
+    session = run.session
+    for act in session.lesson.steps[0].do:
+        run.perform(act)
+    assert session.step == 1
+    app.press("menu")
+    app.refresh()
+    menu = app.state.menu
+    assert menu is not None
+    wanted = session.next_act
+    assert isinstance(wanted, lessons.Menu)
+    target = session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target).endswith("Statistics")
+    keys = menu.keys()
+    wrong = next(
+        n
+        for n, item in enumerate(menu.level.item.items)
+        if item.items and item.label != wanted.path[0]
+    )
+    app.press(keys[wrong].lower())
+    app.refresh()
+    assert len(menu.levels) == 2  # the wrong submenu is open
+    assert run.wrong_menu()
+    assert app.tutorials.target_text(target) == "Back: ◀"
+    assert app.tutorials.glowing() == "left"
+    assert session.hint.startswith("Not that menu: press [◀] to go back")
+    assert "Not that menu" in " ".join(texts(app.tutorials.box))
+    app.press("left")
+    app.refresh()
+    assert not run.wrong_menu()
+    assert session.hint == ""
+    assert app.tutorials.target_text(target).endswith("Statistics")
+    app.press(app.tutorials.target_text(target).split()[0].lower())  # 4 Statistics
+    app.refresh()
+    assert not run.wrong_menu()
+    assert app.tutorials.target_text(target).endswith("Stat calculations")
+
+
+def test_the_next_chip_names_ctrl_right_by_its_face() -> None:
+    """FR-TUT-004 (Simon's tester): the step "Press [ctrl] then [▶]" showed "ctrl right"."""
+    app, run = _regression()
+    session = run.session
+    while session.next_act != lessons.Key("ctrl+right"):
+        act = session.next_act
+        assert act is not None
+        run.perform(act)
+        run.settled()
+    target = session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target) == "ctrl ▶"
+    app.press("enter")  # refused: the hint's keycaps are the faces too
+    assert session.hint == "Press [ctrl] then [▶]."

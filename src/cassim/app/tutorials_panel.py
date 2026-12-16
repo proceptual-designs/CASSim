@@ -397,6 +397,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         top.append(ft.Row([text("Speed", size=12, muted=True), *speeds], spacing=4))
     body: list[ft.Control]
     foot: list[ft.Control]
+    pinned: list[ft.Control] = []  # under the words, never scrolled away: what to press next
     if session is None:
         body = [
             text(lesson.problem),
@@ -418,7 +419,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
             button("End test", actions.stop),
         ]
     else:
-        body = _step(session, actions, look, text, button)
+        body, pinned = _step(session, actions, look, text, button)
         foot = [
             button("Back", actions.back),
             button("Restart", actions.restart),
@@ -443,7 +444,8 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
     return ft.Column(
         [
             *top,
-            ft.Column(body, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True),
+            ft.Column(body, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True, data="words"),
+            *pinned,
             ft.Row(foot, spacing=0, wrap=True),
         ],
         spacing=10,
@@ -457,12 +459,16 @@ def _step(
     look: Look,
     text: Callable[..., ft.Text],
     button: Callable[..., ft.Control],
-) -> list[ft.Control]:
-    """A lesson in Guide me or Show me: the step, why, what glows, what the screen should show."""
+) -> tuple[list[ft.Control], list[ft.Control]]:
+    """A lesson in Guide me or Show me: the step, why and what the screen should show, which
+    scroll in the box; then what glows next and a refused act's hint, which stay in view under
+    them (Simon's tester, 2026-12-16: a step with a long why pushed the Next row out of a
+    phone's box)."""
     theme, target_text, expected, width = look.theme, look.target_text, look.expected, look.width
     total = len(session.lesson.steps)
     step = session.current
     body: list[ft.Control]
+    pinned: list[ft.Control] = []
     if step is None:
         body = [text("Lesson complete", size=15, bold=True), text("All steps done.")]
     else:
@@ -474,7 +480,7 @@ def _step(
             body.append(text(step.why, size=12, muted=True))
         target = session.target()
         if target is not None:
-            body.append(
+            pinned.append(
                 ft.Row(
                     [
                         text("Next", size=12, muted=True),
@@ -489,7 +495,8 @@ def _step(
                             border_radius=6,
                             padding=ft.Padding.symmetric(horizontal=8, vertical=2),
                         ),
-                    ]
+                    ],
+                    data="next",
                 )
             )
         if session.waiting is Waiting.RESULT:
@@ -518,8 +525,8 @@ def _step(
                 ),
             ]
     if session.hint:
-        body.append(words(session.hint, theme, size=12, color=theme.warning))
-    return body
+        pinned.append(words(session.hint, theme, size=12, color=theme.warning))
+    return body, pinned
 
 
 def strip(shown: Shown, look: Look) -> list[ft.Control]:
@@ -805,6 +812,10 @@ class Frame:
         self._back_after = False
         if self.revealed and self.session is not None:  # the student sees where the lesson is
             self._seen_step, self._hint, self._notice = self.session.step, ("", ""), ""
+        # The tab is said again: a notice the student has seen in the box is spent, so tucking
+        # the box again shows the step and its Next chip (Simon's tester, 2026-12-16: "Step 2
+        # done · tap for step 3" stayed after step 3 had been seen)
+        self._draw_tab()
         self._slide()
 
     def screen_busy(self, busy: bool) -> None:

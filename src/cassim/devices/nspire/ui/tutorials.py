@@ -45,6 +45,9 @@ GAP = panel.GAP
 EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
 KEYPAD_NAMES = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
+# The Next chip while the student is in a submenu off the step's path (2 Insert, when the step
+# goes through 4 Statistics): the key that goes back a level (Simon's tester, 2026-12-16)
+BACK_CHIP = f"Back: {lessons.key_face('left')}"
 
 
 def _next_item(menu: MenuState, path: tuple[str, ...]) -> str:
@@ -198,6 +201,8 @@ class Tutorials:
         match act:
             case Menu(path) if state.menu is None or not state.menu.open:
                 text = lessons.menu_key(state, path)
+            case Menu() if run is not None and run.wrong_menu():
+                text = BACK_CHIP  # a submenu off the step's path: the key that goes back
             case Menu(path):  # the menu is open: only the next item to choose
                 assert state.menu is not None
                 text = _next_item(state.menu, path)
@@ -211,8 +216,8 @@ class Tutorials:
                 text = f"{panel.short_label(name, 12)}: {value}"
             case Tap(name):
                 text = name
-            case Key(name):
-                text = name.replace("+", " ")
+            case Key(name):  # the key's face, as the keypad shows it: ▶, "ctrl ▶"
+                text = lessons.key_text(name)
             case _:
                 text = str(act)
         return text
@@ -229,7 +234,8 @@ class Tutorials:
             case Menu(path):
                 state = self.app.state
                 if state.menu is not None and state.menu.open:
-                    return ""
+                    assert run is not None
+                    return "left" if run.wrong_menu() else ""  # back out of a wrong submenu
                 return lessons.menu_key(state, path)
             case Type():
                 assert run is not None

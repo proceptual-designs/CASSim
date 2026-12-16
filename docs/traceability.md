@@ -284,7 +284,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-TUT-001 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py` and 5 more |
 | FR-TUT-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-TUT-003 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 5 more |
-| FR-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 3 more |
+| FR-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 4 more |
 | FR-TUT-005 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 6 more |
 | FR-TUT-006 | Must | `tests/device/test_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py`, `tests/devices/scientific/test_scientific_tutorials.py` |
 | FR-TUT-007 | Should | `tests/app/test_back.py`, `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py` and 2 more |

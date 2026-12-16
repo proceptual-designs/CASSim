@@ -80,6 +80,14 @@ _DEVICE_CHARS = {"*": "×", "-": "−"}
 # keyboard's tabs never reach the gate.
 _QUIET = frozenset({Key("CAPS"), Key("Keyboard")})
 _KEY_LABELS = {"backspace": "⌫"}  # a lesson's key names that the device labels otherwise
+
+
+def key_text(name: str) -> str:
+    """A lesson's key name as the Next chip and the hints say it: the key's face (Cauchy's
+    lessons name most keys by their faces already: EXE, ▶)."""
+    return _KEY_LABELS.get(name, name)
+
+
 # The soft keyboards Guide me looks on for a typing step's next character or word, in order
 # (the Catalog is a list, not keys)
 _BOARDS = tuple(
@@ -284,6 +292,7 @@ class LessonRun:
     def __init__(self, app: ClassPadApp, lesson: Lesson, mode: Mode = Mode.GUIDE) -> None:
         self.app = app
         self.session = Session(lesson, self, mode)
+        self.session.key_face = key_text  # the hints name a key by its face, as the chip does
         self._act: Act = Key(ESCAPE)
         self._verdict = Verdict.HARMLESS
         self._types = False
@@ -775,8 +784,8 @@ class Tutorials:
             case Type():
                 label = self._typing(target)[1]
                 return label if len(label) > 1 else _DEVICE_CHARS.get(target.char, target.char)
-            case Key(name) | Tap(name):
-                return name
+            case Key(name) | Tap(name):  # a key by its face, as the keypad shows it (⌫)
+                return key_text(name)
             case Soft(tab, label):
                 return f"{tab} ▸ {label}"
             case Fill(name, text):

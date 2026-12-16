@@ -1750,7 +1750,7 @@
       },
       "steps": [
         {
-          "say": "The marks are in column A. Press [▶] to move to column B.",
+          "say": "The marks are in column A. Press [▶], or tap cell B1, to move to column B.",
           "do": [{"key": "right"}],
           "why": "The results fill two columns to the right of the cursor."
         },
@@ -1867,7 +1867,7 @@
       },
       "steps": [
         {
-          "say": "The hours are in column A and the scores in column B. Press [▶] twice to move to column C.",
+          "say": "The hours are in column A and the scores in column B. Press [▶] twice, or tap cell C1, to move to column C.",
           "do": [{"key": "right"}, {"key": "right"}],
           "why": "The results are written in the columns to the right of the cursor, so they must not land on the data."
         },

@@ -65,13 +65,18 @@ def literal(text: str) -> str:
     return re.sub(r"([\[\]\\])", r"\\\1", text)
 
 
-def key_marks(name: str) -> str:
-    """A key's name marked as one ("[enter]"); a chord such as `ctrl+enter` is pressed one key
-    then the other, as on the handheld ("[ctrl] then [enter]")."""
+def key_parts(name: str) -> list[str]:
+    """The keys of a lesson's key name, in the order they are pressed: `ctrl+right` is two,
+    `+` alone (the plus key) one."""
     parts = name.split("+")
-    if len(parts) == 1 or not all(parts):  # "+" alone is the plus key
-        return f"[{literal(name)}]"
-    return " then ".join(f"[{literal(part)}]" for part in parts)
+    return [name] if len(parts) == 1 or not all(parts) else parts
+
+
+def key_marks(name: str, face: Callable[[str], str] | None = None) -> str:
+    """A key's name marked as one ("[enter]"); a chord such as `ctrl+enter` is pressed one key
+    then the other, as on the handheld ("[ctrl] then [enter]"). `face` gives the face each key
+    shows on the keypad (`right` is `▶`), so the words name the key the student sees."""
+    return " then ".join(f"[{literal(face(part) if face else part)}]" for part in key_parts(name))
 
 
 # ---- what a step may ask for --------------------------------------------------------------------
@@ -423,9 +428,13 @@ class Session:
         self.hint = ""
         self.passed: bool | None = None  # Test me: the last Check's answer
         self._differs = False
+        self._took_route = False  # the act let through by `took_route` has not yet run
         # Told of every act the gate judges, with its verdict: the Tutorials box over a phone's
         # screen tucks itself away at a key (SDD-17 section 3.3)
         self.on_act: Callable[[Act, Verdict], None] | None = None
+        # The face a key shows on the device's keypad, for the hints' words: a lesson names the
+        # Nspire's ▶ `right` (SDD-17 section 3.4); a device whose names are its faces leaves it
+        self.key_face: Callable[[str], str] | None = None
 
     # -- where it is ----------------------------------------------------------------------------
 
@@ -494,13 +503,23 @@ class Session:
         self.hint = self._hint_for(wanted)
         return Verdict.REFUSED
 
+    def took_route(self, act: Act) -> Verdict:
+        """`act` does what the rest of the step's route does, by another way the device has
+        judged (a tap on the spreadsheet cell the step's arrows lead to): it runs, and when it
+        has (`acted`) the route is done. `on_act` hears of it as the step's next act."""
+        self.hint = ""
+        self._took_route = True
+        if self.on_act is not None:
+            self.on_act(act, Verdict.NEXT)
+        return Verdict.NEXT
+
     def _hint_for(self, wanted: Act | None) -> str:
         hint = "Wait for the answer."
         match wanted:
             case Key(name):
-                hint = f"Press {key_marks(name)}."
+                hint = f"Press {key_marks(name, self.key_face)}."
             case Soft(tab, label):
-                hint = f"On the {tab} keyboard, press {key_marks(label)}."
+                hint = f"On the {tab} keyboard, press {key_marks(label, self.key_face)}."
             case Menu(path):
                 hint = "Choose " + literal(" ▸ ".join(path)) + " from the menu."
             case Type(text):
@@ -520,10 +539,14 @@ class Session:
         route on; then the step is finished if its outcome holds."""
         if self.mode is Mode.TEST or self.finished:
             return
+        took, self._took_route = self._took_route, False
         if act == Key(ESCAPE) and verdict is not Verdict.NEXT:
             self.done_acts = 0
             return
-        if verdict is Verdict.NEXT and not isinstance(act, Type):
+        step = self.lesson.steps[self.step]
+        if verdict is Verdict.NEXT and took:
+            self.done_acts = len(step.do)
+        elif verdict is Verdict.NEXT and not isinstance(act, Type):
             self.done_acts += 1
         self.settled()
 

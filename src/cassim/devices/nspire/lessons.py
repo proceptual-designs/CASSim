@@ -39,6 +39,7 @@ from cassim.device.lessons import (
     Tap,
     Type,
     Verdict,
+    key_parts,
     literal,
     plain,
     same_entry,
@@ -48,7 +49,7 @@ from cassim.device.templates import Kind
 from cassim.device.tutorial_check import Vocabulary, play_route
 from cassim.device.tutorial_check import check_tutorial as check
 from cassim.devices.nspire.document import Document
-from cassim.devices.nspire.keymap import HANDHELD
+from cassim.devices.nspire.keymap import HANDHELD, KEYPAD, KEYPAD_QWERTY
 from cassim.devices.nspire.pages import (
     PageKind,
     graph_analyze,
@@ -58,10 +59,11 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
-from cassim.devices.nspire.pages.spreadsheet import letter, load, spreadsheet_of
+from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, letter, load, spreadsheet_of
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 from cassim.sheet import refs
+from cassim.sheet.refs import COLUMNS, ROWS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -95,6 +97,9 @@ _POINT_TOLERANCE = 1e-3  # a graph's found point, as the screen shows it to 3 fi
 # A slider's step arrows, which a lesson taps (`Tap("Slider ▶")`): the first slider on the
 # Graphs page one step up or down. Dragging its track is another way to the same value.
 SLIDER_TAPS = {"Slider ▶": 1, "Slider ◀": -1}
+# The arrow keys' moves of a spreadsheet's cursor (column, row): a step made of them is also done
+# by a tap on the cell they lead to (Simon's tester, 2026-12-16: a tap on C1 was refused)
+_ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 
 
 def key_name(binding: Binding) -> str:
@@ -106,6 +111,31 @@ def key_name(binding: Binding) -> str:
     if binding.action == "insert" and len(binding.arg) == 1:
         return binding.arg  # a digit or letter key types itself
     return f"{binding.action}:{binding.arg}" if binding.arg else binding.action
+
+
+# The face each keypad key shows, by the name a lesson gives it: `right` is ▶, `templates` ▦.
+# The chips and hints name a key by its face, as the keypad draws it (Simon's tester, 2026-12-16:
+# the Next chip said "ctrl right" for ctrl ▶).
+_FACES = {
+    key.name: key.label
+    for row in (*KEYPAD, *KEYPAD_QWERTY)
+    for key in row
+    if key.name and key.label
+}
+_LESSON_KEYS = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
+
+
+def key_face(name: str) -> str:
+    """The face of the keypad key a lesson calls `name` (one key, not a chord): `right` is ▶;
+    a name no key has is itself."""
+    name = _LESSON_KEYS.get(name, name)
+    return _FACES.get(name, name)
+
+
+def key_text(name: str) -> str:
+    """A lesson's key name as the Next chip says it: each key's face, a chord's keys with a
+    space between them (`ctrl+right` is "ctrl ▶")."""
+    return " ".join(key_face(part) for part in key_parts(name))
 
 
 def key_binding(name: str) -> Binding:
@@ -436,6 +466,7 @@ class LessonRun:
     def __init__(self, state: AppState, lesson: Lesson, mode: Mode = Mode.GUIDE) -> None:
         self.state = state
         self.session = DialogSession(lesson, self, mode)
+        self.session.key_face = key_face
         self._binding = Binding("escape")  # the binding being judged
         self._verdict = Verdict.HARMLESS
         self._act: Act = Key("esc")
@@ -463,8 +494,57 @@ class LessonRun:
         if isinstance(wanted, Type) and self._typing_list(binding):
             self._verdict = Verdict.HARMLESS  # a list to choose what types from (π▸, trig)
             return True
+        cell = self.route_cell()
+        if cell is not None and binding == Binding("sheet_tap", f"{cell[0]},{cell[1]}"):
+            # a tap on the cell the step's arrows lead to: the same outcome by another way
+            self._act = Tap(f"cell {letter(cell[0]).upper()}{cell[1]}")
+            self._verdict = self.session.took_route(self._act)
+            return True
         self._verdict = self.session.allow(self._act)
         return self._verdict is not Verdict.REFUSED
+
+    def route_cell(self) -> tuple[int, int] | None:
+        """The spreadsheet cell (column, row) the rest of the step's route moves the cursor to,
+        when the rest is arrow keys on a Lists & Spreadsheet page that is not editing a cell
+        ("Press ▶ twice": C1 from A1); None otherwise. Guide me only."""
+        session, sheet = self.session, self.state.sheet
+        step = session.current
+        if (
+            step is None
+            or session.mode is not Mode.GUIDE
+            or sheet is None
+            or sheet.editing is not None
+            or sheet.dialogs
+            or sheet.mode is not None
+            or self._menu_open()
+        ):
+            return None
+        rest = step.do[session.done_acts :]
+        if not rest or not all(isinstance(act, Key) and act.name in _ARROWS for act in rest):
+            return None
+        column, row = sheet.cursor
+        for act in rest:
+            assert isinstance(act, Key)
+            across, down = _ARROWS[act.name]
+            if down < 0 and row == NAME_ROW:
+                return None  # up from a column's name selects the column: no cell
+            column = min(max(column + across, 0), COLUMNS - 1)
+            row = min(max(row + down, NAME_ROW), ROWS)
+        return column, row
+
+    def wrong_menu(self) -> bool:
+        """Whether the student has opened a submenu off the step's menu path (2 Insert, when the
+        step goes through 4 Statistics): the Next chip then names the key that goes back, and the
+        gate's hint says so (Simon's tester, 2026-12-16). A menu another opens (Data &
+        Statistics' Add X variable) starts a level of the path, so any open level whose name is
+        not on the path is off it."""
+        wanted, menu = self.session.next_act, self.state.menu
+        if self.session.mode is not Mode.GUIDE or not isinstance(wanted, Menu):
+            return False
+        if menu is None or not menu.open:
+            return False
+        on_path = wanted.path[:-1]
+        return any(level.item.label not in on_path for level in menu.levels[1:])
 
     def _typing_list(self, binding: Binding) -> bool:
         """Whether `binding` opens a list a typing step's text may be chosen from (the π▸ key's
@@ -519,6 +599,22 @@ class LessonRun:
 
     def ran(self, binding: Binding) -> None:
         self.session.acted(self._act, self._verdict)
+        if self._verdict is not Verdict.REFUSED and self.wrong_menu():
+            self._off_the_menu_path()
+
+    def _off_the_menu_path(self) -> None:
+        """A key took the student into a submenu off the step's path: the hint says to go back,
+        and `on_act` hears of it as of a refused act, so the tucked tab says it too."""
+        session, wanted = self.session, self.session.next_act
+        assert isinstance(wanted, Menu)
+        back = key_face("left")
+        session.hint = (
+            f"Not that menu: press [{back}] to go back, then choose "
+            + literal(" ▸ ".join(wanted.path))
+            + "."
+        )
+        if session.on_act is not None:
+            session.on_act(self._act, Verdict.REFUSED)
 
     def latched(self) -> None:
         """[ctrl] or [shift] waits for the next key, so it is never refused; a hint left by a

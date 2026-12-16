@@ -164,10 +164,17 @@ def test_a_step_shows_what_to_do_why_what_is_next_and_the_expected_screen() -> N
     calc.line = "1+2"
     session.settled()
     said = texts(built(shown))
-    assert said[5:9] == ["Step 2 of 2", "Press enter.", "Next", "enter"]
-    assert said[9:11] == ["The screen should then show", "3"]
+    # What is next stays under the words, which scroll above it (the expected screen too)
+    assert said[5:11] == [
+        "Step 2 of 2",
+        "Press enter.",
+        "The screen should then show",
+        "3",
+        "Next",
+        "enter",
+    ]
     session.allow(Key("9"))
-    assert "Press enter." in texts(built(shown))[11:]  # the hint, under the step, its key a cap
+    assert "Press enter." in texts(built(shown))[11:]  # the hint, under Next, its key a cap
     calls: list[object] = []
     found = buttons(built(shown, calls))
     for label in ("Back", "Restart", "End"):
@@ -304,13 +311,15 @@ def test_an_expected_screen_is_drawn_by_the_device_when_it_is_maths() -> None:
 
 
 def test_the_buttons_stay_at_the_foot_while_the_words_scroll() -> None:
-    """The words are in a column that scrolls; the buttons are the last row, outside it."""
+    """The words are in a column that scrolls; what is next and the buttons are the last rows,
+    outside it."""
     calc = Calc()
     session = Session(LESSONS[0], calc)
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
     view = built(shown)
     assert isinstance(view, ft.Column)
-    middle, foot = view.controls[-2], view.controls[-1]
+    middle, after, foot = view.controls[-3], view.controls[-2], view.controls[-1]
+    assert after.data == "next"
     assert isinstance(middle, ft.Column)
     assert middle.scroll == ft.ScrollMode.AUTO
     assert middle.expand
@@ -462,7 +471,7 @@ def test_over_the_device_only_the_title_stays_put() -> None:
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
     view = panel.build(shown, built_actions(), look)
     assert isinstance(view, ft.Column)
-    assert len(view.controls) == 3  # the title, the scrolling words, the buttons
+    assert len(view.controls) == 4  # the title, the scrolling words, Next, the buttons
     said = texts(view.controls[1])
     assert said[:3] == ["Getting started: A first calculation", "Step 1 of 2", "Type the sum."]
     assert "Guide me" not in texts(view)
@@ -733,3 +742,104 @@ def test_a_refused_key_while_tucked_shows_the_hint_on_the_tab_for_a_moment() -> 
     buttons(frame.tab)["Show the lesson"](None)
     frame.pressed(hint)  # the box in view: it tucks, and the tab says the hint
     assert texts(frame.tab)[0] == "Not that key: try"
+
+
+def test_tucking_the_box_again_after_seeing_the_next_step_shows_that_step() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon's tester, Pixel 6, 2026-12-16): after "Step 1
+    done · tap for step 2" the tab was tapped, the box showed step 2, and its tuck arrow tucked it
+    again: the tab still said "Step 1 done". Once the box has been seen the notice is spent,
+    and the tab shows the step and its Next chip."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Noether", lambda target: "enter", compact=True)
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=False, width=412, height=700, cover=300)
+    frame.visible = True
+    frame.follow(session)
+    frame.fill(ft.Text("lesson"), DARK, panel.strip(shown, look))
+    frame.pressed()  # a key: the box tucks away
+    calc.line = "1+2"
+    session.settled()  # step 1 is done while the box is tucked
+    frame.fill(ft.Text("lesson"), DARK, panel.strip(shown, look))
+    assert texts(frame.tab_content)[-1] == "Step 1 done · tap for step 2"
+    frame.reveal(True)  # the tab tapped: the box shows step 2
+    frame.reveal(False)  # its tuck arrow tucks it, with nothing drawn between
+    assert texts(frame.tab_content) == ["2/2", "Next", "enter"]
+
+
+def test_the_next_row_stays_in_view_under_a_long_step_on_a_phone() -> None:
+    """FR-TUT-004 (Simon's tester, Pixel 6, 2026-12-16): in Fit a line to two lists, step 5's
+    words and three-line why pushed the Next row out of the bottom of the box over a 412 px
+    wide phone. The words scroll; Next stays under them, above Back, Restart and End."""
+    regression = next(item for item in nspire_lessons.LESSONS if item.id == "linear-regression")
+    session = Session(regression, Calc())
+    session.step = 4
+    assert "stat.r" in regression.steps[4].say
+    assert regression.steps[4].why
+    shown = panel.Shown((regression,), L.Progress(lesson=regression.id), session)
+    look = panel.Look(DARK, "Noether", lambda target: "s", width=412, compact=True)
+    view = panel.build(shown, built_actions(), look)
+    assert isinstance(view, ft.Column)
+    words, after, foot = view.controls[-3:]
+    assert isinstance(words, ft.Column)
+    assert words.scroll == ft.ScrollMode.AUTO
+    assert words.expand
+    assert L.unmarked(regression.steps[4].why) in texts(words)
+    assert after.data == "next"
+    assert "Next" not in texts(words)
+    assert texts(after) == ["Next", "s"]
+    assert list(buttons(foot)) == ["Back", "Restart", "End"]
+
+
+# Names a lesson gives keys that are not what the keypads show on them
+_KEY_IDS = frozenset(
+    {"right", "left", "up", "down", "backspace", "templates", "pow", "div", "times", "minus"}
+    | {"plus", "catalog", "square", "exp", "neg", "click", "punct", "pi"}
+)
+
+
+def _keys_named(lessons: Sequence[L.Lesson]) -> set[str]:
+    return {
+        act.name
+        for item in lessons
+        for acts in (*(step.do for step in item.steps), item.challenge.answer)
+        for act in acts
+        if isinstance(act, Key)
+    }
+
+
+def test_the_next_chip_and_the_hints_name_each_key_by_its_face() -> None:
+    """FR-TUT-004, SDD-17 section 3.4 (Simon's tester, Pixel 6, 2026-12-16): the Next chip said
+    "right" and "ctrl right" for ▶ and ctrl ▶. No chip in a Noether or Cauchy lesson names a
+    key by its internal id; the hints' keycaps show the faces too."""
+    from cassim.devices.classpad.ui.tutorials import key_text as cauchy_key_text  # noqa: PLC0415
+
+    noether = _keys_named(nspire_lessons.LESSONS)
+    assert {"right", "ctrl+right", "tab", "enter"} <= noether
+    for name, chip in [(n, nspire_lessons.key_text(n)) for n in noether] + [
+        (n, cauchy_key_text(n)) for n in _keys_named(classpad_lessons.LESSONS)
+    ]:
+        assert "+" not in chip, (name, chip)
+        assert not set(chip.split()) & _KEY_IDS, (name, chip)
+    faces = {n: nspire_lessons.key_text(n) for n in ("right", "left", "up", "down")}
+    assert faces == {"right": "▶", "left": "◀", "up": "▲", "down": "▼"}
+    assert nspire_lessons.key_text("ctrl+right") == "ctrl ▶"
+    assert [nspire_lessons.key_text(n) for n in ("tab", "enter", "esc", "del", "shift")] == [
+        "tab",
+        "enter",
+        "esc",
+        "del",
+        "shift",
+    ]
+    assert nspire_lessons.key_text("backspace") == "del"
+    assert cauchy_key_text("backspace") == "⌫"
+    session = Session(LESSONS[0], Calc())
+    session.key_face = nspire_lessons.key_face
+    session.step = 1
+    session.lesson = replace(
+        LESSONS[0],
+        steps=(LESSONS[0].steps[0], Step("Go to the next page.", (Key("ctrl+right"),))),
+    )
+    session.allow(Key("9"))
+    assert session.hint == "Press [ctrl] then [▶]."
