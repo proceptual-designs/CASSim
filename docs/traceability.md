@@ -156,7 +156,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 7 more |
 | FR-DEV-002 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/e2e/test_sidebar_browser.py` |
-| FR-DEV-003 | Should | `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 2 more |
+| FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 7 more |
 | FR-DEV-004 | Must | `tests/app/test_orientation.py`, `tests/device/test_screen_form.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 14 more |
 | FR-DEV-005 | Should | `tests/device/test_accents.py`, `tests/device/test_pointer.py`, `tests/device/test_screen.py` and 7 more |
 | FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/e2e/test_theme_browser.py`, `tests/test_interface_rules.py` |
@@ -303,7 +303,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-USE-002 | Should | `tests/e2e/test_sidebar_browser.py` |
 | NFR-USE-003 | Should | `tests/app/test_appearance.py`, `tests/app/test_screen_form_drawing.py` |
 | NFR-PORT-002 | Must | `tests/app/test_back.py`, `tests/app/test_fit.py`, `tests/app/test_math_canvas.py` and 2 more |
-| NFR-PORT-003 | Should | `tests/app/test_fit.py`, `tests/app/test_sizes.py`, `tests/app/test_system_bars.py` and 5 more |
+| NFR-PORT-003 | Should | `tests/app/test_fit.py`, `tests/app/test_fold.py`, `tests/app/test_sizes.py` and 10 more |
 | NFR-MAINT-002 | Must | `tests/test_architecture.py` |
 | NFR-MAINT-004 | Should | `tests/unit/test_coverage_check.py` |
 | NFR-MAINT-006 | Must | `tests/unit/test_traceability.py` |

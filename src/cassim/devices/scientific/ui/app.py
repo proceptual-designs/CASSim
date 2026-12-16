@@ -104,6 +104,7 @@ PHONE_MAX_SCALE = 2.0
 FACE_HEIGHT = 18 + 6 + 112 + 28
 DISPLAY_SHARE = 18 + 112 + 4 + 18
 SPLIT_MARGIN = 4  # px round each part
+SPLIT_FULL_BAR = 560.0  # the menu bar's width with every chip
 PHONE_MIN_SCALE = 0.4  # a landscape phone: smaller keys rather than a calculator cut off
 DIALOG_TEXT = 14  # a dialog's radio and switch labels
 MAX_STRETCH = 1.8  # how much taller the keys may grow on a phone
@@ -603,6 +604,7 @@ class ScientificApp:
             color=ft.Colors.with_opacity(0.4, self.appearance.theme.shadow),
         )
         if apart:  # the title and display on a body of their own, the keys on the other
+            self.calculator.shadow = None  # a shadow would reach into the fold
             face = self.display_face
             face.content = ft.Column(
                 [badge, self.lcd],
@@ -1615,7 +1617,9 @@ class ScientificApp:
         self.display_box.fit(max(0.2, min((sw - 2 * m) / natural_w, high / natural_h)))
         self.panel.width = sw - 2 * m
         self.panel.height = None
-        self._phone_bar(phone=self.phone)
+        # the whole bar needs about 560 px; a narrower part gets the phone's (the angle and
+        # display chips and the Tutorials button go: the CASSim menu has them)
+        self._phone_bar(phone=self.phone or sw - 2 * m < SPLIT_FULL_BAR)
         screen = ft.Container(
             ft.Column(
                 [*([self.top_bar] if bar else []), self.display_box.control, self.panel],
@@ -1626,6 +1630,7 @@ class ScientificApp:
             width=sw,
             height=sh,
             padding=m,
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,  # nothing reaches into the fold
         )
         keys = ft.Container(
             self.calculator_box.control,

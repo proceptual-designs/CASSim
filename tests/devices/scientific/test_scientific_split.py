@@ -32,7 +32,10 @@ def test_a_fold_splits_the_display_and_keys_until_a_view_is_picked() -> None:
     assert app.split.fold
     assert app.built_split
     assert (app.calculator_box.control.width or 0) <= 540 - 8
+    assert not app.angle_chip.visible  # the whole bar would not fit 540 px: the phone's
+    assert not app.calculator.shadow  # it would reach into the fold
     app.set_view("handheld")  # picked: as chosen, across the fold
     assert app.split is None
     assert not app.built_split
     assert app.main_column.controls == [app.top_bar, app.content]
+    assert app.angle_chip.visible
