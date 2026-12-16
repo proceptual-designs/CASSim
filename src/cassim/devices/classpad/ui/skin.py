@@ -191,8 +191,9 @@ def split_keys_scale(split: Split, room: str = "", *, margin: float = PHONE_MARG
 
 
 # Where the soft keyboard can be off the screen (SDD-15 section 8.8): above the keys, when they
-# are beside the screen (Tablet view, a phone on its side, a book-posture fold), or at their
-# left, beside them, when they are under the screen in a part of their own (a tabletop fold)
+# are beside the screen (Tablet view, a book-posture fold), or at their left, beside them, when
+# they are under the screen in a part of their own (a tabletop fold). Not on a phone on its
+# side: the room above the keys shrank them from about 34 px to 26 px (Simon, 2026-12-16)
 ABOVE_KEYS, BESIDE_KEYS = "above the keys", "beside the keys"
 KEYBOARD_ABOVE = KEYBOARD_H + GAP  # the soft keyboard above the keys, and the gap under it
 KEYBOARD_W = SCREEN_W  # the soft keyboard is as wide as the screen
@@ -214,10 +215,13 @@ def keyboard_room(plan: Plan, split: Split | None = None) -> str:
     """Where the soft keyboard fits off the screen (SDD-15 section 8.8), measured, with its keys
     at least as big as on the screen; "" where it does not. In a split, the keys' part holds
     the keys and the keyboard at no less than the screen's scale: beside them when the keys are
-    under the screen (a tabletop fold), else above them. Else the keys are beside the screen
+    under the screen (a tabletop fold), else above them; a phone on its side (a split that is
+    not a fold) has none, so its keys keep their size. Else the keys are beside the screen
     (Tablet view) and the glass is as tall as the keys and the keyboard. Handheld view's keys
     are under the screen, with no room."""
     if split is not None:
+        if not split.fold:
+            return ""
         room = ABOVE_KEYS if split.side_by_side else BESIDE_KEYS
         return room if split_keys_scale(split, room) >= plan.scale else ""
     glass_h = plan.screen_h + ICON_H + 2 * BEZEL

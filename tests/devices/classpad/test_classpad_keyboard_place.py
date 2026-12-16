@@ -1,8 +1,8 @@
 # Requirements traced here: FR-DEV-003, NFR-PORT-003
 """The Cauchy's soft keyboard by the keys (SDD-15 section 8.8): where the layout has room off
-the screen (Tablet view, a split), the Keyboard key goes round three states, closed, on the
-screen and above the keys (beside them on a tabletop fold); in Handheld view it shows and
-hides it."""
+the screen (Tablet view, a fold), the Keyboard key goes round three states, closed, on the
+screen and above the keys (beside them on a tabletop fold); in Handheld view and on a phone on
+its side it shows and hides it."""
 
 from __future__ import annotations
 
@@ -38,10 +38,13 @@ def test_the_room_above_the_keys_is_measured() -> None:
     handheld = skin.plan(sizes.HANDHELD, 1280, 800)
     assert skin.keyboard_room(tablet) == ABOVE_KEYS
     assert skin.keyboard_room(handheld) == ""  # the keys are under the screen
-    # a split's keys' part: room when the keys and the keyboard fit at the screen's scale
-    tall = Split(True, (0, 0, 458, 412), (458, 0, 457, 412), fold=False)
-    assert skin.keyboard_room(skin.Plan(0.9, True), tall) == ABOVE_KEYS
-    assert skin.keyboard_room(skin.Plan(1.2, True), tall) == ""
+    # a fold's keys' part: room when the keys and the keyboard fit at the screen's scale
+    book = Split(True, (0, 0, 458, 412), (458, 0, 457, 412), fold=True)
+    assert skin.keyboard_room(skin.Plan(0.9, True), book) == ABOVE_KEYS
+    assert skin.keyboard_room(skin.Plan(1.2, True), book) == ""
+    # a phone on its side has none: the room would shrink its keys (Simon, 2026-12-16)
+    phone = Split(True, (0, 0, 458, 412), (458, 0, 457, 412), fold=False)
+    assert skin.keyboard_room(skin.Plan(0.9, True), phone) == ""
     stacked = Split(False, *TABLETOP, fold=True)
     assert skin.keyboard_room(skin.Plan(0.8, False), stacked) == BESIDE_KEYS
     short = Split(False, (0, 0, 600, 300), (0, 300, 600, 112), fold=True)
@@ -134,19 +137,18 @@ def test_the_place_is_kept_for_the_session_and_handheld_puts_it_on_the_screen() 
     assert app.keys_room == ""
 
 
-def test_a_phone_on_its_side_has_it_above_its_keys_at_least_as_large() -> None:
+def test_a_phone_on_its_side_keeps_two_states_and_its_keys_size() -> None:
     app = sized(915, 412)
     assert app.split is not None
-    assert app.keys_room
+    assert not app.split.fold
+    assert app.keys_room == ""
     app.close_keyboard()
     before = app.keys_box.factor
-    states(app, 2)
-    assert app.keyboard_state() == ABOVE_KEYS
-    assert not on_screen(app)
-    assert app.keyboard_panel in walk(app.keys_box.control)
-    assert 1 <= app.keys_box.factor < before  # the keys' part holds it: no smaller than before
-    states(app, 1)
-    assert app.keys_box.factor == before
+    assert states(app, 3) == [ON_SCREEN, "", ON_SCREEN]
+    assert on_screen(app)
+    assert app.keys_box.factor == before  # the keys keep their size
+    _, keys_scale = skin.split_plan(app.split)
+    assert keys_scale == skin.split_keys_scale(app.split)  # no room kept for the keyboard
 
 
 def test_the_keyboard_key_says_where_it_is() -> None:
