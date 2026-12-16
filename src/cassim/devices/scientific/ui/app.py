@@ -51,7 +51,7 @@ from cassim.app.sizes import (
     route_view,
     starting_view,
 )
-from cassim.app.system_bars import steady_resize
+from cassim.app.system_bars import SteadyResize, steady
 from cassim.app.theme import DEFAULT_THEME, INK_ON_DARK, INK_ON_LIGHT
 from cassim.device.lessons import ALL_TOPICS, in_topic, topics_in
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
@@ -238,6 +238,7 @@ class ScientificApp:
     """The mounted CASSim Scientific app."""
 
     reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
+    steady: SteadyResize | None = None  # the page's resize handler (`start`)
 
     debug = False  # `#/scientific/debug` prints what shows, for the end-to-end tests
     debug_line = ""
@@ -1386,7 +1387,8 @@ class ScientificApp:
         self.page.fonts = {**(self.page.fonts or {}), **FONTS}
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_keyboard
-        self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
+        self.steady = steady(self.page, self.on_resize, self.shell)
+        self.page.on_resize = self.steady.handle
         self.shell.changed = self.on_bridge
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
@@ -1430,8 +1432,14 @@ class ScientificApp:
         self.refresh_cassim_menu()
         _safe_update(self.cassim_menu)
         now = reported(self.offers)
-        # the page reports at every resize too: the size is on_resize's (SDD-15 section 8.6)
-        if self.key_controls and now != self.reported:
+        # the page reports at every resize too: the size is on_resize's (SDD-15 section 8.6);
+        # while the system bars show, their report waits with their resize (section 8.5)
+        steady = self.steady
+        if (
+            self.key_controls
+            and now != self.reported
+            and (steady is None or not steady.waits(self.on_bridge))
+        ):
             self.reported = now
             self.fit()
 
