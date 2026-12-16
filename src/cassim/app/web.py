@@ -117,6 +117,9 @@ class Bridge:
         self.can_fullscreen = False
         self.in_fullscreen = False  # the page is fullscreen now, so the menu offers to leave it
         self.installed = False  # running as the installed app, so the menu offers Uninstall
+        # the installed app shown fullscreen by its manifest: a swipe shows the system bars for
+        # a moment (`cassim.app.system_bars`)
+        self.fullscreen_display = False
         self.touch = False  # the main pointer is a finger: a phone or tablet
         # GB of memory the browser reports (None: not reported); the page's own value follows
         self.memory: float | None = device_memory()
@@ -147,6 +150,7 @@ class Bridge:
             self.can_fullscreen = bool(event.data.fullscreen)
             self.in_fullscreen = bool(event.data.inFullscreen)
             self.installed = bool(event.data.installed)
+            self.fullscreen_display = bool(getattr(event.data, "fullscreenDisplay", False))
             self.touch = bool(getattr(event.data, "touch", False))
             memory = getattr(event.data, "memory", None)
             if memory:
@@ -195,6 +199,11 @@ class Bridge:
 
     def exit_fullscreen(self) -> None:
         self._send("exit_fullscreen")
+
+    def orientation(self, *, turn: bool) -> None:
+        """Tell the page the "Turn with the phone" choice: off, it locks a phone's installed app
+        (and a fullscreen tab) upright; on, it unlocks (`cassim.app.orientation`)."""
+        self._send("orientation", turn=turn)
 
     def check_update(self) -> None:
         self.update_fetching = True

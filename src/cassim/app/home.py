@@ -14,6 +14,7 @@ from cassim.app import about
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import HOME_MENU, fill_cassim_menu
 from cassim.app.shell import BrowserOffers
+from cassim.app.system_bars import steady_resize
 
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
@@ -188,7 +189,7 @@ class Home:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = None
-        page.on_resize = self._resized
+        page.on_resize = steady_resize(page, self._resized, self.shell)
         page.on_app_lifecycle_state_change = None
 
         choices = home_choices(self.shell.available_devices)

@@ -28,6 +28,7 @@ from cassim.app.cassim_menu import (
     cassim_sections,
     needs_attention_tooltip,
 )
+from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import (
     ARROW_KEYS,
     REPEAT_DELAY,
@@ -38,6 +39,7 @@ from cassim.app.repaint import repaint_boundary
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import is_landscape, page_is_phone, repick_view, route_view
+from cassim.app.system_bars import steady_resize
 from cassim.core.results import VariableInfo
 from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
@@ -58,6 +60,7 @@ from cassim.devices.nspire.ui.layout import (
     COMPUTER_SPLITTER,
     FULL_RESERVE,
     GAP,
+    KEY_H,
     MARGIN,
     MIN_HANDHELD_W,
     PHONE_MARGIN,
@@ -74,6 +77,7 @@ from cassim.devices.nspire.ui.layout import (
     full_screen_height,
     handheld_plan,
     handheld_width,
+    key_span,
     keypad_size,
     starting_mode,
     tablet_corner,
@@ -372,7 +376,7 @@ class App:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = self.on_key
-        page.on_resize = self.on_resize
+        page.on_resize = steady_resize(page, self.on_resize, self.shell)
         page.on_app_lifecycle_state_change = self.on_lifecycle
         # Pick the view before the first draw, so the page never shows one view and then swaps
         await self.recover_system()
@@ -1196,8 +1200,19 @@ class App:
         mode = self.state.mode.value
         if repick_view(e.width, e.height, mode, chosen=not self.first_visit, turned=turned):
             self.state.mode = starting_mode(e.width, e.height)
-        self.rough_for_now()
-        self.arrange()
+        screen_h = self.view.control.height
+        self.page_resize = True
+        try:
+            self.arrange()
+        finally:
+            self.page_resize = False
+        if self.debug:  # the end-to-end tests check which it was (SDD-15 section 8.6)
+            print(f"CASSIM: FIT {'scaled' if self.fitted else 'laid out'}", flush=True)
+        if self.fitted and self.view.control.height == screen_h:
+            self.page.update()  # only the boxes' scales and sizes changed (SDD-15 section 8.6)
+            return
+        if not self.fitted:
+            self.rough_for_now()
         self.refresh()
 
     @property
@@ -1236,7 +1251,10 @@ class App:
             root = self.cassim_menu()
             if self.state.menu.root != root:
                 self.state._open_menu("cassim")
-        self.arrange()
+        now = reported(self.shell.offers)
+        if now != self.reported:  # the page reports at every resize too: the size is on_resize's
+            self.reported = now
+            self.arrange()
         self.refresh()
 
     def cassim_menu(self) -> MenuItem:
@@ -1535,7 +1553,10 @@ class App:
             self.state,
             self.on_system_change,
             self.open_appearance,
-            spare=shell.spare_field() if hasattr(shell, "spare_field") else None,
+            shared=[
+                *((shell.spare_field(),) if hasattr(shell, "spare_field") else ()),
+                *((shell.turn_field(),) if hasattr(shell, "turn_field") else ()),
+            ],
         )
         dialog.title = ft.Text(title)
 
@@ -1832,10 +1853,14 @@ class App:
         plan = handheld_plan(width, height, units[0], units[1], sizing)
         self.plan, self.sizing, self.room = plan, sizing, (width, height)
         sizing = replace(sizing, bar=0) if full else sizing
-        state.scale, state.pad_scale = plan.scale, plan.pad_scale
+        # Tablet with the keypad moved left; not on a phone, which has no bar to move it back
+        first = plan.side_by_side and system.keypad_first and not phone
+        shape = self._handheld_shape(plan, phone=phone, full=full, first=first)
+        screen_fit, pad_fit = self._fit_or_build(plan, shape)
+        # the screen's box in its own pixels: drawn scaled by `screen_fit` to the height wanted
         view.width, view.height = (
             state.px(SCREEN_W),
-            self._screen_height(plan, sizing, height, units[1], full=full),
+            self._screen_height(plan, sizing, height, units[1], full=full) / screen_fit,
         )
         view.expand = False
         if beside and system.zoom <= 1:  # the handheld's own width, the lesson right beside it
@@ -1844,7 +1869,7 @@ class App:
         if lesson.on and not beside and width is not None and height is not None:
             # Over the handheld, the lesson covers its screen and leaves the keys free
             room_h = height - 2 * margin - STATUS_H
-            screen_h = view.height or 0
+            screen_h = (view.height or 0) * screen_fit
             pad_h = keypad_size(*units)[1] * plan.pad_scale
             content = screen_h + sizing.between + pad_h
             lesson.frame.cover = max(0.0, (room_h - content) / 2) + screen_h
@@ -1853,30 +1878,19 @@ class App:
             right = padding.right if isinstance(padding, ft.Padding) else margin
             lesson.frame.inset = (top + (0 if full else STATUS_H), right)
         self._overlay_lesson(lesson.on and not beside)
-        # Tablet with the keypad moved left; not on a phone, which has no bar to move it back
-        first = plan.side_by_side and system.keypad_first and not phone
-        controls = plan.side_by_side and system.computer_column_headers  # the bar's arrows
-        shape = (
-            state.mode,
-            plan.side_by_side,
-            phone,
-            system.zoom > 1,
-            full,
-            first,
-            controls,
-            (lesson.on, beside),
-        )
-        if shape == self.shape:
-            self.size_splitter(plan)
+        pad_size = (state.kpx(key_span(units[0])), state.kpx(key_span(units[1], KEY_H)))
+        if self._refit(plan, shape, (screen_fit, pad_fit), pad_size):
             return
         self.shape = shape
         # each repaints alone: a key press does not repaint the screen, nor a graph the keys
+        self.screen_box.hold(repaint_boundary(view), view.width or 0, view.height or 0)
+        self.pad_box.hold(repaint_boundary(self.keypad.control), *pad_size)
         screen: ft.Control = (  # Tablet: with the screen's corner grip
-            ft.Stack([repaint_boundary(view), self.screen_grip()])
+            ft.Stack([self.screen_box.control, self.screen_grip()])
             if plan.side_by_side and not phone
-            else repaint_boundary(view)
+            else self.screen_box.control
         )
-        parts: list[ft.Control] = [screen, repaint_boundary(self.keypad.control)]
+        parts: list[ft.Control] = [screen, self.pad_box.control]
         if not phone:
             parts.insert(1, self.splitter(plan))
         if first:  # Tablet with the keypad moved left of the screen
@@ -1908,12 +1922,76 @@ class App:
                 scroll=ft.ScrollMode.AUTO,
             )
 
+    def _handheld_shape(
+        self, plan: HandheldPlan, *, phone: bool, full: bool, first: bool
+    ) -> tuple[object, ...]:
+        """What the Handheld or Tablet layout is built from, apart from the scales: when it
+        changes, the layout is built again."""
+        state, lesson = self.state, self.tutorials
+        return (
+            state.mode,
+            plan.side_by_side,
+            phone,
+            state.system.zoom > 1,
+            full,
+            first,
+            plan.side_by_side and state.system.computer_column_headers,  # the bar's arrows
+            (lesson.on, lesson.on and lesson.beside),
+        )
+
+    def _fit_or_build(self, plan: HandheldPlan, shape: tuple[object, ...]) -> tuple[float, float]:
+        """Scale instead of rebuild (SDD-15 section 8.6): a resize of the page that keeps the
+        layout's shape and changes the screen's and the keys' scales only a little
+        (`cassim.app.fit.fits`) keeps them as they were laid out (`state.scale` and
+        `state.pad_scale` unchanged, so nothing is built again) and draws them scaled; anything
+        else lays them out at the plan's scales. The screen's and the keys' scale factors."""
+        state = self.state
+        self.fitted = (
+            self.page_resize
+            and shape == self.shape
+            and self.built is not None
+            and fits(self.built[0], plan.scale)
+            and fits(self.built[1], plan.pad_scale)
+        )
+        if not self.fitted:
+            state.scale, state.pad_scale = plan.scale, plan.pad_scale
+            self.built = (plan.scale, plan.pad_scale)
+        return plan.scale / state.scale, plan.pad_scale / state.pad_scale
+
+    def _refit(
+        self,
+        plan: HandheldPlan,
+        shape: tuple[object, ...],
+        factors: tuple[float, float],
+        pad_size: tuple[float, float],
+    ) -> bool:
+        """The layout keeps its shape: the screen's and the keys' boxes take their sizes (in
+        their own pixels) and scale factors, and nothing is built again."""
+        if shape != self.shape:
+            return False
+        self.size_splitter(plan)
+        view = self.view.control
+        self.screen_box.natural = (view.width or 0, view.height or 0)
+        self.screen_box.fit(factors[0])
+        self.pad_box.natural = pad_size
+        self.pad_box.fit(factors[1])
+        return True
+
     def _init_splits(self) -> None:
         """The splits chosen for the visit, not kept with the settings: Handheld's keypad share
         (None: the device's shape, as every time Handheld view opens) and Tablet's screen width
         and height (None: the default split), Simon 2026-12-05."""
         self.handheld_share: float | None = None
         self.tablet_screen: tuple[float | None, float | None] = (None, None)
+        # Scale instead of rebuild (SDD-15 section 8.6): the screen's and the keys' scales they
+        # were last laid out at, their boxes, and whether the page's own resize is being laid
+        # out (only that may scale) and was (`fitted`: nothing was built again). The boxes are
+        # kept for the app's life (`Fitted.hold`)
+        self.built: tuple[float, float] | None = None
+        self.screen_box = Fitted(ft.Container(), 0, 0)
+        self.pad_box = Fitted(ft.Container(), 0, 0)
+        self.page_resize = self.fitted = False
+        self.reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
         self._drag_from: tuple[float, float, float, float] | None = None
         self.sizing: Sizing = Sizing()  # the last arrangement's, and its room, for drags
         self.room: tuple[float | None, float | None] = (None, None)
@@ -1942,7 +2020,7 @@ class App:
         240 lines, or in full screen the height the keys leave."""
         if plan.screen_h and not (full and self.tablet_screen[1] is None):
             return plan.screen_h
-        return full_screen_height(plan, height, rows, sizing) if full else self.state.px(SCREEN_H)
+        return full_screen_height(plan, height, rows, sizing) if full else SCREEN_H * plan.scale
 
     def _with_lesson(
         self, width: float | None, height: float | None, margin: float
@@ -2515,7 +2593,7 @@ class App:
 
     def size_splitter(self, plan: HandheldPlan) -> None:
         if self.holder is not None:
-            across = keypad_size(*keypad_units(self.state.keypad))[0] * self.state.pad_scale
+            across = keypad_size(*keypad_units(self.state.keypad))[0] * plan.pad_scale
             self.holder.width = across
 
 

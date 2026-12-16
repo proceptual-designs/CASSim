@@ -423,7 +423,7 @@ def test_system_settings_scroll_on_a_phone_with_their_words_wrapped() -> None:
 
     page = DialogPage()
     spare = SpareField(SpareChoice.AUTOMATIC, available=True, automatic_on=False)
-    system_settings_dialog(cast("ft.Page", page), AppState(), lambda: None, spare=spare)
+    system_settings_dialog(cast("ft.Page", page), AppState(), lambda: None, shared=[spare])
     dialog = page.dialog
     assert dialog.scrollable  # the content scrolls; the actions sit below it
     assert [cast("ft.TextButton", button).content for button in dialog.actions] == ["Cancel", "OK"]

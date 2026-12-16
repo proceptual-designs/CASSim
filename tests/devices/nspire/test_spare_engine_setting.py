@@ -1,5 +1,6 @@
 # Requirements traced here: NFR-PERF-004
-"""Noether's Settings dialog ends with CASSim's Spare engine choice (decision 0053)."""
+"""Noether's Settings dialog ends with CASSim's Spare engine choice (decision 0053), then
+"Turn with the phone" (decision 0054)."""
 
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ class Page(SimpleNamespace):
         pass
 
 
-def test_the_spare_engine_is_at_the_bottom_and_greyed_on_the_desktop(
+def test_the_spare_engine_is_next_to_last_and_greyed_on_the_desktop(
     policy: SparePolicy,
 ) -> None:
     page = Page()
@@ -60,7 +61,7 @@ def test_the_spare_engine_is_at_the_bottom_and_greyed_on_the_desktop(
     app.open_system_settings("Settings")
     content = page.dialog.content
     assert isinstance(content, ft.Column)
-    bottom = content.controls[-1]
+    bottom = content.controls[-2]  # then Turn with the phone, last
     assert isinstance(bottom, ft.Column)
     dropdown = bottom.controls[0]
     assert isinstance(dropdown, ft.Dropdown)
@@ -89,7 +90,7 @@ def test_in_the_browser_ok_keeps_the_choice(policy: SparePolicy) -> None:
     app.open_system_settings("Settings")
     content = page.dialog.content
     assert isinstance(content, ft.Column)
-    bottom = content.controls[-1]
+    bottom = content.controls[-2]  # then Turn with the phone, last
     assert isinstance(bottom, ft.Column)
     dropdown = bottom.controls[0]
     assert isinstance(dropdown, ft.Dropdown)

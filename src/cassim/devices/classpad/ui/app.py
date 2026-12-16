@@ -55,13 +55,15 @@ from cassim.app import about, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
+from cassim.app.fit import Fitted, fits
 from cassim.app.keyboard import key_name
 from cassim.app.math_canvas import MathLine, draw
+from cassim.app.orientation import SettingField, cassim_settings_dialog
 from cassim.app.press import pressable
 from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
-from cassim.app.spare_engine import spare_settings_dialog
+from cassim.app.system_bars import steady_resize
 from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -238,6 +240,11 @@ class ClassPadApp:
         self.keypad_shown = False  # the keypad panel in Computer view
         self.plan = skin.plan(self.view, width, height)  # the skin's scale (Handheld, Tablet)
         self.laid_out_for_touch = False  # whether the layout is a tablet's (a finger)
+        # Scale instead of rebuild (SDD-15 section 8.6): the device as laid out, in its box
+        # that scales it, and its screen, whose height a phone's resize changes; each kept for
+        # the app's life (`Fitted.hold`)
+        self.device_box = Fitted(ft.Container(), 0, 0)
+        self.screen_frame = ft.Container(clip_behavior=ft.ClipBehavior.HARD_EDGE)
         self._init_graph_state()
         self.app_name = MAIN_APP  # the application on the screen
         # `autosaved` is the text last kept for a reload, so an unchanged one is not written
@@ -504,34 +511,34 @@ class ClassPadApp:
         self.status_bar.spacing = px(10)
         # A dialog on the screen lies over the menu bar, toolbar and work area, leaving the
         # soft keyboard free to type into it (`classpad-shots/I0-default-window-top.png`)
-        screen = ft.Container(
-            ft.Stack(
-                [
-                    ft.Column(
-                        [
-                            self.device_menu_row,
-                            self.device_toolbar,
-                            self.body,
-                            self.keyboard_panel,
-                            ft.Container(
-                                self.status_bar,
-                                height=px(skin.STATUS_H),
-                                alignment=ft.Alignment.CENTER_LEFT,
-                                padding=ft.Padding.symmetric(horizontal=px(4)),
-                                border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
-                            ),
-                        ],
-                        spacing=0,
-                    ),
-                    self.type_palette,
-                    self.form_layer,
-                ],
-                fit=ft.StackFit.EXPAND,
-            ),
-            width=px(skin.SCREEN_W),
-            height=px(plan.screen_h),
-            bgcolor=theme.screen,
-            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        screen = self.screen_frame
+        screen.content = ft.Stack(
+            [
+                ft.Column(
+                    [
+                        self.device_menu_row,
+                        self.device_toolbar,
+                        self.body,
+                        self.keyboard_panel,
+                        ft.Container(
+                            self.status_bar,
+                            height=px(skin.STATUS_H),
+                            alignment=ft.Alignment.CENTER_LEFT,
+                            padding=ft.Padding.symmetric(horizontal=px(4)),
+                            border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
+                        ),
+                    ],
+                    spacing=0,
+                ),
+                self.type_palette,
+                self.form_layer,
+            ],
+            fit=ft.StackFit.EXPAND,
+        )
+        screen.width, screen.height, screen.bgcolor = (
+            px(skin.SCREEN_W),
+            px(plan.screen_h),
+            theme.screen,
         )
         self.device_menu_row.height = px(skin.MENU_H)
         self.device_toolbar.height = px(skin.TOOL_H)
@@ -580,11 +587,13 @@ class ClassPadApp:
                 )
             ]
         self.root.padding = skin.PHONE_MARGIN if plan.menus_on_device else skin.MARGIN
-        shown: list[ft.Control] = [ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)]
+        self.device_box.hold(device, *map(px, skin.device_size(plan)))
+        fitted = self.device_box.control
+        shown: list[ft.Control] = [ft.Row([fitted], alignment=ft.MainAxisAlignment.CENTER)]
         if lesson.on and lesson.beside:
             shown = [
                 ft.Row(
-                    [device, lesson.box],
+                    [fitted, lesson.box],
                     spacing=tutorials.GAP,
                     alignment=ft.MainAxisAlignment.CENTER,
                     vertical_alignment=ft.CrossAxisAlignment.START,
@@ -674,6 +683,31 @@ class ClassPadApp:
             alignment=ft.Alignment.CENTER_LEFT,
             padding=ft.Padding.only(left=px(4)),
         )
+
+    def _refit(self) -> bool:
+        """Scale instead of rebuild (SDD-15 section 8.6): a resize of the page that keeps the
+        layout's shape (the view, the keys under or beside the screen, the menus, scrolling,
+        no lesson) and changes the device's scale only a little (`cassim.app.fit.fits`) keeps
+        the device as it was laid out and scales it; a phone's screen takes the new height in
+        its own pixels. Nothing is built again; False when it must be laid out again."""
+        box, frame, old = self.device_box, self.screen_frame, self.plan
+        if not self.device or self.tutorials.on:
+            return False
+        new = skin.plan(self.view, self.page.width, self.page.height, touch=self.offers.touch)
+        shape = (new.side_by_side, new.menus_on_device, new.scrolls, self.offers.touch)
+        built = (old.side_by_side, old.menus_on_device, old.scrolls, self.laid_out_for_touch)
+        if shape != built or not fits(old.scale, new.scale):
+            return False
+        taller = new.screen_h != old.screen_h
+        self.plan = dataclasses.replace(new, scale=old.scale)  # drawn as laid out, scaled
+        frame.height = self.plan.px(new.screen_h)
+        width, height = skin.device_size(self.plan)
+        box.natural = (self.plan.px(width), self.plan.px(height))
+        box.fit(new.scale / old.scale)
+        if taller and (self.app_name != MAIN_APP or self.screen_form is not None):
+            self.refresh()  # a graph, table or dialog on the screen is drawn to its height
+        _safe_update(self.page)
+        return True
 
     def _arrange_computer(self) -> None:
         """Computer view: the menus, the work area and its entry line, the status bar, and the
@@ -3514,7 +3548,8 @@ class ClassPadApp:
             if view != self.view:
                 self.set_view(view, chosen=False)
                 return
-        self._relayout()  # Handheld's width follows the window's
+        if not self._refit():
+            self._relayout()  # Handheld's width follows the window's
 
     def _menu_controls(
         self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
@@ -3678,7 +3713,7 @@ class ClassPadApp:
         self.page.title = f"{about.product_name()} Cauchy"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
-        self.page.on_resize = lambda _: self._resized()
+        self.page.on_resize = steady_resize(self.page, self._resized, self.shell)
         error = await self.shell.load_appearance()
         self.page.controls.clear()
         self.page.add(self.root)
@@ -3832,7 +3867,7 @@ class ClassPadApp:
             view=self.view,
             panels=(keypad, Panel("tutorials", "Tutorials", shown=self.tutorials.on)),
             phone=sizes.page_is_phone(self.page),
-            settings=hasattr(self.shell, "spare_field"),  # CASSim's own: the spare engine
+            settings=hasattr(self.shell, "spare_field") or hasattr(self.shell, "turn_field"),
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
@@ -3853,9 +3888,15 @@ class ClassPadApp:
             self.shell.menu_action(action, HELP_PAGE)
 
     def open_settings(self) -> ft.AlertDialog:
-        """CASSim ▸ Settings…: CASSim's own settings, the spare engine only so far (decision
-        0053); the ClassPad's own setup is in its Settings menu (the keyboard's set-up key)."""
-        return spare_settings_dialog(self.page, self.shell.spare_field())
+        """CASSim ▸ Settings…: CASSim's own settings, the spare engine (decision 0053) and
+        "Turn with the phone" (decision 0054), in that order; the ClassPad's own setup is in its
+        Settings menu (the keyboard's set-up key)."""
+        fields: list[SettingField] = []
+        if hasattr(self.shell, "spare_field"):
+            fields.append(self.shell.spare_field())
+        if hasattr(self.shell, "turn_field"):
+            fields.append(self.shell.turn_field())
+        return cassim_settings_dialog(self.page, *fields)
 
     def _home(self) -> None:
         home = self.shell.home

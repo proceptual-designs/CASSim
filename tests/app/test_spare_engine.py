@@ -13,6 +13,7 @@ import flet as ft
 import pytest
 
 from cassim.app import spare_engine
+from cassim.app.orientation import cassim_settings_dialog
 from cassim.app.shell import Shell
 from cassim.app.spare_engine import (
     POLICY,
@@ -25,7 +26,6 @@ from cassim.app.spare_engine import (
     SpareField,
     SparePolicy,
     read_choice,
-    spare_settings_dialog,
     wants_spare,
 )
 
@@ -259,7 +259,7 @@ def test_cauchy_style_settings_dialog_keeps_the_choice_on_ok_only() -> None:
     chosen: list[SpareChoice] = []
     field = SpareField(SpareChoice.AUTOMATIC, True, True, chosen.append)
     page = DialogPage()
-    spare_settings_dialog(cast("ft.Page", page), field)
+    cassim_settings_dialog(cast("ft.Page", page), field)
     title = page.dialog.title
     assert isinstance(title, ft.Text)
     assert title.value == "Settings"

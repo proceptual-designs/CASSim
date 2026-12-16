@@ -1,0 +1,180 @@
+"""The relayout held back while a phone shows its system bars for a moment (SDD-15 section 8.5,
+`cassim.app.system_bars`).
+
+NFR-PORT-002, NFR-PORT-003."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
+
+import pytest
+
+if TYPE_CHECKING:
+    import flet as ft
+
+from cassim.app.shell import BrowserOffers
+from cassim.app.system_bars import (
+    BARS_MAX,
+    HOLD_SECONDS,
+    SteadyResize,
+    bars_only,
+    fullscreen_display,
+    steady_resize,
+)
+
+FULL = (412.0, 915.0)  # a Pixel 6, fullscreen
+WITH_BARS = (412.0, 915.0 - 72.0)  # the status and navigation bars showing
+
+
+class FakePage:
+    def __init__(self, size: tuple[float, float] = FULL) -> None:
+        self.width, self.height = size
+        self.tasks: list[tuple[Any, tuple[object, ...]]] = []
+
+    def run_task(self, handler: Any, *args: object) -> None:
+        self.tasks.append((handler, args))
+
+    def resize(self, size: tuple[float, float]) -> SimpleNamespace:
+        self.width, self.height = size
+        return SimpleNamespace(width=size[0], height=size[1])
+
+
+def as_page(page: FakePage) -> ft.Page:
+    return cast("ft.Page", page)
+
+
+def held(transient: bool = True) -> tuple[FakePage, SteadyResize, list[tuple[float, float]]]:
+    page = FakePage()
+    laid: list[tuple[float, float]] = []
+
+    def lay_out(event: SimpleNamespace) -> None:
+        laid.append((event.width, event.height))
+
+    resize = SteadyResize(as_page(page), lay_out, lambda: transient)
+
+    async def sleep(_: float) -> None:
+        return None
+
+    resize.sleep = sleep
+    return page, resize, laid
+
+
+async def run_held(page: FakePage) -> None:
+    tasks, page.tasks = page.tasks, []
+    for handler, args in tasks:
+        await handler(*args)
+
+
+def test_bars_only_is_a_small_shrink_of_the_height_alone() -> None:
+    assert bars_only(FULL, WITH_BARS)
+    assert not bars_only(FULL, FULL)
+    assert not bars_only(WITH_BARS, FULL)  # taller: the bars went away
+    assert not bars_only(FULL, (400.0, WITH_BARS[1]))  # narrower too: a turn or a window
+    assert not bars_only(FULL, (412.0, 915.0 - BARS_MAX - 1))  # the on-screen keyboard
+
+
+def test_bars_that_go_away_again_lay_nothing_out() -> None:
+    """Back in the installed fullscreen app: the bars show, Chrome hides them 3 s later, and
+    the keypad neither shrinks nor grows back."""
+    page, resize, laid = held()
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert laid == []
+    assert resize.holding
+    asyncio.run(resize.handle(page.resize(FULL)))
+    asyncio.run(run_held(page))
+    assert laid == []
+    assert not resize.holding
+
+
+def test_bars_that_stay_are_laid_out_after_the_hold() -> None:
+    page, resize, laid = held()
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    asyncio.run(run_held(page))
+    assert laid == [WITH_BARS]
+    assert resize.laid_out == WITH_BARS
+    asyncio.run(resize.handle(page.resize(FULL)))  # and when they go, the page grows again at once
+    assert laid == [WITH_BARS, FULL]
+
+
+def test_a_held_resize_waits_a_little_longer_than_chrome() -> None:
+    page, resize, _ = held()
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    resize.sleep = sleep
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    asyncio.run(run_held(page))
+    assert slept == [HOLD_SECONDS]
+    assert HOLD_SECONDS > 3.0  # Chromium's RESTORE_IMMERSIVE_MODE_DELAY_MILLIS
+
+
+def test_a_newer_resize_replaces_the_held_one() -> None:
+    page, resize, laid = held()
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    turned = (915.0, 412.0)
+    asyncio.run(resize.handle(page.resize(turned)))  # a turn is laid out at once
+    asyncio.run(run_held(page))  # and the held resize no longer counts
+    assert laid == [turned]
+
+
+@pytest.mark.parametrize(
+    "size",
+    [(412.0, 915.0 - BARS_MAX - 100), (400.0, 915.0), (412.0, 1000.0)],
+    ids=["keyboard", "narrower", "taller"],
+)
+def test_other_resizes_are_laid_out_at_once(size: tuple[float, float]) -> None:
+    page, resize, laid = held()
+    asyncio.run(resize.handle(page.resize(size)))
+    assert laid == [size]
+    assert page.tasks == []
+
+
+def test_outside_the_fullscreen_app_every_resize_is_laid_out_at_once() -> None:
+    """A browser tab, the desktop, or a tab made fullscreen (Back leaves that for good)."""
+    page, resize, laid = held(transient=False)
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert laid == [WITH_BARS]
+
+
+def test_handlers_with_no_argument_or_async_are_called_as_flet_would() -> None:
+    page = FakePage()
+    calls: list[str] = []
+
+    async def later() -> None:
+        calls.append("async")
+
+    plain = SteadyResize(as_page(page), lambda: calls.append("plain"), lambda: False)
+    asyncio.run(plain.handle(page.resize(FULL)))
+    asyncio.run(SteadyResize(as_page(page), later, lambda: False).handle(page.resize(FULL)))
+    assert calls == ["plain", "async"]
+
+
+def test_the_shell_says_whether_the_bars_come_and_go() -> None:
+    assert fullscreen_display(SimpleNamespace(offers=BrowserOffers(fullscreen_display=True)))
+    assert not fullscreen_display(SimpleNamespace(offers=BrowserOffers()))
+    assert not fullscreen_display(SimpleNamespace())  # a test's simple shell
+    page = FakePage()
+    shell = SimpleNamespace(offers=BrowserOffers(fullscreen_display=True))
+    laid: list[object] = []
+    handler = steady_resize(as_page(page), laid.append, shell)
+    # Flet awaits only what `inspect.iscoroutinefunction` says is one: an object with an async
+    # `__call__` would be called and its coroutine dropped, and nothing laid out at all.
+    assert inspect.iscoroutinefunction(handler)
+    asyncio.run(handler(page.resize(WITH_BARS)))
+    assert laid == []
+    assert page.tasks  # held
+    asyncio.run(handler(page.resize((300.0, 500.0))))
+    assert len(laid) == 1  # a real resize is laid out at once
+
+
+def test_the_page_reports_the_fullscreen_display() -> None:
+    """The page's bridge tells the app when it is the installed app shown fullscreen."""
+    from tools.publish import BODY_TAGS  # noqa: PLC0415
+
+    assert 'matchMedia("(display-mode: fullscreen)")' in BODY_TAGS
+    assert "fullscreenDisplay: fullscreenDisplay" in BODY_TAGS
