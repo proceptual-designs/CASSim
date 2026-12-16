@@ -22,6 +22,7 @@ import math
 from dataclasses import dataclass
 
 from cassim.app import sizes
+from cassim.app.fold import Split
 
 SCREEN_W, SCREEN_H = 320, 528  # the ClassPad II's screen, in its pixels
 MENU_H = 22  # the menu bar: ⚙, the app's menus, and ✕
@@ -155,3 +156,30 @@ def soft_key_width(count: int) -> float:
     """A soft keyboard key's width, with `count` keys in the row beside the tabs."""
     room = SCREEN_W - TABS_W - 4 - 2 * 3 - 2  # the gap after the tabs, the padding
     return (room - (count - 1) * KEYBOARD_GAP) / count
+
+
+SPLIT_W = HANDHELD_W  # the screen's part: the body round the glass, its strip above
+SPLIT_KEYS_W = KEYS_W + 2 * (BODY_PAD + EDGE)  # the keys' part: the body round the keys
+SPLIT_KEYS_H = KEYS_H + 2 * (BODY_PAD + EDGE)
+
+
+def split_plan(split: Split, margin: float = PHONE_MARGIN) -> tuple[Plan, float]:
+    """The screen and the keys apart (SDD-15 section 8.7): the plan for the screen's part (the
+    body's strip with CASSim's menus, and the glass as wide as the part allows and as tall,
+    its screen no shorter than `LEAST_SCREEN`), and the keys' own scale, as large as their part
+    allows (as in Handheld view)."""
+    _, _, sw, sh = split.screen
+    _, _, kw, kh = split.keys
+    room_w, room_h = max(1.0, sw - 2 * margin), max(1.0, sh - 2 * margin)
+    rest = BRAND_H + ICON_H + 2 * BEZEL + BODY_PAD + 2 * EDGE  # all but the screen
+    scale = _bounded(min(room_w / SPLIT_W, room_h / (rest + LEAST_SCREEN)))
+    screen_h = max(LEAST_SCREEN, room_h / scale - rest)
+    keys = min((kw - 2 * margin) / SPLIT_KEYS_W, (kh - 2 * margin) / SPLIT_KEYS_H)
+    keys = math.floor(max(LEAST_SCALE, min(MOST_SCALE, keys)) * 1000) / 1000
+    plan = Plan(scale, split.side_by_side, screen_h=screen_h, menus_on_device=True, sized=True)
+    return plan, keys
+
+
+def split_screen_size(plan: Plan) -> tuple[float, float]:
+    """The screen's part's width and height in device units (the body round the glass)."""
+    return SPLIT_W, BRAND_H + plan.screen_h + ICON_H + 2 * BEZEL + BODY_PAD + 2 * EDGE

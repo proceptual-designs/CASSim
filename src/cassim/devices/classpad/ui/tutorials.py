@@ -705,9 +705,11 @@ class Tutorials:
 
     @property
     def beside(self) -> bool:
-        """Whether there is room for the panel beside the device (else it goes over it)."""
+        """Whether there is room for the panel beside the device (else it goes over it). With
+        the screen and the keys apart (a fold, a phone on its side) it goes over the screen."""
         page = self.app.page
-        return not sizes.page_is_phone(page) and (page.width or 0) >= BESIDE_MIN
+        roomy = not sizes.page_is_phone(page) and (page.width or 0) >= BESIDE_MIN
+        return roomy and self.app.split is None
 
     def toggle(self) -> None:
         """CASSim > Tutorials. On: the Handheld view, with the lesson beside it. Off: the view

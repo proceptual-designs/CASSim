@@ -51,7 +51,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim import devices
-from cassim.app import about, sizes
+from cassim.app import about, fold, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
@@ -244,6 +244,7 @@ class ClassPadApp:
         # that scales it, and its screen, whose height a phone's resize changes; each kept for
         # the app's life (`Fitted.hold`)
         self.device_box = Fitted(ft.Container(), 0, 0)
+        self._init_split()
         self.screen_frame = ft.Container(clip_behavior=ft.ClipBehavior.HARD_EDGE)
         self._init_graph_state()
         self.app_name = MAIN_APP  # the application on the screen
@@ -488,11 +489,10 @@ class ClassPadApp:
         wide, with the keypad as a panel beside it. Handheld and Tablet: the device, drawn at
         its own proportions and scaled to the window (`skin`), with the keys under the screen
         or beside it."""
-        self.device = self.view != sizes.COMPUTER
-        self.laid_out_for_touch = self.offers.touch
+        self._choose_split()
         lesson = self.tutorials
         width, height = self._room_beside_lesson()
-        self.plan = skin.plan(self.view, width, height, touch=self.laid_out_for_touch)
+        self.plan, keys_scale = self._plans(width, height)
         self._style_menus()
         self._style_cassim_menus()
         self._style_entry()
@@ -556,6 +556,8 @@ class ClassPadApp:
             tight=True,
             width=px(skin.KEYS_W),
         )
+        if self.split is not None:
+            return self._arrange_split(self.split, glass, keys, keys_scale)
         parts: list[ft.Control] = [glass, keys]
         brand = self._brand_strip()
         body = (
@@ -614,6 +616,106 @@ class ClassPadApp:
             screen = skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - skin.STATUS_H
             lesson.frame.cover = (skin.BAR_H if above else 0) + px(screen - keyboard)
             self.root.content = lesson.frame.layered(column)
+
+    def _init_split(self) -> None:
+        """The screen and the keys apart (a fold, a phone on its side; `cassim.app.fold`): the
+        keys in a box of their own, scaled to their part, and the two parts, each its rect's
+        size; `split` is the last layout's (None: none), `picked` a view chosen from the menu
+        in this session (a foldable's split gives way to it)."""
+        self.keys_box = Fitted(ft.Container(), 0, 0)
+        self.split_screen = ft.Container(alignment=ft.Alignment.TOP_CENTER)
+        self.split_keys = ft.Container(alignment=ft.Alignment.CENTER)
+        self.split: fold.Split | None = None
+        self.split_said = ""  # the last `CASSIM: SPLIT` line printed
+        self.picked = False
+        self.laid_out_segments: tuple[tuple[float, float, float, float], ...] = ()
+
+    def _choose_split(self) -> None:
+        """A fold splits the device, unless a view was picked (Tutorials keeps Handheld)."""
+        self.laid_out_for_touch = self.offers.touch
+        if not self.tutorials.on:
+            self.view = fold.fold_view(
+                self.view,
+                self.page.width,
+                self.page.height,
+                self.offers.segments,
+                picked=self.picked,
+            )
+        self.laid_out_segments = self.offers.segments
+        self.device = self.view != sizes.COMPUTER
+        self.split = self.find_split() if self.device else None
+        said = fold.describe(self.split)
+        if self.debug and said != self.split_said:  # the browser tests read it
+            self.split_said = said
+            print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _plans(self, width: float | None, height: float | None) -> tuple[skin.Plan, float]:
+        """The skin's plan for the room, and the keys' own scale (the plan's but in a split)."""
+        if self.split is not None:
+            return skin.split_plan(self.split)
+        plan = skin.plan(self.view, width, height, touch=self.laid_out_for_touch)
+        return plan, plan.scale
+
+    def find_split(self) -> fold.Split | None:
+        """The screen and the keys apart (SDD-15 section 8.7): either side of a foldable's
+        fold, or on a phone on its side in Tablet view (or in a lesson, which is in Handheld
+        view); None for the view's usual layout."""
+        return fold.split_for(
+            self.page.width,
+            self.page.height,
+            self.offers.segments,
+            view=sizes.TABLET if self.tutorials.on else self.view,
+            picked=self.picked,
+            keys_ratio=skin.SPLIT_KEYS_W / skin.SPLIT_KEYS_H,
+            margin=skin.PHONE_MARGIN,
+        )
+
+    def _arrange_split(
+        self, split: fold.Split, glass: ft.Control, keys: ft.Control, keys_scale: float
+    ) -> None:
+        """The screen's part: the body's strip with CASSim's menus over the glass, as large as
+        the part allows; the keys' part: the keys on a body of their own, as large as theirs
+        allows (drawn at the screen's scale and scaled, `keys_box`); nothing in the fold."""
+        theme, plan, lesson = self.theme, self.plan, self.tutorials
+        px, margin = plan.px, skin.PHONE_MARGIN
+
+        def body(content: ft.Control, *, strip: bool) -> ft.Container:
+            pad = px(skin.BODY_PAD)
+            return ft.Container(
+                content,
+                padding=ft.Padding.only(left=pad, right=pad, bottom=pad, top=0 if strip else pad),
+                border_radius=px(28),
+                bgcolor=theme.home_card,
+                border=ft.Border.all(px(skin.EDGE), theme.chip_edge),
+            )
+
+        screen = body(ft.Column([self._brand_strip(), glass], spacing=0, tight=True), strip=True)
+        self.device_box.hold(screen, *map(px, skin.split_screen_size(plan)))
+        self.keys_box.hold(body(keys, strip=False), px(skin.SPLIT_KEYS_W), px(skin.SPLIT_KEYS_H))
+        self.keys_box.fit(keys_scale / plan.scale)
+        for slot, rect in ((self.split_screen, split.screen), (self.split_keys, split.keys)):
+            slot.width, slot.height, slot.padding = rect[2], rect[3], margin
+        shown: ft.Control = self.device_box.control
+        if lesson.on:  # over the screen's part, which keeps the keys free
+            frame = lesson.frame
+            frame.place(beside=False, width=split.screen[2] - 2 * margin, height=split.screen[3])
+            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            frame.cover = px(skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - keyboard)
+            shown = frame.layered(
+                ft.Column([shown], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+            )
+        self.split_screen.content = shown
+        self.split_keys.content = self.keys_box.control
+        gap = (
+            ft.Container(width=split.gap) if split.side_by_side else ft.Container(height=split.gap)
+        )
+        parts: list[ft.Control] = [self.split_screen, gap, self.split_keys]
+        self.root.padding = 0
+        self.root.content = (
+            ft.Row(parts, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)
+            if split.side_by_side
+            else ft.Column(parts, spacing=0)
+        )
 
     def _room_beside_lesson(self) -> tuple[float | None, float | None]:
         """The window's room for the device: all of it, or with Tutorials on what the panel
@@ -693,6 +795,8 @@ class ClassPadApp:
         box, frame, old = self.device_box, self.screen_frame, self.plan
         if not self.device or self.tutorials.on:
             return False
+        if self.split is not None or self.find_split() is not None:
+            return False  # a split is laid out again (`_arrange_split`)
         new = skin.plan(self.view, self.page.width, self.page.height, touch=self.offers.touch)
         shape = (new.side_by_side, new.menus_on_device, new.scrolls, self.offers.touch)
         built = (old.side_by_side, old.menus_on_device, old.scrolls, self.laid_out_for_touch)
@@ -3840,8 +3944,9 @@ class ClassPadApp:
         is the pointer (a tablet's device is compact, and the fields take only the device's
         keys), and Install or an update in the CASSim menu. The layout changes only for a
         finger; the menu is redrawn for the rest."""
-        if self.offers.touch != self.laid_out_for_touch:
-            self._relayout()
+        offers = self.offers
+        if offers.touch != self.laid_out_for_touch or offers.segments != self.laid_out_segments:
+            self._relayout()  # a fold can change the segments with no resize
             return
         self.refresh_cassim_menu()
         _safe_update(self.page)
@@ -3881,6 +3986,7 @@ class ClassPadApp:
             "panel:tutorials": self.tutorials.toggle,
         }
         if action.startswith("view:"):
+            self.picked = True  # a foldable's split gives way to it (`cassim.app.fold`)
             self.set_view(action.removeprefix("view:"), chosen=True)
         elif action in own:
             own[action]()

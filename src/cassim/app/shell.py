@@ -43,6 +43,10 @@ class BrowserOffers:
     fullscreen_display: bool = False  # the installed app, fullscreen: the bars come and go
     touch: bool = False  # the main pointer is a finger: typing needs the on-screen keyboard
     safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)  # top, right, bottom, left
+    # A foldable's parts either side of its fold (x, y, width, height; none elsewhere) and its
+    # posture, from the Viewport Segments and Device Posture APIs (`cassim.app.fold`)
+    segments: tuple[tuple[float, float, float, float], ...] = ()
+    posture: str = ""
     offline_state: str = "unsupported"
     offline_message: str = "Offline status is unavailable."
     offline_retry: bool = False
@@ -453,6 +457,8 @@ class Shell:
             fullscreen_display=getattr(bridge, "fullscreen_display", False),
             touch=bridge.touch,
             safe_area=bridge.safe_area,
+            segments=getattr(bridge, "segments", ()),
+            posture=getattr(bridge, "posture", ""),
             offline_state=bridge.offline_state,
             offline_message=bridge.offline_message,
             offline_retry=bridge.offline_retry,

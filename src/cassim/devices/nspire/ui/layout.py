@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from cassim.app.fold import Split
 from cassim.app.sizes import starting_view
 from cassim.devices.nspire.ui.state import COMPUTER_MAX_SIDEBAR, COMPUTER_MIN_SIDEBAR, Mode
 
@@ -197,6 +198,25 @@ def _tablet(  # noqa: PLR0913, PLR0917 (the room, the keypad and the choices)
     screen_h = max(natural, min(room_h, wanted))
     share = pad_w * pad_scale / extent
     return HandheldPlan(True, scale * zoom, pad_scale * zoom, share, extent, screen_h * zoom)
+
+
+def split_plan(
+    split: Split, width_units: float, height_units: float, *, margin: float, status: float
+) -> HandheldPlan:
+    """The screen and the keys in their own parts of the window (SDD-15 section 8.7): the keys
+    as large as their part allows, as in Handheld view; the screen as wide as its part allows
+    and as tall as the part less the status line above it (`screen_h`, more lines than 240)."""
+    pad_w, pad_h = keypad_size(width_units, height_units)
+    _, _, sw, sh = split.screen
+    _, _, kw, kh = split.keys
+    room_w, room_h = max(1.0, sw - 2 * margin), max(1.0, sh - 2 * margin - status)
+    scale = max(MIN_PART_SCALE, min(MAX_SCALE, room_w / SCREEN_W, room_h / SCREEN_H))
+    pad_scale = max(
+        MIN_PART_SCALE, min(MAX_SCALE, (kw - 2 * margin) / pad_w, (kh - 2 * margin) / pad_h)
+    )
+    along = (sw + kw) if split.side_by_side else (sh + kh)
+    share = (kw if split.side_by_side else kh) / along
+    return HandheldPlan(split.side_by_side, scale, pad_scale, share, along, room_h)
 
 
 def handheld_width(plan: HandheldPlan, width_units: float, height_units: float) -> float:

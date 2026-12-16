@@ -124,6 +124,11 @@ class Bridge:
         # GB of memory the browser reports (None: not reported); the page's own value follows
         self.memory: float | None = device_memory()
         self.safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)
+        # A foldable's parts either side of its fold, x, y, width and height each (none on
+        # other screens), and its posture ("continuous", "folded" or "" where not reported):
+        # `cassim.app.fold`
+        self.segments: tuple[tuple[float, float, float, float], ...] = ()
+        self.posture = ""
         self.offline_state = "checking"
         self.offline_message = "Checking offline availability..."
         self.offline_retry = False
@@ -162,6 +167,11 @@ class Bridge:
                 float(inset.bottom),
                 float(inset.left),
             )
+            found = getattr(event.data, "segments", None)
+            self.segments = tuple(  # a JS array of plain objects
+                (float(r.x), float(r.y), float(r.width), float(r.height)) for r in found or ()
+            )
+            self.posture = str(getattr(event.data, "posture", "") or "")
             self._changed()
         elif op == "update":
             result = str(event.data.result)

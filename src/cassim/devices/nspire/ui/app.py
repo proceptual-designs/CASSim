@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 import flet as ft
 
 from cassim import devices
-from cassim.app import about
+from cassim.app import about, fold
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import (
     MARKS,
@@ -79,6 +79,7 @@ from cassim.devices.nspire.ui.layout import (
     handheld_width,
     key_span,
     keypad_size,
+    split_plan,
     starting_mode,
     tablet_corner,
     tablet_width_for,
@@ -1292,6 +1293,7 @@ class App:
         if self.tutorials.on and mode is not Mode.HANDHELD:
             return  # greyed while Tutorials is on
         self.first_visit = False
+        self.picked = True
         if mode is Mode.HANDHELD and self.state.mode is not Mode.HANDHELD:
             self.handheld_share = None  # Handheld view always opens in the device's shape
         self.state.mode = mode
@@ -1829,13 +1831,111 @@ class App:
         self.keypad.installable = self.installable
         self.keypad.needs_attention = self.shell.offers.needs_attention
         self.keypad.attention_tooltip = needs_attention_tooltip(self.shell.offers)
+        segments = self.shell.offers.segments
+        width, height = self.page.width, self.page.height
+        state.mode = Mode(
+            fold.fold_view(state.mode.value, width, height, segments, picked=self.picked)
+        )
         full = state.mode.device and self.shell.offers.standalone and system.zoom <= 1
         self.full = full
         self.toolbar.visible = not full
         if state.mode.device:
-            self._arrange_handheld(full=full, phone=self.phone)
+            phone = self.phone
+            self.split = self.find_split(phone=phone)
+            if self.split is not None:
+                self._arrange_split(self.split, full=full, phone=phone)
+            else:
+                self._arrange_handheld(full=full, phone=phone)
         else:
+            self.split = None
             self._arrange_computer()
+        said = fold.describe(self.split)
+        if self.debug and said != self.split_said:  # the browser tests read it
+            self.split_said = said
+            print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _insets(self, *, phone: bool) -> tuple[float, float, float, float]:
+        """The safe area kept clear: a phone's installed app, unless Avoid cutout is off."""
+        offers = self.shell.offers
+        if phone and offers.installed and not self.use_cutout:
+            return offers.safe_area
+        return (0.0, 0.0, 0.0, 0.0)
+
+    def find_split(self, *, phone: bool) -> fold.Split | None:
+        """The screen and the keys apart (SDD-15 section 8.7): either side of a foldable's
+        fold, or on a phone on its side in Tablet view (or in a lesson, which is in Handheld
+        view); None for the view's usual layout."""
+        state = self.state
+        if not state.mode.device or state.system.zoom > 1:
+            return None
+        view = Mode.TABLET.value if self.tutorials.on else state.mode.value
+        pad_w, pad_h = keypad_size(*keypad_units(state.keypad))
+        return fold.split_for(
+            self.page.width,
+            self.page.height,
+            self.shell.offers.segments,
+            view=view,
+            picked=self.picked,
+            keys_ratio=pad_w / pad_h,
+            margin=PHONE_MARGIN if phone else MARGIN,
+            insets=self._insets(phone=phone),
+        )
+
+    def _arrange_split(self, split: fold.Split, *, full: bool, phone: bool) -> None:
+        """The screen in one part of the window and the keys in the other, each as large as its
+        part allows: the keys sized as in Handheld view, the screen as wide as its part and as
+        tall (more lines), the status line above it; nothing in the fold between them."""
+        state, lesson = self.state, self.tutorials
+        view = self.view.control
+        margin = PHONE_MARGIN if phone else MARGIN
+        top, right, bottom, left = self._insets(phone=phone)
+        self.outer.padding = ft.Padding.only(top=top, right=right, bottom=bottom, left=left)
+        units = keypad_units(state.keypad)
+        sh = split.screen[3]
+        status = 0 if full else STATUS_H
+        plan = split_plan(split, *units, margin=margin, status=status)
+        room_w, room_h = split.screen[2] - 2 * margin, plan.screen_h
+        self.plan, self.room = plan, (room_w, room_h)
+        self.sizing = Sizing(None, 1.0, status, margin, splitter=False, side=split.side_by_side)
+        shape = ("split", split.side_by_side, split.fold, phone, full, lesson.on)
+        screen_fit, pad_fit = self._fit_or_build(plan, shape)
+        view.width, view.height = state.px(SCREEN_W), room_h / screen_fit
+        view.expand = False
+        self.layout.width, self.layout.expand = None, True
+        for slot, rect in ((self.split_screen, split.screen), (self.split_keys, split.keys)):
+            slot.width, slot.height = rect[2], rect[3]
+            slot.padding = margin
+        self._overlay_lesson(False)  # over the screen's part, not the page
+        if lesson.on:
+            lesson.frame.place(beside=False, width=room_w, height=room_h + status, cover=sh)
+            lesson.frame.inset = (0.0, 0.0)
+        self.frame.controls = [self.layout]  # the status line is over the screen's part
+        self.frame.spacing = 0
+        self.layout.alignment = ft.Alignment.TOP_LEFT
+        pad_size = (state.kpx(key_span(units[0])), state.kpx(key_span(units[1], KEY_H)))
+        if self._refit(plan, shape, (screen_fit, pad_fit), pad_size):
+            return
+        self.shape = shape
+        self.screen_box.hold(repaint_boundary(view), view.width or 0, view.height or 0)
+        self.pad_box.hold(repaint_boundary(self.keypad.control), *pad_size)
+        screen = ft.Column(
+            [self.toolbar, self.screen_box.control],
+            spacing=0,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        self.split_screen.content = lesson.frame.layered(screen) if lesson.on else screen
+        self.split_keys.content = self.pad_box.control
+        # the two parts from the room's top left, the fold's gap between them (rects that
+        # start at the room's edge and meet at the fold, `cassim.app.fold`)
+        gap = (
+            ft.Container(width=split.gap) if split.side_by_side else ft.Container(height=split.gap)
+        )
+        parts: list[ft.Control] = [self.split_screen, gap, self.split_keys]
+        self.layout.content = (
+            ft.Row(parts, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)
+            if split.side_by_side
+            else ft.Column(parts, spacing=0)
+        )
 
     def _arrange_handheld(self, *, full: bool, phone: bool) -> None:
         view = self.view.control
@@ -1990,6 +2090,15 @@ class App:
         self.built: tuple[float, float] | None = None
         self.screen_box = Fitted(ft.Container(), 0, 0)
         self.pad_box = Fitted(ft.Container(), 0, 0)
+        # The screen's and the keys' parts of a split window (`cassim.app.fold`), each its
+        # rect's size, kept for the app's life too; `split` is the last layout's (None: none)
+        self.split: fold.Split | None = None
+        # A view picked from the menu in this session: a foldable's split gives way to it
+        # (a saved Start in does not count)
+        self.picked = False
+        self.split_said = ""  # the last `CASSIM: SPLIT` line printed
+        self.split_screen = ft.Container(alignment=ft.Alignment.TOP_CENTER)
+        self.split_keys = ft.Container(alignment=ft.Alignment.CENTER)
         self.page_resize = self.fitted = False
         self.reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
         self._drag_from: tuple[float, float, float, float] | None = None

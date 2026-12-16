@@ -896,6 +896,13 @@ def test_phone_calculator_fits_the_screen(size: tuple[int, int], layout) -> None
     app, _, page = started(FakePage(*size))
     app.set_layout(layout.id)
     width, height = size
+    if app.split is not None:  # on its side: the keys in their own part (SDD-15 section 8.7)
+        _, _, keys_w, keys_h = app.split.keys
+        assert app.calculator_box.control.width <= keys_w - 8 + 1
+        assert app.calculator_box.control.height <= keys_h - 8 + 1
+        assert app.calculator_box.control.height >= keys_h - 8 - 40  # the keys take the height
+        page.drop_tasks()
+        return
     drawn = BASE_WIDTH * app.scale
     assert drawn <= width - 4
     tall = (app.layout_height() + (app.stretch - 1) * app.key_height()) * app.scale

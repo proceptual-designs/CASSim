@@ -15,6 +15,10 @@ Looks like the calculator: a screen with the on-screen keypad below it, as wide 
 
 The calculator with the keypad beside the screen instead of below it, for a tablet, a laptop or a phone on its side. The screen starts as tall as the keypad, so it shows more lines than the handheld's. Drag the grip at the screen's bottom-right corner to make the screen bigger or smaller (the keypad takes the rest); double-click or double-tap the grip to go back to the starting size. The size you choose lasts until you close the app. Everything else is as in Handheld, including the bar between the screen and the keypad.
 
+## On its side, and on a foldable
+
+On a phone held on its side, Tablet view puts the screen at the left and the keys at the right, the keys as tall as the phone allows, so they are big enough to press. On a foldable opened like a book, the screen fills the left half and the keys the right; opened like a laptop, the screen is in the top half and the keys in the bottom. Nothing is drawn over the fold. Choosing a view from the CASSim menu draws that view across the whole screen instead, until you close the app. The Cauchy and the Scientific calculator do the same.
+
 ## Computer
 
 A larger layout for a laptop or desktop with a hardware keyboard, with a page list and the variables beside the screen. **CASSim ▸ Keypad** shows the keypad beside the screen, and hides it again.

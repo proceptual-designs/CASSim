@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim import devices
-from cassim.app import about
+from cassim.app import about, fold
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
     PLAIN_BAR,
@@ -98,6 +98,12 @@ MAX_SCALE = 1.3
 # On a phone (`cassim.app.sizes`) the calculator fills the screen, its keys grow to use the
 # height, and the tutorials start hidden.
 PHONE_MAX_SCALE = 2.0
+# A split (`cassim.app.fold`): the title and display on their own body at scale 1 (the title
+# 18, a gap of 6, the display 112, the body's padding 28), and what they and their gaps take
+# of `layout_height` (the title, display, the spacer of 4 and three gaps of 6)
+FACE_HEIGHT = 18 + 6 + 112 + 28
+DISPLAY_SHARE = 18 + 112 + 4 + 18
+SPLIT_MARGIN = 4  # px round each part
 PHONE_MIN_SCALE = 0.4  # a landscape phone: smaller keys rather than a calculator cut off
 DIALOG_TEXT = 14  # a dialog's radio and switch labels
 MAX_STRETCH = 1.8  # how much taller the keys may grow on a phone
@@ -483,14 +489,21 @@ class ScientificApp:
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
+        self._build_root()
+
+    def _build_root(self) -> None:
+        """The page: the bar above the calculator, or a split's two parts (`_fit_split`)."""
+        # The screen and the keys apart (a fold, a phone on its side; `cassim.app.fold`): the
+        # title and display in a box of their own, scaled to their part; the keys in
+        # `calculator_box`; `split` is the last layout's (None: none)
+        self.display_face = ft.Container()
+        self.display_box = Fitted(self.display_face, BASE_WIDTH, FACE_HEIGHT)
+        self.split: fold.Split | None = None
+        self.built_split = False  # the calculator was built in two parts
+        self.split_said = ""  # the last `CASSIM: SPLIT` line printed
+        self.main_column = ft.Column([self.top_bar, self.content], expand=True, spacing=0)
         self.root = ft.Container(
-            ft.Stack(
-                [
-                    ft.Column([self.top_bar, self.content], expand=True, spacing=0),
-                    self.restore_button,
-                ],
-                expand=True,
-            ),
+            ft.Stack([self.main_column, self.restore_button], expand=True),
             expand=True,
         )
 
@@ -524,8 +537,10 @@ class ScientificApp:
         self.key_controls = {}
         self.legend_controls = {}
         inner = (BASE_WIDTH - 28) * s
+        apart = self.split is not None  # the display in its own part: never stretched
+        self.built_split = apart
         self.lcd = ft.Container(
-            height=112 * s * (1 + (self.stretch - 1) / 2),
+            height=112 * s * (1 if apart else 1 + (self.stretch - 1) / 2),
             bgcolor=skin.lcd,
             border_radius=8 * s,
             border=ft.Border.all(3 * s, skin.lcd_edge),
@@ -587,6 +602,24 @@ class ScientificApp:
             blur_radius=14,
             color=ft.Colors.with_opacity(0.4, self.appearance.theme.shadow),
         )
+        if apart:  # the title and display on a body of their own, the keys on the other
+            face = self.display_face
+            face.content = ft.Column(
+                [badge, self.lcd],
+                spacing=6 * s,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            for name in ("width", "padding", "bgcolor", "border_radius", "border", "shadow"):
+                setattr(face, name, getattr(self.calculator, name))
+            self.display_box.laid_out(BASE_WIDTH * s, FACE_HEIGHT * s)
+            self.calculator.content = ft.Column(
+                rows,
+                spacing=6 * s,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            self.calculator_box.laid_out(BASE_WIDTH * s, self.keys_height(s, self.stretch))
 
     def _colours(self, key: LKey) -> tuple[str, str]:  # noqa: PLR0911
         skin = self.skin
@@ -810,6 +843,12 @@ class ScientificApp:
     def calculator_height(self, scale: float, stretch: float) -> float:
         """The calculator's height in px at `scale`, its keys taller by `stretch`."""
         return (self.layout_height() + (stretch - 1) * self.key_height()) * scale
+
+    def keys_height(self, scale: float, stretch: float) -> float:
+        """The keys alone in px at `scale`, taller by `stretch` (a split: `cassim.app.fold`):
+        the calculator less its title, display and the gaps round them."""
+        faces = self.key_height() - 56  # the display's share of the stretch is not here
+        return (self.layout_height() - DISPLAY_SHARE + (stretch - 1) * faces) * scale
 
     def layout_height(self) -> float:
         """The calculator's height at scale 1 for the shown layout."""
@@ -1470,6 +1509,8 @@ class ScientificApp:
         phone = self.phone
         top, right, bottom, left = self._safe_area()
         self.root.padding = ft.Padding.only(top=top, right=right, bottom=bottom, left=left)
+        if self._fit_split():
+            return
         page_w = float(getattr(self.page, "width", 0) or 1200) - left - right
         page_h = float(getattr(self.page, "height", 0) or 800) - top - bottom
         bar = BAR_HEIGHT if self.menu_visible else 0
@@ -1496,7 +1537,8 @@ class ScientificApp:
             spare = room - self.layout_height() * scale
             stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
         changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
-        self.fitted = self._refit(scale, stretch)
+        changed = changed or self.built_split  # a split's two parts are built as one again
+        self.fitted = not self.built_split and self._refit(scale, stretch)
         if not self.fitted and (changed or not self.key_controls):
             self.scale, self.stretch = scale, stretch
             self._build_calculator()
@@ -1518,6 +1560,91 @@ class ScientificApp:
         if not self.fitted:
             self.refresh()
         _safe_update(self.body)
+
+    def find_split(self) -> fold.Split | None:
+        """The display and the keys apart (SDD-15 section 8.7): either side of a foldable's
+        fold, or on a phone on its side in Tablet view; None for the view's usual layout."""
+        return fold.split_for(
+            self.page.width,
+            self.page.height,
+            self.offers.segments,
+            view=self.view,
+            picked=self.view_chosen,
+            keys_ratio=BASE_WIDTH / self.keys_height(1.0, 1.0),
+            margin=SPLIT_MARGIN,
+            insets=self._safe_area(),
+        )
+
+    def _fit_split(self) -> bool:
+        """The title and display in one part of the window, with the menu bar above them and
+        the tutorials below; the keys in the other, as large as their part allows and as tall
+        (as on a phone); nothing in the fold. False when the window is not split."""
+        if not self.view_chosen:  # a fold splits Computer view too, unless a view was picked
+            view = fold.fold_view(
+                self.view, self.page.width, self.page.height, self.offers.segments, picked=False
+            )
+            if view != self.view:
+                self.view = view
+                self.refresh_cassim_menu()
+        split = self.find_split()
+        said = fold.describe(split)
+        if self.debug and said != self.split_said:  # the browser tests read it
+            self.split_said = said
+            print(f"CASSIM: SPLIT {said}", flush=True)
+        was, self.split = self.split, split
+        if split is None:
+            if was is not None:
+                self.main_column.controls = [self.top_bar, self.content]
+            return False
+        m = SPLIT_MARGIN
+        _, _, sw, sh = split.screen
+        _, _, kw, kh = split.keys
+        room_w, room_h = kw - 2 * m, kh - 2 * m
+        least = self.keys_height(1.0, 1.0)
+        scale = max(PHONE_MIN_SCALE, min(PHONE_MAX_SCALE, room_w / BASE_WIDTH, room_h / least))
+        spare = max(0.0, room_h - least * scale)
+        stretch = min(MAX_STRETCH, 1 + spare / ((self.key_height() - 56) * scale))
+        changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
+        if changed or not self.key_controls or not self.built_split:
+            self.scale, self.stretch = scale, stretch
+            self._build_calculator()
+        self.fitted = False
+        bar = BAR_HEIGHT if self.menu_visible else 0
+        high = (sh - 2 * m - bar) * (0.5 if self.panel_open else 1.0)
+        natural_w, natural_h = self.display_box.natural
+        self.display_box.fit(max(0.2, min((sw - 2 * m) / natural_w, high / natural_h)))
+        self.panel.width = sw - 2 * m
+        self.panel.height = None
+        self._phone_bar(phone=self.phone)
+        screen = ft.Container(
+            ft.Column(
+                [*([self.top_bar] if bar else []), self.display_box.control, self.panel],
+                spacing=8,
+                scroll=ft.ScrollMode.AUTO,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            width=sw,
+            height=sh,
+            padding=m,
+        )
+        keys = ft.Container(
+            self.calculator_box.control,
+            width=kw,
+            height=kh,
+            padding=m,
+            alignment=ft.Alignment.CENTER,
+        )
+        gap = (
+            ft.Container(width=split.gap) if split.side_by_side else ft.Container(height=split.gap)
+        )
+        self.main_column.controls = [
+            ft.Row([screen, gap, keys], spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)
+            if split.side_by_side
+            else ft.Column([screen, gap, keys], spacing=0)
+        ]
+        self.refresh()
+        _safe_update(self.root)
+        return True
 
     def _refit(self, scale: float, stretch: float) -> bool:
         """Scale instead of rebuild (SDD-15 section 8.6): on a resize of the page that changes
