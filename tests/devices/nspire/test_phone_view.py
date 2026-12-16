@@ -130,11 +130,19 @@ def test_tablets_bar_resizes_and_its_arrows_swap_the_keypad_and_screen() -> None
     assert screen_of(row.controls[-1]) is app.view.control  # keypad on the left
 
 
+def boundary(part: ft.Control) -> ft.Screenshot:
+    """The repaint boundary in a part of the layout: in the box that scales it (SDD-15
+    section 8.6), and in Tablet's screen part with the corner grip over it."""
+    while isinstance(part, ft.Stack):
+        part = part.controls[0]
+    if isinstance(part, ft.Container):
+        part = cast("ft.Control", part.content)
+    return cast("ft.Screenshot", part)
+
+
 def screen_of(part: ft.Control) -> ft.Control | None:
     """Tablet's screen part: the screen, with its corner grip over it."""
-    if isinstance(part, ft.Stack):
-        part = part.controls[0]
-    return cast("ft.Screenshot", part).content
+    return boundary(part).content
 
 
 def test_tablets_bar_fits_its_arrows_and_follows_the_keyboard_setting() -> None:
@@ -159,7 +167,7 @@ def test_a_phone_never_shows_the_keypad_moved_left() -> None:
     app.set_mode(Mode.TABLET)
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert cast("ft.Screenshot", row.controls[0]).content is app.view.control
+    assert screen_of(row.controls[0]) is app.view.control
 
 
 def test_the_screen_and_the_keypad_each_repaint_alone() -> None:
@@ -170,6 +178,6 @@ def test_the_screen_and_the_keypad_each_repaint_alone() -> None:
     for size in ((411, 784), (1200, 800)):
         app, _ = handheld_app(*size)
         parts = [c for c in cast("ft.Column | ft.Row", app.layout.content).controls]
-        boxed = [c.content for c in parts if isinstance(c, ft.Screenshot)]
+        boxed = [boundary(c).content for c in parts if isinstance(boundary(c), ft.Screenshot)]
         assert app.view.control in boxed
         assert app.keypad.control in boxed

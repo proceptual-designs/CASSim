@@ -163,6 +163,32 @@ On a Noether Graphs page with nothing else open, Back first hides the entry line
 
 Flet cannot close a menu from Python: Back draws the menu again with a new `key`, then the menu bar or menu it hangs from with a new key too, which closes it and leaves the one it hangs from open (a new key on one of them alone left the menu on the Pixel 6's screen). A menu whose button is any control (the Scientific app's CASSim and calculators in the title on the calculator, the Tutorials box's ⋯) is a `SubmenuButton` laid over that control in a menu bar that draws nothing of its own (`cassim_menu.menu_over`), clipped to the control's size, not a `PopupMenuButton`: a popup's menu is a route Flet 1.0 gives Python no way to close (its client has no close for it, and a new key leaves the route open). A menu drawn again later (the Tutorials box's, at each redraw) is passed to `Shell.watch_menus` when it is drawn, so that the guards wait while it is open. A new overlay an app adds must close with Back: through the shell's dialogs or a Flet `SubmenuButton` (both closed by the shell), or through the app's `close_topmost`.
 
+### 8.6 A resize scales, a large one lays out again (Simon, 2026-12-16)
+
+When the page changes size (a phone's system bars, the address bar, a window dragged), a calculator's face is drawn again smoothly. Its keys and screen are sized in Python from the page's size, and laying them all out again took most of the time a resize took. So a part already laid out is drawn at the new size by scaling it, which Flutter does in one frame with no Python (`cassim.app.fit.Fitted`: the part laid out at its own size, in a box that takes its scaled size in the layout and scales it from its top left corner; taps go through Flutter's hit test with the same scale, so a tap on a scaled key presses that key).
+
+**The rule** (`cassim.app.fit.fits`): a resize of the page scales what is laid out when the layout keeps its shape (the same view, the keys under or beside the screen as before, no lesson opened or closed, a phone still a phone) and each part's new scale is within 0.85 to 1.15 of the scale it was laid out at. Anything else lays out again at the new scales: a change of view, a turn, a large change of width or height, and any layout not caused by the page's resize (a splitter, a setting, a theme), so text is drawn at its own size again after them. The range is measured from the scale last laid out, so small steps that add up to more lay out once they pass it. Why 0.85 to 1.15: a phone's status and navigation bars take 72 px of a Pixel 6's 915, which shrinks a part that takes the height (the Noether's keys) by about 10%, so the range holds them with room to spare; beyond about 15% the scaled text would differ visibly from text drawn at that size, and a margin or share of the room the layout's rules keep would be off.
+
+What each app scales:
+
+- **Noether** (Handheld and Tablet): the screen and the keys, each in its own box, each by the ratio of the plan's scale for the new page to the scale it was laid out at; so the result has the plan's sizes, as a layout would. In full screen the screen's height (its lines) follows the page, in its own pixels.
+- **Cauchy** (Handheld and Tablet): the whole device in one box. On a phone, where the width sets the scale, a change of height changes only the screen's height (a property of one control); a graph, table or dialog on the screen is then drawn again to that height.
+- **Scientific**: the calculator in one box. On a phone the width sets the scale and the keys stretch to the height; a change of height draws the calculator taller or shorter as laid out (scaled up and down only, as the stretch itself makes the keys taller), anything that changes the scale lays it out again.
+
+Measured in desktop Chromium (Edge, headless, touch) at 412×860 ↔ 412×800, Handheld view, twelve resizes each, medians; "Python" is the app's resize handler with the update sent (`CASSIM: LAYOUT <ms>`), "drawn" the time from the resize to the last frame it caused (Noether, Cauchy), or until the lower part of the page last changed in screenshots (Scientific, whose display keeps drawing frames):
+
+| App | Python before | Python after | Drawn before | Drawn after |
+|---|---|---|---|---|
+| Noether | 84 ms | 13 ms | 221 ms | 146 ms |
+| Cauchy | 164 ms | 17 ms | 341 ms | 163 ms |
+| Scientific | 146 ms | 48 ms | 328 ms | 303 ms (noisy) |
+
+What is left of "drawn" is mostly Flutter laying out the whole page for its new size, which no app can avoid. A phone runs the Python several times slower, so it gains more. Scaled keys look as sharp as keys laid out at that size (Flutter draws the text at the scaled size, not a scaled picture); the Scientific app's text is a few per cent flatter while its height alone is scaled. Scaling the keys down beats leaving them as they were with the bottom row under the bars: every key stays on the page and can be pressed.
+
+The page also reports what the browser offers at every resize (`index.html`'s `env` message: installed, a finger, the safe area). An app lays itself out again for that report only when what a layout depends on has changed (`cassim.app.fit.reported`), and leaves the size to its resize handler: the Noether and the Scientific app laid out again at every report, so each resize was laid out twice, and a resize held back for the system bars (8.5) was laid out anyway.
+
+A box is kept for the app's life and given its content again at each layout (`Fitted.hold`). Flet 1.0 takes a control assigned in the place of one of its kind as that one (`Container.content = Column(...)` keeps the Column already there and copies the new one into it), so a reference to a control made at each layout can be to one no longer on the page, and later changes to it are lost: the Cauchy's screen, made afresh at each layout, did not change height until its frame was kept instead.
+
 ## 9. Dialogs and wording
 
 ### 9.1 Dialog buttons (Material 3)

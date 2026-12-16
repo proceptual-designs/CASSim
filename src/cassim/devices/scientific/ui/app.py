@@ -31,6 +31,7 @@ from cassim.app.cassim_menu import (
     menu_bar_controls,
     menu_over,
 )
+from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
@@ -198,6 +199,8 @@ SHORTCUTS = _shortcut_names()
 
 class ScientificApp:
     """The mounted CASSim Scientific app."""
+
+    reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
 
     debug = False  # `#/scientific/debug` prints what shows, for the end-to-end tests
     debug_line = ""
@@ -382,6 +385,11 @@ class ScientificApp:
             visible=False,
         )
         self.calculator = ft.Container()
+        # Scale instead of rebuild (SDD-15 section 8.6): the calculator as laid out, in a box
+        # that scales it, and whether the page's own resize is being fitted (only that may
+        # scale) and was (`fitted`: nothing was built again)
+        self.calculator_box = Fitted(self.calculator, BASE_WIDTH, self.layout_height())
+        self.page_resize = self.fitted = False
         self.panel = ft.Container(width=PANEL_WIDTH)
         # In Computer view's column the Tutorials box resizes by a corner grip, as the Display
         # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls.
@@ -459,7 +467,7 @@ class ScientificApp:
             tight=True,
         )
         self.body = ft.Row(
-            [self.calculator, self.panel],
+            [self.calculator_box.control, self.panel],
             wrap=True,
             spacing=BODY_GAP,
             run_spacing=16,
@@ -567,6 +575,7 @@ class ScientificApp:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
         self.calculator.width = BASE_WIDTH * s
+        self.calculator_box.laid_out(BASE_WIDTH * s, self.calculator_height(s, self.stretch))
         self.calculator.padding = 14 * s
         self.calculator.bgcolor = skin.chassis
         self.calculator.border_radius = 22 * s
@@ -795,6 +804,10 @@ class ScientificApp:
         """The part of `layout_height` that is key faces (what grows on a tall phone)."""
         layout = self.shown_layout
         return len(layout.rows) * 34.0 + max(len(layout.top) * 30.0, 72.0) + 56.0
+
+    def calculator_height(self, scale: float, stretch: float) -> float:
+        """The calculator's height in px at `scale`, its keys taller by `stretch`."""
+        return (self.layout_height() + (stretch - 1) * self.key_height()) * scale
 
     def layout_height(self) -> float:
         """The calculator's height at scale 1 for the shown layout."""
@@ -1312,7 +1325,10 @@ class ScientificApp:
         """The page reported a change (an update, installing, the safe area)."""
         self.refresh_cassim_menu()
         _safe_update(self.cassim_menu)
-        if self.key_controls:
+        now = reported(self.offers)
+        # the page reports at every resize too: the size is on_resize's (SDD-15 section 8.6)
+        if self.key_controls and now != self.reported:
+            self.reported = now
             self.fit()
 
     @property
@@ -1398,7 +1414,16 @@ class ScientificApp:
         if repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
             self.view = starting_view(width, height, self.start_view)
             self.refresh_cassim_menu()  # ● on the view now showing
-        self.fit()
+        self.refit()
+
+    def refit(self) -> None:
+        """`fit` for a change of the page (its size, or the safe area the page reports just
+        after): a small one scales the calculator as laid out (SDD-15 section 8.6)."""
+        self.page_resize = True
+        try:
+            self.fit()
+        finally:
+            self.page_resize = False
 
     def set_view(self, view: str) -> None:
         """CASSim > Computer, Tablet or Handheld view: for this session (Start in is saved)."""
@@ -1452,7 +1477,8 @@ class ScientificApp:
             spare = room - self.layout_height() * scale
             stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
         changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
-        if changed or not self.key_controls:
+        self.fitted = self._refit(scale, stretch)
+        if not self.fitted and (changed or not self.key_controls):
             self.scale, self.stretch = scale, stretch
             self._build_calculator()
         self.body_frame.padding = 2 if phone else 12
@@ -1464,14 +1490,33 @@ class ScientificApp:
             room_w = page_w - margin - BASE_WIDTH * scale - BODY_GAP - POINTER_TARGET - 24
             self._place_side(min(room_w, self.side_width or SIDE_WIDTH), room)
         else:
-            self.body.controls = [self.calculator, self.panel]
+            self.body.controls = [self.calculator_box.control, self.panel]
             self.body.wrap = self.view != TABLET
             self.body.spacing = BODY_GAP
             self.panel.width = page_w - margin if self.view == HANDHELD else panel_w
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
         self._phone_bar(phone=phone)
-        self.refresh()
+        if not self.fitted:
+            self.refresh()
         _safe_update(self.body)
+
+    def _refit(self, scale: float, stretch: float) -> bool:
+        """Scale instead of rebuild (SDD-15 section 8.6): on a resize of the page that changes
+        the calculator's width and height each by a little (`cassim.app.fit.fits`), it is kept
+        as it was laid out and scaled to the new size: across by the change of scale, up and
+        down by the change of height (on a phone the keys stretch to the height, and a change
+        of the stretch alone draws it taller or shorter, as the stretch itself does). Anything
+        else lays it out again."""
+        if not self.page_resize or not self.key_controls:
+            return False
+        across = scale / self.scale
+        tall = self.calculator_height(scale, stretch) / self.calculator_height(
+            self.scale, self.stretch
+        )
+        if not (fits(1.0, across) and fits(1.0, tall)):
+            return False
+        self.calculator_box.fit(across, tall)
+        return True
 
     def _place_side(self, room_w: float, room: float) -> None:
         """Computer view's second column, `room_w` wide at most: the larger display, the key
@@ -1489,7 +1534,7 @@ class ScientificApp:
         self._fit_tutorials()
         self._size_big_lcd()
         self.splitter_area.height = room - 24  # the grip can be taken anywhere down the column
-        self.body.controls = [self.calculator, self.splitter, self.side]
+        self.body.controls = [self.calculator_box.control, self.splitter, self.side]
         self.body.wrap = False
         self.body.spacing = 4  # the splitter is the gap
         self.splitter_bar.bgcolor = self.theme.chip_edge

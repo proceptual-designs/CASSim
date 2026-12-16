@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
@@ -94,9 +95,13 @@ class SteadyResize:
             takes = len(inspect.signature(self.handler).parameters) > 0
         except TypeError, ValueError:
             takes = True
+        start = time.perf_counter()
         result = self.handler(event) if takes else self.handler()
         if inspect.isawaitable(result):
             await result
+        # The relayout's cost in Python (building and sending), read by the scale-or-rebuild
+        # measurements (SDD-15 section 8.6)
+        print(f"CASSIM: LAYOUT {(time.perf_counter() - start) * 1000:.0f}", flush=True)
 
 
 def steady_resize(

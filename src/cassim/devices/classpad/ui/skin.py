@@ -129,6 +129,15 @@ def _bounded(scale: float) -> float:
     return math.floor(max(LEAST_SCALE, min(MOST_SCALE, scale)) * 1000) / 1000
 
 
+def device_size(plan: Plan) -> tuple[float, float]:
+    """The device's width and height in device units for `plan` (its screen may be shorter
+    on a phone): the size its Handheld or Tablet layout takes, unscaled."""
+    glass_h = plan.screen_h + ICON_H + 2 * BEZEL
+    if plan.side_by_side:
+        return TABLET_W, BRAND_H + max(glass_h, KEYS_H) + BODY_PAD + 2 * EDGE
+    return HANDHELD_W, BRAND_H + glass_h + GAP + KEYS_H + BODY_PAD + 2 * EDGE
+
+
 def keypad_widths(row: int, count: int) -> list[float]:
     """The keypad keys' widths in a row: six small keys on top, else narrow, wide..., narrow."""
     if row == 0:
