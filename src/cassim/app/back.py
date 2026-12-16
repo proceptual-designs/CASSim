@@ -23,6 +23,14 @@ At Home's first Back the app goes back past the guards left (`go`, `history.go` 
 so that the second Back finds none and the browser goes back (or the installed app closes).
 Without the page's bridge (the development server) there is one guard, pushed again after each
 Back, as before the stack.
+
+A Back swipe in the installed fullscreen app shows the system bars as the swipe starts, so the
+page gets shorter before the Back itself comes; Flutter closes every open menu when the page
+changes size (`RawMenuAnchor`: "Close the menus if the view changes size"), so the Back found
+no menu open and closed the next thing as well (the Cauchy's soft keyboard, or the Scientific
+app went Home; a Pixel 6, 2026-12-17). So a Back that comes while the bars show, when the bars'
+resize closed a menu (`BackButton.bars_shown`, from `cassim.app.system_bars`), is taken as
+having closed that menu (`RESIZE_CLOSE_SECONDS`).
 """
 
 from __future__ import annotations
@@ -30,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import time
 import weakref
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
@@ -46,6 +55,10 @@ DEPTH = 4  # guards kept above the app's own entry when the page can go back pas
 EXIT_SECONDS = 3.0  # how long a second Back at Home closes the app
 EXIT_MESSAGE = "Press back again to close {product}"
 SETTLE_SECONDS = 0.3  # after a tap, before the guards are pushed again (`BackButton.activated`)
+# A menu closed this close in time to the system bars showing was closed by their resize, and a
+# Back within `BARS_SECONDS` of them is the swipe that showed them (`BackButton.bars_shown`)
+RESIZE_CLOSE_SECONDS = 1.0
+BARS_SECONDS = 3.5  # Chrome hides the bars again after 3 s (`cassim.app.system_bars`)
 
 
 def _guard_part(part: str) -> int:
@@ -122,6 +135,9 @@ class OpenMenus:
         self._closes = 0
         self._watched: dict[int, weakref.ref[ft.SubmenuButton]] = {}  # unhashable controls
         self._holders: dict[int, weakref.ref[ft.Control]] = {}  # the bar or menu each is in
+        self.clock: Callable[[], float] = time.monotonic  # tests replace it
+        self.dropped_at: float | None = None  # when Flet last closed a menu of its own accord
+        self._closing = False  # Back is closing one (`close`)
 
     def watch(self, root: object) -> None:
         for menu, holder in _submenus(root):
@@ -142,6 +158,8 @@ class OpenMenus:
             await _call(opened_before, event)
 
         async def closed(event: object) -> None:
+            if not self._closing and any(item is menu for item in self.open):
+                self.dropped_at = self.clock()  # a tap elsewhere, a choice, or a resize
             self._forget(menu)
             await _call(closed_before, event)
             if not self.open:
@@ -166,7 +184,11 @@ class OpenMenus:
                 holder.key = f"cassim-back-{self._closes}-from"
                 with contextlib.suppress(RuntimeError, AssertionError):
                     holder.update()
-            await _call(menu.on_close, None)  # the redrawn menu sends no close of its own
+            self._closing = True
+            try:
+                await _call(menu.on_close, None)  # the redrawn menu sends no close of its own
+            finally:
+                self._closing = False
             return True
         return False
 
@@ -244,6 +266,7 @@ class BackButton:
         self._going: int | None = None  # the entry `go` was sent to, until the browser is there
         self._backs = 0  # Backs so far: a top-up stops at one
         self._waiting = False  # a top-up waits for the open menus to close
+        self._bars_at: float | None = None  # when the system bars last showed (`bars_shown`)
 
     @property
     def depth(self) -> int:
@@ -296,6 +319,23 @@ class BackButton:
             self._waiting = False
             self.page.run_task(self.top_up)
 
+    def bars_shown(self) -> None:
+        """The installed fullscreen app's system bars have just shown (a swipe from the edge):
+        their resize closes any open menu, and the Back the swipe brings is that menu's."""
+        self._bars_at = self.menus.clock()
+
+    def _closed_by_bars(self) -> bool:
+        """Whether this Back is the swipe whose bars' resize closed a menu just now: it is taken
+        as having closed that menu, and once only."""
+        bars, dropped = self._bars_at, self.menus.dropped_at
+        if bars is None or dropped is None:
+            return False
+        now = self.menus.clock()
+        if now - bars > BARS_SECONDS or abs(dropped - bars) > RESIZE_CLOSE_SECONDS:
+            return False
+        self._bars_at = self.menus.dropped_at = None
+        return True
+
     async def on_route_change(self, event: object) -> None:
         route = str(getattr(event, "route", "") or "")
         number = guard_index(route)
@@ -315,7 +355,7 @@ class BackButton:
         self.index = number  # a Back (one press, though Chrome may have skipped entries)
         self._backs += 1
         self._waiting = False  # the menus Back closes do not top up
-        if await self.press():
+        if self._closed_by_bars() or await self.press():
             if number == 0:  # no guard left below: push them now (Chrome may skip them)
                 await self.top_up()
             return
