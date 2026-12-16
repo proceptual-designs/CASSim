@@ -33,7 +33,7 @@ from cassim.app.orientation import (
     unavailable_reason,
 )
 from cassim.app.shell import Shell
-from cassim.app.spare_engine import SpareChoice, SpareField
+from cassim.app.spare_engine import POLICY, SpareChoice, SpareField
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.views import system_settings_dialog
 from cassim.devices.pseudocode.ui.app import CodeApp
@@ -65,6 +65,7 @@ class DialogPage:
 class FakeBridge:
     def __init__(self) -> None:
         self.sent: list[bool] = []
+        self.memory: float | None = None  # read by the spare engine's policy
 
     def orientation(self, *, turn: bool) -> None:
         self.sent.append(turn)
@@ -75,6 +76,9 @@ def browser_shell(
 ) -> tuple[Shell, FakeBridge, dict[str, str]]:
     """A shell as in the browser: a bridge to the page, and shell-wide storage."""
     bridge = FakeBridge()
+    # The shell points the spare engine's shared policy at this bridge: put it back after.
+    monkeypatch.setattr(POLICY, "memory", POLICY.memory)
+    monkeypatch.setattr(POLICY, "handheld", POLICY.handheld)
     stored: dict[str, str] = {} if saved is None else {TURN_KEY: saved}
     monkeypatch.setattr(shell_module, "make_bridge", lambda _changed: bridge)
 
