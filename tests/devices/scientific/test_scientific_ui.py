@@ -1075,7 +1075,7 @@ def test_settings_extras_are_remembered() -> None:
     app, shell, page = started()
     app.open_settings()
     dialog = page.dialogs[-1]
-    switches = {c.label: c for c in _walk(dialog.content) if isinstance(c, ft.Switch)}
+    switches = {c.data: c for c in _walk(dialog.content) if isinstance(c, ft.Switch)}
     switches["Exact surds and π in MathO answers"].value = True
     switches["TABLE mode (MODE 4)"].value = True
     switches["Show sinh, cosh and tanh on the keys after hyp"].value = False
@@ -1131,7 +1131,7 @@ def test_table_switched_off_in_table_mode_stays_off() -> None:
     assert app.state.mode == "TABLE"
     app.open_settings()
     dialog = page.dialogs[-1]
-    switches = {c.label: c for c in _walk(dialog.content) if isinstance(c, ft.Switch)}
+    switches = {c.data: c for c in _walk(dialog.content) if isinstance(c, ft.Switch)}
     switches["TABLE mode (MODE 4)"].value = False
     apply = next(b for b in dialog.actions if isinstance(b, ft.TextButton) and b.content == "Apply")
     apply.on_click(None)
@@ -1495,3 +1495,33 @@ def test_the_lesson_list_is_filtered_by_topic_and_the_topic_is_remembered() -> N
     assert {lesson.topic for lesson in again.listed} == {"Statistics"}
     again.set_topic("")
     assert len(again.listed) == len(again.lessons)
+
+
+def test_settings_switch_labels_wrap_on_a_phone() -> None:
+    """SDD-15 9.1 (Pixel 6, 2026-12-17): "Show sinh, cosh and tanh on the keys after hyp" was
+    cut off, as a Switch's own label does not wrap. Each label is a wrapping text beside its
+    switch, and a tap on it turns the switch."""
+    app, _, page = started()
+    app.open_settings()
+    dialog = page.dialogs[-1]
+    rows = [
+        c
+        for c in _walk(dialog.content)
+        if isinstance(c, ft.Row) and any(isinstance(d, ft.Switch) for d in c.controls)
+    ]
+    switches = [c for c in _walk(dialog.content) if isinstance(c, ft.Switch)]
+    assert len(rows) == len(switches) >= 3
+    for row in rows:
+        switch, box = row.controls
+        assert isinstance(switch, ft.Switch)
+        assert not switch.label
+        assert isinstance(box, ft.Container)
+        assert box.expand
+        assert isinstance(box.content, ft.Text)
+        assert box.content.value == switch.data
+    hyp = next(row for row in rows if "sinh" in str(row.controls[1].content.value))
+    switch = hyp.controls[0]
+    was = switch.value
+    hyp.controls[1].on_click(None)
+    assert switch.value is (not was)
+    page.drop_tasks()

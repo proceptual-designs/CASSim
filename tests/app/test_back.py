@@ -1018,3 +1018,109 @@ def test_the_noether_tucks_the_tutorials_box_before_the_page_under_it() -> None:
     assert not graphs.entry_visible
     for task in page.tasks:
         task.close()
+
+
+# ---- the system bars of a Back swipe (the installed fullscreen app) -----------------------------
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def bars_case() -> tuple[WebPage, Recorder, BackButton, Clock, ft.SubmenuButton]:
+    """A menu open over an app with something of its own open (a soft keyboard)."""
+    page = WebPage()
+    recorder = Recorder()
+    recorder.device_open = 1
+    button = started(page, recorder)
+    clock = Clock()
+    button.menus.clock = clock
+    outer = ft.SubmenuButton(content=ft.Text("Action"))
+    button.menus.watch(ft.MenuBar(controls=[outer]))
+    fire(outer.on_open)
+    return page, recorder, button, clock, outer
+
+
+def test_a_back_swipe_whose_bars_closed_the_menus_closes_nothing_more(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """The swipe shows the bars, whose resize closes every Flet menu, then its Back comes: that
+    Back was the menu's, so the app's own soft keyboard stays (the Cauchy on a Pixel 6,
+    2026-12-17), and the next Back closes it."""
+    page, recorder, button, clock, outer = bars_case()
+    button.bars_shown()  # from `cassim.app.system_bars`, as the hold begins
+    clock.now += 0.05
+    fire(outer.on_close)  # Flutter closes the menus at the resize
+    clock.now += 0.6
+    page.press_back()  # the swipe ends
+    assert recorder.device_open == 1
+    assert recorder.left == 0
+    page.press_back()  # a second Back closes the next thing, as usual
+    assert recorder.device_open == 0
+    assert recorder.left == 0
+
+
+def test_a_menu_closed_just_before_the_bars_counts_too() -> None:
+    """Flutter closes the menus in the frame the page changes size, and Flet's report of that
+    resize can reach Python a moment after their close."""
+    page, recorder, button, clock, outer = bars_case()
+    fire(outer.on_close)
+    clock.now += 0.2
+    button.bars_shown()
+    clock.now += 0.5
+    page.press_back()
+    assert recorder.device_open == 1
+
+
+def test_a_menu_closed_by_a_choice_before_a_quick_swipe_does_not_take_its_back(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """A choice closes the menu (and opens, say, a dialog), then a swipe comes within a second:
+    the bars showed after the close, which was not theirs, so the Back closes the next thing."""
+    page, recorder, button, clock, outer = bars_case()
+    fire(outer.on_close)  # the choice
+    clock.now += 0.6
+    button.bars_shown()  # the swipe starts
+    clock.now += 0.3
+    page.press_back()
+    assert recorder.device_open == 0
+
+
+def test_a_menu_closed_after_the_bars_showed_counts_within_a_second(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    page, recorder, button, clock, outer = bars_case()
+    button.bars_shown()
+    clock.now += 0.9
+    fire(outer.on_close)
+    clock.now += 0.5
+    page.press_back()
+    assert recorder.device_open == 1
+
+
+@pytest.mark.parametrize("case", ["no-bars", "long-before", "back-late", "closed-by-back"])
+def test_a_back_with_no_menu_closed_by_the_bars_closes_the_next_thing(
+    case: str, menus_update: list[tuple[str, str | None]]
+) -> None:
+    page, recorder, button, clock, outer = bars_case()
+    if case == "no-bars":  # a menu closed by a tap elsewhere, then Back
+        fire(outer.on_close)
+    elif case == "long-before":  # closed by a tap well before the bars showed
+        fire(outer.on_close)
+        clock.now += 5
+        button.bars_shown()
+    elif case == "back-late":  # the bars came and went; a Back later
+        button.bars_shown()
+        fire(outer.on_close)
+        clock.now += 4
+    else:  # Back closed the menu itself (the bars already showing: no resize)
+        button.bars_shown()
+        clock.now += 0.2
+        page.press_back()
+        assert recorder.device_open == 1
+    page.press_back()
+    assert recorder.device_open == 0

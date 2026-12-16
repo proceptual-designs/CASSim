@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim.app.cassim_menu import MARK_FONTS
 from cassim.app.press import pressable
 from cassim.device.keys import Binding
 from cassim.device.screen_form import OK as OK_LABEL
@@ -485,7 +486,14 @@ def _row(
             ft.Container(
                 ft.Row(
                     [
-                        ft.Text(mark, size=px(VALUE + 2), color=theme.title_text),
+                        # the bundled symbols font: left to Flutter's fallback, ☑ asked for an
+                        # emoji font the offline build lacks and drew as a box (Pixel 6)
+                        ft.Text(
+                            mark,
+                            size=px(VALUE + 2),
+                            color=theme.title_text,
+                            style=ft.TextStyle(font_family_fallback=MARK_FONTS),
+                        ),
                         ft.Text(box.label, size=px(LABEL), color=theme.title_text),
                     ],
                     spacing=px(4),

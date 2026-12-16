@@ -10,6 +10,14 @@ a little shorter (by no more than the bars, `BARS_MAX`) waits `HOLD_SECONDS`: if
 old size again by then, nothing is laid out at all; if not (the bars stayed), it is laid out
 then. A resize of any other kind (a turn, a window dragged, the on-screen keyboard, which is far
 taller than the bars) is laid out at once, as before.
+
+The page's report (`cassim.app.fit.reported`) changes with the bars too: the safe area is not
+the same with them showing. While a resize is held, an app's layout for its report waits as
+well (`SteadyResize.waits`), and the report is looked at again when the hold ends. Laid out at
+once, it was laid out at the page's height with the bars, and the report that came as they went
+again could arrive before the resize did: the app stayed laid out for the shorter page, with an
+empty band at the bottom, until the next resize (the Noether and the Scientific app on a Pixel
+6, 2026-12-17).
 """
 
 from __future__ import annotations
@@ -65,6 +73,8 @@ class SteadyResize:
         self.laid_out = _size(None, page)  # the size the app last laid itself out for
         self.holding = False
         self._turn = 0  # a newer resize makes a held one stale
+        self._again: Callable[[], object] | None = None  # a report's layout waiting (`waits`)
+        self.bars_shown: Callable[[], object] = lambda: None  # a hold has begun
         self.sleep: Callable[[float], Awaitable[object]] = asyncio.sleep  # tests replace it
 
     async def handle(self, event: object = None) -> None:
@@ -74,20 +84,55 @@ class SteadyResize:
         self._turn += 1
         if self.holding and size == self.laid_out:
             self.holding = False  # the bars went away again: nothing to lay out
+            await self._settle()
             return
         if self.transient() and bars_only(self.laid_out, size):
+            if not self.holding:
+                self.bars_shown()  # Back: the menus their resize closed (`cassim.app.back`)
             self.holding = True
             self.page.run_task(self._later, self._turn, event)
             return
         self.holding = False
         await self._apply(size, event)
+        await self._settle()
+
+    def waits(self, again: Callable[[], object]) -> bool:
+        """For an app's layout for the page's report: whether it waits, because a resize is
+        held (the bars are showing, and their report with them). `again` is called when the
+        hold ends, to look at the report then, at the size laid out then."""
+        if not self.holding:
+            return False
+        self._again = again
+        return True
+
+    def stop(self) -> None:
+        """The app is closing (its `unmount`): a held resize and a report waiting are dropped,
+        so that nothing of the closed app runs when the hold's time is up."""
+        self._turn += 1
+        self._again = None
+        self.holding = False
+
+    def _hooked(self) -> bool:
+        """Whether this is still the page's resize handler (an app's `unmount` clears it)."""
+        return getattr(self.page, "on_resize", self.handle) == self.handle
+
+    async def _settle(self) -> None:
+        again, self._again = self._again, None
+        if again is not None:
+            result = again()
+            if inspect.isawaitable(result):
+                await result
 
     async def _later(self, turn: int, event: object) -> None:
         await self.sleep(HOLD_SECONDS)
         if turn != self._turn or not self.holding:
             return
+        if not self._hooked():
+            self.stop()  # the app has gone (an app with `steady_resize` has no `stop` to call)
+            return
         self.holding = False
         await self._apply(_size(event, self.page), event)
+        await self._settle()
 
     async def _apply(self, size: tuple[float, float], event: object) -> None:
         self.laid_out = size
@@ -104,8 +149,22 @@ class SteadyResize:
         print(f"CASSIM: LAYOUT {(time.perf_counter() - start) * 1000:.0f}", flush=True)
 
 
+def steady(page: ft.Page, handler: Callable[..., Any], shell: object) -> SteadyResize:
+    """`handler` for `page.on_resize` (its `handle`), holding back the relayout for the system
+    bars; for an app that also lays itself out for the page's report (`SteadyResize.waits`)."""
+    resize = SteadyResize(page, handler, lambda: fullscreen_display(shell))
+    resize.bars_shown = lambda: _tell_back(shell)
+    return resize
+
+
+def _tell_back(shell: object) -> None:
+    back = getattr(shell, "back", None)  # the page's Back (`cassim.app.back.BackButton`)
+    if back is not None:
+        back.bars_shown()
+
+
 def steady_resize(
     page: ft.Page, handler: Callable[..., Any], shell: object
 ) -> Callable[[object], Awaitable[None]]:
     """`handler` for `page.on_resize`, holding back the relayout for the system bars."""
-    return SteadyResize(page, handler, lambda: fullscreen_display(shell)).handle
+    return steady(page, handler, shell).handle

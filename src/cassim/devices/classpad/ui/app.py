@@ -54,7 +54,14 @@ from cassim import devices
 from cassim.app import about, fold, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
-from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
+from cassim.app.cassim_menu import (
+    MARK_FONTS,
+    STANDARD_VIEWS,
+    SYMBOLS_FILE,
+    AppMenu,
+    Panel,
+    fill_cassim_menu,
+)
 from cassim.app.fit import Fitted, fits
 from cassim.app.keyboard import key_name
 from cassim.app.math_canvas import MathLine, draw
@@ -186,6 +193,8 @@ ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: but
 # the keys where the layout has room (`skin.keyboard_room`: above them or beside them)
 ON_SCREEN, BY_KEYS = "on the screen", "by the keys"
 ABOVE_KEYS, BESIDE_KEYS = skin.ABOVE_KEYS, skin.BESIDE_KEYS
+# menu items drawn with the bundled symbols font after the theme's, for SetGraph's ☑ and ☐
+_MARKED = ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=MARK_FONTS))
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
@@ -3902,6 +3911,7 @@ class ClassPadApp:
             controls.append(
                 ft.MenuItemButton(
                     content=choice.label,
+                    style=_MARKED,  # SetGraph's ☑ and ☐
                     disabled=not choice.action,
                     tooltip=None if choice.action else "Not in Cauchy yet",
                     on_click=lambda _, action=choice.action: pick(action),
@@ -3932,6 +3942,10 @@ class ClassPadApp:
         self.debug = "debug" in route
         self.page.title = f"{about.product_name()} Cauchy"
         self.page.padding = 0
+        # the bundled symbols font, for the ✓, ☑ and ☐ marks (`MARK_FONTS`): opened straight
+        # from its own address, no Home registered it, and Flutter's fallback wanted an emoji
+        # font the site does not ship
+        self.page.fonts = {**(self.page.fonts or {}), MARK_FONTS[0]: SYMBOLS_FILE}
         self.page.on_keyboard_event = self.on_key
         self.page.on_resize = steady_resize(self.page, self._resized, self.shell)
         error = await self.shell.load_appearance()

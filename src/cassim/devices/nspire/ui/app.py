@@ -39,7 +39,7 @@ from cassim.app.repaint import repaint_boundary
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import is_landscape, is_phone, page_is_phone, repick_view, route_view
-from cassim.app.system_bars import steady_resize
+from cassim.app.system_bars import SteadyResize, steady
 from cassim.core.results import VariableInfo
 from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
@@ -331,6 +331,8 @@ class App:
         self.shell.has_unsaved = lambda: False
         self.page.on_keyboard_event = None
         self.page.on_resize = None
+        if self.steady is not None:
+            self.steady.stop()  # a resize held for the bars, and a report waiting with it
         self.page.on_app_lifecycle_state_change = None
         self._overlay_lesson(over=False)  # the lesson's box, floating over a narrow window
         self.page.controls.clear()
@@ -378,7 +380,8 @@ class App:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = self.on_key
-        page.on_resize = steady_resize(page, self.on_resize, self.shell)
+        self.steady = steady(page, self.on_resize, self.shell)
+        page.on_resize = self.steady.handle
         page.on_app_lifecycle_state_change = self.on_lifecycle
         # Pick the view before the first draw, so the page never shows one view and then swaps
         await self.recover_system()
@@ -1272,7 +1275,10 @@ class App:
             if self.state.menu.root != root:
                 self.state._open_menu("cassim")
         now = reported(self.shell.offers)
-        if now != self.reported:  # the page reports at every resize too: the size is on_resize's
+        # The page reports at every resize too: the size is on_resize's. While the system bars
+        # show, their report waits with their resize (`SteadyResize.waits`, SDD-15 section 8.5)
+        steady = self.steady
+        if now != self.reported and (steady is None or not steady.waits(self.on_bridge)):
             self.reported = now
             self.arrange()
         self.refresh()
@@ -2144,6 +2150,7 @@ class App:
         self.split_keys = ft.Container(alignment=ft.Alignment.CENTER)
         self.page_resize = self.fitted = False
         self.reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
+        self.steady: SteadyResize | None = None  # the page's resize handler (`start`)
         self._drag_from: tuple[float, float, float, float] | None = None
         self.sizing: Sizing = Sizing()  # the last arrangement's, and its room, for drags
         self.room: tuple[float | None, float | None] = (None, None)

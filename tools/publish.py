@@ -483,6 +483,21 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
     bus.postMessage({op: "status", state: offline.dataset.state,
       message: offlineText.textContent, retry: offlineRetry, updateReady: !!waitingUpdate});
   }
+  // Safari never offers an install prompt, so the app's Install shows the steps for the Apple
+  // browser this is (shell.INSTALL_STEPS). An iPad's Safari says it is a Mac: its touch points
+  // tell it apart. The other browsers of an iPhone or iPad name themselves (CriOS, FxiOS...).
+  function appleBrowser() {
+    var ua = navigator.userAgent || "";
+    var mac = /Macintosh/.test(ua);
+    var ipad = /iPad/.test(ua) || (mac && navigator.maxTouchPoints > 1);
+    var other = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|YaBrowser/.test(ua) ||
+      ua.indexOf("GSA/") >= 0 || ua.indexOf("OPT/") >= 0;
+    if (/iPhone|iPod/.test(ua)) return other ? "ios-other" : "iphone";
+    if (ipad) return other ? "ios-other" : "ipad";
+    if (mac && ua.indexOf("Version/") >= 0 && ua.indexOf("Safari/") >= 0 &&
+        !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua)) return "mac-safari";
+    return "";
+  }
   function tell() {
     bus.postMessage({op: "installable", value: !!window.cassimInstallEvent});
     var d = document.documentElement;
@@ -514,7 +529,7 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
     bus.postMessage({op: "env", standalone: appMode || inFullscreen, inFullscreen: inFullscreen,
       installed: installed, fullscreenDisplay: fullscreenDisplay,
       fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
-      touch: window.matchMedia("(pointer: coarse)").matches,
+      touch: window.matchMedia("(pointer: coarse)").matches, apple: appleBrowser(),
       memory: navigator.deviceMemory || 0, segments: segments, posture: posture,
       safeArea: {top: parseFloat(inset.paddingTop), right: parseFloat(inset.paddingRight),
         bottom: parseFloat(inset.paddingBottom), left: parseFloat(inset.paddingLeft)}});

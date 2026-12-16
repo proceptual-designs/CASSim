@@ -42,6 +42,9 @@ class BrowserOffers:
     installed: bool = False  # running as the installed app (not a fullscreen tab)
     fullscreen_display: bool = False  # the installed app, fullscreen: the bars come and go
     touch: bool = False  # the main pointer is a finger: typing needs the on-screen keyboard
+    # Which Apple browser the page is in ("iphone", "ipad", "ios-other", "mac-safari"; "" in any
+    # other): Safari never offers an install prompt, so Install shows its steps (`INSTALL_STEPS`)
+    apple_browser: str = ""
     safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)  # top, right, bottom, left
     # A foldable's parts either side of its fold (x, y, width, height; none elsewhere) and its
     # posture, from the Viewport Segments and Device Posture APIs (`cassim.app.fold`)
@@ -65,6 +68,54 @@ class BrowserOffers:
     def needs_attention(self) -> bool:
         return self.offline_state in ("unavailable", "update_failed") or self.update_ready
 
+    @property
+    def install_steps(self) -> str:
+        """The steps Install shows where the browser installs from its own menu (Safari on an
+        iPhone, iPad or Mac, and the other browsers of an iPhone or iPad), with {product} to
+        fill in; "" where the browser offers its own prompt, or offers no install, or this
+        already is the installed app."""
+        if self.installable or self.standalone:
+            return ""
+        return INSTALL_STEPS.get(self.apple_browser, "")
+
+    @property
+    def can_install(self) -> bool:
+        """CASSim > Install is enabled: the browser's prompt is ready, or there are steps."""
+        return self.installable or bool(self.install_steps)
+
+
+# Safari has no install prompt (no `beforeinstallprompt`): it installs from its own Share
+# button or File menu, so Install says how (FR-PWA-001). An iPad's Safari says it is a Mac; the
+# page tells it apart by its touch points (`appleBrowser` in tools/publish.py).
+_HOME_SCREEN_STEPS = (
+    "{share}\n"
+    "2. Tap Add to Home Screen (scroll down the list if you do not see it).\n"
+    "3. Leave Open as Web App on, if it is shown, and tap Add.\n\n"
+    "{{product}} then opens from its icon on the Home Screen, in its own window, and works "
+    "offline."
+)
+INSTALL_STEPS = {
+    "iphone": _HOME_SCREEN_STEPS.format(
+        share="1. Tap the Share button (a square with an arrow pointing up) in the bar at the "
+        "bottom of Safari. If the bar shows ⋯ instead, tap ⋯ and then Share."
+    ),
+    "ipad": _HOME_SCREEN_STEPS.format(
+        share="1. Tap the Share button (a square with an arrow pointing up) at the top of "
+        "Safari, beside the address. If it is not there, tap ⋯ and then Share."
+    ),
+    "ios-other": _HOME_SCREEN_STEPS.format(
+        share="1. Tap the browser's Share button (a square with an arrow pointing up), in the "
+        "address bar or the browser's menu."
+    )
+    + "\n\nIf this browser has no Add to Home Screen, open this page in Safari and choose "
+    "Install {product}… there.",
+    "mac-safari": (
+        "In Safari's menu bar, choose File, then Add to Dock, then Add.\n\n"
+        "{product} then opens in its own window from the Dock or Launchpad, and works offline. "
+        "This needs Safari 17 or later (macOS Sonoma)."
+    ),
+}
+
 
 # A web app cannot remove itself: the browser or the system does it, so Uninstall says how.
 UNINSTALL_STEPS = (
@@ -74,7 +125,9 @@ UNINSTALL_STEPS = (
     "• Chrome or Edge on a computer: in the {product} window, open the ⋮ menu, then Uninstall "
     "{product}.\n"
     "• Chromebook: right-click {product} in the launcher, then Uninstall.\n"
-    "• iPhone or iPad: touch and hold the {product} icon, then Remove App."
+    "• iPhone or iPad: touch and hold the {product} icon, then Remove App.\n"
+    "• Mac (added from Safari): drag {product} from the Applications folder in your home "
+    "folder to the Bin."
 )
 
 # CASSim > Check for updates: what the page found, by its answer (see `checkUpdate` in
@@ -456,6 +509,7 @@ class Shell:
             installed=bridge.installed,
             fullscreen_display=getattr(bridge, "fullscreen_display", False),
             touch=bridge.touch,
+            apple_browser=getattr(bridge, "apple_browser", ""),
             safe_area=bridge.safe_area,
             segments=getattr(bridge, "segments", ()),
             posture=getattr(bridge, "posture", ""),
@@ -471,8 +525,14 @@ class Shell:
         return self.offers.update_label
 
     def install(self) -> None:
-        if self.bridge is not None:
+        """CASSim > Install: the browser's own prompt where it offers one; in Safari (which has
+        none) the steps to install from its Share button or File menu."""
+        offers = self.offers
+        if offers.installable and self.bridge is not None:
             self.bridge.install()
+        elif steps := offers.install_steps:
+            product = about.installed_name()
+            self.notice(f"Install {product}", steps.format(product=product))
 
     def retry_offline(self) -> None:
         if self.bridge is not None:

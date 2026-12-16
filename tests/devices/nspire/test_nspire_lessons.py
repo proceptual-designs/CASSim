@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from cassim.device import lessons as L
+from cassim.device.keys import Binding
 from cassim.device.lessons import Fill, Key, Menu, Mode, Tap, Type
 from cassim.devices.nspire import lessons as N
 from cassim.devices.nspire.keymap import HANDHELD
@@ -346,3 +347,67 @@ def test_the_checker_knows_the_new_checks_and_lists() -> None:
     assert data((("hours", "{1,2}"), ("score", "{3,4}"))) == ""
     assert "plain name" in data((("f1", "{1,2}"),))
     assert "f1, f2" in data((("f2", "x^2"),))
+
+
+def _played(lesson: L.Lesson, steps: int) -> tuple[AppState, N.LessonRun]:
+    """The lesson opened in Guide me and its first `steps` steps done by Show me's route."""
+    state, run = opened(lesson)
+    for act in L.route(lesson, steps):
+        run.perform(act)
+    assert run.session.step == steps
+    return state, run
+
+
+def test_a_product_typed_without_its_times_sign_stays_on_the_route() -> None:
+    """FR-TUT-002 (Pixel 6, 2026-12-17): Modulus, conjugate and reciprocal says "type 1-2ⅈ",
+    but its route has `1-2*ⅈ`, and ⅈ typed straight after 2 was refused ("try del")."""
+    lesson = _by_id("complex-arithmetic")
+    for typed in ("z:=1-2ⅈ", "z:=1-2*ⅈ"):
+        state, run = opened(lesson)
+        for char in typed:
+            state.run(Binding("insert", char))
+            assert run.session.target() != L.Target(Key("backspace")), (typed, char)
+        assert run.session.hint == ""
+        state.run(HANDHELD["enter"])
+        assert run.session.step == 1, typed
+
+
+def test_a_times_sign_the_route_leaves_out_may_be_typed() -> None:
+    """FR-TUT-002: `2*ⅈ` typed for a route's `2ⅈ` reads along it, and `2*3` does not."""
+    assert N.read_along("(1-2*", "(1-2ⅈ)^2") == 4
+    assert N.read_along("(1-2*ⅈ)^2", "(1-2ⅈ)^2") == 8
+    assert N.read_along("(1-2*3", "(1-2ⅈ)^2") is None
+    assert N.read_along("z:=1-23", "z:=1-2*ⅈ") is None
+
+
+def test_a_times_sign_after_a_name_ending_in_a_digit_is_not_left_out() -> None:
+    """FR-TUT-002: `f1*(6)` is f1 times 6, not the call `f1(6)`, so neither reads as the other;
+    a number's `×` still may be left out (`2*(3)`, `1.5*π`, `(2)*ⅈ`)."""
+    assert N.without_implied("f1*(6)") == "f1*(6)"
+    assert N.without_implied("a2*π") == "a2*π"
+    assert N.without_implied("x_1*ⅈ") == "x_1*ⅈ"
+    assert N.without_implied("2*(3)") == "2(3)"
+    assert N.without_implied("1-1.5*π") == "1-1.5π"
+    assert N.without_implied("(2)*ⅈ") == "(2)ⅈ"
+    assert N.without_implied("2*3") == "2*3"
+    assert N.read_along("f1*", "f1(6)") is None
+    assert N.read_along("2(", "2*(6)") == 3
+    run = N.LessonRun.__new__(N.LessonRun)
+    assert not run.same_entry("f1*(6)", "f1(6)")
+    assert run.same_entry("1-2ⅈ", "1-2*ⅈ")
+
+
+def test_a_closing_bracket_typed_over_the_lines_own_is_let_through() -> None:
+    """FR-TUT-002 (Pixel 6, 2026-12-17): in Fit a line to two lists, `)` typed after `f1(6`
+    over the bracket the line already had was refused ("Not that key: try enter")."""
+    lesson = _by_id("linear-regression")
+    step = next(n for n, step in enumerate(lesson.steps) if step.do[0] == Type("f1(6)"))
+    state, run = _played(lesson, step)
+    for key in ("f", "1", "(", "6"):
+        state.press_keypad(key)
+    assert run.entry() == "f1(6)"
+    state.press_keypad(")")
+    assert run.session.hint == ""
+    assert run.entry() == "f1(6)"
+    state.run(HANDHELD["enter"])
+    assert run.session.step > step

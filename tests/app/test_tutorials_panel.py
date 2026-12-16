@@ -471,7 +471,7 @@ def test_over_the_device_only_the_title_stays_put() -> None:
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
     view = panel.build(shown, built_actions(), look)
     assert isinstance(view, ft.Column)
-    assert len(view.controls) == 4  # the title, the scrolling words, Next, the buttons
+    assert len(view.controls) == 3  # the title, the scrolling words, Next with the buttons
     said = texts(view.controls[1])
     assert said[:3] == ["Getting started: A first calculation", "Step 1 of 2", "Type the sum."]
     assert "Guide me" not in texts(view)
@@ -781,15 +781,17 @@ def test_the_next_row_stays_in_view_under_a_long_step_on_a_phone() -> None:
     look = panel.Look(DARK, "Noether", lambda target: "s", width=412, compact=True)
     view = panel.build(shown, built_actions(), look)
     assert isinstance(view, ft.Column)
-    words, after, foot = view.controls[-3:]
+    words, after = view.controls[-2:]
     assert isinstance(words, ft.Column)
     assert words.scroll == ft.ScrollMode.AUTO
     assert words.expand
     assert L.unmarked(regression.steps[4].why) in texts(words)
+    # Next and the buttons share the last row over a phone (Pixel 6, 2026-12-17): the Next
+    # row of its own hid what the screen should show
     assert after.data == "next"
     assert "Next" not in texts(words)
-    assert texts(after) == ["Next", "s"]
-    assert list(buttons(foot)) == ["Back", "Restart", "End"]
+    assert texts(after)[:2] == ["Next", "s"]
+    assert list(buttons(after)) == ["Back", "Restart", "End"]
 
 
 # Names a lesson gives keys that are not what the keypads show on them
@@ -843,3 +845,14 @@ def test_the_next_chip_and_the_hints_name_each_key_by_its_face() -> None:
     )
     session.allow(Key("9"))
     assert session.hint == "Press [ctrl] then [▶]."
+
+
+def test_a_long_menu_label_is_cut_after_a_whole_word() -> None:
+    """FR-TUT-004 (Pixel 6, 2026-12-17): the Next chip read "9 Complex number to…"."""
+    assert panel.short_label("Complex number tools") == "Complex number…"
+    assert panel.short_label("Linear regression (mx+b)") == "Linear regression…"
+    assert panel.short_label("Stat calculations") == "Stat calculations"
+    assert panel.short_label("Abcdefghijklmnopqrstuvwxyz") == "Abcdefghijklmnopq…"
+    assert panel.short_label("Insert…") == "Insert"
+    for label in ("Complex number tools", "Conversions to rectangular", "A b" + "c" * 30):
+        assert len(panel.short_label(label)) <= panel.CHIP_LABEL

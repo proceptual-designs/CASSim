@@ -22,6 +22,7 @@ from cassim.app.system_bars import (
     SteadyResize,
     bars_only,
     fullscreen_display,
+    steady,
     steady_resize,
 )
 
@@ -178,3 +179,82 @@ def test_the_page_reports_the_fullscreen_display() -> None:
 
     assert 'matchMedia("(display-mode: fullscreen)")' in BODY_TAGS
     assert "fullscreenDisplay: fullscreenDisplay" in BODY_TAGS
+
+
+def test_a_report_while_a_resize_is_held_waits_for_the_hold_to_end() -> None:
+    """The page's report changes with the bars (the safe area): an app's layout for it waits
+    while the resize is held, and the report is looked at again when the hold ends, either way
+    it ends."""
+    page, resize, laid = held()
+    looked: list[tuple[float, float]] = []
+
+    def again() -> None:
+        looked.append((page.width, page.height))
+
+    assert not resize.waits(again)  # nothing held: the app lays out for its report at once
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert resize.waits(again)
+    assert looked == []
+    asyncio.run(resize.handle(page.resize(FULL)))  # the bars went away
+    assert looked == [FULL]  # looked at again at the full size, and nothing else laid out
+    assert laid == []
+    asyncio.run(run_held(page))
+    assert looked == [FULL]
+
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert resize.waits(again)
+    asyncio.run(run_held(page))  # the bars stayed: laid out, then the report looked at
+    assert laid == [WITH_BARS]
+    assert looked == [FULL, WITH_BARS]
+
+
+def test_a_report_held_is_looked_at_after_a_resize_laid_out_at_once() -> None:
+    page, resize, laid = held()
+    looked: list[str] = []
+
+    async def again() -> None:
+        looked.append("again")
+
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert resize.waits(again)
+    asyncio.run(resize.handle(page.resize((915.0, 412.0))))  # turned
+    assert laid == [(915.0, 412.0)]
+    assert looked == ["again"]
+
+
+def test_the_bars_showing_tell_the_pages_back_once_a_hold() -> None:
+    """Back takes the swipe's Back as the menu the bars' resize closed (`cassim.app.back`)."""
+    page = FakePage()
+    told: list[str] = []
+    shell = SimpleNamespace(
+        offers=BrowserOffers(fullscreen_display=True),
+        back=SimpleNamespace(bars_shown=lambda: told.append("bars")),
+    )
+    resize = steady(as_page(page), lambda: None, shell)
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    asyncio.run(resize.handle(page.resize((412.0, 870.0))))  # still held: told once
+    assert told == ["bars"]
+    asyncio.run(resize.handle(page.resize(FULL)))
+    asyncio.run(resize.handle(page.resize((300.0, 500.0))))  # not the bars
+    assert told == ["bars"]
+    steady(as_page(page), lambda: None, SimpleNamespace(offers=BrowserOffers()))  # no Back: fine
+
+
+@pytest.mark.parametrize("how", ["stop", "unhooked"])
+def test_a_closed_apps_held_work_does_not_run_after_it_has_gone(how: str) -> None:
+    """A Back swipe to Home: the bars' resize is held and the page's report waits, then the app
+    is unmounted (`stop`, or only `page.on_resize` cleared, as an app with `steady_resize`
+    does). When the hold's time is up, neither the old app's layout nor its report runs."""
+    page, resize, laid = held()
+    looked: list[str] = []
+    page.on_resize = resize.handle  # ty: ignore[unresolved-attribute]
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert resize.waits(lambda: looked.append("again"))
+    if how == "stop":
+        resize.stop()
+    page.on_resize = None  # ty: ignore[unresolved-attribute]
+    asyncio.run(run_held(page))
+    assert laid == []
+    assert looked == []
+    assert not resize.holding
+    assert not resize.waits(lambda: looked.append("late"))  # nothing held now
