@@ -1,9 +1,12 @@
 """A foldable and a phone on its side in the published site (SDD-15 section 8.7).
 
-NFR-PORT-003, FR-DEV-003: the page reports a foldable's viewport segments to the app, and each
-calculator draws its screen in one segment and its keys in the other, nothing over the fold,
-for a fold upright (book) and across (laptop); a phone on its side has the same split, with
-keys as tall as the phone allows, and a tap on a key still presses it.
+NFR-PORT-003, FR-DEV-003: the page reports a foldable's viewport segments to the app, and the
+Noether and the Cauchy draw their screen in one segment and their keys in the other, nothing
+over the fold, for a fold upright (book) and across (laptop); the Scientific app draws its one
+body in one segment, its display above its keys on a book and beside them in a laptop's short
+half; Handheld view picked on a book is drawn in the left segment, the right left free; a
+phone on its side has the screen beside the keys, as tall as the phone allows, and a tap on a
+key still presses it.
 
 There is no foldable here: Chromium emulates one through the DevTools protocol. A display
 feature given to `Emulation.setDeviceMetricsOverride` splits the viewport into two segments
@@ -119,7 +122,7 @@ BOOK = {"orientation": "vertical", "offset": 540, "maskLength": 20}
 LAPTOP = {"orientation": "horizontal", "offset": 390, "maskLength": 20}
 
 
-@pytest.mark.parametrize("app", list(APPS))
+@pytest.mark.parametrize("app", ["noether", "cauchy"])
 @pytest.mark.parametrize(("posture", "feature"), [("book", BOOK), ("laptop", LAPTOP)])
 def test_a_fold_puts_the_screen_and_the_keys_either_side(
     browser: Browser, site: tuple[Path, str], app: str, posture: str, feature: dict
@@ -150,6 +153,69 @@ def test_a_fold_puts_the_screen_and_the_keys_either_side(
     context.close()
 
 
+@pytest.mark.parametrize(("posture", "feature"), [("book", BOOK), ("laptop", LAPTOP)])
+def test_the_scientific_calculator_on_a_fold_is_one_body_in_one_segment(
+    browser: Browser, site: tuple[Path, str], posture: str, feature: dict
+) -> None:
+    """Simon (2026-12-16): the display stays above the keys on a book (its 540 by 800 half
+    gives digit keys about 39 px tall), on one body in the left segment; the laptop's 1100 by
+    390 half would give 17 px, so there the display goes beside the keys, still one body in
+    the top segment. The Tutorials box, open, is in the other segment."""
+    size = (1100, 800)
+    context, page, _, logs = opened(browser, site[1] + APPS["scientific"], size, feature)
+    wait(page, lambda: "CASSIM: READY" in logs, "READY", logs)
+    book = feature is BOOK
+    wanted = "below" if book else "beside"
+    wait(page, lambda: (last_split(logs) or ("",))[:2] == ("one", wanted), "SPLIT", logs)
+    segment = (0, 0, 540, 800) if book else (0, 0, 1100, 390)
+    split = last_split(logs)
+    assert split is not None
+    if book:
+        assert rect(split[2]) == rect(split[3]) == segment
+    else:  # the display's column at the left, the keys at the right, in the top segment
+        screen, keys = rect(split[2]), rect(split[3])
+        assert screen[0] == 0
+        assert screen[0] + screen[2] == keys[0]
+        assert keys[0] + keys[2] == 1100
+        assert screen[3] == keys[3] == 390
+    page.wait_for_timeout(1500)
+    found = tappable(page)
+    digits = [k for k in found if k[0].strip() in {"1", "2", "3", "4", "5", "6", "7", "8", "9"}]
+    assert len(digits) >= 9, found
+    assert keys_inside(digits, segment) == digits  # the whole calculator in one segment
+    image = shoot(page, f"fold-{posture}-scientific")
+    band = (540, 0, 560, 800) if book else (0, 390, 1100, 410)
+    assert fold_is_bare(image, band)
+    context.close()
+
+
+@pytest.mark.parametrize("app", list(APPS))
+def test_handheld_picked_on_a_book_fold_is_drawn_in_the_left_segment(
+    browser: Browser, site: tuple[Path, str], app: str
+) -> None:
+    """Simon (2026-12-16): "If we have phone mode on an open foldable it should go on one
+    screen and leave the other free for a 2nd app". The view named in the address counts as
+    picked from the menu."""
+    size = (1100, 800)
+    url = site[1] + APPS[app] + "/handheld"
+    context, page, _, logs = opened(browser, url, size, BOOK)
+    wait(page, lambda: "CASSIM: READY" in logs, "READY", logs)
+    wait(page, lambda: (last_split(logs) or ("",))[:2] == ("one", "below"), "SPLIT", logs)
+    split = last_split(logs)
+    assert split is not None
+    assert rect(split[2]) == (0, 0, 540, 800)
+    page.wait_for_timeout(1500)
+    found = tappable(page)
+    digits = [k for k in found if k[0].strip() in {"7", "8", "9"}]
+    assert digits, found
+    assert keys_inside(digits, (0, 0, 540, 800)) == digits
+    image = shoot(page, f"fold-book-handheld-{app}")
+    assert fold_is_bare(image, (540, 0, 560, 800))
+    if app != "scientific":  # its Tutorials box, when open, goes in the other segment
+        assert fold_is_bare(image, (560, 0, 1100, 800))  # left free for a second app
+    context.close()
+
+
 def test_the_split_follows_a_fold_with_no_resize(browser: Browser, site: tuple[Path, str]) -> None:
     """A fold that changes the segments but not the window's size (as DevTools emulates it)
     still reaches the app: the page listens to the media features and the posture."""
@@ -165,15 +231,15 @@ def test_the_split_follows_a_fold_with_no_resize(browser: Browser, site: tuple[P
     context.close()
 
 
-@pytest.mark.parametrize(("app", "least"), [("noether", 33), ("cauchy", 40), ("scientific", 26)])
+@pytest.mark.parametrize(("app", "least"), [("noether", 33), ("cauchy", 40), ("scientific", 23)])
 def test_a_phone_on_its_side_splits_with_tall_keys(
     browser: Browser, site: tuple[Path, str], app: str, least: float
 ) -> None:
     """A Pixel 6's browser tab on its side (915 by 412): the screen at the left, the keys at
     the right as tall as the phone allows. The digit keys were 32, 21 and 19 px tall in Tablet
-    view (the Noether, the Cauchy, the Scientific app) and are 34, 42 and 28 px split: the
-    Noether's keypad is 11 keys tall and the Scientific app's 10 rows, so 412 px allows no
-    more."""
+    view (the Noether, the Cauchy, the Scientific app) and are 34, 42 and 25 px split: the
+    Noether's keypad is 11 keys tall and the Scientific app's 10 rows, under its menu bar
+    (one body, the bar above it), so 412 px allows no more."""
     size = (915, 412)
     context, page, _, logs = opened(browser, site[1] + APPS[app], size)
     wait(page, lambda: "CASSIM: READY" in logs, "READY", logs)

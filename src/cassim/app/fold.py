@@ -10,6 +10,11 @@ fold, is split the same way, the keys at the right taking about half the width (
 height leaves them narrower), so the keys are as tall as the phone allows rather than as small as
 Tablet view drew them.
 
+Handheld view on a foldable (picked from the menu, or the saved Start in) draws the calculator
+in one segment, sized to it as on a phone, and leaves the other free for a second app: the left
+segment of a book, the taller of two stacked (the top one when they are as tall). The Scientific
+app draws its calculator in one segment in every view but Computer (`one_segment`).
+
 Plain numbers in and out, so the rules are tested without a browser.
 """
 
@@ -18,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from cassim.app.sizes import TABLET, is_landscape, is_phone
+from cassim.app.sizes import HANDHELD, TABLET, is_landscape, is_phone
 
 Rect = tuple[float, float, float, float]  # x, y, width, height in CSS px, from the page's top left
 Insets = tuple[float, float, float, float]  # top, right, bottom, left
@@ -69,20 +74,73 @@ def segment_pair(
     return None
 
 
-def fold_view(
+def fold_view(  # noqa: PLR0913 (the window, its segments and the views picked and saved)
     view: str,
     width: float | None,
     height: float | None,
     segments: Sequence[Rect],
     *,
     picked: bool,
+    start: str | None = None,
 ) -> str:
     """The view to show: while the window has two segments the calculator is split across
     them, which is how Tablet view is drawn there, unless a view was picked from the menu in
-    this session (a saved Start in does not count)."""
+    this session; a saved Start in of Handheld keeps Handheld view, drawn in one segment
+    (`handheld_segment`), and any other saved Start in gives way to the split."""
     if not picked and segment_pair(segments, width, height) is not None:
-        return TABLET
+        return HANDHELD if start == HANDHELD else TABLET
     return view
+
+
+def outside(rect: Rect, width: float, height: float) -> Insets:
+    """The page outside `rect`, as insets (top, right, bottom, left): a layout drawn inside
+    them is drawn in `rect`."""
+    x, y, w, h = rect
+    return (y, max(0.0, width - x - w), max(0.0, height - y - h), x)
+
+
+def widest(first: Insets, second: Insets) -> Insets:
+    """Each inset the larger of the two: the safe area and a segment's insets together."""
+    return (
+        max(first[0], second[0]),
+        max(first[1], second[1]),
+        max(first[2], second[2]),
+        max(first[3], second[3]),
+    )
+
+
+def one_segment(
+    segments: Sequence[Rect],
+    width: float | None,
+    height: float | None,
+    insets: Insets = (0.0, 0.0, 0.0, 0.0),
+) -> tuple[Rect, Rect] | None:
+    """The segment a calculator drawn whole goes in, and the other one, left free (a second
+    app's, or the Scientific app's Tutorials box); None unless there are two. A book's left
+    segment; of two stacked, the taller, or the top one when they are as tall. The rects are
+    in the room the safe area (`insets`) leaves, from its top left."""
+    pair = segment_pair(segments, width, height)
+    if pair is None or not width or not height:
+        return None
+    first, second, side = pair
+    if not side and first[3] < second[3] - SLACK:
+        first, second = second, first
+    top, right, bottom, left = insets
+    room: Rect = (left, top, max(1.0, width - left - right), max(1.0, height - top - bottom))
+    return _inside(first, room), _inside(second, room)
+
+
+def handheld_segment(
+    view: str, width: float | None, height: float | None, segments: Sequence[Rect]
+) -> Rect | None:
+    """Handheld view on a foldable: the one segment the calculator is drawn in, sized to it
+    as on a phone, nothing across the fold (Simon, 2026-12-16: "If we have phone mode on an
+    open foldable it should go on one screen and leave the other free for a 2nd app"). None
+    in any other view or window."""
+    if view != HANDHELD:
+        return None
+    found = one_segment(segments, width, height)
+    return None if found is None else found[0]
 
 
 def _inside(rect: Rect, room: Rect) -> Rect:
@@ -99,15 +157,16 @@ def split_for(  # noqa: PLR0913 (the window, its segments and the app's choices)
     segments: Sequence[Rect],
     *,
     view: str,
-    picked: bool,
     keys_ratio: float,
     margin: float = 0.0,
     insets: Insets = (0.0, 0.0, 0.0, 0.0),
 ) -> Split | None:
     """The split for the window, or None for the view's usual layout.
 
-    - Two segments, and no view picked this session: the screen in the first (left or top),
-      the keys in the second.
+    - Two segments in Tablet view (which a fold shows unless another view was picked this
+      session, `fold_view`): the screen in the first (left or top), the keys in the second.
+      Handheld view there is drawn in one segment (`handheld_segment`), and Computer view
+      across both, as usual.
     - Otherwise Tablet view on a phone on its side: the keys at the right, `keys_ratio`
       (their width over their height) times the height they get, but at most `KEYS_SHARE` of
       the width; the screen the rest.
@@ -119,7 +178,7 @@ def split_for(  # noqa: PLR0913 (the window, its segments and the app's choices)
     top, right, bottom, left = insets
     room: Rect = (left, top, max(1.0, width - left - right), max(1.0, height - top - bottom))
     pair = segment_pair(segments, width, height)
-    if pair is not None and not picked:
+    if pair is not None and view == TABLET:
         first, second, side = pair
         return Split(side, _inside(first, room), _inside(second, room), fold=True)
     if pair is None and view == TABLET and is_phone(width, height):
@@ -141,10 +200,18 @@ def describe(split: Split | None) -> str:
     `none`, or `fold`/`phone`, `beside`/`below`, then the screen's and the keys' rects."""
     if split is None:
         return "none"
-
-    def rect(r: Rect) -> str:
-        return ",".join(f"{v:.0f}" for v in r)
-
     kind = "fold" if split.fold else "phone"
     where = "beside" if split.side_by_side else "below"
-    return f"{kind} {where} screen={rect(split.screen)} keys={rect(split.keys)}"
+    return f"{kind} {where} screen={_rect(split.screen)} keys={_rect(split.keys)}"
+
+
+def describe_one(screen: Rect, keys: Rect, *, beside: bool) -> str:
+    """The `CASSim: SPLIT` line for a calculator drawn whole in one segment of a foldable:
+    `one`, `beside` or `below` (its display beside its keys or above them), and the rects
+    its display and keys take, in the room's coordinates."""
+    where = "beside" if beside else "below"
+    return f"one {where} screen={_rect(screen)} keys={_rect(keys)}"
+
+
+def _rect(r: Rect) -> str:
+    return ",".join(f"{v:.0f}" for v in r)

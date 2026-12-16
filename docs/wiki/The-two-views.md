@@ -17,7 +17,11 @@ The calculator with the keypad beside the screen instead of below it, for a tabl
 
 ## On its side, and on a foldable
 
-On a phone held on its side, Tablet view puts the screen at the left and the keys at the right, the keys as tall as the phone allows, so they are big enough to press. On a foldable opened like a book, the screen fills the left half and the keys the right; opened like a laptop, the screen is in the top half and the keys in the bottom. Nothing is drawn over the fold. Choosing a view from the CASSim menu draws that view across the whole screen instead, until you close the app. The Cauchy and the Scientific calculator do the same.
+On a phone held on its side, Tablet view puts the screen at the left and the keys at the right, the keys as tall as the phone allows, so they are big enough to press. On a foldable opened like a book, the screen fills the left half and the keys the right; opened like a laptop, the screen is in the top half and the keys in the bottom. Nothing is drawn over the fold. The Cauchy does the same. The Scientific calculator keeps its display and keys together in one half instead: see [[Scientific calculator]].
+
+Choosing **Tablet view** from the CASSim menu keeps the screen and the keys in a half each. **Handheld view** (chosen from the menu, or as **Start in**) draws the whole calculator in one half, as on a phone, and leaves the other half free for a second app: the left half of a book, and the taller half of a laptop (the top one when they are the same). **Computer view** is drawn across the whole screen. A view chosen from the menu lasts until you close the app.
+
+With Android's own split screen, CASSim has one window of its own and no fold in it, so the views work as on any other screen.
 
 ## Computer
 

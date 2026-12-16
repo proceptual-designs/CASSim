@@ -588,7 +588,7 @@ class ClassPadApp:
                     height=skin.BAR_H,
                 )
             ]
-        self.root.padding = skin.PHONE_MARGIN if plan.menus_on_device else skin.MARGIN
+        self.root.padding = self._device_padding()
         self.device_box.hold(device, *map(px, skin.device_size(plan)))
         fitted = self.device_box.control
         shown: list[ft.Control] = [ft.Row([fitted], alignment=ft.MainAxisAlignment.CENTER)]
@@ -626,6 +626,7 @@ class ClassPadApp:
         self.split_screen = ft.Container(alignment=ft.Alignment.TOP_CENTER)
         self.split_keys = ft.Container(alignment=ft.Alignment.CENTER)
         self.split: fold.Split | None = None
+        self.segment: fold.Rect | None = None  # Handheld view's one segment of a foldable
         self.split_said = ""  # the last `CASSIM: SPLIT` line printed
         self.picked = False
         self.laid_out_segments: tuple[tuple[float, float, float, float], ...] = ()
@@ -644,7 +645,12 @@ class ClassPadApp:
         self.laid_out_segments = self.offers.segments
         self.device = self.view != sizes.COMPUTER
         self.split = self.find_split() if self.device else None
-        said = fold.describe(self.split)
+        self.segment = self.find_segment() if self.device and self.split is None else None
+        said = (
+            fold.describe_one(self.segment, self.segment, beside=False)
+            if self.segment is not None
+            else fold.describe(self.split)
+        )
         if self.debug and said != self.split_said:  # the browser tests read it
             self.split_said = said
             print(f"CASSIM: SPLIT {said}", flush=True)
@@ -665,9 +671,26 @@ class ClassPadApp:
             self.page.height,
             self.offers.segments,
             view=sizes.TABLET if self.tutorials.on else self.view,
-            picked=self.picked,
             keys_ratio=skin.SPLIT_KEYS_W / skin.SPLIT_KEYS_H,
             margin=skin.PHONE_MARGIN,
+        )
+
+    def _device_padding(self) -> ft.Padding | float:
+        """Round the device in Handheld and Tablet view: a margin, and in Handheld view on a
+        foldable the rest of the page outside its one segment, left bare."""
+        margin = skin.PHONE_MARGIN if self.plan.menus_on_device else skin.MARGIN
+        if self.segment is None or not self.page.width or not self.page.height:
+            return margin
+        top, right, bottom, left = fold.outside(self.segment, self.page.width, self.page.height)
+        return ft.Padding.only(
+            top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
+        )
+
+    def find_segment(self) -> fold.Rect | None:
+        """Handheld view on a foldable: the one segment the device is drawn in, sized to it as
+        on a phone, the other left free (SDD-15 section 8.7); None otherwise."""
+        return fold.handheld_segment(
+            self.view, self.page.width, self.page.height, self.offers.segments
         )
 
     def _arrange_split(
@@ -722,6 +745,8 @@ class ClassPadApp:
         leaves beside the device; in a narrow window the panel goes over the device, which
         keeps all of it (SDD-17 section 3)."""
         width, height = self.page.width, self.page.height
+        if self.segment is not None:  # Handheld view in one segment of a foldable
+            return self.segment[2], self.segment[3]
         lesson = self.tutorials
         if not lesson.on:
             return width, height
@@ -797,6 +822,8 @@ class ClassPadApp:
             return False
         if self.split is not None or self.find_split() is not None:
             return False  # a split is laid out again (`_arrange_split`)
+        if self.segment is not None or self.find_segment() is not None:
+            return False  # so is Handheld view in one segment of a foldable
         new = skin.plan(self.view, self.page.width, self.page.height, touch=self.offers.touch)
         shape = (new.side_by_side, new.menus_on_device, new.scrolls, self.offers.touch)
         built = (old.side_by_side, old.menus_on_device, old.scrolls, self.laid_out_for_touch)
@@ -3832,6 +3859,7 @@ class ClassPadApp:
         await self.tutorials.load()
         named = sizes.route_view(route)  # `#/classpad/debug/computer`: the tests' known view
         if named is not None and not (named == sizes.COMPUTER and sizes.page_is_phone(self.page)):
+            self.picked = True  # as if picked from the menu: a foldable's split gives way
             self.set_view(named, chosen=True)
         self.refresh()
         self.offer_shared(chosen)
