@@ -3,7 +3,9 @@
 The calculator is drawn from the key table in `keys.py` and the screen model of `state.py`; this
 module only draws them and passes keys on. It scales to the window, so the whole keypad fits on a
 Chromebook screen, and the tutorial panel moves under the calculator when there is no room beside
-it. Keys come from the mouse, touch or the computer keyboard (`keys.COMPUTER`).
+it; in Handheld view on a phone the lessons are in the shared box that slides over the calculator
+(`cassim.app.tutorials_panel.Frame`). Keys come from the mouse, touch or the computer keyboard
+(`keys.COMPUTER`).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import flet as ft
 
 from cassim import devices
 from cassim.app import about, fold
+from cassim.app import tutorials_panel as lesson_box
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
     PLAIN_BAR,
@@ -53,7 +56,7 @@ from cassim.app.sizes import (
 )
 from cassim.app.system_bars import SteadyResize, steady
 from cassim.app.theme import DEFAULT_THEME, INK_ON_DARK, INK_ON_LIGHT
-from cassim.device.lessons import ALL_TOPICS, in_topic, topics_in
+from cassim.device.lessons import ALL_TOPICS, Mode, in_topic, topics_in
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
@@ -133,6 +136,15 @@ LEGEND_MIN = 6.5
 LEGEND_INSET = 2.0
 LEGEND_GAP = 3.0
 LEGEND_ADVANCE = 0.62  # a generous average character width of the legend font, in em
+# Handheld view on a phone: the Tutorials box over the calculator (SDD-14 section 7) reaches
+# down over the display, the keys round the D-pad and the rows of keys under them until it is
+# `READABLE` px tall, one row at least and `MOST_ROWS` at most (Simon, 2026-12-17: "They might
+# need to cover some of the keypad too by default"). At 400 px a step, its why, its expected
+# screen and the buttons fit without scrolling: one row at 412 by 915 (410 px), two at 360 by
+# 800 (one gave 352 px, and the expected screen scrolled); the digits always stay in view.
+READABLE = 400.0
+MOST_ROWS = 2
+OVER_MARGIN = 4.0  # px between the box and the window's edge, as the calculator's
 
 
 def display_beside(choice: str, view: str, stacked_key: float) -> bool:
@@ -232,6 +244,26 @@ def _shortcut_names() -> dict[str, str]:
 
 
 SHORTCUTS = _shortcut_names()
+
+
+class Followed:
+    """A lesson in progress as the shared Tutorials box follows it (`lesson_box.Followed`): its
+    step, whether it is finished, and its mode."""
+
+    def __init__(self, session: TutorialSession) -> None:
+        self.session = session
+
+    @property
+    def step(self) -> int:
+        return self.session.step_index
+
+    @property
+    def finished(self) -> bool:
+        return self.session.is_complete
+
+    @property
+    def mode(self) -> Mode:
+        return Mode(self.session.mode)
 
 
 class ScientificApp:
@@ -539,11 +571,26 @@ class ScientificApp:
         self.aside: fold.Rect | None = None
         self.in_segment = False
         self.laid_area: tuple[object, ...] = ()  # what the last layout was built for
+        # Handheld view on a phone: the lessons in the shared box that slides over the
+        # calculator, tucks to a tab at its right edge when a key is pressed and comes back
+        # from the tab, as Noether's and Cauchy's do (SDD-14 section 7); `panel` elsewhere
+        self.lesson_box = lesson_box.Frame(on_resized=lambda: None)
+        self.over = False  # the last layout put the lessons in `lesson_box`
+        self.followed: Followed | None = None  # the lesson as the box follows it
         self.main_column = ft.Column([self.top_bar, self.content], expand=True, spacing=0)
         self.main_frame = ft.Container(self.main_column, left=0, top=0, right=0, bottom=0)
         self.aside_frame = ft.Container(visible=False, padding=SPLIT_MARGIN)
         self.root = ft.Container(
-            ft.Stack([self.main_frame, self.aside_frame, self.restore_button], expand=True),
+            ft.Stack(
+                [
+                    self.main_frame,
+                    self.aside_frame,
+                    self.lesson_box.box,
+                    self.lesson_box.tab,
+                    self.restore_button,
+                ],
+                expand=True,
+            ),
             expand=True,
         )
 
@@ -1561,6 +1608,8 @@ class ScientificApp:
         """Scale the calculator so all of it fits the window (FR-FX-DSP-001). On a phone it fills
         the width and its keys grow to use the height, unless the tutorials are open below it."""
         area = self._place()
+        self.over = self.view == HANDHELD and self.phone and self.aside is None and not self.beside
+        self._show_box()
         if self._fit_beside(area):
             return
         _, _, page_w, page_h = self.area
@@ -1587,7 +1636,7 @@ class ScientificApp:
         smallest = PHONE_MIN_SCALE if phone else MIN_SCALE
         scale = max(smallest, min(PHONE_MAX_SCALE if phone else MAX_SCALE, tall, wide))
         stretch = 1.0
-        if phone and (not self.panel_open or self.aside is not None):
+        if phone and (not self.panel_open or self.aside is not None or self.over):
             spare = room - self.layout_height() * scale
             stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
         changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
@@ -1603,6 +1652,8 @@ class ScientificApp:
         if side:
             room_w = page_w - margin - BASE_WIDTH * scale - BODY_GAP - POINTER_TARGET - 24
             self._place_side(min(room_w, self.side_width or SIDE_WIDTH), room)
+        elif self.over:
+            self._place_over(page_w, page_h)
         else:
             self._place_panel(page_w - margin if self.view == HANDHELD else panel_w)
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
@@ -1625,6 +1676,61 @@ class ScientificApp:
         self.body.wrap = self.view != TABLET
         self.body.spacing = BODY_GAP
         self.panel.width = width
+
+    def _show_box(self) -> None:
+        """The box over the calculator is on when the lessons are, in Handheld view on a
+        phone (`over`); off, it and its tab are gone. Turned on, it slides in."""
+        wanted = self.over and self.panel_open
+        if self.lesson_box.visible != wanted:
+            self.lesson_box.visible = wanted
+            _safe_update(self.lesson_box.box)
+            _safe_update(self.lesson_box.tab)
+
+    def _place_over(self, width: float, height: float) -> None:
+        """Handheld view on a phone: the calculator keeps the whole room and the Tutorials box
+        goes over it, from the top of the calculator down over its display and its top keys
+        (`over_cover`), as wide as the calculator."""
+        self.body.controls = [self.calculator_box.control]
+        self.body.wrap = True
+        self.body.spacing = BODY_GAP
+        top = (BAR_HEIGHT if self.menu_visible else 0) + 2  # the body's padding on a phone
+        frame = self.lesson_box
+        frame.place(
+            beside=False,
+            width=width - 2 * OVER_MARGIN,
+            height=height - top - OVER_MARGIN,
+            cover=self.over_cover(),
+        )
+        frame.inset = (top, OVER_MARGIN)
+
+    def _cover(self) -> tuple[float, int]:
+        """How far the box over the calculator reaches down from the calculator's top, in px,
+        and the rows of keys it covers under the keys beside the D-pad: the title, the
+        display, those keys and the rows, to the middle of the gap below the last (as
+        `_build_calculator` lays them out at the scale and stretch in use)."""
+        s, t = self.scale, self.stretch
+        rows = len(self.shown_layout.top)
+        legend = 13 * s  # a key's legends above it, and their gap
+        top_block = max(rows * (legend + 30 * s * t) + (rows - 1) * 6 * s, 72 * s * t + 4 * s)
+        row = 6 * s + legend + 34 * s * t
+        display = 112 * s * (1 + (t - 1) / 2)
+        above = 14 * s + 18 * s + 6 * s + display + 6 * s + 4 * s + 6 * s  # to the top keys
+        covered = 1
+        while covered < MOST_ROWS and above + top_block + covered * row + 3 * s < READABLE:
+            covered += 1
+        return above + top_block + covered * row + 3 * s, covered
+
+    def over_cover(self) -> float:
+        """How far the box over the calculator reaches down from its top, in px (`_cover`)."""
+        return self._cover()[0]
+
+    def covered_keys(self) -> set[str]:
+        """The keys under the box over the calculator while it is in: the D-pad, the keys
+        beside it and the rows under them that it covers (`_cover`)."""
+        layout = self.shown_layout
+        rows = (*layout.top, *layout.rows[: self._cover()[1]])
+        cells = [cell for row in rows for cell in row]
+        return {key.id for key in (*cells, *layouts.DPAD_KEYS) if key is not None}
 
     def stacked_key(self, width: float, height: float) -> float:
         """A digit key's height in px with the display above the keys in a room of `width` by
@@ -1874,6 +1980,9 @@ class ScientificApp:
             and not session.is_complete
             and (from_demo or self.tutorial_mode == "guide")
         )
+        judged = checking and not only_modifiers
+        if session is not None and not from_demo and not judged:
+            self.lesson_box.pressed()  # over the calculator the box tucks away (SDD-17 3.3)
         if checking and session is not None and not only_modifiers:
             expected = session.remaining_keys()[: len(effect)]
             if effect != expected and not from_demo:
@@ -1881,6 +1990,8 @@ class ScientificApp:
                     self.state.press(modifier)  # cancel the waiting SHIFT or ALPHA
                 self.pending = []
                 target = self._target_face()
+                # tucked, the box's tab says it for a moment
+                self.lesson_box.pressed(("Not that key: try", target) if target else ("", ""))
                 self.feedback = (
                     f"Not that one. Press [{target}] to continue, or use Show me."
                     if target
@@ -1889,6 +2000,8 @@ class ScientificApp:
                 self.feedback_ok = False
                 self.refresh()
                 return
+            if not from_demo:  # before the step moves on, so the tab can say it is done
+                self.lesson_box.pressed()
             for canonical in effect:
                 session.press(canonical)
             self.feedback, self.feedback_ok = "", True
@@ -1984,17 +2097,21 @@ class ScientificApp:
         self.fit()
 
     def close_topmost(self) -> bool:
-        """Back on a phone (SDD-15 section 8.5): the tutorials below the calculator close, as
-        CASSim ▸ Tutorials would. Its menus and dialogs are the shell's to close first."""
+        """Back on a phone (SDD-15 section 8.5): the Tutorials box over the calculator slides
+        out to its tab, as in Noether (once tucked, Back goes on); tutorials elsewhere close,
+        as CASSim ▸ Tutorials would. Its menus and dialogs are the shell's to close first."""
+        if self.over and self.panel_open:
+            return self.lesson_box.tuck()
         if self.phone and self.panel_open:
             self.toggle_panel()
             return True
         return False
 
     def toggle_panel(self) -> None:
-        """Show or hide the tutorials (the Tutorials button, or CASSim ▸ Show/Hide tutorials). On a
-        phone the calculator gives up its stretch to make room for them below it."""
+        """Show or hide the tutorials (the Tutorials button, or CASSim ▸ Show/Hide tutorials). In
+        Handheld view on a phone the box slides over the calculator, which keeps its size."""
         self.panel_open = not self.panel_open
+        self._show_box()
         self._draw_panel()
         if not self.phone:
             self._save_prefs()  # a phone always starts with them hidden; keep the saved choice
@@ -2031,6 +2148,11 @@ class ScientificApp:
 
     def _draw_panel(self) -> None:
         skin = self.skin
+        if self.over:  # Handheld view on a phone: the box over the calculator
+            self.panel.visible = False
+            _safe_update(self.panel)
+            self._draw_box()
+            return
         self.panel.visible = self.panel_open
         if not self.panel_open:
             _safe_update(self.panel)
@@ -2038,12 +2160,7 @@ class ScientificApp:
         lessons = self.lessons
         if not lessons:  # the TI MultiView's lessons are not written yet
             self.panel.content = ft.Column(
-                [
-                    self._panel_text("Tutorials", size=16, bold=True),
-                    self._panel_text(
-                        f"There are no tutorials for the {self.layout.title} yet.", muted=True
-                    ),
-                ],
+                [self._panel_text("Tutorials", size=16, bold=True), self._no_lessons()],
                 spacing=10,
                 tight=True,
             )
@@ -2053,117 +2170,39 @@ class ScientificApp:
             self.panel.border_radius = 12
             _safe_update(self.panel)
             return
-        lessons = self.listed
-        if self.lesson not in lessons:  # another calculator's lessons, or a topic just chosen
-            self.lesson_index = self.lessons.index(lessons[0])
-        lesson = self.lesson
+        lesson = self._lesson_listed()
         picker_width = self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32
-        picker = ft.Dropdown(
-            value=lesson.id,
-            options=[
-                ft.DropdownOption(
-                    key=item.id,
-                    text=("✓ " if item.key in self.completed else "")
-                    + f"{item.topic}: {item.title}",
-                    # the bundled symbols font draws ✓ (Android's own fallback drew a box)
-                    style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=FALLBACK)),
-                )
-                for item in lessons
-            ],
-            on_select=self._pick_lesson,
-            width=picker_width,
-            dense=True,
-            disabled=self.session is not None,
-            text_style=ft.TextStyle(color=skin.panel_text, size=13, font_family_fallback=FALLBACK),
-        )
-        modes = ft.Row(
-            [
-                self._mode_button("guide", "Guide me"),
-                self._mode_button("show", "Show me"),
-                self._mode_button("test", "Test me"),
-            ],
-            spacing=6,
-        )
         controls: list[ft.Control] = [
             ft.Row(
                 [
                     ft.Icon(ft.Icons.SCHOOL_OUTLINED, size=18, color=skin.target),
-                    self._panel_text("Tutorials", size=15, bold=True),
-                    ft.Container(expand=True),
-                    self._panel_text(
-                        f"{sum(item.key in self.completed for item in lessons)} of "
-                        f"{len(lessons)} done",
-                        size=11,
-                        muted=True,
-                    ),
+                    *self._title_end(),
                     *self._collapse_tutorials_button(),
-                    ft.IconButton(
-                        ft.Icons.CLOSE,
-                        icon_size=16,
-                        icon_color=skin.panel_muted,
-                        tooltip="Hide the tutorials",
-                        on_click=lambda _: self.toggle_panel(),
-                    ),
+                    self._hide_button(),
                 ],
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            *self._topic_picker(picker_width),
-            picker,
-            modes,
+            *self._choices(picker_width),
         ]
-        if self.tutorial_mode == "show":
-            controls.append(
-                ft.Row(
-                    [self._panel_text("Speed", size=12, muted=True)]
-                    + [self._speed_button(speed) for speed in SPEEDS],
-                    spacing=4,
-                )
-            )
         session = self.session
         if session is None:
             controls.append(self._panel_text(lesson.problem))
-            label = {"guide": "Start lesson", "show": "Play lesson", "test": "Start test"}
-            controls.append(
-                ft.Button(
-                    label[self.tutorial_mode],
-                    icon=ft.Icons.PLAY_ARROW,
-                    on_click=lambda _: self.start_lesson(),
-                )
-            )
-            controls.append(
-                self._panel_text(
-                    "Your calculation is put aside during a lesson and comes back when it ends.",
-                    size=11,
-                    muted=True,
-                )
-            )
+            controls.append(self._start_button())
+            controls.append(self._put_aside_note())
         elif self.tutorial_mode == "test":
+            controls.extend([*self._test_words(lesson), ft.Row(self._test_buttons())])
+        else:
+            head, next_row, screen = self._step_parts(session, PANEL_WIDTH - 32)
             controls.extend(
                 [
-                    self._panel_text("Your problem", size=12, muted=True, bold=True),
-                    self._panel_text(lesson.challenge.prompt, bold=True),
-                    self._panel_text(
-                        "No keys are highlighted. Work it out, then check.", size=12, muted=True
-                    ),
-                    ft.Row(
-                        [
-                            ft.Button("Check my answer", on_click=lambda _: self.check_test()),
-                            ft.TextButton("End test", on_click=lambda _: self.stop_lesson()),
-                        ]
-                    ),
+                    *head,
+                    *([next_row] if next_row is not None else []),
+                    *screen,
+                    self._step_buttons(),
                 ]
             )
-        else:
-            controls.extend(self._step_controls(session))
         if self.feedback:
-            controls.append(
-                ft.Text(
-                    self.feedback,
-                    size=12,
-                    color=self.theme.success if self.feedback_ok else self.theme.warning,
-                    weight=ft.FontWeight.W_600,
-                )
-            )
+            controls.append(self._feedback())
         if self.side_shown and self.tutorials_collapsed:
             del controls[1:]  # collapsed: the title row only
         if self.side_shown and not self.tutorials_collapsed:
@@ -2185,6 +2224,224 @@ class ScientificApp:
         self.panel.border_radius = 12
         _safe_update(self.panel)
 
+    def _draw_box(self) -> None:
+        """Handheld view on a phone: the lesson in the shared box over the calculator, as the
+        shared panel's compact form lays it out. Only the title stays put; the choices (the
+        lesson's name during one), the step and what the screen should show scroll under it,
+        and what to press next and the buttons stay at the box's foot. The tab at its right
+        edge says the step and the next key, boxed in the glow's colour, while it is tucked."""
+        frame, session, skin = self.lesson_box, self.session, self.skin
+        if session is None:
+            self.followed = None
+        elif self.followed is None or self.followed.session is not session:
+            self.followed = Followed(session)
+        frame.follow(self.followed)
+        if not self.panel_open:
+            return
+        inner = frame.width - 32
+        tuck = ft.IconButton(
+            ft.Icons.CHEVRON_RIGHT,
+            icon_size=20,
+            icon_color=skin.target,
+            tooltip="Show the calculator",
+            on_click=lambda _: frame.reveal(False),
+        )
+        title = ft.Row(
+            [tuck, *self._title_end(), self._hide_button()],
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        body: list[ft.Control]
+        pinned: list[ft.Control] = []
+        foot: list[ft.Control]
+        if not self.lessons:  # the TI MultiView's lessons are not written yet
+            body, foot = list[ft.Control]([self._no_lessons()]), []
+        else:
+            lesson = self._lesson_listed()
+            named = self._panel_text(f"{lesson.topic}: {lesson.title}", size=12, muted=True)
+            if session is None:
+                body = [
+                    *self._choices(inner),
+                    self._panel_text(lesson.problem),
+                    self._put_aside_note(),
+                ]
+                foot = [self._start_button()]
+            elif self.tutorial_mode == "test":
+                body, foot = [named, *self._test_words(lesson)], self._test_buttons()
+            else:
+                head, next_row, screen = self._step_parts(session, inner)
+                speed = [self._speed_row()] if self.tutorial_mode == "show" else []
+                body = [named, *speed, *head, *screen]
+                foot = [self._step_buttons()]
+                if next_row is not None:
+                    if self._target_key() in self.covered_keys():  # under the box: show it
+                        next_row.controls.append(
+                            ft.TextButton("Show the key", on_click=lambda _: frame.reveal(False))
+                        )
+                    pinned = [next_row]
+        if self.feedback:
+            body.append(self._feedback())
+        content = ft.Column(
+            [
+                title,
+                ft.Column(body, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True, data="words"),
+                *pinned,
+                *([ft.Row(foot, spacing=0, wrap=True)] if foot else []),
+            ],
+            spacing=10,
+            expand=True,
+        )
+        frame.fill(content, self.theme, self._box_strip())
+        # The tab at the top of the calculator, over the right of its title (NATURAL DISPLAY),
+        # a little over the menu bar's edge so it clears the display's top line on a small
+        # phone: at the box's foot, where the shared box puts it, it hid log and ln (a 412 by
+        # 915 window, 2026-12-17); every key and the display's answer line stay in view
+        frame.tab.top = max(0.0, frame.inset[0] - 6)
+        # In the Scientific app's own colours, as its panel elsewhere, the tab edged in the glow's
+        frame.box.bgcolor = frame.tab.bgcolor = skin.panel
+        frame.box.border = ft.Border.all(1, skin.panel_edge)
+        frame.tab.border = ft.Border.all(1.5, skin.target)
+        _safe_update(frame.box)
+        _safe_update(frame.tab)
+
+    def _box_strip(self) -> list[ft.Control]:
+        """What the tab says while the box over the calculator is tucked: the step and the next
+        key (in the glow's colour, as the key glows), or that the lesson is complete."""
+        skin, session = self.skin, self.session
+        if session is None or self.tutorial_mode == "test":
+            return [ft.Text("Tutorials", size=12, color=skin.panel_text)]
+        if session.is_complete:
+            return [ft.Text("Lesson complete", size=12, color=skin.panel_text)]
+        total = len(session.lesson.steps)
+        count = ft.Text(
+            f"{session.step_index + 1}/{total}",
+            size=12,
+            color=skin.panel_muted,
+            semantics_label=f"Step {session.step_index + 1} of {total}",
+        )
+        face = self._target_face()
+        if not face:
+            return [count]
+        cap = ft.Container(
+            ft.Text(face, size=12, color=skin.target, weight=ft.FontWeight.BOLD, no_wrap=True),
+            border=ft.Border.all(1.5, skin.target),
+            border_radius=6,
+            padding=ft.Padding.symmetric(horizontal=6, vertical=1),
+        )
+        return [count, ft.Text("Next", size=12, color=skin.panel_muted), cap]
+
+    # the panel's parts, beside or under the calculator and in the box over it
+
+    def _no_lessons(self) -> ft.Text:
+        return self._panel_text(
+            f"There are no tutorials for the {self.layout.title} yet.", muted=True
+        )
+
+    def _lesson_listed(self) -> Lesson:
+        """The lesson the list is on, one of the topic chosen."""
+        lessons = self.listed
+        if self.lesson not in lessons:  # another calculator's lessons, or a topic just chosen
+            self.lesson_index = self.lessons.index(lessons[0])
+        return self.lesson
+
+    def _title_end(self) -> list[ft.Control]:
+        """The title row's words: Tutorials, and how many of the list's lessons are done."""
+        lessons = self.listed
+        return [
+            self._panel_text("Tutorials", size=15, bold=True),
+            ft.Container(expand=True),
+            self._panel_text(
+                f"{sum(item.key in self.completed for item in lessons)} of {len(lessons)} done",
+                size=11,
+                muted=True,
+            ),
+        ]
+
+    def _hide_button(self) -> ft.Control:
+        return ft.IconButton(
+            ft.Icons.CLOSE,
+            icon_size=16,
+            icon_color=self.skin.panel_muted,
+            tooltip="Hide the tutorials",
+            on_click=lambda _: self.toggle_panel(),
+        )
+
+    def _choices(self, width: float) -> list[ft.Control]:
+        """The topic, the lesson, Guide me, Show me or Test me, and Show me's speed."""
+        skin, lesson = self.skin, self.lesson
+        picker = ft.Dropdown(
+            value=lesson.id,
+            options=[
+                ft.DropdownOption(
+                    key=item.id,
+                    text=("✓ " if item.key in self.completed else "")
+                    + f"{item.topic}: {item.title}",
+                    # the bundled symbols font draws ✓ (Android's own fallback drew a box)
+                    style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=FALLBACK)),
+                )
+                for item in self.listed
+            ],
+            on_select=self._pick_lesson,
+            width=width,
+            dense=True,
+            disabled=self.session is not None,
+            text_style=ft.TextStyle(color=skin.panel_text, size=13, font_family_fallback=FALLBACK),
+        )
+        modes = ft.Row(
+            [
+                self._mode_button("guide", "Guide me"),
+                self._mode_button("show", "Show me"),
+                self._mode_button("test", "Test me"),
+            ],
+            spacing=6,
+        )
+        speed = [self._speed_row()] if self.tutorial_mode == "show" else []
+        return [*self._topic_picker(width), picker, modes, *speed]
+
+    def _speed_row(self) -> ft.Control:
+        return ft.Row(
+            [self._panel_text("Speed", size=12, muted=True)]
+            + [self._speed_button(speed) for speed in SPEEDS],
+            spacing=4,
+        )
+
+    def _start_button(self) -> ft.Control:
+        label = {"guide": "Start lesson", "show": "Play lesson", "test": "Start test"}
+        return ft.Button(
+            label[self.tutorial_mode],
+            icon=ft.Icons.PLAY_ARROW,
+            on_click=lambda _: self.start_lesson(),
+        )
+
+    def _put_aside_note(self) -> ft.Control:
+        return self._panel_text(
+            "Your calculation is put aside during a lesson and comes back when it ends.",
+            size=11,
+            muted=True,
+        )
+
+    def _test_words(self, lesson: Lesson) -> list[ft.Control]:
+        return [
+            self._panel_text("Your problem", size=12, muted=True, bold=True),
+            self._panel_text(lesson.challenge.prompt, bold=True),
+            self._panel_text(
+                "No keys are highlighted. Work it out, then check.", size=12, muted=True
+            ),
+        ]
+
+    def _test_buttons(self) -> list[ft.Control]:
+        return [
+            ft.Button("Check my answer", on_click=lambda _: self.check_test()),
+            ft.TextButton("End test", on_click=lambda _: self.stop_lesson()),
+        ]
+
+    def _feedback(self) -> ft.Control:
+        return ft.Text(
+            self.feedback,
+            size=12,
+            color=self.theme.success if self.feedback_ok else self.theme.warning,
+            weight=ft.FontWeight.W_600,
+        )
+
     def _collapse_tutorials_button(self) -> list[ft.Control]:
         """In Computer view's second column the tutorials collapse to their title, as the
         panes above them do."""
@@ -2201,16 +2458,20 @@ class ScientificApp:
             )
         ]
 
-    def _step_controls(self, session: TutorialSession) -> list[ft.Control]:
+    def _step_parts(
+        self, session: TutorialSession, width: float
+    ) -> tuple[list[ft.Control], ft.Row | None, list[ft.Control]]:
+        """A lesson in Guide me or Show me: the step and why (or that the lesson is complete),
+        the row naming the next key (None when there is none), and what the screen should then
+        show with the keys pressed so far, `width` wide."""
         skin = self.skin
         lesson = session.lesson
         layout = self.shown_layout
         total = len(lesson.steps)
-        notes: list[ft.Control] = []
+        next_row: ft.Row | None = None
         if session.is_complete:
             answer = self.state.answer_text()
-            body: list[ft.Control] = [
-                *notes,
+            head: list[ft.Control] = [
                 self._panel_text("Lesson complete", size=15, bold=True),
                 self._panel_text(f"Answer: {answer}" if answer else "All steps done."),
             ]
@@ -2218,66 +2479,65 @@ class ScientificApp:
             step = session.current_step
             assert step is not None
             target = self._target_face() if self.tutorial_mode != "test" else ""
-            body = [
-                *notes,
+            head = [
                 self._panel_text(f"Step {session.step_index + 1} of {total}", size=12, muted=True),
                 self._panel_text(wording(step.instruction, layout), size=14, bold=True),
             ]
             if step.why:
-                body.append(self._panel_text(wording(step.why, layout), size=12, muted=True))
+                head.append(self._panel_text(wording(step.why, layout), size=12, muted=True))
             if target:
-                body.append(
-                    ft.Row(
-                        [
-                            self._panel_text("Next key", size=12, muted=True),
-                            ft.Container(
-                                ft.Text(
-                                    target,
-                                    size=13,
-                                    color=skin.target,
-                                    weight=ft.FontWeight.BOLD,
-                                ),
-                                border=ft.Border.all(1.5, skin.target),
-                                border_radius=6,
-                                padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                next_row = ft.Row(
+                    [
+                        self._panel_text("Next key", size=12, muted=True),
+                        ft.Container(
+                            ft.Text(
+                                target,
+                                size=13,
+                                color=skin.target,
+                                weight=ft.FontWeight.BOLD,
                             ),
-                        ]
-                    )
+                            border=ft.Border.all(1.5, skin.target),
+                            border_radius=6,
+                            padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+                        ),
+                    ],
+                    data="next",
                 )
         expected = session.expected_screen()
-        body.extend(
+        screen: list[ft.Control] = [
+            self._panel_text("The screen should then show", size=12, muted=True),
+            ft.Container(
+                ft.Text(
+                    expected or "(an empty entry line)",
+                    size=12,
+                    color=skin.lcd_text,
+                    font_family=FONT,
+                ),
+                bgcolor=skin.lcd,
+                padding=8,
+                border_radius=6,
+                width=width,
+                data="expected",
+            ),
+            self._panel_text(
+                "Keys so far: " + (" ".join(self.pressed_faces[-8:]) or "none"),
+                size=11,
+                muted=True,
+            ),
+        ]
+        return head, next_row, screen
+
+    def _step_buttons(self) -> ft.Row:
+        return ft.Row(
             [
-                self._panel_text("The screen should then show", size=12, muted=True),
-                ft.Container(
-                    ft.Text(
-                        expected or "(an empty entry line)",
-                        size=12,
-                        color=skin.lcd_text,
-                        font_family=FONT,
-                    ),
-                    bgcolor=skin.lcd,
-                    padding=8,
-                    border_radius=6,
-                    width=PANEL_WIDTH - 32,
-                ),
-                self._panel_text(
-                    "Keys so far: " + (" ".join(self.pressed_faces[-8:]) or "none"),
-                    size=11,
-                    muted=True,
-                ),
-                ft.Row(
-                    [
-                        ft.TextButton("Back", on_click=lambda _: self.lesson_back()),
-                        ft.TextButton("Skip step", on_click=lambda _: self.lesson_skip()),
-                        ft.TextButton("Restart", on_click=lambda _: self.start_lesson()),
-                        ft.TextButton("End", on_click=lambda _: self.stop_lesson()),
-                    ],
-                    spacing=0,
-                    wrap=True,
-                ),
-            ]
+                ft.TextButton("Back", on_click=lambda _: self.lesson_back()),
+                ft.TextButton("Skip step", on_click=lambda _: self.lesson_skip()),
+                ft.TextButton("Restart", on_click=lambda _: self.start_lesson()),
+                ft.TextButton("End", on_click=lambda _: self.stop_lesson()),
+            ],
+            spacing=0,
+            wrap=True,
         )
-        return body
 
     def _mode_button(self, mode: TutorialMode, label: str) -> ft.Control:
         skin = self.skin
@@ -2489,9 +2749,12 @@ class ScientificApp:
         return self._layout_key(target).face if target else ""
 
     async def _play(self) -> None:
-        """Show me: press the lesson's keys one by one on the shown keypad, each glowing first."""
+        """Show me: press the lesson's keys one by one on the shown keypad, each glowing first.
+        Over the calculator the box tucks itself away as the first key is pressed, so the keys
+        and the screen are seen; the student brings it back at the tab, and it stays."""
         run = self.demo_run
         session = self.session
+        first = True
         while session is not None and not session.is_complete and run == self.demo_run:
             self.refresh()
             pause = DEMO_STEP + (DEMO_NEW_STEP if session.key_index == 0 else 0)
@@ -2501,6 +2764,9 @@ class ScientificApp:
             target = self._target_key()
             if target is None:
                 return
+            if first:
+                self.lesson_box.pressed()
+                first = False
             self.on_layout_key(self._layout_key(target), from_demo=True)
         if session is not None and session.is_complete and run == self.demo_run:
             self.feedback, self.feedback_ok = "That is the whole lesson. Try Guide me next.", True

@@ -845,13 +845,18 @@ def test_the_cauchy_closes_its_screen_dialog_then_its_keyboard() -> None:
     page.run_tasks()
 
 
-def test_the_scientific_on_a_phone_closes_its_tutorials() -> None:
-    """FR-TUT-007: on a phone Back closes the tutorials below the calculator."""
+def test_the_scientific_on_a_phone_tucks_its_tutorials() -> None:
+    """FR-TUT-007: on a phone Back slides the Tutorials box over the calculator out to its tab,
+    as in Noether; once it is tucked, Back goes on."""
     app, _shell, page = scientific_started(ScientificPage(390, 844))
     assert not app.shell.close_topmost()  # hidden at first on a phone
     app.toggle_panel()
+    assert app.lesson_box.shown
     assert app.shell.close_topmost()
-    assert not app.panel_open
+    assert app.panel_open  # still on: its tab brings it back
+    assert not app.lesson_box.shown
+    assert app.lesson_box.tab.visible
+    assert not app.shell.close_topmost()
     page.drop_tasks()
 
 

@@ -799,7 +799,8 @@ def mark(item: Any) -> str:
 
 def test_a_phone_hides_the_tutorials_and_fills_the_screen() -> None:
     """On a phone the tutorials start hidden (whatever was saved), the calculator fills the
-    width and its keys grow to use the height; CASSim ▸ Show tutorials brings them back below."""
+    width and its keys grow to use the height; CASSim ▸ Tutorials brings them back in the box
+    over the calculator, which keeps its size."""
     store = {"prefs": json.dumps({"panel": True})}
     app, shell, page = started(FakePage(390, 844), store=store)
     assert app.phone
@@ -810,10 +811,12 @@ def test_a_phone_hides_the_tutorials_and_fills_the_screen() -> None:
     assert not app.angle_chip.visible
     assert not app.panel_button.visible
     assert mark(menu_item(app, "Tutorials")) == ""  # SDD-15 section 6: ✓ when shown
+    stretch = app.stretch
     menu_item(app, "Tutorials").on_click(None)
     assert app.panel_open
-    assert app.panel.visible
-    assert app.stretch == 1.0  # room for the tutorials below the calculator
+    assert not app.panel.visible  # not below the calculator: over it
+    assert app.lesson_box.visible
+    assert app.stretch == stretch  # the calculator keeps the whole screen
     assert mark(menu_item(app, "Tutorials")) == "✓"
     assert json.loads(shell.store["prefs"])["panel"] is True  # a phone keeps the saved choice
     page.drop_tasks()
