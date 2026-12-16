@@ -19,6 +19,7 @@ from cassim import bundle
 from cassim.app import about
 from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
 from cassim.app.back import without_guard
+from cassim.app.spare_engine import POLICY, SPARE_ENGINE_KEY, SpareChoice, SpareField, read_choice
 from cassim.app.theme import DARK
 
 if TYPE_CHECKING:
@@ -90,6 +91,7 @@ UPDATE_MESSAGES = {
 # reads anyway. An iPad's Safari says it is a Mac, so Macs are treated the same way.
 KNOWN_EXTENSIONS = frozenset({"csv", "xlsx", "json", "txt"})
 APPLE_PLATFORMS = (ft.PagePlatform.IOS, ft.PagePlatform.MACOS)
+HANDHELD_PLATFORMS = (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
 
 
 def picker_filter(
@@ -187,6 +189,9 @@ class Shell:
         self.close_topmost: Callable[[], bool] = lambda: False
         self.back: BackButton | None = None  # the page's Back (`cassim.app.back`), from main
         self.bridge = make_bridge(self._offers_changed)
+        if self.bridge is not None:  # the spare engine follows what the page reports
+            POLICY.memory = lambda: self.bridge.memory if self.bridge is not None else None
+            POLICY.handheld = self.handheld
         self.clipboard = ft.Clipboard()
         self.files = ft.FilePicker()
         self.prefs = ft.SharedPreferences()
@@ -549,6 +554,31 @@ class Shell:
 
     # ---- the engine ---------------------------------------------------------------------------
 
+    def handheld(self) -> bool:
+        """A phone or tablet, for the spare engine's Automatic choice: the page's main pointer is
+        a finger, or the page says it is Android or iOS (an iPad says it is a Mac, but its
+        pointer is a finger)."""
+        touch = self.bridge is not None and self.bridge.touch
+        return touch or getattr(self.page, "platform", None) in HANDHELD_PLATFORMS
+
+    async def load_spare_choice(self) -> None:
+        """Read the Spare engine choice every app shares (decision 0053) into the policy."""
+        POLICY.set_choice(read_choice(await self.read_global(SPARE_ENGINE_KEY)))
+
+    def save_spare_choice(self, choice: SpareChoice) -> None:
+        """Keep `choice` for every app; engines start or end their spare at once."""
+        if choice is POLICY.choice:
+            return
+        POLICY.set_choice(choice)
+        self.write_global(SPARE_ENGINE_KEY, choice.value)
+
+    def spare_field(self) -> SpareField:
+        """The Spare engine choice for the bottom of CASSim's Settings dialog: greyed on the
+        desktop, where the engine runs in this process and there is no worker to spare."""
+        return SpareField(
+            POLICY.choice, self.bridge is not None, POLICY.automatic(), self.save_spare_choice
+        )
+
     def engine(self) -> Engine | None:
         """The device's engine in its own worker, in the browser (so Cancel can end it). None on
         the desktop, where the device runs its engine in this process."""
@@ -557,4 +587,6 @@ class Shell:
             return None
         from cassim.app.web import WorkerEngine  # noqa: PLC0415
 
-        return WorkerEngine(spec.module, spec.dialect)
+        engine = WorkerEngine(spec.module, spec.dialect)
+        self.page.run_task(self.load_spare_choice)  # read before the spare is due (3 s)
+        return engine

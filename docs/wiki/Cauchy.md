@@ -128,6 +128,7 @@ How they work:
 - The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.
 - **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim` files (Export names them `homework.c.cassim`, the `c` for Cauchy). A document keeps the settings, the Main entries, the Graph Editor and the window, and the other applications' lists, sequences, cells and pages, and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. Opening a link asks first, because it replaces what is open. For a document too big for a link, the app says to use Export file… instead.
 - **CASSim ▸ Appearance…** changes the theme for every app.
+- **CASSim ▸ Settings…** has the **Spare engine** choice, shared with Noether ([[Settings]]).
 
 ## Not built yet
 

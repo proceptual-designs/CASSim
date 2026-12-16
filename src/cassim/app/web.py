@@ -3,7 +3,8 @@
 Flet runs the UI, the document model and its event handlers in one Pyodide worker, so a long
 calculation there would freeze Cancel too. The engine therefore gets a second worker, spawned from
 a Blob URL. Cancel is `worker.terminate()` (under 2 ms, decision 0016); a spare engine is kept
-booted so the swap is immediate, and the Runner rebuilds the new engine from the journals.
+booted where there is memory for it (`cassim.app.spare_engine`, decision 0053) so the swap is
+immediate, and the Runner rebuilds the new engine from the journals.
 
 Imported only where `sys.platform == "emscripten"`: `js` and `pyodide` exist only there.
 """
@@ -18,13 +19,9 @@ from typing import Any
 import js  # ty: ignore[unresolved-import]
 from pyodide.ffi import create_proxy, to_js  # ty: ignore[unresolved-import]
 
+from cassim.app.spare_engine import SpareEngine
 from cassim.app.worker_script import worker_source
-from cassim.device.engine import EngineError, Op, Reply, check_reply
-
-# At start-up the spare waits this long after the active engine is ready, so it does not compete
-# with replaying the autosaved document and the first keys on a phone. After a Cancel there is no
-# wait: the user may cancel again.
-SPARE_DELAY = 3.0
+from cassim.device.engine import EngineError
 
 
 def _absolute(path: str) -> str:
@@ -90,43 +87,24 @@ class _Worker:
         self.ready.cancel()
 
 
-class WorkerEngine:
-    """The `Engine` for the browser: an active worker and, once that has booted, a spare."""
+class WorkerEngine(SpareEngine):
+    """The `Engine` for the browser: an active worker and, where the spare-engine policy wants
+    one, a spare (`cassim.app.spare_engine.SpareEngine`)."""
 
     def __init__(self, module: str, dialect: str = "nspire") -> None:
-        self._module = module  # the device's engine module: it exposes `EngineCore`
-        self._dialect = dialect  # the name of the CAS dialect its sessions use
-        self._active = _Worker(module, dialect)
-        self._spare: _Worker | None = None
-        self._spare_task: asyncio.Future[None]  # kept so the task is not collected
-        self._spare_task = asyncio.ensure_future(self._start_spare(SPARE_DELAY))
+        # `module` is the device's engine module (it exposes `EngineCore`); `dialect` the name of
+        # the CAS dialect its sessions use
+        super().__init__(lambda: _Worker(module, dialect))
 
-    async def _start_spare(self, delay: float = 0.0) -> None:
-        """Boot the spare once the active engine is ready and `delay` seconds have passed."""
-        active = self._active
-        try:
-            await active.ready
-            await asyncio.sleep(delay)
-        except asyncio.CancelledError, EngineError:
-            return
-        if self._active is active and self._spare is None:
-            self._spare = _Worker(self._module, self._dialect)
 
-    async def run(self, problem: int, ops: list[Op]) -> Reply:
-        return check_reply(await self._active.send({"op": "run", "problem": problem, "ops": ops}))
-
-    async def reset(self, journals: dict[int, list[Op]]) -> None:
-        await self._active.send({"op": "reset", "journals": journals})
-        self._spare_task = asyncio.ensure_future(self._start_spare())
-
-    def cancel(self) -> bool:
-        """End the busy worker at once and make the spare the active engine."""
-        self._active.terminate()
-        self._active = (
-            self._spare if self._spare is not None else _Worker(self._module, self._dialect)
-        )
-        self._spare = None
-        return True
+def device_memory() -> float | None:
+    """The memory the browser reports in GB (`navigator.deviceMemory`, which a worker's navigator
+    has in Chrome, Edge and Android), or None where it reports nothing (Safari, Firefox)."""
+    try:
+        value = getattr(js.navigator, "deviceMemory", None)
+        return float(value) if value else None
+    except Exception:  # a missing or odd value is "not reported"
+        return None
 
 
 class Bridge:
@@ -140,6 +118,8 @@ class Bridge:
         self.in_fullscreen = False  # the page is fullscreen now, so the menu offers to leave it
         self.installed = False  # running as the installed app, so the menu offers Uninstall
         self.touch = False  # the main pointer is a finger: a phone or tablet
+        # GB of memory the browser reports (None: not reported); the page's own value follows
+        self.memory: float | None = device_memory()
         self.safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)
         self.offline_state = "checking"
         self.offline_message = "Checking offline availability..."
@@ -168,6 +148,9 @@ class Bridge:
             self.in_fullscreen = bool(event.data.inFullscreen)
             self.installed = bool(event.data.installed)
             self.touch = bool(getattr(event.data, "touch", False))
+            memory = getattr(event.data, "memory", None)
+            if memory:
+                self.memory = float(memory)
             inset = event.data.safeArea
             self.safe_area = (
                 float(inset.top),

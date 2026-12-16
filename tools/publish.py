@@ -439,6 +439,7 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
     bus.postMessage({op: "env", standalone: appMode || inFullscreen, inFullscreen: inFullscreen,
       installed: installed, fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
       touch: window.matchMedia("(pointer: coarse)").matches,
+      memory: navigator.deviceMemory || 0,
       safeArea: {top: parseFloat(inset.paddingTop), right: parseFloat(inset.paddingRight),
         bottom: parseFloat(inset.paddingBottom), left: parseFloat(inset.paddingLeft)}});
     tellStatus();

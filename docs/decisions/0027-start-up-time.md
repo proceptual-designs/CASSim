@@ -49,3 +49,7 @@ The first screen arrives about 3.5 s sooner and the engine about 6 s sooner. The
 - **A Pyodide memory snapshot** of the booted engine. It would make engine and spare boots near-instant but is experimental in Pyodide and ties the build to one exact Pyodide version; revisit when it is stable.
 - **Fewer Flet controls in the keypad and entry line.** Responsiveness after start-up is bounded by Flet's diff-and-send per key press; profile it on the phone before changing anything.
 - **Not verified on a phone.** The figures above are desktop Chromium. Run the site on the Pixel 6 and record the numbers here; NFR-PERF-001 and 002 ask only that they are measured.
+
+## Note, 2026-12-16: the spare follows the device's memory
+
+The spare engine is now kept only where the browser reports at least 6 GB of memory, or on a computer that reports nothing, and a **Spare engine** choice at the bottom of CASSim's Settings (Automatic, On, Off) overrides that. Decision 0053 has the rule; `cassim.app.spare_engine` the code. `SPARE_DELAY` moved there from `app/web.py`.
