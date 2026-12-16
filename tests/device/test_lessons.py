@@ -69,7 +69,7 @@ class Toy:
 LESSON = L.Lesson(
     id="toy-add",
     title="Add two numbers",
-    category="Getting started",
+    topic="Getting started",
     course=("methods",),
     problem="Work out 1 + 2 and store it.",
     start=L.Start(),
@@ -208,13 +208,56 @@ def test_test_me_opens_the_gate_and_the_check_decides() -> None:
 
 def test_progress_is_local_data_and_survives_what_it_cannot_read() -> None:
     """FR-TUT-006: progress is a plain dictionary for the device's own storage."""
-    progress = L.Progress({"toy-add"}, "toy-add", 2, Mode.SHOW, 1.5)
-    assert L.Progress.from_dict(progress.to_dict()) == progress
+    progress = L.Progress({"toy-add"}, "toy-add", 2, Mode.SHOW, 1.5, "Algebra")
+    assert L.Progress.from_dict(progress.to_dict()) == progress  # the topic chosen is kept
     assert L.Progress.from_dict("nonsense") == L.Progress()
     odd = L.Progress.from_dict(
-        {"finished": ["a", 3], "step": -1, "mode": "other", "speed": 9, "lesson": 4}
+        {
+            "finished": ["a", 3],
+            "step": -1,
+            "mode": "other",
+            "speed": 9,
+            "lesson": 4,
+            "topic": "Methods",
+        }
     )
-    assert odd == L.Progress({"a"}, "", 0, Mode.GUIDE, 2.0)
+    assert odd == L.Progress({"a"}, "", 0, Mode.GUIDE, 2.0)  # not a topic: All topics
+    older = {"finished": [], "lesson": "toy-add", "step": 0, "mode": "guide", "speed": 1.0}
+    assert L.Progress.from_dict(older).topic == ""  # kept before topics: All topics
+
+
+def test_topics_are_a_short_course_neutral_list() -> None:
+    """Simon, 2026-12-16: a filter by topic, never by course."""
+    assert len(L.TOPICS) == len(set(L.TOPICS)) <= 15
+    assert L.TOPICS[0] == "Getting started"
+    assert L.TOPICS[-1] == L.OTHER
+    assert not {"Methods", "Specialist", "General", "Further"} & {t.split()[0] for t in L.TOPICS}
+    assert all(t[0].isupper() and t[1:] == t[1:].lower() for t in L.TOPICS)  # sentence case
+
+
+def test_a_topic_is_found_from_a_name_an_older_category_or_a_title() -> None:
+    assert L.topic_named("algebra") == "Algebra"
+    assert L.topic_named(" Functions  and graphs ") == "Functions and graphs"
+    assert L.topic_named("Graphs") == "Functions and graphs"
+    assert L.topic_named("Recursion and finance") == "Finance"
+    assert L.topic_named("Vectors") == "Matrices and vectors"
+    assert L.topic_named("Year 9 revision") is None
+    assert L.topic_from_title("Calculus: Find a gradient") == ("Calculus", "Find a gradient")
+    assert L.topic_from_title("Ratio: Share 30 in 2:3") == (L.OTHER, "Ratio: Share 30 in 2:3")
+    assert L.topic_from_title("Add two numbers") == (L.OTHER, "Add two numbers")
+
+
+def test_topics_in_and_in_topic() -> None:
+    @dataclass(frozen=True)
+    class Item:
+        id: str
+        topic: str
+
+    items = (Item("a", "Statistics"), Item("b", "Algebra"), Item("c", "Statistics"))
+    assert L.topics_in(items) == ("Algebra", "Statistics")  # in the fixed order
+    assert L.in_topic(items, "Statistics") == (items[0], items[2])
+    assert L.in_topic(items, "") == items
+    assert L.in_topic(items, "Calculus") == items  # no lessons in it: every lesson
 
 
 def test_entries_compare_without_their_spaces() -> None:

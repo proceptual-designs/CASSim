@@ -50,7 +50,7 @@ class Challenge:
 class Lesson:
     id: str
     title: str
-    category: str
+    topic: str  # one of `cassim.device.lessons.TOPICS`
     problem: str
     steps: tuple[Step, ...]
     answer: str  # the answer line after the last step, as `Display.text` shows it
@@ -181,7 +181,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="reset",
         title="Resetting the calculator",
-        category="Getting started",
+        topic="Getting started",
         problem="Clear every setting and memory before a test.",
         start=(k.SHIFT, k.MODE, "4", "7", k.MPLUS, k.MODE, "2", "1"),
         steps=(
@@ -202,7 +202,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="freq",
         title="Turning on the frequency column",
-        category="Getting started",
+        topic="Getting started",
         problem="Switch on the FREQ column for frequency tables.",
         steps=(
             Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} to open SETUP."),
@@ -222,7 +222,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="stddev",
         title="Mean and standard deviation (sx and σx)",
-        category="Statistics",
+        topic="Statistics",
         problem="Find the mean and the sample standard deviation of 12, 15, 18, 22, 25.",
         steps=(
             *OPEN_1VAR,
@@ -250,7 +250,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="fivenum",
         title="Five-number summary",
-        category="Statistics",
+        topic="Statistics",
         problem="Find min, Q1, median, Q3 and max of 4, 7, 9, 12, 14, 18, 21, 25.",
         steps=(
             *OPEN_1VAR,
@@ -272,7 +272,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="freqtable",
         title="Statistics from a frequency table",
-        category="Statistics",
+        topic="Statistics",
         problem="Scores 1, 2, 3, 4 occur 5, 12, 8 and 3 times. Find n and the mean.",
         start=FREQ_ON,
         steps=(
@@ -295,7 +295,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="linreg",
         title="Correlation and the regression line",
-        category="Bivariate data",
+        topic="Statistics",
         problem=(
             "Fit y = A + Bx to (2, 5), (4, 9), (6, 12), (8, 17), (10, 20); find r and ŷ at x = 7."
         ),
@@ -329,7 +329,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="fractions",
         title="Fractions and S⇔D",
-        category="Number",
+        topic="Number",
         problem="Work out 2/3 + 3/4 as a fraction, a decimal and a mixed number.",
         steps=(
             Step(
@@ -351,7 +351,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="trig",
         title="Trigonometry",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin 30° as a fraction, then the angle whose sine is 0.5.",
         steps=(
             Step((k.SIN, "3", "0", k.RPAREN), "Press {SIN}, type 30 and close the bracket."),
@@ -367,7 +367,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="percent",
         title="Percentage increase",
-        category="Number",
+        topic="Number",
         problem="Increase $250 by 15%.",
         steps=(
             Step(
@@ -384,7 +384,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="memory",
         title="Storing a value in a variable",
-        category="Memory",
+        topic="Getting started",
         problem="Store 12 × 3 in A, then work out 2A.",
         steps=(
             Step(("1", "2", k.MUL, "3", k.EQ), "Work out 12 × 3."),
@@ -399,7 +399,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="fix",
         title="Rounding to decimal places (Fix)",
-        category="Settings",
+        topic="Number",
         problem="Show 100 ÷ 7 to three decimal places.",
         steps=(
             Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} for SETUP."),
@@ -415,7 +415,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="angle",
         title="Changing the angle unit",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin(π/6) with the angle in radians.",
         steps=(
             Step((k.SHIFT, k.MODE), "Press {SHIFT MODE} for SETUP."),
@@ -436,7 +436,7 @@ LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="prime",
         title="Prime factorisation (FACT)",
-        category="Number",
+        topic="Number",
         problem="Write 1050 as a product of primes.",
         steps=(
             Step(("1", "0", "5", "0", k.EQ), "Type 1050 and press {EQ}."),
@@ -449,7 +449,7 @@ LESSONS: tuple[Lesson, ...] = (
         id="table",
         needs_mode="TABLE",
         title="A table of values",
-        category="Functions",
+        topic="Functions and graphs",
         problem="Tabulate f(x) = x² − 3 for x = 1 to 5.",
         steps=(
             Step((k.MODE, "4"), "Press {MODE} then 4 for TABLE (a CASSim extra mode)."),
@@ -584,7 +584,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="reset",
         title="Resetting the calculator",
-        category="Getting started",
+        topic="Getting started",
         problem="Clear every mode, setting and memory before a test.",
         dialect="ms",
         start=(k.MODE, k.MODE, "2", "7", DT, k.MODE, "2"),
@@ -609,7 +609,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="stddev",
         title="Mean and standard deviation (xσn-1 and xσn)",
-        category="Statistics",
+        topic="Statistics",
         problem="Find the mean and the sample standard deviation of 12, 15, 18, 22, 25.",
         dialect="ms",
         steps=(
@@ -630,7 +630,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="freqtable",
         title="Statistics from a frequency table",
-        category="Statistics",
+        topic="Statistics",
         problem="Scores 1, 2, 3, 4 occur 5, 12, 8 and 3 times. Find n and the mean.",
         dialect="ms",
         steps=(
@@ -652,7 +652,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="linreg",
         title="Correlation and the regression line",
-        category="Bivariate data",
+        topic="Statistics",
         problem=LESSONS_BY_ID["linreg"].problem,
         dialect="ms",
         steps=(
@@ -679,7 +679,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="fractions",
         title="Fractions and a b/c",
-        category="Number",
+        topic="Number",
         problem=LESSONS_BY_ID["fractions"].problem,
         dialect="ms",
         steps=FRACTIONS_LINEAR,
@@ -689,7 +689,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="trig",
         title="Trigonometry in degrees",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin 30°, then the angle whose sine is 0.5.",
         dialect="ms",
         steps=TRIG_LINEAR,
@@ -699,7 +699,7 @@ MS_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="percent",
         title="Percentage increase",
-        category="Number",
+        topic="Number",
         problem="Increase $250 by 15%.",
         dialect="ms",
         steps=(
@@ -719,7 +719,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="reset",
         title="Clearing the memories and settings",
-        category="Getting started",
+        topic="Getting started",
         problem="Clear every memory and setting before a test.",
         dialect="sharp",
         start=(k.SHIFT, k.MODE, "0", "0", "7", "STOXY", k.MPLUS),
@@ -741,7 +741,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="stddev",
         title="Mean and standard deviation (sx and σx)",
-        category="Statistics",
+        topic="Statistics",
         problem="Find the mean and the sample standard deviation of 12, 15, 18, 22, 25.",
         dialect="sharp",
         steps=(
@@ -757,7 +757,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="freqtable",
         title="Statistics from a frequency table",
-        category="Statistics",
+        topic="Statistics",
         problem="Scores 1, 2, 3, 4 occur 5, 12, 8 and 3 times. Find n and the mean.",
         dialect="sharp",
         steps=(
@@ -778,7 +778,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="linreg",
         title="Correlation and the regression line",
-        category="Bivariate data",
+        topic="Statistics",
         problem=LESSONS_BY_ID["linreg"].problem,
         dialect="sharp",
         steps=(
@@ -806,7 +806,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="fractions",
         title="Fractions and a b/c",
-        category="Number",
+        topic="Number",
         problem=LESSONS_BY_ID["fractions"].problem,
         dialect="sharp",
         steps=FRACTIONS_LINEAR,
@@ -816,7 +816,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="trig",
         title="Trigonometry in degrees",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin 30°, then the angle whose sine is 0.5.",
         dialect="sharp",
         steps=TRIG_LINEAR,
@@ -826,7 +826,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="percent",
         title="Percentage increase",
-        category="Number",
+        topic="Number",
         problem="Increase $250 by 15%.",
         dialect="sharp",
         steps=(
@@ -843,7 +843,7 @@ SHARP_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="memory",
         title="Storing a value in a variable",
-        category="Memory",
+        topic="Getting started",
         problem="Store 12 × 3 in A, then work out 2A.",
         dialect="sharp",
         steps=(
@@ -868,7 +868,7 @@ MS_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="fix",
         title="Rounding to decimal places (Fix)",
-        category="Settings",
+        topic="Number",
         problem="Show 100 ÷ 7 to three decimal places.",
         dialect="ms",
         steps=(
@@ -889,7 +889,7 @@ MS_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="angle",
         title="Changing the angle unit",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin(π/6) with the angle in radians.",
         dialect="ms",
         steps=(
@@ -908,7 +908,7 @@ MS_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="pctchange",
         title="Percentage change",
-        category="Number",
+        topic="Number",
         problem="A price rose from $60 to $66. By what percentage did it rise?",
         dialect="ms",
         steps=(
@@ -932,7 +932,7 @@ SHARP_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="fix",
         title="Rounding to decimal places (FIX and TAB)",
-        category="Settings",
+        topic="Number",
         problem="Show 100 ÷ 7 to three decimal places.",
         dialect="sharp",
         steps=(
@@ -954,7 +954,7 @@ SHARP_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="angle",
         title="Changing the angle unit with DRG",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin(π/6) with the angle in radians.",
         dialect="sharp",
         steps=(
@@ -972,7 +972,7 @@ SHARP_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="drgconv",
         title="Converting degrees to radians",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Convert 90° to radians.",
         dialect="sharp",
         steps=(
@@ -1035,7 +1035,7 @@ TI_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="stddev",
         title="Mean and standard deviation (Sx and σx)",
-        category="Statistics",
+        topic="Statistics",
         problem="Find the mean and the sample standard deviation of 12, 15, 18, 22, 25.",
         dialect="ti",
         steps=(
@@ -1060,7 +1060,7 @@ TI_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="freqtable",
         title="Statistics from a frequency table",
-        category="Statistics",
+        topic="Statistics",
         problem="Scores 1, 2, 3, 4 occur 5, 12, 8 and 3 times. Find n and the mean.",
         dialect="ti",
         steps=(
@@ -1091,7 +1091,7 @@ TI_LESSONS: tuple[Lesson, ...] = (
     Lesson(
         id="linreg",
         title="Correlation and the regression line",
-        category="Bivariate data",
+        topic="Statistics",
         problem=(
             "Fit y = ax + b to (2, 5), (4, 9), (6, 12), (8, 17), (10, 20); find r and ŷ at x = 7."
         ),
@@ -1144,7 +1144,7 @@ def _ti_table_at(x: float, y: float) -> Callable[[ScientificState], bool]:
 TI30_TABLE = Lesson(
     id="table",
     title="A table of values",
-    category="Functions",
+    topic="Functions and graphs",
     problem="Tabulate y = x² − 3 for x = 1 to 5.",
     dialect="ti",
     steps=(
@@ -1202,7 +1202,7 @@ TI30_EXTRA: tuple[Lesson, ...] = (
     Lesson(
         id="fivenum",
         title="Five-number summary",
-        category="Statistics",
+        topic="Statistics",
         problem="Find min, Q1, median, Q3 and max of 4, 7, 9, 12, 14, 18, 21, 25.",
         dialect="ti",
         steps=(
@@ -1251,7 +1251,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="reset",
         title="Resetting the calculator",
-        category="Getting started",
+        topic="Getting started",
         problem="Clear every setting, list and memory before a test.",
         dialect="ti",
         start=TI_MESSY,
@@ -1271,7 +1271,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="fractions",
         title="Fractions and f◂▸d",
-        category="Number",
+        topic="Number",
         problem="Work out 2/3 + 3/4 as a fraction and as a decimal.",
         dialect="ti",
         steps=(
@@ -1292,7 +1292,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="trig",
         title="Trigonometry",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin 30°, then the angle whose sine is 0.5.",
         dialect="ti",
         steps=(
@@ -1307,7 +1307,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="percent",
         title="Percentage increase",
-        category="Number",
+        topic="Number",
         problem="Increase $250 by 15%.",
         dialect="ti",
         steps=(
@@ -1325,7 +1325,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="memory",
         title="Storing a value in a variable",
-        category="Memory",
+        topic="Getting started",
         problem="Store 12 × 3 in x, then work out 2x.",
         dialect="ti",
         steps=(
@@ -1348,7 +1348,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="fix",
         title="Rounding to decimal places",
-        category="Settings",
+        topic="Number",
         problem="Show 100 ÷ 7 to three decimal places.",
         dialect="ti",
         steps=(*TI_MODE_FIX3, Step(("1", "0", "0", k.DIV, "7", k.EQ), "Type 100 ÷ 7, {EQ}.")),
@@ -1360,7 +1360,7 @@ TI_CORE: tuple[Lesson, ...] = (
     Lesson(
         id="angle",
         title="Changing the angle unit",
-        category="Trigonometry",
+        topic="Trigonometry",
         problem="Find sin(π/6) with the angle in radians.",
         dialect="ti",
         steps=(

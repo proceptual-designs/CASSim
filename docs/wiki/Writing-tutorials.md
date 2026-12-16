@@ -18,7 +18,7 @@ Save this as `quadratics.n.cassim` (the `.n` says it is for Noether; `.c` is for
     {
       "id": "solve-a-quadratic",
       "title": "Solve a quadratic",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve x² − 5x + 6 = 0 with the Solve command.",
       "steps": [
@@ -66,7 +66,7 @@ Save this as `quadratics.c.cassim`:
     {
       "id": "solve-a-quadratic",
       "title": "Solve a quadratic",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve x² − 5x + 6 = 0 with solve from the Action menu.",
       "steps": [
@@ -114,7 +114,7 @@ Save this as `quadratics.c.cassim`:
 |---|---|
 | `id` | Lower-case letters, digits and hyphens, such as `solve-a-quadratic`. Different for each lesson in the file. Importing a lesson with an id you already have asks before replacing it; it never clashes with a built-in lesson. |
 | `title` | Sentence case, as the picker lists it. |
-| `category` | Such as `Algebra`, `Calculus`, `Graphs`, `Statistics`. |
+| `topic` | The topic the lesson is listed under, one of: `Getting started`, `Number`, `Algebra`, `Functions and graphs`, `Trigonometry`, `Calculus`, `Complex numbers`, `Matrices and vectors`, `Sequences`, `Finance`, `Probability`, `Statistics`, `Other`. The Tutorials panel can list one topic's lessons. Optional: without it, a file from before topics has its `category` read as a topic (`Graphs` is Functions and graphs, `Vectors` and `Matrices` are Matrices and vectors, `Recursion and finance` is Finance); otherwise a title written `"Calculus: Find a gradient"` gives the topic before the colon, and a lesson none of these places is under Other. |
 | `course` | Any of `"methods"`, `"specialist"`, `"general"`. |
 | `problem` | The task, in a sentence. |
 | `start` | Optional: the document the lesson starts in (below). Without it, Methods settings and an empty Calculator page (Noether) or Main (Cauchy). |
@@ -219,7 +219,7 @@ In the Statistics, Financial, Sequence and Spreadsheet checks a number passes wh
 1. Open the app, then **CASSim ▸ Tutorials**.
 2. In the Tutorials panel, choose **⋯ ▸ Import tutorial…** and pick the file. **Doc ▸ Import file…** takes a tutorial file too.
 3. If something does not fit, the file is not imported and a message says where: `Lesson 1 (Solve a quadratic), step 2: Noether's keypad has no key 'entr'`. Fix the file and import it again.
-4. Otherwise the lesson is listed under My tutorials. Play it with **Show me** to check every step finishes, then try **Guide me** and **Test me**. If a step's result differs from `expect`, the panel says "CASSim gave a different answer here": change `expect` to what the screen shows.
+4. Otherwise the lesson is listed under My tutorials, with its topic ("My tutorials · Algebra: Solve a quadratic"); choose its topic above the list to see it with the built-in lessons of that topic. Play it with **Show me** to check every step finishes, then try **Guide me** and **Test me**. If a step's result differs from `expect`, the panel says "CASSim gave a different answer here": change `expect` to what the screen shows.
 
 To remove a tutorial, pick it, then **⋯ ▸ Remove this tutorial**. Your file is not changed.
 

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-TUT-003, FR-TUT-004, FR-TUT-005, FR-TUT-012
+# Requirements traced here: FR-TUT-001, FR-TUT-003, FR-TUT-004, FR-TUT-005, FR-TUT-012
 """The ClassPad's lessons run on the engine from start to end, its gate, and the Tutorials
 panel in the app (SDD-17 sections 8.2 and 10)."""
 
@@ -10,6 +10,7 @@ from typing import Any
 
 import flet as ft
 import pytest
+from tests.app.test_tutorials_panel import texts
 from tests.device.test_tutorial_check import wiki_examples
 from tests.devices.classpad.test_classpad_2d import key, tap
 from tests.devices.classpad.test_classpad_main import started, type_entry
@@ -588,3 +589,81 @@ def test_a_solve_challenge_takes_the_solutions_in_any_order_and_in_decimal_mode(
     assert run.same_value("{x=-3/2,x=1}", "{x=-3/2,x=1}")
     assert not run.same_value("{x=1,x=1.5}", "{x=-3/2,x=1}")
     assert not run.same_value("{x=1}", "{x=-3/2,x=1}")
+
+
+# ---- the box over the device tucks itself away at a key (Simon, 2026-12-16) -------------------
+
+
+def phone(lesson: L.Lesson, mode: Mode = Mode.GUIDE) -> ClassPadApp:
+    """The app on a phone, Tutorials on and over the device, `lesson` ready to start."""
+    app = started(line=True)
+    page: Any = app.page
+    page.width, page.height = 412, 860
+    app.relayout()
+    app.tutorials.toggle()
+    app.tutorials.pick(lesson.id)
+    app.tutorials.set_mode(mode)
+    assert not app.tutorials.frame.beside
+    return app
+
+
+def press(app: ClassPadApp, label: str) -> None:
+    found = find_key(app, label)
+    assert found is not None, label
+    app.press(found)
+    page: Any = app.page
+    page.run_tasks()
+    app.refresh()
+
+
+def test_on_a_phone_a_key_tucks_the_box_but_shift_caps_and_the_keyboards_do_not() -> None:
+    """FR-TUT-001, SDD-17 section 3.3: a key of the student's slides the box out to its tab
+    so the screen is seen; Shift, CAPS, the soft keyboard's tabs and the Keyboard key change
+    nothing on the screen, so the box stays. It comes back only at the tab."""
+    app = phone(C.FIRST_CALCULATION)
+    asyncio.run(app.tutorials._start(C.FIRST_CALCULATION))
+    app.refresh()
+    frame = app.tutorials.frame
+    assert frame.revealed
+    press(app, "Shift")
+    press(app, "Shift")
+    app.show_keyboard("abc")
+    press(app, "CAPS")
+    press(app, "CAPS")
+    app.show_keyboard("Math1")
+    press(app, "Keyboard")
+    press(app, "Keyboard")
+    assert frame.revealed
+    press(app, "1")
+    assert not frame.revealed
+    assert frame.tab.visible
+    press(app, "EXE")  # refused in a typing step: the tab names the key wanted
+    assert texts(frame.tab) == ["Not that key: try", "/"]
+    frame.reveal(True)
+    app.refresh()
+    assert frame.revealed
+    assert "Step 1 of 5" in texts(app.tutorials.box)
+
+
+def test_show_me_tucks_the_box_as_it_starts_and_the_tab_says_when_the_lesson_is_done(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Show me presses its own keys: the box goes out of the way as the first one runs, so
+    the screen is seen, and the tab says when the lesson is done."""
+    monkeypatch.setattr("cassim.devices.classpad.ui.tutorials.STEP_SECONDS", 0.0)
+    app = phone(C.FIRST_CALCULATION, Mode.SHOW)
+    page: Any = app.page
+
+    def run_task(handler: Any, *args: object) -> None:
+        try:
+            asyncio.get_running_loop().create_task(handler(*args))
+        except RuntimeError:  # no loop yet: the test runs it
+            page.tasks.append(handler(*args))
+
+    page.run_task = run_task
+    asyncio.run(app.tutorials._start(C.FIRST_CALCULATION))
+    frame = app.tutorials.frame
+    assert run_of(app).session.finished
+    app.refresh()
+    assert not frame.revealed
+    assert texts(frame.tab) == ["Lesson done · tap to see"]

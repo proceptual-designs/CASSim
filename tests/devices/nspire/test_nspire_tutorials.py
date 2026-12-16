@@ -1,4 +1,4 @@
-# Requirements traced here: FR-TUT-003, FR-TUT-005, FR-TUT-006
+# Requirements traced here: FR-TUT-001, FR-TUT-003, FR-TUT-005, FR-TUT-006
 """Tutorials in the Nspire app (SDD-17 sections 3, 6 and 7): the panel, the lesson's own document
 and the student's put aside."""
 
@@ -602,3 +602,62 @@ def test_store_glows_ctrl_then_templates_and_both_routes_type_it() -> None:
     assert target.char == "="
     typed(app, "=5")
     assert run.session.step == 1
+
+
+def test_on_a_phone_a_key_in_a_lesson_tucks_the_box_but_ctrl_shift_and_back_do_not() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-16): the box over the handheld's
+    screen slides out to its tab at the student's key, so the screen is seen; ctrl and shift
+    only latch, and Back has its own rule (what is open on the screen first)."""
+    app, page = handheld_app(412, 860)
+    page.overlay = []
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    frame = app.tutorials.frame
+    assert not frame.beside
+    assert frame.revealed
+    for latch in ("ctrl", "ctrl", "shift", "shift"):  # each twice: on, then off again
+        app.press(latch)
+        app.refresh()
+        assert frame.revealed
+    app.press("1")
+    app.refresh()
+    assert not frame.revealed
+    assert texts(frame.tab)[:3] == ["1/4", "Next", "/"]
+    app.press("menu")  # refused: the tab says so for a moment
+    app.refresh()
+    assert texts(frame.tab)[:2] == ["Not that key: try", "/"]
+    assert app.state.menu is None
+    frame.hint_over()
+    typed(app, "/3+1/6")
+    app.refresh()
+    assert texts(frame.tab) == ["Step 1 done · tap for step 2"]
+    frame.reveal(True)  # the tab tapped
+    app.refresh()
+    assert frame.revealed
+    assert "Step 2 of 4" in texts(frame.box)
+    gate, app.state.gate = app.state.gate, None
+    app.press("menu")  # a menu on the screen (past the gate, for the test)
+    app.state.gate = gate
+    frame.reveal(True)
+    app.refresh()
+    assert app.state.menu is not None
+    assert app.state.menu.open
+    assert app.shell.close_topmost()  # Back closes the menu, and its esc leaves the box
+    app.refresh()
+    assert app.state.menu is None or not app.state.menu.open
+    assert frame.revealed
+    assert app.shell.close_topmost()  # then Back tucks the box
+    assert not frame.revealed
+
+
+def test_beside_the_handheld_a_key_leaves_the_lesson_in_view() -> None:
+    app, _ = handheld_app(1366, 768)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    app.press("1")
+    app.refresh()
+    assert app.tutorials.frame.beside
+    assert app.tutorials.frame.shown
+    assert not app.tutorials.frame.tab.visible

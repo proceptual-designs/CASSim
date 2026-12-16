@@ -13,7 +13,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
 # ---- key names in a lesson's words --------------------------------------------------------------
 
@@ -198,13 +201,88 @@ class Challenge:
 class Lesson:
     id: str
     title: str
-    category: str
+    topic: str  # one of `TOPICS`
     course: tuple[str, ...]
     problem: str
     start: Start
     steps: tuple[Step, ...]
     challenge: Challenge
     checked: str = ""  # where the route was run on the maker's software, if it has been
+
+
+# ---- topics -------------------------------------------------------------------------------------
+
+# Every lesson in every app has one of these topics, and the Tutorials box can list one topic's
+# lessons (Simon, 2026-12-16). They name mathematics, not a course: CASSim is not tied to the VCE.
+# The order is the order the topic choice lists them in.
+TOPICS = (
+    "Getting started",
+    "Number",
+    "Algebra",
+    "Functions and graphs",
+    "Trigonometry",
+    "Calculus",
+    "Complex numbers",
+    "Matrices and vectors",
+    "Sequences",
+    "Finance",
+    "Probability",
+    "Statistics",
+    "Other",
+)
+OTHER = "Other"  # a lesson whose file names no topic CASSim knows
+ALL_TOPICS = "All topics"  # the topic choice's first item, which lists every lesson
+# The categories older tutorial files gave (decision 0050, before topics), and other words a
+# teacher may write, as topics; a topic's own name is found whatever its case
+_TOPIC_WORDS = {
+    "graphs": "Functions and graphs",
+    "functions": "Functions and graphs",
+    "vectors": "Matrices and vectors",
+    "matrices": "Matrices and vectors",
+    "complex": "Complex numbers",
+    "trig": "Trigonometry",
+    "recursion": "Sequences",
+    "recursion and finance": "Finance",
+    "bivariate data": "Statistics",
+    "memory": "Getting started",
+    "settings": "Getting started",
+}
+
+
+def topic_named(text: str) -> str | None:
+    """The topic `text` names ("algebra", "Graphs"), or None when it names none."""
+    word = " ".join(text.split()).casefold()
+    by_name = {topic.casefold(): topic for topic in TOPICS}
+    return by_name.get(word) or _TOPIC_WORDS.get(word)
+
+
+def topic_from_title(title: str) -> tuple[str, str]:
+    """A lesson's topic and title from a title written "Topic: Title", as lessons were listed
+    before they had topics; `(OTHER, title)` when the title starts with no topic."""
+    head, colon, rest = title.partition(":")
+    topic = topic_named(head) if colon and rest.strip() else None
+    return (topic, rest.strip()) if topic is not None else (OTHER, title)
+
+
+class Topical(Protocol):
+    """A lesson of any app, as the topic choice sees it."""
+
+    @property
+    def topic(self) -> str: ...
+
+
+def topics_in[T: Topical](lessons: Sequence[T]) -> tuple[str, ...]:
+    """The topics that have lessons in `lessons`, in the order of `TOPICS`."""
+    have = {lesson.topic for lesson in lessons}
+    return tuple(topic for topic in TOPICS if topic in have) + tuple(sorted(have - set(TOPICS)))
+
+
+def in_topic[T: Topical](lessons: Sequence[T], topic: str) -> tuple[T, ...]:
+    """The lessons the list shows for the topic chosen: every lesson for "" (All topics), and
+    every lesson too when no lesson has that topic (a remembered topic that another calculator
+    has no lessons in)."""
+    chosen = tuple(lesson for lesson in lessons if lesson.topic == topic)
+    return chosen or tuple(lessons)
 
 
 def route(lesson: Lesson, before: int | None = None) -> list[Act]:
@@ -338,6 +416,9 @@ class Session:
         self.hint = ""
         self.passed: bool | None = None  # Test me: the last Check's answer
         self._differs = False
+        # Told of every act the gate judges, with its verdict: the Tutorials box over a phone's
+        # screen tucks itself away at a key (SDD-17 section 3.3)
+        self.on_act: Callable[[Act, Verdict], None] | None = None
 
     # -- where it is ----------------------------------------------------------------------------
 
@@ -383,7 +464,14 @@ class Session:
     # -- the gate -------------------------------------------------------------------------------
 
     def allow(self, act: Act) -> Verdict:
-        """Whether `act` may run. A refusal leaves the calculator as it was and sets `hint`."""
+        """Whether `act` may run. A refusal leaves the calculator as it was and sets `hint`.
+        `on_act`, when set, hears of it."""
+        verdict = self._allow(act)
+        if self.on_act is not None:
+            self.on_act(act, verdict)
+        return verdict
+
+    def _allow(self, act: Act) -> Verdict:
         self.hint = ""
         if self.mode is Mode.TEST or self.finished:
             return Verdict.HARMLESS
@@ -503,6 +591,7 @@ class Progress:
     step: int = 0
     mode: Mode = Mode.GUIDE
     speed: float = 1.0  # Show me's, 0.5 to 2
+    topic: str = ""  # the topic the list shows; "" for All topics
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -511,6 +600,7 @@ class Progress:
             "step": self.step,
             "mode": self.mode.value,
             "speed": self.speed,
+            "topic": self.topic,
         }
 
     @classmethod
@@ -531,4 +621,7 @@ class Progress:
             out.mode = Mode(mode)
         if isinstance(speed, (int, float)) and not isinstance(speed, bool):
             out.speed = min(2.0, max(0.5, float(speed)))
+        topic = data.get("topic")
+        if isinstance(topic, str) and topic in TOPICS:
+            out.topic = topic
         return out

@@ -19,7 +19,19 @@ from cassim.app.math_canvas import draw
 from cassim.app.my_tutorials import MyTutorials
 from cassim.device.editor_ast import result_row
 from cassim.device.keys import Binding
-from cassim.device.lessons import Fill, Key, Menu, Mode, Progress, Tap, Target, Type, Waiting
+from cassim.device.lessons import (
+    Act,
+    Fill,
+    Key,
+    Menu,
+    Mode,
+    Progress,
+    Tap,
+    Target,
+    Type,
+    Verdict,
+    Waiting,
+)
 from cassim.devices.nspire import lessons
 from cassim.devices.nspire.ui.state import Mode as View
 
@@ -62,6 +74,7 @@ class Tutorials:
         self.stash: Document | None = None  # the student's document, during a lesson
         self.view_before: View | None = None  # the view to return to when Tutorials goes off
         self.playing = 0  # bumped to stop a Show me playback
+        self.quiet = False  # Back's own esc, and Back's replay: no key of the student's
         self.frame = panel.Frame(on_resized=self._resized)
         self.actions = panel.Actions(
             pick=self.pick,
@@ -77,6 +90,7 @@ class Tutorials:
             tuck=lambda: self.frame.reveal(False),
             import_tutorial=self.import_tutorial,
             remove=self.remove,
+            topic=self.set_topic,
         )
 
     # -- on and off -----------------------------------------------------------------------------
@@ -140,6 +154,7 @@ class Tutorials:
             session = run.session
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
+        self.frame.follow(self.shown.session)
         state = self.app.state
         # Over the handheld the lesson steps aside while a menu or a dialog is on its screen
         self.frame.screen_busy(
@@ -242,7 +257,7 @@ class Tutorials:
         picked, with the panel on to show it."""
         self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
         if new:
-            self.shown.progress.lesson = new[0]
+            panel.show_lesson(self.shown, new[0])
             self.shown.feedback_ok = True
             self.shown.feedback = (
                 f"{self.mine.title(new[0])} is now in My tutorials."
@@ -274,6 +289,11 @@ class Tutorials:
         self.shown.progress.lesson = lesson_id
         self._changed()
 
+    def set_topic(self, topic: str) -> None:
+        """The topic choice: the list shows that topic's lessons, kept with the progress."""
+        panel.choose_topic(self.shown, topic)
+        self._changed()
+
     def set_mode(self, mode: Mode) -> None:
         self.shown.progress.mode = mode
         self._changed()
@@ -298,7 +318,20 @@ class Tutorials:
         app.replace(lessons.start_document(app.state, lesson.start))
         self.run = lessons.LessonRun(app.state, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
+        self.run.session.on_act = self._acted
         app.state.gate = self.run
+
+    def _acted(self, act: Act, verdict: Verdict) -> None:
+        """The gate judged a key, a menu choice or a tap of the student's: over the handheld the
+        box tucks itself away (SDD-17 section 3.3). Ctrl and shift alone never reach the gate;
+        Show me's own keys are its playback's (`_play`)."""
+        run = self.run
+        if run is None or self.quiet or run.session.mode is Mode.SHOW:
+            return
+        wrong = verdict is Verdict.REFUSED
+        self.frame.pressed(
+            panel.refused(run.session.target(), self.target_text) if wrong else ("", "")
+        )
 
     def start(self) -> None:
         """Start, Play or Start test: the student's document is put aside until the end."""
@@ -356,8 +389,12 @@ class Tutorials:
         self._open()
         new = self.run
         assert new is not None
-        for act in todo:
-            new.perform(act)
+        self.quiet = True  # the replay is not the student's: the box stays as it is
+        try:
+            for act in todo:
+                new.perform(act)
+        finally:
+            self.quiet = False
         new.session.step, new.session.done_acts = step, 0
         self.app.refresh()
 
@@ -391,7 +428,10 @@ class Tutorials:
             self.app.refresh()
 
     async def _play(self, token: int) -> None:
-        """Show me: the route's acts one at a time, each after a pause, waiting for answers."""
+        """Show me: the route's acts one at a time, each after a pause, waiting for answers.
+        Over the handheld the box tucks itself away as the first act runs, so the screen is
+        seen; the student brings it back at the tab, and it stays."""
+        first = True
         while token == self.playing and self.run is not None:
             run, app = self.run, self.app
             session = run.session
@@ -413,5 +453,8 @@ class Tutorials:
             if act is None:
                 run.settled()
             else:
+                if first:
+                    self.frame.pressed()
+                    first = False
                 run.perform(act)
             app.refresh()
