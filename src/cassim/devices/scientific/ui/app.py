@@ -53,7 +53,7 @@ from cassim.device.lessons import ALL_TOPICS, in_topic, topics_in
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
-from cassim.devices.scientific.keylog import KeyLog
+from cassim.devices.scientific.keylog import KeyLog, face_of
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
 from cassim.devices.scientific.state import DEVICE_ID, Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
@@ -1139,14 +1139,31 @@ class ScientificApp:
             pane.container.border = ft.Border.all(1, theme.chip_edge)
             pane.container.border_radius = 10
 
+        def text(value: str, size: float) -> ft.Text:
+            # The keypad's fonts, so a face such as S⇔D draws as it does on its key: the
+            # default font lacks ⇔, and the browser's own fallback for it is a font CASSim
+            # does not ship (Simon, 2026-12-16).
+            return ft.Text(
+                value,
+                size=size,
+                weight=ft.FontWeight.W_600,
+                color=theme.key_text,
+                no_wrap=True,
+                style=ft.TextStyle(
+                    font_family_fallback=FALLBACK, height=1.0 if size < LOG_KEY else None
+                ),
+            )
+
         def cap(face: str) -> ft.Control:
-            return ft.Container(
-                ft.Text(face, size=LOG_KEY, weight=ft.FontWeight.W_600, color=theme.key_text),
+            chip = ft.Container(
+                boxed(face, text, LOG_KEY, theme.key_text) or text(face, LOG_KEY),
                 padding=ft.Padding.symmetric(horizontal=8, vertical=3),
                 bgcolor=theme.key,
                 border=ft.Border.all(1, theme.chip_edge),
                 border_radius=5,
             )
+            # one node per key, read as its face (a boxed face is drawn in parts)
+            return ft.Semantics(content=chip, label=face, container=True, exclude_semantics=True)
 
         lines = [line for line in self.keylog.lines if line]
         self.log_lines.controls = [
@@ -1560,7 +1577,8 @@ class ScientificApp:
         if key is not None:
             self.pressed_faces.append(key.face)
         self.keylog.press(
-            key.face if key is not None else " ".join(produced), ends_line=k.EQ in produced
+            key.face if key is not None else " ".join(map(face_of, produced)),
+            ends_line=k.EQ in produced,
         )
         for canonical in produced:
             self.state.press(canonical)
