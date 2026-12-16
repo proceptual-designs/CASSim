@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import flet as ft
 from tests.devices.classpad.test_classpad_main import sized
 
 from cassim.app.fold import Split
@@ -42,6 +43,19 @@ def test_a_fold_splits_the_device_until_a_view_is_picked() -> None:
     assert app.split is not None
     assert app.split.fold
     assert (app.split_keys.width, app.split_keys.height) == (540.0, 800.0)
-    app.cassim_action("view:handheld")
+    app.cassim_action("view:handheld")  # in the left segment, the right left free
     assert app.split is None
     assert app.view == "handheld"
+    assert app.segment == BOOK[0]
+    padding = app.root.padding
+    assert isinstance(padding, ft.Padding)
+    assert padding.left >= 0
+    assert padding.right >= 1100 - 540  # nothing in the fold or the right segment
+    assert app.plan.px(skin.HANDHELD_W) <= 540  # sized to the segment, as on a phone
+    app.cassim_action("view:tablet")  # Tablet view picked: the split again
+    assert app.segment is None
+    assert app.split is not None
+    assert app.split.fold
+    app.cassim_action("view:computer")  # Computer view: across both, as usual
+    assert app.split is None
+    assert app.segment is None
