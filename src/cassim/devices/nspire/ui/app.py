@@ -1553,7 +1553,10 @@ class App:
             self.state,
             self.on_system_change,
             self.open_appearance,
-            spare=shell.spare_field() if hasattr(shell, "spare_field") else None,
+            shared=[
+                *((shell.spare_field(),) if hasattr(shell, "spare_field") else ()),
+                *((shell.turn_field(),) if hasattr(shell, "turn_field") else ()),
+            ],
         )
         dialog.title = ft.Text(title)
 

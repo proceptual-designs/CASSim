@@ -2529,6 +2529,16 @@ class ScientificApp:
         return dialog_width(self.page, preferred)
 
     @staticmethod
+    def _number_formats(*, eng: bool) -> list[tuple[str, int, str]]:
+        """The Number format choices: Norm, Fix and Sci, and ENG where the calculator has it."""
+        formats = [("Norm", n, f"Norm {n}") for n in (1, 2)]
+        formats += [("Fix", n, f"Fix {n} (decimal places)") for n in range(10)]
+        formats += [("Sci", n, f"Sci {n} (significant figures)") for n in range(10)]
+        if eng:
+            formats += [("Eng", n, f"ENG {n} (powers of 1000)") for n in range(10)]
+        return formats
+
+    @staticmethod
     def _choice(value: str, label: str, group: list[ft.RadioGroup]) -> ft.Control:
         """A radio button whose label wraps (a Radio's own label does not, so a long one runs
         off a phone). Tapping the label chooses it too."""
@@ -2587,11 +2597,7 @@ class ScientificApp:
             value=io,
         )
         display_group.append(display)
-        formats = [("Norm", n, f"Norm {n}") for n in (1, 2)]
-        formats += [("Fix", n, f"Fix {n} (decimal places)") for n in range(10)]
-        formats += [("Sci", n, f"Sci {n} (significant figures)") for n in range(10)]
-        if dialect == "sharp" or setup.disp == "Eng":
-            formats += [("Eng", n, f"ENG {n} (powers of 1000)") for n in range(10)]
+        formats = self._number_formats(eng=dialect == "sharp" or setup.disp == "Eng")
         number = ft.Dropdown(
             value=f"{setup.disp} {setup.digits}",
             options=[ft.DropdownOption(key=f"{d} {n}", text=text) for d, n, text in formats],
@@ -2636,6 +2642,8 @@ class ScientificApp:
             "sharp": "These are the SET UP menu's choices; DRG also changes the angle unit.",
             "sx2": "These are the SET UP menu's choices (2nd then MODE).",
         }.get(dialect, "These are the SETUP menu's choices (SHIFT then MODE).")
+        # CASSim's own, at the bottom: turning a phone (decision 0054)
+        turn = self.shell.turn_field() if hasattr(self.shell, "turn_field") else None
 
         def apply(_: object) -> None:
             new = dataclasses.replace(setup)
@@ -2671,6 +2679,8 @@ class ScientificApp:
             self.refresh()
             self._save_prefs()
             self._schedule_save()
+            if turn is not None:
+                turn.apply()
 
         def heading(text: str) -> ft.Text:
             return ft.Text(text, weight=ft.FontWeight.BOLD, size=13)
@@ -2703,6 +2713,7 @@ class ScientificApp:
                             "answers apply in MathO; TABLE joins the MODE menu.",
                             size=12,
                         ),
+                        *((heading("Phone"), turn.control) if turn is not None else ()),
                     ],
                     tight=True,
                     spacing=6,

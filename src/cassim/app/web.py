@@ -200,6 +200,11 @@ class Bridge:
     def exit_fullscreen(self) -> None:
         self._send("exit_fullscreen")
 
+    def orientation(self, *, turn: bool) -> None:
+        """Tell the page the "Turn with the phone" choice: off, it locks a phone's installed app
+        (and a fullscreen tab) upright; on, it unlocks (`cassim.app.orientation`)."""
+        self._send("orientation", turn=turn)
+
     def check_update(self) -> None:
         self.update_fetching = True
         self._changed()

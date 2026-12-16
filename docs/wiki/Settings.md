@@ -1,6 +1,6 @@
 # Settings
 
-Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers the spare engine, Appearance and About, which CASSim apps share.
+Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers the spare engine, Turn with the phone, Appearance and About, which CASSim apps share.
 
 ## Document settings
 
@@ -31,13 +31,22 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 | Centre key pointer | Joystick or Touchpad: how the round key in the middle of the arrows moves the pointer ([[Keys and shortcuts]]) |
 | Drag graphs to change their functions | On (the default): on a Graphs page a drag on a curve, with a mouse, the keypad's pointer or a finger after a hold, moves or stretches it and rewrites its function. Off: a drag on a curve moves the plane; labels, points and text still move |
 | Column headers and buttons (Computer view only) | Gives each column a header you can drag to move it, and makes the column arrows and resize buttons reachable with Tab. It changes nothing in Handheld or Tablet view |
-| Spare engine | Last in the dialog: see Spare engine below |
+| Spare engine | Near the bottom of the dialog, before Turn with the phone: see Spare engine below |
 
-The dialog also has an **Appearance…** button.
+The dialog also has an **Appearance…** button, and ends with **Turn with the phone** (below).
+
+## Turn with the phone
+
+At the bottom of **CASSim ▸ Settings…** in every app, after Spare engine in Noether and Cauchy (Cauchy's Settings… has only these two). It is one choice for every CASSim app on this device, and it takes effect as soon as you press OK (Save in Pseudocode & Python, Apply in Scientific).
+
+- **Off** (the default): on a phone, the installed app, and a tab you have made full screen, stay upright in Handheld view however you hold the phone.
+- **On**: they turn with the phone, and Tablet view shows when the phone is on its side.
+
+In an ordinary browser tab a phone always turns, whatever this says (Chrome does not let a page stop it), and Tablet view shows on its side. Tablets, Chromebooks and computers turn as they always have, and a foldable counts as a phone only when it is folded; there, and in the desktop app, the switch is greyed. iPhones and iPads always turn: Safari cannot keep a page upright.
 
 ## Spare engine
 
-**CASSim ▸ Settings… ▸ Spare engine**, at the bottom of the dialog, in Noether and Cauchy. In the browser, calculations run in a separate engine so that **Cancel** can stop them at once. A spare engine is a second one, kept ready, so that the next calculation after Cancel starts at once; without it, the next calculation waits a few seconds while a new engine starts. The spare uses more memory, so:
+**CASSim ▸ Settings… ▸ Spare engine**, near the bottom of the dialog, just before Turn with the phone, in Noether and Cauchy. In the browser, calculations run in a separate engine so that **Cancel** can stop them at once. A spare engine is a second one, kept ready, so that the next calculation after Cancel starts at once; without it, the next calculation waits a few seconds while a new engine starts. The spare uses more memory, so:
 
 | Choice | What it does |
 |---|---|

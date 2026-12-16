@@ -17,8 +17,8 @@ import flet.canvas as cv
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
 from cassim.app.math_canvas import PAD, MathLine, draw
+from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
-from cassim.app.spare_engine import SpareField
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
 from cassim.core.results import latex_for_markdown
@@ -1862,10 +1862,12 @@ def system_settings_dialog(
     state: AppState,
     on_change: Callable[[], None],
     on_appearance: Callable[[], None] | None = None,
-    spare: SpareField | None = None,
+    *,
+    shared: Sequence[SettingField] = (),
 ) -> ft.AlertDialog:
     """System Settings: the view the app starts in and the size of the maths, and at the
-    bottom CASSim's Spare engine choice (`spare`, decision 0053). Titled "Settings"; the caller
+    bottom CASSim's shared settings (`shared`): the Spare engine choice (decision 0053), then
+    "Turn with the phone" (decision 0054). Titled "Settings"; the caller
     retitles it after the item that opened it (SDD-15 section 9.2)."""
     system = state.system
     start = ft.Dropdown(
@@ -1933,8 +1935,8 @@ def system_settings_dialog(
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
-        if spare is not None:
-            spare.apply()
+        for field in shared:
+            field.apply()
 
     dialog = ft.AlertDialog(
         title=ft.Text("Settings"),
@@ -1951,7 +1953,7 @@ def system_settings_dialog(
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())
                 if on_appearance is not None
                 else ft.Container(),
-                *((spare.control,) if spare is not None else ()),
+                *(field.control for field in shared),
             ],
             tight=True,
             spacing=12,

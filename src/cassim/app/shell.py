@@ -19,6 +19,8 @@ from cassim import bundle
 from cassim.app import about
 from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
 from cassim.app.back import without_guard
+from cassim.app.orientation import OFF, ON, TURN_KEY, TurnField, read_turn, unavailable_reason
+from cassim.app.sizes import page_is_phone
 from cassim.app.spare_engine import POLICY, SPARE_ENGINE_KEY, SpareChoice, SpareField, read_choice
 from cassim.app.theme import DARK
 
@@ -199,6 +201,10 @@ class Shell:
         self.launcher = ft.UrlLauncher()
         page.services.extend([self.clipboard, self.files, self.prefs, self.launcher])
         self.texts = make_text_store()  # IndexedDB in the browser; None on the desktop
+        # "Turn with the phone" (`cassim.app.orientation`): off keeps the installed app upright
+        self.turn_with_phone = False
+        if self.bridge is not None:  # the page locks the orientation: tell it the choice
+            page.run_task(self.load_turn_with_phone)
 
     @property
     def active_device(self) -> Device:
@@ -553,6 +559,30 @@ class Shell:
                 self.bridge.exit_fullscreen()
             else:
                 self.bridge.fullscreen()
+
+    # ---- turning a phone (decision 0054) ---------------------------------------------------
+
+    async def load_turn_with_phone(self) -> None:
+        """Read "Turn with the phone", shared by every app, and tell the page, which locks a
+        phone's installed app upright unless it is on (`cassim.app.orientation`)."""
+        self.turn_with_phone = read_turn(await self.read_global(TURN_KEY))
+        if self.bridge is not None:
+            self.bridge.orientation(turn=self.turn_with_phone)
+
+    def save_turn_with_phone(self, turn: bool) -> None:
+        """Keep `turn` for every app; the page locks or unlocks at once."""
+        if turn == self.turn_with_phone:
+            return
+        self.turn_with_phone = turn
+        self.write_global(TURN_KEY, ON if turn else OFF)
+        if self.bridge is not None:
+            self.bridge.orientation(turn=turn)
+
+    def turn_field(self) -> TurnField:
+        """The "Turn with the phone" switch for the bottom of CASSim's Settings dialog: greyed
+        on the desktop and where the window is not phone-sized, where it changes nothing."""
+        reason = unavailable_reason(browser=self.bridge is not None, phone=page_is_phone(self.page))
+        return TurnField(self.turn_with_phone, reason, self.save_turn_with_phone)
 
     # ---- the engine ---------------------------------------------------------------------------
 

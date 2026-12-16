@@ -223,24 +223,3 @@ class SpareField:
         """The dialog's OK: keep the choice, where it can be changed."""
         if not self.dropdown.disabled:
             self.on_choice(self.choice)
-
-
-def spare_settings_dialog(page: ft.Page, field: SpareField) -> ft.AlertDialog:
-    """CASSim's Settings dialog for an app whose only CASSim setting is the spare engine
-    (Cauchy): the choice, Cancel and OK (SDD-15 section 9.1)."""
-
-    def apply(_: object) -> None:
-        page.pop_dialog()
-        field.apply()
-
-    dialog = ft.AlertDialog(
-        title=ft.Text("Settings"),
-        scrollable=True,  # on a short screen the choice scrolls, Cancel and OK below it
-        content=ft.Column([field.control], tight=True, spacing=12),
-        actions=[
-            ft.TextButton("Cancel", on_click=lambda _: page.pop_dialog()),
-            ft.TextButton("OK", on_click=apply),
-        ],
-    )
-    page.show_dialog(dialog)
-    return dialog

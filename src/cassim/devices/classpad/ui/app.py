@@ -58,11 +58,11 @@ from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_m
 from cassim.app.fit import Fitted, fits
 from cassim.app.keyboard import key_name
 from cassim.app.math_canvas import MathLine, draw
+from cassim.app.orientation import SettingField, cassim_settings_dialog
 from cassim.app.press import pressable
 from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
-from cassim.app.spare_engine import spare_settings_dialog
 from cassim.app.system_bars import steady_resize
 from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
@@ -3867,7 +3867,7 @@ class ClassPadApp:
             view=self.view,
             panels=(keypad, Panel("tutorials", "Tutorials", shown=self.tutorials.on)),
             phone=sizes.page_is_phone(self.page),
-            settings=hasattr(self.shell, "spare_field"),  # CASSim's own: the spare engine
+            settings=hasattr(self.shell, "spare_field") or hasattr(self.shell, "turn_field"),
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
@@ -3888,9 +3888,15 @@ class ClassPadApp:
             self.shell.menu_action(action, HELP_PAGE)
 
     def open_settings(self) -> ft.AlertDialog:
-        """CASSim ▸ Settings…: CASSim's own settings, the spare engine only so far (decision
-        0053); the ClassPad's own setup is in its Settings menu (the keyboard's set-up key)."""
-        return spare_settings_dialog(self.page, self.shell.spare_field())
+        """CASSim ▸ Settings…: CASSim's own settings, the spare engine (decision 0053) and
+        "Turn with the phone" (decision 0054), in that order; the ClassPad's own setup is in its
+        Settings menu (the keyboard's set-up key)."""
+        fields: list[SettingField] = []
+        if hasattr(self.shell, "spare_field"):
+            fields.append(self.shell.spare_field())
+        if hasattr(self.shell, "turn_field"):
+            fields.append(self.shell.turn_field())
+        return cassim_settings_dialog(self.page, *fields)
 
     def _home(self) -> None:
         home = self.shell.home

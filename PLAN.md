@@ -87,6 +87,8 @@ cassim/
                             browser's: closes the topmost thing, then Home, SDD-15 8.5); system_bars.py (no
                             relayout for a phone's system bars shown for a moment, SDD-15 8.5); fit.py (a small
                             resize scales the laid-out keys and screen instead of rebuilding them, SDD-15 8.6);
+                            orientation.py (Turn with the phone: the installed app upright on a phone, decision
+                            0054; CASSim's Settings dialog for an app with none of its own there);
                             web.py (the engine worker, the page's bridge, IndexedDB); spare_engine.py (whether a spare
                             engine is kept, and the swap on Cancel, decision 0053); about.py, theme.py,
                             keyboard.py, assets
