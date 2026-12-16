@@ -2,8 +2,9 @@
 
 FR-DEV-003, NFR-PORT-003: where the keys have room by them, the Keyboard key goes round three
 states, closed, on the screen and by the keys, and by the keys the soft keyboard is beside
-the screen, not over it: above the keys in Tablet view and on a phone on its side, at their
-left on a tabletop fold, with nothing over the fold. `CASSIM_SHOTS` names a folder for
+the screen, not over it: above the keys in Tablet view, at their left on a tabletop fold, with
+nothing over the fold. On a phone on its side it keeps two states, closed and on the screen,
+and the keys keep their size (Simon, 2026-12-16). `CASSIM_SHOTS` names a folder for
 screenshots of each state.
 """
 
@@ -76,15 +77,15 @@ def shot(cdp: CDPSession, name: str) -> Image.Image:
 
 
 CASES = {
-    # name: window, fold, where the keyboard goes by the keys
+    # name: window, fold, where the keyboard goes by the keys ("" for nowhere: two states)
     "tablet": ((1280, 800), None, "above the keys"),
-    "phone-side": ((915, 412), None, "above the keys"),
+    "phone-side": ((915, 412), None, ""),
     "tabletop": ((1100, 800), LAPTOP, "beside the keys"),
 }
 
 
 @pytest.mark.parametrize("case", list(CASES))
-def test_the_keyboard_key_goes_round_three_states(
+def test_the_keyboard_key_goes_round_its_states(
     browser: Browser, site: tuple[Path, str], case: str
 ) -> None:
     size, feature, by_keys = CASES[case]
@@ -99,13 +100,23 @@ def test_the_keyboard_key_goes_round_three_states(
     page.wait_for_timeout(2000)
     found = nodes(page)
     if has(found, "Math1"):  # it starts open: close it
-        found = press_keyboard(page, logs, by_keys)
+        if by_keys:
+            found = press_keyboard(page, logs, by_keys)
         found = press_keyboard(page, logs, "closed")
     assert not has(found, "Math1")
+    closed_key = find(found, "Keyboard")
     snap("1-closed")
     found = press_keyboard(page, logs, "on the screen")
     on_screen = find(found, "Math1")
     snap("2-on-the-screen")
+    if not by_keys:  # two states: the next press closes it, and the keys keep their size
+        key = find(found, "Keyboard")
+        assert abs(key[5] - closed_key[5]) <= 1
+        assert key[5] >= 30  # about 34 px on a 915x412 phone (26 by the keys, before)
+        found = press_keyboard(page, logs, "closed")
+        assert not has(found, "Math1")
+        context.close()
+        return
     found = press_keyboard(page, logs, by_keys)
     tab = find(found, "Math1")
     image = snap(f"3-{by_keys.replace(' ', '-')}")
