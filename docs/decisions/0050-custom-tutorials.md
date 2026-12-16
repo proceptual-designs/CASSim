@@ -1,6 +1,6 @@
 # 0050: Custom tutorials: a tutorial file teachers write, share and import
 
-Status: accepted 2026-12-06 (Simon). Requirements: FR-FX-TUT-007, FR-FX-TUT-008, FR-FX-TUT-009, FR-FX-TUT-010. Design: SDD-17 section 15. Uses the app names of decision 0048 and the file names of decision 0049; follows decision 0040 (nothing runs on import).
+Status: accepted 2026-12-06 (Simon). Requirements: FR-TUT-010, FR-TUT-011, FR-TUT-012. Design: SDD-17 section 15. Uses the app names of decision 0048 and the file names of decision 0049; follows decision 0040 (nothing runs on import).
 
 ## Context
 

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-008, FR-FX-TUT-010
+# Requirements traced here: FR-TUT-011, FR-TUT-012
 """The checker (decision 0050): a tutorial's names against the device, and its route played."""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def with_step(lesson: Lesson, number: int, **change: object) -> Lesson:
 
 
 def test_every_built_in_lesson_passes_the_checker() -> None:
-    """FR-FX-TUT-010: the built-in lessons are the checker's first test; the Nspire's are
+    """FR-TUT-012: the built-in lessons are the checker's first test; the Nspire's are
     played too (the ClassPad's are played with its views, in its own tests)."""
     assert N.check_tutorial(N.LESSONS, played=True) == []
     assert C.check_tutorial(C.LESSONS) == []
@@ -157,7 +157,7 @@ def wiki_examples() -> dict[str, str]:
 
 
 def test_the_help_pages_examples_import_and_play() -> None:
-    """FR-FX-TUT-007: the examples on the help page are tutorials each app takes; Noether's is
+    """FR-TUT-010: the examples on the help page are tutorials each app takes; Noether's is
     played here, Cauchy's in its own tests (it plays with the app's views)."""
     examples = wiki_examples()
     assert set(examples) == {"nspire", "classpad"}

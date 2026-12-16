@@ -1524,7 +1524,7 @@ class ScientificApp:
 
     def _feed(self, produced: list[str], key: LKey | None, *, from_demo: bool) -> None:
         """Send canonical keys to the calculator; in Guide me, first check that they are what the
-        lesson asks for (FR-FX-TUT-001 to -003). A SHIFT or ALPHA on its own waits for the next
+        lesson asks for (FR-TUT-001 to -003). A SHIFT or ALPHA on its own waits for the next
         key, because what it means depends on that key."""
         self.open_menus.clear()  # any key that got here means no menu is open
         session = self.session
@@ -1676,7 +1676,7 @@ class ScientificApp:
             self.shell.home()
 
     # ------------------------------------------------------------------------------------------
-    # tutorials (FR-FX-TUT-001 to -006)
+    # tutorials (FR-TUT-001 to -006)
     # ------------------------------------------------------------------------------------------
 
     def _panel_text(

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-008, FR-FX-TUT-009
+# Requirements traced here: FR-TUT-011, FR-TUT-012
 """My tutorials (decision 0050): a tutorial file imported into Cauchy and Noether, refused with
 its reasons, kept in the app's storage, listed, played and removed."""
 
@@ -127,7 +127,7 @@ def test_an_imported_tutorial_is_kept_listed_and_played() -> None:
     ids=["another app", "not json", "unknown act", "unknown key", "newer version"],
 )
 def test_a_tutorial_that_does_not_fit_is_refused_with_its_reasons(text: Any, message: str) -> None:
-    """FR-FX-TUT-008: nothing is kept, and the message says why."""
+    """FR-TUT-011: nothing is kept, and the message says why."""
     store: dict[str, str] = {}
     app = started(store)
     imported(app, text if isinstance(text, str) else json.dumps(text))

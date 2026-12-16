@@ -1,6 +1,6 @@
 # SDD-17. Tutorials for the Nspire and the ClassPad
 
-Status: agreed with the changes in section 14 (Simon, 2026-12-04); partly built (sections 8.1, 8.2, 12 and 13 say what). Requirements: section 11 proposes them; only the tutorial files are in the SRS so far (FR-FX-TUT-007 to -010, decision 0050). It builds on the Scientific tutorials (SDD-14 section 7, FR-FX-TUT-001 to -006, `devices/scientific/tutorials.py`) and on the shared interface (SDD-15 sections 4, 6 and 8).
+Status: agreed with the changes in section 14 (Simon, 2026-12-04); partly built (sections 8.1, 8.2, 12 and 13 say what). Requirements: SRS section 4.13, FR-TUT-001 to -012, shared by every app (merged 2026-12-16; section 11); the tutorial files are FR-TUT-010 to -012 (decision 0050). It builds on the Scientific tutorials (SDD-14 section 7, `devices/scientific/tutorials.py`) and on the shared interface (SDD-15 sections 4, 6 and 8).
 Conventions: clean room (decision 0028). A lesson's key sequence is the device's behaviour and may match it; every word of a lesson is CASSim's own. No lesson copies a guide's prose, a maker's worked example or an exam question.
 
 ---
@@ -17,12 +17,12 @@ What Simon asked for (2026-12-03): tutorials for the Nspire and the ClassPad bes
 
 | From the Scientific tutorials | On the CAS devices |
 |---|---|
-| The student drives: nothing advances on a timer (FR-FX-TUT-001) | The same |
-| The next key glows (FR-FX-TUT-002) | The next *target* glows: a key, a menu item, a soft-keyboard tab, a toolbar button or a field (section 5.3) |
-| A wrong key gives a hint and does not change the calculator (FR-FX-TUT-003) | The same for key, menu and tap steps. A typing step is free: the student may type, delete and correct, and the lesson only watches the entry line (section 5.2) |
-| Each step shows the key, the reason and what the screen should then show (FR-FX-TUT-004) | The same; the expected result is drawn as maths, and a test proves the engine gives it (section 6.3) |
-| Guide me, Show me, Test me (FR-FX-TUT-005) | The same three, with the same fixed labels |
-| Offline and private (FR-FX-TUT-006) | The same: progress is kept in the app's storage on the device only |
+| The student drives: nothing advances on a timer (FR-TUT-001) | The same |
+| The next key glows (FR-TUT-002) | The next *target* glows: a key, a menu item, a soft-keyboard tab, a toolbar button or a field (section 5.3) |
+| A wrong key gives a hint and does not change the calculator (FR-TUT-003) | The same for key, menu and tap steps. A typing step is free: the student may type, delete and correct, and the lesson only watches the entry line (section 5.2) |
+| Each step shows the key, the reason and what the screen should then show (FR-TUT-004) | The same; the expected result is drawn as maths, and a test proves the engine gives it (section 6.3) |
+| Guide me, Show me, Test me (FR-TUT-005) | The same three, with the same fixed labels |
+| Offline and private (FR-TUT-006) | The same: progress is kept in the app's storage on the device only |
 | A lesson never overwrites the student's own calculator (FR-FX-SHR-001) | A lesson runs in a document of its own; the student's document is put aside and comes back (section 7) |
 | A lesson is a tuple of key ids, replayed on a fresh state | A lesson is a list of typed steps (section 5), replayed in a fresh document |
 | The expected screen is computed live by running the lesson | The engine is asynchronous and slower, so the expected results are written in the lesson and checked by the tests instead (section 6.3) |
@@ -193,7 +193,7 @@ In Test me the gate is open: every act runs, nothing glows, and the challenge's 
 
 ### 6.3 The expected screen
 
-`expect` is written in the lesson, in the device's output text (`x=-3 or x=2`), and the panel draws it with the maths renderer the history uses. FR-FX-TUT-004's rule that it is "never written by hand" becomes: never *trusted* by hand. A test runs every lesson's route on the local engine and fails unless each `Result` step's answer equals its `expect` by the corpus's comparison, and unless every `Entry` step's text is what the route types. Running the lesson a second time at lesson time, to compute these live, would need a second engine session in the browser and is not worth its cost.
+`expect` is written in the lesson, in the device's output text (`x=-3 or x=2`), and the panel draws it with the maths renderer the history uses. FR-TUT-004's rule that it is "never written by hand" becomes: never *trusted* by hand. A test runs every lesson's route on the local engine and fails unless each `Result` step's answer equals its `expect` by the corpus's comparison, and unless every `Entry` step's text is what the route types. Running the lesson a second time at lesson time, to compute these live, would need a second engine session in the browser and is not worth its cost.
 
 ### 6.4 Back, Restart and Show me
 
@@ -298,26 +298,16 @@ devices/classpad/ui/...         act(), the gate hook, the glow, the lesson layou
 |---|---|
 | Every lesson's route runs on the local engine from `Start` to the end, and each `Result` equals its `expect` | The lessons are true (section 6.3) |
 | Every `Menu` path, `Key` name, `Soft` label, `Tap` target and `Fill` field resolves against the device's own data | A lesson cannot ask for something that is not there, and a renamed menu item breaks the test, not the student |
-| Every act of every route passes the gate, and a sample of other acts does not and leaves the document unchanged | The gate (FR-FX-TUT-003's rule) |
+| Every act of every route passes the gate, and a sample of other acts does not and leaves the document unchanged | The gate (FR-TUT-003's rule) |
 | Each challenge's check fails on the start document and passes after its model answer | Test me can be passed, and is not passed by doing nothing |
 | A lesson started over a document with unsaved work gives the same document back, after a close and after a simulated reload | Section 7 |
 | Turning Tutorials on from each view and off again returns to that view; a phone keeps Handheld | Section 3.2 |
 | The panel's labels are sentence case and its colours are tokens (`tests/test_interface_rules.py` already covers a new panel) | SDD-15 |
 | One browser test per device: a short lesson in Guide me by taps, at tablet and phone sizes | It works in the built app by touch |
 
-## 11. Requirements to add to the SRS
+## 11. Requirements
 
-Proposed, as Should (the device tutorials are an extra, like Scientific's). They generalise FR-FX-TUT, which stays as it is for the Scientific app.
-
-| ID | Requirement |
-|---|---|
-| FR-TUT-001 | The Nspire and ClassPad apps offer tutorials: lessons that guide a task step by step on the calculator itself, with Guide me, Show me and Test me as in FR-FX-TUT-005. |
-| FR-TUT-002 | A lesson is shown in Tablet view with the handheld (screen above keys) beside the lesson; turning Tutorials on from another view switches to it and turning it off returns. On a phone the lesson is a strip above the device. |
-| FR-TUT-003 | In Guide me the next target (key, menu item, tab, button or field) is highlighted; an act that is not the step's does not change the calculator and gives a hint. Typing steps accept any route to the same entry. |
-| FR-TUT-004 | Each step shows what to do, why, and what the screen should then show; the stated results are checked against the engine by the tests. |
-| FR-TUT-005 | A lesson runs in a document of its own. The student's document, saved or not, is restored when the lesson closes or the page reloads. |
-| FR-TUT-006 | Lessons and progress are local: no network calls and no telemetry (as NFR-SEC and FR-FX-TUT-006). |
-| FR-TUT-007 | A lesson whose route has not been checked on the maker's software says so. |
+The requirements this section proposed (FR-TUT-001 to -007, 2026-12-03) were merged with the Scientific app's (FR-FX-TUT-001 to -010) into one set for every calculator app: SRS section 4.13, FR-TUT-001 to -012 (Simon, 2026-12-16). The table under that section maps each old ID to its new one; the proposed ones went as follows: 001 to FR-TUT-005, 002 to FR-TUT-007 (as built: the lesson beside the handheld, or over its screen and tucked to a tab on a phone), 003 to FR-TUT-002 and -003, 004 to FR-TUT-004, 005 to FR-TUT-008, 006 to FR-TUT-006 and 007 to FR-TUT-009.
 
 ## 12. First lessons
 

@@ -1,5 +1,5 @@
 """Tutorial files: lessons as JSON a teacher can write by hand, share and import (decision 0050,
-FR-FX-TUT-007, FR-FX-TUT-008).
+FR-TUT-010, FR-TUT-011).
 
 A file names its format, its version and the one app it is for, and holds one or more lessons:
 

@@ -71,3 +71,7 @@ NFR-LEG-009: "policy, checked in review (decision 0028); first audit against bot
 FR-FX-MOD-005: "not built: CMPLX and VECTOR modes are fx-100 extensions (Could); SDD-14 section 8"
 FR-FX-MEM-004: "not built: PreAns is held but no key types it (Could); SDD-14 section 8"
 FR-FX-UI-006: "not built: an fx-100 series layout is deferred (Could); SDD-14 section 8"
+FR-TUT-009: "not built: the lesson format records where a route was checked (checked), but the panel does not tell the student yet"
+# Gaps in requirements a test cites, so they cannot have a reason line above (the check refuses one):
+# FR-TUT-010, FR-TUT-011: Scientific and Pseudocode & Python tutorial files and Import tutorial... not built yet; Noether and Cauchy are tested.
+# FR-TUT-012: Scientific and Pseudocode & Python My tutorials not built yet; the Scientific built-in lessons are key sequences in devices/scientific/tutorials.py, not tutorial files (each is still played to its end by the tests); Noether and Cauchy are tested.

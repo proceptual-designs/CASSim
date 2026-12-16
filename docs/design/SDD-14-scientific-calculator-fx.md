@@ -48,7 +48,7 @@ The requirements are in `docs/SRS.md` section 4.12 ("CASSim Scientific") and now
 | FR-FX-MEM-001 to 004 | Ans, the nine variables, M+ and M−, PreAns | sections 4 and 8 |
 | FR-FX-FNC-001 to 009 | Functions: trigonometry, hyperbolics, powers, logarithms, nPr and nCr, Pol and Rec, GCD and LCM, %, Rnd | section 4 |
 | FR-FX-STA-001 to 006 | Statistics: data entry, summaries, school quartiles, regression, the STAT menu | sections 4.2 and 6 |
-| FR-FX-TUT-001 to 006 | Tutorials: Guide me, Show me, Test me | sections 5.1 and 7 |
+| FR-TUT-001 to 006 | Tutorials: Guide me, Show me, Test me | sections 5.1 and 7 |
 | FR-FX-SHR-001 to 006 | Autosave, share links and files | section 6 |
 | FR-FX-UI-001 to 008 | Top bar, presentation mode, tutorial panel, computer keyboard, calculator layouts, phones, hyp waiting | sections 4.1, 4.2, 4.3 and 5.1 |
 

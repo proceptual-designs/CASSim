@@ -1,5 +1,5 @@
 """The checker: whether a tutorial's lessons fit the device they are for (decision 0050,
-FR-FX-TUT-008, FR-FX-TUT-010).
+FR-TUT-011, FR-TUT-012).
 
 Two passes. `check_tutorial` reads every lesson against the device's fixed vocabulary, with no
 engine: a key the keypad has, a menu path its menus hold, a check the device knows, a page it

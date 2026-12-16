@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-007, FR-FX-TUT-008, FR-FX-TUT-010
+# Requirements traced here: FR-TUT-010, FR-TUT-011, FR-TUT-012
 """Tutorial files (decision 0050): the codec, its located errors, and the published schema."""
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def test_every_act_and_outcome_round_trip() -> None:
 
 @pytest.mark.parametrize("device", sorted(BUILT_IN))
 def test_every_built_in_lesson_round_trips_and_fits_the_schema(device: str) -> None:
-    """FR-FX-TUT-010: the built-in lessons are in the same format as a teacher's."""
+    """FR-TUT-012: the built-in lessons are in the same format as a teacher's."""
     lessons = BUILT_IN[device]
     text = F.dumps(device, lessons)
     assert F.loads(text, device, most=F.MAX_BUILTIN).lessons == lessons
@@ -154,7 +154,7 @@ BAD = [
 def test_a_bad_lesson_is_refused_with_where_and_why(
     change: dict[str, object], message: str
 ) -> None:
-    """FR-FX-TUT-008: the message names the lesson, the step and the act."""
+    """FR-TUT-011: the message names the lesson, the step and the act."""
     data = minimal(**change)
     with pytest.raises(F.TutorialFileError) as caught:
         F.from_json(data)

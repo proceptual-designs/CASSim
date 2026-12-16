@@ -1,5 +1,5 @@
-# Requirements traced here: FR-DEV-009, FR-DEV-004, FR-DEV-003, FR-DOC-002, FR-FX-TUT-004
-# Requirements traced here: FR-FX-TUT-005
+# Requirements traced here: FR-DEV-009, FR-DEV-004, FR-DEV-003, FR-DOC-002, FR-TUT-004
+# Requirements traced here: FR-TUT-005
 """The Nspire's dialogs on the handheld's screen in Handheld and Tablet views (decision 0047, Simon
 2026-12-05): typed into by the device's keys, with no browser text field (so no phone keyboard),
 judged by a lesson's gate, filled by Show me and replayed by Back. Computer view keeps Flet's."""

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-001, FR-FX-TUT-003
+# Requirements traced here: FR-TUT-001, FR-TUT-003
 """The Scientific calculator on the testing site: its keys by the computer's keyboard and by the
 mouse, the menus in the title on its skin, and a tutorial lesson taken a step at a time.
 
@@ -107,7 +107,7 @@ def test_the_titles_menus_open_and_choose_a_calculator(browser: Browser, site) -
 
 
 def test_a_lesson_takes_the_right_keys_a_step_at_a_time(browser: Browser, site) -> None:
-    """FR-FX-TUT-001, FR-FX-TUT-003: Guide me waits for the step's keys; another key does not
+    """FR-TUT-001, FR-TUT-003: Guide me waits for the step's keys; another key does not
     move it on."""
     page = browser.new_page(viewport=VIEWPORT)
     try:

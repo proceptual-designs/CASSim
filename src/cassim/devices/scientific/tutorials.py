@@ -1,4 +1,4 @@
-"""The interactive tutorials (FR-FX-TUT-001 to -006).
+"""The interactive tutorials (FR-TUT-001 to -006).
 
 The lessons follow docs/design/tutorials-catalog-fx.md.
 
@@ -1498,7 +1498,7 @@ class TutorialSession:
 
     def press(self, key: str) -> bool:
         """A key the student pressed. True when it was the one asked for (and the lesson moves
-        on); False otherwise, and the lesson waits (FR-FX-TUT-003)."""
+        on); False otherwise, and the lesson waits (FR-TUT-003)."""
         target = self.target_key
         if target is None:
             return False

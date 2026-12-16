@@ -1,8 +1,8 @@
 """The CASSim Scientific view, run headless against a stand-in shell.
 
-Requirements: FR-FX-DSP-001, FR-FX-DSP-002, FR-FX-SHR-001, FR-FX-SHR-002, FR-FX-TUT-001,
-FR-FX-TUT-002, FR-FX-TUT-005, FR-FX-UI-001 to -004, FR-FX-UI-007 (phones).
-Cited: FR-FX-UI-001 FR-FX-UI-002 FR-FX-UI-003 FR-FX-UI-004 FR-FX-UI-007 FR-FX-TUT-003.
+Requirements: FR-FX-DSP-001, FR-FX-DSP-002, FR-FX-SHR-001, FR-FX-SHR-002, FR-TUT-001,
+FR-TUT-002, FR-TUT-005, FR-FX-UI-001 to -004, FR-FX-UI-007 (phones).
+Cited: FR-FX-UI-001 FR-FX-UI-002 FR-FX-UI-003 FR-FX-UI-004 FR-FX-UI-007 FR-TUT-003.
 """
 
 from __future__ import annotations
@@ -526,7 +526,8 @@ def test_reset_all_and_examples() -> None:
 
 
 def test_guide_me_lesson() -> None:
-    """FR-FX-TUT-001 to -003 in the view: the keypad is not locked, a wrong key only hints."""
+    """FR-TUT-001 to -003 in the view: the keypad is not locked, a wrong key only hints;
+    FR-TUT-008: the student's calculation is never saved over and comes back."""
     app, shell, page = started()
     for key in ("4", "2"):
         app.on_key(key)
@@ -560,7 +561,7 @@ def test_back_and_skip() -> None:
 
 
 def test_show_me_plays_the_lesson(monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-FX-TUT-005: Show me presses the keys itself."""
+    """FR-TUT-005: Show me presses the keys itself."""
     monkeypatch.setattr(ui, "DEMO_STEP", 0.0)
     monkeypatch.setattr(ui, "DEMO_NEW_STEP", 0.0)
     app, _, page = started()
@@ -574,7 +575,7 @@ def test_show_me_plays_the_lesson(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_test_me() -> None:
-    """FR-FX-TUT-005: no glow; Check says right or wrong."""
+    """FR-TUT-005: no glow; Check says right or wrong."""
     app, _, page = started()
     app.set_tutorial_mode("test")
     app.lesson_index = [lesson.id for lesson in app.lessons].index("prime")
@@ -626,7 +627,7 @@ def test_layout_keys_type_on_the_calculator() -> None:
 
 
 def test_guide_me_on_another_keypad() -> None:
-    """FR-FX-TUT-001 to -003: the glow, the wording and the checks follow the chosen keys."""
+    """FR-TUT-001 to -003: the glow, the wording and the checks follow the chosen keys."""
     app, _, page = started()
     app.set_layout("sx2")
     app.lesson_index = 0  # reset: SHIFT 9 3 = AC
@@ -1165,7 +1166,8 @@ def test_a_phone_opens_in_handheld_upright_and_tablet_on_its_side() -> None:
 
 
 def test_tablet_keeps_the_tutorials_beside_and_handheld_puts_them_below() -> None:
-    """SDD-15 section 8.1: in the same window, the view decides where the tutorials go."""
+    """FR-TUT-007, SDD-15 section 8.1: in the same window, the view decides where the
+    tutorials go."""
     app, _, page = started(FakePage(1000, 700))
     app.set_view("tablet")
     assert app.body.wrap is False
