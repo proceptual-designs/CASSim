@@ -1,5 +1,6 @@
 """FR-GRAPH-001: function entry compiles through the browser engine worker."""
 
+import re
 import time
 from pathlib import Path
 
@@ -209,3 +210,64 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
     app.page.wait_for_function("() => window.contextResults.length > 0")
     assert app.page.evaluate("() => window.contextResults[0]")  # CASSim's menu, not the browser's
     app.page.close()
+
+
+def test_a_held_finger_on_a_slider_or_the_plot_does_not_stop_the_app(
+    browser: Browser, site: tuple[Path, str]
+) -> None:
+    """FR-GRAPH-005, FR-GRAPH-008 (Pixel 6, 2026-12-17): in Handheld view on a phone, a finger
+    held on a slider's thumb, or on the plot, for more than half a second and then moved sent a
+    long-press move that Flet could not read, and "Error running app" replaced the whole app.
+    Create sliders' ☑ also asked for an emoji font the site does not ship and drew as a box.
+    A quick drag on the thumb moves it; a held one opens the slider's menu."""
+    _, url = site
+    context = browser.new_context(viewport={"width": 412, "height": 900}, has_touch=True)
+    page = context.new_page()
+    failed: list[str] = []
+    page.on(
+        "response",
+        lambda r: failed.append(r.url) if r.status >= 400 and "/fonts/" in r.url else None,
+    )
+    app = AppPage(page, url, "handheld")
+    app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
+    for key in ("F4", "4", "4"):
+        app.press(key)
+    page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
+    app.wait(lambda: any(line.startswith("CASSIM: PAGE 1.2") for line in app.logs), "Graphs")
+    page.wait_for_timeout(1000)
+    app.type_text("a*x^2")
+    app.press("Enter")  # Create sliders, with a ☑ for a
+    page.wait_for_timeout(2500)  # a missing glyph's font is fetched after the frame
+    assert failed == [], "fonts the site lacks, in Create sliders"
+    slider = page.locator('[role="slider"]')
+    app.until(lambda: app.press("Enter"), lambda: slider.count() == 1, "the slider")
+    box = slider.first.bounding_box()
+    assert box is not None
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    session = context.new_cdp_session(page)
+
+    def drag(start: tuple[float, float], hold: int, dx: float) -> None:
+        def touch(kind: str, at: tuple[float, float] | None) -> None:
+            points = [] if at is None else [{"x": at[0], "y": at[1]}]
+            session.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+        touch("touchStart", start)
+        page.wait_for_timeout(hold)
+        for step in range(1, 13):
+            touch("touchMove", (start[0] + dx * step / 12, start[1]))
+            page.wait_for_timeout(30)
+        touch("touchEnd", None)
+        page.wait_for_timeout(1500)
+        assert page.get_by_text("Error running app").count() == 0
+
+    drag((x, y), 0, 40)  # a quick drag moves the thumb: a = 1 to 3
+    moved = page.get_by_text(re.compile(r"^a =(?!1\.$)"))  # the box's name and value
+    app.wait(lambda: moved.count() == 1, "the thumb to move")
+    drag((x + 40, y), 900, -40)  # held: the slider's menu, and no crash on the move
+    app.press("Escape")
+    drag((300, 120), 900, 40)  # held on the plot, then moved
+    app.press("Escape")
+    before = len(app.logs)
+    app.press("ctrl+Left")  # the app still answers: back to the Calculator page
+    app.wait(lambda: any("CASSIM: PAGE 1.1" in line for line in app.logs[before:]), "page 1.1")
+    context.close()

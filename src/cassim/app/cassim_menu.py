@@ -29,6 +29,7 @@ MARKS = {"check": "✓", "radio": "●"}  # drawn before the label when the item
 # Home, Nspire and Pseudocode, "CASSim Symbols" in Scientific). Left to Flutter's own font
 # fallback, ✓ drew as an empty box on Android (Pixel 6, 2026-11-29).
 MARK_FONTS = ["Symbols", "CASSim Symbols"]
+SYMBOLS_FILE = "fonts/NotoSansSymbols2-Regular.ttf"  # in the app's assets
 GLYPH_MARKS = {glyph: mark for mark, glyph in MARKS.items()}
 NOT_ON_A_PHONE = "Not on a phone"
 OFFLINE_LABELS = {
