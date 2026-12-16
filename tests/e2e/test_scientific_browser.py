@@ -169,7 +169,7 @@ def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> Non
                 assert app.wait(lambda item=item: item.count() == 1), f"{model} not in the menu"
                 item.click()
                 assert app.until("model", layout_id), app.logs
-            before = set(failed)  # the page asks for one at start already (not for a key)
+            before = set(failed)  # the start asks for none either (checked at the end)
             for name, face in keys:
                 key = page.get_by_role("button", name=re.compile(rf"^{re.escape(name)}\b"))
                 shown = chips(face)
@@ -180,5 +180,6 @@ def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> Non
                 )
             page.wait_for_timeout(1500)  # a missing glyph's font is fetched after the frame
             assert set(failed) - before == set(), f"{model}: fonts the site lacks"
+        assert failed == [], "fonts the site lacks, at start"
     finally:
         page.close()
