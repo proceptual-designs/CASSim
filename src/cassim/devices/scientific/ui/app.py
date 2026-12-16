@@ -1471,6 +1471,8 @@ class ScientificApp:
         self.demo_run += 1
         self.page.on_keyboard_event = None
         self.page.on_resize = None
+        if self.steady is not None:
+            self.steady.stop()  # a resize held for the bars, and a report waiting with it
         self.shell.changed = lambda: None
         self.shell.has_unsaved = lambda: False
         self.page.controls.clear()

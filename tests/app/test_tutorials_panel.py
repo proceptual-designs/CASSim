@@ -504,6 +504,33 @@ def test_the_tab_stays_in_the_room_and_clear_of_a_dialogs_buttons() -> None:
     assert frame.tab.top == 20 + 240 - panel.TOUCH_TARGET - 6
 
 
+def test_the_tab_moves_only_for_a_dialog_or_a_list_that_reaches_it() -> None:
+    """Simon, 2026-12-17: at a lesson's trig step the tucked tab jumped from the screen's foot
+    to its top, though the trig key's list (and the template palette) stop well above it. A
+    dialog still sends it up (its buttons are at its foot); a list or palette does only when
+    its foot comes down to the tab."""
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.inset = (20.0, 4.0)
+    frame.place(beside=False, width=320, height=600, cover=500)
+    frame.visible = True
+    frame.reveal(False)
+    frame.fill(ft.Text("lesson"), DARK)
+    foot = 20 + 500 - panel.TOUCH_TARGET - 6
+    assert frame.tab.top == foot
+    frame.screen_busy(True)  # a dialog: no room is said, so the tab goes up
+    assert frame.tab.top == 20
+    frame.screen_busy(False)
+    frame.screen_busy(True, clear=300)  # the trig list, or the template palette: short
+    frame.fill(ft.Text("lesson"), DARK)
+    assert frame.tab.top == foot
+    frame.screen_busy(True, clear=panel.TOUCH_TARGET + 6)  # its foot just meets the tab's top
+    assert frame.tab.top == foot
+    frame.screen_busy(True, clear=20)  # a tall list, down past the tab's top
+    assert frame.tab.top == 20
+    frame.screen_busy(False)
+    assert frame.tab.top == foot
+
+
 # ---- the topic choice (Simon, 2026-12-16: by topic, never by course) ----------------------------
 
 TOPICAL = (

@@ -30,7 +30,8 @@ changes size (`RawMenuAnchor`: "Close the menus if the view changes size"), so t
 no menu open and closed the next thing as well (the Cauchy's soft keyboard, or the Scientific
 app went Home; a Pixel 6, 2026-12-17). So a Back that comes while the bars show, when the bars'
 resize closed a menu (`BackButton.bars_shown`, from `cassim.app.system_bars`), is taken as
-having closed that menu (`RESIZE_CLOSE_SECONDS`).
+having closed that menu (`RESIZE_CLOSE_SECONDS` after them, `RESIZE_LAG_SECONDS` before
+Flet's report of them; a menu closed by a choice earlier than that does not count).
 """
 
 from __future__ import annotations
@@ -58,6 +59,10 @@ SETTLE_SECONDS = 0.3  # after a tap, before the guards are pushed again (`BackBu
 # A menu closed this close in time to the system bars showing was closed by their resize, and a
 # Back within `BARS_SECONDS` of them is the swipe that showed them (`BackButton.bars_shown`)
 RESIZE_CLOSE_SECONDS = 1.0
+# A menu closed before the bars' report came is theirs only this soon before it: Flutter closes
+# the menus in the frame the page changes size, and Flet's report of that resize can come a
+# moment later. A close earlier than that was a choice or a tap, and a swipe followed it.
+RESIZE_LAG_SECONDS = 0.3
 BARS_SECONDS = 3.5  # Chrome hides the bars again after 3 s (`cassim.app.system_bars`)
 
 
@@ -331,7 +336,9 @@ class BackButton:
         if bars is None or dropped is None:
             return False
         now = self.menus.clock()
-        if now - bars > BARS_SECONDS or abs(dropped - bars) > RESIZE_CLOSE_SECONDS:
+        if now - bars > BARS_SECONDS or not (
+            -RESIZE_LAG_SECONDS <= dropped - bars <= RESIZE_CLOSE_SECONDS
+        ):
             return False
         self._bars_at = self.menus.dropped_at = None
         return True

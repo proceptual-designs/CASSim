@@ -663,6 +663,7 @@ class Frame:
         self.chosen_over: float | None = None  # over one
         self.revealed = True  # over the device: the box is in, not only its tab
         self._screen_busy = False  # a menu or dialog on the device's screen
+        self._clear = 0.0  # the room under it, down to the screen's foot (`screen_busy`)
         self._back_after = False  # the box stepped aside for it, and comes back after
         self.session: Followed | None = None  # the lesson open, from `follow`
         self._seen_step = 0  # the step the student last saw, or pressed a key in
@@ -853,28 +854,40 @@ class Frame:
         self._draw_tab()
         self._slide()
 
-    def screen_busy(self, busy: bool) -> None:
+    def screen_busy(self, busy: bool, *, clear: float = 0.0) -> None:
         """A menu or a dialog is open on the device's screen (or has closed): over the device
         the box steps aside so the student can see it, and comes back when it closes, unless
         the student moved the box meanwhile. The tab names what to choose. During a lesson it
-        stays away until the student taps the tab (Simon, 2026-12-16)."""
+        stays away until the student taps the tab (Simon, 2026-12-16).
+
+        `clear` is the room between the foot of what is open and the foot of the screen, in
+        pixels as drawn: 0 for a dialog, whose buttons are at its foot, and for anything the
+        device cannot measure. The tab moves to the screen's top only when what is open reaches
+        down to it (`tab_top`)."""
         if busy and not self._screen_busy and self.revealed and not self.beside:
             self.revealed, self._back_after = False, self.session is None
         elif not busy and self._screen_busy and self._back_after:
             self.revealed, self._back_after = True, False
         self._screen_busy = busy
+        self._clear = max(0.0, clear)
         self.tab.top = self.tab_top()
+
+    def _tab_foot_top(self) -> float:
+        """The tab's top at the foot of the device's screen, from the top of the room."""
+        return max(0.0, min(self.cover, self.room_height) - TOUCH_TARGET - 6)
 
     def tab_top(self) -> float:
         """Where the tab goes, from the top of the box's parent: at the foot of the device's
-        screen, but never below the room (a short or narrow window put it under the screen);
-        and while a menu or dialog is open on the screen, at the screen's top, clear of the
-        buttons at their foot (Simon, 2026-12-05: the tab covered a dialog's Cancel)."""
-        top = self.inset[0]
-        if self._screen_busy:
+        screen, but never below the room (a short or narrow window put it under the screen).
+        While a dialog is open on the screen it goes to the screen's top, clear of the buttons
+        at the dialog's foot (Simon, 2026-12-05: the tab covered a dialog's Cancel), and so it
+        does for a menu or list that reaches down to it; a short one, such as the trig key's
+        list or the template palette, leaves it at the foot (Simon, 2026-12-17: the tab
+        jumped to the top at a lesson's trig step for no reason)."""
+        top, foot = self.inset[0], self._tab_foot_top()
+        if self._screen_busy and self.cover - self._clear > foot:
             return top
-        lowest = max(0.0, min(self.cover, self.room_height) - TOUCH_TARGET - 6)
-        return top + lowest
+        return top + foot
 
     def _slide(self) -> None:
         out = not self.beside and not self.revealed

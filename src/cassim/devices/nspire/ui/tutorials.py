@@ -170,12 +170,11 @@ class Tutorials:
                 self._finished()
         self.frame.follow(self.shown.session)
         state = self.app.state
-        # Over the handheld the lesson steps aside while a menu or a dialog is on its screen
-        self.frame.screen_busy(
-            (state.menu is not None and state.menu.open)
-            or state.form is not None
-            or state.screen_form is not None
-        )
+        # Over the handheld the lesson steps aside while a menu or a dialog is on its screen;
+        # its tab goes to the top for a dialog, or a menu that reaches down to it
+        dialog = state.form is not None or state.screen_form is not None
+        menu = state.menu is not None and state.menu.open
+        self.frame.screen_busy(dialog or menu, clear=0.0 if dialog else self.app.menu_clear())
         theme = self.app.theme
         look = panel.Look(
             theme,

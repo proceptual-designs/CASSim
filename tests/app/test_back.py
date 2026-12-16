@@ -1070,10 +1070,38 @@ def test_a_back_swipe_whose_bars_closed_the_menus_closes_nothing_more(
 
 
 def test_a_menu_closed_just_before_the_bars_counts_too() -> None:
+    """Flutter closes the menus in the frame the page changes size, and Flet's report of that
+    resize can reach Python a moment after their close."""
     page, recorder, button, clock, outer = bars_case()
     fire(outer.on_close)
-    clock.now += 0.3
+    clock.now += 0.2
     button.bars_shown()
+    clock.now += 0.5
+    page.press_back()
+    assert recorder.device_open == 1
+
+
+def test_a_menu_closed_by_a_choice_before_a_quick_swipe_does_not_take_its_back(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """A choice closes the menu (and opens, say, a dialog), then a swipe comes within a second:
+    the bars showed after the close, which was not theirs, so the Back closes the next thing."""
+    page, recorder, button, clock, outer = bars_case()
+    fire(outer.on_close)  # the choice
+    clock.now += 0.6
+    button.bars_shown()  # the swipe starts
+    clock.now += 0.3
+    page.press_back()
+    assert recorder.device_open == 0
+
+
+def test_a_menu_closed_after_the_bars_showed_counts_within_a_second(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    page, recorder, button, clock, outer = bars_case()
+    button.bars_shown()
+    clock.now += 0.9
+    fire(outer.on_close)
     clock.now += 0.5
     page.press_back()
     assert recorder.device_open == 1

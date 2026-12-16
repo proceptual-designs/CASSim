@@ -331,6 +331,8 @@ class App:
         self.shell.has_unsaved = lambda: False
         self.page.on_keyboard_event = None
         self.page.on_resize = None
+        if self.steady is not None:
+            self.steady.stop()  # a resize held for the bars, and a report waiting with it
         self.page.on_app_lifecycle_state_change = None
         self._overlay_lesson(over=False)  # the lesson's box, floating over a narrow window
         self.page.controls.clear()
@@ -2227,6 +2229,16 @@ class App:
                 overlay.append(control)
             elif not over and control in overlay:
                 overlay.remove(control)
+
+    def menu_clear(self) -> float:
+        """The room between the foot of the open menu and the foot of the screen, in pixels as
+        drawn (the screen is drawn scaled by its plan's scale over the one it was built at), so
+        the lesson's tab moves only for a menu that reaches down to it; 0 when it cannot tell."""
+        foot, height, plan = self.view.menu_foot(), self.view.control.height, self.plan
+        if foot is None or not isinstance(height, int | float) or plan is None:
+            return 0.0
+        fit = plan.scale / self.state.scale if self.state.scale else 1.0
+        return max(0.0, (height - foot) * fit)
 
     def _arrange_computer(self) -> None:
         state = self.state

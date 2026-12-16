@@ -12,6 +12,7 @@ from tests.devices.nspire.test_splitter_drag import handheld_app
 from cassim.device.editor_ast import result_row
 from cassim.device.keys import keypad_units
 from cassim.device.lessons import Mode as LessonMode
+from cassim.device.screen_form import ScreenForm
 from cassim.device.templates import Kind
 from cassim.devices.nspire import keymap, lessons
 from cassim.devices.nspire.pages.calculator import calculator_of
@@ -131,6 +132,35 @@ def test_on_a_phone_the_handheld_keeps_its_fit_and_the_lesson_covers_only_the_sc
     frame.reveal(True)
     app.refresh()
     assert not frame.tab.visible
+
+
+def test_on_a_phone_the_tab_stays_at_the_foot_for_a_short_list() -> None:
+    """Simon, 2026-12-17: at the trig step of "Solve a trig equation" the tucked tab jumped
+    from the screen's foot to its top, and so it did for the template palette (the `|` key).
+    It goes up only for a dialog, or a menu whose panels reach down to it."""
+    app, page = handheld_app(412, 915)
+    page.overlay = []
+    app.show_dialog("panel:tutorials")
+    frame = app.tutorials.frame
+    frame.reveal(False)
+    app.refresh()
+    foot = frame.tab.top
+    assert foot is not None
+    assert foot > frame.inset[0]
+    for key in ("trig", "templates"):
+        app.press(key)
+        assert app.state.menu is not None
+        assert app.state.menu.open
+        assert app.menu_clear() > tutorials.panel.TOUCH_TARGET  # its foot is well above the tab
+        assert frame.tab.top == foot, key
+        app.press("esc")
+        assert frame.tab.top == foot
+    app.state.screen_form = ScreenForm("Settings", (), lambda _: None)
+    app.refresh()  # a dialog on the screen: its buttons are at its foot
+    assert frame.tab.top == frame.inset[0]
+    app.state.screen_form = None
+    app.refresh()
+    assert frame.tab.top == foot
 
 
 @pytest.mark.parametrize(("width", "height"), [(1366, 768), (1920, 1080)])
