@@ -105,6 +105,17 @@ class SteadyResize:
         self._again = again
         return True
 
+    def stop(self) -> None:
+        """The app is closing (its `unmount`): a held resize and a report waiting are dropped,
+        so that nothing of the closed app runs when the hold's time is up."""
+        self._turn += 1
+        self._again = None
+        self.holding = False
+
+    def _hooked(self) -> bool:
+        """Whether this is still the page's resize handler (an app's `unmount` clears it)."""
+        return getattr(self.page, "on_resize", self.handle) == self.handle
+
     async def _settle(self) -> None:
         again, self._again = self._again, None
         if again is not None:
@@ -115,6 +126,9 @@ class SteadyResize:
     async def _later(self, turn: int, event: object) -> None:
         await self.sleep(HOLD_SECONDS)
         if turn != self._turn or not self.holding:
+            return
+        if not self._hooked():
+            self.stop()  # the app has gone (an app with `steady_resize` has no `stop` to call)
             return
         self.holding = False
         await self._apply(_size(event, self.page), event)

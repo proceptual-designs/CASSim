@@ -238,3 +238,23 @@ def test_the_bars_showing_tell_the_pages_back_once_a_hold() -> None:
     asyncio.run(resize.handle(page.resize((300.0, 500.0))))  # not the bars
     assert told == ["bars"]
     steady(as_page(page), lambda: None, SimpleNamespace(offers=BrowserOffers()))  # no Back: fine
+
+
+@pytest.mark.parametrize("how", ["stop", "unhooked"])
+def test_a_closed_apps_held_work_does_not_run_after_it_has_gone(how: str) -> None:
+    """A Back swipe to Home: the bars' resize is held and the page's report waits, then the app
+    is unmounted (`stop`, or only `page.on_resize` cleared, as an app with `steady_resize`
+    does). When the hold's time is up, neither the old app's layout nor its report runs."""
+    page, resize, laid = held()
+    looked: list[str] = []
+    page.on_resize = resize.handle  # ty: ignore[unresolved-attribute]
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))
+    assert resize.waits(lambda: looked.append("again"))
+    if how == "stop":
+        resize.stop()
+    page.on_resize = None  # ty: ignore[unresolved-attribute]
+    asyncio.run(run_held(page))
+    assert laid == []
+    assert looked == []
+    assert not resize.holding
+    assert not resize.waits(lambda: looked.append("late"))  # nothing held now
