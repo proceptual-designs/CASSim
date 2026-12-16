@@ -106,7 +106,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EVAL-003 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-004 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-005 | Must | `tests/devices/nspire/test_error_overlay.py`, `tests/unit/test_internal_errors.py`, `tests/unit/test_lexer.py` |
-| FR-EVAL-006 | Must | `tests/device/test_engine.py` |
+| FR-EVAL-006 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
 | FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 12 more |
@@ -277,14 +277,14 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-001 | Must | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-002 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-003 | Should | `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 10 more |
+| FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_key_history.py`, `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
+| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 12 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-TUT-001 | Must | `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 2 more |
+| FR-TUT-001 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py` and 5 more |
 | FR-TUT-002 | Must | `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-TUT-003 | Must | `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_lessons.py` and 4 more |
-| FR-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 3 more |
+| FR-TUT-003 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 5 more |
+| FR-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 4 more |
 | FR-TUT-005 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 6 more |
 | FR-TUT-006 | Must | `tests/device/test_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py`, `tests/devices/scientific/test_scientific_tutorials.py` |
 | FR-TUT-007 | Should | `tests/app/test_back.py`, `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py` and 2 more |
@@ -294,9 +294,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-TUT-012 | Should | `tests/app/test_my_tutorials.py`, `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py` and 3 more |
 | NFR-PERF-006 | Should | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py`, `tests/devices/nspire/test_sheet_view.py` |
 | NFR-PERF-007 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
-| NFR-PERF-004 | Must | `tests/e2e/test_pwa.py`, `tests/unit/test_classpad_dialect.py` |
+| NFR-PERF-004 | Must | `tests/app/test_spare_engine.py`, `tests/devices/classpad/test_classpad_spare_setting.py`, `tests/devices/nspire/test_spare_engine_setting.py` and 2 more |
 | NFR-REL-001 | Must | `tests/device/test_serialize.py` |
-| NFR-REL-002 | Must | `tests/device/test_engine.py` |
+| NFR-REL-002 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | NFR-SEC-001 | Must | `tests/app/test_about.py`, `tests/devices/scientific/test_scientific_files.py` |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |

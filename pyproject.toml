@@ -32,6 +32,7 @@ dev = [
     "prompt-toolkit>=3",
     "markdown-it-py>=4.2.0",
     "fonttools>=4.69.1",
+    "brotli>=1.2",  # fontTools reads WOFF2 fonts with it: the key glyph test (Scientific)
 ]
 test = [
     "pytest",

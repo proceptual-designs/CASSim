@@ -84,7 +84,10 @@ def test_an_imported_tutorial_is_kept_listed_and_played() -> None:
     assert shown.feedback == "Add two numbers is now in My tutorials."
     assert lesson_file.loads(store[my_tutorials.STORAGE_KEY]).lessons[0].id == "add-two"
     lesson = shown.lessons[-1]
-    assert panel.option_text(lesson, finished=False) == "My tutorials: Add two numbers"
+    assert (
+        panel.option_text(lesson, finished=False)
+        == "My tutorials · Getting started: Add two numbers"
+    )
     # Played as a built-in lesson is: the gate, the steps, progress kept under its id
     app.tutorials.set_mode(Mode.GUIDE)
     asyncio.run(app.tutorials._start(lesson))
@@ -301,3 +304,43 @@ def test_unreadable_kept_tutorials_are_never_saved_over() -> None:
     shell: Any = app.shell
     assert "could not be read" in shell.notices[-1][1]
     assert store[my_tutorials.STORAGE_KEY] == "not a tutorial file"
+
+
+# ---- topics (Simon, 2026-12-16) -----------------------------------------------------------------
+
+
+def test_cauchy_filters_by_topic_imported_lessons_too_and_remembers_the_topic() -> None:
+    """The topic choice narrows the list, an imported lesson's topic with it, and the topic
+    chosen is kept in the app's own storage with the rest of the progress."""
+    store: dict[str, str] = {}
+    app = started(store)
+    imported(app, tutorial())  # an older file: a category, no topic
+    imported(app, tutorial(lesson_id="area", title="My area", topic="Calculus"))
+    shown = app.tutorials.shown
+    app.tutorials.pick("solve-an-equation")
+    app.tutorials.set_topic("Calculus")
+    listed = [lesson.id for lesson in panel.listed(shown)]
+    assert listed[-1] == "mine/area"
+    assert all(lesson.topic == "Calculus" for lesson in panel.listed(shown))
+    assert shown.progress.lesson == listed[0]  # Solve an equation is not calculus
+    app.tutorials.set_topic("Getting started")  # the older file's category, read as a topic
+    assert "mine/add-two" in [lesson.id for lesson in panel.listed(shown)]
+    again = started(store)
+    assert again.tutorials.shown.progress.topic == "Getting started"
+    assert len(panel.listed(again.tutorials.shown)) == 7  # six built in, one imported
+
+
+def test_noether_filters_by_topic_and_an_import_shows_its_lesson(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, store, _ = noether(monkeypatch, tutorial("nspire", topic="Finance"))
+    app.show_dialog("panel:tutorials")
+    app.tutorials.set_topic("Statistics")
+    shown = app.tutorials.shown
+    assert {lesson.topic for lesson in panel.listed(shown)} == {"Statistics"}
+    assert json.loads(store["tutorials"])["topic"] == "Statistics"
+    app.tutorials.import_tutorial()  # a Finance lesson: the list goes back to All topics
+    app.page.run_queued()
+    assert (shown.progress.topic, shown.progress.lesson) == ("", "mine/add-two")
+    app.tutorials.set_topic("Finance")
+    assert panel.listed(shown)[-1].id == "mine/add-two"

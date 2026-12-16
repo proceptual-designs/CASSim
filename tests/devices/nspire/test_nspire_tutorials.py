@@ -1,4 +1,4 @@
-# Requirements traced here: FR-TUT-003, FR-TUT-005, FR-TUT-006
+# Requirements traced here: FR-TUT-001, FR-TUT-003, FR-TUT-005, FR-TUT-006
 """Tutorials in the Nspire app (SDD-17 sections 3, 6 and 7): the panel, the lesson's own document
 and the student's put aside."""
 
@@ -16,6 +16,7 @@ from cassim.device.templates import Kind
 from cassim.devices.nspire import keymap, lessons
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.ui import tutorials
+from cassim.devices.nspire.ui.app import App
 from cassim.devices.nspire.ui.layout import MARGIN, STATUS_H, handheld_width, physical_ratio
 from cassim.devices.nspire.ui.state import Mode
 
@@ -333,7 +334,10 @@ def test_another_key_is_refused_with_a_hint_in_the_panel_and_the_key_glows() -> 
     assert "Press menu." in texts(app.tutorials.box)
     app.press("menu")
     assert app.state.menu is not None
-    assert "3 Algebra  1 Solve" in texts(app.tutorials.box)
+    assert "3 Algebra" in texts(app.tutorials.box)  # only the next item to choose
+    app.press("3")
+    app.refresh()
+    assert "1 Solve" in texts(app.tutorials.box)
 
 
 def test_finishing_a_lesson_is_remembered_and_back_replays_to_the_step() -> None:
@@ -602,3 +606,380 @@ def test_store_glows_ctrl_then_templates_and_both_routes_type_it() -> None:
     assert target.char == "="
     typed(app, "=5")
     assert run.session.step == 1
+
+
+def test_on_a_phone_a_key_in_a_lesson_tucks_the_box_but_ctrl_shift_and_back_do_not() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-16): the box over the handheld's
+    screen slides out to its tab at the student's key, so the screen is seen; ctrl and shift
+    only latch, and Back has its own rule (what is open on the screen first)."""
+    app, page = handheld_app(412, 860)
+    page.overlay = []
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    frame = app.tutorials.frame
+    assert not frame.beside
+    assert frame.revealed
+    for latch in ("ctrl", "ctrl", "shift", "shift"):  # each twice: on, then off again
+        app.press(latch)
+        app.refresh()
+        assert frame.revealed
+    app.press("1")
+    app.refresh()
+    assert not frame.revealed
+    assert texts(frame.tab)[:3] == ["1/4", "Next", "/"]
+    app.press("menu")  # refused: the tab says so for a moment
+    app.refresh()
+    assert texts(frame.tab)[:2] == ["Not that key: try", "/"]
+    assert app.state.menu is None
+    frame.hint_over()
+    typed(app, "/3+1/6")
+    app.refresh()
+    assert texts(frame.tab) == ["Step 1 done · tap for step 2"]
+    frame.reveal(True)  # the tab tapped
+    app.refresh()
+    assert frame.revealed
+    assert "Step 2 of 4" in texts(frame.box)
+    gate, app.state.gate = app.state.gate, None
+    app.press("menu")  # a menu on the screen (past the gate, for the test)
+    app.state.gate = gate
+    frame.reveal(True)
+    app.refresh()
+    assert app.state.menu is not None
+    assert app.state.menu.open
+    assert app.shell.close_topmost()  # Back closes the menu, and its esc leaves the box
+    app.refresh()
+    assert app.state.menu is None or not app.state.menu.open
+    assert frame.revealed
+    assert app.shell.close_topmost()  # then Back tucks the box
+    assert not frame.revealed
+
+
+def test_beside_the_handheld_a_key_leaves_the_lesson_in_view() -> None:
+    app, _ = handheld_app(1366, 768)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lessons.FIRST_CALCULATION.id)
+    app.tutorials.start()
+    app.press("1")
+    app.refresh()
+    assert app.tutorials.frame.beside
+    assert app.tutorials.frame.shown
+    assert not app.tutorials.frame.tab.visible
+
+
+CHIP_MOST = 24  # characters: the Next chip on the tucked tab fits a phone (Simon, 2026-12-16)
+
+
+def _menu_by_keys(app: object, chip: str) -> None:
+    """A menu step done as a student does it: the key that glows opens the menu, then each
+    level's item by the number the Next chip shows (only the next level's)."""
+    glow = app.tutorials.glowing()  # ty: ignore[unresolved-attribute]
+    menu = app.state.menu  # ty: ignore[unresolved-attribute]
+    if not glow and menu is not None and menu.open:
+        labels = [row.label for row in menu.view().rows]
+        if chip in labels:  # a list with no keys: its item is tapped
+            app.state.run_action("menu_pick", f"{len(menu.levels) - 1}:{labels.index(chip)}")  # ty: ignore[unresolved-attribute]
+            app.refresh()  # ty: ignore[unresolved-attribute]
+            return
+    keys = glow.split("+") if glow else [chip.split(maxsplit=1)[0].lower()]
+    for key in keys:
+        app.press(key)  # ty: ignore[unresolved-attribute]
+    app.refresh()  # ty: ignore[unresolved-attribute]
+
+
+def _guided(lesson: object, choose: str) -> str:
+    """`lesson` worked through in Guide me, every typing step by the keys that glow: a list key
+    (π▸, the = key's list, trig) opens its list and the item the panel names is chosen there,
+    by a tap (`choose="tap"`) or by the arrows and enter. Other acts take the route. "" when
+    the lesson finishes, else where it stuck."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    session = run.session
+    for _ in range(600):
+        if session.finished:
+            return ""
+        act = session.next_act
+        chip = app.tutorials.target_text(target) if (target := session.target()) else ""
+        if len(chip) > CHIP_MOST:
+            return f"step {session.step + 1}: the Next chip {chip!r} is too long for a phone"
+        if isinstance(act, lessons.Menu):
+            _menu_by_keys(app, chip)
+            continue
+        if not isinstance(act, lessons.Type):
+            if act is None:
+                return f"step {session.step + 1} waits for nothing"
+            run.perform(act)
+            app.refresh()
+            continue
+        target = session.target()
+        assert target is not None
+        glow = app.tutorials.glowing()
+        where = f"step {session.step + 1} at {run.entry()!r} ({act.text!r})"
+        if not glow:
+            return f"{where}: nothing glows for {target.char!r}"
+        before = (session.step, session.done_acts, run.after_cursor(), run.entry())
+        for key in glow.split("+"):  # a chord: ctrl or shift, then the key
+            app.press(key)
+        problem = _choose_listed(app, target, choose)
+        if (
+            problem
+            or session.hint
+            or before
+            == (
+                session.step,
+                session.done_acts,
+                run.after_cursor(),
+                run.entry(),
+            )
+        ):
+            return f"{where}: {glow} {problem or 'did nothing'} ({session.hint!r})"
+    return "the lesson does not end"
+
+
+def _choose_listed(app: object, target: object, choose: str) -> str:
+    """With a list open, the item the panel names chosen from it; "" when done or no list
+    is open, else what is wrong."""
+    state = app.state  # ty: ignore[unresolved-attribute]
+    menu = state.menu
+    if menu is None or not menu.open:
+        return ""
+    named = app.tutorials.target_text(target)  # ty: ignore[unresolved-attribute]
+    labels = [row.label for row in menu.view().rows]
+    if app.tutorials.glowing() or named not in labels:  # ty: ignore[unresolved-attribute]
+        return f"opened a list without {named!r}, or a key still glows"
+    index = labels.index(named)
+    if choose == "tap":
+        state.run_action("menu_pick", f"0:{index}")
+    else:  # a grid goes cell by cell to the right, a list down
+        step = "right" if menu.level.item.columns else "down"
+        while menu.level.index != index:
+            app.press(step)  # ty: ignore[unresolved-attribute]
+        app.press("enter")  # ty: ignore[unresolved-attribute]
+    app.refresh()  # ty: ignore[unresolved-attribute]
+    return ""
+
+
+@pytest.mark.parametrize("choose", ["tap", "arrows"])
+@pytest.mark.parametrize("lesson", lessons.LESSONS, ids=lambda lesson: lesson.id)
+def test_every_typing_step_can_be_done_by_the_keys_that_glow(lesson: object, choose: str) -> None:
+    """FR-TUT-003: Guide me's glow is a route for every character a lesson types. A key that
+    opens a list (π▸ for ⅈ, π and ∞; the = key's for |, < and ≤; trig for sin and cos⁻¹) is
+    let through in a typing step and its item is named and taken, by a tap or by the arrows
+    and enter (Simon, 2026-12-16: π▸ did nothing in Modulus, conjugate and reciprocal)."""
+    assert _guided(lesson, choose) == ""
+
+
+def test_the_pi_key_opens_its_list_in_a_typing_step_and_the_panel_names_i() -> None:
+    """FR-TUT-003: in Modulus, conjugate and reciprocal, after `z:=1-2*` the π▸ key glows;
+    pressed, its list opens with nothing refused, the panel names ⅈ, and choosing it finishes
+    the entry. Spelling the computer's way still works too."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("complex-arithmetic")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    typed(app, "z:=1-2*")
+    target = run.session.target()
+    assert target is not None
+    assert target.char == "ⅈ"
+    assert app.tutorials.glowing() == "pi"
+    app.press("pi")
+    assert run.session.hint == ""
+    assert app.state.menu is not None
+    assert app.state.menu.open
+    assert app.tutorials.glowing() == ""
+    assert app.tutorials.target_text(target) == "ⅈ"
+    app.press("right")  # π, then ⅈ
+    app.press("enter")
+    assert run.entry() == "z:=1-2*ⅈ"
+    assert run.session.done_acts == 1
+
+
+def _tap_down_arrow(app: object, name: str) -> None:
+    """A finger down on a keypad arrow (its lift may never come: see below)."""
+    key = next(k for row in app.state.keypad for k in row if k.name == name)  # ty: ignore[unresolved-attribute]
+    control = app.keypad._key(key)  # ty: ignore[unresolved-attribute]
+    assert isinstance(control, ft.GestureDetector)
+    control.on_tap_down(None)
+
+
+def test_a_held_arrow_stops_when_the_lessons_next_step_redraws_the_keypad() -> None:
+    """FR-TUT-003: in Fit a line to two lists, two ▶ taps put the cursor in C1. The second
+    finished the step, so the keypad was drawn again for the next glow; the ▶ the finger was
+    on had gone and never heard the lift, so it repeated to column Z (Simon, on a phone,
+    2026-12-16). Now a redraw lets a held arrow go."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("linear-regression")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    sheet = app.state.sheet
+    assert sheet is not None
+    start = sheet.cursor
+    _tap_down_arrow(app, "right")
+    app.hold_keypad_arrow("right", False)  # this lift is heard: the glow did not change
+    _tap_down_arrow(app, "right")  # the step finishes here, and this lift is lost
+    assert run.session.step == 1
+    assert app.pad_hold is None  # nothing repeats
+    assert app.keypad.held == ""
+    assert sheet.cursor[0] == start[0] + 2  # column C
+
+
+def test_one_arrow_tap_outside_a_lesson_moves_one_column() -> None:
+    app, _ = handheld_app(1200, 800)
+    app.state.run_action("add_page", "spreadsheet")
+    app.refresh()
+    sheet = app.state.sheet
+    assert sheet is not None
+    column = sheet.cursor[0]
+    _tap_down_arrow(app, "right")
+    app.hold_keypad_arrow("right", False)
+    assert sheet.cursor[0] == column + 1
+    assert app.pad_hold is None
+
+
+def test_stat_r_is_chosen_from_the_var_list_after_the_regression_on_the_sheet() -> None:
+    """FR-TUT-003: in Fit a line to two lists, stat.r is chosen from [var]'s list on the
+    Calculator page (the regression ran on the sheet, in the same Problem), not typed; the
+    Next chip names it once the list is open, and typing it still works (Simon, 2026-12-16)."""
+    app, _ = handheld_app(1200, 800)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("linear-regression")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    lesson = run.session.lesson
+    while not isinstance(run.session.next_act, lessons.Type):
+        act = run.session.next_act
+        assert act is not None
+        run.perform(act)
+    assert "[var]" in lesson.steps[run.session.step].say
+    assert app.tutorials.glowing() == "var"
+    app.press("var")
+    assert run.session.hint == ""
+    target = run.session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target) == "stat.r"
+    menu = app.state.menu
+    assert menu is not None
+    labels = [row.label for row in menu.view().rows]
+    app.state.run_action("menu_pick", f"0:{labels.index('stat.r')}")
+    assert run.entry() == "stat.r"
+
+
+def _regression(width: int = 1200, height: int = 800) -> tuple[App, lessons.LessonRun]:
+    app, _ = handheld_app(width, height)
+    app.show_dialog("panel:tutorials")
+    app.tutorials.pick("linear-regression")
+    app.tutorials.start()
+    run = app.tutorials.run
+    assert run is not None
+    return app, run
+
+
+def test_a_tap_on_the_cell_the_arrows_lead_to_does_the_step() -> None:
+    """FR-TUT-003 (Simon's tester, Pixel 6, 2026-12-16): in Fit a line to two lists, step 1
+    is "Press [▶] twice, or tap cell C1": a tap on C1 was refused ("Not that key: try ▶").
+    A tap on the cell the step's arrows lead to does the step; a tap elsewhere is refused with
+    the hint, and the cursor stays."""
+    app, run = _regression()
+    session = run.session
+    assert "tap cell C1" in session.lesson.steps[0].say
+    sheet = app.state.sheet
+    assert sheet is not None
+    assert sheet.cursor == (0, 1)  # A1
+    assert run.route_cell() == (2, 1)  # C1
+    app.state.run_action("sheet_tap", "1,1")  # B1: refused
+    assert session.step == 0
+    assert sheet.cursor == (0, 1)
+    assert session.hint == "Press [▶]."
+    app.press("right")  # one ▶, then the tap on C1 does the rest
+    assert run.route_cell() == (2, 1)
+    app.state.run_action("sheet_tap", "2,1")
+    assert sheet.cursor == (2, 1)
+    assert session.step == 1
+    assert session.hint == ""
+    assert run.route_cell() is None  # the next step is a menu: no tap does it
+
+
+def test_a_tap_on_the_cell_tucks_the_box_on_a_phone_and_a_wrong_one_says_why() -> None:
+    """SDD-17 section 3.3: on a phone the tap is the student's act, so the box tucks away;
+    a wrong cell shows the hint on the tab."""
+    app, run = _regression(412, 860)
+    app.page.overlay = []  # ty: ignore[invalid-assignment]
+    frame = app.tutorials.frame
+    app.state.run_action("sheet_tap", "3,4")
+    app.refresh()
+    assert not frame.revealed
+    assert texts(frame.tab)[:2] == ["Not that key: try", "▶"]
+    frame.hint_over()
+    app.state.run_action("sheet_tap", "2,1")
+    app.refresh()
+    assert run.session.step == 1
+    assert texts(frame.tab) == ["Step 1 done · tap for step 2"]
+
+
+def test_a_wrong_submenu_shows_the_key_back_and_a_hint() -> None:
+    """FR-TUT-003 (Simon's tester, Pixel 6, 2026-12-16): at "menu ▸ 4 Statistics ▸ 1 Stat
+    calculations", the student opened 2 Insert: the chip said "Stat calculations", as if the
+    right submenu were open, and there was no hint. The chip now names the key that goes back
+    (◀, which glows), the hint says so, and once back the chip names the right item again."""
+    app, run = _regression()
+    session = run.session
+    for act in session.lesson.steps[0].do:
+        run.perform(act)
+    assert session.step == 1
+    app.press("menu")
+    app.refresh()
+    menu = app.state.menu
+    assert menu is not None
+    wanted = session.next_act
+    assert isinstance(wanted, lessons.Menu)
+    target = session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target).endswith("Statistics")
+    keys = menu.keys()
+    wrong = next(
+        n
+        for n, item in enumerate(menu.level.item.items)
+        if item.items and item.label != wanted.path[0]
+    )
+    app.press(keys[wrong].lower())
+    app.refresh()
+    assert len(menu.levels) == 2  # the wrong submenu is open
+    assert run.wrong_menu()
+    assert app.tutorials.target_text(target) == "Back: ◀"
+    assert app.tutorials.glowing() == "left"
+    assert session.hint.startswith("Not that menu: press [◀] to go back")
+    assert "Not that menu" in " ".join(texts(app.tutorials.box))
+    app.press("left")
+    app.refresh()
+    assert not run.wrong_menu()
+    assert session.hint == ""
+    assert app.tutorials.target_text(target).endswith("Statistics")
+    app.press(app.tutorials.target_text(target).split()[0].lower())  # 4 Statistics
+    app.refresh()
+    assert not run.wrong_menu()
+    assert app.tutorials.target_text(target).endswith("Stat calculations")
+
+
+def test_the_next_chip_names_ctrl_right_by_its_face() -> None:
+    """FR-TUT-004 (Simon's tester): the step "Press [ctrl] then [▶]" showed "ctrl right"."""
+    app, run = _regression()
+    session = run.session
+    while session.next_act != lessons.Key("ctrl+right"):
+        act = session.next_act
+        assert act is not None
+        run.perform(act)
+        run.settled()
+    target = session.target()
+    assert target is not None
+    assert app.tutorials.target_text(target) == "ctrl ▶"
+    app.press("enter")  # refused: the hint's keycaps are the faces too
+    assert session.hint == "Press [ctrl] then [▶]."

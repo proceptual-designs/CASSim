@@ -18,8 +18,20 @@ from cassim.app import tutorials_panel as panel
 from cassim.app.math_canvas import draw
 from cassim.app.my_tutorials import MyTutorials
 from cassim.device.editor_ast import result_row
-from cassim.device.keys import Binding
-from cassim.device.lessons import Fill, Key, Menu, Mode, Progress, Tap, Target, Type, Waiting
+from cassim.device.lessons import (
+    Act,
+    Fill,
+    Key,
+    Menu,
+    Mode,
+    Progress,
+    Tap,
+    Target,
+    Type,
+    Verdict,
+    Waiting,
+)
+from cassim.device.menu import MenuState, item_keys
 from cassim.devices.nspire import lessons
 from cassim.devices.nspire.ui.state import Mode as View
 
@@ -32,14 +44,26 @@ BESIDE_MIN = 760  # px of window width from which the panel sits beside the hand
 GAP = panel.GAP
 EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
 STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
-# Characters no key types itself: the key that opens the list they are chosen from
-_LISTED = {
-    **dict.fromkeys("|<>≠≤≥", "ctrl+="),  # the relations
-    **dict.fromkeys("πⅈⅇ∞θ", "pi"),  # the π key's symbols
-    "{": "ctrl+)",
-    "[": "ctrl+(",
-    ":=": "ctrl+templates",  # store: ctrl, then ▦
-}
+KEYPAD_NAMES = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
+# The Next chip while the student is in a submenu off the step's path (2 Insert, when the step
+# goes through 4 Statistics): the key that goes back a level (Simon's tester, 2026-12-16)
+BACK_CHIP = f"Back: {lessons.key_face('left')}"
+
+
+def _next_item(menu: MenuState, path: tuple[str, ...]) -> str:
+    """The Next chip while a menu is open: the item of `path` that the open level lists (the
+    one at the open depth, else the furthest along, as a submenu may open another menu), with
+    the key that chooses it, its label shortened to fit a phone (Simon, 2026-12-16: the whole
+    path overflowed the tab)."""
+    level = menu.level.item
+    keys = item_keys(level)
+    labels = [item.label for item in level.items]
+    depth = min(len(menu.levels) - 1, len(path) - 1)  # the path's item at this depth first
+    for label in (path[depth], *reversed(path)):
+        if label in labels:
+            key = "" if level.columns or level.jump else keys[labels.index(label)]
+            return f"{key} {panel.short_label(label)}".strip()
+    return panel.short_label(path[depth])
 
 
 def _safe_update(control: ft.Control) -> None:
@@ -62,6 +86,7 @@ class Tutorials:
         self.stash: Document | None = None  # the student's document, during a lesson
         self.view_before: View | None = None  # the view to return to when Tutorials goes off
         self.playing = 0  # bumped to stop a Show me playback
+        self.quiet = False  # Back's own esc, and Back's replay: no key of the student's
         self.frame = panel.Frame(on_resized=self._resized)
         self.actions = panel.Actions(
             pick=self.pick,
@@ -77,6 +102,7 @@ class Tutorials:
             tuck=lambda: self.frame.reveal(False),
             import_tutorial=self.import_tutorial,
             remove=self.remove,
+            topic=self.set_topic,
         )
 
     # -- on and off -----------------------------------------------------------------------------
@@ -140,6 +166,7 @@ class Tutorials:
             session = run.session
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
+        self.frame.follow(self.shown.session)
         state = self.app.state
         # Over the handheld the lesson steps aside while a menu or a dialog is on its screen
         self.frame.screen_busy(
@@ -174,17 +201,23 @@ class Tutorials:
         match act:
             case Menu(path) if state.menu is None or not state.menu.open:
                 text = lessons.menu_key(state, path)
-            case Menu(path):
-                numbers = lessons.menu_numbers(state, path)
-                text = "  ".join(f"{n} {label}" for n, label in zip(numbers, path, strict=True))
+            case Menu() if run is not None and run.wrong_menu():
+                text = BACK_CHIP  # a submenu off the step's path: the key that goes back
+            case Menu(path):  # the menu is open: only the next item to choose
+                assert state.menu is not None
+                text = _next_item(state.menu, path)
+            case Type() if run is not None and run.leaves(target.char):
+                text = "▶"
             case Type():
-                text = "▶" if run is not None and self._leave(run, target) else target.char
-            case Fill(field, value):
-                text = f"{field}: {value}"
+                press = run.press() if run is not None else None
+                text = press.label if press is not None and press.label else target.char
+            case Fill(field, value):  # the box's name short, as the menus' (no "(Optional)")
+                name = field.split(" (", 1)[0]
+                text = f"{panel.short_label(name, 12)}: {value}"
             case Tap(name):
                 text = name
-            case Key(name):
-                text = name.replace("+", " ")
+            case Key(name):  # the key's face, as the keypad shows it: ▶, "ctrl ▶"
+                text = lessons.key_text(name)
             case _:
                 text = str(act)
         return text
@@ -197,33 +230,29 @@ class Tutorials:
             return ""
         match target.act:
             case Key(name):
-                return name
+                return KEYPAD_NAMES.get(name, name)
             case Menu(path):
                 state = self.app.state
                 if state.menu is not None and state.menu.open:
-                    return ""
+                    assert run is not None
+                    return "left" if run.wrong_menu() else ""  # back out of a wrong submenu
                 return lessons.menu_key(state, path)
             case Type():
                 assert run is not None
-                return "right" if self._leave(run, target) else self._typing_key(target.char)
+                return self._typing_glow(run, target)
             case _:
                 return ""  # a dialog's box or button: the panel names it
 
-    @staticmethod
-    def _leave(run: lessons.LessonRun, target: Target) -> bool:
-        """Whether the cursor must come down out of an exponent before the next character:
-        it is still up there and the next character is an operator, a bracket or a sign."""
-        return run.nested() and bool(target.char) and not target.char.isalnum()
-
-    def _typing_key(self, char: str) -> str:
-        """The keypad key that types `char` ("" when none does: it is typed on a computer)."""
-        names = {key.name for row in self.app.state.keypad for key in row}
-        if char in names:
-            return char
-        if char in _LISTED:
-            return _LISTED[char]
-        name = lessons.key_name(Binding("insert", char)) if char else ""
-        return name if name.rpartition("+")[2] in names else ""
+    def _typing_glow(self, run: lessons.LessonRun, target: Target) -> str:
+        """In a typing step: ▶ out of a finished exponent, else the key for the next character,
+        or the key whose list holds it (π▸ for ⅈ, trig for sin). While a list is open nothing
+        on the keypad glows: the panel names the item to choose."""
+        if run.leaves(target.char):
+            return "right"
+        press, menu = run.press(), self.app.state.menu
+        if press is None or (menu is not None and menu.open):
+            return ""
+        return press.key
 
     # -- My tutorials (decision 0050) -----------------------------------------------------------
 
@@ -242,7 +271,7 @@ class Tutorials:
         picked, with the panel on to show it."""
         self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
         if new:
-            self.shown.progress.lesson = new[0]
+            panel.show_lesson(self.shown, new[0])
             self.shown.feedback_ok = True
             self.shown.feedback = (
                 f"{self.mine.title(new[0])} is now in My tutorials."
@@ -274,6 +303,11 @@ class Tutorials:
         self.shown.progress.lesson = lesson_id
         self._changed()
 
+    def set_topic(self, topic: str) -> None:
+        """The topic choice: the list shows that topic's lessons, kept with the progress."""
+        panel.choose_topic(self.shown, topic)
+        self._changed()
+
     def set_mode(self, mode: Mode) -> None:
         self.shown.progress.mode = mode
         self._changed()
@@ -298,7 +332,20 @@ class Tutorials:
         app.replace(lessons.start_document(app.state, lesson.start))
         self.run = lessons.LessonRun(app.state, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
+        self.run.session.on_act = self._acted
         app.state.gate = self.run
+
+    def _acted(self, act: Act, verdict: Verdict) -> None:
+        """The gate judged a key, a menu choice or a tap of the student's: over the handheld the
+        box tucks itself away (SDD-17 section 3.3). Ctrl and shift alone never reach the gate;
+        Show me's own keys are its playback's (`_play`)."""
+        run = self.run
+        if run is None or self.quiet or run.session.mode is Mode.SHOW:
+            return
+        wrong = verdict is Verdict.REFUSED
+        self.frame.pressed(
+            panel.refused(run.session.target(), self.target_text) if wrong else ("", "")
+        )
 
     def start(self) -> None:
         """Start, Play or Start test: the student's document is put aside until the end."""
@@ -356,8 +403,12 @@ class Tutorials:
         self._open()
         new = self.run
         assert new is not None
-        for act in todo:
-            new.perform(act)
+        self.quiet = True  # the replay is not the student's: the box stays as it is
+        try:
+            for act in todo:
+                new.perform(act)
+        finally:
+            self.quiet = False
         new.session.step, new.session.done_acts = step, 0
         self.app.refresh()
 
@@ -391,7 +442,10 @@ class Tutorials:
             self.app.refresh()
 
     async def _play(self, token: int) -> None:
-        """Show me: the route's acts one at a time, each after a pause, waiting for answers."""
+        """Show me: the route's acts one at a time, each after a pause, waiting for answers.
+        Over the handheld the box tucks itself away as the first act runs, so the screen is
+        seen; the student brings it back at the tab, and it stays."""
+        first = True
         while token == self.playing and self.run is not None:
             run, app = self.run, self.app
             session = run.session
@@ -413,5 +467,8 @@ class Tutorials:
             if act is None:
                 run.settled()
             else:
+                if first:
+                    self.frame.pressed()
+                    first = False
                 run.perform(act)
             app.refresh()

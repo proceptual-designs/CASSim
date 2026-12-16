@@ -204,3 +204,14 @@ def test_every_calculator_has_the_core_lessons() -> None:
         missing = [name for name in (*CORE, "angle") if name not in ids]
         assert not missing, (layout.id, missing)
         assert len(ids) == len(set(ids)), layout.id
+
+
+@pytest.mark.parametrize("layout", LAYOUTS, ids=lambda layout: layout.id)
+def test_every_lesson_has_a_topic_from_the_shared_list(layout: Layout) -> None:
+    """Simon, 2026-12-16: every app's lessons are filed under the same course-neutral topics,
+    on every calculator's keys."""
+    from cassim.device.lessons import OTHER, TOPICS  # noqa: PLC0415
+
+    for lesson in lessons_for(layout, table=True):
+        assert lesson.topic in TOPICS, lesson.id
+        assert lesson.topic != OTHER, lesson.id

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-TUT-004, FR-TUT-005
+# Requirements traced here: FR-TUT-001, FR-TUT-003, FR-TUT-004, FR-TUT-005
 """The shared Tutorials panel (SDD-17 section 3): what it shows for a session, and what its
 buttons ask for."""
 
@@ -164,10 +164,17 @@ def test_a_step_shows_what_to_do_why_what_is_next_and_the_expected_screen() -> N
     calc.line = "1+2"
     session.settled()
     said = texts(built(shown))
-    assert said[5:9] == ["Step 2 of 2", "Press enter.", "Next", "enter"]
-    assert said[9:11] == ["The screen should then show", "3"]
+    # What is next stays under the words, which scroll above it (the expected screen too)
+    assert said[5:11] == [
+        "Step 2 of 2",
+        "Press enter.",
+        "The screen should then show",
+        "3",
+        "Next",
+        "enter",
+    ]
     session.allow(Key("9"))
-    assert "Press enter." in texts(built(shown))[11:]  # the hint, under the step, its key a cap
+    assert "Press enter." in texts(built(shown))[11:]  # the hint, under Next, its key a cap
     calls: list[object] = []
     found = buttons(built(shown, calls))
     for label in ("Back", "Restart", "End"):
@@ -304,13 +311,15 @@ def test_an_expected_screen_is_drawn_by_the_device_when_it_is_maths() -> None:
 
 
 def test_the_buttons_stay_at_the_foot_while_the_words_scroll() -> None:
-    """The words are in a column that scrolls; the buttons are the last row, outside it."""
+    """The words are in a column that scrolls; what is next and the buttons are the last rows,
+    outside it."""
     calc = Calc()
     session = Session(LESSONS[0], calc)
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
     view = built(shown)
     assert isinstance(view, ft.Column)
-    middle, foot = view.controls[-2], view.controls[-1]
+    middle, after, foot = view.controls[-3], view.controls[-2], view.controls[-1]
+    assert after.data == "next"
     assert isinstance(middle, ft.Column)
     assert middle.scroll == ft.ScrollMode.AUTO
     assert middle.expand
@@ -462,7 +471,7 @@ def test_over_the_device_only_the_title_stays_put() -> None:
     shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
     view = panel.build(shown, built_actions(), look)
     assert isinstance(view, ft.Column)
-    assert len(view.controls) == 3  # the title, the scrolling words, the buttons
+    assert len(view.controls) == 4  # the title, the scrolling words, Next, the buttons
     said = texts(view.controls[1])
     assert said[:3] == ["Getting started: A first calculation", "Step 1 of 2", "Type the sum."]
     assert "Guide me" not in texts(view)
@@ -493,3 +502,344 @@ def test_the_tab_stays_in_the_room_and_clear_of_a_dialogs_buttons() -> None:
     frame.screen_busy(busy=False)
     frame.fill(ft.Text("lesson"), DARK)
     assert frame.tab.top == 20 + 240 - panel.TOUCH_TARGET - 6
+
+
+# ---- the topic choice (Simon, 2026-12-16: by topic, never by course) ----------------------------
+
+TOPICAL = (
+    replace(lesson("first", "A first calculation"), topic="Getting started"),
+    replace(lesson("solve", "Solve an equation"), topic="Algebra"),
+    replace(lesson("expand", "Expand and factorise"), topic="Algebra"),
+    replace(lesson("mean", "The mean of a list"), topic="Statistics"),
+    replace(lesson("mine/area", "My area lesson"), topic="Calculus"),  # an imported lesson
+)
+
+
+def dropdowns(control: object) -> list[ft.Dropdown]:
+    found = [control] if isinstance(control, ft.Dropdown) else []
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child] if child is not None else []:
+            found.extend(dropdowns(item))
+    return found
+
+
+def topical_view(shown: panel.Shown, calls: list[object]) -> ft.Control:
+    actions = replace(built_actions(calls), topic=lambda topic: calls.append(("topic", topic)))
+    look = panel.Look(DARK, "Noether", lambda target: str(target.act))
+    return panel.build(shown, actions, look)
+
+
+def test_the_topic_choice_lists_all_topics_then_the_topics_with_lessons() -> None:
+    """The topic choice sits above the lesson picker: All topics, then only the topics that
+    have lessons here (an imported lesson's too), in the fixed order. A course is never offered."""
+    calls: list[object] = []
+    view = topical_view(panel.Shown(TOPICAL, L.Progress()), calls)
+    topic, picker = dropdowns(view)
+    assert topic.value == L.ALL_TOPICS
+    assert [o.text for o in topic.options] == [
+        "All topics",
+        "Getting started",
+        "Algebra",
+        "Calculus",
+        "Statistics",
+    ]
+    assert not {"Methods", "Specialist", "General"} & {o.text for o in topic.options}
+    assert len(picker.options) == len(TOPICAL)  # All topics: every lesson
+    chosen: Any = topic.on_select
+    chosen(ft.Event("select", topic))
+    assert calls[-1] == ("topic", "")
+    topic.value = "Algebra"
+    chosen(ft.Event("select", topic))
+    assert calls[-1] == ("topic", "Algebra")
+
+
+def test_a_topic_narrows_the_lessons_and_keeps_the_lesson_when_it_can() -> None:
+    shown = panel.Shown(TOPICAL, L.Progress(lesson="expand"))
+    panel.choose_topic(shown, "Algebra")  # the open lesson is in the topic: it stays
+    assert (shown.progress.topic, shown.progress.lesson) == ("Algebra", "expand")
+    view = topical_view(shown, [])
+    topic, picker = dropdowns(view)
+    assert topic.value == "Algebra"
+    assert [o.text for o in picker.options] == [
+        "Algebra: Solve an equation",
+        "Algebra: Expand and factorise",
+    ]
+    assert picker.value == "expand"
+    assert "0 of 2 done" in texts(view)  # the topic's lessons
+    panel.choose_topic(shown, "Statistics")  # not in it: the topic's first lesson
+    assert (shown.progress.topic, shown.progress.lesson) == ("Statistics", "mean")
+    panel.choose_topic(shown, "")
+    assert (shown.progress.topic, shown.progress.lesson) == ("", "mean")
+    panel.choose_topic(shown, "Finance")  # no lessons here: All topics
+    assert shown.progress.topic == ""
+    assert len(panel.listed(shown)) == len(TOPICAL)
+
+
+def test_imported_lessons_are_filtered_and_shown_with_their_topic() -> None:
+    shown = panel.Shown(TOPICAL, L.Progress())
+    panel.choose_topic(shown, "Calculus")
+    assert [x.id for x in panel.listed(shown)] == ["mine/area"]
+    mine = panel.listed(shown)[0]
+    assert panel.option_text(mine, finished=True) == "✓ My tutorials · Calculus: My area lesson"
+    # A lesson just imported is picked; a topic that hides it goes back to All topics
+    panel.choose_topic(shown, "Algebra")
+    panel.show_lesson(shown, "mine/area")
+    assert (shown.progress.topic, shown.progress.lesson) == ("", "mine/area")
+    assert panel.lesson_shown(shown) == mine
+    panel.choose_topic(shown, "Calculus")
+    panel.show_lesson(shown, "mine/area")  # in the topic: it stays
+    assert shown.progress.topic == "Calculus"
+
+
+def test_the_topic_choice_is_locked_in_a_lesson_and_absent_with_one_topic() -> None:
+    session = Session(TOPICAL[1], Calc())
+    view = topical_view(panel.Shown(TOPICAL, L.Progress(lesson="solve"), session), [])
+    assert all(d.disabled for d in dropdowns(view))
+    one = topical_view(panel.Shown(LESSONS, L.Progress()), [])
+    assert len(dropdowns(one)) == 1  # every lesson Getting started: no choice to make
+    no_action = panel.Shown(TOPICAL, L.Progress())
+    assert panel.topic_picker(no_action, built_actions(), DARK, 300) is None  # not offered
+
+
+def test_over_the_device_the_topic_choice_scrolls_with_the_lesson_picker() -> None:
+    """Handheld and phone: the box is short; both choices scroll with the words."""
+    actions = replace(built_actions(), topic=lambda topic: None)
+    look = panel.Look(DARK, "Noether", lambda target: str(target.act), compact=True)
+    view = panel.build(panel.Shown(TOPICAL, L.Progress()), actions, look)
+    assert isinstance(view, ft.Column)
+    assert dropdowns(view.controls[0]) == []  # the title row
+    assert len(dropdowns(view.controls[1])) == 2  # the scrolling body
+
+
+# ---- the box tucks itself away at a key, over the device (Simon, 2026-12-16) -------------------
+
+
+def over_frame(
+    session: Session | None, *, beside: bool = False
+) -> tuple[panel.Frame, panel.Shown, panel.Look]:
+    """A frame over (or beside) the device, Tutorials on, the box in view, `session` open."""
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Noether", lambda target: target.char or "enter", compact=not beside)
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=beside, width=400, height=800, cover=320)
+    frame.visible = True
+    refill(frame, shown, look)
+    return frame, shown, look
+
+
+def refill(frame: panel.Frame, shown: panel.Shown, look: panel.Look) -> None:
+    """What a device does at each drawing."""
+    frame.follow(shown.session)
+    frame.fill(panel.build(shown, built_actions(), look), DARK, panel.strip(shown, look))
+
+
+def test_a_key_in_a_lesson_tucks_the_box_over_the_device_and_only_the_tab_brings_it_back() -> None:
+    """FR-TUT-001, SDD-17 section 3.3: on a phone the box covers the screen, so a key the
+    student presses during a lesson slides it out to its tab; it never comes back by itself
+    (a menu closing leaves it away), only when the student taps the tab."""
+    frame, shown, look = over_frame(Session(LESSONS[0], Calc()))
+    assert frame.revealed
+    frame.pressed()
+    assert not frame.revealed
+    assert frame.tab.visible
+    assert frame.box.offset is not None
+    assert frame.box.offset.x > 1
+    frame.screen_busy(True)
+    frame.screen_busy(False)  # the menu the key opened closes: the box stays away
+    refill(frame, shown, look)
+    assert not frame.revealed
+    assert texts(frame.tab)[:3] == ["1/2", "Next", "1"]  # the step goes on as before
+    buttons(frame.tab)["Show the lesson"](None)
+    assert frame.revealed
+    assert not frame.tab.visible
+    frame.screen_busy(True)  # a menu opened in a lesson: aside, and it stays aside
+    frame.screen_busy(False)
+    assert not frame.revealed
+
+
+def test_beside_the_device_or_with_no_lesson_a_key_moves_nothing() -> None:
+    beside, _, _ = over_frame(Session(LESSONS[0], Calc()), beside=True)
+    beside.pressed()
+    assert beside.shown
+    assert not beside.tab.visible
+    idle, _, _ = over_frame(None)  # Tutorials on over the device, no lesson started
+    idle.pressed()
+    assert idle.revealed
+    idle.screen_busy(True)  # with no lesson a menu still sends it aside until it closes
+    idle.screen_busy(False)
+    assert idle.revealed
+
+
+def test_the_tucked_tab_says_when_a_step_and_the_lesson_are_done_with_one_pulse() -> None:
+    """The student cannot see the box: the tab says a step is done and the next is waiting,
+    pulsing once, and goes back to the step and its key when the student presses on."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    frame, shown, look = over_frame(session)
+    frame.pressed()  # the last character of step 1
+    calc.line = "1+2"
+    session.settled()
+    refill(frame, shown, look)
+    assert session.step == 1
+    assert texts(frame.tab) == ["Step 1 done · tap for step 2"]
+    assert frame.pulses == 1
+    refill(frame, shown, look)
+    assert frame.pulses == 1  # once, not at every drawing
+    frame.pressed()  # on with step 2 without looking
+    refill(frame, shown, look)
+    assert texts(frame.tab)[:3] == ["2/2", "Next", "enter"]
+    calc.answer = "3"
+    session.acted(Key("enter"), session.allow(Key("enter")))
+    refill(frame, shown, look)
+    assert session.finished
+    assert texts(frame.tab) == ["Lesson done · tap to see"]
+    assert frame.pulses == 2
+    buttons(frame.tab)["Show the lesson"](None)
+    refill(frame, shown, look)
+    assert frame.revealed
+    assert "Lesson complete" in texts(frame.box)
+
+
+def test_a_tab_notice_fits_a_phone_and_each_lesson_starts_with_none() -> None:
+    """Sentence case and short: the tab is on a 360 dp wide phone, beside nothing else."""
+    long = replace(LESSONS[0], steps=LESSONS[0].steps * 7)  # 14 steps
+    session = Session(long, Calc())
+    session.step = 11
+    frame, shown, look = over_frame(session)
+    frame.pressed()
+    session.step = 12
+    refill(frame, shown, look)
+    (said,) = texts(frame.tab)
+    assert said == "Step 12 done · tap for step 13"
+    assert len(said) <= 32
+    again = Session(LESSONS[0], Calc())  # Restart or Back: a new session, nothing to say
+    shown.session = again
+    refill(frame, shown, look)
+    assert texts(frame.tab)[0] == "1/2"
+
+
+def test_a_refused_key_while_tucked_shows_the_hint_on_the_tab_for_a_moment() -> None:
+    """FR-TUT-003: the hint names the right key where the student can see it; then the tab
+    says the step again."""
+    session = Session(LESSONS[0], Calc())
+    frame, shown, look = over_frame(session)
+    told: list[tuple[L.Act, L.Verdict]] = []
+    session.on_act = lambda act, verdict: told.append((act, verdict))
+    assert session.allow(Key("menu")) is L.Verdict.REFUSED
+    assert told == [(Key("menu"), L.Verdict.REFUSED)]  # the device hears each act judged
+    hint = panel.refused(session.target(), look.target_text)
+    assert hint == ("Not that key: try", "1")
+    frame.pressed(hint)
+    refill(frame, shown, look)
+    assert not frame.revealed
+    assert texts(frame.tab) == ["Not that key: try", "1"]
+    frame.hint_over()
+    assert texts(frame.tab)[:3] == ["1/2", "Next", "1"]
+    menu = L.Target(L.Menu(("Algebra", "Solve")))
+    assert panel.refused(menu, lambda target: "Algebra ▸ Solve")[0] == "Not that: try"
+    assert panel.refused(None, look.target_text) == ("", "")
+    buttons(frame.tab)["Show the lesson"](None)
+    frame.pressed(hint)  # the box in view: it tucks, and the tab says the hint
+    assert texts(frame.tab)[0] == "Not that key: try"
+
+
+def test_tucking_the_box_again_after_seeing_the_next_step_shows_that_step() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon's tester, Pixel 6, 2026-12-16): after "Step 1
+    done · tap for step 2" the tab was tapped, the box showed step 2, and its tuck arrow tucked it
+    again: the tab still said "Step 1 done". Once the box has been seen the notice is spent,
+    and the tab shows the step and its Next chip."""
+    calc = Calc()
+    session = Session(LESSONS[0], calc)
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Noether", lambda target: "enter", compact=True)
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=False, width=412, height=700, cover=300)
+    frame.visible = True
+    frame.follow(session)
+    frame.fill(ft.Text("lesson"), DARK, panel.strip(shown, look))
+    frame.pressed()  # a key: the box tucks away
+    calc.line = "1+2"
+    session.settled()  # step 1 is done while the box is tucked
+    frame.fill(ft.Text("lesson"), DARK, panel.strip(shown, look))
+    assert texts(frame.tab_content)[-1] == "Step 1 done · tap for step 2"
+    frame.reveal(True)  # the tab tapped: the box shows step 2
+    frame.reveal(False)  # its tuck arrow tucks it, with nothing drawn between
+    assert texts(frame.tab_content) == ["2/2", "Next", "enter"]
+
+
+def test_the_next_row_stays_in_view_under_a_long_step_on_a_phone() -> None:
+    """FR-TUT-004 (Simon's tester, Pixel 6, 2026-12-16): in Fit a line to two lists, step 5's
+    words and three-line why pushed the Next row out of the bottom of the box over a 412 px
+    wide phone. The words scroll; Next stays under them, above Back, Restart and End."""
+    regression = next(item for item in nspire_lessons.LESSONS if item.id == "linear-regression")
+    session = Session(regression, Calc())
+    session.step = 4
+    assert "stat.r" in regression.steps[4].say
+    assert regression.steps[4].why
+    shown = panel.Shown((regression,), L.Progress(lesson=regression.id), session)
+    look = panel.Look(DARK, "Noether", lambda target: "s", width=412, compact=True)
+    view = panel.build(shown, built_actions(), look)
+    assert isinstance(view, ft.Column)
+    words, after, foot = view.controls[-3:]
+    assert isinstance(words, ft.Column)
+    assert words.scroll == ft.ScrollMode.AUTO
+    assert words.expand
+    assert L.unmarked(regression.steps[4].why) in texts(words)
+    assert after.data == "next"
+    assert "Next" not in texts(words)
+    assert texts(after) == ["Next", "s"]
+    assert list(buttons(foot)) == ["Back", "Restart", "End"]
+
+
+# Names a lesson gives keys that are not what the keypads show on them
+_KEY_IDS = frozenset(
+    {"right", "left", "up", "down", "backspace", "templates", "pow", "div", "times", "minus"}
+    | {"plus", "catalog", "square", "exp", "neg", "click", "punct", "pi"}
+)
+
+
+def _keys_named(lessons: Sequence[L.Lesson]) -> set[str]:
+    return {
+        act.name
+        for item in lessons
+        for acts in (*(step.do for step in item.steps), item.challenge.answer)
+        for act in acts
+        if isinstance(act, Key)
+    }
+
+
+def test_the_next_chip_and_the_hints_name_each_key_by_its_face() -> None:
+    """FR-TUT-004, SDD-17 section 3.4 (Simon's tester, Pixel 6, 2026-12-16): the Next chip said
+    "right" and "ctrl right" for ▶ and ctrl ▶. No chip in a Noether or Cauchy lesson names a
+    key by its internal id; the hints' keycaps show the faces too."""
+    from cassim.devices.classpad.ui.tutorials import key_text as cauchy_key_text  # noqa: PLC0415
+
+    noether = _keys_named(nspire_lessons.LESSONS)
+    assert {"right", "ctrl+right", "tab", "enter"} <= noether
+    for name, chip in [(n, nspire_lessons.key_text(n)) for n in noether] + [
+        (n, cauchy_key_text(n)) for n in _keys_named(classpad_lessons.LESSONS)
+    ]:
+        assert "+" not in chip, (name, chip)
+        assert not set(chip.split()) & _KEY_IDS, (name, chip)
+    faces = {n: nspire_lessons.key_text(n) for n in ("right", "left", "up", "down")}
+    assert faces == {"right": "▶", "left": "◀", "up": "▲", "down": "▼"}
+    assert nspire_lessons.key_text("ctrl+right") == "ctrl ▶"
+    assert [nspire_lessons.key_text(n) for n in ("tab", "enter", "esc", "del", "shift")] == [
+        "tab",
+        "enter",
+        "esc",
+        "del",
+        "shift",
+    ]
+    assert nspire_lessons.key_text("backspace") == "del"
+    assert cauchy_key_text("backspace") == "⌫"
+    session = Session(LESSONS[0], Calc())
+    session.key_face = nspire_lessons.key_face
+    session.step = 1
+    session.lesson = replace(
+        LESSONS[0],
+        steps=(LESSONS[0].steps[0], Step("Go to the next page.", (Key("ctrl+right"),))),
+    )
+    session.allow(Key("9"))
+    assert session.hint == "Press [ctrl] then [▶]."

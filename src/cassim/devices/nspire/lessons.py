@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import functools
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -38,6 +39,7 @@ from cassim.device.lessons import (
     Tap,
     Type,
     Verdict,
+    key_parts,
     literal,
     plain,
     same_entry,
@@ -47,7 +49,7 @@ from cassim.device.templates import Kind
 from cassim.device.tutorial_check import Vocabulary, play_route
 from cassim.device.tutorial_check import check_tutorial as check
 from cassim.devices.nspire.document import Document
-from cassim.devices.nspire.keymap import HANDHELD
+from cassim.devices.nspire.keymap import HANDHELD, KEYPAD, KEYPAD_QWERTY
 from cassim.devices.nspire.pages import (
     PageKind,
     graph_analyze,
@@ -57,10 +59,11 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
-from cassim.devices.nspire.pages.spreadsheet import letter, load, spreadsheet_of
+from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, letter, load, spreadsheet_of
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 from cassim.sheet import refs
+from cassim.sheet.refs import COLUMNS, ROWS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -94,6 +97,9 @@ _POINT_TOLERANCE = 1e-3  # a graph's found point, as the screen shows it to 3 fi
 # A slider's step arrows, which a lesson taps (`Tap("Slider ▶")`): the first slider on the
 # Graphs page one step up or down. Dragging its track is another way to the same value.
 SLIDER_TAPS = {"Slider ▶": 1, "Slider ◀": -1}
+# The arrow keys' moves of a spreadsheet's cursor (column, row): a step made of them is also done
+# by a tap on the cell they lead to (Simon's tester, 2026-12-16: a tap on C1 was refused)
+_ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 
 
 def key_name(binding: Binding) -> str:
@@ -105,6 +111,31 @@ def key_name(binding: Binding) -> str:
     if binding.action == "insert" and len(binding.arg) == 1:
         return binding.arg  # a digit or letter key types itself
     return f"{binding.action}:{binding.arg}" if binding.arg else binding.action
+
+
+# The face each keypad key shows, by the name a lesson gives it: `right` is ▶, `templates` ▦.
+# The chips and hints name a key by its face, as the keypad draws it (Simon's tester, 2026-12-16:
+# the Next chip said "ctrl right" for ctrl ▶).
+_FACES = {
+    key.name: key.label
+    for row in (*KEYPAD, *KEYPAD_QWERTY)
+    for key in row
+    if key.name and key.label
+}
+_LESSON_KEYS = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
+
+
+def key_face(name: str) -> str:
+    """The face of the keypad key a lesson calls `name` (one key, not a chord): `right` is ▶;
+    a name no key has is itself."""
+    name = _LESSON_KEYS.get(name, name)
+    return _FACES.get(name, name)
+
+
+def key_text(name: str) -> str:
+    """A lesson's key name as the Next chip says it: each key's face, a chord's keys with a
+    space between them (`ctrl+right` is "ctrl ▶")."""
+    return " ".join(key_face(part) for part in key_parts(name))
 
 
 def key_binding(name: str) -> Binding:
@@ -200,6 +231,89 @@ def menu_leaf(state: AppState, path: tuple[str, ...]) -> Binding:
 def menu_numbers(state: AppState, path: tuple[str, ...]) -> list[str]:
     """The keys that choose `path` once the menu is open (`3`, `1`), for the panel to show."""
     return [item.key or str(index + 1) for index, item in _walk(state, path)]
+
+
+# ---- the keys that type a lesson's text (Guide me's glow) ----------------------------------------
+
+# The keys whose lists a typing step takes words and symbols from, in the order Guide me looks
+# in them: sin is chosen from the trig key's list, not spelt out, as a lesson's words say
+# (Simon, 2026-12-16: the trig and π▸ keys were refused in a typing step)
+LIST_KEYS = ("pi", "ctrl+=", "trig", "punct", "var")
+# The lists a typing step lets a student open, to choose what types: those above, and the
+# templates and the Catalog, which hold the same and more
+TYPING_LISTS = frozenset(
+    {"symbols", "relations", "trig", "punctuation", "variables", "templates", "catalog"}
+)
+# Text no key types by itself: the chord or key that does
+CHORDS = {":=": "ctrl+templates", "ⅇ^": "exp", "√": "ctrl+square", "[": "ctrl+(", "{": "ctrl+)"}
+_CLOSERS = "]}"  # the closer of a pair no key types: ▶ goes past it
+
+
+@dataclass(frozen=True)
+class Press:
+    """What Guide me points to for the next of a typing step's characters: a keypad key, and
+    when that key opens a list, the item to choose in it (its place and its label)."""
+
+    key: str  # "" when no key types it
+    index: int = -1  # in the list `key` opens
+    label: str = ""
+
+
+def item_text(item: MenuItem) -> str:
+    """What choosing a list's item types before the cursor ("" for one that types no text)."""
+    if item.action in ("insert", "insert_linear") and item.enabled:
+        return plain(item.arg.partition(MARK)[0])
+    return ""
+
+
+def list_items(state: AppState, key: str) -> tuple[MenuItem, ...]:
+    """The items of the list keypad key `key` opens."""
+    binding = key_binding(key)
+    root = state._menu_root(binding.arg) if binding.action == "open_menu" else None
+    return root.items if root is not None else ()
+
+
+def _from_list(state: AppState, rest: str, before: str) -> Press | None:
+    """The longest list item that types the start of `rest`, at the start of a word (so the s
+    of `cos` is not taken for a list's)."""
+    if before[-1:].isalpha() and rest[:1].isalnum():
+        return None
+    best: Press | None = None
+    longest = 0
+    for key in LIST_KEYS:
+        for index, item in enumerate(list_items(state, key)):
+            text = item_text(item)
+            if key == "var" and "." not in text:
+                continue  # a result's name (`stat.r`) is chosen from var; a letter is typed
+            if text and rest.startswith(text) and len(text) > longest:
+                best, longest = Press(key, index, item.label), len(text)
+    return best
+
+
+def typing_press(state: AppState, rest: str, before: str = "", after: str = "") -> Press:
+    """The key (and list item) that types the start of `rest`, the plain text a typing step
+    still lacks. `before` is what is typed already and `after` what is after the cursor."""
+    char = rest[:1]
+    if char and char in _CLOSERS and plain(after).startswith(char):
+        return Press("right")  # the pair's own closer: step past it
+    chord = next(
+        (key for text, key in CHORDS.items() if len(text) > 1 and rest.startswith(text)), ""
+    )
+    listed = None if chord else _from_list(state, rest, before)
+    return listed or Press(chord or _key_for(state, char))
+
+
+def _key_for(state: AppState, char: str) -> str:
+    """The keypad key that types `char` ("" when none does: it is typed on a computer)."""
+    names = {key.name for row in state.keypad for key in row}
+    if char in names or not char:
+        return char
+    if char in CHORDS:
+        return CHORDS[char]
+    if char.isupper() and char.lower() in names:
+        return f"shift+{char.lower()}"  # shift, then the letter
+    name = key_name(Binding("insert", char))
+    return name if name.rpartition("+")[2] in names else ""
 
 
 def _list_values(text: str) -> list[str]:
@@ -352,6 +466,7 @@ class LessonRun:
     def __init__(self, state: AppState, lesson: Lesson, mode: Mode = Mode.GUIDE) -> None:
         self.state = state
         self.session = DialogSession(lesson, self, mode)
+        self.session.key_face = key_face
         self._binding = Binding("escape")  # the binding being judged
         self._verdict = Verdict.HARMLESS
         self._act: Act = Key("esc")
@@ -371,8 +486,86 @@ class LessonRun:
         if isinstance(wanted, Menu) and binding == HANDHELD[menu_key(self.state, wanted.path)]:
             self._verdict = Verdict.HARMLESS  # the menu, opened (again) to choose from
             return True
+        if wanted == Key("tab") and binding == HANDHELD["tab"] and self.nested():
+            # Tab from an exponent typed in a box leaves the exponent first, as ▶ does; the
+            # next Tab goes on to the next box (it took the step's Tab and left the route)
+            self._verdict = Verdict.HARMLESS
+            return True
+        if isinstance(wanted, Type) and self._typing_list(binding):
+            self._verdict = Verdict.HARMLESS  # a list to choose what types from (π▸, trig)
+            return True
+        cell = self.route_cell()
+        if cell is not None and binding == Binding("sheet_tap", f"{cell[0]},{cell[1]}"):
+            # a tap on the cell the step's arrows lead to: the same outcome by another way
+            self._act = Tap(f"cell {letter(cell[0]).upper()}{cell[1]}")
+            self._verdict = self.session.took_route(self._act)
+            return True
         self._verdict = self.session.allow(self._act)
         return self._verdict is not Verdict.REFUSED
+
+    def route_cell(self) -> tuple[int, int] | None:
+        """The spreadsheet cell (column, row) the rest of the step's route moves the cursor to,
+        when the rest is arrow keys on a Lists & Spreadsheet page that is not editing a cell
+        ("Press ▶ twice": C1 from A1); None otherwise. Guide me only."""
+        session, sheet = self.session, self.state.sheet
+        step = session.current
+        if (
+            step is None
+            or session.mode is not Mode.GUIDE
+            or sheet is None
+            or sheet.editing is not None
+            or sheet.dialogs
+            or sheet.mode is not None
+            or self._menu_open()
+        ):
+            return None
+        rest = step.do[session.done_acts :]
+        if not rest or not all(isinstance(act, Key) and act.name in _ARROWS for act in rest):
+            return None
+        column, row = sheet.cursor
+        for act in rest:
+            assert isinstance(act, Key)
+            across, down = _ARROWS[act.name]
+            if down < 0 and row == NAME_ROW:
+                return None  # up from a column's name selects the column: no cell
+            column = min(max(column + across, 0), COLUMNS - 1)
+            row = min(max(row + down, NAME_ROW), ROWS)
+        return column, row
+
+    def wrong_menu(self) -> bool:
+        """Whether the student has opened a submenu off the step's menu path (2 Insert, when the
+        step goes through 4 Statistics): the Next chip then names the key that goes back, and the
+        gate's hint says so (Simon's tester, 2026-12-16). A menu another opens (Data &
+        Statistics' Add X variable) starts a level of the path, so any open level whose name is
+        not on the path is off it."""
+        wanted, menu = self.session.next_act, self.state.menu
+        if self.session.mode is not Mode.GUIDE or not isinstance(wanted, Menu):
+            return False
+        if menu is None or not menu.open:
+            return False
+        on_path = wanted.path[:-1]
+        return any(level.item.label not in on_path for level in menu.levels[1:])
+
+    def _typing_list(self, binding: Binding) -> bool:
+        """Whether `binding` opens a list a typing step's text may be chosen from (the π▸ key's
+        ⅈ, the trig key's sin): its items are judged when one is chosen (`choice`)."""
+        return binding.action == "open_menu" and binding.arg in TYPING_LISTS
+
+    def press(self) -> Press | None:
+        """What Guide me points to in a typing step: the key for the next character still
+        missing, or the list item that types it. None when the step's next act is not typing
+        or the entry has left the route (then backspace glows)."""
+        act = self.session.next_act
+        if not isinstance(act, Type):
+            return None
+        after = self.after_cursor()
+        have = self.typed_so_far(self.entry(), act.text, after)
+        if have is None:
+            return None
+        want, rest = plain(act.text), _raw_rest(act.text, have)
+        if rest[:1].isspace() and not self._split()[0].endswith(" "):
+            return Press("space")  # a space the text needs (`Define f(x)`), which plain drops
+        return typing_press(self.state, want[have:], want[:have], after)
 
     def choice(self, binding: Binding) -> bool:
         """An item chosen from the open menu. The step's own item runs; in a typing step any
@@ -406,6 +599,22 @@ class LessonRun:
 
     def ran(self, binding: Binding) -> None:
         self.session.acted(self._act, self._verdict)
+        if self._verdict is not Verdict.REFUSED and self.wrong_menu():
+            self._off_the_menu_path()
+
+    def _off_the_menu_path(self) -> None:
+        """A key took the student into a submenu off the step's path: the hint says to go back,
+        and `on_act` hears of it as of a refused act, so the tucked tab says it too."""
+        session, wanted = self.session, self.session.next_act
+        assert isinstance(wanted, Menu)
+        back = key_face("left")
+        session.hint = (
+            f"Not that menu: press [{back}] to go back, then choose "
+            + literal(" ▸ ".join(wanted.path))
+            + "."
+        )
+        if session.on_act is not None:
+            session.on_act(self._act, Verdict.REFUSED)
 
     def latched(self) -> None:
         """[ctrl] or [shift] waits for the next key, so it is never refused; a hint left by a
@@ -515,6 +724,28 @@ class LessonRun:
         that going on with the line needs ▶ first."""
         field = self._field()
         return field is not None and bool(field[1])
+
+    def leaves(self, char: str) -> bool:
+        """Whether the cursor must come down out of an exponent (▶) before `char`, the typing
+        step's next: it is up there and the exponent is whole. The lesson's text says where
+        the exponent ends: after the bracketed group `^` takes (`2^(x+1)`, whose bracket the
+        power's own stands for), or after a run of digits and letters (`x^2`)."""
+        act = self.session.next_act
+        if not char or not self.nested() or not isinstance(act, Type):
+            return False
+        want = plain(act.text)
+        have = self.typed_so_far(self.entry(), act.text, self.after_cursor())
+        caret = want.rfind("^", 0, have) if have is not None else -1
+        if caret < 0:
+            return not (char.isalnum() or char == ".")
+        if want[caret + 1 : caret + 2] != "(":
+            return not (char.isalnum() or char == ".")
+        depth = 0
+        for at in range(caret + 1, len(want)):
+            depth += {"(": 1, ")": -1}.get(want[at], 0)
+            if depth == 0:
+                return have is not None and have >= at  # its `)` is the power's own
+        return False
 
     def _split(self) -> tuple[str, str]:
         """The field's text before and after the cursor."""

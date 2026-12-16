@@ -101,12 +101,19 @@ Not built yet: Bond Calculation and the bond commands, and the odd period's effe
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. There are 54 lessons:
+**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 54 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, and finding solve in the Action menu.
-- **Methods and Specialist:** solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential, logarithm and trigonometric equations, differentiating and finding a gradient, stationary points, tangents and normals, an antiderivative, a definite integral, the area between two curves, graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values; probability: normal and binomial probabilities by Main's commands and by the Statistics application's Distribution wizard, inverse normal, binomial at least one, a conditional normal probability, an unknown mean, expected value and variance, a discrete distribution with an unknown, and (Methods) a confidence interval for a proportion.
-- **Specialist:** complex solutions, modulus, argument and polar form, roots of a complex number, factorising over the complex numbers, a locus in the complex plane, vectors (the dot product and angle, two lines in space, the distance to a plane) and a differential equation.
-- **General:** matrices and simultaneous equations, right-angled triangles, summary statistics of a list; in the Statistics application, entering data and its summary statistics, a least-squares line and a prediction, an exponential model, a histogram and a box plot; in the Financial application, loan repayments, the interest, principal and balance of a loan, and simple interest with the days between two dates; in the Sequence application, a recurrence relation and its graph, and sums with Σdisplay; and in the Spreadsheet, formulas, Fill Range and a graph.
+- **Algebra:** solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations.
+- **Functions and graphs:** graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values.
+- **Trigonometry:** trigonometric equations on an interval, right-angled triangles.
+- **Calculus:** differentiating and finding a gradient, stationary points, tangents and normals, an antiderivative, a definite integral, the area between two curves, a differential equation.
+- **Complex numbers:** complex solutions; modulus, argument and polar form; roots of a complex number; factorising over the complex numbers; a locus in the complex plane.
+- **Matrices and vectors:** matrices and simultaneous equations; the dot product and angle between vectors, where two lines meet in space, the angle between two lines in space, the distance from a point to a plane.
+- **Probability:** normal and binomial probabilities by Main's commands and by the Statistics application's Distribution wizard, inverse normal, binomial at least one, a conditional normal probability, an unknown mean, expected value and variance, a discrete distribution with an unknown.
+- **Statistics:** summary statistics of a list; in the Statistics application, entering data and its summary statistics, a least-squares line and a prediction, an exponential model, a histogram and a box plot, and a confidence interval for a proportion.
+- **Sequences:** in the Sequence application, a recurrence relation and its graph, and sums with Σdisplay; in the Spreadsheet, formulas, Fill Range and a graph.
+- **Finance:** in the Financial application, loan repayments, the interest, principal and balance of a loan, and simple interest with the days between two dates.
 
 How they work:
 
@@ -121,6 +128,7 @@ How they work:
 - The **Computer**, **Tablet** and **Handheld** views are as in the other apps (see [[The views|The two views]]). Handheld and Tablet draw the calculator with its screen, icon panel and keys, and everything works by touch, mouse or keyboard.
 - **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim` files (Export names them `homework.c.cassim`, the `c` for Cauchy). A document keeps the settings, the Main entries, the Graph Editor and the window, and the other applications' lists, sequences, cells and pages, and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. Opening a link asks first, because it replaces what is open. For a document too big for a link, the app says to use Export file… instead.
 - **CASSim ▸ Appearance…** changes the theme for every app.
+- **CASSim ▸ Settings…** has the **Spare engine** choice, shared with Noether ([[Settings]]).
 
 ## Not built yet
 

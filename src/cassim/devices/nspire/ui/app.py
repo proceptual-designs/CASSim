@@ -799,14 +799,19 @@ class App:
                 self.pad_hold = None
                 self.pad_hold_generation += 1
             return
-        self.pad_hold = None
+        # Held from before the press: the press may let it go (a lesson's next step redraws the
+        # keypad, whose key would never hear the finger lift), and then it must not repeat
+        self.pad_hold = name
         self.pad_hold_generation += 1
+        generation = self.pad_hold_generation
         pending = self.state.pending
         self.press(name)
+        if self.pad_hold_generation != generation:
+            return  # let go during the press
         if self.busy or pending:
+            self.pad_hold = None
             return
-        self.pad_hold = name
-        self.page.run_task(self._repeat_keypad_arrow, name, self.pad_hold_generation)
+        self.page.run_task(self._repeat_keypad_arrow, name, generation)
 
     async def _repeat_keypad_arrow(self, name: str, generation: int) -> None:
         started = time.monotonic()
@@ -1524,8 +1529,13 @@ class App:
 
     def open_system_settings(self, title: str) -> None:
         """System Settings, titled after the item that opened it (SDD-15 section 9.2)."""
+        shell = self.shell
         dialog = system_settings_dialog(
-            self.page, self.state, self.on_system_change, self.theme, self.open_appearance
+            self.page,
+            self.state,
+            self.on_system_change,
+            self.open_appearance,
+            spare=shell.spare_field() if hasattr(shell, "spare_field") else None,
         )
         dialog.title = ft.Text(title)
 
@@ -1550,9 +1560,14 @@ class App:
             return levels, id(form), form.listing, state.sorting, len(form.alert)
 
         before = screen_open()
+        tutorials = self.tutorials
         if any(before):
             # a submenu goes back to the menu it is in, one level a press, as the left arrow does
-            state.run(Binding("menu_back" if before[0] > 1 and not before[1] else "escape"))
+            tutorials.quiet = True  # Back's own: it does not tuck the lesson's box (below)
+            try:
+                state.run(Binding("menu_back" if before[0] > 1 and not before[1] else "escape"))
+            finally:
+                tutorials.quiet = False
             self.refresh()
             if screen_open() != before:
                 return True

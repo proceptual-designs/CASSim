@@ -49,10 +49,11 @@ from cassim.app.sizes import (
     starting_view,
 )
 from cassim.app.theme import DEFAULT_THEME, INK_ON_DARK, INK_ON_LIGHT
+from cassim.device.lessons import ALL_TOPICS, in_topic, topics_in
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
-from cassim.devices.scientific.keylog import KeyLog
+from cassim.devices.scientific.keylog import KeyLog, face_of
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
 from cassim.devices.scientific.state import DEVICE_ID, Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
@@ -237,6 +238,7 @@ class ScientificApp:
         self.speed = 1.0
         self.session: TutorialSession | None = None  # a lesson in progress
         self.lesson_index = 0
+        self.tutorial_topic = ""  # the topic the lesson list shows; "" for All topics
         self.tutorial_mode: TutorialMode = "guide"
         self.saved_before_lesson: dict[str, object] | None = None
         self.demo_run = 0  # bumped to stop a Show me playback
@@ -1137,14 +1139,31 @@ class ScientificApp:
             pane.container.border = ft.Border.all(1, theme.chip_edge)
             pane.container.border_radius = 10
 
+        def text(value: str, size: float) -> ft.Text:
+            # The keypad's fonts, so a face such as S⇔D draws as it does on its key: the
+            # default font lacks ⇔, and the browser's own fallback for it is a font CASSim
+            # does not ship (Simon, 2026-12-16).
+            return ft.Text(
+                value,
+                size=size,
+                weight=ft.FontWeight.W_600,
+                color=theme.key_text,
+                no_wrap=True,
+                style=ft.TextStyle(
+                    font_family_fallback=FALLBACK, height=1.0 if size < LOG_KEY else None
+                ),
+            )
+
         def cap(face: str) -> ft.Control:
-            return ft.Container(
-                ft.Text(face, size=LOG_KEY, weight=ft.FontWeight.W_600, color=theme.key_text),
+            chip = ft.Container(
+                boxed(face, text, LOG_KEY, theme.key_text) or text(face, LOG_KEY),
                 padding=ft.Padding.symmetric(horizontal=8, vertical=3),
                 bgcolor=theme.key,
                 border=ft.Border.all(1, theme.chip_edge),
                 border_radius=5,
             )
+            # one node per key, read as its face (a boxed face is drawn in parts)
+            return ft.Semantics(content=chip, label=face, container=True, exclude_semantics=True)
 
         lines = [line for line in self.keylog.lines if line]
         self.log_lines.controls = [
@@ -1558,7 +1577,8 @@ class ScientificApp:
         if key is not None:
             self.pressed_faces.append(key.face)
         self.keylog.press(
-            key.face if key is not None else " ".join(produced), ends_line=k.EQ in produced
+            key.face if key is not None else " ".join(map(face_of, produced)),
+            ends_line=k.EQ in produced,
         )
         for canonical in produced:
             self.state.press(canonical)
@@ -1715,21 +1735,25 @@ class ScientificApp:
             self.panel.border_radius = 12
             _safe_update(self.panel)
             return
+        lessons = self.listed
+        if self.lesson not in lessons:  # another calculator's lessons, or a topic just chosen
+            self.lesson_index = self.lessons.index(lessons[0])
         lesson = self.lesson
+        picker_width = self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32
         picker = ft.Dropdown(
             value=lesson.id,
             options=[
                 ft.DropdownOption(
                     key=item.id,
                     text=("✓ " if item.key in self.completed else "")
-                    + f"{item.category}: {item.title}",
+                    + f"{item.topic}: {item.title}",
                     # the bundled symbols font draws ✓ (Android's own fallback drew a box)
                     style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=FALLBACK)),
                 )
                 for item in lessons
             ],
             on_select=self._pick_lesson,
-            width=self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32,
+            width=picker_width,
             dense=True,
             disabled=self.session is not None,
             text_style=ft.TextStyle(color=skin.panel_text, size=13, font_family_fallback=FALLBACK),
@@ -1765,6 +1789,7 @@ class ScientificApp:
                 ],
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
+            *self._topic_picker(picker_width),
             picker,
             modes,
         ]
@@ -1973,6 +1998,48 @@ class ScientificApp:
         self.tutorial_mode = mode
         self.feedback = ""
         self._draw_panel()
+
+    def _topic_picker(self, width: float) -> list[ft.Control]:
+        """The topic choice above the lesson list, as in Noether and Cauchy: All topics, then
+        each topic this calculator has lessons in (none when it has one topic)."""
+        topics = topics_in(self.lessons)
+        if len(topics) < 2:  # noqa: PLR2004 (one topic is no choice)
+            return []
+        chosen = self.tutorial_topic if self.tutorial_topic in topics else ALL_TOPICS
+        return [
+            ft.Dropdown(
+                value=chosen,
+                options=[ft.DropdownOption(key=t, text=t) for t in (ALL_TOPICS, *topics)],
+                on_select=lambda event: self.set_topic(
+                    "" if event.control.value in (None, ALL_TOPICS) else str(event.control.value)
+                ),
+                width=width,
+                dense=True,
+                disabled=self.session is not None,
+                leading_icon=ft.Icon(ft.Icons.FILTER_LIST, size=16, color=self.skin.panel_muted),
+                tooltip="Topic",
+                text_style=ft.TextStyle(color=self.skin.panel_text, size=13),
+                data="topic",
+            )
+        ]
+
+    def set_topic(self, topic: str) -> None:
+        """The topic choice: the list shows that topic's lessons. The lesson open stays if it
+        is in the topic, else the topic's first lesson is picked. Kept with the preferences."""
+        if self.session is not None:
+            return
+        self.tutorial_topic = topic if topic in topics_in(self.lessons) else ""
+        listed = self.listed
+        if self.lesson not in listed:
+            self.lesson_index = self.lessons.index(listed[0])
+        self.feedback = ""
+        self._draw_panel()
+        self._save_prefs()
+
+    @property
+    def listed(self) -> tuple[Lesson, ...]:
+        """The lessons the list shows: the chosen topic's, or all of them for All topics."""
+        return in_topic(self.lessons, self.tutorial_topic)
 
     def _pick_lesson(self, event: ft.Event[ft.Dropdown]) -> None:
         value = event.control.value
@@ -2192,13 +2259,7 @@ class ScientificApp:
             self.shell.save_appearance(Appearance(old))
         if prefs.get("layout") in LAYOUTS_BY_ID:
             self.layout = self.shown_layout = LAYOUTS_BY_ID[prefs["layout"]]
-        done = prefs.get("completed")
-        if isinstance(done, list):
-            self.completed = {item for item in done if isinstance(item, str)}
-        if isinstance(prefs.get("panel"), bool):
-            self.panel_open = prefs["panel"]
-        if prefs.get("speed") in SPEEDS:
-            self.speed = prefs["speed"]
+        self._load_tutorial_prefs(prefs)
         if isinstance(prefs.get("table"), bool):
             self.extra_table = prefs["table"]
         if isinstance(prefs.get("hyp_names"), bool):
@@ -2222,6 +2283,20 @@ class ScientificApp:
         self.extra_table = on
         if not on:
             self.state.leave_table()
+
+    def _load_tutorial_prefs(self, prefs: dict[str, object]) -> None:
+        """Tutorials as they were left: the lessons finished, the panel on or off, Show me's
+        speed and the topic chosen."""
+        done = prefs.get("completed")
+        if isinstance(done, list):
+            self.completed = {item for item in done if isinstance(item, str)}
+        panel, speed, topic = (prefs.get(name) for name in ("panel", "speed", "topic"))
+        if isinstance(panel, bool):
+            self.panel_open = panel
+        if isinstance(speed, int | float) and speed in SPEEDS:
+            self.speed = float(speed)
+        if isinstance(topic, str):
+            self.tutorial_topic = topic
 
     def _load_side_prefs(self, prefs: dict[str, object]) -> None:
         """Computer view's second column as it was left: which panes show, and their sizes."""
@@ -2252,6 +2327,7 @@ class ScientificApp:
                     "completed": sorted(self.completed),
                     "panel": self.panel_open,
                     "speed": self.speed,
+                    "topic": self.tutorial_topic,
                     "table": self.extra_table,
                     "hyp_names": self.hyp_names,
                     "standard_errors": self.standard_errors,
