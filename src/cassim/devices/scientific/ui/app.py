@@ -48,6 +48,7 @@ from cassim.app.sizes import (
     repick_view,
     starting_view,
 )
+from cassim.app.system_bars import steady_resize
 from cassim.app.theme import DEFAULT_THEME, INK_ON_DARK, INK_ON_LIGHT
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
@@ -1271,7 +1272,7 @@ class ScientificApp:
         self.page.fonts = {**(self.page.fonts or {}), **FONTS}
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_keyboard
-        self.page.on_resize = lambda _: self.on_resize()
+        self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.shell.changed = self.on_bridge
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)

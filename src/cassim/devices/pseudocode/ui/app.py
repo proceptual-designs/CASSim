@@ -33,6 +33,7 @@ from cassim.app.sizes import (
     repick_view,
     starting_view,
 )
+from cassim.app.system_bars import steady_resize
 from cassim.app.theme import DARK, Theme
 from cassim.devices.pseudocode.file_header import (
     FileSettings,
@@ -729,7 +730,7 @@ class CodeApp:
         self.landscape = is_landscape(self.page.width, self.page.height)
         self.page.title = f"{about.product_name()} Pseudocode & Python"
         self.page.padding = 8
-        self.page.on_resize = self.on_resize
+        self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
         self.page.add(self.root)
         error = await self.shell.load_appearance()

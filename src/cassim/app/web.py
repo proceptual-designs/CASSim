@@ -139,6 +139,9 @@ class Bridge:
         self.can_fullscreen = False
         self.in_fullscreen = False  # the page is fullscreen now, so the menu offers to leave it
         self.installed = False  # running as the installed app, so the menu offers Uninstall
+        # the installed app shown fullscreen by its manifest: a swipe shows the system bars for
+        # a moment (`cassim.app.system_bars`)
+        self.fullscreen_display = False
         self.touch = False  # the main pointer is a finger: a phone or tablet
         self.safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)
         self.offline_state = "checking"
@@ -167,6 +170,7 @@ class Bridge:
             self.can_fullscreen = bool(event.data.fullscreen)
             self.in_fullscreen = bool(event.data.inFullscreen)
             self.installed = bool(event.data.installed)
+            self.fullscreen_display = bool(getattr(event.data, "fullscreenDisplay", False))
             self.touch = bool(getattr(event.data, "touch", False))
             inset = event.data.safeArea
             self.safe_area = (

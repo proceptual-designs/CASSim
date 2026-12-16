@@ -38,6 +38,7 @@ from cassim.app.repaint import repaint_boundary
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import is_landscape, page_is_phone, repick_view, route_view
+from cassim.app.system_bars import steady_resize
 from cassim.core.results import VariableInfo
 from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
@@ -372,7 +373,7 @@ class App:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = self.on_key
-        page.on_resize = self.on_resize
+        page.on_resize = steady_resize(page, self.on_resize, self.shell)
         page.on_app_lifecycle_state_change = self.on_lifecycle
         # Pick the view before the first draw, so the page never shows one view and then swaps
         await self.recover_system()

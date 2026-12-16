@@ -61,6 +61,7 @@ from cassim.app.press import pressable
 from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
+from cassim.app.system_bars import steady_resize
 from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -3677,7 +3678,7 @@ class ClassPadApp:
         self.page.title = f"{about.product_name()} Cauchy"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
-        self.page.on_resize = lambda _: self._resized()
+        self.page.on_resize = steady_resize(self.page, self._resized, self.shell)
         error = await self.shell.load_appearance()
         self.page.controls.clear()
         self.page.add(self.root)

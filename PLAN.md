@@ -84,7 +84,8 @@ cassim/
                             Save As on documents kept by name in the app's storage, for any device, decision 0033);
                             sizes.py (phone, narrow, dialog width and touch sizes, SDD-15 8.2); panes.py (boxed
                             panes that collapse, resize and hide: Pseudocode, Scientific); back.py (Back on a phone and the
-                            browser's: closes the topmost thing, then Home, SDD-15 8.5);
+                            browser's: closes the topmost thing, then Home, SDD-15 8.5); system_bars.py (no
+                            relayout for a phone's system bars shown for a moment, SDD-15 8.5);
                             web.py, about.py, theme.py,
                             keyboard.py, assets
   src/cassim/devices/        one plug-in package per calculator (decision 0032): the Device interface, the table of sites,
