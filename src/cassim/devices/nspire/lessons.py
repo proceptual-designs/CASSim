@@ -373,15 +373,49 @@ def _close(a: float, b: float, tolerance: float = _TOLERANCE) -> bool:
     return math.isclose(a, b, rel_tol=tolerance, abs_tol=tolerance)
 
 
+# What a product may be written without its `×` before: `2ⅈ` is `2·ⅈ`, `3π`, `2(x+1)` (Pixel
+# 6, 2026-12-17: Modulus, conjugate and reciprocal refused `1−2ⅈ`, typed as its words say)
+_IMPLIED_AFTER = frozenset("0123456789.)ⅈπⅇ")
+_IMPLIED_BEFORE = frozenset("ⅈπⅇ(√")
+
+
+def _implied(text: str, at: int) -> bool:
+    """Whether `text[at]` is a `*` that could be left out: a number or `)` before it, and ⅈ,
+    π, ⅇ, `(` or `√` after it."""
+    return (
+        0 < at < len(text) - 1
+        and text[at] == "*"
+        and text[at - 1] in _IMPLIED_AFTER
+        and text[at + 1] in _IMPLIED_BEFORE
+    )
+
+
+def without_implied(text: str) -> str:
+    """`text` (read by `plain`) with every `*` that could be left out left out."""
+    text = plain(text)
+    return "".join(char for at, char in enumerate(text) if not _implied(text, at))
+
+
 def read_along(before: str, wanted: str) -> int | None:
     """How many of `wanted`'s characters (read by `plain`) the text before the cursor already
     has, or None when it has left the route. A bracket the line has and `wanted` does not is a
-    template's own (a power is `x^(2)` on the line, `x^2` in a lesson) and is read past."""
-    want = plain(wanted)
+    template's own (a power is `x^(2)` on the line, `x^2` in a lesson) and is read past. A `×`
+    that `wanted` has before ⅈ or π may be left out, and one it leaves out may be typed."""
+    want, have = plain(wanted), plain(before)
     count = 0
-    for char in plain(before):
+    for at, char in enumerate(have):
         if count < len(want) and char == want[count]:
             count += 1
+        elif _implied(want, count) and char == want[count + 1]:
+            count += 2  # `2ⅈ` for `2*ⅈ`
+        elif (
+            char == "*"
+            and 0 < count < len(want)
+            and want[count - 1] in _IMPLIED_AFTER
+            and want[count] in _IMPLIED_BEFORE
+            and have[at + 1 : at + 2] in ("", want[count])
+        ):
+            continue  # `2*ⅈ` for `2ⅈ`, or its `×` just typed
         elif char not in "()":
             return None
     return count
@@ -769,7 +803,7 @@ class LessonRun:
 
     def same_entry(self, got: str, wanted: str) -> bool:
         """The same text, or the same expression once both are read (`2x` and `2*x`)."""
-        if same_entry(got, wanted):
+        if same_entry(got, wanted) or without_implied(got) == without_implied(wanted):
             return True
         try:
             return normal_form(parse_expression(plain(got))) == normal_form(
@@ -960,6 +994,18 @@ class LessonRun:
             or self._binding == _CASSIM_MENU  # CASSim's own menu is outside the gate
             or self._bound_tap()
             or self._slider_move()
+            or self._over_closer()
+        )
+
+    def _over_closer(self) -> bool:
+        """A closing bracket typed over the one the line already has after the cursor (the
+        pair of a typed `(`, which the editor steps over): it changes nothing, and refusing it
+        after `f1(6` said "try enter" (Pixel 6, 2026-12-17, Fit a line to two lists)."""
+        binding = self._binding
+        return (
+            binding.action == "insert"
+            and binding.arg in (")", "]", "}")
+            and plain(self.after_cursor()).startswith(binding.arg)
         )
 
     def _slider_move(self) -> bool:
