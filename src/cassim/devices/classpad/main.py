@@ -28,6 +28,7 @@ from cassim.device.engine import (
 )
 from cassim.devices.classpad import sequences
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.dialect.syntax import closed
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -217,8 +218,9 @@ class MainArea:
     ) -> Pair:
         """Calculate a new entry at the end of the history; `line` if typed with Line on. With
         `refused`, one that fails is not added (`IN_HISTORY_ERRORS` aside): the device shows
-        the error and leaves the entry line as it was."""
-        pair = Pair(entry, line=line)
+        the error and leaves the entry line as it was. The history keeps the entry with the
+        brackets EXE closed (`factor(22/35` is `factor(22/35)`), so it is drawn as maths."""
+        pair = Pair(closed(entry), line=line)
         pair.show(await calculator.evaluate(entry))
         if refused and pair.error is not None and pair.error not in IN_HISTORY_ERRORS:
             return pair
@@ -237,7 +239,7 @@ class MainArea:
         `progress` hears each index as its result arrives. `ans` starts as the result of the
         entry above it: its stored result, not its entry run again (that would repeat its stores
         and read a leading operator as `ans` from the end of the history)."""
-        self.pairs[index].entry = entry
+        self.pairs[index].entry = closed(entry)
         above = [pair for pair in self.pairs[:index] if pair.error is None and pair.full]
         # Bracketed, so a result such as `-2` is not taken as `ans-2` (the ans start rule).
         await calculator.set_ans(f"({above[-1].full})" if above else None)

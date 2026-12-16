@@ -185,7 +185,7 @@ def test_math1s_logarithm_and_nth_root_templates() -> None:
     key(app, "Arrow Right", "8", "Enter")
     assert last(app) == ("root(8,3)", "2")
     tap(app, "log₁₀(■)", "1", "0", "0", "EXE")  # it types log(10, (check 2, K3)
-    assert last(app) == ("log(10,100", "2")  # the bracket left open is closed
+    assert last(app) == ("log(10,100)", "2")  # the bracket left open is closed, and shown so
     tap(app, "|■|", "(−)", "3", "EXE")
     assert last(app) == ("abs(−3)", "3")
 
@@ -870,3 +870,17 @@ def test_the_fourier_transform_of_a_sine_is_two_deltas_in_complex_mode() -> None
     app.tap_tool("Real")  # to Cplx
     type_entry(app, "fourier(sin(x),x,w,1)")
     assert last(app)[1] == "-ⅈ*π*delta(w-1)+ⅈ*π*delta(w+1)"
+
+
+def test_the_2d_line_left_open_is_shown_closed_and_drawn_as_maths() -> None:
+    """FR-CPD-001 (Simon on a Pixel 6): `factor(22/35` typed on the 2D line, then EXE, is
+    calculated and the history shows `factor(22/35)` drawn as maths, not as plain text."""
+    app = started(line=False)
+    key(app, *"factor(22/35", "Enter")
+    entry, text = last(app)
+    assert entry == "factor(22/35)"
+    assert text
+    assert app.area.pairs[-1].error is None
+    assert result_row(entry, CLASSPAD.name) is not None
+    drawn = app._typed(app.area.pairs[-1], 14, 18)
+    assert not isinstance(drawn, ft.Text)
