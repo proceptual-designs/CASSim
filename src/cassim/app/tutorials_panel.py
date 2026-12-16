@@ -16,7 +16,7 @@ import asyncio
 import contextlib
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import flet as ft
 
@@ -86,6 +86,20 @@ class Actions:
     import_tutorial: Callable[[], None] | None = None
     remove: Callable[[str], None] | None = None  # by lesson id
     topic: Callable[[str], None] | None = None  # the topic chosen ("" for All topics)
+
+
+class Followed(Protocol):
+    """What the box over a device reads of the lesson open: a `Session`, or a device's own
+    session seen through these three (the Scientific app's)."""
+
+    @property
+    def step(self) -> int: ...  # the step being done; the number of steps when finished
+
+    @property
+    def finished(self) -> bool: ...
+
+    @property
+    def mode(self) -> Mode: ...
 
 
 @dataclass
@@ -651,7 +665,7 @@ class Frame:
         self._screen_busy = False  # a menu or dialog on the device's screen
         self._clear = 0.0  # the room under it, down to the screen's foot (`screen_busy`)
         self._back_after = False  # the box stepped aside for it, and comes back after
-        self.session: Session | None = None  # the lesson open, from `follow`
+        self.session: Followed | None = None  # the lesson open, from `follow`
         self._seen_step = 0  # the step the student last saw, or pressed a key in
         self._hint: tuple[str, str] = ("", "")  # a refused act, said on the tab for a moment
         self._hints = 0  # bumped with each hint, so an old one's timer leaves a new one alone
@@ -731,7 +745,7 @@ class Frame:
 
     # -- a lesson over the device -------------------------------------------------------------
 
-    def follow(self, session: Session | None) -> None:
+    def follow(self, session: Followed | None) -> None:
         """The lesson open now (None for none), told with every drawing. A new session (a start,
         Back, Restart) starts with nothing to say on the tab."""
         if session is not self.session:

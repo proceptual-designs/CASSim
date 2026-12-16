@@ -281,13 +281,13 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 12 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-TUT-001 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py` and 6 more |
+| FR-TUT-001 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py` and 7 more |
 | FR-TUT-002 | Must | `tests/devices/nspire/test_nspire_lessons.py`, `tests/devices/scientific/test_scientific_layouts.py`, `tests/devices/scientific/test_scientific_tutorials.py` and 1 more |
-| FR-TUT-003 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 5 more |
+| FR-TUT-003 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 6 more |
 | FR-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 4 more |
-| FR-TUT-005 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 6 more |
+| FR-TUT-005 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 7 more |
 | FR-TUT-006 | Must | `tests/device/test_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py`, `tests/devices/scientific/test_scientific_tutorials.py` |
-| FR-TUT-007 | Should | `tests/app/test_back.py`, `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py` and 2 more |
+| FR-TUT-007 | Should | `tests/app/test_back.py`, `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py` and 4 more |
 | FR-TUT-008 | Should | `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-TUT-010 | Should | `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py`, `tests/devices/classpad/test_classpad_lessons.py` and 1 more |
 | FR-TUT-011 | Should | `tests/app/test_my_tutorials.py`, `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py` and 2 more |

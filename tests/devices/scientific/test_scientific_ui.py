@@ -799,7 +799,8 @@ def mark(item: Any) -> str:
 
 def test_a_phone_hides_the_tutorials_and_fills_the_screen() -> None:
     """On a phone the tutorials start hidden (whatever was saved), the calculator fills the
-    width and its keys grow to use the height; CASSim ▸ Show tutorials brings them back below."""
+    width and its keys grow to use the height; CASSim ▸ Tutorials brings them back in the box
+    over the calculator, which keeps its size."""
     store = {"prefs": json.dumps({"panel": True})}
     app, shell, page = started(FakePage(390, 844), store=store)
     assert app.phone
@@ -810,10 +811,12 @@ def test_a_phone_hides_the_tutorials_and_fills_the_screen() -> None:
     assert not app.angle_chip.visible
     assert not app.panel_button.visible
     assert mark(menu_item(app, "Tutorials")) == ""  # SDD-15 section 6: ✓ when shown
+    stretch = app.stretch
     menu_item(app, "Tutorials").on_click(None)
     assert app.panel_open
-    assert app.panel.visible
-    assert app.stretch == 1.0  # room for the tutorials below the calculator
+    assert not app.panel.visible  # not below the calculator: over it
+    assert app.lesson_box.visible
+    assert app.stretch == stretch  # the calculator keeps the whole screen
     assert mark(menu_item(app, "Tutorials")) == "✓"
     assert json.loads(shell.store["prefs"])["panel"] is True  # a phone keeps the saved choice
     page.drop_tasks()
@@ -1172,18 +1175,27 @@ def test_a_phone_opens_in_handheld_upright_and_tablet_on_its_side() -> None:
         page.drop_tasks()
 
 
-def test_tablet_keeps_the_tutorials_beside_and_handheld_puts_them_below() -> None:
-    """FR-TUT-007, SDD-15 section 8.1: in the same window, the view decides where the
-    tutorials go."""
-    app, _, page = started(FakePage(1000, 700))
+@pytest.mark.parametrize("size", [(1280, 800), (1024, 768), (1000, 700)])
+def test_tablet_and_handheld_keep_the_tutorials_beside_in_a_large_window(
+    size: tuple[int, int],
+) -> None:
+    """FR-TUT-007, SDD-15 section 8.1 (Simon, 2026-12-17): in a tablet's or a computer's
+    window, Handheld view has the tutorials beside the calculator, as Tablet view does and as
+    Noether's and Cauchy's Handheld views do; the calculator is as large as in Tablet view."""
+    app, _, page = started(FakePage(*size))
     app.set_view("tablet")
     assert app.body.wrap is False
     assert app.panel.width == PANEL_WIDTH
-    beside = app.scale
+    tablet = app.scale
     app.set_view("handheld")
-    assert app.body.wrap is True
-    assert app.panel.width > PANEL_WIDTH  # as wide as the window, so it wraps below
-    assert app.scale >= beside  # the calculator no longer shares the width
+    assert not app.over
+    assert not app.lesson_box.visible
+    assert app.body.wrap is False
+    assert app.body.controls == [app.calculator_box.control, app.panel]
+    assert app.panel.visible
+    assert app.panel.width == PANEL_WIDTH
+    assert app.scale == pytest.approx(tablet)
+    assert app.scale >= 0.9  # not shrunk badly
     page.drop_tasks()
 
 
