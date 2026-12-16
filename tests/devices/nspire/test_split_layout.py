@@ -1,4 +1,4 @@
-# Requirements traced here: NFR-PORT-003, FR-DEV-003
+# Requirements traced here: NFR-PORT-003, FR-DEV-003, FR-TUT-001
 """The Noether with its screen and keys apart (SDD-15 section 8.7): either side of a foldable's
 fold, and on a phone on its side."""
 
@@ -115,3 +115,23 @@ def test_the_split_goes_when_the_device_is_flat_again() -> None:
     app.arrange()
     assert app.split is None
     assert app.state.mode is Mode.TABLET
+
+
+def test_tutorials_on_a_fold_keep_handheld_view_with_the_lesson_over_the_screen() -> None:
+    """FR-TUT-001: Tutorials allows only Handheld view, and a fold's split does not turn it to
+    Tablet (as on the Cauchy); the lesson still goes over the screen's part (SDD-15 section
+    8.7). Off again, the view before comes back."""
+    app, _ = handheld_app(1100, 800)
+    app.state.system.start_mode = None  # nothing saved
+    with_segments(app, BOOK)
+    app.arrange()
+    assert app.state.mode is Mode.TABLET  # the fold's split
+    app.tutorials.toggle()
+    assert app.state.mode is Mode.HANDHELD
+    assert app.split is not None
+    assert app.split.fold
+    app.arrange()  # a resize, or the page's report
+    assert app.state.mode is Mode.HANDHELD
+    app.tutorials.toggle()
+    assert app.state.mode is Mode.TABLET
+    assert app.split is not None
