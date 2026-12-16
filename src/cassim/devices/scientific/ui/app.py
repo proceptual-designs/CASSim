@@ -145,6 +145,7 @@ LEGEND_ADVANCE = 0.62  # a generous average character width of the legend font, 
 READABLE = 400.0
 MOST_ROWS = 2
 OVER_MARGIN = 4.0  # px between the box and the window's edge, as the calculator's
+HANDHELD_BESIDE = 760.0  # px of window width from which Handheld view has the tutorials beside
 
 
 def display_beside(choice: str, view: str, stacked_key: float) -> bool:
@@ -1608,7 +1609,11 @@ class ScientificApp:
         """Scale the calculator so all of it fits the window (FR-FX-DSP-001). On a phone it fills
         the width and its keys grow to use the height, unless the tutorials are open below it."""
         area = self._place()
-        self.over = self.view == HANDHELD and self.phone and self.aside is None and not self.beside
+        # Handheld view: the tutorials beside the calculator in a window of at least
+        # `HANDHELD_BESIDE` px, as Noether's and Cauchy's are; on a phone or in a narrower
+        # window, in the box over it (Simon, 2026-12-17)
+        narrow = self.phone or (self.page.width or 0) < HANDHELD_BESIDE
+        self.over = self.view == HANDHELD and narrow and self.aside is None and not self.beside
         self._show_box()
         if self._fit_beside(area):
             return
@@ -1620,7 +1625,9 @@ class ScientificApp:
         room = page_h - bar - (12 if phone else 32)
         tall = room / self.layout_height()
         # the tutorials take room across (not from a foldable's other segment)
-        beside = self.view == TABLET and self.panel_open and self.aside is None
+        beside = (
+            self.view in (TABLET, HANDHELD) and not self.over and self.panel_open and not self.aside
+        )
         panel_w = min(PANEL_WIDTH, page_w - margin)
         # Computer: the second column (larger display, key press history) when there is room
         side = (
@@ -1653,9 +1660,9 @@ class ScientificApp:
             room_w = page_w - margin - BASE_WIDTH * scale - BODY_GAP - POINTER_TARGET - 24
             self._place_side(min(room_w, self.side_width or SIDE_WIDTH), room)
         elif self.over:
-            self._place_over(page_w, page_h)
+            self._place_over(page_w, page_h, phone=phone)
         else:
-            self._place_panel(page_w - margin if self.view == HANDHELD else panel_w)
+            self._place_panel(panel_w)
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
         self._phone_bar(phone=phone)
         if self.main_column.controls != [self.top_bar, self.content]:
@@ -1665,15 +1672,16 @@ class ScientificApp:
         _safe_update(self.root if reshaped else self.body)
 
     def _place_panel(self, width: float) -> None:
-        """Tablet: the tutorials always beside the calculator; Handheld: always below, `width`
-        wide; on a foldable, in its other segment (Computer view's column is `_place_side`)."""
+        """Tablet, and Handheld in a window wide enough: the tutorials beside the calculator,
+        `width` wide; on a foldable, in its other segment (Computer view's column is
+        `_place_side`; Handheld view in a narrow window and on a phone, `_place_over`)."""
         if self.aside is not None:
             self.body.controls = [self.calculator_box.control]
             if self.panel_open:
                 self._place_aside(self.aside)
             return
         self.body.controls = [self.calculator_box.control, self.panel]
-        self.body.wrap = self.view != TABLET
+        self.body.wrap = False
         self.body.spacing = BODY_GAP
         self.panel.width = width
 
@@ -1686,22 +1694,23 @@ class ScientificApp:
             _safe_update(self.lesson_box.box)
             _safe_update(self.lesson_box.tab)
 
-    def _place_over(self, width: float, height: float) -> None:
-        """Handheld view on a phone: the calculator keeps the whole room and the Tutorials box
-        goes over it, from the top of the calculator down over its display and its top keys
-        (`over_cover`), as wide as the calculator."""
+    def _place_over(self, width: float, height: float, *, phone: bool) -> None:
+        """Handheld view on a phone or in a narrow window: the calculator keeps the whole room
+        and the Tutorials box goes over it, from the top of the calculator down over its
+        display and its top keys (`over_cover`), as wide as the calculator and over it."""
         self.body.controls = [self.calculator_box.control]
         self.body.wrap = True
         self.body.spacing = BODY_GAP
-        top = (BAR_HEIGHT if self.menu_visible else 0) + 2  # the body's padding on a phone
+        top = (BAR_HEIGHT if self.menu_visible else 0) + (2 if phone else 12)  # the body's padding
+        across = min(width - 2 * OVER_MARGIN, BASE_WIDTH * self.scale)
         frame = self.lesson_box
         frame.place(
             beside=False,
-            width=width - 2 * OVER_MARGIN,
+            width=across,
             height=height - top - OVER_MARGIN,
             cover=self.over_cover(),
         )
-        frame.inset = (top, OVER_MARGIN)
+        frame.inset = (top, max(OVER_MARGIN, (width - frame.width) / 2))  # centred on it
 
     def _cover(self) -> tuple[float, int]:
         """How far the box over the calculator reaches down from the calculator's top, in px,

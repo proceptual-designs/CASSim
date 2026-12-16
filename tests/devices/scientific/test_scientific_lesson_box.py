@@ -83,8 +83,9 @@ def test_the_box_covers_the_display_and_the_top_keys(size: tuple[int, int], layo
     assert frame.visible
     assert frame.shown
     assert not frame.beside
-    assert frame.box.width == pytest.approx(min(width - 8, tutorials_panel.OVER_WIDTH))
-    assert frame.box.right == ui.OVER_MARGIN
+    drawn = ui.BASE_WIDTH * app.scale
+    assert frame.box.width == pytest.approx(min(width - 8, drawn, tutorials_panel.OVER_WIDTH))
+    assert frame.box.right == pytest.approx(max(ui.OVER_MARGIN, (width - frame.box.width) / 2))
     assert frame.box.top == ui.BAR_HEIGHT + 2
     s, t = app.scale, app.stretch
     display_foot = (14 + 18 + 6) * s + 112 * s * (1 + (t - 1) / 2)
@@ -276,8 +277,8 @@ def test_the_box_is_drawn_in_each_theme(name: str) -> None:
 
 
 def test_tablet_and_computer_views_keep_the_panel() -> None:
-    """FR-TUT-007: the box is for Handheld view on a phone; Tablet view (a phone on its side)
-    and a computer keep the panel beside or below the calculator."""
+    """FR-TUT-007: the box is for Handheld view on a phone or in a narrow window; Tablet view
+    (a phone on its side) and a computer keep the panel beside or below the calculator."""
     for size in ((915, 412), (1366, 650)):
         app, _, page = started(FakePage(*size))
         if not app.panel_open:
@@ -286,3 +287,19 @@ def test_tablet_and_computer_views_keep_the_panel() -> None:
         assert not app.lesson_box.visible
         assert app.panel.visible
         page.drop_tasks()
+
+
+def test_a_narrow_window_has_the_box_over_the_calculator() -> None:
+    """FR-TUT-007: Handheld view in a window narrower than 760 px that is not a phone has the
+    box over the calculator, as Noether's does: as wide as the calculator and over it."""
+    app, _, page = started(FakePage(700, 1000))
+    assert not app.phone
+    app.set_view("handheld")
+    assert app.over
+    assert app.lesson_box.visible
+    drawn = ui.BASE_WIDTH * app.scale
+    box = app.lesson_box.box
+    assert box.width == pytest.approx(min(drawn, tutorials_panel.OVER_WIDTH))
+    assert box.right == pytest.approx((700 - box.width) / 2)  # centred on the calculator
+    assert app.lesson_box.box.top == ui.BAR_HEIGHT + 12
+    page.drop_tasks()

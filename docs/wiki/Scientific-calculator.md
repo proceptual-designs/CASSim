@@ -101,7 +101,7 @@ The full-screen button at the right of the menu bar hides the bar for presenting
 
 ## Views
 
-**CASSim ▸ Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has the menu bar and chips, with the tutorials beside the calculator when there is room; Tablet always keeps the tutorials beside it; Handheld puts them below (on a phone, in a box over the calculator). **Start in**, in **CASSim ▸ Settings…**, chooses the view CASSim opens in.
+**CASSim ▸ Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has the menu bar and chips, with the tutorials beside the calculator when there is room; Tablet always keeps the tutorials beside it; Handheld puts them beside the calculator too in a large window, and in a box over the calculator on a phone or in a narrow window. **Start in**, in **CASSim ▸ Settings…**, chooses the view CASSim opens in.
 
 ## On a phone
 
