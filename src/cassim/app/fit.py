@@ -80,6 +80,14 @@ def reported(offers: object) -> tuple[object, ...]:
     resize; an app lays itself out again for a report only when this has changed, and leaves
     the size to its resize handler, so a resize the handler scaled or held back (the system
     bars, `cassim.app.system_bars`) is not laid out again by the report that follows it."""
-    names = ("installable", "standalone", "in_fullscreen", "installed", "touch", "safe_area")
+    names = (
+        "installable",
+        "standalone",
+        "in_fullscreen",
+        "installed",
+        "touch",
+        "safe_area",
+        "segments",  # a fold can change them with no resize (`cassim.app.fold`)
+    )
     attention = getattr(offers, "needs_attention", False)
     return (*(getattr(offers, name, None) for name in names), attention)

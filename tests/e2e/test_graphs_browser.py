@@ -1,5 +1,6 @@
 """FR-GRAPH-001: function entry compiles through the browser engine worker."""
 
+import time
 from pathlib import Path
 
 import pytest
@@ -143,9 +144,38 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
     app.press("ArrowRight")
     app.press("Enter")
     expect(app.page.get_by_text("Plotting…")).to_be_hidden(timeout=30000)
-    for key in ("F2", "5", "1", *("Right",) * 5, "Enter", "Escape"):  # a traced point at (1, 1)
+    # A traced point at (1, 1). On a loaded machine the spare engine (a second Pyodide worker,
+    # booted a few seconds after the first: decision 0053) took the trace's keys' time: they
+    # reached the app late, all at once after its `ENGINE READY`, or not at all, and with fixed
+    # pauses no point was made (the arm's cursor showed where it should be). So the trace waits
+    # for the spare, where there is one (not an error if none comes), and each key waits for
+    # what it did: the menu it opens, or the `CASSIM: TRACE` line (the traced x and the points
+    # kept) it leads to.
+    end = time.monotonic() + 60
+    while app.logs.count("CASSIM: ENGINE READY") < 2 and time.monotonic() < end:
+        app.page.wait_for_timeout(100)
+    app.press("F2")
+    expect(app.page.get_by_text("Analyze graph").first).to_be_visible(timeout=150000)
+    app.press("5")
+    expect(app.page.get_by_role("button", name="1 Graph trace", exact=True)).to_be_visible(
+        timeout=150000
+    )
+
+    def trace_key(key: str, line: str) -> None:
+        """Press `key` once (a late key is not lost) and wait for `CASSIM: TRACE <line>`."""
+        before = len(app.logs)
         app.press(key)
-        app.page.wait_for_timeout(600)
+        app.wait(lambda: f"CASSIM: TRACE {line}" in app.logs[before:], f"TRACE {line}")
+
+    trace_key("1", "0 points=0")
+    for x in ("0.2", "0.4", "0.6", "0.8", "1"):
+        trace_key("Right", f"{x} points=0")
+    trace_key("Enter", "1 points=1")
+    app.until(
+        lambda: app.press("Escape"),
+        lambda: "CASSIM: TRACE off points=1" in app.logs,
+        "the trace's end",
+    )
     app.page.wait_for_timeout(1500)  # the point is drawn on the plot, not in the page's text
     app.page.evaluate("""() => {
       window.contextResults = [];

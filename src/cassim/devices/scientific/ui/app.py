@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim import devices
-from cassim.app import about
+from cassim.app import about, fold
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
     PLAIN_BAR,
@@ -45,8 +45,10 @@ from cassim.app.sizes import (
     VIEWS,
     dialog_width,
     is_landscape,
+    is_phone,
     page_is_phone,
     repick_view,
+    route_view,
     starting_view,
 )
 from cassim.app.system_bars import steady_resize
@@ -98,7 +100,27 @@ MAX_SCALE = 1.3
 # On a phone (`cassim.app.sizes`) the calculator fills the screen, its keys grow to use the
 # height, and the tutorials start hidden.
 PHONE_MAX_SCALE = 2.0
+# A split (`cassim.app.fold`): the title and display on their own body at scale 1 (the title
+# 18, a gap of 6, the display 112, the body's padding 28), and what they and their gaps take
+# of `layout_height` (the title, display, the spacer of 4 and three gaps of 6)
+FACE_HEIGHT = 18 + 6 + 112 + 28
+DISPLAY_SHARE = 18 + 112 + 4 + 18
+SPLIT_MARGIN = 4  # px round each part
+SPLIT_FULL_BAR = 560.0  # the menu bar's width with every chip
 PHONE_MIN_SCALE = 0.4  # a landscape phone: smaller keys rather than a calculator cut off
+# Settings > Display beside the keys (Simon, 2026-12-16: "I'm not keen on having the screen next
+# to the keypad (unless the foldable is very small and has little vertical height)"). In Tablet
+# view, Automatic keeps the display above the keys unless that would make the digit keys
+# shorter than `BESIDE_BELOW` px. Stacked digit keys measured (`stacked_key`, the six
+# keypads): a phone on its side (915 by 412) 16 to 19 px; the 1100 by 390 half of a foldable in
+# its laptop posture 15 to 17 px, an 884 by 532 half 22 to 25 px; a 540 by 800 half of a book
+# 34 to 39 px; a 1100 by 800 or 1280 by 800 tablet 33 to 38 px. Beside, a phone on its side
+# gets 25 px and the 1100 by 390 half 23 px (the fx-82).
+AUTOMATIC, ALWAYS, NEVER = "automatic", "always", "never"
+BESIDE_CHOICES = {AUTOMATIC: "Automatic", ALWAYS: "Always", NEVER: "Never"}
+BESIDE_BELOW = 30.0
+DIGIT_KEY = 34.0  # a digit key's height at scale 1, before a phone's stretch
+BESIDE_KEYS_SHARE = 0.5  # the display beside the keys: the keys take at most this of the width
 DIALOG_TEXT = 14  # a dialog's radio and switch labels
 MAX_STRETCH = 1.8  # how much taller the keys may grow on a phone
 SAVE_DELAY = 0.6
@@ -111,6 +133,20 @@ LEGEND_MIN = 6.5
 LEGEND_INSET = 2.0
 LEGEND_GAP = 3.0
 LEGEND_ADVANCE = 0.62  # a generous average character width of the legend font, in em
+
+
+def display_beside(choice: str, view: str, stacked_key: float) -> bool:
+    """Whether the display goes beside the keys (Settings > Display beside the keys): only in
+    Tablet view, which a foldable shows unless a view was picked; Always and Never as they
+    say; Automatic when the digit keys, stacked under the display, would be shorter than
+    `BESIDE_BELOW` px (`stacked_key`)."""
+    if view != TABLET:
+        return False
+    if choice == ALWAYS:
+        return True
+    if choice == NEVER:
+        return False
+    return stacked_key < BESIDE_BELOW
 
 
 def legend_font_size(shift: str, alpha: str, width: float, scale: float) -> float:
@@ -220,6 +256,7 @@ class ScientificApp:
         self.view = COMPUTER
         self.view_chosen = False
         self.start_view: str | None = None
+        self.beside_choice = AUTOMATIC  # Settings > Display beside the keys
         self.landscape: bool | None = None  # the window's shape at the last resize
         self.stretch = 1.0  # the keys' height over their width's, above 1 on a tall phone
         self.use_cutout = True  # an installed phone draws under its camera cutout unless avoided
@@ -483,14 +520,29 @@ class ScientificApp:
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
+        self._build_root()
+
+    def _build_root(self) -> None:
+        """The page: the bar above the calculator, in the whole room or in one segment of a
+        foldable (`area`), the Tutorials box in the other (`aside`) when there is one."""
+        # The display beside the keys (`_fit_beside`): the title and display in a box of their
+        # own, scaled to their column; the keys in `calculator_box`; the two on one body
+        self.display_face = ft.Container()
+        self.display_box = Fitted(self.display_face, BASE_WIDTH, FACE_HEIGHT)
+        self.beside = False  # the last layout put the display beside the keys
+        self.built_beside = False  # the calculator was built in two parts
+        self.split_said = ""  # the last `CASSIM: SPLIT` line printed
+        # Where the calculator goes, in the room the safe area leaves: all of it, or one
+        # segment of a foldable (`in_segment`), the other (`aside`) for the Tutorials box
+        self.area: fold.Rect = (0.0, 0.0, 1.0, 1.0)
+        self.aside: fold.Rect | None = None
+        self.in_segment = False
+        self.laid_area: tuple[object, ...] = ()  # what the last layout was built for
+        self.main_column = ft.Column([self.top_bar, self.content], expand=True, spacing=0)
+        self.main_frame = ft.Container(self.main_column, left=0, top=0, right=0, bottom=0)
+        self.aside_frame = ft.Container(visible=False, padding=SPLIT_MARGIN)
         self.root = ft.Container(
-            ft.Stack(
-                [
-                    ft.Column([self.top_bar, self.content], expand=True, spacing=0),
-                    self.restore_button,
-                ],
-                expand=True,
-            ),
+            ft.Stack([self.main_frame, self.aside_frame, self.restore_button], expand=True),
             expand=True,
         )
 
@@ -524,8 +576,10 @@ class ScientificApp:
         self.key_controls = {}
         self.legend_controls = {}
         inner = (BASE_WIDTH - 28) * s
+        apart = self.beside  # the display in its own column: never stretched
+        self.built_beside = apart
         self.lcd = ft.Container(
-            height=112 * s * (1 + (self.stretch - 1) / 2),
+            height=112 * s * (1 if apart else 1 + (self.stretch - 1) / 2),
             bgcolor=skin.lcd,
             border_radius=8 * s,
             border=ft.Border.all(3 * s, skin.lcd_edge),
@@ -587,6 +641,28 @@ class ScientificApp:
             blur_radius=14,
             color=ft.Colors.with_opacity(0.4, self.appearance.theme.shadow),
         )
+        if self.in_segment:
+            self.calculator.shadow = None  # a shadow would reach into the fold
+        if apart:  # the title and display in a column of their own, beside the keys
+            self.calculator.shadow = None
+            face = self.display_face
+            face.content = ft.Column(
+                [badge, self.lcd],
+                spacing=6 * s,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            face.width, face.padding = self.calculator.width, self.calculator.padding
+            for part in (face, self.calculator):  # the two are drawn on one body
+                part.bgcolor = part.border = part.border_radius = None
+            self.display_box.laid_out(BASE_WIDTH * s, FACE_HEIGHT * s)
+            self.calculator.content = ft.Column(
+                rows,
+                spacing=6 * s,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            self.calculator_box.laid_out(BASE_WIDTH * s, self.keys_height(s, self.stretch))
 
     def _colours(self, key: LKey) -> tuple[str, str]:  # noqa: PLR0911
         skin = self.skin
@@ -810,6 +886,12 @@ class ScientificApp:
     def calculator_height(self, scale: float, stretch: float) -> float:
         """The calculator's height in px at `scale`, its keys taller by `stretch`."""
         return (self.layout_height() + (stretch - 1) * self.key_height()) * scale
+
+    def keys_height(self, scale: float, stretch: float) -> float:
+        """The keys alone in px at `scale`, taller by `stretch` (a split: `cassim.app.fold`):
+        the calculator less its title, display and the gaps round them."""
+        faces = self.key_height() - 56  # the display's share of the stretch is not here
+        return (self.layout_height() - DISPLAY_SHARE + (stretch - 1) * faces) * scale
 
     def layout_height(self) -> float:
         """The calculator's height at scale 1 for the shown layout."""
@@ -1327,6 +1409,9 @@ class ScientificApp:
         self.page.add(self.root)
         # The route only (`#/scientific/debug`): a preview's host is named after its branch
         self.debug = "debug" in (getattr(self.page, "url", "") or "").partition("#")[2]
+        named = route_view(self.shell.route)  # `#/scientific/debug/handheld`: the tests' view
+        if named is not None and not (named == COMPUTER and self.phone):
+            self.view, self.view_chosen = named, True  # as if picked from the menu
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
@@ -1467,16 +1552,18 @@ class ScientificApp:
     def fit(self) -> None:
         """Scale the calculator so all of it fits the window (FR-FX-DSP-001). On a phone it fills
         the width and its keys grow to use the height, unless the tutorials are open below it."""
-        phone = self.phone
-        top, right, bottom, left = self._safe_area()
-        self.root.padding = ft.Padding.only(top=top, right=right, bottom=bottom, left=left)
-        page_w = float(getattr(self.page, "width", 0) or 1200) - left - right
-        page_h = float(getattr(self.page, "height", 0) or 800) - top - bottom
+        area = self._place()
+        if self._fit_beside(area):
+            return
+        _, _, page_w, page_h = self.area
+        # in one segment of a foldable: sized to it as on a phone, when the segment is one
+        phone = is_phone(page_w, page_h) if self.in_segment else self.phone
         bar = BAR_HEIGHT if self.menu_visible else 0
         margin = 8 if phone else 28
         room = page_h - bar - (12 if phone else 32)
         tall = room / self.layout_height()
-        beside = self.view == TABLET and self.panel_open  # the tutorials take room across
+        # the tutorials take room across (not from a foldable's other segment)
+        beside = self.view == TABLET and self.panel_open and self.aside is None
         panel_w = min(PANEL_WIDTH, page_w - margin)
         # Computer: the second column (larger display, key press history) when there is room
         side = (
@@ -1492,32 +1579,209 @@ class ScientificApp:
         smallest = PHONE_MIN_SCALE if phone else MIN_SCALE
         scale = max(smallest, min(PHONE_MAX_SCALE if phone else MAX_SCALE, tall, wide))
         stretch = 1.0
-        if phone and not self.panel_open:
+        if phone and (not self.panel_open or self.aside is not None):
             spare = room - self.layout_height() * scale
             stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
         changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
-        self.fitted = self._refit(scale, stretch)
+        reshaped = self.built_beside or area != self.laid_area  # built again, not scaled
+        changed = changed or reshaped
+        self.fitted = not reshaped and self._refit(scale, stretch)
+        self.laid_area = area
         if not self.fitted and (changed or not self.key_controls):
             self.scale, self.stretch = scale, stretch
             self._build_calculator()
         self.body_frame.padding = 2 if phone else 12
-        # Computer: the calculator, then a column with the larger display, the key press
-        # history and the tutorials; Tablet: the tutorials always beside; Handheld: always
-        # below, as wide as the window
         self.side_shown = side
         if side:
             room_w = page_w - margin - BASE_WIDTH * scale - BODY_GAP - POINTER_TARGET - 24
             self._place_side(min(room_w, self.side_width or SIDE_WIDTH), room)
         else:
-            self.body.controls = [self.calculator_box.control, self.panel]
-            self.body.wrap = self.view != TABLET
-            self.body.spacing = BODY_GAP
-            self.panel.width = page_w - margin if self.view == HANDHELD else panel_w
+            self._place_panel(page_w - margin if self.view == HANDHELD else panel_w)
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
         self._phone_bar(phone=phone)
+        if self.main_column.controls != [self.top_bar, self.content]:
+            self.main_column.controls = [self.top_bar, self.content]
         if not self.fitted:
             self.refresh()
-        _safe_update(self.body)
+        _safe_update(self.root if reshaped else self.body)
+
+    def _place_panel(self, width: float) -> None:
+        """Tablet: the tutorials always beside the calculator; Handheld: always below, `width`
+        wide; on a foldable, in its other segment (Computer view's column is `_place_side`)."""
+        if self.aside is not None:
+            self.body.controls = [self.calculator_box.control]
+            if self.panel_open:
+                self._place_aside(self.aside)
+            return
+        self.body.controls = [self.calculator_box.control, self.panel]
+        self.body.wrap = self.view != TABLET
+        self.body.spacing = BODY_GAP
+        self.panel.width = width
+
+    def stacked_key(self, width: float, height: float) -> float:
+        """A digit key's height in px with the display above the keys in a room of `width` by
+        `height` (the menu bar and margins taken off as `fit` does, no tutorials beside)."""
+        phone = is_phone(width, height)
+        bar = BAR_HEIGHT if self.menu_visible else 0
+        room = height - bar - (12 if phone else 32)
+        tall = room / self.layout_height()
+        wide = (width - (8 if phone else 28)) / BASE_WIDTH
+        smallest, largest = (PHONE_MIN_SCALE, PHONE_MAX_SCALE) if phone else (MIN_SCALE, MAX_SCALE)
+        scale = max(smallest, min(largest, tall, wide))
+        stretch = 1.0
+        if phone:
+            spare = room - self.layout_height() * scale
+            stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
+        return DIGIT_KEY * scale * stretch
+
+    def _place(self) -> tuple[object, ...]:
+        """Where the calculator goes (SDD-15 section 8.7): on a foldable, in one segment in any
+        view but Computer (the left of a book, the taller of two stacked), the Tutorials box in
+        the other; else the whole room. In Tablet view, its display above or beside its keys
+        by Settings > Display beside the keys. What the layout is built for."""
+        width, height = self.page.width, self.page.height
+        segments = self.offers.segments
+        if not self.view_chosen:  # a fold shows Tablet view, or a saved Start in of Handheld
+            view = fold.fold_view(
+                self.view, width, height, segments, picked=False, start=self.start_view
+            )
+            if view != self.view:
+                self.view = view
+                self.refresh_cassim_menu()
+        insets = self._safe_area()
+        top, right, bottom, left = insets
+        self.root.padding = ft.Padding.only(top=top, right=right, bottom=bottom, left=left)
+        found = None if self.view == COMPUTER else fold.one_segment(segments, width, height, insets)
+        if found is None:
+            room_w = max(1.0, float(width or 1200) - left - right)
+            room_h = max(1.0, float(height or 800) - top - bottom)
+            self.area, self.aside, self.in_segment = (0.0, 0.0, room_w, room_h), None, False
+        else:
+            self.area, self.aside, self.in_segment = found[0], found[1], True
+        x, y, w, h = self.area
+        self.beside = display_beside(self.beside_choice, self.view, self.stacked_key(w, h))
+        if self.in_segment:
+            self.main_frame.left, self.main_frame.top = x, y
+            self.main_frame.width, self.main_frame.height = w, h
+            self.main_frame.right = self.main_frame.bottom = None
+            self.main_frame.clip_behavior = ft.ClipBehavior.HARD_EDGE  # nothing in the fold
+        else:
+            self.main_frame.left = self.main_frame.top = 0
+            self.main_frame.right = self.main_frame.bottom = 0
+            self.main_frame.width = self.main_frame.height = None
+            self.main_frame.clip_behavior = None
+        if self.aside is None or not self.panel_open:
+            self.aside_frame.visible = False
+            self.aside_frame.content = None
+        # the layout's shape: a segment's rects, but not the room's size, which a resize
+        # changes and `fit` scales to (SDD-15 section 8.6)
+        where = self.area if self.in_segment else None
+        return (where, self.aside, self.beside, self.panel_open and self.aside is not None)
+
+    def _say_split(self, screen: fold.Rect | None, keys: fold.Rect | None) -> None:
+        """The `CASSIM: SPLIT` line a debug build prints when it changes (the browser tests
+        read it): `none`; `phone beside` for the display beside the keys in the whole room;
+        `one below` or `one beside` in one segment of a foldable; then the parts' rects."""
+        if screen is None or keys is None:
+            said = (
+                fold.describe_one(self.area, self.area, beside=False) if self.in_segment else "none"
+            )
+        elif self.in_segment:
+            said = fold.describe_one(screen, keys, beside=True)
+        else:
+            said = fold.describe(fold.Split(True, screen, keys, fold=False))
+        if self.debug and said != self.split_said:
+            self.split_said = said
+            print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _place_aside(self, aside: fold.Rect) -> None:
+        """The Tutorials box in the other segment of a foldable, the calculator's left free."""
+        x, y, w, h = aside
+        frame = self.aside_frame
+        frame.left, frame.top, frame.width, frame.height = x, y, w, h
+        frame.visible = True
+        frame.clip_behavior = ft.ClipBehavior.HARD_EDGE
+        self.panel.width = max(1.0, w - 2 * SPLIT_MARGIN)
+        self.panel.height = None
+        frame.content = ft.Column(
+            [self.panel],
+            scroll=ft.ScrollMode.AUTO,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+
+    def _fit_beside(self, area: tuple[object, ...]) -> bool:
+        """The display beside the keys, on one body (Settings > Display beside the keys), in
+        the room or one segment (`area`): the menu bar above; the keys at the right, as tall as
+        the area allows and at most half its width, taller still when the width holds them
+        back (as on a phone); the title and display in the column at the left, as large as it
+        allows, with the tutorials under them unless they are in a foldable's other segment.
+        `area` is what `_place` found; False when the display goes above the keys."""
+        if not self.beside:
+            self._say_split(None, None)
+            return False
+        m = SPLIT_MARGIN
+        ax, ay, aw, ah = self.area
+        bar = BAR_HEIGHT if self.menu_visible else 0
+        room_w, room_h = max(1.0, aw - 2 * m), max(1.0, ah - 2 * m - bar)
+        least = self.keys_height(1.0, 1.0)
+        wide = room_w * BESIDE_KEYS_SHARE / BASE_WIDTH
+        scale = max(PHONE_MIN_SCALE, min(PHONE_MAX_SCALE, room_h / least, wide))
+        spare = max(0.0, room_h - least * scale)
+        stretch = min(MAX_STRETCH, 1 + spare / ((self.key_height() - 56) * scale))
+        changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
+        if changed or not self.key_controls or not self.built_beside or self.laid_area != area:
+            self.scale, self.stretch = scale, stretch
+            self._build_calculator()
+            self.laid_area = area
+        self.fitted = False
+        keys_w, keys_h = BASE_WIDTH * self.scale, self.keys_height(self.scale, self.stretch)
+        face_w = max(1.0, room_w - keys_w)
+        panel_here = self.panel_open and self.aside is None
+        high = keys_h * (0.5 if panel_here else 1.0)
+        natural_w, natural_h = self.display_box.natural
+        self.display_box.fit(max(0.2, min(face_w / natural_w, high / natural_h)))
+        column: list[ft.Control] = [self.display_box.control]
+        if panel_here:
+            self.panel.width = max(1.0, face_w - 16)
+            self.panel.height = None
+            column.append(self.panel)
+        elif self.aside is not None and self.panel_open:
+            self._place_aside(self.aside)
+        skin = self.skin
+        body = ft.Container(
+            ft.Row(
+                [
+                    ft.Column(
+                        column,
+                        width=face_w,
+                        height=keys_h,
+                        spacing=8,
+                        scroll=ft.ScrollMode.AUTO if panel_here else None,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    self.calculator_box.control,
+                ],
+                spacing=0,
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            ),
+            bgcolor=skin.chassis,
+            border=ft.Border.all(1.5, skin.chassis_edge),
+            border_radius=22 * self.scale,
+            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+        )
+        # the whole bar needs about 560 px; a narrower area gets the phone's (the angle and
+        # display chips and the Tutorials button go: the CASSim menu has them)
+        self._phone_bar(phone=self.phone or aw - 2 * m < SPLIT_FULL_BAR)
+        self.main_column.controls = [
+            *([self.top_bar] if bar else []),
+            ft.Container(body, padding=m, alignment=ft.Alignment.CENTER, expand=True),
+        ]
+        cut = ax + m + face_w  # where the display's column meets the keys
+        self._say_split((ax, ay, cut - ax, ah), (cut, ay, ax + aw - cut, ah))
+        self.refresh()
+        _safe_update(self.root)
+        return True
 
     def _refit(self, scale: float, stretch: float) -> bool:
         """Scale instead of rebuild (SDD-15 section 8.6): on a resize of the page that changes
@@ -2314,6 +2578,8 @@ class ScientificApp:
             self.standard_errors = prefs["standard_errors"]
         if prefs.get("start") in VIEWS:
             self.start_view = prefs["start"]
+        if prefs.get("beside") in BESIDE_CHOICES:
+            self.beside_choice = prefs["beside"]
         self._load_side_prefs(prefs)
 
     def _modes(self, layout: Layout) -> tuple[layouts.CalcModeName, ...]:
@@ -2378,6 +2644,7 @@ class ScientificApp:
                     "hyp_names": self.hyp_names,
                     "standard_errors": self.standard_errors,
                     "start": self.start_view,
+                    "beside": self.beside_choice,
                     "display": self.display_open,
                     "keylog": self.keylog_open,
                     "side_width": self.side_width,
@@ -2566,6 +2833,34 @@ class ScientificApp:
             ft.Switch(label="Explain error messages", value=not self.standard_errors),
         )
 
+    def _view_fields(self, width: float) -> tuple[ft.Dropdown, ft.Dropdown]:
+        """Settings > View: Start in, and Display beside the keys (Automatic, Always or Never,
+        `display_beside`)."""
+        start = ft.Dropdown(
+            label="Start in",
+            value=self.start_view or COMPUTER,
+            options=[ft.DropdownOption(key=v.id, text=v.label) for v in STANDARD_VIEWS],
+            width=min(240, width),
+            dense=True,
+        )
+        beside = ft.Dropdown(
+            label="Display beside the keys",
+            value=self.beside_choice,
+            options=[ft.DropdownOption(key=key, text=text) for key, text in BESIDE_CHOICES.items()],
+            width=min(240, width),
+            dense=True,
+        )
+        return start, beside
+
+    def _set_beside(self, choice: str | None) -> None:
+        """Settings > Display beside the keys (kept with the preferences): the calculator is
+        laid out again when it changed."""
+        choice = choice if choice in BESIDE_CHOICES else AUTOMATIC
+        if choice != self.beside_choice:
+            self.beside_choice = choice
+            self._save_prefs()
+            self.fit()
+
     def open_settings(self) -> None:
         """The SETUP choices as a form (FR-FX-CFG-001 to -005), sized to fit a phone."""
         setup = self.state.setup
@@ -2630,13 +2925,7 @@ class ScientificApp:
         table = ft.Switch(label="TABLE mode (MODE 4)", value=self.extra_table)
         hyp_names, explained = self._learning_switches()
         extras: list[ft.Control] = [surds, table] if natural else []
-        start = ft.Dropdown(
-            label="Start in",
-            value=self.start_view or COMPUTER,
-            options=[ft.DropdownOption(key=v.id, text=v.label) for v in STANDARD_VIEWS],
-            width=min(240, width),
-            dense=True,
-        )
+        start, beside = self._view_fields(width)
         where = {
             "ms": "These are the choices on the MODE pages (MODE, pressed again for each page).",
             "sharp": "These are the SET UP menu's choices; DRG also changes the angle unit.",
@@ -2679,6 +2968,7 @@ class ScientificApp:
             self.refresh()
             self._save_prefs()
             self._schedule_save()
+            self._set_beside(beside.value)
             if turn is not None:
                 turn.apply()
 
@@ -2704,6 +2994,12 @@ class ScientificApp:
                         ft.Text(where, size=12),
                         heading("View"),
                         start,
+                        beside,
+                        ft.Text(
+                            "In Tablet view and on a foldable. Automatic keeps the display "
+                            "above the keys unless the keys would be too small.",
+                            size=12,
+                        ),
                         heading("CASSim extras"),
                         *extras,
                         hyp_names,

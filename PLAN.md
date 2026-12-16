@@ -89,6 +89,8 @@ cassim/
                             resize scales the laid-out keys and screen instead of rebuilding them, SDD-15 8.6);
                             orientation.py (Turn with the phone: the installed app upright on a phone, decision
                             0054; CASSim's Settings dialog for an app with none of its own there);
+                            fold.py (a foldable's screen and keys either side of the fold, Handheld view in
+                            one segment, and a phone on its side split the same way, SDD-15 8.7);
                             web.py (the engine worker, the page's bridge, IndexedDB); spare_engine.py (whether a spare
                             engine is kept, and the swap on Cancel, decision 0053); about.py, theme.py,
                             keyboard.py, assets

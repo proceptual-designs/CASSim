@@ -161,13 +161,15 @@ def test_tablets_bar_fits_its_arrows_and_follows_the_keyboard_setting() -> None:
 
 
 def test_a_phone_never_shows_the_keypad_moved_left() -> None:
-    """A phone has no bar to move it back, so the saved choice waits for a larger window."""
+    """A phone has no bar to move it back, so the saved choice waits for a larger window. On
+    its side Tablet view is split (SDD-15 section 8.7), the screen's part first."""
     app, _ = handheld_app(915, 412)
     app.state.system.keypad_first = True
     app.set_mode(Mode.TABLET)
     row = app.layout.content
     assert isinstance(row, ft.Row)
-    assert screen_of(row.controls[0]) is app.view.control
+    assert app.split is not None
+    assert row.controls[0] is app.split_screen
 
 
 def test_the_screen_and_the_keypad_each_repaint_alone() -> None:

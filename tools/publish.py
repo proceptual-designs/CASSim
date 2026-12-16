@@ -497,11 +497,25 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
     var fullscreenDisplay = installed &&
       window.matchMedia("(display-mode: fullscreen)").matches;
     var inset = getComputedStyle(document.getElementById("cassim-safe-area"));
+    // A foldable's parts either side of its fold (the Viewport Segments API, Chrome 138) and
+    // its posture (the Device Posture API, Chrome 132): a calculator draws its screen in one
+    // part and its keys in the other (cassim.app.fold, SDD-15 section 8.7).
+    var segments = [];
+    try {
+      var found = window.viewport && window.viewport.segments;
+      if (found && found.length > 1) {
+        for (var i = 0; i < found.length; i++) {
+          var r = found[i];
+          segments.push({x: r.x, y: r.y, width: r.width, height: r.height});
+        }
+      }
+    } catch (e) {}
+    var posture = navigator.devicePosture ? String(navigator.devicePosture.type || "") : "";
     bus.postMessage({op: "env", standalone: appMode || inFullscreen, inFullscreen: inFullscreen,
       installed: installed, fullscreenDisplay: fullscreenDisplay,
       fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
       touch: window.matchMedia("(pointer: coarse)").matches,
-      memory: navigator.deviceMemory || 0,
+      memory: navigator.deviceMemory || 0, segments: segments, posture: posture,
       safeArea: {top: parseFloat(inset.paddingTop), right: parseFloat(inset.paddingRight),
         bottom: parseFloat(inset.paddingBottom), left: parseFloat(inset.paddingLeft)}});
     tellStatus();
@@ -540,6 +554,19 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   window.addEventListener("keydown", activated, true);
   document.addEventListener("fullscreenchange", tell);
   window.addEventListener("resize", function () { requestAnimationFrame(tell); });
+  // A fold can change the segments without a resize (measured with DevTools' emulation): the
+  // media features change, and the posture
+  ["horizontal", "vertical"].forEach(function (axis) {
+    try {
+      window.matchMedia("(" + axis + "-viewport-segments: 2)").addEventListener("change",
+        function () { requestAnimationFrame(tell); });
+    } catch (e) {}
+  });
+  if (navigator.devicePosture && navigator.devicePosture.addEventListener) {
+    navigator.devicePosture.addEventListener("change", function () {
+      requestAnimationFrame(tell);
+    });
+  }
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
     window.cassimInstallEvent = e;
