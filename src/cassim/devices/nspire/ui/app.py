@@ -50,7 +50,7 @@ from cassim.device.menu import MenuItem
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import check_app, loads
-from cassim.devices.nspire.pages import PAGES, graph_drag, graph_sliders
+from cassim.devices.nspire.pages import PAGES, graph_drag, graph_sliders, graph_tools
 from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
@@ -253,7 +253,8 @@ class App:
         # `#/debug/keytime` shows what each redraw cost in the status line, to measure typing on a
         # Chromebook or phone with no tools (decision 0035 stage 4)
         self.keytime = "keytime" in (page.url or "")
-        self.sheet_line = self.sheet_selection_line = ""  # the debug SHEET lines last printed
+        # the debug SHEET and TRACE lines last printed
+        self.sheet_line = self.sheet_selection_line = self.trace_line = ""
         self.plan: HandheldPlan | None = None  # the last Handheld arrangement
         self.shape: tuple[object, ...] | None = None  # what the layout is built from
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
@@ -601,6 +602,7 @@ class App:
                     flush=True,
                 )
             self.print_sheet()
+            self.print_trace()
         self.kick()
         self.drain_typeahead()
 
@@ -659,6 +661,22 @@ class App:
             self.toolbar.controls = [*self.toolbar_controls(), self.status, *sink]
         self.state.doc_title = self.doc_title()
         self.view.set_doc_title(self.state.doc_title)
+
+    def print_trace(self) -> None:
+        """`CASSIM: TRACE 1 points=0`: the traced x (`off` with no trace on) and how many points
+        a trace has left on the page, when that changes. The end-to-end tests wait for it, as
+        the trace is drawn on the plot's canvas, with nothing to read."""
+        graphs = self.state.graphs
+        if graphs is None:
+            return
+        tools = graphs.tools
+        tracing = tools.tool in graph_tools.TRACE_TOOLS and tools.trace_x is not None
+        x = f"{tools.trace_x:.6g}" if tracing else "off"
+        points = sum(item.kind == "point" for item in graphs.objects)
+        line = f"{x} points={points}"
+        if line != self.trace_line:
+            self.trace_line = line
+            print(f"CASSIM: TRACE {line}", flush=True)
 
     def print_sheet(self) -> None:
         """`CASSIM: SHEET A2 16`: the cursor's cell and what it shows, when that changes. The
