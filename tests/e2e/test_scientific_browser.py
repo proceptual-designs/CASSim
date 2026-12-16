@@ -185,6 +185,29 @@ def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> Non
         page.close()
 
 
+def test_the_settings_dialog_fetches_no_font_the_site_lacks(browser: Browser, site) -> None:
+    """FR-PWA-002: Computer view with CASSim > Settings open asked for a Noto Sans KR slice the
+    site did not ship (beta, desktop Chromium, 2026-12-17)."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    failed: list[str] = []
+    page.on(
+        "response",
+        lambda r: failed.append(r.url) if r.status >= 400 and "/fonts/" in r.url else None,
+    )
+    try:
+        app = ScientificPage(page, site[1])
+        page.get_by_role("button", name=re.compile("^CASSim")).first.click()
+        item = page.get_by_role("button", name=re.compile("^Settings"))
+        assert app.wait(lambda: item.count() >= 1), "no Settings in the CASSim menu"
+        item.first.click()
+        done = page.get_by_role("button", name="Apply")
+        assert app.wait(lambda: done.count() >= 1), "the Settings dialog did not open"
+        page.wait_for_timeout(2500)  # a missing glyph's font is fetched after the frame
+        assert failed == [], "fonts the site lacks"
+    finally:
+        page.close()
+
+
 PHONE: ViewportSize = {"width": 412, "height": 915}
 
 
