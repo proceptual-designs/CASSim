@@ -103,3 +103,24 @@ def test_while_the_bars_show_the_calculator_stays_as_laid_out() -> None:
     step(app, shell, page, "report bars")
     assert drawn(app) == before
     page.drop_tasks()
+
+
+def test_a_back_swipe_home_leaves_nothing_of_the_app_to_run_later(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The swipe's bars hold a resize and the report waits with it; the app is closed (Home);
+    when the hold's time is up, the closed app is neither laid out nor its report looked at."""
+    app, shell, page = installed_app()
+    called: list[str] = []
+    resize, bridge = app.on_resize, app.on_bridge
+    monkeypatch.setattr(app, "on_resize", lambda: (called.append("resize"), resize()))
+    monkeypatch.setattr(app, "on_bridge", lambda: (called.append("report"), bridge()))
+    assert app.steady is not None
+    app.steady.handler = app.on_resize
+    step(app, shell, page, "resize bars")
+    step(app, shell, page, "report bars")
+    assert called == ["report"]  # it waits with the held resize
+    app.unmount()
+    run_held(page)
+    assert called == ["report"]
+    page.drop_tasks()

@@ -331,6 +331,8 @@ class App:
         self.shell.has_unsaved = lambda: False
         self.page.on_keyboard_event = None
         self.page.on_resize = None
+        if self.steady is not None:
+            self.steady.stop()  # a resize held for the bars, and a report waiting with it
         self.page.on_app_lifecycle_state_change = None
         self._overlay_lesson(over=False)  # the lesson's box, floating over a narrow window
         self.page.controls.clear()
