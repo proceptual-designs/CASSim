@@ -377,15 +377,30 @@ def _close(a: float, b: float, tolerance: float = _TOLERANCE) -> bool:
 # 6, 2026-12-17: Modulus, conjugate and reciprocal refused `1−2ⅈ`, typed as its words say)
 _IMPLIED_AFTER = frozenset("0123456789.)ⅈπⅇ")
 _IMPLIED_BEFORE = frozenset("ⅈπⅇ(√")
+_NUMBER = frozenset("0123456789.")
+
+
+def _ends_factor(text: str, at: int) -> bool:
+    """Whether `text[:at]` ends with what a left-out `×` may follow: a number, `)`, ⅈ, π or
+    ⅇ. Digits that end a name (`f1`, `a2`, `x_1`) do not count: `f1*(6)` is not `f1(6)`."""
+    if at <= 0 or text[at - 1] not in _IMPLIED_AFTER:
+        return False
+    if text[at - 1] not in _NUMBER:
+        return True
+    start = at - 1
+    while start > 0 and text[start - 1] in _NUMBER:
+        start -= 1
+    before = text[start - 1] if start > 0 else ""
+    return not (before == "_" or (before.isalpha() and before not in "ⅈπⅇ"))
 
 
 def _implied(text: str, at: int) -> bool:
-    """Whether `text[at]` is a `*` that could be left out: a number or `)` before it, and ⅈ,
-    π, ⅇ, `(` or `√` after it."""
+    """Whether `text[at]` is a `*` that could be left out: a number (not a name's last digits)
+    or `)` before it, and ⅈ, π, ⅇ, `(` or `√` after it."""
     return (
         0 < at < len(text) - 1
         and text[at] == "*"
-        and text[at - 1] in _IMPLIED_AFTER
+        and _ends_factor(text, at)
         and text[at + 1] in _IMPLIED_BEFORE
     )
 
@@ -411,7 +426,7 @@ def read_along(before: str, wanted: str) -> int | None:
         elif (
             char == "*"
             and 0 < count < len(want)
-            and want[count - 1] in _IMPLIED_AFTER
+            and _ends_factor(want, count)
             and want[count] in _IMPLIED_BEFORE
             and have[at + 1 : at + 2] in ("", want[count])
         ):
