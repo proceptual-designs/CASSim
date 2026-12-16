@@ -1272,7 +1272,7 @@
       "title": "Explore a family of graphs with a slider",
       "topic": "Functions and graphs",
       "course": ["methods"],
-      "problem": "Graph f1(x) = a·x² and use a slider for a to see how a changes the parabola.",
+      "problem": "Graph f1(x) = a·x² and use a slider for a to see how a changes the parabola. Then see the value the slider leaves in a.",
       "start": {"pages": ["graphs"]},
       "steps": [
         {
@@ -1298,6 +1298,26 @@
           "do": [{"tap": "Slider ◀"}, {"tap": "Slider ◀"}, {"tap": "Slider ◀"}],
           "done": {"holds": "slider:a=-1"},
           "why": "When a is negative the parabola opens downwards. Every graph in the family goes through (0, 0)."
+        },
+        {
+          "say": "Press [doc], then choose Insert, then Calculator.",
+          "do": [{"key": "doc"}, {"menu": ["Insert", "Calculator"]}],
+          "done": {"holds": "page=calculator"},
+          "why": "The new page is in the same Problem as the graph."
+        },
+        {
+          "say": "Type 2*a+1 and press [enter].",
+          "do": [{"type": "2*a+1"}, {"key": "enter"}],
+          "done": {"result": "-1"},
+          "why": "Not 2·a+1: the slider stored −1 in a, and every page in a Problem shares its variables. A value left in a can give surprising answers later.",
+          "expect": "-1"
+        },
+        {
+          "say": "Type DelVar a and press [enter], then type 2*a+1 again and press [enter].",
+          "do": [{"type": "DelVar a"}, {"key": "enter"}, {"type": "2*a+1"}, {"key": "enter"}],
+          "done": {"result": "2*a+1"},
+          "why": "DelVar ([menu], Actions, Delete variable) deletes a, so the answer stays in terms of a. Or work in a new Problem ([doc], Insert, Problem): each Problem has its own variables.",
+          "expect": "2*a+1"
         }
       ],
       "challenge": {

@@ -39,7 +39,7 @@ There are 45 lessons, by topic. Each lesson is listed with its topic, such as **
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
 - **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
-- **Functions and graphs:** find an inverse function; graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values, explore a family of graphs with a slider (these start on a Graphs page).
+- **Functions and graphs:** find an inverse function; graph a function and set the window, find a turning point and the intercepts, where two graphs meet, a table of values, explore a family of graphs with a slider, then see the value it leaves in a on a Calculator page (these start on a Graphs page).
 - **Trigonometry:** solve a trigonometric equation.
 - **Calculus:** differentiate and find a gradient, find a local maximum, the tangent at a point, find an antiderivative, a definite integral, area between two curves, solve a differential equation.
 - **Complex numbers:** complex solutions; modulus, conjugate and reciprocal; roots of a complex number; factorise a polynomial over the complex numbers.
