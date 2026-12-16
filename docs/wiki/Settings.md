@@ -1,6 +1,6 @@
 # Settings
 
-Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers Appearance and About, which every CASSim app shares.
+Noether has two sets of settings: Document settings, which are saved with the document, and Handheld setup, which belongs to your device. This page also covers Turn with the phone, Appearance and About, which every CASSim app shares.
 
 ## Document settings
 
@@ -32,7 +32,16 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 | Drag graphs to change their functions | On (the default): on a Graphs page a drag on a curve, with a mouse, the keypad's pointer or a finger after a hold, moves or stretches it and rewrites its function. Off: a drag on a curve moves the plane; labels, points and text still move |
 | Column headers and buttons (Computer view only) | Gives each column a header you can drag to move it, and makes the column arrows and resize buttons reachable with Tab. It changes nothing in Handheld or Tablet view |
 
-The dialog also has an **Appearance…** button.
+The dialog also has an **Appearance…** button, and ends with **Turn with the phone** (below).
+
+## Turn with the phone
+
+At the bottom of **CASSim ▸ Settings…** in every app (Cauchy's Settings… has only this). It is one choice for every CASSim app on this device, and it takes effect as soon as you press OK (Save in Pseudocode & Python, Apply in Scientific).
+
+- **Off** (the default): on a phone, the installed app, and a tab you have made full screen, stay upright in Handheld view however you hold the phone.
+- **On**: they turn with the phone, and Tablet view shows when the phone is on its side.
+
+In an ordinary browser tab a phone always turns, whatever this says (Chrome does not let a page stop it), and Tablet view shows on its side. Tablets, Chromebooks and computers turn as they always have, and a foldable counts as a phone only when it is folded; there, and in the desktop app, the switch is greyed. iPhones and iPads always turn: Safari cannot keep a page upright.
 
 ## Appearance
 

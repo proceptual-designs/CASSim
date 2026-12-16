@@ -17,6 +17,7 @@ import flet.canvas as cv
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
 from cassim.app.math_canvas import PAD, MathLine, draw
+from cassim.app.orientation import TurnField
 from cassim.app.press import pressable
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
@@ -1853,11 +1854,12 @@ def system_settings_dialog(
     page: ft.Page,
     state: AppState,
     on_change: Callable[[], None],
-    theme: Theme = DARK,
     on_appearance: Callable[[], None] | None = None,
+    turn: TurnField | None = None,
 ) -> ft.AlertDialog:
-    """System Settings: the view the app starts in and the size of the maths. Titled
-    "Settings"; the caller retitles it after the item that opened it (SDD-15 section 9.2)."""
+    """System Settings: the view the app starts in and the size of the maths, and at the
+    bottom CASSim's "Turn with the phone" (`turn`, decision 0054). Titled "Settings"; the caller
+    retitles it after the item that opened it (SDD-15 section 9.2)."""
     system = state.system
     start = ft.Dropdown(
         label="Start in",
@@ -1924,6 +1926,8 @@ def system_settings_dialog(
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
+        if turn is not None:
+            turn.apply()
 
     dialog = ft.AlertDialog(
         title=ft.Text("Settings"),
@@ -1939,6 +1943,7 @@ def system_settings_dialog(
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())
                 if on_appearance is not None
                 else ft.Container(),
+                *((turn.control,) if turn is not None else ()),
             ],
             tight=True,
             spacing=12,

@@ -2607,6 +2607,8 @@ window.CASSimTypingAids = function(editor, change) {
             value=self.start_view or COMPUTER,
             options=[ft.DropdownOption(key=v.id, text=v.label) for v in STANDARD_VIEWS],
         )
+        # CASSim's own, at the bottom: turning a phone (decision 0054)
+        turn = self.shell.turn_field() if hasattr(self.shell, "turn_field") else None
 
         def save(_: ft.Event[ft.TextButton]) -> None:
             self.start_view = str(start.value or COMPUTER)
@@ -2633,6 +2635,8 @@ window.CASSimTypingAids = function(editor, change) {
             self.update_typing_aids()
             self.save_editor_settings()
             self.page.pop_dialog()
+            if turn is not None:
+                turn.apply()
 
         self.page.show_dialog(
             ft.AlertDialog(
@@ -2654,6 +2658,7 @@ window.CASSimTypingAids = function(editor, change) {
                             "Formatted keeps linear source; it uses a proportional display face.",
                             size=12,
                         ),
+                        *((ft.Divider(), turn.control) if turn is not None else ()),
                     ],
                     tight=True,
                     spacing=8,

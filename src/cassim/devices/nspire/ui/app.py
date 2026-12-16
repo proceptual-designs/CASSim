@@ -1525,8 +1525,13 @@ class App:
 
     def open_system_settings(self, title: str) -> None:
         """System Settings, titled after the item that opened it (SDD-15 section 9.2)."""
+        shell = self.shell
         dialog = system_settings_dialog(
-            self.page, self.state, self.on_system_change, self.theme, self.open_appearance
+            self.page,
+            self.state,
+            self.on_system_change,
+            self.open_appearance,
+            turn=shell.turn_field() if hasattr(shell, "turn_field") else None,
         )
         dialog.title = ft.Text(title)
 
