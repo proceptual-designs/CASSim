@@ -1231,7 +1231,7 @@ def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> Non
     app, shell, page = started(FakePage(1500, 900))
     assert app.view == "computer"
     assert app.side_shown
-    assert app.body.controls == [app.calculator, app.splitter, app.side]
+    assert app.body.controls == [app.calculator_box.control, app.splitter, app.side]
     assert app.big_lcd.width > app.lcd.width  # the display again, larger
     for face in ("1", "+", "1", "="):
         key = next(key for key in app.shown_layout.all_keys() if key.face == face)
@@ -1244,7 +1244,7 @@ def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> Non
     assert app.keylog.empty
     app.set_view("tablet")  # Tablet and Handheld keep the calculator and its tutorials only
     assert not app.side_shown
-    assert app.body.controls == [app.calculator, app.panel]
+    assert app.body.controls == [app.calculator_box.control, app.panel]
     page.drop_tasks()
 
 
@@ -1358,7 +1358,7 @@ def test_the_tutorials_alone_keep_the_column_and_fill_it() -> None:
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
     assert app.side_shown
-    assert app.body.controls == [app.calculator, app.splitter, app.side]
+    assert app.body.controls == [app.calculator_box.control, app.splitter, app.side]
     stack = app.panel.content
     assert isinstance(stack, ft.Stack)
     assert stack.controls[1] is app.tutorials_grip

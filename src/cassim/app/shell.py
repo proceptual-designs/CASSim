@@ -38,6 +38,7 @@ class BrowserOffers:
     standalone: bool = False  # already installed, or fullscreen
     in_fullscreen: bool = False
     installed: bool = False  # running as the installed app (not a fullscreen tab)
+    fullscreen_display: bool = False  # the installed app, fullscreen: the bars come and go
     touch: bool = False  # the main pointer is a finger: typing needs the on-screen keyboard
     safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)  # top, right, bottom, left
     offline_state: str = "unsupported"
@@ -443,6 +444,7 @@ class Shell:
             standalone=bridge.standalone,
             in_fullscreen=bridge.in_fullscreen,
             installed=bridge.installed,
+            fullscreen_display=getattr(bridge, "fullscreen_display", False),
             touch=bridge.touch,
             safe_area=bridge.safe_area,
             offline_state=bridge.offline_state,

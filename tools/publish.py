@@ -435,9 +435,14 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
     }) || navigator.standalone === true;
     // A tab made fullscreen also matches display-mode: fullscreen, so it is not "installed".
     var installed = appMode && !inFullscreen;
+    // The installed app shown fullscreen by the manifest: a swipe shows the system bars for a
+    // moment, and the app does not lay itself out again for them (cassim.app.system_bars).
+    var fullscreenDisplay = installed &&
+      window.matchMedia("(display-mode: fullscreen)").matches;
     var inset = getComputedStyle(document.getElementById("cassim-safe-area"));
     bus.postMessage({op: "env", standalone: appMode || inFullscreen, inFullscreen: inFullscreen,
-      installed: installed, fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
+      installed: installed, fullscreenDisplay: fullscreenDisplay,
+      fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
       touch: window.matchMedia("(pointer: coarse)").matches,
       memory: navigator.deviceMemory || 0,
       safeArea: {top: parseFloat(inset.paddingTop), right: parseFloat(inset.paddingRight),

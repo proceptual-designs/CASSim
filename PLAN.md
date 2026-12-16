@@ -84,7 +84,9 @@ cassim/
                             Save As on documents kept by name in the app's storage, for any device, decision 0033);
                             sizes.py (phone, narrow, dialog width and touch sizes, SDD-15 8.2); panes.py (boxed
                             panes that collapse, resize and hide: Pseudocode, Scientific); back.py (Back on a phone and the
-                            browser's: closes the topmost thing, then Home, SDD-15 8.5);
+                            browser's: closes the topmost thing, then Home, SDD-15 8.5); system_bars.py (no
+                            relayout for a phone's system bars shown for a moment, SDD-15 8.5); fit.py (a small
+                            resize scales the laid-out keys and screen instead of rebuilding them, SDD-15 8.6);
                             web.py (the engine worker, the page's bridge, IndexedDB); spare_engine.py (whether a spare
                             engine is kept, and the swap on Cancel, decision 0053); about.py, theme.py,
                             keyboard.py, assets
