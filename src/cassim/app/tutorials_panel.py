@@ -104,6 +104,16 @@ def listed(shown: Shown) -> tuple[Lesson, ...]:
     return in_topic(shown.lessons, shown.progress.topic)
 
 
+CHIP_LABEL = 18  # the most of a menu item's label the Next chip shows (Simon, 2026-12-16)
+
+
+def short_label(label: str, room: int = CHIP_LABEL) -> str:
+    """A menu item's label for the Next chip, which must fit a phone: no trailing `…` (the
+    dialog it opens is no news), and a long label cut short with one."""
+    label = label.removesuffix("…").rstrip()
+    return label if len(label) <= room else label[: room - 1].rstrip() + "…"
+
+
 def lesson_shown(shown: Shown) -> Lesson | None:
     """The lesson the picker is on: the open one, else the first of the topic chosen."""
     lessons = listed(shown)

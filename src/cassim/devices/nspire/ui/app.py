@@ -799,14 +799,19 @@ class App:
                 self.pad_hold = None
                 self.pad_hold_generation += 1
             return
-        self.pad_hold = None
+        # Held from before the press: the press may let it go (a lesson's next step redraws the
+        # keypad, whose key would never hear the finger lift), and then it must not repeat
+        self.pad_hold = name
         self.pad_hold_generation += 1
+        generation = self.pad_hold_generation
         pending = self.state.pending
         self.press(name)
+        if self.pad_hold_generation != generation:
+            return  # let go during the press
         if self.busy or pending:
+            self.pad_hold = None
             return
-        self.pad_hold = name
-        self.page.run_task(self._repeat_keypad_arrow, name, self.pad_hold_generation)
+        self.page.run_task(self._repeat_keypad_arrow, name, generation)
 
     async def _repeat_keypad_arrow(self, name: str, generation: int) -> None:
         started = time.monotonic()

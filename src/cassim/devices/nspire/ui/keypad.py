@@ -62,6 +62,7 @@ class Keypad:
         # "end" and "tap". Without it the key is a plain button.
         self.on_stick = on_stick
         self.on_arrow_hold: ArrowHold | None = None
+        self.held = ""  # the arrow key held down, repeating, until its finger lifts
         self._down = (0.0, 0.0)  # where the finger pressed on the centre key
         self.on_cassim = on_cassim
         self.installable = False
@@ -95,6 +96,12 @@ class Keypad:
         if look == self._look:
             return
         self._look = look
+        if self.held and self.on_arrow_hold is not None:
+            # The held arrow's key is about to be replaced, so its finger's lift would reach a
+            # control that is gone and the arrow would repeat for ever: a lesson's glow moved on
+            # at the second ▶ and the sheet's cursor ran to column Z (Simon, 2026-12-16)
+            self.on_arrow_hold(self.held, False)
+            self.held = ""
         gap = self.state.kpx(KEY_GAP)
         self.control.spacing = gap
         keypad = self.state.keypad
@@ -291,10 +298,13 @@ class Keypad:
             nonlocal down
             down = True
             dim(box, on=True)
+            self.held = name
             hold(name, True)
 
         def stop(_: object) -> None:
             dim(box, on=False)
+            if self.held == name:
+                self.held = ""
             hold(name, False)
 
         def tap(_: ft.TapEvent) -> None:

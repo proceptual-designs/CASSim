@@ -667,3 +667,49 @@ def test_show_me_tucks_the_box_as_it_starts_and_the_tab_says_when_the_lesson_is_
     app.refresh()
     assert not frame.revealed
     assert texts(frame.tab) == ["Lesson done · tap to see"]
+
+
+CHIP_MOST = 24  # characters: the Next chip on the tucked tab fits a phone (Simon, 2026-12-16)
+
+
+def _guided(app: ClassPadApp) -> str:
+    """The open lesson worked through in Guide me, every typing step by what glows: a key on
+    the keypad or the keyboard showing, else the tab whose keyboard has it (or CAPS), which is
+    tapped first. Other acts take the route. "" when the lesson finishes, else where it stuck."""
+    run = run_of(app)
+    session = run.session
+    page: Any = app.page
+    for _ in range(600):
+        act = session.next_act
+        if session.finished or act is None:
+            return "" if session.finished else f"step {session.step + 1} waits for nothing"
+        chip = app.tutorials.target_text(target) if (target := session.target()) else ""
+        if len(chip) > CHIP_MOST:
+            return f"step {session.step + 1}: the Next chip {chip!r} is too long for a phone"
+        if not isinstance(act, Type):
+            do(app, act)
+            continue
+        glow = app.tutorials.glowing()
+        before = (session.step, session.done_acts, run.entry(), run.after_cursor(), app.capitals)
+        if glow in kb.NAMES:
+            app.show_keyboard(glow)
+        elif glow:
+            app.press(find_key(app, glow) or kb.Key(glow))
+            page.run_tasks()
+        app.refresh()
+        now = (session.step, session.done_acts, run.entry(), run.after_cursor(), app.capitals)
+        if glow not in kb.NAMES and (session.hint or now == before):
+            return (
+                f"step {session.step + 1} at {run.entry()!r} ({act.text!r}): {glow!r} did not help"
+            )
+    return "the lesson does not end"
+
+
+@pytest.mark.parametrize("line", [False, True], ids=["2d", "line"])
+@pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
+def test_every_typing_step_can_be_done_by_the_keys_that_glow(lesson: L.Lesson, line: bool) -> None:
+    """FR-TUT-003: Guide me's glow is a route for every character a lesson types, as Noether's
+    is: a key on another keyboard (ⅈ and ∞ on Math2, | on Math3, letters on Var) glows its tab
+    first, and a key that types a word (solve( on Math1, sin( on Trig) is taken over spelling it,
+    as the lessons' words say (Simon, 2026-12-16)."""
+    assert _guided(opened(lesson, line=line)) == ""

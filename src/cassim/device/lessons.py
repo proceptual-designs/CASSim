@@ -388,10 +388,17 @@ def typed_so_far(got: str, wanted: str, after: str = "") -> int | None:
     when `got` has left the route. `after` is what `got` has after the cursor: a closing
     bracket a command came with stays where it is while the rest is typed before it."""
     have, want, tail = (plain(text) for text in (got, wanted, after))
-    if tail and have.endswith(tail) and want.endswith(tail) and len(want) >= len(have):
+    if tail and have.endswith(tail) and len(want) >= len(have):
         before = have[: len(have) - len(tail)]
-        return len(before) if want.startswith(before) else None
+        if want.startswith(before) and _in_order(tail, want[len(before) :]):
+            return len(before)  # `[|]` on the way to `[2,-1,2]⇒a`: its `]` comes later
     return len(have) if want.startswith(have) else None
+
+
+def _in_order(part: str, text: str) -> bool:
+    """Whether `part`'s characters are all in `text`, in the same order."""
+    rest = iter(text)
+    return all(char in rest for char in part)
 
 
 @dataclass(frozen=True)
