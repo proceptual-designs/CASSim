@@ -182,6 +182,10 @@ LONG_LABEL = 7  # characters from which a soft key's label is drawn smaller
 ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window's edge
 ENTRY_AHEAD = 0.2  # of the line's room kept clear after the cursor, so typing is not at the edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
+# Where the open soft keyboard is (SDD-15 section 8.8): on the screen, as on the device, or by
+# the keys where the layout has room (`skin.keyboard_room`: above them or beside them)
+ON_SCREEN, BY_KEYS = "on the screen", "by the keys"
+ABOVE_KEYS, BESIDE_KEYS = skin.ABOVE_KEYS, skin.BESIDE_KEYS
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
@@ -501,6 +505,8 @@ class ClassPadApp:
             return
         theme, plan = self.theme, self.plan
         px = plan.px
+        self.keys_room = skin.keyboard_room(plan, self.split)
+        by_keys = self.keyboard_by_keys()
         self.main_part.controls = [self.screen]
         self.main_part.spacing = 0
         self.screen.border_radius = 0
@@ -519,7 +525,7 @@ class ClassPadApp:
                         self.device_menu_row,
                         self.device_toolbar,
                         self.body,
-                        self.keyboard_panel,
+                        *([] if by_keys else [self.keyboard_panel]),
                         ft.Container(
                             self.status_bar,
                             height=px(skin.STATUS_H),
@@ -540,22 +546,14 @@ class ClassPadApp:
             px(plan.screen_h),
             theme.screen,
         )
-        self.device_menu_row.height = px(skin.MENU_H)
-        self.device_toolbar.height = px(skin.TOOL_H)
-        self.keyboard_panel.height = px(skin.KEYBOARD_H)
-        self.keyboard_panel.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(3))
+        self._size_bars()
         glass = ft.Container(
             ft.Column([screen, self.icon_row], spacing=0, tight=True),
             padding=px(skin.BEZEL),
             border_radius=px(14),
             bgcolor=theme.key_edge,
         )
-        keys = ft.Column(
-            [self.hard_row, self.keypad],
-            spacing=px(skin.GAP),
-            tight=True,
-            width=px(skin.KEYS_W),
-        )
+        keys = self._device_keys(by_keys and self.keys_room == ABOVE_KEYS)
         if self.split is not None:
             return self._arrange_split(self.split, glass, keys, keys_scale)
         parts: list[ft.Control] = [glass, keys]
@@ -612,10 +610,35 @@ class ClassPadApp:
         if lesson.on and not lesson.beside:
             # Over the device (SDD-17 section 3.3): the lesson covers the screen down to the
             # soft keyboard, which stays free with the keys below it
-            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            keyboard = self._keyboard_on_screen_h()
             screen = skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - skin.STATUS_H
             lesson.frame.cover = (skin.BAR_H if above else 0) + px(screen - keyboard)
             self.root.content = lesson.frame.layered(column)
+
+    def _size_bars(self) -> None:
+        """The screen's menu bar, toolbar and soft keyboard at the device's sizes."""
+        px = self.plan.px
+        self.device_menu_row.height = px(skin.MENU_H)
+        self.device_toolbar.height = px(skin.TOOL_H)
+        self.keyboard_panel.height = px(skin.KEYBOARD_H)
+        self.keyboard_panel.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(3))
+
+    def _device_keys(self, above: bool) -> ft.Control:
+        """The hard keys and the keypad, with the soft keyboard above them when `above` (SDD-15
+        section 8.8). Beside the screen the keys stay where they were, centred on the glass,
+        and the keyboard takes the room above them; a split's part fits them all."""
+        px, plan = self.plan.px, self.plan
+        keys = ft.Column(
+            [*([self.keyboard_panel] if above else []), self.hard_row, self.keypad],
+            spacing=px(skin.GAP),
+            tight=True,
+            width=px(skin.KEYS_W),
+        )
+        if not above or self.split is not None:
+            return keys
+        glass_h = plan.screen_h + skin.ICON_H + 2 * skin.BEZEL
+        top = max(0.0, (glass_h - skin.KEYS_H) / 2 - skin.KEYBOARD_ABOVE)
+        return ft.Container(keys, padding=ft.Padding.only(top=px(top)), height=px(glass_h))
 
     def _init_split(self) -> None:
         """The screen and the keys apart (a fold, a phone on its side; `cassim.app.fold`): the
@@ -629,6 +652,10 @@ class ClassPadApp:
         self.split_said = ""  # the last `CASSIM: SPLIT` line printed
         self.picked = False
         self.laid_out_segments: tuple[tuple[float, float, float, float], ...] = ()
+        # Where the soft keyboard goes when open (for the session), and whether the layout has
+        # room for it by the keys (`skin.keyboard_room`, "" for none: it is on the screen)
+        self.keyboard_place = ON_SCREEN
+        self.keys_room = ""
 
     def _choose_split(self) -> None:
         """A fold splits the device, unless a view was picked (Tutorials keeps Handheld)."""
@@ -691,15 +718,33 @@ class ClassPadApp:
 
         screen = body(ft.Column([self._brand_strip(), glass], spacing=0, tight=True), strip=True)
         self.device_box.hold(screen, *map(px, skin.split_screen_size(plan)))
-        self.keys_box.hold(body(keys, strip=False), px(skin.SPLIT_KEYS_W), px(skin.SPLIT_KEYS_H))
+        room, by_keys = self.keys_room, self.keyboard_by_keys()
+        keys = body(keys, strip=False)
+        if room == BESIDE_KEYS:  # a tabletop fold: at the keys' left, its room kept when closed
+            board = body(self.keyboard_panel, strip=False) if by_keys else ft.Container()
+            board.width = px(skin.SPLIT_BOARD_W)
+            board.height = px(skin.SPLIT_BOARD_H)
+            keys = ft.Row(
+                [board, keys],
+                spacing=px(skin.GAP),
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.END,
+            )
+        elif room == ABOVE_KEYS and by_keys:
+            keys_scale = skin.split_keys_scale(split, ABOVE_KEYS)
+        natural = skin.split_keys_size(room if room == BESIDE_KEYS or by_keys else "")
+        self.keys_box.hold(keys, *map(px, natural))
         self.keys_box.fit(keys_scale / plan.scale)
+        self.split_keys.alignment = (  # the keys at the right, the keyboard at their left
+            ft.Alignment.CENTER_RIGHT if room == BESIDE_KEYS else ft.Alignment.CENTER
+        )
         for slot, rect in ((self.split_screen, split.screen), (self.split_keys, split.keys)):
             slot.width, slot.height, slot.padding = rect[2], rect[3], margin
         shown: ft.Control = self.device_box.control
         if lesson.on:  # over the screen's part, which keeps the keys free
             frame = lesson.frame
             frame.place(beside=False, width=split.screen[2] - 2 * margin, height=split.screen[3])
-            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            keyboard = self._keyboard_on_screen_h()
             frame.cover = px(skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - keyboard)
             shown = frame.layered(
                 ft.Column([shown], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
@@ -837,6 +882,7 @@ class ClassPadApp:
         self.status_bar.spacing = 4
         self.keyboard_panel.height = None
         self.keyboard_panel.padding = None
+        self.keys_room = ""
         self._draw_computer_bar()
         self.screen_column.controls = [
             ft.Row(
@@ -1671,8 +1717,7 @@ class ClassPadApp:
         if not self.device:
             return GRAPH_HEIGHT
         used = skin.MENU_H + skin.TOOL_H + skin.STATUS_H
-        if self.keyboard_panel.visible:
-            used += skin.KEYBOARD_H
+        used += self._keyboard_on_screen_h()
         return self.plan.px((self.plan.screen_h - used) / 2)  # a phone's screen is shorter
 
     def _fill_graph_fields(self) -> None:
@@ -2983,7 +3028,7 @@ class ClassPadApp:
             layer.content = None
         else:
             px = self.plan.px
-            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            keyboard = self._keyboard_on_screen_h()
             room = (px(skin.SCREEN_W), px(self.plan.screen_h - skin.STATUS_H - keyboard))
             layer.height = room[1]
             look = form_view.Look(
@@ -3436,11 +3481,14 @@ class ClassPadApp:
         after = kb.shifted(key)
         if after is not None:
             tip = f"{tip or key.label}; after Shift: {after.label}"
+        lit = key.action == kb.KEYBOARD and bool(self.keyboard_panel.visible)
+        if lit:
+            label.color = theme.ctrl_on_text
         box = self._key_box(
             label,
             (lambda _, key=key: self.press(key)) if key.enabled else None,
             size=(width, height),
-            bgcolor=theme.modifier_on if on else theme.key,
+            bgcolor=theme.modifier_on if on else theme.ctrl_on if lit else theme.key,
             tip=tip,
         )
         if key.italic or key.action == kb.EXE:  # x, y, z and EXE stand out, as on the device
@@ -3558,20 +3606,30 @@ class ClassPadApp:
             fill, text = theme.accent, theme.accent_text
         elif key.action == kb.SHIFT:
             text = theme.modifier_on if self.shift else theme.panel_accent
+        elif key.action == kb.KEYBOARD and self.keyboard_panel.visible:
+            fill, text = theme.ctrl_on, theme.ctrl_on_text  # open: lit, as a toggle
         label = {kb.BACKSPACE: "←"}.get(key.action, key.label)
         tip = key.tip or None
         after = kb.shifted(key)
         if after is not None:
             tip = f"{tip or key.label}; after Shift: {after.label}"
+        if key.action == kb.KEYBOARD:
+            tip = self._keyboard_tip()
+        words = ft.Text(
+            label,
+            size=px(13),
+            italic=key.italic,
+            color=text if key.enabled else theme.menu_disabled,
+            weight=ft.FontWeight.W_600,
+            no_wrap=True,
+        )
+        shown: ft.Control = words
+        sign = {ABOVE_KEYS: "▲", BESIDE_KEYS: "◀"}.get(self.keyboard_state(), "")
+        if key.action == kb.KEYBOARD and sign:  # where it is: above the keys, or at their left
+            mark = ft.Text(sign, size=px(8), color=text)
+            shown = ft.Row([words, mark], spacing=px(2), tight=True)
         face = ft.Container(
-            ft.Text(
-                label,
-                size=px(13),
-                italic=key.italic,
-                color=text if key.enabled else theme.menu_disabled,
-                weight=ft.FontWeight.W_600,
-                no_wrap=True,
-            ),
+            shown,
             width=px(size[0]),
             height=px(size[1]),
             alignment=ft.Alignment.CENTER,
@@ -4850,12 +4908,66 @@ class ClassPadApp:
         if view is not None and view.close_window():
             return True
         if self.keyboard_panel.visible and self.app_name != MENU_APP:
-            self.toggle_keyboard()
+            self.close_keyboard()
             return True
         return False
 
+    def keyboard_state(self) -> str:
+        """Where the soft keyboard is: "" (closed), `ON_SCREEN`, `ABOVE_KEYS` or `BESIDE_KEYS`."""
+        if not self.keyboard_panel.visible:
+            return ""
+        return self.keys_room if self.keyboard_by_keys() else ON_SCREEN
+
+    def _keyboard_tip(self) -> str:
+        """The Keyboard key's tooltip: where the soft keyboard is, and what a press does."""
+        state = self.keyboard_state()
+        room = self.keys_room
+        if not room:
+            return "Hide the soft keyboard" if state else "Show the soft keyboard"
+        if not state:
+            return "Soft keyboard off: press to show it on the screen"
+        if state == ON_SCREEN:
+            return f"Soft keyboard on the screen: press to move it {room}"
+        return f"Soft keyboard {room}: press to hide it"
+
+    def keyboard_by_keys(self) -> bool:
+        """Whether the soft keyboard (open or not) is drawn by the keys: placed there in this
+        session, and the layout has room (SDD-15 section 8.8)."""
+        return self.keyboard_place == BY_KEYS and bool(self.keys_room)
+
+    def _keyboard_on_screen_h(self) -> float:
+        """The device units the open soft keyboard takes from the screen: none above the keys."""
+        on = self.keyboard_panel.visible is not False and not self.keyboard_by_keys()
+        return skin.KEYBOARD_H if on else 0
+
     def toggle_keyboard(self) -> None:
-        self.keyboard_panel.visible = not self.keyboard_panel.visible
+        """The Keyboard key. With room by the keys (SDD-15 section 8.8) it goes round three
+        states: closed, on the screen, above or beside the keys; else it shows or hides the
+        keyboard on the screen, as on the device."""
+        if not self.keyboard_panel.visible:
+            self._place_keyboard(ON_SCREEN, shown=True)
+        elif self.keys_room and not self.keyboard_by_keys():
+            self._place_keyboard(BY_KEYS, shown=True)
+        else:
+            self.close_keyboard()
+
+    def close_keyboard(self) -> None:
+        """Close the soft keyboard, wherever it is; it opens on the screen next time."""
+        self._place_keyboard(ON_SCREEN, shown=False)
+
+    def _place_keyboard(self, place: str, *, shown: bool) -> None:
+        """Show or hide the soft keyboard at `place`; a move between the screen and the keys
+        lays the device out again (the keys' part of a split changes its size)."""
+        moved = self.keyboard_by_keys() != (place == BY_KEYS and bool(self.keys_room))
+        self.keyboard_place = place
+        self.keyboard_panel.visible = shown
+        if self.debug:  # the browser tests read it
+            print(f"CASSIM: KEYBOARD {self.keyboard_state() or 'closed'}", flush=True)
+        if moved and self.device:
+            self._relayout()
+            self._draw_screen_form()  # a dialog has the room the keyboard leaves
+            return
+        self._draw_hard_keys()  # the Keyboard key shows the state
         if self.app_name == GRAPH_APP:
             self._draw_graph_part()  # the graph takes half of the room the keyboard leaves
         elif (view := self._other_view()) is not None:
