@@ -41,7 +41,7 @@ from cassim.app.back import (
     without_guard,
 )
 from cassim.app.main import Application
-from cassim.app.shell import Shell
+from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.tutorials_panel import Frame
 from cassim.devices.classpad import sequence_editor as sequence_model
 from cassim.devices.classpad import sheet_graph as charts
@@ -1129,3 +1129,103 @@ def test_a_back_with_no_menu_closed_by_the_bars_closes_the_next_thing(
         assert recorder.device_open == 1
     page.press_back()
     assert recorder.device_open == 0
+
+
+def installed_offers(safe_area: tuple[float, float, float, float]) -> BrowserOffers:
+    """What the installed fullscreen app on a phone reports."""
+    return BrowserOffers(
+        installed=True, standalone=True, fullscreen_display=True, touch=True, safe_area=safe_area
+    )
+
+
+def scientific_with_back(
+    menus_update: list[tuple[str, str | None]],
+) -> tuple[Any, ScientificPage, Recorder, BackButton, Clock]:
+    """A fresh Scientific app on a Pixel 6 in the installed fullscreen app, with the page's
+    Back as `cassim.app.main` gives it (its menus watched once the app has started)."""
+    del menus_update  # the fixture is only needed for its redraws
+    app, shell, page = scientific_started(ScientificPage(412, 915))
+    shell.offers = installed_offers((0, 0, 0, 0))
+    app.on_bridge()  # the page's report as the app opened
+    page.run_tasks()
+    recorder = Recorder()
+    button = BackButton(
+        cast("ft.Page", page),
+        close_device=app.shell.close_topmost,
+        leave=recorder.leave,
+        say=recorder.said.append,
+    )
+    button.sleep = no_wait
+    button.index = DEPTH  # the guards are up
+    shell.back = button
+    clock = Clock()
+    button.menus.clock = clock
+    button.menus.watch(app.root)
+    return app, page, recorder, button, clock
+
+
+def run_named(page: ScientificPage, name: str) -> None:
+    """Run the page's tasks of coroutine `name` only (the others stay queued)."""
+    kept = []
+    for task in page.tasks:
+        if getattr(task, "__name__", "") == name:
+            asyncio.run(task)
+        else:
+            kept.append(task)
+    page.tasks = kept
+
+
+def back_swipe(button: BackButton) -> None:
+    asyncio.run(button.on_route_change(SimpleNamespace(route=guard_route("/", button.index - 1))))
+
+
+def test_the_scientifics_first_menu_closes_with_back_and_the_app_stays(
+    menus_update: list[tuple[str, str | None]],
+) -> None:
+    """FR-PROF-016: the first thing done in a fresh Scientific app is to open the CASSim menu;
+    one Back closes it and the app stays (a Pixel 6, 2026-12-17)."""
+    app, page, recorder, button, _clock = scientific_with_back(menus_update)
+    fire(app.cassim_menu.on_open)
+    back_swipe(button)
+    assert recorder.left == 0
+    assert not app.open_menus  # the app heard the menu close
+    back_swipe(button)
+    assert recorder.left == 1  # nothing else open: Home
+    page.drop_tasks()
+
+
+def test_the_scientifics_first_menu_closed_by_the_bars_takes_the_swipes_back(
+    menus_update: list[tuple[str, str | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-PROF-016, NFR-PORT-002: a Back swipe with the CASSim menu open, the first thing done
+    in a fresh Scientific app on a Pixel 6 (2026-12-17), went Home. The swipe shows the system
+    bars: Flutter closes the menu, the page's report comes (its safe area changes with the
+    bars), then Flet's resize. The app laid itself out for the report at once, which on the
+    phone took long enough that the bars were heard too late to be the menu's closer. Now the
+    report waits for the resize that comes with it (`SteadyResize.waits`), so the bars are heard
+    at once and the Back is the menu's."""
+    app, page, recorder, button, clock = scientific_with_back(menus_update)
+    fits: list[float] = []
+    fit = app.fit
+
+    def slow_fit() -> None:
+        fits.append(clock.now)
+        clock.now += 0.6  # a layout on the phone
+        fit()
+
+    monkeypatch.setattr(app, "fit", slow_fit)
+    fire(app.cassim_menu.on_open)
+    clock.now += 8
+    fire(app.cassim_menu.on_close)  # Flutter closes the menu as the page gets shorter
+    app.shell.offers = installed_offers((30, 0, 0, 0))  # the safe area with the bars
+    app.on_bridge()  # the page's report with the bars: it waits for the resize with it
+    asyncio.run(app.steady.handle(SimpleNamespace(width=412, height=842)))  # the bars
+    assert app.steady.holding
+    app.steady.sleep = no_wait
+    run_named(page, "_report_later")  # the report's wait ends: the resize is held, so it waits
+    back_swipe(button)  # the swipe ends
+    assert recorder.left == 0  # the app stays: this Back was the menu's
+    assert fits == []
+    asyncio.run(app.steady.handle(SimpleNamespace(width=412, height=915)))  # bars gone
+    assert len(fits) == 1  # the report looked at again now
+    page.drop_tasks()

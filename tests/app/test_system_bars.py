@@ -19,6 +19,7 @@ from cassim.app.shell import BrowserOffers
 from cassim.app.system_bars import (
     BARS_MAX,
     HOLD_SECONDS,
+    REPORT_SECONDS,
     SteadyResize,
     bars_only,
     fullscreen_display,
@@ -191,7 +192,6 @@ def test_a_report_while_a_resize_is_held_waits_for_the_hold_to_end() -> None:
     def again() -> None:
         looked.append((page.width, page.height))
 
-    assert not resize.waits(again)  # nothing held: the app lays out for its report at once
     asyncio.run(resize.handle(page.resize(WITH_BARS)))
     assert resize.waits(again)
     assert looked == []
@@ -206,6 +206,43 @@ def test_a_report_while_a_resize_is_held_waits_for_the_hold_to_end() -> None:
     asyncio.run(run_held(page))  # the bars stayed: laid out, then the report looked at
     assert laid == [WITH_BARS]
     assert looked == [FULL, WITH_BARS]
+
+
+def test_a_report_with_nothing_held_waits_for_the_resize_that_comes_with_it() -> None:
+    """NFR-PORT-002, FR-PROF-016: the report comes before Flet's resize. In the fullscreen
+    app it is looked at `REPORT_SECONDS` later: by then the bars' resize, if it came with it,
+    is held, and the report waits with it. Laid out at once (a Pixel 6, 2026-12-17), the layout
+    ran between the menu the bars closed and their resize, and Back went Home."""
+    page, resize, laid = held()
+    page.on_resize = resize.handle  # ty: ignore[unresolved-attribute]
+    looked: list[str] = []
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    resize.sleep = sleep
+    assert resize.waits(lambda: looked.append("report"))  # the bars' report
+    asyncio.run(resize.handle(page.resize(WITH_BARS)))  # then their resize: held
+    report, hold = page.tasks
+    page.tasks = []
+    asyncio.run(report[0](*report[1]))
+    assert waited == [REPORT_SECONDS]
+    assert looked == []  # it waits with the hold
+    asyncio.run(resize.handle(page.resize(FULL)))  # the bars go
+    assert looked == ["report"]
+    asyncio.run(hold[0](*hold[1]))
+    assert laid == []
+
+    assert resize.waits(lambda: looked.append("alone"))  # a report with no resize (Install)
+    asyncio.run(run_held(page))
+    assert looked == ["report", "alone"]
+
+
+def test_outside_the_fullscreen_app_a_report_is_laid_out_at_once() -> None:
+    page, resize, _ = held(transient=False)
+    assert not resize.waits(lambda: None)
+    assert page.tasks == []
 
 
 def test_a_report_held_is_looked_at_after_a_resize_laid_out_at_once() -> None:
@@ -257,4 +294,6 @@ def test_a_closed_apps_held_work_does_not_run_after_it_has_gone(how: str) -> Non
     assert laid == []
     assert looked == []
     assert not resize.holding
-    assert not resize.waits(lambda: looked.append("late"))  # nothing held now
+    resize.waits(lambda: looked.append("late"))  # a report that comes after
+    asyncio.run(run_held(page))
+    assert looked == []  # the app has gone: it is never looked at
