@@ -260,9 +260,12 @@ def test_a_held_finger_on_a_slider_or_the_plot_does_not_stop_the_app(
         page.wait_for_timeout(1500)
         assert page.get_by_text("Error running app").count() == 0
 
-    drag((x, y), 0, 40)  # a quick drag moves the thumb: a = 1 to 3
     moved = page.get_by_text(re.compile(r"^a =(?!1\.$)"))  # the box's name and value
-    app.wait(lambda: moved.count() == 1, "the thumb to move")
+    # A quick drag moves the thumb: a = 1 to 3. On a loaded machine the drag can arrive too
+    # late to be quick (Flutter then gives it to the long press), so it is tried again.
+    app.until(
+        lambda: drag((x, y), 0, 40), lambda: moved.count() == 1, "the thumb to move", seconds=10
+    )
     drag((x + 40, y), 900, -40)  # held: the slider's menu, and no crash on the move
     app.press("Escape")
     drag((300, 120), 900, 40)  # held on the plot, then moved
