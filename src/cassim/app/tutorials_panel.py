@@ -109,9 +109,18 @@ CHIP_LABEL = 18  # the most of a menu item's label the Next chip shows (Simon, 2
 
 def short_label(label: str, room: int = CHIP_LABEL) -> str:
     """A menu item's label for the Next chip, which must fit a phone: no trailing `…` (the
-    dialog it opens is no news), and a long label cut short with one."""
+    dialog it opens is no news), and a long label cut short with one, after a whole word
+    where that keeps at least half of it (`Complex number…`, not `Complex number to…`:
+    Pixel 6, 2026-12-17)."""
     label = label.removesuffix("…").rstrip()
-    return label if len(label) <= room else label[: room - 1].rstrip() + "…"
+    if len(label) <= room:
+        return label
+    cut = label[: room - 1]
+    if label[room - 1] != " ":  # the cut falls inside a word
+        space = cut.rfind(" ")
+        if space >= room // 2:
+            cut = cut[:space]
+    return cut.rstrip() + "…"
 
 
 def lesson_shown(shown: Shown) -> Lesson | None:
@@ -441,12 +450,24 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         chosen = [text(f"{lesson.topic}: {lesson.title}", size=12, muted=True)]
         body = [*(top[1:] if session is None else chosen), *body]
         top = top[:1]
+    last: list[ft.Control] = [*pinned, ft.Row(foot, spacing=0, wrap=True)]
+    if look.compact and pinned and pinned[0].data == "next":
+        # Over the device, Next and the buttons share a row, which leaves the words the room
+        # for what the screen should show: on a phone the Next row hid it (Pixel 6, 2026-12-17)
+        last = [
+            *pinned[1:],
+            ft.Row(
+                [pinned[0], ft.Row(foot, spacing=0, tight=True)],
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                wrap=True,
+                data="next",
+            ),
+        ]
     return ft.Column(
         [
             *top,
             ft.Column(body, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True, data="words"),
-            *pinned,
-            ft.Row(foot, spacing=0, wrap=True),
+            *last,
         ],
         spacing=10,
         expand=True,
