@@ -82,6 +82,7 @@ def reported(offers: object) -> tuple[object, ...]:
     bars, `cassim.app.system_bars`) is not laid out again by the report that follows it."""
     names = (
         "installable",
+        "apple_browser",  # Install's steps (Safari has no install prompt)
         "standalone",
         "in_fullscreen",
         "installed",

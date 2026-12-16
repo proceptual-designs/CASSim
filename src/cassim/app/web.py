@@ -121,6 +121,9 @@ class Bridge:
         # a moment (`cassim.app.system_bars`)
         self.fullscreen_display = False
         self.touch = False  # the main pointer is a finger: a phone or tablet
+        # Which Apple browser this is, for Install's steps where no install prompt comes
+        # (`shell.INSTALL_STEPS`): "iphone", "ipad", "ios-other", "mac-safari" or ""
+        self.apple_browser = ""
         # GB of memory the browser reports (None: not reported); the page's own value follows
         self.memory: float | None = device_memory()
         self.safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)
@@ -157,6 +160,7 @@ class Bridge:
             self.installed = bool(event.data.installed)
             self.fullscreen_display = bool(getattr(event.data, "fullscreenDisplay", False))
             self.touch = bool(getattr(event.data, "touch", False))
+            self.apple_browser = str(getattr(event.data, "apple", "") or "")
             memory = getattr(event.data, "memory", None)
             if memory:
                 self.memory = float(memory)

@@ -67,7 +67,7 @@ The unsaved-work question belongs in `Shell.activate_update`. The app passes in 
 
 **Offline status** reads "Offline: preparing", "Offline: ready", "Offline: unavailable", "Offline: unknown" or "Update failed". Choosing it shows the details; when setup failed, the notice has a [Retry] action. Every app shows it, because every app is part of the same installed site.
 
-**Install CASSim…** is greyed unless the browser offers to install. Once CASSim is installed, the item becomes **Uninstall CASSim…**, which asks first and then explains the steps (`Shell.uninstall`).
+**Install CASSim…** is greyed unless the browser offers to install. Where the browser offers it, the item opens the browser's own prompt. Safari never offers a prompt (it fires no `beforeinstallprompt`) but installs from its own menus, so on an iPhone, an iPad (whose Safari says it is a Mac; the page tells it apart by its touch points) and Safari on a Mac, and in the other browsers of an iPhone or iPad, the item is enabled and opens a notice titled "Install CASSim" with the steps: Share, then Add to Home Screen, then Add (where the Share button is differs on an iPhone and an iPad; another iOS browser is told to use its own Share button or open the page in Safari), or on a Mac File, then Add to Dock (Simon's iPad, 2026-12-17). The page names the browser in its `env` message (`apple`: `appleBrowser` in `tools/publish.py`); the steps are `shell.INSTALL_STEPS`. Elsewhere with no prompt (Firefox on a computer) the item stays greyed. Once CASSim is installed, the item becomes **Uninstall CASSim…**, which asks first and then explains the steps (`Shell.uninstall`).
 
 ## 6. Toggles and choices
 
@@ -270,7 +270,7 @@ These come from `cassim.app` (`saved.py`, `shell.py`, `warning.py`):
 
 - Open, Save as, Replace, Delete, Discard changes and Saved
 - Import, Export and Share link
-- About, Warning, Check for updates and Uninstall
+- About, Warning, Check for updates, Install (the steps in Safari) and Uninstall
 
 The app supplies only its noun ("document", "program", "calculation") and its file types.
 
