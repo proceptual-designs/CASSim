@@ -12,6 +12,7 @@ from typing import cast
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app import flet_events  # noqa: F401  (the long-press move event, held curves)
 from cassim.app.context_menu import context_menu_region
 from cassim.app.math_canvas import HIT, PAD, MathLine
 from cassim.app.repaint import repaint_boundary
@@ -76,6 +77,8 @@ type _Box = tuple[float, float, float, float]  # left, top, width, height on the
 TOUCH_AXIS_REACH = 22.0
 TOUCH_AXIS_GAP = 24.0  # round the origin a drag stays a pan
 FINGER = graph_pick.FINGER
+_LINE = 1.35  # a line of text, in its font size
+_TRACK = 48.0  # a Flet slider's height
 # The handle of each kind of thing a drag moves (`graph_pick` kind to the `graphs` verb)
 _HANDLE = {
     graph_pick.POINT: "drag_point",
@@ -566,10 +569,17 @@ class GraphsView:
             border=ft.Border.all(1, self.theme.accent),
             border_radius=4 * scale,
         )
-        placed = ft.Container(box, left=0.0, top=0.0)
 
         def menu(_: object = None) -> None:
             self._act("context_menu", f"{graph_context.PREFIX}slider:{name}")
+
+        # A finger held anywhere on the box, its thumb too, opens the slider's menu, not the
+        # plot's: the plot's long press took a held thumb and then its move (Pixel 6, 2026-12-17)
+        placed = ft.Container(
+            ft.GestureDetector(box, on_long_press_start=menu, on_secondary_tap_down=menu),
+            left=0.0,
+            top=0.0,
+        )
 
         def move(event: ft.DragUpdateEvent) -> None:
             delta = event.local_delta
@@ -635,9 +645,23 @@ class GraphsView:
                     )
                 )
         placed.left = slider.place[0] * self._width
-        placed.top = slider.place[1] * self._plot_height
+        placed.top = self._slider_top(slider, slider.place[0] * self._width, scale)
         self._sliders[name] = _SliderControls(shape, placed, label, track)
         return placed
+
+    def _slider_top(self, slider: graph_sliders.Slider, left: float, scale: float) -> float:
+        """Where a slider's box goes down the plot: where it was put, but clear of the » opener
+        at the lower left, which on a phone's short plot drew over the box's `-5.` (Pixel 6,
+        2026-12-17). The box's height is reckoned from its rows, as it is not known here."""
+        top = slider.place[1] * self._plot_height
+        side = max(26 * scale, FINGER if self.touch() else 0.0)
+        if left > 2 + side:
+            return top
+        text = 12 * scale * _LINE
+        height = text + 6 * scale + 2
+        if not slider.minimized:
+            height += _TRACK + (10 * scale * _LINE if slider.show_scale else 0.0)
+        return max(0.0, min(top, self._plot_height - side - 4 - height))
 
     def _slider_head(
         self, slider: graph_sliders.Slider, handle: ft.Control, scale: float

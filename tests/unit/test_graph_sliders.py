@@ -221,11 +221,13 @@ def test_a_slider_is_drawn_over_the_plot_with_its_name_track_and_ends() -> None:
     placed = [
         control
         for control in view._stack.controls
-        if isinstance(control, ft.Container) and isinstance(control.content, ft.Container)
+        if isinstance(control, ft.Container) and isinstance(control.content, ft.GestureDetector)
     ]
     assert len(placed) == 1
     assert placed[0].left == 300
-    box = placed[0].content
+    held = placed[0].content
+    assert isinstance(held, ft.GestureDetector)
+    box = held.content
     assert isinstance(box, ft.Container)
     column = box.content
     assert isinstance(column, ft.Column)
@@ -433,10 +435,59 @@ def test_an_animation_tick_keeps_the_sliders_controls_so_a_long_press_can_stop_i
     view.refresh(graphs, 600, 400)
     again = [control for control in view._stack.controls if isinstance(control, ft.Container)]
     slider = next(control for control in again if control in first and control.left == 300)
-    box = cast("ft.Container", slider.content)
+    box = cast("ft.Container", cast("ft.GestureDetector", slider.content).content)
     name, track, _ = cast("ft.Column", box.content).controls
     assert cast("ft.Text", cast("ft.GestureDetector", name).content).value == "a =0."
     assert cast("ft.Slider", track).value == 0.0
     graphs.sliders[0].minimum = -10.0  # a setting changed: built again
     view.refresh(graphs, 600, 400)
     assert slider not in view._stack.controls
+
+
+def test_a_finger_held_on_a_sliders_box_opens_the_sliders_menu() -> None:
+    """FR-GRAPH-005: a finger held on the thumb was taken by the plot's long press, which opened
+    the Graphs menu and then crashed on the move (Pixel 6, 2026-12-17). The box takes it now."""
+    actions: list[tuple[str, str]] = []
+    view = GraphsView(DARK, lambda action, arg: actions.append((action, arg)), lambda: 1.0)
+    graphs = Graphs(Session())
+    graph_sliders.add(graphs, Slider("a", place=(0.5, 0.25)))
+    view.refresh(graphs, 600, 400)
+    held = next(
+        control.content
+        for control in view._stack.controls
+        if isinstance(control, ft.Container) and isinstance(control.content, ft.GestureDetector)
+    )
+    assert held.on_long_press_start is not None
+    menu = cast("Callable[[], None]", held.on_long_press_start)
+    menu()
+    assert actions[-1][0] == "context_menu"
+    assert actions[-1][1].endswith("slider:a")
+
+
+def test_an_offered_slider_stays_clear_of_the_entry_opener_on_a_short_plot() -> None:
+    """FR-GRAPH-005: on a phone's short plot the » opener at the lower left drew over the
+    offered slider's `-5.` (Pixel 6, 2026-12-17)."""
+    view = GraphsView(DARK, lambda action, arg: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graph_sliders.add(graphs, Slider("a"))  # the offered place, at the lower left
+    graphs.entry_shown = False  # the line closed: the » opener shows
+    view.refresh(graphs, 400, 290)
+    placed = next(
+        control
+        for control in view._stack.controls
+        if isinstance(control, ft.Container) and isinstance(control.content, ft.GestureDetector)
+    )
+    opener = next(
+        control
+        for control in view._stack.controls
+        if isinstance(control, ft.Container) and control.tooltip == "Show the entry line (tab)"
+    )
+    box_bottom = cast("float", placed.top) + 12 * 1.35 + 10 * 1.35 + 6 + 2 + 48
+    assert box_bottom <= cast("float", opener.top)
+    view.refresh(graphs, 600, 800)  # a tall plot: where it was put
+    placed = next(
+        control
+        for control in view._stack.controls
+        if isinstance(control, ft.Container) and isinstance(control.content, ft.GestureDetector)
+    )
+    assert placed.top == graph_sliders.SPOTS["offer"][1] * view._plot_height
