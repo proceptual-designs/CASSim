@@ -41,14 +41,16 @@ Everything crossing the worker boundary is JSON, so it survives `postMessage`.
 
 `Runner.cancel` returns False unless status is `busy` and `engine.cancel()` is True.
 
-1. `WorkerEngine.cancel` terminates the active worker (0.7 to 1.8 ms measured, decision 0016), fails its pending futures and makes the spare the active engine, or starts a new `_Worker` if there is none.
+1. `WorkerEngine.cancel` (`SpareEngine.cancel` in `app/spare_engine.py`) terminates the active worker (0.7 to 1.8 ms measured, decision 0016), fails its pending futures and makes the spare the active engine, or starts a new `_Worker` if there is none.
 2. The status becomes `restarting` and the awaiting task is cancelled. `evaluate` catches `CancelledError`, clears `pending` and leaves the entry in the editor as typed.
 3. `engine.reset` sends every `RemoteSession`'s journal to the new engine, which replays them into fresh sessions. Variables, functions, Problems and settings come back. The journal holds only accepted ops, so the cancelled entry is not in it.
-4. Status returns to `idle`, and `WorkerEngine.reset` starts a new spare.
+4. Status returns to `idle`, and `WorkerEngine.reset` starts a new spare where one is kept.
 
 **Measured (0016):** Cancel to a ready, restored engine takes 16 to 19 ms with the spare already booted. Replay is linear at about 10 ms an entry. Flet's loop and the main thread stay at 60 fps throughout.
 
 **The spare.** Booting an engine took 7 to 9 s in 0016 and about 2 to 4 s since 0027, still too slow to do on demand, so a spare is booted 3 s after the active engine is ready at start-up (`SPARE_DELAY`, so it does not compete with the autosave replay) and at once after each reset. If Cancel is pressed again before the replacement spare is ready, the swap has to boot a worker; the measured worst case is about 22 s. This is the known weak spot in 0016.
+
+**Where the spare is kept (decision 0053, 2026-12-16).** A spare is a whole Pyodide runtime (about 54 MB of wasm), so it is kept only where the policy in `app/spare_engine.py` wants one: Automatic keeps it when `navigator.deviceMemory` is 6 GB or more (`SPARE_MEMORY_GB`), or, when the browser reports nothing, on a computer but not a phone or tablet; CASSim's Settings ▸ Spare engine (Automatic, On, Off) overrides it, for every app, and a change takes effect at once. Without a spare, Cancel still terminates the busy worker at once, and `reset` waits for the new worker to boot (2 to 4 s) before it replays the journals.
 
 ## Loading a document
 

@@ -1,7 +1,7 @@
 """Keypad layouts: other calculators' keys in front of the same calculator.
 
 Requirements: FR-FX-UI-005.
-Cited: FR-FX-UI-005 FR-FX-TUT-001 FR-FX-TUT-002 FR-FX-MOD-002.
+Cited: FR-FX-UI-005 FR-TUT-001 FR-TUT-002 FR-FX-MOD-002.
 """
 
 from __future__ import annotations

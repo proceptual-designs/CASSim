@@ -9,7 +9,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from cassim.devices.scientific import keys as k
+
 MAX_KEYS = 400  # the oldest lines go first once the history holds more keys than this
+
+# Keys a computer keyboard sends that no keypad has, as the history shows them.
+KEYBOARD_FACES = {k.HOME: "Home", k.END: "End", k.REL_EQ: "=", k.REL_LT: "<", k.REL_GT: ">"}
+
+
+def face_of(key: str) -> str:
+    """How the history shows a key typed on the computer keyboard that the shown keypad has no
+    key for (the TI-34's sin, the EL-531's x⁻¹, Home): the face of the fx-82's key, never
+    the key's id."""
+    spec = k.KEYS_BY_ID.get(key)
+    return spec.label if spec is not None else KEYBOARD_FACES.get(key, key)
 
 
 @dataclass

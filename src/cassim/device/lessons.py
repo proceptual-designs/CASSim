@@ -13,7 +13,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
 # ---- key names in a lesson's words --------------------------------------------------------------
 
@@ -62,13 +65,18 @@ def literal(text: str) -> str:
     return re.sub(r"([\[\]\\])", r"\\\1", text)
 
 
-def key_marks(name: str) -> str:
-    """A key's name marked as one ("[enter]"); a chord such as `ctrl+enter` is pressed one key
-    then the other, as on the handheld ("[ctrl] then [enter]")."""
+def key_parts(name: str) -> list[str]:
+    """The keys of a lesson's key name, in the order they are pressed: `ctrl+right` is two,
+    `+` alone (the plus key) one."""
     parts = name.split("+")
-    if len(parts) == 1 or not all(parts):  # "+" alone is the plus key
-        return f"[{literal(name)}]"
-    return " then ".join(f"[{literal(part)}]" for part in parts)
+    return [name] if len(parts) == 1 or not all(parts) else parts
+
+
+def key_marks(name: str, face: Callable[[str], str] | None = None) -> str:
+    """A key's name marked as one ("[enter]"); a chord such as `ctrl+enter` is pressed one key
+    then the other, as on the handheld ("[ctrl] then [enter]"). `face` gives the face each key
+    shows on the keypad (`right` is `▶`), so the words name the key the student sees."""
+    return " then ".join(f"[{literal(face(part) if face else part)}]" for part in key_parts(name))
 
 
 # ---- what a step may ask for --------------------------------------------------------------------
@@ -198,13 +206,88 @@ class Challenge:
 class Lesson:
     id: str
     title: str
-    category: str
+    topic: str  # one of `TOPICS`
     course: tuple[str, ...]
     problem: str
     start: Start
     steps: tuple[Step, ...]
     challenge: Challenge
     checked: str = ""  # where the route was run on the maker's software, if it has been
+
+
+# ---- topics -------------------------------------------------------------------------------------
+
+# Every lesson in every app has one of these topics, and the Tutorials box can list one topic's
+# lessons (Simon, 2026-12-16). They name mathematics, not a course: CASSim is not tied to the VCE.
+# The order is the order the topic choice lists them in.
+TOPICS = (
+    "Getting started",
+    "Number",
+    "Algebra",
+    "Functions and graphs",
+    "Trigonometry",
+    "Calculus",
+    "Complex numbers",
+    "Matrices and vectors",
+    "Sequences",
+    "Finance",
+    "Probability",
+    "Statistics",
+    "Other",
+)
+OTHER = "Other"  # a lesson whose file names no topic CASSim knows
+ALL_TOPICS = "All topics"  # the topic choice's first item, which lists every lesson
+# The categories older tutorial files gave (decision 0050, before topics), and other words a
+# teacher may write, as topics; a topic's own name is found whatever its case
+_TOPIC_WORDS = {
+    "graphs": "Functions and graphs",
+    "functions": "Functions and graphs",
+    "vectors": "Matrices and vectors",
+    "matrices": "Matrices and vectors",
+    "complex": "Complex numbers",
+    "trig": "Trigonometry",
+    "recursion": "Sequences",
+    "recursion and finance": "Finance",
+    "bivariate data": "Statistics",
+    "memory": "Getting started",
+    "settings": "Getting started",
+}
+
+
+def topic_named(text: str) -> str | None:
+    """The topic `text` names ("algebra", "Graphs"), or None when it names none."""
+    word = " ".join(text.split()).casefold()
+    by_name = {topic.casefold(): topic for topic in TOPICS}
+    return by_name.get(word) or _TOPIC_WORDS.get(word)
+
+
+def topic_from_title(title: str) -> tuple[str, str]:
+    """A lesson's topic and title from a title written "Topic: Title", as lessons were listed
+    before they had topics; `(OTHER, title)` when the title starts with no topic."""
+    head, colon, rest = title.partition(":")
+    topic = topic_named(head) if colon and rest.strip() else None
+    return (topic, rest.strip()) if topic is not None else (OTHER, title)
+
+
+class Topical(Protocol):
+    """A lesson of any app, as the topic choice sees it."""
+
+    @property
+    def topic(self) -> str: ...
+
+
+def topics_in[T: Topical](lessons: Sequence[T]) -> tuple[str, ...]:
+    """The topics that have lessons in `lessons`, in the order of `TOPICS`."""
+    have = {lesson.topic for lesson in lessons}
+    return tuple(topic for topic in TOPICS if topic in have) + tuple(sorted(have - set(TOPICS)))
+
+
+def in_topic[T: Topical](lessons: Sequence[T], topic: str) -> tuple[T, ...]:
+    """The lessons the list shows for the topic chosen: every lesson for "" (All topics), and
+    every lesson too when no lesson has that topic (a remembered topic that another calculator
+    has no lessons in)."""
+    chosen = tuple(lesson for lesson in lessons if lesson.topic == topic)
+    return chosen or tuple(lessons)
 
 
 def route(lesson: Lesson, before: int | None = None) -> list[Act]:
@@ -310,10 +393,17 @@ def typed_so_far(got: str, wanted: str, after: str = "") -> int | None:
     when `got` has left the route. `after` is what `got` has after the cursor: a closing
     bracket a command came with stays where it is while the rest is typed before it."""
     have, want, tail = (plain(text) for text in (got, wanted, after))
-    if tail and have.endswith(tail) and want.endswith(tail) and len(want) >= len(have):
+    if tail and have.endswith(tail) and len(want) >= len(have):
         before = have[: len(have) - len(tail)]
-        return len(before) if want.startswith(before) else None
+        if want.startswith(before) and _in_order(tail, want[len(before) :]):
+            return len(before)  # `[|]` on the way to `[2,-1,2]⇒a`: its `]` comes later
     return len(have) if want.startswith(have) else None
+
+
+def _in_order(part: str, text: str) -> bool:
+    """Whether `part`'s characters are all in `text`, in the same order."""
+    rest = iter(text)
+    return all(char in rest for char in part)
 
 
 @dataclass(frozen=True)
@@ -338,6 +428,13 @@ class Session:
         self.hint = ""
         self.passed: bool | None = None  # Test me: the last Check's answer
         self._differs = False
+        self._took_route = False  # the act let through by `took_route` has not yet run
+        # Told of every act the gate judges, with its verdict: the Tutorials box over a phone's
+        # screen tucks itself away at a key (SDD-17 section 3.3)
+        self.on_act: Callable[[Act, Verdict], None] | None = None
+        # The face a key shows on the device's keypad, for the hints' words: a lesson names the
+        # Nspire's ▶ `right` (SDD-17 section 3.4); a device whose names are its faces leaves it
+        self.key_face: Callable[[str], str] | None = None
 
     # -- where it is ----------------------------------------------------------------------------
 
@@ -383,7 +480,14 @@ class Session:
     # -- the gate -------------------------------------------------------------------------------
 
     def allow(self, act: Act) -> Verdict:
-        """Whether `act` may run. A refusal leaves the calculator as it was and sets `hint`."""
+        """Whether `act` may run. A refusal leaves the calculator as it was and sets `hint`.
+        `on_act`, when set, hears of it."""
+        verdict = self._allow(act)
+        if self.on_act is not None:
+            self.on_act(act, verdict)
+        return verdict
+
+    def _allow(self, act: Act) -> Verdict:
         self.hint = ""
         if self.mode is Mode.TEST or self.finished:
             return Verdict.HARMLESS
@@ -399,13 +503,23 @@ class Session:
         self.hint = self._hint_for(wanted)
         return Verdict.REFUSED
 
+    def took_route(self, act: Act) -> Verdict:
+        """`act` does what the rest of the step's route does, by another way the device has
+        judged (a tap on the spreadsheet cell the step's arrows lead to): it runs, and when it
+        has (`acted`) the route is done. `on_act` hears of it as the step's next act."""
+        self.hint = ""
+        self._took_route = True
+        if self.on_act is not None:
+            self.on_act(act, Verdict.NEXT)
+        return Verdict.NEXT
+
     def _hint_for(self, wanted: Act | None) -> str:
         hint = "Wait for the answer."
         match wanted:
             case Key(name):
-                hint = f"Press {key_marks(name)}."
+                hint = f"Press {key_marks(name, self.key_face)}."
             case Soft(tab, label):
-                hint = f"On the {tab} keyboard, press {key_marks(label)}."
+                hint = f"On the {tab} keyboard, press {key_marks(label, self.key_face)}."
             case Menu(path):
                 hint = "Choose " + literal(" ▸ ".join(path)) + " from the menu."
             case Type(text):
@@ -425,10 +539,14 @@ class Session:
         route on; then the step is finished if its outcome holds."""
         if self.mode is Mode.TEST or self.finished:
             return
+        took, self._took_route = self._took_route, False
         if act == Key(ESCAPE) and verdict is not Verdict.NEXT:
             self.done_acts = 0
             return
-        if verdict is Verdict.NEXT and not isinstance(act, Type):
+        step = self.lesson.steps[self.step]
+        if verdict is Verdict.NEXT and took:
+            self.done_acts = len(step.do)
+        elif verdict is Verdict.NEXT and not isinstance(act, Type):
             self.done_acts += 1
         self.settled()
 
@@ -503,6 +621,7 @@ class Progress:
     step: int = 0
     mode: Mode = Mode.GUIDE
     speed: float = 1.0  # Show me's, 0.5 to 2
+    topic: str = ""  # the topic the list shows; "" for All topics
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -511,6 +630,7 @@ class Progress:
             "step": self.step,
             "mode": self.mode.value,
             "speed": self.speed,
+            "topic": self.topic,
         }
 
     @classmethod
@@ -531,4 +651,7 @@ class Progress:
             out.mode = Mode(mode)
         if isinstance(speed, (int, float)) and not isinstance(speed, bool):
             out.speed = min(2.0, max(0.5, float(speed)))
+        topic = data.get("topic")
+        if isinstance(topic, str) and topic in TOPICS:
+            out.topic = topic
         return out

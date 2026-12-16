@@ -105,7 +105,7 @@ def test_a_redirect_to_a_missing_page_or_from_a_live_one_stops_the_build(tmp_pat
 
 
 def test_the_tutorial_schema_is_published_with_the_pages(tmp_path: Path) -> None:
-    """FR-FX-TUT-007: the tutorial file's JSON Schema is served by the help site, at the
+    """FR-TUT-010: the tutorial file's JSON Schema is served by the help site, at the
     address its `$id` gives, and the Writing tutorials page links to it."""
     wiki_site.build(tmp_path)
     schema = json.loads((tmp_path / "cassim-tutorial.schema.json").read_text(encoding="utf-8"))

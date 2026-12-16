@@ -1,7 +1,7 @@
 """The interactive tutorials: every lesson runs to its answer on the real calculator.
 
-Requirements: FR-FX-TUT-001 to -006.
-Cited: FR-FX-TUT-001 FR-FX-TUT-002 FR-FX-TUT-003 FR-FX-TUT-004 FR-FX-TUT-005 FR-FX-TUT-006.
+Requirements: FR-TUT-001 to -006.
+Cited: FR-TUT-001 FR-TUT-002 FR-TUT-003 FR-TUT-004 FR-TUT-005 FR-TUT-006.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ EVERY_LESSON = [
 
 @pytest.mark.parametrize(("layout", "lesson"), EVERY_LESSON)
 def test_each_lesson_reaches_its_answer(layout: Layout, lesson) -> None:
-    """FR-FX-TUT-004: the answer a lesson promises is what the calculator gives, on every
+    """FR-TUT-004: the answer a lesson promises is what the calculator gives, on every
     calculator's own keys."""
     state = run_lesson(lesson, layout)
     assert state.answer_text() == lesson.answer
@@ -81,7 +81,7 @@ def test_catalogue_answers_were_corrected() -> None:
 
 
 def test_guide_me_waits_for_the_right_key() -> None:
-    """FR-FX-TUT-001 to -003: the next key is named; a wrong key hints and changes nothing."""
+    """FR-TUT-001 to -003: the next key is named; a wrong key hints and changes nothing."""
     session = TutorialSession(tutorials.LESSONS_BY_ID["reset"])
     assert session.target_key == k.SHIFT
     assert not session.press("7")
@@ -125,7 +125,7 @@ def solve(*keys: str, start: tuple[str, ...] = ()) -> ScientificState:
 
 
 def test_test_me_challenges_can_be_solved() -> None:
-    """FR-FX-TUT-005: each Test me problem is checked on the student's calculator."""
+    """FR-TUT-005: each Test me problem is checked on the student's calculator."""
     by_id = tutorials.LESSONS_BY_ID
     stddev = solve(
         k.MODE, "2", "1", "3", k.EQ, "8", k.EQ, "1", "0", k.EQ, "1", "5", k.EQ, k.AC,
@@ -150,7 +150,7 @@ def test_test_me_challenges_can_be_solved() -> None:
 
 
 def test_tutorials_stay_on_the_device() -> None:
-    """FR-FX-TUT-006: nothing in the tutorials can reach a network."""
+    """FR-TUT-006: nothing in the tutorials can reach a network."""
     tree = ast.parse(inspect.getsource(tutorials))
     imported = {
         alias.name.split(".")[0]
@@ -182,7 +182,7 @@ def _finished(lesson: tutorials.Lesson, *, test: bool, layout: Layout) -> Scient
 
 
 def test_test_me_is_like_the_lesson_but_not_the_same() -> None:
-    """FR-FX-TUT-005: each Test me problem is a new one. Its starting calculator does not already
+    """FR-TUT-005: each Test me problem is a new one. Its starting calculator does not already
     pass (the frequency column started off, so "turn it off" passed with no keys), and the
     lesson's own finished calculator does not pass either."""
     for layout in LAYOUTS:
@@ -204,3 +204,14 @@ def test_every_calculator_has_the_core_lessons() -> None:
         missing = [name for name in (*CORE, "angle") if name not in ids]
         assert not missing, (layout.id, missing)
         assert len(ids) == len(set(ids)), layout.id
+
+
+@pytest.mark.parametrize("layout", LAYOUTS, ids=lambda layout: layout.id)
+def test_every_lesson_has_a_topic_from_the_shared_list(layout: Layout) -> None:
+    """Simon, 2026-12-16: every app's lessons are filed under the same course-neutral topics,
+    on every calculator's keys."""
+    from cassim.device.lessons import OTHER, TOPICS  # noqa: PLC0415
+
+    for lesson in lessons_for(layout, table=True):
+        assert lesson.topic in TOPICS, lesson.id
+        assert lesson.topic != OTHER, lesson.id

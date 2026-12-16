@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-003, FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-TUT-003, FR-TUT-004, FR-TUT-005
 """The Nspire's lessons run on the engine from start to end, and its gate (SDD-17 section 10)."""
 
 from __future__ import annotations
@@ -263,7 +263,7 @@ def _by_id(lesson_id: str) -> L.Lesson:
 
 def test_a_slider_dragged_to_the_value_finishes_the_step() -> None:
     """Dragging the slider's track is free, like typing: the step's check reads the value, so
-    the drag finishes the step as the ▶ that Show me taps does (FR-FX-TUT-003)."""
+    the drag finishes the step as the ▶ that Show me taps does (FR-TUT-003)."""
     lesson = _by_id("slider-family")
     state, run = opened(lesson)
     for act in (*lesson.steps[0].do, *lesson.steps[1].do):
@@ -276,6 +276,29 @@ def test_a_slider_dragged_to_the_value_finishes_the_step() -> None:
     assert run.session.step == 3
     state.run(HANDHELD["enter"])  # another key is still refused
     assert run.session.hint
+
+
+@pytest.mark.parametrize("mode", [Mode.GUIDE, Mode.SHOW])
+def test_the_slider_leaves_a_value_in_a_until_delvar_deletes_it(mode: Mode) -> None:
+    """The slider lesson's last steps: a Calculator page added by the doc menu's keys shares
+    the Problem's variables, so 2*a+1 is the slider's -1 until DelVar a (FR-FX-TUT-003)."""
+    lesson = _by_id("slider-family")
+    state, run = opened(lesson, mode)
+    for step in lesson.steps[:4]:
+        for act in step.do:
+            run.perform(act)
+    assert run.session.step == 4
+    for key in ("doc", "4", "3"):  # Insert, Calculator by the menu's numbers
+        state.press_keypad(key)
+    assert run.holds("page=calculator")
+    assert run.session.step == 5
+    for act in lesson.steps[5].do:
+        run.perform(act)
+    assert run.result() == "-1"
+    for act in lesson.steps[6].do:
+        run.perform(act)
+    assert run.result() == "2*a+1"
+    assert run.session.finished
 
 
 def test_a_list_menu_opened_from_a_menu_is_walked_by_its_numbers() -> None:

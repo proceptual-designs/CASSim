@@ -323,6 +323,62 @@ padding:env(safe-area-inset-top) env(safe-area-inset-right)
 env(safe-area-inset-bottom) env(safe-area-inset-left)}}
 </style>"""
 
+# A phone's installed app, and a fullscreen tab, stay upright unless "Turn with the phone" is on
+# (cassim.app.orientation, decision 0054). Chrome on Android lets a page lock its orientation only
+# there: a browser tab's lock is refused (silently) and the tab turns, with Tablet view on its
+# side. A phone is a screen whose shorter side is under cassim.app.sizes.PHONE_SIDE: the screen,
+# not the window, so a tablet's on-screen keyboard (which makes the window short) does not lock
+# it; decided again on every resize, as a foldable is a phone folded and a tablet unfolded. The
+# app sends the setting ({op: "orientation", turn}); the page keeps a copy, so the next start is
+# upright before the app has loaded. `window.cassimOrientation` is for the page's message
+# handler and the tests.
+ORIENTATION_SCRIPT = """(function () {
+  var PHONE_SIDE = 600;
+  var KEY = "cassim-turn-with-phone";
+  var turn = false;
+  try { turn = localStorage.getItem(KEY) === "on"; } catch (e) {}
+  var locked = false;
+  function appMode() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement) ||
+      navigator.standalone === true ||
+      ["standalone", "fullscreen", "minimal-ui"].some(function (m) {
+        return window.matchMedia("(display-mode: " + m + ")").matches;
+      });
+  }
+  function phone() {
+    var side = Math.min(screen.width || window.innerWidth, screen.height || window.innerHeight);
+    return side > 0 && side < PHONE_SIDE;
+  }
+  function wanted() { return phone() && appMode() && !turn; }
+  function apply() {
+    var o = screen.orientation;
+    if (!o || !o.lock) return;
+    if (wanted()) {
+      if (locked) return;
+      locked = true;
+      try {
+        var r = o.lock("portrait");
+        if (r && r.catch) r.catch(function () { locked = false; });
+      } catch (e) { locked = false; }
+    } else if (locked) {
+      locked = false;
+      try { o.unlock(); } catch (e) {}
+    }
+  }
+  window.cassimOrientation = {
+    apply: apply,
+    wanted: wanted,
+    setTurn: function (value) {
+      turn = !!value;
+      try { localStorage.setItem(KEY, turn ? "on" : "off"); } catch (e) {}
+      apply();
+    }
+  };
+  window.addEventListener("resize", apply);
+  document.addEventListener("fullscreenchange", apply);
+  apply();
+})();"""
+
 BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
 <div id="cassim-splash" role="status">
 <div>CASSim <span id="cassim-version"></span></div>
@@ -332,6 +388,7 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
 <div id="cassim-offline" hidden data-state="checking">
 <span>Checking offline availability...</span>
 </div>
+<script>/*CASSIM_ORIENTATION*/</script>
 <script>
 (function () {
   var offlineSupported = /*CASSIM_OFFLINE_SUPPORTED*/;
@@ -435,10 +492,30 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
     }) || navigator.standalone === true;
     // A tab made fullscreen also matches display-mode: fullscreen, so it is not "installed".
     var installed = appMode && !inFullscreen;
+    // The installed app shown fullscreen by the manifest: a swipe shows the system bars for a
+    // moment, and the app does not lay itself out again for them (cassim.app.system_bars).
+    var fullscreenDisplay = installed &&
+      window.matchMedia("(display-mode: fullscreen)").matches;
     var inset = getComputedStyle(document.getElementById("cassim-safe-area"));
+    // A foldable's parts either side of its fold (the Viewport Segments API, Chrome 138) and
+    // its posture (the Device Posture API, Chrome 132): a calculator draws its screen in one
+    // part and its keys in the other (cassim.app.fold, SDD-15 section 8.7).
+    var segments = [];
+    try {
+      var found = window.viewport && window.viewport.segments;
+      if (found && found.length > 1) {
+        for (var i = 0; i < found.length; i++) {
+          var r = found[i];
+          segments.push({x: r.x, y: r.y, width: r.width, height: r.height});
+        }
+      }
+    } catch (e) {}
+    var posture = navigator.devicePosture ? String(navigator.devicePosture.type || "") : "";
     bus.postMessage({op: "env", standalone: appMode || inFullscreen, inFullscreen: inFullscreen,
-      installed: installed, fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
+      installed: installed, fullscreenDisplay: fullscreenDisplay,
+      fullscreen: !!(d.requestFullscreen || d.webkitRequestFullscreen),
       touch: window.matchMedia("(pointer: coarse)").matches,
+      memory: navigator.deviceMemory || 0, segments: segments, posture: posture,
       safeArea: {top: parseFloat(inset.paddingTop), right: parseFloat(inset.paddingRight),
         bottom: parseFloat(inset.paddingBottom), left: parseFloat(inset.paddingLeft)}});
     tellStatus();
@@ -477,6 +554,19 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   window.addEventListener("keydown", activated, true);
   document.addEventListener("fullscreenchange", tell);
   window.addEventListener("resize", function () { requestAnimationFrame(tell); });
+  // A fold can change the segments without a resize (measured with DevTools' emulation): the
+  // media features change, and the posture
+  ["horizontal", "vertical"].forEach(function (axis) {
+    try {
+      window.matchMedia("(" + axis + "-viewport-segments: 2)").addEventListener("change",
+        function () { requestAnimationFrame(tell); });
+    } catch (e) {}
+  });
+  if (navigator.devicePosture && navigator.devicePosture.addEventListener) {
+    navigator.devicePosture.addEventListener("change", function () {
+      requestAnimationFrame(tell);
+    });
+  }
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
     window.cassimInstallEvent = e;
@@ -496,6 +586,7 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
       tell();
     } else if (op === "fullscreen") goFullscreen();
     else if (op === "exit_fullscreen") exitFullscreen();
+    else if (op === "orientation") window.cassimOrientation.setTurn(m.data.turn);
     // Only the tab whose Back it answers: the channel reaches every tab of the site.
     else if (op === "history_go" && document.visibilityState === "visible" &&
              Date.now() - lastPop < 5000) history.go(m.data.delta);
@@ -1137,6 +1228,7 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
     (dist / "manifest.json").unlink(missing_ok=True)
     text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)
     body = BODY_TAGS.replace("/*CASSIM_OFFLINE_SUPPORTED*/", "false" if cdn else "true")
+    body = body.replace("/*CASSIM_ORIENTATION*/", ORIENTATION_SCRIPT)
     body = body.replace(
         "/*CASSIM_APP_SHORTCUTS*/", json.dumps(computer_shortcuts(bundle), separators=(",", ":"))
     )

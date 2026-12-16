@@ -1,4 +1,4 @@
-# Requirements traced here: FR-DEV-009, FR-DEV-004, FR-DEV-003, FR-FX-TUT-004, FR-FX-TUT-005
+# Requirements traced here: FR-DEV-009, FR-DEV-004, FR-DEV-003, FR-TUT-004, FR-TUT-005
 """The ClassPad's dialogs on the device's screen in Handheld and Tablet views (decision 0047, as
 the Nspire's; Simon 2026-12-05, check CCP2: "the view window wouldn't close when I pressed OK -
 and covered up some of the tutorial"). They are typed into by the device's keys, with no browser
@@ -165,6 +165,8 @@ def test_the_lesson_steps_aside_for_the_dialog_over_a_phones_device() -> None:
         do(app, act)
     assert not frame.revealed  # out of the way of the dialog
     app.form_key(Binding("form", "press:Cancel"))
+    assert not frame.revealed  # in a lesson it stays away until the tab is tapped (2026-12-16)
+    frame.reveal(True)
     assert frame.revealed
 
 
@@ -303,12 +305,25 @@ def test_a_dialog_on_the_screen_moves_to_computer_view_with_what_was_typed() -> 
 
 
 def test_keyboard_still_shows_and_hides_the_soft_keyboard() -> None:
-    app = device()
+    app = device(sizes.HANDHELD)
     app.open_table_input()
     shown = app.form_layer.height
     press(app, "Keyboard")
     assert app.keyboard_panel.visible is False
     assert (app.form_layer.height or 0) > (shown or 0)  # the dialog has the keyboard's room
+    assert app.screen_form is not None
+
+
+def test_keyboard_moves_the_soft_keyboard_off_a_dialog_in_tablet_view() -> None:
+    """SDD-15 section 8.8: by the keys, the dialog has the screen's whole height."""
+    app = device()
+    app.open_table_input()
+    shown = app.form_layer.height
+    press(app, "Keyboard")
+    assert app.keyboard_state() == "above the keys"
+    assert (app.form_layer.height or 0) > (shown or 0)
+    press(app, "Keyboard")
+    assert app.keyboard_panel.visible is False
     assert app.screen_form is not None
 
 

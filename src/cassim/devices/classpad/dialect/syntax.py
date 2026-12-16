@@ -69,3 +69,22 @@ SYNTAX = Syntax(
     refuses_circular=True,  # Define r(x)=r(x-1) is Circular Reference (check 2, G3)
     primed_names=True,  # `y'=2y` in dSolve; impDiff's `y'=-x/y` (digest 3.4)
 )
+
+
+def closed(text: str) -> str:
+    """An entry with the round brackets it leaves open closed at its end, as EXE runs it
+    (`closes_brackets`) and the history shows it: `factor(22/35` is `factor(22/35)`. Brackets in
+    a string do not count, and a line the lexer cannot read is left as typed for the parser to
+    report."""
+    from cassim.core.errors import TISyntaxError  # noqa: PLC0415 (the lexer, when first used)
+    from cassim.core.lexer import Kind, tokenize  # noqa: PLC0415
+
+    try:
+        tokens = tokenize(text, SYNTAX)
+    except TISyntaxError:
+        return text
+    depth = 0
+    for token in tokens:
+        if token.kind is Kind.OP and token.text in "()":
+            depth += 1 if token.text == "(" else -1
+    return text + ")" * depth if depth > 0 else text

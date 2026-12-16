@@ -218,7 +218,7 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
 def test_tutorials_list_the_lessons_and_import_a_tutorial(
     browser: Browser, site, tmp_path: Path
 ) -> None:
-    """FR-FX-TUT-008, FR-FX-TUT-010: the built-in lessons, data files in the build, are listed,
+    """FR-TUT-011, FR-TUT-012: the built-in lessons, data files in the build, are listed,
     and a tutorial file picked with the panel's Import tutorial… joins them (decision 0050)."""
     count = len(lessons.LESSONS)
     file = tmp_path / "adding.c.cassim"
@@ -239,11 +239,11 @@ def test_tutorials_list_the_lessons_and_import_a_tutorial(
     try:
         app = ClassPadPage(page, site[1])
         page.get_by_role("button", name=re.compile("^CASSim")).first.click()
-        page.get_by_role("button", name="Tutorials", exact=True).click()
+        page.get_by_role("button", name=re.compile(r"^Tutorials, (on|off)$")).click()
         expect(page.get_by_text(f"0 of {count} done")).to_be_attached(timeout=30000)
         page.get_by_role("button", name="More").click()
         with page.expect_file_chooser() as chooser:
-            page.get_by_role("menuitem", name="Import tutorial…").click()
+            page.get_by_role("button", name="Import tutorial…").click()  # a Flet menu's item
         chooser.value.set_files(file)
         expect(page.get_by_text(f"0 of {count + 1} done")).to_be_attached(timeout=30000)
         assert app.logs  # the app is still running

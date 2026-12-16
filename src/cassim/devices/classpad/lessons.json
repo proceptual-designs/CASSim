@@ -6,7 +6,7 @@
     {
       "id": "set-up-for-your-course",
       "title": "Set up for your course",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Read the settings on the status bar, and change them with a tap.",
       "steps": [
@@ -45,7 +45,7 @@
     {
       "id": "first-calculation",
       "title": "A first calculation",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Add two fractions, read the exact answer, then get its decimal form.",
       "steps": [
@@ -85,7 +85,7 @@
     {
       "id": "last-answer",
       "title": "Use the last answer",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Work out 12×15, then divide the answer by 9 without typing it again.",
       "steps": [
@@ -108,7 +108,7 @@
     {
       "id": "fix-a-mistake",
       "title": "Fix a mistake",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Work out 15×12, then change it to 15×13 without typing it all again.",
       "steps": [
@@ -155,7 +155,7 @@
     {
       "id": "store-a-value",
       "title": "Store and use a value",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist", "general"],
       "problem": "Store 5 as a, use it, then delete it.",
       "steps": [
@@ -191,7 +191,7 @@
     {
       "id": "solve-from-the-menu",
       "title": "Find a command in the menu",
-      "category": "Getting started",
+      "topic": "Getting started",
       "course": ["methods", "specialist"],
       "problem": "Solve x + 5 = 2 with the solve command from the Action menu.",
       "steps": [
@@ -222,7 +222,7 @@
     {
       "id": "solve-an-equation",
       "title": "Solve an equation",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve x² − x − 6 = 0, then keep only the positive solution.",
       "steps": [
@@ -265,7 +265,7 @@
     {
       "id": "define-a-function-and-use-it",
       "title": "Define a function and use it",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Define f(x) = x² − 3x, then work out f(2) and solve f(x) = 4.",
       "steps": [
@@ -313,7 +313,7 @@
     {
       "id": "expand-and-factorise",
       "title": "Expand and factorise",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Expand (x + 3)², then factorise x² − x − 6.",
       "steps": [
@@ -360,7 +360,7 @@
     {
       "id": "solve-simultaneous-equations",
       "title": "Solve simultaneous equations",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve 2x + y = 7 and x − y = 2 together.",
       "steps": [
@@ -391,7 +391,7 @@
     {
       "id": "differentiate-and-find-a-gradient",
       "title": "Differentiate and find a gradient",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Differentiate x³ − 2x, then find the gradient where x = 2.",
       "steps": [
@@ -429,7 +429,7 @@
     {
       "id": "a-definite-integral",
       "title": "A definite integral",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Integrate 1/x from 1 to 2: the exact value, then a decimal.",
       "steps": [
@@ -476,7 +476,7 @@
     {
       "id": "graph-a-function-and-set-the-window",
       "title": "Graph a function and set the window",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "Draw y = x² − 4, then set the window to x from −5 to 5 and y from −5 to 10.",
       "steps": [
@@ -536,7 +536,7 @@
     {
       "id": "find-a-turning-point-and-the-intercepts",
       "title": "Find a turning point and the intercepts",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "y1 = x² − 2x − 3 is drawn. Find its turning point, its x-intercepts and its y-intercept.",
       "start": {"pages": ["graph"], "data": {"y1": "x^2-2x-3"}},
@@ -587,7 +587,7 @@
     {
       "id": "where-two-graphs-meet",
       "title": "Where two graphs meet",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "y1 = x² − 2 is drawn. Draw y = x as well and find where the two meet.",
       "start": {"pages": ["graph"], "data": {"y1": "x^2-2"}},
@@ -635,7 +635,7 @@
     {
       "id": "a-table-of-values",
       "title": "A table of values",
-      "category": "Graphs",
+      "topic": "Functions and graphs",
       "course": ["methods", "specialist"],
       "problem": "y1 = x² − 2x − 3 is drawn. Make a table of it from x = 0 to 5, and read y1 at x = 3.",
       "start": {"pages": ["graph"], "data": {"y1": "x^2-2x-3"}},
@@ -696,7 +696,7 @@
     {
       "id": "normal-and-binomial-probabilities",
       "title": "Normal and binomial probabilities",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X is normal with mean 100 and standard deviation 15: find Pr(90 < X < 110). Then Y is binomial with 10 trials and p = 0.2: find Pr(Y ≤ 3).",
       "steps": [
@@ -745,7 +745,7 @@
     {
       "id": "complex-solutions",
       "title": "Complex solutions",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Solve x² + 2x + 5 = 0 in Real mode, then in Complex mode.",
       "steps": [
@@ -788,7 +788,7 @@
     {
       "id": "solve-a-differential-equation",
       "title": "Solve a differential equation",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["specialist"],
       "problem": "Solve dy/dx = −2y, first in general, then with y(0) = 5.",
       "steps": [
@@ -833,7 +833,7 @@
     {
       "id": "dot-product-and-angle-between-vectors",
       "title": "Dot product and the angle between vectors",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "a = 2i − j + 2k and b = i + 2j + 2k. Find a·b, |a|, and the angle between a and b.",
       "steps": [
@@ -888,7 +888,7 @@
     {
       "id": "where-two-lines-meet-in-space",
       "title": "Where two lines meet in space",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "Line 1 is r = (1, 0, 3) + s(1, 1, −1) and line 2 is r = (0, −4, −2) + t(1, 2, 1). Find where they meet.",
       "steps": [
@@ -929,7 +929,7 @@
     {
       "id": "angle-between-two-lines-in-space",
       "title": "The angle between two lines in space",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "Find the acute angle between lines with directions i + j − k and i + 2j + k, in radians and in degrees.",
       "steps": [
@@ -977,7 +977,7 @@
     {
       "id": "distance-from-a-point-to-a-plane",
       "title": "Distance from a point to a plane",
-      "category": "Vectors",
+      "topic": "Matrices and vectors",
       "course": ["specialist"],
       "problem": "Find the distance from the point (4, 1, 3) to the plane 2x − y + 2z = 5.",
       "steps": [
@@ -1011,7 +1011,7 @@
     {
       "id": "modulus-argument-and-polar-form",
       "title": "Modulus, argument and polar form",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Let z = 1 + √3 i. Find its modulus and argument, and write it in polar form.",
       "start": {"course": "specialist"},
@@ -1055,7 +1055,7 @@
     {
       "id": "roots-of-a-complex-number",
       "title": "Roots of a complex number",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Find the three cube roots of −8i.",
       "start": {"course": "specialist"},
@@ -1089,7 +1089,7 @@
     {
       "id": "factorise-a-polynomial-over-the-complex-numbers",
       "title": "Factorise a polynomial over the complex numbers",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Factorise P(z) = z³ + z² + 9z + 9 into linear factors, and solve P(z) = 0.",
       "start": {"course": "specialist"},
@@ -1129,7 +1129,7 @@
     {
       "id": "a-locus-in-the-complex-plane",
       "title": "A locus in the complex plane",
-      "category": "Algebra",
+      "topic": "Complex numbers",
       "course": ["specialist"],
       "problem": "Find the Cartesian equation of the locus |z − (2 − i)| = 3, and describe it.",
       "start": {"course": "specialist"},
@@ -1158,7 +1158,7 @@
     {
       "id": "inverse-normal",
       "title": "Find a value from a normal probability",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X is normal with mean 50 and standard deviation 8. Find k such that Pr(X < k) = 0.95, then check it.",
       "steps": [
@@ -1202,7 +1202,7 @@
     {
       "id": "binomial-at-least-one",
       "title": "Binomial: at least one success",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "15% of seeds fail to grow. In a packet of 20, find the probability that at least one fails, then the probability that none fails.",
       "steps": [
@@ -1243,7 +1243,7 @@
     {
       "id": "conditional-normal-probability",
       "title": "A conditional normal probability",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X is normal with mean 55 and standard deviation 5. Find Pr(X > 60 | X > 50).",
       "steps": [
@@ -1276,7 +1276,7 @@
     {
       "id": "find-an-unknown-mean",
       "title": "Find an unknown mean",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X is normal with standard deviation 8, and Pr(X < 70) = 0.95. Find the mean μ.",
       "steps": [
@@ -1311,7 +1311,7 @@
     {
       "id": "expected-value-and-variance",
       "title": "Expected value and variance",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X takes the values 1, 2, 3 and 4 with probabilities 0.2, 0.3, 0.4 and 0.1. Find E(X) and Var(X).",
       "steps": [
@@ -1364,7 +1364,7 @@
     {
       "id": "a-discrete-distribution-with-an-unknown",
       "title": "A discrete distribution with an unknown",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X takes the values 0, 1, 2 and 3 with probabilities k, 2k, 5k² and 0.2. Find k, then E(X).",
       "steps": [
@@ -1399,7 +1399,7 @@
     {
       "id": "exponential-and-logarithm-equations",
       "title": "Exponential and logarithm equations",
-      "category": "Algebra",
+      "topic": "Algebra",
       "course": ["methods", "specialist"],
       "problem": "Solve 3^(x − 1) = 81 exactly. Then solve 4 × 3^x = 50, exactly and as a decimal.",
       "steps": [
@@ -1456,7 +1456,7 @@
     {
       "id": "trig-equations-on-an-interval",
       "title": "Trig equations on an interval",
-      "category": "Trigonometry",
+      "topic": "Trigonometry",
       "course": ["methods", "specialist"],
       "problem": "Solve 2cos(x) = √3 for 0 ≤ x ≤ 2π.",
       "steps": [
@@ -1495,7 +1495,7 @@
     {
       "id": "stationary-points-and-their-nature",
       "title": "Stationary points and their nature",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find the stationary points of f(x) = x³ − 6x² + 9x + 1, and decide which is a local maximum.",
       "steps": [
@@ -1547,7 +1547,7 @@
     {
       "id": "tangent-and-normal-lines",
       "title": "Tangent and normal lines",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find the equations of the tangent and the normal to y = x² − 4x + 1 where x = 3.",
       "steps": [
@@ -1596,7 +1596,7 @@
     {
       "id": "find-an-antiderivative",
       "title": "Find an antiderivative",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find an antiderivative of cos(2x), then of e^(3x).",
       "steps": [
@@ -1641,7 +1641,7 @@
     {
       "id": "area-between-two-curves",
       "title": "Area between two curves",
-      "category": "Calculus",
+      "topic": "Calculus",
       "course": ["methods", "specialist"],
       "problem": "Find the area of the region enclosed by y = 6 − x² and y = x.",
       "steps": [
@@ -1686,7 +1686,7 @@
     {
       "id": "matrices-and-simultaneous-equations",
       "title": "Matrices and simultaneous equations",
-      "category": "Matrices",
+      "topic": "Matrices and vectors",
       "course": ["general"],
       "problem": "Solve 2x + 3y = 12 and x − y = 1 with matrices.",
       "start": {"course": "general"},
@@ -1729,7 +1729,7 @@
     {
       "id": "right-angled-triangles",
       "title": "Right-angled triangles",
-      "category": "Trigonometry",
+      "topic": "Trigonometry",
       "course": ["general"],
       "problem": "A right-angled triangle has shorter sides 7 cm and 24 cm: find its hypotenuse. In another, find the side opposite 28° when the hypotenuse is 14 cm, and the angle whose tangent is 9/16.",
       "start": {"course": "general"},
@@ -1766,7 +1766,7 @@
     {
       "id": "summary-statistics-of-a-list",
       "title": "Summary statistics of a list",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "Find the mean, median and standard deviation of 23, 18, 30, 25, 19, 27, 24 and 26.",
       "start": {"course": "general"},
@@ -1809,7 +1809,7 @@
     {
       "id": "loan-repayments-with-the-financial-app",
       "title": "Loan repayments with the Financial app",
-      "category": "Recursion and finance",
+      "topic": "Finance",
       "course": ["general"],
       "problem": "A $320 000 loan at 6.2% a year, compounding monthly, is repaid monthly over 25 years. Find the repayment, then how many months the loan takes at $2500 a month.",
       "start": {"course": "general", "pages": ["financial"]},
@@ -1865,7 +1865,7 @@
     {
       "id": "an-amortisation-table",
       "title": "Interest, principal and balance of a loan",
-      "category": "Recursion and finance",
+      "topic": "Finance",
       "course": ["general"],
       "problem": "$320 000 is borrowed at 6.2% a year, compounding monthly, and repaid at $2101.08 a month. Find how much of the first repayment is interest and how much pays off the loan, and what is owed after one year.",
       "start": {"course": "general", "pages": ["financial"]},
@@ -1937,7 +1937,7 @@
     {
       "id": "simple-interest-and-days-between-dates",
       "title": "Simple interest and the days between two dates",
-      "category": "Recursion and finance",
+      "topic": "Finance",
       "course": ["general"],
       "problem": "$8000 is invested at 4.5% a year simple interest from 1 March 2026 to 15 August 2026. Find the number of days, the interest and the amount at the end.",
       "start": {"course": "general", "pages": ["financial"]},
@@ -1994,7 +1994,7 @@
     {
       "id": "summary-statistics-in-the-stat-editor",
       "title": "Enter data and find summary statistics",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general", "methods"],
       "problem": "Eight students slept 7, 9, 6, 8, 10, 7, 5 and 8 hours. Enter the data in the Stat Editor and find the mean, standard deviation and five-number summary.",
       "start": {"course": "general", "pages": ["statistics"]},
@@ -2052,7 +2052,7 @@
     {
       "id": "a-least-squares-line",
       "title": "A least-squares line and a prediction",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "list1 holds the hours six students studied and list2 their test scores. Fit a least-squares line, read r and r², and predict the score for 7 hours.",
       "start": {
@@ -2104,7 +2104,7 @@
     {
       "id": "fit-an-exponential-model",
       "title": "Fit an exponential model",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "list1 holds the hours since a culture was started and list2 the number of bacteria. Compare a linear fit with an exponential one.",
       "start": {
@@ -2147,7 +2147,7 @@
     {
       "id": "a-histogram-and-a-box-plot",
       "title": "A histogram and a box plot",
-      "category": "Statistics",
+      "topic": "Statistics",
       "course": ["general"],
       "problem": "list1 holds twenty test scores. Draw a histogram of them with bars 10 wide from 40, then a box plot.",
       "start": {
@@ -2197,7 +2197,7 @@
     {
       "id": "probabilities-from-the-distribution-wizard",
       "title": "Probabilities from the Distribution wizard",
-      "category": "Probability",
+      "topic": "Probability",
       "course": ["methods", "specialist"],
       "problem": "X is normal with mean 70 and standard deviation 8. Find Pr(60 < X < 80). Then Y is binomial with n = 10 and p = 0.25: find Pr(Y ≤ 3).",
       "start": {"pages": ["statistics"]},
@@ -2261,7 +2261,7 @@
     {
       "id": "a-confidence-interval-for-a-proportion",
       "title": "A confidence interval for a proportion",
-      "category": "Probability",
+      "topic": "Statistics",
       "course": ["methods"],
       "problem": "In a random sample of 400 voters, 132 support a new policy. Find an approximate 95% confidence interval for the proportion of all voters who support it.",
       "start": {"pages": ["statistics"]},
@@ -2302,7 +2302,7 @@
     {
       "id": "a-recurrence-relation-in-the-sequence-app",
       "title": "A recurrence relation in the Sequence app",
-      "category": "Recursion and finance",
+      "topic": "Sequences",
       "course": ["general"],
       "problem": "A car bought for $24 000 loses 15% of its value each year: Vₙ₊₁ = 0.85Vₙ, V₀ = 24 000. Make a table of its value and graph it.",
       "start": {"course": "general", "pages": ["sequence"]},
@@ -2355,7 +2355,7 @@
     {
       "id": "sums-of-a-sequence",
       "title": "Sums of a sequence with Σdisplay",
-      "category": "Recursion and finance",
+      "topic": "Sequences",
       "course": ["general"],
       "problem": "Sam saves $50 in the first week and $10 more each week after that. Find the total saved after 10 weeks.",
       "start": {"course": "general", "pages": ["sequence"]},
@@ -2414,7 +2414,7 @@
     {
       "id": "spreadsheet-formulas-and-a-graph",
       "title": "Spreadsheet formulas, Fill Range and a graph",
-      "category": "Recursion and finance",
+      "topic": "Sequences",
       "course": ["general"],
       "problem": "A machine bought for $25 000 loses 15% of its value each year. Tabulate its value for 5 years in the Spreadsheet and graph it.",
       "start": {"course": "general", "pages": ["spreadsheet"]},

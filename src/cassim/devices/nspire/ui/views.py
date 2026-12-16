@@ -17,6 +17,7 @@ import flet.canvas as cv
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
 from cassim.app.math_canvas import PAD, MathLine, draw
+from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
@@ -1839,6 +1840,7 @@ def settings_dialog(
     page.show_dialog(
         ft.AlertDialog(
             title=ft.Text("Document settings"),
+            scrollable=True,  # the boxes scroll on a short screen, above Cancel and OK
             content=ft.Column([*controls, problems], tight=True, spacing=12),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: page.pop_dialog()),
@@ -1849,15 +1851,24 @@ def settings_dialog(
     )
 
 
+# A checkbox's words in Settings wrap at this width, so a long one stays in a phone's dialog
+# (Simon's tester, 2026-12-16: "Column headers and buttons (Computer view only)" ran off the
+# right edge at 412 px wide, where the dialog's content is about 284 px)
+SETTINGS_LABEL = 220
+
+
 def system_settings_dialog(
     page: ft.Page,
     state: AppState,
     on_change: Callable[[], None],
-    theme: Theme = DARK,
     on_appearance: Callable[[], None] | None = None,
+    *,
+    shared: Sequence[SettingField] = (),
 ) -> ft.AlertDialog:
-    """System Settings: the view the app starts in and the size of the maths. Titled
-    "Settings"; the caller retitles it after the item that opened it (SDD-15 section 9.2)."""
+    """System Settings: the view the app starts in and the size of the maths, and at the
+    bottom CASSim's shared settings (`shared`): the Spare engine choice (decision 0053), then
+    "Turn with the phone" (decision 0054). Titled "Settings"; the caller
+    retitles it after the item that opened it (SDD-15 section 9.2)."""
     system = state.system
     start = ft.Dropdown(
         label="Start in",
@@ -1899,14 +1910,14 @@ def system_settings_dialog(
     )
     # Simon, 2026-12-05: "Can we have a setting to disable dragging graphs!"
     drag_graphs = ft.Checkbox(
-        label="Drag graphs to change their functions",
+        label=ft.Text("Drag graphs to change their functions", width=SETTINGS_LABEL),
         value=system.drag_graphs,
         tooltip="Off: a drag on a curve moves the plane; labels and points still move",
     )
     # Simon, 2026-12-05: one setting for the column headers and the keyboard's column buttons,
     # and clear that it is for Computer view only
     column_headers = ft.Checkbox(
-        label="Column headers and buttons (Computer view only)",
+        label=ft.Text("Column headers and buttons (Computer view only)", width=SETTINGS_LABEL),
         value=system.computer_column_headers,
         tooltip=(
             "A header on each column to drag it by, and move and resize buttons that Tab reaches"
@@ -1924,9 +1935,12 @@ def system_settings_dialog(
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
+        for field in shared:
+            field.apply()
 
     dialog = ft.AlertDialog(
         title=ft.Text("Settings"),
+        scrollable=True,  # a phone's short screen: the settings scroll, Cancel and OK stay below
         content=ft.Column(
             [
                 start,
@@ -1939,6 +1953,7 @@ def system_settings_dialog(
                 ft.TextButton("Appearance…", on_click=lambda _: on_appearance())
                 if on_appearance is not None
                 else ft.Container(),
+                *(field.control for field in shared),
             ],
             tight=True,
             spacing=12,

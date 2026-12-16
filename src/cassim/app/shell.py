@@ -19,6 +19,9 @@ from cassim import bundle
 from cassim.app import about
 from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
 from cassim.app.back import without_guard
+from cassim.app.orientation import OFF, ON, TURN_KEY, TurnField, read_turn, unavailable_reason
+from cassim.app.sizes import page_is_phone
+from cassim.app.spare_engine import POLICY, SPARE_ENGINE_KEY, SpareChoice, SpareField, read_choice
 from cassim.app.theme import DARK
 
 if TYPE_CHECKING:
@@ -37,8 +40,13 @@ class BrowserOffers:
     standalone: bool = False  # already installed, or fullscreen
     in_fullscreen: bool = False
     installed: bool = False  # running as the installed app (not a fullscreen tab)
+    fullscreen_display: bool = False  # the installed app, fullscreen: the bars come and go
     touch: bool = False  # the main pointer is a finger: typing needs the on-screen keyboard
     safe_area: tuple[float, float, float, float] = (0, 0, 0, 0)  # top, right, bottom, left
+    # A foldable's parts either side of its fold (x, y, width, height; none elsewhere) and its
+    # posture, from the Viewport Segments and Device Posture APIs (`cassim.app.fold`)
+    segments: tuple[tuple[float, float, float, float], ...] = ()
+    posture: str = ""
     offline_state: str = "unsupported"
     offline_message: str = "Offline status is unavailable."
     offline_retry: bool = False
@@ -90,6 +98,7 @@ UPDATE_MESSAGES = {
 # reads anyway. An iPad's Safari says it is a Mac, so Macs are treated the same way.
 KNOWN_EXTENSIONS = frozenset({"csv", "xlsx", "json", "txt"})
 APPLE_PLATFORMS = (ft.PagePlatform.IOS, ft.PagePlatform.MACOS)
+HANDHELD_PLATFORMS = (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
 
 
 def picker_filter(
@@ -187,12 +196,19 @@ class Shell:
         self.close_topmost: Callable[[], bool] = lambda: False
         self.back: BackButton | None = None  # the page's Back (`cassim.app.back`), from main
         self.bridge = make_bridge(self._offers_changed)
+        if self.bridge is not None:  # the spare engine follows what the page reports
+            POLICY.memory = lambda: self.bridge.memory if self.bridge is not None else None
+            POLICY.handheld = self.handheld
         self.clipboard = ft.Clipboard()
         self.files = ft.FilePicker()
         self.prefs = ft.SharedPreferences()
         self.launcher = ft.UrlLauncher()
         page.services.extend([self.clipboard, self.files, self.prefs, self.launcher])
         self.texts = make_text_store()  # IndexedDB in the browser; None on the desktop
+        # "Turn with the phone" (`cassim.app.orientation`): off keeps the installed app upright
+        self.turn_with_phone = False
+        if self.bridge is not None:  # the page locks the orientation: tell it the choice
+            page.run_task(self.load_turn_with_phone)
 
     @property
     def active_device(self) -> Device:
@@ -353,11 +369,12 @@ class Shell:
 
     # ---- Back (`cassim.app.back`) ------------------------------------------------------------
 
-    def watch_menus(self) -> None:
-        """Let Back close the Flet menus now on the page: an app calls it when it has drawn new
-        menu bars (Back looks again at every press too)."""
+    def watch_menus(self, root: ft.Control | None = None) -> None:
+        """Let Back close the Flet menus now on the page, or under `root`: an app calls it when
+        it has drawn new menus (Back looks again at every press too, but a menu must be watched
+        before it opens for the guards to wait while it is open: `BackButton.activated`)."""
         if self.back is not None:
-            self.back.menus.watch(self.page)
+            self.back.menus.watch(self.page if root is None else root)
 
     def say(self, text: str) -> None:
         """A short message at the foot of the window, which goes by itself."""
@@ -437,8 +454,11 @@ class Shell:
             standalone=bridge.standalone,
             in_fullscreen=bridge.in_fullscreen,
             installed=bridge.installed,
+            fullscreen_display=getattr(bridge, "fullscreen_display", False),
             touch=bridge.touch,
             safe_area=bridge.safe_area,
+            segments=getattr(bridge, "segments", ()),
+            posture=getattr(bridge, "posture", ""),
             offline_state=bridge.offline_state,
             offline_message=bridge.offline_message,
             offline_retry=bridge.offline_retry,
@@ -546,7 +566,56 @@ class Shell:
             else:
                 self.bridge.fullscreen()
 
+    # ---- turning a phone (decision 0054) ---------------------------------------------------
+
+    async def load_turn_with_phone(self) -> None:
+        """Read "Turn with the phone", shared by every app, and tell the page, which locks a
+        phone's installed app upright unless it is on (`cassim.app.orientation`)."""
+        self.turn_with_phone = read_turn(await self.read_global(TURN_KEY))
+        if self.bridge is not None:
+            self.bridge.orientation(turn=self.turn_with_phone)
+
+    def save_turn_with_phone(self, turn: bool) -> None:
+        """Keep `turn` for every app; the page locks or unlocks at once."""
+        if turn == self.turn_with_phone:
+            return
+        self.turn_with_phone = turn
+        self.write_global(TURN_KEY, ON if turn else OFF)
+        if self.bridge is not None:
+            self.bridge.orientation(turn=turn)
+
+    def turn_field(self) -> TurnField:
+        """The "Turn with the phone" switch for the bottom of CASSim's Settings dialog: greyed
+        on the desktop and where the window is not phone-sized, where it changes nothing."""
+        reason = unavailable_reason(browser=self.bridge is not None, phone=page_is_phone(self.page))
+        return TurnField(self.turn_with_phone, reason, self.save_turn_with_phone)
+
     # ---- the engine ---------------------------------------------------------------------------
+
+    def handheld(self) -> bool:
+        """A phone or tablet, for the spare engine's Automatic choice: the page's main pointer is
+        a finger, or the page says it is Android or iOS (an iPad says it is a Mac, but its
+        pointer is a finger)."""
+        touch = self.bridge is not None and self.bridge.touch
+        return touch or getattr(self.page, "platform", None) in HANDHELD_PLATFORMS
+
+    async def load_spare_choice(self) -> None:
+        """Read the Spare engine choice every app shares (decision 0053) into the policy."""
+        POLICY.set_choice(read_choice(await self.read_global(SPARE_ENGINE_KEY)))
+
+    def save_spare_choice(self, choice: SpareChoice) -> None:
+        """Keep `choice` for every app; engines start or end their spare at once."""
+        if choice is POLICY.choice:
+            return
+        POLICY.set_choice(choice)
+        self.write_global(SPARE_ENGINE_KEY, choice.value)
+
+    def spare_field(self) -> SpareField:
+        """The Spare engine choice for the bottom of CASSim's Settings dialog: greyed on the
+        desktop, where the engine runs in this process and there is no worker to spare."""
+        return SpareField(
+            POLICY.choice, self.bridge is not None, POLICY.automatic(), self.save_spare_choice
+        )
 
     def engine(self) -> Engine | None:
         """The device's engine in its own worker, in the browser (so Cancel can end it). None on
@@ -556,4 +625,6 @@ class Shell:
             return None
         from cassim.app.web import WorkerEngine  # noqa: PLC0415
 
-        return WorkerEngine(spec.module, spec.dialect)
+        engine = WorkerEngine(spec.module, spec.dialect)
+        self.page.run_task(self.load_spare_choice)  # read before the spare is due (3 s)
+        return engine

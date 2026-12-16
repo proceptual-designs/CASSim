@@ -1,4 +1,4 @@
-# Requirements traced here: FR-FX-TUT-007, FR-FX-TUT-008, FR-FX-TUT-010
+# Requirements traced here: FR-TUT-010, FR-TUT-011, FR-TUT-012
 """Tutorial files (decision 0050): the codec, its located errors, and the published schema."""
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ import pytest
 from cassim import devices
 from cassim.device import lesson_file as F
 from cassim.device.lessons import (
+    OTHER,
+    TOPICS,
     Challenge,
     Did,
     Entry,
@@ -39,7 +41,7 @@ BUILT_IN = {"nspire": nspire_lessons.LESSONS, "classpad": classpad_lessons.LESSO
 EVERYTHING = Lesson(
     id="everything",
     title="Every act",
-    category="Tests",
+    topic="Algebra",
     course=("methods", "general"),
     problem="Do it all.",
     start=Start("specialist", ("graphs", "calculator"), (("f1", "x^2"),), (-4, 8.5, -12, 10)),
@@ -60,7 +62,7 @@ def minimal(**lesson: object) -> dict[str, object]:
     base: dict[str, object] = {
         "id": "add",
         "title": "Add",
-        "category": "Getting started",
+        "topic": "Getting started",
         "course": ["methods"],
         "problem": "Add.",
         "steps": [{"say": "Type 1+1.", "do": [{"type": "1+1"}], "done": {"entry": "1+1"}}],
@@ -87,7 +89,7 @@ def test_every_act_and_outcome_round_trip() -> None:
 
 @pytest.mark.parametrize("device", sorted(BUILT_IN))
 def test_every_built_in_lesson_round_trips_and_fits_the_schema(device: str) -> None:
-    """FR-FX-TUT-010: the built-in lessons are in the same format as a teacher's."""
+    """FR-TUT-012: the built-in lessons are in the same format as a teacher's."""
     lessons = BUILT_IN[device]
     text = F.dumps(device, lessons)
     assert F.loads(text, device, most=F.MAX_BUILTIN).lessons == lessons
@@ -140,6 +142,7 @@ BAD = [
     ({"steps": [{"say": "", "do": [{"key": "a"}]}]}, "step 1: 'say' is empty"),
     ({"id": "Add It"}, "lesson 1: the id 'Add It' should be lower-case letters"),
     ({"course": ["maths"]}, "unknown course 'maths'"),
+    ({"topic": "Methods"}, "lesson 1 (add): unknown topic 'Methods' (one of Getting started, "),
     ({"challenge": None}, "lesson 1 (add): 'challenge' is missing"),
     ({"start": {"window": [1, 0, 0, 1]}}, "start: 'window' needs x min < x max"),
     ({"start": {"pages": "graphs"}}, "start: 'pages' should be a list"),
@@ -154,7 +157,7 @@ BAD = [
 def test_a_bad_lesson_is_refused_with_where_and_why(
     change: dict[str, object], message: str
 ) -> None:
-    """FR-FX-TUT-008: the message names the lesson, the step and the act."""
+    """FR-TUT-011: the message names the lesson, the step and the act."""
     data = minimal(**change)
     with pytest.raises(F.TutorialFileError) as caught:
         F.from_json(data)
@@ -215,6 +218,7 @@ def test_the_schema_and_the_codec_agree_on_names_and_limits() -> None:
     assert defs["short"]["maxLength"] == F.MAX_SHORT
     assert defs["lesson"]["properties"]["id"]["pattern"] == f"^{F.ID.pattern}$"
     assert defs["lesson"]["properties"]["course"]["items"]["enum"] == list(F.COURSES)
+    assert defs["lesson"]["properties"]["topic"]["enum"] == list(TOPICS)
     assert set(SCHEMA["properties"]["device"]["enum"]) == set(BUILT_IN)
     assert set(BUILT_IN) <= set(devices.NAMES)
 
@@ -226,3 +230,46 @@ def test_deep_nesting_and_huge_numbers_are_refused_not_crashes() -> None:
     data = minimal(start={"window": [-(10**400), 10, -10, 10]})
     with pytest.raises(F.TutorialFileError, match="finite number"):
         F.from_json(data)
+
+
+# ---- topics (Simon, 2026-12-16) ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("device", sorted(BUILT_IN))
+def test_every_built_in_lesson_has_a_topic_from_the_list(device: str) -> None:
+    """Every built-in lesson is filed under one of the fixed topics, and its file says which."""
+    lessons = BUILT_IN[device]
+    assert all(lesson.topic in TOPICS and lesson.topic != OTHER for lesson in lessons)
+    shipped = json.loads(
+        (ROOT / "src" / "cassim" / "devices" / device / "lessons.json").read_text(encoding="utf-8")
+    )
+    assert all("topic" in item and "category" not in item for item in shipped["lessons"])
+
+
+def test_a_file_writes_its_topic() -> None:
+    data = json.loads(F.dumps("nspire", [EVERYTHING]))
+    assert data["lessons"][0]["topic"] == "Algebra"
+    assert "category" not in data["lessons"][0]
+
+
+def test_an_older_file_without_topics_still_reads() -> None:
+    """Files written before topics gave each lesson a `category`: it is read as a topic when it
+    names one (or an older group, such as Graphs); else a title written "Topic: Title" gives the
+    topic; else the lesson is under Other. Such a file still fits the schema."""
+    old = minimal(topic=None, category="Graphs")
+    jsonschema.validate(old, SCHEMA)
+    assert F.from_json(old).lessons[0].topic == "Functions and graphs"
+    named = minimal(topic=None, category="Year 9 revision", title="Calculus: Find a gradient")
+    jsonschema.validate(named, SCHEMA)
+    lesson = F.from_json(named).lessons[0]
+    assert (lesson.topic, lesson.title) == ("Calculus", "Find a gradient")
+    plain = minimal(topic=None, title="Add two numbers")
+    jsonschema.validate(plain, SCHEMA)
+    lesson = F.from_json(plain).lessons[0]
+    assert (lesson.topic, lesson.title) == (OTHER, "Add two numbers")
+    both = minimal(category="Graphs")  # a topic wins over a category
+    assert F.from_json(both).lessons[0].topic == "Getting started"
+    # Written again, the lesson has its topic and no category
+    again = json.loads(F.dumps("nspire", F.from_json(old).lessons))
+    assert again["lessons"][0]["topic"] == "Functions and graphs"
+    assert "category" not in again["lessons"][0]

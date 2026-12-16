@@ -33,6 +33,7 @@ from cassim.app.sizes import (
     repick_view,
     starting_view,
 )
+from cassim.app.system_bars import steady_resize
 from cassim.app.theme import DARK, Theme
 from cassim.devices.pseudocode.file_header import (
     FileSettings,
@@ -334,6 +335,7 @@ class CodeApp:
             noun="program",
         )
         shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         # Computer, Tablet or Handheld (SDD-15 section 8.1); a phone follows its orientation,
         # and elsewhere the size picks until a view is chosen; Settings > Start in is kept
         self.view = COMPUTER
@@ -728,7 +730,7 @@ class CodeApp:
         self.landscape = is_landscape(self.page.width, self.page.height)
         self.page.title = f"{about.product_name()} Pseudocode & Python"
         self.page.padding = 8
-        self.page.on_resize = self.on_resize
+        self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
         self.page.add(self.root)
         error = await self.shell.load_appearance()
@@ -812,6 +814,15 @@ class CodeApp:
                 else f'sans-serif, "{MATH_FONT}"'
             )
             self.cm.getWrapperElement().style.fontFamily = family
+
+    def close_topmost(self) -> bool:
+        """Back on a phone (SDD-15 section 8.5): the call window opened last closes, as its
+        close button does. Dialogs (the √π palette, Settings) and menus are the shell's to
+        close first. False when no call window is open."""
+        if not self.call_windows:
+            return False
+        self.call_windows[-1].close()  # its `on_close` takes it off the list
+        return True
 
     def unmount(self) -> None:
         if self.cm is not None:
@@ -2596,6 +2607,8 @@ window.CASSimTypingAids = function(editor, change) {
             value=self.start_view or COMPUTER,
             options=[ft.DropdownOption(key=v.id, text=v.label) for v in STANDARD_VIEWS],
         )
+        # CASSim's own, at the bottom: turning a phone (decision 0054)
+        turn = self.shell.turn_field() if hasattr(self.shell, "turn_field") else None
 
         def save(_: ft.Event[ft.TextButton]) -> None:
             self.start_view = str(start.value or COMPUTER)
@@ -2622,10 +2635,13 @@ window.CASSimTypingAids = function(editor, change) {
             self.update_typing_aids()
             self.save_editor_settings()
             self.page.pop_dialog()
+            if turn is not None:
+                turn.apply()
 
         self.page.show_dialog(
             ft.AlertDialog(
                 title=ft.Text("Settings"),
+                scrollable=True,  # a phone's short screen: the settings scroll, Save stays below
                 content=ft.Column(
                     [
                         code_style,
@@ -2643,6 +2659,7 @@ window.CASSimTypingAids = function(editor, change) {
                             "Formatted keeps linear source; it uses a proportional display face.",
                             size=12,
                         ),
+                        *((ft.Divider(), turn.control) if turn is not None else ()),
                     ],
                     tight=True,
                     spacing=8,

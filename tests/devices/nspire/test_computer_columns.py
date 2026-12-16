@@ -401,3 +401,43 @@ def test_a_menu_hint_is_a_shortcut_only_when_it_names_keys() -> None:
         assert is_shortcut(hint), hint
     for hint in ("F", "c", "normPdf(XVal,μ,σ)", "Not in CASSim yet", "Fraction (ctrl+÷)", "ctrl+C"):
         assert not is_shortcut(hint), hint
+
+
+def test_system_settings_scroll_on_a_phone_with_their_words_wrapped() -> None:
+    """SDD-15 section 9.2 (Simon's tester, Pixel 6 at 412×860, 2026-12-16): the Spare engine's
+    explanation drew over Cancel and OK, and "Column headers and buttons (Computer view o…" ran
+    off the dialog's right edge. The settings scroll above the buttons (a Material dialog's
+    scrollable content), and each checkbox's and the explanation's words wrap inside the
+    content's width on a 412 px screen (412 less the dialog's 40 px insets and 24 px padding a
+    side: 284 px, a checkbox taking 48 of it)."""
+    from cassim.app.spare_engine import SpareChoice, SpareField  # noqa: PLC0415
+
+    class DialogPage:
+        dialog: ft.AlertDialog
+
+        def show_dialog(self, dialog: ft.AlertDialog) -> None:
+            self.dialog = dialog
+
+        def pop_dialog(self) -> None:
+            pass
+
+    page = DialogPage()
+    spare = SpareField(SpareChoice.AUTOMATIC, available=True, automatic_on=False)
+    system_settings_dialog(cast("ft.Page", page), AppState(), lambda: None, shared=[spare])
+    dialog = page.dialog
+    assert dialog.scrollable  # the content scrolls; the actions sit below it
+    assert [cast("ft.TextButton", button).content for button in dialog.actions] == ["Cancel", "OK"]
+    content = dialog.content
+    assert isinstance(content, ft.Column)
+    assert content.controls[-1] is spare.control  # the Spare engine choice is in the content
+    room = 412 - 2 * 40 - 2 * 24
+    boxes = [control for control in content.controls if isinstance(control, ft.Checkbox)]
+    assert len(boxes) == 2
+    for box in boxes:
+        assert isinstance(box.label, ft.Text)
+        assert box.label.width is not None
+        assert box.label.width + 48 <= room
+    explanation = spare.control.controls[-1]
+    assert isinstance(explanation, ft.Text)
+    assert explanation.width is not None
+    assert explanation.width <= room

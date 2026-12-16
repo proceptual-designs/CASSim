@@ -17,9 +17,10 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim import devices
-from cassim.app import about
+from cassim.app import about, fold
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
+    PLAIN_BAR,
     STANDARD_VIEWS,
     VIEW_SHORTCUTS,
     AppMenu,
@@ -28,8 +29,9 @@ from cassim.app.cassim_menu import (
     cassim_sections,
     fill_cassim_menu,
     menu_bar_controls,
-    popup_items,
+    menu_over,
 )
+from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
@@ -43,15 +45,19 @@ from cassim.app.sizes import (
     VIEWS,
     dialog_width,
     is_landscape,
+    is_phone,
     page_is_phone,
     repick_view,
+    route_view,
     starting_view,
 )
+from cassim.app.system_bars import steady_resize
 from cassim.app.theme import DEFAULT_THEME, INK_ON_DARK, INK_ON_LIGHT
+from cassim.device.lessons import ALL_TOPICS, in_topic, topics_in
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
-from cassim.devices.scientific.keylog import KeyLog
+from cassim.devices.scientific.keylog import KeyLog, face_of
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
 from cassim.devices.scientific.state import DEVICE_ID, Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
@@ -94,7 +100,27 @@ MAX_SCALE = 1.3
 # On a phone (`cassim.app.sizes`) the calculator fills the screen, its keys grow to use the
 # height, and the tutorials start hidden.
 PHONE_MAX_SCALE = 2.0
+# A split (`cassim.app.fold`): the title and display on their own body at scale 1 (the title
+# 18, a gap of 6, the display 112, the body's padding 28), and what they and their gaps take
+# of `layout_height` (the title, display, the spacer of 4 and three gaps of 6)
+FACE_HEIGHT = 18 + 6 + 112 + 28
+DISPLAY_SHARE = 18 + 112 + 4 + 18
+SPLIT_MARGIN = 4  # px round each part
+SPLIT_FULL_BAR = 560.0  # the menu bar's width with every chip
 PHONE_MIN_SCALE = 0.4  # a landscape phone: smaller keys rather than a calculator cut off
+# Settings > Display beside the keys (Simon, 2026-12-16: "I'm not keen on having the screen next
+# to the keypad (unless the foldable is very small and has little vertical height)"). In Tablet
+# view, Automatic keeps the display above the keys unless that would make the digit keys
+# shorter than `BESIDE_BELOW` px. Stacked digit keys measured (`stacked_key`, the six
+# keypads): a phone on its side (915 by 412) 16 to 19 px; the 1100 by 390 half of a foldable in
+# its laptop posture 15 to 17 px, an 884 by 532 half 22 to 25 px; a 540 by 800 half of a book
+# 34 to 39 px; a 1100 by 800 or 1280 by 800 tablet 33 to 38 px. Beside, a phone on its side
+# gets 25 px and the 1100 by 390 half 23 px (the fx-82).
+AUTOMATIC, ALWAYS, NEVER = "automatic", "always", "never"
+BESIDE_CHOICES = {AUTOMATIC: "Automatic", ALWAYS: "Always", NEVER: "Never"}
+BESIDE_BELOW = 30.0
+DIGIT_KEY = 34.0  # a digit key's height at scale 1, before a phone's stretch
+BESIDE_KEYS_SHARE = 0.5  # the display beside the keys: the keys take at most this of the width
 DIALOG_TEXT = 14  # a dialog's radio and switch labels
 MAX_STRETCH = 1.8  # how much taller the keys may grow on a phone
 SAVE_DELAY = 0.6
@@ -107,6 +133,20 @@ LEGEND_MIN = 6.5
 LEGEND_INSET = 2.0
 LEGEND_GAP = 3.0
 LEGEND_ADVANCE = 0.62  # a generous average character width of the legend font, in em
+
+
+def display_beside(choice: str, view: str, stacked_key: float) -> bool:
+    """Whether the display goes beside the keys (Settings > Display beside the keys): only in
+    Tablet view, which a foldable shows unless a view was picked; Always and Never as they
+    say; Automatic when the digit keys, stacked under the display, would be shorter than
+    `BESIDE_BELOW` px (`stacked_key`)."""
+    if view != TABLET:
+        return False
+    if choice == ALWAYS:
+        return True
+    if choice == NEVER:
+        return False
+    return stacked_key < BESIDE_BELOW
 
 
 def legend_font_size(shift: str, alpha: str, width: float, scale: float) -> float:
@@ -194,17 +234,10 @@ def _shortcut_names() -> dict[str, str]:
 SHORTCUTS = _shortcut_names()
 
 
-# A menu bar that draws nothing of its own: only its buttons show
-_PLAIN_MENU = ft.MenuStyle(
-    bgcolor=ft.Colors.TRANSPARENT,
-    elevation=0,
-    padding=0,
-    shadow_color=ft.Colors.TRANSPARENT,
-)
-
-
 class ScientificApp:
     """The mounted CASSim Scientific app."""
+
+    reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
 
     debug = False  # `#/scientific/debug` prints what shows, for the end-to-end tests
     debug_line = ""
@@ -223,6 +256,7 @@ class ScientificApp:
         self.view = COMPUTER
         self.view_chosen = False
         self.start_view: str | None = None
+        self.beside_choice = AUTOMATIC  # Settings > Display beside the keys
         self.landscape: bool | None = None  # the window's shape at the last resize
         self.stretch = 1.0  # the keys' height over their width's, above 1 on a tall phone
         self.use_cutout = True  # an installed phone draws under its camera cutout unless avoided
@@ -245,6 +279,7 @@ class ScientificApp:
         self.speed = 1.0
         self.session: TutorialSession | None = None  # a lesson in progress
         self.lesson_index = 0
+        self.tutorial_topic = ""  # the topic the lesson list shows; "" for All topics
         self.tutorial_mode: TutorialMode = "guide"
         self.saved_before_lesson: dict[str, object] | None = None
         self.demo_run = 0  # bumped to stop a Show me playback
@@ -325,23 +360,20 @@ class ScientificApp:
         )
         self.model_menu.on_open = lambda _: self.open_menus.add("calculators")
         self.model_menu.on_close = lambda _: self.open_menus.discard("calculators")
-        # In the title they are popup menus, whose buttons are the title's own plain text
+        # In the title their buttons are the title's own plain text (`menu_over`): menus Back
+        # can close, as it closes the bar's (SDD-15 section 8.5)
         self._model_menus_for: tuple[str, object] | None = None
-        self.badge_cassim = ft.PopupMenuButton(tooltip="The CASSim menu", menu_padding=0)
+        self.badge_cassim = ft.SubmenuButton(tooltip="The CASSim menu")
         # ⓘ beside the calculator's name while a terse menu is open: a plain-English note on
         # its choices, in CASSim's notice dialog (Simon, 2026-12-13; `menu_hints`)
         self.hint_text, self.hint_button = self._hint_flag()
-        self.badge_model = ft.PopupMenuButton(
-            tooltip="Calculator keys: choose a calculator", menu_padding=0
-        )
-        for popup in (self.badge_cassim, self.badge_model):
-            # No opening animation: over the calculator's keys it was slow and jerky, and the
-            # same menus in the bar open at once (Simon, 2026-12-04)
-            popup.popup_animation_style = ft.AnimationStyle(duration=0, reverse_duration=0)
-            name = f"popup {id(popup)}"
-            popup.on_open = lambda _, name=name: self.open_menus.add(name)
-            popup.on_cancel = lambda _, name=name: self.open_menus.discard(name)
-            popup.on_select = lambda _, name=name: self.open_menus.discard(name)
+        self.badge_model = ft.SubmenuButton(tooltip="Calculator keys: choose a calculator")
+        for badge in (self.badge_cassim, self.badge_model):
+            # A menu opens at once, as the bar's do (a popup's animation over the calculator's
+            # keys was slow and jerky: Simon, 2026-12-04)
+            name = f"badge {id(badge)}"
+            badge.on_open = lambda _, name=name: self.open_menus.add(name)
+            badge.on_close = lambda _, name=name: self.open_menus.discard(name)
         self.refresh_cassim_menu()
         self.mode_chip = self._chip("COMP", "Calculation mode: click for the MODE menu (Ctrl+M)")
         self.mode_chip.on_click = lambda _: self.on_key(k.MODE)
@@ -366,7 +398,7 @@ class ScientificApp:
             ft.Row(
                 [
                     ft.MenuBar(controls=[self.cassim_menu, self.doc_menu]),
-                    ft.MenuBar(controls=[self.model_menu], style=_PLAIN_MENU),
+                    ft.MenuBar(controls=[self.model_menu], style=PLAIN_BAR),
                     *(
                         self._tap_area(chip)
                         for chip in (self.mode_chip, self.angle_chip, self.io_chip)
@@ -392,6 +424,11 @@ class ScientificApp:
             visible=False,
         )
         self.calculator = ft.Container()
+        # Scale instead of rebuild (SDD-15 section 8.6): the calculator as laid out, in a box
+        # that scales it, and whether the page's own resize is being fitted (only that may
+        # scale) and was (`fitted`: nothing was built again)
+        self.calculator_box = Fitted(self.calculator, BASE_WIDTH, self.layout_height())
+        self.page_resize = self.fitted = False
         self.panel = ft.Container(width=PANEL_WIDTH)
         # In Computer view's column the Tutorials box resizes by a corner grip, as the Display
         # and Key press history panes do (Simon, 2026-12-04); a lesson longer than it scrolls.
@@ -469,7 +506,7 @@ class ScientificApp:
             tight=True,
         )
         self.body = ft.Row(
-            [self.calculator, self.panel],
+            [self.calculator_box.control, self.panel],
             wrap=True,
             spacing=BODY_GAP,
             run_spacing=16,
@@ -483,14 +520,29 @@ class ScientificApp:
             scroll=ft.ScrollMode.AUTO,
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
+        self._build_root()
+
+    def _build_root(self) -> None:
+        """The page: the bar above the calculator, in the whole room or in one segment of a
+        foldable (`area`), the Tutorials box in the other (`aside`) when there is one."""
+        # The display beside the keys (`_fit_beside`): the title and display in a box of their
+        # own, scaled to their column; the keys in `calculator_box`; the two on one body
+        self.display_face = ft.Container()
+        self.display_box = Fitted(self.display_face, BASE_WIDTH, FACE_HEIGHT)
+        self.beside = False  # the last layout put the display beside the keys
+        self.built_beside = False  # the calculator was built in two parts
+        self.split_said = ""  # the last `CASSIM: SPLIT` line printed
+        # Where the calculator goes, in the room the safe area leaves: all of it, or one
+        # segment of a foldable (`in_segment`), the other (`aside`) for the Tutorials box
+        self.area: fold.Rect = (0.0, 0.0, 1.0, 1.0)
+        self.aside: fold.Rect | None = None
+        self.in_segment = False
+        self.laid_area: tuple[object, ...] = ()  # what the last layout was built for
+        self.main_column = ft.Column([self.top_bar, self.content], expand=True, spacing=0)
+        self.main_frame = ft.Container(self.main_column, left=0, top=0, right=0, bottom=0)
+        self.aside_frame = ft.Container(visible=False, padding=SPLIT_MARGIN)
         self.root = ft.Container(
-            ft.Stack(
-                [
-                    ft.Column([self.top_bar, self.content], expand=True, spacing=0),
-                    self.restore_button,
-                ],
-                expand=True,
-            ),
+            ft.Stack([self.main_frame, self.aside_frame, self.restore_button], expand=True),
             expand=True,
         )
 
@@ -524,8 +576,10 @@ class ScientificApp:
         self.key_controls = {}
         self.legend_controls = {}
         inner = (BASE_WIDTH - 28) * s
+        apart = self.beside  # the display in its own column: never stretched
+        self.built_beside = apart
         self.lcd = ft.Container(
-            height=112 * s * (1 + (self.stretch - 1) / 2),
+            height=112 * s * (1 if apart else 1 + (self.stretch - 1) / 2),
             bgcolor=skin.lcd,
             border_radius=8 * s,
             border=ft.Border.all(3 * s, skin.lcd_edge),
@@ -541,12 +595,17 @@ class ScientificApp:
 
         # It reads as plain text, "CASSim Scientific (fx-82)": CASSim is the CASSim menu and
         # the name in brackets the menu of calculators
-        self.badge_cassim.content = title("CASSim")
-        self.badge_model.content = title(layout.series)
+        self.badge_cassim_face = title("CASSim")
+        self.badge_model_face = title(layout.series)
         badge = ft.Row(
             [
                 ft.Row(
-                    [self.badge_cassim, title(" Scientific ("), self.badge_model, title(")")],
+                    [
+                        menu_over(self.badge_cassim_face, self.badge_cassim),
+                        title(" Scientific ("),
+                        menu_over(self.badge_model_face, self.badge_model),
+                        title(")"),
+                    ],
                     spacing=0,
                     tight=True,
                 ),
@@ -572,6 +631,7 @@ class ScientificApp:
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         )
         self.calculator.width = BASE_WIDTH * s
+        self.calculator_box.laid_out(BASE_WIDTH * s, self.calculator_height(s, self.stretch))
         self.calculator.padding = 14 * s
         self.calculator.bgcolor = skin.chassis
         self.calculator.border_radius = 22 * s
@@ -581,6 +641,28 @@ class ScientificApp:
             blur_radius=14,
             color=ft.Colors.with_opacity(0.4, self.appearance.theme.shadow),
         )
+        if self.in_segment:
+            self.calculator.shadow = None  # a shadow would reach into the fold
+        if apart:  # the title and display in a column of their own, beside the keys
+            self.calculator.shadow = None
+            face = self.display_face
+            face.content = ft.Column(
+                [badge, self.lcd],
+                spacing=6 * s,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            face.width, face.padding = self.calculator.width, self.calculator.padding
+            for part in (face, self.calculator):  # the two are drawn on one body
+                part.bgcolor = part.border = part.border_radius = None
+            self.display_box.laid_out(BASE_WIDTH * s, FACE_HEIGHT * s)
+            self.calculator.content = ft.Column(
+                rows,
+                spacing=6 * s,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            )
+            self.calculator_box.laid_out(BASE_WIDTH * s, self.keys_height(s, self.stretch))
 
     def _colours(self, key: LKey) -> tuple[str, str]:  # noqa: PLR0911
         skin = self.skin
@@ -800,6 +882,16 @@ class ScientificApp:
         """The part of `layout_height` that is key faces (what grows on a tall phone)."""
         layout = self.shown_layout
         return len(layout.rows) * 34.0 + max(len(layout.top) * 30.0, 72.0) + 56.0
+
+    def calculator_height(self, scale: float, stretch: float) -> float:
+        """The calculator's height in px at `scale`, its keys taller by `stretch`."""
+        return (self.layout_height() + (stretch - 1) * self.key_height()) * scale
+
+    def keys_height(self, scale: float, stretch: float) -> float:
+        """The keys alone in px at `scale`, taller by `stretch` (a split: `cassim.app.fold`):
+        the calculator less its title, display and the gaps round them."""
+        faces = self.key_height() - 56  # the display's share of the stretch is not here
+        return (self.layout_height() - DISPLAY_SHARE + (stretch - 1) * faces) * scale
 
     def layout_height(self) -> float:
         """The calculator's height at scale 1 for the shown layout."""
@@ -1143,14 +1235,31 @@ class ScientificApp:
             pane.container.border = ft.Border.all(1, theme.chip_edge)
             pane.container.border_radius = 10
 
+        def text(value: str, size: float) -> ft.Text:
+            # The keypad's fonts, so a face such as S⇔D draws as it does on its key: the
+            # default font lacks ⇔, and the browser's own fallback for it is a font CASSim
+            # does not ship (Simon, 2026-12-16).
+            return ft.Text(
+                value,
+                size=size,
+                weight=ft.FontWeight.W_600,
+                color=theme.key_text,
+                no_wrap=True,
+                style=ft.TextStyle(
+                    font_family_fallback=FALLBACK, height=1.0 if size < LOG_KEY else None
+                ),
+            )
+
         def cap(face: str) -> ft.Control:
-            return ft.Container(
-                ft.Text(face, size=LOG_KEY, weight=ft.FontWeight.W_600, color=theme.key_text),
+            chip = ft.Container(
+                boxed(face, text, LOG_KEY, theme.key_text) or text(face, LOG_KEY),
                 padding=ft.Padding.symmetric(horizontal=8, vertical=3),
                 bgcolor=theme.key,
                 border=ft.Border.all(1, theme.chip_edge),
                 border_radius=5,
             )
+            # one node per key, read as its face (a boxed face is drawn in parts)
+            return ft.Semantics(content=chip, label=face, container=True, exclude_semantics=True)
 
         lines = [line for line in self.keylog.lines if line]
         self.log_lines.controls = [
@@ -1277,7 +1386,7 @@ class ScientificApp:
         self.page.fonts = {**(self.page.fonts or {}), **FONTS}
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_keyboard
-        self.page.on_resize = lambda _: self.on_resize()
+        self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.shell.changed = self.on_bridge
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
@@ -1300,6 +1409,9 @@ class ScientificApp:
         self.page.add(self.root)
         # The route only (`#/scientific/debug`): a preview's host is named after its branch
         self.debug = "debug" in (getattr(self.page, "url", "") or "").partition("#")[2]
+        named = route_view(self.shell.route)  # `#/scientific/debug/handheld`: the tests' view
+        if named is not None and not (named == COMPUTER and self.phone):
+            self.view, self.view_chosen = named, True  # as if picked from the menu
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
@@ -1317,7 +1429,10 @@ class ScientificApp:
         """The page reported a change (an update, installing, the safe area)."""
         self.refresh_cassim_menu()
         _safe_update(self.cassim_menu)
-        if self.key_controls:
+        now = reported(self.offers)
+        # the page reports at every resize too: the size is on_resize's (SDD-15 section 8.6)
+        if self.key_controls and now != self.reported:
+            self.reported = now
             self.fit()
 
     @property
@@ -1330,7 +1445,7 @@ class ScientificApp:
         facts = self._menu_facts()
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
         if hasattr(self, "badge_cassim"):  # the same menu, in the title on the calculator
-            self.badge_cassim.items = popup_items(
+            self.badge_cassim.controls = menu_bar_controls(
                 cassim_sections(self.offers, facts), self.cassim_action, self.theme
             )
             _safe_update(self.badge_cassim)
@@ -1342,7 +1457,7 @@ class ScientificApp:
             for layout in LAYOUTS
         )
         self.model_menu.controls = menu_bar_controls([section], self.set_layout, self.theme)
-        self.badge_model.items = popup_items([section], self.set_layout, self.theme)
+        self.badge_model.controls = menu_bar_controls([section], self.set_layout, self.theme)
 
     def _menu_facts(self) -> AppMenu:
         return AppMenu(
@@ -1403,7 +1518,16 @@ class ScientificApp:
         if repick_view(width, height, self.view, chosen=self.view_chosen, turned=turned):
             self.view = starting_view(width, height, self.start_view)
             self.refresh_cassim_menu()  # ● on the view now showing
-        self.fit()
+        self.refit()
+
+    def refit(self) -> None:
+        """`fit` for a change of the page (its size, or the safe area the page reports just
+        after): a small one scales the calculator as laid out (SDD-15 section 8.6)."""
+        self.page_resize = True
+        try:
+            self.fit()
+        finally:
+            self.page_resize = False
 
     def set_view(self, view: str) -> None:
         """CASSim > Computer, Tablet or Handheld view: for this session (Start in is saved)."""
@@ -1428,16 +1552,18 @@ class ScientificApp:
     def fit(self) -> None:
         """Scale the calculator so all of it fits the window (FR-FX-DSP-001). On a phone it fills
         the width and its keys grow to use the height, unless the tutorials are open below it."""
-        phone = self.phone
-        top, right, bottom, left = self._safe_area()
-        self.root.padding = ft.Padding.only(top=top, right=right, bottom=bottom, left=left)
-        page_w = float(getattr(self.page, "width", 0) or 1200) - left - right
-        page_h = float(getattr(self.page, "height", 0) or 800) - top - bottom
+        area = self._place()
+        if self._fit_beside(area):
+            return
+        _, _, page_w, page_h = self.area
+        # in one segment of a foldable: sized to it as on a phone, when the segment is one
+        phone = is_phone(page_w, page_h) if self.in_segment else self.phone
         bar = BAR_HEIGHT if self.menu_visible else 0
         margin = 8 if phone else 28
         room = page_h - bar - (12 if phone else 32)
         tall = room / self.layout_height()
-        beside = self.view == TABLET and self.panel_open  # the tutorials take room across
+        # the tutorials take room across (not from a foldable's other segment)
+        beside = self.view == TABLET and self.panel_open and self.aside is None
         panel_w = min(PANEL_WIDTH, page_w - margin)
         # Computer: the second column (larger display, key press history) when there is room
         side = (
@@ -1453,30 +1579,227 @@ class ScientificApp:
         smallest = PHONE_MIN_SCALE if phone else MIN_SCALE
         scale = max(smallest, min(PHONE_MAX_SCALE if phone else MAX_SCALE, tall, wide))
         stretch = 1.0
-        if phone and not self.panel_open:
+        if phone and (not self.panel_open or self.aside is not None):
             spare = room - self.layout_height() * scale
             stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
         changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
-        if changed or not self.key_controls:
+        reshaped = self.built_beside or area != self.laid_area  # built again, not scaled
+        changed = changed or reshaped
+        self.fitted = not reshaped and self._refit(scale, stretch)
+        self.laid_area = area
+        if not self.fitted and (changed or not self.key_controls):
             self.scale, self.stretch = scale, stretch
             self._build_calculator()
         self.body_frame.padding = 2 if phone else 12
-        # Computer: the calculator, then a column with the larger display, the key press
-        # history and the tutorials; Tablet: the tutorials always beside; Handheld: always
-        # below, as wide as the window
         self.side_shown = side
         if side:
             room_w = page_w - margin - BASE_WIDTH * scale - BODY_GAP - POINTER_TARGET - 24
             self._place_side(min(room_w, self.side_width or SIDE_WIDTH), room)
         else:
-            self.body.controls = [self.calculator, self.panel]
-            self.body.wrap = self.view != TABLET
-            self.body.spacing = BODY_GAP
-            self.panel.width = page_w - margin if self.view == HANDHELD else panel_w
+            self._place_panel(page_w - margin if self.view == HANDHELD else panel_w)
         self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
         self._phone_bar(phone=phone)
+        if self.main_column.controls != [self.top_bar, self.content]:
+            self.main_column.controls = [self.top_bar, self.content]
+        if not self.fitted:
+            self.refresh()
+        _safe_update(self.root if reshaped else self.body)
+
+    def _place_panel(self, width: float) -> None:
+        """Tablet: the tutorials always beside the calculator; Handheld: always below, `width`
+        wide; on a foldable, in its other segment (Computer view's column is `_place_side`)."""
+        if self.aside is not None:
+            self.body.controls = [self.calculator_box.control]
+            if self.panel_open:
+                self._place_aside(self.aside)
+            return
+        self.body.controls = [self.calculator_box.control, self.panel]
+        self.body.wrap = self.view != TABLET
+        self.body.spacing = BODY_GAP
+        self.panel.width = width
+
+    def stacked_key(self, width: float, height: float) -> float:
+        """A digit key's height in px with the display above the keys in a room of `width` by
+        `height` (the menu bar and margins taken off as `fit` does, no tutorials beside)."""
+        phone = is_phone(width, height)
+        bar = BAR_HEIGHT if self.menu_visible else 0
+        room = height - bar - (12 if phone else 32)
+        tall = room / self.layout_height()
+        wide = (width - (8 if phone else 28)) / BASE_WIDTH
+        smallest, largest = (PHONE_MIN_SCALE, PHONE_MAX_SCALE) if phone else (MIN_SCALE, MAX_SCALE)
+        scale = max(smallest, min(largest, tall, wide))
+        stretch = 1.0
+        if phone:
+            spare = room - self.layout_height() * scale
+            stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
+        return DIGIT_KEY * scale * stretch
+
+    def _place(self) -> tuple[object, ...]:
+        """Where the calculator goes (SDD-15 section 8.7): on a foldable, in one segment in any
+        view but Computer (the left of a book, the taller of two stacked), the Tutorials box in
+        the other; else the whole room. In Tablet view, its display above or beside its keys
+        by Settings > Display beside the keys. What the layout is built for."""
+        width, height = self.page.width, self.page.height
+        segments = self.offers.segments
+        if not self.view_chosen:  # a fold shows Tablet view, or a saved Start in of Handheld
+            view = fold.fold_view(
+                self.view, width, height, segments, picked=False, start=self.start_view
+            )
+            if view != self.view:
+                self.view = view
+                self.refresh_cassim_menu()
+        insets = self._safe_area()
+        top, right, bottom, left = insets
+        self.root.padding = ft.Padding.only(top=top, right=right, bottom=bottom, left=left)
+        found = None if self.view == COMPUTER else fold.one_segment(segments, width, height, insets)
+        if found is None:
+            room_w = max(1.0, float(width or 1200) - left - right)
+            room_h = max(1.0, float(height or 800) - top - bottom)
+            self.area, self.aside, self.in_segment = (0.0, 0.0, room_w, room_h), None, False
+        else:
+            self.area, self.aside, self.in_segment = found[0], found[1], True
+        x, y, w, h = self.area
+        self.beside = display_beside(self.beside_choice, self.view, self.stacked_key(w, h))
+        if self.in_segment:
+            self.main_frame.left, self.main_frame.top = x, y
+            self.main_frame.width, self.main_frame.height = w, h
+            self.main_frame.right = self.main_frame.bottom = None
+            self.main_frame.clip_behavior = ft.ClipBehavior.HARD_EDGE  # nothing in the fold
+        else:
+            self.main_frame.left = self.main_frame.top = 0
+            self.main_frame.right = self.main_frame.bottom = 0
+            self.main_frame.width = self.main_frame.height = None
+            self.main_frame.clip_behavior = None
+        if self.aside is None or not self.panel_open:
+            self.aside_frame.visible = False
+            self.aside_frame.content = None
+        # the layout's shape: a segment's rects, but not the room's size, which a resize
+        # changes and `fit` scales to (SDD-15 section 8.6)
+        where = self.area if self.in_segment else None
+        return (where, self.aside, self.beside, self.panel_open and self.aside is not None)
+
+    def _say_split(self, screen: fold.Rect | None, keys: fold.Rect | None) -> None:
+        """The `CASSIM: SPLIT` line a debug build prints when it changes (the browser tests
+        read it): `none`; `phone beside` for the display beside the keys in the whole room;
+        `one below` or `one beside` in one segment of a foldable; then the parts' rects."""
+        if screen is None or keys is None:
+            said = (
+                fold.describe_one(self.area, self.area, beside=False) if self.in_segment else "none"
+            )
+        elif self.in_segment:
+            said = fold.describe_one(screen, keys, beside=True)
+        else:
+            said = fold.describe(fold.Split(True, screen, keys, fold=False))
+        if self.debug and said != self.split_said:
+            self.split_said = said
+            print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _place_aside(self, aside: fold.Rect) -> None:
+        """The Tutorials box in the other segment of a foldable, the calculator's left free."""
+        x, y, w, h = aside
+        frame = self.aside_frame
+        frame.left, frame.top, frame.width, frame.height = x, y, w, h
+        frame.visible = True
+        frame.clip_behavior = ft.ClipBehavior.HARD_EDGE
+        self.panel.width = max(1.0, w - 2 * SPLIT_MARGIN)
+        self.panel.height = None
+        frame.content = ft.Column(
+            [self.panel],
+            scroll=ft.ScrollMode.AUTO,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+
+    def _fit_beside(self, area: tuple[object, ...]) -> bool:
+        """The display beside the keys, on one body (Settings > Display beside the keys), in
+        the room or one segment (`area`): the menu bar above; the keys at the right, as tall as
+        the area allows and at most half its width, taller still when the width holds them
+        back (as on a phone); the title and display in the column at the left, as large as it
+        allows, with the tutorials under them unless they are in a foldable's other segment.
+        `area` is what `_place` found; False when the display goes above the keys."""
+        if not self.beside:
+            self._say_split(None, None)
+            return False
+        m = SPLIT_MARGIN
+        ax, ay, aw, ah = self.area
+        bar = BAR_HEIGHT if self.menu_visible else 0
+        room_w, room_h = max(1.0, aw - 2 * m), max(1.0, ah - 2 * m - bar)
+        least = self.keys_height(1.0, 1.0)
+        wide = room_w * BESIDE_KEYS_SHARE / BASE_WIDTH
+        scale = max(PHONE_MIN_SCALE, min(PHONE_MAX_SCALE, room_h / least, wide))
+        spare = max(0.0, room_h - least * scale)
+        stretch = min(MAX_STRETCH, 1 + spare / ((self.key_height() - 56) * scale))
+        changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
+        if changed or not self.key_controls or not self.built_beside or self.laid_area != area:
+            self.scale, self.stretch = scale, stretch
+            self._build_calculator()
+            self.laid_area = area
+        self.fitted = False
+        keys_w, keys_h = BASE_WIDTH * self.scale, self.keys_height(self.scale, self.stretch)
+        face_w = max(1.0, room_w - keys_w)
+        panel_here = self.panel_open and self.aside is None
+        high = keys_h * (0.5 if panel_here else 1.0)
+        natural_w, natural_h = self.display_box.natural
+        self.display_box.fit(max(0.2, min(face_w / natural_w, high / natural_h)))
+        column: list[ft.Control] = [self.display_box.control]
+        if panel_here:
+            self.panel.width = max(1.0, face_w - 16)
+            self.panel.height = None
+            column.append(self.panel)
+        elif self.aside is not None and self.panel_open:
+            self._place_aside(self.aside)
+        skin = self.skin
+        body = ft.Container(
+            ft.Row(
+                [
+                    ft.Column(
+                        column,
+                        width=face_w,
+                        height=keys_h,
+                        spacing=8,
+                        scroll=ft.ScrollMode.AUTO if panel_here else None,
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    self.calculator_box.control,
+                ],
+                spacing=0,
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            ),
+            bgcolor=skin.chassis,
+            border=ft.Border.all(1.5, skin.chassis_edge),
+            border_radius=22 * self.scale,
+            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+        )
+        # the whole bar needs about 560 px; a narrower area gets the phone's (the angle and
+        # display chips and the Tutorials button go: the CASSim menu has them)
+        self._phone_bar(phone=self.phone or aw - 2 * m < SPLIT_FULL_BAR)
+        self.main_column.controls = [
+            *([self.top_bar] if bar else []),
+            ft.Container(body, padding=m, alignment=ft.Alignment.CENTER, expand=True),
+        ]
+        cut = ax + m + face_w  # where the display's column meets the keys
+        self._say_split((ax, ay, cut - ax, ah), (cut, ay, ax + aw - cut, ah))
         self.refresh()
-        _safe_update(self.body)
+        _safe_update(self.root)
+        return True
+
+    def _refit(self, scale: float, stretch: float) -> bool:
+        """Scale instead of rebuild (SDD-15 section 8.6): on a resize of the page that changes
+        the calculator's width and height each by a little (`cassim.app.fit.fits`), it is kept
+        as it was laid out and scaled to the new size: across by the change of scale, up and
+        down by the change of height (on a phone the keys stretch to the height, and a change
+        of the stretch alone draws it taller or shorter, as the stretch itself does). Anything
+        else lays it out again."""
+        if not self.page_resize or not self.key_controls:
+            return False
+        across = scale / self.scale
+        tall = self.calculator_height(scale, stretch) / self.calculator_height(
+            self.scale, self.stretch
+        )
+        if not (fits(1.0, across) and fits(1.0, tall)):
+            return False
+        self.calculator_box.fit(across, tall)
+        return True
 
     def _place_side(self, room_w: float, room: float) -> None:
         """Computer view's second column, `room_w` wide at most: the larger display, the key
@@ -1494,7 +1817,7 @@ class ScientificApp:
         self._fit_tutorials()
         self._size_big_lcd()
         self.splitter_area.height = room - 24  # the grip can be taken anywhere down the column
-        self.body.controls = [self.calculator, self.splitter, self.side]
+        self.body.controls = [self.calculator_box.control, self.splitter, self.side]
         self.body.wrap = False
         self.body.spacing = 4  # the splitter is the gap
         self.splitter_bar.bgcolor = self.theme.chip_edge
@@ -1530,7 +1853,7 @@ class ScientificApp:
 
     def _feed(self, produced: list[str], key: LKey | None, *, from_demo: bool) -> None:
         """Send canonical keys to the calculator; in Guide me, first check that they are what the
-        lesson asks for (FR-FX-TUT-001 to -003). A SHIFT or ALPHA on its own waits for the next
+        lesson asks for (FR-TUT-001 to -003). A SHIFT or ALPHA on its own waits for the next
         key, because what it means depends on that key."""
         self.open_menus.clear()  # any key that got here means no menu is open
         session = self.session
@@ -1564,7 +1887,8 @@ class ScientificApp:
         if key is not None:
             self.pressed_faces.append(key.face)
         self.keylog.press(
-            key.face if key is not None else " ".join(produced), ends_line=k.EQ in produced
+            key.face if key is not None else " ".join(map(face_of, produced)),
+            ends_line=k.EQ in produced,
         )
         for canonical in produced:
             self.state.press(canonical)
@@ -1682,7 +2006,7 @@ class ScientificApp:
             self.shell.home()
 
     # ------------------------------------------------------------------------------------------
-    # tutorials (FR-FX-TUT-001 to -006)
+    # tutorials (FR-TUT-001 to -006)
     # ------------------------------------------------------------------------------------------
 
     def _panel_text(
@@ -1721,21 +2045,25 @@ class ScientificApp:
             self.panel.border_radius = 12
             _safe_update(self.panel)
             return
+        lessons = self.listed
+        if self.lesson not in lessons:  # another calculator's lessons, or a topic just chosen
+            self.lesson_index = self.lessons.index(lessons[0])
         lesson = self.lesson
+        picker_width = self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32
         picker = ft.Dropdown(
             value=lesson.id,
             options=[
                 ft.DropdownOption(
                     key=item.id,
                     text=("✓ " if item.key in self.completed else "")
-                    + f"{item.category}: {item.title}",
+                    + f"{item.topic}: {item.title}",
                     # the bundled symbols font draws ✓ (Android's own fallback drew a box)
                     style=ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=FALLBACK)),
                 )
                 for item in lessons
             ],
             on_select=self._pick_lesson,
-            width=self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32,
+            width=picker_width,
             dense=True,
             disabled=self.session is not None,
             text_style=ft.TextStyle(color=skin.panel_text, size=13, font_family_fallback=FALLBACK),
@@ -1771,6 +2099,7 @@ class ScientificApp:
                 ],
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
+            *self._topic_picker(picker_width),
             picker,
             modes,
         ]
@@ -1979,6 +2308,48 @@ class ScientificApp:
         self.tutorial_mode = mode
         self.feedback = ""
         self._draw_panel()
+
+    def _topic_picker(self, width: float) -> list[ft.Control]:
+        """The topic choice above the lesson list, as in Noether and Cauchy: All topics, then
+        each topic this calculator has lessons in (none when it has one topic)."""
+        topics = topics_in(self.lessons)
+        if len(topics) < 2:  # noqa: PLR2004 (one topic is no choice)
+            return []
+        chosen = self.tutorial_topic if self.tutorial_topic in topics else ALL_TOPICS
+        return [
+            ft.Dropdown(
+                value=chosen,
+                options=[ft.DropdownOption(key=t, text=t) for t in (ALL_TOPICS, *topics)],
+                on_select=lambda event: self.set_topic(
+                    "" if event.control.value in (None, ALL_TOPICS) else str(event.control.value)
+                ),
+                width=width,
+                dense=True,
+                disabled=self.session is not None,
+                leading_icon=ft.Icon(ft.Icons.FILTER_LIST, size=16, color=self.skin.panel_muted),
+                tooltip="Topic",
+                text_style=ft.TextStyle(color=self.skin.panel_text, size=13),
+                data="topic",
+            )
+        ]
+
+    def set_topic(self, topic: str) -> None:
+        """The topic choice: the list shows that topic's lessons. The lesson open stays if it
+        is in the topic, else the topic's first lesson is picked. Kept with the preferences."""
+        if self.session is not None:
+            return
+        self.tutorial_topic = topic if topic in topics_in(self.lessons) else ""
+        listed = self.listed
+        if self.lesson not in listed:
+            self.lesson_index = self.lessons.index(listed[0])
+        self.feedback = ""
+        self._draw_panel()
+        self._save_prefs()
+
+    @property
+    def listed(self) -> tuple[Lesson, ...]:
+        """The lessons the list shows: the chosen topic's, or all of them for All topics."""
+        return in_topic(self.lessons, self.tutorial_topic)
 
     def _pick_lesson(self, event: ft.Event[ft.Dropdown]) -> None:
         value = event.control.value
@@ -2198,13 +2569,7 @@ class ScientificApp:
             self.shell.save_appearance(Appearance(old))
         if prefs.get("layout") in LAYOUTS_BY_ID:
             self.layout = self.shown_layout = LAYOUTS_BY_ID[prefs["layout"]]
-        done = prefs.get("completed")
-        if isinstance(done, list):
-            self.completed = {item for item in done if isinstance(item, str)}
-        if isinstance(prefs.get("panel"), bool):
-            self.panel_open = prefs["panel"]
-        if prefs.get("speed") in SPEEDS:
-            self.speed = prefs["speed"]
+        self._load_tutorial_prefs(prefs)
         if isinstance(prefs.get("table"), bool):
             self.extra_table = prefs["table"]
         if isinstance(prefs.get("hyp_names"), bool):
@@ -2213,6 +2578,8 @@ class ScientificApp:
             self.standard_errors = prefs["standard_errors"]
         if prefs.get("start") in VIEWS:
             self.start_view = prefs["start"]
+        if prefs.get("beside") in BESIDE_CHOICES:
+            self.beside_choice = prefs["beside"]
         self._load_side_prefs(prefs)
 
     def _modes(self, layout: Layout) -> tuple[layouts.CalcModeName, ...]:
@@ -2228,6 +2595,20 @@ class ScientificApp:
         self.extra_table = on
         if not on:
             self.state.leave_table()
+
+    def _load_tutorial_prefs(self, prefs: dict[str, object]) -> None:
+        """Tutorials as they were left: the lessons finished, the panel on or off, Show me's
+        speed and the topic chosen."""
+        done = prefs.get("completed")
+        if isinstance(done, list):
+            self.completed = {item for item in done if isinstance(item, str)}
+        panel, speed, topic = (prefs.get(name) for name in ("panel", "speed", "topic"))
+        if isinstance(panel, bool):
+            self.panel_open = panel
+        if isinstance(speed, int | float) and speed in SPEEDS:
+            self.speed = float(speed)
+        if isinstance(topic, str):
+            self.tutorial_topic = topic
 
     def _load_side_prefs(self, prefs: dict[str, object]) -> None:
         """Computer view's second column as it was left: which panes show, and their sizes."""
@@ -2258,10 +2639,12 @@ class ScientificApp:
                     "completed": sorted(self.completed),
                     "panel": self.panel_open,
                     "speed": self.speed,
+                    "topic": self.tutorial_topic,
                     "table": self.extra_table,
                     "hyp_names": self.hyp_names,
                     "standard_errors": self.standard_errors,
                     "start": self.start_view,
+                    "beside": self.beside_choice,
                     "display": self.display_open,
                     "keylog": self.keylog_open,
                     "side_width": self.side_width,
@@ -2413,6 +2796,16 @@ class ScientificApp:
         return dialog_width(self.page, preferred)
 
     @staticmethod
+    def _number_formats(*, eng: bool) -> list[tuple[str, int, str]]:
+        """The Number format choices: Norm, Fix and Sci, and ENG where the calculator has it."""
+        formats = [("Norm", n, f"Norm {n}") for n in (1, 2)]
+        formats += [("Fix", n, f"Fix {n} (decimal places)") for n in range(10)]
+        formats += [("Sci", n, f"Sci {n} (significant figures)") for n in range(10)]
+        if eng:
+            formats += [("Eng", n, f"ENG {n} (powers of 1000)") for n in range(10)]
+        return formats
+
+    @staticmethod
     def _choice(value: str, label: str, group: list[ft.RadioGroup]) -> ft.Control:
         """A radio button whose label wraps (a Radio's own label does not, so a long one runs
         off a phone). Tapping the label chooses it too."""
@@ -2439,6 +2832,34 @@ class ScientificApp:
             ft.Switch(label="Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names),
             ft.Switch(label="Explain error messages", value=not self.standard_errors),
         )
+
+    def _view_fields(self, width: float) -> tuple[ft.Dropdown, ft.Dropdown]:
+        """Settings > View: Start in, and Display beside the keys (Automatic, Always or Never,
+        `display_beside`)."""
+        start = ft.Dropdown(
+            label="Start in",
+            value=self.start_view or COMPUTER,
+            options=[ft.DropdownOption(key=v.id, text=v.label) for v in STANDARD_VIEWS],
+            width=min(240, width),
+            dense=True,
+        )
+        beside = ft.Dropdown(
+            label="Display beside the keys",
+            value=self.beside_choice,
+            options=[ft.DropdownOption(key=key, text=text) for key, text in BESIDE_CHOICES.items()],
+            width=min(240, width),
+            dense=True,
+        )
+        return start, beside
+
+    def _set_beside(self, choice: str | None) -> None:
+        """Settings > Display beside the keys (kept with the preferences): the calculator is
+        laid out again when it changed."""
+        choice = choice if choice in BESIDE_CHOICES else AUTOMATIC
+        if choice != self.beside_choice:
+            self.beside_choice = choice
+            self._save_prefs()
+            self.fit()
 
     def open_settings(self) -> None:
         """The SETUP choices as a form (FR-FX-CFG-001 to -005), sized to fit a phone."""
@@ -2471,11 +2892,7 @@ class ScientificApp:
             value=io,
         )
         display_group.append(display)
-        formats = [("Norm", n, f"Norm {n}") for n in (1, 2)]
-        formats += [("Fix", n, f"Fix {n} (decimal places)") for n in range(10)]
-        formats += [("Sci", n, f"Sci {n} (significant figures)") for n in range(10)]
-        if dialect == "sharp" or setup.disp == "Eng":
-            formats += [("Eng", n, f"ENG {n} (powers of 1000)") for n in range(10)]
+        formats = self._number_formats(eng=dialect == "sharp" or setup.disp == "Eng")
         number = ft.Dropdown(
             value=f"{setup.disp} {setup.digits}",
             options=[ft.DropdownOption(key=f"{d} {n}", text=text) for d, n, text in formats],
@@ -2508,18 +2925,14 @@ class ScientificApp:
         table = ft.Switch(label="TABLE mode (MODE 4)", value=self.extra_table)
         hyp_names, explained = self._learning_switches()
         extras: list[ft.Control] = [surds, table] if natural else []
-        start = ft.Dropdown(
-            label="Start in",
-            value=self.start_view or COMPUTER,
-            options=[ft.DropdownOption(key=v.id, text=v.label) for v in STANDARD_VIEWS],
-            width=min(240, width),
-            dense=True,
-        )
+        start, beside = self._view_fields(width)
         where = {
             "ms": "These are the choices on the MODE pages (MODE, pressed again for each page).",
             "sharp": "These are the SET UP menu's choices; DRG also changes the angle unit.",
             "sx2": "These are the SET UP menu's choices (2nd then MODE).",
         }.get(dialect, "These are the SETUP menu's choices (SHIFT then MODE).")
+        # CASSim's own, at the bottom: turning a phone (decision 0054)
+        turn = self.shell.turn_field() if hasattr(self.shell, "turn_field") else None
 
         def apply(_: object) -> None:
             new = dataclasses.replace(setup)
@@ -2555,6 +2968,9 @@ class ScientificApp:
             self.refresh()
             self._save_prefs()
             self._schedule_save()
+            self._set_beside(beside.value)
+            if turn is not None:
+                turn.apply()
 
         def heading(text: str) -> ft.Text:
             return ft.Text(text, weight=ft.FontWeight.BOLD, size=13)
@@ -2578,6 +2994,12 @@ class ScientificApp:
                         ft.Text(where, size=12),
                         heading("View"),
                         start,
+                        beside,
+                        ft.Text(
+                            "In Tablet view and on a foldable. Automatic keeps the display "
+                            "above the keys unless the keys would be too small.",
+                            size=12,
+                        ),
                         heading("CASSim extras"),
                         *extras,
                         hyp_names,
@@ -2587,6 +3009,7 @@ class ScientificApp:
                             "answers apply in MathO; TABLE joins the MODE menu.",
                             size=12,
                         ),
+                        *((heading("Phone"), turn.control) if turn is not None else ()),
                     ],
                     tight=True,
                     spacing=6,

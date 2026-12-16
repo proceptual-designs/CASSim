@@ -51,16 +51,19 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim import devices
-from cassim.app import about, sizes
+from cassim.app import about, fold, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, AppMenu, Panel, fill_cassim_menu
+from cassim.app.fit import Fitted, fits
 from cassim.app.keyboard import key_name
 from cassim.app.math_canvas import MathLine, draw
+from cassim.app.orientation import SettingField, cassim_settings_dialog
 from cassim.app.press import pressable
 from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
+from cassim.app.system_bars import steady_resize
 from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -179,6 +182,10 @@ LONG_LABEL = 7  # characters from which a soft key's label is drawn smaller
 ENTRY_MARGIN = 40  # px a long 2D entry keeps between its cursor and the window's edge
 ENTRY_AHEAD = 0.2  # of the line's room kept clear after the cursor, so typing is not at the edge
 ENTRY_BESIDE = 260  # px of Computer view's entry row that are not the line: buttons, padding
+# Where the open soft keyboard is (SDD-15 section 8.8): on the screen, as on the device, or by
+# the keys where the layout has room (`skin.keyboard_room`: above them or beside them)
+ON_SCREEN, BY_KEYS = "on the screen", "by the keys"
+ABOVE_KEYS, BESIDE_KEYS = skin.ABOVE_KEYS, skin.BESIDE_KEYS
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
 INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
@@ -192,6 +199,31 @@ _STATUS_TIPS = {
 def _safe_update(control: ft.Control) -> None:
     with contextlib.suppress(RuntimeError, AssertionError):
         control.update()
+
+
+def menu_panel_style(theme: Theme, level: int) -> ft.MenuStyle:
+    """The look of a menu's open panel at `level` (1: a panel opened from the menu bar; 2 and
+    deeper: one opened from an item of the panel before it). Every panel has an outline and a
+    shadow, and a deeper one is raised: lighter, with an accent outline, so where it is drawn
+    over the panels before it, as on a phone's narrow screen, its edge is clear and its items
+    are not read as theirs."""
+    raised = level > 1
+    return ft.MenuStyle(
+        bgcolor=theme.home_card if raised else None,
+        side=ft.BorderSide(2, theme.panel_accent) if raised else ft.BorderSide(1, theme.chip_edge),
+        elevation=8 + 4 * (level - 1),
+        shadow_color=theme.shadow,
+        shape=ft.RoundedRectangleBorder(radius=4),
+    )
+
+
+def style_menu_panels(controls: Sequence[ft.Control], theme: Theme, level: int = 1) -> None:
+    """Give every submenu among `controls`, and every submenu inside them, its level's panel
+    style (`menu_panel_style`); `controls` are a menu bar's menus at `level` 1."""
+    for control in controls:
+        if isinstance(control, ft.SubmenuButton):
+            control.menu_style = menu_panel_style(theme, level)
+            style_menu_panels(control.controls, theme, level + 1)
 
 
 class ClassPadApp:
@@ -237,6 +269,12 @@ class ClassPadApp:
         self.keypad_shown = False  # the keypad panel in Computer view
         self.plan = skin.plan(self.view, width, height)  # the skin's scale (Handheld, Tablet)
         self.laid_out_for_touch = False  # whether the layout is a tablet's (a finger)
+        # Scale instead of rebuild (SDD-15 section 8.6): the device as laid out, in its box
+        # that scales it, and its screen, whose height a phone's resize changes; each kept for
+        # the app's life (`Fitted.hold`)
+        self.device_box = Fitted(ft.Container(), 0, 0)
+        self._init_split()
+        self.screen_frame = ft.Container(clip_behavior=ft.ClipBehavior.HARD_EDGE)
         self._init_graph_state()
         self.app_name = MAIN_APP  # the application on the screen
         # `autosaved` is the text last kept for a reload, so an unchanged one is not written
@@ -480,11 +518,10 @@ class ClassPadApp:
         wide, with the keypad as a panel beside it. Handheld and Tablet: the device, drawn at
         its own proportions and scaled to the window (`skin`), with the keys under the screen
         or beside it."""
-        self.device = self.view != sizes.COMPUTER
-        self.laid_out_for_touch = self.offers.touch
+        self._choose_split()
         lesson = self.tutorials
         width, height = self._room_beside_lesson()
-        self.plan = skin.plan(self.view, width, height, touch=self.laid_out_for_touch)
+        self.plan, keys_scale = self._plans(width, height)
         self._style_menus()
         self._style_cassim_menus()
         self._style_entry()
@@ -493,6 +530,8 @@ class ClassPadApp:
             return
         theme, plan = self.theme, self.plan
         px = plan.px
+        self.keys_room = skin.keyboard_room(plan, self.split)
+        by_keys = self.keyboard_by_keys()
         self.main_part.controls = [self.screen]
         self.main_part.spacing = 0
         self.screen.border_radius = 0
@@ -503,51 +542,45 @@ class ClassPadApp:
         self.status_bar.spacing = px(10)
         # A dialog on the screen lies over the menu bar, toolbar and work area, leaving the
         # soft keyboard free to type into it (`classpad-shots/I0-default-window-top.png`)
-        screen = ft.Container(
-            ft.Stack(
-                [
-                    ft.Column(
-                        [
-                            self.device_menu_row,
-                            self.device_toolbar,
-                            self.body,
-                            self.keyboard_panel,
-                            ft.Container(
-                                self.status_bar,
-                                height=px(skin.STATUS_H),
-                                alignment=ft.Alignment.CENTER_LEFT,
-                                padding=ft.Padding.symmetric(horizontal=px(4)),
-                                border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
-                            ),
-                        ],
-                        spacing=0,
-                    ),
-                    self.type_palette,
-                    self.form_layer,
-                ],
-                fit=ft.StackFit.EXPAND,
-            ),
-            width=px(skin.SCREEN_W),
-            height=px(plan.screen_h),
-            bgcolor=theme.screen,
-            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        screen = self.screen_frame
+        screen.content = ft.Stack(
+            [
+                ft.Column(
+                    [
+                        self.device_menu_row,
+                        self.device_toolbar,
+                        self.body,
+                        *([] if by_keys else [self.keyboard_panel]),
+                        ft.Container(
+                            self.status_bar,
+                            height=px(skin.STATUS_H),
+                            alignment=ft.Alignment.CENTER_LEFT,
+                            padding=ft.Padding.symmetric(horizontal=px(4)),
+                            border=ft.Border.only(top=ft.BorderSide(1, theme.chip_edge)),
+                        ),
+                    ],
+                    spacing=0,
+                ),
+                self.type_palette,
+                self.form_layer,
+            ],
+            fit=ft.StackFit.EXPAND,
         )
-        self.device_menu_row.height = px(skin.MENU_H)
-        self.device_toolbar.height = px(skin.TOOL_H)
-        self.keyboard_panel.height = px(skin.KEYBOARD_H)
-        self.keyboard_panel.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(3))
+        screen.width, screen.height, screen.bgcolor = (
+            px(skin.SCREEN_W),
+            px(plan.screen_h),
+            theme.screen,
+        )
+        self._size_bars()
         glass = ft.Container(
             ft.Column([screen, self.icon_row], spacing=0, tight=True),
             padding=px(skin.BEZEL),
             border_radius=px(14),
             bgcolor=theme.key_edge,
         )
-        keys = ft.Column(
-            [self.hard_row, self.keypad],
-            spacing=px(skin.GAP),
-            tight=True,
-            width=px(skin.KEYS_W),
-        )
+        keys = self._device_keys(by_keys and self.keys_room == ABOVE_KEYS)
+        if self.split is not None:
+            return self._arrange_split(self.split, glass, keys, keys_scale)
         parts: list[ft.Control] = [glass, keys]
         brand = self._brand_strip()
         body = (
@@ -578,12 +611,14 @@ class ClassPadApp:
                     height=skin.BAR_H,
                 )
             ]
-        self.root.padding = skin.PHONE_MARGIN if plan.menus_on_device else skin.MARGIN
-        shown: list[ft.Control] = [ft.Row([device], alignment=ft.MainAxisAlignment.CENTER)]
+        self.root.padding = self._device_padding()
+        self.device_box.hold(device, *map(px, skin.device_size(plan)))
+        fitted = self.device_box.control
+        shown: list[ft.Control] = [ft.Row([fitted], alignment=ft.MainAxisAlignment.CENTER)]
         if lesson.on and lesson.beside:
             shown = [
                 ft.Row(
-                    [device, lesson.box],
+                    [fitted, lesson.box],
                     spacing=tutorials.GAP,
                     alignment=ft.MainAxisAlignment.CENTER,
                     vertical_alignment=ft.CrossAxisAlignment.START,
@@ -600,16 +635,188 @@ class ClassPadApp:
         if lesson.on and not lesson.beside:
             # Over the device (SDD-17 section 3.3): the lesson covers the screen down to the
             # soft keyboard, which stays free with the keys below it
-            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            keyboard = self._keyboard_on_screen_h()
             screen = skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - skin.STATUS_H
             lesson.frame.cover = (skin.BAR_H if above else 0) + px(screen - keyboard)
             self.root.content = lesson.frame.layered(column)
+
+    def _size_bars(self) -> None:
+        """The screen's menu bar, toolbar and soft keyboard at the device's sizes."""
+        px = self.plan.px
+        self.device_menu_row.height = px(skin.MENU_H)
+        self.device_toolbar.height = px(skin.TOOL_H)
+        self.keyboard_panel.height = px(skin.KEYBOARD_H)
+        self.keyboard_panel.padding = ft.Padding.symmetric(horizontal=px(3), vertical=px(3))
+
+    def _device_keys(self, above: bool) -> ft.Control:
+        """The hard keys and the keypad, with the soft keyboard above them when `above` (SDD-15
+        section 8.8). Beside the screen the keys stay where they were, centred on the glass,
+        and the keyboard takes the room above them; a split's part fits them all."""
+        px, plan = self.plan.px, self.plan
+        keys = ft.Column(
+            [*([self.keyboard_panel] if above else []), self.hard_row, self.keypad],
+            spacing=px(skin.GAP),
+            tight=True,
+            width=px(skin.KEYS_W),
+        )
+        if not above or self.split is not None:
+            return keys
+        glass_h = plan.screen_h + skin.ICON_H + 2 * skin.BEZEL
+        top = max(0.0, (glass_h - skin.KEYS_H) / 2 - skin.KEYBOARD_ABOVE)
+        return ft.Container(keys, padding=ft.Padding.only(top=px(top)), height=px(glass_h))
+
+    def _init_split(self) -> None:
+        """The screen and the keys apart (a fold, a phone on its side; `cassim.app.fold`): the
+        keys in a box of their own, scaled to their part, and the two parts, each its rect's
+        size; `split` is the last layout's (None: none), `picked` a view chosen from the menu
+        in this session (a foldable's split gives way to it)."""
+        self.keys_box = Fitted(ft.Container(), 0, 0)
+        self.split_screen = ft.Container(alignment=ft.Alignment.TOP_CENTER)
+        self.split_keys = ft.Container(alignment=ft.Alignment.CENTER)
+        self.split: fold.Split | None = None
+        self.segment: fold.Rect | None = None  # Handheld view's one segment of a foldable
+        self.split_said = ""  # the last `CASSIM: SPLIT` line printed
+        self.picked = False
+        self.laid_out_segments: tuple[tuple[float, float, float, float], ...] = ()
+        # Where the soft keyboard goes when open (for the session), and whether the layout has
+        # room for it by the keys (`skin.keyboard_room`, "" for none: it is on the screen)
+        self.keyboard_place = ON_SCREEN
+        self.keys_room = ""
+
+    def _choose_split(self) -> None:
+        """A fold splits the device, unless a view was picked (Tutorials keeps Handheld)."""
+        self.laid_out_for_touch = self.offers.touch
+        if not self.tutorials.on:
+            self.view = fold.fold_view(
+                self.view,
+                self.page.width,
+                self.page.height,
+                self.offers.segments,
+                picked=self.picked,
+            )
+        self.laid_out_segments = self.offers.segments
+        self.device = self.view != sizes.COMPUTER
+        self.split = self.find_split() if self.device else None
+        self.segment = self.find_segment() if self.device and self.split is None else None
+        said = (
+            fold.describe_one(self.segment, self.segment, beside=False)
+            if self.segment is not None
+            else fold.describe(self.split)
+        )
+        if self.debug and said != self.split_said:  # the browser tests read it
+            self.split_said = said
+            print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _plans(self, width: float | None, height: float | None) -> tuple[skin.Plan, float]:
+        """The skin's plan for the room, and the keys' own scale (the plan's but in a split)."""
+        if self.split is not None:
+            return skin.split_plan(self.split)
+        plan = skin.plan(self.view, width, height, touch=self.laid_out_for_touch)
+        return plan, plan.scale
+
+    def find_split(self) -> fold.Split | None:
+        """The screen and the keys apart (SDD-15 section 8.7): either side of a foldable's
+        fold, or on a phone on its side in Tablet view (or in a lesson, which is in Handheld
+        view); None for the view's usual layout."""
+        return fold.split_for(
+            self.page.width,
+            self.page.height,
+            self.offers.segments,
+            view=sizes.TABLET if self.tutorials.on else self.view,
+            keys_ratio=skin.SPLIT_KEYS_W / skin.SPLIT_KEYS_H,
+            margin=skin.PHONE_MARGIN,
+        )
+
+    def _device_padding(self) -> ft.Padding | float:
+        """Round the device in Handheld and Tablet view: a margin, and in Handheld view on a
+        foldable the rest of the page outside its one segment, left bare."""
+        margin = skin.PHONE_MARGIN if self.plan.menus_on_device else skin.MARGIN
+        if self.segment is None or not self.page.width or not self.page.height:
+            return margin
+        top, right, bottom, left = fold.outside(self.segment, self.page.width, self.page.height)
+        return ft.Padding.only(
+            top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
+        )
+
+    def find_segment(self) -> fold.Rect | None:
+        """Handheld view on a foldable: the one segment the device is drawn in, sized to it as
+        on a phone, the other left free (SDD-15 section 8.7); None otherwise."""
+        return fold.handheld_segment(
+            self.view, self.page.width, self.page.height, self.offers.segments
+        )
+
+    def _arrange_split(
+        self, split: fold.Split, glass: ft.Control, keys: ft.Control, keys_scale: float
+    ) -> None:
+        """The screen's part: the body's strip with CASSim's menus over the glass, as large as
+        the part allows; the keys' part: the keys on a body of their own, as large as theirs
+        allows (drawn at the screen's scale and scaled, `keys_box`); nothing in the fold."""
+        theme, plan, lesson = self.theme, self.plan, self.tutorials
+        px, margin = plan.px, skin.PHONE_MARGIN
+
+        def body(content: ft.Control, *, strip: bool) -> ft.Container:
+            pad = px(skin.BODY_PAD)
+            return ft.Container(
+                content,
+                padding=ft.Padding.only(left=pad, right=pad, bottom=pad, top=0 if strip else pad),
+                border_radius=px(28),
+                bgcolor=theme.home_card,
+                border=ft.Border.all(px(skin.EDGE), theme.chip_edge),
+            )
+
+        screen = body(ft.Column([self._brand_strip(), glass], spacing=0, tight=True), strip=True)
+        self.device_box.hold(screen, *map(px, skin.split_screen_size(plan)))
+        room, by_keys = self.keys_room, self.keyboard_by_keys()
+        keys = body(keys, strip=False)
+        if room == BESIDE_KEYS:  # a tabletop fold: at the keys' left, its room kept when closed
+            board = body(self.keyboard_panel, strip=False) if by_keys else ft.Container()
+            board.width = px(skin.SPLIT_BOARD_W)
+            board.height = px(skin.SPLIT_BOARD_H)
+            keys = ft.Row(
+                [board, keys],
+                spacing=px(skin.GAP),
+                tight=True,
+                vertical_alignment=ft.CrossAxisAlignment.END,
+            )
+        elif room == ABOVE_KEYS and by_keys:
+            keys_scale = skin.split_keys_scale(split, ABOVE_KEYS)
+        natural = skin.split_keys_size(room if room == BESIDE_KEYS or by_keys else "")
+        self.keys_box.hold(keys, *map(px, natural))
+        self.keys_box.fit(keys_scale / plan.scale)
+        self.split_keys.alignment = (  # the keys at the right, the keyboard at their left
+            ft.Alignment.CENTER_RIGHT if room == BESIDE_KEYS else ft.Alignment.CENTER
+        )
+        for slot, rect in ((self.split_screen, split.screen), (self.split_keys, split.keys)):
+            slot.width, slot.height, slot.padding = rect[2], rect[3], margin
+        shown: ft.Control = self.device_box.control
+        if lesson.on:  # over the screen's part, which keeps the keys free
+            frame = lesson.frame
+            frame.place(beside=False, width=split.screen[2] - 2 * margin, height=split.screen[3])
+            keyboard = self._keyboard_on_screen_h()
+            frame.cover = px(skin.EDGE + skin.BRAND_H + skin.BEZEL + plan.screen_h - keyboard)
+            shown = frame.layered(
+                ft.Column([shown], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+            )
+        self.split_screen.content = shown
+        self.split_keys.content = self.keys_box.control
+        gap = (
+            ft.Container(width=split.gap) if split.side_by_side else ft.Container(height=split.gap)
+        )
+        parts: list[ft.Control] = [self.split_screen, gap, self.split_keys]
+        self.root.padding = 0
+        self.root.content = (
+            ft.Row(parts, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)
+            if split.side_by_side
+            else ft.Column(parts, spacing=0)
+        )
 
     def _room_beside_lesson(self) -> tuple[float | None, float | None]:
         """The window's room for the device: all of it, or with Tutorials on what the panel
         leaves beside the device; in a narrow window the panel goes over the device, which
         keeps all of it (SDD-17 section 3)."""
         width, height = self.page.width, self.page.height
+        if self.segment is not None:  # Handheld view in one segment of a foldable
+            return self.segment[2], self.segment[3]
         lesson = self.tutorials
         if not lesson.on:
             return width, height
@@ -674,6 +881,35 @@ class ClassPadApp:
             padding=ft.Padding.only(left=px(4)),
         )
 
+    def _refit(self) -> bool:
+        """Scale instead of rebuild (SDD-15 section 8.6): a resize of the page that keeps the
+        layout's shape (the view, the keys under or beside the screen, the menus, scrolling,
+        no lesson) and changes the device's scale only a little (`cassim.app.fit.fits`) keeps
+        the device as it was laid out and scales it; a phone's screen takes the new height in
+        its own pixels. Nothing is built again; False when it must be laid out again."""
+        box, frame, old = self.device_box, self.screen_frame, self.plan
+        if not self.device or self.tutorials.on:
+            return False
+        if self.split is not None or self.find_split() is not None:
+            return False  # a split is laid out again (`_arrange_split`)
+        if self.segment is not None or self.find_segment() is not None:
+            return False  # so is Handheld view in one segment of a foldable
+        new = skin.plan(self.view, self.page.width, self.page.height, touch=self.offers.touch)
+        shape = (new.side_by_side, new.menus_on_device, new.scrolls, self.offers.touch)
+        built = (old.side_by_side, old.menus_on_device, old.scrolls, self.laid_out_for_touch)
+        if shape != built or not fits(old.scale, new.scale):
+            return False
+        taller = new.screen_h != old.screen_h
+        self.plan = dataclasses.replace(new, scale=old.scale)  # drawn as laid out, scaled
+        frame.height = self.plan.px(new.screen_h)
+        width, height = skin.device_size(self.plan)
+        box.natural = (self.plan.px(width), self.plan.px(height))
+        box.fit(new.scale / old.scale)
+        if taller and (self.app_name != MAIN_APP or self.screen_form is not None):
+            self.refresh()  # a graph, table or dialog on the screen is drawn to its height
+        _safe_update(self.page)
+        return True
+
     def _arrange_computer(self) -> None:
         """Computer view: the menus, the work area and its entry line, the status bar, and the
         keypad as a panel when it is on."""
@@ -698,6 +934,7 @@ class ClassPadApp:
         self.status_bar.spacing = 4
         self.keyboard_panel.height = None
         self.keyboard_panel.padding = None
+        self.keys_room = ""
         self._draw_computer_bar()
         self.screen_column.controls = [
             ft.Row(
@@ -737,6 +974,10 @@ class ClassPadApp:
             visual_density=ft.VisualDensity.COMPACT,
             shape=ft.RoundedRectangleBorder(radius=0),
         )
+        # every menu's panels, the other applications' too (once they are built)
+        views = (getattr(self, name, None) for name in ("stat", "seq", "sheet", "fin"))
+        others = [menu for view in views if view is not None for menu in view.menus]
+        style_menu_panels([*self.device_menus, *others], self.theme)
         for menu, label in self.device_menus.items():
             if not self.device:
                 menu.style = None
@@ -1532,8 +1773,7 @@ class ClassPadApp:
         if not self.device:
             return GRAPH_HEIGHT
         used = skin.MENU_H + skin.TOOL_H + skin.STATUS_H
-        if self.keyboard_panel.visible:
-            used += skin.KEYBOARD_H
+        used += self._keyboard_on_screen_h()
         return self.plan.px((self.plan.screen_h - used) / 2)  # a phone's screen is shorter
 
     def _fill_graph_fields(self) -> None:
@@ -2844,7 +3084,7 @@ class ClassPadApp:
             layer.content = None
         else:
             px = self.plan.px
-            keyboard = skin.KEYBOARD_H if self.keyboard_panel.visible is not False else 0
+            keyboard = self._keyboard_on_screen_h()
             room = (px(skin.SCREEN_W), px(self.plan.screen_h - skin.STATUS_H - keyboard))
             layer.height = room[1]
             look = form_view.Look(
@@ -3297,11 +3537,14 @@ class ClassPadApp:
         after = kb.shifted(key)
         if after is not None:
             tip = f"{tip or key.label}; after Shift: {after.label}"
+        lit = key.action == kb.KEYBOARD and bool(self.keyboard_panel.visible)
+        if lit:
+            label.color = theme.ctrl_on_text
         box = self._key_box(
             label,
             (lambda _, key=key: self.press(key)) if key.enabled else None,
             size=(width, height),
-            bgcolor=theme.modifier_on if on else theme.key,
+            bgcolor=theme.modifier_on if on else theme.ctrl_on if lit else theme.key,
             tip=tip,
         )
         if key.italic or key.action == kb.EXE:  # x, y, z and EXE stand out, as on the device
@@ -3419,20 +3662,30 @@ class ClassPadApp:
             fill, text = theme.accent, theme.accent_text
         elif key.action == kb.SHIFT:
             text = theme.modifier_on if self.shift else theme.panel_accent
+        elif key.action == kb.KEYBOARD and self.keyboard_panel.visible:
+            fill, text = theme.ctrl_on, theme.ctrl_on_text  # open: lit, as a toggle
         label = {kb.BACKSPACE: "←"}.get(key.action, key.label)
         tip = key.tip or None
         after = kb.shifted(key)
         if after is not None:
             tip = f"{tip or key.label}; after Shift: {after.label}"
+        if key.action == kb.KEYBOARD:
+            tip = self._keyboard_tip()
+        words = ft.Text(
+            label,
+            size=px(13),
+            italic=key.italic,
+            color=text if key.enabled else theme.menu_disabled,
+            weight=ft.FontWeight.W_600,
+            no_wrap=True,
+        )
+        shown: ft.Control = words
+        sign = {ABOVE_KEYS: "▲", BESIDE_KEYS: "◀"}.get(self.keyboard_state(), "")
+        if key.action == kb.KEYBOARD and sign:  # where it is: above the keys, or at their left
+            mark = ft.Text(sign, size=px(8), color=text)
+            shown = ft.Row([words, mark], spacing=px(2), tight=True)
         face = ft.Container(
-            ft.Text(
-                label,
-                size=px(13),
-                italic=key.italic,
-                color=text if key.enabled else theme.menu_disabled,
-                weight=ft.FontWeight.W_600,
-                no_wrap=True,
-            ),
+            shown,
             width=px(size[0]),
             height=px(size[1]),
             alignment=ft.Alignment.CENTER,
@@ -3513,7 +3766,8 @@ class ClassPadApp:
             if view != self.view:
                 self.set_view(view, chosen=False)
                 return
-        self._relayout()  # Handheld's width follows the window's
+        if not self._refit():
+            self._relayout()  # Handheld's width follows the window's
 
     def _menu_controls(
         self, items: tuple[menus.Item, ...], pick: Callable[[menus.Item], None]
@@ -3544,7 +3798,9 @@ class ClassPadApp:
     ) -> list[ft.Control]:
         """A device menu's items (another application's: Statistics), each chosen past a
         lesson's gate (`other_choice`)."""
-        return self._choices(choices, lambda action: self.other_choice(action, pick))
+        controls = self._choices(choices, lambda action: self.other_choice(action, pick))
+        style_menu_panels(controls, self.theme, level=2)  # the menu's own panel is level 1
+        return controls
 
     def other_choice(self, action: str, pick: Callable[[str], None]) -> None:
         """An item of another application's menus (`action`), if a lesson open lets it: the
@@ -3677,7 +3933,7 @@ class ClassPadApp:
         self.page.title = f"{about.product_name()} Cauchy"
         self.page.padding = 0
         self.page.on_keyboard_event = self.on_key
-        self.page.on_resize = lambda _: self._resized()
+        self.page.on_resize = steady_resize(self.page, self._resized, self.shell)
         error = await self.shell.load_appearance()
         self.page.controls.clear()
         self.page.add(self.root)
@@ -3692,6 +3948,7 @@ class ClassPadApp:
         await self.tutorials.load()
         named = sizes.route_view(route)  # `#/classpad/debug/computer`: the tests' known view
         if named is not None and not (named == sizes.COMPUTER and sizes.page_is_phone(self.page)):
+            self.picked = True  # as if picked from the menu: a foldable's split gives way
             self.set_view(named, chosen=True)
         self.refresh()
         self.offer_shared(chosen)
@@ -3804,8 +4061,9 @@ class ClassPadApp:
         is the pointer (a tablet's device is compact, and the fields take only the device's
         keys), and Install or an update in the CASSim menu. The layout changes only for a
         finger; the menu is redrawn for the rest."""
-        if self.offers.touch != self.laid_out_for_touch:
-            self._relayout()
+        offers = self.offers
+        if offers.touch != self.laid_out_for_touch or offers.segments != self.laid_out_segments:
+            self._relayout()  # a fold can change the segments with no resize
             return
         self.refresh_cassim_menu()
         _safe_update(self.page)
@@ -3831,7 +4089,7 @@ class ClassPadApp:
             view=self.view,
             panels=(keypad, Panel("tutorials", "Tutorials", shown=self.tutorials.on)),
             phone=sizes.page_is_phone(self.page),
-            settings=False,
+            settings=hasattr(self.shell, "spare_field") or hasattr(self.shell, "turn_field"),
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
@@ -3840,15 +4098,28 @@ class ClassPadApp:
         own: dict[str, Callable[[], object]] = {
             "home": self._home,
             "appearance": self.open_appearance,
+            "settings": self.open_settings,
             "panel:keypad": self.toggle_keypad,
             "panel:tutorials": self.tutorials.toggle,
         }
         if action.startswith("view:"):
+            self.picked = True  # a foldable's split gives way to it (`cassim.app.fold`)
             self.set_view(action.removeprefix("view:"), chosen=True)
         elif action in own:
             own[action]()
         else:
             self.shell.menu_action(action, HELP_PAGE)
+
+    def open_settings(self) -> ft.AlertDialog:
+        """CASSim ▸ Settings…: CASSim's own settings, the spare engine (decision 0053) and
+        "Turn with the phone" (decision 0054), in that order; the ClassPad's own setup is in its
+        Settings menu (the keyboard's set-up key)."""
+        fields: list[SettingField] = []
+        if hasattr(self.shell, "spare_field"):
+            fields.append(self.shell.spare_field())
+        if hasattr(self.shell, "turn_field"):
+            fields.append(self.shell.turn_field())
+        return cassim_settings_dialog(self.page, *fields)
 
     def _home(self) -> None:
         home = self.shell.home
@@ -4678,8 +4949,9 @@ class ClassPadApp:
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
         (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
-        the Tutorials box over the device (to its tab), then the soft keyboard. False when
-        none is open."""
+        the Tutorials box over the device (to its tab), a window of Statistics, Spreadsheet
+        or Sequence (results, then a graph: as Esc or its close button), then the soft
+        keyboard. False when none is open."""
         form = self.screen_form
         if form is not None:
             before = (form.listing, len(form.alert))
@@ -4691,13 +4963,70 @@ class ClassPadApp:
             return True
         if self.tutorials.frame.tuck():
             return True
+        view = self._other_view()
+        if view is not None and view.close_window():
+            return True
         if self.keyboard_panel.visible and self.app_name != MENU_APP:
-            self.toggle_keyboard()
+            self.close_keyboard()
             return True
         return False
 
+    def keyboard_state(self) -> str:
+        """Where the soft keyboard is: "" (closed), `ON_SCREEN`, `ABOVE_KEYS` or `BESIDE_KEYS`."""
+        if not self.keyboard_panel.visible:
+            return ""
+        return self.keys_room if self.keyboard_by_keys() else ON_SCREEN
+
+    def _keyboard_tip(self) -> str:
+        """The Keyboard key's tooltip: where the soft keyboard is, and what a press does."""
+        state = self.keyboard_state()
+        room = self.keys_room
+        if not room:
+            return "Hide the soft keyboard" if state else "Show the soft keyboard"
+        if not state:
+            return "Soft keyboard off: press to show it on the screen"
+        if state == ON_SCREEN:
+            return f"Soft keyboard on the screen: press to move it {room}"
+        return f"Soft keyboard {room}: press to hide it"
+
+    def keyboard_by_keys(self) -> bool:
+        """Whether the soft keyboard (open or not) is drawn by the keys: placed there in this
+        session, and the layout has room (SDD-15 section 8.8)."""
+        return self.keyboard_place == BY_KEYS and bool(self.keys_room)
+
+    def _keyboard_on_screen_h(self) -> float:
+        """The device units the open soft keyboard takes from the screen: none above the keys."""
+        on = self.keyboard_panel.visible is not False and not self.keyboard_by_keys()
+        return skin.KEYBOARD_H if on else 0
+
     def toggle_keyboard(self) -> None:
-        self.keyboard_panel.visible = not self.keyboard_panel.visible
+        """The Keyboard key. With room by the keys (SDD-15 section 8.8) it goes round three
+        states: closed, on the screen, above or beside the keys; else it shows or hides the
+        keyboard on the screen, as on the device."""
+        if not self.keyboard_panel.visible:
+            self._place_keyboard(ON_SCREEN, shown=True)
+        elif self.keys_room and not self.keyboard_by_keys():
+            self._place_keyboard(BY_KEYS, shown=True)
+        else:
+            self.close_keyboard()
+
+    def close_keyboard(self) -> None:
+        """Close the soft keyboard, wherever it is; it opens on the screen next time."""
+        self._place_keyboard(ON_SCREEN, shown=False)
+
+    def _place_keyboard(self, place: str, *, shown: bool) -> None:
+        """Show or hide the soft keyboard at `place`; a move between the screen and the keys
+        lays the device out again (the keys' part of a split changes its size)."""
+        moved = self.keyboard_by_keys() != (place == BY_KEYS and bool(self.keys_room))
+        self.keyboard_place = place
+        self.keyboard_panel.visible = shown
+        if self.debug:  # the browser tests read it
+            print(f"CASSIM: KEYBOARD {self.keyboard_state() or 'closed'}", flush=True)
+        if moved and self.device:
+            self._relayout()
+            self._draw_screen_form()  # a dialog has the room the keyboard leaves
+            return
+        self._draw_hard_keys()  # the Keyboard key shows the state
         if self.app_name == GRAPH_APP:
             self._draw_graph_part()  # the graph takes half of the room the keyboard leaves
         elif (view := self._other_view()) is not None:

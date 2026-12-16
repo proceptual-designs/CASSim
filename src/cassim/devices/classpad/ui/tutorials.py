@@ -47,6 +47,7 @@ from cassim.devices.classpad import document, gsolve, lessons, number_table, spr
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
+from cassim.devices.classpad.entry import TEMPLATES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -74,6 +75,79 @@ _MOVES = ("Arrow", "Home", "End", "shift+Arrow", "shift+Home", "shift+End", "ctr
 # The session reads an entry with the computer's operators; the keys and the panel show the
 # device's. The device shows / for ÷ (ClassPad tutorials check, CT1 and CT4).
 _DEVICE_CHARS = {"*": "×", "-": "−"}
+# Keys that change nothing on the screen, which leave the lesson's box where it is over the
+# device (SDD-17 section 3.3): capitals and the soft keyboard shown or hidden. Shift and the
+# keyboard's tabs never reach the gate.
+_QUIET = frozenset({Key("CAPS"), Key("Keyboard")})
+_KEY_LABELS = {"backspace": "⌫"}  # a lesson's key names that the device labels otherwise
+
+
+def key_text(name: str) -> str:
+    """A lesson's key name as the Next chip and the hints say it: the key's face (Cauchy's
+    lessons name most keys by their faces already: EXE, ▶)."""
+    return _KEY_LABELS.get(name, name)
+
+
+# The soft keyboards Guide me looks on for a typing step's next character or word, in order
+# (the Catalog is a list, not keys)
+_BOARDS = tuple(
+    (name, capitals)
+    for name in kb.NAMES
+    if name != kb.CATALOG
+    for capitals in ((False, True) if name in ("Var", "abc") else (False,))
+)
+
+
+def _typed(key: kb.Key) -> str:
+    """What `key` types before the caret, as a lesson's text is compared ("" for a key that
+    types nothing): `{ }` types `{`, its `}` waiting after the caret."""
+    if key.action or not key.enabled:
+        return ""
+    return plain(key.text[: len(key.text) - key.back])
+
+
+def _fits(key: kb.Key, rest: str) -> int:
+    """How much of what `key` leaves after the caret (a matrix's `,][,]]`) the rest of the text
+    goes on to have, in order: the 2 × 2 matrix key, not the row's, for `[[2,3][1,-1]]`."""
+    tail = plain(key.text[len(key.text) - key.back :]) if key.back else ""
+    left = iter(rest[len(_typed(key)) :])
+    return len(tail) if all(char in left for char in tail) else -1
+
+
+def typing_key(  # noqa: PLR0913 (what the screen shows, all of it)
+    rest: str, before: str, board: str, capitals: bool, after: str = "", *, two_d: bool = False
+) -> tuple[str, str]:
+    """For the start of `rest`, the plain text a typing step still lacks: what glows (a key on
+    the keypad, else the keyboard showing, else the tab whose keyboard has it, or CAPS) and the
+    key's label. A key that types a word (`solve(` on Math1, `sin(` on Trig, `ans`) is taken
+    over spelling it at the start of a word, as the lessons' words say; `before` is what is
+    typed already. In the 2D line a key that puts in a template (d/d■, a matrix) is taken
+    only when no other key types the next character: its boxes are not filled in the order
+    the text is written, so the letters are spelt (`diff(`) and brackets typed instead."""
+    if rest[:1] and not rest[0].isalnum() and plain(after).startswith(rest[0]):
+        return "▶", "▶"  # a closer or a box's edge the key or template put there: step past
+    showing = () if board == kb.CATALOG else kb.keyboard(board, capitals=capitals).rows
+    places = [("", kb.KEYPAD.rows), ("", showing)]
+    places += [(name, kb.keyboard(name, capitals=caps).rows) for name, caps in _BOARDS]
+    found, best, where = "", (False, 0, 0), ""
+    for tab, rows in places:
+        for key in (key for row in rows for key in row):
+            text = _typed(key)
+            if not text or not rest.startswith(text):
+                continue
+            if len(text) > 1 and text[0].isalpha() and before[-1:].isalpha():
+                continue  # in the middle of a word: its letters, not a word's key
+            plain_key = not (two_d and key.label in TEMPLATES)
+            score = (plain_key, len(text), _fits(key, rest) if len(text) > 1 else 0)
+            if score > best:
+                found, best, where = key.label, score, tab
+    if not found or not where:
+        return found, found
+    if where == board:  # on the keyboard showing, with the other case
+        return "CAPS", found
+    return where, found
+
+
 # The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
 # with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
@@ -218,6 +292,7 @@ class LessonRun:
     def __init__(self, app: ClassPadApp, lesson: Lesson, mode: Mode = Mode.GUIDE) -> None:
         self.app = app
         self.session = Session(lesson, self, mode)
+        self.session.key_face = key_text  # the hints name a key by its face, as the chip does
         self._act: Act = Key(ESCAPE)
         self._verdict = Verdict.HARMLESS
         self._types = False
@@ -618,6 +693,7 @@ class Tutorials:
             tuck=lambda: self.frame.reveal(False),
             import_tutorial=self.import_tutorial,
             remove=self.remove,
+            topic=self.set_topic,
         )
 
     # -- on and off -----------------------------------------------------------------------------
@@ -629,9 +705,11 @@ class Tutorials:
 
     @property
     def beside(self) -> bool:
-        """Whether there is room for the panel beside the device (else it goes over it)."""
+        """Whether there is room for the panel beside the device (else it goes over it). With
+        the screen and the keys apart (a fold, a phone on its side) it goes over the screen."""
         page = self.app.page
-        return not sizes.page_is_phone(page) and (page.width or 0) >= BESIDE_MIN
+        roomy = not sizes.page_is_phone(page) and (page.width or 0) >= BESIDE_MIN
+        return roomy and self.app.split is None
 
     def toggle(self) -> None:
         """CASSim > Tutorials. On: the Handheld view, with the lesson beside it. Off: the view
@@ -677,6 +755,7 @@ class Tutorials:
             session = run.session
             if session.finished and session.mode is not Mode.TEST:
                 self._finished()
+        self.frame.follow(self.shown.session)
         # Over the device the lesson steps aside while a dialog is on its screen
         self.frame.screen_busy(self.app.screen_form is not None)
         theme = self.app.theme
@@ -691,6 +770,7 @@ class Tutorials:
         self.frame.fill(
             panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
         )
+        self.app.shell.watch_menus(self.frame.box)  # its ⋯ menu, which Back closes
 
     def expected(self, text: str) -> ft.Control | None:
         """A step's expected screen drawn as the history draws a result (fractions stacked,
@@ -701,12 +781,13 @@ class Tutorials:
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key, the menu's path, or the next character."""
         match target.act:
-            case Menu(path):
-                return " ▸ ".join(path)
+            case Menu(path):  # only the next item to choose: the menus open so far are passed
+                return panel.short_label(path[min(self.app.menus_open, len(path) - 1)])
             case Type():
-                return _DEVICE_CHARS.get(target.char, target.char)
-            case Key(name) | Tap(name):
-                return name
+                label = self._typing(target)[1]
+                return label if len(label) > 1 else _DEVICE_CHARS.get(target.char, target.char)
+            case Key(name) | Tap(name):  # a key by its face, as the keypad shows it (⌫)
+                return key_text(name)
             case Soft(tab, label):
                 return f"{tab} ▸ {label}"
             case Fill(name, text):
@@ -723,11 +804,11 @@ class Tutorials:
             return ""
         match target.act:
             case Key(name) | Tap(name):
-                return name
+                return _KEY_LABELS.get(name, name)
             case Soft(tab, label):  # its keyboard's tab, then the key
                 return label if self.app.keyboard_name == tab else tab
             case Type():
-                return self._typing_key(target.char)
+                return self._typing(target)[0]
             case _:
                 return ""
 
@@ -745,15 +826,21 @@ class Tutorials:
             case _:
                 return ""
 
-    def _typing_key(self, char: str) -> str:
-        app = self.app
-        wanted = _DEVICE_CHARS.get(char, char)
-        board = kb.keyboard(app.keyboard_name, capitals=app.capitals)
-        for row in (*kb.KEYPAD.rows, *board.rows):
-            for key in row:
-                if not key.action and key.text in (char, wanted):
-                    return key.label
-        return ""
+    def _typing(self, target: Target) -> tuple[str, str]:
+        """What glows for a typing step's next character, and the label of the key that types
+        it (`typing_key`): ("", "") when no key does."""
+        run, app = self.run, self.app
+        act = run.session.next_act if run is not None else None
+        if run is None or not isinstance(act, Type):
+            return "", ""
+        after = run.after_cursor()
+        have = run.typed_so_far(run.entry(), act.text, after)
+        if have is None:
+            return "", ""
+        want = plain(act.text)
+        return typing_key(
+            want[have:], want[:have], app.keyboard_name, app.capitals, after, two_d=app.two_d
+        )
 
     # -- My tutorials (decision 0050) -----------------------------------------------------------
 
@@ -772,7 +859,7 @@ class Tutorials:
         picked, with the panel on to show it."""
         self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
         if new:
-            self.shown.progress.lesson = new[0]
+            panel.show_lesson(self.shown, new[0])
             self.shown.feedback_ok = True
             self.shown.feedback = (
                 f"{self.mine.title(new[0])} is now in My tutorials."
@@ -802,6 +889,11 @@ class Tutorials:
 
     def pick(self, lesson_id: str) -> None:
         self.shown.progress.lesson = lesson_id
+        self._changed()
+
+    def set_topic(self, topic: str) -> None:
+        """The topic choice: the list shows that topic's lessons, kept with the progress."""
+        panel.choose_topic(self.shown, topic)
         self._changed()
 
     def set_mode(self, mode: Mode) -> None:
@@ -849,7 +941,20 @@ class Tutorials:
         app.show_app(_first_app(lesson.start.pages))
         self.run = LessonRun(app, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
+        self.run.session.on_act = self._acted
         app.gate = self.run
+
+    def _acted(self, act: Act, verdict: Verdict) -> None:
+        """The gate judged a key, a menu choice or a tap of the student's: over the device the
+        box tucks itself away (SDD-17 section 3.3), except at a key that changes nothing on the
+        screen. Show me's own keys are its playback's (`_play`)."""
+        run = self.run
+        if run is None or run.session.mode is Mode.SHOW or act in _QUIET:
+            return
+        wrong = verdict is Verdict.REFUSED
+        self.frame.pressed(
+            panel.refused(run.session.target(), self.target_text) if wrong else ("", "")
+        )
 
     def start(self) -> None:
         """Start, Play or Start test: the student's document is put aside until the end."""
@@ -963,7 +1068,10 @@ class Tutorials:
             self.app.refresh()
 
     async def _play(self, token: int) -> None:
-        """Show me: the route's acts one at a time, each after a pause, waiting for answers."""
+        """Show me: the route's acts one at a time, each after a pause, waiting for answers.
+        Over the device the box tucks itself away as the first act runs, so the screen is seen;
+        the student brings it back at the tab, and it stays."""
+        first = True
         while token == self.playing and self.run is not None:
             run, app = self.run, self.app
             session = run.session
@@ -985,5 +1093,8 @@ class Tutorials:
             if act is None:
                 run.settled()
             else:
+                if first:
+                    self.frame.pressed()
+                    first = False
                 run.perform(act)
             app.refresh()

@@ -1,8 +1,8 @@
 """The CASSim Scientific view, run headless against a stand-in shell.
 
-Requirements: FR-FX-DSP-001, FR-FX-DSP-002, FR-FX-SHR-001, FR-FX-SHR-002, FR-FX-TUT-001,
-FR-FX-TUT-002, FR-FX-TUT-005, FR-FX-UI-001 to -004, FR-FX-UI-007 (phones).
-Cited: FR-FX-UI-001 FR-FX-UI-002 FR-FX-UI-003 FR-FX-UI-004 FR-FX-UI-007 FR-FX-TUT-003.
+Requirements: FR-FX-DSP-001, FR-FX-DSP-002, FR-FX-SHR-001, FR-FX-SHR-002, FR-TUT-001,
+FR-TUT-002, FR-TUT-005, FR-FX-UI-001 to -004, FR-FX-UI-007 (phones).
+Cited: FR-FX-UI-001 FR-FX-UI-002 FR-FX-UI-003 FR-FX-UI-004 FR-FX-UI-007 FR-TUT-003.
 """
 
 from __future__ import annotations
@@ -526,7 +526,8 @@ def test_reset_all_and_examples() -> None:
 
 
 def test_guide_me_lesson() -> None:
-    """FR-FX-TUT-001 to -003 in the view: the keypad is not locked, a wrong key only hints."""
+    """FR-TUT-001 to -003 in the view: the keypad is not locked, a wrong key only hints;
+    FR-TUT-008: the student's calculation is never saved over and comes back."""
     app, shell, page = started()
     for key in ("4", "2"):
         app.on_key(key)
@@ -560,7 +561,7 @@ def test_back_and_skip() -> None:
 
 
 def test_show_me_plays_the_lesson(monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-FX-TUT-005: Show me presses the keys itself."""
+    """FR-TUT-005: Show me presses the keys itself."""
     monkeypatch.setattr(ui, "DEMO_STEP", 0.0)
     monkeypatch.setattr(ui, "DEMO_NEW_STEP", 0.0)
     app, _, page = started()
@@ -574,7 +575,7 @@ def test_show_me_plays_the_lesson(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_test_me() -> None:
-    """FR-FX-TUT-005: no glow; Check says right or wrong."""
+    """FR-TUT-005: no glow; Check says right or wrong."""
     app, _, page = started()
     app.set_tutorial_mode("test")
     app.lesson_index = [lesson.id for lesson in app.lessons].index("prime")
@@ -626,7 +627,7 @@ def test_layout_keys_type_on_the_calculator() -> None:
 
 
 def test_guide_me_on_another_keypad() -> None:
-    """FR-FX-TUT-001 to -003: the glow, the wording and the checks follow the chosen keys."""
+    """FR-TUT-001 to -003: the glow, the wording and the checks follow the chosen keys."""
     app, _, page = started()
     app.set_layout("sx2")
     app.lesson_index = 0  # reset: SHIFT 9 3 = AC
@@ -751,21 +752,20 @@ def test_the_calculators_are_a_menu_in_the_bar_and_in_the_title() -> None:
     assert [item.content for item in app.model_menu.controls] == [x.series for x in LAYOUTS]
     marks = [mark(item) for item in app.model_menu.controls]
     assert marks == ["●", "", "", "", "", ""]
-    assert [_texts(item) for item in app.badge_model.items] == [
-        ["●" if x is LAYOUTS[0] else "", x.series] for x in LAYOUTS
-    ]
+    assert [item.content for item in app.badge_model.controls] == [x.series for x in LAYOUTS]
+    assert [mark(item) for item in app.badge_model.controls] == marks
     target = LAYOUTS[4]
-    app.badge_model.items[4].on_click(None)
+    app.badge_model.controls[4].on_click(None)
     assert app.layout is target
-    assert app.model_label.value == app.badge_model.content.value == target.series
+    assert app.model_label.value == app.badge_model_face.value == target.series
     assert mark(app.model_menu.controls[4]) == "●"
     app.model_menu.controls[1].on_click(None)
     assert app.layout is LAYOUTS[1]
     title = app.calculator.content.controls[0].controls[0]
     assert "".join(_texts(title)) == f"CASSim Scientific ({LAYOUTS[1].series})"
-    for popup in (app.badge_cassim, app.badge_model):  # they open at once, as the bar's do
-        assert popup.popup_animation_style == ft.AnimationStyle(duration=0, reverse_duration=0)
-    assert [item.data for item in app.badge_cassim.items if item.data] == [
+    for badge in (app.badge_cassim, app.badge_model):  # Back closes them (SDD-15 section 8.5)
+        assert isinstance(badge, ft.SubmenuButton)
+    assert [item.data for item in app.badge_cassim.controls if item.data] == [
         item.data for item in app.cassim_menu.controls if isinstance(item, ft.MenuItemButton)
     ]
     page.drop_tasks()
@@ -896,6 +896,13 @@ def test_phone_calculator_fits_the_screen(size: tuple[int, int], layout) -> None
     app, _, page = started(FakePage(*size))
     app.set_layout(layout.id)
     width, height = size
+    if app.beside:  # on its side: the display beside the keys (SDD-15 section 8.7)
+        keys_h = height - ui.BAR_HEIGHT - 2 * ui.SPLIT_MARGIN
+        assert app.calculator_box.control.width <= width / 2 + 1
+        assert app.calculator_box.control.height <= keys_h + 1
+        assert app.calculator_box.control.height >= keys_h - 40  # the keys take the height
+        page.drop_tasks()
+        return
     drawn = BASE_WIDTH * app.scale
     assert drawn <= width - 4
     tall = (app.layout_height() + (app.stretch - 1) * app.key_height()) * app.scale
@@ -1166,7 +1173,8 @@ def test_a_phone_opens_in_handheld_upright_and_tablet_on_its_side() -> None:
 
 
 def test_tablet_keeps_the_tutorials_beside_and_handheld_puts_them_below() -> None:
-    """SDD-15 section 8.1: in the same window, the view decides where the tutorials go."""
+    """FR-TUT-007, SDD-15 section 8.1: in the same window, the view decides where the
+    tutorials go."""
     app, _, page = started(FakePage(1000, 700))
     app.set_view("tablet")
     assert app.body.wrap is False
@@ -1230,7 +1238,7 @@ def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> Non
     app, shell, page = started(FakePage(1500, 900))
     assert app.view == "computer"
     assert app.side_shown
-    assert app.body.controls == [app.calculator, app.splitter, app.side]
+    assert app.body.controls == [app.calculator_box.control, app.splitter, app.side]
     assert app.big_lcd.width > app.lcd.width  # the display again, larger
     for face in ("1", "+", "1", "="):
         key = next(key for key in app.shown_layout.all_keys() if key.face == face)
@@ -1243,7 +1251,7 @@ def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> Non
     assert app.keylog.empty
     app.set_view("tablet")  # Tablet and Handheld keep the calculator and its tutorials only
     assert not app.side_shown
-    assert app.body.controls == [app.calculator, app.panel]
+    assert app.body.controls == [app.calculator_box.control, app.panel]
     page.drop_tasks()
 
 
@@ -1357,7 +1365,7 @@ def test_the_tutorials_alone_keep_the_column_and_fill_it() -> None:
     app.cassim_action("panel:display")
     app.cassim_action("panel:keylog")
     assert app.side_shown
-    assert app.body.controls == [app.calculator, app.splitter, app.side]
+    assert app.body.controls == [app.calculator_box.control, app.splitter, app.side]
     stack = app.panel.content
     assert isinstance(stack, ft.Stack)
     assert stack.controls[1] is app.tutorials_grip
@@ -1445,3 +1453,45 @@ def test_the_info_flag_is_text_sized_in_the_shift_colour() -> None:
     assert app.hint_text.size == pytest.approx(13 * app.scale)
     assert app.hint_text.color == app._legend_colours()[0]
     page.drop_tasks()
+
+
+def _dropdowns(control: object) -> list[ft.Dropdown]:
+    found = [control] if isinstance(control, ft.Dropdown) else []
+    for name in ("content", "controls"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child] if child is not None else []:
+            found.extend(_dropdowns(item))
+    return found
+
+
+def test_the_lesson_list_is_filtered_by_topic_and_the_topic_is_remembered() -> None:
+    """As in Noether and Cauchy (Simon, 2026-12-16): All topics, then this calculator's topics;
+    a topic narrows the lesson list and is kept with the preferences."""
+    app, shell, _ = started()
+    if not app.panel_open:
+        app.toggle_panel()
+    topic, picker = _dropdowns(app.panel)
+    assert topic.value == "All topics"
+    assert [o.text for o in topic.options] == [
+        "All topics",
+        "Getting started",
+        "Number",
+        "Trigonometry",
+        "Statistics",
+    ]  # Functions and graphs comes with the TABLE extra
+    assert len(picker.options) == len(app.lessons)
+    app.lesson_index = [lesson.id for lesson in app.lessons].index("fractions")
+    app.set_topic("Statistics")  # Fractions is not statistics: the topic's first lesson
+    assert {lesson.topic for lesson in app.listed} == {"Statistics"}
+    assert app.lesson.topic == "Statistics"
+    topic, picker = _dropdowns(app.panel)
+    assert topic.value == "Statistics"
+    assert all(str(o.text).startswith("Statistics: ") for o in picker.options)
+    assert json.loads(shell.store["prefs"])["topic"] == "Statistics"
+    again, _, _ = started(store=shell.store)
+    assert again.tutorial_topic == "Statistics"
+    assert again.lesson.topic == "Statistics"
+    again.set_layout("hp10s")  # another calculator: the topic stays, with its own lessons
+    assert {lesson.topic for lesson in again.listed} == {"Statistics"}
+    again.set_topic("")
+    assert len(again.listed) == len(again.lessons)
