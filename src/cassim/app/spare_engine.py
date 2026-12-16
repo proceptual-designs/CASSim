@@ -210,7 +210,7 @@ class SpareField:
             tooltip=None if available else SPARE_UNAVAILABLE,
         )
         self.control = ft.Column(
-            [self.dropdown, ft.Text(SPARE_EXPLANATION, size=12, width=280)],
+            [self.dropdown, ft.Text(SPARE_EXPLANATION, size=12, width=240)],
             spacing=4,
             tight=True,
         )
@@ -235,6 +235,7 @@ def spare_settings_dialog(page: ft.Page, field: SpareField) -> ft.AlertDialog:
 
     dialog = ft.AlertDialog(
         title=ft.Text("Settings"),
+        scrollable=True,  # on a short screen the choice scrolls, Cancel and OK below it
         content=ft.Column([field.control], tight=True, spacing=12),
         actions=[
             ft.TextButton("Cancel", on_click=lambda _: page.pop_dialog()),

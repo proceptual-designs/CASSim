@@ -165,6 +165,7 @@ Flet cannot close a menu from Python: Back draws the menu again with a new `key`
 - Actions are text buttons at the bottom right. The confirming action is last (rightmost) and the dismissive action (Cancel) comes just before it. A third, neutral action (Reset preset) goes at the left.
 - The confirming button's label is the verb for what happens: Save, Replace, Delete, Discard, Reload, Open, Copy link. A notice with one button uses OK. A read-only panel (Keyboard shortcuts, About) uses Close.
 - Change `Shell.confirm` and `Shell.notice` once, and every app follows.
+- A dialog whose content can be taller than a phone's screen (Settings, Document settings) is `scrollable`: its content scrolls and the actions stay below it, never drawn over (Simon's tester, Pixel 6 at 412×860, 2026-12-16: the Spare engine's explanation lay over Cancel and OK). Its words wrap inside the content's width (about 284 px on a 412 px screen): a checkbox's label is a `Text` given a width, not a bare string, which runs off the edge.
 
 ### 9.2 Words
 

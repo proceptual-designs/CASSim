@@ -1840,6 +1840,7 @@ def settings_dialog(
     page.show_dialog(
         ft.AlertDialog(
             title=ft.Text("Document settings"),
+            scrollable=True,  # the boxes scroll on a short screen, above Cancel and OK
             content=ft.Column([*controls, problems], tight=True, spacing=12),
             actions=[
                 ft.TextButton("Cancel", on_click=lambda _: page.pop_dialog()),
@@ -1848,6 +1849,12 @@ def settings_dialog(
             on_dismiss=closed,
         )
     )
+
+
+# A checkbox's words in Settings wrap at this width, so a long one stays in a phone's dialog
+# (Simon's tester, 2026-12-16: "Column headers and buttons (Computer view only)" ran off the
+# right edge at 412 px wide, where the dialog's content is about 284 px)
+SETTINGS_LABEL = 220
 
 
 def system_settings_dialog(
@@ -1901,14 +1908,14 @@ def system_settings_dialog(
     )
     # Simon, 2026-12-05: "Can we have a setting to disable dragging graphs!"
     drag_graphs = ft.Checkbox(
-        label="Drag graphs to change their functions",
+        label=ft.Text("Drag graphs to change their functions", width=SETTINGS_LABEL),
         value=system.drag_graphs,
         tooltip="Off: a drag on a curve moves the plane; labels and points still move",
     )
     # Simon, 2026-12-05: one setting for the column headers and the keyboard's column buttons,
     # and clear that it is for Computer view only
     column_headers = ft.Checkbox(
-        label="Column headers and buttons (Computer view only)",
+        label=ft.Text("Column headers and buttons (Computer view only)", width=SETTINGS_LABEL),
         value=system.computer_column_headers,
         tooltip=(
             "A header on each column to drag it by, and move and resize buttons that Tab reaches"
@@ -1931,6 +1938,7 @@ def system_settings_dialog(
 
     dialog = ft.AlertDialog(
         title=ft.Text("Settings"),
+        scrollable=True,  # a phone's short screen: the settings scroll, Cancel and OK stay below
         content=ft.Column(
             [
                 start,

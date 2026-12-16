@@ -263,6 +263,7 @@ def test_cauchy_style_settings_dialog_keeps_the_choice_on_ok_only() -> None:
     title = page.dialog.title
     assert isinstance(title, ft.Text)
     assert title.value == "Settings"
+    assert page.dialog.scrollable  # a short screen: the choice scrolls above Cancel and OK
     cancel, ok = page.dialog.actions
     assert isinstance(cancel, ft.TextButton)
     assert cancel.content == "Cancel"
