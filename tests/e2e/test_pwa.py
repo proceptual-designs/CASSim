@@ -631,6 +631,63 @@ def test_install_and_fullscreen_go_through_the_page(
     page.close()
 
 
+SAFARI_MAC = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+    "Version/18.2 Safari/605.1.15"
+)
+APPLE_BROWSERS = [
+    (SAFARI_MAC, 5, "ipad"),  # an iPad's Safari says it is a Mac; its touch points tell
+    (SAFARI_MAC, 0, "mac-safari"),
+    (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 "
+        "(KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
+        5,
+        "iphone",
+    ),
+    (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 "
+        "(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+        5,
+        "ios-other",
+    ),
+    (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36",
+        0,
+        "",
+    ),
+    ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0", 0, ""),
+]
+
+
+def test_the_page_names_the_apple_browser(browser: Browser, site: tuple[Path, str]) -> None:
+    """FR-PWA-001: Safari has no install prompt, so the page tells the app which Apple browser it
+    is in, and Install shows that browser's steps (`shell.INSTALL_STEPS`)."""
+    _, url = site
+    found = []
+    for agent, touch_points, _ in APPLE_BROWSERS:
+        context = browser.new_context(user_agent=agent)
+        context.add_init_script(
+            f"Object.defineProperty(navigator, 'maxTouchPoints', {{get: () => {touch_points}}});"
+        )
+        page = context.new_page()
+        page.goto(url, wait_until="load")
+        found.append(
+            page.evaluate(
+                """async () => {
+                  const app = new BroadcastChannel('cassim');
+                  const heard = [];
+                  app.onmessage = (m) => heard.push(m.data);
+                  app.postMessage({op: 'hello'});
+                  await new Promise((r) => setTimeout(r, 200));
+                  return heard.find((m) => m.op === 'env').apple;
+                }"""
+            )
+        )
+        context.close()
+    assert found == [expected for *_, expected in APPLE_BROWSERS]
+
+
 def test_safe_area_is_reported_through_the_page(browser: Browser, site: tuple[Path, str]) -> None:
     """FR-DEV-004: the page reports all four measured insets and updates them after a resize."""
     _, url = site

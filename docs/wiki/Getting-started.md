@@ -30,8 +30,8 @@ Older phones, and phones with 1 or 2 GB of memory, cannot run it: the browser ru
 Any CASSim site can be installed so it opens like an app and works with no internet. Each installed site gets its own icon (see [[Which site to use]]).
 
 - **Chrome, Edge or a Chromebook:** use the install button in the address bar, or **CASSim ▸ Install CASSim…** when the browser offers it.
-- **Safari on iPhone or iPad:** Share, then **Add to Home Screen**.
-- **Safari on a Mac:** File, then **Add to Dock**.
+- **Safari on iPhone or iPad:** Share, then **Add to Home Screen**, then **Add**. **CASSim ▸ Install CASSim…** shows these steps too. Chrome, Firefox and Edge on an iPhone or iPad have **Add to Home Screen** under their own Share button; if yours does not, open the page in Safari.
+- **Safari on a Mac:** File, then **Add to Dock** (Safari 17 or later). **CASSim ▸ Install CASSim…** shows this too.
 
 The first visit must be able to reach the site and finish downloading the offline copy. The loading screen disappearing does not mean the download has finished: the CASSim menu shows **Offline: ready** once it has (**Offline: preparing** while it is still going). Before relying on it at school:
 

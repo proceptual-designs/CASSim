@@ -165,7 +165,7 @@ def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
     install = (
         Item(f"Uninstall {product}…", "uninstall")
         if offers.installed
-        else Item(f"Install {product}…", "install", enabled=offers.installable)
+        else Item(f"Install {product}…", "install", enabled=offers.can_install)
     )
     the_app = (
         install,
