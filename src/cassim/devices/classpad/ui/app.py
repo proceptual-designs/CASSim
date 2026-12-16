@@ -195,6 +195,31 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+def menu_panel_style(theme: Theme, level: int) -> ft.MenuStyle:
+    """The look of a menu's open panel at `level` (1: a panel opened from the menu bar; 2 and
+    deeper: one opened from an item of the panel before it). Every panel has an outline and a
+    shadow, and a deeper one is raised: lighter, with an accent outline, so where it is drawn
+    over the panels before it, as on a phone's narrow screen, its edge is clear and its items
+    are not read as theirs."""
+    raised = level > 1
+    return ft.MenuStyle(
+        bgcolor=theme.home_card if raised else None,
+        side=ft.BorderSide(2, theme.panel_accent) if raised else ft.BorderSide(1, theme.chip_edge),
+        elevation=8 + 4 * (level - 1),
+        shadow_color=theme.shadow,
+        shape=ft.RoundedRectangleBorder(radius=4),
+    )
+
+
+def style_menu_panels(controls: Sequence[ft.Control], theme: Theme, level: int = 1) -> None:
+    """Give every submenu among `controls`, and every submenu inside them, its level's panel
+    style (`menu_panel_style`); `controls` are a menu bar's menus at `level` 1."""
+    for control in controls:
+        if isinstance(control, ft.SubmenuButton):
+            control.menu_style = menu_panel_style(theme, level)
+            style_menu_panels(control.controls, theme, level + 1)
+
+
 class ClassPadApp:
     """The mounted ClassPad app: Main only, for now."""
 
@@ -738,6 +763,10 @@ class ClassPadApp:
             visual_density=ft.VisualDensity.COMPACT,
             shape=ft.RoundedRectangleBorder(radius=0),
         )
+        # every menu's panels, the other applications' too (once they are built)
+        views = (getattr(self, name, None) for name in ("stat", "seq", "sheet", "fin"))
+        others = [menu for view in views if view is not None for menu in view.menus]
+        style_menu_panels([*self.device_menus, *others], self.theme)
         for menu, label in self.device_menus.items():
             if not self.device:
                 menu.style = None
@@ -3545,7 +3574,9 @@ class ClassPadApp:
     ) -> list[ft.Control]:
         """A device menu's items (another application's: Statistics), each chosen past a
         lesson's gate (`other_choice`)."""
-        return self._choices(choices, lambda action: self.other_choice(action, pick))
+        controls = self._choices(choices, lambda action: self.other_choice(action, pick))
+        style_menu_panels(controls, self.theme, level=2)  # the menu's own panel is level 1
+        return controls
 
     def other_choice(self, action: str, pick: Callable[[str], None]) -> None:
         """An item of another application's menus (`action`), if a lesson open lets it: the

@@ -42,7 +42,13 @@ from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, GraphTable, axes
 from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
 from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
-from cassim.devices.classpad.ui.app import SEQ_APP, SHEET_APP, STAT_APP, ClassPadApp
+from cassim.devices.classpad.ui.app import (
+    SEQ_APP,
+    SHEET_APP,
+    STAT_APP,
+    ClassPadApp,
+    menu_panel_style,
+)
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import encode_text
 from cassim.graph.sampling import Viewport, Window
@@ -618,6 +624,55 @@ def menu_item(menu: ft.SubmenuButton, *path: str) -> Any:
     for label in path:
         control = next(item for item in control.controls if getattr(item, "content", None) == label)
     return control
+
+
+def test_a_deeper_menu_panel_is_raised_with_a_clear_edge() -> None:
+    """FR-CPD-004 (Simon on a Pixel 6): Action ▸ Transformation ▸ factor opens a third panel
+    drawn over the Action menu's first; every panel has an outline and a shadow, and each
+    deeper one is raised, with an accent outline, so its items are not read as the ones under
+    it. The other applications' menus, and Graph & Table's, are styled the same way."""
+    app = started()
+    theme = app.theme
+    first = app.action_menu.menu_style
+    transformation = menu_item(app.action_menu, "Transformation")
+    factor = menu_item(app.action_menu, "Transformation", "factor")
+    assert first == menu_panel_style(theme, 1)
+    assert transformation.menu_style == menu_panel_style(theme, 2)
+    assert factor.menu_style == menu_panel_style(theme, 3)
+    assert first is not None
+    assert first.bgcolor is None
+    assert first.side == ft.BorderSide(1, theme.chip_edge)
+    assert first.shadow_color == theme.shadow
+    deeper = factor.menu_style
+    assert deeper.bgcolor == theme.home_card
+    assert deeper.side == ft.BorderSide(2, theme.panel_accent)
+    assert deeper.elevation > transformation.menu_style.elevation > first.elevation
+    for menu in [*app.stat.menus, app.zoom_menu, *app.interactive_menu.controls]:
+        if isinstance(menu, ft.SubmenuButton):
+            assert menu.menu_style is not None
+    # a new theme restyles them
+    app.apply_theme(Appearance(theme_name="High contrast"))
+    assert factor.menu_style == menu_panel_style(app.theme, 3)
+    assert factor.menu_style.side == ft.BorderSide(2, app.theme.panel_accent)
+
+
+def test_exe_closes_the_brackets_left_open_in_the_history() -> None:
+    """FR-CPD-001 (Simon on a Pixel 6): EXE closes the round brackets an entry leaves open
+    (ClassPad emulator check 1, E4d), and the history shows the entry closed, so it is drawn
+    as maths like any other. A balanced entry is kept as typed."""
+    app = started()
+    type_entry(app, "factor(22/35")
+    type_entry(app, "sin(cos(0")
+    type_entry(app, "factor(99)")
+    type_entry(app, "(2+3")
+    assert [(p.entry, p.error) for p in app.area.pairs] == [
+        ("factor(22/35)", None),
+        ("sin(cos(0))", None),
+        ("factor(99)", None),
+        ("(2+3)", None),
+    ]
+    assert app.area.pairs[0].text != ""
+    assert result_row(app.area.pairs[0].entry, CLASSPAD.name) is not None
 
 
 def test_action_inserts_a_command_at_the_caret() -> None:
