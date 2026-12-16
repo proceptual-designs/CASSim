@@ -2826,11 +2826,34 @@ class ScientificApp:
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
 
-    def _learning_switches(self) -> tuple[ft.Switch, ft.Switch]:
+    @staticmethod
+    def _switch(label: str, *, value: bool) -> tuple[ft.Control, ft.Switch]:
+        """A switch whose label wraps (a Switch's own label does not: "Show sinh, cosh and
+        tanh on the ke…" was cut off on a Pixel 6, 2026-12-17), and the switch, which keeps
+        the label as its `data`. Tapping the label turns it too, as the Switch's own does."""
+        switch = ft.Switch(value=value, data=label)
+
+        def turn(_: object) -> None:
+            switch.value = not switch.value
+            _safe_update(switch)
+
+        row = ft.Row(
+            [
+                switch,
+                ft.Container(
+                    ft.Text(label, size=DIALOG_TEXT), expand=True, on_click=turn, ink=False
+                ),
+            ],
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        return row, switch
+
+    def _learning_switches(self) -> tuple[tuple[ft.Control, ft.Switch], ...]:
         """The sinh names after hyp, and error messages explained (descriptive, the default)."""
         return (
-            ft.Switch(label="Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names),
-            ft.Switch(label="Explain error messages", value=not self.standard_errors),
+            self._switch("Show sinh, cosh and tanh on the keys after hyp", value=self.hyp_names),
+            self._switch("Explain error messages", value=not self.standard_errors),
         )
 
     def _view_fields(self, width: float) -> tuple[ft.Dropdown, ft.Dropdown]:
@@ -2919,12 +2942,12 @@ class ScientificApp:
             ),
             value="comma" if setup.comma else "dot",
         )
-        frequency = ft.Switch(label="STAT frequency column", value=setup.frequency)
+        frequency_row, frequency = self._switch("STAT frequency column", value=setup.frequency)
         natural = dialect in ("casio", "sx2")  # the extras are for the natural-display calculators
-        surds = ft.Switch(label="Exact surds and π in MathO answers", value=setup.surds)
-        table = ft.Switch(label="TABLE mode (MODE 4)", value=self.extra_table)
-        hyp_names, explained = self._learning_switches()
-        extras: list[ft.Control] = [surds, table] if natural else []
+        surds_row, surds = self._switch("Exact surds and π in MathO answers", value=setup.surds)
+        table_row, table = self._switch("TABLE mode (MODE 4)", value=self.extra_table)
+        (hyp_row, hyp_names), (explained_row, explained) = self._learning_switches()
+        extras: list[ft.Control] = [surds_row, table_row] if natural else []
         start, beside = self._view_fields(width)
         where = {
             "ms": "These are the choices on the MODE pages (MODE, pressed again for each page).",
@@ -2990,7 +3013,7 @@ class ScientificApp:
                         fraction,
                         heading("Decimal point in answers"),
                         point,
-                        frequency,
+                        frequency_row,
                         ft.Text(where, size=12),
                         heading("View"),
                         start,
@@ -3002,8 +3025,8 @@ class ScientificApp:
                         ),
                         heading("CASSim extras"),
                         *extras,
-                        hyp_names,
-                        explained,
+                        hyp_row,
+                        explained_row,
                         ft.Text(
                             "Extras the calculator itself does not have start off. Exact "
                             "answers apply in MathO; TABLE joins the MODE menu.",
