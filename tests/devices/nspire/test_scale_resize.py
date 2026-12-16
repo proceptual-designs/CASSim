@@ -117,3 +117,19 @@ def test_the_pages_report_after_a_resize_does_not_lay_out_again() -> None:
     app.reported = ()  # what it reports changed (a finger, the safe area): laid out again
     app.on_bridge()
     assert app.pad_box.factor == 1
+
+
+def test_computer_view_after_a_scaled_resize_lays_out_again_at_a_resize() -> None:
+    """A scaled resize in Handheld view, then Computer view picked: a resize there lays the
+    columns out for the new width and draws them again (`fitted` is a device view's, SDD-15
+    section 8.6), not only the boxes' scales."""
+    app, page = handheld_app(1200, 800)
+    resize(app, page, 1180, 790)  # a window dragged a little: scaled
+    assert app.fitted
+    app.set_mode(Mode.COMPUTER)
+    assert not app.fitted
+    drawn: list[bool] = []
+    app.refresh = lambda: drawn.append(True)
+    resize(app, page, 1000, 800)  # narrower, as tall: the screen's height is the same
+    assert not app.fitted
+    assert drawn

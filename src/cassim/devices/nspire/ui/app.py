@@ -1859,11 +1859,12 @@ class App:
         segments = self.shell.offers.segments
         width, height = self.page.width, self.page.height
         start = system.start_mode.value if system.start_mode is not None else None
-        state.mode = Mode(
-            fold.fold_view(
-                state.mode.value, width, height, segments, picked=self.picked, start=start
+        if not self.tutorials.on:  # Tutorials keeps Handheld view; `find_split` splits it
+            state.mode = Mode(
+                fold.fold_view(
+                    state.mode.value, width, height, segments, picked=self.picked, start=start
+                )
             )
-        )
         full = state.mode.device and self.shell.offers.standalone and system.zoom <= 1
         self.full = full
         self.toolbar.visible = not full
@@ -2226,7 +2227,9 @@ class App:
         state = self.state
         system = state.system
         view = self.view.control
-        self.shape = None
+        # laid out at every resize: only a device view scales (SDD-15 section 8.6), so a
+        # scaled one before this must not leave `on_resize` thinking nothing was laid out
+        self.shape, self.fitted = None, False
         self._overlay_lesson(over=False)
         self.outer.padding = MARGIN
         self.frame.spacing = 0
