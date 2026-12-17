@@ -175,6 +175,9 @@ class Application:
     def _forget_back(self) -> None:
         """What Back could close belonged to the app or Home that is going."""
         self.shell.close_topmost = lambda: False
+        # A reload for an update asks about the open app's unsaved work only: Home has none,
+        # and an app that has gone (the Cauchy's unmount left its own) is not asked about
+        self.shell.has_unsaved = lambda: False
         self.back.menus.clear()
 
     def request_home(self) -> None:

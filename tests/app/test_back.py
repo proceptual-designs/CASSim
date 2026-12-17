@@ -645,6 +645,7 @@ class AppShell:
         self.home: Any = None
         self.device: object | None = None
         self.close_topmost: Callable[[], bool] = lambda: False
+        self.has_unsaved: Callable[[], bool] = lambda: False
         self.said: list[str] = []
         self.back: BackButton | None = None
         self.bridge = Bridge(page) if bridge else None
@@ -742,6 +743,20 @@ def test_back_from_an_app_goes_home_after_what_it_has_open(
     assert page.route == "/"
     page.press_back()
     assert page.left
+    page.drop_tasks()
+
+
+def test_at_home_a_reload_does_not_ask_about_an_app_that_has_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-DOC-010, SDD-15 section 5: CASSim > Reload at Home asked about unsaved changes (beta
+    on a Pixel 6, 2026-12-17): the app that had gone left its question behind (the Cauchy's
+    unmount does not take it back). Home has no work of its own to lose."""
+    app, page, shell, _mounted = application(monkeypatch, "all", bridge=True)
+    asyncio.run(app.open_device("nspire"))
+    shell.has_unsaved = lambda: True
+    asyncio.run(app.show_home())
+    assert shell.has_unsaved() is False
     page.drop_tasks()
 
 
