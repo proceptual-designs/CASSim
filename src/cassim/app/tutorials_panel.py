@@ -65,7 +65,7 @@ STEP_KEY = "lesson-step"
 # (the engine's answers) replace the words, so the scroll waits for them to settle, goes to the
 # words on the page then, and goes again if a redraw replaced them while it was on its way
 SCROLL_SETTLE = 0.25  # seconds
-SCROLL_TRIES = 3
+SCROLL_TRIES = 12  # 3 s of a phone's redraws as a lesson starts; then the next redraw tries
 SCROLL_WAIT = 2.0  # seconds the client has to answer a scroll
 _MODES = ((Mode.GUIDE, "Guide me"), (Mode.SHOW, "Show me"), (Mode.TEST, "Test me"))
 _START = {Mode.GUIDE: "Start lesson", Mode.SHOW: "Play lesson", Mode.TEST: "Start test"}
@@ -1016,7 +1016,9 @@ class Frame:
         """Scroll the words on the page to the step's heading, once the redraws of the step's
         start have settled; again if a redraw replaced them while the scroll was on its way.
         Never sent to words a redraw has taken off the page (Flet 1.0.5's answer to it killed
-        the app: `flet_events.guard_invoke_results`), and given up when the step has moved on."""
+        the app: `flet_events.guard_invoke_results`), and given up when the step has moved on.
+        When the words never stay on the page through the tries (a slow phone), the step is
+        left unscrolled, so the next redraw of it tries again."""
         for _ in range(SCROLL_TRIES):
             await asyncio.sleep(SCROLL_SETTLE)
             words = self._words_now
@@ -1030,6 +1032,8 @@ class Frame:
                 )
             if self._words_now is words:
                 return
+        if self._scrolled == step:
+            self._scrolled = None
 
     def _draw_tab(self) -> None:
         """The tab's words: a refused act's hint for a moment, else a step or the lesson done,

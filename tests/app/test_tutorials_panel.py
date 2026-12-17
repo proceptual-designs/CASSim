@@ -972,3 +972,10 @@ def test_a_step_scrolls_the_words_on_the_page_not_words_a_redraw_replaced(monkey
     on_page.clear()  # the step's words never reach the page: no scroll is sent
     asyncio.run(frame._scroll_step(later[-1]))
     assert scrolled == []
+    # ... and the step is not counted as scrolled: its next redraw, on the page, scrolls it
+    tries = len(later)
+    frame.fill(drawn[1], DARK)
+    assert len(later) == tries + 1
+    on_page.add(id(words[1]))
+    asyncio.run(frame._scroll_step(later[-1]))
+    assert scrolled == [words[1]]
