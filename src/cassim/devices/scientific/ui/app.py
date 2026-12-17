@@ -85,6 +85,7 @@ if TYPE_CHECKING:
 AUTOSAVE_KEY = "autosave"
 PREFS_KEY = "prefs"
 BASE_WIDTH = 360.0  # the calculator at scale 1
+SETTING_LINE = 1.3  # a settings screen's line height, in font sizes, when there is room
 BAR_HEIGHT = 48.0
 PANEL_WIDTH = 330.0
 BODY_GAP = 20  # between the calculator and the tutorials beside it
@@ -1037,7 +1038,9 @@ class ScientificApp:
             return
         lcd.bgcolor = skin.lcd
         if shown.kind == "menu":
-            body = self._menu_body(shown, ink)
+            # the body's height: the display's, less its padding, edge and annunciators
+            room = float(lcd.height or 112 * s) - 28 * s
+            body = self._menu_body(shown, ink, room)
         elif shown.kind == "grid":
             body = self._grid_body(shown, renderer, width)
         elif shown.kind == "message":
@@ -1079,14 +1082,24 @@ class ScientificApp:
         lcd.content = ft.Column([annunciators, body], spacing=2 * s, expand=True, opacity=opacity)
         _safe_update(lcd)
 
-    def _menu_body(self, shown: Display, ink: str) -> ft.Control:
+    def _menu_body(self, shown: Display, ink: str, room: float = 0.0) -> ft.Control:
+        """A menu's options, in two columns when there are more than four; a settings screen's
+        rows one to a line, closer together when there are many (the TI-34's six rows: in two
+        columns "[CLASSIC] MATHPRINT" wrapped in its half of the display, Simon 2026-12-18)."""
         s = self.scale
         options = list(shown.options)
-        half = (len(options) + 1) // 2 if len(options) > 4 else len(options)  # noqa: PLR2004
-        columns = [options[:half], options[half:]] if len(options) > 4 else [options]  # noqa: PLR2004
+        split = len(options) > 4 and not shown.setting_rows  # noqa: PLR2004
+        half = (len(options) + 1) // 2 if split else len(options)
+        columns = [options[:half], options[half:]] if split else [options]
         size = (12 if len(options) > 6 else 13) * s  # noqa: PLR2004
+        lines = len(options) + (1 if shown.title else 0)
+        style = None
+        if shown.setting_rows and room > 0:
+            style = ft.TextStyle(height=max(1.0, min(SETTING_LINE, room / (lines * size))))
         title = (
-            [ft.Text(shown.title, size=12 * s, color=ink, font_family=FONT)] if shown.title else []
+            [ft.Text(shown.title, size=12 * s, color=ink, font_family=FONT, style=style)]
+            if shown.title
+            else []
         )
         return ft.Column(
             [
@@ -1094,7 +1107,10 @@ class ScientificApp:
                 ft.Row(
                     [
                         ft.Column(
-                            [ft.Text(o, size=size, color=ink, font_family=FONT) for o in column],
+                            [
+                                ft.Text(o, size=size, color=ink, font_family=FONT, style=style)
+                                for o in column
+                            ],
                             spacing=0,
                             expand=True,
                         )

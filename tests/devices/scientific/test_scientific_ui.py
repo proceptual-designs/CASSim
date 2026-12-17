@@ -1537,3 +1537,38 @@ def test_settings_switch_labels_wrap_on_a_phone() -> None:
     hyp.controls[1].on_click(None)
     assert switch.value is (not was)
     page.drop_tasks()
+
+
+@pytest.mark.parametrize(("layout_id", "rows"), [("ti30xs", 4), ("ti34", 6)])
+def test_a_ti_mode_screen_has_each_row_on_one_line_at_a_phones_size(
+    layout_id: str, rows: int
+) -> None:
+    """FR-FX-UI-007: the TI-34's mode screen drew its six rows in two columns, and
+    "[CLASSIC] MATHPRINT" wrapped in its half of the display (Simon, 2026-12-18). A settings
+    screen has a row to a line, at the menus' size (13 at scale 1, as on the TI-30XS), with its
+    lines closer together when there are six, so that all of them fit the display."""
+    app, _, page = started(FakePage(412, 915))
+    app.set_layout(layout_id)
+    state = app.state
+    for c in layouts.press(app.layout.key(k.MODE), shift=False, alpha=False):
+        state.press(c)
+    app.refresh()
+    s = app.scale
+    lcd = app.lcd.content
+    assert isinstance(lcd, ft.Column)
+    body = lcd.controls[1]
+    assert isinstance(body, ft.Column)
+    columns = body.controls[-1]
+    assert isinstance(columns, ft.Row)
+    assert len(columns.controls) == 1  # one column: each row whole
+    texts = [t for t in _texts(columns) if t]
+    assert len(texts) == rows
+    lines = [t for t in body.controls[-1].controls[0].controls if isinstance(t, ft.Text)]
+    size = lines[0].size
+    assert size == pytest.approx(13 * s)
+    # Roboto Mono's characters are 0.6 em wide; the display's room inside its edge and padding
+    width = (BASE_WIDTH - 28) * s - 22 * s
+    assert max(len(t) for t in texts) * 0.6 * size <= width
+    height = lines[0].style.height if lines[0].style else 1.3
+    assert rows * size * height <= float(app.lcd.height or 0) - 28 * s + 0.01
+    page.drop_tasks()
