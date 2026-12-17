@@ -18,6 +18,13 @@ once, it was laid out at the page's height with the bars, and the report that ca
 again could arrive before the resize did: the app stayed laid out for the shorter page, with an
 empty band at the bottom, until the next resize (the Noether and the Scientific app on a Pixel
 6, 2026-12-17).
+
+The report comes before Flet's resize, so in the fullscreen app a report with no resize held is
+looked at `REPORT_SECONDS` later, when the resize that comes with it has been heard: then it
+waits with the hold. Laid out at once, the layout for the bars' report ran between the menu the
+bars closed and their resize, and Back no longer took the swipe as that menu's (the Scientific
+app's first menu after it opened went Home with one Back swipe: a Pixel 6, 2026-12-17;
+`cassim.app.back`).
 """
 
 from __future__ import annotations
@@ -33,6 +40,7 @@ if TYPE_CHECKING:
 
 HOLD_SECONDS = 3.5  # a little longer than Chrome's 3 s before it hides the bars again
 BARS_MAX = 120.0  # the status and navigation bars together, in CSS pixels, at most
+REPORT_SECONDS = 0.25  # a report waits this long for the resize that comes with it
 
 
 def _size(event: object, page: object) -> tuple[float, float]:
@@ -74,6 +82,8 @@ class SteadyResize:
         self.holding = False
         self._turn = 0  # a newer resize makes a held one stale
         self._again: Callable[[], object] | None = None  # a report's layout waiting (`waits`)
+        self._reporting = False  # a report is being looked at after its wait: not again
+        self._stops = 0  # `stop` drops a report waiting for its resize too
         self.bars_shown: Callable[[], object] = lambda: None  # a hold has begun
         self.sleep: Callable[[float], Awaitable[object]] = asyncio.sleep  # tests replace it
 
@@ -98,17 +108,31 @@ class SteadyResize:
 
     def waits(self, again: Callable[[], object]) -> bool:
         """For an app's layout for the page's report: whether it waits, because a resize is
-        held (the bars are showing, and their report with them). `again` is called when the
-        hold ends, to look at the report then, at the size laid out then."""
-        if not self.holding:
+        held (the bars are showing, and their report with them), or, in the fullscreen app,
+        for the resize that may come with it (`REPORT_SECONDS`). `again` is called when the
+        wait ends, to look at the report then, at the size laid out then."""
+        if self.holding:
+            self._again = again
+            return True
+        if self._reporting or not self.transient():
             return False
-        self._again = again
+        self.page.run_task(self._report_later, self._stops, again)
         return True
+
+    async def _report_later(self, stops: int, again: Callable[[], object]) -> None:
+        await self.sleep(REPORT_SECONDS)
+        if stops != self._stops or not self._hooked():
+            return  # the app has gone
+        if self.holding:
+            self._again = again  # the resize came with it, and is held: wait with it
+            return
+        await self._look(again)
 
     def stop(self) -> None:
         """The app is closing (its `unmount`): a held resize and a report waiting are dropped,
         so that nothing of the closed app runs when the hold's time is up."""
         self._turn += 1
+        self._stops += 1
         self._again = None
         self.holding = False
 
@@ -119,9 +143,16 @@ class SteadyResize:
     async def _settle(self) -> None:
         again, self._again = self._again, None
         if again is not None:
+            await self._look(again)
+
+    async def _look(self, again: Callable[[], object]) -> None:
+        self._reporting = True
+        try:
             result = again()
             if inspect.isawaitable(result):
                 await result
+        finally:
+            self._reporting = False
 
     async def _later(self, turn: int, event: object) -> None:
         await self.sleep(HOLD_SECONDS)

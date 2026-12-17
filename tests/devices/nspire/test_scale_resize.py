@@ -154,7 +154,8 @@ def installed_app() -> tuple[App, FakePage]:
         return None
 
     app.steady.sleep = no_wait
-    app.on_bridge()  # the first report
+    app.on_bridge()  # the first report, looked at once it has waited for a resize
+    run_held(page)
     return app, page
 
 
@@ -166,8 +167,10 @@ def installed_bridge(safe_area: tuple[float, float, float, float]) -> Any:
 
 
 def run_held(page: FakePage) -> None:
-    """The held resizes' waits end (the app's other tasks, such as saving, stay queued)."""
-    held = [task for task in page.tasks if getattr(task, "__name__", "") == "_later"]
+    """The held resizes' waits end, and a report's wait for its resize (the app's other tasks,
+    such as saving, stay queued)."""
+    waits = ("_later", "_report_later")
+    held = [task for task in page.tasks if getattr(task, "__name__", "") in waits]
     page.tasks = [task for task in page.tasks if task not in held]
     for task in held:
         asyncio.run(task)

@@ -1473,6 +1473,13 @@ class CalculatorView:
         )
         self.menu.content = ft.Stack([outside, *panels])
 
+    def menu_foot(self) -> float | None:
+        """How far down the screen the open menu's panels reach, in the screen's own pixels
+        from its top (the title bar's included), or None with no menu open."""
+        if self._menu_view is None or not self._boxes:
+            return None
+        return self.state.px(TITLE_H) + max(box.top + box.height for box in self._boxes)
+
     def _drag_menu(self, event: ft.DragUpdateEvent) -> None:
         """Scroll the deepest panel a row (a grid line) for each row's height the finger
         travels, so the list moves with the finger."""

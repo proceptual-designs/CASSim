@@ -90,6 +90,11 @@ def test_the_keyboard_key_goes_round_its_states(
 ) -> None:
     size, feature, by_keys = CASES[case]
     context, page, cdp, logs = opened(browser, site[1] + "#/classpad/debug", size, feature)
+    fonts: list[str] = []  # FR-PWA-002: a font the site lacks (a phone on its side, 2026-12-17)
+    page.on(
+        "response",
+        lambda r: fonts.append(r.url) if r.status >= 400 and "/fonts/" in r.url else None,
+    )
 
     def snap(name: str) -> Image.Image:
         return shot(cdp, f"cauchy-keyboard-{case}-{name}")
@@ -115,6 +120,7 @@ def test_the_keyboard_key_goes_round_its_states(
         assert key[5] >= 30  # about 34 px on a 915x412 phone (26 by the keys, before)
         found = press_keyboard(page, logs, "closed")
         assert not has(found, "Math1")
+        assert fonts == [], "fonts the site lacks"
         context.close()
         return
     found = press_keyboard(page, logs, by_keys)
@@ -134,4 +140,5 @@ def test_the_keyboard_key_goes_round_its_states(
         assert fold_is_bare(image, (0, 390, 1100, 410))
     found = press_keyboard(page, logs, "closed")
     assert not has(found, "Math1")
+    assert fonts == [], "fonts the site lacks"
     context.close()

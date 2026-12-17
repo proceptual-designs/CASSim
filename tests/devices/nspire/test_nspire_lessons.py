@@ -411,3 +411,20 @@ def test_a_closing_bracket_typed_over_the_lines_own_is_let_through() -> None:
     assert run.entry() == "f1(6)"
     state.run(HANDHELD["enter"])
     assert run.session.step > step
+
+
+def test_guide_me_points_past_a_times_sign_that_may_be_left_out() -> None:
+    """FR-TUT-002 (Pixel 6, 2026-12-17): after `1−2` the tab's Next showed `*`, though the words
+    say "type 1-2ⅈ" and ⅈ is taken without it: Next is ⅈ's key, as after `1−2×`."""
+    lesson = _by_id("complex-arithmetic")
+    state, run = opened(lesson)
+    for char in "z:=1-2*":
+        state.run(Binding("insert", char))
+    after_times = run.press()
+    assert after_times is not None
+    state, run = opened(lesson)
+    for char in "z:=1-2":
+        state.run(Binding("insert", char))
+    assert run.press() == after_times
+    assert "×" not in (after_times.label or "")
+    assert "*" not in (after_times.label or "")

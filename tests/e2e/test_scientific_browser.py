@@ -1,4 +1,4 @@
-# Requirements traced here: FR-TUT-001, FR-TUT-003
+# Requirements traced here: FR-TUT-001, FR-TUT-003, FR-TUT-007
 """The Scientific calculator on the testing site: its keys by the computer's keyboard and by the
 mouse, the menus in the title on its skin, and a tutorial lesson taken a step at a time.
 
@@ -183,3 +183,64 @@ def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> Non
         assert failed == [], "fonts the site lacks, at start"
     finally:
         page.close()
+
+
+def test_the_settings_dialog_fetches_no_font_the_site_lacks(browser: Browser, site) -> None:
+    """FR-PWA-002: Computer view with CASSim > Settings open asked for a Noto Sans KR slice the
+    site did not ship (beta, desktop Chromium, 2026-12-17)."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    failed: list[str] = []
+    page.on(
+        "response",
+        lambda r: failed.append(r.url) if r.status >= 400 and "/fonts/" in r.url else None,
+    )
+    try:
+        app = ScientificPage(page, site[1])
+        page.get_by_role("button", name=re.compile("^CASSim")).first.click()
+        item = page.get_by_role("button", name=re.compile("^Settings"))
+        assert app.wait(lambda: item.count() >= 1), "no Settings in the CASSim menu"
+        item.first.click()
+        done = page.get_by_role("button", name="Apply")
+        assert app.wait(lambda: done.count() >= 1), "the Settings dialog did not open"
+        page.wait_for_timeout(2500)  # a missing glyph's font is fetched after the frame
+        assert failed == [], "fonts the site lacks"
+    finally:
+        page.close()
+
+
+PHONE: ViewportSize = {"width": 412, "height": 915}
+
+
+def test_a_lesson_on_a_phone_is_in_the_box_over_the_calculator(browser: Browser, site) -> None:
+    """FR-TUT-001, FR-TUT-007 (SDD-14 section 7): on a phone, by touch, the lessons are in the
+    box over the calculator. SHIFT is under it, so Show the key tucks the box; a key pressed
+    moves the lesson on, and the tab brings the box back at the next step."""
+    context = browser.new_context(viewport=PHONE, has_touch=True, is_mobile=True)
+    page = context.new_page()
+    try:
+        app = ScientificPage(page, site[1])
+        page.get_by_role("button", name=re.compile("^CASSim")).first.tap()
+        tutorials = page.get_by_role("button", name=re.compile("^Tutorials"))
+        assert app.wait(lambda: tutorials.count() >= 1), "no CASSim menu"
+        tutorials.first.tap()
+        start = page.get_by_role("button", name=re.compile("Start lesson"))
+        assert app.wait(lambda: start.count() == 1), "the box did not open"
+        start.tap()
+        assert app.until("step", "0"), app.logs
+        assert app.shown()["view"] == "handheld"
+        show_key = page.get_by_role("button", name=re.compile("^Show the key"))
+        assert app.wait(lambda: show_key.count() == 1), "SHIFT is under the box"
+        show_key.tap()
+        tab = page.get_by_role("button", name=re.compile("^Show the lesson"))
+        assert app.wait(lambda: tab.count() == 1), "no tab"
+        app.key("Shift").tap()
+        app.key("9 (keyboard: 9)").tap()
+        assert app.until("step", "1"), app.logs
+        assert app.wait(lambda: tab.count() == 1), "the box came back by itself"
+        tab.tap()
+        skip = page.get_by_role("button", name=re.compile("^Skip step"))
+        assert app.wait(lambda: skip.count() == 1), "the tab did not bring the box back"
+        app.key("3").tap()  # All, under no box: the box tucks again and the lesson goes on
+        assert app.until("step", "2"), app.logs
+    finally:
+        context.close()

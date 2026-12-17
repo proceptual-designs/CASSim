@@ -4,6 +4,19 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Done
 
+### Version 0.4.0
+
+- The CAS apps have their own names: Noether (TI-Nspire CAS-style) and Cauchy (Casio ClassPad-style), at <https://noether.cassim.app/> and <https://cauchy.cassim.app/>
+- **Cauchy:** share links, the Catalog and Advance keyboards, template (2D) input, Graph & Table's other line types, and the Statistics, Sequence, Spreadsheet and Financial applications, with lessons in each
+- Smaller single-app sites: each holds only what its app needs
+- **Scientific:** the TI-30X MultiView (TI-30XS and TI-30XB) and TI-34 MultiView keys, the TI-30X's table and lessons in their keys
+- **Noether:** more of Graphs: scatter plots, relations and the equation templates, parametric and polar graphs and sliders; more Calculator menu tools
+- **Noether Data & Statistics:** several lists on an axis (stacked box and dot plots, several scatter plots), axis ends and tick spacing typed in place, and bolder box plots
+- More tutorial lessons, including General Mathematics ones for Noether and Cauchy, a filter by topic, and on a phone a lesson box that slides away while you press keys
+- Back on a phone closes what is open, then goes Home
+- On a phone the installed app stays upright (unless Turn with the phone is on); a phone on its side and an open foldable show the screen and the keys side by side
+- Install on an iPhone, iPad or Mac from the CASSim menu, which shows Safari's steps
+
 ### Version 0.3.0
 
 - The **Cauchy** app (Casio ClassPad-style): Main and Graph & Table, with the device's keyboards, Action and Interactive menus, Basic Format, Trace, G-Solve, Zoom, Sketch and the table (see [[Cauchy]])
@@ -21,15 +34,10 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Next
 
-- The CAS apps have their own names: Noether (TI-Nspire CAS-style) and Cauchy (Casio ClassPad-style), at <https://noether.cassim.app/> and <https://cauchy.cassim.app/> (built; with the next release)
-- **Cauchy:** share links, the Catalog and Advance keyboards, template (2D) input, Graph & Table's other line types, and the Statistics, Sequence, Spreadsheet and Financial applications, with lessons in each (on the testing site now); then the rest of Graph & Table (the other sheets, Link Trace, the summary table), the χ² tests and ANOVAs, and Financial's bonds
+- **Cauchy:** the rest of Graph & Table (the other sheets, Link Trace, the summary table), the χ² tests and ANOVAs, and Financial's bonds
 - **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
-- Smaller single-app sites: each holds only what its app needs (built; with the next release)
-- **Scientific:** the TI-30X MultiView (TI-30XS and TI-30XB) and TI-34 MultiView keys, the TI-30X's table and lessons in their keys (on the testing site now), then the constant K and ▸simp
-- **Noether:** more of Graphs: scatter plots, relations and the equation templates, parametric and polar graphs and sliders (on the testing site now), then sequence graphs; more Calculator menu tools (on the testing site now); more of Notes
-- **Noether Data & Statistics:** several lists on an axis (stacked box and dot plots, several scatter plots), axis ends and tick spacing typed in place, and bolder box plots (on the testing site now)
-- More tutorial lessons, including General Mathematics ones for Noether and Cauchy (on the testing site now)
-- Back on a phone closes what is open, then goes Home (on the testing site now)
+- **Scientific:** the constant K and ▸simp
+- **Noether:** sequence graphs and more of Notes
 - Checking on real iPhones, iPads and Chromebooks
 
 ## Later (planned, not started)

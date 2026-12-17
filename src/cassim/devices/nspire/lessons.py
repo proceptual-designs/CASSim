@@ -611,7 +611,10 @@ class LessonRun:
         have = self.typed_so_far(self.entry(), act.text, after)
         if have is None:
             return None
-        want, rest = plain(act.text), _raw_rest(act.text, have)
+        want = plain(act.text)
+        if _implied(want, have):
+            have += 1  # a `×` that may be left out: the key after it, as the words say (`2ⅈ`)
+        rest = _raw_rest(act.text, have)
         if rest[:1].isspace() and not self._split()[0].endswith(" "):
             return Press("space")  # a space the text needs (`Define f(x)`), which plain drops
         return typing_press(self.state, want[have:], want[:have], after)
