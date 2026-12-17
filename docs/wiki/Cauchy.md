@@ -6,7 +6,7 @@ Cauchy is CASSim's Casio ClassPad-style calculator: a simulator of the Casio fx-
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://cauchy.cassim.app/>, which opens straight into it.
 
-Cauchy is new: version 0.3.0 has Main and Graph & Table, and the beta site has the other applications too (see [[Which site to use]]). CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
+Cauchy is new: version 0.3.0 brought Main and Graph & Table, and version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
 
 ## Main
 
