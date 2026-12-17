@@ -4,6 +4,11 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Done
 
+### Version 0.4.1
+
+- Fixes: the Noether lessons that stopped the app as they started (Fit a line to two lists, and Modulus, conjugate and reciprocal) run again, and a few more characters draw on a phone without a missing font
+- About CASSim and the help pages give an email address for questions and problems, hello@cassim.app
+
 ### Version 0.4.0
 
 - The CAS apps have their own names: Noether (TI-Nspire CAS-style) and Cauchy (Casio ClassPad-style), at <https://noether.cassim.app/> and <https://cauchy.cassim.app/>

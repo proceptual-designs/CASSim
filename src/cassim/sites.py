@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 DOMAIN = "cassim.app"
+# Where people write to CASSim: forwarded by the domain's email routing (About, the help pages)
+CONTACT_EMAIL = f"hello@{DOMAIN}"
 
 
 @dataclass(frozen=True)

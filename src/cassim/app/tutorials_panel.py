@@ -61,6 +61,12 @@ SPEEDS = (0.5, 1.0, 1.5, 2.0)  # Show me's, as the Scientific app's
 # The "Step n of m" line in the words: over a device a new step scrolls it to the box's top (a
 # Pixel 6, 2026-12-17: a step with a long why opened with what the screen should show cut in half)
 STEP_KEY = "lesson-step"
+# A new step's words scroll to it once its start has been drawn: the redraws as a lesson starts
+# (the engine's answers) replace the words, so the scroll waits for them to settle, goes to the
+# words on the page then, and goes again if a redraw replaced them while it was on its way
+SCROLL_SETTLE = 0.25  # seconds
+SCROLL_TRIES = 12  # 3 s of a phone's redraws as a lesson starts; then the next redraw tries
+SCROLL_WAIT = 2.0  # seconds the client has to answer a scroll
 _MODES = ((Mode.GUIDE, "Guide me"), (Mode.SHOW, "Show me"), (Mode.TEST, "Test me"))
 _START = {Mode.GUIDE: "Start lesson", Mode.SHOW: "Play lesson", Mode.TEST: "Start test"}
 _KEYCAP_PAD = chr(0xA0)  # a no-break space each side of a key's name, inside its cap
@@ -643,10 +649,15 @@ def _has_key(column: ft.Column, key: str) -> bool:
     )
 
 
-async def _scroll_words(words: ft.Column) -> None:
-    await asyncio.sleep(0)  # after the drawing that put the words on the page
-    with contextlib.suppress(RuntimeError, AssertionError):  # gone already
-        await words.scroll_to(scroll_key=step_key(), duration=0)
+def _mounted(control: ft.Control) -> bool:
+    """Whether `control` is on the page now: registered with its session. A redraw that
+    replaced it has taken it out, and a method invoked on it then has no control to answer."""
+    try:
+        page = control.page
+    except RuntimeError:
+        return False
+    session = getattr(page, "session", None)
+    return session is not None and session.index.get(control._i) is control
 
 
 def _safe_update(control: ft.Control) -> None:
@@ -698,6 +709,7 @@ class Frame:
         self.session: Followed | None = None  # the lesson open, from `follow`
         self._seen_step = 0  # the step the student last saw, or pressed a key in
         self._scrolled: tuple[int, int] | None = None  # the session and step scrolled to
+        self._words_now: ft.Column | None = None  # the words drawn last over the device
         self._hint: tuple[str, str] = ("", "")  # a refused act, said on the tab for a moment
         self._hints = 0  # bumped with each hint, so an old one's timer leaves a new one alone
         self._notice = ""  # what the tab says of a finished step or lesson
@@ -985,17 +997,43 @@ class Frame:
     def _scroll_to_step(self, content: ft.Control, *, over: bool) -> None:
         """Over the device, a new step's words open scrolled to its "Step n of m" line
         (`STEP_KEY`), so the step and what the screen should show are in view, not the lesson's
-        name above them. Once a step: a redraw for a key keeps where the student scrolled."""
+        name above them. Once a step: a redraw for a key keeps where the student scrolled.
+        Each redraw replaces the words, so the scroll is never sent to these words but to those
+        on the page when it goes (`_scroll_step`)."""
         session = self.session
+        words = _words(content)
+        self._words_now = words if over else None
         if not over or session is None:
             self._scrolled = None
             return
         now = (id(session), session.step)
-        words = _words(content)
         if now == self._scrolled or words is None or not _has_key(words, STEP_KEY):
             return
         self._scrolled = now
-        self._later(_scroll_words, words)
+        self._later(self._scroll_step, now)
+
+    async def _scroll_step(self, step: tuple[int, int]) -> None:
+        """Scroll the words on the page to the step's heading, once the redraws of the step's
+        start have settled; again if a redraw replaced them while the scroll was on its way.
+        Never sent to words a redraw has taken off the page (Flet 1.0.5's answer to it killed
+        the app: `flet_events.guard_invoke_results`), and given up when the step has moved on.
+        When the words never stay on the page through the tries (a slow phone), the step is
+        left unscrolled, so the next redraw of it tries again."""
+        for _ in range(SCROLL_TRIES):
+            await asyncio.sleep(SCROLL_SETTLE)
+            words = self._words_now
+            if self._scrolled != step or words is None or not _has_key(words, STEP_KEY):
+                return
+            if not _mounted(words):
+                continue  # drawn but not yet on the page
+            with contextlib.suppress(RuntimeError, AssertionError, TimeoutError):
+                await asyncio.wait_for(
+                    words.scroll_to(scroll_key=step_key(), duration=0), SCROLL_WAIT
+                )
+            if self._words_now is words:
+                return
+        if self._scrolled == step:
+            self._scrolled = None
 
     def _draw_tab(self) -> None:
         """The tab's words: a refused act's hint for a moment, else a step or the lesson done,

@@ -4,6 +4,7 @@ buttons ask for."""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import replace
 from types import SimpleNamespace
@@ -906,7 +907,7 @@ def test_over_the_device_each_new_step_opens_scrolled_to_its_heading() -> None:
     frame.place(beside=False, width=400, height=800, cover=320)
     frame.visible = True
     scrolled: list[object] = []
-    frame._later = lambda work, *args: scrolled.append(args[0])  # ty: ignore[invalid-assignment]
+    frame._later = lambda work, *args: scrolled.append(frame._words_now)  # ty: ignore[invalid-assignment]
     followed = SimpleNamespace(step=0, finished=False, mode=Mode.GUIDE)
     frame.follow(followed)
     frame.fill(view, DARK)
@@ -920,7 +921,61 @@ def test_over_the_device_each_new_step_opens_scrolled_to_its_heading() -> None:
 
     beside = panel.Frame(on_resized=lambda: None)
     beside.place(beside=True, width=500, height=700)
-    beside._later = lambda work, *args: scrolled.append(args[0])  # ty: ignore[invalid-assignment]
+    beside._later = lambda work, *args: scrolled.append(beside._words_now)  # ty: ignore[invalid-assignment]
     beside.follow(followed)
     beside.fill(view, DARK)  # beside the device the column is tall: it is left alone
     assert len(scrolled) == 2
+
+
+def test_a_step_scrolls_the_words_on_the_page_not_words_a_redraw_replaced(monkeypatch) -> None:
+    """FR-TUT-007: the scroll to a new step went to the words drawn with it, which the redraws
+    as a lesson starts (the engine's answers) had replaced by the time the client answered, and
+    Flet's error at the answer froze the app (the Noether's regression and complex-number
+    lessons on a Pixel 6, 0.4.0, 2026-12-17). The scroll now waits for the redraws, goes to the
+    words on the page then, never to words taken off it, and goes again if a redraw replaced
+    them on the way."""
+    session = Session(LESSONS[0], Calc())
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Noether", lambda target: "enter", compact=True)
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=False, width=400, height=800, cover=320)
+    frame.visible = True
+    later: list[tuple[int, int]] = []
+    frame._later = lambda work, *args: later.append(args[0])  # ty: ignore[invalid-assignment]
+    frame.follow(SimpleNamespace(step=0, finished=False, mode=Mode.GUIDE))
+    drawn = [panel.build(shown, built_actions(), look) for _ in range(3)]
+    words = [panel._words(view) for view in drawn]
+    scrolled: list[object] = []
+    for each in words:
+        assert each is not None
+
+        async def scroll_to(each: ft.Column = each, **kwargs: object) -> None:
+            scrolled.append(each)
+            if each is words[1]:  # a redraw lands while this scroll is on its way
+                frame.fill(drawn[2], DARK)
+
+        monkeypatch.setattr(each, "scroll_to", scroll_to)
+    monkeypatch.setattr(panel, "SCROLL_SETTLE", 0)
+    on_page: set[int] = set()
+    monkeypatch.setattr(panel, "_mounted", lambda control: id(control) in on_page)
+
+    frame.fill(drawn[0], DARK)  # the step's start; its scroll is put off
+    frame.fill(drawn[1], DARK)  # a redraw replaces the words before the scroll goes
+    assert len(later) == 1
+    on_page.update({id(words[1]), id(words[2])})
+    asyncio.run(frame._scroll_step(later[0]))
+    assert scrolled == [words[1], words[2]]  # never the replaced words[0]
+
+    scrolled.clear()
+    frame.follow(SimpleNamespace(step=1, finished=False, mode=Mode.GUIDE))
+    frame.fill(drawn[0], DARK)
+    on_page.clear()  # the step's words never reach the page: no scroll is sent
+    asyncio.run(frame._scroll_step(later[-1]))
+    assert scrolled == []
+    # ... and the step is not counted as scrolled: its next redraw, on the page, scrolls it
+    tries = len(later)
+    frame.fill(drawn[1], DARK)
+    assert len(later) == tries + 1
+    on_page.add(id(words[1]))
+    asyncio.run(frame._scroll_step(later[-1]))
+    assert scrolled == [words[1]]
