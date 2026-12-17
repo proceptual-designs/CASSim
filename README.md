@@ -14,12 +14,14 @@ Checked against the calculators it follows, so practice carries over, with the e
 | One app alone | <https://noether.cassim.app/>, <https://cauchy.cassim.app/>, <https://pseudo.cassim.app/>, <https://scientific.cassim.app/> | Each app on its own, released with the stable site. |
 | Help | <https://help.cassim.app/> | The user guide; the app's Help link opens it. |
 
+Questions and problems: <hello@cassim.app> (also in About CASSim and on the help pages).
+
 Built for the VCE Mathematics courses, but should be more generally useful.
 Usable on a desktop, laptop, netbook (Chromebook), tablet or a phone.
 
 > **Status: in development.** The all-in-one Home shell is working. Noether has Calculator, Graphs,
-> Lists & Spreadsheet, Data & Statistics and Notes pages; Cauchy has Main and Graph & Table (and,
-> on the beta site, Statistics, Sequence, Spreadsheet and Financial); both have tutorials.
+> Lists & Spreadsheet, Data & Statistics and Notes pages; Cauchy has Main, Graph & Table,
+> Statistics, Sequence, Spreadsheet and Financial; both have tutorials. The latest release is 0.4.1.
 > Pseudocode & Python runs pseudocode with trace tables and translates to and from Python;
 > Scientific follows six scientific calculators' keys. A real Python runtime, TI-Basic and later
 > devices are still to come. See [PLAN.md](PLAN.md) and [docs/SRS.md](docs/SRS.md).
