@@ -34,7 +34,7 @@ from cassim.app.sizes import (
     starting_view,
 )
 from cassim.app.system_bars import steady_resize
-from cassim.app.theme import DARK, Theme
+from cassim.app.theme import Theme
 from cassim.devices.pseudocode.file_header import (
     FileSettings,
     Language,
@@ -302,18 +302,24 @@ TRACE_PASS_WINDOW = 40
 SCRUBBER_TICKS = 50  # a slider with more steps than this has no tick marks
 
 
-def _control_style(theme: Theme = DARK) -> ft.ButtonStyle:
-    """The toolbar's and the run controls' buttons, in the current theme."""
+def _control_style(theme: Theme, *, primary: bool = False) -> ft.ButtonStyle:
+    """The toolbar's and the run controls' buttons, in the theme's panel colours as Cauchy's
+    entry row has them (SDD-15 section 7.2): outlined, Run filled, a chosen segment in the
+    accent. They were in the calculator keys' colours (`key`), dark in the Light theme too."""
+    fill, text = (theme.ctrl_on, theme.ctrl_on_text) if primary else (None, theme.panel_text)
     return ft.ButtonStyle(
         bgcolor={
             ft.ControlState.SELECTED: theme.accent,
-            ft.ControlState.DEFAULT: theme.key,
+            ft.ControlState.DISABLED: ft.Colors.TRANSPARENT,
+            ft.ControlState.DEFAULT: fill or ft.Colors.TRANSPARENT,
         },
         color={
             ft.ControlState.SELECTED: theme.accent_text,
-            ft.ControlState.DEFAULT: theme.key_text,
+            ft.ControlState.DISABLED: theme.menu_disabled,
+            ft.ControlState.DEFAULT: text,
         },
-        side=ft.BorderSide(1, theme.key_edge),
+        elevation=0,
+        side=ft.BorderSide(1, theme.chip_edge),
         shape=ft.RoundedRectangleBorder(radius=6),
         padding=ft.Padding.symmetric(horizontal=8, vertical=6),
         text_style=ft.TextStyle(size=12),
@@ -414,7 +420,7 @@ class CodeApp:
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
         self.line_band = ft.Container(
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
-            bgcolor=DARK.line_highlight, border_radius=3,
+            bgcolor=self.theme.line_highlight, border_radius=3,
         )  # fmt: skip
         self.line_number_gutter = ft.Text(
             self._line_numbers_for(EXAMPLE),
@@ -475,8 +481,12 @@ class CodeApp:
             spacing=0,
         )
 
-        self.number_button = ft.Button("Approx", on_click=self.cycle_number, style=_control_style())
-        self.angle_button = ft.Button("Radian", on_click=self.toggle_angle, style=_control_style())
+        self.number_button = ft.Button(
+            "Approx", on_click=self.cycle_number, style=_control_style(self.theme)
+        )
+        self.angle_button = ft.Button(
+            "Radian", on_click=self.toggle_angle, style=_control_style(self.theme)
+        )
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
         examples = self.build_examples_menu()
@@ -510,13 +520,13 @@ class CodeApp:
                 ft.Segment(value="python", label="Python"),
             ],
             show_selected_icon=False,
-            style=_control_style(),
+            style=_control_style(self.theme),
             on_change=self.toggle_language,
         )
         self.trace_layout = ft.Button(
             "Trace: Vertical",
             on_click=self.cycle_trace_layout,
-            style=_control_style(),
+            style=_control_style(self.theme),
         )
         self.trace_items = ft.Column(
             [ft.Text("Run to discover constants, variables, functions, and conditions", size=12)],
@@ -589,7 +599,7 @@ class CodeApp:
         self.symbol_button = ft.Button(
             "√π",
             on_click=self.open_symbols,
-            style=_control_style(),
+            style=_control_style(self.theme),
             tooltip="Symbols and templates",
         )
         self.toolbar = ft.Row(
@@ -685,7 +695,7 @@ class CodeApp:
             self.step_button,
             self.end_button,
         ):
-            button.style = _control_style()
+            button.style = _control_style(self.theme, primary=button is self.run_button)
         # Drag to any step of a long run; the table is drawn when the drag ends.
         self.scrubber = ft.Slider(
             min=0,
@@ -987,10 +997,18 @@ class CodeApp:
         style = _control_style(theme)
         for button in self.styled_buttons():
             button.style = style
+        self.run_button.style = _control_style(theme, primary=True)
+        for pane in (self.editor_pane, self.console_pane, self.items_pane, self.trace_pane):
+            pane.container.border = ft.Border.all(1, theme.chip_edge)
+        if self.trace_grid.edge != theme.chip_edge:
+            self.trace_grid.edge = theme.chip_edge
+            if self.result is not None:
+                self.update_trace()
         self.line_band.bgcolor = theme.line_highlight
         self.apply_text_size(self.appearance.text_scale)
         if self.cm is not None:
             self.cm.setOption("theme", self.codemirror_theme)
+            self.cm.getWrapperElement().parentNode.style.background = theme.code_background
             self.cm.refresh()
         self.page.update()
 
@@ -2346,6 +2364,7 @@ window.CASSimTypingAids = function(editor, change) {
         total = len(reached.rows)
         grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
         grid.scale = self.text_scale
+        grid.edge = self.theme.chip_edge
         host = ft.Container(expand=True)
         counter = ft.Text(size=12)
         shown = [total]  # rows of the call shown: all it has reached when it opens

@@ -1061,15 +1061,15 @@ class ThemedShell(DummyShell):
 def test_the_toolbar_and_page_follow_the_shared_theme() -> None:
     """SDD-15 gaps 1 and 2: the toolbar was drawn in Dark's colours whatever the theme, and
     the theme chosen elsewhere was not used."""
-    shell = ThemedShell(Appearance("High contrast", {"High contrast": {"key": "#101010"}}))
+    shell = ThemedShell(Appearance("High contrast", {"High contrast": {"chip_edge": "#101010"}}))
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.apply_theme()
     assert shell.page.bgcolor == HIGH_CONTRAST.background
     for button in app.styled_buttons():
         assert button.style is not None
-        fills = button.style.bgcolor
-        assert isinstance(fills, dict)
-        assert fills[ft.ControlState.DEFAULT] == "#101010"
+        side = button.style.side
+        assert isinstance(side, ft.BorderSide)
+        assert side.color == "#101010"  # a colour changed in Customise colours
     assert app.line_band.bgcolor == HIGH_CONTRAST.line_highlight
 
 

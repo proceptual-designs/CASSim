@@ -117,6 +117,7 @@ LIGHT = replace(
     success="#1e7b1e",
     chip_edge="#7d8894",
     line_highlight="#dbe7f4",
+    code_background="#ffffff",  # behind CodeMirror's light theme, as the editor itself
 )
 HIGH_CONTRAST = replace(
     DARK,

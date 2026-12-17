@@ -65,6 +65,7 @@ class TraceGrid:
         self.resize_controls: dict[str, list[ft.Container]] = {}
         self.container: ft.Container | None = None
         self.scale = 1.0  # Appearance > Text size: the text, its rows and the Line column grow
+        self.edge: str | None = None  # the cells' lines: the theme's `chip_edge`, set by the app
 
     def px(self, size: float) -> float:
         return size * self.scale
@@ -133,7 +134,7 @@ class TraceGrid:
                 width=self.widths[key],
                 height=self.px(ROW_HEIGHT),
                 padding=0,
-                border=ft.Border.all(1),
+                border=ft.Border.all(1, self.edge),
                 alignment=ft.Alignment.CENTER,
             )
 
@@ -159,7 +160,7 @@ class TraceGrid:
             width=width,
             height=self.px(ROW_HEIGHT),
             padding=ft.Padding.symmetric(horizontal=6),
-            border=ft.Border.all(1),
+            border=ft.Border.all(1, self.edge),
             alignment=ft.Alignment.CENTER_LEFT,
         )
 
@@ -175,7 +176,7 @@ class TraceGrid:
             width=self.widths.get(key, VARIABLE_COLUMN_WIDTH),
             height=self.px(ROW_HEIGHT),
             padding=ft.Padding.symmetric(horizontal=6, vertical=4),
-            border=ft.Border.all(1),
+            border=ft.Border.all(1, self.edge),
             alignment=ft.Alignment.CENTER_LEFT,
             tooltip=step if key == "__line__" and step else None,
         )
@@ -209,6 +210,6 @@ class TraceGrid:
             width=self.widths.get(key, OUTPUT_COLUMN_WIDTH),
             height=self.px(ROW_HEIGHT),
             padding=ft.Padding.only(left=2, right=6),
-            border=ft.Border.all(1),
+            border=ft.Border.all(1, self.edge),
             alignment=ft.Alignment.CENTER_LEFT,
         )

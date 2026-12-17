@@ -97,7 +97,7 @@ There is one theme choice for the whole of CASSim, saved shell-wide as `theme_na
 - An app's own tokens go in a skin derived from the shared theme under the same preset names. That covers Scientific's chassis, LCD and key faces, and the Nspire's key styles.
 - A key's name in a lesson's words (the Tutorials panel, SDD-17 section 3.4) is drawn as a keycap: bold, in the colours of the handheld's light keys (`key_styles["nav"]`, its fill and text), which stand out on the panel in every preset. No other key styling is used in running text.
 - No literal colours in UI code: every colour comes from a token. The tokens to add first are `attention`, `warning`, `success`, `chip_edge` and `line_highlight` (section 10).
-- The whole app follows the theme, including its toolbars and top bar.
+- The whole app follows the theme, including its toolbars and top bar. A button that is not a calculator's key is drawn in the panel tokens, as Cauchy's entry row and Pseudocode's toolbar and run controls are: outlined in `chip_edge` with `panel_text`, the main one (EXE, Run) filled with `ctrl_on`, a chosen segment in `accent`; never in `key`, which is a calculator key's colour and stays dark in the Light preset (Pseudocode's buttons were, until 2026-12-18).
 - A test checks every token with `contrast()` in each preset: at least 4.5 : 1 for text and 3 : 1 for borders and focus rings.
 
 ### 7.3 Appearance dialog
@@ -330,7 +330,7 @@ Paths are under `src/cassim/`; line numbers are approximate. The list is ordered
 
 | # | Gap | Where | Change |
 |---|---|---|---|
-| 17 | Two sets of colours are not tokens yet: the cursor bar the editor writes into its LaTeX and the maths selection's defaults (`COLOURS_LEFT` in `tests/test_interface_rules.py`). The frame round the code editor keeps the Dracula background (`code_background`) in the Light preset, where the editor itself is light | `device/editor.py`, `app/math_canvas.py`, `devices/pseudocode/ui/app.py` | Pass the theme's `accent` and `selection` to the editor's LaTeX; `code_background` per preset. |
+| 17 | Two sets of colours are not tokens yet: the cursor bar the editor writes into its LaTeX and the maths selection's defaults (`COLOURS_LEFT` in `tests/test_interface_rules.py`) | `device/editor.py`, `app/math_canvas.py` | Pass the theme's `accent` and `selection` to the editor's LaTeX. (The frame round the code editor has a light `code_background` in the Light preset since 2026-12-18.) |
 
 ## 11. Checklist for a new extra
 
