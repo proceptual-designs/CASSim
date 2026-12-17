@@ -303,3 +303,62 @@ def test_a_narrow_window_has_the_box_over_the_calculator() -> None:
     assert box.right == pytest.approx((700 - box.width) / 2)  # centred on the calculator
     assert app.lesson_box.box.top == ui.BAR_HEIGHT + 12
     page.drop_tasks()
+
+
+@pytest.mark.parametrize("height", [600, 700])
+def test_a_resize_across_the_beside_width_moves_the_lessons(height: int) -> None:
+    """FR-TUT-007: Handheld view in a short computer window (the scale set by its height),
+    resized across 760 px, a size the calculator is only scaled for: narrower, the lessons go
+    into the box over the calculator, drawn; wider again, they are back beside it, shown."""
+    app, _, page = started(FakePage(780, height))
+    app.set_view("handheld")
+    if not app.panel_open:
+        app.toggle_panel()
+    assert not app.over
+    assert app.panel in app.body.controls
+    page.width = 740
+    app.refit()
+    assert app.over
+    assert app.lesson_box.visible
+    assert app.panel not in app.body.controls
+    assert app.lesson_box.box.content is not None  # the lesson drawn in the box
+    assert not app.panel.visible
+    page.width = 780
+    app.refit()
+    assert not app.over
+    assert not app.lesson_box.visible
+    assert app.panel in app.body.controls
+    assert app.panel.visible
+    page.drop_tasks()
+
+
+RESTORE_FOOT = 6 + 48  # the restore button's top and an icon button's height with its tap target
+
+
+@pytest.mark.parametrize("size", [(412, 915), (360, 800), (700, 1000)])
+def test_the_box_and_its_tab_clear_the_restore_button(size: tuple[int, int]) -> None:
+    """FR-TUT-007: with the menu bar hidden, the box over the calculator and its tab start
+    below the button that brings the bar back, so neither the tab's Next key nor the box's
+    Hide button is under it; the tab stays put from step to step."""
+    app, _, page = started(FakePage(*size))
+    app.set_view("handheld")
+    if not app.panel_open:
+        app.toggle_panel()
+    app.lesson_index = [item.id for item in app.lessons].index("reset")
+    assert app.over
+    app.toggle_menu_bar()
+    assert app.restore_button.visible
+    frame = app.lesson_box
+    assert frame.box.top >= RESTORE_FOOT
+    assert frame.tab.top >= RESTORE_FOOT
+    app.start_lesson()
+    first = frame.tab.top
+    assert first >= RESTORE_FOOT
+    app.on_key(k.SHIFT)
+    app.on_key("9")  # step 1 done
+    assert frame.tab.visible
+    assert frame.tab.top == first
+    app.toggle_menu_bar()
+    assert not app.restore_button.visible
+    assert frame.box.top == ui.BAR_HEIGHT + (2 if app.phone else 12)
+    page.drop_tasks()
