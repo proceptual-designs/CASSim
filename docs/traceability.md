@@ -127,7 +127,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_back.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py` and 1 more |
 | FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 5 more |
-| FR-DOC-010 | Should | `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_devices.py` and 10 more |
+| FR-DOC-010 | Should | `tests/app/test_back.py`, `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py` and 11 more |
 | FR-DOC-009 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-DOC-006 | Would | `tests/device/test_serialize.py`, `tests/devices/nspire/test_documents.py` |
 | FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 9 more |
@@ -166,7 +166,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DEV-008 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_calculator_menus.py` and 2 more |
 | FR-DEV-009 | Should | `tests/app/test_screen_form_drawing.py`, `tests/device/test_screen_form.py`, `tests/device/test_wizard.py` and 6 more |
 | FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/app/test_install_steps.py`, `tests/devices/nspire/test_full_screen.py` and 2 more |
-| FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py`, `tests/unit/test_bundles.py` |
+| FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_cauchy_keyboard_browser.py`, `tests/e2e/test_pwa.py` and 2 more |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
 | FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` |
 | FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_classpad_dialect.py`, `tests/unit/test_dialect.py` |
@@ -180,7 +180,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROF-013 | Could | `tests/app/test_home.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/e2e/test_classpad_browser.py` and 1 more |
 | FR-PROF-014 | Could | `tests/app/test_home.py`, `tests/e2e/test_pseudocode_workspace_browser.py` |
 | FR-PROF-015 | Could | `tests/app/test_home.py`, `tests/devices/scientific/test_scientific_files.py` |
-| FR-PROF-016 | Could | `tests/app/test_back.py`, `tests/app/test_cassim_menu.py`, `tests/app/test_home.py` and 2 more |
+| FR-PROF-016 | Could | `tests/app/test_back.py`, `tests/app/test_cassim_menu.py`, `tests/app/test_home.py` and 3 more |
 | FR-PROF-017 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | FR-PROF-018 | Could | `tests/app/test_back.py`, `tests/app/test_home.py` |
 | FR-RUN-005 | Should | `tests/runtime/test_pseudocode.py` |
