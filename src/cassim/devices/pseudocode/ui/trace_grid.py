@@ -12,6 +12,7 @@ VARIABLE_COLUMN_WIDTH = 76
 CONDITION_COLUMN_WIDTH = 130
 OUTPUT_COLUMN_WIDTH = 140
 ROW_HEIGHT = 38
+TEXT_SIZE = 12
 # Fitting a column to its text (size 12): an average character, the cell's padding, and the
 # header's resize grip. Fitted columns stay between these widths; longer text wraps.
 CHAR_WIDTH = 7.2
@@ -63,6 +64,10 @@ class TraceGrid:
         self.active_columns: list[str] = []
         self.resize_controls: dict[str, list[ft.Container]] = {}
         self.container: ft.Container | None = None
+        self.scale = 1.0  # Appearance > Text size: the text, its rows and the Line column grow
+
+    def px(self, size: float) -> float:
+        return size * self.scale
 
     def build(
         self,
@@ -75,7 +80,7 @@ class TraceGrid:
         row is (rows hidden above a long table shift it)."""
         for key, _, default in columns:
             if key not in self.resized:
-                self.widths[key] = default
+                self.widths[key] = self.px(default)
         self.active_columns = [key for key, _, _ in columns]
         self.resize_controls = {key: [] for key in self.active_columns}
         headers = [self._header(key, title) for key, title, _ in columns]
@@ -92,7 +97,7 @@ class TraceGrid:
             ]
             for (key, _, _), control in zip(columns, cells, strict=True):
                 self.resize_controls[key].append(control)
-            body_rows.append(ft.Row(list(cells), spacing=0, tight=True, height=ROW_HEIGHT))
+            body_rows.append(ft.Row(list(cells), spacing=0, tight=True, height=self.px(ROW_HEIGHT)))
         body = ft.Column(body_rows, scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
         self.container = ft.Container(
             ft.Column([ft.Row(list(headers), spacing=0, tight=True), body], spacing=0, expand=True),
@@ -121,12 +126,12 @@ class TraceGrid:
                 ft.Text(
                     title,
                     weight=ft.FontWeight.BOLD,
-                    size=12,
+                    size=self.px(TEXT_SIZE),
                     no_wrap=True,
                     text_align=ft.TextAlign.CENTER,
                 ),
-                width=LINE_COLUMN_WIDTH,
-                height=ROW_HEIGHT,
+                width=self.widths[key],
+                height=self.px(ROW_HEIGHT),
                 padding=0,
                 border=ft.Border.all(1),
                 alignment=ft.Alignment.CENTER,
@@ -144,12 +149,15 @@ class TraceGrid:
         )
         return ft.Container(
             ft.Row(
-                [ft.Text(title, weight=ft.FontWeight.BOLD, size=12, expand=True), grip],
+                [
+                    ft.Text(title, weight=ft.FontWeight.BOLD, size=self.px(TEXT_SIZE), expand=True),
+                    grip,
+                ],
                 tight=True,
                 spacing=2,
             ),
             width=width,
-            height=ROW_HEIGHT,
+            height=self.px(ROW_HEIGHT),
             padding=ft.Padding.symmetric(horizontal=6),
             border=ft.Border.all(1),
             alignment=ft.Alignment.CENTER_LEFT,
@@ -159,13 +167,13 @@ class TraceGrid:
         return ft.Container(
             ft.Text(
                 value,
-                size=12,
+                size=self.px(TEXT_SIZE),
                 selectable=True,
                 no_wrap=key == "__line__",
                 font_family_fallback=self.fallback_fonts,
             ),
             width=self.widths.get(key, VARIABLE_COLUMN_WIDTH),
-            height=ROW_HEIGHT,
+            height=self.px(ROW_HEIGHT),
             padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             border=ft.Border.all(1),
             alignment=ft.Alignment.CENTER_LEFT,
@@ -189,7 +197,7 @@ class TraceGrid:
                     ),
                     ft.Text(
                         value,
-                        size=12,
+                        size=self.px(TEXT_SIZE),
                         selectable=True,
                         expand=True,
                         font_family_fallback=self.fallback_fonts,
@@ -199,7 +207,7 @@ class TraceGrid:
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             width=self.widths.get(key, OUTPUT_COLUMN_WIDTH),
-            height=ROW_HEIGHT,
+            height=self.px(ROW_HEIGHT),
             padding=ft.Padding.only(left=2, right=6),
             border=ft.Border.all(1),
             alignment=ft.Alignment.CENTER_LEFT,

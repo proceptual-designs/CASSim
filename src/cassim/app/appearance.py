@@ -1,5 +1,6 @@
-"""The colour theme every app shares: one choice for the whole of CASSim, saved shell-wide, and
-the one Appearance dialog that changes it (SDD-15 section 7; FR-THEME-001, FR-THEME-002)."""
+"""The colour theme and text size every app shares: one choice for the whole of CASSim, saved
+shell-wide, and the one Appearance dialog that changes it (SDD-15 section 7; FR-THEME-001,
+FR-THEME-002, NFR-USE-003)."""
 
 from __future__ import annotations
 
@@ -27,14 +28,25 @@ APPEARANCE_KEY = "cassim.appearance"  # shell-wide: Home and every app read the 
 LEGACY_KEY = "cassim.system"  # the Nspire's System Settings, which held the theme until SDD-15
 INVALID = "Saved theme settings are invalid; Dark defaults are in use."
 CUSTOMISE_HINT = "Tap a swatch or type #RRGGBB. Custom colours may reduce contrast."
+# Text size, as Noether's Zoom was (50% to 200% in steps of 5%): what each app makes larger is
+# in SDD-15 section 7.4
+TEXT_SIZE_LABEL = "Text size"
+MIN_TEXT_SIZE, MAX_TEXT_SIZE, TEXT_SIZE_STEPS = 0.5, 2.0, 30
 
 
 @dataclass
 class Appearance:
-    """The chosen preset and the colours changed in each preset (only the changes)."""
+    """The chosen preset, the colours changed in each preset (only the changes) and the text
+    size (None until one is chosen: an app may then take its own older setting, once)."""
 
     theme_name: str = DEFAULT_THEME
     theme_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
+    text_size: float | None = None
+
+    @property
+    def text_scale(self) -> float:
+        """The text size as a factor, 1 when none was chosen."""
+        return 1.0 if self.text_size is None else self.text_size
 
     @property
     def theme(self) -> Theme:
@@ -45,7 +57,13 @@ class Appearance:
         return theme_mode(self.theme_name)
 
     def dumps(self) -> str:
-        return json.dumps({"theme_name": self.theme_name, "theme_overrides": self.theme_overrides})
+        data: dict[str, object] = {
+            "theme_name": self.theme_name,
+            "theme_overrides": self.theme_overrides,
+        }
+        if self.text_size is not None:
+            data["text_size"] = self.text_size
+        return json.dumps(data)
 
     @classmethod
     def from_data(cls, data: object) -> Appearance | None:
@@ -64,7 +82,18 @@ class Appearance:
             )
         ):
             return None
-        return cls(name, {key: dict(value) for key, value in overrides.items() if value})
+        overrides = {key: dict(value) for key, value in overrides.items() if value}
+        return cls(name, overrides, read_text_size(data.get("text_size")))
+
+
+def read_text_size(value: object) -> float | None:
+    """A saved text size, or None when there is none or it is out of range (the theme is kept:
+    a bad size alone is not worth a warning)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if not MIN_TEXT_SIZE <= value <= MAX_TEXT_SIZE:
+        return None
+    return round(float(value), 2)
 
 
 def theme_mode(name: str) -> ft.ThemeMode:
@@ -132,11 +161,16 @@ def pick_colour(page: ft.Page, title: str, edge: str, selected: Callable[[str], 
     )
 
 
+def percent(size: float) -> str:
+    return f"{round(size * 100)}%"
+
+
 class AppearanceDialog:
-    """CASSim > Appearance…: the preset, the app's own look (`extra`, such as Scientific's
-    calculator model) and, folded away, every colour of the preset. A change of preset is shown
-    at once through `on_preview`; Cancel puts the saved look back. Buttons in Material order:
-    Reset preset on the left, then Cancel and Save on the right (SDD-15 sections 7.3, 9.1)."""
+    """CASSim > Appearance…: the preset, the text size, the app's own look (`extra`, such as
+    Scientific's calculator model) and, folded away, every colour of the preset. A change of
+    preset or text size is shown at once through `on_preview`; Cancel puts the saved look back.
+    Buttons in Material order: Reset preset on the left, then Cancel and Save on the right
+    (SDD-15 sections 7.3, 9.1)."""
 
     def __init__(
         self,
@@ -154,6 +188,7 @@ class AppearanceDialog:
         self.previewed = False
         self.drafts = {name: dict(v) for name, v in appearance.theme_overrides.items()}
         self.selected = appearance.theme_name
+        self.text_size = appearance.text_size
         self.edge = appearance.theme.chip_edge
         width = dialog_width(page, 300)
         self.boxes = {
@@ -174,6 +209,18 @@ class AppearanceDialog:
         self.customise = ft.TextButton(
             "Customise colours", icon=ft.Icons.EXPAND_MORE, on_click=self._fold
         )
+        self.size_shown = ft.Text(percent(appearance.text_scale), width=48)
+        self.size_slider = ft.Slider(
+            min=MIN_TEXT_SIZE * 100,
+            max=MAX_TEXT_SIZE * 100,
+            divisions=TEXT_SIZE_STEPS,
+            value=round(appearance.text_scale * 100),
+            label="{value}%",
+            expand=True,
+            on_change=self._sizing,
+            on_change_end=self._sized,
+        )
+        size_row = ft.Row([self.size_slider, self.size_shown], spacing=4, width=width)
         self.reset = ft.TextButton("Reset preset", on_click=self._reset)
         self.cancel = ft.TextButton("Cancel", on_click=self._cancel)
         self.save = ft.TextButton("Save", on_click=self._save)
@@ -181,6 +228,8 @@ class AppearanceDialog:
             [
                 ft.Text("Theme", size=13, weight=ft.FontWeight.W_600),
                 self.choice,
+                ft.Text(TEXT_SIZE_LABEL, size=13, weight=ft.FontWeight.W_600),
+                size_row,
                 *extra,
                 self.customise,
                 self.colours,
@@ -217,6 +266,22 @@ class AppearanceDialog:
         self._preview()
         self.page.update()
 
+    def set_text_size(self, size: float) -> None:
+        """Choose a text size (a factor), as letting go of the slider does."""
+        self.size_slider.value = round(size * 100)
+        self._sized(None)
+
+    def _sizing(self, _: object) -> None:
+        """The slider moving: its number follows; the app is drawn again when it is let go."""
+        self.size_shown.value = percent((self.size_slider.value or 100) / 100)
+        self.page.update()
+
+    def _sized(self, _: object) -> None:
+        self.text_size = round((self.size_slider.value or 100) / 100, 2)
+        self.size_shown.value = percent(self.text_size)
+        self._preview()
+        self.page.update()
+
     def _fold(self, _: object) -> None:
         self._unfold(not self.colours.visible)
         self.page.update()
@@ -241,7 +306,11 @@ class AppearanceDialog:
     # ---- the colours --------------------------------------------------------------------------
 
     def draft(self) -> Appearance:
-        return Appearance(self.selected, {name: dict(v) for name, v in self.drafts.items() if v})
+        return Appearance(
+            self.selected,
+            {name: dict(v) for name, v in self.drafts.items() if v},
+            self.text_size,
+        )
 
     def _preview(self) -> None:
         if self.on_preview is not None:

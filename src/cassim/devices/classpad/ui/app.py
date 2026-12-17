@@ -753,6 +753,12 @@ class ClassPadApp:
             top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
         )
 
+    def cs(self, size: float) -> float:
+        """A size of Computer view's text at Appearance > Text size (NFR-USE-003): the work
+        area, its entry line, the status bar, tables and graph labels. Handheld and Tablet draw
+        the device at the scale that fits the window, so their text keeps that scale."""
+        return size * self.appearance.text_scale  # the dialog's while it previews one
+
     def _insets(self) -> tuple[float, float, float, float]:
         """The safe area kept clear on an installed phone with Avoid cutout on (one choice for
         every app: `cassim.app.cutout`); none otherwise, and the app draws into the strips."""
@@ -1101,7 +1107,7 @@ class ClassPadApp:
             entry.border = None
             entry.hint_text = "Type an entry, then EXE (Enter)"
             entry.content_padding = None
-            entry.text_size = None
+            entry.text_size = self.cs(16)  # Flutter's own size for a field, at the text size
             entry.color = entry.cursor_color = None
             entry.expand = True
 
@@ -2316,7 +2322,7 @@ class ClassPadApp:
     def _sketch_layer(self, width: float, height: float) -> Layer:
         layer = sketch.layer(self.sketches, self.graph.window, width, height)
         shapes = list(layer.shapes)
-        size = self.plan.px(11) if self.device else 13
+        size = self.plan.px(11) if self.device else self.cs(13)
         if self.sketch_tool is not None:  # `Plot` at the right while it waits (row I22)
             label = sketch.LABELS[self.sketch_tool]
             shapes.append(Label(width - 4, height - size * 3.2, label, size, "ink", Align.RIGHT))
@@ -2719,7 +2725,7 @@ class ClassPadApp:
             self.analysis = None
             return scene.replace(Layer("analysis", tuple(shapes)))
         width, height = scene.width, scene.height
-        size = self.plan.px(11) if self.device else 13
+        size = self.plan.px(11) if self.device else self.cs(13)
         colours = {f.name: self.graph.colour(f.name) for _, f in self.graph.drawn()}
         top = [*analysis.chosen, analysis.name] if analysis.action == "pick" else [analysis.name]
         if analysis.other:
@@ -2836,7 +2842,7 @@ class ClassPadApp:
         """The graph's layers into their kept canvases."""
         analysis = self.analysis
         chosen = analysis.name if analysis is not None and analysis.action == "pick" else None
-        size = self.plan.px(12) if self.device else 13
+        size = self.plan.px(12) if self.device else self.cs(13)
         scene = self.graph.scene(
             width, height, chosen, look=self.graph_format, label_size=size
         ).replace(self._sketch_layer(width, height))
@@ -3295,7 +3301,7 @@ class ClassPadApp:
         return self.table_kept[1]
 
     def _table_scale(self) -> float:
-        return self.plan.scale if self.device else 1.0
+        return self.plan.scale if self.device else self.cs(1.0)
 
     def _draw_table(self, width: float, height: float, layers: tuple[str, ...] = ()) -> None:
         """The table into its kept canvases; `layers` names the ones to redraw (all if none)."""
@@ -4212,7 +4218,7 @@ class ClassPadApp:
         ):
             self.status_words[item].value = word
             self.status_words[item].color = theme.screen_text if self.device else theme.panel_text
-            self.status_words[item].size = self.plan.px(11) if self.device else 13
+            self.status_words[item].size = self.plan.px(11) if self.device else self.cs(13)
             self.status_boxes[item].padding = (
                 ft.Padding.symmetric(horizontal=self.plan.px(4))
                 if self.device
@@ -4257,7 +4263,7 @@ class ClassPadApp:
         if self.device:
             return self._device_pair(index, pair)
         entry = ft.Container(
-            self._typed(pair, 15, MATHS_SIZE),
+            self._typed(pair, self.cs(15), self.cs(MATHS_SIZE)),
             on_click=lambda _, index=index: self.start_editing(index),
             tooltip="Click to change this entry",
             padding=ft.Padding.symmetric(vertical=2),
@@ -4327,7 +4333,7 @@ class ClassPadApp:
 
     def _draw_main_entry(self, *, update: bool = True) -> None:
         """Draw Main's 2D entry line again: its maths, cursor and selection."""
-        size = self.plan.px(15) if self.device else MATHS_SIZE
+        size = self.plan.px(15) if self.device else self.cs(MATHS_SIZE)
         line = MathLine(
             self.theme,
             size,
@@ -4382,13 +4388,13 @@ class ClassPadApp:
 
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
-        size = self.plan.px(14) if self.device else 15
+        size = self.plan.px(14) if self.device else self.cs(15)
         if pair.error is not None:
             return ft.Text(pair.error, size=size, color=theme.error, selectable=True)
         row = result_row(pair.text, CLASSPAD.name) if pair.text else None
         if row is None:  # text the shared tree does not read: shown as it is
             return ft.Text(pair.text, size=size, color=theme.screen_text, selectable=True)
-        maths = self.plan.px(15) if self.device else MATHS_SIZE
+        maths = self.plan.px(15) if self.device else self.cs(MATHS_SIZE)
         return ft.Container(draw(list(row), theme, maths), tooltip=pair.text)
 
     def _draw_keyboard(self) -> None:
@@ -4562,7 +4568,7 @@ class ClassPadApp:
 
     def _catalog_line_h(self) -> float:
         """A list line's height: fixed, so a letter can scroll to its first name."""
-        return (self.plan.px(12) if self.device else 13) + 8
+        return (self.plan.px(12) if self.device else self.cs(13)) + 8
 
     def jump_catalog(self, letter: str) -> None:
         """A letter button: the list scrolls to the first name from that letter, which is
@@ -4856,7 +4862,7 @@ class ClassPadApp:
         if self.line_input:
             holder.content, holder.on_click = field, None
             return
-        size = self.plan.px(15) if self.device else 16
+        size = self.plan.px(15) if self.device else self.cs(16)
         editing = name == self.graph_line and self.graph_part2 == second
         selected = editing and self.editor_focused
         theme = self.theme

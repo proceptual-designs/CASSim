@@ -1893,11 +1893,6 @@ def system_settings_dialog(
         width=240,
     )
 
-    zoom = ft.Slider(
-        min=50, max=200, divisions=30, value=round(system.zoom * 100), label="{value}%", width=240
-    )
-    zoom_row = ft.Column([ft.Text("Zoom (everything on screen)"), zoom], spacing=0, tight=True)
-
     layouts = list(state.profile.keypads)
     letters = ft.Dropdown(
         label="Keypad letters",
@@ -1938,7 +1933,6 @@ def system_settings_dialog(
         system.touchpad_pointer = steer.value == "touchpad"
         system.drag_graphs = bool(drag_graphs.value)
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)
-        system.zoom = round((zoom.value or 100) / 100, 2)
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
@@ -1952,7 +1946,6 @@ def system_settings_dialog(
             [
                 start,
                 size,
-                zoom_row,
                 letters,
                 steer,
                 column_headers,

@@ -233,6 +233,9 @@ POLYNOMIAL_NEWTON = (
 TYPING_AID_PAUSE = 0.5
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
+CONSOLE_FONT_SIZE = 14  # the console's output and its input box
+TRACE_FONT_SIZE = 12  # the trace table, its note and the step count
+GUTTER_WIDTH = 42  # the line numbers' column
 PAGE_MARGIN = 8  # round the page, outside the safe area an installed phone may keep clear
 # Width the editor keeps from its text: content padding (8 each side) and Flutter's text
 # cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
@@ -327,6 +330,9 @@ class CodeApp:
         self.shell = shell
         self.page = shell.page
         self.laid_out_insets: tuple[float, float, float, float] = cutout.NO_INSETS
+        # Appearance > Text size, shared by every app (NFR-USE-003, FR-RUN-008): the code, its
+        # line numbers, the console and the trace table grow with it (`apply_text_size`)
+        self.text_scale = 1.0
         shell.changed = self.on_bridge
         self.saved = SavedDocuments(
             self.page,
@@ -412,19 +418,20 @@ class CodeApp:
         )  # fmt: skip
         self.line_number_gutter = ft.Text(
             self._line_numbers_for(EXAMPLE),
-            style=ft.TextStyle(font_family="monospace", size=14, height=20 / 14),
+            style=self.gutter_text_style(),
             selectable=False,
-            width=42,
+            width=GUTTER_WIDTH,
             text_align=ft.TextAlign.RIGHT,
+        )
+        self.gutter_box = ft.Container(
+            self.line_number_gutter,
+            width=GUTTER_WIDTH,
+            padding=ft.Padding.only(top=8),
+            alignment=ft.Alignment.TOP_RIGHT,
         )
         editor_row = ft.Row(
             [
-                ft.Container(
-                    self.line_number_gutter,
-                    width=42,
-                    padding=ft.Padding.only(top=8),
-                    alignment=ft.Alignment.TOP_RIGHT,
-                ),
+                self.gutter_box,
                 ft.Container(
                     # the band behind the text marks the line the trace has reached
                     ft.Stack([self.line_band, self.fallback_editor]),
@@ -520,6 +527,7 @@ class CodeApp:
 
         self.console = ft.Text(
             "",
+            size=CONSOLE_FONT_SIZE,
             selectable=True,
             font_family=CODE_FONT,
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
@@ -751,9 +759,39 @@ class CodeApp:
         return ft.TextStyle(
             font_family=family,
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
-            size=14,
-            height=20 / 14,
+            size=EDITOR_FONT_SIZE * self.text_scale,
+            height=ROW_HEIGHT / EDITOR_FONT_SIZE,
         )
+
+    def gutter_text_style(self) -> ft.TextStyle:
+        return ft.TextStyle(
+            font_family="monospace",
+            size=EDITOR_FONT_SIZE * self.text_scale,
+            height=ROW_HEIGHT / EDITOR_FONT_SIZE,
+        )
+
+    @property
+    def row_height(self) -> float:
+        """One editor row, in pixels, at the text size."""
+        return ROW_HEIGHT * self.text_scale
+
+    def apply_text_size(self, scale: float) -> None:
+        """Appearance > Text size: the code, its line numbers, the console and the trace table
+        at `scale` times their usual size."""
+        if scale == self.text_scale:
+            return
+        self.text_scale = scale
+        self.line_number_gutter.style = self.gutter_text_style()
+        self.line_number_gutter.width = self.gutter_box.width = GUTTER_WIDTH * scale
+        self.console.size = CONSOLE_FONT_SIZE * scale
+        self.console_input.text_style = ft.TextStyle(size=CONSOLE_FONT_SIZE * scale)
+        self.trace_note.size = TRACE_FONT_SIZE * scale
+        self.trace_grid.scale = scale
+        self.code_char_width = self.symbol_char_width = 0.0  # measured again at the new size
+        self.char_widths.clear()
+        self.apply_code_style()  # the editor, its hidden samples and the line numbers
+        if self.result is not None:
+            self.update_trace()
 
     async def load_editor_settings(self) -> None:
         saved = await self.shell.read(EDITOR_SETTINGS_KEY)
@@ -816,6 +854,7 @@ class CodeApp:
                 else f'sans-serif, "{MATH_FONT}"'
             )
             self.cm.getWrapperElement().style.fontFamily = family
+            self.cm.getWrapperElement().style.fontSize = f"{EDITOR_FONT_SIZE * self.text_scale}px"
 
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5): the call window opened last closes, as its
@@ -949,6 +988,7 @@ class CodeApp:
         for button in self.styled_buttons():
             button.style = style
         self.line_band.bgcolor = theme.line_highlight
+        self.apply_text_size(self.appearance.text_scale)
         if self.cm is not None:
             self.cm.setOption("theme", self.codemirror_theme)
             self.cm.refresh()
@@ -1142,7 +1182,7 @@ class CodeApp:
             measured = self.code_char_width
         else:
             measured = self.char_widths.get(char) or self.symbol_char_width
-        return measured or CHAR_EM[self.code_style] * EDITOR_FONT_SIZE
+        return measured or CHAR_EM[self.code_style] * EDITOR_FONT_SIZE * self.text_scale
 
     def sample_characters(self, source: str) -> None:
         """Add a hidden sample for each non-ASCII character not measured yet."""
@@ -1225,7 +1265,7 @@ class CodeApp:
     ) -> Callable[[ft.LayoutSizeChangeEvent], None]:
         def measured(event: ft.LayoutSizeChangeEvent) -> None:
             key = (str(text.value or ""), float(probe.width or 0))
-            rows = max(1, round(event.height / ROW_HEIGHT))
+            rows = max(1, round(event.height / self.row_height))
             if self.measured_rows.get(key) != rows:
                 self.measured_rows[key] = rows
                 self.draw_line_numbers()
@@ -1265,8 +1305,8 @@ class CodeApp:
             self.line_band.visible = False
         else:
             rows_before = sum(self.rows_for(text) for text in lines[: line - 1])
-            self.line_band.top = EDITOR_TOP + rows_before * ROW_HEIGHT
-            self.line_band.height = self.rows_for(lines[line - 1]) * ROW_HEIGHT
+            self.line_band.top = EDITOR_TOP + rows_before * self.row_height
+            self.line_band.height = self.rows_for(lines[line - 1]) * self.row_height
             self.line_band.visible = True
         _safe_update(self.line_band)
 
@@ -2305,6 +2345,7 @@ window.CASSimTypingAids = function(editor, change) {
         reached = trace.call_table(result, settings, call, cursor=cursor)
         total = len(reached.rows)
         grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
+        grid.scale = self.text_scale
         host = ft.Container(expand=True)
         counter = ft.Text(size=12)
         shown = [total]  # rows of the call shown: all it has reached when it opens

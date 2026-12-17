@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import os
 import time
@@ -518,6 +519,7 @@ class App:
         saved = await self.shell.read(SYSTEM_KEY)
         if saved is not None:
             self.state.system = System.loads(saved)
+            self.adopt_zoom()
             start = self.state.system.start_mode
             self.first_visit = start is None  # the window's size picks it until one is chosen
             self.state.mode = (
@@ -1810,9 +1812,23 @@ class App:
         self.arrange()
         self.refresh()
 
+    def adopt_zoom(self) -> None:
+        """Settings > Zoom became Appearance > Text size, shared by every app: a zoom saved
+        before then becomes the text size, once, if none has been chosen."""
+        appearance, zoom = self.shell.appearance, self.state.system.zoom
+        if appearance.text_size is None and zoom != 1.0:
+            self.shell.save_appearance(dataclasses.replace(appearance, text_size=zoom))
+
     def apply_theme(self, appearance: Appearance | None = None) -> None:
-        """Draw in the shared theme, or in `appearance` while the dialog previews it."""
+        """Draw in the shared theme, or in `appearance` while the dialog previews it, at its
+        text size: the Noether's zoom, everything on its screen larger or smaller."""
         appearance = appearance or self.shell.appearance
+        system = self.state.system
+        if system.zoom != appearance.text_scale:
+            system.zoom = appearance.text_scale
+            self.shape = None  # built again at the new size
+            if not self.starting:
+                self.arrange()
         theme = appearance.theme
         self.page.theme_mode = appearance.mode
         self.page.bgcolor = theme.background
