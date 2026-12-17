@@ -7,7 +7,9 @@ never the keyboard focus, so a computer's keys stay the calculator's.
 
 `Frame` is the box it sits in: a fixed size, so the buttons at its foot stay where they are as the
 words above them change, which the student can change by its corner grip as the Scientific app's
-Tutorials box resizes. Words longer than the box scroll inside it.
+Tutorials box resizes. Words longer than the box scroll inside it; over a device each new step
+opens scrolled to its "Step n of m" (`STEP_KEY`), so the lesson's name above it gives way to the
+step and what the screen should show.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import asyncio
 import contextlib
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import flet as ft
 
@@ -56,6 +58,9 @@ HINT_SECONDS = 3.0  # how long the tucked tab shows a refused act's hint
 PULSE_SECONDS = 0.22  # the tab's one pulse when a step or the lesson is done while it is tucked
 PULSE_SCALE = 1.06
 SPEEDS = (0.5, 1.0, 1.5, 2.0)  # Show me's, as the Scientific app's
+# The "Step n of m" line in the words: over a device a new step scrolls it to the box's top (a
+# Pixel 6, 2026-12-17: a step with a long why opened with what the screen should show cut in half)
+STEP_KEY = "lesson-step"
 _MODES = ((Mode.GUIDE, "Guide me"), (Mode.SHOW, "Show me"), (Mode.TEST, "Test me"))
 _START = {Mode.GUIDE: "Start lesson", Mode.SHOW: "Play lesson", Mode.TEST: "Start test"}
 _KEYCAP_PAD = chr(0xA0)  # a no-break space each side of a key's name, inside its cap
@@ -507,10 +512,9 @@ def _step(
     if step is None:
         body = [text("Lesson complete", size=15, bold=True), text("All steps done.")]
     else:
-        body = [
-            text(f"Step {session.step + 1} of {total}", size=12, muted=True),
-            text(step.say, size=14, bold=True),
-        ]
+        heading = text(f"Step {session.step + 1} of {total}", size=12, muted=True)
+        heading.key = step_key()
+        body = [heading, text(step.say, size=14, bold=True)]
         if step.why:
             body.append(text(step.why, size=12, muted=True))
         target = session.target()
@@ -619,6 +623,32 @@ def refused(target: Target | None, target_text: Callable[[Target], str]) -> tupl
 # ---- the box the panel sits in ------------------------------------------------------------------
 
 
+def step_key() -> ft.ScrollKey:
+    """The key of a step's "Step n of m" line, which `scroll_to` finds (Flet's stubs hide
+    ScrollKey's argument)."""
+    return cast("Any", ft.ScrollKey)(value=STEP_KEY)
+
+
+def _words(content: ft.Control) -> ft.Column | None:
+    """The box's scrolling words (the Column marked `data="words"`) in `content`."""
+    for item in getattr(content, "controls", []) or []:
+        if isinstance(item, ft.Column) and item.data == "words":
+            return item
+    return None
+
+
+def _has_key(column: ft.Column, key: str) -> bool:
+    return any(
+        isinstance(item.key, ft.ScrollKey) and item.key.value == key for item in column.controls
+    )
+
+
+async def _scroll_words(words: ft.Column) -> None:
+    await asyncio.sleep(0)  # after the drawing that put the words on the page
+    with contextlib.suppress(RuntimeError, AssertionError):  # gone already
+        await words.scroll_to(scroll_key=step_key(), duration=0)
+
+
 def _safe_update(control: ft.Control) -> None:
     with contextlib.suppress(RuntimeError, AssertionError):  # not on a page yet
         control.update()
@@ -667,6 +697,7 @@ class Frame:
         self._back_after = False  # the box stepped aside for it, and comes back after
         self.session: Followed | None = None  # the lesson open, from `follow`
         self._seen_step = 0  # the step the student last saw, or pressed a key in
+        self._scrolled: tuple[int, int] | None = None  # the session and step scrolled to
         self._hint: tuple[str, str] = ("", "")  # a refused act, said on the tab for a moment
         self._hints = 0  # bumped with each hint, so an old one's timer leaves a new one alone
         self._notice = ""  # what the tab says of a finished step or lesson
@@ -928,6 +959,7 @@ class Frame:
             else None
         )
         self._strip, self._theme = list(strip), theme
+        self._scroll_to_step(content, over=over)
         self._draw_tab()
         self.tab.content = ft.Semantics(
             content=pressable(
@@ -949,6 +981,21 @@ class Frame:
         self.tab.top = self.tab_top()
         self.box.offset = ft.Offset(1.08, 0) if over and not self.revealed else ft.Offset(0, 0)
         self.tab.visible = self.box.visible and over and not self.revealed
+
+    def _scroll_to_step(self, content: ft.Control, *, over: bool) -> None:
+        """Over the device, a new step's words open scrolled to its "Step n of m" line
+        (`STEP_KEY`), so the step and what the screen should show are in view, not the lesson's
+        name above them. Once a step: a redraw for a key keeps where the student scrolled."""
+        session = self.session
+        if not over or session is None:
+            self._scrolled = None
+            return
+        now = (id(session), session.step)
+        words = _words(content)
+        if now == self._scrolled or words is None or not _has_key(words, STEP_KEY):
+            return
+        self._scrolled = now
+        self._later(_scroll_words, words)
 
     def _draw_tab(self) -> None:
         """The tab's words: a refused act's hint for a moment, else a step or the lesson done,

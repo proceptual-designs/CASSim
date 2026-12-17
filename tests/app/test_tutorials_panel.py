@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
 import flet as ft
@@ -883,3 +884,43 @@ def test_a_long_menu_label_is_cut_after_a_whole_word() -> None:
     assert panel.short_label("Insert…") == "Insert"
     for label in ("Complex number tools", "Conversions to rectangular", "A b" + "c" * 30):
         assert len(panel.short_label(label)) <= panel.CHIP_LABEL
+
+
+def test_over_the_device_each_new_step_opens_scrolled_to_its_heading() -> None:
+    """FR-TUT-007: over the device on a phone a step with a long why opened with what the
+    screen should show cut in half, below the box's foot, until the words were scrolled (the
+    Noether's regression lesson, step 5, a Pixel 6, 2026-12-17). Each new step now opens
+    scrolled to its "Step n of m", so the lesson's name gives way to the step and its screen;
+    a redraw of the same step (a key pressed) leaves the words where the student put them."""
+    session = Session(LESSONS[0], Calc())
+    shown = panel.Shown(LESSONS, L.Progress(lesson="first"), session)
+    look = panel.Look(DARK, "Noether", lambda target: "enter", compact=True)
+    view = panel.build(shown, built_actions(), look)
+    words = panel._words(view)
+    assert words is not None
+    heading = words.controls[1]
+    assert texts(heading) == ["Step 1 of 2"]
+    assert heading.key == panel.step_key()
+
+    frame = panel.Frame(on_resized=lambda: None)
+    frame.place(beside=False, width=400, height=800, cover=320)
+    frame.visible = True
+    scrolled: list[object] = []
+    frame._later = lambda work, *args: scrolled.append(args[0])  # ty: ignore[invalid-assignment]
+    followed = SimpleNamespace(step=0, finished=False, mode=Mode.GUIDE)
+    frame.follow(followed)
+    frame.fill(view, DARK)
+    assert scrolled == [words]
+    frame.fill(view, DARK)  # the same step drawn again
+    assert scrolled == [words]
+    followed.step = 1
+    again = panel.build(shown, built_actions(), look)
+    frame.fill(again, DARK)
+    assert scrolled == [words, panel._words(again)]
+
+    beside = panel.Frame(on_resized=lambda: None)
+    beside.place(beside=True, width=500, height=700)
+    beside._later = lambda work, *args: scrolled.append(args[0])  # ty: ignore[invalid-assignment]
+    beside.follow(followed)
+    beside.fill(view, DARK)  # beside the device the column is tall: it is left alone
+    assert len(scrolled) == 2

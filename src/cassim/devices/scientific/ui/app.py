@@ -2490,8 +2490,12 @@ class ScientificApp:
             step = session.current_step
             assert step is not None
             target = self._target_face() if self.tutorial_mode != "test" else ""
+            heading = self._panel_text(
+                f"Step {session.step_index + 1} of {total}", size=12, muted=True
+            )
+            heading.key = lesson_box.step_key()  # a new step opens scrolled to it
             head = [
-                self._panel_text(f"Step {session.step_index + 1} of {total}", size=12, muted=True),
+                heading,
                 self._panel_text(wording(step.instruction, layout), size=14, bold=True),
             ]
             if step.why:
