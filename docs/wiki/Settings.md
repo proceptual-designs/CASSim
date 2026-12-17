@@ -26,7 +26,6 @@ On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Ra
 |---|---|
 | Start in | The view CASSim opens in: By window size (Tablet on a larger screen, Handheld on a phone; the first choice), Handheld, Tablet or Computer ([[The views|The two views]]) |
 | Maths size | How large the maths is drawn |
-| Zoom | Scales everything on screen |
 | Keypad letters | ABC or QWERTY |
 | Centre key pointer | Joystick or Touchpad: how the round key in the middle of the arrows moves the pointer ([[Keys and shortcuts]]) |
 | Drag graphs to change their functions | On (the default): on a Graphs page a drag on a curve, with a mouse, the keypad's pointer or a finger after a hold, moves or stretches it and rewrites its function. Off: a drag on a curve moves the plane; labels, points and text still move |
@@ -59,6 +58,8 @@ The choice is shared by every CASSim app in this browser and takes effect as soo
 ## Appearance
 
 **CASSim ▸ Appearance…** chooses Dark, Light or High contrast. The choice is shared by Home and every CASSim app. You see a theme as soon as you choose it; **Save** keeps it and **Cancel** goes back.
+
+**Text size**, under the theme, makes text larger or smaller, from 50% to 200%, in every CASSim app: everything on Noether's screen (it was Noether's Zoom setting, and a zoom you had set there carries over); Computer view's work area in Cauchy (Handheld and Tablet already fill the window); the tutorials in Scientific; the code, console and trace table in Pseudocode & Python. You see the new size when you let go of the slider.
 
 Open **Customise colours** to change single colours: tap a colour swatch to choose from the palette, or enter a six-digit `#RRGGBB` value. Edits are remembered separately for each preset on this device. **Reset preset** restores the selected preset's defaults; **Cancel** discards the edits made in that dialog. Custom colours can reduce contrast, so check that text and controls remain easy to see.
 

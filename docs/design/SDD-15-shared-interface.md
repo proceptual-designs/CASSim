@@ -83,7 +83,7 @@ A setting appears in one place only. Remembered states:
 
 | Remembered per browser | Saved in the document | Not remembered |
 |---|---|---|
-| The theme and colour changes; Start in; which panels show (keypad, tutorials, sidebar), except on a phone; how the Nspire's centre key steers the pointer and whether a drag on a Graphs curve rewrites it; column splits and zoom; editor preferences; the calculator model; the Scientific app's TABLE extra and hyp names; tutorial progress and the topic the lesson list shows (SDD-17 section 16); the spare engine (Settings ▸ Spare engine, last in the dialog, in the apps with an engine worker: Noether and Cauchy; decision 0053) | Maths settings (angle, number mode, display format, the Scientific app's exact-surds extra); trace orientation; which page is open | Fullscreen; open menus; collapsed panes; a view chosen during a session |
+| The theme and colour changes; Start in; which panels show (keypad, tutorials, sidebar), except on a phone; how the Nspire's centre key steers the pointer and whether a drag on a Graphs curve rewrites it; column splits; the text size (Appearance, section 7.4); Avoid cutout (section 8.4); Turn with the phone; editor preferences; the calculator model; the Scientific app's TABLE extra and hyp names; tutorial progress and the topic the lesson list shows (SDD-17 section 16); the spare engine (Settings ▸ Spare engine, last in the dialog, in the apps with an engine worker: Noether and Cauchy; decision 0053) | Maths settings (angle, number mode, display format, the Scientific app's exact-surds extra); trace orientation; which page is open | Fullscreen; open menus; collapsed panes; a view chosen during a session |
 
 ## 7. Colour schemes
 
@@ -106,8 +106,20 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 
 1. **Theme:** a segmented choice, Dark | Light | High contrast.
 2. **The app's own look**, if it has one: Scientific's Calculator model drop-down, supplied by the app.
-3. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
-4. **Buttons:** [Reset preset] on the left; [Cancel] [Save] on the right (section 9.1). Changes preview live, and Cancel puts the previous look back.
+3. **Text size:** a slider from 50% to 200% in steps of 5%, its percent beside it (section 7.4). The app is drawn again at the new size when the slider is let go.
+4. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
+5. **Buttons:** [Reset preset] on the left; [Cancel] [Save] on the right (section 9.1). Changes preview live, and Cancel puts the previous look back.
+
+### 7.4 Text size (Simon, 2026-12-18)
+
+Text size (NFR-USE-003) is kept with the theme (`text_size` in `cassim.appearance`, absent until one is chosen) and is the same in every app. It replaced Noether's Settings ▸ Zoom (everything on screen), with the same range: a browser with a saved zoom other than 100% and no text size takes the zoom as its text size once, when Noether next starts (`App.adopt_zoom`); the System Settings keep their `zoom` field, now a copy of the text size. What each app makes larger:
+
+- **Noether:** everything on its screen, as Zoom did (the screen and keypad in every view; above 100% the window scrolls, and the full-screen layouts and the fold's split give way).
+- **Cauchy:** Computer view's text: the work area's entries and results, the entry line, the status bar, tables, the Graph Editor and graph labels. Handheld and Tablet draw the device at the scale that fits the window, and keep it.
+- **Scientific:** the Tutorials panel and box, and the key press history's note. The calculator already fills the window.
+- **Pseudocode & Python:** the code (and its line numbers, wrapping and trace band), the console and its input box, and the trace tables (their text, rows and default column widths, in call windows too).
+
+The CASSim and Doc menus, dialogs and Home stay at their size.
 
 ## 8. Views and screen sizes
 
@@ -127,7 +139,7 @@ All three views work by touch, mouse and keyboard. An app that cannot sensibly o
 |---|---|---|
 | Phone | Shorter side under 600 px | Handheld in portrait, Tablet in landscape (a calculator's Tablet view there is split, section 8.7). Computer view is greyed with the hint "Not on a phone". Optional chips hide. Margins are small. Which panels show is not saved. |
 | Narrow | Width under 900 px | Computer view stacks its columns, as in Handheld. |
-| Installed phone | `offers.installed` on a phone | Avoid cutout replaces Fullscreen. Kept upright unless Turn with the phone is on (section 8.4). |
+| Installed phone | `offers.installed` on a phone | Avoid cutout replaces Fullscreen, in every app and every view (section 8.4). Kept upright unless Turn with the phone is on (section 8.4). |
 
 The constants, the tests and the dialog width rule live in `cassim.app.sizes`. A dialog's content is `clamp(200, preferred, window − 128)` wide: an AlertDialog keeps 40 px either side and pads its content by 24 px, so a 360 px phone leaves 232 px.
 
@@ -144,6 +156,8 @@ On the first visit the screen size picks the view, and keeps picking it on resiz
 **A calculator starts in Tablet or Handheld (Simon, 2026-12-05).** The Nspire and the ClassPad open in Tablet view on a large window and in Handheld on a phone (Tablet on its side): Computer view does not look like the device a student practises on, so it opens only when chosen, from the CASSim menu for the session or, in the Nspire, by Settings ▸ Start in, whose first choice is now *By window size*. The Nspire tells a choice from the old default this way: its settings now keep `start_view` (null when not chosen); an older save has only `start_mode`, written with every setting and `computer` by default, so a saved `computer` there counts as not chosen, while `tablet` or `handheld` there was a choice. The Scientific app is different and keeps its views and default: it always shows the handheld, with the display and the key-press history beside it; its display goes beside its keys only by Settings ▸ Display beside the keys, on one body (section 8.7). Pseudocode & Python keeps Computer. The browser tests name the view in the address (`#/debug/computer`, `#/classpad/debug/handheld`, read by `cassim.app.sizes.route_view`) rather than relying on the window's size.
 
 **A phone's installed app stays upright (Simon, 2026-12-16; decision 0054).** On a phone (the screen's shorter side under 600 px, decided again on every resize, so a foldable is a phone folded and a tablet unfolded; a foldable half open splits the calculator, section 8.7), the installed app and a tab made fullscreen are locked to portrait, so they stay in Handheld view. In a browser tab the page cannot lock (Chrome refuses), so a phone on its side still shows Tablet view. **Turn with the phone**, a switch at the bottom of every app's CASSim Settings dialog (after Spare engine where that is shown), off by default, unlocks: the window turns and Tablet view shows in landscape, as before. Its line: "Off keeps the installed app upright on a phone. On lets it turn, with Tablet view in landscape." It is kept for every app (`cassim.turn_with_phone`) and applies at OK. It is greyed in the desktop app and where the window is not phone-sized (a tablet, an unfolded foldable, a Chromebook, a computer), where it changes nothing; it stays open in a phone's browser tab, so it can be set before installing. Tablets, Chromebooks, computers and Safari (which has no lock) are unchanged. The page does the locking (`ORIENTATION_SCRIPT` in `tools/publish.py`), the app sends the choice (`cassim.app.orientation`).
+
+**Avoid cutout, one choice for every app (Simon, 2026-12-18).** The installed app covers the whole screen of a phone, camera cutout and system bars' strips included: the page asks for it (`viewport-fit=cover` in `tools/publish.py`, the manifest's fullscreen display) and reports the strips as the CSS safe area (`offers.safe_area`). CASSim ▸ Avoid cutout, a ✓ item in place of Fullscreen in the View section of every app's CASSim menu, on an installed phone and in every view, chooses whether an app keeps clear of them. Off, the default, the app draws into the strips (its top bar moves up beside the camera); on, it pads its root by the safe area (Noether and Scientific their outer box, Cauchy round the device or the work area, its plan fitted to the room left, Pseudocode its page margin). It is kept for the browser (`cassim.avoid_cutout`, read with the appearance before an app's first layout; `cassim.app.cutout`), so a choice made in one app holds in the others and after a reload. Before 0.4.2 only Noether and Scientific had it, in Handheld view, for the session (nothing was saved, so nothing is carried over); Cauchy and Pseudocode showed a greyed Fullscreen there.
 
 ### 8.5 Back (Simon, 2026-12-15: layered)
 
