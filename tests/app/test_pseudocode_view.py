@@ -57,6 +57,11 @@ class DummyShell:
         self.home: Callable[[], None] | None = None
         self.notices: list[tuple[str, str]] = []
         self.confirmed: list[str] = []
+        self.avoid_cutout = False  # the shell's shared Avoid cutout (`cassim.app.cutout`)
+
+    def toggle_avoid_cutout(self) -> bool:
+        self.avoid_cutout = not self.avoid_cutout
+        return self.avoid_cutout
 
     def notice(self, title: str, message: str) -> None:
         self.notices.append((title, message))

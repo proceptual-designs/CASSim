@@ -35,7 +35,7 @@ APP = AppMenu(
     views=VIEWS,
     view="computer",
     panels=(Panel("keypad", "Keypad", shown=True),),
-    cutout=True,
+    avoid_cutout=False,
     shortcuts=True,
 )
 
@@ -115,13 +115,23 @@ def test_a_view_shortcut_is_shown_and_a_phone_greys_computer_view() -> None:
     assert view[1].enabled
 
 
-@pytest.mark.parametrize("cutout", [True, False])
-def test_an_installed_phone_has_avoid_cutout_in_place_of_fullscreen(cutout: bool) -> None:
-    app = AppMenu(views=VIEWS, view="handheld", phone=True, cutout=cutout)
+@pytest.mark.parametrize("avoid", [True, False])
+@pytest.mark.parametrize("shown", ["computer", "handheld"])
+def test_an_installed_phone_has_avoid_cutout_in_place_of_fullscreen(
+    avoid: bool, shown: str
+) -> None:
+    """FR-DEV-004: in every view, ✓ while the app keeps clear of the cutout (SDD-15 8.4)."""
+    app = AppMenu(views=VIEWS, view=shown, phone=True, avoid_cutout=avoid)
     (view, *_) = cassim_sections(BrowserOffers(installed=True, standalone=True), app)
-    assert (view[-1].label, view[-1].mark, view[-1].on) == ("Avoid cutout", "check", not cutout)
+    item = view[-1]
+    assert (item.label, item.action, item.mark) == ("Avoid cutout", "cutout", "check")
+    assert item.on is avoid
+    assert item.enabled
     (view, *_) = cassim_sections(BrowserOffers(), app)  # not installed: Fullscreen
     assert view[-1].label == "Fullscreen"
+    tablet = AppMenu(views=VIEWS, view=shown, phone=False, avoid_cutout=avoid)
+    (view, *_) = cassim_sections(BrowserOffers(installed=True, standalone=True), tablet)
+    assert view[-1].label == "Fullscreen"  # an installed tablet: no cutout item
 
 
 def test_the_installed_app_offers_uninstall_in_the_same_place() -> None:

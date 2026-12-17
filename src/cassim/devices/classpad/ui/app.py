@@ -51,7 +51,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim import devices
-from cassim.app import about, fold, sizes
+from cassim.app import about, cutout, fold, sizes
 from cassim.app import screen_form as form_view
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
@@ -687,6 +687,7 @@ class ClassPadApp:
         self.split_said = ""  # the last `CASSIM: SPLIT` line printed
         self.picked = False
         self.laid_out_segments: tuple[tuple[float, float, float, float], ...] = ()
+        self.laid_out_insets: tuple[float, float, float, float] = cutout.NO_INSETS
         # Where the soft keyboard goes when open (for the session), and whether the layout has
         # room for it by the keys (`skin.keyboard_room`, "" for none: it is on the screen)
         self.keyboard_place = ON_SCREEN
@@ -704,6 +705,7 @@ class ClassPadApp:
                 picked=self.picked,
             )
         self.laid_out_segments = self.offers.segments
+        self.laid_out_insets = self._insets()
         self.device = self.view != sizes.COMPUTER
         self.split = self.find_split() if self.device else None
         self.segment = self.find_segment() if self.device and self.split is None else None
@@ -734,18 +736,49 @@ class ClassPadApp:
             view=sizes.TABLET if self.tutorials.on else self.view,
             keys_ratio=skin.SPLIT_KEYS_W / skin.SPLIT_KEYS_H,
             margin=skin.PHONE_MARGIN,
+            insets=self._insets(),
         )
 
     def _device_padding(self) -> ft.Padding | float:
         """Round the device in Handheld and Tablet view: a margin, and in Handheld view on a
         foldable the rest of the page outside its one segment, left bare."""
         margin = skin.PHONE_MARGIN if self.plan.menus_on_device else skin.MARGIN
-        if self.segment is None or not self.page.width or not self.page.height:
-            return margin
-        top, right, bottom, left = fold.outside(self.segment, self.page.width, self.page.height)
+        top, right, bottom, left = self._insets()
+        if self.segment is not None and self.page.width and self.page.height:
+            top, right, bottom, left = fold.widest(
+                (top, right, bottom, left),
+                fold.outside(self.segment, self.page.width, self.page.height),
+            )
         return ft.Padding.only(
             top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
         )
+
+    def _insets(self) -> tuple[float, float, float, float]:
+        """The safe area kept clear on an installed phone with Avoid cutout on (one choice for
+        every app: `cassim.app.cutout`); none otherwise, and the app draws into the strips."""
+        return cutout.insets(self.shell, phone=sizes.page_is_phone(self.page))
+
+    def _padded(self, margin: float) -> ft.Padding:
+        """`margin` round the root, outside the safe area kept clear."""
+        top, right, bottom, left = self._insets()
+        return ft.Padding.only(
+            top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
+        )
+
+    def _page_room(self) -> tuple[float | None, float | None]:
+        """The page's width and height, less the safe area kept clear."""
+        top, right, bottom, left = self._insets()
+        width, height = self.page.width, self.page.height
+        return (
+            max(1.0, width - left - right) if width else width,
+            max(1.0, height - top - bottom) if height else height,
+        )
+
+    def toggle_cutout(self) -> None:
+        """CASSim > Avoid cutout, on an installed phone: clear of the camera cutout, or under
+        it again."""
+        self.shell.toggle_avoid_cutout()
+        self._relayout()
 
     def find_segment(self) -> fold.Rect | None:
         """Handheld view on a foldable: the one segment the device is drawn in, sized to it as
@@ -812,7 +845,7 @@ class ClassPadApp:
             ft.Container(width=split.gap) if split.side_by_side else ft.Container(height=split.gap)
         )
         parts: list[ft.Control] = [self.split_screen, gap, self.split_keys]
-        self.root.padding = 0
+        self.root.padding = self._padded(0)
         self.root.content = (
             ft.Row(parts, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)
             if split.side_by_side
@@ -826,6 +859,7 @@ class ClassPadApp:
         width, height = self.page.width, self.page.height
         if self.segment is not None:  # Handheld view in one segment of a foldable
             return self.segment[2], self.segment[3]
+        width, height = self._page_room()
         lesson = self.tutorials
         if not lesson.on:
             return width, height
@@ -903,7 +937,7 @@ class ClassPadApp:
             return False  # a split is laid out again (`_arrange_split`)
         if self.segment is not None or self.find_segment() is not None:
             return False  # so is Handheld view in one segment of a foldable
-        new = skin.plan(self.view, self.page.width, self.page.height, touch=self.offers.touch)
+        new = skin.plan(self.view, *self._page_room(), touch=self.offers.touch)
         shape = (new.side_by_side, new.menus_on_device, new.scrolls, self.offers.touch)
         built = (old.side_by_side, old.menus_on_device, old.scrolls, self.laid_out_for_touch)
         if shape != built or not fits(old.scale, new.scale):
@@ -968,7 +1002,7 @@ class ClassPadApp:
         parts: list[ft.Control] = [self.screen_column]
         if self.keypad_shown:
             parts.append(keys)
-        self.root.padding = 8
+        self.root.padding = self._padded(8)
         self.root.content = ft.Row(
             parts, spacing=16, expand=True, vertical_alignment=ft.CrossAxisAlignment.START
         )
@@ -4076,7 +4110,11 @@ class ClassPadApp:
         keys), and Install or an update in the CASSim menu. The layout changes only for a
         finger; the menu is redrawn for the rest."""
         offers = self.offers
-        if offers.touch != self.laid_out_for_touch or offers.segments != self.laid_out_segments:
+        if (
+            offers.touch != self.laid_out_for_touch
+            or offers.segments != self.laid_out_segments
+            or self._insets() != self.laid_out_insets  # Avoid cutout on: the safe area changed
+        ):
             self._relayout()  # a fold can change the segments with no resize
             return
         self.refresh_cassim_menu()
@@ -4103,6 +4141,7 @@ class ClassPadApp:
             view=self.view,
             panels=(keypad, Panel("tutorials", "Tutorials", shown=self.tutorials.on)),
             phone=sizes.page_is_phone(self.page),
+            avoid_cutout=cutout.avoiding(self.shell),
             settings=hasattr(self.shell, "spare_field") or hasattr(self.shell, "turn_field"),
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
@@ -4115,6 +4154,7 @@ class ClassPadApp:
             "settings": self.open_settings,
             "panel:keypad": self.toggle_keypad,
             "panel:tutorials": self.tutorials.toggle,
+            "cutout": self.toggle_cutout,
         }
         if action.startswith("view:"):
             self.picked = True  # a foldable's split gives way to it (`cassim.app.fold`)

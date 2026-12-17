@@ -19,6 +19,7 @@ import flet.canvas as cv
 import pytest
 
 from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
+from cassim.app.cutout import CUTOUT_KEY
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import DIALOG_MARGIN
 from cassim.app.theme import THEMES, contrast
@@ -94,6 +95,12 @@ class FakeShell:
         self.shared: dict[str, str] = {}  # shell-wide keys, such as the shared theme
         self.appearance = Appearance()
         self.appearance_saved = False
+        self.avoid_cutout = False  # the shell's shared Avoid cutout (`cassim.app.cutout`)
+
+    def toggle_avoid_cutout(self) -> bool:
+        self.avoid_cutout = not self.avoid_cutout
+        self.shared[CUTOUT_KEY] = "on" if self.avoid_cutout else "off"
+        return self.avoid_cutout
 
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
@@ -842,12 +849,14 @@ def test_an_installed_phone_can_avoid_the_cutout() -> None:
     assert menu_item(app, "Fullscreen") is not None
     shell.offers = BrowserOffers(installed=True, safe_area=(40, 0, 20, 0))
     app.on_bridge()
+    assert not shell.avoid_cutout  # the shared choice: drawn under the cutout by default
     item = menu_item(app, "Avoid cutout")
     assert item is not None
     assert mark(item) == ""
     assert app.root.padding.top == 0
     item.on_click(None)
     assert mark(menu_item(app, "Avoid cutout")) == "✓"
+    assert shell.avoid_cutout
     assert app.root.padding.top == 40
     assert app.root.padding.bottom == 20
     page.drop_tasks()

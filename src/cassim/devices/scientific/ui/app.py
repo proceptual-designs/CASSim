@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim import devices
-from cassim.app import about, fold
+from cassim.app import about, cutout, fold
 from cassim.app import tutorials_panel as lesson_box
 from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
 from cassim.app.cassim_menu import (
@@ -34,6 +34,7 @@ from cassim.app.cassim_menu import (
     menu_bar_controls,
     menu_over,
 )
+from cassim.app.cutout import avoiding
 from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
@@ -301,7 +302,6 @@ class ScientificApp:
         self.beside_choice = AUTOMATIC  # Settings > Display beside the keys
         self.landscape: bool | None = None  # the window's shape at the last resize
         self.stretch = 1.0  # the keys' height over their width's, above 1 on a tall phone
-        self.use_cutout = True  # an installed phone draws under its camera cutout unless avoided
         self.doc_name = "Untitled"
         self.saved = SavedDocuments(
             self.page,
@@ -1563,7 +1563,7 @@ class ScientificApp:
                 ),
             ),
             phone=self.phone,
-            cutout=self.use_cutout,
+            avoid_cutout=avoiding(self.shell),
             shortcuts=True,
         )
 
@@ -1619,15 +1619,13 @@ class ScientificApp:
         self.fit()
 
     def _safe_area(self) -> tuple[float, float, float, float]:
-        """The inset kept clear of a phone's camera cutout, when the user asks for it (installed
-        app only, as in the Nspire app)."""
-        offers = getattr(self.shell, "offers", None)
-        if offers is not None and self.phone and offers.installed and not self.use_cutout:
-            return offers.safe_area
-        return (0.0, 0.0, 0.0, 0.0)
+        """The inset kept clear of a phone's camera cutout, with Avoid cutout on (installed app
+        only; one choice for every app: `cassim.app.cutout`)."""
+        return cutout.insets(self.shell, phone=self.phone)
 
     def toggle_cutout(self) -> None:
-        self.use_cutout = not self.use_cutout
+        self.shell.toggle_avoid_cutout()
+        self.refresh_cassim_menu()
         self.fit()
 
     def fit(self) -> None:

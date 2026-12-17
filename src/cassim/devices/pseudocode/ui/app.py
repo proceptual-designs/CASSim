@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, cast
 
 import flet as ft
 
-from cassim.app import about
+from cassim.app import about, cutout
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, fill_cassim_menu
 from cassim.app.keyboard import key_name
@@ -233,6 +233,7 @@ POLYNOMIAL_NEWTON = (
 TYPING_AID_PAUSE = 0.5
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
+PAGE_MARGIN = 8  # round the page, outside the safe area an installed phone may keep clear
 # Width the editor keeps from its text: content padding (8 each side) and Flutter's text
 # cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
 # gap Flutter keeps before the cursor (RenderEditable's caret margin is the cursor width + 1).
@@ -325,6 +326,7 @@ class CodeApp:
     def __init__(self, shell: Shell) -> None:  # noqa: PLR0915
         self.shell = shell
         self.page = shell.page
+        self.laid_out_insets: tuple[float, float, float, float] = cutout.NO_INSETS
         shell.changed = self.on_bridge
         self.saved = SavedDocuments(
             self.page,
@@ -729,7 +731,7 @@ class CodeApp:
         self.view = starting_view(self.page.width, self.page.height, self.start_view)
         self.landscape = is_landscape(self.page.width, self.page.height)
         self.page.title = f"{about.product_name()} Pseudocode & Python"
-        self.page.padding = 8
+        self.apply_insets()
         self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
         self.page.add(self.root)
@@ -848,7 +850,39 @@ class CodeApp:
         return hasattr(js, "document")
 
     def on_bridge(self) -> None:
-        """The page reported a change (an update, installing, going offline)."""
+        """The page reported a change (an update, installing, going offline, the safe area)."""
+        self.refresh_cassim_menu()
+        _safe_update(self.cassim_menu)
+        if self.insets() != self.laid_out_insets:  # Avoid cutout on: the safe area changed
+            self.apply_insets()
+            self.arrange()
+
+    def insets(self) -> tuple[float, float, float, float]:
+        """The safe area kept clear on an installed phone with Avoid cutout on (one choice for
+        every app: `cassim.app.cutout`); none otherwise, and the app draws into the strips."""
+        return cutout.insets(self.shell, phone=page_is_phone(self.page))
+
+    def apply_insets(self) -> None:
+        """The page's margin, outside the safe area kept clear."""
+        top, right, bottom, left = self.laid_out_insets = self.insets()
+        self.page.padding = ft.Padding.only(
+            top=PAGE_MARGIN + top,
+            right=PAGE_MARGIN + right,
+            bottom=PAGE_MARGIN + bottom,
+            left=PAGE_MARGIN + left,
+        )
+
+    def room_width(self) -> float:
+        """The page's width less the safe area kept clear (1000 before it is known)."""
+        _, right, _, left = self.laid_out_insets
+        return max(1.0, (getattr(self.page, "width", 1000) or 1000) - left - right)
+
+    def toggle_cutout(self) -> None:
+        """CASSim > Avoid cutout, on an installed phone: clear of the camera cutout, or under
+        it again."""
+        self.shell.toggle_avoid_cutout()
+        self.apply_insets()
+        self.arrange()
         self.refresh_cassim_menu()
         _safe_update(self.cassim_menu)
 
@@ -863,6 +897,7 @@ class CodeApp:
             views=STANDARD_VIEWS,
             view=self.view,
             phone=page_is_phone(self.page),
+            avoid_cutout=cutout.avoiding(self.shell),
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -872,6 +907,7 @@ class CodeApp:
             "home": self.home,
             "settings": self.open_settings,
             "appearance": self.open_appearance,
+            "cutout": self.toggle_cutout,
             **{f"view:{view}": lambda view=view: self.set_view(view) for view in VIEWS},
         }
         if action in own:
@@ -1731,11 +1767,12 @@ window.CASSimTypingAids = function(editor, change) {
         host = js.document.getElementById("cassim-codemirror")
         if not host:
             return
-        width = self.page.width or 1000
+        width = self.room_width()
+        _, _, _, inset = self.laid_out_insets
         editor_height = 0 if self.editor_pane.collapsed else self.editor_pane.height - 58
         host.style.display = "none" if self.editor_pane.collapsed else "block"
-        host.style.top = "58px"
-        host.style.left = "16px"
+        host.style.top = f"{58 + self.laid_out_insets[0]}px"
+        host.style.left = f"{16 + inset}px"
         if self.stacked(width):
             host.style.width = f"{max(1, width - 32)}px"
         else:
@@ -1745,7 +1782,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.cm.refresh()
 
     def arrange(self) -> None:
-        width = getattr(self.page, "width", 1000) or 1000
+        width = self.room_width()
         left = ft.Column(
             [self.editor_pane.container, self.console_pane.container],
             expand=not self.stacked(width),
@@ -1829,7 +1866,7 @@ window.CASSimTypingAids = function(editor, change) {
     def resize_columns(self, event: ft.DragUpdateEvent) -> None:
         if event.global_delta is None or self.left_host is None:
             return
-        width = max(640, (getattr(self.page, "width", 1000) or 1000) - 28)
+        width = max(640, self.room_width() - 28)
         self.column_split = min(
             0.72,
             max(0.28, self.column_split + event.global_delta.x / width),

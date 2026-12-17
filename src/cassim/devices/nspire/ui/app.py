@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 import flet as ft
 
 from cassim import devices
-from cassim.app import about, fold
+from cassim.app import about, cutout, fold
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import (
     MARKS,
@@ -28,6 +28,7 @@ from cassim.app.cassim_menu import (
     cassim_sections,
     needs_attention_tooltip,
 )
+from cassim.app.cutout import avoiding
 from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import (
     ARROW_KEYS,
@@ -182,13 +183,13 @@ def nspire_menu(
     *,
     view: Mode,
     phone: bool = False,
-    use_cutout: bool = True,
+    avoid_cutout: bool = False,
     home: bool = False,
     shown: Collection[str] = (),
 ) -> AppMenu:
     """What the Nspire puts in the CASSim menu: its three views, the Keypad (a panel only in
     Computer view; Tablet and Handheld always have it), Tutorials (with it on, only Handheld
-    view: SDD-17 section 14), and the cutout on an installed phone."""
+    view: SDD-17 section 14), and Avoid cutout on an installed phone (in every view)."""
     handheld = view.device
     keypad, tutorials = "keypad" in shown, "tutorials" in shown  # the panels that are on
     return AppMenu(
@@ -207,7 +208,7 @@ def nspire_menu(
         ),
         only_view=Mode.HANDHELD.value if tutorials else "",
         phone=phone,
-        cutout=use_cutout if handheld else None,
+        avoid_cutout=avoid_cutout,
     )
 
 
@@ -263,7 +264,6 @@ class App:
         # or pinch steps only add up
         self.resizing = self.plot_queued = self.settling = False
         self.first_visit = False  # nothing saved yet: the window size picks the mode
-        self.use_cutout = True
         self.starting = False  # loading the autosave through a remote engine
         self.sheet_file_busy = False
         self.theme = shell.theme
@@ -1253,8 +1253,9 @@ class App:
         self.shell.install()
 
     def toggle_cutout(self) -> None:
-        """CASSim > Avoid cutout, on an installed phone: draw clear of the camera cutout."""
-        self.use_cutout = not self.use_cutout
+        """CASSim > Avoid cutout, on an installed phone: draw clear of the camera cutout, or
+        under it again (one choice for every app, kept by the shell: `cassim.app.cutout`)."""
+        self.shell.toggle_avoid_cutout()
         self.arrange()
         self.refresh()
 
@@ -1291,7 +1292,7 @@ class App:
                 nspire_menu(
                     view=self.state.mode,
                     phone=self.phone,
-                    use_cutout=self.use_cutout,
+                    avoid_cutout=avoiding(self.shell),
                     home=self.shell.home is not None,
                     shown=[
                         name
@@ -1834,11 +1835,7 @@ class App:
     ) -> tuple[float | None, float | None]:
         """Set the outer padding and return the viewport inside the selected safe area (and,
         in Handheld view on a foldable, inside its one segment: `cassim.app.fold`)."""
-        top, right, bottom, left = (
-            self.shell.offers.safe_area
-            if self.phone and self.shell.offers.installed and not self.use_cutout
-            else (0, 0, 0, 0)
-        )
+        top, right, bottom, left = cutout.insets(self.shell, phone=self.phone)
         if self.segment is not None and self.page.width and self.page.height:
             top, right, bottom, left = fold.widest(
                 (top, right, bottom, left),
@@ -1903,11 +1900,8 @@ class App:
             print(f"CASSIM: SPLIT {said}", flush=True)
 
     def _insets(self, *, phone: bool) -> tuple[float, float, float, float]:
-        """The safe area kept clear: a phone's installed app, unless Avoid cutout is off."""
-        offers = self.shell.offers
-        if phone and offers.installed and not self.use_cutout:
-            return offers.safe_area
-        return (0.0, 0.0, 0.0, 0.0)
+        """The safe area kept clear: a phone's installed app, with Avoid cutout on."""
+        return cutout.insets(self.shell, phone=phone)
 
     def find_split(self, *, phone: bool) -> fold.Split | None:
         """The screen and the keys apart (SDD-15 section 8.7): either side of a foldable's
