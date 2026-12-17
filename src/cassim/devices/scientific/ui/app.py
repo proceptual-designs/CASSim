@@ -146,6 +146,13 @@ READABLE = 400.0
 MOST_ROWS = 2
 OVER_MARGIN = 4.0  # px between the box and the window's edge, as the calculator's
 HANDHELD_BESIDE = 760.0  # px of window width from which Handheld view has the tutorials beside
+# The button that shows the menu bar again while it is hidden: 6 px in from the window's top
+# right corner, and a Material icon button takes 48 px with its tap target. The box over the
+# calculator and its tab start below it, so it covers neither the tab's Next key nor the box's
+# Hide button (2026-12-17 review)
+RESTORE_INSET = 6.0
+RESTORE_FOOT = RESTORE_INSET + 48.0
+TAB_RISE = 6.0  # px the tab over the calculator sits above the box's top (`_draw_box`)
 
 
 def display_beside(choice: str, view: str, stacked_key: float) -> bool:
@@ -453,8 +460,8 @@ class ScientificApp:
                 tooltip="Show the menu bar (Esc)",
                 on_click=lambda _: self.toggle_menu_bar(),
             ),
-            top=6,
-            right=6,
+            top=RESTORE_INSET,
+            right=RESTORE_INSET,
             visible=False,
         )
         self.calculator = ft.Container()
@@ -1611,6 +1618,7 @@ class ScientificApp:
         """Scale the calculator so all of it fits the window (FR-FX-DSP-001). On a phone it fills
         the width and its keys grow to use the height, unless the tutorials are open below it."""
         area = self._place()
+        was_over = self.over
         # Handheld view: the tutorials beside the calculator in a window of at least
         # `HANDHELD_BESIDE` px, as Noether's and Cauchy's are; on a phone or in a narrower
         # window, in the box over it (Simon, 2026-12-17)
@@ -1649,7 +1657,10 @@ class ScientificApp:
             spare = room - self.layout_height() * scale
             stretch = min(MAX_STRETCH, 1 + max(0.0, spare) / (self.key_height() * scale))
         changed = abs(scale - self.scale) > 0.02 or abs(stretch - self.stretch) > 0.02  # noqa: PLR2004
-        reshaped = self.built_beside or area != self.laid_area  # built again, not scaled
+        # built again, not scaled; so too when the lessons move into the box over the calculator
+        # or out of it, which only a full redraw (`refresh`) fills and shows (2026-12-17 review:
+        # a resize across `HANDHELD_BESIDE` left the box empty, or the panel hidden)
+        reshaped = self.built_beside or area != self.laid_area or self.over != was_over
         changed = changed or reshaped
         self.fitted = not reshaped and self._refit(scale, stretch)
         self.laid_area = area
@@ -1703,7 +1714,9 @@ class ScientificApp:
         self.body.controls = [self.calculator_box.control]
         self.body.wrap = True
         self.body.spacing = BODY_GAP
-        top = (BAR_HEIGHT if self.menu_visible else 0) + (2 if phone else 12)  # the body's padding
+        # below the menu bar, or below the button that brings it back; then the body's padding
+        clear = BAR_HEIGHT if self.menu_visible else RESTORE_FOOT + TAB_RISE
+        top = clear + (2 if phone else 12)
         across = min(width - 2 * OVER_MARGIN, BASE_WIDTH * self.scale)
         frame = self.lesson_box
         frame.place(
@@ -2306,7 +2319,7 @@ class ScientificApp:
         # a little over the menu bar's edge so it clears the display's top line on a small
         # phone: at the box's foot, where the shared box puts it, it hid log and ln (a 412 by
         # 915 window, 2026-12-17); every key and the display's answer line stay in view
-        frame.tab.top = max(0.0, frame.inset[0] - 6)
+        frame.tab.top = max(0.0, frame.inset[0] - TAB_RISE)
         # In the Scientific app's own colours, as its panel elsewhere, the tab edged in the glow's
         frame.box.bgcolor = frame.tab.bgcolor = skin.panel
         frame.box.border = ft.Border.all(1, skin.panel_edge)
