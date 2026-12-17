@@ -66,6 +66,7 @@ from this map:
 | `core/` maths, parser, formatting, settings | matching `tests/unit/` file | corpus replay, plus flows when the public Session behaviour changes |
 | `device/` or a Nspire page model | matching `tests/device/` file | `tests/flows/` and the matching browser flow/page |
 | `app/` (shared) | matching `tests/app/` file | matching `tests/e2e/` file; all e2e for shared shell or startup work |
+| Tutorials (`app/tutorials_panel.py`, a device's lessons) | `tests/app/test_tutorials_panel.py` and the device's lesson tests (`tests/devices/<name>/`) | `tests/e2e/test_lessons_browser.py` (Noether's lessons started on a phone with the browser slowed, as a phone is; in CI's list) |
 | `doc/`, autosave or storage | matching app/device document tests | autosave/reload e2e and relevant PWA/offline e2e |
 | `sheet/`, `graph/` or `stats/` | matching unit and device tests | corresponding sheet/statistics browser test when rendering or controls change |
 | `runtime/` | matching `tests/runtime/` file | browser coverage when the Code UI is involved |

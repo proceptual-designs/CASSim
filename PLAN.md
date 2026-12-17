@@ -1,9 +1,14 @@
 # CASSim — plan and architecture (draft for review)
 
 A static, installable (PWA) family of browser apps for calculators and programming:
-Nspire and Pseudocode & Python are the current devices, with ClassPad, Prime and later devices able
-to join the same shell as plug-ins. Device engines run client-side via Pyodide where needed and the
-UI is built with Flet. Draft v0.5, 2026-11-19.
+Noether (the Nspire), Cauchy (the ClassPad), Pseudocode & Python and Scientific are the current
+devices, with Pascal (the Prime) and later devices able to join the same shell as plug-ins. Device
+engines run client-side via Pyodide where needed and the UI is built with Flet. Draft v0.5,
+2026-11-19.
+
+**Releases (2026-12-17).** The latest release is **0.4.1** (2026-12-17), after 0.4.0 the same day;
+the stable sites (cassim.app and the single-app sites) deploy from the `release` branch and
+beta.cassim.app from `main` (section 14). What each release brought is in `docs/wiki/Roadmap.md`.
 
 **Requirements live in `docs/SRS.md` (draft 0.9; every question is answered except Q17, Q18, Q19 and Q22, which concern ClassPad and HP Prime, and Q21, which is partly answered).** This plan is the architecture and milestone view; where the two disagree, the SRS wins for *what*, this file for *how and when*. CASSim is a **simulator, not a hardware emulation**, released under the **MIT licence** (decision 0042).
 
@@ -92,8 +97,13 @@ cassim/
                             fold.py (a foldable's screen and keys either side of the fold, Handheld view in
                             one segment, and a phone on its side split the same way, SDD-15 8.7);
                             web.py (the engine worker, the page's bridge, IndexedDB); spare_engine.py (whether a spare
-                            engine is kept, and the swap on Cancel, decision 0053); about.py, theme.py,
-                            keyboard.py, assets
+                            engine is kept, and the swap on Cancel, decision 0053); worker_script.py (the
+                            engine worker's script, readable by tests); cassim_menu.py (the CASSim menu,
+                            SDD-15 4); appearance.py (the shared theme and its dialog, SDD-15 7);
+                            scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
+                            triangle, FR-CALC-007); press.py (taps that never take the focus);
+                            context_menu.py, repaint.py; flet_events.py (mends Flet event fields the
+                            web client names differently); about.py, theme.py, keyboard.py, assets
   src/cassim/devices/        one plug-in package per calculator (decision 0032): the Device interface, the table of sites,
                             load(id). A device never imports another device, and imports without Flet
     classpad/               DEVICE (M8; in the all-in-one bundle from 0.3.0); dialect/ (syntax, conventions,
@@ -298,6 +308,8 @@ Sizes are rough effort (S ≈ days, M ≈ 1–2 weeks, L ≈ several weeks). Eac
 
 **M2 — GUI shell: keyboard, pages, settings (L)**
 
+**Status (2026-12-17):** 0.4.1 is on the stable sites. Since 0.2.2 a phone gets Back that closes the topmost thing (SDD-15 8.5), the installed app upright unless Turn with the phone is on (decision 0054), a scaled calculator for a small resize (8.6), the screen and keys side by side on a foldable or a phone on its side (8.7), and Safari's install steps from CASSim ▸ Install. The open items below still stand.
+
 **Status (2026-11-30):** built and released; not closed. Version 0.2.2 is on the testing and stable sites under the MIT licence (decision 0042), with the shared CASSim interface (SDD-15) and Computer, Tablet and Handheld views in all three apps. Tablet mode, listed below as having no code, now exists. Chrome on a Pixel 6 has been driven by hand and by script (`docs/testing/pixel-6-results.md`). Still open: Safari (macOS, iPhone, iPad), a Chromebook and a headed Edge run have not been done (`docs/testing/browsers.md`); typed characters on keyboard layouts other than US; the Notes page is a stub.
 
 **Status (2026-11-12):** 2a to 2h, the 2d editor completion and the exam-style flows are merged. M2 is not closed, but nothing left can be done without a device or a decision.
@@ -461,7 +473,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - **Sequence (2026-12-14):** the Sequence app (`devices/classpad/sequence_editor.py`, `ui/sequence_view.py`): the Recursive tab's three lines in Type's four kinds with their first terms, the Explicit tab, EXE storing and ticking a line, Sequence Table Input, the ordered pair table and the four check tables (arithmetic, geometric, progression of difference, Fibonacci), and the Connect and G-Plot graphs. A formula is compiled on the engine in n and its six terms (`graph_compile`'s `second` takes several names; `math_source.compile_many_source`), so the table is worked out in the UI in floats (emulator rows AK). Σdisplay's running sums followed (2026-12-15, ClassPad check 5 AK4). Not built: the cobweb diagram, Set Sequence, Table to List, Link Trace; the RUN window is Main.
 - **Spreadsheet (2026-12-14):** the Spreadsheet app (`devices/classpad/spreadsheet.py`, `ui/spreadsheet_view.py`): 64 columns by 999 rows drawn as a scene, the edit box with ✓ and ✗, text and calculation cells, `=` formulas with relative, absolute and mixed references and ranges (read down each column), recalculation in dependency order with `#ERR` for errors and loops, the cell functions (`row`, `col`, `count` here; `cellif` as the engine's `when`), Cut, Copy and Paste moving relative references, Fill Range, Fill Sequence, Delete Cells, Goto Cell and Select Range, and the cells in the document (emulator rows AL). Each worked-out cell is one engine evaluation with its references replaced by values. Then (2026-12-14) its graphs and Calc statistics (`devices/classpad/sheet_graph.py`): Graph's Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker of the selection by column or by row, in a window under the sheet (Statistics' `statgraph` draws all but Column, Bar and Pie), and Calc's One-Variable, Two-Variable and regressions on the selected columns, a regression drawn over the scatter (emulator rows AM). Next: the stacked graphs, Calc's tests and the result output.
 - **Financial (2026-12-15):** the Financial app (`devices/classpad/financial.py`, `ui/financial_view.py`): the list of calculations, then a page for each one chosen from Calc(1) or Calc(2) (Simple and Compound Interest, Cash Flow, Amortization, Interest Conversion, Cost/Sell/Margin, Day Count, Depreciation; Break-Even, Margin of Safety, the leverages, Quantity Conversion), boxes worked out from the others by the guide's formulas, common boxes carried to the next page, each page's Format and Help tabs, Financial Format, Edit's page commands, and the pages in the document; Action and Interactive ▸ Financial type the same calculations as Main commands (`dialect/finance.py`). Then ClassPad check 5 (rows AO) set the menu window and the Format and Help panes. Not built: Bond Calculation, and the odd period's effect when N is worked out.
-- **Release 2 built (2026-12-15):** Statistics, Sequence, Spreadsheet and Financial are all on `main` (the testing site's build; batch 2026-12-15 took the first of them there), with ClassPad check 5's fixes and twelve lessons in them (54 ClassPad lessons in all, SDD-17 section 8.2). They reach the stable site with the next release.
+- **Release 2 built (2026-12-15):** Statistics, Sequence, Spreadsheet and Financial are all on `main` (the testing site's build; batch 2026-12-15 took the first of them there), with ClassPad check 5's fixes and twelve lessons in them (54 ClassPad lessons in all, SDD-17 section 8.2). Released in 0.4.0 (2026-12-17).
 - **2D input (2026-12-04):** Main's entry line is the shared maths editor with the ClassPad's template keys (`devices/classpad/entry.py`), the Line key choosing line input; a dialect can give a template kind its own line form (`device/templates.py` `register`, `using`). Entries are still kept as line text. SDD-16 section 4.3 has the details and what is still a guess.
 - 8c Model decided (fx-CP400). The first corpus in `corpus/classpad/` comes from the user's guide and from generic cases shaped on the ClassPad activity books, with provenance `manual` or `inferred`, before code is written. The emulator check comes later: record its licence terms first (NFR-LEG-006), then upgrade cases to `simulator`. Nothing is assumed to behave like the Nspire.
 - 8d Dialect, settings presets and display conventions from the corpus; Tier 1 catalogue (VCE core) first, tiers as in M1d.
@@ -576,7 +588,7 @@ table, `cassim.sites`, and `.github/workflows/deploy.yml` builds and deploys fro
 |---|---|---|---|
 | <https://cassim.app/> | stable, every app | `cassim` | a push to the `release` branch, or a manual run with target `stable` |
 | <https://beta.cassim.app/> | testing (beta), every app | `cassim-beta` | a push to `main` that changes the app, or a manual run |
-| `nspire.`, `classpad.`, `pseudo.`, `scientific.cassim.app` | each app alone | `cassim-<name>` | with stable (section 15.1) |
+| `noether.`, `cauchy.`, `pseudo.`, `scientific.cassim.app` (decision 0048) | each app alone | `cassim-<name>` | with stable (section 15.1) |
 | <https://help.cassim.app/> | the help pages | `cassim-help` | a push to `main` that changes `docs/wiki/`, its tool or the table |
 
 Notes:
@@ -587,14 +599,14 @@ Notes:
 4. **Releasing.** `main` is the testing channel and `release` the stable one (2026-11-29, as in Kinemat). Releases are small and frequent (decision 0043): a `Release X.Y.Z` commit bumps the version as the batch PR's last commit, then `git push origin main:release`; the Deploy workflow deploys the stable sites, tags the release and publishes its notes. Home and About show `<version> · <build date> · <commit>`. The steps are in the README (Publishing).
 5. **Previews.** `uv run --group web python -m tools.preview` uploads the working copy as a preview version of the beta Worker, at `https://<branch>-cassim-beta.<account>.workers.dev/`, for checking on a phone or tablet. It deploys nothing and uses no GitHub Actions minutes; beta.cassim.app is the preview of `main`.
 6. **Rollback.** A manual Deploy run with target `stable` and `ref` an earlier tag from v0.3.0 on rebuilds that release (older tags built Pages sites); `wrangler rollback` on a Worker returns to one of its last 100 versions at once.
-7. **Verified.** The Pages workflow deployed the testing site and the help pages on 2026-11-13. The Workers deploys are checked when the first batch with decision 0043 merges.
+7. **Verified.** The Pages workflow deployed the testing site and the help pages on 2026-11-13. The Workers sites have deployed from the workflow since then: beta.cassim.app and the help pages on each batch merge, and the stable sites for each release from 0.3.0 to 0.4.1 (2026-12-17).
 
 ## 15. Pluggable devices and separate bundles (decided 2026-11-13)
 
 Simon's direction, now implemented: cassim.app (stable) and
 beta.cassim.app (testing) are **all-in-one** apps that always open to a Home chooser.
-Nspire, Pseudocode & Python and Scientific are enabled; ClassPad, Prime and later devices remain
-visible in Home when not built. Home renders before a device UI loads. Each built device can also be
+Noether (Nspire), Cauchy (ClassPad, from 0.3.0), Pseudocode & Python and Scientific are enabled;
+Pascal (Prime) and later devices remain visible in Home when not built. Home renders before a device UI loads. Each built device can also be
 published as its own **bundle** on its own site, so someone who needs one device downloads only that
 one. The Nspire bundle's cold start is still dominated by Pyodide, SymPy and the Flet app; the
 pseudocode bundle does not need SymPy. Requirements: FR-PROF-001 to FR-PROF-018 and FR-RUN-009 in
@@ -640,10 +652,10 @@ Steps 1 to 3 are milestone M2x and come **before M3** (decided 2026-11-13), whil
 
 1. ADR on the device interface and bundle format: `docs/decisions/0032` (written 2026-11-13). It replaces the ADR planned for 8a, and splits step 2 into three PRs: `doc/` and registered page types; `devices/nspire/` with the profile data and the Calculator page model; the shell and `devices/nspire/ui/`. Its item 7 leaves the split of `core/` to M8a (agreed 2026-11-13).
 2. Move the Nspire into `devices/nspire/` behind the interface, together with decision 0031's A4 (the document model moves to `doc/`, page types are registered). Gate: every corpus case replays unchanged, the e2e suite passes, and coverage targets hold.
-3. Bundle-aware `tools.publish`, the `tin` bundle and its site, and download-size reporting. **Steps 1 to 3 done 2026-11-13** (decision 0032). `cassim-tin` gets its first content at the next release. The `tin` and `all` bundles are the same size today (90 MB, of which Flutter 57, Pyodide 16, the engine archive 11 and the app archive 2); the sizes differ once a second device is built. From 2026-12-03 the build deletes what a CanvasKit site never loads (Flutter's other renderers, symbol files, Pyodide's launchers: 35 MB) and ships openpyxl only with the Nspire: all 60 MB, tin 59, cp 58, sci 48, pseudo 48. Flutter (23) and Pyodide (14) are the same in every site; SymPy is in tin, cp and all only.
+3. Bundle-aware `tools.publish`, the `tin` bundle and its site, and download-size reporting. **Steps 1 to 3 done 2026-11-13** (decision 0032). `cassim-tin` gets its first content at the next release (it is `cassim-noether` since decision 0048). The `tin` and `all` bundles are the same size today (90 MB, of which Flutter 57, Pyodide 16, the engine archive 11 and the app archive 2); the sizes differ once a second device is built. From 2026-12-03 the build deletes what a CanvasKit site never loads (Flutter's other renderers, symbol files, Pyodide's launchers: 35 MB) and ships openpyxl only with the Nspire: all 60 MB, tin 59, cp 58, sci 48, pseudo 48. Flutter (23) and Pyodide (14) are the same in every site; SymPy is in tin, cp and all only.
 4. **Done.** The all-in-one Home chooser shell (FR-PROF-010 to -018), with the stable choice order shown and future unbuilt choices greyed.
 5. **Done as the standalone M5 slice.** The `pseudocode` device is the second enabled Home choice and has a single-device bundle. Full Python execution, translation and some editor/file features remain M5 work.
-6. (M8/M9) Add ClassPad and Prime as plug-ins; complete the per-device lazy asset and offline cache plan when those downloads make it material.
+6. (M8/M9) Add ClassPad (done: Cauchy, from 0.3.0) and Prime as plug-ins; complete the per-device lazy asset and offline cache plan when those downloads make it material.
 
 ### 15.5 Decisions (Simon, 2026-11-13)
 
