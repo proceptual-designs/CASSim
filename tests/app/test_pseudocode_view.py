@@ -33,6 +33,8 @@ from cassim.devices.pseudocode.ui.app import (
     TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
+    fitted_heights,
+    runs_in_top_bar,
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
@@ -1235,6 +1237,72 @@ def test_tablet_stacks_the_columns_where_two_cannot_fit() -> None:
     app = sized_app(500, 900)
     app.set_view("tablet")
     assert isinstance(body_of(app), ft.Column)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "stacked", "expected"),
+    [
+        (915, 412, False, True),  # a Pixel 6 on its side
+        (800, 360, False, True),
+        (412, 915, True, False),  # upright: Handheld stacks the columns
+        (1366, 768, False, False),  # a computer
+        (1024, 768, False, False),  # a tablet on its side is no phone
+        (915, 412, True, False),  # Handheld chosen on a phone on its side
+    ],
+)
+def test_the_run_buttons_go_to_the_top_bar_only_on_a_phone_on_its_side(
+    width: int, height: int, stacked: bool, expected: bool
+) -> None:
+    """SDD-15 section 8.6 (Simon, Pixel 6, 2026-12-18)."""
+    assert runs_in_top_bar(width, height, stacked=stacked) is expected
+
+
+def test_fitted_panes_fill_the_room_and_keep_a_least_height() -> None:
+    code, trace_table = fitted_heights(330)
+    assert code == 330 - 8 - 42  # over the collapsed Console's title
+    assert trace_table == 330 - 48 - 42 - 16  # under the step slider and collapsed Symbols
+    assert fitted_heights(100) == (160, 160)
+
+
+def _in(control: ft.Control, tree: ft.Control) -> bool:
+    if control is tree:
+        return True
+    children = list(getattr(tree, "controls", None) or [])
+    content = getattr(tree, "content", None)
+    if isinstance(content, ft.Control):
+        children.append(content)
+    return any(_in(control, child) for child in children)
+
+
+def test_a_phone_on_its_side_puts_run_in_the_top_bar_and_lets_each_column_scroll() -> None:
+    """Nothing is out of reach at 915 x 412: the run buttons join the top bar, the panes fit
+    the height and each column scrolls when an opened pane does not fit."""
+    app = sized_app(915, 412)
+    body = body_of(app)
+    assert isinstance(body, ft.Row)
+    assert _in(app.run_button, app.toolbar)
+    assert not _in(app.run_button, body)
+    assert _in(app.scrubber, body)
+    columns = [c for c in (app.left_host, body.controls[-1]) if c is not None]
+    scrolls = [getattr(getattr(c, "content", c), "scroll", None) for c in columns]
+    assert scrolls == [ft.ScrollMode.AUTO, ft.ScrollMode.AUTO]
+    room = 412 - 2 * 8 - 58
+    assert (app.editor_pane.height, app.trace_pane.height) == fitted_heights(room)
+
+    app.page.width, app.page.height = 412, 915  # stood up again: as before
+    app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    assert app.view == "handheld"
+    assert _in(app.run_button, app.trace_controls)
+    assert not _in(app.run_button, app.toolbar)
+    assert (app.editor_pane.height, app.trace_pane.height) == (470, 420)
+
+
+def test_a_computer_keeps_the_run_buttons_over_the_trace() -> None:
+    app = sized_app(1366, 768)
+    body = body_of(app)
+    assert _in(app.run_button, body)
+    assert not _in(app.run_button, app.toolbar)
+    assert (app.editor_pane.height, app.trace_pane.height) == (470, 420)
 
 
 def test_symbols_start_collapsed_and_stay_collapsed_after_a_run() -> None:

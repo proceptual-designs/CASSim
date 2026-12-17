@@ -8,7 +8,7 @@ from io import BytesIO
 
 import pytest
 from PIL import Image
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Page, expect
 from tests.e2e.test_home_browser import AID_WAIT, REDRAW, clear_editor
 
 from cassim.app.home import WELCOME
@@ -304,6 +304,75 @@ def test_phone_opens_runs_and_traces_typed_pseudocode(browser: Browser, site) ->
         expect(page.get_by_role("checkbox", name="total", exact=True)).to_be_attached()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert failed == []
+    finally:
+        context.close()
+
+
+def touch_code_app(
+    browser: Browser, url: str, width: int, height: int
+) -> tuple[Page, BrowserContext]:
+    """Home's Pseudocode on a touch phone of this size, its accessibility layer on."""
+    context = browser.new_context(
+        viewport={"width": width, "height": height},
+        device_scale_factor=2.625,
+        is_mobile=True,
+        has_touch=True,
+        user_agent=ANDROID_UA,
+    )
+    page = context.new_page()
+    page.goto(url, wait_until="load")
+    pseudocode = page.get_by_role("button", name=re.compile("^Pseudocode"))
+    placeholder = page.locator("flt-semantics-placeholder")
+    expect(placeholder).to_be_attached(timeout=60_000)
+    for _ in range(20):  # a mobile Flutter page enables semantics on a real tap
+        if pseudocode.count():
+            break
+        if placeholder.count():
+            placeholder.tap(force=True, timeout=5_000)
+        page.wait_for_timeout(500)
+    pseudocode.tap()
+    expect(page.get_by_text("Trace Table", exact=True)).to_be_attached(timeout=15_000)
+    return page, context
+
+
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
+def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
+    browser: Browser, site, width: int, height: int
+) -> None:
+    """SDD-15 section 8.6 (Pixel 6, 2026-12-18): on its side, Run to Last sit in the top bar
+    beside √π, and the Console and the Trace Table are on screen or a swipe away."""
+    page, context = touch_code_app(browser, site[1], width, height)
+    try:
+        symbols = page.get_by_role("button", name="√π", exact=True).bounding_box()
+        assert symbols is not None
+        for name in ("Run", "First", "Back", "Step", "Last"):
+            box = page.get_by_role("button", name=name, exact=True).bounding_box()
+            assert box is not None, name
+            assert abs(box["y"] - symbols["y"]) < 6, name  # in the top bar
+            assert box["x"] > symbols["x"], name
+            assert box["x"] + box["width"] <= width, name
+        for name in ("Console", "Trace Table"):
+            box = page.get_by_text(name, exact=True).bounding_box()
+            assert box is not None, name
+            assert box["y"] + box["height"] <= height, f"{name} is off the bottom"
+        # an opened Console no longer fits under Code: its column scrolls to show all of it
+        page.get_by_role("button", name="Expand Console", exact=True).tap()
+        page.wait_for_timeout(500)
+        console = page.get_by_text("Console", exact=True).bounding_box()
+        assert console is not None
+        page.mouse.move(console["x"] + 4, console["y"] + 4)
+        for _ in range(6):  # Flutter scrolls a wheel's turn smoothly, a little at a time
+            grip = page.get_by_text("Resize Console", exact=True).bounding_box()
+            assert grip is not None
+            if grip["y"] + grip["height"] <= height + 1:
+                break
+            page.mouse.wheel(0, 300)
+            page.wait_for_timeout(500)
+        else:
+            pytest.fail("the Console's foot is out of reach")
+        page.get_by_role("button", name="Run", exact=True).tap()
+        expect(page.get_by_text("0 /", exact=False)).to_be_attached(timeout=15_000)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
 
