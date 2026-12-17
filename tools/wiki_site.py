@@ -59,6 +59,7 @@ ICONS = {
     "apple-touch-icon.png": ASSETS / "icons" / "apple-touch-icon-192.png",
 }
 APP_URL = sites.STABLE.url  # `cassim.app.about.STABLE_URL`
+CONTACT_EMAIL = sites.CONTACT_EMAIL  # `cassim.app.about.CONTACT_EMAIL`
 # Pages that have moved: old file -> new file, each given a page that redirects
 RENAMED = {
     "Nspire.html": "Noether.html",  # decision 0048: the apps have their own names
@@ -257,7 +258,8 @@ PAGE = """<!doctype html>
 <main id="content">{body}{pager}</main>
 </div>
 <footer class="bottom">CASSim help ·
-<a href="Reporting-a-problem.html">Report a problem</a></footer>
+<a href="Reporting-a-problem.html">Report a problem</a> ·
+<a href="mailto:{email}">{email}</a></footer>
 </body>
 </html>
 """
@@ -418,6 +420,7 @@ def build(
                 title=html.escape(titles[name]),
                 description=html.escape(description_of(text)),
                 app=APP_URL,
+                email=CONTACT_EMAIL,
                 nav=nav,
                 body=anchor_headings(mark_code_pairs(md.render(link_wiki_pages(text, known)))),
                 pager=pager(name, order, titles),

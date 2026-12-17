@@ -191,6 +191,7 @@ def about_dialog(page: ft.Page) -> None:
             ft.Text(about.LICENCE),
             heading("Help"),
             ft.Text(about.HELP, selectable=True),
+            ft.Text(about.CONTACT, selectable=True),
             heading("Third-party software and fonts"),
             *notices,
             heading("Version"),

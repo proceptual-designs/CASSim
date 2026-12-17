@@ -34,6 +34,8 @@ LICENCE = (
 # The help pages: `docs/wiki/`, built by `tools.wiki_site` and deployed to their own site.
 WIKI_URL = sites.HELP.url
 HELP = f"Help, and the list of CASSim sites: {WIKI_URL}"
+CONTACT_EMAIL = sites.CONTACT_EMAIL
+CONTACT = f"Questions, problems and ideas: {CONTACT_EMAIL}"
 
 # The released all-in-one site, which the testing and single-app editions point to.
 STABLE_URL = sites.STABLE.url

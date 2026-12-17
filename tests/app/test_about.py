@@ -43,6 +43,8 @@ def test_privacy_and_licence_statements() -> None:
     assert about.COPYRIGHT == "Copyright (c) 2026 Simon Tyler and CASSim contributors"
     assert about.COPYRIGHT in about.LICENCE
     assert about.WIKI_URL in about.HELP
+    assert about.CONTACT_EMAIL == "hello@cassim.app"
+    assert about.CONTACT_EMAIL in about.CONTACT
 
 
 def test_source_and_beta_brand_follow_the_build_source(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -21,7 +21,7 @@ def test_every_wiki_page_builds_and_every_link_resolves(tmp_path: Path) -> None:
         text = page.read_text(encoding="utf-8")
         assert "[[" not in text
         for href in re.findall(r'href="([^"]+)"', text):
-            if not href.startswith(("http:", "https:", "#")):
+            if not href.startswith(("http:", "https:", "mailto:", "#")):
                 assert (tmp_path / "wiki" / href).exists(), f"{page.name}: {href}"
 
 
@@ -54,6 +54,10 @@ def test_every_page_carries_the_cassim_icon_and_links_back_to_the_app(tmp_path: 
     assert '<link rel="apple-touch-icon" href="apple-touch-icon.png">' in text
     assert f'href="{about.STABLE_URL}"' in text  # Open CASSim
     assert wiki_site.APP_URL == about.STABLE_URL
+    assert f'<a href="mailto:{about.CONTACT_EMAIL}">{about.CONTACT_EMAIL}</a></footer>' in text
+    assert wiki_site.CONTACT_EMAIL == about.CONTACT_EMAIL
+    reporting = (wiki_site.SOURCE / "Reporting-a-problem.md").read_text(encoding="utf-8")
+    assert reporting.count(about.CONTACT_EMAIL) == 2  # how to report, and security problems
     assert '<meta name="description" content="' in text
 
 
