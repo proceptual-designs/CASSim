@@ -154,7 +154,8 @@ end
 print factorial(5)
 ```
 
-**Extension:** write it again without a loop, using the recurrence rule n! = n × (n − 1)! and base case 0! = 1. 
+**Extension:** write it again without a loop, using the recurrence rule n! = n × (n − 1)! and base case 0! = 1.
+
 You need to write a function that calls itself.
 
 ### Collatz sequence (exercise)
