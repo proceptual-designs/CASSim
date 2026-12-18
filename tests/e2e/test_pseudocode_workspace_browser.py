@@ -351,6 +351,14 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
             assert abs(box["y"] - symbols["y"]) < 6, name  # in the top bar
             assert box["x"] > symbols["x"], name
             assert box["x"] + box["width"] <= width, name
+        # Run's left edge lines up with the right column's: the Trace Table pane's left edge,
+        # its title less the title's padding and the pane's border (Simon, Pixel 6, 2026-12-18)
+        run = page.get_by_role("button", name="Run", exact=True).bounding_box()
+        title = page.get_by_text("Trace Table", exact=True).bounding_box()
+        assert run is not None
+        assert title is not None
+        assert abs(run["x"] - (title["x"] - 9)) <= 2
+        assert run["x"] > symbols["x"] + symbols["width"]
         for name in ("Console", "Trace Table"):
             box = page.get_by_text(name, exact=True).bounding_box()
             assert box is not None, name

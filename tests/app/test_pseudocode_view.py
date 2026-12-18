@@ -29,11 +29,14 @@ from cassim.devices.pseudocode.ui.app import (
     POLYNOMIAL_NEWTON,
     PRIME_SIEVE,
     ROW_HEIGHT,
+    TOOLBAR_SPAN,
     TRACE_PASS_WINDOW,
     TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
     fitted_heights,
+    right_column_left,
+    run_group_left,
     runs_in_top_bar,
     wrapped_rows,
 )
@@ -1295,6 +1298,62 @@ def test_a_phone_on_its_side_puts_run_in_the_top_bar_and_lets_each_column_scroll
     assert _in(app.run_button, app.trace_controls)
     assert not _in(app.run_button, app.toolbar)
     assert (app.editor_pane.height, app.trace_pane.height) == (470, 420)
+
+
+def _run_group_offset(app: CodeApp) -> float:
+    """The run group's left edge in the top bar, from the top bar's left."""
+    lead = app.toolbar.controls[0]
+    assert isinstance(lead, ft.Container)
+    assert lead.width is not None
+    assert app.toolbar.controls[1] is app.run_row
+    return lead.width + app.toolbar.spacing
+
+
+def _right_column_offset(app: CodeApp) -> float:
+    """The right column's left edge, from the body's left (which the top bar shares)."""
+    body = body_of(app)
+    assert isinstance(body, ft.Row)
+    offset = 0.0
+    for control in body.controls[:-1]:
+        width = getattr(control, "width", None)
+        assert width is not None
+        offset += width + body.spacing
+    return offset
+
+
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
+    width: int, height: int, scale: float
+) -> None:
+    """Run's left edge is the right column's, at any Text size (Simon, Pixel 6, 2026-12-18)."""
+    app = sized_app(width, height)
+    app.apply_text_size(scale)
+    right = _right_column_offset(app)
+    assert _run_group_offset(app) == right
+    assert app.left_host is not None
+    assert right == right_column_left(app.left_host.width or 0, splitter=False)
+    assert right >= TOOLBAR_SPAN + 8  # clear of √π
+
+    app.page.width = width + 60  # a resize keeps it lined up
+    app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    assert _run_group_offset(app) == _right_column_offset(app)
+
+
+def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
+    assert run_group_left(TOOLBAR_SPAN + 8) == TOOLBAR_SPAN + 8
+    assert run_group_left(TOOLBAR_SPAN) is None
+    app = sized_app(915, 412)
+    app.column_split = 0.28  # the left column dragged narrow: Run goes back after √π
+    body_of(app)
+    assert app.toolbar_lead is None
+    assert app.toolbar.controls[-1] is app.run_row
+    assert app.toolbar.controls[: len(app.toolbar_controls)] == app.toolbar_controls
+
+
+def test_the_splitter_counts_in_computer_view() -> None:
+    assert right_column_left(400, splitter=True) == 400 + 8 + 40
+    assert right_column_left(400, splitter=False) == 400 + 8 + 8
 
 
 def test_a_computer_keeps_the_run_buttons_over_the_trace() -> None:

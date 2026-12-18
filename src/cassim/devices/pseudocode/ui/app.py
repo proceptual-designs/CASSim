@@ -245,6 +245,12 @@ STEP_ROW = 48
 COLUMN_GAP = 8  # between the panes of a column
 CODE_MINIMUM = 160  # the least the Code and Trace Table panes are fitted to on a phone
 TRACE_MINIMUM = 160
+# The top bar's CASSim, Doc, Approx, Radian and √π with their spacing, at their widest
+# (375 px with Approx and Radian in Chrome, 2026-12-18; their text keeps its size whatever
+# the Text size), with room for Degree
+TOOLBAR_SPAN = 385
+BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
+TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
 # Width the editor keeps from its text: content padding (8 each side) and Flutter's text
 # cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
 # gap Flutter keeps before the cursor (RenderEditable's caret margin is the cursor width + 1).
@@ -270,6 +276,20 @@ def runs_in_top_bar(width: float | None, height: float | None, *, stacked: bool)
     Back, Step and Last move up into the top bar, where there is room after √π, and free a
     row of the short right column for the trace."""
     return not stacked and is_phone(width, height) and is_landscape(width, height)
+
+
+def right_column_left(left_width: float, *, splitter: bool) -> float:
+    """The right column's left edge from the body's left: the left column, then the gap
+    (Tablet) or the splitter (Computer), with the row's spacing either side."""
+    middle = POINTER_TARGET if splitter else TABLET_GAP
+    return left_width + 2 * BODY_SPACING + middle
+
+
+def run_group_left(right_left: float) -> float | None:
+    """Where the top bar's run group starts on a phone on its side: over the right column, so
+    Run lines up with the Trace Table (Simon, Pixel 6, 2026-12-18); None when the top bar's
+    own buttons would reach it, and the group then follows √π."""
+    return right_left if right_left >= TOOLBAR_SPAN + COLUMN_GAP else None
 
 
 def fitted_heights(room: float) -> tuple[float, float]:
@@ -640,6 +660,8 @@ class CodeApp:
             tight=True,
         )
         self.root = ft.Column(expand=True)
+        # the box holding the top bar's own buttons when Run lines up with the right column
+        self.toolbar_lead: ft.Container | None = None
         # the room under the top bar the panes were last fitted to on a phone on its side,
         # and the heights they had before, given back when the phone stands up again
         self.fitted_room: float | None = None
@@ -1876,7 +1898,6 @@ window.CASSimTypingAids = function(editor, change) {
         on_its_side = runs_in_top_bar(
             getattr(self.page, "width", None), getattr(self.page, "height", None), stacked=stacked
         )
-        self.place_run_controls(in_top_bar=on_its_side)
         self.fit_panes(on_its_side)
         # Each column scrolls by itself when its panes do not fit the window's height, so the
         # Console and the Trace Table are never out of reach (a phone on its side, 2026-12-18)
@@ -1929,27 +1950,48 @@ window.CASSimTypingAids = function(editor, change) {
                 spacing=4,
                 tight=True,
             )
+        self.place_run_controls(in_top_bar=on_its_side, left=self.run_left(on_its_side))
         self.root.controls = [self.toolbar, body]
         self.root.expand = True
         if hasattr(self.page, "update"):
             self.page.update()
             self.position_codemirror()
 
-    def place_run_controls(self, *, in_top_bar: bool) -> None:
+    def place_run_controls(self, *, in_top_bar: bool, left: float | None = None) -> None:
         """Run to Last head the right column, over the step slider; on a phone on its side
-        they go up into the top bar after √π (SDD-15 section 8.9)."""
+        they go up into the top bar, from `left` (the right column's left edge, so Run lines
+        up with it) or, when there is no room for that, just after √π (SDD-15 section 8.9)."""
         if in_top_bar:
             self.trace_controls.controls = []
             self.run_row.wrap = False  # one row, which the top bar scrolls if it must
-            self.toolbar.controls = [
-                *self.toolbar_controls,
-                ft.Container(width=COLUMN_GAP),
-                self.run_row,
-            ]
+            if left is None:
+                self.toolbar_lead = None
+                self.toolbar.controls = [
+                    *self.toolbar_controls,
+                    ft.Container(width=COLUMN_GAP),
+                    self.run_row,
+                ]
+            else:
+                # the top bar's own buttons in a box as wide as the left column and its gap
+                self.toolbar_lead = ft.Container(
+                    ft.Row(list(self.toolbar_controls), spacing=8, tight=True),
+                    width=left - self.toolbar.spacing,
+                    alignment=ft.Alignment.CENTER_LEFT,
+                )
+                self.toolbar.controls = [self.toolbar_lead, self.run_row]
         else:
+            self.toolbar_lead = None
             self.run_row.wrap = True
             self.toolbar.controls = list(self.toolbar_controls)
             self.trace_controls.controls = [self.run_row, self.step_row]
+
+    def run_left(self, on_its_side: bool) -> float | None:
+        """The top bar's run group's left edge on a phone on its side with the columns side by
+        side: the right column's (None to follow √π, or when the run buttons are not there)."""
+        if not on_its_side or self.left_host is None or self.left_host.width is None:
+            return None
+        splitter = self.view == COMPUTER
+        return run_group_left(right_column_left(self.left_host.width, splitter=splitter))
 
     def fit_panes(self, on_its_side: bool) -> None:
         """On a phone on its side, fit the Code and Trace Table panes to the height under the
@@ -2010,6 +2052,10 @@ window.CASSimTypingAids = function(editor, change) {
         )
         self.left_host.width = width * self.column_split
         _safe_update(self.left_host)
+        left = self.run_left(self.toolbar_lead is not None)
+        if self.toolbar_lead is not None and left is not None:  # Run stays over the column
+            self.toolbar_lead.width = left - self.toolbar.spacing
+            _safe_update(self.toolbar_lead)
         self.position_codemirror()
 
     def on_keyboard(self, event: ft.KeyboardEvent) -> None:
