@@ -1,8 +1,8 @@
 # Noether
 
-> Noether is CASSim's own app, styled on the TI-Nspire CX CAS. It is not made or endorsed by Texas Instruments, and it is not an approved exam calculator. TI-Nspire is a trademark of Texas Instruments.
+> Noether is CASSim's Nspire-style app, styled on the TI-Nspire CX II CAS. It is not made or endorsed by Texas Instruments, and it is not an approved exam calculator. TI-Nspire is a trademark of Texas Instruments.
 
-Noether is CASSim's TI-Nspire CAS-style calculator, for VCE Mathematical Methods and Specialist Mathematics. This page covers a first calculation, where the menus are, and what each kind of page does.
+This page covers a first calculation, where the menus are, and what each kind of page does.
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://noether.cassim.app/>, which opens straight into it.
 
