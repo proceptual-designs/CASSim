@@ -2,7 +2,7 @@
 
 Noether has three menus: **Menu**, which belongs to the current page, **Doc**, for the document, and **CASSim**, which is the same in every CASSim app. This page lists what is in each.
 
-Menus are numbered as on the handheld: press a number to choose that item, or use the arrow keys and Enter, or click. On a touch screen, drag a long menu up or down with one finger to scroll it (the mouse wheel does the same). Greyed items are on the handheld but not built in CASSim yet; they stay in place so the numbers match.
+Menus are numbered as on the handheld: press a number to choose that item, or use the arrow keys and Enter, or click. A menu is as tall as the screen allows, so it shows all its items when they fit; on a touch screen, drag a longer menu up or down with one finger to scroll it (the mouse wheel does the same). Greyed items are on the handheld but not built in CASSim yet; they stay in place so the numbers match.
 
 ## Menu (F2)
 
