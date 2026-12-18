@@ -114,7 +114,7 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 
 Text size (NFR-USE-003) is kept with the theme (`text_size` in `cassim.appearance`, absent until one is chosen) and is the same in every app. It replaced Noether's Settings ▸ Zoom (everything on screen), with the same range: a browser with a saved zoom other than 100% and no text size takes the zoom as its text size once, when Noether next starts (`App.adopt_zoom`); the System Settings keep their `zoom` field, now a copy of the text size. What each app makes larger:
 
-- **Noether:** everything on its screen, as Zoom did (the screen and keypad in every view; above 100% the window scrolls, and the full-screen layouts and the fold's split give way).
+- **Noether:** in Computer view everything, as Zoom did (the screen, the sidebar and the keypad column). In Handheld and Tablet view (and the split of a fold or a phone on its side) the screen's contents and the Tutorials box's words: the screen and the keypad keep the size that fits the window, as at 100%, and the screen's contents are built that much larger in it (`App.text_zoom`), so it shows less (at 150% on a phone, 213 of the handheld's 320 pixels across). Menus there stay on the narrower screen (a submenu cascades no further right than fits, and a list shows the rows that fit), and the document's name in the title bar gives way before the status. Before this (Simon, Pixel 6, 2026-12-18) the whole device grew, so on a phone the keypad ran off the screen and the window scrolled; the full-screen layouts and the fold's split now stay at every size.
 - **Cauchy:** Computer view's text: the work area's entries and results, the entry line, the status bar, tables, the Graph Editor and graph labels. Handheld and Tablet draw the device at the scale that fits the window, and keep it.
 - **Scientific:** the Tutorials panel and box, and the key press history's note. The calculator already fills the window.
 - **Pseudocode & Python:** the code (and its line numbers, wrapping and trace band), the console and its input box, and the trace tables (their text, rows and default column widths, in call windows too).
@@ -128,7 +128,7 @@ The CASSim and Doc menus, dialogs and Home stay at their size.
 | View | What it is | Nspire | Pseudocode & Python | Scientific |
 |---|---|---|---|---|
 | Computer | Keyboard and mouse first: the toolbar, side panels, resizable columns, a large work area | Sidebar, workspace, optional keypad | Code and Console beside Run controls, Symbols and Trace, with a splitter | Calculator beside the tutorials, with menu bar and chips |
-| Tablet | Handheld with two columns side by side, with targets sized for touch | Display beside keypad, at first as tall as the keys (more lines than the handheld's); a grip at the display's bottom-right corner makes it wider or narrower and taller or shorter, the keys taking the rest, the corner following the pointer, kept for the visit (Simon, 2026-12-05) | The two columns, without the splitter | Calculator beside the tutorials |
+| Tablet | Handheld with two columns side by side, with targets sized for touch | Display beside keypad, at first as tall as the keys (more lines than the handheld's); a grip at the display's bottom-right corner makes it wider or narrower and taller or shorter, the keys taking the rest, the corner following the pointer, kept for the visit (Simon, 2026-12-05) | The two columns, without the splitter; on a phone on its side the run buttons in the top bar and each column scrolling (section 8.9) | Calculator beside the tutorials |
 | Handheld | One column: the device as it looks, scaled to fit | Display above keypad, the display as wide as the keys, every time the view opens, away from a phone (SDD-17 section 3.1; Simon, 2026-12-05); a splitter drag lasts until the view changes and is not saved | Columns stacked in reading order | Calculator only; with Tutorials on, the tutorials beside it in a window at least 760 px wide, else (a phone, a narrow window) in the Tutorials box over it (SDD-14 section 7) |
 
 All three views work by touch, mouse and keyboard. An app that cannot sensibly offer a view leaves it out of the menu.
@@ -254,6 +254,16 @@ Simon: "With Cauchy in tablet mode, I was thinking of having the catalog that op
 - **For the session only**: the place stays while the layout changes (Handheld view puts an open keyboard on the screen; back in Tablet view it is by the keys again) and is not saved.
 - **Tested** by `tests/devices/classpad/test_classpad_keyboard_place.py` (the cycle in each layout, where the keyboard is drawn, Back, typing in both places, nothing across a tabletop fold) and `tests/e2e/test_cauchy_keyboard_browser.py` (the three states at 1280×800 and on a tabletop fold at 1100×800, the two states at 915×412 with the keys' size kept). Playwright's `page.screenshot` puts its own viewport back and so drops a fold emulated through DevTools (one segment after it, and the same override sent again did not bring it back), so that test takes its screenshots with `Page.captureScreenshot`.
 - **Not checked on a device**: the sizes in the hand, on a tablet and on a real foldable.
+
+### 8.9 Pseudocode & Python on a phone on its side (Simon, 2026-12-18)
+
+On a phone on its side (the shorter side under 600 px, landscape, with the two columns side by side: Tablet view, `pseudocode.ui.app.runs_in_top_bar`) the Pixel 6's 412 px left the Console under the Code pane and the Trace Table under the run controls, off the bottom with no way to reach them. There:
+
+- **Run, First, Back, Step and Last go up into the top bar**, after √π, where the row had room (with Stop in Run's place during a run); the step slider, with the busy ring and the step count, heads the right column instead. The top bar scrolls sideways if a narrower phone cannot hold it all.
+- **The Code and Trace Table panes are fitted to the height** under the top bar (`fitted_heights`): Code over the collapsed Console's title, the Trace Table under the slider and the collapsed Symbols, never under 160 px. They are fitted again when the height changes (a pane dragged by hand keeps its height until then), and given back their heights when the phone stands up.
+- **Each column scrolls by itself** when what is open does not fit (an opened Console or Symbols), in every two-column layout; a column that fits does not scroll, so a computer's layout is as before. A drag on the editor or the trace table scrolls them; a drag on a pane's title or the gaps scrolls the column (a mouse wheel too).
+
+Upright, and on a computer or tablet, the run controls stay at the head of the right column.
 
 ## 9. Dialogs and wording
 

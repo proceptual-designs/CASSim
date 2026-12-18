@@ -339,7 +339,7 @@ def touch_code_app(
 def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
     browser: Browser, site, width: int, height: int
 ) -> None:
-    """SDD-15 section 8.6 (Pixel 6, 2026-12-18): on its side, Run to Last sit in the top bar
+    """SDD-15 section 8.9 (Pixel 6, 2026-12-18): on its side, Run to Last sit in the top bar
     beside √π, and the Console and the Trace Table are on screen or a swipe away."""
     page, context = touch_code_app(browser, site[1], width, height)
     try:

@@ -54,4 +54,4 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 
 ## On a phone
 
-The view follows the way you hold it: Handheld upright, with the panes one above the other, and Tablet on its side (Computer view is greyed). The typing aid is the quickest way to get `←`, `≤`, `≠` and powers.
+The view follows the way you hold it: Handheld upright, with the panes one above the other, and Tablet on its side (Computer view is greyed). On its side, **Run**, **First**, **Back**, **Step** and **Last** move up into the top bar beside **√π**, the step slider heads the right column, and the Code and Trace Table panes fit the screen's height; when you open the Console or Symbols, swipe on a pane's title to scroll that column. The typing aid is the quickest way to get `←`, `≤`, `≠` and powers.

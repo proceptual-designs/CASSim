@@ -1253,7 +1253,7 @@ def test_tablet_stacks_the_columns_where_two_cannot_fit() -> None:
 def test_the_run_buttons_go_to_the_top_bar_only_on_a_phone_on_its_side(
     width: int, height: int, stacked: bool, expected: bool
 ) -> None:
-    """SDD-15 section 8.6 (Simon, Pixel 6, 2026-12-18)."""
+    """SDD-15 section 8.9 (Simon, Pixel 6, 2026-12-18)."""
     assert runs_in_top_bar(width, height, stacked=stacked) is expected
 
 

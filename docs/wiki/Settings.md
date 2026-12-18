@@ -59,7 +59,7 @@ The choice is shared by every CASSim app in this browser and takes effect as soo
 
 **CASSim ▸ Appearance…** chooses Dark, Light or High contrast. The choice is shared by Home and every CASSim app. You see a theme as soon as you choose it; **Save** keeps it and **Cancel** goes back.
 
-**Text size**, under the theme, makes text larger or smaller, from 50% to 200%, in every CASSim app: everything on Noether's screen (it was Noether's Zoom setting, and a zoom you had set there carries over); Computer view's work area in Cauchy (Handheld and Tablet already fill the window); the tutorials in Scientific; the code, console and trace table in Pseudocode & Python. You see the new size when you let go of the slider.
+**Text size**, under the theme, makes text larger or smaller, from 50% to 200%, in every CASSim app: in Noether, what is on the calculator's screen and in the tutorials in Handheld and Tablet view (the screen and keypad stay the size that fits the window, so the screen shows less), and everything in Computer view (it was Noether's Zoom setting, and a zoom you had set there carries over); Computer view's work area in Cauchy (Handheld and Tablet already fill the window); the tutorials in Scientific; the code, console and trace table in Pseudocode & Python. You see the new size when you let go of the slider.
 
 Open **Customise colours** to change single colours: tap a colour swatch to choose from the palette, or enter a six-digit `#RRGGBB` value. Edits are remembered separately for each preset on this device. **Reset preset** restores the selected preset's defaults; **Cancel** discards the edits made in that dialog. Custom colours can reduce contrast, so check that text and controls remain easy to see.
 

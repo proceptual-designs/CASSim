@@ -238,7 +238,7 @@ CONSOLE_FONT_SIZE = 14  # the console's output and its input box
 TRACE_FONT_SIZE = 12  # the trace table, its note and the step count
 GUTTER_WIDTH = 42  # the line numbers' column
 PAGE_MARGIN = 8  # round the page, outside the safe area an installed phone may keep clear
-# A phone on its side (SDD-15 section 8.6): the top bar's height with the spacing under it,
+# A phone on its side (SDD-15 section 8.9): the top bar's height with the spacing under it,
 # and the step slider's row, which then heads the right column.
 TOOLBAR_ROW = 58
 STEP_ROW = 48
@@ -266,7 +266,7 @@ def console_error(error: str) -> str:
 
 
 def runs_in_top_bar(width: float | None, height: float | None, *, stacked: bool) -> bool:
-    """A phone on its side with the columns side by side (SDD-15 section 8.6): Run, First,
+    """A phone on its side with the columns side by side (SDD-15 section 8.9): Run, First,
     Back, Step and Last move up into the top bar, where there is room after √π, and free a
     row of the short right column for the trace."""
     return not stacked and is_phone(width, height) and is_landscape(width, height)
@@ -1937,7 +1937,7 @@ window.CASSimTypingAids = function(editor, change) {
 
     def place_run_controls(self, *, in_top_bar: bool) -> None:
         """Run to Last head the right column, over the step slider; on a phone on its side
-        they go up into the top bar after √π (SDD-15 section 8.6)."""
+        they go up into the top bar after √π (SDD-15 section 8.9)."""
         if in_top_bar:
             self.trace_controls.controls = []
             self.run_row.wrap = False  # one row, which the top bar scrolls if it must
