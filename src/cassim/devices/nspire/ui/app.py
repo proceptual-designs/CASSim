@@ -20,7 +20,7 @@ import flet as ft
 
 from cassim import devices
 from cassim.app import about, cutout, fold
-from cassim.app.appearance import Appearance, appearance_dialog
+from cassim.app.appearance import Appearance, calculator_appearance_dialog
 from cassim.app.cassim_menu import (
     MARKS,
     STANDARD_VIEWS,
@@ -1805,8 +1805,11 @@ class App:
             self.apply_theme(appearance)
             self.refresh()
 
-        self.typing_dialog = appearance_dialog(
-            self.page, self.shell.appearance, save, on_preview=preview
+        self.typing_dialog = calculator_appearance_dialog(
+            self.page,
+            self.shell.appearance,
+            save,
+            on_preview=preview,
         ).dialog
 
     def on_appearance_change(self) -> None:
@@ -1823,11 +1826,12 @@ class App:
 
     def apply_theme(self, appearance: Appearance | None = None) -> None:
         """Draw in the shared theme, or in `appearance` while the dialog previews it, at its
-        text size: the Noether's zoom, everything on its screen larger or smaller."""
+        text size: the Noether's zoom, everything on its screen larger or smaller (up to 150%,
+        `CALCULATOR_TEXT_SIZE`)."""
         appearance = appearance or self.shell.appearance
         system = self.state.system
-        if system.zoom != appearance.text_scale:
-            system.zoom = appearance.text_scale
+        if system.zoom != appearance.calculator_text_scale:
+            system.zoom = appearance.calculator_text_scale
             self.shape = None  # built again at the new size
             if not self.starting:
                 self.arrange()

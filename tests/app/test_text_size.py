@@ -1,6 +1,7 @@
 # Requirements traced here: NFR-USE-003, FR-RUN-008, FR-THEME-002
 """Text size (SDD-15 section 7.4): one setting in the shared Appearance dialog, kept with the
-appearance for every app, 50% to 200% as Noether's Zoom was. Noether zooms everything in
+appearance for every app, 50% to 200% as Noether's Zoom was (up to 150% in the calculators:
+Noether, Cauchy and Scientific). Noether zooms everything in
 Computer view, and in Handheld and Tablet view its screen's contents and the lesson, while the
 screen and the keys keep fitting the window; Cauchy scales Computer view's text; the Scientific
 app its Tutorials; Pseudocode its code, line numbers, console and trace table. A Noether zoom
@@ -23,10 +24,14 @@ from tests.devices.scientific.test_scientific_ui import started as scientific_st
 
 from cassim.app.appearance import (
     APPEARANCE_KEY,
+    CALCULATOR_CAP_NOTE,
+    CALCULATOR_TEXT_SIZE,
     MAX_TEXT_SIZE,
     MIN_TEXT_SIZE,
     TEXT_SIZE_LABEL,
     Appearance,
+    CalculatorAppearanceDialog,
+    calculator_appearance_dialog,
     load_appearance,
 )
 from cassim.devices.nspire.ui.state import AppState, Mode
@@ -99,6 +104,40 @@ def test_the_dialog_has_text_size_and_previews_it_live() -> None:
     assert previews[-1].text_size == 1.25  # the saved size again
 
 
+def test_a_calculators_dialog_goes_to_150_and_keeps_a_larger_stored_size() -> None:
+    """Simon, 2026-12-18: the calculators cap Text size at 150%, Pseudocode keeps 200%. A 200%
+    chosen elsewhere shows as 150% and is saved unchanged unless the slider is moved."""
+    assert CALCULATOR_TEXT_SIZE == 1.5
+    page = DialogPage()
+    saved: list[Appearance] = []
+    dialog = calculator_appearance_dialog(
+        cast("ft.Page", page), Appearance(text_size=2.0), saved.append
+    )
+    assert isinstance(dialog, CalculatorAppearanceDialog)
+    slider = dialog.size_slider
+    assert (slider.min, slider.max, slider.divisions) == (50, 150, 20)
+    assert slider.value == 150
+    assert dialog.size_shown.value == "150%"
+    assert CALCULATOR_CAP_NOTE in texts(dialog.dialog)
+    click(dialog.save)
+    assert saved[-1].text_size == 2.0  # not lowered by a save from a calculator
+    dialog = calculator_appearance_dialog(
+        cast("ft.Page", page), Appearance(text_size=2.0), saved.append
+    )
+    dialog.set_text_size(1.25)
+    click(dialog.save)
+    assert saved[-1].text_size == 1.25  # moved here: the new size for every app
+    plain, _page, _saved = open_dialog(Appearance(text_size=2.0))
+    assert (plain.size_slider.max, plain.size_slider.value) == (200, 200)
+    assert CALCULATOR_CAP_NOTE not in texts(plain.dialog)
+
+
+def test_the_calculator_scale_is_capped() -> None:
+    assert Appearance(text_size=2.0).calculator_text_scale == 1.5
+    assert Appearance(text_size=1.25).calculator_text_scale == 1.25
+    assert Appearance().calculator_text_scale == 1.0
+
+
 def test_noethers_settings_no_longer_have_zoom() -> None:
     page = DialogPage()
     dialog = system_settings_dialog(cast("ft.Page", page), AppState(), lambda: None)
@@ -125,6 +164,18 @@ def test_noether_zooms_at_the_text_size_and_adopts_an_older_zoom_once() -> None:
     unset, _ = handheld_app(1200, 800)
     unset.adopt_zoom()  # no zoom saved: nothing chosen for the person
     assert unset.shell.appearance.text_size is None
+
+
+def test_noether_uses_at_most_150_percent() -> None:
+    app, _ = handheld_app(1200, 800)
+    shell: Any = app.shell
+    shell.write_global = lambda _key, _text: None
+    app.apply_theme(Appearance(text_size=2.0))
+    assert app.state.system.zoom == 1.5
+    cast("Any", app.page).show_dialog = lambda _dialog: None
+    app.open_appearance()
+    sliders = [c for c in _all(app.typing_dialog) if isinstance(c, ft.Slider)]
+    assert [slider.max for slider in sliders] == [150]
 
 
 def _noether_at(width: float, height: float, size: float) -> Any:
@@ -198,6 +249,8 @@ def test_pseudocode_code_console_and_trace_grow() -> None:
     sizes = {t.size for t in _all(app.trace) if isinstance(t, ft.Text) and t.value and t.size}
     assert sizes
     assert min(sizes) >= 12 * 1.5 - 0.01
+    app.apply_theme(Appearance(text_size=2.0))  # Pseudocode goes on to 200%
+    assert app.console.size == CONSOLE_FONT_SIZE * 2.0
     app.apply_theme(Appearance())  # back to 100%
     assert app.fallback_editor.text_style is not None
     assert app.fallback_editor.text_style.size == EDITOR_FONT_SIZE
@@ -220,6 +273,9 @@ def test_scientific_tutorials_grow() -> None:
     sizes = [t.size for t in _all(app.panel) if isinstance(t, ft.Text) and t.size]
     assert sizes
     assert min(sizes) >= 11 * 1.5
+    app.apply_theme(Appearance(text_size=2.0))  # up to 150% in a calculator
+    assert app.ts(12) == 18
+    assert isinstance(app.open_appearance(), CalculatorAppearanceDialog)
     app.apply_theme(shell.appearance)
     assert app.ts(12) == 12
     page.drop_tasks()
@@ -233,5 +289,8 @@ def test_cauchy_computer_views_text_grows() -> None:
     app.apply_theme(Appearance(text_size=1.5))
     assert words.size == 13 * 1.5
     assert app.entry.text_size == 16 * 1.5
+    app.apply_theme(Appearance(text_size=2.0))  # up to 150% in a calculator
+    assert words.size == 13 * 1.5
+    assert isinstance(app.open_appearance(), CalculatorAppearanceDialog)
     app.set_view("handheld", chosen=True)  # the device fitted to the window keeps its scale
     assert words.size == app.plan.px(11)

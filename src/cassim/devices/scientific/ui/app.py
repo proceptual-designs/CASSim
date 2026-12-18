@@ -21,7 +21,11 @@ import flet as ft
 from cassim import devices
 from cassim.app import about, cutout, fold
 from cassim.app import tutorials_panel as lesson_box
-from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
+from cassim.app.appearance import (
+    Appearance,
+    AppearanceDialog,
+    calculator_appearance_dialog,
+)
 from cassim.app.cassim_menu import (
     PLAIN_BAR,
     STANDARD_VIEWS,
@@ -2174,8 +2178,9 @@ class ScientificApp:
 
     def ts(self, size: float) -> float:
         """A size in the Tutorials panel and box at Appearance > Text size (NFR-USE-003): the
-        calculator itself already fills the window, so its text keeps the calculator's scale."""
-        return size * self.appearance.text_scale
+        calculator itself already fills the window, so its text keeps the calculator's scale.
+        Up to 150% (`CALCULATOR_TEXT_SIZE`)."""
+        return size * self.appearance.calculator_text_scale
 
     def _panel_text(
         self, text: str, *, size: float | None = None, muted: bool = False, bold: bool = False
@@ -3402,7 +3407,7 @@ class ScientificApp:
             self.apply_theme()
             self._save_prefs()
 
-        return appearance_dialog(
+        return calculator_appearance_dialog(
             self.page,
             self.shell.appearance,
             save,

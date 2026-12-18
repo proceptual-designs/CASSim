@@ -32,6 +32,11 @@ CUSTOMISE_HINT = "Tap a swatch or type #RRGGBB. Custom colours may reduce contra
 # in SDD-15 section 7.4
 TEXT_SIZE_LABEL = "Text size"
 MIN_TEXT_SIZE, MAX_TEXT_SIZE, TEXT_SIZE_STEPS = 0.5, 2.0, 30
+TEXT_SIZE_STEP = 0.05
+# The calculators (Noether, Cauchy, Scientific) go up to 150%: their screens have no room
+# for more (Simon, 2026-12-18). The stored size is still the shared one, up to 200%.
+CALCULATOR_TEXT_SIZE = 1.5
+CALCULATOR_CAP_NOTE = "Calculators show up to 150%."
 
 
 @dataclass
@@ -47,6 +52,15 @@ class Appearance:
     def text_scale(self) -> float:
         """The text size as a factor, 1 when none was chosen."""
         return 1.0 if self.text_size is None else self.text_size
+
+    def text_scale_up_to(self, largest: float) -> float:
+        """The text size as a factor, no larger than `largest` (an app's own limit)."""
+        return min(self.text_scale, largest)
+
+    @property
+    def calculator_text_scale(self) -> float:
+        """The text size a calculator uses: a size over 150% shows as 150% there."""
+        return self.text_scale_up_to(CALCULATOR_TEXT_SIZE)
 
     @property
     def theme(self) -> Theme:
@@ -172,6 +186,8 @@ class AppearanceDialog:
     Buttons in Material order: Reset preset on the left, then Cancel and Save on the right
     (SDD-15 sections 7.3, 9.1)."""
 
+    largest = MAX_TEXT_SIZE  # the Text size slider's top (`CalculatorAppearanceDialog`)
+
     def __init__(
         self,
         page: ft.Page,
@@ -182,6 +198,7 @@ class AppearanceDialog:
         on_preview: Callable[[Appearance], None] | None = None,
     ) -> None:
         self.page = page
+        largest = self.largest
         self.saved = appearance
         self.on_save = on_save
         self.on_preview = on_preview
@@ -209,18 +226,22 @@ class AppearanceDialog:
         self.customise = ft.TextButton(
             "Customise colours", icon=ft.Icons.EXPAND_MORE, on_click=self._fold
         )
-        self.size_shown = ft.Text(percent(appearance.text_scale), width=48)
+        # An app with a smaller limit shows the stored size up to it; the stored size only
+        # changes when the slider is moved here
+        shown = appearance.text_scale_up_to(largest)
+        self.size_shown = ft.Text(percent(shown), width=48)
         self.size_slider = ft.Slider(
             min=MIN_TEXT_SIZE * 100,
-            max=MAX_TEXT_SIZE * 100,
-            divisions=TEXT_SIZE_STEPS,
-            value=round(appearance.text_scale * 100),
+            max=largest * 100,
+            divisions=round((largest - MIN_TEXT_SIZE) / TEXT_SIZE_STEP),
+            value=round(shown * 100),
             label="{value}%",
             expand=True,
             on_change=self._sizing,
             on_change_end=self._sized,
         )
         size_row = ft.Row([self.size_slider, self.size_shown], spacing=4, width=width)
+        size_note = [ft.Text(CALCULATOR_CAP_NOTE, size=12)] if largest < MAX_TEXT_SIZE else []
         self.reset = ft.TextButton("Reset preset", on_click=self._reset)
         self.cancel = ft.TextButton("Cancel", on_click=self._cancel)
         self.save = ft.TextButton("Save", on_click=self._save)
@@ -230,6 +251,7 @@ class AppearanceDialog:
                 self.choice,
                 ft.Text(TEXT_SIZE_LABEL, size=13, weight=ft.FontWeight.W_600),
                 size_row,
+                *size_note,
                 *extra,
                 self.customise,
                 self.colours,
@@ -384,3 +406,22 @@ def appearance_dialog(
 ) -> AppearanceDialog:
     """Open the Appearance dialog (see `AppearanceDialog`)."""
     return AppearanceDialog(page, appearance, on_save, extra=extra, on_preview=on_preview)
+
+
+class CalculatorAppearanceDialog(AppearanceDialog):
+    """The Appearance dialog in Noether, Cauchy and Scientific: Text size goes up to 150%
+    (a larger size chosen elsewhere shows as 150% and is kept unless the slider is moved)."""
+
+    largest = CALCULATOR_TEXT_SIZE
+
+
+def calculator_appearance_dialog(
+    page: ft.Page,
+    appearance: Appearance,
+    on_save: Callable[[Appearance], None],
+    *,
+    extra: Sequence[ft.Control] = (),
+    on_preview: Callable[[Appearance], None] | None = None,
+) -> AppearanceDialog:
+    """Open a calculator's Appearance dialog (see `CalculatorAppearanceDialog`)."""
+    return CalculatorAppearanceDialog(page, appearance, on_save, extra=extra, on_preview=on_preview)

@@ -53,7 +53,11 @@ import flet.canvas as cv
 from cassim import devices
 from cassim.app import about, cutout, fold, sizes
 from cassim.app import screen_form as form_view
-from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
+from cassim.app.appearance import (
+    Appearance,
+    AppearanceDialog,
+    calculator_appearance_dialog,
+)
 from cassim.app.cassim_menu import (
     MARK_FONTS,
     STANDARD_VIEWS,
@@ -757,7 +761,8 @@ class ClassPadApp:
         """A size of Computer view's text at Appearance > Text size (NFR-USE-003): the work
         area, its entry line, the status bar, tables and graph labels. Handheld and Tablet draw
         the device at the scale that fits the window, so their text keeps that scale."""
-        return size * self.appearance.text_scale  # the dialog's while it previews one
+        # the dialog's while it previews one; up to 150% (`CALCULATOR_TEXT_SIZE`)
+        return size * self.appearance.calculator_text_scale
 
     def _insets(self) -> tuple[float, float, float, float]:
         """The safe area kept clear on an installed phone with Avoid cutout on (one choice for
@@ -4191,8 +4196,11 @@ class ClassPadApp:
             self.shell.save_appearance(appearance)
             self.apply_theme()
 
-        return appearance_dialog(
-            self.page, self.shell.appearance, save, on_preview=self.apply_theme
+        return calculator_appearance_dialog(
+            self.page,
+            self.shell.appearance,
+            save,
+            on_preview=self.apply_theme,
         )
 
     def apply_theme(self, appearance: Appearance | None = None) -> None:
