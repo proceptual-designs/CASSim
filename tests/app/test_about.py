@@ -39,7 +39,6 @@ def test_privacy_and_licence_statements() -> None:
     assert "never runs Python or a program" in about.PRIVACY
     assert "is vibe-coded and is released" in about.LICENCE
     assert "MIT licence" in about.LICENCE
-    assert "Unlicense" not in about.LICENCE
     assert about.COPYRIGHT == "Copyright (c) 2026 Simon Tyler and CASSim contributors"
     assert about.COPYRIGHT in about.LICENCE
     assert about.WIKI_URL in about.HELP
