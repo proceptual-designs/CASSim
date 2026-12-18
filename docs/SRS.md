@@ -84,7 +84,7 @@ Evergreen desktop and mobile browsers. Primary: Chromebooks, Chrome, Safari. Sec
 - C-9 Introducing device profiles must not change any Nspire behaviour (FR-PROF-002).
 
 ### 2.6 Assumptions and dependencies
-Pyodide continues to bundle SymPy and mpmath at compatible versions (SciPy is not shipped, decision 0031); Flet static publishing remains viable (fallback: thin custom web front-end over the same engine); simulator access remains available for corpus capture; LazyMath's licence still allows porting (to be recorded in a decision before porting). For M8/M9: the manufacturers' PC emulator software for ClassPad and Prime stays available and its terms allow corpus capture [Q17, Q18].
+Pyodide continues to bundle SymPy and mpmath at compatible versions (SciPy is not shipped, decision 0031); Flet static publishing remains viable (fallback: thin custom web front-end over the same engine); simulator access remains available for corpus capture; LazyMath stays Unlicense (to be recorded in a decision before porting). For M8/M9: the manufacturers' PC emulator software for ClassPad and Prime stays available and its terms allow corpus capture [Q17, Q18].
 
 ---
 
@@ -203,7 +203,7 @@ This cross-cuts every functional area.
 | FR-PROG-002 | Program Editor page; `Define LibPub` libraries and `lib\fn` namespace. | C | T |
 | FR-PY-001 | A `py("script","fn",args)` call from the CAS and a small `cassim` API (read/write Problem variables, evaluate TI expressions). **Changed 2026-11-02:** the Python page itself is FR-RUN-010 (M5); this bridge is a later extra, not part of M5, and not something the handheld does (see FR-RUN-011). | C (later, after M5) | T |
 | FR-PY-002 | If Python pages are built (FR-RUN-010): scripts run sandboxed in the browser, with no permission prompt (decision 0040); scripts in loaded documents or shared links never auto-run. | M (conditional) | T/E |
-| FR-LIB-001 | Native Python ports of `mm_`, `sm_`, `gm_` UDFs registered as `lib\fn`, each checked against the simulator with the library installed. | C | T |
+| FR-LIB-001 | Native Python ports of `mm_`, `sm_`, `gm_` UDFs registered as `lib\fn`, each checked against the simulator with the library installed. LazyMath is also Unlicense, so redistribution is permitted. | C | T |
 
 ### 4.9 Device model and display modes — M2
 | ID | Requirement | Pri | Ver |
@@ -524,7 +524,7 @@ The IDs before the merge, so that older references resolve:
 - NFR-LEG-001 (M) No TI marks, artwork, ROM content or screenshots shipped. Screenshots of TI software are never in the build: layout references (`docs/design/reference/nspire/`) and result evidence (`corpus/shots/` and `docs/testing/*-shots/`) are kept at those paths in the separate evidence repository (decision 0039), not in this one.
 - NFR-LEG-002 (M) A visible disclaimer: not affiliated with or endorsed by TI; not an approved exam calculator.
 - NFR-LEG-003 (M) CASSim is released under the MIT licence, copyright (c) 2026 Simon Tyler and CASSim contributors (decision 0042). Third-party notices (Flet, Pyodide, SymPy BSD, mpmath BSD, CodeMirror, Flutter and the vendored fonts) ship with the build.
-- NFR-LEG-004 (S) Before porting LazyMath UDFs, record LazyMath's licence check in `docs/decisions/`.
+- NFR-LEG-004 (S) Before porting LazyMath UDFs, record the licence check (LazyMath Unlicense) in `docs/decisions/`.
 - NFR-LEG-005 (M) From M8, the disclaimer in NFR-LEG-002 also covers Casio and HP. No Casio or HP marks, artwork, ROM, firmware or emulator software is shipped; their screenshots are kept as in NFR-LEG-001 (`docs/design/reference/<device>/` for layout, `docs/testing/` for evidence), never in the build. The same holds for the scientific calculators that CASSim Scientific follows.
 - NFR-LEG-006 (M for TI, C for Casio and HP) Before capturing a corpus from a manufacturer's emulator software, record its licence terms and why they allow this use in a decision record kept with the evidence (decision 0039). Must for TI because a corpus has already been captured from the TI-Nspire CX CAS Premium Teacher Software; the terms are recorded in decision 0029 (Q42), which is in the evidence repository: capture is by ordinary use, and screenshots of results are kept with the evidence, never in the build.
 - NFR-LEG-007 (M) Corpus cases taken from VCAA material are marked `third_party: true` and keep their attribution in `source`. They hold the pseudocode listings and CASSim's own answers, never VCAA's question prose, and stay in the public repository (decision 0012, update 2026-11-12); if VCAA objects to any, those cases are removed. The corpus is never part of the app build.

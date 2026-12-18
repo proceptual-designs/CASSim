@@ -14,4 +14,4 @@ first (its first commit was on 2026-11-01).
   `about.COPYRIGHT`), the README, SRS (NFR-LEG-003), PLAN and AGENTS say MIT.
 - The About dialog's third-party notices also name CodeMirror and Flutter and its packages, whose
   full list ships as `assets/NOTICES`.
-- NFR-LEG-004 (LazyMath) is unchanged.
+- LazyMath stays Unlicense; NFR-LEG-004 is unchanged.
