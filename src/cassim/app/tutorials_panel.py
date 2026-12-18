@@ -210,6 +210,7 @@ class Look:
     expected: Callable[[str], ft.Control | None] | None = None
     width: float = WIDTH
     compact: bool = False  # over the device, in a short box
+    text_scale: float = 1.0  # Appearance > Text size (SDD-15 section 7.4): the words' scale
 
 
 def option_text(lesson: Lesson, finished: bool) -> str:
@@ -308,14 +309,17 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
     the step's words in the middle (they scroll when they are long), and the buttons at the
     foot, where they stay."""
     theme, device, width = look.theme, look.device, look.width
+    scale = look.text_scale
 
     def text(value: str, *, size: float = 13, muted: bool = False, bold: bool = False) -> ft.Text:
         colour = theme.menu_hint if muted else theme.panel_text
-        return words(value, theme, size=size, color=colour, bold=bold)
+        return words(value, theme, size=size * scale, color=colour, bold=bold)
 
     def button(label: str, action: Callable[[], None], *, filled: bool = False) -> ft.Control:
         box = ft.Container(
-            ft.Text(label, size=13, color=theme.accent_text if filled else theme.panel_accent),
+            ft.Text(
+                label, size=13 * scale, color=theme.accent_text if filled else theme.panel_accent
+            ),
             bgcolor=theme.accent if filled else None,
             border_radius=16,
             padding=ft.Padding.symmetric(horizontal=14 if filled else 8, vertical=7),
@@ -324,7 +328,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
 
     def chip(label: str, action: Callable[[], None], *, on: bool, locked: bool) -> ft.Control:
         box = ft.Container(
-            ft.Text(label, size=12, color=theme.background if on else theme.panel_text),
+            ft.Text(label, size=12 * scale, color=theme.background if on else theme.panel_text),
             bgcolor=theme.panel_accent if on else None,
             border=ft.Border.all(1, theme.panel_accent),
             border_radius=14,
@@ -402,7 +406,9 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         width=width - 32,
         dense=True,
         disabled=session is not None,
-        text_style=ft.TextStyle(color=theme.panel_text, size=13, font_family_fallback=MARK_FONTS),
+        text_style=ft.TextStyle(
+            color=theme.panel_text, size=13 * scale, font_family_fallback=MARK_FONTS
+        ),
     )
     topics = topic_picker(shown, actions, theme, width - 32)
     mode = session.mode if session is not None else progress.mode
@@ -464,7 +470,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
             words(
                 shown.feedback,
                 theme,
-                size=12,
+                size=12 * scale,
                 color=theme.success if shown.feedback_ok else theme.warning,
                 bold=True,
             )
@@ -511,6 +517,7 @@ def _step(
     them (Simon's tester, 2026-12-16: a step with a long why pushed the Next row out of a
     phone's box)."""
     theme, target_text, expected, width = look.theme, look.target_text, look.expected, look.width
+    scale = look.text_scale
     total = len(session.lesson.steps)
     step = session.current
     body: list[ft.Control]
@@ -532,7 +539,7 @@ def _step(
                         ft.Container(
                             ft.Text(
                                 target_text(target),
-                                size=13,
+                                size=13 * scale,
                                 color=theme.panel_accent,
                                 weight=ft.FontWeight.BOLD,
                             ),
@@ -548,7 +555,9 @@ def _step(
             body.append(text("Calculating…", size=12, muted=True))
         if session.waiting is Waiting.DIFFERS:
             body += [
-                ft.Text("CASSim gave a different answer here.", size=12, color=theme.warning),
+                ft.Text(
+                    "CASSim gave a different answer here.", size=12 * scale, color=theme.warning
+                ),
                 ft.Row([button("Go on", actions.go_on)]),
             ]
         if step.expect:
@@ -562,7 +571,7 @@ def _step(
                 ft.Container(
                     ft.Row([drawn], scroll=ft.ScrollMode.AUTO)
                     if drawn is not None
-                    else ft.Text(step.expect, size=13, color=theme.screen_text),
+                    else ft.Text(step.expect, size=13 * scale, color=theme.screen_text),
                     bgcolor=theme.screen,
                     padding=8,
                     border_radius=6,
@@ -570,7 +579,7 @@ def _step(
                 ),
             ]
     if session.hint:
-        pinned.append(words(session.hint, theme, size=12, color=theme.warning))
+        pinned.append(words(session.hint, theme, size=12 * scale, color=theme.warning))
     return body, pinned
 
 

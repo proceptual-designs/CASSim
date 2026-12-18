@@ -35,7 +35,7 @@ from cassim.devices.nspire.pages.spreadsheet import AreaPane, ShadePane, Spreads
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
 from cassim.devices.nspire.ui.graphs_view import GraphsView
-from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H
+from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.sheet_view import SheetView
 from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
@@ -685,7 +685,9 @@ class CalculatorView:
         self._refresh_status(screen.status, size)
         self.title.size = size
         self.set_doc_title(self.state.doc_title)
-        self.doc_box.width = self.state.px(DOC_NAME_WIDTH)
+        # a screen narrowed by a larger text size takes the room from the name, not the status
+        narrower = SCREEN_W - self.screen_room()[0] if self.state.mode.device else 0.0
+        self.doc_box.width = self.state.px(max(0.0, DOC_NAME_WIDTH - narrower))
         sheet = self.state.sheet
         self._prepare_history(screen)
         if sheet is not None and screen.sheet is not None:
@@ -1450,9 +1452,16 @@ class CalculatorView:
         step_x, step_y = (
             (px(MENU_W_WIDE) / 2, px(MENU_STEP_Y)) if wide else (px(22), px(MENU_STEP_Y))
         )
+        # a list cascading right stays on a screen narrowed by a larger text size
+        most = None if wide else max(px(4), px(self.screen_room()[0] - MENU_W - 4))
         places = [
             # a wide grid stays on screen
-            (px(4) + (0 if panel.columns else depth * step_x), px(4) + depth * step_y)
+            (
+                px(4) + (0 if panel.columns else depth * step_x)
+                if most is None or panel.columns
+                else min(px(4) + depth * step_x, most),
+                px(4) + depth * step_y,
+            )
             for depth, panel in enumerate(view.panels)
         ]
         panels = [
@@ -1602,7 +1611,17 @@ class CalculatorView:
         height = LIST_ROW_H if not panel.columns else GRID_CELL - 3
         taken = TITLE_H + 4 + depth * MENU_STEP_Y + 4 + PANEL_PAD + HEADER_H + 2 * ARROW_H
         taken += HINT_H if last and hint else 0
-        return max(3, int((SCREEN_H - taken) / height))
+        return max(3, int((min(SCREEN_H, self.screen_room()[1]) - taken) / height))
+
+    def screen_room(self) -> tuple[float, float]:
+        """The screen's size in the handheld's own pixels: 320 x 240, or less when the text size
+        draws its contents larger in a screen of the same size (SDD-15 section 7.4)."""
+        scale = self.state.scale or 1.0
+        width, height = self.control.width, self.control.height
+        return (
+            width / scale if isinstance(width, int | float) and width else SCREEN_W,
+            height / scale if isinstance(height, int | float) and height else SCREEN_H,
+        )
 
     def _header(self, view: MenuView, depth: int, panel: Panel) -> ft.Control:
         """The panel's title; on a submenu it is a back button (it closes this level)."""

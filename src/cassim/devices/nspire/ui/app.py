@@ -563,7 +563,9 @@ class App:
         state = self.state
         title = state.px(TITLE_H)
         if state.mode.device:
-            return state.px(SCREEN_W), (self.view.control.height or state.px(SCREEN_H)) - title
+            view = self.view.control
+            width = view.width or state.px(SCREEN_W) / self.text_zoom
+            return width, (view.height or state.px(SCREEN_H) / self.text_zoom) - title
         widths, _ = computer_columns(
             self.page.width,
             state.system.computer_sidebar_width,
@@ -1884,7 +1886,7 @@ class App:
                     state.mode.value, width, height, segments, picked=self.picked, start=start
                 )
             )
-        full = state.mode.device and self.shell.offers.standalone and system.zoom <= 1
+        full = state.mode.device and self.shell.offers.standalone
         self.full = full
         self.toolbar.visible = not full
         if state.mode.device:
@@ -1893,7 +1895,7 @@ class App:
             # Handheld view on a foldable: in one segment, sized to it as on a phone
             self.segment = (
                 None
-                if self.split is not None or system.zoom > 1
+                if self.split is not None
                 else fold.handheld_segment(state.mode.value, width, height, segments)
             )
             if self.split is not None:
@@ -1924,7 +1926,7 @@ class App:
         fold, or on a phone on its side in Tablet view (or in a lesson, which is in Handheld
         view); None for the view's usual layout."""
         state = self.state
-        if not state.mode.device or state.system.zoom > 1:
+        if not state.mode.device:
             return None
         view = Mode.TABLET.value if self.tutorials.on else state.mode.value
         pad_w, pad_h = keypad_size(*keypad_units(state.keypad))
@@ -1956,7 +1958,7 @@ class App:
         self.sizing = Sizing(None, 1.0, status, margin, splitter=False, side=split.side_by_side)
         shape = ("split", split.side_by_side, split.fold, phone, full, lesson.on)
         screen_fit, pad_fit = self._fit_or_build(plan, shape)
-        view.width, view.height = state.px(SCREEN_W), room_h / screen_fit
+        view.width, view.height = SCREEN_W * plan.scale / screen_fit, room_h / screen_fit
         view.expand = False
         self.layout.width, self.layout.expand = None, True
         for slot, rect in ((self.split_screen, split.screen), (self.split_keys, split.keys)):
@@ -2014,13 +2016,13 @@ class App:
         first = plan.side_by_side and system.keypad_first and not phone
         shape = self._handheld_shape(plan, phone=phone, full=full, first=first)
         screen_fit, pad_fit = self._fit_or_build(plan, shape)
-        # the screen's box in its own pixels: drawn scaled by `screen_fit` to the height wanted
+        # the screen's box in its own pixels: drawn scaled by `screen_fit` to the size wanted
         view.width, view.height = (
-            state.px(SCREEN_W),
+            SCREEN_W * plan.scale / screen_fit,
             self._screen_height(plan, sizing, height, units[1], full=full) / screen_fit,
         )
         view.expand = False
-        if beside and system.zoom <= 1:  # the handheld's own width, the lesson right beside it
+        if beside:  # the handheld's own width, the lesson right beside it
             self.layout.width = handheld_width(plan, *units) + 2
             self.layout.expand = False
         if lesson.on and not beside and width is not None and height is not None:
@@ -2073,11 +2075,6 @@ class App:
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             )
         )
-        if system.zoom > 1:
-            self.layout.content = ft.Column(
-                [ft.Row([self.layout.content], scroll=ft.ScrollMode.AUTO)],
-                scroll=ft.ScrollMode.AUTO,
-            )
 
     def _handheld_shape(
         self, plan: HandheldPlan, *, phone: bool, full: bool, first: bool
@@ -2090,7 +2087,6 @@ class App:
             plan.side_by_side,
             phone,
             self.segment,
-            state.system.zoom > 1,
             full,
             first,
             plan.side_by_side and state.system.computer_column_headers,  # the bar's arrows
@@ -2104,17 +2100,27 @@ class App:
         `state.pad_scale` unchanged, so nothing is built again) and draws them scaled; anything
         else lays them out at the plan's scales. The screen's and the keys' scale factors."""
         state = self.state
+        # Appearance > Text size: the screen's contents are built that much larger, in a screen
+        # of the plan's size (so it shows less), and the keys keep the plan's scale
+        content = plan.scale * self.text_zoom
         self.fitted = (
             self.page_resize
             and shape == self.shape
             and self.built is not None
-            and fits(self.built[0], plan.scale)
+            and fits(self.built[0], content)
             and fits(self.built[1], plan.pad_scale)
         )
         if not self.fitted:
-            state.scale, state.pad_scale = plan.scale, plan.pad_scale
-            self.built = (plan.scale, plan.pad_scale)
-        return plan.scale / state.scale, plan.pad_scale / state.pad_scale
+            state.scale, state.pad_scale = content, plan.pad_scale
+            self.built = (content, plan.pad_scale)
+        return content / state.scale, plan.pad_scale / state.pad_scale
+
+    @property
+    def text_zoom(self) -> float:
+        """Appearance > Text size in Handheld and Tablet view (SDD-15 section 7.4): the screen's
+        contents and the lesson are drawn this much larger, while the screen and the keys keep
+        the size that fits the window. Computer view zooms everything (`_arrange_computer`)."""
+        return max(self.state.system.zoom, 0.01) if self.state.mode.device else 1.0
 
     def _refit(
         self,
@@ -2170,7 +2176,7 @@ class App:
         state = self.state
         return Sizing(
             None if phone else self.handheld_share,
-            state.system.zoom,
+            1.0,  # the device fits the window at any text size (`text_zoom`)
             FULL_RESERVE if full else STATUS_H,
             margin,
             not phone,
@@ -2247,7 +2253,7 @@ class App:
         foot, height, plan = self.view.menu_foot(), self.view.control.height, self.plan
         if foot is None or not isinstance(height, int | float) or plan is None:
             return 0.0
-        fit = plan.scale / self.state.scale if self.state.scale else 1.0
+        fit = plan.scale * self.text_zoom / self.state.scale if self.state.scale else 1.0
         return max(0.0, (height - foot) * fit)
 
     def _arrange_computer(self) -> None:
@@ -2610,7 +2616,7 @@ class App:
         if plan is None:
             return
         corner = tablet_corner(plan, *keypad_units(self.state.keypad))
-        self._drag_from = (x, y, corner, plan.screen_h or self.state.px(SCREEN_H))
+        self._drag_from = (x, y, corner, plan.screen_h or SCREEN_H * plan.scale)
 
     def screen_drag_to(self, x: float, y: float) -> None:
         """The corner grip is at (x, y): the screen's corner follows it (from where the drag
@@ -2619,14 +2625,13 @@ class App:
             self.screen_drag_start(x, y)
             return
         x0, y0, corner, height = self._drag_from
-        zoom = max(self.state.system.zoom, 0.01)
         chosen_w = self.tablet_screen[0]
         width, room_h = self.room
         if not self.state.system.keypad_first and width and room_h:
             chosen_w = tablet_width_for(
                 corner + (x - x0), width, room_h, *keypad_units(self.state.keypad), self.sizing
             )
-        self.tablet_screen = (chosen_w, (height + (y - y0)) / zoom)
+        self.tablet_screen = (chosen_w, height + (y - y0))
         self.resize_soon()
 
     def _end_drag(self) -> None:
@@ -2714,7 +2719,7 @@ class App:
             return
         if plan.side_by_side:
             self.screen_drag_start(x, y)
-            self._width_from = SCREEN_W * plan.scale / max(self.state.system.zoom, 0.01)
+            self._width_from = SCREEN_W * plan.scale
         else:
             self._drag_from = (x, y, self.handheld_share or plan.share, 0.0)
 
@@ -2735,8 +2740,7 @@ class App:
         if plan.side_by_side:
             self.tablet_screen = (self._width_from - (x - x0), self.tablet_screen[1])
         else:
-            room = plan.extent * max(self.state.system.zoom, 0.01)
-            self.handheld_share = clamp_share(start - (y - y0) / room)
+            self.handheld_share = clamp_share(start - (y - y0) / plan.extent)
         self.resize_soon()
 
     def swap_keypad(self) -> None:
