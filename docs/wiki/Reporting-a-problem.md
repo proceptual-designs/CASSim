@@ -19,7 +19,7 @@ Issues are public. Do not put names, school details or assessment questions in t
 - Which site you were using (see [[Which site to use]]), and your device and browser
 - The version, from **CASSim ▸ About CASSim…**
 
-A screenshot of CASSim helps. Please do not attach screenshots of the makers' own calculator software; describe what it shows instead.
+A screenshot helps.
 
 ## Security problems
 
