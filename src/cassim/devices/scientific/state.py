@@ -133,6 +133,9 @@ class Display:
     options: tuple[str, ...] = ()
     grid: Grid | None = None
     footer: str = ""
+    # A settings screen: each option is a row of choices, drawn whole on a line of its own (a
+    # menu of more than four options is drawn in two columns, which wrapped the TI-34's rows)
+    setting_rows: bool = False
 
     def text(self) -> str:
         """The screen on plain lines (cursor left out)."""
@@ -2072,10 +2075,12 @@ class ScientificState:
                     options = ti.menu_lines(self, options)
                 return Display("menu", title=spec.title, options=options)
             case "ti_mode":
-                return Display("menu", options=ti.mode_lines(self))
+                return Display("menu", options=ti.mode_lines(self), setting_rows=True)
             case "ti_statsetup":
                 title = "1-VAR STATS" if self.ti_stat_setup == 1 else "2-VAR STATS"
-                return Display("menu", title=title, options=ti_data.setup_lines(self))
+                return Display(
+                    "menu", title=title, options=ti_data.setup_lines(self), setting_rows=True
+                )
             case "ti_data":
                 return Display(
                     "grid",

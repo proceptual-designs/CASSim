@@ -10,15 +10,15 @@ import random
 import re
 from collections.abc import Callable
 from dataclasses import replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import flet as ft
 
-from cassim.app import about
+from cassim.app import about, cutout
 from cassim.app.appearance import Appearance, appearance_dialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, fill_cassim_menu
 from cassim.app.keyboard import key_name
-from cassim.app.panes import BoxedPane, PaneOptions
+from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
 from cassim.app.sizes import (
@@ -29,12 +29,13 @@ from cassim.app.sizes import (
     VIEWS,
     is_landscape,
     is_narrow,
+    is_phone,
     page_is_phone,
     repick_view,
     starting_view,
 )
 from cassim.app.system_bars import steady_resize
-from cassim.app.theme import DARK, Theme
+from cassim.app.theme import Theme
 from cassim.devices.pseudocode.file_header import (
     FileSettings,
     Language,
@@ -233,6 +234,23 @@ POLYNOMIAL_NEWTON = (
 TYPING_AID_PAUSE = 0.5
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
+CONSOLE_FONT_SIZE = 14  # the console's output and its input box
+TRACE_FONT_SIZE = 12  # the trace table, its note and the step count
+GUTTER_WIDTH = 42  # the line numbers' column
+PAGE_MARGIN = 8  # round the page, outside the safe area an installed phone may keep clear
+# A phone on its side (SDD-15 section 8.9): the top bar's height with the spacing under it,
+# and the step slider's row, which then heads the right column.
+TOOLBAR_ROW = 58
+STEP_ROW = 48
+COLUMN_GAP = 8  # between the panes of a column
+CODE_MINIMUM = 160  # the least the Code and Trace Table panes are fitted to on a phone
+TRACE_MINIMUM = 160
+# The top bar's CASSim, Doc, Approx, Radian and √π with their spacing, at their widest
+# (375 px with Approx and Radian in Chrome, 2026-12-18; their text keeps its size whatever
+# the Text size), with room for Degree
+TOOLBAR_SPAN = 385
+BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
+TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
 # Width the editor keeps from its text: content padding (8 each side) and Flutter's text
 # cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
 # gap Flutter keeps before the cursor (RenderEditable's caret margin is the cursor width + 1).
@@ -251,6 +269,37 @@ def console_error(error: str) -> str:
         name = error.removeprefix(WAITING_FOR_INPUT)
         return f"Type a value for {name} in the box above and press Enter"
     return f"Error: {error}"
+
+
+def runs_in_top_bar(width: float | None, height: float | None, *, stacked: bool) -> bool:
+    """A phone on its side with the columns side by side (SDD-15 section 8.9): Run, First,
+    Back, Step and Last move up into the top bar, where there is room after √π, and free a
+    row of the short right column for the trace."""
+    return not stacked and is_phone(width, height) and is_landscape(width, height)
+
+
+def right_column_left(left_width: float, *, splitter: bool) -> float:
+    """The right column's left edge from the body's left: the left column, then the gap
+    (Tablet) or the splitter (Computer), with the row's spacing either side."""
+    middle = POINTER_TARGET if splitter else TABLET_GAP
+    return left_width + 2 * BODY_SPACING + middle
+
+
+def run_group_left(right_left: float) -> float | None:
+    """Where the top bar's run group starts on a phone on its side: over the right column, so
+    Run lines up with the Trace Table (Simon, Pixel 6, 2026-12-18); None when the top bar's
+    own buttons would reach it, and the group then follows √π."""
+    return right_left if right_left >= TOOLBAR_SPAN + COLUMN_GAP else None
+
+
+def fitted_heights(room: float) -> tuple[float, float]:
+    """The Code and Trace Table panes' heights that fill `room`, the height under the top bar,
+    on a phone on its side: Code over the collapsed Console, and the Trace Table under the
+    step slider and the collapsed Symbols. Never under the panes' least heights; each column
+    scrolls when what is open does not fit."""
+    code = room - COLUMN_GAP - TITLE_HEIGHT
+    trace_table = room - STEP_ROW - TITLE_HEIGHT - 2 * COLUMN_GAP
+    return max(CODE_MINIMUM, code), max(TRACE_MINIMUM, trace_table)
 
 
 def _one(_char: str) -> float:
@@ -298,18 +347,24 @@ TRACE_PASS_WINDOW = 40
 SCRUBBER_TICKS = 50  # a slider with more steps than this has no tick marks
 
 
-def _control_style(theme: Theme = DARK) -> ft.ButtonStyle:
-    """The toolbar's and the run controls' buttons, in the current theme."""
+def _control_style(theme: Theme, *, primary: bool = False) -> ft.ButtonStyle:
+    """The toolbar's and the run controls' buttons, in the theme's panel colours as Cauchy's
+    entry row has them (SDD-15 section 7.2): outlined, Run filled, a chosen segment in the
+    accent. They were in the calculator keys' colours (`key`), dark in the Light theme too."""
+    fill, text = (theme.ctrl_on, theme.ctrl_on_text) if primary else (None, theme.panel_text)
     return ft.ButtonStyle(
         bgcolor={
             ft.ControlState.SELECTED: theme.accent,
-            ft.ControlState.DEFAULT: theme.key,
+            ft.ControlState.DISABLED: ft.Colors.TRANSPARENT,
+            ft.ControlState.DEFAULT: fill or ft.Colors.TRANSPARENT,
         },
         color={
             ft.ControlState.SELECTED: theme.accent_text,
-            ft.ControlState.DEFAULT: theme.key_text,
+            ft.ControlState.DISABLED: theme.menu_disabled,
+            ft.ControlState.DEFAULT: text,
         },
-        side=ft.BorderSide(1, theme.key_edge),
+        elevation=0,
+        side=ft.BorderSide(1, theme.chip_edge),
         shape=ft.RoundedRectangleBorder(radius=6),
         padding=ft.Padding.symmetric(horizontal=8, vertical=6),
         text_style=ft.TextStyle(size=12),
@@ -325,6 +380,11 @@ class CodeApp:
     def __init__(self, shell: Shell) -> None:  # noqa: PLR0915
         self.shell = shell
         self.page = shell.page
+        self.laid_out_insets: tuple[float, float, float, float] = cutout.NO_INSETS
+        self.left_scroll = 0.0  # how far the left column has scrolled (the editor follows it)
+        # Appearance > Text size, shared by every app (NFR-USE-003, FR-RUN-008): the code, its
+        # line numbers, the console and the trace table grow with it (`apply_text_size`)
+        self.text_scale = 1.0
         shell.changed = self.on_bridge
         self.saved = SavedDocuments(
             self.page,
@@ -406,23 +466,24 @@ class CodeApp:
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
         self.line_band = ft.Container(
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
-            bgcolor=DARK.line_highlight, border_radius=3,
+            bgcolor=self.theme.line_highlight, border_radius=3,
         )  # fmt: skip
         self.line_number_gutter = ft.Text(
             self._line_numbers_for(EXAMPLE),
-            style=ft.TextStyle(font_family="monospace", size=14, height=20 / 14),
+            style=self.gutter_text_style(),
             selectable=False,
-            width=42,
+            width=GUTTER_WIDTH,
             text_align=ft.TextAlign.RIGHT,
+        )
+        self.gutter_box = ft.Container(
+            self.line_number_gutter,
+            width=GUTTER_WIDTH,
+            padding=ft.Padding.only(top=8),
+            alignment=ft.Alignment.TOP_RIGHT,
         )
         editor_row = ft.Row(
             [
-                ft.Container(
-                    self.line_number_gutter,
-                    width=42,
-                    padding=ft.Padding.only(top=8),
-                    alignment=ft.Alignment.TOP_RIGHT,
-                ),
+                self.gutter_box,
                 ft.Container(
                     # the band behind the text marks the line the trace has reached
                     ft.Stack([self.line_band, self.fallback_editor]),
@@ -466,8 +527,12 @@ class CodeApp:
             spacing=0,
         )
 
-        self.number_button = ft.Button("Approx", on_click=self.cycle_number, style=_control_style())
-        self.angle_button = ft.Button("Radian", on_click=self.toggle_angle, style=_control_style())
+        self.number_button = ft.Button(
+            "Approx", on_click=self.cycle_number, style=_control_style(self.theme)
+        )
+        self.angle_button = ft.Button(
+            "Radian", on_click=self.toggle_angle, style=_control_style(self.theme)
+        )
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
         examples = self.build_examples_menu()
@@ -501,13 +566,13 @@ class CodeApp:
                 ft.Segment(value="python", label="Python"),
             ],
             show_selected_icon=False,
-            style=_control_style(),
+            style=_control_style(self.theme),
             on_change=self.toggle_language,
         )
         self.trace_layout = ft.Button(
             "Trace: Vertical",
             on_click=self.cycle_trace_layout,
-            style=_control_style(),
+            style=_control_style(self.theme),
         )
         self.trace_items = ft.Column(
             [ft.Text("Run to discover constants, variables, functions, and conditions", size=12)],
@@ -518,6 +583,7 @@ class CodeApp:
 
         self.console = ft.Text(
             "",
+            size=CONSOLE_FONT_SIZE,
             selectable=True,
             font_family=CODE_FONT,
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
@@ -579,21 +645,28 @@ class CodeApp:
         self.symbol_button = ft.Button(
             "√π",
             on_click=self.open_symbols,
-            style=_control_style(),
+            style=_control_style(self.theme),
             tooltip="Symbols and templates",
         )
+        self.toolbar_controls: list[ft.Control] = [
+            self.app_menu,
+            self.number_button,
+            self.angle_button,
+            self.symbol_button,
+        ]
         self.toolbar = ft.Row(
-            [
-                self.app_menu,
-                self.number_button,
-                self.angle_button,
-                self.symbol_button,
-            ],
+            list(self.toolbar_controls),
             scroll=ft.ScrollMode.AUTO,
             spacing=8,
             tight=True,
         )
         self.root = ft.Column(expand=True)
+        # the box holding the top bar's own buttons when Run lines up with the right column
+        self.toolbar_lead: ft.Container | None = None
+        # the room under the top bar the panes were last fitted to on a phone on its side,
+        # and the heights they had before, given back when the phone stands up again
+        self.fitted_room: float | None = None
+        self.roomy_heights: tuple[float, float] | None = None
 
     def build_examples_menu(self) -> ft.SubmenuButton:
         def group(title: str, items: tuple[tuple[str, str], ...]) -> ft.SubmenuButton:
@@ -675,7 +748,7 @@ class CodeApp:
             self.step_button,
             self.end_button,
         ):
-            button.style = _control_style()
+            button.style = _control_style(self.theme, primary=button is self.run_button)
         # Drag to any step of a long run; the table is drawn when the drag ends.
         self.scrubber = ft.Slider(
             min=0,
@@ -686,35 +759,36 @@ class CodeApp:
             on_change=self.scrubbing,
             on_change_end=self.scrubbed,
         )
-        return ft.Column(
+        # The run buttons' row heads the right column, or sits in the top bar on a phone on
+        # its side (`arrange`); the slider's row stays in the right column.
+        self.run_row = ft.Row(
             [
+                self.run_button,
+                self.stop_button,
+                # One block, so a phone wraps it whole below Trace and Run rather
+                # than leaving Last alone on a row (Pixel 6, 2026-12-01).
                 ft.Row(
                     [
-                        self.run_button,
-                        self.stop_button,
-                        # One block, so a phone wraps it whole below Trace and Run rather
-                        # than leaving Last alone on a row (Pixel 6, 2026-12-01).
-                        ft.Row(
-                            [
-                                self.start_button,
-                                self.back_button,
-                                self.step_button,
-                                self.end_button,
-                            ],
-                            spacing=6,
-                            tight=True,
-                        ),
+                        self.start_button,
+                        self.back_button,
+                        self.step_button,
+                        self.end_button,
                     ],
-                    wrap=True,
                     spacing=6,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                ),
-                ft.Row(
-                    [self.scrubber, self.busy, self.status],
-                    spacing=6,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    tight=True,
                 ),
             ],
+            wrap=True,
+            spacing=6,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        self.step_row = ft.Row(
+            [self.scrubber, self.busy, self.status],
+            spacing=6,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+        return ft.Column(
+            [self.run_row, self.step_row],
             spacing=0,
             tight=True,
         )
@@ -729,11 +803,12 @@ class CodeApp:
         self.view = starting_view(self.page.width, self.page.height, self.start_view)
         self.landscape = is_landscape(self.page.width, self.page.height)
         self.page.title = f"{about.product_name()} Pseudocode & Python"
-        self.page.padding = 8
+        self.apply_insets()
         self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
         self.page.add(self.root)
         error = await self.shell.load_appearance()
+        self.apply_insets()  # the saved Avoid cutout choice is known only now
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
@@ -749,9 +824,39 @@ class CodeApp:
         return ft.TextStyle(
             font_family=family,
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
-            size=14,
-            height=20 / 14,
+            size=EDITOR_FONT_SIZE * self.text_scale,
+            height=ROW_HEIGHT / EDITOR_FONT_SIZE,
         )
+
+    def gutter_text_style(self) -> ft.TextStyle:
+        return ft.TextStyle(
+            font_family="monospace",
+            size=EDITOR_FONT_SIZE * self.text_scale,
+            height=ROW_HEIGHT / EDITOR_FONT_SIZE,
+        )
+
+    @property
+    def row_height(self) -> float:
+        """One editor row, in pixels, at the text size."""
+        return ROW_HEIGHT * self.text_scale
+
+    def apply_text_size(self, scale: float) -> None:
+        """Appearance > Text size: the code, its line numbers, the console and the trace table
+        at `scale` times their usual size."""
+        if scale == self.text_scale:
+            return
+        self.text_scale = scale
+        self.line_number_gutter.style = self.gutter_text_style()
+        self.line_number_gutter.width = self.gutter_box.width = GUTTER_WIDTH * scale
+        self.console.size = CONSOLE_FONT_SIZE * scale
+        self.console_input.text_style = ft.TextStyle(size=CONSOLE_FONT_SIZE * scale)
+        self.trace_note.size = TRACE_FONT_SIZE * scale
+        self.trace_grid.scale = scale
+        self.code_char_width = self.symbol_char_width = 0.0  # measured again at the new size
+        self.char_widths.clear()
+        self.apply_code_style()  # the editor, its hidden samples and the line numbers
+        if self.result is not None:
+            self.update_trace()
 
     async def load_editor_settings(self) -> None:
         saved = await self.shell.read(EDITOR_SETTINGS_KEY)
@@ -814,6 +919,7 @@ class CodeApp:
                 else f'sans-serif, "{MATH_FONT}"'
             )
             self.cm.getWrapperElement().style.fontFamily = family
+            self.cm.getWrapperElement().style.fontSize = f"{EDITOR_FONT_SIZE * self.text_scale}px"
 
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5): the call window opened last closes, as its
@@ -848,7 +954,39 @@ class CodeApp:
         return hasattr(js, "document")
 
     def on_bridge(self) -> None:
-        """The page reported a change (an update, installing, going offline)."""
+        """The page reported a change (an update, installing, going offline, the safe area)."""
+        self.refresh_cassim_menu()
+        _safe_update(self.cassim_menu)
+        if self.insets() != self.laid_out_insets:  # Avoid cutout on: the safe area changed
+            self.apply_insets()
+            self.arrange()
+
+    def insets(self) -> tuple[float, float, float, float]:
+        """The safe area kept clear on an installed phone with Avoid cutout on (one choice for
+        every app: `cassim.app.cutout`); none otherwise, and the app draws into the strips."""
+        return cutout.insets(self.shell, phone=page_is_phone(self.page))
+
+    def apply_insets(self) -> None:
+        """The page's margin, outside the safe area kept clear."""
+        top, right, bottom, left = self.laid_out_insets = self.insets()
+        self.page.padding = ft.Padding.only(
+            top=PAGE_MARGIN + top,
+            right=PAGE_MARGIN + right,
+            bottom=PAGE_MARGIN + bottom,
+            left=PAGE_MARGIN + left,
+        )
+
+    def room_width(self) -> float:
+        """The page's width less the safe area kept clear (1000 before it is known)."""
+        _, right, _, left = self.laid_out_insets
+        return max(1.0, (getattr(self.page, "width", 1000) or 1000) - left - right)
+
+    def toggle_cutout(self) -> None:
+        """CASSim > Avoid cutout, on an installed phone: clear of the camera cutout, or under
+        it again."""
+        self.shell.toggle_avoid_cutout()
+        self.apply_insets()
+        self.arrange()
         self.refresh_cassim_menu()
         _safe_update(self.cassim_menu)
 
@@ -863,6 +1001,7 @@ class CodeApp:
             views=STANDARD_VIEWS,
             view=self.view,
             phone=page_is_phone(self.page),
+            avoid_cutout=cutout.avoiding(self.shell),
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -872,6 +1011,7 @@ class CodeApp:
             "home": self.home,
             "settings": self.open_settings,
             "appearance": self.open_appearance,
+            "cutout": self.toggle_cutout,
             **{f"view:{view}": lambda view=view: self.set_view(view) for view in VIEWS},
         }
         if action in own:
@@ -912,9 +1052,18 @@ class CodeApp:
         style = _control_style(theme)
         for button in self.styled_buttons():
             button.style = style
+        self.run_button.style = _control_style(theme, primary=True)
+        for pane in (self.editor_pane, self.console_pane, self.items_pane, self.trace_pane):
+            pane.container.border = ft.Border.all(1, theme.chip_edge)
+        if self.trace_grid.edge != theme.chip_edge:
+            self.trace_grid.edge = theme.chip_edge
+            if self.result is not None:
+                self.update_trace()
         self.line_band.bgcolor = theme.line_highlight
+        self.apply_text_size(self.appearance.text_scale)
         if self.cm is not None:
             self.cm.setOption("theme", self.codemirror_theme)
+            self.cm.getWrapperElement().parentNode.style.background = theme.code_background
             self.cm.refresh()
         self.page.update()
 
@@ -1106,7 +1255,7 @@ class CodeApp:
             measured = self.code_char_width
         else:
             measured = self.char_widths.get(char) or self.symbol_char_width
-        return measured or CHAR_EM[self.code_style] * EDITOR_FONT_SIZE
+        return measured or CHAR_EM[self.code_style] * EDITOR_FONT_SIZE * self.text_scale
 
     def sample_characters(self, source: str) -> None:
         """Add a hidden sample for each non-ASCII character not measured yet."""
@@ -1189,7 +1338,7 @@ class CodeApp:
     ) -> Callable[[ft.LayoutSizeChangeEvent], None]:
         def measured(event: ft.LayoutSizeChangeEvent) -> None:
             key = (str(text.value or ""), float(probe.width or 0))
-            rows = max(1, round(event.height / ROW_HEIGHT))
+            rows = max(1, round(event.height / self.row_height))
             if self.measured_rows.get(key) != rows:
                 self.measured_rows[key] = rows
                 self.draw_line_numbers()
@@ -1229,8 +1378,8 @@ class CodeApp:
             self.line_band.visible = False
         else:
             rows_before = sum(self.rows_for(text) for text in lines[: line - 1])
-            self.line_band.top = EDITOR_TOP + rows_before * ROW_HEIGHT
-            self.line_band.height = self.rows_for(lines[line - 1]) * ROW_HEIGHT
+            self.line_band.top = EDITOR_TOP + rows_before * self.row_height
+            self.line_band.height = self.rows_for(lines[line - 1]) * self.row_height
             self.line_band.visible = True
         _safe_update(self.line_band)
 
@@ -1731,11 +1880,12 @@ window.CASSimTypingAids = function(editor, change) {
         host = js.document.getElementById("cassim-codemirror")
         if not host:
             return
-        width = self.page.width or 1000
+        width = self.room_width()
+        _, _, _, inset = self.laid_out_insets
         editor_height = 0 if self.editor_pane.collapsed else self.editor_pane.height - 58
         host.style.display = "none" if self.editor_pane.collapsed else "block"
-        host.style.top = "58px"
-        host.style.left = "16px"
+        self.follow_scroll(host, 0.0 if self.stacked(width) else self.left_scroll)
+        host.style.left = f"{16 + inset}px"
         if self.stacked(width):
             host.style.width = f"{max(1, width - 32)}px"
         else:
@@ -1744,23 +1894,54 @@ window.CASSimTypingAids = function(editor, change) {
         if self.cm is not None:
             self.cm.refresh()
 
+    def follow_scroll(self, host: object, scrolled: float) -> None:
+        """The editor lies over the page, so it moves up as the left column scrolls, and the
+        part above the column's top (the Code pane's title is the first `TITLE_HEIGHT` of it)
+        is cut off (the review of 2026-12-19)."""
+        style = cast("Any", host).style  # the editor's DOM element
+        style.top = f"{58 + self.laid_out_insets[0] - scrolled}px"
+        style.clipPath = f"inset({max(0.0, scrolled - TITLE_HEIGHT)}px 0 0 0)"
+
+    def left_scrolled(self, event: ft.OnScrollEvent) -> None:
+        """The left column scrolled: move the editor with it (no redraw, only its place)."""
+        self.left_scroll = max(0.0, float(event.pixels))
+        if self.cm is None:
+            return
+        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+
+        host = js.document.getElementById("cassim-codemirror")
+        if host:
+            self.follow_scroll(host, self.left_scroll)
+
     def arrange(self) -> None:
-        width = getattr(self.page, "width", 1000) or 1000
+        width = self.room_width()
+        stacked = self.stacked(width)
+        on_its_side = runs_in_top_bar(
+            getattr(self.page, "width", None), getattr(self.page, "height", None), stacked=stacked
+        )
+        self.fit_panes(on_its_side)
+        # Each column scrolls by itself when its panes do not fit the window's height, so the
+        # Console and the Trace Table are never out of reach (a phone on its side, 2026-12-18)
+        scroll = None if stacked else ft.ScrollMode.AUTO
+        self.left_scroll = 0.0  # a new column starts at its top
         left = ft.Column(
             [self.editor_pane.container, self.console_pane.container],
-            expand=not self.stacked(width),
-            spacing=8,
+            expand=not stacked,
+            spacing=COLUMN_GAP,
+            scroll=scroll,
+            on_scroll=None if stacked else self.left_scrolled,
         )
         right = ft.Column(
             [
-                self.trace_controls,
+                self.step_row if on_its_side else self.trace_controls,
                 self.items_pane.container,
                 self.trace_pane.container,
             ],
-            expand=not self.stacked(width),
-            spacing=8,
+            expand=not stacked,
+            spacing=COLUMN_GAP,
+            scroll=scroll,
         )
-        if self.stacked(width):
+        if stacked:
             body = ft.Column([left, right], scroll=ft.ScrollMode.AUTO, expand=True, spacing=8)
         else:
             available = max(640, width - 28)
@@ -1792,11 +1973,69 @@ window.CASSimTypingAids = function(editor, change) {
                 spacing=4,
                 tight=True,
             )
+        self.place_run_controls(in_top_bar=on_its_side, left=self.run_left(on_its_side))
         self.root.controls = [self.toolbar, body]
         self.root.expand = True
         if hasattr(self.page, "update"):
             self.page.update()
             self.position_codemirror()
+
+    def place_run_controls(self, *, in_top_bar: bool, left: float | None = None) -> None:
+        """Run to Last head the right column, over the step slider; on a phone on its side
+        they go up into the top bar, from `left` (the right column's left edge, so Run lines
+        up with it) or, when there is no room for that, just after √π (SDD-15 section 8.9)."""
+        if in_top_bar:
+            self.trace_controls.controls = []
+            self.run_row.wrap = False  # one row, which the top bar scrolls if it must
+            if left is None:
+                self.toolbar_lead = None
+                self.toolbar.controls = [
+                    *self.toolbar_controls,
+                    ft.Container(width=COLUMN_GAP),
+                    self.run_row,
+                ]
+            else:
+                # the top bar's own buttons in a box as wide as the left column and its gap
+                self.toolbar_lead = ft.Container(
+                    ft.Row(list(self.toolbar_controls), spacing=8, tight=True),
+                    width=left - self.toolbar.spacing,
+                    alignment=ft.Alignment.CENTER_LEFT,
+                )
+                self.toolbar.controls = [self.toolbar_lead, self.run_row]
+        else:
+            self.toolbar_lead = None
+            self.run_row.wrap = True
+            self.toolbar.controls = list(self.toolbar_controls)
+            self.trace_controls.controls = [self.run_row, self.step_row]
+
+    def run_left(self, on_its_side: bool) -> float | None:
+        """The top bar's run group's left edge on a phone on its side with the columns side by
+        side: the right column's (None to follow √π, or when the run buttons are not there)."""
+        if not on_its_side or self.left_host is None or self.left_host.width is None:
+            return None
+        splitter = self.view == COMPUTER
+        return run_group_left(right_column_left(self.left_host.width, splitter=splitter))
+
+    def fit_panes(self, on_its_side: bool) -> None:
+        """On a phone on its side, fit the Code and Trace Table panes to the height under the
+        top bar (again when that changes); give back their heights when the phone stands up."""
+        if not on_its_side:
+            if self.roomy_heights is not None:
+                self.editor_pane.set_height(self.roomy_heights[0])
+                self.trace_pane.set_height(self.roomy_heights[1])
+            self.fitted_room = self.roomy_heights = None
+            return
+        top, _, bottom, _ = self.laid_out_insets
+        height = float(getattr(self.page, "height", 0) or 0)
+        room = height - top - bottom - 2 * PAGE_MARGIN - TOOLBAR_ROW
+        if room == self.fitted_room:
+            return  # a pane resized by hand keeps its height
+        if self.roomy_heights is None:
+            self.roomy_heights = (self.editor_pane.height, self.trace_pane.height)
+        self.fitted_room = room
+        code, trace_table = fitted_heights(room)
+        self.editor_pane.set_height(code)
+        self.trace_pane.set_height(trace_table)
 
     def on_resize(self, _: ft.PageResizeEvent) -> None:
         """A phone follows its orientation; elsewhere the size keeps picking until a view is
@@ -1829,13 +2068,17 @@ window.CASSimTypingAids = function(editor, change) {
     def resize_columns(self, event: ft.DragUpdateEvent) -> None:
         if event.global_delta is None or self.left_host is None:
             return
-        width = max(640, (getattr(self.page, "width", 1000) or 1000) - 28)
+        width = max(640, self.room_width() - 28)
         self.column_split = min(
             0.72,
             max(0.28, self.column_split + event.global_delta.x / width),
         )
         self.left_host.width = width * self.column_split
         _safe_update(self.left_host)
+        left = self.run_left(self.toolbar_lead is not None)
+        if self.toolbar_lead is not None and left is not None:  # Run stays over the column
+            self.toolbar_lead.width = left - self.toolbar.spacing
+            _safe_update(self.toolbar_lead)
         self.position_codemirror()
 
     def on_keyboard(self, event: ft.KeyboardEvent) -> None:
@@ -2268,6 +2511,8 @@ window.CASSimTypingAids = function(editor, change) {
         reached = trace.call_table(result, settings, call, cursor=cursor)
         total = len(reached.rows)
         grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
+        grid.scale = self.text_scale
+        grid.edge = self.theme.chip_edge
         host = ft.Container(expand=True)
         counter = ft.Text(size=12)
         shown = [total]  # rows of the call shown: all it has reached when it opens

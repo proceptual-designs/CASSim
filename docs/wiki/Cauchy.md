@@ -1,12 +1,12 @@
 # Cauchy
 
-> Cauchy is CASSim's own app, styled on the Casio ClassPad II. It is not made or endorsed by Casio, and it is not an approved exam calculator. ClassPad is a trademark of Casio Computer Co., Ltd.
+> Cauchy is CASSim's ClassPad-style calculator, styled on the Casio ClassPad II. It is not made or endorsed by Casio, and it is not an approved exam calculator. ClassPad is a trademark of Casio Computer Co., Ltd.
 
-Cauchy is CASSim's Casio ClassPad-style calculator: a simulator of the Casio fx-CP400 ClassPad II for VCE Mathematical Methods and Specialist Mathematics. It has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet** and **Financial** applications, with its menus, keyboards and settings arranged as on the device.
+Cauchy currently has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet** and **Financial** applications, with its menus, keyboards and settings arranged as on the device.
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://cauchy.cassim.app/>, which opens straight into it.
 
-Cauchy is new: version 0.3.0 has Main and Graph & Table, and the beta site has the other applications too (see [[Which site to use]]). CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
+Cauchy is new: version 0.3.0 brought Main and Graph & Table, and version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
 
 ## Main
 

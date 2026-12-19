@@ -153,10 +153,18 @@ class BoxedPane:
         self.collapsed = value
         self._draw()
 
+    def set_height(self, height: float) -> None:
+        """The open pane's height, set by the app (a pane dragged by hand stays in its limits;
+        an app may fit it lower to a short window)."""
+        self.height = min(self.maximum, height)
+        self._draw()
+
     def _resize(self, event: ft.DragUpdateEvent) -> None:
         if event.global_delta is None or self.collapsed:
             return
-        self.height = min(self.maximum, max(self.minimum, self.height + event.global_delta.y))
+        # a pane the app fitted under its least height does not jump up when it is dragged
+        least = min(self.minimum, self.height)
+        self.height = min(self.maximum, max(least, self.height + event.global_delta.y))
         self.container.height = self.height
         _safe_update(self.container)
         if self.on_change is not None:

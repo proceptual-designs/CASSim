@@ -35,7 +35,7 @@ The version string is `<pyproject version>+<content hash>`, covering site conten
 - **update:** the page registers the worker and reports a waiting update through the bridge. The CASSim button shows a red dot and the menu offers Reload; it posts `skipWaiting` and the page reloads on `controllerchange`. Unsaved changes require confirmation.
 - **readiness:** the page asks its controlling worker whether all verified assets remain present and reports the status to the CASSim menu, whose offline status offers Retry when setup failed. Retry fetches and verifies missing assets. The browser is asked for persistent storage where supported; it may decline, and users can still clear data.
 
-Because the Python app runs in a Web Worker with no DOM, install and fullscreen requests go over a `BroadcastChannel("cassim")` to the page (`app/web.py` `Bridge`, `BODY_TAGS`). The page also reports the CSS safe-area insets, including after a resize. In the installed app on a phone-sized window, the CASSim menu toggles whether the layout uses the cutout area; the choice starts on and lasts for the session.
+Because the Python app runs in a Web Worker with no DOM, install and fullscreen requests go over a `BroadcastChannel("cassim")` to the page (`app/web.py` `Bridge`, `BODY_TAGS`). The page also reports the CSS safe-area insets, including after a resize. In the installed app on a phone-sized window, CASSim ▸ Avoid cutout, in every app and view, toggles whether the layout keeps clear of the cutout area; it starts off (the app uses the cutout area) and is one choice for every app, saved for the browser (SDD-15 section 8.4).
 
 ## Offline rule and its test
 

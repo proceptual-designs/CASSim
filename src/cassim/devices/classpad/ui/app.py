@@ -51,9 +51,13 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim import devices
-from cassim.app import about, fold, sizes
+from cassim.app import about, cutout, fold, sizes
 from cassim.app import screen_form as form_view
-from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
+from cassim.app.appearance import (
+    Appearance,
+    AppearanceDialog,
+    calculator_appearance_dialog,
+)
 from cassim.app.cassim_menu import (
     MARK_FONTS,
     STANDARD_VIEWS,
@@ -687,6 +691,7 @@ class ClassPadApp:
         self.split_said = ""  # the last `CASSIM: SPLIT` line printed
         self.picked = False
         self.laid_out_segments: tuple[tuple[float, float, float, float], ...] = ()
+        self.laid_out_insets: tuple[float, float, float, float] = cutout.NO_INSETS
         # Where the soft keyboard goes when open (for the session), and whether the layout has
         # room for it by the keys (`skin.keyboard_room`, "" for none: it is on the screen)
         self.keyboard_place = ON_SCREEN
@@ -704,6 +709,7 @@ class ClassPadApp:
                 picked=self.picked,
             )
         self.laid_out_segments = self.offers.segments
+        self.laid_out_insets = self._insets()
         self.device = self.view != sizes.COMPUTER
         self.split = self.find_split() if self.device else None
         self.segment = self.find_segment() if self.device and self.split is None else None
@@ -734,18 +740,56 @@ class ClassPadApp:
             view=sizes.TABLET if self.tutorials.on else self.view,
             keys_ratio=skin.SPLIT_KEYS_W / skin.SPLIT_KEYS_H,
             margin=skin.PHONE_MARGIN,
+            insets=self._insets(),
         )
 
     def _device_padding(self) -> ft.Padding | float:
         """Round the device in Handheld and Tablet view: a margin, and in Handheld view on a
         foldable the rest of the page outside its one segment, left bare."""
         margin = skin.PHONE_MARGIN if self.plan.menus_on_device else skin.MARGIN
-        if self.segment is None or not self.page.width or not self.page.height:
-            return margin
-        top, right, bottom, left = fold.outside(self.segment, self.page.width, self.page.height)
+        top, right, bottom, left = self._insets()
+        if self.segment is not None and self.page.width and self.page.height:
+            top, right, bottom, left = fold.widest(
+                (top, right, bottom, left),
+                fold.outside(self.segment, self.page.width, self.page.height),
+            )
         return ft.Padding.only(
             top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
         )
+
+    def cs(self, size: float) -> float:
+        """A size of Computer view's text at Appearance > Text size (NFR-USE-003): the work
+        area, its entry line, the status bar, tables and graph labels. Handheld and Tablet draw
+        the device at the scale that fits the window, so their text keeps that scale."""
+        # the dialog's while it previews one; up to 150% (`CALCULATOR_TEXT_SIZE`)
+        return size * self.appearance.calculator_text_scale
+
+    def _insets(self) -> tuple[float, float, float, float]:
+        """The safe area kept clear on an installed phone with Avoid cutout on (one choice for
+        every app: `cassim.app.cutout`); none otherwise, and the app draws into the strips."""
+        return cutout.insets(self.shell, phone=sizes.page_is_phone(self.page))
+
+    def _padded(self, margin: float) -> ft.Padding:
+        """`margin` round the root, outside the safe area kept clear."""
+        top, right, bottom, left = self._insets()
+        return ft.Padding.only(
+            top=top + margin, right=right + margin, bottom=bottom + margin, left=left + margin
+        )
+
+    def _page_room(self) -> tuple[float | None, float | None]:
+        """The page's width and height, less the safe area kept clear."""
+        top, right, bottom, left = self._insets()
+        width, height = self.page.width, self.page.height
+        return (
+            max(1.0, width - left - right) if width else width,
+            max(1.0, height - top - bottom) if height else height,
+        )
+
+    def toggle_cutout(self) -> None:
+        """CASSim > Avoid cutout, on an installed phone: clear of the camera cutout, or under
+        it again."""
+        self.shell.toggle_avoid_cutout()
+        self._relayout()
 
     def find_segment(self) -> fold.Rect | None:
         """Handheld view on a foldable: the one segment the device is drawn in, sized to it as
@@ -812,7 +856,7 @@ class ClassPadApp:
             ft.Container(width=split.gap) if split.side_by_side else ft.Container(height=split.gap)
         )
         parts: list[ft.Control] = [self.split_screen, gap, self.split_keys]
-        self.root.padding = 0
+        self.root.padding = self._padded(0)
         self.root.content = (
             ft.Row(parts, spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)
             if split.side_by_side
@@ -826,6 +870,7 @@ class ClassPadApp:
         width, height = self.page.width, self.page.height
         if self.segment is not None:  # Handheld view in one segment of a foldable
             return self.segment[2], self.segment[3]
+        width, height = self._page_room()
         lesson = self.tutorials
         if not lesson.on:
             return width, height
@@ -903,7 +948,7 @@ class ClassPadApp:
             return False  # a split is laid out again (`_arrange_split`)
         if self.segment is not None or self.find_segment() is not None:
             return False  # so is Handheld view in one segment of a foldable
-        new = skin.plan(self.view, self.page.width, self.page.height, touch=self.offers.touch)
+        new = skin.plan(self.view, *self._page_room(), touch=self.offers.touch)
         shape = (new.side_by_side, new.menus_on_device, new.scrolls, self.offers.touch)
         built = (old.side_by_side, old.menus_on_device, old.scrolls, self.laid_out_for_touch)
         if shape != built or not fits(old.scale, new.scale):
@@ -968,7 +1013,7 @@ class ClassPadApp:
         parts: list[ft.Control] = [self.screen_column]
         if self.keypad_shown:
             parts.append(keys)
-        self.root.padding = 8
+        self.root.padding = self._padded(8)
         self.root.content = ft.Row(
             parts, spacing=16, expand=True, vertical_alignment=ft.CrossAxisAlignment.START
         )
@@ -1067,7 +1112,7 @@ class ClassPadApp:
             entry.border = None
             entry.hint_text = "Type an entry, then EXE (Enter)"
             entry.content_padding = None
-            entry.text_size = None
+            entry.text_size = self.cs(16)  # Flutter's own size for a field, at the text size
             entry.color = entry.cursor_color = None
             entry.expand = True
 
@@ -2282,7 +2327,7 @@ class ClassPadApp:
     def _sketch_layer(self, width: float, height: float) -> Layer:
         layer = sketch.layer(self.sketches, self.graph.window, width, height)
         shapes = list(layer.shapes)
-        size = self.plan.px(11) if self.device else 13
+        size = self.plan.px(11) if self.device else self.cs(13)
         if self.sketch_tool is not None:  # `Plot` at the right while it waits (row I22)
             label = sketch.LABELS[self.sketch_tool]
             shapes.append(Label(width - 4, height - size * 3.2, label, size, "ink", Align.RIGHT))
@@ -2685,7 +2730,7 @@ class ClassPadApp:
             self.analysis = None
             return scene.replace(Layer("analysis", tuple(shapes)))
         width, height = scene.width, scene.height
-        size = self.plan.px(11) if self.device else 13
+        size = self.plan.px(11) if self.device else self.cs(13)
         colours = {f.name: self.graph.colour(f.name) for _, f in self.graph.drawn()}
         top = [*analysis.chosen, analysis.name] if analysis.action == "pick" else [analysis.name]
         if analysis.other:
@@ -2802,7 +2847,7 @@ class ClassPadApp:
         """The graph's layers into their kept canvases."""
         analysis = self.analysis
         chosen = analysis.name if analysis is not None and analysis.action == "pick" else None
-        size = self.plan.px(12) if self.device else 13
+        size = self.plan.px(12) if self.device else self.cs(13)
         scene = self.graph.scene(
             width, height, chosen, look=self.graph_format, label_size=size
         ).replace(self._sketch_layer(width, height))
@@ -3261,7 +3306,7 @@ class ClassPadApp:
         return self.table_kept[1]
 
     def _table_scale(self) -> float:
-        return self.plan.scale if self.device else 1.0
+        return self.plan.scale if self.device else self.cs(1.0)
 
     def _draw_table(self, width: float, height: float, layers: tuple[str, ...] = ()) -> None:
         """The table into its kept canvases; `layers` names the ones to redraw (all if none)."""
@@ -4076,7 +4121,11 @@ class ClassPadApp:
         keys), and Install or an update in the CASSim menu. The layout changes only for a
         finger; the menu is redrawn for the rest."""
         offers = self.offers
-        if offers.touch != self.laid_out_for_touch or offers.segments != self.laid_out_segments:
+        if (
+            offers.touch != self.laid_out_for_touch
+            or offers.segments != self.laid_out_segments
+            or self._insets() != self.laid_out_insets  # Avoid cutout on: the safe area changed
+        ):
             self._relayout()  # a fold can change the segments with no resize
             return
         self.refresh_cassim_menu()
@@ -4103,6 +4152,7 @@ class ClassPadApp:
             view=self.view,
             panels=(keypad, Panel("tutorials", "Tutorials", shown=self.tutorials.on)),
             phone=sizes.page_is_phone(self.page),
+            avoid_cutout=cutout.avoiding(self.shell),
             settings=hasattr(self.shell, "spare_field") or hasattr(self.shell, "turn_field"),
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
@@ -4115,6 +4165,7 @@ class ClassPadApp:
             "settings": self.open_settings,
             "panel:keypad": self.toggle_keypad,
             "panel:tutorials": self.tutorials.toggle,
+            "cutout": self.toggle_cutout,
         }
         if action.startswith("view:"):
             self.picked = True  # a foldable's split gives way to it (`cassim.app.fold`)
@@ -4145,8 +4196,11 @@ class ClassPadApp:
             self.shell.save_appearance(appearance)
             self.apply_theme()
 
-        return appearance_dialog(
-            self.page, self.shell.appearance, save, on_preview=self.apply_theme
+        return calculator_appearance_dialog(
+            self.page,
+            self.shell.appearance,
+            save,
+            on_preview=self.apply_theme,
         )
 
     def apply_theme(self, appearance: Appearance | None = None) -> None:
@@ -4172,7 +4226,7 @@ class ClassPadApp:
         ):
             self.status_words[item].value = word
             self.status_words[item].color = theme.screen_text if self.device else theme.panel_text
-            self.status_words[item].size = self.plan.px(11) if self.device else 13
+            self.status_words[item].size = self.plan.px(11) if self.device else self.cs(13)
             self.status_boxes[item].padding = (
                 ft.Padding.symmetric(horizontal=self.plan.px(4))
                 if self.device
@@ -4217,7 +4271,7 @@ class ClassPadApp:
         if self.device:
             return self._device_pair(index, pair)
         entry = ft.Container(
-            self._typed(pair, 15, MATHS_SIZE),
+            self._typed(pair, self.cs(15), self.cs(MATHS_SIZE)),
             on_click=lambda _, index=index: self.start_editing(index),
             tooltip="Click to change this entry",
             padding=ft.Padding.symmetric(vertical=2),
@@ -4287,7 +4341,7 @@ class ClassPadApp:
 
     def _draw_main_entry(self, *, update: bool = True) -> None:
         """Draw Main's 2D entry line again: its maths, cursor and selection."""
-        size = self.plan.px(15) if self.device else MATHS_SIZE
+        size = self.plan.px(15) if self.device else self.cs(MATHS_SIZE)
         line = MathLine(
             self.theme,
             size,
@@ -4342,13 +4396,13 @@ class ClassPadApp:
 
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
-        size = self.plan.px(14) if self.device else 15
+        size = self.plan.px(14) if self.device else self.cs(15)
         if pair.error is not None:
             return ft.Text(pair.error, size=size, color=theme.error, selectable=True)
         row = result_row(pair.text, CLASSPAD.name) if pair.text else None
         if row is None:  # text the shared tree does not read: shown as it is
             return ft.Text(pair.text, size=size, color=theme.screen_text, selectable=True)
-        maths = self.plan.px(15) if self.device else MATHS_SIZE
+        maths = self.plan.px(15) if self.device else self.cs(MATHS_SIZE)
         return ft.Container(draw(list(row), theme, maths), tooltip=pair.text)
 
     def _draw_keyboard(self) -> None:
@@ -4522,7 +4576,7 @@ class ClassPadApp:
 
     def _catalog_line_h(self) -> float:
         """A list line's height: fixed, so a letter can scroll to its first name."""
-        return (self.plan.px(12) if self.device else 13) + 8
+        return (self.plan.px(12) if self.device else self.cs(13)) + 8
 
     def jump_catalog(self, letter: str) -> None:
         """A letter button: the list scrolls to the first name from that letter, which is
@@ -4816,7 +4870,7 @@ class ClassPadApp:
         if self.line_input:
             holder.content, holder.on_click = field, None
             return
-        size = self.plan.px(15) if self.device else 16
+        size = self.plan.px(15) if self.device else self.cs(16)
         editing = name == self.graph_line and self.graph_part2 == second
         selected = editing and self.editor_focused
         theme = self.theme

@@ -35,7 +35,7 @@ from cassim.devices.nspire.pages.spreadsheet import AreaPane, ShadePane, Spreads
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
 from cassim.devices.nspire.ui.graphs_view import GraphsView
-from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H
+from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.sheet_view import SheetView
 from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
@@ -209,9 +209,11 @@ ENTRY_ROOM = 56  # blank space kept below the entry: the list scrolls once 3/4 o
 MENU_W, MENU_W_WIDE = 200, 400  # a menu panel, in Handheld and in Computer mode
 GRID_CELL = 26  # a grid menu's cell (11 fit the handheld's 320 px)
 SHORT_CELL = 2  # characters that fit a grid cell at full size
-MENU_ROWS_WIDE = 16  # rows of a menu shown at once in Computer mode; the rest follow the highlight
-# Handheld menus must fit the 240 px screen, so their rows are counted from what is left of it
-# (all in handheld pixels): the title bar, a panel's padding, header, hint line and ▲ ▼ rows.
+# Rows of a menu shown at once in Computer mode before the screen's height is known
+MENU_ROWS_WIDE = 16
+# A menu is as tall as the screen allows (Simon, 2026-12-18), so its rows are counted from
+# what is left of the screen's height (all in handheld pixels): the title bar, a panel's
+# padding, header, hint line, and the ▲ ▼ rows only when it does not show every row.
 TITLE_H, PANEL_PAD, HEADER_H, HINT_H, ARROW_H, LIST_ROW_H = 20, 8, 18, 16, 14, 19.5
 DOC_NAME_WIDTH = 105  # handheld px reserved for the document name beside the page number
 MENU_STEP_Y = 6  # each submenu sits this far lower than its parent
@@ -685,7 +687,9 @@ class CalculatorView:
         self._refresh_status(screen.status, size)
         self.title.size = size
         self.set_doc_title(self.state.doc_title)
-        self.doc_box.width = self.state.px(DOC_NAME_WIDTH)
+        # a screen narrowed by a larger text size takes the room from the name, not the status
+        narrower = SCREEN_W - self.screen_room()[0] if self.state.mode.device else 0.0
+        self.doc_box.width = self.state.px(max(0.0, DOC_NAME_WIDTH - narrower))
         sheet = self.state.sheet
         self._prepare_history(screen)
         if sheet is not None and screen.sheet is not None:
@@ -1450,9 +1454,16 @@ class CalculatorView:
         step_x, step_y = (
             (px(MENU_W_WIDE) / 2, px(MENU_STEP_Y)) if wide else (px(22), px(MENU_STEP_Y))
         )
+        # a list cascading right stays on a screen narrowed by a larger text size
+        most = None if wide else max(px(4), px(self.screen_room()[0] - MENU_W - 4))
         places = [
             # a wide grid stays on screen
-            (px(4) + (0 if panel.columns else depth * step_x), px(4) + depth * step_y)
+            (
+                px(4) + (0 if panel.columns else depth * step_x)
+                if most is None or panel.columns
+                else min(px(4) + depth * step_x, most),
+                px(4) + depth * step_y,
+            )
             for depth, panel in enumerate(view.panels)
         ]
         panels = [
@@ -1524,10 +1535,9 @@ class CalculatorView:
         theme, px = self.theme, self.state.px
         last = depth == len(view.panels) - 1
         columns = panel.columns or 1
-        shown = (
-            MENU_ROWS_WIDE if wide else self._rows_that_fit(depth, panel, last=last, hint=view.hint)
-        )
         lines = -(-len(panel.rows) // columns)  # rows of the list or the grid
+        hinted = last and view.hint and (not wide or panel.columns or not is_shortcut(view.hint))
+        shown = self._rows_that_fit(depth, panel, lines, hint=bool(hinted), wide=wide)
         chosen = selected_index(panel) // columns
         start = window_start(chosen, lines, shown)
         if last:
@@ -1542,7 +1552,6 @@ class CalculatorView:
             items.extend(self._menu_row(depth, panel, n, wide=wide, active=last) for n in window)
         if window.stop < lines:
             items.append(self._more("▼", shown * columns, active=last))
-        hinted = last and view.hint and (not wide or panel.columns or not is_shortcut(view.hint))
         pad, gap = px(4), px(1)
         self._boxes.append(
             MenuBox(
@@ -1596,13 +1605,33 @@ class CalculatorView:
 
         return ft.GestureDetector(box, on_scroll=wheel)
 
-    def _rows_that_fit(self, depth: int, panel: Panel, *, last: bool, hint: str) -> int:
-        """How many lines of a handheld panel fit on the screen under it, leaving room for its
-        header, the ▲ and ▼ rows and (on the deepest panel) the syntax hint."""
+    def _rows_that_fit(
+        self, depth: int, panel: Panel, lines: int, *, hint: bool, wide: bool
+    ) -> int:
+        """How many of a panel's `lines` fit on the screen under it, to its foot: all of them
+        when they fit (no ▲ or ▼), else as many as leave room for the ▲ and ▼ rows. Room is
+        kept for its header and (on the deepest panel) the syntax hint. The whole screen's
+        height counts, in every view (Simon, 2026-12-18: a menu scrolled with room to spare)."""
+        known = isinstance(self.control.height, int | float) and self.control.height
+        if wide and not known:
+            return MENU_ROWS_WIDE
         height = LIST_ROW_H if not panel.columns else GRID_CELL - 3
-        taken = TITLE_H + 4 + depth * MENU_STEP_Y + 4 + PANEL_PAD + HEADER_H + 2 * ARROW_H
-        taken += HINT_H if last and hint else 0
-        return max(3, int((SCREEN_H - taken) / height))
+        taken = TITLE_H + 4 + depth * MENU_STEP_Y + 4 + PANEL_PAD + HEADER_H
+        taken += HINT_H if hint else 0
+        room = self.screen_room()[1] - taken
+        if lines * height <= room:
+            return max(1, lines)
+        return max(3, int((room - 2 * ARROW_H) / height))
+
+    def screen_room(self) -> tuple[float, float]:
+        """The screen's size in the handheld's own pixels: 320 x 240, or less when the text size
+        draws its contents larger in a screen of the same size (SDD-15 section 7.4)."""
+        scale = self.state.scale or 1.0
+        width, height = self.control.width, self.control.height
+        return (
+            width / scale if isinstance(width, int | float) and width else SCREEN_W,
+            height / scale if isinstance(height, int | float) and height else SCREEN_H,
+        )
 
     def _header(self, view: MenuView, depth: int, panel: Panel) -> ft.Control:
         """The panel's title; on a submenu it is a back button (it closes this level)."""
@@ -1893,11 +1922,6 @@ def system_settings_dialog(
         width=240,
     )
 
-    zoom = ft.Slider(
-        min=50, max=200, divisions=30, value=round(system.zoom * 100), label="{value}%", width=240
-    )
-    zoom_row = ft.Column([ft.Text("Zoom (everything on screen)"), zoom], spacing=0, tight=True)
-
     layouts = list(state.profile.keypads)
     letters = ft.Dropdown(
         label="Keypad letters",
@@ -1938,7 +1962,6 @@ def system_settings_dialog(
         system.touchpad_pointer = steer.value == "touchpad"
         system.drag_graphs = bool(drag_graphs.value)
         system.math_size = MATH_SIZES.get(size.value or "", system.math_size)
-        system.zoom = round((zoom.value or 100) / 100, 2)
         system.computer_column_headers = bool(column_headers.value)
         page.pop_dialog()
         on_change()
@@ -1952,7 +1975,6 @@ def system_settings_dialog(
             [
                 start,
                 size,
-                zoom_row,
                 letters,
                 steer,
                 column_headers,

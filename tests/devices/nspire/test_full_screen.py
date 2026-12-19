@@ -112,14 +112,14 @@ def test_installed_phone_cutout_toggle_uses_all_safe_area_edges(size: tuple[int,
     shell.bridge.safe_area = (30, 25, 10, 20)
     app.arrange()
     initial_height = app.view.control.height
-    assert app.use_cutout
+    assert not app.shell.avoid_cutout  # the default: drawn under the cutout
     assert padding(app).top == 0
     cutout = next(item for item in app.cassim_menu().items if item.arg == "cutout")
     assert (cutout.label, cutout.mark) == ("Avoid cutout", "")
 
     with patch.object(app, "refresh"):
         app.show_dialog("cutout")
-        assert not app.use_cutout
+        assert app.shell.avoid_cutout
         cutout = next(item for item in app.cassim_menu().items if item.arg == "cutout")
         assert (cutout.label, cutout.mark) == ("Avoid cutout", "✓")
         assert padding(app).top == 30
@@ -131,7 +131,7 @@ def test_installed_phone_cutout_toggle_uses_all_safe_area_edges(size: tuple[int,
         assert app.view.control.height < initial_height
         assert not app.toolbar.visible
         app.show_dialog("cutout")
-    assert app.use_cutout
+    assert not app.shell.avoid_cutout
     assert app.view.control.height == initial_height
     assert padding(app).top == 0
     assert page.width == size[0]
@@ -160,7 +160,7 @@ def test_cutout_choice_survives_resize_and_only_affects_installed_phones() -> No
         shell.bridge.safe_area = (0, 0, 0, 0)
         app.arrange()
         assert padding(app).top == 0
-        assert not app.use_cutout
+        assert app.shell.avoid_cutout
 
 
 def test_noninstalled_phone_keeps_browser_fullscreen_action() -> None:
@@ -170,7 +170,7 @@ def test_noninstalled_phone_keeps_browser_fullscreen_action() -> None:
     with patch.object(app.shell, "toggle_fullscreen") as toggle:
         app.show_dialog("fullscreen")  # the shell does it, as for every app
         toggle.assert_called_once()
-    assert app.use_cutout
+    assert not app.shell.avoid_cutout
 
 
 def test_cassim_key_opens_menu_and_ctrl_installs() -> None:

@@ -19,9 +19,13 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim import devices
-from cassim.app import about, fold
+from cassim.app import about, cutout, fold
 from cassim.app import tutorials_panel as lesson_box
-from cassim.app.appearance import Appearance, AppearanceDialog, appearance_dialog
+from cassim.app.appearance import (
+    Appearance,
+    AppearanceDialog,
+    calculator_appearance_dialog,
+)
 from cassim.app.cassim_menu import (
     PLAIN_BAR,
     STANDARD_VIEWS,
@@ -34,6 +38,7 @@ from cassim.app.cassim_menu import (
     menu_bar_controls,
     menu_over,
 )
+from cassim.app.cutout import avoiding
 from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
@@ -85,6 +90,7 @@ if TYPE_CHECKING:
 AUTOSAVE_KEY = "autosave"
 PREFS_KEY = "prefs"
 BASE_WIDTH = 360.0  # the calculator at scale 1
+SETTING_LINE = 1.3  # a settings screen's line height, in font sizes, when there is room
 BAR_HEIGHT = 48.0
 PANEL_WIDTH = 330.0
 BODY_GAP = 20  # between the calculator and the tutorials beside it
@@ -300,7 +306,6 @@ class ScientificApp:
         self.beside_choice = AUTOMATIC  # Settings > Display beside the keys
         self.landscape: bool | None = None  # the window's shape at the last resize
         self.stretch = 1.0  # the keys' height over their width's, above 1 on a tall phone
-        self.use_cutout = True  # an installed phone draws under its camera cutout unless avoided
         self.doc_name = "Untitled"
         self.saved = SavedDocuments(
             self.page,
@@ -1037,7 +1042,9 @@ class ScientificApp:
             return
         lcd.bgcolor = skin.lcd
         if shown.kind == "menu":
-            body = self._menu_body(shown, ink)
+            # the body's height: the display's, less its padding, edge and annunciators
+            room = float(lcd.height or 112 * s) - 28 * s
+            body = self._menu_body(shown, ink, room)
         elif shown.kind == "grid":
             body = self._grid_body(shown, renderer, width)
         elif shown.kind == "message":
@@ -1079,14 +1086,24 @@ class ScientificApp:
         lcd.content = ft.Column([annunciators, body], spacing=2 * s, expand=True, opacity=opacity)
         _safe_update(lcd)
 
-    def _menu_body(self, shown: Display, ink: str) -> ft.Control:
+    def _menu_body(self, shown: Display, ink: str, room: float = 0.0) -> ft.Control:
+        """A menu's options, in two columns when there are more than four; a settings screen's
+        rows one to a line, closer together when there are many (the TI-34's six rows: in two
+        columns "[CLASSIC] MATHPRINT" wrapped in its half of the display, Simon 2026-12-18)."""
         s = self.scale
         options = list(shown.options)
-        half = (len(options) + 1) // 2 if len(options) > 4 else len(options)  # noqa: PLR2004
-        columns = [options[:half], options[half:]] if len(options) > 4 else [options]  # noqa: PLR2004
+        split = len(options) > 4 and not shown.setting_rows  # noqa: PLR2004
+        half = (len(options) + 1) // 2 if split else len(options)
+        columns = [options[:half], options[half:]] if split else [options]
         size = (12 if len(options) > 6 else 13) * s  # noqa: PLR2004
+        lines = len(options) + (1 if shown.title else 0)
+        style = None
+        if shown.setting_rows and room > 0:
+            style = ft.TextStyle(height=max(1.0, min(SETTING_LINE, room / (lines * size))))
         title = (
-            [ft.Text(shown.title, size=12 * s, color=ink, font_family=FONT)] if shown.title else []
+            [ft.Text(shown.title, size=12 * s, color=ink, font_family=FONT, style=style)]
+            if shown.title
+            else []
         )
         return ft.Column(
             [
@@ -1094,7 +1111,10 @@ class ScientificApp:
                 ft.Row(
                     [
                         ft.Column(
-                            [ft.Text(o, size=size, color=ink, font_family=FONT) for o in column],
+                            [
+                                ft.Text(o, size=size, color=ink, font_family=FONT, style=style)
+                                for o in column
+                            ],
                             spacing=0,
                             expand=True,
                         )
@@ -1325,7 +1345,7 @@ class ScientificApp:
                 border=ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge)),
             )
             for line in lines
-        ] or [ft.Text("Keys you press appear here.", size=13, color=skin.badge_sub)]
+        ] or [ft.Text("Keys you press appear here.", size=self.ts(13), color=skin.badge_sub)]
         _safe_update(self.keylog_pane.container)
 
     def copy_keylog(self) -> None:
@@ -1547,7 +1567,7 @@ class ScientificApp:
                 ),
             ),
             phone=self.phone,
-            cutout=self.use_cutout,
+            avoid_cutout=avoiding(self.shell),
             shortcuts=True,
         )
 
@@ -1603,15 +1623,13 @@ class ScientificApp:
         self.fit()
 
     def _safe_area(self) -> tuple[float, float, float, float]:
-        """The inset kept clear of a phone's camera cutout, when the user asks for it (installed
-        app only, as in the Nspire app)."""
-        offers = getattr(self.shell, "offers", None)
-        if offers is not None and self.phone and offers.installed and not self.use_cutout:
-            return offers.safe_area
-        return (0.0, 0.0, 0.0, 0.0)
+        """The inset kept clear of a phone's camera cutout, with Avoid cutout on (installed app
+        only; one choice for every app: `cassim.app.cutout`)."""
+        return cutout.insets(self.shell, phone=self.phone)
 
     def toggle_cutout(self) -> None:
-        self.use_cutout = not self.use_cutout
+        self.shell.toggle_avoid_cutout()
+        self.refresh_cassim_menu()
         self.fit()
 
     def fit(self) -> None:
@@ -2158,13 +2176,20 @@ class ScientificApp:
     # tutorials (FR-TUT-001 to -006)
     # ------------------------------------------------------------------------------------------
 
+    def ts(self, size: float) -> float:
+        """A size in the Tutorials panel and box at Appearance > Text size (NFR-USE-003): the
+        calculator itself already fills the window, so its text keeps the calculator's scale.
+        Up to 150% (`CALCULATOR_TEXT_SIZE`)."""
+        return size * self.appearance.calculator_text_scale
+
     def _panel_text(
-        self, text: str, *, size: float = 13, muted: bool = False, bold: bool = False
+        self, text: str, *, size: float | None = None, muted: bool = False, bold: bool = False
     ) -> ft.Text:
+        """The panel's words, 13 at 100% unless `size` (already at the text size) says."""
         skin = self.skin
         return ft.Text(
             text,
-            size=size,
+            size=self.ts(13) if size is None else size,
             color=skin.panel_muted if muted else skin.panel_text,
             weight=ft.FontWeight.BOLD if bold else None,
             selectable=True,
@@ -2184,7 +2209,7 @@ class ScientificApp:
         lessons = self.lessons
         if not lessons:  # the TI MultiView's lessons are not written yet
             self.panel.content = ft.Column(
-                [self._panel_text("Tutorials", size=16, bold=True), self._no_lessons()],
+                [self._panel_text("Tutorials", size=self.ts(16), bold=True), self._no_lessons()],
                 spacing=10,
                 tight=True,
             )
@@ -2199,7 +2224,7 @@ class ScientificApp:
         controls: list[ft.Control] = [
             ft.Row(
                 [
-                    ft.Icon(ft.Icons.SCHOOL_OUTLINED, size=18, color=skin.target),
+                    ft.Icon(ft.Icons.SCHOOL_OUTLINED, size=self.ts(18), color=skin.target),
                     *self._title_end(),
                     *self._collapse_tutorials_button(),
                     self._hide_button(),
@@ -2281,7 +2306,9 @@ class ScientificApp:
             body, foot = list[ft.Control]([self._no_lessons()]), []
         else:
             lesson = self._lesson_listed()
-            named = self._panel_text(f"{lesson.topic}: {lesson.title}", size=12, muted=True)
+            named = self._panel_text(
+                f"{lesson.topic}: {lesson.title}", size=self.ts(12), muted=True
+            )
             if session is None:
                 body = [
                     *self._choices(inner),
@@ -2332,13 +2359,13 @@ class ScientificApp:
         key (in the glow's colour, as the key glows), or that the lesson is complete."""
         skin, session = self.skin, self.session
         if session is None or self.tutorial_mode == "test":
-            return [ft.Text("Tutorials", size=12, color=skin.panel_text)]
+            return [ft.Text("Tutorials", size=self.ts(12), color=skin.panel_text)]
         if session.is_complete:
-            return [ft.Text("Lesson complete", size=12, color=skin.panel_text)]
+            return [ft.Text("Lesson complete", size=self.ts(12), color=skin.panel_text)]
         total = len(session.lesson.steps)
         count = ft.Text(
             f"{session.step_index + 1}/{total}",
-            size=12,
+            size=self.ts(12),
             color=skin.panel_muted,
             semantics_label=f"Step {session.step_index + 1} of {total}",
         )
@@ -2346,12 +2373,14 @@ class ScientificApp:
         if not face:
             return [count]
         cap = ft.Container(
-            ft.Text(face, size=12, color=skin.target, weight=ft.FontWeight.BOLD, no_wrap=True),
+            ft.Text(
+                face, size=self.ts(12), color=skin.target, weight=ft.FontWeight.BOLD, no_wrap=True
+            ),
             border=ft.Border.all(1.5, skin.target),
             border_radius=6,
             padding=ft.Padding.symmetric(horizontal=6, vertical=1),
         )
-        return [count, ft.Text("Next", size=12, color=skin.panel_muted), cap]
+        return [count, ft.Text("Next", size=self.ts(12), color=skin.panel_muted), cap]
 
     # the panel's parts, beside or under the calculator and in the box over it
 
@@ -2371,11 +2400,11 @@ class ScientificApp:
         """The title row's words: Tutorials, and how many of the list's lessons are done."""
         lessons = self.listed
         return [
-            self._panel_text("Tutorials", size=15, bold=True),
+            self._panel_text("Tutorials", size=self.ts(15), bold=True),
             ft.Container(expand=True),
             self._panel_text(
                 f"{sum(item.key in self.completed for item in lessons)} of {len(lessons)} done",
-                size=11,
+                size=self.ts(11),
                 muted=True,
             ),
         ]
@@ -2408,7 +2437,9 @@ class ScientificApp:
             width=width,
             dense=True,
             disabled=self.session is not None,
-            text_style=ft.TextStyle(color=skin.panel_text, size=13, font_family_fallback=FALLBACK),
+            text_style=ft.TextStyle(
+                color=skin.panel_text, size=self.ts(13), font_family_fallback=FALLBACK
+            ),
         )
         modes = ft.Row(
             [
@@ -2423,7 +2454,7 @@ class ScientificApp:
 
     def _speed_row(self) -> ft.Control:
         return ft.Row(
-            [self._panel_text("Speed", size=12, muted=True)]
+            [self._panel_text("Speed", size=self.ts(12), muted=True)]
             + [self._speed_button(speed) for speed in SPEEDS],
             spacing=4,
         )
@@ -2439,16 +2470,16 @@ class ScientificApp:
     def _put_aside_note(self) -> ft.Control:
         return self._panel_text(
             "Your calculation is put aside during a lesson and comes back when it ends.",
-            size=11,
+            size=self.ts(11),
             muted=True,
         )
 
     def _test_words(self, lesson: Lesson) -> list[ft.Control]:
         return [
-            self._panel_text("Your problem", size=12, muted=True, bold=True),
+            self._panel_text("Your problem", size=self.ts(12), muted=True, bold=True),
             self._panel_text(lesson.challenge.prompt, bold=True),
             self._panel_text(
-                "No keys are highlighted. Work it out, then check.", size=12, muted=True
+                "No keys are highlighted. Work it out, then check.", size=self.ts(12), muted=True
             ),
         ]
 
@@ -2461,7 +2492,7 @@ class ScientificApp:
     def _feedback(self) -> ft.Control:
         return ft.Text(
             self.feedback,
-            size=12,
+            size=self.ts(12),
             color=self.theme.success if self.feedback_ok else self.theme.warning,
             weight=ft.FontWeight.W_600,
         )
@@ -2496,7 +2527,7 @@ class ScientificApp:
         if session.is_complete:
             answer = self.state.answer_text()
             head: list[ft.Control] = [
-                self._panel_text("Lesson complete", size=15, bold=True),
+                self._panel_text("Lesson complete", size=self.ts(15), bold=True),
                 self._panel_text(f"Answer: {answer}" if answer else "All steps done."),
             ]
         else:
@@ -2504,23 +2535,25 @@ class ScientificApp:
             assert step is not None
             target = self._target_face() if self.tutorial_mode != "test" else ""
             heading = self._panel_text(
-                f"Step {session.step_index + 1} of {total}", size=12, muted=True
+                f"Step {session.step_index + 1} of {total}", size=self.ts(12), muted=True
             )
             heading.key = lesson_box.step_key()  # a new step opens scrolled to it
             head = [
                 heading,
-                self._panel_text(wording(step.instruction, layout), size=14, bold=True),
+                self._panel_text(wording(step.instruction, layout), size=self.ts(14), bold=True),
             ]
             if step.why:
-                head.append(self._panel_text(wording(step.why, layout), size=12, muted=True))
+                head.append(
+                    self._panel_text(wording(step.why, layout), size=self.ts(12), muted=True)
+                )
             if target:
                 next_row = ft.Row(
                     [
-                        self._panel_text("Next key", size=12, muted=True),
+                        self._panel_text("Next key", size=self.ts(12), muted=True),
                         ft.Container(
                             ft.Text(
                                 target,
-                                size=13,
+                                size=self.ts(13),
                                 color=skin.target,
                                 weight=ft.FontWeight.BOLD,
                             ),
@@ -2533,11 +2566,11 @@ class ScientificApp:
                 )
         expected = session.expected_screen()
         screen: list[ft.Control] = [
-            self._panel_text("The screen should then show", size=12, muted=True),
+            self._panel_text("The screen should then show", size=self.ts(12), muted=True),
             ft.Container(
                 ft.Text(
                     expected or "(an empty entry line)",
-                    size=12,
+                    size=self.ts(12),
                     color=skin.lcd_text,
                     font_family=FONT,
                 ),
@@ -2549,7 +2582,7 @@ class ScientificApp:
             ),
             self._panel_text(
                 "Keys so far: " + (" ".join(self.pressed_faces[-8:]) or "none"),
-                size=11,
+                size=self.ts(11),
                 muted=True,
             ),
         ]
@@ -2571,7 +2604,7 @@ class ScientificApp:
         skin = self.skin
         chosen = self.tutorial_mode == mode
         return ft.Container(
-            ft.Text(label, size=12, color=skin.page if chosen else skin.panel_text),
+            ft.Text(label, size=self.ts(12), color=skin.page if chosen else skin.panel_text),
             bgcolor=skin.target if chosen else None,
             border=ft.Border.all(1, skin.target),
             border_radius=14,
@@ -2585,7 +2618,9 @@ class ScientificApp:
         skin = self.skin
         chosen = self.speed == speed
         return ft.Container(
-            ft.Text(f"{speed:g}×", size=12, color=skin.page if chosen else skin.panel_text),
+            ft.Text(
+                f"{speed:g}×", size=self.ts(12), color=skin.page if chosen else skin.panel_text
+            ),
             bgcolor=skin.target if chosen else None,
             border_radius=10,
             padding=ft.Padding.symmetric(horizontal=8, vertical=2),
@@ -2622,9 +2657,11 @@ class ScientificApp:
                 width=width,
                 dense=True,
                 disabled=self.session is not None,
-                leading_icon=ft.Icon(ft.Icons.FILTER_LIST, size=16, color=self.skin.panel_muted),
+                leading_icon=ft.Icon(
+                    ft.Icons.FILTER_LIST, size=self.ts(16), color=self.skin.panel_muted
+                ),
                 tooltip="Topic",
-                text_style=ft.TextStyle(color=self.skin.panel_text, size=13),
+                text_style=ft.TextStyle(color=self.skin.panel_text, size=self.ts(13)),
                 data="topic",
             )
         ]
@@ -3370,7 +3407,7 @@ class ScientificApp:
             self.apply_theme()
             self._save_prefs()
 
-        return appearance_dialog(
+        return calculator_appearance_dialog(
             self.page,
             self.shell.appearance,
             save,
