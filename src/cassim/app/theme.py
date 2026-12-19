@@ -75,6 +75,14 @@ class Theme:
     # theme (4.5:1 on it): `problem_text` is for light dialogs in the Light theme
     dialog_problem_text: str = "#ffa8a0"
     code_background: str = "#282a36"  # behind the code editor (its Dracula colours)
+    # The code editor's colours for each kind of word (`cassim.runtime.pseudocode.colouring`),
+    # on the page and on the trace's line band; plain text is `panel_text`
+    code_keyword: str = "#ff8fd0"
+    code_function: str = "#50fa7b"
+    code_number: str = "#c9a6ff"
+    code_string: str = "#f1fa8c"
+    code_comment: str = "#aab4da"
+    code_operator: str = "#8be9fd"
 
     def key_colours(self, style: str) -> tuple[str, str]:
         return self.key_styles.get(style, (self.key, self.key_text))
@@ -118,6 +126,12 @@ LIGHT = replace(
     chip_edge="#7d8894",
     line_highlight="#dbe7f4",
     code_background="#ffffff",  # behind CodeMirror's light theme, as the editor itself
+    code_keyword="#8a2390",
+    code_function="#1d5fbf",
+    code_number="#8a4b00",
+    code_string="#1b6e30",
+    code_comment="#57606a",
+    code_operator="#006b80",
 )
 HIGH_CONTRAST = replace(
     DARK,
@@ -134,6 +148,7 @@ HIGH_CONTRAST = replace(
     success="#00e676",
     chip_edge="#ffffff",
     line_highlight="#003a70",
+    code_comment="#c3cbef",
     key_styles={
         "digit": ("#000000", "#ffffff"),
         "fn": ("#000000", "#ffffff"),

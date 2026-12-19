@@ -72,6 +72,7 @@ from cassim.runtime.pseudocode import (
     run,
     trace,
 )
+from cassim.runtime.pseudocode.colouring import Kind, colour
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
 from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
 
@@ -452,7 +453,7 @@ class CodeApp:
             max_lines=5000,
             autocorrect=False,
             enable_suggestions=False,
-            text_style=self.editor_text_style(),
+            text_style=self.editor_field_style(),
             content_padding=ft.Padding.only(left=8, right=8, top=12, bottom=12),
             border=ft.OutlineInputBorder(side=ft.BorderSide.none()),
             label="Code",
@@ -463,6 +464,15 @@ class CodeApp:
             on_selection_change=self.on_editor_selection,
             expand=True,  # fill the pane: lines wrap only when the pane is too narrow
         )
+        # The code in colour (`colouring`), under the text field, whose own text is clear:
+        # the field keeps the caret, the selection and the typing; the same font, padding and
+        # width make both wrap alike (Simon, 2026-12-19)
+        self.code_colours = ft.Text("", style=self.editor_text_style(), selectable=False)
+        self.code_colours_box = ft.Container(
+            self.code_colours,
+            left=0, right=0, top=0,
+            padding=ft.Padding.only(left=8, right=8, top=EDITOR_TOP),
+        )  # fmt: skip
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
         self.line_band = ft.Container(
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
@@ -486,7 +496,7 @@ class CodeApp:
                 self.gutter_box,
                 ft.Container(
                     # the band behind the text marks the line the trace has reached
-                    ft.Stack([self.line_band, self.fallback_editor]),
+                    ft.Stack([self.line_band, self.code_colours_box, self.fallback_editor]),
                     expand=True,
                     # The text field does not report its size; this box is exactly its width.
                     on_size_change=self.on_editor_size,
@@ -828,6 +838,38 @@ class CodeApp:
             height=ROW_HEIGHT / EDITOR_FONT_SIZE,
         )
 
+    def editor_field_style(self) -> ft.TextStyle:
+        """The text field's own text: clear, over the code in colour."""
+        return replace(self.editor_text_style(), color=ft.Colors.TRANSPARENT)
+
+    def colour_of(self, kind: Kind) -> str:
+        theme = self.theme
+        return {
+            "keyword": theme.code_keyword,
+            "function": theme.code_function,
+            "number": theme.code_number,
+            "string": theme.code_string,
+            "comment": theme.code_comment,
+            "operator": theme.code_operator,
+        }.get(kind, theme.panel_text)
+
+    def recolour(self, source: str | None = None) -> None:
+        """Draw the code in colour again, after a change to it, its language or the theme."""
+        if self.cm is not None:
+            return  # CodeMirror colours its own code
+        source = str(self.fallback_editor.value or "") if source is None else source
+        spans: list[ft.TextSpan] = []
+        for number, line in enumerate(colour(source, self.language)):
+            if number:
+                spans.append(ft.TextSpan("\n"))
+            spans.extend(
+                ft.TextSpan(text, ft.TextStyle(color=self.colour_of(kind))) for text, kind in line
+            )
+        self.code_colours.spans = spans
+        self.code_colours.style = self.editor_text_style()
+        self.fallback_editor.cursor_color = self.theme.panel_text
+        _safe_update(self.code_colours)
+
     def gutter_text_style(self) -> ft.TextStyle:
         return ft.TextStyle(
             font_family="monospace",
@@ -901,7 +943,7 @@ class CodeApp:
         )
 
     def apply_code_style(self) -> None:
-        self.fallback_editor.text_style = self.editor_text_style()
+        self.fallback_editor.text_style = self.editor_field_style()
         for sample in (self.code_sample, self.symbol_sample, *self.char_samples.values()):
             sample.style = self.editor_text_style()  # re-measured in the new font
             _safe_update(sample)
@@ -1061,6 +1103,7 @@ class CodeApp:
                 self.update_trace()
         self.line_band.bgcolor = theme.line_highlight
         self.apply_text_size(self.appearance.text_scale)
+        self.recolour()
         if self.cm is not None:
             self.cm.setOption("theme", self.codemirror_theme)
             self.cm.getWrapperElement().parentNode.style.background = theme.code_background
@@ -1368,6 +1411,7 @@ class CodeApp:
         _safe_update(self.line_number_gutter)
         _safe_update(self.fallback_editor)
         self.highlight_line(self.highlighted_line)  # wrapping may have moved it
+        self.recolour(source)
 
     def highlight_line(self, line: int) -> None:
         """Put the band behind source line `line` (counting the rows wrapped lines take, as
