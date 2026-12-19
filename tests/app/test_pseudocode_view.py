@@ -1911,10 +1911,10 @@ def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.set_source("x ← 1")
     app.saved.remember(Current("Fib", app.saved.mark()))
-    assert app.editor_pane.title_text.value == "Code · Fib"
+    assert app.editor_pane.subtitle.value == "· Fib"
     assert str(app.page.title).startswith("Fib – ")
     app.fallback_editor.value = "x ← 2"  # typed
     app.on_fallback_source(SimpleNamespace(control=app.fallback_editor))  # ty: ignore[invalid-argument-type]
-    assert app.editor_pane.title_text.value == "Code · *Fib"
+    assert app.editor_pane.subtitle.value == "· *Fib"
     app.new_program()
-    assert app.editor_pane.title_text.value == "Code · Untitled"
+    assert app.editor_pane.subtitle.value == "· Untitled"

@@ -1705,7 +1705,7 @@ class CodeApp:
         if pane is None:
             return  # still being built
         name = title(self.saved.name, dirty=self.saved.dirty())
-        pane.retitle(f"Code · {name}")
+        pane.show_subtitle(f"· {name}")
         page_title = f"{name} – {about.product_name()} Pseudocode & Python"
         if getattr(self.page, "title", None) != page_title:
             self.page.title = page_title
