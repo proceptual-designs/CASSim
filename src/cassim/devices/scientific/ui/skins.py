@@ -141,14 +141,25 @@ CLASSROOM = Skin(
 )
 
 SKINS: dict[str, Skin] = {"Dark": SLATE, "Light": STUDIO_LIGHT, "High contrast": CLASSROOM}
+# An unlit status indicator on a display that matches the theme (Appearance > Calculator screen)
+MATCHED_DIM = {"Dark": "#3a414a", "Light": "#d0d4d8", "High contrast": "#4a4a4a"}
 
 
 def skin_for(appearance: Appearance) -> Skin:
     """The calculator's colours for the shared theme, with the parts outside the calculator
     (page, menu bar, chips, panel text) taken from the theme and its customised colours."""
     theme = appearance.theme
+    skin = SKINS.get(appearance.theme_name, SLATE)
+    if appearance.match_screen:  # the display in the theme's screen colours
+        skin = replace(
+            skin,
+            lcd=theme.screen,
+            lcd_text=theme.screen_text,
+            lcd_dim=MATCHED_DIM.get(appearance.theme_name, skin.lcd_dim),
+            lcd_select=theme.screen_text,
+        )
     return replace(
-        SKINS.get(appearance.theme_name, SLATE),
+        skin,
         page=theme.background,
         bar=theme.background,
         bar_text=theme.panel_text,

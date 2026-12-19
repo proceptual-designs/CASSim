@@ -172,8 +172,57 @@ def valid_theme_overrides(value: object) -> bool:
     )
 
 
-def themed(name: str, overrides: Mapping[str, str]) -> Theme:
+# A calculator's screen when Appearance > Calculator screen is "Match the theme" (Simon,
+# 2026-12-18): dark in Dark, white in Light and black in High contrast, with curves, sheet lines
+# and selection that show on it. "Like the calculator" keeps each preset's light LCD colours.
+_BRIGHT_CURVES = {
+    "graph_blue": "#6ea8ff",
+    "graph_red": "#ff7070",
+    "graph_magenta": "#f07ad8",
+    "graph_green": "#5fd068",
+    "graph_orange": "#ffa94d",
+    "graph_brown": "#d9a273",
+    "graph_cyan": "#4dd0e1",
+    "graph_yellow": "#f5d547",
+}
+SCREEN_MATCHING: dict[str, dict[str, str]] = {
+    "Dark": {
+        "screen": "#1b1f24",
+        "screen_text": "#e8eaed",
+        "selection": "#2f4f73",
+        "sheet_axis": "#9aa4ae",
+        "sheet_grid": "#4a525c",
+        "sheet_header": "#2b3139",
+        "sheet_edit": "#0f1216",
+        **_BRIGHT_CURVES,
+    },
+    "Light": {
+        "screen": "#ffffff",
+        "screen_text": "#000000",
+        "sheet_header": "#e3e7ec",  # neutral, not the LCD's green, by a white screen
+        "graph_yellow": "#8f7a00",  # the preset's own is too faint on white
+    },
+    "High contrast": {
+        "screen": "#000000",
+        "screen_text": "#ffffff",
+        "selection": "#003a70",
+        "sheet_axis": "#ffffff",
+        "sheet_grid": "#808080",
+        "sheet_header": "#1f1f1f",
+        "sheet_edit": "#000000",
+        **_BRIGHT_CURVES,
+    },
+}
+
+
+def preset(name: str, *, match_screen: bool = False) -> Theme:
+    """A preset's own colours; with `match_screen`, its calculator screen matches the theme."""
     base = THEMES[name]
+    return replace(base, **SCREEN_MATCHING[name]) if match_screen else base
+
+
+def themed(name: str, overrides: Mapping[str, str], *, match_screen: bool = False) -> Theme:
+    base = preset(name, match_screen=match_screen)
     colours = theme_colours(base)
     colours.update(overrides)
     styles = {

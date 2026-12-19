@@ -18,11 +18,11 @@ import flet as ft
 import flet.canvas as cv
 import pytest
 
-from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
+from cassim.app.appearance import APPEARANCE_KEY, LIKE_CALCULATOR, Appearance, load_appearance
 from cassim.app.cutout import CUTOUT_KEY
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import DIALOG_MARGIN
-from cassim.app.theme import THEMES, contrast
+from cassim.app.theme import SCREEN_MATCHING, THEMES, contrast
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts, menu_hints
 from cassim.devices.scientific.examples import EXAMPLES
@@ -372,7 +372,26 @@ def test_appearance_follows_the_shared_theme(name: str) -> None:
     again, _, page2 = started(shared=shell.shared)
     assert page2.bgcolor == THEMES[name].background
     assert again.appearance.theme_name == name
-    assert again.skin.lcd == SKINS[name].lcd  # the calculator keeps its own colours
+    assert again.skin.lcd == SCREEN_MATCHING[name]["screen"]  # the display matches the theme
+    page.drop_tasks()
+    page2.drop_tasks()
+
+
+@pytest.mark.parametrize("name", list(THEMES))
+def test_the_display_can_look_like_the_calculator(name: str) -> None:
+    """Appearance > Calculator screen > Like the calculator: the display keeps the device's
+    light LCD colours in every theme (Simon, 2026-12-18)."""
+    app, shell, page = started()
+    dialog = app.open_appearance()
+    dialog.select(name)
+    dialog.choose_screen(LIKE_CALCULATOR)
+    assert app.skin.lcd == SKINS[name].lcd  # previewed before Save
+    dialog.save.on_click(None)
+    saved = json.loads(shell.shared[APPEARANCE_KEY])
+    assert saved["calculator_screen"] == LIKE_CALCULATOR
+    again, _, page2 = started(shared=shell.shared)
+    assert again.skin.lcd == SKINS[name].lcd
+    assert again.skin.lcd_text == SKINS[name].lcd_text
     page.drop_tasks()
     page2.drop_tasks()
 
