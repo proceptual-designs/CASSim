@@ -25,6 +25,7 @@ from cassim.devices.pseudocode.examples import (
     PRIME_SIEVE,
 )
 from cassim.devices.pseudocode.ui.app import (
+    CODE_FONT,
     EDITOR_SETTINGS_KEY,
     EDITOR_SIDE_PADDING,
     EDITOR_TOP,
@@ -1461,13 +1462,13 @@ def test_a_symbol_measured_on_its_own_sets_where_its_line_wraps() -> None:
 
 def test_the_gutter_allows_for_the_gap_before_the_cursor() -> None:
     """A line within a few pixels of the edge wraps in Flutter's text field (its padding, the
-    caret and the gap before it), so its box spans two rows: measured, it keeps 23 to 24.9 px
-    of a 478, 518 or 568 px editor from its text (Simon, 2026-12-19)."""
-    assert EDITOR_SIDE_PADDING == 24
+    caret and the gap before it), so its box spans two rows: the field keeps 19 px from its
+    text, checked against its selection in Chrome (Simon, 2026-12-20)."""
+    assert EDITOR_SIDE_PADDING == 19
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.code_char_width = 10.0
     app.editor_width = 478.0
-    line = "a" * 46  # 460 px: 6 px short of the edge, yet more than the field gives the text
+    line = "a" * 46  # 460 px: 1 px more than the field gives the text (478 - 19)
     app.set_source(f"{line}\nprint 1")
     assert gutter(app) == [("1", 2 * ROW_HEIGHT), ("2", ROW_HEIGHT)]
 
@@ -1878,3 +1879,21 @@ def test_undoing_a_typing_aid_conversion_redraws_the_code() -> None:
     assert app.source() == "x <- 1"
     shown = "".join(str(span.text) for span in app.code_colours.spans or [])
     assert shown == "x <- 1"
+
+
+def test_the_field_lays_out_its_text_as_the_code_in_colour_does() -> None:
+    """Simon, 2026-12-20: the caret and selection are the field's, drawn over the code in
+    colour, so both need the same font, letter spacing, start and width: the theme gave the
+    field 0.25 px more per letter and its outline border moved it 4 px."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    field, colours = app.fallback_editor.text_style, app.code_colours.style
+    assert field is not None
+    assert colours is not None
+    assert field.letter_spacing == colours.letter_spacing == 0
+    assert field.font_family == colours.font_family == CODE_FONT
+    assert isinstance(app.fallback_editor.border, ft.NoInputBorder)
+    padding = app.fallback_editor.content_padding
+    box = app.code_colours_box.padding
+    assert isinstance(padding, ft.Padding)
+    assert isinstance(box, ft.Padding)
+    assert (padding.left, padding.top) == (box.left, box.top)

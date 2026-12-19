@@ -8,6 +8,7 @@ import contextlib
 import json
 import random
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
@@ -123,12 +124,11 @@ TRACE_MINIMUM = 160
 TOOLBAR_SPAN = 385
 BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
-# Width the text field keeps from its text: content padding (8 each side), the cursor and the
-# gap before it, and a few pixels more. Measured in Chrome, 2026-12-19, with rows of zeros
-# (8.65 px each): in editors 478, 518 and 568 px wide the field fitted 52, 57 and 62, so it
-# keeps between 23.0 and 24.9 px (19 px, the padding and cursor alone, let the code in colour
-# and the gutter wrap a character later than the field).
-EDITOR_SIDE_PADDING = 24
+# Width the text field keeps from its text: content padding (8 each side) and Flutter's caret
+# (2 px) with the gap before it (1 px). Checked in Chrome, 2026-12-20, with a long row of zeros
+# wrapping alike in the field and the code in colour (24 px, measured the day before, came from
+# the field's letter spacing, since set to 0 in both).
+EDITOR_SIDE_PADDING = 19
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
@@ -212,6 +212,26 @@ def wrapped_rows(line: str, width: float, char_width: Callable[[str], float] = _
 SYMBOL_COLUMN_COUNT = 3
 EDITOR_SETTINGS_KEY = "editor"
 CODE_FONT = "CASSim Code"
+# The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
+# which the build copies in from Noto (`tools.publish.add_code_font`). The text field ignores
+# a fallback font list and the code in colour under it does not, so a symbol from a fallback
+# font gave the two different widths and heights, and the caret and selection drifted from
+# the code they belong to (Simon, 2026-12-20). From one font both lay out alike.
+CODE_FONT_FILE = "fonts/cassim-code.ttf"  # in a published build
+CODE_FONT_SOURCE = "fonts/RobotoMono-Regular.ttf"  # what it is made from; run from source
+CODE_FONT_RANGES = (
+    (0x0370, 0x03FF),  # Greek: θ, π, ϕ, ϵ
+    (0x02B0, 0x02FF),  # modifier letters: ˣ
+    (0x1D00, 0x1DBF),  # phonetic extensions: ᴇ and small superscripts
+    (0x2070, 0x209F),  # superscripts and subscripts
+    (0x2100, 0x214F),  # letterlike: ⅇ, ⅈ
+    (0x2190, 0x21FF),  # arrows: ← →
+    (0x2200, 0x22FF),  # mathematical operators: ≠ ≤ ∧ ∨ √
+    (0x2300, 0x23FF),  # technical: ⌊ ⌋ ⌈ ⌉
+    (0x25A0, 0x25FF),  # geometric shapes: □ ▸ ●
+    (0x2700, 0x27BF),  # dingbats: ✔ ✘
+    (0x2A00, 0x2AFF),  # supplemental operators: ⩽ ⩾
+)
 MATH_FONT = "CASSim Math"
 SYMBOL_FONT = "Symbols"
 TRACE_FONTS = [MATH_FONT, SYMBOL_FONT]  # for ✔, ✘ and ← in trace cells
@@ -329,8 +349,9 @@ class CodeApp:
             autocorrect=False,
             enable_suggestions=False,
             text_style=self.editor_field_style(),
-            content_padding=ft.Padding.only(left=8, right=8, top=12, bottom=12),
-            border=ft.OutlineInputBorder(side=ft.BorderSide.none()),
+            # the code in colour starts EDITOR_TOP down too, so the caret is on its row
+            content_padding=ft.Padding.only(left=8, right=8, top=EDITOR_TOP, bottom=12),
+            border=ft.NoInputBorder(),  # an outline, even unseen, moved the text 4 px right
             label="Code",
             label_style=ft.TextStyle(size=1, color="transparent"),
             tooltip="Code editor",
@@ -346,7 +367,7 @@ class CodeApp:
         self.code_colours_box = ft.Container(
             self.code_colours,
             left=0, right=0, top=0,
-            # the field's text stops 16 px short of its right edge (EDITOR_SIDE_PADDING)
+            # the field's text stops short of its right edge (EDITOR_SIDE_PADDING)
             padding=ft.Padding.only(left=8, right=EDITOR_SIDE_PADDING - 8, top=EDITOR_TOP),
         )  # fmt: skip
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
@@ -675,7 +696,7 @@ class CodeApp:
 
     async def start(self, **_options: object) -> None:
         self.page.fonts = {
-            CODE_FONT: "fonts/RobotoMono-Regular.ttf",
+            CODE_FONT: CODE_FONT_FILE if sys.platform == "emscripten" else CODE_FONT_SOURCE,
             MATH_FONT: "fonts/NotoSansMath-Regular.ttf",
             SYMBOL_FONT: "fonts/NotoSansSymbols2-Regular.ttf",
         }
@@ -707,6 +728,7 @@ class CodeApp:
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
             size=EDITOR_FONT_SIZE * self.text_scale,
             height=ROW_HEIGHT / EDITOR_FONT_SIZE,
+            letter_spacing=0,  # the field would add its theme's 0.25 px, the colours none
         )
 
     def editor_field_style(self) -> ft.TextStyle:
