@@ -2,6 +2,7 @@
 
 from cassim.device.profile import Profile
 from cassim.devices import Device
+from cassim.devices.pseudocode.shortcuts import BY_KEY
 from cassim.doc.document import PageType, PageTypes
 
 
@@ -17,6 +18,7 @@ PROFILE = Profile(
     keypad=(),
     status=lambda _settings: "Pseudocode",
     menus={},
+    page_shortcuts=frozenset(BY_KEY),  # Alt+T is not Firefox's Tools menu here (review)
 )
 
 PAGES = PageTypes(

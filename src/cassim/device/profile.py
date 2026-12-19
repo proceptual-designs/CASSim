@@ -27,3 +27,6 @@ class Profile:
     # What the device calls each page type, by `PageKind` value (`spreadsheet` is
     # "Lists & Spreadsheet" on the Nspire); a kind that is missing is shown by its value.
     pages: Mapping[str, str] = field(default_factory=dict)
+    # Keys the device's own UI handles outside `computer` (Pseudocode's shortcuts): the published
+    # page keeps them from the browser too, outside a text field (`tools.publish`)
+    page_shortcuts: frozenset[str] = frozenset()

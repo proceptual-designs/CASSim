@@ -166,6 +166,7 @@ def computer_shortcuts(bundle: Bundle) -> list[str]:
     for device_id in bundle.devices:
         profile = devices.load(device_id).profile
         shortcuts.update(profile.computer)
+        shortcuts.update(profile.page_shortcuts)
     return sorted(shortcuts)
 
 

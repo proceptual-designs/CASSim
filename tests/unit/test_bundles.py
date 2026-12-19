@@ -65,6 +65,8 @@ def test_browser_shortcut_guards_cover_each_bundled_device() -> None:
     assert set(app_shortcuts) >= publish.ALWAYS_BLOCK_BROWSER_SHORTCUTS
     assert "ctrl+p" not in app_shortcuts
     assert "F5" not in app_shortcuts
+    # Pseudocode's own shortcuts (code review, 2026-12-19: Alt+T opened Firefox's Tools menu)
+    assert {"alt+t", "alt+s", "alt+p", "alt+c", "ctrl+Enter"} <= set(app_shortcuts)
 
 
 def test_beta_bundle_marks_its_icons_without_changing_stable_artwork(tmp_path: Path) -> None:
