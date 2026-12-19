@@ -42,6 +42,7 @@ from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import is_landscape, is_phone, page_is_phone, repick_view, route_view
 from cassim.app.system_bars import SteadyResize, steady
+from cassim.app.theme import Theme
 from cassim.core.results import VariableInfo
 from cassim.core.settings import Settings, next_choice
 from cassim.device.editor import Editor
@@ -275,14 +276,7 @@ class App:
         self.view = self.new_view()
         self.pointer = Pointer()  # steered by the keypad's centre key
         self.ticking = False  # the pointer's timer is running
-        self.keypad = Keypad(
-            state,
-            self.press,
-            self.theme,
-            on_cassim=self.press_cassim,
-            on_stick=self.on_stick,
-        )
-        self.keypad.on_arrow_hold = self.hold_keypad_arrow
+        self.keypad = self.new_keypad(self.theme)
         self.keypad.refresh()
         self.sidebar = Sidebar(
             state,
@@ -1843,11 +1837,18 @@ class App:
             return
         self.theme = self.shell.theme = theme
         self.view = self.new_view()
-        self.keypad = Keypad(
-            self.state, self.press, theme, on_cassim=self.press_cassim, on_stick=self.on_stick
-        )
+        self.keypad = self.new_keypad(theme)
         self.sidebar.theme = theme
         self.shape = None
+
+    def new_keypad(self, theme: Theme) -> Keypad:
+        """The keypad in `theme`, with a held arrow repeating. A keypad made again for a new
+        theme once lacked the repeat, so in any theme but Dark a held arrow moved once."""
+        keypad = Keypad(
+            self.state, self.press, theme, on_cassim=self.press_cassim, on_stick=self.on_stick
+        )
+        keypad.on_arrow_hold = self.hold_keypad_arrow
+        return keypad
 
     def open_settings(self) -> None:
         settings_dialog(self.page, self.state, self.refresh, self.theme)

@@ -8,6 +8,7 @@ import flet as ft
 import pytest
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
+from cassim.app.appearance import Appearance
 from cassim.app.keyboard import key_name, repeat_interval
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.ui import app as app_module
@@ -123,3 +124,14 @@ def test_keypad_arrow_tap_is_not_duplicated_and_cancel_stops_hold() -> None:
     down(event)
     cancel(cast("ft.TapCancelEvent", None))
     assert events[-2:] == [("left", True), ("left", False)]
+
+
+@pytest.mark.parametrize("name", ["Light", "High contrast"])
+def test_a_held_keypad_arrow_still_repeats_after_a_theme_change(name: str) -> None:
+    """A keypad made again for a new theme lacked the hold's repeat, so in any theme but Dark
+    a held on-screen arrow moved once (found when the screens began to match the theme)."""
+    app, _ = handheld_app()
+    before = app.keypad
+    app.apply_theme(Appearance(name))
+    assert app.keypad is not before  # a new keypad, in the new colours
+    assert app.keypad.on_arrow_hold == app.hold_keypad_arrow
