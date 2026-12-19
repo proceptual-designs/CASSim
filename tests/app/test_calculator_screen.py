@@ -92,6 +92,9 @@ def test_a_matched_screen_is_readable(name: str):
     assert contrast(theme.screen_text, theme.sheet_edit) >= 4.5
     assert contrast(theme.menu_disabled, theme.screen) >= 3
     assert contrast(theme.sheet_axis, theme.screen) >= 3
+    # error results and the cursor, drawn on the screen (code review, 2026-12-19)
+    assert contrast(theme.screen_error, theme.screen) >= 4.5
+    assert contrast(theme.screen_accent, theme.screen) >= 3
     for curve in CURVES:
         assert contrast(getattr(theme, curve), theme.screen) >= 3, curve
 

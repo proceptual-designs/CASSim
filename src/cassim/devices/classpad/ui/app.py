@@ -1760,7 +1760,7 @@ class ClassPadApp:
             tick.visual_density = ft.VisualDensity.COMPACT if self.device else None
             tick.scale = 0.8 * self.plan.scale if self.device else None
             problem.value, problem.visible = function.error, bool(function.error)
-            problem.color = theme.error
+            problem.color = theme.screen_error
             label = self.graph_labels[function.name]
             relation = function.kind[1:] if function.kind in INEQUALITIES else ":"
             label.value = f"{function.label}{relation}"
@@ -4398,7 +4398,7 @@ class ClassPadApp:
         theme = self.theme
         size = self.plan.px(14) if self.device else self.cs(15)
         if pair.error is not None:
-            return ft.Text(pair.error, size=size, color=theme.error, selectable=True)
+            return ft.Text(pair.error, size=size, color=theme.screen_error, selectable=True)
         row = result_row(pair.text, CLASSPAD.name) if pair.text else None
         if row is None:  # text the shared tree does not read: shown as it is
             return ft.Text(pair.text, size=size, color=theme.screen_text, selectable=True)

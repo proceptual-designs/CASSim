@@ -43,7 +43,7 @@ class NotesView:
             autocorrect=False,
             text_size=14 * scale,
             color=self.theme.graph_blue if block.math else self.theme.screen_text,
-            cursor_color=self.theme.accent,
+            cursor_color=self.theme.screen_accent,
             dense=True,
             on_change=lambda event, i=index: self.on_action(
                 "notes_text", f"{i}:{event.control.value or ''}"

@@ -40,7 +40,7 @@ def sheet_colours(theme: Theme) -> dict[str, str]:
         "axis": theme.sheet_axis,
         "grid": theme.sheet_grid,
         "header": theme.sheet_header,
-        "cursor": theme.accent,
+        "cursor": theme.screen_accent,
         "selection": theme.selection,
         "edit": theme.sheet_edit,
     }
