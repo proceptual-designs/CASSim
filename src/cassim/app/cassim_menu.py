@@ -11,9 +11,9 @@ Scientific), the Nspire as a numbered device-style panel. A chosen item's `actio
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 import flet as ft
 
@@ -110,6 +110,8 @@ class AppMenu:
     settings: bool = True
     fullscreen: bool = True
     only_view: str = ""  # a view id: the others are greyed while Tutorials is on (SDD-17)
+    keys: bool = True  # name each item's shortcut beside it (Pseudocode: Computer view only)
+    help_key: bool = False  # F1 opens Help (Noether, Pseudocode; Scientific's F1 is Shift)
 
 
 HOME_MENU = AppMenu(settings=False, fullscreen=False)
@@ -134,7 +136,7 @@ def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
             enabled=(v.phone or not phone) and app.only_view in ("", v.id),
             mark="radio",
             on=v.id == app.view,
-            shortcut=v.shortcut,
+            shortcut=v.shortcut if app.keys else "",
             hint=(
                 NOT_ON_A_PHONE
                 if phone and not v.phone
@@ -175,7 +177,7 @@ def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
         Item(offline_label(offers), "offline_status", hint=offers.offline_message),
     )
     help_section = (
-        Item("Help (wiki)…", "help", shortcut="F1"),
+        Item("Help (wiki)…", "help", shortcut="F1" if app.keys and app.help_key else ""),
         Item(f"About {product}…", "about"),
     )
     return tuple(
@@ -226,12 +228,35 @@ def menu_bar_controls(
     """The items of a Flet `SubmenuButton`, with a divider between sections. Marked items show
     ✓ or ● before the label when on, and a blank of the same width when off, so labels line up."""
     marked = any(item.mark for section in sections for item in section)
+    width = label_width(item.label for section in sections for item in section)
     controls: list[ft.Control] = []
     for number, section in enumerate(sections):
         if number:
             controls.append(ft.Divider(height=1, thickness=1))
-        controls.extend(_menu_bar_item(item, run, theme, marked=marked) for item in section)
+        controls.extend(
+            _menu_bar_item(item, run, theme, marked=marked, width=width) for item in section
+        )
     return controls
+
+
+def label_width(labels: Iterable[str]) -> float:
+    """Room for a menu's longest label, so the shortcuts beside the labels line up in a
+    column (Roboto at 14 px averages under 7.5 px a character)."""
+    return max((len(label) for label in labels), default=0) * 7.5 + 20
+
+
+def with_key(label: str, key: str, width: float, theme: Theme) -> ft.Control:
+    """A menu item's label with its shortcut after it, in the hint colour, as a desktop app's
+    menus show them (Simon, 2026-12-20). Flet 1.0.5 draws no `MenuItemButton.trailing`, so
+    the F1 and Alt+Shift+C kept for these items had never shown; the key is in the content."""
+    return ft.Row(
+        [
+            ft.Container(ft.Text(label), width=width),
+            ft.Text(key, size=12, color=theme.menu_hint),
+        ],
+        spacing=0,
+        tight=True,
+    )
 
 
 @ft.control
@@ -244,22 +269,31 @@ class MenuItem(ft.MenuItemButton):
 
 
 def _menu_bar_item(
-    item: Item, run: Callable[[str], None], theme: Theme, *, marked: bool
+    item: Item, run: Callable[[str], None], theme: Theme, *, marked: bool, width: float
 ) -> ft.MenuItemButton:
     leading = None
     if marked:
         leading = mark_control(item.mark if item.mark and item.on else "", 13)
-    trailing = ft.Text(item.shortcut, size=12, color=theme.menu_hint) if item.shortcut else None
     action = item.action
+    spoken = f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None
     return MenuItem(
-        content=item.label,
+        content=with_key(item.label, item.shortcut, width, theme) if item.shortcut else item.label,
         leading=leading,
-        trailing=trailing,
         on_click=(lambda _: run(action)) if item.enabled else None,  # None draws it greyed
         tooltip=item.hint or None,
-        semantics_label=f"{item.label}, {'on' if item.on else 'off'}" if item.mark else None,
+        semantics_label=spoken or (item.label if item.shortcut else None),
         data=action,
     )
+
+
+def item_label(control: ft.MenuItemButton) -> str:
+    """A menu item's label, with or without its shortcut beside it."""
+    content = control.content
+    if isinstance(content, ft.Row):
+        box = content.controls[0]
+        assert isinstance(box, ft.Container)
+        return str(cast("ft.Text", box.content).value)
+    return str(content)
 
 
 # A menu bar that draws nothing of its own: only its buttons show

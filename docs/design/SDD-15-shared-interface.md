@@ -108,7 +108,7 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 2. **The app's own look**, if it has one: Scientific's Calculator model drop-down, supplied by the app.
 3. **Text size:** a slider from 50% to 200% in steps of 5%, its percent beside it (section 7.4); to 150% in the calculators, with the note "Calculators show up to 150%." under it. The app is drawn again at the new size when the slider is let go.
 4. **Calculator screen:** a segmented choice, Match the theme | Like the calculator (section 7.5). Pseudocode & Python, which has no calculator screen, shows it greyed with the note "Calculators only." (`CodeAppearanceDialog`).
-5. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
+5. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. A colour chosen or typed previews at once. An app with a few colours of its own lists them in a folded section above it instead (Pseudocode & Python's **Code colours**, `CodeAppearanceDialog.own_colours`; Simon, 2026-12-20). Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
 6. **Buttons:** [Reset preset] on the left; [Cancel] [Save] on the right (section 9.1). Changes preview live, and Cancel puts the previous look back.
 
 ### 7.4 Text size (Simon, 2026-12-18)
@@ -292,7 +292,7 @@ Upright, and on a computer or tablet, the run controls stay at the head of the r
 | A dialog's title matches the item that opened it | Settings… opens "Settings" | Handheld Setup… opens "System Settings" |
 | A command CASSim does not do yet | Greyed, with the hint "Not in CASSim yet" | Hidden |
 | Shortcuts: each key capitalised, joined with + | Ctrl+O, Alt+Shift+C | ctrl+O |
-| Menu hints: a keyboard shortcut sits beside its item; any other hint (a command's syntax, "Not in CASSim yet") goes in the line under the menu for the highlighted item, in every view | Normal Pdf… with normPdf(XVal,μ,σ) under the menu | the syntax beside each item, widening the menu past the screen |
+| Menu hints: a keyboard shortcut sits beside its item, in the hint colour, the keys of a menu in one column (`cassim_menu.with_key`: Flet 1.0.5 draws no `MenuItemButton.trailing`, so they had never shown until 2026-12-20); an app may name them only in Computer view (`AppMenu.keys`, Pseudocode) and names F1 by Help only where F1 opens it (`AppMenu.help_key`); any other hint (a command's syntax, "Not in CASSim yet") goes in the line under the menu for the highlighted item, in every view | Normal Pdf… with normPdf(XVal,μ,σ) under the menu | the syntax beside each item, widening the menu past the screen |
 | A menu drawn on a calculator's own screen (Scientific's SETUP, FSE, TAB…) is explained by an ⓘ beside the calculator's name while it is open, which opens the notice dialog (2026-12-13) | ⓘ, then "Norm 1 and Norm 2 both show…" | the explanation written on the calculator's screen |
 | The product name comes from `about.product_name()` | About CASSimᵝ… on the testing site | A literal "About CASSim…"; the page title "CASSim-pseudocode" |
 

@@ -16,6 +16,7 @@ from cassim.app.appearance import (
     SCREEN_LABEL,
     SCREEN_NOTE,
     Appearance,
+    CalculatorAppearanceDialog,
     CodeAppearanceDialog,
 )
 from cassim.app.theme import SCREEN_MATCHING, THEMES, contrast, theme_colours
@@ -103,3 +104,34 @@ def test_the_matched_colours_are_theme_colours():
     """Every colour a matched screen changes is one Customise colours can edit."""
     for colours in SCREEN_MATCHING.values():
         assert set(colours) <= set(theme_colours(THEMES["Dark"]))
+
+
+def test_pseudocode_has_its_code_colours_in_a_section_of_their_own():
+    """Simon, 2026-12-20: the code's few colours, found without the long Customise list; a
+    colour chosen shows at once and is saved for the preset."""
+    page = DialogPage()
+    seen: list[Appearance] = []
+    saved: list[Appearance] = []
+    dialog = CodeAppearanceDialog(
+        cast("ft.Page", page), Appearance("Light"), saved.append, on_preview=seen.append
+    )
+    own = [str(row.controls[0].label) for row in dialog.own.controls]  # ty: ignore[unresolved-attribute]
+    assert own == ["Keywords", "Functions", "Numbers", "Strings", "Comments", "Operators"]
+    listed = [str(row.controls[0].label) for row in dialog.colours.controls[1:]]  # ty: ignore[unresolved-attribute]
+    assert "Keywords" not in listed
+    assert "Code keyword" not in listed  # not twice
+    assert dialog.own_fold.visible
+    assert not dialog.own.visible
+    click(dialog.own_fold)
+    assert dialog.own.visible
+    dialog.boxes["code_keyword"].value = "#000080"
+    dialog._typed("code_keyword")
+    assert seen[-1].theme.code_keyword == "#000080"  # previewed at once
+    click(dialog.save)
+    assert saved[0].theme_overrides["Light"]["code_keyword"] == "#000080"
+
+
+def test_the_other_apps_have_no_own_colours_section():
+    page = DialogPage()
+    dialog = CalculatorAppearanceDialog(cast("ft.Page", page), Appearance(), lambda _: None)
+    assert not dialog.own_fold.visible

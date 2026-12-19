@@ -8,6 +8,7 @@ import contextlib
 import json
 import random
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
@@ -27,6 +28,8 @@ from cassim.app.cassim_menu import (
     AppMenu,
     Panel,
     fill_cassim_menu,
+    label_width,
+    with_key,
 )
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
@@ -77,6 +80,7 @@ from cassim.devices.pseudocode.ui.trace_grid import (
     fit_width,
 )
 from cassim.devices.pseudocode.ui.tutorials import Tutorials
+from cassim.doc.library import title
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.runtime.pseudocode import (
@@ -97,6 +101,7 @@ from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
 
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
+    from cassim.doc.library import Current
 
 
 HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
@@ -123,15 +128,16 @@ TRACE_MINIMUM = 160
 TOOLBAR_SPAN = 385
 BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
-# Width the text field keeps from its text: content padding (8 each side), the cursor and the
-# gap before it, and a few pixels more. Measured in Chrome, 2026-12-19, with rows of zeros
-# (8.65 px each): in editors 478, 518 and 568 px wide the field fitted 52, 57 and 62, so it
-# keeps between 23.0 and 24.9 px (19 px, the padding and cursor alone, let the code in colour
-# and the gutter wrap a character later than the field).
-EDITOR_SIDE_PADDING = 24
+# Width the text field keeps from its text: content padding (8 each side) and Flutter's caret
+# (2 px) with the gap before it (1 px). Checked in Chrome, 2026-12-20, with a long row of zeros
+# wrapping alike in the field and the code in colour (24 px, measured the day before, came from
+# the field's letter spacing, since set to 0 in both).
+EDITOR_SIDE_PADDING = 19
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
+# The Doc menu's item labels, for the column its shortcuts line up in
+DOC_LABELS = ("New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…")
 SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
@@ -212,6 +218,26 @@ def wrapped_rows(line: str, width: float, char_width: Callable[[str], float] = _
 SYMBOL_COLUMN_COUNT = 3
 EDITOR_SETTINGS_KEY = "editor"
 CODE_FONT = "CASSim Code"
+# The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
+# which the build copies in from Noto (`tools.publish.add_code_font`). The text field ignores
+# a fallback font list and the code in colour under it does not, so a symbol from a fallback
+# font gave the two different widths and heights, and the caret and selection drifted from
+# the code they belong to (Simon, 2026-12-20). From one font both lay out alike.
+CODE_FONT_FILE = "fonts/cassim-code.ttf"  # in a published build
+CODE_FONT_SOURCE = "fonts/RobotoMono-Regular.ttf"  # what it is made from; run from source
+CODE_FONT_RANGES = (
+    (0x0370, 0x03FF),  # Greek: θ, π, ϕ, ϵ
+    (0x02B0, 0x02FF),  # modifier letters: ˣ
+    (0x1D00, 0x1DBF),  # phonetic extensions: ᴇ and small superscripts
+    (0x2070, 0x209F),  # superscripts and subscripts
+    (0x2100, 0x214F),  # letterlike: ⅇ, ⅈ
+    (0x2190, 0x21FF),  # arrows: ← →
+    (0x2200, 0x22FF),  # mathematical operators: ≠ ≤ ∧ ∨ √
+    (0x2300, 0x23FF),  # technical: ⌊ ⌋ ⌈ ⌉
+    (0x25A0, 0x25FF),  # geometric shapes: □ ▸ ●
+    (0x2700, 0x27BF),  # dingbats: ✔ ✘
+    (0x2A00, 0x2AFF),  # supplemental operators: ⩽ ⩾
+)
 MATH_FONT = "CASSim Math"
 SYMBOL_FONT = "Symbols"
 TRACE_FONTS = [MATH_FONT, SYMBOL_FONT]  # for ✔, ✘ and ← in trace cells
@@ -251,6 +277,15 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+class CodeDocuments(SavedDocuments):
+    """The saved programs, telling the app whenever the open program's link to them changes
+    (New, an example, an import, a lesson), not only on Save and Open, so its name shows."""
+
+    def remember(self, current: Current) -> None:
+        super().remember(current)
+        self.changed()
+
+
 class CodeApp:
     def __init__(self, shell: Shell) -> None:  # noqa: PLR0915
         self.shell = shell
@@ -262,11 +297,12 @@ class CodeApp:
         self.text_scale = 1.0
         shell.changed = self.on_bridge
         self.tutorials = Tutorials(self)  # CASSim > Tutorials (SDD-17)
-        self.saved = SavedDocuments(
+        self.saved = CodeDocuments(
             self.page,
             shell,
             dump=self._dump,
             load=self._load_saved,
+            changed=self.show_name,
             said=lambda text: shell.notice("Saved", text),
             noun="program",
         )
@@ -329,8 +365,9 @@ class CodeApp:
             autocorrect=False,
             enable_suggestions=False,
             text_style=self.editor_field_style(),
-            content_padding=ft.Padding.only(left=8, right=8, top=12, bottom=12),
-            border=ft.OutlineInputBorder(side=ft.BorderSide.none()),
+            # the code in colour starts EDITOR_TOP down too, so the caret is on its row
+            content_padding=ft.Padding.only(left=8, right=8, top=EDITOR_TOP, bottom=12),
+            border=ft.NoInputBorder(),  # an outline, even unseen, moved the text 4 px right
             label="Code",
             label_style=ft.TextStyle(size=1, color="transparent"),
             tooltip="Code editor",
@@ -346,7 +383,7 @@ class CodeApp:
         self.code_colours_box = ft.Container(
             self.code_colours,
             left=0, right=0, top=0,
-            # the field's text stops 16 px short of its right edge (EDITOR_SIDE_PADDING)
+            # the field's text stops short of its right edge (EDITOR_SIDE_PADDING)
             padding=ft.Padding.only(left=8, right=EDITOR_SIDE_PADDING - 8, top=EDITOR_TOP),
         )  # fmt: skip
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
@@ -429,12 +466,15 @@ class CodeApp:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
         examples = self.build_examples_menu()
+        # Open and Save show their keys beside them in Computer view, as a desktop app's do
+        self.open_item = ft.MenuItemButton(content="Open…", on_click=self.saved.open)
+        self.save_item = ft.MenuItemButton(content="Save", on_click=self.saved.save)
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
             controls=[
                 ft.MenuItemButton(content="New", on_click=self.new_program),
-                ft.MenuItemButton(content="Open…", on_click=self.saved.open),
-                ft.MenuItemButton(content="Save", on_click=self.saved.save),
+                self.open_item,
+                self.save_item,
                 ft.MenuItemButton(content="Save as…", on_click=self.saved.save_as),
                 ft.Divider(height=1, thickness=1),
                 ft.MenuItemButton(content="Import file…", on_click=self.import_file),
@@ -444,6 +484,7 @@ class CodeApp:
                 examples,
             ],
         )
+        self.show_menu_keys()
         self.app_menu = ft.Row(
             [
                 ft.MenuBar(controls=[self.cassim_menu]),
@@ -675,14 +716,14 @@ class CodeApp:
 
     async def start(self, **_options: object) -> None:
         self.page.fonts = {
-            CODE_FONT: "fonts/RobotoMono-Regular.ttf",
+            CODE_FONT: CODE_FONT_FILE if sys.platform == "emscripten" else CODE_FONT_SOURCE,
             MATH_FONT: "fonts/NotoSansMath-Regular.ttf",
             SYMBOL_FONT: "fonts/NotoSansSymbols2-Regular.ttf",
         }
         await self.load_editor_settings()
         self.view = starting_view(self.page.width, self.page.height, self.start_view)
         self.landscape = is_landscape(self.page.width, self.page.height)
-        self.page.title = f"{about.product_name()} Pseudocode & Python"
+        self.page.title = f"{about.product_name()} Pseudocode & Python"  # until the name shows
         self.apply_insets()
         self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
@@ -707,6 +748,7 @@ class CodeApp:
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
             size=EDITOR_FONT_SIZE * self.text_scale,
             height=ROW_HEIGHT / EDITOR_FONT_SIZE,
+            letter_spacing=0,  # the field would add its theme's 0.25 px, the colours none
         )
 
     def editor_field_style(self) -> ft.TextStyle:
@@ -924,8 +966,26 @@ class CodeApp:
     def offers(self) -> BrowserOffers:
         return getattr(self.shell, "offers", None) or BrowserOffers()
 
+    def show_menu_keys(self) -> None:
+        """The Doc menu's shortcuts beside their items in Computer view; the touch views,
+        often without a keyboard, leave them out."""
+        if getattr(self, "save_item", None) is None:
+            return  # the Doc menu is made after the CASSim menu
+        named = self.view == COMPUTER
+        width = label_width(DOC_LABELS)
+        for item, action, label in (
+            (self.open_item, "open", "Open…"),
+            (self.save_item, "save", "Save"),
+        ):
+            if isinstance(item.content, ft.Row) == named:
+                continue  # as it is; new controls each time would be sent each time
+            key = shortcuts.BY_ACTION[action].shown
+            item.content = with_key(label, key, width, self.theme) if named else label
+            _safe_update(item)
+
     def refresh_cassim_menu(self) -> None:
         """The CASSim menu, shared with every app (SDD-15 section 4)."""
+        self.show_menu_keys()
         facts = AppMenu(
             home=getattr(self.shell, "home", None) is not None,
             views=STANDARD_VIEWS,
@@ -934,6 +994,8 @@ class CodeApp:
             avoid_cutout=cutout.avoiding(self.shell),
             shortcuts=True,
             panels=(Panel("tutorials", "Tutorials", shown=self.tutorials.on),),
+            keys=self.view == COMPUTER,  # a touch view, often with no keyboard, names none
+            help_key=True,
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -1636,7 +1698,22 @@ class CodeApp:
         await asyncio.sleep(0.05)
         await self.console_scroll.scroll_to(offset=-1, duration=100)
 
+    def show_name(self) -> None:
+        """The program's saved name in the Code pane's title and the browser tab, `*` before it
+        while there are unsaved changes (Simon, 2026-12-20; as Noether's title bar)."""
+        pane = getattr(self, "editor_pane", None)
+        if pane is None:
+            return  # still being built
+        name = title(self.saved.name, dirty=self.saved.dirty())
+        pane.show_subtitle(f"· {name}")
+        page_title = f"{name} – {about.product_name()} Pseudocode & Python"
+        if getattr(self.page, "title", None) != page_title:
+            self.page.title = page_title
+            if hasattr(self.page, "update"):  # not in the tests' stand-in page
+                _safe_update(self.page)
+
     def mark_dirty(self) -> None:
+        self.show_name()
         if not self.dirty:
             self.dirty = True
             self.run_button.content = "Run *"
@@ -1877,6 +1954,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.follow_scroll(host, self.left_scroll)
 
     def arrange(self) -> None:
+        self.show_menu_keys()  # the view may have changed: Computer view names the keys
         width = self.room_width()
         stacked = self.stacked(width)
         lesson = self.tutorials
@@ -2089,8 +2167,17 @@ window.CASSimTypingAids = function(editor, change) {
                 self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
         action = shortcuts.BY_KEY.get(name or "")
+        if action in ("open", "save") and self.dialog_open():
+            return  # Ctrl+S in the Save as dialog is not a second Save
         if action is not None:
             self.shortcut(action)
+
+    def dialog_open(self) -> bool:
+        stack = getattr(self.page, "_dialogs", None)
+        return any(
+            getattr(dialog, "open", False) and not isinstance(dialog, ft.SnackBar)
+            for dialog in list(getattr(stack, "controls", []) or [])
+        )
 
     def shortcut(self, action: str) -> None:
         """A keyboard shortcut (`shortcuts.SHORTCUTS`): what its button or menu item does."""
@@ -2115,6 +2202,12 @@ window.CASSimTypingAids = function(editor, change) {
             self.console_pane.toggle_collapsed()
         elif action == "symbols":
             self.open_symbols()
+        elif action == "help":
+            self.cassim_action("help")
+        elif action == "open":
+            self.saved.open()
+        elif action == "save":
+            self.saved.save()
         elif action in ("larger", "smaller"):
             self.step_text_size(1 if action == "larger" else -1)
 

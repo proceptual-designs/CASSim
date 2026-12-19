@@ -18,6 +18,11 @@ class Shortcut:
 
 
 SHORTCUTS: tuple[Shortcut, ...] = (
+    # Doc's standard keys (Simon, 2026-12-20), shown beside their items in Computer view. Not
+    # Ctrl+N: a browser tab opens a new window on it, whatever the page asks.
+    Shortcut("open", ("ctrl+o",), "Ctrl+O", "Open a saved program"),
+    Shortcut("save", ("ctrl+s",), "Ctrl+S", "Save the program"),
+    Shortcut("help", ("F1",), "F1", "This app's help page"),
     Shortcut("run", ("ctrl+Enter",), "Ctrl+Enter", "Run the program"),
     Shortcut("step", ("alt+ArrowRight",), "Alt+→", "Step: the next line of the trace"),
     Shortcut("back", ("alt+ArrowLeft",), "Alt+←", "Back: the line before"),

@@ -212,6 +212,10 @@ class AppearanceDialog:
 
     largest = MAX_TEXT_SIZE  # the Text size slider's top (`CalculatorAppearanceDialog`)
     calculators = True  # False where there is no calculator screen (`CodeAppearanceDialog`)
+    # The app's own few colours, in a section of their own above Customise colours, which
+    # then leaves them out (`CodeAppearanceDialog`'s Code colours): (label, field) pairs
+    own_title = ""
+    own_colours: tuple[tuple[str, str], ...] = ()
 
     def __init__(
         self,
@@ -239,7 +243,14 @@ class AppearanceDialog:
             for name, value in theme_colours(self._preset(self.selected)).items()
         }
         self.swatches: dict[str, ft.IconButton] = {}
-        rows = [self._row(name) for name in THEME_FIELDS]
+        own = {key: label for label, key in self.own_colours}
+        for key, label in own.items():
+            self.boxes[key].label = label
+        rows = [self._row(name) for name in THEME_FIELDS if name not in own]
+        self.own = ft.Column([self._row(name) for name in own], spacing=8, visible=False)
+        self.own_fold = ft.TextButton(
+            self.own_title, icon=ft.Icons.EXPAND_MORE, on_click=self._fold_own, visible=bool(own)
+        )
         self.choice = ft.SegmentedButton(
             selected=[self.selected],
             segments=[ft.Segment(value=name, label=name) for name in THEME_NAMES],
@@ -291,6 +302,8 @@ class AppearanceDialog:
                 self.screen_choice,
                 *screen_note,
                 *extra,
+                self.own_fold,
+                self.own,
                 self.customise,
                 self.colours,
             ],
@@ -362,6 +375,12 @@ class AppearanceDialog:
         self._unfold(not self.colours.visible)
         self.page.update()
 
+    def _fold_own(self, _: object) -> None:
+        self.own.visible = not self.own.visible
+        self.own_fold.icon = ft.Icons.EXPAND_LESS if self.own.visible else ft.Icons.EXPAND_MORE
+        self._fit()
+        self.page.update()
+
     def _reset(self, _: object) -> None:
         self.drafts.pop(self.selected, None)
         self._show(self.selected)
@@ -422,9 +441,12 @@ class AppearanceDialog:
     def _unfold(self, shown: bool) -> None:
         self.colours.visible = shown
         self.customise.icon = ft.Icons.EXPAND_LESS if shown else ft.Icons.EXPAND_MORE
-        # the open list scrolls inside the dialog, so the dialog keeps to the window
+        self._fit()
+
+    def _fit(self) -> None:
+        """An open list of colours scrolls inside the dialog, so the dialog keeps to the window."""
         room = min(450, max(180, (self.page.height or 700) - 200))
-        self.content.height = room if shown else None
+        self.content.height = room if self.colours.visible or self.own.visible else None
 
     def _collect(self) -> bool:
         values = {key: (box.value or "").strip() for key, box in self.boxes.items()}
@@ -445,14 +467,23 @@ class AppearanceDialog:
             self.boxes[name].value = colour
             self.boxes[name].error = None
             self.swatches[name].icon_color = colour
+            self._preview_colours()
 
-        pick_colour(self.page, field_label(name), self.edge, set_colour)
+        pick_colour(self.page, str(self.boxes[name].label), self.edge, set_colour)
 
     def _typed(self, name: str) -> None:
         value = (self.boxes[name].value or "").strip()
         if valid_theme_overrides({name: value}):
             self.swatches[name].icon_color = value
+            self._preview_colours()
             self.page.update()
+
+    def _preview_colours(self) -> None:
+        """A colour chosen or typed shows in the app at once (section 7.3: changes preview live)
+        once every box holds a colour; Cancel puts the saved look back."""
+        values = {key: (box.value or "").strip() for key, box in self.boxes.items()}
+        if valid_theme_overrides(values) and self._collect():
+            self._preview()
 
 
 def appearance_dialog(
@@ -469,9 +500,19 @@ def appearance_dialog(
 
 class CodeAppearanceDialog(AppearanceDialog):
     """The Appearance dialog in Pseudocode & Python, which has no calculator screen: Calculator
-    screen is greyed, with a note that it is for the calculators."""
+    screen is greyed, with a note that it is for the calculators. The code's colours have a
+    section of their own (Simon, 2026-12-20: they were among the many in Customise colours)."""
 
     calculators = False
+    own_title = "Code colours"
+    own_colours = (
+        ("Keywords", "code_keyword"),
+        ("Functions", "code_function"),
+        ("Numbers", "code_number"),
+        ("Strings", "code_string"),
+        ("Comments", "code_comment"),
+        ("Operators", "code_operator"),
+    )
 
 
 class CalculatorAppearanceDialog(AppearanceDialog):

@@ -144,3 +144,13 @@ def test_the_code_colours_are_readable(name: str) -> None:
                   "code_comment", "code_operator", "panel_text"):  # fmt: skip
         for ground in (theme.background, theme.line_highlight):
             assert contrast(getattr(theme, field), ground) >= 4.5, (field, ground)
+
+
+def test_lights_code_colours_read_as_firmly_as_plain_text() -> None:
+    """Simon, 2026-12-20: in Light the colours were faint beside the black text (5.5 to 7:1);
+    now 8.5:1 or more, comments 7:1."""
+    theme = THEMES["Light"]
+    for field in ("code_keyword", "code_function", "code_number", "code_string",
+                  "code_operator"):  # fmt: skip
+        assert contrast(getattr(theme, field), theme.background) >= 8.5, field
+    assert contrast(theme.code_comment, theme.background) >= 7
