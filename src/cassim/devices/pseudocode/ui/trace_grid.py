@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from typing import cast
 
 import flet as ft
 
@@ -66,6 +67,16 @@ class TraceGrid:
         self.container: ft.Container | None = None
         self.scale = 1.0  # Appearance > Text size: the text, its rows and the Line column grow
         self.edge: str | None = None  # the cells' lines: the theme's `chip_edge`, set by the app
+        # A redraw keeps the rows it draws again unchanged (a Step late in a long trace built
+        # and sent 2,000 cells again): Flet matches a control it has sent by identity and sends
+        # only the rows that are new. They are kept while the columns, their widths, the text
+        # size and the lines' colour stay the same.
+        self._look: tuple[object, ...] = ()
+        self._rows: dict[tuple[object, ...], ft.Row] = {}
+        self._headers: list[ft.Container] = []
+        self.body = ft.Column([], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
+        self.header_row = ft.Row([], spacing=0, tight=True)
+        self.grid = ft.Row([], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
 
     def px(self, size: float) -> float:
         return size * self.scale
@@ -84,28 +95,53 @@ class TraceGrid:
                 self.widths[key] = self.px(default)
         self.active_columns = [key for key, _, _ in columns]
         self.resize_controls = {key: [] for key in self.active_columns}
-        headers = [self._header(key, title) for key, title, _ in columns]
-        for (key, _, _), control in zip(columns, headers, strict=True):
+        look = (
+            tuple(columns),
+            tuple(self.widths[key] for key in self.active_columns),
+            self.scale,
+            self.edge,
+        )
+        if look != self._look:
+            self._look = look
+            self._rows = {}
+            self._headers = [self._header(key, title) for key, title, _ in columns]
+        for key, control in zip(self.active_columns, self._headers, strict=True):
             self.resize_controls[key].append(control)
+        rows_kept: dict[tuple[object, ...], ft.Row] = {}
         body_rows: list[ft.Control] = []
         calls = calls or {}
         for number, row in enumerate(rows):
-            cells = [
-                self._call_cell(key, value, calls[number])
-                if key == "__output__" and number in calls
-                else self._cell(key, value, f"Step {first_step + number}")
-                for (key, _, _), value in zip(columns, row, strict=True)
-            ]
-            for (key, _, _), control in zip(columns, cells, strict=True):
-                self.resize_controls[key].append(control)
-            body_rows.append(ft.Row(list(cells), spacing=0, tight=True, height=self.px(ROW_HEIGHT)))
-        body = ft.Column(body_rows, scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
-        self.container = ft.Container(
-            ft.Column([ft.Row(list(headers), spacing=0, tight=True), body], spacing=0, expand=True),
-            width=sum(self.widths[key] for key, _, _ in columns),
-            expand=True,
-        )
-        return ft.Row([self.container], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
+            step = first_step + number
+            call = calls.get(number)
+            row_key = (step, tuple(row), call)
+            drawn = self._rows.get(row_key)
+            if drawn is None:
+                drawn = ft.Row(
+                    [
+                        self._call_cell(key, value, call)
+                        if key == "__output__" and call is not None
+                        else self._cell(key, value, f"Step {step}")
+                        for key, value in zip(self.active_columns, row, strict=True)
+                    ],
+                    spacing=0,
+                    tight=True,
+                    height=self.px(ROW_HEIGHT),
+                )
+            rows_kept[row_key] = drawn
+            for key, control in zip(self.active_columns, drawn.controls, strict=True):
+                self.resize_controls[key].append(cast("ft.Container", control))
+            body_rows.append(drawn)
+        self._rows = rows_kept
+        self.body.controls = body_rows
+        self.header_row.controls = list(self._headers)
+        width = sum(self.widths[key] for key, _, _ in columns)
+        if self.container is None:
+            self.container = ft.Container(
+                ft.Column([self.header_row, self.body], spacing=0, expand=True), expand=True
+            )
+            self.grid.controls = [self.container]
+        self.container.width = width
+        return self.grid
 
     def resize(self, key: str, event: ft.DragUpdateEvent) -> None:
         if key == "__line__" or event.global_delta is None:
