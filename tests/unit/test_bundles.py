@@ -10,10 +10,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from tools import publish
 
 from cassim import bundle as repo_bundle
+from cassim.app.home import APP_GLYPHS, HOME_FONT
 
 
 def test_pyodide_download_retries_transient_server_failure() -> None:
@@ -270,6 +272,27 @@ def test_the_ui_build_keeps_the_views(tmp_path: Path) -> None:
     # The built-in lessons are data beside their code (decision 0050, FR-TUT-012)
     for device in ("nspire", "classpad"):
         assert (tmp_path / "cassim" / "devices" / device / "lessons.json").exists()
+
+
+def test_homes_letters_are_in_a_font_loaded_before_the_first_frame(tmp_path: Path) -> None:
+    """Roadmap 0.4.2: Home's double-struck N, C and P showed as boxes until a fallback font
+    arrived. The build cuts Noto Sans Math to those letters and lists it in Flutter's font
+    manifest, which Flutter loads before it draws; a rebuild replaces the entry, not adds one."""
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    roboto = {"family": "Roboto", "fonts": [{"asset": "fonts/roboto.woff2"}]}
+    (assets / "FontManifest.json").write_text(json.dumps([roboto]), encoding="utf-8")
+    publish.add_home_font(tmp_path)
+    publish.add_home_font(tmp_path)
+    families = json.loads((assets / "FontManifest.json").read_text(encoding="utf-8"))
+    assert families == [
+        roboto,
+        {"family": HOME_FONT, "fonts": [{"asset": "fonts/cassim-home.ttf"}]},
+    ]
+    font = assets / "fonts" / "cassim-home.ttf"
+    cmap = TTFont(font).getBestCmap() or {}
+    assert all(ord(letter) in cmap for letter in APP_GLYPHS.values())
+    assert font.stat().st_size < 20_000  # the letters, not the 600 kB font
 
 
 def test_unused_rive_initializer_is_removed_or_build_fails(
