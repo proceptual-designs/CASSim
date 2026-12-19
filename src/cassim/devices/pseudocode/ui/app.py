@@ -10,7 +10,7 @@ import random
 import re
 from collections.abc import Callable
 from dataclasses import replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import flet as ft
 
@@ -381,6 +381,7 @@ class CodeApp:
         self.shell = shell
         self.page = shell.page
         self.laid_out_insets: tuple[float, float, float, float] = cutout.NO_INSETS
+        self.left_scroll = 0.0  # how far the left column has scrolled (the editor follows it)
         # Appearance > Text size, shared by every app (NFR-USE-003, FR-RUN-008): the code, its
         # line numbers, the console and the trace table grow with it (`apply_text_size`)
         self.text_scale = 1.0
@@ -807,6 +808,7 @@ class CodeApp:
         self.page.on_keyboard_event = self.on_keyboard
         self.page.add(self.root)
         error = await self.shell.load_appearance()
+        self.apply_insets()  # the saved Avoid cutout choice is known only now
         self.apply_theme()
         if error:
             self.shell.notice("Appearance", error)
@@ -1882,7 +1884,7 @@ window.CASSimTypingAids = function(editor, change) {
         _, _, _, inset = self.laid_out_insets
         editor_height = 0 if self.editor_pane.collapsed else self.editor_pane.height - 58
         host.style.display = "none" if self.editor_pane.collapsed else "block"
-        host.style.top = f"{58 + self.laid_out_insets[0]}px"
+        self.follow_scroll(host, 0.0 if self.stacked(width) else self.left_scroll)
         host.style.left = f"{16 + inset}px"
         if self.stacked(width):
             host.style.width = f"{max(1, width - 32)}px"
@@ -1891,6 +1893,25 @@ window.CASSimTypingAids = function(editor, change) {
         host.style.height = f"{max(120, editor_height)}px"
         if self.cm is not None:
             self.cm.refresh()
+
+    def follow_scroll(self, host: object, scrolled: float) -> None:
+        """The editor lies over the page, so it moves up as the left column scrolls, and the
+        part above the column's top (the Code pane's title is the first `TITLE_HEIGHT` of it)
+        is cut off (the review of 2026-12-19)."""
+        style = cast("Any", host).style  # the editor's DOM element
+        style.top = f"{58 + self.laid_out_insets[0] - scrolled}px"
+        style.clipPath = f"inset({max(0.0, scrolled - TITLE_HEIGHT)}px 0 0 0)"
+
+    def left_scrolled(self, event: ft.OnScrollEvent) -> None:
+        """The left column scrolled: move the editor with it (no redraw, only its place)."""
+        self.left_scroll = max(0.0, float(event.pixels))
+        if self.cm is None:
+            return
+        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+
+        host = js.document.getElementById("cassim-codemirror")
+        if host:
+            self.follow_scroll(host, self.left_scroll)
 
     def arrange(self) -> None:
         width = self.room_width()
@@ -1902,11 +1923,13 @@ window.CASSimTypingAids = function(editor, change) {
         # Each column scrolls by itself when its panes do not fit the window's height, so the
         # Console and the Trace Table are never out of reach (a phone on its side, 2026-12-18)
         scroll = None if stacked else ft.ScrollMode.AUTO
+        self.left_scroll = 0.0  # a new column starts at its top
         left = ft.Column(
             [self.editor_pane.container, self.console_pane.container],
             expand=not stacked,
             spacing=COLUMN_GAP,
             scroll=scroll,
+            on_scroll=None if stacked else self.left_scrolled,
         )
         right = ft.Column(
             [
