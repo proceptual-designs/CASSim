@@ -141,7 +141,7 @@ def test_mouse_clicks_reach_the_editor_and_checkboxes(browser: Browser, site) ->
 
         page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
         # The browser's text box is empty unless focused; Python's gutter shows the new line.
-        expect(page.get_by_text(re.compile(r"^1(\s+\d+)*\s+10$"))).to_be_attached()
+        expect(page.get_by_text("10", exact=True)).to_be_attached()  # a number per line
         expect(page.get_by_role("checkbox", name="a", exact=True)).not_to_be_checked()
     finally:
         context.close()
