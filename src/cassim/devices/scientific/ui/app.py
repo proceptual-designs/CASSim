@@ -44,6 +44,7 @@ from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
+from cassim.app.shortcuts_dialog import show_shortcuts
 from cassim.app.sizes import (
     COMPUTER,
     HANDHELD,
@@ -3433,39 +3434,12 @@ class ScientificApp:
             self._save_prefs()
 
     def open_shortcuts(self) -> None:
-        width = self.dialog_width(460)
-        rows = [
-            ft.Row(
-                [
-                    ft.Container(
-                        ft.Text(keys, weight=ft.FontWeight.BOLD, size=13),
-                        width=min(170, width * 0.4),
-                    ),
-                    ft.Text(what, size=13, expand=True),
-                ],
-                vertical_alignment=ft.CrossAxisAlignment.START,
-            )
-            for keys, what in k.SHORTCUT_HELP
-        ]
-        self.page.show_dialog(
-            ft.AlertDialog(
-                title=ft.Text("Keyboard shortcuts"),
-                content=ft.Column(
-                    [
-                        *rows,
-                        ft.Text(
-                            "Hover over a key to see its own shortcut. The keypad works with a "
-                            "mouse or touch as well.",
-                            size=12,
-                        ),
-                    ],
-                    tight=True,
-                    spacing=4,
-                    scroll=ft.ScrollMode.AUTO,
-                    width=width,
-                ),
-                actions=[ft.TextButton("Close", on_click=lambda _: self.page.pop_dialog())],
-            )
+        show_shortcuts(
+            self.page,
+            k.SHORTCUT_HELP,
+            "Hover over a key to see its own shortcut. The keypad works with a mouse or touch "
+            "as well.",
+            self.dialog_width(460),
         )
 
 

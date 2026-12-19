@@ -1,0 +1,61 @@
+"""Pseudocode & Python's keyboard shortcuts (Simon, 2026-12-18): one table for the keys, the
+buttons' hover hints and CASSim > Keyboard shortcuts…, so the three always agree.
+
+Keys a browser keeps for itself are not used: F5 reloads the page and Alt+Home opens the home
+page, so Run is Ctrl+Enter and First and Last are Alt+Page Up and Alt+Page Down. Step and Back
+are Alt+→ and Alt+←, as Noether's page keys are, so the arrows still move the caret in the code.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Shortcut:
+    action: str  # what the app does (`CodeApp.shortcut`)
+    keys: tuple[str, ...]  # as `cassim.app.keyboard.key_name` spells them
+    shown: str  # the keys as a person reads them
+    what: str  # what it does, for the dialog
+
+
+SHORTCUTS: tuple[Shortcut, ...] = (
+    Shortcut("run", ("ctrl+Enter",), "Ctrl+Enter", "Run the program"),
+    Shortcut("step", ("alt+ArrowRight",), "Alt+→", "Step: the next line of the trace"),
+    Shortcut("back", ("alt+ArrowLeft",), "Alt+←", "Back: the line before"),
+    Shortcut("first", ("alt+PageUp",), "Alt+Page Up", "First: the start of the trace"),
+    Shortcut("last", ("alt+PageDown",), "Alt+Page Down", "Last: the end of the trace"),
+    Shortcut("language", ("alt+p",), "Alt+P", "Switch between Pseudocode and Python"),
+    Shortcut("layout", ("alt+t",), "Alt+T", "The next trace layout"),
+    Shortcut("comment", ("ctrl+/",), "Ctrl+/", "Comment or uncomment the lines selected"),
+    Shortcut("console", ("alt+c",), "Alt+C", "Open or close the Console"),
+    Shortcut("symbols", ("alt+s",), "Alt+S", "Symbols and templates (√π)"),
+    Shortcut("larger", ("alt+=",), "Alt+=", "Larger text"),
+    Shortcut("smaller", ("alt+-",), "Alt+−", "Smaller text"),
+)
+BY_KEY: dict[str, str] = {key: s.action for s in SHORTCUTS for key in s.keys}
+BY_ACTION: dict[str, Shortcut] = {s.action: s for s in SHORTCUTS}
+NOTE = "Hover over a button to see its shortcut. Alt+Shift+C, T and H choose the view."
+
+
+def hint(action: str, label: str) -> str:
+    """A button's hover hint: what it does and its shortcut, such as "Run (Ctrl+Enter)"."""
+    return f"{label} ({BY_ACTION[action].shown})"
+
+
+def toggle_comment(lines: list[str], marker: str) -> list[str]:
+    """Ctrl+/: comment the lines out, after their indent, or, when every line with text is a
+    comment already, take the marker (and one space after it) off again."""
+    filled = [line for line in lines if line.strip()]
+    if filled and all(line.lstrip().startswith(marker) for line in filled):
+        out = []
+        for line in lines:
+            body = line.lstrip()
+            indent = line[: len(line) - len(body)]
+            uncommented = indent + body[len(marker) :].removeprefix(" ")
+            out.append(uncommented if body.startswith(marker) else line)
+        return out
+    return [
+        line[: len(line) - len(line.lstrip())] + f"{marker} " + line.lstrip()
+        if line.strip()
+        else line
+        for line in lines
+    ]
