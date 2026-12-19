@@ -1786,3 +1786,27 @@ def test_back_closes_the_call_window_opened_last_then_the_one_below() -> None:
     assert app.call_windows == []
     assert app.page.overlay == []
     assert not app.close_topmost()
+
+
+def test_a_redrawn_trace_table_keeps_the_rows_it_draws_again() -> None:
+    """A Step late in a long trace drew every cell again (about 2,000, 120 ms on a computer and
+    longer in the browser). The rows already drawn are kept, so Flet sends only the new one;
+    a row whose text changed, or a change of look, draws afresh."""
+    from cassim.devices.pseudocode.ui.trace_grid import TraceGrid  # noqa: PLC0415
+
+    grid = TraceGrid(lambda _step: None)
+    columns = [("__line__", "Line", 40.0), ("a", "a", 76.0)]
+    grid.build(columns, [["1", "0"], ["2", "1"]])
+    first = list(grid.body.controls)
+    table = grid.build(columns, [["1", "0"], ["2", "1"], ["3", "2"]])
+    assert table is grid.grid
+    assert grid.body.controls[:2] == first
+    assert grid.body.controls[0] is first[0]
+    assert grid.body.controls[2] not in first
+    grid.build(columns, [["1", "0"], ["2", "5"]])  # the second row's text changed
+    assert grid.body.controls[0] is first[0]
+    assert grid.body.controls[1] is not first[1]
+    grid.edge = "#123456"  # a new theme: every row again
+    grid.build(columns, [["1", "0"], ["2", "5"]])
+    assert grid.body.controls[0] is not first[0]
+    assert len(grid.resize_controls["a"]) == 3  # the header and two cells, for a drag
