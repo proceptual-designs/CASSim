@@ -50,6 +50,10 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 - line numbers;
 - the **typing aid**, on by default. It turns `<-` into `←`, `<=` into `≤`, `\pi` into `π`, `x^2` into `x²` and so on, a moment after you stop typing.
 
+## Keyboard shortcuts
+
+**CASSim ▸ Keyboard shortcuts…** lists them, and hovering over a button shows its own. Ctrl+Enter runs the program; Alt+→ and Alt+← step forward and back through the trace, and Alt+Page Up and Alt+Page Down go to its first and last step (the plain arrows, Home and End move the cursor in the code). Alt+P switches between Pseudocode and Python, Alt+T changes the trace layout, Alt+C opens or closes the Console, Alt+S opens the symbols, Ctrl+/ comments out the lines selected (or puts them back), and Alt+= and Alt+− make the text larger or smaller.
+
 ## Views
 
 **CASSim ▸ Computer view**, **Tablet view** or **Handheld view** (Alt+Shift+C, T or H) chooses the layout. Computer has two columns with a bar between them to drag (on a narrow window they stack); Tablet has the two columns without the bar; Handheld stacks the panes one above the other. **Start in**, in **CASSim ▸ Settings…**, chooses the view CASSim opens in.

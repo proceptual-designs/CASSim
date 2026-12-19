@@ -1,0 +1,169 @@
+"""Pseudocode & Python's keyboard shortcuts (Simon, 2026-12-18): one table for the keys, the
+buttons' hover hints and CASSim > Keyboard shortcuts…"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any, cast
+
+import flet as ft
+import pytest
+from tests.app.test_pseudocode_view import DummyShell
+
+from cassim.app.appearance import Appearance
+from cassim.app.cassim_menu import VIEW_SHORTCUTS
+from cassim.app.keyboard import key_name
+from cassim.devices.pseudocode import shortcuts
+from cassim.devices.pseudocode.shortcuts import BY_ACTION, BY_KEY, SHORTCUTS, toggle_comment
+from cassim.devices.pseudocode.ui.app import CodeApp
+
+# A browser key event for each shortcut, as Flet reports it
+EVENTS = {
+    "run": ("Enter", {"ctrl": True}),
+    "step": ("Arrow Right", {"alt": True}),
+    "back": ("Arrow Left", {"alt": True}),
+    "first": ("Page Up", {"alt": True}),
+    "last": ("Page Down", {"alt": True}),
+    "language": ("P", {"alt": True}),
+    "layout": ("T", {"alt": True}),
+    "comment": ("Slash", {"ctrl": True}),
+    "console": ("C", {"alt": True}),
+    "symbols": ("S", {"alt": True}),
+    "larger": ("Equal", {"alt": True}),
+    "smaller": ("Minus", {"alt": True}),
+}
+
+
+class Shell(DummyShell):
+    def __init__(self) -> None:
+        super().__init__()
+        self.appearance = Appearance()
+        self.saved: list[Appearance] = []
+        self.page = SimpleNamespace(
+            width=1200, height=800, padding=0, update=lambda: None, dialogs=[]
+        )
+        self.page.show_dialog = self.page.dialogs.append
+        self.page.pop_dialog = self.page.dialogs.pop
+
+    def save_appearance(self, appearance: Appearance) -> None:
+        self.appearance = appearance
+        self.saved.append(appearance)
+
+
+def started() -> tuple[CodeApp, Shell]:
+    shell = Shell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.page.controls = []
+    app.arrange()
+    return app, shell
+
+
+def press(app: CodeApp, action: str) -> None:
+    key, modifiers = EVENTS[action]
+    event = SimpleNamespace(
+        key=key,
+        shift=modifiers.get("shift", False),
+        ctrl=modifiers.get("ctrl", False),
+        alt=modifiers.get("alt", False),
+        meta=False,
+    )
+    app.on_keyboard(cast("ft.KeyboardEvent", event))
+
+
+@pytest.mark.parametrize("action", list(EVENTS))
+def test_each_shortcut_is_the_key_a_browser_reports(action: str) -> None:
+    key, modifiers = EVENTS[action]
+    assert BY_KEY[key_name(key, **modifiers) or ""] == action
+
+
+def test_every_shortcut_is_listed_and_none_clashes() -> None:
+    assert set(EVENTS) == set(BY_ACTION)
+    keys = [key for s in SHORTCUTS for key in s.keys]
+    assert len(keys) == len(set(keys))
+    assert not set(keys) & set(VIEW_SHORTCUTS)  # Alt+Shift+C, T, H choose the view
+    assert not {"F5", "alt+Home", "alt+End"} & set(keys)  # the browser keeps these
+
+
+def test_each_buttons_hover_hint_names_its_shortcut() -> None:
+    """Simon, 2026-12-18: the shortcuts are also hover hints on the buttons."""
+    app, _ = started()
+    for button, action in (
+        (app.run_button, "run"),
+        (app.step_button, "step"),
+        (app.back_button, "back"),
+        (app.start_button, "first"),
+        (app.end_button, "last"),
+        (app.language_switch, "language"),
+        (app.trace_layout, "layout"),
+        (app.symbol_button, "symbols"),
+    ):
+        assert str(button.tooltip).endswith(f"({BY_ACTION[action].shown})"), action
+
+
+def test_the_menu_lists_them_all() -> None:
+    app, shell = started()
+    items = [c for c in app.cassim_menu.controls if isinstance(c, ft.MenuItemButton)]
+    assert "Keyboard shortcuts…" in [str(c.content) for c in items]
+    app.cassim_action("shortcuts")
+    dialog = cast("Any", shell.page).dialogs[-1]
+    shown = [
+        row.controls[0].content.value for row in dialog.content.controls if isinstance(row, ft.Row)
+    ]
+    assert shown == [s.shown for s in SHORTCUTS]
+
+
+def test_alt_p_switches_the_language_and_the_switch_follows() -> None:
+    app, shell = started()
+    del shell.page.update  # the editor is not on a page here: nothing to redraw
+    press(app, "language")
+    assert app.language == "python"
+    assert app.language_switch.selected == ["python"]
+    press(app, "language")
+    assert app.language == "pseudocode"
+
+
+def test_alt_t_and_alt_c_change_the_layout_and_the_console() -> None:
+    app, _ = started()
+    before, console = app.trace_mode, app.console_pane.collapsed
+    press(app, "layout")
+    assert app.trace_mode != before
+    press(app, "console")
+    assert app.console_pane.collapsed != console
+
+
+def test_alt_equals_and_minus_step_the_shared_text_size() -> None:
+    app, shell = started()
+    press(app, "larger")
+    assert shell.appearance.text_size == 1.1
+    press(app, "smaller")
+    press(app, "smaller")
+    assert shell.appearance.text_size == 0.9
+    assert app.text_scale == 0.9
+
+
+def test_ctrl_slash_comments_the_selected_lines_and_back() -> None:
+    app, _ = started()
+    app.fallback_editor.value = "x ← 1\n  y ← 2\nprint x"
+    app.editor_selection = (0, 10)  # the first two lines
+    press(app, "comment")
+    assert app.fallback_editor.value == "// x ← 1\n  // y ← 2\nprint x"
+    assert app.current_source == app.fallback_editor.value
+    press(app, "comment")
+    assert app.fallback_editor.value == "x ← 1\n  y ← 2\nprint x"
+
+
+def test_comment_toggling_keeps_blank_lines_and_indents() -> None:
+    assert toggle_comment(["a", "", "  b"], "#") == ["# a", "", "  # b"]
+    assert toggle_comment(["# a", "", "  #b"], "#") == ["a", "", "  b"]
+    assert toggle_comment(["# a", "b"], "#") == ["# # a", "# b"]  # not all comments: add
+
+
+def test_the_plain_arrows_are_left_to_the_code() -> None:
+    """Step and Back took the plain arrows, which also move the caret in the code."""
+    app, _ = started()
+    moved: list[str] = []
+    app.step_forward = lambda _: moved.append("step")  # ty: ignore[invalid-assignment]
+    event = SimpleNamespace(key="Arrow Right", shift=False, ctrl=False, alt=False, meta=False)
+    app.on_keyboard(cast("ft.KeyboardEvent", event))
+    assert moved == []
+    assert shortcuts.hint("run", "Run") == "Run (Ctrl+Enter)"

@@ -15,18 +15,25 @@ from typing import TYPE_CHECKING, Any, cast
 import flet as ft
 
 from cassim.app import about, cutout
-from cassim.app.appearance import Appearance, CodeAppearanceDialog
+from cassim.app.appearance import (
+    MAX_TEXT_SIZE,
+    MIN_TEXT_SIZE,
+    Appearance,
+    CodeAppearanceDialog,
+)
 from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, fill_cassim_menu
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
+from cassim.app.shortcuts_dialog import show_shortcuts
 from cassim.app.sizes import (
     COMPUTER,
     HANDHELD,
     POINTER_TARGET,
     TABLET,
     VIEWS,
+    dialog_width,
     is_landscape,
     is_narrow,
     is_phone,
@@ -36,6 +43,7 @@ from cassim.app.sizes import (
 )
 from cassim.app.system_bars import steady_resize
 from cassim.app.theme import Theme
+from cassim.devices.pseudocode import shortcuts
 from cassim.devices.pseudocode.file_header import (
     FileSettings,
     Language,
@@ -578,11 +586,13 @@ class CodeApp:
             show_selected_icon=False,
             style=_control_style(self.theme),
             on_change=self.toggle_language,
+            tooltip=shortcuts.hint("language", "Pseudocode or Python"),
         )
         self.trace_layout = ft.Button(
             "Trace: Vertical",
             on_click=self.cycle_trace_layout,
             style=_control_style(self.theme),
+            tooltip=shortcuts.hint("layout", "Trace layout"),
         )
         self.trace_items = ft.Column(
             [ft.Text("Run to discover constants, variables, functions, and conditions", size=12)],
@@ -656,7 +666,7 @@ class CodeApp:
             "√π",
             on_click=self.open_symbols,
             style=_control_style(self.theme),
-            tooltip="Symbols and templates",
+            tooltip=shortcuts.hint("symbols", "Symbols and templates"),
         )
         self.toolbar_controls: list[ft.Control] = [
             self.app_menu,
@@ -744,12 +754,19 @@ class CodeApp:
         # Spins on the page while Python is busy running or drawing: the animation needs
         # nothing from Python, so it keeps moving when a long run holds Python up.
         self.busy = ft.ProgressRing(width=16, height=16, stroke_width=2, visible=False)
-        self.run_button = ft.Button("Run", on_click=self.run_code)
+        hint = shortcuts.hint  # each button's hover hint names its shortcut
+        self.run_button = ft.Button("Run", on_click=self.run_code, tooltip=hint("run", "Run"))
         self.stop_button = ft.Button("Stop", on_click=self.stop_code, visible=False)
-        self.start_button = ft.Button("First", on_click=self.to_start)
-        self.back_button = ft.Button("Back", on_click=self.step_back)
-        self.step_button = ft.Button("Step", on_click=self.step_forward)
-        self.end_button = ft.Button("Last", on_click=self.to_end)
+        self.start_button = ft.Button(
+            "First", on_click=self.to_start, tooltip=hint("first", "First step")
+        )
+        self.back_button = ft.Button(
+            "Back", on_click=self.step_back, tooltip=hint("back", "Step back")
+        )
+        self.step_button = ft.Button(
+            "Step", on_click=self.step_forward, tooltip=hint("step", "Step")
+        )
+        self.end_button = ft.Button("Last", on_click=self.to_end, tooltip=hint("last", "Last step"))
         for button in (
             self.run_button,
             self.stop_button,
@@ -1044,6 +1061,7 @@ class CodeApp:
             view=self.view,
             phone=page_is_phone(self.page),
             avoid_cutout=cutout.avoiding(self.shell),
+            shortcuts=True,
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -1053,6 +1071,7 @@ class CodeApp:
             "home": self.home,
             "settings": self.open_settings,
             "appearance": self.open_appearance,
+            "shortcuts": self.open_shortcuts,
             "cutout": self.toggle_cutout,
             **{f"view:{view}": lambda view=view: self.set_view(view) for view in VIEWS},
         }
@@ -1241,7 +1260,11 @@ class CodeApp:
 
     def toggle_language(self, event: ft.Event[ft.SegmentedButton]) -> None:
         selected = event.control.selected
-        target = selected[0] if selected else "pseudocode"
+        self.change_language(selected[0] if selected else "pseudocode")
+
+    def change_language(self, target: str) -> None:
+        """Show the program in `target`, translated (the Pseudocode | Python switch, Alt+P)."""
+        control = self.language_switch
         if target == self.language:
             return
         try:
@@ -1251,11 +1274,12 @@ class CodeApp:
                 else python_to_pseudocode(self.python_translation_source())
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
-            event.control.selected = [self.language]
-            event.control.update()
+            control.selected = [self.language]
+            _safe_update(control)
             self.shell.notice("Translation not available", str(error))
             return
         self.language = target
+        control.selected = [target]
         if target == "python":
             self.set_generated_python(translated)
         else:
@@ -1263,7 +1287,7 @@ class CodeApp:
         if self.cm is not None:
             self.cm.setOption("mode", "pseudocode" if self.language == "pseudocode" else "python")
             self.cm.refresh()
-        event.control.update()
+        _safe_update(control)
         self.update_typing_aids()
         self.mark_dirty()
 
@@ -1427,7 +1451,7 @@ class CodeApp:
             self.line_band.visible = True
         _safe_update(self.line_band)
 
-    def cycle_trace_layout(self, _: ft.Event[ft.Button]) -> None:
+    def cycle_trace_layout(self, _: ft.Event[ft.Button] | None) -> None:
         modes = ("vertical", "horizontal", "none")
         self.change_trace_layout(modes[(modes.index(self.trace_mode) + 1) % len(modes)])
 
@@ -2144,14 +2168,77 @@ window.CASSimTypingAids = function(editor, change) {
                 self.typing_undo = None
                 self.mark_dirty()
                 return
-        if event.key == "ArrowLeft":
-            self.step_back(None)
-        elif event.key == "ArrowRight":
-            self.step_forward(None)
-        elif event.key == "Home":
-            self.to_start(None)
-        elif event.key == "End":
-            self.to_end(None)
+        action = shortcuts.BY_KEY.get(name or "")
+        if action is not None:
+            self.shortcut(action)
+
+    def shortcut(self, action: str) -> None:
+        """A keyboard shortcut (`shortcuts.SHORTCUTS`): what its button or menu item does."""
+        moves: dict[str, Callable[[None], None]] = {
+            "step": self.step_forward,
+            "back": self.step_back,
+            "first": self.to_start,
+            "last": self.to_end,
+        }
+        if action in moves:
+            moves[action](None)
+        elif action == "run":
+            if not (self.running or self.run_button.disabled):
+                self.page.run_task(self.run_code, None)
+        elif action == "language":
+            self.change_language("python" if self.language == "pseudocode" else "pseudocode")
+        elif action == "layout":
+            self.cycle_trace_layout(None)
+        elif action == "comment":
+            self.toggle_comment()
+        elif action == "console":
+            self.console_pane.toggle_collapsed()
+        elif action == "symbols":
+            self.open_symbols()
+        elif action in ("larger", "smaller"):
+            self.step_text_size(1 if action == "larger" else -1)
+
+    def toggle_comment(self) -> None:
+        """Ctrl+/: comment out the lines the selection touches, or uncomment them."""
+        if self.cm is not None:
+            return  # CodeMirror's own keys
+        source = str(self.fallback_editor.value or "")
+        start, end = sorted(self.editor_selection)
+        first = source.count("\n", 0, start)
+        last = source.count("\n", 0, max(start, end - 1 if end > start else end))
+        lines = source.split("\n")
+        marker = "#" if self.language == "python" else "//"
+        lines[first : last + 1] = shortcuts.toggle_comment(lines[first : last + 1], marker)
+        text = "\n".join(lines)
+        self.fallback_editor.value = text
+        self.current_source = text
+        line_start = sum(len(line) + 1 for line in lines[:first])
+        line_end = sum(len(line) + 1 for line in lines[: last + 1]) - 1
+        self.fallback_editor.selection = ft.TextSelection(line_start, line_end)
+        self.editor_selection = (line_start, line_end)
+        self.highlighted_line = 0  # the trace no longer matches the code
+        self.refresh_line_numbers()
+        self.mark_dirty()
+
+    def step_text_size(self, steps: int) -> None:
+        """Alt+= and Alt+-: Appearance's text size a step (10%) larger or smaller, for every
+        app, as the dialog's slider sets it."""
+        appearance = self.shell.appearance
+        size = round(appearance.text_scale + steps * 0.1, 2)
+        size = min(MAX_TEXT_SIZE, max(MIN_TEXT_SIZE, size))
+        if size == appearance.text_scale:
+            return
+        self.shell.save_appearance(replace(appearance, text_size=size))
+        self.apply_theme()
+
+    def open_shortcuts(self) -> None:
+        """CASSim > Keyboard shortcuts…: the table the keys and hover hints come from."""
+        show_shortcuts(
+            self.page,
+            [(s.shown, s.what) for s in shortcuts.SHORTCUTS],
+            shortcuts.NOTE,
+            dialog_width(self.page, 460),
+        )
 
     def cycle_number(self, _: ft.Event[ft.Button]) -> None:
         modes = ("approx", "auto", "exact")
@@ -2180,7 +2267,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.symbol_button.disabled = python
             _safe_update(self.symbol_button)
 
-    async def run_code(self, _: ft.Event[ft.Button]) -> None:
+    async def run_code(self, _: ft.Event[ft.Button] | None) -> None:
         source = self.source()
         try:
             trace_source = (
