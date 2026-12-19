@@ -432,6 +432,11 @@ def _let_selection_go(graphs: Graphs, binding: Binding) -> None:
         graphs.selected.clear()
 
 
+# Shortcuts for another kind of page (ctrl+T a Graphs page's table, ctrl+M a Notes page's
+# Math Box) do nothing on a Calculator page: they crashed it before (Simon, 2026-12-18).
+_OTHER_PAGE_ACTIONS = frozenset({"graphs", "notes", "statistics"})
+
+
 class AppState:
     """Everything the views draw. A profile supplies the keymaps and keypad (FR-DEV-007)."""
 
@@ -827,6 +832,7 @@ class AppState:
         if (
             calculator is not None
             and binding.action not in SHEET_ACTIONS
+            and binding.action not in _OTHER_PAGE_ACTIONS
             and not (binding.action in ("undo", "redo") and self._page_undo(binding.action))
         ):
             calculator.perform(binding)
