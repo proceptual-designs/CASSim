@@ -24,7 +24,15 @@ from cassim.app.appearance import (
     load_appearance,
 )
 from cassim.app.shell import Shell
-from cassim.app.theme import DEFAULT_THEME, THEME_NAMES, THEMES, contrast, theme_colours, themed
+from cassim.app.theme import (
+    DEFAULT_THEME,
+    KEY_COLOURS,
+    THEME_NAMES,
+    THEMES,
+    contrast,
+    theme_colours,
+    themed,
+)
 from cassim.devices.nspire.ui.keypad import Keypad
 from cassim.devices.nspire.ui.state import AppState, System
 
@@ -351,3 +359,52 @@ def test_theme_panel_and_menu_text_contrasts(name: str):
     assert contrast(theme.accent_text, theme.accent) >= 4.5
     assert contrast(theme.sheet_grid, theme.screen) >= 3
     assert contrast(theme.sheet_axis, theme.sheet_header) >= 4.5
+
+
+# ---- key colours (Simon, 2026-12-20) ------------------------------------------------------------
+
+
+def test_the_key_colours_come_first_and_the_rest_say_where_theirs_come_from():
+    dialog, _page, _saved = open_dialog()
+    keys = [row for row in dialog.colours.controls if isinstance(row, ft.Row)]
+    labels = [str(cast("ft.TextField", row.controls[0]).label) for row in keys]
+    assert labels == [label for label, _ in KEY_COLOURS]
+    assert dialog.boxes["title_bar"].helper == "From Accent"
+    assert dialog.boxes["graph_blue"].helper is None  # follows nothing
+    assert not dialog.resets["title_bar"].visible
+
+
+def test_a_key_colour_moves_what_follows_it_and_only_custom_colours_are_saved():
+    dialog, _page, saved = open_dialog()
+    before = dialog.boxes["title_bar"].value
+    dialog.boxes["accent"].value = "#2e7d32"
+    dialog._typed("accent")
+    assert dialog.boxes["title_bar"].value != before  # shown at once, worked out
+    assert dialog.boxes["accent"].helper == "Custom"
+    assert dialog.resets["accent"].visible
+    click(dialog.save)
+    assert saved[0].theme_overrides["Dark"] == {"accent": "#2e7d32"}
+
+
+def test_a_custom_colour_stays_put_until_put_back():
+    dialog, _page, saved = open_dialog()
+    dialog.boxes["title_bar"].value = "#123456"
+    dialog._typed("title_bar")
+    assert dialog.boxes["title_bar"].helper == "Custom"
+    dialog.boxes["accent"].value = "#2e7d32"
+    dialog._typed("accent")
+    assert dialog.boxes["title_bar"].value == "#123456"  # custom: it does not follow
+    cast("Any", dialog.resets["title_bar"]).on_click(None)  # ↺
+    assert dialog.boxes["title_bar"].helper == "From Accent"
+    assert dialog.boxes["title_bar"].value != "#123456"
+    click(dialog.save)
+    assert saved[0].theme_overrides["Dark"] == {"accent": "#2e7d32"}
+
+
+def test_every_colour_can_show_only_the_custom_ones():
+    start = Appearance("Dark", {"Dark": {"key_outline": "#112233"}})
+    dialog, _page, _saved = open_dialog(start)
+    dialog.only_custom.value = True
+    cast("Any", dialog.only_custom).on_change(None)
+    shown = [n for n, row in dialog.rows.items() if row in dialog.every.controls and row.visible]
+    assert shown == ["key_outline"]

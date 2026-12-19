@@ -1,5 +1,6 @@
 """Built-in colour themes and their editable colour values."""
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
@@ -174,6 +175,7 @@ STYLE_FIELDS = tuple(f"{style}.{part}" for style in DARK.key_styles for part in 
 THEME_FIELDS = (*COLOUR_FIELDS, *STYLE_FIELDS)
 _HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
 SRGB_THRESHOLD = 0.04045
+SRGB_LINEAR_LIMIT = 0.0031308  # the same point, in linear light
 
 
 def theme_colours(theme: Theme) -> dict[str, str]:
@@ -247,10 +249,161 @@ def preset(name: str, *, match_screen: bool = False) -> Theme:
     return replace(base, **SCREEN_MATCHING[name]) if match_screen else base
 
 
+# Key colours (Simon, 2026-12-20): the few a person changes first, by label. Every other colour
+# in FOLLOWS moves with its key colour when that changes, unless it is customised itself; the
+# rest keep the preset's value until customised.
+KEY_COLOURS: tuple[tuple[str, str], ...] = (
+    ("Background", "background"),
+    ("Text", "panel_text"),
+    ("Accent", "accent"),
+    ("Error", "error"),
+    ("Calculator screen", "screen"),
+    ("Screen text", "screen_text"),
+    ("Keys", "key"),
+)
+KEY_LABELS = {key: label for label, key in KEY_COLOURS}
+_FOLLOWERS: dict[str, tuple[str, ...]] = {
+    "background": ("home_card", "code_background", "key_edge"),
+    "panel_text": ("title_text", "status_text", "menu_hint", "chip_edge"),
+    "accent": (
+        "title_bar", "panel_accent", "menu_accent", "ctrl_on", "ctrl_on_text", "accent_text",
+        "line_highlight", "screen_accent", "key_label", "ctrl.fill", "ctrl.text",
+    ),
+    "error": (
+        "on_error", "on_error_muted", "problem_text", "dialog_problem_text", "screen_error",
+        "attention",
+    ),
+    "screen": ("selection", "sheet_header", "sheet_edit"),
+    "screen_text": ("sheet_axis", "sheet_grid"),
+    "key": ("key_text", "digit.fill", "digit.text", "fn.fill", "fn.text"),
+}  # fmt: skip
+FOLLOWS: dict[str, str] = {field: key for key, group in _FOLLOWERS.items() for field in group}
+# Text drawn on a colour: after following, it is kept readable there (4.5:1)
+READ_ON: dict[str, str] = {
+    "title_text": "title_bar",
+    "accent_text": "accent",
+    "ctrl_on_text": "ctrl_on",
+    "ctrl.text": "ctrl.fill",
+    "on_error": "error",
+    "key_text": "key",
+    "digit.text": "digit.fill",
+    "fn.text": "fn.fill",
+    "screen_text": "screen",
+    "panel_text": "background",
+}
+# A colour drawn behind text: after following, it is kept where the text reads on it
+BEHIND: dict[str, str] = {
+    "line_highlight": "panel_text",
+    "home_card": "panel_text",
+    "code_background": "panel_text",
+    "selection": "screen_text",
+    "sheet_header": "screen_text",
+    "sheet_edit": "screen_text",
+}
+READABLE = 4.5
+BODY_TEXT = 7.0  # Text and Screen text, when a new ground makes them change
+GREY_CHROMA = 0.02  # an OKLab chroma below this has no hue to speak of
+MAX_CHROMA = 0.32
+
+
+def _linear(value: float) -> float:
+    return value / 12.92 if value <= SRGB_THRESHOLD else ((value + 0.055) / 1.055) ** 2.4
+
+
+def _gamma(value: float) -> float:
+    value = min(1.0, max(0.0, value))
+    return 12.92 * value if value <= SRGB_LINEAR_LIMIT else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def to_oklab(colour: str) -> tuple[float, float, float]:
+    r, g, b = (_linear(int(colour[n : n + 2], 16) / 255) for n in (1, 3, 5))
+    l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    )
+
+
+def from_oklab(lab: tuple[float, float, float]) -> str:
+    big_l, a, b = lab
+    l_ = (big_l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (big_l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (big_l - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    rgb = (
+        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
+    )
+    return "#" + "".join(f"{round(_gamma(v) * 255):02x}" for v in rgb)
+
+
+def follow(colour: str, was: str, now: str) -> str:
+    """`colour` moved as its key colour moved from `was` to `now`, in OKLab's lightness, chroma
+    and hue, where equal steps look equal: the same change of lightness, its strength scaled
+    and its hue turned as the key's were (a grey key's new hue and strength are taken as
+    they are)."""
+    if was.lower() == now.lower():
+        return colour
+    (lc, cc, hc), (lw, cw, hw), (ln, cn, hn) = (_lch(to_oklab(c)) for c in (colour, was, now))
+    if cw > GREY_CHROMA:
+        chroma, hue = cc * cn / cw, hc + hn - hw
+    else:
+        chroma, hue = cn, hn
+    chroma = min(chroma, MAX_CHROMA)
+    lightness = min(1.0, max(0.0, lc + ln - lw))
+    return from_oklab((lightness, chroma * math.cos(hue), chroma * math.sin(hue)))
+
+
+def _lch(lab: tuple[float, float, float]) -> tuple[float, float, float]:
+    return lab[0], math.hypot(lab[1], lab[2]), math.atan2(lab[2], lab[1])
+
+
+def readable(text: str, ground: str, goal: float = READABLE) -> str:
+    """`text`, made lighter or darker until it reads on `ground` (`goal`, 4.5:1 by default),
+    towards whichever of white and black reads better there."""
+    if contrast(text, ground) >= goal:
+        return text
+    target = "#ffffff" if contrast("#ffffff", ground) >= contrast("#000000", ground) else "#000000"
+    start, end = to_oklab(text), to_oklab(target)
+    for step in range(1, 21):
+        t = step / 20
+        mixed = from_oklab(tuple(s + (e - s) * t for s, e in zip(start, end, strict=True)))  # ty: ignore[invalid-argument-type]
+        if contrast(mixed, ground) >= goal:
+            return mixed
+    return target
+
+
+def worked_out(
+    name: str, overrides: Mapping[str, str], *, match_screen: bool = False
+) -> dict[str, str]:
+    """Every colour of preset `name` with `overrides`: a key colour that is overridden moves
+    the colours that follow it (FOLLOWS) and are not overridden themselves, and text on a
+    colour is then kept readable there (READ_ON) unless it is overridden."""
+    own = theme_colours(preset(name, match_screen=match_screen))
+    colours = dict(own)
+    for shade, key in FOLLOWS.items():
+        # text on a colour keeps its own colour, made readable below, rather than tinted
+        if shade not in overrides and key in overrides and shade in own and shade not in READ_ON:
+            colours[shade] = follow(own[shade], own[key], overrides[key])
+    colours.update({k: v for k, v in overrides.items() if k in colours})
+    for text, ground in READ_ON.items():  # first the text, then what goes behind it
+        moved = colours[text] != own[text] or colours[ground] != own[ground]
+        if text not in overrides and moved:
+            goal = BODY_TEXT if text in KEY_LABELS else READABLE
+            colours[text] = readable(colours[text], colours[ground], goal)
+    for ground, text in BEHIND.items():
+        moved = colours[text] != own[text] or colours[ground] != own[ground]
+        if ground not in overrides and moved:
+            colours[ground] = readable(colours[ground], colours[text])
+    return colours
+
+
 def themed(name: str, overrides: Mapping[str, str], *, match_screen: bool = False) -> Theme:
     base = preset(name, match_screen=match_screen)
-    colours = theme_colours(base)
-    colours.update(overrides)
+    colours = worked_out(name, overrides, match_screen=match_screen)
     styles = {
         style: (colours[f"{style}.fill"], colours[f"{style}.text"]) for style in base.key_styles
     }
