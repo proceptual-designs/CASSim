@@ -38,7 +38,7 @@ The action names are the interface between profile and page. `Action` in `device
 
 A `MenuItem` is a leaf (`action`, `arg`) or has `items`. Position gives the item's key (1 to 9, then A to Z) unless `key` overrides it, so a greyed placeholder (`enabled=False`) keeps the handheld's numbering. A label ending in `…` opens a dialog. Three shapes: a list; a **grid** (`columns`: trig, templates, symbols) with two-dimensional arrow movement and no keys; and a **jump list** (`jump`: Catalog, variables) where a typed letter jumps to the first item starting with it.
 
-`MenuState` walks the tree from keys (`press`) or a click (`pick`) and yields a `MenuView` (panels of `Row`s, cascading to the right) for the GUI. Choosing a leaf returns its `Binding`, which the app performs like any key. `AppState` builds the Variables menu on demand from the current Problem.
+`MenuState` walks the tree from keys (`press`) or a click (`pick`) and yields a `MenuView` (panels of `Row`s, cascading to the right) for the GUI, which draws each panel as tall as the screen allows, down to its foot (`CalculatorView._rows_that_fit`, in every view; Simon, 2026-12-18): every row when they fit, with no ▲ or ▼, and only a list longer than the screen scrolls (Computer view showed 16 rows at most, and Handheld kept room for ▲ ▼ even when every row fitted). Choosing a leaf returns its `Binding`, which the app performs like any key. `AppState` builds the Variables menu on demand from the current Problem.
 
 The Menu (F2) and Doc (F4) trees, and the trig, templates, relations, punctuation, symbols and catalog menus, are data in `devices/nspire/menus.py` (FR-DEV-008).
 

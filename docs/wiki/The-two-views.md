@@ -9,7 +9,7 @@ Looks like the calculator: a screen with the on-screen keypad below it, as wide 
 - Drag the bar between the screen and the keypad to change their sizes, until you change view: Handheld always opens in the calculator's own shape. In Tablet, tap **<** or **>** beside the bar to put the keypad on the other side of the screen.
 - The keypad letters can be ABC or QWERTY (see [[Settings]]).
 - In full screen (**CASSim ▸ Fullscreen**) or the installed app, the calculator's screen grows taller to use the whole height, up to the top edge of the phone.
-- In the installed app on a phone, the screen uses the camera cutout area by default. Choose **CASSim ▸ Avoid cutout** to keep the calculator within the safe area (a ✓ shows it is on), and choose it again to use that space. The choice lasts until the app is closed or reloaded.
+- In the installed app on a phone, every CASSim app uses the whole screen by default, the strip beside the camera included. Choose **CASSim ▸ Avoid cutout** to keep clear of the camera (a ✓ shows it is on), and choose it again to use that space. It is one choice for every app, in every view, and it is remembered.
 
 ## Tablet
 

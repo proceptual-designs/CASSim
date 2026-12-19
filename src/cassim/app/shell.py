@@ -19,6 +19,7 @@ from cassim import bundle
 from cassim.app import about
 from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
 from cassim.app.back import without_guard
+from cassim.app.cutout import CUTOUT_KEY, read_avoid
 from cassim.app.orientation import OFF, ON, TURN_KEY, TurnField, read_turn, unavailable_reason
 from cassim.app.sizes import page_is_phone
 from cassim.app.spare_engine import POLICY, SPARE_ENGINE_KEY, SpareChoice, SpareField, read_choice
@@ -263,6 +264,9 @@ class Shell:
         self.texts = make_text_store()  # IndexedDB in the browser; None on the desktop
         # "Turn with the phone" (`cassim.app.orientation`): off keeps the installed app upright
         self.turn_with_phone = False
+        # "Avoid cutout" (`cassim.app.cutout`): off draws an installed phone's app under the
+        # camera cutout; read with the appearance, which every app loads before it lays out
+        self.avoid_cutout = False
         if self.bridge is not None:  # the page locks the orientation: tell it the choice
             page.run_task(self.load_turn_with_phone)
 
@@ -342,6 +346,7 @@ class Shell:
         """Read the theme every app shares into `appearance`. Returns a message for the person
         when the saved theme was unreadable (Dark is used), else an empty string."""
         loaded = await load_appearance(self.read_global)
+        self.avoid_cutout = read_avoid(await self.read_global(CUTOUT_KEY))
         self.appearance, self.appearance_saved = loaded.appearance, loaded.saved
         if loaded.migrated:
             # The Nspire's settings no longer hold the theme, so its next write would drop it.
@@ -353,6 +358,13 @@ class Shell:
         self.appearance = appearance
         self.appearance_saved = True
         self.write_global(APPEARANCE_KEY, appearance.dumps())
+
+    def toggle_avoid_cutout(self) -> bool:
+        """CASSim > Avoid cutout: the other choice, kept for every app. Returns it; the app
+        that asked lays itself out again (`cassim.app.cutout.insets`)."""
+        self.avoid_cutout = not self.avoid_cutout
+        self.write_global(CUTOUT_KEY, "on" if self.avoid_cutout else "off")
+        return self.avoid_cutout
 
     # ---- the system clipboard -----------------------------------------------------------------
 

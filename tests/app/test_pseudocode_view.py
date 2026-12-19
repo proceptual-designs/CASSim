@@ -29,10 +29,15 @@ from cassim.devices.pseudocode.ui.app import (
     POLYNOMIAL_NEWTON,
     PRIME_SIEVE,
     ROW_HEIGHT,
+    TOOLBAR_SPAN,
     TRACE_PASS_WINDOW,
     TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
+    fitted_heights,
+    right_column_left,
+    run_group_left,
+    runs_in_top_bar,
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
@@ -57,6 +62,11 @@ class DummyShell:
         self.home: Callable[[], None] | None = None
         self.notices: list[tuple[str, str]] = []
         self.confirmed: list[str] = []
+        self.avoid_cutout = False  # the shell's shared Avoid cutout (`cassim.app.cutout`)
+
+    def toggle_avoid_cutout(self) -> bool:
+        self.avoid_cutout = not self.avoid_cutout
+        return self.avoid_cutout
 
     def notice(self, title: str, message: str) -> None:
         self.notices.append((title, message))
@@ -1056,15 +1066,15 @@ class ThemedShell(DummyShell):
 def test_the_toolbar_and_page_follow_the_shared_theme() -> None:
     """SDD-15 gaps 1 and 2: the toolbar was drawn in Dark's colours whatever the theme, and
     the theme chosen elsewhere was not used."""
-    shell = ThemedShell(Appearance("High contrast", {"High contrast": {"key": "#101010"}}))
+    shell = ThemedShell(Appearance("High contrast", {"High contrast": {"chip_edge": "#101010"}}))
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.apply_theme()
     assert shell.page.bgcolor == HIGH_CONTRAST.background
     for button in app.styled_buttons():
         assert button.style is not None
-        fills = button.style.bgcolor
-        assert isinstance(fills, dict)
-        assert fills[ft.ControlState.DEFAULT] == "#101010"
+        side = button.style.side
+        assert isinstance(side, ft.BorderSide)
+        assert side.color == "#101010"  # a colour changed in Customise colours
     assert app.line_band.bgcolor == HIGH_CONTRAST.line_highlight
 
 
@@ -1230,6 +1240,128 @@ def test_tablet_stacks_the_columns_where_two_cannot_fit() -> None:
     app = sized_app(500, 900)
     app.set_view("tablet")
     assert isinstance(body_of(app), ft.Column)
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "stacked", "expected"),
+    [
+        (915, 412, False, True),  # a Pixel 6 on its side
+        (800, 360, False, True),
+        (412, 915, True, False),  # upright: Handheld stacks the columns
+        (1366, 768, False, False),  # a computer
+        (1024, 768, False, False),  # a tablet on its side is no phone
+        (915, 412, True, False),  # Handheld chosen on a phone on its side
+    ],
+)
+def test_the_run_buttons_go_to_the_top_bar_only_on_a_phone_on_its_side(
+    width: int, height: int, stacked: bool, expected: bool
+) -> None:
+    """SDD-15 section 8.9 (Simon, Pixel 6, 2026-12-18)."""
+    assert runs_in_top_bar(width, height, stacked=stacked) is expected
+
+
+def test_fitted_panes_fill_the_room_and_keep_a_least_height() -> None:
+    code, trace_table = fitted_heights(330)
+    assert code == 330 - 8 - 42  # over the collapsed Console's title
+    assert trace_table == 330 - 48 - 42 - 16  # under the step slider and collapsed Symbols
+    assert fitted_heights(100) == (160, 160)
+
+
+def _in(control: ft.Control, tree: ft.Control) -> bool:
+    if control is tree:
+        return True
+    children = list(getattr(tree, "controls", None) or [])
+    content = getattr(tree, "content", None)
+    if isinstance(content, ft.Control):
+        children.append(content)
+    return any(_in(control, child) for child in children)
+
+
+def test_a_phone_on_its_side_puts_run_in_the_top_bar_and_lets_each_column_scroll() -> None:
+    """Nothing is out of reach at 915 x 412: the run buttons join the top bar, the panes fit
+    the height and each column scrolls when an opened pane does not fit."""
+    app = sized_app(915, 412)
+    body = body_of(app)
+    assert isinstance(body, ft.Row)
+    assert _in(app.run_button, app.toolbar)
+    assert not _in(app.run_button, body)
+    assert _in(app.scrubber, body)
+    columns = [c for c in (app.left_host, body.controls[-1]) if c is not None]
+    scrolls = [getattr(getattr(c, "content", c), "scroll", None) for c in columns]
+    assert scrolls == [ft.ScrollMode.AUTO, ft.ScrollMode.AUTO]
+    room = 412 - 2 * 8 - 58
+    assert (app.editor_pane.height, app.trace_pane.height) == fitted_heights(room)
+
+    app.page.width, app.page.height = 412, 915  # stood up again: as before
+    app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    assert app.view == "handheld"
+    assert _in(app.run_button, app.trace_controls)
+    assert not _in(app.run_button, app.toolbar)
+    assert (app.editor_pane.height, app.trace_pane.height) == (470, 420)
+
+
+def _run_group_offset(app: CodeApp) -> float:
+    """The run group's left edge in the top bar, from the top bar's left."""
+    lead = app.toolbar.controls[0]
+    assert isinstance(lead, ft.Container)
+    assert lead.width is not None
+    assert app.toolbar.controls[1] is app.run_row
+    return lead.width + app.toolbar.spacing
+
+
+def _right_column_offset(app: CodeApp) -> float:
+    """The right column's left edge, from the body's left (which the top bar shares)."""
+    body = body_of(app)
+    assert isinstance(body, ft.Row)
+    offset = 0.0
+    for control in body.controls[:-1]:
+        width = getattr(control, "width", None)
+        assert width is not None
+        offset += width + body.spacing
+    return offset
+
+
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
+    width: int, height: int, scale: float
+) -> None:
+    """Run's left edge is the right column's, at any Text size (Simon, Pixel 6, 2026-12-18)."""
+    app = sized_app(width, height)
+    app.apply_text_size(scale)
+    right = _right_column_offset(app)
+    assert _run_group_offset(app) == right
+    assert app.left_host is not None
+    assert right == right_column_left(app.left_host.width or 0, splitter=False)
+    assert right >= TOOLBAR_SPAN + 8  # clear of √π
+
+    app.page.width = width + 60  # a resize keeps it lined up
+    app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    assert _run_group_offset(app) == _right_column_offset(app)
+
+
+def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
+    assert run_group_left(TOOLBAR_SPAN + 8) == TOOLBAR_SPAN + 8
+    assert run_group_left(TOOLBAR_SPAN) is None
+    app = sized_app(915, 412)
+    app.column_split = 0.28  # the left column dragged narrow: Run goes back after √π
+    body_of(app)
+    assert app.toolbar_lead is None
+    assert app.toolbar.controls[-1] is app.run_row
+    assert app.toolbar.controls[: len(app.toolbar_controls)] == app.toolbar_controls
+
+
+def test_the_splitter_counts_in_computer_view() -> None:
+    assert right_column_left(400, splitter=True) == 400 + 8 + 40
+    assert right_column_left(400, splitter=False) == 400 + 8 + 8
+
+
+def test_a_computer_keeps_the_run_buttons_over_the_trace() -> None:
+    app = sized_app(1366, 768)
+    body = body_of(app)
+    assert _in(app.run_button, body)
+    assert not _in(app.run_button, app.toolbar)
+    assert (app.editor_pane.height, app.trace_pane.height) == (470, 420)
 
 
 def test_symbols_start_collapsed_and_stay_collapsed_after_a_run() -> None:

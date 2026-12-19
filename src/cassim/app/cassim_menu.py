@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Literal
 import flet as ft
 
 from cassim.app import about
+from cassim.app.cutout import CUTOUT_LABEL, offered
 
 if TYPE_CHECKING:
     from cassim.app.shell import BrowserOffers
@@ -95,16 +96,16 @@ class Panel:
 @dataclass(frozen=True)
 class AppMenu:
     """What an app puts in the CASSim menu: facts fixed for the app, and its current state.
-    `view` is the current view's id; `cutout` is whether the app draws under a phone's camera
-    cutout (None: the app has no cutout setting); `shortcuts` and `settings` say whether the app
-    has those dialogs; `fullscreen` is False on Home, which has no View section."""
+    `view` is the current view's id; `avoid_cutout` is the shared Avoid cutout choice
+    (`cassim.app.cutout`; None on Home, which has no View section); `shortcuts` and `settings`
+    say whether the app has those dialogs; `fullscreen` is False on Home."""
 
     home: bool = False
     views: tuple[View, ...] = ()
     view: str = ""
     panels: tuple[Panel, ...] = ()
     phone: bool = False
-    cutout: bool | None = None
+    avoid_cutout: bool | None = None
     shortcuts: bool = False
     settings: bool = True
     fullscreen: bool = True
@@ -146,8 +147,8 @@ def cassim_sections(offers: BrowserOffers, app: AppMenu) -> tuple[Section, ...]:
         Item(p.label, f"panel:{p.id}", enabled=p.enabled, mark="check", on=p.shown, hint=p.hint)
         for p in app.panels
     ]
-    if app.cutout is not None and phone and offers.installed:
-        show.append(Item("Avoid cutout", "cutout", mark="check", on=not app.cutout))
+    if app.avoid_cutout is not None and offered(offers, phone=phone):
+        show.append(Item(CUTOUT_LABEL, "cutout", mark="check", on=app.avoid_cutout))
     elif app.fullscreen:
         show.append(
             Item(

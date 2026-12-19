@@ -183,6 +183,7 @@ class Tutorials:
             expected=self.expected,
             width=self.frame.width,
             compact=not self.frame.beside,
+            text_scale=self.app.state.system.zoom,  # Appearance > Text size
         )
         self.frame.fill(
             panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
@@ -193,7 +194,8 @@ class Tutorials:
         """A step's expected screen drawn as the history draws a result (fractions stacked,
         powers raised), or None when the text is not maths the history would draw."""
         row = result_row(text)
-        return None if row is None else draw(list(row), self.app.theme, EXPECTED_SIZE)
+        size = EXPECTED_SIZE * self.app.state.system.zoom  # at the text size
+        return None if row is None else draw(list(row), self.app.theme, size)
 
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key's name, a menu path with its numbers, or the

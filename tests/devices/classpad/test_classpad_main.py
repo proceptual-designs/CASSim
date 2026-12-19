@@ -169,6 +169,11 @@ class FakeShell:
         self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
         self.route = ""  # the page's address fragment: `/doc=...` when opened from a link
         self.shared: list[tuple[str, str]] = []  # the Share link dialogs shown: (url, what)
+        self.avoid_cutout = False  # the shell's shared Avoid cutout (`cassim.app.cutout`)
+
+    def toggle_avoid_cutout(self) -> bool:
+        self.avoid_cutout = not self.avoid_cutout
+        return self.avoid_cutout
 
     def link(self, fragment: str) -> str:
         return f"https://cassim.test/#/{fragment}"
