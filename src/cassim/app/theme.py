@@ -199,6 +199,7 @@ SCREEN_MATCHING: dict[str, dict[str, str]] = {
     "Light": {
         "screen": "#ffffff",
         "screen_text": "#000000",
+        "sheet_header": "#e3e7ec",  # neutral, not the LCD's green, by a white screen
         "graph_yellow": "#8f7a00",  # the preset's own is too faint on white
     },
     "High contrast": {
