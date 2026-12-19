@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -37,6 +38,12 @@ APP_GLYPHS = {
     "classpad": "ℂ",  # noqa: RUF001 - requested double-struck C
     "prime": "ℙ",  # noqa: RUF001 - requested double-struck P
 }
+# The letters' font. Noto Sans Math has them (Noto Sans Symbols 2 does not, so they once came
+# from a fallback font fetched after the first frame, and showed as empty boxes for a moment). A
+# site's build lists a copy of it cut to just these letters among the fonts Flutter loads before
+# it draws (`tools.publish.add_home_font`); a desktop run loads the whole file.
+HOME_FONT = "CASSim Home"
+HOME_FONT_FILE = "fonts/NotoSansMath-Regular.ttf"
 APP_ICONS = {
     "pseudocode": ft.Icons.CODE,
     "scientific": ft.Icons.SCIENCE_OUTLINED,
@@ -88,7 +95,7 @@ class Home:
         self.choose = choose
         self.page = shell.page
         self.appearance = shell.appearance  # the shared theme, or a preview of another
-        self.symbol_font = "Symbols"
+        self.symbol_font = HOME_FONT
         self.control: ft.Control | None = None
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.roomy = True  # the welcome line shows: the window is tall enough for it
@@ -184,7 +191,9 @@ class Home:
         self.content_width = min(740, max(320, page_width - 32))
         self.card_width = min(560, self.content_width)
         page.title = about.product_name()
-        page.fonts = {self.symbol_font: "fonts/NotoSansSymbols2-Regular.ttf"}
+        # In the browser the build's font list has it already, and registering the whole file
+        # again would fetch 600 kB for letters already drawn
+        page.fonts = {} if sys.platform == "emscripten" else {HOME_FONT: HOME_FONT_FILE}
         page.theme_mode = self.appearance.mode
         page.bgcolor = self.theme.background
         page.padding = 0

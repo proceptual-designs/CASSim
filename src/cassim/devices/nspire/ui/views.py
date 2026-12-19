@@ -822,7 +822,7 @@ class CalculatorView:
         colours = {
             "ink": self.theme.screen_text,
             "axis": self.theme.sheet_axis,
-            "curve1": self.theme.accent,
+            "curve1": self.theme.screen_accent,
             "curve2": self.theme.selection,
         }
         for pane, box in zip(sheet.panes, boxes[1:], strict=True):

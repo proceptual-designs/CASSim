@@ -18,11 +18,11 @@ import flet as ft
 import flet.canvas as cv
 import pytest
 
-from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
+from cassim.app.appearance import APPEARANCE_KEY, LIKE_CALCULATOR, Appearance, load_appearance
 from cassim.app.cutout import CUTOUT_KEY
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.app.sizes import DIALOG_MARGIN
-from cassim.app.theme import THEMES, contrast
+from cassim.app.theme import SCREEN_MATCHING, THEMES, contrast
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts, menu_hints
 from cassim.devices.scientific.examples import EXAMPLES
@@ -343,6 +343,30 @@ def test_hide_menu_bar_and_escape() -> None:
     page.drop_tasks()
 
 
+@pytest.mark.parametrize("size", [(412, 915), (360, 800)])
+def test_the_display_label_keeps_clear_of_the_restore_button_on_a_phone(
+    size: tuple[int, int],
+) -> None:
+    """Roadmap 0.4.2: on a phone the calculator reaches the page's top right, where the button
+    that brings the menu bar back sits; its NATURAL DISPLAY label moves left, clear of it."""
+    app, _, page = started(FakePage(*size))
+    assert app.badge_clear == 0
+    app.toggle_menu_bar()
+    label_right = (size[0] - ui.BASE_WIDTH * app.scale) / 2 + 14 * app.scale
+    assert label_right + app.badge_clear >= ui.RESTORE_INSET + ui.RESTORE_SIZE
+    assert app.badge_room.padding == ft.Padding.only(right=app.badge_clear)
+    app.toggle_menu_bar()
+    assert app.badge_clear == 0
+    page.drop_tasks()
+
+
+def test_a_computers_display_label_stays_put_with_the_menu_bar_hidden() -> None:
+    app, _, page = started()  # the calculator and its second column: clear of the corner
+    app.toggle_menu_bar()
+    assert app.badge_clear == 0
+    page.drop_tasks()
+
+
 def test_status_chips() -> None:
     """FR-FX-UI-001: the chips show the mode, angle and input, and change them."""
     app, _, page = started()
@@ -372,7 +396,26 @@ def test_appearance_follows_the_shared_theme(name: str) -> None:
     again, _, page2 = started(shared=shell.shared)
     assert page2.bgcolor == THEMES[name].background
     assert again.appearance.theme_name == name
-    assert again.skin.lcd == SKINS[name].lcd  # the calculator keeps its own colours
+    assert again.skin.lcd == SCREEN_MATCHING[name]["screen"]  # the display matches the theme
+    page.drop_tasks()
+    page2.drop_tasks()
+
+
+@pytest.mark.parametrize("name", list(THEMES))
+def test_the_display_can_look_like_the_calculator(name: str) -> None:
+    """Appearance > Calculator screen > Like the calculator: the display keeps the device's
+    light LCD colours in every theme (Simon, 2026-12-18)."""
+    app, shell, page = started()
+    dialog = app.open_appearance()
+    dialog.select(name)
+    dialog.choose_screen(LIKE_CALCULATOR)
+    assert app.skin.lcd == SKINS[name].lcd  # previewed before Save
+    dialog.save.on_click(None)
+    saved = json.loads(shell.shared[APPEARANCE_KEY])
+    assert saved["calculator_screen"] == LIKE_CALCULATOR
+    again, _, page2 = started(shared=shell.shared)
+    assert again.skin.lcd == SKINS[name].lcd
+    assert again.skin.lcd_text == SKINS[name].lcd_text
     page.drop_tasks()
     page2.drop_tasks()
 
@@ -564,6 +607,25 @@ def test_back_and_skip() -> None:
     assert app.state.display().text() == "2⌟□"
     app.lesson_back()
     assert app.state.display().text() == "□⌟□"
+    page.drop_tasks()
+
+
+def test_a_complete_lesson_has_no_skip_step() -> None:
+    """Roadmap 0.4.2: once every step is done there is no step to skip."""
+    app, _, page = started()
+    app.lesson_index = [lesson.id for lesson in app.lessons].index("fractions")
+    app.start_lesson()
+
+    def labels() -> list[str]:
+        return [str(button.content) for button in app._step_buttons().controls]
+
+    assert "Skip step" in labels()
+    session = app.session
+    assert session is not None
+    while not session.is_complete:
+        app.lesson_skip()
+    assert "Skip step" not in labels()
+    assert labels() == ["Back", "Restart", "End"]
     page.drop_tasks()
 
 
@@ -1455,6 +1517,23 @@ def test_a_terse_menu_has_an_info_flag_that_explains_it() -> None:
     app.state.screen = "calc"  # the menu closed
     app.refresh()
     assert not app.hint_button.visible
+    page.drop_tasks()
+
+
+def test_the_info_flag_stays_hidden_under_the_lesson_tab_on_a_phone() -> None:
+    """Roadmap 0.4.2: over the calculator the Tutorials tab sits on the title's right end, and
+    the orange ⓘ peeked out beside a short tab; it waits until the box is not over it."""
+    app, _, page = started(FakePage(412, 915))
+    app.set_view("handheld")
+    if not app.panel_open:
+        app.toggle_panel()
+    assert app.over
+    app.state.open_menu("norm")
+    app.refresh()
+    assert not app.hint_button.visible
+    app.toggle_panel()  # Tutorials off: the flag is back
+    app.refresh()
+    assert app.hint_button.visible
     page.drop_tasks()
 
 

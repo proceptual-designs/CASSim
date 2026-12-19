@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import shutil
 import urllib.error
 from email.message import Message
 from io import BytesIO
@@ -10,10 +11,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from tools import publish
 
 from cassim import bundle as repo_bundle
+from cassim.app.about import BETA_MARK
+from cassim.app.home import APP_GLYPHS, HOME_FONT
 
 
 def test_pyodide_download_retries_transient_server_failure() -> None:
@@ -61,6 +65,8 @@ def test_browser_shortcut_guards_cover_each_bundled_device() -> None:
     assert set(app_shortcuts) >= publish.ALWAYS_BLOCK_BROWSER_SHORTCUTS
     assert "ctrl+p" not in app_shortcuts
     assert "F5" not in app_shortcuts
+    # Pseudocode's own shortcuts (code review, 2026-12-19: Alt+T opened Firefox's Tools menu)
+    assert {"alt+t", "alt+s", "alt+p", "alt+c", "ctrl+Enter"} <= set(app_shortcuts)
 
 
 def test_beta_bundle_marks_its_icons_without_changing_stable_artwork(tmp_path: Path) -> None:
@@ -270,6 +276,51 @@ def test_the_ui_build_keeps_the_views(tmp_path: Path) -> None:
     # The built-in lessons are data beside their code (decision 0050, FR-TUT-012)
     for device in ("nspire", "classpad"):
         assert (tmp_path / "cassim" / "devices" / device / "lessons.json").exists()
+
+
+def test_homes_letters_are_in_a_font_loaded_before_the_first_frame(tmp_path: Path) -> None:
+    """Roadmap 0.4.2: Home's double-struck N, C and P showed as boxes until a fallback font
+    arrived. The build cuts Noto Sans Math to those letters and lists it in Flutter's font
+    manifest, which Flutter loads before it draws; a rebuild replaces the entry, not adds one."""
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    roboto = {"family": "Roboto", "fonts": [{"asset": "fonts/roboto.woff2"}]}
+    (assets / "FontManifest.json").write_text(json.dumps([roboto]), encoding="utf-8")
+    publish.add_home_font(tmp_path)
+    publish.add_home_font(tmp_path)
+    families = json.loads((assets / "FontManifest.json").read_text(encoding="utf-8"))
+    assert families == [
+        roboto,
+        {"family": HOME_FONT, "fonts": [{"asset": "fonts/cassim-home.ttf"}]},
+    ]
+    font = assets / "fonts" / "cassim-home.ttf"
+    cmap = TTFont(font).getBestCmap() or {}
+    assert all(ord(letter) in cmap for letter in APP_GLYPHS.values())
+    assert font.stat().st_size < 20_000  # the letters, not the 600 kB font
+
+
+def test_the_beta_mark_is_copied_into_the_text_font(tmp_path: Path) -> None:
+    """Simon, 2026-12-19: the beta mark after CASSim showed as a box until a fallback font
+    came. The build copies its glyph into Roboto, which Flutter loads before the first frame,
+    scaled to Roboto's units; a second run leaves it as it is."""
+    fonts = tmp_path / "assets" / "fonts"
+    fonts.mkdir(parents=True)
+    roboto = fonts / "roboto.woff2"
+    flet_web = pytest.importorskip("flet_web", reason="Roboto comes with flet-web (web group)")
+    shutil.copyfile(
+        Path(flet_web.__file__).parent / "web" / "assets" / "fonts" / roboto.name, roboto
+    )
+    code = ord(BETA_MARK)
+    assert code not in (TTFont(roboto).getBestCmap() or {})
+    publish.add_beta_glyph(tmp_path)
+    font = TTFont(roboto)
+    name = (font.getBestCmap() or {})[code]
+    width, _ = font["hmtx"][name]
+    zero, _ = font["hmtx"][(font.getBestCmap() or {})[ord("0")]]
+    assert 0.5 * zero < width < 1.5 * zero  # in Roboto's units, not Noto's
+    before = roboto.read_bytes()
+    publish.add_beta_glyph(tmp_path)
+    assert roboto.read_bytes() == before
 
 
 def test_unused_rive_initializer_is_removed_or_build_fails(

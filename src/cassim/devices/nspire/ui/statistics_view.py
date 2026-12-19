@@ -87,13 +87,13 @@ class StatisticsView:
             on_long_press_start=lambda _: self._axis_context("y"),
             mouse_cursor=ft.MouseCursor.CONTEXT_MENU,
         )
-        self.message = ft.Text("", size=11, color=theme.error)
+        self.message = ft.Text("", size=11, color=theme.screen_error)
         self.canvas = ft.Stack([], expand=True)
         self._context_region = context_menu_region()
         self._drag_marker = ft.Container(
             width=DRAG_MARKER_SIZE,
             height=DRAG_MARKER_SIZE,
-            border=ft.Border.all(2, theme.accent),
+            border=ft.Border.all(2, theme.screen_accent),
             border_radius=7,
             bgcolor=ft.Colors.TRANSPARENT,
             visible=False,

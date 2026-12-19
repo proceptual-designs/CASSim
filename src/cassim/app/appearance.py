@@ -19,6 +19,7 @@ from cassim.app.theme import (
     THEME_NAMES,
     THEMES,
     Theme,
+    preset,
     theme_colours,
     themed,
     valid_theme_overrides,
@@ -37,6 +38,12 @@ TEXT_SIZE_STEP = 0.05
 # for more (Simon, 2026-12-18). The stored size is still the shared one, up to 200%.
 CALCULATOR_TEXT_SIZE = 1.5
 CALCULATOR_CAP_NOTE = "Calculators show up to 150%."
+# The calculators' screens (Noether, Cauchy, Scientific): in the theme's own colours, or in the
+# device's light LCD colours (Simon, 2026-12-18; the default matches the theme)
+SCREEN_LABEL = "Calculator screen"
+MATCH_THEME, LIKE_CALCULATOR = "theme", "calculator"
+SCREEN_CHOICES = {MATCH_THEME: "Match the theme", LIKE_CALCULATOR: "Like the calculator"}
+SCREEN_NOTE = "Calculators only."
 
 
 @dataclass
@@ -47,6 +54,12 @@ class Appearance:
     theme_name: str = DEFAULT_THEME
     theme_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
     text_size: float | None = None
+    calculator_screen: str = MATCH_THEME
+
+    @property
+    def match_screen(self) -> bool:
+        """Whether the calculators' screens take the theme's colours."""
+        return self.calculator_screen == MATCH_THEME
 
     @property
     def text_scale(self) -> float:
@@ -64,7 +77,11 @@ class Appearance:
 
     @property
     def theme(self) -> Theme:
-        return themed(self.theme_name, self.theme_overrides.get(self.theme_name, {}))
+        return themed(
+            self.theme_name,
+            self.theme_overrides.get(self.theme_name, {}),
+            match_screen=self.match_screen,
+        )
 
     @property
     def mode(self) -> ft.ThemeMode:
@@ -77,6 +94,7 @@ class Appearance:
         }
         if self.text_size is not None:
             data["text_size"] = self.text_size
+        data["calculator_screen"] = self.calculator_screen
         return json.dumps(data)
 
     @classmethod
@@ -97,7 +115,13 @@ class Appearance:
         ):
             return None
         overrides = {key: dict(value) for key, value in overrides.items() if value}
-        return cls(name, overrides, read_text_size(data.get("text_size")))
+        screen = data.get("calculator_screen")
+        return cls(
+            name,
+            overrides,
+            read_text_size(data.get("text_size")),
+            screen if isinstance(screen, str) and screen in SCREEN_CHOICES else MATCH_THEME,
+        )
 
 
 def read_text_size(value: object) -> float | None:
@@ -187,6 +211,7 @@ class AppearanceDialog:
     (SDD-15 sections 7.3, 9.1)."""
 
     largest = MAX_TEXT_SIZE  # the Text size slider's top (`CalculatorAppearanceDialog`)
+    calculators = True  # False where there is no calculator screen (`CodeAppearanceDialog`)
 
     def __init__(
         self,
@@ -198,7 +223,7 @@ class AppearanceDialog:
         on_preview: Callable[[Appearance], None] | None = None,
     ) -> None:
         self.page = page
-        largest = self.largest
+        largest, calculators = self.largest, self.calculators
         self.saved = appearance
         self.on_save = on_save
         self.on_preview = on_preview
@@ -206,11 +231,12 @@ class AppearanceDialog:
         self.drafts = {name: dict(v) for name, v in appearance.theme_overrides.items()}
         self.selected = appearance.theme_name
         self.text_size = appearance.text_size
+        self.calculator_screen = appearance.calculator_screen
         self.edge = appearance.theme.chip_edge
         width = dialog_width(page, 300)
         self.boxes = {
             name: ft.TextField(label=field_label(name), value=value, width=width - 80, dense=True)
-            for name, value in theme_colours(THEMES[self.selected]).items()
+            for name, value in theme_colours(self._preset(self.selected)).items()
         }
         self.swatches: dict[str, ft.IconButton] = {}
         rows = [self._row(name) for name in THEME_FIELDS]
@@ -242,6 +268,15 @@ class AppearanceDialog:
         )
         size_row = ft.Row([self.size_slider, self.size_shown], spacing=4, width=width)
         size_note = [ft.Text(CALCULATOR_CAP_NOTE, size=12)] if largest < MAX_TEXT_SIZE else []
+        # The calculators' screens: greyed in an app that has none (Pseudocode & Python)
+        self.screen_choice = ft.SegmentedButton(
+            selected=[self.calculator_screen],
+            segments=[ft.Segment(value=key, label=label) for key, label in SCREEN_CHOICES.items()],
+            show_selected_icon=False,
+            disabled=not calculators,
+            on_change=self._screen_chosen,
+        )
+        screen_note = [] if calculators else [ft.Text(SCREEN_NOTE, size=12)]
         self.reset = ft.TextButton("Reset preset", on_click=self._reset)
         self.cancel = ft.TextButton("Cancel", on_click=self._cancel)
         self.save = ft.TextButton("Save", on_click=self._save)
@@ -252,6 +287,9 @@ class AppearanceDialog:
                 ft.Text(TEXT_SIZE_LABEL, size=13, weight=ft.FontWeight.W_600),
                 size_row,
                 *size_note,
+                ft.Text(SCREEN_LABEL, size=13, weight=ft.FontWeight.W_600),
+                self.screen_choice,
+                *screen_note,
                 *extra,
                 self.customise,
                 self.colours,
@@ -285,6 +323,22 @@ class AppearanceDialog:
             return
         self.selected = name
         self._show(name)
+        self._preview()
+        self.page.update()
+
+    def choose_screen(self, choice: str) -> None:
+        """Choose how the calculators' screens look, as a tap on its segment does."""
+        self.screen_choice.selected = [choice]
+        self._screen_chosen(None)
+
+    def _screen_chosen(self, _: object) -> None:
+        chosen = self.screen_choice.selected[0] if self.screen_choice.selected else ""
+        if chosen not in SCREEN_CHOICES or not self._collect():
+            self.screen_choice.selected = [self.calculator_screen]
+            self.page.update()
+            return
+        self.calculator_screen = chosen
+        self._show(self.selected)  # the screen colours' defaults change with it
         self._preview()
         self.page.update()
 
@@ -332,7 +386,12 @@ class AppearanceDialog:
             self.selected,
             {name: dict(v) for name, v in self.drafts.items() if v},
             self.text_size,
+            self.calculator_screen,
         )
+
+    def _preset(self, name: str) -> Theme:
+        """A preset's colours with the screen as chosen here: Customise colours starts there."""
+        return preset(name, match_screen=self.calculator_screen == MATCH_THEME)
 
     def _preview(self) -> None:
         if self.on_preview is not None:
@@ -353,7 +412,7 @@ class AppearanceDialog:
         return ft.Row([box, swatch], spacing=8, tight=True)
 
     def _show(self, name: str) -> None:
-        values = theme_colours(THEMES[name])
+        values = theme_colours(self._preset(name))
         values.update(self.drafts.get(name, {}))
         for key, box in self.boxes.items():
             box.value = values[key]
@@ -375,7 +434,7 @@ class AppearanceDialog:
             self._unfold(True)  # the mistake is in the folded colours: show them
             self.page.update()
             return False
-        defaults = theme_colours(THEMES[self.selected])
+        defaults = theme_colours(self._preset(self.selected))
         self.drafts[self.selected] = {
             name: value for name, value in values.items() if value != defaults[name]
         }
@@ -406,6 +465,13 @@ def appearance_dialog(
 ) -> AppearanceDialog:
     """Open the Appearance dialog (see `AppearanceDialog`)."""
     return AppearanceDialog(page, appearance, on_save, extra=extra, on_preview=on_preview)
+
+
+class CodeAppearanceDialog(AppearanceDialog):
+    """The Appearance dialog in Pseudocode & Python, which has no calculator screen: Calculator
+    screen is greyed, with a note that it is for the calculators."""
+
+    calculators = False
 
 
 class CalculatorAppearanceDialog(AppearanceDialog):

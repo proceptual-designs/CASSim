@@ -111,7 +111,9 @@ class GraphTableView:
         self.control.width = width
         self.control.height = height
         # the focused pane is outlined, as on the device
-        self.control.border = ft.Border.all(edge, self.theme.accent if table.focused else grid)
+        self.control.border = ft.Border.all(
+            edge, self.theme.screen_accent if table.focused else grid
+        )
 
     def _drag_start(self, _: object = None) -> None:
         self._dragged = 0.0

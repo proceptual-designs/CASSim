@@ -107,8 +107,9 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 1. **Theme:** a segmented choice, Dark | Light | High contrast.
 2. **The app's own look**, if it has one: Scientific's Calculator model drop-down, supplied by the app.
 3. **Text size:** a slider from 50% to 200% in steps of 5%, its percent beside it (section 7.4); to 150% in the calculators, with the note "Calculators show up to 150%." under it. The app is drawn again at the new size when the slider is let go.
-4. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
-5. **Buttons:** [Reset preset] on the left; [Cancel] [Save] on the right (section 9.1). Changes preview live, and Cancel puts the previous look back.
+4. **Calculator screen:** a segmented choice, Match the theme | Like the calculator (section 7.5). Pseudocode & Python, which has no calculator screen, shows it greyed with the note "Calculators only." (`CodeAppearanceDialog`).
+5. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
+6. **Buttons:** [Reset preset] on the left; [Cancel] [Save] on the right (section 9.1). Changes preview live, and Cancel puts the previous look back.
 
 ### 7.4 Text size (Simon, 2026-12-18)
 
@@ -120,6 +121,10 @@ Text size (NFR-USE-003) is kept with the theme (`text_size` in `cassim.appearanc
 - **Pseudocode & Python:** the code (and its line numbers, wrapping and trace band), the console and its input box, and the trace tables (their text, rows and default column widths, in call windows too).
 
 The CASSim and Doc menus, dialogs and Home stay at their size.
+
+### 7.5 Calculator screen (Simon, 2026-12-18)
+
+The calculators' screens (Noether, Cauchy and Scientific's display) either match the theme, the default, or look like the calculator. The choice is kept with the theme (`calculator_screen` in `cassim.appearance`: `theme` or `calculator`; a missing or unknown value matches the theme) and is the same in every app. Matching the theme (`SCREEN_MATCHING` in `cassim.app.theme`) makes the screen dark in Dark, white in Light and black in High contrast, with its text, selection, sheet lines and headers and the graph curves changed to show on it; Like the calculator keeps each preset's light LCD colours (and Scientific's skins). A colour customised for the preset still wins, and Customise colours starts from the screen colours in use. `tests/app/test_calculator_screen.py` checks the contrast of each matched screen.
 
 ## 8. Views and screen sizes
 

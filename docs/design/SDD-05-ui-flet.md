@@ -79,7 +79,15 @@ the Trace Table; layouts below 900 px stack those columns in that order. A dragg
 resizes the two wide columns. Every content pane owns its visible title, collapse state and a
 clamped vertical height. The bottom-right drag grip changes only the pane height; the CodeMirror
 overlay, when available, is repositioned from the same pane state. The Flet editor and line-number
-gutter are the fallback path.
+gutter are the fallback path, and the one the published site uses (its UI runs in a worker,
+with no page to mount CodeMirror in). That editor colours the code (Simon, 2026-12-19): a
+`Text` of `TextSpan`s under the `TextField`, in the same font, padding and width, so both wrap
+alike, while the field's own text is transparent and keeps the caret, selection and typing.
+`cassim.runtime.pseudocode.colouring` cuts each line into keyword, function, number, string,
+comment, operator and plain runs: pseudocode by CASSim's own lexer and syntax file, Python by
+its tokenizer, with the words translation pairs up (`print`, `input`, `append`) the same kind
+in both. The colours are theme tokens (`code_keyword` and the rest), 4.5:1 on the page and on
+the trace's line band.
 
 Run records one `RunResult`, fills the trace headings and Symbols panel, then leaves the cursor
 at zero. Step, Start and End only move the cursor through that result, so random values and input

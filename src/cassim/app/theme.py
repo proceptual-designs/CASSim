@@ -69,12 +69,25 @@ class Theme:
     pointer_fill: str = "#ffffff"  # the arrow the keypad's centre key moves
     pointer_edge: str = "#000000"
     on_error: str = "#ffffff"  # text on an error message's colour
+    # An error message and the accent (a cursor, a selected point, a focused box) drawn on a
+    # calculator's screen: the LCD colours by default, brighter on a matched dark or black
+    # screen, where `error` and `accent` were 2.5:1 (code review, 2026-12-19)
+    screen_error: str = "#b3261e"
+    screen_accent: str = "#2462a1"
     on_error_muted: str = "#ffd0cc"
     problem_text: str = "#ff8a80"  # what is wrong with a dialog's field
     # The same on an on-screen dialog (decision 0047), whose ground is `title_bar` in every
     # theme (4.5:1 on it): `problem_text` is for light dialogs in the Light theme
     dialog_problem_text: str = "#ffa8a0"
     code_background: str = "#282a36"  # behind the code editor (its Dracula colours)
+    # The code editor's colours for each kind of word (`cassim.runtime.pseudocode.colouring`),
+    # on the page and on the trace's line band; plain text is `panel_text`
+    code_keyword: str = "#ff8fd0"
+    code_function: str = "#50fa7b"
+    code_number: str = "#c9a6ff"
+    code_string: str = "#f1fa8c"
+    code_comment: str = "#aab4da"
+    code_operator: str = "#8be9fd"
 
     def key_colours(self, style: str) -> tuple[str, str]:
         return self.key_styles.get(style, (self.key, self.key_text))
@@ -118,6 +131,12 @@ LIGHT = replace(
     chip_edge="#7d8894",
     line_highlight="#dbe7f4",
     code_background="#ffffff",  # behind CodeMirror's light theme, as the editor itself
+    code_keyword="#8a2390",
+    code_function="#1d5fbf",
+    code_number="#8a4b00",
+    code_string="#1b6e30",
+    code_comment="#57606a",
+    code_operator="#006b80",
 )
 HIGH_CONTRAST = replace(
     DARK,
@@ -134,6 +153,7 @@ HIGH_CONTRAST = replace(
     success="#00e676",
     chip_edge="#ffffff",
     line_highlight="#003a70",
+    code_comment="#c3cbef",
     key_styles={
         "digit": ("#000000", "#ffffff"),
         "fn": ("#000000", "#ffffff"),
@@ -172,8 +192,61 @@ def valid_theme_overrides(value: object) -> bool:
     )
 
 
-def themed(name: str, overrides: Mapping[str, str]) -> Theme:
+# A calculator's screen when Appearance > Calculator screen is "Match the theme" (Simon,
+# 2026-12-18): dark in Dark, white in Light and black in High contrast, with curves, sheet lines
+# and selection that show on it. "Like the calculator" keeps each preset's light LCD colours.
+_BRIGHT_CURVES = {
+    "graph_blue": "#6ea8ff",
+    "graph_red": "#ff7070",
+    "graph_magenta": "#f07ad8",
+    "graph_green": "#5fd068",
+    "graph_orange": "#ffa94d",
+    "graph_brown": "#d9a273",
+    "graph_cyan": "#4dd0e1",
+    "graph_yellow": "#f5d547",
+}
+SCREEN_MATCHING: dict[str, dict[str, str]] = {
+    "Dark": {
+        "screen": "#1b1f24",
+        "screen_text": "#e8eaed",
+        "selection": "#2f4f73",
+        "sheet_axis": "#9aa4ae",
+        "sheet_grid": "#4a525c",
+        "sheet_header": "#2b3139",
+        "sheet_edit": "#0f1216",
+        "screen_error": "#ff8a80",
+        "screen_accent": "#6ea8ff",
+        **_BRIGHT_CURVES,
+    },
+    "Light": {
+        "screen": "#ffffff",
+        "screen_text": "#000000",
+        "sheet_header": "#e3e7ec",  # neutral, not the LCD's green, by a white screen
+        "graph_yellow": "#8f7a00",  # the preset's own is too faint on white
+    },
+    "High contrast": {
+        "screen": "#000000",
+        "screen_text": "#ffffff",
+        "selection": "#003a70",
+        "sheet_axis": "#ffffff",
+        "sheet_grid": "#808080",
+        "sheet_header": "#1f1f1f",
+        "sheet_edit": "#000000",
+        "screen_error": "#ff8a80",
+        "screen_accent": "#6ea8ff",
+        **_BRIGHT_CURVES,
+    },
+}
+
+
+def preset(name: str, *, match_screen: bool = False) -> Theme:
+    """A preset's own colours; with `match_screen`, its calculator screen matches the theme."""
     base = THEMES[name]
+    return replace(base, **SCREEN_MATCHING[name]) if match_screen else base
+
+
+def themed(name: str, overrides: Mapping[str, str], *, match_screen: bool = False) -> Theme:
+    base = preset(name, match_screen=match_screen)
     colours = theme_colours(base)
     colours.update(overrides)
     styles = {

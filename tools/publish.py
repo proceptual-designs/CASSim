@@ -166,6 +166,7 @@ def computer_shortcuts(bundle: Bundle) -> list[str]:
     for device_id in bundle.devices:
         profile = devices.load(device_id).profile
         shortcuts.update(profile.computer)
+        shortcuts.update(profile.page_shortcuts)
     return sorted(shortcuts)
 
 
@@ -1263,6 +1264,74 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
     index.write_text(text, encoding="utf-8")
 
 
+def add_home_font(dist: Path) -> None:
+    """Home's app letters (cassim.app.home.HOME_FONT): Noto Sans Math cut to just those letters,
+    listed in Flutter's font manifest, whose fonts are loaded before the first frame. Registered
+    by the app instead, the font came after Home was drawn, and the letters flashed as boxes."""
+    from fontTools import subset  # only a build needs it
+
+    from cassim.app.home import APP_GLYPHS, HOME_FONT, HOME_FONT_FILE
+
+    asset = "fonts/cassim-home.ttf"  # under `assets/`, as the manifest's paths are
+    options = subset.Options()
+    options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]  # its names, copyright and licence
+    font = subset.load_font(str(APP_ASSETS / HOME_FONT_FILE), options)
+    cutter = subset.Subsetter(options)
+    cutter.populate(text="".join(APP_GLYPHS.values()))
+    cutter.subset(font)
+    (dist / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
+    subset.save_font(font, str(dist / "assets" / asset), options)
+    manifest = dist / "assets" / "FontManifest.json"
+    families = [
+        f for f in json.loads(manifest.read_text(encoding="utf-8")) if f["family"] != HOME_FONT
+    ]
+    families.append({"family": HOME_FONT, "fonts": [{"asset": asset}]})
+    manifest.write_text(json.dumps(families, indent=2), encoding="utf-8")
+
+
+def add_beta_glyph(dist: Path) -> None:
+    """Copy the testing site's mark (cassim.app.about.BETA_MARK) into Roboto, the text font
+    Flutter loads before its first frame, from the Noto Sans slice that has it. Roboto has no
+    such glyph, so Flutter fetched that slice when it first met the mark and drew a box until it
+    came. The glyph is scaled to Roboto's units and added with its width and character."""
+    from fontTools.pens.recordingPen import DecomposingRecordingPen  # only a build needs them
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import TTFont
+
+    from cassim.app.about import BETA_MARK
+
+    code = ord(BETA_MARK)
+    roboto_file = dist / "assets" / "fonts" / "roboto.woff2"
+    roboto = TTFont(roboto_file)
+    if code in (roboto.getBestCmap() or {}):
+        return  # a later Roboto has it, or this build has it already
+    noto = next(
+        font
+        for path in sorted((FALLBACK_FONTS / "notosans").rglob("*.woff2"))
+        if code in ((font := TTFont(path)).getBestCmap() or {})
+    )
+    source = (noto.getBestCmap() or {})[code]
+    head, noto_head = roboto["head"], noto["head"]
+    scale = head.unitsPerEm / noto_head.unitsPerEm  # ty: ignore[unresolved-attribute]
+    outline = DecomposingRecordingPen(noto.getGlyphSet())
+    noto.getGlyphSet()[source].draw(outline)
+    pen = TTGlyphPen(None)
+    outline.replay(TransformPen(pen, (scale, 0, 0, scale, 0, 0)))
+    name = f"uni{code:04X}"
+    glyph = pen.glyph()
+    glyf = roboto["glyf"]
+    glyf[name] = glyph
+    glyph.recalcBounds(glyf)
+    roboto["hmtx"][name] = (round(noto["hmtx"][source][0] * scale), glyph.xMin)
+    for table in roboto["cmap"].tables:
+        if table.isUnicode():
+            table.cmap[code] = name
+    if "hdmx" in roboto:
+        del roboto["hdmx"]  # device widths per glyph, optional; the new glyph has none
+    roboto.save(roboto_file)
+
+
 def disable_unused_rive(dist: Path) -> None:
     """Disable the unused Rive initializer in Flet 1.0.5's JavaScript web build."""
     if flet_version() != "1.0.5":
@@ -1438,6 +1507,8 @@ def build(
         cmd.append("--no-cdn")
     run(*cmd, cwd=STAGE)
     patch_index(dist, bundle, cdn=cdn)
+    add_home_font(dist)
+    add_beta_glyph(dist)
     disable_unused_rive(dist)
     print(f"removed {remove_unused_files(dist):.1f} MB that a CanvasKit build never loads")
     if not cdn:

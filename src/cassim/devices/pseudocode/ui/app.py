@@ -15,18 +15,31 @@ from typing import TYPE_CHECKING, Any, cast
 import flet as ft
 
 from cassim.app import about, cutout
-from cassim.app.appearance import Appearance, appearance_dialog
-from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, fill_cassim_menu
+from cassim.app.appearance import (
+    MAX_TEXT_SIZE,
+    MIN_TEXT_SIZE,
+    Appearance,
+    CodeAppearanceDialog,
+)
+from cassim.app.cassim_menu import (
+    STANDARD_VIEWS,
+    VIEW_SHORTCUTS,
+    AppMenu,
+    Panel,
+    fill_cassim_menu,
+)
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import BrowserOffers
+from cassim.app.shortcuts_dialog import show_shortcuts
 from cassim.app.sizes import (
     COMPUTER,
     HANDHELD,
     POINTER_TARGET,
     TABLET,
     VIEWS,
+    dialog_width,
     is_landscape,
     is_narrow,
     is_phone,
@@ -36,6 +49,11 @@ from cassim.app.sizes import (
 )
 from cassim.app.system_bars import steady_resize
 from cassim.app.theme import Theme
+from cassim.devices.pseudocode import shortcuts
+from cassim.devices.pseudocode.examples import (
+    EXAMPLE,
+    EXAMPLE_GROUPS,
+)
 from cassim.devices.pseudocode.file_header import (
     FileSettings,
     Language,
@@ -58,6 +76,7 @@ from cassim.devices.pseudocode.ui.trace_grid import (
     TraceGrid,
     fit_width,
 )
+from cassim.devices.pseudocode.ui.tutorials import Tutorials
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.runtime.pseudocode import (
@@ -72,6 +91,7 @@ from cassim.runtime.pseudocode import (
     run,
     trace,
 )
+from cassim.runtime.pseudocode.colouring import Kind, colour
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
 from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
 
@@ -80,155 +100,6 @@ if TYPE_CHECKING:
 
 
 HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
-EXAMPLE = (
-    "terms ← 10\n"
-    "a ← 0\n"
-    "b ← 1\n"
-    "for i from 1 to terms\n"
-    "  c ← a + b\n"
-    "  a ← b\n"
-    "  b ← c\n"
-    "end for\n"
-    "print b"
-)
-LINEAR = "die1 ← randint(1, 6)\ndie2 ← randint(1, 6)\ntotal ← die1 + die2\nprint total"
-BISECTION = (
-    "define f(x)\n"
-    "  return x*x - 2\n"
-    "end\n"
-    "\n"
-    "precision ← 0.001\n"
-    "a ← 1\n"
-    "b ← 2\n"
-    "while b-a > precision\n"
-    "  c ← (a+b)/2\n"
-    "  if f(c) < 0 then\n"
-    "    a ← c\n"
-    "  else\n"
-    "    b ← c\n"
-    "  end if\n"
-    "end while\n"
-    "print c"
-)
-GCD_LCM = (
-    "define gcd(a, b)\n"
-    "  while b ≠ 0 do\n"
-    "    // r: the remainder when a is divided by b\n"
-    "    r ← a mod b\n"
-    "    a ← b\n"
-    "    b ← r\n"
-    "  end while\n"
-    "  return a\n"
-    "end\n"
-    "\n"
-    "a ← 84\n"
-    "b ← 30\n"
-    "g ← gcd(a, b)\n"
-    "print g\n"
-    "print (a*b) div g"
-)
-PRIME_SIEVE = (
-    "// index from 1: is_prime[k] says whether k is prime\n"
-    "n ← 100\n"
-    "is_prime ← []\n"
-    "for i from 1 to n\n"
-    "  append true to is_prime\n"
-    "end for\n"
-    "is_prime[1] ← false\n"
-    "for p from 2 to n\n"
-    "  if is_prime[p] then\n"
-    "    // m: each multiple of p, from p² up\n"
-    "    m ← p*p\n"
-    "    while m ≤ n do\n"
-    "      is_prime[m] ← false\n"
-    "      m ← m + p\n"
-    "    end while\n"
-    "  end if\n"
-    "end for\n"
-    "primes ← []\n"
-    "for i from 2 to n\n"
-    "  if is_prime[i] then\n"
-    "    append i to primes\n"
-    "  end if\n"
-    "end for\n"
-    "print primes"
-)
-DICE_MAX_STATS = (
-    "seed(42)\n"
-    "trials ← 20\n"  # small, so the trace table draws quickly (Simon, 2026-11-22)
-    "// big: the larger die; total and total_sq: sums of big and of big²\n"
-    "total ← 0\n"
-    "total_sq ← 0\n"
-    "for trial from 1 to trials\n"
-    "  die1 ← randint(1, 6)\n"
-    "  die2 ← randint(1, 6)\n"
-    "  if die1 > die2 then\n"
-    "    big ← die1\n"
-    "  else\n"
-    "    big ← die2\n"
-    "  end if\n"
-    "  total ← total + big\n"
-    "  total_sq ← total_sq + big*big\n"
-    "end for\n"
-    "mean ← total/trials\n"
-    "sd ← sqrt((total_sq - trials*mean*mean)/(trials - 1))\n"
-    "print mean\n"
-    "print sd"
-)
-D4_SAMPLE_SPACE = (
-    "outcomes ← []\n"
-    "for first from 1 to 4\n"
-    "  for second from 1 to 4\n"
-    "    append [first, second] to outcomes\n"
-    "  end for\n"
-    "end for\n"
-    "print outcomes"
-)
-LEFT_RIEMANN = (
-    "define f(x)\n"
-    "  return e^x\n"
-    "end\n"
-    "\n"
-    "// n rectangles of width h, from a to b\n"
-    "n ← 10\n"
-    "a ← 0\n"
-    "b ← 1\n"
-    "h ← (b-a)/n\n"
-    "total ← 0\n"
-    "for i from 0 to n-1\n"
-    "  total ← total + f(a + i*h)*h\n"
-    "end for\n"
-    "print total"
-)
-POLYNOMIAL_NEWTON = (
-    "// poly(coeffs, x): the value at x of the polynomial with these coeffs\n"
-    "define poly(coeffs, x)\n"
-    "  value ← 0\n"
-    "  for each coeff in coeffs\n"
-    "    value ← value*x + coeff\n"
-    "  end for\n"
-    "  return value\n"
-    "end\n"
-    "\n"
-    "define derivative(coeffs)\n"
-    "  dcoeffs ← []\n"
-    "  n ← len(coeffs) - 1\n"
-    "  for i from 1 to len(coeffs)-1\n"
-    "    append (n - i + 1)*coeffs[i] to dcoeffs\n"
-    "  end for\n"
-    "  return dcoeffs\n"
-    "end\n"
-    "\n"
-    "// f(x) = x³ + 0x² - 2x - 5\n"
-    "// f'(x) = 3x² + 0x - 2\n"
-    "f ← [1, 0, -2, -5]\n"
-    "df ← derivative(f)\n"
-    "x ← 1\n"
-    "for i from 1 to 8\n"
-    "  x ← x - poly(f, x)/poly(df, x)\n"
-    "  print x\n"
-    "end for"
-)
 # The typing aid converts once typing has paused this long (seconds). Converting on every
 # key sent the whole text back from Python, overwriting keys typed in the meantime.
 TYPING_AID_PAUSE = 0.5
@@ -243,6 +114,7 @@ PAGE_MARGIN = 8  # round the page, outside the safe area an installed phone may 
 TOOLBAR_ROW = 58
 STEP_ROW = 48
 COLUMN_GAP = 8  # between the panes of a column
+TUTORIALS_GAP = 12  # between the code's columns and the Tutorials panel beside them
 CODE_MINIMUM = 160  # the least the Code and Trace Table panes are fitted to on a phone
 TRACE_MINIMUM = 160
 # The top bar's CASSim, Doc, Approx, Radian and √π with their spacing, at their widest
@@ -251,13 +123,16 @@ TRACE_MINIMUM = 160
 TOOLBAR_SPAN = 385
 BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
-# Width the editor keeps from its text: content padding (8 each side) and Flutter's text
-# cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
-# gap Flutter keeps before the cursor (RenderEditable's caret margin is the cursor width + 1).
-EDITOR_SIDE_PADDING = 19
+# Width the text field keeps from its text: content padding (8 each side), the cursor and the
+# gap before it, and a few pixels more. Measured in Chrome, 2026-12-19, with rows of zeros
+# (8.65 px each): in editors 478, 518 and 568 px wide the field fitted 52, 57 and 62, so it
+# keeps between 23.0 and 24.9 px (19 px, the padding and cursor alone, let the code in colour
+# and the gutter wrap a character later than the field).
+EDITOR_SIDE_PADDING = 24
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
+SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
 
@@ -386,6 +261,7 @@ class CodeApp:
         # line numbers, the console and the trace table grow with it (`apply_text_size`)
         self.text_scale = 1.0
         shell.changed = self.on_bridge
+        self.tutorials = Tutorials(self)  # CASSim > Tutorials (SDD-17)
         self.saved = SavedDocuments(
             self.page,
             shell,
@@ -452,7 +328,7 @@ class CodeApp:
             max_lines=5000,
             autocorrect=False,
             enable_suggestions=False,
-            text_style=self.editor_text_style(),
+            text_style=self.editor_field_style(),
             content_padding=ft.Padding.only(left=8, right=8, top=12, bottom=12),
             border=ft.OutlineInputBorder(side=ft.BorderSide.none()),
             label="Code",
@@ -463,18 +339,26 @@ class CodeApp:
             on_selection_change=self.on_editor_selection,
             expand=True,  # fill the pane: lines wrap only when the pane is too narrow
         )
+        # The code in colour (`colouring`), under the text field, whose own text is clear:
+        # the field keeps the caret, the selection and the typing; the same font, padding and
+        # width make both wrap alike (Simon, 2026-12-19)
+        self.code_colours = ft.Text("", style=self.editor_text_style(), selectable=False)
+        self.code_colours_box = ft.Container(
+            self.code_colours,
+            left=0, right=0, top=0,
+            # the field's text stops 16 px short of its right edge (EDITOR_SIDE_PADDING)
+            padding=ft.Padding.only(left=8, right=EDITOR_SIDE_PADDING - 8, top=EDITOR_TOP),
+        )  # fmt: skip
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
         self.line_band = ft.Container(
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
             bgcolor=self.theme.line_highlight, border_radius=3,
         )  # fmt: skip
-        self.line_number_gutter = ft.Text(
-            self._line_numbers_for(EXAMPLE),
-            style=self.gutter_text_style(),
-            selectable=False,
-            width=GUTTER_WIDTH,
-            text_align=ft.TextAlign.RIGHT,
-        )
+        # A number per source line, in a box as tall as Flutter draws the line: a line with an
+        # arrow or another symbol is a little taller than one without (its fallback font's
+        # metrics), and a long line wraps onto more rows, so counting 20 px rows let the
+        # numbers drift from their lines (Simon, 2026-12-19)
+        self.line_number_gutter = ft.Column([], spacing=0, width=GUTTER_WIDTH, tight=True)
         self.gutter_box = ft.Container(
             self.line_number_gutter,
             width=GUTTER_WIDTH,
@@ -486,7 +370,7 @@ class CodeApp:
                 self.gutter_box,
                 ft.Container(
                     # the band behind the text marks the line the trace has reached
-                    ft.Stack([self.line_band, self.fallback_editor]),
+                    ft.Stack([self.line_band, self.code_colours_box, self.fallback_editor]),
                     expand=True,
                     # The text field does not report its size; this box is exactly its width.
                     on_size_change=self.on_editor_size,
@@ -505,7 +389,16 @@ class CodeApp:
         # as it wraps the editor, so its height gives the line's rows (the estimate from
         # character widths is only the fallback until it is measured).
         self.line_probes = ft.Column([], spacing=0, tight=True)
-        self.measured_rows: dict[tuple[str, float], int] = {}
+        # Each probe's height as Flutter last reported it (0: not yet). Flet reports a size only
+        # when it changes, so a probe given new text that draws as tall keeps its height, and
+        # forgetting it would leave the line at the 20 px estimate (code review, 2026-12-19).
+        self.probe_heights: list[float] = []
+        self.columns_width = 0.0  # the two columns' width, after the Tutorials box beside them
+        # Each coloured line's spans, by its pieces and whether a line break comes first
+        self.line_spans: dict[
+            tuple[tuple[tuple[str, Kind], ...], bool], list[list[ft.TextSpan]]
+        ] = {}
+        self.spans_theme: object = None  # the theme the cached spans were coloured in
         self.sample_column = ft.Column(
             [
                 ft.Container(self.code_sample, on_size_change=self.measured_sample("code")),
@@ -568,11 +461,13 @@ class CodeApp:
             show_selected_icon=False,
             style=_control_style(self.theme),
             on_change=self.toggle_language,
+            tooltip=shortcuts.hint("language", "Pseudocode or Python"),
         )
         self.trace_layout = ft.Button(
             "Trace: Vertical",
             on_click=self.cycle_trace_layout,
             style=_control_style(self.theme),
+            tooltip=shortcuts.hint("layout", "Trace layout"),
         )
         self.trace_items = ft.Column(
             [ft.Text("Run to discover constants, variables, functions, and conditions", size=12)],
@@ -646,7 +541,7 @@ class CodeApp:
             "√π",
             on_click=self.open_symbols,
             style=_control_style(self.theme),
-            tooltip="Symbols and templates",
+            tooltip=shortcuts.hint("symbols", "Symbols and templates"),
         )
         self.toolbar_controls: list[ft.Control] = [
             self.app_menu,
@@ -675,7 +570,9 @@ class CodeApp:
                 controls=[
                     ft.MenuItemButton(
                         content=label,
-                        on_click=lambda _event, source=source: self.load_example(source),
+                        on_click=lambda _event, label=label, source=source: self.example_chosen(
+                            title, label, source
+                        ),
                     )
                     for label, source in items
                 ],
@@ -683,31 +580,7 @@ class CodeApp:
 
         return ft.SubmenuButton(
             content="Examples",
-            controls=[
-                group(
-                    "Intro",
-                    (("Linear", LINEAR), ("Loop", EXAMPLE)),
-                ),
-                group(
-                    "Number theory",
-                    (("GCD and LCM", GCD_LCM), ("Prime sieve (1 to 100)", PRIME_SIEVE)),
-                ),
-                group(
-                    "Probability",
-                    (
-                        ("Two D6: larger", DICE_MAX_STATS),
-                        ("Two D4 sample space", D4_SAMPLE_SPACE),
-                    ),
-                ),
-                group(
-                    "Numerical methods",
-                    (
-                        ("Bisection", BISECTION),
-                        ("Polynomial + Newton", POLYNOMIAL_NEWTON),
-                        ("Left Riemann sum", LEFT_RIEMANN),
-                    ),
-                ),
-            ],
+            controls=[group(title, items) for title, items in EXAMPLE_GROUPS],
         )
 
     def _init_workspace_state(self) -> None:
@@ -734,12 +607,19 @@ class CodeApp:
         # Spins on the page while Python is busy running or drawing: the animation needs
         # nothing from Python, so it keeps moving when a long run holds Python up.
         self.busy = ft.ProgressRing(width=16, height=16, stroke_width=2, visible=False)
-        self.run_button = ft.Button("Run", on_click=self.run_code)
+        hint = shortcuts.hint  # each button's hover hint names its shortcut
+        self.run_button = ft.Button("Run", on_click=self.run_code, tooltip=hint("run", "Run"))
         self.stop_button = ft.Button("Stop", on_click=self.stop_code, visible=False)
-        self.start_button = ft.Button("First", on_click=self.to_start)
-        self.back_button = ft.Button("Back", on_click=self.step_back)
-        self.step_button = ft.Button("Step", on_click=self.step_forward)
-        self.end_button = ft.Button("Last", on_click=self.to_end)
+        self.start_button = ft.Button(
+            "First", on_click=self.to_start, tooltip=hint("first", "First step")
+        )
+        self.back_button = ft.Button(
+            "Back", on_click=self.step_back, tooltip=hint("back", "Step back")
+        )
+        self.step_button = ft.Button(
+            "Step", on_click=self.step_forward, tooltip=hint("step", "Step")
+        )
+        self.end_button = ft.Button("Last", on_click=self.to_end, tooltip=hint("last", "Last step"))
         for button in (
             self.run_button,
             self.stop_button,
@@ -817,6 +697,7 @@ class CodeApp:
             await self.start_codemirror()
         await self.saved.start()
         self.saved.fresh()  # the starting program has nothing to lose yet
+        await self.tutorials.load()
         self.open_route()
 
     def editor_text_style(self) -> ft.TextStyle:
@@ -827,6 +708,51 @@ class CodeApp:
             size=EDITOR_FONT_SIZE * self.text_scale,
             height=ROW_HEIGHT / EDITOR_FONT_SIZE,
         )
+
+    def editor_field_style(self) -> ft.TextStyle:
+        """The text field's own text: clear, over the code in colour."""
+        return replace(self.editor_text_style(), color=ft.Colors.TRANSPARENT)
+
+    def colour_of(self, kind: Kind) -> str:
+        theme = self.theme
+        return {
+            "keyword": theme.code_keyword,
+            "function": theme.code_function,
+            "number": theme.code_number,
+            "string": theme.code_string,
+            "comment": theme.code_comment,
+            "operator": theme.code_operator,
+        }.get(kind, theme.panel_text)
+
+    def recolour(self, source: str | None = None) -> None:
+        """Draw the code in colour again, after a change to it, its language or the theme."""
+        if self.cm is not None:
+            return  # CodeMirror colours its own code
+        source = str(self.fallback_editor.value or "") if source is None else source
+        if self.theme != self.spans_theme or len(self.line_spans) > SPAN_CACHE_LIMIT:
+            self.line_spans.clear()
+            self.spans_theme = self.theme
+        spans: list[ft.TextSpan] = []
+        seen: dict[tuple[tuple[tuple[str, Kind], ...], bool], int] = {}
+        for number, line in enumerate(colour(source, self.language)):
+            # An unchanged line keeps its span objects, so Flet sends only the changed lines
+            # on a keystroke, not the whole program (code review, 2026-12-19); a line seen
+            # twice (two `end if`) has spans of its own for each time
+            key = (tuple(line), number > 0)
+            times = seen[key] = seen.get(key, 0) + 1
+            kept = self.line_spans.setdefault(key, [])
+            if len(kept) < times:
+                fresh = [ft.TextSpan("\n")] if number else []
+                fresh += [
+                    ft.TextSpan(text, ft.TextStyle(color=self.colour_of(kind)))
+                    for text, kind in line
+                ]
+                kept.append(fresh)
+            spans.extend(kept[times - 1])
+        self.code_colours.spans = spans
+        self.code_colours.style = self.editor_text_style()
+        self.fallback_editor.cursor_color = self.theme.panel_text
+        _safe_update(self.code_colours)
 
     def gutter_text_style(self) -> ft.TextStyle:
         return ft.TextStyle(
@@ -846,7 +772,8 @@ class CodeApp:
         if scale == self.text_scale:
             return
         self.text_scale = scale
-        self.line_number_gutter.style = self.gutter_text_style()
+        for box in self.line_number_gutter.controls:
+            cast("ft.Text", cast("ft.Container", box).content).style = self.gutter_text_style()
         self.line_number_gutter.width = self.gutter_box.width = GUTTER_WIDTH * scale
         self.console.size = CONSOLE_FONT_SIZE * scale
         self.console_input.text_style = ft.TextStyle(size=CONSOLE_FONT_SIZE * scale)
@@ -901,11 +828,10 @@ class CodeApp:
         )
 
     def apply_code_style(self) -> None:
-        self.fallback_editor.text_style = self.editor_text_style()
+        self.fallback_editor.text_style = self.editor_field_style()
         for sample in (self.code_sample, self.symbol_sample, *self.char_samples.values()):
             sample.style = self.editor_text_style()  # re-measured in the new font
             _safe_update(sample)
-        self.measured_rows.clear()
         for probe in self.line_probes.controls:
             text = cast("ft.Container", probe).content
             if isinstance(text, ft.Text):
@@ -924,13 +850,17 @@ class CodeApp:
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5): the call window opened last closes, as its
         close button does. Dialogs (the √π palette, Settings) and menus are the shell's to
-        close first. False when no call window is open."""
+        close first. Then the Tutorials box over the code slides out to its tab. False when
+        neither is open, and Back goes on to Home."""
         if not self.call_windows:
-            return False
+            return self.tutorials.on and self.tutorials.frame.tuck()
         self.call_windows[-1].close()  # its `on_close` takes it off the list
         return True
 
     def unmount(self) -> None:
+        # A lesson ends: Show me stops, and the student's program comes back before the app
+        # goes (code review, 2026-12-19)
+        self.tutorials.stop()
         if self.cm is not None:
             import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
 
@@ -1002,6 +932,8 @@ class CodeApp:
             view=self.view,
             phone=page_is_phone(self.page),
             avoid_cutout=cutout.avoiding(self.shell),
+            shortcuts=True,
+            panels=(Panel("tutorials", "Tutorials", shown=self.tutorials.on),),
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -1011,6 +943,8 @@ class CodeApp:
             "home": self.home,
             "settings": self.open_settings,
             "appearance": self.open_appearance,
+            "shortcuts": self.open_shortcuts,
+            "panel:tutorials": self.tutorials.toggle,
             "cutout": self.toggle_cutout,
             **{f"view:{view}": lambda view=view: self.set_view(view) for view in VIEWS},
         }
@@ -1061,6 +995,7 @@ class CodeApp:
                 self.update_trace()
         self.line_band.bgcolor = theme.line_highlight
         self.apply_text_size(self.appearance.text_scale)
+        self.recolour()
         if self.cm is not None:
             self.cm.setOption("theme", self.codemirror_theme)
             self.cm.getWrapperElement().parentNode.style.background = theme.code_background
@@ -1090,6 +1025,7 @@ class CodeApp:
                 run_task(self.typing_aid_after_pause, self.edit_generation)
         self.refresh_line_numbers()
         self.mark_dirty()
+        self.tutorials.changed()  # a lesson's typing step may now be done
 
     def set_insert_target(self, target: str) -> None:
         self.insert_target = target
@@ -1195,12 +1131,28 @@ class CodeApp:
         self.current_source = converted
         self.refresh_line_numbers()
         _safe_update(self.fallback_editor)
+        self.tutorials.changed()
 
     def toggle_language(self, event: ft.Event[ft.SegmentedButton]) -> None:
         selected = event.control.selected
-        target = selected[0] if selected else "pseudocode"
+        self.change_language(selected[0] if selected else "pseudocode")
+
+    def change_language(self, target: str) -> None:
+        """Show the program in `target`, translated (the Pseudocode | Python switch, Alt+P)."""
+        control = self.language_switch
         if target == self.language:
             return
+        if not self.tutorials.tapped(target.title()):
+            control.selected = [self.language]
+            _safe_update(control)
+            return
+        try:
+            self.translate_to(target)
+        finally:
+            self.tutorials.ran()
+
+    def translate_to(self, target: str) -> None:
+        control = self.language_switch
         try:
             translated = (
                 pseudocode_to_python(self.source(), self.settings())
@@ -1208,11 +1160,12 @@ class CodeApp:
                 else python_to_pseudocode(self.python_translation_source())
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
-            event.control.selected = [self.language]
-            event.control.update()
+            control.selected = [self.language]
+            _safe_update(control)
             self.shell.notice("Translation not available", str(error))
             return
         self.language = target
+        control.selected = [target]
         if target == "python":
             self.set_generated_python(translated)
         else:
@@ -1220,7 +1173,7 @@ class CodeApp:
         if self.cm is not None:
             self.cm.setOption("mode", "pseudocode" if self.language == "pseudocode" else "python")
             self.cm.refresh()
-        event.control.update()
+        _safe_update(control)
         self.update_typing_aids()
         self.mark_dirty()
 
@@ -1231,18 +1184,6 @@ class CodeApp:
         if self.cm is not None:
             self.cm.setOption("lineNumbers", self.line_numbers_visible)
             self.cm.refresh()
-
-    @staticmethod
-    def _line_numbers_for(
-        source: str, width: float = 0, char_width: Callable[[str], float] = _one
-    ) -> str:
-        """One number per source line; a line the editor wraps onto more rows gets blank rows
-        after its number, so the numbers stay beside their lines. `width` 0: no wrapping."""
-        rows: list[str] = []
-        for number, line in enumerate(source.splitlines(), start=1):
-            rows.append(str(number))
-            rows.extend([""] * (wrapped_rows(line, width, char_width) - 1))
-        return "\n".join(rows)
 
     def text_width(self) -> float:
         """Room for text on one editor row, in pixels (0 before the editor is drawn)."""
@@ -1298,11 +1239,16 @@ class CodeApp:
 
         return measured
 
-    def rows_for(self, line: str) -> int:
-        """The rows the editor draws `line` on: as measured by its probe, else estimated."""
-        width = self.text_width()
-        measured = self.measured_rows.get((line, width))
-        return measured or wrapped_rows(line, width, self.char_width)
+    def line_height(self, index: int, line: str) -> float:
+        """How tall the editor draws `line`, source line `index` (from 0), in pixels: as its
+        probe was last measured (Flutter's own wrapping and line heights), else estimated from
+        character widths and 20 px rows."""
+        probes = self.line_probes.controls
+        if index < len(probes) and index < len(self.probe_heights):
+            probe = cast("ft.Container", probes[index])
+            if cast("ft.Text", probe.content).value == line and self.probe_heights[index]:
+                return self.probe_heights[index]
+        return wrapped_rows(line, self.text_width(), self.char_width) * self.row_height
 
     def probe_lines(self, source: str) -> None:
         """Give each code line a hidden copy at the editor's text width to be measured."""
@@ -1313,44 +1259,49 @@ class CodeApp:
         probes = self.line_probes.controls
         changed = len(probes) != len(lines)
         del probes[len(lines) :]
+        del self.probe_heights[len(lines) :]
         for index, line in enumerate(lines):
             if index == len(probes):
-                text = ft.Text(line, style=self.editor_text_style())
-                probe = ft.Container(text, width=width)
-                probe.on_size_change = self.measured_line(probe, text)
+                probe = ft.Container(ft.Text(line, style=self.editor_text_style()), width=width)
+                probe.on_size_change = self.measured_line(index)
                 probes.append(probe)
+                self.probe_heights.append(0.0)
                 changed = True
                 continue
             probe = cast("ft.Container", probes[index])
             text = cast("ft.Text", probe.content)
             if text.value != line or probe.width != width:
-                # Forget both lines' measurements: a size report can arrive late, for the old
-                # text, and be filed under the new one; this way a wrong count lasts only
-                # until the line changes again, and an unmeasured line uses the estimate.
-                self.measured_rows.pop((str(text.value or ""), float(probe.width or 0)), None)
-                self.measured_rows.pop((line, width), None)
+                # Its height is kept: a new size is reported if the new text changes it
                 text.value, probe.width, changed = line, width, True
         if changed:
             _safe_update(self.line_probes)
 
-    def measured_line(
-        self, probe: ft.Container, text: ft.Text
-    ) -> Callable[[ft.LayoutSizeChangeEvent], None]:
+    def measured_line(self, index: int) -> Callable[[ft.LayoutSizeChangeEvent], None]:
         def measured(event: ft.LayoutSizeChangeEvent) -> None:
-            key = (str(text.value or ""), float(probe.width or 0))
-            rows = max(1, round(event.height / self.row_height))
-            if self.measured_rows.get(key) != rows:
-                self.measured_rows[key] = rows
+            heights = self.probe_heights
+            if index < len(heights) and event.height > 0 and heights[index] != event.height:
+                heights[index] = event.height
                 self.draw_line_numbers()
 
         return measured
 
     def draw_line_numbers(self) -> None:
-        source = str(self.fallback_editor.value or "")
-        self.line_number_gutter.value = "\n".join(
-            "\n".join([str(number)] + [""] * (self.rows_for(line) - 1))
-            for number, line in enumerate(source.splitlines(), start=1)
-        )
+        """A box per source line, as tall as the line; the boxes are kept and only changed."""
+        lines = str(self.fallback_editor.value or "").splitlines()
+        boxes = self.line_number_gutter.controls
+        del boxes[len(lines) :]
+        for index, line in enumerate(lines):
+            height = self.line_height(index, line)
+            if index == len(boxes):
+                number = ft.Text(
+                    str(index + 1),
+                    style=self.gutter_text_style(),
+                    text_align=ft.TextAlign.RIGHT,
+                    selectable=False,
+                )
+                boxes.append(ft.Container(number, height=height, alignment=ft.Alignment.TOP_RIGHT))
+            else:
+                cast("ft.Container", boxes[index]).height = height
         _safe_update(self.line_number_gutter)
         self.highlight_line(self.highlighted_line)  # wrapping may have moved it
 
@@ -1358,34 +1309,34 @@ class CodeApp:
         source = str(self.fallback_editor.value or "")
         self.sample_characters(source)
         self.probe_lines(source)
-        self.line_number_gutter.value = self._line_numbers_for(
-            source, self.text_width(), self.char_width
-        )
-        if self.measured_rows:
-            self.draw_line_numbers()
+        self.draw_line_numbers()
         self.fallback_editor.min_lines = max(12, len(source.splitlines()) + 1)
         self.line_number_gutter.visible = self.line_numbers_visible
         _safe_update(self.line_number_gutter)
         _safe_update(self.fallback_editor)
         self.highlight_line(self.highlighted_line)  # wrapping may have moved it
+        self.recolour(source)
 
     def highlight_line(self, line: int) -> None:
-        """Put the band behind source line `line` (counting the rows wrapped lines take, as
-        the gutter does), as the call window highlights its code; 0 hides it."""
+        """Put the band behind source line `line` (below the lines before it, as tall as the
+        gutter draws them), as the call window highlights its code; 0 hides it."""
         self.highlighted_line = line
         lines = str(self.fallback_editor.value or "").splitlines()
         if not 1 <= line <= len(lines):
             self.line_band.visible = False
         else:
-            rows_before = sum(self.rows_for(text) for text in lines[: line - 1])
-            self.line_band.top = EDITOR_TOP + rows_before * self.row_height
-            self.line_band.height = self.rows_for(lines[line - 1]) * self.row_height
+            above = sum(self.line_height(i, text) for i, text in enumerate(lines[: line - 1]))
+            self.line_band.top = EDITOR_TOP + above
+            self.line_band.height = self.line_height(line - 1, lines[line - 1])
             self.line_band.visible = True
         _safe_update(self.line_band)
 
-    def cycle_trace_layout(self, _: ft.Event[ft.Button]) -> None:
+    def cycle_trace_layout(self, _: ft.Event[ft.Button] | None) -> None:
+        if not self.tutorials.tapped("Trace"):
+            return
         modes = ("vertical", "horizontal", "none")
         self.change_trace_layout(modes[(modes.index(self.trace_mode) + 1) % len(modes)])
+        self.tutorials.ran()
 
     def change_trace_layout(self, value: str) -> None:
         self.trace_mode = value
@@ -1526,7 +1477,15 @@ class CodeApp:
         stem = self.saved.current.stored or "untitled"
         await self.shell.save_file(f"{stem}.{extension}", self.file_text(), "Export code")
 
-    def load_example(self, text: str) -> None:
+    def example_chosen(self, group: str, label: str, text: str) -> None:
+        """Doc > Examples > `group` > `label`: through a lesson's gate, if one is open; a
+        lesson's program is its own, so loading over it asks nothing."""
+        if not self.tutorials.chose(("Doc", "Examples", group, label)):
+            return
+        self.load_example(text, ask=self.tutorials.run is None)
+        self.tutorials.ran()
+
+    def load_example(self, text: str, *, ask: bool = True) -> None:
         """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4)."""
         try:
             source = (
@@ -1543,7 +1502,10 @@ class CodeApp:
                 self.set_source(source)
             self.saved.unsaved()  # an example is not the saved program any more
 
-        self.saved.ask_discard(load)
+        if ask:
+            self.saved.ask_discard(load)
+        else:
+            load()
 
     @staticmethod
     def split_generated_python(source: str) -> tuple[str, str]:
@@ -1889,7 +1851,8 @@ window.CASSimTypingAids = function(editor, change) {
         if self.stacked(width):
             host.style.width = f"{max(1, width - 32)}px"
         else:
-            host.style.width = f"{max(1, (width - 28) * self.column_split - 20)}px"
+            columns = self.columns_width or width
+            host.style.width = f"{max(1, (columns - 28) * self.column_split - 20)}px"
         host.style.height = f"{max(120, editor_height)}px"
         if self.cm is not None:
             self.cm.refresh()
@@ -1916,6 +1879,19 @@ window.CASSimTypingAids = function(editor, change) {
     def arrange(self) -> None:
         width = self.room_width()
         stacked = self.stacked(width)
+        lesson = self.tutorials
+        beside = lesson.on and lesson.beside(width, stacked=stacked)
+        if lesson.on:
+            top, _, bottom, _ = self.laid_out_insets
+            height = float(getattr(self.page, "height", 0) or 0)
+            room = max(1.0, height - top - bottom - 2 * PAGE_MARGIN - TOOLBAR_ROW)
+            # Beside the code it takes up to a third of the width; over it, the box covers
+            # the top of the page and tucks away to show the code and the trace
+            lesson.frame.place(
+                beside=beside, width=width / 3 if beside else width, height=room, cover=room / 2
+            )
+            if beside:
+                width -= lesson.frame.width + TUTORIALS_GAP
         on_its_side = runs_in_top_bar(
             getattr(self.page, "width", None), getattr(self.page, "height", None), stacked=stacked
         )
@@ -1944,6 +1920,7 @@ window.CASSimTypingAids = function(editor, change) {
         if stacked:
             body = ft.Column([left, right], scroll=ft.ScrollMode.AUTO, expand=True, spacing=8)
         else:
+            self.columns_width = width
             available = max(640, width - 28)
             self.left_host = ft.Container(
                 left,
@@ -1974,6 +1951,16 @@ window.CASSimTypingAids = function(editor, change) {
                 tight=True,
             )
         self.place_run_controls(in_top_bar=on_its_side, left=self.run_left(on_its_side))
+        if beside:
+            body = ft.Row(
+                [ft.Container(body, expand=True), lesson.box],
+                expand=True,
+                spacing=TUTORIALS_GAP,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+            )
+        elif lesson.on:
+            body = lesson.frame.layered(body)
+        lesson.draw()
         self.root.controls = [self.toolbar, body]
         self.root.expand = True
         if hasattr(self.page, "update"):
@@ -2068,7 +2055,7 @@ window.CASSimTypingAids = function(editor, change) {
     def resize_columns(self, event: ft.DragUpdateEvent) -> None:
         if event.global_delta is None or self.left_host is None:
             return
-        width = max(640, self.room_width() - 28)
+        width = max(640, (self.columns_width or self.room_width()) - 28)
         self.column_split = min(
             0.72,
             max(0.28, self.column_split + event.global_delta.x / width),
@@ -2095,19 +2082,83 @@ window.CASSimTypingAids = function(editor, change) {
             converted, original = self.typing_undo
             if self.source() == converted:
                 self.fallback_editor.value = original
-                self.fallback_editor.update()
+                _safe_update(self.fallback_editor)
                 self.current_source = original
                 self.typing_undo = None
                 self.mark_dirty()
+                self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
-        if event.key == "ArrowLeft":
-            self.step_back(None)
-        elif event.key == "ArrowRight":
-            self.step_forward(None)
-        elif event.key == "Home":
-            self.to_start(None)
-        elif event.key == "End":
-            self.to_end(None)
+        action = shortcuts.BY_KEY.get(name or "")
+        if action is not None:
+            self.shortcut(action)
+
+    def shortcut(self, action: str) -> None:
+        """A keyboard shortcut (`shortcuts.SHORTCUTS`): what its button or menu item does."""
+        moves: dict[str, Callable[[None], None]] = {
+            "step": self.step_forward,
+            "back": self.step_back,
+            "first": self.to_start,
+            "last": self.to_end,
+        }
+        if action in moves:
+            moves[action](None)
+        elif action == "run":
+            if not (self.running or self.run_button.disabled):
+                self.page.run_task(self.run_code, None)
+        elif action == "language":
+            self.change_language("python" if self.language == "pseudocode" else "pseudocode")
+        elif action == "layout":
+            self.cycle_trace_layout(None)
+        elif action == "comment":
+            self.toggle_comment()
+        elif action == "console":
+            self.console_pane.toggle_collapsed()
+        elif action == "symbols":
+            self.open_symbols()
+        elif action in ("larger", "smaller"):
+            self.step_text_size(1 if action == "larger" else -1)
+
+    def toggle_comment(self) -> None:
+        """Ctrl+/: comment out the lines the selection touches, or uncomment them."""
+        if self.cm is not None:
+            return  # CodeMirror's own keys
+        source = str(self.fallback_editor.value or "")
+        start, end = sorted(self.editor_selection)
+        first = source.count("\n", 0, start)
+        last = source.count("\n", 0, max(start, end - 1 if end > start else end))
+        lines = source.split("\n")
+        marker = "#" if self.language == "python" else "//"
+        lines[first : last + 1] = shortcuts.toggle_comment(lines[first : last + 1], marker)
+        text = "\n".join(lines)
+        self.fallback_editor.value = text
+        self.current_source = text
+        line_start = sum(len(line) + 1 for line in lines[:first])
+        line_end = sum(len(line) + 1 for line in lines[: last + 1]) - 1
+        self.fallback_editor.selection = ft.TextSelection(line_start, line_end)
+        self.editor_selection = (line_start, line_end)
+        self.highlighted_line = 0  # the trace no longer matches the code
+        self.refresh_line_numbers()
+        self.mark_dirty()
+
+    def step_text_size(self, steps: int) -> None:
+        """Alt+= and Alt+-: Appearance's text size a step (10%) larger or smaller, for every
+        app, as the dialog's slider sets it."""
+        appearance = self.shell.appearance
+        size = round(appearance.text_scale + steps * 0.1, 2)
+        size = min(MAX_TEXT_SIZE, max(MIN_TEXT_SIZE, size))
+        if size == appearance.text_scale:
+            return
+        self.shell.save_appearance(replace(appearance, text_size=size))
+        self.apply_theme()
+
+    def open_shortcuts(self) -> None:
+        """CASSim > Keyboard shortcuts…: the table the keys and hover hints come from."""
+        show_shortcuts(
+            self.page,
+            [(s.shown, s.what) for s in shortcuts.SHORTCUTS],
+            shortcuts.NOTE,
+            dialog_width(self.page, 460),
+        )
 
     def cycle_number(self, _: ft.Event[ft.Button]) -> None:
         modes = ("approx", "auto", "exact")
@@ -2136,7 +2187,15 @@ window.CASSimTypingAids = function(editor, change) {
             self.symbol_button.disabled = python
             _safe_update(self.symbol_button)
 
-    async def run_code(self, _: ft.Event[ft.Button]) -> None:
+    async def run_code(self, _: ft.Event[ft.Button] | None) -> None:
+        if not self.tutorials.tapped("Run"):
+            return
+        try:
+            await self._run_code()
+        finally:
+            self.tutorials.ran()
+
+    async def _run_code(self) -> None:
         source = self.source()
         try:
             trace_source = (
@@ -2200,14 +2259,23 @@ window.CASSimTypingAids = function(editor, change) {
     def stop_code(self, _: ft.Event[ft.Button]) -> None:
         self.cancelled = True
 
+    def last_cursor(self) -> int:
+        """Where Last puts the trace: after its last step."""
+        return 0 if self.result is None else sum(s.kind != "halt" for s in self.result.steps)
+
     def to_start(self, _: ft.Event[ft.Button] | None) -> None:
+        if not self.tutorials.tapped("First"):
+            return
         self.cursor = 0
         self.update_trace()
+        self.tutorials.ran()
 
     def to_end(self, _: ft.Event[ft.Button] | None) -> None:
-        if self.result is not None:
-            self.cursor = len([step for step in self.result.steps if step.kind != "halt"])
+        if not self.tutorials.tapped("Last"):
+            return
+        self.cursor = self.last_cursor()
         self.update_trace()
+        self.tutorials.ran()
 
     def step_stops(self) -> list[int]:
         """Where Step stops: after each top-level row, with the lines of any call on it run
@@ -2215,13 +2283,51 @@ window.CASSimTypingAids = function(editor, change) {
         return [] if self.result is None else trace.step_over_stops(self.result)
 
     def step_back(self, _: ft.Event[ft.Button] | None) -> None:
+        if not self.tutorials.tapped("Back"):
+            return
         self.cursor = max((stop for stop in self.step_stops() if stop < self.cursor), default=0)
         self.update_trace()
+        self.tutorials.ran()
 
     def step_forward(self, _: ft.Event[ft.Button] | None) -> None:
+        if not self.tutorials.tapped("Step"):
+            return
         stops = self.step_stops()
         self.cursor = next((stop for stop in stops if stop > self.cursor), self.cursor)
         self.update_trace()
+        self.tutorials.ran()
+
+    # -- what a lesson does (`cassim.devices.pseudocode.ui.tutorials`) ---------------------------
+
+    def press(self, name: str) -> None:
+        """A button, by the name a lesson gives it (Show me and Back's replay)."""
+        moves: dict[str, Callable[[None], None]] = {
+            "Step": self.step_forward,
+            "Back": self.step_back,
+            "First": self.to_start,
+            "Last": self.to_end,
+            "Trace": self.cycle_trace_layout,
+        }
+        if name in moves:
+            moves[name](None)
+        elif name in ("Pseudocode", "Python"):
+            self.change_language(name.lower())
+
+    def set_lesson_source(self, text: str) -> None:
+        """A lesson's program in the editor, replacing what is there."""
+        self.set_source(text)
+
+    def load_lesson_program(self, program: str) -> None:
+        """An example a lesson loads, in the language showing."""
+        self.load_example(program, ask=False)
+
+    def dump_program(self) -> str:
+        """The student's program, put aside during a lesson."""
+        return self._dump(self.saved.name)
+
+    def restore_program(self, text: str) -> None:
+        """The student's program back after a lesson."""
+        self._load_saved(text, self.saved.name)
 
     def scrubbing(self, event: ft.Event[ft.Slider]) -> None:
         """While the slider is dragged only the count follows it: the table waits."""
@@ -2234,6 +2340,7 @@ window.CASSimTypingAids = function(editor, change) {
         reached = min(len(stops), max(0, round(event.control.value or 0)))
         self.cursor = stops[reached - 1] if reached else 0
         self.update_trace()
+        self.tutorials.changed()
 
     def variable_toggle(self, name: str) -> Callable[[ft.Event[ft.Checkbox]], None]:
         def toggle(event: ft.Event[ft.Checkbox]) -> None:
@@ -2923,7 +3030,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.shell.save_appearance(appearance)
             self.apply_theme()
 
-        appearance_dialog(self.page, self.shell.appearance, save, on_preview=self.apply_theme)
+        CodeAppearanceDialog(self.page, self.shell.appearance, save, on_preview=self.apply_theme)
 
 
 def mount(shell: Shell) -> CodeApp:
