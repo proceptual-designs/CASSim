@@ -21,6 +21,7 @@ from tests.devices.scientific.test_scientific_ui import started as scientific_st
 
 from cassim.app import cutout
 from cassim.app.cutout import CUTOUT_KEY, CUTOUT_LABEL, NO_INSETS, read_avoid
+from cassim.app.panes import TITLE_HEIGHT
 from cassim.app.shell import BrowserOffers, Shell
 from cassim.devices.nspire.ui.state import Mode
 from cassim.devices.pseudocode.ui.app import PAGE_MARGIN, CodeApp
@@ -188,3 +189,49 @@ def test_pseudocode_offers_it_and_keeps_clear_when_on() -> None:
         PAGE_MARGIN + inset for inset in SAFE
     )
     assert app.room_width() == 390 - SAFE[1] - SAFE[3]
+
+
+def test_pseudocode_opened_directly_keeps_clear_as_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The batch review of 2026-12-19: opened without Home, Pseudocode lays itself out before
+    the saved choice is read, so it lays itself out again once the appearance is loaded."""
+    shell = DummyShell()
+    shell.offers = INSTALLED  # ty: ignore[unresolved-attribute]
+    shell.page = SimpleNamespace(
+        width=390, height=844, padding=0, update=lambda: None, add=lambda *_: None
+    )
+
+    async def load_appearance() -> str:
+        shell.avoid_cutout = True  # the saved choice, read with the appearance
+        return ""
+
+    async def nothing(*_args: object) -> None:
+        return None
+
+    shell.load_appearance = load_appearance  # ty: ignore[unresolved-attribute]
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    monkeypatch.setattr(app, "load_editor_settings", nothing)
+    monkeypatch.setattr(app, "apply_theme", lambda *_: None)
+    monkeypatch.setattr(app, "arrange", lambda: None)
+    monkeypatch.setattr(app, "open_route", lambda: None)
+    monkeypatch.setattr(app.saved, "start", nothing)
+    monkeypatch.setattr(app.saved, "fresh", lambda: None)
+    asyncio.run(app.start())
+    assert shell.page.padding.top == PAGE_MARGIN + SAFE[0]
+    assert app.laid_out_insets == SAFE
+
+
+def test_the_pseudocode_editor_moves_with_its_scrolled_column() -> None:
+    """The batch review of 2026-12-19: CodeMirror lies over the page, so when the left column
+    scrolls (a phone on its side, the Console open) it moves up with it, and the part above
+    the column is cut off once the Code pane's title has gone."""
+    shell = DummyShell()
+    shell.page = SimpleNamespace(width=915, height=412, padding=0, update=lambda: None)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    host = SimpleNamespace(style=SimpleNamespace())
+    app.follow_scroll(host, 0.0)
+    assert (host.style.top, host.style.clipPath) == ("58.0px", "inset(0.0px 0 0 0)")
+    app.follow_scroll(host, 100.0)
+    assert host.style.top == "-42.0px"
+    assert host.style.clipPath == f"inset({100.0 - TITLE_HEIGHT}px 0 0 0)"
+    app.left_scrolled(cast("ft.OnScrollEvent", SimpleNamespace(pixels=30.0)))
+    assert app.left_scroll == 30.0  # kept for the next full placing (no editor here: no DOM)
