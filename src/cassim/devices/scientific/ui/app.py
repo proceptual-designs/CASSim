@@ -158,7 +158,8 @@ HANDHELD_BESIDE = 760.0  # px of window width from which Handheld view has the t
 # calculator and its tab start below it, so it covers neither the tab's Next key nor the box's
 # Hide button (2026-12-17 review)
 RESTORE_INSET = 6.0
-RESTORE_FOOT = RESTORE_INSET + 48.0
+RESTORE_SIZE = 48.0  # the restore button with its tap target
+RESTORE_FOOT = RESTORE_INSET + RESTORE_SIZE
 TAB_RISE = 6.0  # px the tab over the calculator sits above the box's top (`_draw_box`)
 
 
@@ -298,6 +299,8 @@ class ScientificApp:
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
         self.scale = 1.0
         self.menu_visible = True
+        self.badge_clear = 0.0  # how far the badge's label keeps left of the restore button
+        self.badge_room = ft.Container()
         self.panel_open = True
         # Computer, Tablet or Handheld (SDD-15 section 8.1); a phone follows its orientation,
         # and elsewhere the size picks until a view is chosen; Settings > Start in is kept
@@ -651,6 +654,17 @@ class ScientificApp:
         rows: list[ft.Control] = [self._top_block(inner)]
         rows.extend(self._key_row(row, inner) for row in layout.rows)
         subtitle = "TWO-LINE DISPLAY" if layout.linear else "NATURAL DISPLAY"
+        self.badge_room = ft.Container(
+            ft.Row(
+                [
+                    self.hint_button,
+                    ft.Text(subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub),
+                ],
+                spacing=2 * s,
+                tight=True,
+            ),
+            padding=ft.Padding.only(right=self.badge_clear),
+        )
 
         def title(text: str) -> ft.Text:
             return ft.Text(text, size=13 * s, weight=ft.FontWeight.BOLD, color=skin.badge)
@@ -671,16 +685,7 @@ class ScientificApp:
                     spacing=0,
                     tight=True,
                 ),
-                ft.Row(
-                    [
-                        self.hint_button,
-                        ft.Text(
-                            subtitle, size=9 * s, weight=ft.FontWeight.W_600, color=skin.badge_sub
-                        ),
-                    ],
-                    spacing=2 * s,
-                    tight=True,
-                ),
+                self.badge_room,
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -994,7 +999,11 @@ class ScientificApp:
         skin = self.skin
         state = self.state
         if lcd is self.lcd:
-            showing = state.menu_hint() is not None
+            # Not while the Tutorials box is over the calculator: its tab sits on the title's
+            # right end, and a short tab ("Tutorials", "Lesson complete") left the ⓘ peeking out
+            # beside it (Roadmap 0.4.2)
+            covered = self.over and self.panel_open
+            showing = state.menu_hint() is not None and not covered
             self.hint_text.size = 13 * s  # the title's size
             self.hint_text.color = self._legend_colours()[0]
             self.hint_text.style = ft.TextStyle(height=1.0)
@@ -1695,13 +1704,29 @@ class ScientificApp:
             self._place_over(page_w, page_h, phone=phone)
         else:
             self._place_panel(panel_w)
-        self.body.width = page_w - (4 if phone else 24)  # a wrapping row needs a width
+        self._size_body(page_w, phone=phone, side=side)
         self._phone_bar(phone=phone)
         if self.main_column.controls != [self.top_bar, self.content]:
             self.main_column.controls = [self.top_bar, self.content]
         if not self.fitted:
             self.refresh()
         _safe_update(self.root if reshaped else self.body)
+
+    def _size_body(self, page_w: float, *, phone: bool, side: bool) -> None:
+        """The body's width (a wrapping row needs one), and the calculator's label clear of the
+        restore button: with the menu bar hidden, the button that brings it back sits at the
+        page's top right, and a calculator alone in the page and wide enough to reach under it
+        (a phone) moves its "NATURAL DISPLAY" label left, clear of it (Roadmap 0.4.2)."""
+        self.body.width = page_w - (4 if phone else 24)
+        alone = not side and self.body.controls == [self.calculator_box.control]
+        clear = 0.0
+        if not self.menu_visible and alone:
+            label_right = (page_w - BASE_WIDTH * self.scale) / 2 + 14 * self.scale
+            clear = max(0.0, RESTORE_INSET + RESTORE_SIZE + 4 - label_right)
+        if clear != self.badge_clear:
+            self.badge_clear = clear
+            self.badge_room.padding = ft.Padding.only(right=clear)
+            _safe_update(self.badge_room)
 
     def _place_panel(self, width: float) -> None:
         """Tablet, and Handheld in a window wide enough: the tutorials beside the calculator,
@@ -2590,10 +2615,16 @@ class ScientificApp:
         return head, next_row, screen
 
     def _step_buttons(self) -> ft.Row:
+        """Back, Skip step, Restart and End; once the lesson is complete there is no step to
+        skip, so Skip step goes."""
+        complete = self.session is not None and self.session.is_complete
+        skip = (
+            [] if complete else [ft.TextButton("Skip step", on_click=lambda _: self.lesson_skip())]
+        )
         return ft.Row(
             [
                 ft.TextButton("Back", on_click=lambda _: self.lesson_back()),
-                ft.TextButton("Skip step", on_click=lambda _: self.lesson_skip()),
+                *skip,
                 ft.TextButton("Restart", on_click=lambda _: self.start_lesson()),
                 ft.TextButton("End", on_click=lambda _: self.stop_lesson()),
             ],
