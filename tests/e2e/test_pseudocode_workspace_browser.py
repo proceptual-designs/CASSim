@@ -69,8 +69,9 @@ def test_code_workspace_is_responsive_in_both_themes(
         expect(page.get_by_text("Symbols", exact=True)).to_be_attached()
         expect(page.get_by_text("Trace Table", exact=True)).to_be_attached()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        line_numbers = page.get_by_text(re.compile(r"^1\s+2\s+3"))
+        line_numbers = page.get_by_text("1", exact=True)  # a number per line, each its own
         expect(line_numbers).to_be_attached()
+        expect(page.get_by_text("3", exact=True)).to_be_attached()
         editor = page.locator("textarea").first.bounding_box()
         gutter = line_numbers.bounding_box()
         assert editor is not None
@@ -140,7 +141,7 @@ def test_mouse_clicks_reach_the_editor_and_checkboxes(browser: Browser, site) ->
 
         page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
         # The browser's text box is empty unless focused; Python's gutter shows the new line.
-        expect(page.get_by_text(re.compile(r"^1(\s+\d+)*\s+10$"))).to_be_attached()
+        expect(page.get_by_text("10", exact=True)).to_be_attached()  # a number per line
         expect(page.get_by_role("checkbox", name="a", exact=True)).not_to_be_checked()
     finally:
         context.close()
