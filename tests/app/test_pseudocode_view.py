@@ -1835,3 +1835,46 @@ def test_a_redrawn_trace_table_keeps_the_rows_it_draws_again() -> None:
     grid.build(columns, [["1", "0"], ["2", "5"]])
     assert grid.body.controls[0] is not first[0]
     assert len(grid.resize_controls["a"]) == 3  # the header and two cells, for a drag
+
+
+def test_a_changed_line_keeps_its_measured_height_until_a_new_one_comes() -> None:
+    """Code review, 2026-12-19: Flet reports a size only when it changes, so `x ← 1` edited
+    to `x ← 12` (as tall) brings no report; the line keeps its probe's height rather than
+    dropping to the 20 px estimate, and a line inserted above keeps every number in place."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width = 10.0
+    app.editor_width = EDITOR_SIDE_PADDING + 400
+    app.set_source("x ← 1\nprint x")
+    for probe, height in zip(app.line_probes.controls, (20.75, 20.0), strict=True):
+        probe.on_size_change(SimpleNamespace(width=400, height=height))  # ty: ignore[unresolved-attribute]
+    app.set_source("x ← 12\nprint x")
+    assert gutter(app) == [("1", 20.75), ("2", 20.0)]
+    app.set_source("x ← 12\nprint x\nprint x")  # a new line: its probe reports its first size
+    app.line_probes.controls[2].on_size_change(SimpleNamespace(width=400, height=20.0))  # ty: ignore[unresolved-attribute]
+    assert gutter(app) == [("1", 20.75), ("2", 20.0), ("3", 20.0)]
+
+
+def test_unchanged_lines_keep_their_coloured_spans() -> None:
+    """Code review, 2026-12-19: a keystroke sends Flet only the lines it changed, so typing
+    stays quick in a long program; a line seen twice gets spans of its own."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("x ← 1\nend if\nend if")
+    before = list(app.code_colours.spans or [])
+    app.set_source("x ← 1\nend if\nend if\nprint x")
+    after = list(app.code_colours.spans or [])
+    assert after[: len(before)] == before
+    assert all(a is b for a, b in zip(before, after, strict=False))
+    assert len({id(span) for span in after}) == len(after)  # no span is drawn twice
+
+
+def test_undoing_a_typing_aid_conversion_redraws_the_code() -> None:
+    """Code review, 2026-12-19: Ctrl+Z brings `<-` back, and the code in colour, which is
+    what shows, says so too."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("x ← 1")
+    app.typing_undo = ("x ← 1", "x <- 1")
+    event = SimpleNamespace(key="Z", shift=False, ctrl=True, alt=False, meta=False)
+    app.on_keyboard(event)  # ty: ignore[invalid-argument-type]
+    assert app.source() == "x <- 1"
+    shown = "".join(str(span.text) for span in app.code_colours.spans or [])
+    assert shown == "x <- 1"

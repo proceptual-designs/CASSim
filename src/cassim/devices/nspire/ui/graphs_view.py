@@ -293,7 +293,7 @@ class GraphsView:
                     ft.Text(
                         entry.error,
                         size=11 * scale,
-                        color=self.theme.error,
+                        color=self.theme.screen_error,
                         height=_ERROR_HEIGHT * scale,
                     )
                 )
@@ -342,7 +342,7 @@ class GraphsView:
                         ft.Checkbox(
                             value=entry.visible,
                             on_change=lambda _, name=entry.name: self._act("graphs_toggle", name),
-                            fill_color=self.theme.accent,
+                            fill_color=self.theme.screen_accent,
                             check_color=self.theme.screen_text,
                             visual_density=ft.VisualDensity.COMPACT,
                             semantics_label=f"Show {entry.name}",
@@ -373,7 +373,7 @@ class GraphsView:
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     height=function_height,
                 ),
-                border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.accent)),
+                border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.screen_accent)),
                 padding=ft.Padding.symmetric(horizontal=4 * scale),
             )
         )
@@ -459,7 +459,7 @@ class GraphsView:
                         ft.Checkbox(
                             value=entry.visible,
                             on_change=lambda _, name=entry.name: self._act("graphs_toggle", name),
-                            fill_color=self.theme.accent,
+                            fill_color=self.theme.screen_accent,
                             check_color=self.theme.screen_text,
                             visual_density=ft.VisualDensity.COMPACT,
                             semantics_label=f"Show {entry.name}",
@@ -469,7 +469,7 @@ class GraphsView:
                     spacing=2 * scale,
                     vertical_alignment=ft.CrossAxisAlignment.START,
                 ),
-                border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.accent)),
+                border=ft.Border(bottom=ft.BorderSide(2 * scale, self.theme.screen_accent)),
                 padding=ft.Padding.symmetric(horizontal=4 * scale),
             )
         )
@@ -566,7 +566,7 @@ class GraphsView:
             ft.Column(rows, spacing=0, tight=True),
             padding=ft.Padding.symmetric(horizontal=6 * scale, vertical=3 * scale),
             bgcolor=self.theme.screen,
-            border=ft.Border.all(1, self.theme.accent),
+            border=ft.Border.all(1, self.theme.screen_accent),
             border_radius=4 * scale,
         )
 
@@ -620,7 +620,7 @@ class GraphsView:
                 max=slider.maximum,
                 divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
                 width=width,
-                active_color=self.theme.accent,
+                active_color=self.theme.screen_accent,
                 # a value outside the range: no knob, drawn in the box's own colour (AE2)
                 thumb_color=None if slider.inside else self.theme.screen,
                 on_change=moving,
@@ -676,7 +676,7 @@ class GraphsView:
         """A minimized slider's `<` or `>`: a tap steps its value down or up (run 12, AE4)."""
         return ft.GestureDetector(
             ft.Container(
-                ft.Text("<" if way < 0 else ">", size=12 * scale, color=self.theme.accent),
+                ft.Text("<" if way < 0 else ">", size=12 * scale, color=self.theme.screen_accent),
                 padding=ft.Padding.symmetric(horizontal=4 * scale),
             ),
             on_tap=lambda _: self._act("graphs", f"slider_step:{name}:{way}"),

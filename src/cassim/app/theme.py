@@ -69,6 +69,11 @@ class Theme:
     pointer_fill: str = "#ffffff"  # the arrow the keypad's centre key moves
     pointer_edge: str = "#000000"
     on_error: str = "#ffffff"  # text on an error message's colour
+    # An error message and the accent (a cursor, a selected point, a focused box) drawn on a
+    # calculator's screen: the LCD colours by default, brighter on a matched dark or black
+    # screen, where `error` and `accent` were 2.5:1 (code review, 2026-12-19)
+    screen_error: str = "#b3261e"
+    screen_accent: str = "#2462a1"
     on_error_muted: str = "#ffd0cc"
     problem_text: str = "#ff8a80"  # what is wrong with a dialog's field
     # The same on an on-screen dialog (decision 0047), whose ground is `title_bar` in every
@@ -209,6 +214,8 @@ SCREEN_MATCHING: dict[str, dict[str, str]] = {
         "sheet_grid": "#4a525c",
         "sheet_header": "#2b3139",
         "sheet_edit": "#0f1216",
+        "screen_error": "#ff8a80",
+        "screen_accent": "#6ea8ff",
         **_BRIGHT_CURVES,
     },
     "Light": {
@@ -225,6 +232,8 @@ SCREEN_MATCHING: dict[str, dict[str, str]] = {
         "sheet_grid": "#808080",
         "sheet_header": "#1f1f1f",
         "sheet_edit": "#000000",
+        "screen_error": "#ff8a80",
+        "screen_accent": "#6ea8ff",
         **_BRIGHT_CURVES,
     },
 }
