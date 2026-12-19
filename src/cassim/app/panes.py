@@ -84,9 +84,12 @@ class BoxedPane:
                     alignment=ft.Alignment.CENTER,
                 )
             )
+        self.title_text = ft.Text(
+            title, weight=ft.FontWeight.BOLD, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS
+        )
         title_row = ft.Row(
             [
-                ft.Text(title, weight=ft.FontWeight.BOLD),
+                self.title_text,
                 *title_controls,
                 *([] if options.title_controls else [ft.Container(expand=True)]),
                 self.toggle_name,
@@ -116,6 +119,14 @@ class BoxedPane:
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
         self._draw()
+
+    def retitle(self, text: str) -> None:
+        """Show `text` as the title (the Code pane's program name); the buttons keep the name
+        the pane was made with."""
+        if self.title_text.value != text:
+            self.title_text.value = text
+            with contextlib.suppress(RuntimeError):  # not on a page yet
+                self.title_text.update()
 
     def _close_button(self, on_close: Callable[[], None] | None) -> list[ft.Control]:
         if on_close is None:

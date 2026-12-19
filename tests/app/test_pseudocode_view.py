@@ -45,6 +45,7 @@ from cassim.devices.pseudocode.ui.app import (
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
 from cassim.devices.pseudocode.ui.trace_grid import CONDITION_COLUMN_WIDTH, fit_width
+from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
 
@@ -1897,3 +1898,18 @@ def test_the_field_lays_out_its_text_as_the_code_in_colour_does() -> None:
     assert isinstance(padding, ft.Padding)
     assert isinstance(box, ft.Padding)
     assert (padding.left, padding.top) == (box.left, box.top)
+
+
+def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
+    """Simon, 2026-12-20: the name a program is saved under, `*` before it while it has
+    unsaved changes (as Noether's title bar), in the Code pane's title and the browser tab."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("x ← 1")
+    app.saved.remember(Current("Fib", app.saved.mark()))
+    assert app.editor_pane.title_text.value == "Code · Fib"
+    assert str(app.page.title).startswith("Fib – ")
+    app.fallback_editor.value = "x ← 2"  # typed
+    app.on_fallback_source(SimpleNamespace(control=app.fallback_editor))  # ty: ignore[invalid-argument-type]
+    assert app.editor_pane.title_text.value == "Code · *Fib"
+    app.new_program()
+    assert app.editor_pane.title_text.value == "Code · Untitled"

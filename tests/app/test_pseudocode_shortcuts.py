@@ -19,6 +19,8 @@ from cassim.devices.pseudocode.ui.app import CodeApp
 
 # A browser key event for each shortcut, as Flet reports it
 EVENTS = {
+    "open": ("O", {"ctrl": True}),
+    "save": ("S", {"ctrl": True}),
     "run": ("Enter", {"ctrl": True}),
     "step": ("Arrow Right", {"alt": True}),
     "back": ("Arrow Left", {"alt": True}),
@@ -167,3 +169,30 @@ def test_the_plain_arrows_are_left_to_the_code() -> None:
     app.on_keyboard(cast("ft.KeyboardEvent", event))
     assert moved == []
     assert shortcuts.hint("run", "Run") == "Run (Ctrl+Enter)"
+
+
+def test_ctrl_s_saves_and_ctrl_o_opens() -> None:
+    """Simon, 2026-12-20: Doc's standard keys. Ctrl+S saves a named program at once and asks
+    for a name otherwise; a key pressed while a dialog is open does nothing more."""
+    app, _ = started()
+    calls: list[str] = []
+    app.saved.save = lambda _=None: calls.append("save")  # ty: ignore[invalid-assignment]
+    app.saved.open = lambda _=None: calls.append("open")  # ty: ignore[invalid-assignment]
+    press(app, "save")
+    press(app, "open")
+    assert calls == ["save", "open"]
+    app.page._dialogs = SimpleNamespace(controls=[ft.AlertDialog(open=True)])  # ty: ignore[invalid-assignment]
+    press(app, "save")
+    assert calls == ["save", "open"]
+
+
+def test_the_doc_menu_shows_its_keys_in_computer_view_only() -> None:
+    """Simon, 2026-12-20: as a desktop app's menus do; a touch view has no keyboard to name."""
+    app, _ = started()
+    app.set_view("computer")
+    assert isinstance(app.save_item.trailing, ft.Text)
+    assert app.save_item.trailing.value == "Ctrl+S"
+    assert isinstance(app.open_item.trailing, ft.Text)
+    assert app.open_item.trailing.value == "Ctrl+O"
+    app.set_view("handheld")
+    assert app.save_item.trailing is None

@@ -78,6 +78,7 @@ from cassim.devices.pseudocode.ui.trace_grid import (
     fit_width,
 )
 from cassim.devices.pseudocode.ui.tutorials import Tutorials
+from cassim.doc.library import title
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.runtime.pseudocode import (
@@ -98,6 +99,7 @@ from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
 
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
+    from cassim.doc.library import Current
 
 
 HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
@@ -271,6 +273,15 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+class CodeDocuments(SavedDocuments):
+    """The saved programs, telling the app whenever the open program's link to them changes
+    (New, an example, an import, a lesson), not only on Save and Open, so its name shows."""
+
+    def remember(self, current: Current) -> None:
+        super().remember(current)
+        self.changed()
+
+
 class CodeApp:
     def __init__(self, shell: Shell) -> None:  # noqa: PLR0915
         self.shell = shell
@@ -282,11 +293,12 @@ class CodeApp:
         self.text_scale = 1.0
         shell.changed = self.on_bridge
         self.tutorials = Tutorials(self)  # CASSim > Tutorials (SDD-17)
-        self.saved = SavedDocuments(
+        self.saved = CodeDocuments(
             self.page,
             shell,
             dump=self._dump,
             load=self._load_saved,
+            changed=self.show_name,
             said=lambda text: shell.notice("Saved", text),
             noun="program",
         )
@@ -450,12 +462,15 @@ class CodeApp:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
         examples = self.build_examples_menu()
+        # Open and Save show their keys beside them in Computer view, as a desktop app's do
+        self.open_item = ft.MenuItemButton(content="Open…", on_click=self.saved.open)
+        self.save_item = ft.MenuItemButton(content="Save", on_click=self.saved.save)
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
             controls=[
                 ft.MenuItemButton(content="New", on_click=self.new_program),
-                ft.MenuItemButton(content="Open…", on_click=self.saved.open),
-                ft.MenuItemButton(content="Save", on_click=self.saved.save),
+                self.open_item,
+                self.save_item,
                 ft.MenuItemButton(content="Save as…", on_click=self.saved.save_as),
                 ft.Divider(height=1, thickness=1),
                 ft.MenuItemButton(content="Import file…", on_click=self.import_file),
@@ -465,6 +480,7 @@ class CodeApp:
                 examples,
             ],
         )
+        self.show_menu_keys()
         self.app_menu = ft.Row(
             [
                 ft.MenuBar(controls=[self.cassim_menu]),
@@ -703,7 +719,7 @@ class CodeApp:
         await self.load_editor_settings()
         self.view = starting_view(self.page.width, self.page.height, self.start_view)
         self.landscape = is_landscape(self.page.width, self.page.height)
-        self.page.title = f"{about.product_name()} Pseudocode & Python"
+        self.page.title = f"{about.product_name()} Pseudocode & Python"  # until the name shows
         self.apply_insets()
         self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
@@ -946,8 +962,23 @@ class CodeApp:
     def offers(self) -> BrowserOffers:
         return getattr(self.shell, "offers", None) or BrowserOffers()
 
+    def show_menu_keys(self) -> None:
+        """The Doc menu's shortcuts beside their items in Computer view; the touch views,
+        often without a keyboard, leave them out."""
+        if getattr(self, "save_item", None) is None:
+            return  # the Doc menu is made after the CASSim menu
+        for item, action in ((self.open_item, "open"), (self.save_item, "save")):
+            shown = shortcuts.BY_ACTION[action].shown
+            item.trailing = (
+                ft.Text(shown, size=12, color=self.theme.menu_hint)
+                if self.view == COMPUTER
+                else None
+            )
+            _safe_update(item)
+
     def refresh_cassim_menu(self) -> None:
         """The CASSim menu, shared with every app (SDD-15 section 4)."""
+        self.show_menu_keys()
         facts = AppMenu(
             home=getattr(self.shell, "home", None) is not None,
             views=STANDARD_VIEWS,
@@ -1658,7 +1689,22 @@ class CodeApp:
         await asyncio.sleep(0.05)
         await self.console_scroll.scroll_to(offset=-1, duration=100)
 
+    def show_name(self) -> None:
+        """The program's saved name in the Code pane's title and the browser tab, `*` before it
+        while there are unsaved changes (Simon, 2026-12-20; as Noether's title bar)."""
+        pane = getattr(self, "editor_pane", None)
+        if pane is None:
+            return  # still being built
+        name = title(self.saved.name, dirty=self.saved.dirty())
+        pane.retitle(f"Code · {name}")
+        page_title = f"{name} – {about.product_name()} Pseudocode & Python"
+        if getattr(self.page, "title", None) != page_title:
+            self.page.title = page_title
+            if hasattr(self.page, "update"):  # not in the tests' stand-in page
+                _safe_update(self.page)
+
     def mark_dirty(self) -> None:
+        self.show_name()
         if not self.dirty:
             self.dirty = True
             self.run_button.content = "Run *"
@@ -2111,8 +2157,17 @@ window.CASSimTypingAids = function(editor, change) {
                 self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
         action = shortcuts.BY_KEY.get(name or "")
+        if action in ("open", "save") and self.dialog_open():
+            return  # Ctrl+S in the Save as dialog is not a second Save
         if action is not None:
             self.shortcut(action)
+
+    def dialog_open(self) -> bool:
+        stack = getattr(self.page, "_dialogs", None)
+        return any(
+            getattr(dialog, "open", False) and not isinstance(dialog, ft.SnackBar)
+            for dialog in list(getattr(stack, "controls", []) or [])
+        )
 
     def shortcut(self, action: str) -> None:
         """A keyboard shortcut (`shortcuts.SHORTCUTS`): what its button or menu item does."""
@@ -2137,6 +2192,10 @@ window.CASSimTypingAids = function(editor, change) {
             self.console_pane.toggle_collapsed()
         elif action == "symbols":
             self.open_symbols()
+        elif action == "open":
+            self.saved.open()
+        elif action == "save":
+            self.saved.save()
         elif action in ("larger", "smaller"):
             self.step_text_size(1 if action == "larger" else -1)
 
