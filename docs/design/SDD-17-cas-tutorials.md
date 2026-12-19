@@ -276,6 +276,17 @@ Where a route is CASSim's reading and not yet the emulator's: Solve simultaneous
 
 Where a route is CASSim's reading and not yet the emulator's: the Main key does nothing while Stat Calculation's results show (CASSim's Stat Editor takes every key then), so the least-squares lesson closes them with EXE first; the Financial menu window's list and a page's buttons are judged; Amortization's boxes start empty [TBC]; dates are typed month first, the Financial Format's default; the Sequence sums use the a₁ type, as Σ on the Explicit tab starts at n = 0 in CASSim [TBC]; a Spreadsheet cell's check is the cell as shown, to six figures. The routes are rows CT53 to CT64 of `classpad-tutorials-check.md`.
 
+### 8.2a Pseudocode & Python (Simon, 2026-12-18)
+
+**Built (2026-12-19), a first slice:** two Getting started lessons (`devices/pseudocode/lessons.py`): Trace a loop (load an example, run it, step through the trace and back, and see it in the horizontal layout) and Write an algorithm, then see it in Python (type five lines, run them, translate to Python and back). The run and panel are `devices/pseudocode/ui/tutorials.py`, on the shared model and panel unchanged.
+
+- **Acts.** A Doc ▸ Examples item is a `Menu` by its path (`Doc`, `Examples`, `Intro`, `Loop`), resolved against `devices/pseudocode/examples.py`, which builds the menu too. A button is a `Tap` by its label: Run, Step, Back, First, Last, Trace (the trace layout), Pseudocode and Python. A line of code is a `Type`.
+- **The gate** is on those buttons, their keyboard shortcuts and the Examples menu. Typing in the code is never refused: a `Type` step is done when any line of the code reads as it asks, spaces aside and the typing aid's spellings (`<-`) read as their symbols, so the student may indent, space and spell it their own way. Other menus (New, Open, Import), the slider and the Console are not judged.
+- **Checks** (`Holds`, joined by ` and `): `ran`, `first`, `last`, `horizontal`, `vertical`, `pseudocode`, `python`, and `output:` with a line the Console shows (`output:15`).
+- **Start** is an empty Code pane in Pseudocode with the vertical trace. The student's program and trace layout are put aside and come back at End (their trace is not kept: Run again). There is nothing to glow: the panel's Next names the button, the menu item or the line to type.
+- **Layout.** Any view: beside the two columns when the window has 1,100 px of room, else over the code (section 3.3), tucking away when a button is pressed. Where the browser mounts CodeMirror (a local build on the page's own thread, not the published site), its editor is drawn above Flet's canvas and would cover the panel over the code.
+- **Not yet:** a teacher's own Pseudocode tutorial file (decision 0050), and checks on the trace table's cells.
+
 ### 8.3 Checking a route on the real software
 
 A route is the device's behaviour, so it should be the route the real calculator takes. Each lesson's keys are run once on the makers' software on Simon's machine (the `nspire-solver` and `classpad-solver` skills, from the emulator check lists in the evidence repository); `checked` records when. A lesson not yet checked is offered as it is, with no note to the student (section 14, item 5); an error found later is fixed then. Where CASSim's route differs from the device's because something is not built, the lesson is not written yet.

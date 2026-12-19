@@ -14,8 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from cassim.devices.pseudocode import wiki_samples
-from cassim.devices.pseudocode.ui import app as examples
+from cassim.devices.pseudocode import examples, wiki_samples
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, pseudocode_to_python
 
 PAGE = Path(__file__).resolve().parents[1] / "docs" / "wiki" / "Pseudocode-algorithms.md"

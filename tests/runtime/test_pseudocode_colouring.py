@@ -4,7 +4,7 @@ and its translation look the same."""
 
 import pytest
 
-from cassim.devices.pseudocode.ui import app as examples
+from cassim.devices.pseudocode import examples
 from cassim.runtime.pseudocode.colouring import KINDS, Line, colour
 from cassim.runtime.pseudocode.from_python import python_to_pseudocode
 from cassim.runtime.pseudocode.syntax import PRESETS

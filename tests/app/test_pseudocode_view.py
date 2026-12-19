@@ -13,21 +13,23 @@ import pytest
 from cassim.app.appearance import Appearance
 from cassim.app.sizes import starting_view
 from cassim.app.theme import DARK, HIGH_CONTRAST
-from cassim.devices.pseudocode.ui.app import (
+from cassim.devices.pseudocode.examples import (
     BISECTION,
     D4_SAMPLE_SPACE,
     DICE_MAX_STATS,
-    EDITOR_SETTINGS_KEY,
-    EDITOR_SIDE_PADDING,
-    EDITOR_TOP,
     EXAMPLE,
     GCD_LCM,
     LEFT_RIEMANN,
-    LINE_COLUMN_WIDTH,
     LINEAR,
-    OUTPUT_COLUMN_WIDTH,
     POLYNOMIAL_NEWTON,
     PRIME_SIEVE,
+)
+from cassim.devices.pseudocode.ui.app import (
+    EDITOR_SETTINGS_KEY,
+    EDITOR_SIDE_PADDING,
+    EDITOR_TOP,
+    LINE_COLUMN_WIDTH,
+    OUTPUT_COLUMN_WIDTH,
     ROW_HEIGHT,
     TOOLBAR_SPAN,
     TRACE_PASS_WINDOW,
@@ -73,6 +75,10 @@ class DummyShell:
 
     def write(self, key: str, text: str) -> None:
         """Storage is not kept here (StoringShell keeps it)."""
+
+    async def read(self, key: str) -> str | None:
+        """Nothing is stored here (StoringShell keeps it)."""
+        return None
 
     def confirm(self, title: str, message: str, action: str, accept: Any) -> None:
         """Say yes at once (Discard changes?, before an example replaces the program)."""
@@ -1527,8 +1533,7 @@ def test_examples_keep_their_names_in_python_and_use_the_recommended_comment() -
     """dialect.md section 14: the pseudocode and its Python use the same names, so none
     may be a Python builtin the translator has to rename; comments are `//` (the syntax
     page's recommended form)."""
-    from cassim.devices.pseudocode import wiki_samples  # noqa: PLC0415
-    from cassim.devices.pseudocode.ui import app as examples  # noqa: PLC0415
+    from cassim.devices.pseudocode import examples, wiki_samples  # noqa: PLC0415
     from cassim.runtime.pseudocode import pseudocode_to_python  # noqa: PLC0415
 
     for name in (
