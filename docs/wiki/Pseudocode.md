@@ -50,6 +50,10 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 - line numbers;
 - the **typing aid**, on by default. It turns `<-` into `←`, `<=` into `≤`, `\pi` into `π`, `x^2` into `x²` and so on, a moment after you stop typing.
 
+## Tutorials
+
+**CASSim ▸ Tutorials** opens the lessons beside the code (over it in a narrow window). **Trace a loop** loads an example, runs it and steps through its trace table in both layouts; **Write an algorithm, then see it in Python** has you type a short algorithm, run it, and translate it to Python and back. **Guide me** walks you through each step, **Show me** plays the lesson, and **Test me** sets a problem and checks your answer. Your own program is put aside during a lesson and comes back when it ends.
+
 ## Keyboard shortcuts
 
 **CASSim ▸ Keyboard shortcuts…** lists them, and hovering over a button shows its own. Ctrl+Enter runs the program; Alt+→ and Alt+← step forward and back through the trace, and Alt+Page Up and Alt+Page Down go to its first and last step (the plain arrows, Home and End move the cursor in the code). Alt+P switches between Pseudocode and Python, Alt+T changes the trace layout, Alt+C opens or closes the Console, Alt+S opens the symbols, Ctrl+/ comments out the lines selected (or puts them back), and Alt+= and Alt+− make the text larger or smaller.
