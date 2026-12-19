@@ -22,6 +22,8 @@ The **√π** button on the toolbar lists the symbols the pseudocode accepts (`�
 
 Switch the Code pane between **Pseudocode** and **Python** to see the translation. Comments on their own line are kept in both directions.
 
+The code is coloured as CASSim reads it: keywords, functions, numbers, text in quotes, comments and operators each have a colour, and the words the translation pairs up (such as `print`, `input` and `append`) have the same colour in both languages. A word that is not coloured as you expect may not be read the way you meant.
+
 ## Trace table
 
 The trace table records every change to a variable, in order, as a desk check would.

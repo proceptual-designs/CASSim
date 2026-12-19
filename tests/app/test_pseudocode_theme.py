@@ -14,7 +14,7 @@ import pytest
 from tests.app.test_pseudocode_view import DummyShell
 
 from cassim.app.appearance import Appearance
-from cassim.app.theme import THEME_NAMES, THEMES, Theme
+from cassim.app.theme import THEME_NAMES, THEMES, Theme, contrast
 from cassim.devices.pseudocode.ui.app import CodeApp
 
 
@@ -111,3 +111,36 @@ def test_a_live_switch_restyles_every_button() -> None:
 def test_the_light_theme_has_a_light_code_background() -> None:
     assert THEMES["Light"].code_background == "#ffffff"
     assert THEMES["Dark"].code_background == "#282a36"
+
+
+@pytest.mark.parametrize("name", THEME_NAMES)
+def test_the_code_is_drawn_in_colour_under_a_clear_field(name: str) -> None:
+    """Syntax colouring (Simon, 2026-12-19): the field's own text is clear, and under it the
+    code is drawn in the theme's code colours, again when the language changes."""
+    app = app_in(name)
+    theme = THEMES[name]
+    assert app.fallback_editor.text_style is not None
+    assert app.fallback_editor.text_style.color == ft.Colors.TRANSPARENT
+    app.fallback_editor.value = 'print "hi" // note'
+    app.refresh_line_numbers()
+    coloured = {span.text: span.style.color for span in app.code_colours.spans or [] if span.style}
+    assert coloured["print"] == theme.code_keyword
+    assert coloured['"hi"'] == theme.code_string
+    assert coloured["// note"] == theme.code_comment
+    app.language = "python"
+    app.fallback_editor.value = "def f(x):\n    return 2"
+    app.refresh_line_numbers()
+    coloured = {span.text: span.style.color for span in app.code_colours.spans or [] if span.style}
+    assert coloured["def"] == theme.code_keyword
+    assert coloured["f"] == theme.code_function
+    assert coloured["2"] == theme.code_number
+
+
+@pytest.mark.parametrize("name", THEME_NAMES)
+def test_the_code_colours_are_readable(name: str) -> None:
+    """Each kind of word shows on the page and on the trace's line band (4.5:1)."""
+    theme = THEMES[name]
+    for field in ("code_keyword", "code_function", "code_number", "code_string",
+                  "code_comment", "code_operator", "panel_text"):  # fmt: skip
+        for ground in (theme.background, theme.line_highlight):
+            assert contrast(getattr(theme, field), ground) >= 4.5, (field, ground)
