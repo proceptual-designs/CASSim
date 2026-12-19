@@ -21,6 +21,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -299,10 +300,17 @@ def test_pseudocode_on_a_phone_on_its_side_still_opens(
     page.on("console", lambda m: logs.append(m.text))
     page.goto(site[1] + "#/app/pseudocode", wait_until="load")
     expect(page.locator("flt-semantics-placeholder")).to_be_attached(timeout=150_000)
-    page.wait_for_timeout(8000)
-    image = shoot(page, "phone-landscape-pseudocode")
-    colours = image.getcolors(maxcolors=100_000)
-    assert colours is None or len(colours) > 20  # the workspace is drawn
+    # The workspace is drawn when the screenshot has many colours. Under load that takes longer
+    # than a fixed wait (a blank page failed local_ci on 2026-12-18), so look again until then.
+    end = time.monotonic() + 60
+    while True:
+        page.wait_for_timeout(1000)
+        image = shoot(page, "phone-landscape-pseudocode")
+        colours = image.getcolors(maxcolors=100_000)
+        drawn = colours is None or len(colours) > 20
+        if drawn or time.monotonic() > end:
+            break
+    assert drawn  # the workspace is drawn
     assert not [line for line in logs if "Traceback" in line]
     assert not errors
     context.close()

@@ -1,6 +1,8 @@
 # CASSim
 
-CASSim is a set of free calculator simulators for school maths, made for educational purposes. It runs in your browser on a laptop, Chromebook, tablet or phone. There is nothing to sign up for, and your work stays on your device. It has four apps:
+**CASSim is a simulator of CAS and other calculators, built on Python and SymPy.** [SymPy](https://www.sympy.org/), the open-source Python library for symbolic mathematics, does the algebra in the CAS apps: solving, factorising, calculus and simplifying.
+
+CASSim is free, for school maths and made for educational purposes. It runs in your browser on a laptop, Chromebook, tablet or phone. There is nothing to sign up for, and your work stays on your device. It has four apps:
 
 | App | What it is | Help |
 |---|---|---|
