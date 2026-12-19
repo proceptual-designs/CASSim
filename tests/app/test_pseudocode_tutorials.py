@@ -17,6 +17,7 @@ from cassim.device.lessons import Holds, Menu, Mode, Tap, Type
 from cassim.devices.pseudocode import lessons
 from cassim.devices.pseudocode.ui.app import CodeApp
 from cassim.devices.pseudocode.ui.tutorials import LessonRun
+from cassim.doc.library import Current
 
 
 class Shell(DummyShell):
@@ -199,3 +200,59 @@ def test_the_cassim_menu_turns_tutorials_on_beside_the_code_or_over_it() -> None
     assert isinstance(narrow.root.controls[1], ft.Stack)
     narrow.cassim_action("panel:tutorials")
     assert not narrow.tutorials.on
+
+
+def test_a_lesson_puts_aside_the_saved_programs_name_too() -> None:
+    """Code review, 2026-12-19: during a lesson Save asks for a name rather than writing the
+    lesson's code over the student's saved program, and at End the program is that saved
+    program again, not Untitled."""
+    app = started()
+    app.set_source("x ← 42")
+    app.saved.remember(Current("Fib", "mark"))
+    opened(app, lessons.TRACE_A_LOOP)
+    assert app.saved.current == Current(None, "")
+    app.tutorials.stop()
+    assert app.saved.current == Current("Fib", "mark")
+    assert app.source() == "x ← 42"
+
+
+def test_back_on_a_phone_tucks_the_lesson_box_over_the_code() -> None:
+    """SDD-15 section 8.5 (code review, 2026-12-19): Back slides the box over the code out to
+    its tab, as Scientific's does; then Back goes on to Home."""
+    app = started(width=800)
+    app.cassim_action("panel:tutorials")
+    frame = app.tutorials.frame
+    assert not frame.beside
+    assert frame.revealed
+    assert app.close_topmost()
+    assert not frame.revealed
+    assert not app.close_topmost()
+    wide = started()
+    wide.cassim_action("panel:tutorials")
+    assert not wide.close_topmost()  # beside the code it covers nothing
+
+
+def test_leaving_the_app_ends_the_lesson_and_its_playback() -> None:
+    """Code review, 2026-12-19: CASSim > Home mid-lesson stops Show me (its task sees a newer
+    token) and brings the student's program back before the app goes."""
+    app = started()
+    app.set_source("x ← 42")
+    opened(app, lessons.TRACE_A_LOOP, Mode.SHOW)
+    token = app.tutorials.playing
+    app.unmount()
+    assert app.tutorials.playing > token
+    assert app.tutorials.run is None
+    assert app.source() == "x ← 42"
+
+
+def test_the_splitter_keeps_the_columns_beside_the_lesson_box() -> None:
+    """Code review, 2026-12-19: a drag works from the columns' width after the Tutorials box
+    beside them, as the layout does, so the left column does not jump wider."""
+    app = started(width=1500)
+    app.cassim_action("panel:tutorials")
+    assert app.tutorials.frame.beside
+    host = app.left_host
+    assert host is not None
+    before = host.width
+    app.resize_columns(SimpleNamespace(global_delta=SimpleNamespace(x=0.0)))  # ty: ignore[invalid-argument-type]
+    assert host.width == pytest.approx(before)

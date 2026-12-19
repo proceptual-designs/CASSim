@@ -37,6 +37,7 @@ from cassim.devices.pseudocode.typing_aids import convert_region
 
 if TYPE_CHECKING:
     from cassim.devices.pseudocode.ui.app import CodeApp
+    from cassim.doc.library import Current
 
 PROGRESS_KEY = "tutorials"  # under this app's own storage prefix
 BESIDE_MIN = 1100  # px of room from which the panel sits beside the code columns
@@ -207,6 +208,9 @@ class Tutorials:
         self.shown = panel.Shown(lessons.LESSONS, Progress())
         self.run: LessonRun | None = None
         self.stash: str | None = None  # the student's program, during a lesson
+        # and its place in the saved programs: during a lesson Save asks for a name rather than
+        # writing the lesson's code over it (code review, 2026-12-19)
+        self.stash_current: Current | None = None
         self.stash_trace = "vertical"
         self.playing = 0  # bumped to stop a Show me playback
         self.frame = panel.Frame(on_resized=self.app.arrange)
@@ -388,6 +392,8 @@ class Tutorials:
         app = self.app
         self.stash = app.dump_program()
         self.stash_trace = app.trace_mode
+        self.stash_current = app.saved.current
+        app.saved.unsaved()
         self.shown.progress.lesson = lesson.id
         self.shown.feedback = ""
         self._open(lesson)
@@ -405,9 +411,12 @@ class Tutorials:
         self.shown.session = None
         self.shown.feedback = ""
         stash, self.stash = self.stash, None
+        current, self.stash_current = self.stash_current, None
         if stash is not None:
             app.restore_program(stash)
             app.change_trace_layout(self.stash_trace)
+        if current is not None:
+            app.saved.remember(current)
         self.draw()
 
     def _finished(self) -> None:

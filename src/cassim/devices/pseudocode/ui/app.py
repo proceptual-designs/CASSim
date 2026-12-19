@@ -132,6 +132,7 @@ EDITOR_SIDE_PADDING = 24
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
+SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
 
@@ -388,7 +389,16 @@ class CodeApp:
         # as it wraps the editor, so its height gives the line's rows (the estimate from
         # character widths is only the fallback until it is measured).
         self.line_probes = ft.Column([], spacing=0, tight=True)
-        self.measured_heights: dict[tuple[str, float], float] = {}
+        # Each probe's height as Flutter last reported it (0: not yet). Flet reports a size only
+        # when it changes, so a probe given new text that draws as tall keeps its height, and
+        # forgetting it would leave the line at the 20 px estimate (code review, 2026-12-19).
+        self.probe_heights: list[float] = []
+        self.columns_width = 0.0  # the two columns' width, after the Tutorials box beside them
+        # Each coloured line's spans, by its pieces and whether a line break comes first
+        self.line_spans: dict[
+            tuple[tuple[tuple[str, Kind], ...], bool], list[list[ft.TextSpan]]
+        ] = {}
+        self.spans_theme: object = None  # the theme the cached spans were coloured in
         self.sample_column = ft.Column(
             [
                 ft.Container(self.code_sample, on_size_change=self.measured_sample("code")),
@@ -719,13 +729,26 @@ class CodeApp:
         if self.cm is not None:
             return  # CodeMirror colours its own code
         source = str(self.fallback_editor.value or "") if source is None else source
+        if self.theme != self.spans_theme or len(self.line_spans) > SPAN_CACHE_LIMIT:
+            self.line_spans.clear()
+            self.spans_theme = self.theme
         spans: list[ft.TextSpan] = []
+        seen: dict[tuple[tuple[tuple[str, Kind], ...], bool], int] = {}
         for number, line in enumerate(colour(source, self.language)):
-            if number:
-                spans.append(ft.TextSpan("\n"))
-            spans.extend(
-                ft.TextSpan(text, ft.TextStyle(color=self.colour_of(kind))) for text, kind in line
-            )
+            # An unchanged line keeps its span objects, so Flet sends only the changed lines
+            # on a keystroke, not the whole program (code review, 2026-12-19); a line seen
+            # twice (two `end if`) has spans of its own for each time
+            key = (tuple(line), number > 0)
+            times = seen[key] = seen.get(key, 0) + 1
+            kept = self.line_spans.setdefault(key, [])
+            if len(kept) < times:
+                fresh = [ft.TextSpan("\n")] if number else []
+                fresh += [
+                    ft.TextSpan(text, ft.TextStyle(color=self.colour_of(kind)))
+                    for text, kind in line
+                ]
+                kept.append(fresh)
+            spans.extend(kept[times - 1])
         self.code_colours.spans = spans
         self.code_colours.style = self.editor_text_style()
         self.fallback_editor.cursor_color = self.theme.panel_text
@@ -809,7 +832,6 @@ class CodeApp:
         for sample in (self.code_sample, self.symbol_sample, *self.char_samples.values()):
             sample.style = self.editor_text_style()  # re-measured in the new font
             _safe_update(sample)
-        self.measured_heights.clear()
         for probe in self.line_probes.controls:
             text = cast("ft.Container", probe).content
             if isinstance(text, ft.Text):
@@ -828,13 +850,17 @@ class CodeApp:
     def close_topmost(self) -> bool:
         """Back on a phone (SDD-15 section 8.5): the call window opened last closes, as its
         close button does. Dialogs (the √π palette, Settings) and menus are the shell's to
-        close first. False when no call window is open."""
+        close first. Then the Tutorials box over the code slides out to its tab. False when
+        neither is open, and Back goes on to Home."""
         if not self.call_windows:
-            return False
+            return self.tutorials.on and self.tutorials.frame.tuck()
         self.call_windows[-1].close()  # its `on_close` takes it off the list
         return True
 
     def unmount(self) -> None:
+        # A lesson ends: Show me stops, and the student's program comes back before the app
+        # goes (code review, 2026-12-19)
+        self.tutorials.stop()
         if self.cm is not None:
             import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
 
@@ -1213,12 +1239,16 @@ class CodeApp:
 
         return measured
 
-    def line_height(self, line: str) -> float:
-        """How tall the editor draws `line`, in pixels: as its probe measured it (Flutter's own
-        wrapping and line heights), else estimated from character widths and 20 px rows."""
-        width = self.text_width()
-        measured = self.measured_heights.get((line, width))
-        return measured or wrapped_rows(line, width, self.char_width) * self.row_height
+    def line_height(self, index: int, line: str) -> float:
+        """How tall the editor draws `line`, source line `index` (from 0), in pixels: as its
+        probe was last measured (Flutter's own wrapping and line heights), else estimated from
+        character widths and 20 px rows."""
+        probes = self.line_probes.controls
+        if index < len(probes) and index < len(self.probe_heights):
+            probe = cast("ft.Container", probes[index])
+            if cast("ft.Text", probe.content).value == line and self.probe_heights[index]:
+                return self.probe_heights[index]
+        return wrapped_rows(line, self.text_width(), self.char_width) * self.row_height
 
     def probe_lines(self, source: str) -> None:
         """Give each code line a hidden copy at the editor's text width to be measured."""
@@ -1229,33 +1259,28 @@ class CodeApp:
         probes = self.line_probes.controls
         changed = len(probes) != len(lines)
         del probes[len(lines) :]
+        del self.probe_heights[len(lines) :]
         for index, line in enumerate(lines):
             if index == len(probes):
-                text = ft.Text(line, style=self.editor_text_style())
-                probe = ft.Container(text, width=width)
-                probe.on_size_change = self.measured_line(probe, text)
+                probe = ft.Container(ft.Text(line, style=self.editor_text_style()), width=width)
+                probe.on_size_change = self.measured_line(index)
                 probes.append(probe)
+                self.probe_heights.append(0.0)
                 changed = True
                 continue
             probe = cast("ft.Container", probes[index])
             text = cast("ft.Text", probe.content)
             if text.value != line or probe.width != width:
-                # Forget both lines' measurements: a size report can arrive late, for the old
-                # text, and be filed under the new one; this way a wrong count lasts only
-                # until the line changes again, and an unmeasured line uses the estimate.
-                self.measured_heights.pop((str(text.value or ""), float(probe.width or 0)), None)
-                self.measured_heights.pop((line, width), None)
+                # Its height is kept: a new size is reported if the new text changes it
                 text.value, probe.width, changed = line, width, True
         if changed:
             _safe_update(self.line_probes)
 
-    def measured_line(
-        self, probe: ft.Container, text: ft.Text
-    ) -> Callable[[ft.LayoutSizeChangeEvent], None]:
+    def measured_line(self, index: int) -> Callable[[ft.LayoutSizeChangeEvent], None]:
         def measured(event: ft.LayoutSizeChangeEvent) -> None:
-            key = (str(text.value or ""), float(probe.width or 0))
-            if event.height > 0 and self.measured_heights.get(key) != event.height:
-                self.measured_heights[key] = event.height
+            heights = self.probe_heights
+            if index < len(heights) and event.height > 0 and heights[index] != event.height:
+                heights[index] = event.height
                 self.draw_line_numbers()
 
         return measured
@@ -1266,7 +1291,7 @@ class CodeApp:
         boxes = self.line_number_gutter.controls
         del boxes[len(lines) :]
         for index, line in enumerate(lines):
-            height = self.line_height(line)
+            height = self.line_height(index, line)
             if index == len(boxes):
                 number = ft.Text(
                     str(index + 1),
@@ -1300,8 +1325,9 @@ class CodeApp:
         if not 1 <= line <= len(lines):
             self.line_band.visible = False
         else:
-            self.line_band.top = EDITOR_TOP + sum(map(self.line_height, lines[: line - 1]))
-            self.line_band.height = self.line_height(lines[line - 1])
+            above = sum(self.line_height(i, text) for i, text in enumerate(lines[: line - 1]))
+            self.line_band.top = EDITOR_TOP + above
+            self.line_band.height = self.line_height(line - 1, lines[line - 1])
             self.line_band.visible = True
         _safe_update(self.line_band)
 
@@ -1825,7 +1851,8 @@ window.CASSimTypingAids = function(editor, change) {
         if self.stacked(width):
             host.style.width = f"{max(1, width - 32)}px"
         else:
-            host.style.width = f"{max(1, (width - 28) * self.column_split - 20)}px"
+            columns = self.columns_width or width
+            host.style.width = f"{max(1, (columns - 28) * self.column_split - 20)}px"
         host.style.height = f"{max(120, editor_height)}px"
         if self.cm is not None:
             self.cm.refresh()
@@ -1893,6 +1920,7 @@ window.CASSimTypingAids = function(editor, change) {
         if stacked:
             body = ft.Column([left, right], scroll=ft.ScrollMode.AUTO, expand=True, spacing=8)
         else:
+            self.columns_width = width
             available = max(640, width - 28)
             self.left_host = ft.Container(
                 left,
@@ -2027,7 +2055,7 @@ window.CASSimTypingAids = function(editor, change) {
     def resize_columns(self, event: ft.DragUpdateEvent) -> None:
         if event.global_delta is None or self.left_host is None:
             return
-        width = max(640, self.room_width() - 28)
+        width = max(640, (self.columns_width or self.room_width()) - 28)
         self.column_split = min(
             0.72,
             max(0.28, self.column_split + event.global_delta.x / width),
@@ -2054,10 +2082,11 @@ window.CASSimTypingAids = function(editor, change) {
             converted, original = self.typing_undo
             if self.source() == converted:
                 self.fallback_editor.value = original
-                self.fallback_editor.update()
+                _safe_update(self.fallback_editor)
                 self.current_source = original
                 self.typing_undo = None
                 self.mark_dirty()
+                self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
         action = shortcuts.BY_KEY.get(name or "")
         if action is not None:
