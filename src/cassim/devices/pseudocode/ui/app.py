@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 import flet as ft
 
 from cassim.app import about, cutout
-from cassim.app.appearance import Appearance, appearance_dialog
+from cassim.app.appearance import Appearance, CodeAppearanceDialog
 from cassim.app.cassim_menu import STANDARD_VIEWS, VIEW_SHORTCUTS, AppMenu, fill_cassim_menu
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
@@ -2900,7 +2900,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.shell.save_appearance(appearance)
             self.apply_theme()
 
-        appearance_dialog(self.page, self.shell.appearance, save, on_preview=self.apply_theme)
+        CodeAppearanceDialog(self.page, self.shell.appearance, save, on_preview=self.apply_theme)
 
 
 def mount(shell: Shell) -> CodeApp:
