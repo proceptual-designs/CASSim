@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import shutil
 import urllib.error
 from email.message import Message
 from io import BytesIO
@@ -15,6 +16,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from tools import publish
 
 from cassim import bundle as repo_bundle
+from cassim.app.about import BETA_MARK
 from cassim.app.home import APP_GLYPHS, HOME_FONT
 
 
@@ -293,6 +295,30 @@ def test_homes_letters_are_in_a_font_loaded_before_the_first_frame(tmp_path: Pat
     cmap = TTFont(font).getBestCmap() or {}
     assert all(ord(letter) in cmap for letter in APP_GLYPHS.values())
     assert font.stat().st_size < 20_000  # the letters, not the 600 kB font
+
+
+def test_the_beta_mark_is_copied_into_the_text_font(tmp_path: Path) -> None:
+    """Simon, 2026-12-19: the beta mark after CASSim showed as a box until a fallback font
+    came. The build copies its glyph into Roboto, which Flutter loads before the first frame,
+    scaled to Roboto's units; a second run leaves it as it is."""
+    fonts = tmp_path / "assets" / "fonts"
+    fonts.mkdir(parents=True)
+    roboto = fonts / "roboto.woff2"
+    flet_web = pytest.importorskip("flet_web", reason="Roboto comes with flet-web (web group)")
+    shutil.copyfile(
+        Path(flet_web.__file__).parent / "web" / "assets" / "fonts" / roboto.name, roboto
+    )
+    code = ord(BETA_MARK)
+    assert code not in (TTFont(roboto).getBestCmap() or {})
+    publish.add_beta_glyph(tmp_path)
+    font = TTFont(roboto)
+    name = (font.getBestCmap() or {})[code]
+    width, _ = font["hmtx"][name]
+    zero, _ = font["hmtx"][(font.getBestCmap() or {})[ord("0")]]
+    assert 0.5 * zero < width < 1.5 * zero  # in Roboto's units, not Noto's
+    before = roboto.read_bytes()
+    publish.add_beta_glyph(tmp_path)
+    assert roboto.read_bytes() == before
 
 
 def test_unused_rive_initializer_is_removed_or_build_fails(
