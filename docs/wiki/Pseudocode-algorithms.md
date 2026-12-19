@@ -138,7 +138,7 @@ The factorial n! = 1 × 2 × 3 × … × n counts the ways to arrange n differen
    1. Multiply the product by k.
 3. The product is n!.
 
-**Test case:** 5! = 120, 10! = 3628800 and 20! = 2432902008176640000.
+**Test cases:** 5! = 120, 10! = 3628800 and 20! = 2432902008176640000.
 
 **Starter:**
 
@@ -154,7 +154,9 @@ end
 print factorial(5)
 ```
 
-**Extension:** write it again without a loop, using n! = n × (n − 1)! and 0! = 1 (a function that calls itself).
+**Extension:** write it again without a loop, using the recurrence rule n! = n × (n − 1)! and base case 0! = 1.
+
+You need to write a function that calls itself.
 
 ### Collatz sequence (exercise)
 
