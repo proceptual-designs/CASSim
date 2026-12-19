@@ -108,7 +108,7 @@ One dialog, built in the shell. It opens from CASSim ▸ Appearance… everywher
 2. **The app's own look**, if it has one: Scientific's Calculator model drop-down, supplied by the app.
 3. **Text size:** a slider from 50% to 200% in steps of 5%, its percent beside it (section 7.4); to 150% in the calculators, with the note "Calculators show up to 150%." under it. The app is drawn again at the new size when the slider is let go.
 4. **Calculator screen:** a segmented choice, Match the theme | Like the calculator (section 7.5). Pseudocode & Python, which has no calculator screen, shows it greyed with the note "Calculators only." (`CodeAppearanceDialog`).
-5. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
+5. **Customise colours:** the Nspire's editor for each token (a swatch, a `#RRGGBB` box, the error "Use #RRGGBB"). It is folded away by default and available in every app. A colour chosen or typed previews at once. An app with a few colours of its own lists them in a folded section above it instead (Pseudocode & Python's **Code colours**, `CodeAppearanceDialog.own_colours`; Simon, 2026-12-20). Changes are saved per preset. Theme files to import and export (FR-THEME-002) attach here later.
 6. **Buttons:** [Reset preset] on the left; [Cancel] [Save] on the right (section 9.1). Changes preview live, and Cancel puts the previous look back.
 
 ### 7.4 Text size (Simon, 2026-12-18)

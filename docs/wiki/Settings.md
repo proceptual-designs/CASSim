@@ -63,7 +63,7 @@ The choice is shared by every CASSim app in this browser and takes effect as soo
 
 **Calculator screen** chooses how the calculators' screens look in Noether, Cauchy and Scientific. **Match the theme**, the default, draws them in the theme's colours: dark in Dark, white in Light and black in High contrast. **Like the calculator** keeps the light screen of the real calculator. Pseudocode & Python has no calculator screen, so the choice is greyed there.
 
-Open **Customise colours** to change single colours: tap a colour swatch to choose from the palette, or enter a six-digit `#RRGGBB` value. Edits are remembered separately for each preset on this device. **Reset preset** restores the selected preset's defaults; **Cancel** discards the edits made in that dialog. Custom colours can reduce contrast, so check that text and controls remain easy to see.
+Open **Customise colours** to change single colours: tap a colour swatch to choose from the palette, or enter a six-digit `#RRGGBB` value. Each change shows in the app at once. In Pseudocode & Python, **Code colours** above it has just the code's colours: keywords, functions, numbers, strings, comments and operators. Edits are remembered separately for each preset on this device. **Reset preset** restores the selected preset's defaults; **Cancel** discards the edits made in that dialog. Custom colours can reduce contrast, so check that text and controls remain easy to see.
 
 ## About
 
