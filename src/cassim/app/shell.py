@@ -183,6 +183,8 @@ def about_dialog(page: ft.Page) -> None:
     notices = [ft.Text(f"{n.name} ({n.licence}): {n.use}", size=12) for n in about.notices()]
     body = ft.Column(
         [
+            ft.Text(about.SUMMARY, weight=ft.FontWeight.BOLD),
+            ft.Text(about.BUILT_ON),
             ft.Text(about.edition(), selectable=True, weight=ft.FontWeight.BOLD),
             ft.Text(about.DISCLAIMER),
             heading("Privacy"),
