@@ -11,7 +11,7 @@ import pytest
 from tests.app.test_pseudocode_view import DummyShell
 
 from cassim.app.appearance import Appearance
-from cassim.app.cassim_menu import VIEW_SHORTCUTS
+from cassim.app.cassim_menu import VIEW_SHORTCUTS, item_label
 from cassim.app.keyboard import key_name
 from cassim.devices.pseudocode import shortcuts
 from cassim.devices.pseudocode.shortcuts import BY_ACTION, BY_KEY, SHORTCUTS, toggle_comment
@@ -21,6 +21,7 @@ from cassim.devices.pseudocode.ui.app import CodeApp
 EVENTS = {
     "open": ("O", {"ctrl": True}),
     "save": ("S", {"ctrl": True}),
+    "help": ("F1", {}),
     "run": ("Enter", {"ctrl": True}),
     "step": ("Arrow Right", {"alt": True}),
     "back": ("Arrow Left", {"alt": True}),
@@ -190,9 +191,13 @@ def test_the_doc_menu_shows_its_keys_in_computer_view_only() -> None:
     """Simon, 2026-12-20: as a desktop app's menus do; a touch view has no keyboard to name."""
     app, _ = started()
     app.set_view("computer")
-    assert isinstance(app.save_item.trailing, ft.Text)
-    assert app.save_item.trailing.value == "Ctrl+S"
-    assert isinstance(app.open_item.trailing, ft.Text)
-    assert app.open_item.trailing.value == "Ctrl+O"
+    for item, label, key in ((app.save_item, "Save", "Ctrl+S"), (app.open_item, "Open…", "Ctrl+O")):
+        assert item_label(item) == label
+        assert isinstance(item.content, ft.Row)
+        assert cast("ft.Text", item.content.controls[1]).value == key
+    keyed = [c for c in app.cassim_menu.controls if isinstance(c, ft.MenuItemButton)]
+    assert any(isinstance(c.content, ft.Row) for c in keyed)  # Alt+Shift+C, F1
     app.set_view("handheld")
-    assert app.save_item.trailing is None
+    assert app.save_item.content == "Save"
+    keyed = [c for c in app.cassim_menu.controls if isinstance(c, ft.MenuItemButton)]
+    assert not any(isinstance(c.content, ft.Row) for c in keyed)

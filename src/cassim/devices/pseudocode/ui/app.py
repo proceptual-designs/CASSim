@@ -28,6 +28,8 @@ from cassim.app.cassim_menu import (
     AppMenu,
     Panel,
     fill_cassim_menu,
+    label_width,
+    with_key,
 )
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
@@ -134,6 +136,8 @@ EDITOR_SIDE_PADDING = 19
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
+# The Doc menu's item labels, for the column its shortcuts line up in
+DOC_LABELS = ("New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…")
 SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
@@ -967,13 +971,16 @@ class CodeApp:
         often without a keyboard, leave them out."""
         if getattr(self, "save_item", None) is None:
             return  # the Doc menu is made after the CASSim menu
-        for item, action in ((self.open_item, "open"), (self.save_item, "save")):
-            shown = shortcuts.BY_ACTION[action].shown
-            item.trailing = (
-                ft.Text(shown, size=12, color=self.theme.menu_hint)
-                if self.view == COMPUTER
-                else None
-            )
+        named = self.view == COMPUTER
+        width = label_width(DOC_LABELS)
+        for item, action, label in (
+            (self.open_item, "open", "Open…"),
+            (self.save_item, "save", "Save"),
+        ):
+            if isinstance(item.content, ft.Row) == named:
+                continue  # as it is; new controls each time would be sent each time
+            key = shortcuts.BY_ACTION[action].shown
+            item.content = with_key(label, key, width, self.theme) if named else label
             _safe_update(item)
 
     def refresh_cassim_menu(self) -> None:
@@ -987,6 +994,8 @@ class CodeApp:
             avoid_cutout=cutout.avoiding(self.shell),
             shortcuts=True,
             panels=(Panel("tutorials", "Tutorials", shown=self.tutorials.on),),
+            keys=self.view == COMPUTER,  # a touch view, often with no keyboard, names none
+            help_key=True,
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -1945,6 +1954,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.follow_scroll(host, self.left_scroll)
 
     def arrange(self) -> None:
+        self.show_menu_keys()  # the view may have changed: Computer view names the keys
         width = self.room_width()
         stacked = self.stacked(width)
         lesson = self.tutorials
@@ -2192,6 +2202,8 @@ window.CASSimTypingAids = function(editor, change) {
             self.console_pane.toggle_collapsed()
         elif action == "symbols":
             self.open_symbols()
+        elif action == "help":
+            self.cassim_action("help")
         elif action == "open":
             self.saved.open()
         elif action == "save":

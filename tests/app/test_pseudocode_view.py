@@ -11,6 +11,7 @@ import flet as ft
 import pytest
 
 from cassim.app.appearance import Appearance
+from cassim.app.cassim_menu import item_label
 from cassim.app.sizes import starting_view
 from cassim.app.theme import DARK, HIGH_CONTRAST
 from cassim.devices.pseudocode.examples import (
@@ -962,7 +963,11 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
     shell = StoringShell()
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     labels = [
-        "|" if isinstance(item, ft.Divider) else str(getattr(item, "content", ""))
+        "|"
+        if isinstance(item, ft.Divider)
+        else item_label(item)
+        if isinstance(item, ft.MenuItemButton)
+        else str(getattr(item, "content", ""))
         for item in app.doc_menu.controls
     ]
     assert labels[:9] == [

@@ -292,7 +292,7 @@ Upright, and on a computer or tablet, the run controls stay at the head of the r
 | A dialog's title matches the item that opened it | Settings… opens "Settings" | Handheld Setup… opens "System Settings" |
 | A command CASSim does not do yet | Greyed, with the hint "Not in CASSim yet" | Hidden |
 | Shortcuts: each key capitalised, joined with + | Ctrl+O, Alt+Shift+C | ctrl+O |
-| Menu hints: a keyboard shortcut sits beside its item; any other hint (a command's syntax, "Not in CASSim yet") goes in the line under the menu for the highlighted item, in every view | Normal Pdf… with normPdf(XVal,μ,σ) under the menu | the syntax beside each item, widening the menu past the screen |
+| Menu hints: a keyboard shortcut sits beside its item, in the hint colour, the keys of a menu in one column (`cassim_menu.with_key`: Flet 1.0.5 draws no `MenuItemButton.trailing`, so they had never shown until 2026-12-20); an app may name them only in Computer view (`AppMenu.keys`, Pseudocode) and names F1 by Help only where F1 opens it (`AppMenu.help_key`); any other hint (a command's syntax, "Not in CASSim yet") goes in the line under the menu for the highlighted item, in every view | Normal Pdf… with normPdf(XVal,μ,σ) under the menu | the syntax beside each item, widening the menu past the screen |
 | A menu drawn on a calculator's own screen (Scientific's SETUP, FSE, TAB…) is explained by an ⓘ beside the calculator's name while it is open, which opens the notice dialog (2026-12-13) | ⓘ, then "Norm 1 and Norm 2 both show…" | the explanation written on the calculator's screen |
 | The product name comes from `about.product_name()` | About CASSimᵝ… on the testing site | A literal "About CASSim…"; the page title "CASSim-pseudocode" |
 

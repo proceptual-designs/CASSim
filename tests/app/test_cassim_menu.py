@@ -18,6 +18,7 @@ from cassim.app.cassim_menu import (
     View,
     cassim_button_content,
     cassim_sections,
+    item_label,
     mark_control,
     menu_bar_controls,
     menu_over,
@@ -190,7 +191,9 @@ def test_a_menu_bar_has_dividers_marks_and_greyed_items() -> None:
     controls = menu_bar_controls(cassim_sections(BrowserOffers(), APP), run.append, DARK)
     assert sum(isinstance(c, ft.Divider) for c in controls) == 4
     items = [c for c in controls if isinstance(c, ft.MenuItemButton)]
-    marks = {cast("str", i.content): cast("Any", i.leading).content for i in items if i.leading}
+    marks = {item_label(i): cast("Any", i.leading).content for i in items if i.leading}
+    keyed = next(i for i in items if item_label(i) == "Computer view")
+    assert cast("ft.Text", cast("ft.Row", keyed.content).controls[1]).value == "Alt+Shift+C"
     assert cast("ft.Icon", marks["Computer view"]).icon == ft.Icons.CIRCLE
     assert marks["Handheld view"] is None  # a blank of the same width keeps labels in line
     assert cast("ft.Icon", marks["Keypad"]).icon == ft.Icons.CHECK
@@ -200,7 +203,7 @@ def test_a_menu_bar_has_dividers_marks_and_greyed_items() -> None:
     cast("Any", about_item).on_click(None)
     assert run == ["about"]
     help_item = next(i for i in items if i.content == "Help (wiki)…")
-    assert cast("ft.Text", help_item.trailing).value == "F1"
+    assert help_item.content == "Help (wiki)…"  # F1 only where it opens Help
 
 
 def test_menu_marks_are_icons_centred_on_the_labels_line() -> None:
