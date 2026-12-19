@@ -152,9 +152,9 @@ def clear_editor(page: Page, editor: Locator) -> None:
 
     Right after the editor opens, keys can reach the browser's text box before Flutter's field
     is attached: they never reach Python and Flutter later restores its own text. Python draws
-    the line-number gutter, so the example's "1 2 3 ..." disappearing proves the first clear
-    arrived (a single "1" is not exposed to the test, so later clears get a pause instead)."""
-    gutter = page.get_by_text(re.compile(r"^1(\s+\d+)+$"))
+    the line-number gutter, so the example's line 2 losing its number proves the first clear
+    arrived (an empty editor has line 1 only; later clears get a pause instead)."""
+    gutter = page.get_by_text("2", exact=True)
     for _ in range(5):
         editor.focus()
         editor.press("Control+A")

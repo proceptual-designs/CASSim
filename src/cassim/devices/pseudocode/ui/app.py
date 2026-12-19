@@ -123,10 +123,12 @@ TRACE_MINIMUM = 160
 TOOLBAR_SPAN = 385
 BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
-# Width the editor keeps from its text: content padding (8 each side) and Flutter's text
-# cursor (2), measured 2026-11-22: a 461.2 px line wrapped in a 478 px editor; and the 1 px
-# gap Flutter keeps before the cursor (RenderEditable's caret margin is the cursor width + 1).
-EDITOR_SIDE_PADDING = 19
+# Width the text field keeps from its text: content padding (8 each side), the cursor and the
+# gap before it, and a few pixels more. Measured in Chrome, 2026-12-19, with rows of zeros
+# (8.65 px each): in editors 478, 518 and 568 px wide the field fitted 52, 57 and 62, so it
+# keeps between 23.0 and 24.9 px (19 px, the padding and cursor alone, let the code in colour
+# and the gutter wrap a character later than the field).
+EDITOR_SIDE_PADDING = 24
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
@@ -343,20 +345,19 @@ class CodeApp:
         self.code_colours_box = ft.Container(
             self.code_colours,
             left=0, right=0, top=0,
-            padding=ft.Padding.only(left=8, right=8, top=EDITOR_TOP),
+            # the field's text stops 16 px short of its right edge (EDITOR_SIDE_PADDING)
+            padding=ft.Padding.only(left=8, right=EDITOR_SIDE_PADDING - 8, top=EDITOR_TOP),
         )  # fmt: skip
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
         self.line_band = ft.Container(
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
             bgcolor=self.theme.line_highlight, border_radius=3,
         )  # fmt: skip
-        self.line_number_gutter = ft.Text(
-            self._line_numbers_for(EXAMPLE),
-            style=self.gutter_text_style(),
-            selectable=False,
-            width=GUTTER_WIDTH,
-            text_align=ft.TextAlign.RIGHT,
-        )
+        # A number per source line, in a box as tall as Flutter draws the line: a line with an
+        # arrow or another symbol is a little taller than one without (its fallback font's
+        # metrics), and a long line wraps onto more rows, so counting 20 px rows let the
+        # numbers drift from their lines (Simon, 2026-12-19)
+        self.line_number_gutter = ft.Column([], spacing=0, width=GUTTER_WIDTH, tight=True)
         self.gutter_box = ft.Container(
             self.line_number_gutter,
             width=GUTTER_WIDTH,
@@ -387,7 +388,7 @@ class CodeApp:
         # as it wraps the editor, so its height gives the line's rows (the estimate from
         # character widths is only the fallback until it is measured).
         self.line_probes = ft.Column([], spacing=0, tight=True)
-        self.measured_rows: dict[tuple[str, float], int] = {}
+        self.measured_heights: dict[tuple[str, float], float] = {}
         self.sample_column = ft.Column(
             [
                 ft.Container(self.code_sample, on_size_change=self.measured_sample("code")),
@@ -748,7 +749,8 @@ class CodeApp:
         if scale == self.text_scale:
             return
         self.text_scale = scale
-        self.line_number_gutter.style = self.gutter_text_style()
+        for box in self.line_number_gutter.controls:
+            cast("ft.Text", cast("ft.Container", box).content).style = self.gutter_text_style()
         self.line_number_gutter.width = self.gutter_box.width = GUTTER_WIDTH * scale
         self.console.size = CONSOLE_FONT_SIZE * scale
         self.console_input.text_style = ft.TextStyle(size=CONSOLE_FONT_SIZE * scale)
@@ -807,7 +809,7 @@ class CodeApp:
         for sample in (self.code_sample, self.symbol_sample, *self.char_samples.values()):
             sample.style = self.editor_text_style()  # re-measured in the new font
             _safe_update(sample)
-        self.measured_rows.clear()
+        self.measured_heights.clear()
         for probe in self.line_probes.controls:
             text = cast("ft.Container", probe).content
             if isinstance(text, ft.Text):
@@ -1157,18 +1159,6 @@ class CodeApp:
             self.cm.setOption("lineNumbers", self.line_numbers_visible)
             self.cm.refresh()
 
-    @staticmethod
-    def _line_numbers_for(
-        source: str, width: float = 0, char_width: Callable[[str], float] = _one
-    ) -> str:
-        """One number per source line; a line the editor wraps onto more rows gets blank rows
-        after its number, so the numbers stay beside their lines. `width` 0: no wrapping."""
-        rows: list[str] = []
-        for number, line in enumerate(source.splitlines(), start=1):
-            rows.append(str(number))
-            rows.extend([""] * (wrapped_rows(line, width, char_width) - 1))
-        return "\n".join(rows)
-
     def text_width(self) -> float:
         """Room for text on one editor row, in pixels (0 before the editor is drawn)."""
         return max(0.0, self.editor_width - EDITOR_SIDE_PADDING) if self.editor_width else 0.0
@@ -1223,11 +1213,12 @@ class CodeApp:
 
         return measured
 
-    def rows_for(self, line: str) -> int:
-        """The rows the editor draws `line` on: as measured by its probe, else estimated."""
+    def line_height(self, line: str) -> float:
+        """How tall the editor draws `line`, in pixels: as its probe measured it (Flutter's own
+        wrapping and line heights), else estimated from character widths and 20 px rows."""
         width = self.text_width()
-        measured = self.measured_rows.get((line, width))
-        return measured or wrapped_rows(line, width, self.char_width)
+        measured = self.measured_heights.get((line, width))
+        return measured or wrapped_rows(line, width, self.char_width) * self.row_height
 
     def probe_lines(self, source: str) -> None:
         """Give each code line a hidden copy at the editor's text width to be measured."""
@@ -1252,8 +1243,8 @@ class CodeApp:
                 # Forget both lines' measurements: a size report can arrive late, for the old
                 # text, and be filed under the new one; this way a wrong count lasts only
                 # until the line changes again, and an unmeasured line uses the estimate.
-                self.measured_rows.pop((str(text.value or ""), float(probe.width or 0)), None)
-                self.measured_rows.pop((line, width), None)
+                self.measured_heights.pop((str(text.value or ""), float(probe.width or 0)), None)
+                self.measured_heights.pop((line, width), None)
                 text.value, probe.width, changed = line, width, True
         if changed:
             _safe_update(self.line_probes)
@@ -1263,19 +1254,29 @@ class CodeApp:
     ) -> Callable[[ft.LayoutSizeChangeEvent], None]:
         def measured(event: ft.LayoutSizeChangeEvent) -> None:
             key = (str(text.value or ""), float(probe.width or 0))
-            rows = max(1, round(event.height / self.row_height))
-            if self.measured_rows.get(key) != rows:
-                self.measured_rows[key] = rows
+            if event.height > 0 and self.measured_heights.get(key) != event.height:
+                self.measured_heights[key] = event.height
                 self.draw_line_numbers()
 
         return measured
 
     def draw_line_numbers(self) -> None:
-        source = str(self.fallback_editor.value or "")
-        self.line_number_gutter.value = "\n".join(
-            "\n".join([str(number)] + [""] * (self.rows_for(line) - 1))
-            for number, line in enumerate(source.splitlines(), start=1)
-        )
+        """A box per source line, as tall as the line; the boxes are kept and only changed."""
+        lines = str(self.fallback_editor.value or "").splitlines()
+        boxes = self.line_number_gutter.controls
+        del boxes[len(lines) :]
+        for index, line in enumerate(lines):
+            height = self.line_height(line)
+            if index == len(boxes):
+                number = ft.Text(
+                    str(index + 1),
+                    style=self.gutter_text_style(),
+                    text_align=ft.TextAlign.RIGHT,
+                    selectable=False,
+                )
+                boxes.append(ft.Container(number, height=height, alignment=ft.Alignment.TOP_RIGHT))
+            else:
+                cast("ft.Container", boxes[index]).height = height
         _safe_update(self.line_number_gutter)
         self.highlight_line(self.highlighted_line)  # wrapping may have moved it
 
@@ -1283,11 +1284,7 @@ class CodeApp:
         source = str(self.fallback_editor.value or "")
         self.sample_characters(source)
         self.probe_lines(source)
-        self.line_number_gutter.value = self._line_numbers_for(
-            source, self.text_width(), self.char_width
-        )
-        if self.measured_rows:
-            self.draw_line_numbers()
+        self.draw_line_numbers()
         self.fallback_editor.min_lines = max(12, len(source.splitlines()) + 1)
         self.line_number_gutter.visible = self.line_numbers_visible
         _safe_update(self.line_number_gutter)
@@ -1296,16 +1293,15 @@ class CodeApp:
         self.recolour(source)
 
     def highlight_line(self, line: int) -> None:
-        """Put the band behind source line `line` (counting the rows wrapped lines take, as
-        the gutter does), as the call window highlights its code; 0 hides it."""
+        """Put the band behind source line `line` (below the lines before it, as tall as the
+        gutter draws them), as the call window highlights its code; 0 hides it."""
         self.highlighted_line = line
         lines = str(self.fallback_editor.value or "").splitlines()
         if not 1 <= line <= len(lines):
             self.line_band.visible = False
         else:
-            rows_before = sum(self.rows_for(text) for text in lines[: line - 1])
-            self.line_band.top = EDITOR_TOP + rows_before * self.row_height
-            self.line_band.height = self.rows_for(lines[line - 1]) * self.row_height
+            self.line_band.top = EDITOR_TOP + sum(map(self.line_height, lines[: line - 1]))
+            self.line_band.height = self.line_height(lines[line - 1])
             self.line_band.visible = True
         _safe_update(self.line_band)
 

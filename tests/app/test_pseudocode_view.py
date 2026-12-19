@@ -386,7 +386,7 @@ def test_editor_gutter_shares_the_outer_scroller() -> None:
 
     assert app.fallback_editor.min_lines == 31
     assert app.fallback_editor.max_lines == 5000
-    assert len(str(app.line_number_gutter.value).splitlines()) == 30
+    assert len(app.line_number_gutter.controls) == 30
 
 
 def test_trace_layout_cycles() -> None:
@@ -674,18 +674,23 @@ def test_wrapped_rows_follows_word_wrapping(line: str, columns: int, rows: int) 
     assert wrapped_rows(line, columns) == rows
 
 
+def gutter(app: CodeApp) -> list[tuple[str, float]]:
+    """The gutter's numbers, each with the height of its box."""
+    return [
+        (str(box.content.value), box.height)  # ty: ignore[unresolved-attribute]
+        for box in app.line_number_gutter.controls
+    ]
+
+
 def test_wrapped_lines_get_no_number_of_their_own() -> None:
-    """The gutter numbers source lines; rows a long line wraps onto stay blank."""
-    source = "x ← 1\naaaa bbbb cccc\nprint x"
-
-    assert CodeApp._line_numbers_for(source, 9) == "1\n2\n\n3"
-    assert CodeApp._line_numbers_for(source) == "1\n2\n3"
-
+    """The gutter numbers source lines; a long line's box spans the rows it wraps onto."""
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.code_char_width, app.symbol_char_width = 8.65, 11.37  # as measured in Edge
     app.editor_width = EDITOR_SIDE_PADDING + 9 * 8.65 + 1  # room for 9 code characters
-    app.set_source(source)
-    assert app.line_number_gutter.value == "1\n2\n\n3"
+    app.set_source("x ← 1\naaaa bbbb cccc\nprint x")
+    assert gutter(app) == [("1", ROW_HEIGHT), ("2", 2 * ROW_HEIGHT), ("3", ROW_HEIGHT)]
+    app.set_source("x ← 1\nprint x")  # the boxes are kept, and the extra one goes
+    assert gutter(app) == [("1", ROW_HEIGHT), ("2", ROW_HEIGHT)]
 
 
 def test_symbols_are_measured_wider_than_code_characters() -> None:
@@ -1455,15 +1460,16 @@ def test_a_symbol_measured_on_its_own_sets_where_its_line_wraps() -> None:
 
 
 def test_the_gutter_allows_for_the_gap_before_the_cursor() -> None:
-    """A line within 1 px of the edge wraps in Flutter (the caret takes 2 px and a 1 px gap),
-    so its wrapped row gets a blank number too."""
-    assert EDITOR_SIDE_PADDING == 8 + 8 + 2 + 1
+    """A line within a few pixels of the edge wraps in Flutter's text field (its padding, the
+    caret and the gap before it), so its box spans two rows: measured, it keeps 23 to 24.9 px
+    of a 478, 518 or 568 px editor from its text (Simon, 2026-12-19)."""
+    assert EDITOR_SIDE_PADDING == 24
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.code_char_width = 10.0
     app.editor_width = 478.0
-    line = "a" * 46  # 460 px: 1 px more room than Flutter gives the text
+    line = "a" * 46  # 460 px: 6 px short of the edge, yet more than the field gives the text
     app.set_source(f"{line}\nprint 1")
-    assert app.line_number_gutter.value == "1\n\n2"
+    assert gutter(app) == [("1", 2 * ROW_HEIGHT), ("2", ROW_HEIGHT)]
 
 
 def test_every_palette_symbol_is_accepted_by_the_pseudocode() -> None:
@@ -1640,17 +1646,36 @@ def test_the_gutter_uses_each_lines_measured_rows_over_the_estimate() -> None:
     app.code_char_width = 10.0
     app.editor_width = EDITOR_SIDE_PADDING + 200
     app.set_source("// sums of big and of big²\nprint 1")
-    assert app.line_number_gutter.value == "1\n\n2"  # estimated: 26 characters in 200 px
+    assert gutter(app) == [("1", 2 * ROW_HEIGHT), ("2", ROW_HEIGHT)]  # 26 characters, 200 px
     probes = app.line_probes.controls
     assert [p.content.value for p in probes] == ["// sums of big and of big²", "print 1"]  # ty: ignore[unresolved-attribute]
     assert {p.width for p in probes} == {200}  # ty: ignore[unresolved-attribute]
 
     measured = probes[0].on_size_change  # ty: ignore[unresolved-attribute]
     measured(SimpleNamespace(width=200, height=3 * ROW_HEIGHT))
-    assert app.line_number_gutter.value == "1\n\n\n2"
-    probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))
+    assert gutter(app) == [("1", 3 * ROW_HEIGHT), ("2", ROW_HEIGHT)]
+    probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))  # ty: ignore[unresolved-attribute]
     app.highlight_line(2)
     assert app.line_band.top == EDITOR_TOP + 3 * ROW_HEIGHT
+
+
+def test_a_line_with_a_symbol_gets_the_height_flutter_draws_it() -> None:
+    """Simon, 2026-12-19: the numbers drifted from their lines. A line with an arrow is drawn
+    about 20.75 px high (the fallback font's metrics), not 20, so each number's box and the
+    trace's line band take the height each line was measured at, not a count of 20 px rows."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.code_char_width = 10.0
+    app.editor_width = EDITOR_SIDE_PADDING + 400
+    app.set_source("a ← 0\nb ← 1\nprint a")
+    for probe, height in zip(app.line_probes.controls, (20.75, 20.75, 20.0), strict=True):
+        probe.on_size_change(SimpleNamespace(width=400, height=height))  # ty: ignore[unresolved-attribute]
+    assert gutter(app) == [("1", 20.75), ("2", 20.75), ("3", 20.0)]
+    app.highlight_line(3)
+    assert app.line_band.top == EDITOR_TOP + 41.5
+    assert app.line_band.height == 20.0
+    # the code in colour wraps where the text field does, so the heights hold for both
+    padding = app.code_colours_box.padding
+    assert padding.left + padding.right == EDITOR_SIDE_PADDING  # ty: ignore[unresolved-attribute]
 
 
 def test_the_root_finding_and_monte_carlo_examples_find_their_answers() -> None:
