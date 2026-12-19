@@ -131,12 +131,14 @@ LIGHT = replace(
     chip_edge="#7d8894",
     line_highlight="#dbe7f4",
     code_background="#ffffff",  # behind CodeMirror's light theme, as the editor itself
-    code_keyword="#8a2390",
-    code_function="#1d5fbf",
-    code_number="#8a4b00",
-    code_string="#1b6e30",
-    code_comment="#57606a",
-    code_operator="#006b80",
+    # at least 8.5:1 on the page, comments 7:1, so the code reads as firmly as plain text
+    # beside it (Simon, 2026-12-20: they were 5.5 to 7:1)
+    code_keyword="#741e79",
+    code_function="#154388",
+    code_number="#693900",
+    code_string="#134f23",
+    code_comment="#4a525b",
+    code_operator="#004d5c",
 )
 HIGH_CONTRAST = replace(
     DARK,
