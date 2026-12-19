@@ -115,9 +115,15 @@ UNKNOWN = "not available"
 SHOWN = (("CASSim", "cassim"), ("Flet", "flet"), ("SymPy", "sympy"), ("mpmath", "mpmath"))
 
 
+# The testing site's mark after the name. Roboto, the app's text font, has no glyph for it, so a
+# site's build copies one in (`tools.publish.add_beta_glyph`): drawn from a fallback font, it
+# showed as a box until that font arrived.
+BETA_MARK = "ᵝ"
+
+
 def product_name() -> str:
     """The all-in-one testing site marks its product as beta; stable/device sites do not."""
-    return "CASSimᵝ" if bundle.SOURCE == "CASSim-calc" else "CASSim"
+    return f"CASSim{BETA_MARK}" if bundle.SOURCE == "CASSim-calc" else "CASSim"
 
 
 def installed_name() -> str:
