@@ -127,7 +127,11 @@ TRACE_MINIMUM = 160
 # (375 px with Approx and Radian in Chrome, 2026-12-18; their text keeps its size whatever
 # the Text size), with room for Degree
 TOOLBAR_SPAN = 385
-BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
+BODY_SPACING = 0  # between the columns and the gap or splitter of the body's row
+# The splitter between the columns in Computer view: as Noether's, a thin line with the
+# narrow and widen arrows at its top (Simon, 2026-12-20: a tighter layout)
+COLUMN_SPLITTER = 24
+SPLITTER_STEP = 16  # px an arrow moves the split by
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
 # Width the text field keeps from its text: content padding (8 each side) and Flutter's caret
 # (2 px) with the gap before it (1 px). Checked in Chrome, 2026-12-20, with a long row of zeros
@@ -163,7 +167,7 @@ def runs_in_top_bar(width: float | None, height: float | None, *, stacked: bool)
 def right_column_left(left_width: float, *, splitter: bool) -> float:
     """The right column's left edge from the body's left: the left column, then the gap
     (Tablet) or the splitter (Computer), with the row's spacing either side."""
-    middle = POINTER_TARGET if splitter else TABLET_GAP
+    middle = COLUMN_SPLITTER if splitter else TABLET_GAP
     return left_width + 2 * BODY_SPACING + middle
 
 
@@ -2148,6 +2152,9 @@ window.CASSimTypingAids = function(editor, change) {
             getattr(self.page, "width", None), getattr(self.page, "height", None), stacked=stacked
         )
         self.fit_panes(on_its_side)
+        # Two columns: Run to Last go up into the top bar, over the right column (Simon,
+        # 2026-12-20; at first only a phone on its side, SDD-15 section 8.9)
+        in_top_bar = not stacked
         # Each column scrolls by itself when its panes do not fit the window's height, so the
         # Console and the Trace Table are never out of reach (a phone on its side, 2026-12-18)
         scroll = None if stacked else ft.ScrollMode.AUTO
@@ -2161,7 +2168,7 @@ window.CASSimTypingAids = function(editor, change) {
         )
         right = ft.Column(
             [
-                self.step_row if on_its_side else self.trace_controls,
+                self.step_row if in_top_bar else self.trace_controls,
                 self.items_pane.container,
                 self.trace_pane.container,
             ],
@@ -2179,18 +2186,7 @@ window.CASSimTypingAids = function(editor, change) {
                 width=available * self.column_split,
                 expand=False,
             )
-            divider = ft.GestureDetector(
-                ft.Container(
-                    ft.Icon(ft.Icons.DRAG_INDICATOR, size=14),
-                    width=POINTER_TARGET,  # a hit area a finger can use (SDD-15 section 8.3)
-                    expand=True,
-                    alignment=ft.Alignment.CENTER,
-                    tooltip="Resize columns",
-                ),
-                mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
-                on_horizontal_drag_update=self.resize_columns,
-                drag_interval=25,
-            )
+            divider = self.column_splitter()
             # Tablet: the two columns with no splitter, only the gap between them
             body = ft.Row(
                 [
@@ -2199,10 +2195,10 @@ window.CASSimTypingAids = function(editor, change) {
                     ft.Container(right, expand=True),
                 ],
                 expand=True,
-                spacing=4,
+                spacing=BODY_SPACING,
                 tight=True,
             )
-        self.place_run_controls(in_top_bar=on_its_side, left=self.run_left(on_its_side))
+        self.place_run_controls(in_top_bar=in_top_bar, left=self.run_left(in_top_bar))
         if beside:
             body = ft.Row(
                 [ft.Container(body, expand=True), lesson.box],
@@ -2247,10 +2243,10 @@ window.CASSimTypingAids = function(editor, change) {
             self.toolbar.controls = list(self.toolbar_controls)
             self.trace_controls.controls = [self.run_row, self.step_row]
 
-    def run_left(self, on_its_side: bool) -> float | None:
+    def run_left(self, in_top_bar: bool) -> float | None:
         """The top bar's run group's left edge on a phone on its side with the columns side by
         side: the right column's (None to follow √π, or when the run buttons are not there)."""
-        if not on_its_side or self.left_host is None or self.left_host.width is None:
+        if not in_top_bar or self.left_host is None or self.left_host.width is None:
             return None
         splitter = self.view == COMPUTER
         return run_group_left(right_column_left(self.left_host.width, splitter=splitter))
@@ -2304,14 +2300,57 @@ window.CASSimTypingAids = function(editor, change) {
             return width < MIN_COLUMNS_WIDTH
         return self.view == HANDHELD or (self.view == COMPUTER and is_narrow(width))
 
+    def column_splitter(self) -> ft.Control:
+        """The bar between the columns in Computer view, as Noether's: the narrow and widen
+        arrows at its top, then a thin line to drag (Simon, 2026-12-20)."""
+        arrows = [
+            ft.IconButton(
+                icon=ft.Semantics(label=label, content=ft.Icon(icon)),
+                tooltip=label,
+                on_click=lambda _, step=step: self.move_split(step),
+                icon_size=10,
+                width=COLUMN_SPLITTER,
+                height=24,
+                padding=0,
+            )
+            for label, icon, step in (
+                ("Narrow the code column", ft.Icons.ARROW_LEFT, -SPLITTER_STEP),
+                ("Widen the code column", ft.Icons.ARROW_RIGHT, SPLITTER_STEP),
+            )
+        ]
+        line = ft.GestureDetector(
+            ft.Container(
+                ft.Container(width=2, bgcolor=self.theme.chip_edge),
+                expand=True,
+                alignment=ft.Alignment.TOP_CENTER,
+                bgcolor=ft.Colors.TRANSPARENT,  # the whole width takes the drag
+                tooltip="Drag to resize the columns",
+            ),
+            expand=True,
+            mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
+            on_horizontal_drag_update=self.resize_columns,
+            drag_interval=25,
+        )
+        return ft.Container(
+            ft.Column(
+                [*arrows, line],
+                spacing=0,
+                expand=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            width=COLUMN_SPLITTER,
+        )
+
     def resize_columns(self, event: ft.DragUpdateEvent) -> None:
-        if event.global_delta is None or self.left_host is None:
+        if event.global_delta is not None:
+            self.move_split(event.global_delta.x)
+
+    def move_split(self, delta: float) -> None:
+        """Move the line between the columns `delta` px to the right."""
+        if self.left_host is None:
             return
         width = max(640, (self.columns_width or self.room_width()) - 28)
-        self.column_split = min(
-            0.72,
-            max(0.28, self.column_split + event.global_delta.x / width),
-        )
+        self.column_split = min(0.72, max(0.28, self.column_split + delta / width))
         self.left_host.width = width * self.column_split
         _safe_update(self.left_host)
         left = self.run_left(self.toolbar_lead is not None)
