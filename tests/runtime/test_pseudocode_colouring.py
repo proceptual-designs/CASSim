@@ -82,7 +82,11 @@ def test_an_example_and_its_translation_are_coloured_alike(name: str) -> None:
     source = EXAMPLES[name]
     python = pseudocode_to_python(source)
     pseudo, translated = colour(source, "pseudocode"), colour(python, "python")
-    assert sorted(kinds(pseudo, "string")) == sorted(kinds(translated, "string"))
+
+    def texts(strings: list[str]) -> list[str]:  # Python may quote with ' where we wrote "
+        return sorted(text[1:-1] for text in strings)
+
+    assert texts(kinds(pseudo, "string")) == texts(kinds(translated, "string"))
     said = [comment[2:].strip() for comment in kinds(pseudo, "comment")]
     assert said == [comment[1:].strip() for comment in kinds(translated, "comment")][1:]
     for word in ("print", "input", "append", "return"):
