@@ -111,10 +111,10 @@ def test_a_button_the_step_does_not_ask_for_is_refused_with_a_hint() -> None:
     run = opened(app, lessons.TRACE_A_LOOP)
     asyncio.run(app.run_code(None))
     assert app.result is None  # Run did not run
-    assert run.session.hint == "Choose Doc ▸ Examples ▸ Intro ▸ Loop from the menu."
-    app.example_chosen("Intro", "Linear", "print 1")  # the wrong example
+    assert run.session.hint == "Choose Doc ▸ Examples ▸ Intro ▸ Loop (Fibonacci) from the menu."
+    app.example_chosen("Intro", "Linear (two D6)", "print 1")  # the wrong example
     assert app.source() == ""
-    app.example_chosen("Intro", "Loop", lessons.example_at(lessons.LOOP) or "")
+    app.example_chosen("Intro", "Loop (Fibonacci)", lessons.example_at(lessons.LOOP) or "")
     assert run.session.step == 1
     app.step_forward(None)  # before Run: refused
     assert run.session.hint == "Tap Run."

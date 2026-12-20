@@ -12,7 +12,7 @@ Lists count from 1 in pseudocode and from 0 in Python, so an index can differ by
 
 ### Fibonacci numbers (sample)
 
-**Doc ▸ Examples ▸ Intro ▸ Loop**
+**Doc ▸ Examples ▸ Intro ▸ Loop (Fibonacci)**
 
 Each Fibonacci number is the sum of the two before it: 0, 1, 1, 2, 3, 5, 8, … The program keeps only the last two numbers, `a` and `b`, and moves them along the sequence once per pass of the loop.
 
@@ -906,7 +906,7 @@ Two simple ways to put a list in order.
 
 ### Two dice: the total (sample)
 
-**Doc ▸ Examples ▸ Intro ▸ Linear**
+**Doc ▸ Examples ▸ Intro ▸ Linear (two D6)**
 
 A program with no loops or decisions runs each line once, top to bottom. This one rolls two six-sided dice and adds them; each run gives a new total, from 2 to 12.
 

@@ -84,7 +84,7 @@ class LessonRun:
         return self._judge(Tap(name))
 
     def chose(self, path: tuple[str, ...]) -> bool:
-        """A menu item, by its path (Doc, Examples, Intro, Loop)."""
+        """A menu item, by its path (Doc, Examples, Intro, Loop (Fibonacci))."""
         return self._judge(Menu(path))
 
     def ran(self) -> None:

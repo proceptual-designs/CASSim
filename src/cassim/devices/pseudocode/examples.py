@@ -1,5 +1,5 @@
-"""Doc > Examples: the example programs, in the groups the menu lists them in. Tutorials
-name one by its menu path (`cassim.devices.pseudocode.lessons`).
+"""Doc > Examples: the example programs, in the groups the menu lists them in.
+Tutorials name one by its menu path (`cassim.devices.pseudocode.lessons`).
 """
 
 EXAMPLE = (
@@ -154,7 +154,7 @@ POLYNOMIAL_NEWTON = (
 
 # Doc > Examples, group by group: (group, ((label, program), ...))
 EXAMPLE_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
-    ("Intro", (("Linear", LINEAR), ("Loop", EXAMPLE))),
+    ("Intro", (("Linear (two D6)", LINEAR), ("Loop (Fibonacci)", EXAMPLE))),
     ("Number theory", (("GCD and LCM", GCD_LCM), ("Prime sieve (1 to 100)", PRIME_SIEVE))),
     ("Probability", (("Two D6: larger", DICE_MAX_STATS), ("Two D4 sample space", D4_SAMPLE_SPACE))),
     (

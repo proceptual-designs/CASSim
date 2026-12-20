@@ -20,7 +20,7 @@ BUTTONS = ("Run", "Step", "Back", "First", "Last", "Trace", "Pseudocode", "Pytho
 # (the language shown); `and` joins two
 CHECKS = ("ran", "first", "last", "horizontal", "vertical", "pseudocode", "python")
 OUTPUT = "output:"  # `output:15`: a line of the Console reads 15
-LOOP = ("Doc", "Examples", "Intro", "Loop")
+LOOP = ("Doc", "Examples", "Intro", "Loop (Fibonacci)")
 GCD = ("Doc", "Examples", "Number theory", "GCD and LCM")
 EMPTY = Start(course="", pages=("code",))  # the Code pane empty, in Pseudocode
 
@@ -33,7 +33,7 @@ TRACE_A_LOOP = Lesson(
     start=EMPTY,
     steps=(
         Step(
-            "Load the Loop example: choose Doc ▸ Examples ▸ Intro ▸ Loop.",
+            "Load the Loop example: choose Doc ▸ Examples ▸ Intro ▸ Loop (Fibonacci).",
             (Menu(LOOP),),
             why="The examples are short programs to try. This one works out Fibonacci numbers.",
         ),
@@ -95,9 +95,10 @@ WRITE_AND_TRANSLATE = Lesson(
     start=EMPTY,
     steps=(
         Step(
-            "In the Code pane, type total ← 0 (type <- and it becomes ←).",
+            "In the Code pane, type total ← 0",
             (Type("total ← 0"),),
-            why="← stores a value in a variable: total starts at 0.",
+            why="← stores a value in a variable: total starts at 0.\n"
+            "type <- and it becomes ← or select the ← symbol from the symbol palette",
         ),
         Step(
             "Start a new line and type for i from 1 to 5",
@@ -105,7 +106,8 @@ WRITE_AND_TRANSLATE = Lesson(
             why="The loop runs its body once for each i: 1, 2, 3, 4 and 5.",
         ),
         Step(
-            "On the next line, type total ← total + i (indented, if you like).",
+            "On the next line, type total ← total + i "
+            "(this line should be indented to show it's part of the loop).",
             (Type("total ← total + i"),),
             why="Each pass adds i to the total so far.",
         ),
