@@ -117,9 +117,8 @@ def test_pseudocode_has_its_code_colours_in_a_section_of_their_own():
     )
     own = [str(row.controls[0].label) for row in dialog.own.controls]  # ty: ignore[unresolved-attribute]
     assert own == ["Keywords", "Functions", "Numbers", "Strings", "Comments", "Operators"]
-    listed = [str(row.controls[0].label) for row in dialog.colours.controls[1:]]  # ty: ignore[unresolved-attribute]
-    assert "Keywords" not in listed
-    assert "Code keyword" not in listed  # not twice
+    assert dialog.rows["code_keyword"] in dialog.own.controls
+    assert dialog.rows["code_keyword"] not in dialog.every.controls  # not twice
     assert dialog.own_fold.visible
     assert not dialog.own.visible
     click(dialog.own_fold)
