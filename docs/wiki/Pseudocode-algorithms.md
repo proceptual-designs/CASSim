@@ -930,7 +930,7 @@ A program with no loops or decisions runs each line once, top to bottom. This on
 | Pseudocode | Python |
 |---|---|
 |  | `from random import randint` |
-| `// roll two six-sided dice and add them` | `# roll two six-sided dice and add them` |
+| `// roll two six-sided dice and print their sum` | `# roll two six-sided dice and print their sum` |
 | `die1 ← randint(1, 6)` | `die1 = randint(1, 6)` |
 | `die2 ← randint(1, 6)` | `die2 = randint(1, 6)` |
 | `total ← die1 + die2` | `total = die1 + die2` |

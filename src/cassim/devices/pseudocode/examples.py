@@ -16,7 +16,7 @@ EXAMPLE = (
     "print b"
 )
 LINEAR = (
-    "// roll two six-sided dice and add them\n"
+    "// roll two six-sided dice and print their sum\n"
     "die1 ← randint(1, 6)\n"
     "die2 ← randint(1, 6)\n"
     "total ← die1 + die2\n"
