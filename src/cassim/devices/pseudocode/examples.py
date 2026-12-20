@@ -4,7 +4,7 @@ Tutorials name one by its menu path (`cassim.devices.pseudocode.lessons`).
 
 EXAMPLE = (
     "terms ← 10\n"
-    "// a and b: the last two Fibonacci numbers\n"
+    "// initialise a and b to the first two Fibonacci numbers\n"
     "a ← 0\n"
     "b ← 1\n"
     "for i from 1 to terms\n"
@@ -16,7 +16,7 @@ EXAMPLE = (
     "print b"
 )
 LINEAR = (
-    "// roll two six-sided dice and add them\n"
+    "// roll two six-sided dice and print their sum\n"
     "die1 ← randint(1, 6)\n"
     "die2 ← randint(1, 6)\n"
     "total ← die1 + die2\n"
@@ -33,8 +33,11 @@ BISECTION = (
     "b ← 2\n"
     "while b-a > precision\n"
     "  c ← (a+b)/2\n"
-    "  // keep the half where f changes sign\n"
-    "  if f(c) < 0 then\n"
+    "  // stop at an exact root; else keep the half where f changes sign\n"
+    "  if f(c) = 0 then\n"
+    "    a ← c\n"
+    "    b ← c\n"
+    "  else if f(c) < 0 then\n"
     "    a ← c\n"
     "  else\n"
     "    b ← c\n"
@@ -57,9 +60,9 @@ GCD_LCM = (
     "a ← 84\n"
     "b ← 30\n"
     "g ← gcd(a, b)\n"
-    "print g\n"
-    "// the lcm is a × b ÷ gcd\n"
-    "print (a*b) div g"
+    'print "GCD of", a, "and", b, "is", g\n'
+    "// the lcm × gcd = a × b\n"
+    'print "LCM of", a, "and", b, "is", a × b div g'
 )
 PRIME_SIEVE = (
     "// index from 1: is_prime[k] says whether k is prime\n"
@@ -139,7 +142,9 @@ LEFT_RIEMANN = (
     "print total"
 )
 POLYNOMIAL_NEWTON = (
-    "// poly(coeffs, x): the value at x of the polynomial with these coeffs\n"
+    "// a polynomial is represented by the list of its coefficients\n"
+    "\n"
+    "// Evaluate the polynomial with coeffs at the value of x\n"
     "define poly(coeffs, x)\n"
     "  value ← 0\n"
     "  for each coeff in coeffs\n"
@@ -148,7 +153,7 @@ POLYNOMIAL_NEWTON = (
     "  return value\n"
     "end\n"
     "\n"
-    "// derivative(coeffs): the coeffs of the derivative\n"
+    "// Calculate the coeffs of the derivative polynomial\n"
     "define derivative(coeffs)\n"
     "  dcoeffs ← []\n"
     "  n ← len(coeffs) - 1\n"

@@ -704,7 +704,7 @@ def pseudocode_to_python(
     ast.fix_missing_locations(module)
     translated = comments.restore(ast.unparse(module), texts, trailing, "#")
     # unparse puts a blank line before each `def`: keep a comment with its function.
-    translated = _COMMENT_BEFORE_DEF.sub(r"\n\1", translated)
+    translated = comments.docstrings(_COMMENT_BEFORE_DEF.sub(r"\n\1", translated))
     header: list[str] = []
     if translator.needs_fraction:
         header.append("from fractions import Fraction")

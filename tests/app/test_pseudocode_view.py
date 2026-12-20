@@ -28,12 +28,14 @@ from cassim.devices.pseudocode.examples import (
 )
 from cassim.devices.pseudocode.ui.app import (
     CODE_FONT,
+    COLUMN_SPLITTER,
     EDITOR_SETTINGS_KEY,
     EDITOR_SIDE_PADDING,
     EDITOR_TOP,
     LINE_COLUMN_WIDTH,
     OUTPUT_COLUMN_WIDTH,
     ROW_HEIGHT,
+    SPLITTER_STEP,
     TOOLBAR_SPAN,
     TRACE_PASS_WINDOW,
     TRACE_ROW_WINDOW,
@@ -286,7 +288,7 @@ def test_new_examples_run_as_intended() -> None:
 
 
 def test_classic_algorithm_examples_run() -> None:
-    assert run(GCD_LCM, Settings()).output == ["6", "420"]
+    assert run(GCD_LCM, Settings()).output == ["GCD of 84 and 30 is 6", "LCM of 84 and 30 is 420"]
     assert run(DICE_MAX_STATS, Settings()).error is None
     sample_space = run(D4_SAMPLE_SPACE, Settings())
     assert sample_space.error is None
@@ -419,12 +421,14 @@ def test_editor_gutter_shares_the_outer_scroller() -> None:
 def test_trace_layout_cycles() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
 
-    app.cycle_trace_layout(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    app.cycle_trace_layout()
     assert app.trace_mode == "horizontal"
-    app.cycle_trace_layout(SimpleNamespace())  # ty: ignore[invalid-argument-type]
-    assert app.trace_mode == "none"
-    app.cycle_trace_layout(SimpleNamespace())
+    assert app.trace_layout.selected == ["horizontal"]
+    app.cycle_trace_layout()  # Vertical | Horizontal only: collapsing the pane is the old None
     assert app.trace_mode == "vertical"
+    assert app.trace_layout.selected == ["vertical"]
+    app.choose_trace_layout(SimpleNamespace(control=SimpleNamespace(selected=["horizontal"])))
+    assert app.trace_mode == "horizontal"
 
 
 def test_horizontal_trace_at_first_does_not_report_unavailable() -> None:
@@ -667,7 +671,8 @@ def _tooltips(control: object) -> list[str]:
 
 
 def test_newton_example_uses_short_names_and_sits_with_numerical_methods() -> None:
-    assert "coefficient" not in POLYNOMIAL_NEWTON
+    code = [line for line in POLYNOMIAL_NEWTON.splitlines() if not line.lstrip().startswith("//")]
+    assert "coefficient" not in "\n".join(code)  # the comments may say it in full
     assert "for each coeff in coeffs" in POLYNOMIAL_NEWTON
     output = run(POLYNOMIAL_NEWTON, Settings()).output
     assert len(output) == 8  # one x for each step of Newton's method
@@ -1265,7 +1270,9 @@ def test_each_view_lays_the_columns_out_its_own_way() -> None:
     app = sized_app(1200)
     computer = body_of(app)
     assert isinstance(computer, ft.Row)
-    assert any(isinstance(c, ft.GestureDetector) for c in computer.controls)  # the splitter
+    assert any(  # the splitter: as Noether's, a line to drag under its two arrows
+        isinstance(c, ft.Container) and c.width == COLUMN_SPLITTER for c in computer.controls
+    )
     app.set_view("tablet")
     tablet = body_of(app)
     assert isinstance(tablet, ft.Row)
@@ -1411,16 +1418,27 @@ def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
 
 
 def test_the_splitter_counts_in_computer_view() -> None:
-    assert right_column_left(400, splitter=True) == 400 + 8 + 40
-    assert right_column_left(400, splitter=False) == 400 + 8 + 8
+    assert right_column_left(400, splitter=True) == 400 + 24  # Simon, 2026-12-20: tighter
+    assert right_column_left(400, splitter=False) == 400 + 8
 
 
-def test_a_computer_keeps_the_run_buttons_over_the_trace() -> None:
+def test_two_columns_put_the_run_buttons_in_the_top_bar_over_the_trace() -> None:
+    """Simon, 2026-12-20: with two columns Run to Last are in the top bar, Run over the right
+    column's left edge; the panes keep their heights, which only a phone on its side fits."""
     app = sized_app(1366, 768)
     body = body_of(app)
-    assert _in(app.run_button, body)
-    assert not _in(app.run_button, app.toolbar)
+    assert not _in(app.run_button, body)
+    assert _in(app.run_button, app.toolbar)
+    assert app.toolbar_lead is not None
+    assert app.left_host is not None
+    assert app.left_host.width is not None
+    right = right_column_left(app.left_host.width, splitter=True)
+    assert app.toolbar_lead.width == right - app.toolbar.spacing
     assert (app.editor_pane.height, app.trace_pane.height) == (470, 420)
+    app.move_split(SPLITTER_STEP)  # the arrows and the drag keep Run over the column
+    assert app.left_host.width is not None
+    right = right_column_left(app.left_host.width, splitter=True)
+    assert app.toolbar_lead.width == right - app.toolbar.spacing
 
 
 def test_symbols_start_collapsed_and_stay_collapsed_after_a_run() -> None:

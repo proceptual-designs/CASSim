@@ -63,7 +63,7 @@ TRACE_A_LOOP = Lesson(
             "each the sum of the two before it.",
         ),
         Step(
-            "Press the Trace button in the Trace Table's title.",
+            "Press Horizontal in the Trace Table's title.",
             (Tap("Trace"),),
             Holds("horizontal"),
             why="The horizontal layout gives each pass of the loop a column, as a desk check "
@@ -73,8 +73,8 @@ TRACE_A_LOOP = Lesson(
             "Press First, then press Step seven times, until the Loop 1 column is full.",
             (Tap("First"), *(Tap("Step"),) * 7),
             why="The same steps fill the table in the other layout: the first three set up the "
-            "variables, the next four are the loop's first pass. Press the Trace button again "
-            "to choose another layout.",
+            "variables, the next four are the loop's first pass. Press Vertical to go back to "
+            "the other layout.",
         ),
     ),
     challenge=Challenge(
@@ -101,15 +101,15 @@ WRITE_AND_TRANSLATE = Lesson(
             "becomes `←`, or choose ← from the symbol palette (√π).",
         ),
         Step(
-            "Start a new line and type `for i from 1 to 5`",
-            (Type("for i from 1 to 5"),),
-            why="The loop runs its body once for each i: 1, 2, 3, 4 and 5.",
+            "Start a new line and type `for k from 1 to 5`",
+            (Type("for k from 1 to 5"),),
+            why="The loop runs its body once for each k: 1, 2, 3, 4 and 5.",
         ),
         Step(
-            "On the next line, type `total ← total + i` "
+            "On the next line, type `total ← total + k` "
             "(indent it, to show it is part of the loop).",
-            (Type("total ← total + i"),),
-            why="Each pass adds i to the total so far.",
+            (Type("total ← total + k"),),
+            why="Each pass adds k to the total so far.",
         ),
         Step(
             "On the next line, type `end for`",
@@ -132,7 +132,7 @@ WRITE_AND_TRANSLATE = Lesson(
             "Press Python, at the top of the Code pane.",
             (Tap("Python"),),
             Holds("python"),
-            why="The same algorithm in Python: ← is `=`, the loop is `for i in range(1, 6):`, "
+            why="The same algorithm in Python: ← is `=`, the loop is `for k in range(1, 6):`, "
             "and the indent marks the loop's body instead of `end for`.",
         ),
         Step(
@@ -154,13 +154,13 @@ WRITE_AND_TRANSLATE = Lesson(
         OUTPUT + "55",
         answer=(
             Type("total ← 0"),
-            Type("for i from 1 to 5"),
-            Type("total ← total + i^2"),
+            Type("for k from 1 to 5"),
+            Type("total ← total + k^2"),
             Type("end for"),
             Type("print total"),
             Tap("Run"),
         ),
-        hint="Change the line that adds i so that it adds `i^2` (or `i²`), then press Run.",
+        hint="Change the line that adds k so that it adds `k^2` (or `k²`), then press Run.",
     ),
 )
 
