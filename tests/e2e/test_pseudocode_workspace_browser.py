@@ -155,7 +155,7 @@ def test_trace_controls_discover_and_toggle_constants(browser: Browser, site) ->
 
         terms = page.get_by_role("checkbox", name="terms = 10", exact=True)
         expect(terms).not_to_be_checked()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
         terms.click()
         page.wait_for_timeout(300)
         expect(terms).to_be_checked()
@@ -164,7 +164,7 @@ def test_trace_controls_discover_and_toggle_constants(browser: Browser, site) ->
         page.get_by_role("button", name="Last", exact=True).click()
         expect(page.get_by_text("steps", exact=False)).to_be_attached()
         page.get_by_role("button", name="First", exact=True).click()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
 
         expect(page.get_by_text("Variables", exact=True)).to_be_attached()
         expect(page.get_by_text("Constants", exact=True)).to_be_attached()
@@ -251,11 +251,11 @@ def test_python_toggle_translates_and_traces(browser: Browser, site) -> None:
         editor = page.locator("textarea").first
         expect(editor).not_to_have_value(re.compile("CASSim pseudocode translation"))
         page.get_by_role("button", name=re.compile("^Run")).click()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
 
         page.get_by_role("button", name="Pseudocode", exact=True).click()
         page.get_by_role("button", name=re.compile("^Run")).click()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
 
 
 ANDROID_UA = (
@@ -380,7 +380,7 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
         else:
             pytest.fail("the Console's foot is out of reach")
         page.get_by_role("button", name="Run", exact=True).tap()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached(timeout=15_000)
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached(timeout=15_000)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
