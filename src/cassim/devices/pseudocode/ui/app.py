@@ -8,6 +8,7 @@ import contextlib
 import json
 import random
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
@@ -27,11 +28,13 @@ from cassim.app.cassim_menu import (
     AppMenu,
     Panel,
     fill_cassim_menu,
+    label_width,
+    with_key,
 )
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
-from cassim.app.shell import BrowserOffers
+from cassim.app.shell import APPLE_PLATFORMS, BrowserOffers
 from cassim.app.shortcuts_dialog import show_shortcuts
 from cassim.app.sizes import (
     COMPUTER,
@@ -77,6 +80,7 @@ from cassim.devices.pseudocode.ui.trace_grid import (
     fit_width,
 )
 from cassim.devices.pseudocode.ui.tutorials import Tutorials
+from cassim.doc.library import title
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.runtime.pseudocode import (
@@ -97,12 +101,14 @@ from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
 
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
+    from cassim.doc.library import Current
 
 
 HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
 # The typing aid converts once typing has paused this long (seconds). Converting on every
 # key sent the whole text back from Python, overwriting keys typed in the meantime.
 TYPING_AID_PAUSE = 0.5
+CARET_DELAY = 0.05  # s: the caret after a typing aid's text, once the text has arrived
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
 CONSOLE_FONT_SIZE = 14  # the console's output and its input box
@@ -123,15 +129,16 @@ TRACE_MINIMUM = 160
 TOOLBAR_SPAN = 385
 BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
-# Width the text field keeps from its text: content padding (8 each side), the cursor and the
-# gap before it, and a few pixels more. Measured in Chrome, 2026-12-19, with rows of zeros
-# (8.65 px each): in editors 478, 518 and 568 px wide the field fitted 52, 57 and 62, so it
-# keeps between 23.0 and 24.9 px (19 px, the padding and cursor alone, let the code in colour
-# and the gutter wrap a character later than the field).
-EDITOR_SIDE_PADDING = 24
+# Width the text field keeps from its text: content padding (8 each side) and Flutter's caret
+# (2 px) with the gap before it (1 px). Checked in Chrome, 2026-12-20, with a long row of zeros
+# wrapping alike in the field and the code in colour (24 px, measured the day before, came from
+# the field's letter spacing, since set to 0 in both).
+EDITOR_SIDE_PADDING = 19
 PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measured with
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
+# The Doc menu's item labels, for the column its shortcuts line up in
+DOC_LABELS = ("New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…")
 SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
@@ -211,7 +218,31 @@ def wrapped_rows(line: str, width: float, char_width: Callable[[str], float] = _
 
 SYMBOL_COLUMN_COUNT = 3
 EDITOR_SETTINGS_KEY = "editor"
+# The open program, kept a moment after each change so it comes back after a reload or a trip
+# Home (Simon's Pixel check, 2026-12-20: an unsaved line was lost), as Cauchy keeps its document
+AUTOSAVE_KEY = "autosave"
+KEEP_DELAY = 0.5  # s after the last change: a burst of typing is written once
 CODE_FONT = "CASSim Code"
+# The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
+# which the build copies in from Noto (`tools.publish.add_code_font`). The text field ignores
+# a fallback font list and the code in colour under it does not, so a symbol from a fallback
+# font gave the two different widths and heights, and the caret and selection drifted from
+# the code they belong to (Simon, 2026-12-20). From one font both lay out alike.
+CODE_FONT_FILE = "fonts/cassim-code.ttf"  # in a published build
+CODE_FONT_SOURCE = "fonts/RobotoMono-Regular.ttf"  # what it is made from; run from source
+CODE_FONT_RANGES = (
+    (0x0370, 0x03FF),  # Greek: θ, π, ϕ, ϵ
+    (0x02B0, 0x02FF),  # modifier letters: ˣ
+    (0x1D00, 0x1DBF),  # phonetic extensions: ᴇ and small superscripts
+    (0x2070, 0x209F),  # superscripts and subscripts
+    (0x2100, 0x214F),  # letterlike: ⅇ, ⅈ
+    (0x2190, 0x21FF),  # arrows: ← →
+    (0x2200, 0x22FF),  # mathematical operators: ≠ ≤ ∧ ∨ √
+    (0x2300, 0x23FF),  # technical: ⌊ ⌋ ⌈ ⌉
+    (0x25A0, 0x25FF),  # geometric shapes: □ ▸ ●
+    (0x2700, 0x27BF),  # dingbats: ✔ ✘
+    (0x2A00, 0x2AFF),  # supplemental operators: ⩽ ⩾
+)
 MATH_FONT = "CASSim Math"
 SYMBOL_FONT = "Symbols"
 TRACE_FONTS = [MATH_FONT, SYMBOL_FONT]  # for ✔, ✘ and ← in trace cells
@@ -251,7 +282,58 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+SUBSCRIPTS = str.maketrans("0123456789+-=()aehijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")
+SUPERSCRIPTS = str.maketrans("0123456789+-=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ")
+_SCRIPTED = re.compile(r"([_^])(\{[^{}]*\}|.)")
+
+
+def column_heading(text: str) -> str:
+    """A typed column heading in maths form: `F_n` is Fₙ, `x_{n+1}` is xₙ₊₁, `x^2` is x², and
+    the code's symbol spellings (`<-`, `\\theta`) become their symbols. A character with no
+    small form is left as typed, with its _ or ^."""
+
+    def small(match: re.Match[str]) -> str:
+        mark, body = match.group(1), match.group(2).removeprefix("{").removesuffix("}")
+        table = SUBSCRIPTS if mark == "_" else SUPERSCRIPTS
+        made = body.translate(table)
+        return made if all(a != b for a, b in zip(made, body, strict=True)) else match.group(0)
+
+    typed = text.strip() + " "  # a spelling such as \theta ends at a space
+    return _SCRIPTED.sub(small, convert_region(typed, 0, len(typed)).strip())
+
+
+def moved_caret(text: str, converted: str, caret: int, fallback: int) -> int:
+    """Where a caret at `caret` in `text` belongs in `converted`: unmoved before the changed
+    part, after it if it was inside, and shifted by the change if it was after. A caret past the
+    end (a stale report) is taken from `fallback`, the end of what was typed."""
+    if not 0 <= caret <= len(text):
+        caret = fallback
+    shortest = min(len(text), len(converted))
+    start = 0
+    while start < shortest and text[start] == converted[start]:
+        start += 1
+    tail = 0
+    while tail < shortest - start and text[-1 - tail] == converted[-1 - tail]:
+        tail += 1
+    if caret <= start:
+        return caret
+    if caret >= len(text) - tail:
+        return caret + len(converted) - len(text)
+    return len(converted) - tail  # inside what changed: after it
+
+
+class CodeDocuments(SavedDocuments):
+    """The saved programs, telling the app whenever the open program's link to them changes
+    (New, an example, an import, a lesson), not only on Save and Open, so its name shows."""
+
+    def remember(self, current: Current) -> None:
+        super().remember(current)
+        self.changed()
+
+
 class CodeApp:
+    code_font = CODE_FONT  # the Code pane's font, for code a lesson asks for
+
     def __init__(self, shell: Shell) -> None:  # noqa: PLR0915
         self.shell = shell
         self.page = shell.page
@@ -262,11 +344,12 @@ class CodeApp:
         self.text_scale = 1.0
         shell.changed = self.on_bridge
         self.tutorials = Tutorials(self)  # CASSim > Tutorials (SDD-17)
-        self.saved = SavedDocuments(
+        self.saved = CodeDocuments(
             self.page,
             shell,
             dump=self._dump,
             load=self._load_saved,
+            changed=self.show_name,
             said=lambda text: shell.notice("Saved", text),
             noun="program",
         )
@@ -329,13 +412,15 @@ class CodeApp:
             autocorrect=False,
             enable_suggestions=False,
             text_style=self.editor_field_style(),
-            content_padding=ft.Padding.only(left=8, right=8, top=12, bottom=12),
-            border=ft.OutlineInputBorder(side=ft.BorderSide.none()),
+            # the code in colour starts EDITOR_TOP down too, so the caret is on its row
+            content_padding=ft.Padding.only(left=8, right=8, top=EDITOR_TOP, bottom=12),
+            border=ft.NoInputBorder(),  # an outline, even unseen, moved the text 4 px right
             label="Code",
             label_style=ft.TextStyle(size=1, color="transparent"),
             tooltip="Code editor",
             on_change=self.on_fallback_source,
             on_focus=lambda _: self.set_insert_target("code"),
+            on_blur=lambda _: self.left_text("code"),
             on_selection_change=self.on_editor_selection,
             expand=True,  # fill the pane: lines wrap only when the pane is too narrow
         )
@@ -346,7 +431,7 @@ class CodeApp:
         self.code_colours_box = ft.Container(
             self.code_colours,
             left=0, right=0, top=0,
-            # the field's text stops 16 px short of its right edge (EDITOR_SIDE_PADDING)
+            # the field's text stops short of its right edge (EDITOR_SIDE_PADDING)
             padding=ft.Padding.only(left=8, right=EDITOR_SIDE_PADDING - 8, top=EDITOR_TOP),
         )  # fmt: skip
         self.highlighted_line = 0  # the source line the trace has reached (0: none)
@@ -429,12 +514,15 @@ class CodeApp:
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
         examples = self.build_examples_menu()
+        # Open and Save show their keys beside them in Computer view, as a desktop app's do
+        self.open_item = ft.MenuItemButton(content="Open…", on_click=self.saved.open)
+        self.save_item = ft.MenuItemButton(content="Save", on_click=self.saved.save)
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
             controls=[
                 ft.MenuItemButton(content="New", on_click=self.new_program),
-                ft.MenuItemButton(content="Open…", on_click=self.saved.open),
-                ft.MenuItemButton(content="Save", on_click=self.saved.save),
+                self.open_item,
+                self.save_item,
                 ft.MenuItemButton(content="Save as…", on_click=self.saved.save_as),
                 ft.Divider(height=1, thickness=1),
                 ft.MenuItemButton(content="Import file…", on_click=self.import_file),
@@ -444,6 +532,7 @@ class CodeApp:
                 examples,
             ],
         )
+        self.show_menu_keys()
         self.app_menu = ft.Row(
             [
                 ft.MenuBar(controls=[self.cassim_menu]),
@@ -490,6 +579,7 @@ class CodeApp:
             width=180,
             on_submit=self.submit_console,
             on_focus=lambda _: self.set_insert_target("console"),
+            on_blur=lambda _: self.left_text("console"),
             on_selection_change=self.on_console_selection,
         )
         self.console_scroll = ft.Column(
@@ -584,6 +674,16 @@ class CodeApp:
         )
 
     def _init_workspace_state(self) -> None:
+        self.compact_trace = False  # Settings: the horizontal trace's passes show values only
+        # The vertical trace's columns as the student arranged them (Simon, 2026-12-20): headings
+        # by column id ("variable:b", "condition:i ≤ 5") and the variables' order, kept with the
+        # program; a variable not in the order follows, in the code's order
+        self.column_labels: dict[str, str] = {}
+        self.column_order: tuple[str, ...] = ()
+        self.restored = False  # the kept program is read back: until then nothing is kept
+        self.kept = ""  # the text last kept, so an unchanged program is not written again
+        self.keep_generation = 0
+        self.typing_in: str | None = None  # the code or the Console input, while it has the keys
         self.generated_python = False
         self.python_header = ""
         self.column_split = 0.5
@@ -675,14 +775,14 @@ class CodeApp:
 
     async def start(self, **_options: object) -> None:
         self.page.fonts = {
-            CODE_FONT: "fonts/RobotoMono-Regular.ttf",
+            CODE_FONT: CODE_FONT_FILE if sys.platform == "emscripten" else CODE_FONT_SOURCE,
             MATH_FONT: "fonts/NotoSansMath-Regular.ttf",
             SYMBOL_FONT: "fonts/NotoSansSymbols2-Regular.ttf",
         }
         await self.load_editor_settings()
         self.view = starting_view(self.page.width, self.page.height, self.start_view)
         self.landscape = is_landscape(self.page.width, self.page.height)
-        self.page.title = f"{about.product_name()} Pseudocode & Python"
+        self.page.title = f"{about.product_name()} Pseudocode & Python"  # until the name shows
         self.apply_insets()
         self.page.on_resize = steady_resize(self.page, self.on_resize, self.shell)
         self.page.on_keyboard_event = self.on_keyboard
@@ -696,7 +796,7 @@ class CodeApp:
         if self._has_browser_dom():
             await self.start_codemirror()
         await self.saved.start()
-        self.saved.fresh()  # the starting program has nothing to lose yet
+        await self.restore_kept()
         await self.tutorials.load()
         self.open_route()
 
@@ -707,6 +807,7 @@ class CodeApp:
             font_family_fallback=[MATH_FONT, SYMBOL_FONT],
             size=EDITOR_FONT_SIZE * self.text_scale,
             height=ROW_HEIGHT / EDITOR_FONT_SIZE,
+            letter_spacing=0,  # the field would add its theme's 0.25 px, the colours none
         )
 
     def editor_field_style(self) -> ft.TextStyle:
@@ -807,6 +908,8 @@ class CodeApp:
             self.symbol_style = str(symbol_style)
         if isinstance(typing_aid, bool):
             self.typing_aid = typing_aid
+        if isinstance(data.get("compact_trace"), bool):
+            self.compact_trace = bool(data["compact_trace"])
         if data.get("start") in VIEWS:
             self.start_view = str(data["start"])
         self.update_typing_aids()
@@ -822,6 +925,7 @@ class CodeApp:
                     "code_style": self.code_style,
                     "symbol_style": self.symbol_style,
                     "typing_aid": self.typing_aid,
+                    "compact_trace": self.compact_trace,
                     "start": self.start_view,
                 }
             ),
@@ -924,8 +1028,26 @@ class CodeApp:
     def offers(self) -> BrowserOffers:
         return getattr(self.shell, "offers", None) or BrowserOffers()
 
+    def show_menu_keys(self) -> None:
+        """The Doc menu's shortcuts beside their items in Computer view; the touch views,
+        often without a keyboard, leave them out."""
+        if getattr(self, "save_item", None) is None:
+            return  # the Doc menu is made after the CASSim menu
+        named = self.view == COMPUTER
+        width = label_width(DOC_LABELS)
+        for item, action, label in (
+            (self.open_item, "open", "Open…"),
+            (self.save_item, "save", "Save"),
+        ):
+            if isinstance(item.content, ft.Row) == named:
+                continue  # as it is; new controls each time would be sent each time
+            key = shortcuts.BY_ACTION[action].shown
+            item.content = with_key(label, key, width, self.theme) if named else label
+            _safe_update(item)
+
     def refresh_cassim_menu(self) -> None:
         """The CASSim menu, shared with every app (SDD-15 section 4)."""
+        self.show_menu_keys()
         facts = AppMenu(
             home=getattr(self.shell, "home", None) is not None,
             views=STANDARD_VIEWS,
@@ -934,6 +1056,8 @@ class CodeApp:
             avoid_cutout=cutout.avoiding(self.shell),
             shortcuts=True,
             panels=(Panel("tutorials", "Tutorials", shown=self.tutorials.on),),
+            keys=self.view == COMPUTER,  # a touch view, often with no keyboard, names none
+            help_key=True,
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
 
@@ -1029,6 +1153,26 @@ class CodeApp:
 
     def set_insert_target(self, target: str) -> None:
         self.insert_target = target
+        self.typing_in = target
+
+    def left_text(self, target: str) -> None:
+        if self.typing_in == target:
+            self.typing_in = None
+
+    def text_keeps(self, action: str) -> bool:
+        """On a Mac or iPad, Option+arrows move by a word in text (Simon, 2026-12-20): in the
+        code or the Console input they do that, and step through the trace everywhere else.
+        Alt+arrows do nothing in text on other computers, so there they always step."""
+        apple = getattr(self.page, "platform", None) in APPLE_PLATFORMS
+        return apple and action in shortcuts.TRACE_KEYS and self.typing_in is not None
+
+    def leave_text(self) -> None:
+        """Esc in the code or the Console input moves the keyboard to Run, so the trace keys
+        step again on a Mac without reaching for the mouse."""
+        self.typing_in = None
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is not None:
+            run_task(self.run_button.focus)
 
     def on_editor_selection(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
         self.editor_selection = (event.selection.start, event.selection.end)
@@ -1122,16 +1266,35 @@ class CodeApp:
         if converted == text:
             return
         self.typing_undo = (converted, text)
-        self.fallback_editor.value = converted
-        # Setting the text puts the caret at the end; put it back after what was typed. Every
-        # conversion ends inside the typed region, so the text before the caret is what shrank.
-        caret = max(0, min(len(converted), region[1] + len(converted) - len(text)))
-        self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        # Setting the text puts the caret at the end; put it back where it was, moved by what the
+        # conversion changed before it. The region typed since the last conversion is no guide:
+        # it can span two edits with a caret move between them (Simon, 2026-12-20).
+        caret = moved_caret(text, converted, self.editor_selection[1], region[1])
         self.editor_selection = (caret, caret)  # on_selection_change does not report this move
         self.current_source = converted
+        # The browser puts the caret at the end when the new text arrives, after any caret sent
+        # with it, so the text goes first (with no caret, so the caret that follows is always a
+        # change to send) and the caret a moment later (Simon, 2026-12-20).
+        self.fallback_editor.value = converted
+        self.fallback_editor.selection = None
         self.refresh_line_numbers()
-        _safe_update(self.fallback_editor)
         self.tutorials.changed()
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is None:  # no event loop (unit tests): at once
+            self.place_caret(caret, converted)
+        else:
+            run_task(self.place_caret_soon, caret, converted)
+
+    async def place_caret_soon(self, caret: int, converted: str) -> None:
+        await asyncio.sleep(CARET_DELAY)
+        self.place_caret(caret, converted)
+
+    def place_caret(self, caret: int, converted: str) -> None:
+        """The caret after a typing aid's change, unless the code has changed again since."""
+        if self.current_source != converted:
+            return
+        self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(self.fallback_editor)
 
     def toggle_language(self, event: ft.Event[ft.SegmentedButton]) -> None:
         selected = event.control.selected
@@ -1361,9 +1524,34 @@ class CodeApp:
                 "source": self.python_translation_source()
                 if self.language == "python"
                 else self.source(),
+                # only when arranged, so a program saved before keeps its saved state
+                **({"columns": self.columns_data()} if self.has_arranged_columns() else {}),
             },
             ensure_ascii=False,
         )
+
+    def has_arranged_columns(self) -> bool:
+        return bool(self.column_labels or self.column_order)
+
+    def columns_data(self) -> dict[str, object]:
+        return {"order": list(self.column_order), "labels": dict(self.column_labels)}
+
+    def set_columns(self, data: object = None) -> None:
+        """The vertical trace's headings and order from a stored program; none for another."""
+        labels: dict[str, str] = {}
+        order: tuple[str, ...] = ()
+        if isinstance(data, dict):
+            found = data.get("labels")
+            if isinstance(found, dict):
+                labels = {
+                    str(key): str(value)
+                    for key, value in found.items()
+                    if isinstance(key, str) and isinstance(value, str) and value.strip()
+                }
+            names = data.get("order")
+            if isinstance(names, list):
+                order = tuple(dict.fromkeys(str(name) for name in names if isinstance(name, str)))
+        self.column_labels, self.column_order = labels, order
 
     def _load_saved(self, text: str, _name: str) -> None:
         try:
@@ -1375,6 +1563,7 @@ class CodeApp:
             msg = "it is not a saved CASSim program"
             raise ValueError(msg)
         self.set_language("python" if data.get("language") == "python" else "pseudocode")
+        self.set_columns(data.get("columns"))
         number, angle = data.get("number"), data.get("angle")
         self.set_modes(
             cast(NumberMode, number) if number in ("approx", "auto", "exact") else "approx",
@@ -1394,6 +1583,7 @@ class CodeApp:
         """Doc > New: a blank program, asking first if work would be lost (SDD-15 9.4)."""
 
         def blank() -> None:
+            self.set_columns()
             self.show_text("")
             self.saved.fresh()
 
@@ -1462,6 +1652,7 @@ class CodeApp:
         settings = found or FileSettings(language=cast("Language", self.language))
         self.set_language(settings.language)
         self.set_modes(settings.number, settings.angle)
+        self.set_columns()
         self.show_text(program)
 
     def file_text(self) -> str:
@@ -1496,6 +1687,7 @@ class CodeApp:
             return
 
         def load() -> None:
+            self.set_columns()
             if self.language == "python":
                 self.set_generated_python(source)
             else:
@@ -1636,7 +1828,66 @@ class CodeApp:
         await asyncio.sleep(0.05)
         await self.console_scroll.scroll_to(offset=-1, duration=100)
 
+    def show_name(self) -> None:
+        """The program's saved name in the Code pane's title and the browser tab, `*` before it
+        while there are unsaved changes (Simon, 2026-12-20; as Noether's title bar)."""
+        pane = getattr(self, "editor_pane", None)
+        if pane is None:
+            return  # still being built
+        name = title(self.saved.name, dirty=self.saved.dirty())
+        pane.show_subtitle(f"· {name}")
+        page_title = f"{name} – {about.product_name()} Pseudocode & Python"
+        if getattr(self.page, "title", None) != page_title:
+            self.page.title = page_title
+            if hasattr(self.page, "update"):  # not in the tests' stand-in page
+                _safe_update(self.page)
+        self.keep_soon()  # every change to the program, or to its link to the library
+
+    async def restore_kept(self) -> None:
+        """The program open before a reload or a trip Home, with its name and whether it was
+        saved (the library's own record of the open program); a first visit keeps the example,
+        which has nothing to lose yet."""
+        text = await self.shell.read(AUTOSAVE_KEY)
+        if text:
+            try:
+                self._load_saved(text, "")
+            except ValueError:
+                text = None
+        if text:
+            self.kept = text
+            self.show_name()
+        else:
+            self.saved.fresh()
+        self.restored = True
+
+    def keep_soon(self) -> None:
+        """Keep the open program once changes pause, unless it is a lesson's (the student's own
+        is put aside during a lesson and comes back at its end)."""
+        tutorials = getattr(self, "tutorials", None)  # not yet made while the app is built
+        if not self.restored or tutorials is None or tutorials.run is not None:
+            return
+        self.keep_generation += 1
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is None:  # no event loop (unit tests): at once
+            self.keep()
+        else:
+            run_task(self.keep_after_pause, self.keep_generation)
+
+    async def keep_after_pause(self, generation: int) -> None:
+        await asyncio.sleep(KEEP_DELAY)
+        if generation == self.keep_generation:
+            self.keep()
+
+    def keep(self) -> None:
+        if self.tutorials.run is not None:
+            return
+        text = self._dump("")
+        if text != self.kept:
+            self.kept = text
+            self.shell.write(AUTOSAVE_KEY, text)
+
     def mark_dirty(self) -> None:
+        self.show_name()
         if not self.dirty:
             self.dirty = True
             self.run_button.content = "Run *"
@@ -1877,6 +2128,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.follow_scroll(host, self.left_scroll)
 
     def arrange(self) -> None:
+        self.show_menu_keys()  # the view may have changed: Computer view names the keys
         width = self.room_width()
         stacked = self.stacked(width)
         lesson = self.tutorials
@@ -2069,7 +2321,9 @@ window.CASSimTypingAids = function(editor, change) {
         self.position_codemirror()
 
     def on_keyboard(self, event: ft.KeyboardEvent) -> None:
-        name = key_name(event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt)
+        name = key_name(
+            event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta
+        )  # a Mac's Command counts as Ctrl: Cmd+S saves
         if name in VIEW_SHORTCUTS:
             self.set_view(VIEW_SHORTCUTS[name])
             return
@@ -2088,9 +2342,23 @@ window.CASSimTypingAids = function(editor, change) {
                 self.mark_dirty()
                 self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
+        if name == "Escape" and self.typing_in and not self.dialog_open():
+            self.leave_text()
+            return
         action = shortcuts.BY_KEY.get(name or "")
+        if action is not None and self.text_keeps(action):
+            return  # Option+arrows edit the text they are in (Mac and iPad)
+        if action in ("open", "save") and self.dialog_open():
+            return  # Ctrl+S in the Save as dialog is not a second Save
         if action is not None:
             self.shortcut(action)
+
+    def dialog_open(self) -> bool:
+        stack = getattr(self.page, "_dialogs", None)
+        return any(
+            getattr(dialog, "open", False) and not isinstance(dialog, ft.SnackBar)
+            for dialog in list(getattr(stack, "controls", []) or [])
+        )
 
     def shortcut(self, action: str) -> None:
         """A keyboard shortcut (`shortcuts.SHORTCUTS`): what its button or menu item does."""
@@ -2115,6 +2383,12 @@ window.CASSimTypingAids = function(editor, change) {
             self.console_pane.toggle_collapsed()
         elif action == "symbols":
             self.open_symbols()
+        elif action == "help":
+            self.cassim_action("help")
+        elif action == "open":
+            self.saved.open()
+        elif action == "save":
+            self.saved.save()
         elif action in ("larger", "smaller"):
             self.step_text_size(1 if action == "larger" else -1)
 
@@ -2315,6 +2589,7 @@ window.CASSimTypingAids = function(editor, change) {
 
     def set_lesson_source(self, text: str) -> None:
         """A lesson's program in the editor, replacing what is there."""
+        self.set_columns()
         self.set_source(text)
 
     def load_lesson_program(self, program: str) -> None:
@@ -2478,26 +2753,120 @@ window.CASSimTypingAids = function(editor, change) {
             drag_interval=25,
         )
 
+    def ordered(self, names: tuple[str, ...] | list[str]) -> list[str]:
+        """`names` in the order the student chose, the rest after them in the code's order."""
+        place = {name: index for index, name in enumerate(self.column_order)}
+        return sorted(names, key=lambda name: place.get(name, len(place)))
+
+    def heading(self, column: str, name: str) -> str:
+        return self.column_labels.get(column, name)
+
+    def column_item(self, control: ft.Control, column: str, name: str) -> ft.Control:
+        """A Variables-area item with its column's menu: rename it, and move a variable's column
+        (Simon, 2026-12-20: the loop variable first, say)."""
+        items = [
+            ft.PopupMenuItem(content="Rename column…", on_click=lambda _: self.rename(column, name))
+        ]
+        if column.startswith("variable:"):
+            items += [
+                ft.PopupMenuItem(content=label, on_click=lambda _, step=step: self.move(name, step))
+                for label, step in (("Move to first", None), ("Move left", -1), ("Move right", 1))
+            ]
+        menu = ft.PopupMenuButton(
+            icon=ft.Icons.MORE_VERT,
+            icon_size=18,
+            tooltip=f"Column {self.heading(column, name)}",
+            items=items,
+        )
+        return ft.Row([control, menu], spacing=0, tight=True)
+
+    def item_label(self, column: str, name: str) -> str:
+        """The item as it is in the code, with its column's own heading if it has one."""
+        heading = self.heading(column, name)
+        return name if heading == name else f"{name} ({heading})"
+
+    def move(self, name: str, step: int | None) -> None:
+        """A variable's column to the first place, or one place left or right."""
+        order = self.ordered(self.choices.variables)
+        if name not in order:
+            return
+        index = order.index(name)
+        order.remove(name)
+        order.insert(0 if step is None else max(0, min(len(order), index + step)), name)
+        self.column_order = tuple(order)
+        self.columns_changed()
+
+    def rename(self, column: str, name: str) -> None:
+        """Rename a column of the vertical trace; an empty name gives back the code's."""
+        field = ft.TextField(
+            value=self.heading(column, name),
+            label="Heading",
+            helper="Type F_n for Fₙ or x^2 for x². Leave it empty for the name in the code.",
+            autofocus=True,
+        )
+
+        def done(_: object = None) -> None:
+            text = column_heading(str(field.value or ""))
+            if text and text != name:
+                self.column_labels[column] = text
+            else:
+                self.column_labels.pop(column, None)
+            self.page.pop_dialog()
+            self.columns_changed()
+
+        field.on_submit = done
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text(f"Rename column {name}"),
+                content=field,
+                actions=[
+                    ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                    ft.TextButton("Rename", on_click=done),
+                ],
+            )
+        )
+
+    def columns_changed(self) -> None:
+        """The arrangement belongs to the program: its name shows the change, and the trace and
+        the Variables area show the new arrangement."""
+        self.vertical_widths = (None, None, [])
+        self.show_name()
+        if self.result is not None:
+            self.build_variables()
+        self.update_trace()
+
     def build_variables(self) -> None:
         constants = set(self.constant_names())
-        variables = tuple(name for name in self.choices.variables if name not in constants)
+        variables = tuple(
+            name for name in self.ordered(self.choices.variables) if name not in constants
+        )
         functions = self.function_names()
         labels = self.condition_labels()
         variable_controls: list[ft.Control] = [
-            ft.Checkbox(
-                label=name,
-                value=name in self.selection.variables,
-                on_change=self.variable_toggle(name),
+            self.column_item(
+                ft.Checkbox(
+                    label=self.item_label(f"variable:{name}", name),
+                    value=name in self.selection.variables,
+                    on_change=self.variable_toggle(name),
+                ),
+                f"variable:{name}",
+                name,
             )
             for name in variables
         ]
         constant_controls: list[ft.Control] = [
-            ft.Checkbox(
-                label=f"{name} = {self.constant_value(name)}",
-                value=name in self.selection.variables,
-                on_change=self.variable_toggle(name),
+            self.column_item(
+                ft.Checkbox(
+                    label=(
+                        f"{self.item_label(f'variable:{name}', name)} = {self.constant_value(name)}"
+                    ),
+                    value=name in self.selection.variables,
+                    on_change=self.variable_toggle(name),
+                ),
+                f"variable:{name}",
+                name,
             )
-            for name in self.choices.variables
+            for name in self.ordered(self.choices.variables)
             if name in constants
         ]
         function_controls: list[ft.Control] = [
@@ -2513,12 +2882,17 @@ window.CASSimTypingAids = function(editor, change) {
                 for name in functions
             ),
             *(
-                ft.Checkbox(
-                    label=label,
-                    value=label in self.selection.conditions,
-                    on_change=self.condition_toggle(label),
+                self.column_item(
+                    ft.Checkbox(
+                        label=self.item_label(f"condition:{expression}", label),
+                        value=label in self.selection.conditions,
+                        on_change=self.condition_toggle(label),
+                    ),
+                    f"condition:{expression}",
+                    expression,
                 )
                 for label in labels
+                for expression in (label.partition(": ")[2],)
             ),
         ]
         for controls in (variable_controls, constant_controls, function_controls):
@@ -2625,7 +2999,10 @@ window.CASSimTypingAids = function(editor, change) {
         shown = [total]  # rows of the call shown: all it has reached when it opens
         columns: list[Column] = [
             ("__line__", "Line", LINE_COLUMN_WIDTH),
-            *((f"variable:{name}", name, VARIABLE_COLUMN_WIDTH) for name in reached.variables),
+            *(
+                (f"variable:{name}", self.heading(f"variable:{name}", name), VARIABLE_COLUMN_WIDTH)
+                for name in reached.variables
+            ),
             ("__output__", "Calcs / Output", OUTPUT_COLUMN_WIDTH),
         ]
         source = trace.function_source(parse(self.trace_source), result.steps[call].function)
@@ -2760,12 +3137,20 @@ window.CASSimTypingAids = function(editor, change) {
             )
         )
         variable_names = [
-            name for name in self.choices.variables if name in self.selection.variables
+            name
+            for name in self.ordered(self.choices.variables)
+            if name in self.selection.variables
         ]
         rows = self.vertical_rows(table, variable_names, condition_names)
         titles = [
-            *((f"variable:{name}", name) for name in variable_names),
-            *((f"condition:{name}", name) for name in condition_names),
+            *(
+                (f"variable:{name}", self.heading(f"variable:{name}", name))
+                for name in variable_names
+            ),
+            *(
+                (f"condition:{name}", self.heading(f"condition:{name}", name))
+                for name in condition_names
+            ),
             ("__output__", "Calcs / Output"),
         ]
         # Widths fit the whole run's text (not just the rows reached), so a column keeps its
@@ -2822,12 +3207,18 @@ window.CASSimTypingAids = function(editor, change) {
             parse(self.trace_source),
             self.settings(),
             cursor=self.cursor,
+            compact=self.compact_trace,
         )
         if table is None:
             return None
         # Widths fit the whole run's text, so a column does not change width while stepping.
         if self.horizontal_full is None or self.horizontal_full[0] is not self.result:
-            whole = trace.horizontal(self.result, parse(self.trace_source), self.settings())
+            whole = trace.horizontal(
+                self.result,
+                parse(self.trace_source),
+                self.settings(),
+                compact=self.compact_trace,
+            )
             self.horizontal_full = (self.result, whole)
         whole = self.horizontal_full[1] or table
         widths = [
@@ -2937,6 +3328,12 @@ window.CASSimTypingAids = function(editor, change) {
                 "Plain names such as pi are never changed."
             ),
         )
+        compact_trace = ft.Switch(
+            label="Compact horizontal trace",
+            value=self.compact_trace,
+            on_change=switch_changed,
+            tooltip="Passes headed 1, 2, 3, showing values and ✓ or ✗ without the code.",
+        )
         code_style = ft.Dropdown(
             label="Code style",
             value=self.code_style,
@@ -2966,6 +3363,10 @@ window.CASSimTypingAids = function(editor, change) {
             self.start_view = str(start.value or COMPUTER)
             self.line_numbers_visible = bool(line_numbers.value)
             self.typing_aid = bool(typing_aid.value)
+            if bool(compact_trace.value) != self.compact_trace:
+                self.compact_trace = bool(compact_trace.value)
+                self.horizontal_full = None  # its widths were fitted to the other form
+                self.update_trace()
             self.code_style = str(code_style.value or "monospace")
             new_symbol_style = str(symbol_style.value or "unicode")
             if new_symbol_style != self.symbol_style:
@@ -3002,6 +3403,7 @@ window.CASSimTypingAids = function(editor, change) {
                         ft.Divider(),
                         line_numbers,
                         typing_aid,
+                        compact_trace,
                         ft.Text(
                             "Typing aid converts unambiguous symbols while you type. "
                             "Plain names such as pi are never changed.",

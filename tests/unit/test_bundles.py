@@ -18,6 +18,7 @@ from tools import publish
 from cassim import bundle as repo_bundle
 from cassim.app.about import BETA_MARK
 from cassim.app.home import APP_GLYPHS, HOME_FONT
+from cassim.devices.pseudocode.ui.app import CODE_FONT_FILE, CODE_FONT_SOURCE
 
 
 def test_pyodide_download_retries_transient_server_failure() -> None:
@@ -458,3 +459,19 @@ def test_each_single_app_site_has_its_own_description() -> None:
         assert publish.description(bundle) == publish.DESCRIPTIONS[device]
     assert "Noether" in publish.DESCRIPTIONS["nspire"]
     assert "Cauchy" in publish.DESCRIPTIONS["classpad"]
+
+
+def test_the_code_font_has_the_codes_symbols(tmp_path: Path) -> None:
+    """Simon, 2026-12-20: the code's text field ignores a fallback font list and the code in
+    colour under it does not, so the caret and selection drifted on a line with an arrow. The
+    build gives the code one font with the symbols in it, each at Roboto Mono's scale."""
+    publish.add_code_font(tmp_path)
+    font = TTFont(tmp_path / CODE_FONT_FILE)
+    have = font.getBestCmap() or {}
+    for symbol in "←→≠≤≥⩽⩾∧∨√πθᴇⅇⅈ⁰⁻ˣ⌊⌋□▸●✔✘":
+        assert ord(symbol) in have, symbol
+    zero, _ = font["hmtx"][have[ord("0")]]
+    arrow, _ = font["hmtx"][have[ord("←")]]
+    assert 0.5 * zero < arrow < 2 * zero  # in Roboto Mono's units, not Noto's
+    source = TTFont(publish.APP_ASSETS / CODE_FONT_SOURCE)
+    assert font["hhea"].ascent == source["hhea"].ascent  # every row the same height

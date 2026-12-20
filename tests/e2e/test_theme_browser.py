@@ -42,7 +42,8 @@ def test_saved_custom_theme_is_applied_after_reload(
         if box is None:
             return False
         image = Image.open(io.BytesIO(app.page.screenshot())).convert("RGB")
-        return image.getpixel((int(box["x"] + box["width"] + 28), int(box["y"] + 20))) == colour
+        # the swatch is 4 px past the box and 40 px wide: its centre is 24 px past the box
+        return image.getpixel((int(box["x"] + box["width"] + 24), int(box["y"] + 20))) == colour
 
     app.wait(lambda: swatch_is((241, 243, 245)), "Light preset to load")
     background.click()

@@ -34,6 +34,7 @@ from cassim.device.lessons import (
 )
 from cassim.devices.pseudocode import lessons
 from cassim.devices.pseudocode.typing_aids import convert_region
+from cassim.runtime.pseudocode.colouring import colour
 
 if TYPE_CHECKING:
     from cassim.devices.pseudocode.ui.app import CodeApp
@@ -84,7 +85,7 @@ class LessonRun:
         return self._judge(Tap(name))
 
     def chose(self, path: tuple[str, ...]) -> bool:
-        """A menu item, by its path (Doc, Examples, Intro, Loop)."""
+        """A menu item, by its path (Doc, Examples, Intro, Loop (Fibonacci))."""
         return self._judge(Menu(path))
 
     def ran(self) -> None:
@@ -284,6 +285,7 @@ class Tutorials:
             width=self.frame.width,
             compact=not self.frame.beside,
             text_scale=self.app.text_scale,
+            code=panel.CodeLook(self.app.code_font, self.code_colours),
         )
         self.frame.fill(
             panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
@@ -297,11 +299,21 @@ class Tutorials:
             case Menu(path):
                 return panel.short_label(path[-1])
             case Type(text):
-                return panel.short_label(text)
+                return f"`{panel.short_label(text)}`"  # drawn as the code editor shows code
             case Tap(name):
                 return name
             case _:
                 return str(target.act)
+
+    def code_colours(self, code: str) -> list[tuple[str, str]]:
+        """Code to type in a lesson, coloured as the Code pane colours it (Simon, 2026-12-20)."""
+        app = self.app
+        pieces: list[tuple[str, str]] = []
+        for number, line in enumerate(colour(code, app.language)):
+            if number:
+                pieces.append(("\n", app.theme.panel_text))
+            pieces += [(text, app.colour_of(kind)) for text, kind in line]
+        return pieces
 
     def changed(self) -> None:
         """The code or the trace changed outside the gate (typing, the slider)."""

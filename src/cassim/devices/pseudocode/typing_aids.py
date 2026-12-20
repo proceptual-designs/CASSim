@@ -192,7 +192,7 @@ def convert_symbols(source: str, style: str) -> str:
                 end = i + len(old)
                 macro_boundary = (
                     not old.startswith("@")
-                    or end == len(source)
+                    or end >= len(source)
                     or not (source[end].isalnum() or source[end] == "_")
                 )
                 if macro_boundary and source.startswith(old, i):

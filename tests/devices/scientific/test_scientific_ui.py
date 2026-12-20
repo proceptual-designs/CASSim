@@ -790,6 +790,8 @@ def test_reset_test_passes_on_every_calculator_by_keypad_or_keyboard(layout, how
 
 def _texts(control: object) -> list[str]:
     found = []
+    if isinstance(control, ft.MenuItemButton):
+        return found  # an item's label and the key beside it are the menu's, not the title's
     if isinstance(control, ft.Text) and isinstance(control.value, str):
         found.append(control.value)
     if isinstance(control, ft.Container) and control.data in ("✓", "●", ""):

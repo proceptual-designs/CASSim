@@ -6,11 +6,13 @@ import sys
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import flet as ft
 import pytest
 
 from cassim.app.appearance import Appearance
+from cassim.app.cassim_menu import item_label
 from cassim.app.sizes import starting_view
 from cassim.app.theme import DARK, HIGH_CONTRAST
 from cassim.devices.pseudocode.examples import (
@@ -25,6 +27,7 @@ from cassim.devices.pseudocode.examples import (
     PRIME_SIEVE,
 )
 from cassim.devices.pseudocode.ui.app import (
+    CODE_FONT,
     EDITOR_SETTINGS_KEY,
     EDITOR_SIDE_PADDING,
     EDITOR_TOP,
@@ -36,7 +39,9 @@ from cassim.devices.pseudocode.ui.app import (
     TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
+    column_heading,
     fitted_heights,
+    moved_caret,
     right_column_left,
     run_group_left,
     runs_in_top_bar,
@@ -44,6 +49,7 @@ from cassim.devices.pseudocode.ui.app import (
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
 from cassim.devices.pseudocode.ui.trace_grid import CONDITION_COLUMN_WIDTH, fit_width
+from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
 
@@ -798,18 +804,35 @@ def test_typing_aid_puts_the_caret_back_after_what_was_typed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """FR-SYN-013: after the conversion the caret is where the typing left it, not at the end
-    of the text (setting the text would put it there)."""
+    of the text (setting the text would put it there). The browser applies text after a caret
+    sent with it, so the text goes alone and the caret a moment later (Simon, 2026-12-20)."""
     app, page = paused_app(monkeypatch)
     app.current_source = "a\nprint b"
     for text in ("a \nprint b", "a <\nprint b", "a <-\nprint b"):  # typed after the `a`
         control = SimpleNamespace(value=text, selection=None, update=lambda: None)
         app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
-    pause(page)
+    pause(page)  # the conversion: the text, with no caret
+    assert app.fallback_editor.value == "a ←\nprint b"
+    assert app.fallback_editor.selection is None
+    pause(page)  # then the caret
 
     assert app.current_source == "a ←\nprint b"
     selection = app.fallback_editor.selection
     assert selection is not None
     assert (selection.base_offset, selection.extent_offset) == (3, 3)  # just after the ←
+
+
+def test_the_caret_is_not_placed_if_the_code_changed_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, page = paused_app(monkeypatch)
+    app.current_source = "a\nprint b"
+    control = SimpleNamespace(value="a <-\nprint b", selection=None, update=lambda: None)
+    app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    app.current_source = "a ← 1\nprint b"  # typed on before the caret step ran
+    pause(page)
+    assert app.fallback_editor.selection is None
 
 
 def test_a_call_window_is_modal_and_rearranges_as_it_is_resized() -> None:
@@ -960,7 +983,11 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
     shell = StoringShell()
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     labels = [
-        "|" if isinstance(item, ft.Divider) else str(getattr(item, "content", ""))
+        "|"
+        if isinstance(item, ft.Divider)
+        else item_label(item)
+        if isinstance(item, ft.MenuItemButton)
+        else str(getattr(item, "content", ""))
         for item in app.doc_menu.controls
     ]
     assert labels[:9] == [
@@ -1461,13 +1488,13 @@ def test_a_symbol_measured_on_its_own_sets_where_its_line_wraps() -> None:
 
 def test_the_gutter_allows_for_the_gap_before_the_cursor() -> None:
     """A line within a few pixels of the edge wraps in Flutter's text field (its padding, the
-    caret and the gap before it), so its box spans two rows: measured, it keeps 23 to 24.9 px
-    of a 478, 518 or 568 px editor from its text (Simon, 2026-12-19)."""
-    assert EDITOR_SIDE_PADDING == 24
+    caret and the gap before it), so its box spans two rows: the field keeps 19 px from its
+    text, checked against its selection in Chrome (Simon, 2026-12-20)."""
+    assert EDITOR_SIDE_PADDING == 19
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.code_char_width = 10.0
     app.editor_width = 478.0
-    line = "a" * 46  # 460 px: 6 px short of the edge, yet more than the field gives the text
+    line = "a" * 46  # 460 px: 1 px more than the field gives the text (478 - 19)
     app.set_source(f"{line}\nprint 1")
     assert gutter(app) == [("1", 2 * ROW_HEIGHT), ("2", ROW_HEIGHT)]
 
@@ -1878,3 +1905,214 @@ def test_undoing_a_typing_aid_conversion_redraws_the_code() -> None:
     assert app.source() == "x <- 1"
     shown = "".join(str(span.text) for span in app.code_colours.spans or [])
     assert shown == "x <- 1"
+
+
+def test_the_field_lays_out_its_text_as_the_code_in_colour_does() -> None:
+    """Simon, 2026-12-20: the caret and selection are the field's, drawn over the code in
+    colour, so both need the same font, letter spacing, start and width: the theme gave the
+    field 0.25 px more per letter and its outline border moved it 4 px."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    field, colours = app.fallback_editor.text_style, app.code_colours.style
+    assert field is not None
+    assert colours is not None
+    assert field.letter_spacing == colours.letter_spacing == 0
+    assert field.font_family == colours.font_family == CODE_FONT
+    assert isinstance(app.fallback_editor.border, ft.NoInputBorder)
+    padding = app.fallback_editor.content_padding
+    box = app.code_colours_box.padding
+    assert isinstance(padding, ft.Padding)
+    assert isinstance(box, ft.Padding)
+    assert (padding.left, padding.top) == (box.left, box.top)
+
+
+def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
+    """Simon, 2026-12-20: the name a program is saved under, `*` before it while it has
+    unsaved changes (as Noether's title bar), in the Code pane's title and the browser tab."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("x ← 1")
+    app.saved.remember(Current("Fib", app.saved.mark()))
+    assert app.editor_pane.subtitle.value == "· Fib"
+    assert str(app.page.title).startswith("Fib – ")
+    app.fallback_editor.value = "x ← 2"  # typed
+    app.on_fallback_source(SimpleNamespace(control=app.fallback_editor))  # ty: ignore[invalid-argument-type]
+    assert app.editor_pane.subtitle.value == "· *Fib"
+    app.new_program()
+    assert app.editor_pane.subtitle.value == "· Untitled"
+
+
+FIBONACCI_COLUMNS = "a ← 0\nb ← 1\nfor i from 1 to 3\n  c ← a + b\n  a ← b\n  b ← c\nend for"
+
+
+def headings(app: CodeApp) -> list[str]:
+    _, columns, _ = app.update_vertical_trace()
+    return [title for key, title, _ in columns if key.startswith("variable:")]
+
+
+def test_a_vertical_trace_column_can_be_renamed_and_moved() -> None:
+    """Simon, 2026-12-20: the Variables area renames a column (in maths form) and moves it,
+    say the loop variable first; the arrangement is the program's, so it is saved with it."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_source(FIBONACCI_COLUMNS)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert headings(app) == ["a", "b", "i", "c"]
+
+    app.move("i", None)
+    assert headings(app) == ["i", "a", "b", "c"]
+    app.move("c", -1)
+    assert headings(app) == ["i", "a", "c", "b"]
+    app.move("i", -1)  # already first
+    assert headings(app) == ["i", "a", "c", "b"]
+
+    app.rename("variable:b", "b")
+    field = shell.dialogs[-1].content
+    assert field.value == "b"
+    field.value = "F_n"
+    field.on_submit(None)
+    assert headings(app) == ["i", "a", "c", "Fₙ"]
+    assert app.saved.dirty()  # the program changed: Save keeps the arrangement
+
+    stored = json.loads(app._dump(""))
+    assert stored["columns"] == {"order": ["i", "a", "c", "b"], "labels": {"variable:b": "Fₙ"}}
+    other = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    other._load_saved(app._dump(""), "")
+    asyncio.run(other.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert headings(other) == ["i", "a", "c", "Fₙ"]
+
+    app.rename("variable:b", "b")
+    shell.dialogs[-1].content.value = ""  # empty: the name in the code again
+    shell.dialogs[-1].content.on_submit(None)
+    assert headings(app) == ["i", "a", "c", "b"]
+
+
+def test_a_program_saved_before_columns_could_be_arranged_is_unchanged() -> None:
+    """No arrangement, no `columns` key: a program saved earlier is not shown as changed."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("print 1")
+    assert "columns" not in json.loads(app._dump(""))
+
+
+def test_another_program_starts_with_the_codes_own_columns() -> None:
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(FIBONACCI_COLUMNS)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.move("i", None)
+    app.column_labels["variable:a"] = "x"
+    app.load_example("print 1", ask=False)
+    assert (app.column_order, app.column_labels) == ((), {})
+
+
+@pytest.mark.parametrize(
+    ("typed", "shown"),
+    [
+        ("F_n", "Fₙ"),
+        ("x_{n+1}", "xₙ₊₁"),
+        ("x^2", "x²"),
+        ("total", "total"),
+        ("a_b", "a_b"),  # no small b: left as typed
+        ("\\theta", "θ"),
+    ],
+)
+def test_a_typed_column_heading_takes_its_maths_form(typed: str, shown: str) -> None:
+    assert column_heading(typed) == shown
+
+
+def test_compact_horizontal_trace_is_a_setting_kept_with_the_code_settings() -> None:
+    """Simon, 2026-12-20: off by default (the trace as it was), on in Settings."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    assert app.compact_trace is False
+    app.open_settings()
+    dialog = shell.dialogs[-1]
+    switch = next(
+        control
+        for control in dialog.content.controls
+        if isinstance(control, ft.Switch) and control.label == "Compact horizontal trace"
+    )
+    switch.value = True
+    dialog.actions[-1].on_click(None)
+    assert app.compact_trace is True
+    again = CodeApp(shell)
+    asyncio.run(again.load_editor_settings())
+    assert again.compact_trace is True
+
+
+def kept_app(shell: StoringShell, monkeypatch: pytest.MonkeyPatch) -> CodeApp:
+    """A Pseudocode app started on `shell`'s storage, as a visit does: the library, then the
+    program kept from the last visit."""
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.app.KEEP_DELAY", 0)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.saved.start())
+    asyncio.run(app.restore_kept())
+    return app
+
+
+def edit(app: CodeApp, text: str) -> None:
+    """Typing: the field holds the new text, then tells the app."""
+    app.fallback_editor.value = text
+    control = SimpleNamespace(value=text, selection=None, update=lambda: None)
+    app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+
+
+def test_the_open_program_comes_back_after_a_trip_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Simon's Pixel check, 2026-12-20: a typed, unsaved line was gone after Back to Home and
+    back. The open program is kept a moment after each change and comes back on the next
+    visit, still unsaved."""
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    assert app.source() == EXAMPLE  # a first visit: the example, with nothing to lose
+    assert not app.saved.dirty()
+    edit(app, "x ← 1\nprint x")
+    shell.run_tasks()
+    assert "autosave" in shell.stored
+
+    again = kept_app(shell, monkeypatch)
+    assert again.source() == "x ← 1\nprint x"
+    assert again.saved.name == "Untitled"
+    assert again.saved.dirty()  # unsaved before, unsaved now: Save still asks for a name
+
+
+def test_a_saved_program_comes_back_with_its_name_and_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    edit(app, "print 1")
+    asyncio.run(app.saved.store_as("One"))
+    shell.run_tasks()
+    again = kept_app(shell, monkeypatch)
+    assert (again.source(), again.saved.name, again.saved.dirty()) == ("print 1", "One", False)
+    edit(again, "print 2")
+    shell.run_tasks()
+    third = kept_app(shell, monkeypatch)
+    assert (third.source(), third.saved.name, third.saved.dirty()) == ("print 2", "One", True)
+
+
+def test_a_lessons_program_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    edit(app, "mine ← 1")
+    shell.run_tasks()
+    app.tutorials.run = MagicMock()  # a lesson is on: its code is not the student's
+    edit(app, "total ← 0")
+    shell.run_tasks()
+    assert kept_app(shell, monkeypatch).source() == "mine ← 1"
+
+
+@pytest.mark.parametrize(
+    ("text", "converted", "caret", "expected"),
+    [
+        ("x <-\nprint b", "x ←\nprint b", 4, 3),  # just after the arrow: after ←
+        ("x <-\nprint b", "x ←\nprint b", 1, 1),  # before the change: unmoved
+        ("x <-\nprint b", "x ←\nprint b", 10, 9),  # after it: shifted
+        ("a <= b", "a ≤ b", 3, 3),  # inside what changed: after it
+        ("x <-", "x ←", 99, 3),  # a stale report: the end of what was typed
+    ],
+)
+def test_the_caret_moves_with_a_conversion_before_it(
+    text: str, converted: str, caret: int, expected: int
+) -> None:
+    """Simon, 2026-12-20: typed, moved and typed again within the pause, the caret went to the
+    end of both edits' region, so the next key landed far from where the typing was."""
+    assert moved_caret(text, converted, caret, len(converted)) == expected

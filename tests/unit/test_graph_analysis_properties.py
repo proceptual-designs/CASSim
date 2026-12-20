@@ -50,11 +50,20 @@ def test_the_leftmost_of_several_roots_is_found_to_full_precision(
     assume(all(b - a > 0.05 for a, b in itertools.pairwise(zeros)))
     lower = data.draw(st.floats(zeros[0] - 20, zeros[0] - 0.01), label="lower")
     upper = data.draw(st.floats(zeros[0] + 0.01, zeros[0] + 60), label="upper")
+    # Three roots inside one sample step show as one sign change, so the scan cannot see the
+    # first two (as on the device): keep the roots at least a step apart.
+    assume(all(b - a > (upper - lower) / SCAN for a, b in itertools.pairwise(zeros)))
     function = _polynomial(zeros, scale)
     found = first_zero(function, lower, upper)
     assert lower <= found <= upper
     assert _close(found, zeros[0], digits=1e-8)
     assert first_zero(function, lower, upper) == found  # the same each time
+
+
+def test_three_roots_closer_than_a_sample_step_are_beyond_the_scan() -> None:
+    """The example Hypothesis found (CI, 2026-12-20): with bounds -20 and 3.5 a sample step is
+    0.1175, so 0, 0.0625 and 0.125 make one sign change and the scan finds 0.125."""
+    assert first_zero(_polynomial([0.0, 0.0625, 0.125], 1.0), -20.0, 3.5) == pytest.approx(0.125)
 
 
 @settings(max_examples=150, deadline=None)

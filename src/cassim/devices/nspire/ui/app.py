@@ -211,6 +211,7 @@ def nspire_menu(
         only_view=Mode.HANDHELD.value if tutorials else "",
         phone=phone,
         avoid_cutout=avoid_cutout,
+        help_key=True,
     )
 
 

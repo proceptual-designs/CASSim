@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from fontTools.ttLib import TTFont
     from PIL.Image import Image as PILImage
     from PIL.ImageDraw import ImageDraw as PILDraw
     from PIL.ImageFont import FreeTypeFont
@@ -376,6 +377,35 @@ ORIENTATION_SCRIPT = """(function () {
     }
   };
   window.addEventListener("resize", apply);
+  document.addEventListener("fullscreenchange", apply);
+  apply();
+})();"""
+
+# Alt+= and Alt+− are Larger and Smaller text, but ChromeOS keeps them for its windows. A page
+# that is fullscreen may ask for those two keys (the Keyboard Lock API), so in fullscreen, and in
+# an installed app where the browser allows it, the app gets them (Simon, 2026-12-20). Every other
+# key, and every key once the page is not fullscreen, stays the system's. A browser without the
+# API, or one that refuses, changes nothing.
+KEYS_SCRIPT = """(function () {
+  var kb = navigator.keyboard;
+  if (!kb || !kb.lock) return;
+  var held = false;
+  function apply() {
+    var full = !!(document.fullscreenElement || document.webkitFullscreenElement) ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches;
+    if (full && !held) {
+      held = true;
+      try {
+        var r = kb.lock(["Equal", "Minus"]);
+        if (r && r.catch) r.catch(function () { held = false; });
+      } catch (e) { held = false; }
+    } else if (!full && held) {
+      held = false;
+      try { kb.unlock(); } catch (e) {}
+    }
+  }
+  window.cassimKeys = { apply: apply, held: function () { return held; } };
   document.addEventListener("fullscreenchange", apply);
   apply();
 })();"""
@@ -1244,7 +1274,7 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
     (dist / "manifest.json").unlink(missing_ok=True)
     text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)
     body = BODY_TAGS.replace("/*CASSIM_OFFLINE_SUPPORTED*/", "false" if cdn else "true")
-    body = body.replace("/*CASSIM_ORIENTATION*/", ORIENTATION_SCRIPT)
+    body = body.replace("/*CASSIM_ORIENTATION*/", ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT)
     body = body.replace(
         "/*CASSIM_APP_SHORTCUTS*/", json.dumps(computer_shortcuts(bundle), separators=(",", ":"))
     )
@@ -1289,15 +1319,68 @@ def add_home_font(dist: Path) -> None:
     manifest.write_text(json.dumps(families, indent=2), encoding="utf-8")
 
 
+def copy_glyph(target: TTFont, source: TTFont, code: int) -> None:
+    """Copy the glyph for `code` from the font `source` into `target` (fontTools fonts with
+    outlines in `glyf`), scaled to the target's units, at its own width, under its character."""
+    from fontTools.pens.recordingPen import DecomposingRecordingPen  # only a build needs them
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    found = (source.getBestCmap() or {})[code]
+    scale = target["head"].unitsPerEm / source["head"].unitsPerEm  # ty: ignore[unresolved-attribute]
+    outline = DecomposingRecordingPen(source.getGlyphSet())
+    source.getGlyphSet()[found].draw(outline)
+    pen = TTGlyphPen(None)
+    outline.replay(TransformPen(pen, (scale, 0, 0, scale, 0, 0)))
+    name = f"uni{code:04X}" if code <= 0xFFFF else f"u{code:05X}"
+    glyph = pen.glyph()
+    glyf = target["glyf"]
+    glyf[name] = glyph
+    glyph.recalcBounds(glyf)
+    target["hmtx"][name] = (round(source["hmtx"][found][0] * scale), glyph.xMin)
+    for table in target["cmap"].tables:
+        if table.isUnicode() and (code <= 0xFFFF or table.format == 12):
+            table.cmap[code] = name
+
+
+def add_code_font(dist: Path) -> None:
+    """The Pseudocode & Python code font (cassim.devices.pseudocode.ui.app.CODE_FONT_FILE):
+    Roboto Mono with every character of CODE_FONT_RANGES it lacks copied in from Noto Sans
+    Math, Noto Sans Symbols 2 or Noto Sans, so the code's text field and the code in colour
+    under it draw each character from the same font, at the same width and height."""
+    from fontTools.ttLib import TTFont  # only a build needs it
+
+    from cassim.devices.pseudocode.ui.app import CODE_FONT_FILE, CODE_FONT_RANGES, CODE_FONT_SOURCE
+
+    code_font = TTFont(APP_ASSETS / CODE_FONT_SOURCE)
+    sources = [
+        TTFont(APP_ASSETS / "fonts" / "NotoSansMath-Regular.ttf"),
+        TTFont(APP_ASSETS / "fonts" / "NotoSansSymbols2-Regular.ttf"),
+        *(TTFont(path) for path in sorted((FALLBACK_FONTS / "notosans").rglob("*.woff2"))),
+    ]
+    have = set(code_font.getBestCmap() or {})
+    for low, high in CODE_FONT_RANGES:
+        for code in range(low, high + 1):
+            if code in have:
+                continue
+            source = next((f for f in sources if code in (f.getBestCmap() or {})), None)
+            if source is not None:
+                copy_glyph(code_font, source, code)
+                have.add(code)
+    if "hdmx" in code_font:
+        del code_font["hdmx"]  # device widths per glyph, optional; the new glyphs have none
+    code_font["maxp"].numGlyphs = len(code_font.getGlyphOrder())
+    target = dist / CODE_FONT_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    code_font.save(target)
+
+
 def add_beta_glyph(dist: Path) -> None:
     """Copy the testing site's mark (cassim.app.about.BETA_MARK) into Roboto, the text font
     Flutter loads before its first frame, from the Noto Sans slice that has it. Roboto has no
     such glyph, so Flutter fetched that slice when it first met the mark and drew a box until it
     came. The glyph is scaled to Roboto's units and added with its width and character."""
-    from fontTools.pens.recordingPen import DecomposingRecordingPen  # only a build needs them
-    from fontTools.pens.transformPen import TransformPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    from fontTools.ttLib import TTFont
+    from fontTools.ttLib import TTFont  # only a build needs it
 
     from cassim.app.about import BETA_MARK
 
@@ -1311,22 +1394,7 @@ def add_beta_glyph(dist: Path) -> None:
         for path in sorted((FALLBACK_FONTS / "notosans").rglob("*.woff2"))
         if code in ((font := TTFont(path)).getBestCmap() or {})
     )
-    source = (noto.getBestCmap() or {})[code]
-    head, noto_head = roboto["head"], noto["head"]
-    scale = head.unitsPerEm / noto_head.unitsPerEm  # ty: ignore[unresolved-attribute]
-    outline = DecomposingRecordingPen(noto.getGlyphSet())
-    noto.getGlyphSet()[source].draw(outline)
-    pen = TTGlyphPen(None)
-    outline.replay(TransformPen(pen, (scale, 0, 0, scale, 0, 0)))
-    name = f"uni{code:04X}"
-    glyph = pen.glyph()
-    glyf = roboto["glyf"]
-    glyf[name] = glyph
-    glyph.recalcBounds(glyf)
-    roboto["hmtx"][name] = (round(noto["hmtx"][source][0] * scale), glyph.xMin)
-    for table in roboto["cmap"].tables:
-        if table.isUnicode():
-            table.cmap[code] = name
+    copy_glyph(roboto, noto, code)
     if "hdmx" in roboto:
         del roboto["hdmx"]  # device widths per glyph, optional; the new glyph has none
     roboto.save(roboto_file)
@@ -1509,6 +1577,7 @@ def build(
     patch_index(dist, bundle, cdn=cdn)
     add_home_font(dist)
     add_beta_glyph(dist)
+    add_code_font(dist)
     disable_unused_rive(dist)
     print(f"removed {remove_unused_files(dist):.1f} MB that a CanvasKit build never loads")
     if not cdn:

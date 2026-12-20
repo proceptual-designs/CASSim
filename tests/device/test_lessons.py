@@ -313,3 +313,16 @@ def test_a_lessons_words_mark_key_names_in_square_brackets() -> None:
     assert L.literal(r"a[1]\b") == r"a\[1\]\\b"
     assert L.unmarked(L.literal(r"a[1]\b")) == r"a[1]\b"
     assert L.key_marks("ctrl+esc") == "[ctrl] then [esc]"
+
+
+def test_backticks_mark_code_to_type() -> None:
+    """Simon, 2026-12-20: code a lesson asks for is marked, so the panel draws it as code."""
+    assert L.marked("Type `total ← 0` then [enter].") == (
+        L.Run("Type "),
+        L.Run("total ← 0", code=True),
+        L.Run(" then "),
+        L.Run("enter", key=True),
+        L.Run("."),
+    )
+    assert L.unmarked("Type `print total`") == "Type print total"
+    assert L.unmarked(L.literal("a`b")) == "a`b"  # a backtick meant as itself

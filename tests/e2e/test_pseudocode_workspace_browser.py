@@ -155,7 +155,7 @@ def test_trace_controls_discover_and_toggle_constants(browser: Browser, site) ->
 
         terms = page.get_by_role("checkbox", name="terms = 10", exact=True)
         expect(terms).not_to_be_checked()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
         terms.click()
         page.wait_for_timeout(300)
         expect(terms).to_be_checked()
@@ -164,7 +164,7 @@ def test_trace_controls_discover_and_toggle_constants(browser: Browser, site) ->
         page.get_by_role("button", name="Last", exact=True).click()
         expect(page.get_by_text("steps", exact=False)).to_be_attached()
         page.get_by_role("button", name="First", exact=True).click()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
 
         expect(page.get_by_text("Variables", exact=True)).to_be_attached()
         expect(page.get_by_text("Constants", exact=True)).to_be_attached()
@@ -251,11 +251,11 @@ def test_python_toggle_translates_and_traces(browser: Browser, site) -> None:
         editor = page.locator("textarea").first
         expect(editor).not_to_have_value(re.compile("CASSim pseudocode translation"))
         page.get_by_role("button", name=re.compile("^Run")).click()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
 
         page.get_by_role("button", name="Pseudocode", exact=True).click()
         page.get_by_role("button", name=re.compile("^Run")).click()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached()
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached()
 
 
 ANDROID_UA = (
@@ -380,7 +380,7 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
         else:
             pytest.fail("the Console's foot is out of reach")
         page.get_by_role("button", name="Run", exact=True).tap()
-        expect(page.get_by_text("0 /", exact=False)).to_be_attached(timeout=15_000)
+        expect(page.get_by_text(re.compile(r"^0 / \d+ steps?$"))).to_be_attached(timeout=15_000)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
@@ -406,3 +406,24 @@ def test_typing_aid_converts_latex_words(browser: Browser, site) -> None:
         page.wait_for_timeout(REDRAW)
         editor.press_sequentially(" ")
         expect(editor).to_have_value("t ← θ +x² ")  # `^2 ` became a superscript
+
+
+def test_typing_aid_keeps_the_caret_where_the_typing_was(browser: Browser, site) -> None:
+    """FR-SYN-013 (Simon, 2026-12-20): typed in the middle of the code, a conversion left the
+    caret at the end of the program, so the next key went there. Now it stays after what was
+    typed: the browser applies new text after a caret sent with it, so the caret goes later."""
+    with code_app(browser, site[1], 1100, 760) as page:
+        editor = page.locator("textarea").first
+        clear_editor(page, editor)
+        editor.press_sequentially("print b")
+        editor.press("Home")
+        editor.press_sequentially("x")
+        editor.press("Enter")
+        editor.press("ArrowLeft")  # after the x, above the last line (Up can miss a new line)
+        page.wait_for_timeout(AID_WAIT)
+        editor.press_sequentially(" <-")
+        page.wait_for_timeout(AID_WAIT)  # converted to ←, and the caret placed
+        editor.press_sequentially("Q")
+        page.wait_for_timeout(REDRAW)
+        editor.press_sequentially(" ")
+        expect(editor).to_have_value("x ←Q \nprint b")
