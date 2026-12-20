@@ -79,9 +79,9 @@ Euclid's algorithm finds the greatest common divisor (GCD) of two whole numbers 
 | `a ← 84` | `a = 84` |
 | `b ← 30` | `b = 30` |
 | `g ← gcd(a, b)` | `g = gcd(a, b)` |
-| `print g` | `print(g)` |
-| `// the lcm is a × b ÷ gcd` | `# the lcm is a × b ÷ gcd` |
-| `print (a*b) div g` | `print(a * b // g)` |
+| `print "GCD of", a, "and", b, "is", g` | `print('GCD of', a, 'and', b, 'is', g)` |
+| `// the lcm × gcd = a × b` | `# the lcm × gcd = a × b` |
+| `print "LCM of", a, "and", b, "is", a × b div g` | `print('LCM of', a, 'and', b, 'is', a * b // g)` |
 <!-- end example -->
 
 ### Prime numbers: the sieve of Eratosthenes (sample)

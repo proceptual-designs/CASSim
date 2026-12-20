@@ -288,7 +288,7 @@ def test_new_examples_run_as_intended() -> None:
 
 
 def test_classic_algorithm_examples_run() -> None:
-    assert run(GCD_LCM, Settings()).output == ["6", "420"]
+    assert run(GCD_LCM, Settings()).output == ["GCD of 84 and 30 is 6", "LCM of 84 and 30 is 420"]
     assert run(DICE_MAX_STATS, Settings()).error is None
     sample_space = run(D4_SAMPLE_SPACE, Settings())
     assert sample_space.error is None

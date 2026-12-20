@@ -57,9 +57,9 @@ GCD_LCM = (
     "a ← 84\n"
     "b ← 30\n"
     "g ← gcd(a, b)\n"
-    "print g\n"
-    "// the lcm is a × b ÷ gcd\n"
-    "print (a*b) div g"
+    'print "GCD of", a, "and", b, "is", g\n'
+    "// the lcm × gcd = a × b\n"
+    'print "LCM of", a, "and", b, "is", a × b div g'
 )
 PRIME_SIEVE = (
     "// index from 1: is_prime[k] says whether k is prime\n"
