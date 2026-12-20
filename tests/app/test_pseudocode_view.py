@@ -400,12 +400,14 @@ def test_editor_gutter_shares_the_outer_scroller() -> None:
 def test_trace_layout_cycles() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
 
-    app.cycle_trace_layout(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    app.cycle_trace_layout()
     assert app.trace_mode == "horizontal"
-    app.cycle_trace_layout(SimpleNamespace())  # ty: ignore[invalid-argument-type]
-    assert app.trace_mode == "none"
-    app.cycle_trace_layout(SimpleNamespace())
+    assert app.trace_layout.selected == ["horizontal"]
+    app.cycle_trace_layout()  # Vertical | Horizontal only: collapsing the pane is the old None
     assert app.trace_mode == "vertical"
+    assert app.trace_layout.selected == ["vertical"]
+    app.choose_trace_layout(SimpleNamespace(control=SimpleNamespace(selected=["horizontal"])))
+    assert app.trace_mode == "horizontal"
 
 
 def test_horizontal_trace_at_first_does_not_report_unavailable() -> None:

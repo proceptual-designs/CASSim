@@ -556,10 +556,17 @@ class CodeApp:
             on_change=self.toggle_language,
             tooltip=shortcuts.hint("language", "Pseudocode or Python"),
         )
-        self.trace_layout = ft.Button(
-            "Trace: Vertical",
-            on_click=self.cycle_trace_layout,
+        # Vertical | Horizontal, as Pseudocode | Python; collapsing the Trace Table is the old
+        # Trace: None (Simon, 2026-12-20)
+        self.trace_layout = ft.SegmentedButton(
+            selected=["vertical"],
+            segments=[
+                ft.Segment(value="vertical", label="Vertical"),
+                ft.Segment(value="horizontal", label="Horizontal"),
+            ],
+            show_selected_icon=False,
             style=_control_style(self.theme),
+            on_change=self.choose_trace_layout,
             tooltip=shortcuts.hint("layout", "Trace layout"),
         )
         self.trace_items = ft.Column(
@@ -629,7 +636,12 @@ class CodeApp:
             self.trace,
             # The layout button sets this pane's layout, so it sits in its title, as the
             # Code pane's Pseudocode | Python does; the run controls then fit one phone row.
-            PaneOptions(height=420, minimum=240, title_controls=[self.trace_layout]),
+            PaneOptions(
+                height=420,
+                minimum=240,
+                title_controls=[self.trace_layout],
+                on_change=self.update_trace,  # collapsed, the table is not drawn
+            ),
         )
         self.symbol_button = ft.Button(
             "√π",
@@ -1498,18 +1510,32 @@ class CodeApp:
             self.line_band.visible = True
         _safe_update(self.line_band)
 
-    def cycle_trace_layout(self, _: ft.Event[ft.Button] | None) -> None:
+    def cycle_trace_layout(self, _: object = None) -> None:
+        """Alt+T, or a lesson's Show me: the other layout."""
         if not self.tutorials.tapped("Trace"):
             return
-        modes = ("vertical", "horizontal", "none")
-        self.change_trace_layout(modes[(modes.index(self.trace_mode) + 1) % len(modes)])
+        self.change_trace_layout("horizontal" if self.trace_mode == "vertical" else "vertical")
+        self.tutorials.ran()
+
+    def choose_trace_layout(self, event: ft.Event[ft.SegmentedButton]) -> None:
+        selected = event.control.selected
+        wanted = selected[0] if selected else self.trace_mode
+        if wanted == self.trace_mode:
+            return
+        if not self.tutorials.tapped("Trace"):
+            self.show_trace_layout()  # a lesson waits for something else: as it was
+            return
+        self.change_trace_layout(wanted)
         self.tutorials.ran()
 
     def change_trace_layout(self, value: str) -> None:
-        self.trace_mode = value
-        self.trace_layout.content = f"Trace: {value.title()}"
-        _safe_update(self.trace_layout)
+        self.trace_mode = value if value in ("vertical", "horizontal") else "vertical"
+        self.show_trace_layout()
         self.update_trace()
+
+    def show_trace_layout(self) -> None:
+        self.trace_layout.selected = [self.trace_mode]
+        _safe_update(self.trace_layout)
 
     # Open, Save and Save as keep programs by name in this app's storage (`self.saved`,
     # decision 0033, FR-EDT-002); a file on disk comes in and goes out through Import and Export
@@ -3294,11 +3320,12 @@ window.CASSimTypingAids = function(editor, change) {
         return [0, *range(first, last + 1)]
 
     def update_trace(self) -> None:
-        if self.trace_mode == "none":
+        pane = getattr(self, "trace_pane", None)
+        if pane is not None and pane.collapsed:  # a long run's steps without drawing the table
             self.trace.controls = []
             _safe_update(self.trace)
-            return
-        if self.trace_mode == "horizontal":
+            vertical = None
+        elif self.trace_mode == "horizontal":
             if self.update_horizontal_trace() is not None:
                 vertical = None
                 rows: list[object] = []
@@ -3308,8 +3335,7 @@ window.CASSimTypingAids = function(editor, change) {
                     "This run does not have exactly one non-nested loop.",
                 )
                 self.trace_mode = "vertical"
-                self.trace_layout.content = "Trace: Vertical"
-                _safe_update(self.trace_layout)
+                self.show_trace_layout()
                 vertical, columns, rows = self.update_vertical_trace()
                 self.draw_trace_table(columns, rows, self.call_rows(vertical))
         else:

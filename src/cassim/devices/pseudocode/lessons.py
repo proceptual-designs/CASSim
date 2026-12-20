@@ -63,7 +63,7 @@ TRACE_A_LOOP = Lesson(
             "each the sum of the two before it.",
         ),
         Step(
-            "Press the Trace button in the Trace Table's title.",
+            "Press Horizontal in the Trace Table's title.",
             (Tap("Trace"),),
             Holds("horizontal"),
             why="The horizontal layout gives each pass of the loop a column, as a desk check "
@@ -73,8 +73,8 @@ TRACE_A_LOOP = Lesson(
             "Press First, then press Step seven times, until the Loop 1 column is full.",
             (Tap("First"), *(Tap("Step"),) * 7),
             why="The same steps fill the table in the other layout: the first three set up the "
-            "variables, the next four are the loop's first pass. Press the Trace button again "
-            "to choose another layout.",
+            "variables, the next four are the loop's first pass. Press Vertical to go back to "
+            "the other layout.",
         ),
     ),
     challenge=Challenge(

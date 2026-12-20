@@ -1050,4 +1050,4 @@ end for
 print total/trials
 ```
 
-A long simulation makes a long trace table: turn the trace off (**Trace: None**) to run it quickly.
+A long simulation makes a long trace table: collapse the **Trace Table** pane (the arrow at the right of its title) to run it quickly.
