@@ -385,9 +385,9 @@ print total(3)
     body = python.split(TRANSLATION_MARKER, 1)[1]
     assert "# sums of squares\ndef total(n):\n    # start from nothing\n    s = 0" in body
     assert "# the answer\nprint(total(3))\n# done" in body
-    back = python_to_pseudocode(python)
-    assert back.startswith("# sums of squares\ndefine total(n)\n  # start from nothing\n")
-    assert "# the answer\nprint total(3)\n# done" in back
+    back = python_to_pseudocode(python)  # comments come back as // (Simon, 2026-12-20)
+    assert back.startswith("// sums of squares\ndefine total(n)\n  // start from nothing\n")
+    assert "// the answer\nprint total(3)\n// done" in back
     assert same_program(source, back)
     assert "CASSim" not in back  # the translator's own notes are not kept as comments
 

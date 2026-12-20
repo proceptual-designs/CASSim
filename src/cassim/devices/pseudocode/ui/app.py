@@ -680,6 +680,9 @@ class CodeApp:
         # program; a variable not in the order follows, in the code's order
         self.column_labels: dict[str, str] = {}
         self.column_order: tuple[str, ...] = ()
+        # The Move items of the Variables area's menus: the horizontal trace has no variable
+        # columns to move, so there they are hidden and only Rename is offered
+        self.move_items: list[ft.PopupMenuItem] = []
         self.restored = False  # the kept program is read back: until then nothing is kept
         self.kept = ""  # the text last kept, so an unchanged program is not written again
         self.keep_generation = 0
@@ -2768,10 +2771,16 @@ window.CASSimTypingAids = function(editor, change) {
             ft.PopupMenuItem(content="Rename column…", on_click=lambda _: self.rename(column, name))
         ]
         if column.startswith("variable:"):
-            items += [
-                ft.PopupMenuItem(content=label, on_click=lambda _, step=step: self.move(name, step))
+            moves = [
+                ft.PopupMenuItem(
+                    content=label,
+                    on_click=lambda _, step=step: self.move(name, step),
+                    visible=self.trace_mode != "horizontal",
+                )
                 for label, step in (("Move to first", None), ("Move left", -1), ("Move right", 1))
             ]
+            self.move_items += moves
+            items += moves
         menu = ft.PopupMenuButton(
             icon=ft.Icons.MORE_VERT,
             icon_size=18,
@@ -2835,7 +2844,16 @@ window.CASSimTypingAids = function(editor, change) {
             self.build_variables()
         self.update_trace()
 
+    def show_move_items(self) -> None:
+        """Move only where the variables are columns: not in the horizontal trace."""
+        wanted = self.trace_mode != "horizontal"
+        for item in self.move_items:
+            if item.visible != wanted:
+                item.visible = wanted
+                _safe_update(item)
+
     def build_variables(self) -> None:
+        self.move_items = []
         constants = set(self.constant_names())
         variables = tuple(
             name for name in self.ordered(self.choices.variables) if name not in constants
@@ -3258,6 +3276,7 @@ window.CASSimTypingAids = function(editor, change) {
         if self.trace_mode == "none":
             self.trace.controls = []
             _safe_update(self.trace)
+            self.show_move_items()
             return
         if self.trace_mode == "horizontal":
             if self.update_horizontal_trace() is not None:
@@ -3276,6 +3295,7 @@ window.CASSimTypingAids = function(editor, change) {
         else:
             vertical, columns, rows = self.update_vertical_trace()
             self.draw_trace_table(columns, rows, self.call_rows(vertical))
+        self.show_move_items()
         stops = self.step_stops()
         reached = sum(1 for stop in stops if stop <= self.cursor)
         self.status.value = f"{reached} / {len(stops)} steps"

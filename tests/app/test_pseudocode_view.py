@@ -1986,6 +1986,22 @@ def test_a_vertical_trace_column_can_be_renamed_and_moved() -> None:
     assert headings(app) == ["i", "a", "c", "b"]
 
 
+def test_the_horizontal_trace_offers_only_rename() -> None:
+    """Simon, 2026-12-20: the horizontal trace has no variable columns to reorder, so a
+    variable's menu there has Rename only; the Move items come back in the vertical trace."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_source(FIBONACCI_COLUMNS)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert app.move_items
+    assert all(item.visible for item in app.move_items)
+    app.change_trace_layout("horizontal")
+    assert app.trace_mode == "horizontal"
+    assert not any(item.visible for item in app.move_items)
+    app.change_trace_layout("vertical")
+    assert all(item.visible for item in app.move_items)
+
+
 def test_a_program_saved_before_columns_could_be_arranged_is_unchanged() -> None:
     """No arrangement, no `columns` key: a program saved earlier is not shown as changed."""
     app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
