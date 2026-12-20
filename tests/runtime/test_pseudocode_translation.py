@@ -14,7 +14,7 @@ from cassim.runtime.pseudocode import (
     run,
     shape,
 )
-from cassim.runtime.pseudocode.settings import Settings
+from cassim.runtime.pseudocode.settings import NumberMode, Settings
 from cassim.runtime.pseudocode.to_python import pseudocode_to_python as _to_python
 from cassim.runtime.pseudocode.tree import Binary, If, Name, Num, Program
 
@@ -517,3 +517,44 @@ def test_a_programs_own_random_function_is_not_read_as_rand() -> None:
     pseudo = python_to_pseudocode("def random():\n    return 4\n\nprint(random())")
     assert "print random()" in pseudo
     assert "rand()" not in pseudo
+
+
+def _printed(python: str) -> str:
+    printed = StringIO()
+    exec(compile(python, "<translated>", "exec"), {"print": lambda *a: print(*a, file=printed)})
+    return printed.getvalue().strip()
+
+
+@pytest.mark.parametrize("number", ["exact", "auto", "approx"])
+@pytest.mark.parametrize("source", ["y ← π/4\nz ← ⅇ^2\n", "y ← pi/4\nz ← e^2\n"])
+def test_pi_and_euler_e_are_imported_from_math(source: str, number: NumberMode) -> None:
+    """FR-XLT-004 (Simon, 2026-12-20): π and ⅇ, written or by name, came out as unimported
+    names or stopped the translation; they are math's pi and e, and a division by them is a
+    float division, as the interpreter has it, not `Fraction(pi)`."""
+    python = pseudocode_to_python(source + "print y, z\n", Settings(number=number))
+    assert "from math import e, pi" in python
+    assert "y = pi / 4" in python
+    assert _printed(python) == "0.7853981633974483 7.3890560989306495"
+    assert python_to_pseudocode(python).splitlines()[:2] == ["y ← π ÷ 4", "z ← ⅇ²"]
+
+
+def test_a_variable_named_like_a_constant_is_renamed_only_beside_the_constant() -> None:
+    both = pseudocode_to_python("e ← 5\nz ← ⅇ^e\nprint z\n")
+    assert "from math import e\n" in both
+    assert "z = e ** e_" in both
+    assert _printed(both) == "148.41315910257657"
+    assert python_to_pseudocode(both).splitlines()[:2] == ["e ← 5", "z ← ⅇ^e"]
+    alone = pseudocode_to_python("e ← 5\nprint e\n")
+    assert "import" not in alone
+    assert "e = 5" in alone
+
+
+def test_a_division_by_a_root_stays_a_float_division() -> None:
+    python = pseudocode_to_python("print sqrt(8)/2, 1/3\n", Settings(number="exact"))
+    assert "sqrt(8) / 2" in python
+    assert "Fraction(1) / Fraction(3)" in python
+    assert _printed(python) == "1.4142135623730951 1/3"
+
+
+def test_handwritten_python_may_import_pi_and_e() -> None:
+    assert python_to_pseudocode("from math import pi, e\nprint(pi * e)\n") == "print π × ⅇ\n"

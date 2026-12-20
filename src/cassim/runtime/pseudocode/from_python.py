@@ -15,6 +15,7 @@ from cassim.runtime.pseudocode.tree import (
     Break,
     Call,
     Compare,
+    Constant,
     Define,
     Expr,
     ExprStmt,
@@ -45,9 +46,23 @@ _RENAME = re.compile(
 
 
 _ALLOWED_IMPORTS = {
-    "math": MATH_IMPORTS | {"radians", "degrees"},
+    "math": MATH_IMPORTS | {"radians", "degrees"} | {"pi", "e"},
     "random": RANDOM_IMPORTS,
 }
+
+
+_CONSTANTS = {"pi": "π", "e": "ⅇ"}  # math's constants as the pseudocode writes them
+
+
+def _imported_constants(nodes: list[ast.stmt]) -> dict[str, str]:
+    """math's `pi` and `e`, where these statements import them: name -> π or ⅇ."""
+    return {
+        alias.name: _CONSTANTS[alias.name]
+        for node in nodes
+        if isinstance(node, ast.ImportFrom) and node.module == "math"
+        for alias in node.names
+        if alias.name in _CONSTANTS and alias.asname is None
+    }
 
 
 def _builtin_import(node: ast.ImportFrom) -> bool:
@@ -67,6 +82,8 @@ class _Translator:
         self.comments_before: dict[int, list[int]] = {}
         # Loop variables read 1-based: the Python `i` is the pseudocode's `i - 1`.
         self.unshifted: set[str] = set()
+        # `pi` and `e` imported from math: the pseudocode's π and ⅇ.
+        self.constants: dict[str, str] = {}
         # The module's or the current function's body, to see where else a name is used.
         self.scopes: list[list[ast.stmt]] = []
 
@@ -94,6 +111,8 @@ class _Translator:
         if isinstance(node, ast.Constant):
             return self.literal(node.value, node)
         if isinstance(node, ast.Name):
+            if node.id in self.constants:
+                return Constant(self.constants[node.id], node.lineno)
             if node.id in self.unshifted:
                 return Binary("-", Name(self.name(node.id), node.lineno), Num("1"), node.lineno)
             return Name(self.name(node.id), node.lineno)
@@ -279,6 +298,7 @@ class _Translator:
         if isinstance(node, ast.ClassDef):
             raise self.fail(node, "class definition")
         if isinstance(node, ast.ImportFrom) and _builtin_import(node):
+            self.constants.update(_imported_constants([node]))
             return []  # the names Translate imports are the pseudocode's own built-ins
         if isinstance(node, ast.Import | ast.ImportFrom):
             raise self.fail(node, "import")
@@ -639,12 +659,17 @@ def _python_program(
     lines = source.splitlines()
     renames: dict[str, str] = {}
     original_lines = lines
+    header: list[ast.stmt] = []
     for line in lines:
         match = _RENAME.fullmatch(line.strip())
         if match:
             renames[match.group("new")] = match.group("old")
     if _MARKER in lines:
         marker_line = lines.index(_MARKER)
+        try:  # Translate's imports, above the marker: math's pi and e are π and ⅇ
+            header = ast.parse("\n".join(lines[:marker_line])).body
+        except SyntaxError:
+            header = []
         lines = lines[marker_line + 1 :]
         source = "\n".join(lines) + "\n"
     else:
@@ -655,6 +680,7 @@ def _python_program(
         line = error.lineno or 1
         raise TranslationError(line, "syntax", error.msg) from error
     translator = _Translator(renames)
+    translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     texts: list[str | None] = []
     trailing: list[int] = []
