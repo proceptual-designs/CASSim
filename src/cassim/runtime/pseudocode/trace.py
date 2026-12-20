@@ -4,6 +4,7 @@ Both layouts are views of the same `Step` list: building one never re-runs the p
 takes a `cursor` (number of steps shown) so the table fills in as the student steps forwards.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 
 from cassim.runtime.pseudocode import arith
@@ -282,12 +283,20 @@ def _region(program: Program, loop_line: int) -> tuple[list[Stmt], str]:
 
 
 def horizontal(
-    result: RunResult, program: Program, settings: Settings, *, cursor: int | None = None
+    result: RunResult,
+    program: Program,
+    settings: Settings,
+    *,
+    cursor: int | None = None,
+    compact: bool = False,
 ) -> HorizontalTable | None:
     """The desk-check layout, or None when the run has more than one loop or a nested loop.
 
     Columns are Init, then one per loop pass (the last holds the final failing test and anything
     after the loop). Rows are the source lines of the function holding the loop, or of the program.
+    `compact` (Simon, 2026-12-20) heads the passes 1, 2, 3 instead of Loop 1, Loop 2, and gives
+    a pass only what the row's code does not already say: a value, not `total ← 6`, and ✓ or ✗
+    for a test (Init keeps the whole text, and a line that sets two variables keeps their names).
     """
     if not result.horizontal_eligible:
         return None
@@ -298,12 +307,19 @@ def horizontal(
     assert looped[0].loop is not None
     region, function = _region(program, looped[0].loop[0])
     passes = max(s.loop[1] for s in looped if s.loop)
-    columns = ["Init", *(f"Loop {n}" for n in range(1, passes + 1))]
+    columns = ["Init", *(str(n) if compact else f"Loop {n}" for n in range(1, passes + 1))]
     define_line = region[0].line if function else 0
-    cells = _pass_cells(steps, function, define_line, passes, settings)
+    cells = _pass_cells(
+        steps,
+        function,
+        define_line,
+        passes,
+        lambda step, column: _cell(step, settings, compact=compact and column > 0),
+    )
     # Lines the whole run executes: a pass that did not run one of them skipped it.
     every = _shown(result, None)
-    executed = {line for line, _ in _pass_cells(every, function, define_line, passes, settings)}
+    whole = _pass_cells(every, function, define_line, passes, lambda s, _: _cell(s, settings))
+    executed = {line for line, _ in whole}
     # A pass the cursor has not finished is not yet skipped: (skip) waits until it is done.
     reached = max((column for _, column in cells), default=0)
     # Once the cursor is on a line after the loop, its last pass is finished too.
@@ -325,9 +341,14 @@ def horizontal(
 
 
 def _pass_cells(
-    steps: list[Step], function: str, define_line: int, passes: int, settings: Settings
+    steps: list[Step],
+    function: str,
+    define_line: int,
+    passes: int,
+    word: Callable[[Step, int], str],
 ) -> dict[tuple[int, int], list[str]]:
-    """(line, column) -> what the line did in that column: Init 0, then one per pass."""
+    """(line, column) -> what the line did in that column: Init 0, then one per pass, as
+    `word` words a step in a column."""
     cells: dict[tuple[int, int], list[str]] = {}
     seen_loop = False
     for s in steps:
@@ -337,7 +358,7 @@ def _pass_cells(
             column, seen_loop = s.loop[1], True
         else:
             column = passes if seen_loop else 0
-        text = _cell(s, settings)
+        text = word(s, column)
         line = define_line if s.kind == "call" and define_line else s.line  # a call fills `define`
         if text:
             cells.setdefault((line, column), []).append(text)
@@ -357,11 +378,14 @@ def _after_loop(steps: list[Step], function: str) -> bool:
     return False
 
 
-def _cell(step: Step, settings: Settings) -> str:
+def _cell(step: Step, settings: Settings, *, compact: bool = False) -> str:
     if step.cond is not None:
-        return f"{step.cond[0]} {TICK if step.cond[1] else CROSS}"
+        mark = TICK if step.cond[1] else CROSS
+        return mark if compact else f"{step.cond[0]} {mark}"
     if step.output is not None:
         return step.output
+    if compact and step.kind != "call" and len(step.changes) == 1:
+        return _show(step.changes[0].new, settings)  # the row's code names the variable
     changes = "; ".join(f"{c.name} ← {_show(c.new, settings)}" for c in step.changes)
     if step.kind == "call":
         return f"{call_text(step)}; {changes}" if changes else call_text(step)

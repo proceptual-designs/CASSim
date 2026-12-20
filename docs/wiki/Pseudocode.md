@@ -30,6 +30,7 @@ The trace table records every change to a variable, in order, as a desk check wo
 
 - **Step** and **Back** move through the run one row at a time, **First** and **Last** jump to either end, and the slider below them goes to any step of a long run. The line reached is highlighted in the code.
 - The **Symbols** pane starts folded. Open it to tick the variables and conditions you want as columns. Drag the line between columns to resize them.
+- The **⋮** beside a variable or condition renames its column, for a heading in maths form: type `F_n` for Fₙ, `x_{n+1}` for xₙ₊₁ or `x^2` for x². It also moves a variable's column (**Move to first**, **Move left**, **Move right**), to put the loop variable first, say. The headings and order are saved with the program.
 - A long run shows its last 200 rows (or 40 loop passes) up to the step reached; move back with the slider to see earlier ones.
 - A call row shows the value it returned, as in `poly([3, 0, −2], 1) → 1`.
 - A `define` line has its own row, where the function is defined.
@@ -48,6 +49,7 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 
 - the code style and symbols the translation writes;
 - line numbers;
+- **Compact horizontal trace**, off by default. The horizontal layout then heads its passes 1, 2, 3 instead of Loop 1, Loop 2, and a pass shows only what the code does not: the value a line stores and ✓ or ✗ for a test. Init keeps the whole text.
 - the **typing aid**, on by default. It turns `<-` into `←`, `<=` into `≤`, `\pi` into `π`, `x^2` into `x²` and so on, a moment after you stop typing.
 
 ## Tutorials
