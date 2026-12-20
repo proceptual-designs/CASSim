@@ -39,6 +39,7 @@ from cassim.devices.pseudocode.ui.app import (
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
     fitted_heights,
+    moved_caret,
     right_column_left,
     run_group_left,
     runs_in_top_bar,
@@ -1935,3 +1936,21 @@ def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
     assert app.editor_pane.subtitle.value == "· *Fib"
     app.new_program()
     assert app.editor_pane.subtitle.value == "· Untitled"
+
+
+@pytest.mark.parametrize(
+    ("text", "converted", "caret", "expected"),
+    [
+        ("x <-\nprint b", "x ←\nprint b", 4, 3),  # just after the arrow: after ←
+        ("x <-\nprint b", "x ←\nprint b", 1, 1),  # before the change: unmoved
+        ("x <-\nprint b", "x ←\nprint b", 10, 9),  # after it: shifted
+        ("a <= b", "a ≤ b", 3, 3),  # inside what changed: after it
+        ("x <-", "x ←", 99, 3),  # a stale report: the end of what was typed
+    ],
+)
+def test_the_caret_moves_with_a_conversion_before_it(
+    text: str, converted: str, caret: int, expected: int
+) -> None:
+    """Simon, 2026-12-20: typed, moved and typed again within the pause, the caret went to the
+    end of both edits' region, so the next key landed far from where the typing was."""
+    assert moved_caret(text, converted, caret, len(converted)) == expected

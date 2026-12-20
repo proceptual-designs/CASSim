@@ -278,6 +278,26 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+def moved_caret(text: str, converted: str, caret: int, fallback: int) -> int:
+    """Where a caret at `caret` in `text` belongs in `converted`: unmoved before the changed
+    part, after it if it was inside, and shifted by the change if it was after. A caret past the
+    end (a stale report) is taken from `fallback`, the end of what was typed."""
+    if not 0 <= caret <= len(text):
+        caret = fallback
+    shortest = min(len(text), len(converted))
+    start = 0
+    while start < shortest and text[start] == converted[start]:
+        start += 1
+    tail = 0
+    while tail < shortest - start and text[-1 - tail] == converted[-1 - tail]:
+        tail += 1
+    if caret <= start:
+        return caret
+    if caret >= len(text) - tail:
+        return caret + len(converted) - len(text)
+    return len(converted) - tail  # inside what changed: after it
+
+
 class CodeDocuments(SavedDocuments):
     """The saved programs, telling the app whenever the open program's link to them changes
     (New, an example, an import, a lesson), not only on Save and Open, so its name shows."""
@@ -1185,9 +1205,10 @@ class CodeApp:
         if converted == text:
             return
         self.typing_undo = (converted, text)
-        # Setting the text puts the caret at the end; put it back after what was typed. Every
-        # conversion ends inside the typed region, so the text before the caret is what shrank.
-        caret = max(0, min(len(converted), region[1] + len(converted) - len(text)))
+        # Setting the text puts the caret at the end; put it back where it was, moved by what the
+        # conversion changed before it. The region typed since the last conversion is no guide:
+        # it can span two edits with a caret move between them (Simon, 2026-12-20).
+        caret = moved_caret(text, converted, self.editor_selection[1], region[1])
         self.editor_selection = (caret, caret)  # on_selection_change does not report this move
         self.current_source = converted
         # The browser puts the caret at the end when the new text arrives, after any caret sent
