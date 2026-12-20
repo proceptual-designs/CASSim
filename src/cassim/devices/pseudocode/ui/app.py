@@ -108,6 +108,7 @@ HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
 # The typing aid converts once typing has paused this long (seconds). Converting on every
 # key sent the whole text back from Python, overwriting keys typed in the meantime.
 TYPING_AID_PAUSE = 0.5
+CARET_DELAY = 0.05  # s: the caret after a typing aid's text, once the text has arrived
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
 CONSOLE_FONT_SIZE = 14  # the console's output and its input box
@@ -1184,16 +1185,34 @@ class CodeApp:
         if converted == text:
             return
         self.typing_undo = (converted, text)
-        self.fallback_editor.value = converted
         # Setting the text puts the caret at the end; put it back after what was typed. Every
         # conversion ends inside the typed region, so the text before the caret is what shrank.
         caret = max(0, min(len(converted), region[1] + len(converted) - len(text)))
-        self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
         self.editor_selection = (caret, caret)  # on_selection_change does not report this move
         self.current_source = converted
+        # The browser puts the caret at the end when the new text arrives, after any caret sent
+        # with it, so the text goes first (with no caret, so the caret that follows is always a
+        # change to send) and the caret a moment later (Simon, 2026-12-20).
+        self.fallback_editor.value = converted
+        self.fallback_editor.selection = None
         self.refresh_line_numbers()
-        _safe_update(self.fallback_editor)
         self.tutorials.changed()
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is None:  # no event loop (unit tests): at once
+            self.place_caret(caret, converted)
+        else:
+            run_task(self.place_caret_soon, caret, converted)
+
+    async def place_caret_soon(self, caret: int, converted: str) -> None:
+        await asyncio.sleep(CARET_DELAY)
+        self.place_caret(caret, converted)
+
+    def place_caret(self, caret: int, converted: str) -> None:
+        """The caret after a typing aid's change, unless the code has changed again since."""
+        if self.current_source != converted:
+            return
+        self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(self.fallback_editor)
 
     def toggle_language(self, event: ft.Event[ft.SegmentedButton]) -> None:
         selected = event.control.selected

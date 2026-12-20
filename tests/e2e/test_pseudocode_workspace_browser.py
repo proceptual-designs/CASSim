@@ -406,3 +406,24 @@ def test_typing_aid_converts_latex_words(browser: Browser, site) -> None:
         page.wait_for_timeout(REDRAW)
         editor.press_sequentially(" ")
         expect(editor).to_have_value("t ← θ +x² ")  # `^2 ` became a superscript
+
+
+def test_typing_aid_keeps_the_caret_where_the_typing_was(browser: Browser, site) -> None:
+    """FR-SYN-013 (Simon, 2026-12-20): typed in the middle of the code, a conversion left the
+    caret at the end of the program, so the next key went there. Now it stays after what was
+    typed: the browser applies new text after a caret sent with it, so the caret goes later."""
+    with code_app(browser, site[1], 1100, 760) as page:
+        editor = page.locator("textarea").first
+        clear_editor(page, editor)
+        editor.press_sequentially("x")
+        editor.press("Enter")
+        editor.press_sequentially("print b")
+        page.wait_for_timeout(AID_WAIT)
+        editor.press("ArrowUp")
+        editor.press("End")  # after the x, above the last line
+        editor.press_sequentially(" <-")
+        page.wait_for_timeout(AID_WAIT)  # converted to ←, and the caret placed
+        editor.press_sequentially("Q")
+        page.wait_for_timeout(REDRAW)
+        editor.press_sequentially(" ")
+        expect(editor).to_have_value("x ←Q \nprint b")

@@ -801,18 +801,35 @@ def test_typing_aid_puts_the_caret_back_after_what_was_typed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """FR-SYN-013: after the conversion the caret is where the typing left it, not at the end
-    of the text (setting the text would put it there)."""
+    of the text (setting the text would put it there). The browser applies text after a caret
+    sent with it, so the text goes alone and the caret a moment later (Simon, 2026-12-20)."""
     app, page = paused_app(monkeypatch)
     app.current_source = "a\nprint b"
     for text in ("a \nprint b", "a <\nprint b", "a <-\nprint b"):  # typed after the `a`
         control = SimpleNamespace(value=text, selection=None, update=lambda: None)
         app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
-    pause(page)
+    pause(page)  # the conversion: the text, with no caret
+    assert app.fallback_editor.value == "a ←\nprint b"
+    assert app.fallback_editor.selection is None
+    pause(page)  # then the caret
 
     assert app.current_source == "a ←\nprint b"
     selection = app.fallback_editor.selection
     assert selection is not None
     assert (selection.base_offset, selection.extent_offset) == (3, 3)  # just after the ←
+
+
+def test_the_caret_is_not_placed_if_the_code_changed_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, page = paused_app(monkeypatch)
+    app.current_source = "a\nprint b"
+    control = SimpleNamespace(value="a <-\nprint b", selection=None, update=lambda: None)
+    app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    app.current_source = "a ← 1\nprint b"  # typed on before the caret step ran
+    pause(page)
+    assert app.fallback_editor.selection is None
 
 
 def test_a_call_window_is_modal_and_rearranges_as_it_is_resized() -> None:
