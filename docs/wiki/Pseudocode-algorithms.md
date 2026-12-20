@@ -32,9 +32,11 @@ Each Fibonacci number is the sum of the two before it: 0, 1, 1, 2, 3, 5, 8, … 
 | Pseudocode | Python |
 |---|---|
 | `terms ← 10` | `terms = 10` |
+| `// a and b: the last two Fibonacci numbers` | `# a and b: the last two Fibonacci numbers` |
 | `a ← 0` | `a = 0` |
 | `b ← 1` | `b = 1` |
 | `for i from 1 to terms` | `for i in range(1, terms + 1):` |
+| `// the next number is the sum of the last two` | `# the next number is the sum of the last two` |
 | `  c ← a + b` | `    c = a + b` |
 | `  a ← b` | `    a = b` |
 | `  b ← c` | `    b = c` |
@@ -63,6 +65,7 @@ Euclid's algorithm finds the greatest common divisor (GCD) of two whole numbers 
 <!-- example: GCD_LCM -->
 | Pseudocode | Python |
 |---|---|
+| `// Euclid's algorithm` | `# Euclid's algorithm` |
 | `define gcd(a, b)` | `def gcd(a, b):` |
 | `  while b ≠ 0 do` | `    while b != 0:` |
 | `// r: the remainder when a is divided by b` | `# r: the remainder when a is divided by b` |
@@ -77,6 +80,7 @@ Euclid's algorithm finds the greatest common divisor (GCD) of two whole numbers 
 | `b ← 30` | `b = 30` |
 | `g ← gcd(a, b)` | `g = gcd(a, b)` |
 | `print g` | `print(g)` |
+| `// the lcm is a × b ÷ gcd` | `# the lcm is a × b ÷ gcd` |
 | `print (a*b) div g` | `print(a * b // g)` |
 <!-- end example -->
 
@@ -108,6 +112,7 @@ A sieve finds every prime up to n at once, by crossing out multiples instead of 
 | `  append true to is_prime` | `    is_prime.append(True)` |
 | `end for` |  |
 | `is_prime[1] ← false` | `is_prime[0] = False` |
+| `// cross out the multiples of each prime` | `# cross out the multiples of each prime` |
 | `for p from 2 to n` | `for p in range(2, n + 1):` |
 | `  if is_prime[p] then` | `    if is_prime[p - 1]:` |
 | `// m: each multiple of p, from p² up` | `# m: each multiple of p, from p² up` |
@@ -118,6 +123,7 @@ A sieve finds every prime up to n at once, by crossing out multiples instead of 
 | `    end while` |  |
 | `  end if` |  |
 | `end for` |  |
+| `// collect the numbers left` | `# collect the numbers left` |
 | `primes ← []` | `primes = []` |
 | `for i from 2 to n` | `for i in range(2, n + 1):` |
 | `  if is_prime[i] then` | `    if is_prime[i - 1]:` |
@@ -313,11 +319,13 @@ Bisection traps a zero between a and b, where f has opposite signs, and halves t
 | `  return x*x - 2` | `    return x * x - 2` |
 | `end` |  |
 |  |  |
+| `// the root of f (√2) is between a and b: halve the gap until it is small` | `# the root of f (√2) is between a and b: halve the gap until it is small` |
 | `precision ← 0.001` | `precision = 0.001` |
 | `a ← 1` | `a = 1` |
 | `b ← 2` | `b = 2` |
 | `while b-a > precision` | `while b - a > precision:` |
 | `  c ← (a+b)/2` | `    c = (a + b) / 2` |
+| `// keep the half where f changes sign` | `# keep the half where f changes sign` |
 | `  if f(c) < 0 then` | `    if f(c) < 0:` |
 | `    a ← c` | `        a = c` |
 | `  else` | `    else:` |
@@ -396,6 +404,7 @@ Newton's method follows the tangent at the current guess down to the x-axis, and
 | `  return value` | `    return value` |
 | `end` |  |
 |  |  |
+| `// derivative(coeffs): the coeffs of the derivative` | `# derivative(coeffs): the coeffs of the derivative` |
 | `define derivative(coeffs)` | `def derivative(coeffs):` |
 | `  dcoeffs ← []` | `    dcoeffs = []` |
 | `  n ← len(coeffs) - 1` | `    n = len(coeffs) - 1` |
@@ -409,6 +418,7 @@ Newton's method follows the tangent at the current guess down to the x-axis, and
 | `// f'(x) = 3x² + 0x - 2` | `# f'(x) = 3x² + 0x - 2` |
 | `f ← [1, 0, -2, -5]` | `f = [1, 0, -2, -5]` |
 | `df ← derivative(f)` | `df = derivative(f)` |
+| `// Newton's method, from x = 1` | `# Newton's method, from x = 1` |
 | `x ← 1` | `x = 1` |
 | `for i from 1 to 8` | `for i in range(1, 9):` |
 | `  x ← x - poly(f, x)/poly(df, x)` | `    x = x - poly(f, x) / poly(df, x)` |
@@ -584,7 +594,7 @@ A left Riemann sum splits the interval into n strips of width h and treats each 
 | `  return e^x` | `    return e ** x` |
 | `end` |  |
 |  |  |
-| `// n rectangles of width h, from a to b` | `# n rectangles of width h, from a to b` |
+| `// left Riemann sum: n rectangles of width h, from a to b` | `# left Riemann sum: n rectangles of width h, from a to b` |
 | `n ← 10` | `n = 10` |
 | `a ← 0` | `a = 0` |
 | `b ← 1` | `b = 1` |
@@ -919,6 +929,7 @@ A program with no loops or decisions runs each line once, top to bottom. This on
 | Pseudocode | Python |
 |---|---|
 |  | `from random import randint` |
+| `// roll two six-sided dice and add them` | `# roll two six-sided dice and add them` |
 | `die1 ← randint(1, 6)` | `die1 = randint(1, 6)` |
 | `die2 ← randint(1, 6)` | `die2 = randint(1, 6)` |
 | `total ← die1 + die2` | `total = die1 + die2` |
@@ -967,6 +978,7 @@ Simulation estimates a probability or an average by doing the experiment many ti
 | `  total_sq ← total_sq + big*big` | `    total_sq = total_sq + big * big` |
 | `end for` |  |
 | `mean ← total/trials` | `mean = total / trials` |
+| `// sample standard deviation (divide by trials - 1)` | `# sample standard deviation (divide by trials - 1)` |
 | `sd ← sqrt((total_sq - trials*mean*mean)/(trials - 1))` | `sd = sqrt((total_sq - trials * mean * mean) / (trials - 1))` |
 | `print mean` | `print(mean)` |
 | `print sd` | `print(sd)` |
@@ -989,6 +1001,7 @@ Nested loops list every combination: the inner loop runs right through for each 
 <!-- example: D4_SAMPLE_SPACE -->
 | Pseudocode | Python |
 |---|---|
+| `// every ordered pair from two four-sided dice` | `# every ordered pair from two four-sided dice` |
 | `outcomes ← []` | `outcomes = []` |
 | `for first from 1 to 4` | `for first in range(1, 5):` |
 | `  for second from 1 to 4` | `    for second in range(1, 5):` |

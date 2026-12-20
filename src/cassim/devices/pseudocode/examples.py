@@ -4,26 +4,36 @@ Tutorials name one by its menu path (`cassim.devices.pseudocode.lessons`).
 
 EXAMPLE = (
     "terms ← 10\n"
+    "// a and b: the last two Fibonacci numbers\n"
     "a ← 0\n"
     "b ← 1\n"
     "for i from 1 to terms\n"
+    "  // the next number is the sum of the last two\n"
     "  c ← a + b\n"
     "  a ← b\n"
     "  b ← c\n"
     "end for\n"
     "print b"
 )
-LINEAR = "die1 ← randint(1, 6)\ndie2 ← randint(1, 6)\ntotal ← die1 + die2\nprint total"
+LINEAR = (
+    "// roll two six-sided dice and add them\n"
+    "die1 ← randint(1, 6)\n"
+    "die2 ← randint(1, 6)\n"
+    "total ← die1 + die2\n"
+    "print total"
+)
 BISECTION = (
     "define f(x)\n"
     "  return x*x - 2\n"
     "end\n"
     "\n"
+    "// the root of f (√2) is between a and b: halve the gap until it is small\n"
     "precision ← 0.001\n"
     "a ← 1\n"
     "b ← 2\n"
     "while b-a > precision\n"
     "  c ← (a+b)/2\n"
+    "  // keep the half where f changes sign\n"
     "  if f(c) < 0 then\n"
     "    a ← c\n"
     "  else\n"
@@ -33,6 +43,7 @@ BISECTION = (
     "print c"
 )
 GCD_LCM = (
+    "// Euclid's algorithm\n"
     "define gcd(a, b)\n"
     "  while b ≠ 0 do\n"
     "    // r: the remainder when a is divided by b\n"
@@ -47,6 +58,7 @@ GCD_LCM = (
     "b ← 30\n"
     "g ← gcd(a, b)\n"
     "print g\n"
+    "// the lcm is a × b ÷ gcd\n"
     "print (a*b) div g"
 )
 PRIME_SIEVE = (
@@ -57,6 +69,7 @@ PRIME_SIEVE = (
     "  append true to is_prime\n"
     "end for\n"
     "is_prime[1] ← false\n"
+    "// cross out the multiples of each prime\n"
     "for p from 2 to n\n"
     "  if is_prime[p] then\n"
     "    // m: each multiple of p, from p² up\n"
@@ -67,6 +80,7 @@ PRIME_SIEVE = (
     "    end while\n"
     "  end if\n"
     "end for\n"
+    "// collect the numbers left\n"
     "primes ← []\n"
     "for i from 2 to n\n"
     "  if is_prime[i] then\n"
@@ -93,11 +107,13 @@ DICE_MAX_STATS = (
     "  total_sq ← total_sq + big*big\n"
     "end for\n"
     "mean ← total/trials\n"
+    "// sample standard deviation (divide by trials - 1)\n"
     "sd ← sqrt((total_sq - trials*mean*mean)/(trials - 1))\n"
     "print mean\n"
     "print sd"
 )
 D4_SAMPLE_SPACE = (
+    "// every ordered pair from two four-sided dice\n"
     "outcomes ← []\n"
     "for first from 1 to 4\n"
     "  for second from 1 to 4\n"
@@ -111,7 +127,7 @@ LEFT_RIEMANN = (
     "  return e^x\n"
     "end\n"
     "\n"
-    "// n rectangles of width h, from a to b\n"
+    "// left Riemann sum: n rectangles of width h, from a to b\n"
     "n ← 10\n"
     "a ← 0\n"
     "b ← 1\n"
@@ -132,6 +148,7 @@ POLYNOMIAL_NEWTON = (
     "  return value\n"
     "end\n"
     "\n"
+    "// derivative(coeffs): the coeffs of the derivative\n"
     "define derivative(coeffs)\n"
     "  dcoeffs ← []\n"
     "  n ← len(coeffs) - 1\n"
@@ -145,6 +162,7 @@ POLYNOMIAL_NEWTON = (
     "// f'(x) = 3x² + 0x - 2\n"
     "f ← [1, 0, -2, -5]\n"
     "df ← derivative(f)\n"
+    "// Newton's method, from x = 1\n"
     "x ← 1\n"
     "for i from 1 to 8\n"
     "  x ← x - poly(f, x)/poly(df, x)\n"
