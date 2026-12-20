@@ -2,8 +2,11 @@
 buttons' hover hints and CASSim > Keyboard shortcuts…, so the three always agree.
 
 Keys a browser keeps for itself are not used: F5 reloads the page and Alt+Home opens the home
-page, so Run is Ctrl+Enter and First and Last are Alt+Page Up and Alt+Page Down. Step and Back
-are Alt+→ and Alt+←, as Noether's page keys are, so the arrows still move the caret in the code.
+page, so Run is Ctrl+Enter. Step and Back are Alt+→ and Alt+←, as Noether's page keys are, so the
+arrows still move the caret in the code; First and Last are Alt+Shift+← and Alt+Shift+→, which a
+Chromebook has (it has no Page Up or Page Down: Simon, 2026-12-20), and Alt+Page Up and Alt+Page
+Down still work. On a Mac, Command counts as Ctrl and Option is Alt (Cmd+arrows move to the ends
+of a line, so they are not used).
 """
 
 from dataclasses import dataclass
@@ -26,8 +29,18 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut("run", ("ctrl+Enter",), "Ctrl+Enter", "Run the program"),
     Shortcut("step", ("alt+ArrowRight",), "Alt+→", "Step: the next line of the trace"),
     Shortcut("back", ("alt+ArrowLeft",), "Alt+←", "Back: the line before"),
-    Shortcut("first", ("alt+PageUp",), "Alt+Page Up", "First: the start of the trace"),
-    Shortcut("last", ("alt+PageDown",), "Alt+Page Down", "Last: the end of the trace"),
+    Shortcut(
+        "first",
+        ("alt+shift+ArrowLeft", "alt+PageUp"),
+        "Alt+Shift+←",
+        "First: the start of the trace (or Alt+Page Up)",
+    ),
+    Shortcut(
+        "last",
+        ("alt+shift+ArrowRight", "alt+PageDown"),
+        "Alt+Shift+→",
+        "Last: the end of the trace (or Alt+Page Down)",
+    ),
     Shortcut("language", ("alt+p",), "Alt+P", "Switch between Pseudocode and Python"),
     Shortcut("layout", ("alt+t",), "Alt+T", "The next trace layout"),
     Shortcut("comment", ("ctrl+/",), "Ctrl+/", "Comment or uncomment the lines selected"),
@@ -38,6 +51,8 @@ SHORTCUTS: tuple[Shortcut, ...] = (
 )
 BY_KEY: dict[str, str] = {key: s.action for s in SHORTCUTS for key in s.keys}
 BY_ACTION: dict[str, Shortcut] = {s.action: s for s in SHORTCUTS}
+# Alt+arrows: on a Mac or iPad, in text they move by a word, so there they edit the text
+TRACE_KEYS = frozenset({"step", "back", "first", "last"})
 NOTE = "Hover over a button to see its shortcut. Alt+Shift+C, T and H choose the view."
 
 

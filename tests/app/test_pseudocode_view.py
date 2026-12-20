@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import flet as ft
 import pytest
@@ -39,6 +40,7 @@ from cassim.devices.pseudocode.ui.app import (
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
     fitted_heights,
+    moved_caret,
     right_column_left,
     run_group_left,
     runs_in_top_bar,
@@ -801,18 +803,35 @@ def test_typing_aid_puts_the_caret_back_after_what_was_typed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """FR-SYN-013: after the conversion the caret is where the typing left it, not at the end
-    of the text (setting the text would put it there)."""
+    of the text (setting the text would put it there). The browser applies text after a caret
+    sent with it, so the text goes alone and the caret a moment later (Simon, 2026-12-20)."""
     app, page = paused_app(monkeypatch)
     app.current_source = "a\nprint b"
     for text in ("a \nprint b", "a <\nprint b", "a <-\nprint b"):  # typed after the `a`
         control = SimpleNamespace(value=text, selection=None, update=lambda: None)
         app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
-    pause(page)
+    pause(page)  # the conversion: the text, with no caret
+    assert app.fallback_editor.value == "a ←\nprint b"
+    assert app.fallback_editor.selection is None
+    pause(page)  # then the caret
 
     assert app.current_source == "a ←\nprint b"
     selection = app.fallback_editor.selection
     assert selection is not None
     assert (selection.base_offset, selection.extent_offset) == (3, 3)  # just after the ←
+
+
+def test_the_caret_is_not_placed_if_the_code_changed_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, page = paused_app(monkeypatch)
+    app.current_source = "a\nprint b"
+    control = SimpleNamespace(value="a <-\nprint b", selection=None, update=lambda: None)
+    app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    app.current_source = "a ← 1\nprint b"  # typed on before the caret step ran
+    pause(page)
+    assert app.fallback_editor.selection is None
 
 
 def test_a_call_window_is_modal_and_rearranges_as_it_is_resized() -> None:
@@ -1918,3 +1937,83 @@ def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
     assert app.editor_pane.subtitle.value == "· *Fib"
     app.new_program()
     assert app.editor_pane.subtitle.value == "· Untitled"
+
+
+def kept_app(shell: StoringShell, monkeypatch: pytest.MonkeyPatch) -> CodeApp:
+    """A Pseudocode app started on `shell`'s storage, as a visit does: the library, then the
+    program kept from the last visit."""
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.app.KEEP_DELAY", 0)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.saved.start())
+    asyncio.run(app.restore_kept())
+    return app
+
+
+def edit(app: CodeApp, text: str) -> None:
+    """Typing: the field holds the new text, then tells the app."""
+    app.fallback_editor.value = text
+    control = SimpleNamespace(value=text, selection=None, update=lambda: None)
+    app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+
+
+def test_the_open_program_comes_back_after_a_trip_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Simon's Pixel check, 2026-12-20: a typed, unsaved line was gone after Back to Home and
+    back. The open program is kept a moment after each change and comes back on the next
+    visit, still unsaved."""
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    assert app.source() == EXAMPLE  # a first visit: the example, with nothing to lose
+    assert not app.saved.dirty()
+    edit(app, "x ← 1\nprint x")
+    shell.run_tasks()
+    assert "autosave" in shell.stored
+
+    again = kept_app(shell, monkeypatch)
+    assert again.source() == "x ← 1\nprint x"
+    assert again.saved.name == "Untitled"
+    assert again.saved.dirty()  # unsaved before, unsaved now: Save still asks for a name
+
+
+def test_a_saved_program_comes_back_with_its_name_and_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    edit(app, "print 1")
+    asyncio.run(app.saved.store_as("One"))
+    shell.run_tasks()
+    again = kept_app(shell, monkeypatch)
+    assert (again.source(), again.saved.name, again.saved.dirty()) == ("print 1", "One", False)
+    edit(again, "print 2")
+    shell.run_tasks()
+    third = kept_app(shell, monkeypatch)
+    assert (third.source(), third.saved.name, third.saved.dirty()) == ("print 2", "One", True)
+
+
+def test_a_lessons_program_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    edit(app, "mine ← 1")
+    shell.run_tasks()
+    app.tutorials.run = MagicMock()  # a lesson is on: its code is not the student's
+    edit(app, "total ← 0")
+    shell.run_tasks()
+    assert kept_app(shell, monkeypatch).source() == "mine ← 1"
+
+
+@pytest.mark.parametrize(
+    ("text", "converted", "caret", "expected"),
+    [
+        ("x <-\nprint b", "x ←\nprint b", 4, 3),  # just after the arrow: after ←
+        ("x <-\nprint b", "x ←\nprint b", 1, 1),  # before the change: unmoved
+        ("x <-\nprint b", "x ←\nprint b", 10, 9),  # after it: shifted
+        ("a <= b", "a ≤ b", 3, 3),  # inside what changed: after it
+        ("x <-", "x ←", 99, 3),  # a stale report: the end of what was typed
+    ],
+)
+def test_the_caret_moves_with_a_conversion_before_it(
+    text: str, converted: str, caret: int, expected: int
+) -> None:
+    """Simon, 2026-12-20: typed, moved and typed again within the pause, the caret went to the
+    end of both edits' region, so the next key landed far from where the typing was."""
+    assert moved_caret(text, converted, caret, len(converted)) == expected
