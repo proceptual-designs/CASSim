@@ -14,7 +14,7 @@ from cassim.runtime.pseudocode import (
     run,
     shape,
 )
-from cassim.runtime.pseudocode.settings import Settings
+from cassim.runtime.pseudocode.settings import NumberMode, Settings
 from cassim.runtime.pseudocode.to_python import pseudocode_to_python as _to_python
 from cassim.runtime.pseudocode.tree import Binary, If, Name, Num, Program
 
@@ -383,11 +383,11 @@ print total(3)
 """
     python = pseudocode_to_python(source)
     body = python.split(TRANSLATION_MARKER, 1)[1]
-    assert "# sums of squares\ndef total(n):\n    # start from nothing\n    s = 0" in body
+    assert 'def total(n):\n    """sums of squares"""\n    # start from nothing\n    s = 0' in body
     assert "# the answer\nprint(total(3))\n# done" in body
-    back = python_to_pseudocode(python)
-    assert back.startswith("# sums of squares\ndefine total(n)\n  # start from nothing\n")
-    assert "# the answer\nprint total(3)\n# done" in back
+    back = python_to_pseudocode(python)  # comments come back as // (Simon, 2026-12-20)
+    assert back.startswith("// sums of squares\ndefine total(n)\n  // start from nothing\n")
+    assert "// the answer\nprint total(3)\n// done" in back
     assert same_program(source, back)
     assert "CASSim" not in back  # the translator's own notes are not kept as comments
 
@@ -517,3 +517,111 @@ def test_a_programs_own_random_function_is_not_read_as_rand() -> None:
     pseudo = python_to_pseudocode("def random():\n    return 4\n\nprint(random())")
     assert "print random()" in pseudo
     assert "rand()" not in pseudo
+
+
+def _printed(python: str) -> str:
+    printed = StringIO()
+    exec(compile(python, "<translated>", "exec"), {"print": lambda *a: print(*a, file=printed)})
+    return printed.getvalue().strip()
+
+
+@pytest.mark.parametrize("number", ["exact", "auto", "approx"])
+@pytest.mark.parametrize("source", ["y ← π/4\nz ← ⅇ^2\n", "y ← pi/4\nz ← e^2\n"])
+def test_pi_and_euler_e_are_imported_from_math(source: str, number: NumberMode) -> None:
+    """FR-XLT-004 (Simon, 2026-12-20): π and ⅇ, written or by name, came out as unimported
+    names or stopped the translation; they are math's pi and e, and a division by them is a
+    float division, as the interpreter has it, not `Fraction(pi)`."""
+    python = pseudocode_to_python(source + "print y, z\n", Settings(number=number))
+    assert "from math import e, pi" in python
+    assert "y = pi / 4" in python
+    assert _printed(python) == "0.7853981633974483 7.3890560989306495"
+    assert python_to_pseudocode(python).splitlines()[:2] == ["y ← π ÷ 4", "z ← ⅇ²"]
+
+
+def test_a_variable_named_like_a_constant_is_renamed_only_beside_the_constant() -> None:
+    both = pseudocode_to_python("e ← 5\nz ← ⅇ^e\nprint z\n")
+    assert "from math import e\n" in both
+    assert "z = e ** e_" in both
+    assert _printed(both) == "148.41315910257657"
+    assert python_to_pseudocode(both).splitlines()[:2] == ["e ← 5", "z ← ⅇ^e"]
+    alone = pseudocode_to_python("e ← 5\nprint e\n")
+    assert "import" not in alone
+    assert "e = 5" in alone
+
+
+def test_a_division_by_a_root_stays_a_float_division() -> None:
+    python = pseudocode_to_python("print sqrt(8)/2, 1/3\n", Settings(number="exact"))
+    assert "sqrt(8) / 2" in python
+    assert "Fraction(1) / Fraction(3)" in python
+    assert _printed(python) == "1.4142135623730951 1/3"
+
+
+def test_handwritten_python_may_import_pi_and_e() -> None:
+    assert python_to_pseudocode("from math import pi, e\nprint(pi * e)\n") == "print π × ⅇ\n"
+
+
+def test_a_comment_just_above_a_function_is_its_python_docstring() -> None:
+    """Simon, 2026-12-20: the comment saying what a function does becomes its docstring, and
+    a docstring comes back as that comment; a comment with a blank line after it stays one."""
+    source = "// about\n\n// Double x\ndefine twice(x)\n  return 2*x\nend\nprint twice(3)"
+    python = pseudocode_to_python(source)
+    assert '# about\n\n\ndef twice(x):\n    """Double x"""\n    return 2 * x' in python
+    back = python_to_pseudocode(python).replace("#", "//")
+    assert "// Double x\ndefine twice(x)\n" in back
+    assert '"""' not in back
+    assert run(python_to_pseudocode(python), Settings()).output == ["6"]
+
+
+def test_a_python_docstring_of_several_lines_becomes_comment_lines() -> None:
+    source = 'def f(x):\n    """Square x.\n\n    Any number.\n    """\n    return x * x\n'
+    back = python_to_pseudocode(source).replace("#", "//")
+    assert back.startswith("// Square x.\n//\n// Any number.\ndefine f(x)\n")
+
+
+@pytest.mark.parametrize("comment", ['returns "yes"', r"path C:\xyz", r"tab \t here"])
+def test_a_comment_a_docstring_would_change_stays_a_comment(comment: str) -> None:
+    """Review, 2026-12-21: a quote or backslash reads differently inside a string."""
+    python = pseudocode_to_python(f"// {comment}\ndefine f(x)\n  return x\nend\nprint f(1)")
+    compile(python, "translated", "exec")
+    assert f"# {comment}\ndef f(x):" in python
+
+
+def test_a_name_the_program_binds_is_not_maths_constant() -> None:
+    """Review, 2026-12-21: `pi = 3` after `from math import pi` is the program's own pi."""
+    assert run(
+        python_to_pseudocode("from math import pi\npi = 3\nprint(pi)"), Settings()
+    ).output == ["3"]
+    source = "from math import e\ndef f(e):\n    return e * 2\nprint(f(1))"
+    assert run(python_to_pseudocode(source), Settings()).output == ["2"]
+
+
+def test_a_function_that_is_only_a_docstring_translates() -> None:
+    back = python_to_pseudocode('def f():\n    """Nothing."""\n\nf()\nprint(1)')
+    assert run(back, Settings()).output == ["1"]
+    compile(pseudocode_to_python(back), "translated", "exec")
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        ("print sqrt(4)/3", "print(Fraction(sqrt(4)) / Fraction(3))"),
+        ("x ← 9\nprint sqrt(x)/2", "print(Fraction(sqrt(x)) / Fraction(2))"),
+        ("print sqrt(2)/3", "print(sqrt(2) / 3)"),
+    ],
+)
+def test_a_root_is_exact_in_python_when_the_interpreter_keeps_it_exact(
+    source: str, line: str
+) -> None:
+    """Review, 2026-12-21: sqrt(4) is 2 in Exact mode, so its quotient stays a fraction;
+    sqrt(2) is a decimal, so a Fraction of it would be a huge one."""
+    python = pseudocode_to_python(source, Settings(number="exact"))
+    assert python.splitlines()[-1] == line
+
+
+def test_a_variable_given_a_decimal_divides_as_a_decimal() -> None:
+    """Simon, 2026-12-21: a decimal anywhere makes the division approximate, in Auto mode:
+    no Fraction of a float (Exact mode reads decimals as fractions, so keeps them)."""
+    source = "x ← 0.5\ny ← x*2\nprint y/3\nn ← 4\nprint n/3"
+    python = pseudocode_to_python(source, Settings(number="auto"))
+    assert "print(y / 3)" in python
+    assert "print(Fraction(n) / Fraction(3))" in python

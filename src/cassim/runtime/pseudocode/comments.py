@@ -101,6 +101,38 @@ def anchor(
     return before, texts, trailing
 
 
+def docstrings(code: str) -> str:
+    """Python: comment lines just above a `def` (no blank line between) become its docstring,
+    as the pseudocode's comment says what the function does (Simon, 2026-12-20)."""
+    lines = code.split("\n")
+    out: list[str] = []
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("def ") and stripped.endswith(":"):
+            indent = line[: len(line) - len(stripped)]
+            above: list[str] = []
+            while (
+                out
+                and out[-1].startswith(indent + "#")
+                and not out[-1].startswith(indent + "# CASSim")
+            ):
+                above.insert(0, out.pop()[len(indent) + 1 :].strip())
+            if any('"' in text or "\\" in text for text in above):  # read alike as a string
+                out.extend(indent + "# " + text for text in above)  # kept as comments
+                above = []
+            out.append(line)
+            if above:
+                inner = indent + "    "
+                if len(above) == 1:
+                    out.append(f'{inner}"""{above[0]}"""')
+                else:
+                    out.extend([f'{inner}"""{above[0]}', *(inner + t for t in above[1:])])
+                    out.append(f'{inner}"""')
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def restore(code: str, texts: list[str | None], trailing: list[int], marker: str) -> str:
     """Turn the placeholders back into comments written with `marker`, and blank lines."""
 

@@ -3,6 +3,7 @@
 import ast
 import builtins
 import keyword
+import math
 import re
 from dataclasses import dataclass, field, fields, is_dataclass
 
@@ -18,6 +19,7 @@ from cassim.runtime.pseudocode.tree import (
     Break,
     Call,
     Compare,
+    Constant,
     Define,
     Expr,
     ExprStmt,
@@ -51,6 +53,10 @@ MATH_IMPORTS = frozenset(
     {"acos", "asin", "atan", "ceil", "cos", "exp", "floor", "log", "log10", "sin", "sqrt", "tan"}
 )
 RANDOM_IMPORTS = frozenset({"random", "randint", "seed"})
+# The pseudocode's constants, as math names: π (or `pi`) and ⅇ (or an unassigned `e` with
+# Euler's e on). Kept apart from MATH_IMPORTS: a variable `e` is renamed only when the
+# program also needs Euler's e.
+MATH_CONSTANTS = {"π": "pi", "pi": "pi", "ⅇ": "e"}
 _RESERVED = frozenset(
     set(keyword.kwlist)
     | set(dir(builtins))
@@ -87,6 +93,17 @@ class _Translator:
     scopes: list[list[Stmt]] = field(default_factory=list)
     # Comments to write before a statement: its line -> placeholder numbers.
     comments_before: dict[int, list[int]] = field(default_factory=dict)
+    # Names the program assigns somewhere: there `pi` or `e` is a variable, not a constant.
+    bound: set[str] = field(default_factory=set)
+    real_names: set[str] = field(default_factory=set)  # variables ever given a decimal
+
+    def constant(self, name: str) -> str | None:
+        """The math constant a name stands for, or None for an ordinary name."""
+        if name in self.bound:
+            return None
+        if name == "e" and self.settings.euler_e:
+            return "e"
+        return MATH_CONSTANTS.get(name)
 
     def rename(self, name: str) -> str:
         return self.names.get(name, name)
@@ -131,6 +148,10 @@ class _Translator:
                 return self.number(expr)
             case Str(value=value):
                 return ast.Constant(value)
+            case Constant(name=name):
+                return self.math_constant(MATH_CONSTANTS[name])
+            case Name(name=name) if self.constant(name) is not None:
+                return self.math_constant(self.constant(name) or "")
             case Name(name=name):
                 if name.lower() == "true":
                     return ast.Constant(True)
@@ -161,7 +182,11 @@ class _Translator:
                     return ast.BoolOp(ast.And() if op == "and" else ast.Or(), [lhs, rhs])
                 if op == "^":
                     return ast.BinOp(lhs, ast.Pow(), rhs)
-                if op in {"/", "÷"} and self.settings.number in {"auto", "exact"}:
+                if (
+                    op in {"/", "÷"}
+                    and self.settings.number in {"auto", "exact"}
+                    and not (self.real(left) or self.real(right))
+                ):
                     self.needs_fraction = True
                     lhs = ast.Call(ast.Name("Fraction"), [lhs], [])
                     rhs = ast.Call(ast.Name("Fraction"), [rhs], [])
@@ -193,6 +218,49 @@ class _Translator:
             case ListLit():
                 return ast.List([self.expression(item) for item in expr.items], ast.Load())
         raise self.fail(expr.line, type(expr).__name__)
+
+    def find_real_names(self, body: list[Stmt]) -> None:
+        """Variables ever given a decimal: dividing by one gives a decimal too, so Fraction
+        is not wanted (Simon, 2026-12-21: a decimal anywhere makes it approximate)."""
+        assigned = [
+            (node.target.name, node.value)
+            for node in _walk(body)
+            if isinstance(node, Assign) and isinstance(node.target, Name)
+        ]
+        grew = True
+        while grew:  # x ← 0.5, then y ← x*2: both are decimals
+            grew = False
+            for name, value in assigned:
+                if name not in self.real_names and self.real(value):
+                    self.real_names.add(name)
+                    grew = True
+
+    def real(self, expr: Expr) -> bool:  # noqa: PLR0911
+        """Whether an expression is surely a real (a float in Python) in every mode, as the
+        interpreter has it: π, ⅇ, a maths function or a root, or a decimal outside Exact. A
+        division with one is a float division: `Fraction(pi)` would be pi's binary fraction."""
+        match expr:
+            case Constant():
+                return True
+            case Name(name=name):
+                return self.constant(name) is not None or name in self.real_names
+            case Num(text=text):
+                return self.settings.number != "exact" and any(c in text for c in ".Eeᴇ")
+            case Call(name="sqrt", args=(arg,)) if "sqrt" not in self.defined:
+                return self.real(arg) or _surd(arg)  # sqrt(4) stays exact, as in the interpreter
+            case Unary(op="sqrt", operand=arg):
+                return self.real(arg) or _surd(arg)
+            case Call(name=name):
+                return name in _REAL_CALLS and name not in self.defined
+            case Unary(operand=operand) | Paren(inner=operand):
+                return self.real(operand)
+            case Binary(left=left, right=right):
+                return self.real(left) or self.real(right)
+        return False
+
+    def math_constant(self, name: str) -> ast.expr:
+        self.math_names.add(name)
+        return ast.Name(name, ast.Load())  # a variable of the same name was renamed
 
     @staticmethod
     def _raise(error: TranslationError) -> ast.cmpop:
@@ -575,6 +643,20 @@ class _SumSimplifier(ast.NodeTransformer):
         return _simplify(node)
 
 
+def _walk(tree: object) -> list[object]:
+    """Every node in a pseudocode tree (or a list of them)."""
+    found: list[object] = []
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (list, tuple)):
+            stack.extend(node)
+        elif is_dataclass(node) and not isinstance(node, type):
+            found.append(node)
+            stack.extend(getattr(node, f.name) for f in fields(node))
+    return found
+
+
 def _bound_names(body: list[Stmt]) -> set[str]:
     found: set[str] = set()
     for stmt in body:
@@ -604,21 +686,43 @@ def _bound_names(body: list[Stmt]) -> set[str]:
     return found
 
 
+def _constants_in(node: object) -> set[str]:
+    """The math names of the explicit constants (π, ⅇ) in a tree."""
+    found = {MATH_CONSTANTS[node.name]} if isinstance(node, Constant) else set()
+    for child in _children(node):
+        found |= _constants_in(child)
+    return found
+
+
 def _renames(program: Program) -> dict[str, str]:
+    """Python names for the program's variables that would hide a built-in, an import or
+    a constant the program uses (`e` with ⅇ in the program)."""
+    reserved = _RESERVED | _constants_in(program.body)
     bound = sorted(_bound_names(program.body))
     names: dict[str, str] = {}
     taken = set(bound)
     for name in bound:
-        if name not in _RESERVED:
+        if name not in reserved:
             continue
         candidate = f"{name}_"
-        while candidate in taken or candidate in _RESERVED:
+        while candidate in taken or candidate in reserved:
             candidate += "_"
         names[name] = candidate
         taken.add(candidate)
     return names
 
 
+def _surd(expr: Expr) -> bool:
+    """A whole number that is not a perfect square: its root is surely a decimal."""
+    if isinstance(expr, Paren):
+        return _surd(expr.inner)
+    if not (isinstance(expr, Num) and expr.text.isdigit()):
+        return False
+    number = int(expr.text)
+    return math.isqrt(number) ** 2 != number
+
+
+_REAL_CALLS = MATH_IMPORTS - {"ceil", "floor"}  # math functions that always give a float
 INDEX_FROM_1 = "index from 1"  # a comment that keeps a program's loops counting from 1
 _RANDOM_CALLS = {"rand", "randint", "randominteger", "seed"}  # the interpreter's built-ins
 
@@ -632,6 +736,8 @@ def pseudocode_to_python(
     program = parse(source, syntax) if isinstance(source, str) else source
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
+    translator.bound = _bound_names(program.body)
+    translator.find_real_names(program.body)
     found = comments.pseudocode_comments(program.lines, syntax.comments)
     translator.index_from_1 = any(
         text is not None and text.strip().lower().startswith(INDEX_FROM_1) for _, text in found
@@ -643,7 +749,7 @@ def pseudocode_to_python(
     ast.fix_missing_locations(module)
     translated = comments.restore(ast.unparse(module), texts, trailing, "#")
     # unparse puts a blank line before each `def`: keep a comment with its function.
-    translated = _COMMENT_BEFORE_DEF.sub(r"\n\1", translated)
+    translated = comments.docstrings(_COMMENT_BEFORE_DEF.sub(r"\n\1", translated))
     header: list[str] = []
     if translator.needs_fraction:
         header.append("from fractions import Fraction")

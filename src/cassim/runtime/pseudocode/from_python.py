@@ -15,6 +15,7 @@ from cassim.runtime.pseudocode.tree import (
     Break,
     Call,
     Compare,
+    Constant,
     Define,
     Expr,
     ExprStmt,
@@ -45,9 +46,23 @@ _RENAME = re.compile(
 
 
 _ALLOWED_IMPORTS = {
-    "math": MATH_IMPORTS | {"radians", "degrees"},
+    "math": MATH_IMPORTS | {"radians", "degrees"} | {"pi", "e"},
     "random": RANDOM_IMPORTS,
 }
+
+
+_CONSTANTS = {"pi": "π", "e": "ⅇ"}  # math's constants as the pseudocode writes them
+
+
+def _imported_constants(nodes: list[ast.stmt]) -> dict[str, str]:
+    """math's `pi` and `e`, where these statements import them: name -> π or ⅇ."""
+    return {
+        alias.name: _CONSTANTS[alias.name]
+        for node in nodes
+        if isinstance(node, ast.ImportFrom) and node.module == "math"
+        for alias in node.names
+        if alias.name in _CONSTANTS and alias.asname is None
+    }
 
 
 def _builtin_import(node: ast.ImportFrom) -> bool:
@@ -65,8 +80,15 @@ class _Translator:
         self.defined: set[str] = set()  # the program's own functions, by their Python names
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
+        # Every comment's text by placeholder number, when comments are kept: a function's
+        # docstring joins them, as comments above its `define`.
+        self.comment_texts: list[str | None] | None = None
         # Loop variables read 1-based: the Python `i` is the pseudocode's `i - 1`.
         self.unshifted: set[str] = set()
+        # `pi` and `e` imported from math: the pseudocode's π and ⅇ, unless the program
+        # binds the name itself (`bound`): then it is a variable.
+        self.constants: dict[str, str] = {}
+        self.bound: set[str] = set()
         # The module's or the current function's body, to see where else a name is used.
         self.scopes: list[list[ast.stmt]] = []
 
@@ -94,6 +116,8 @@ class _Translator:
         if isinstance(node, ast.Constant):
             return self.literal(node.value, node)
         if isinstance(node, ast.Name):
+            if node.id in self.constants and node.id not in self.bound:
+                return Constant(self.constants[node.id], node.lineno)
             if node.id in self.unshifted:
                 return Binary("-", Name(self.name(node.id), node.lineno), Num("1"), node.lineno)
             return Name(self.name(node.id), node.lineno)
@@ -210,9 +234,11 @@ class _Translator:
     def statements(self, body: list[ast.stmt]) -> list[Stmt]:
         out: list[Stmt] = []
         for node in body:
+            numbers = self.comments_before.pop(node.lineno, [])
+            numbers += self.docstring(node)
             out.extend(
                 ExprStmt(Name(comments.PLACEHOLDER.format(number), node.lineno), node.lineno)
-                for number in self.comments_before.pop(node.lineno, [])
+                for number in numbers
             )
             out.extend(self.statement(node))
         return out
@@ -279,6 +305,7 @@ class _Translator:
         if isinstance(node, ast.ClassDef):
             raise self.fail(node, "class definition")
         if isinstance(node, ast.ImportFrom) and _builtin_import(node):
+            self.constants.update(_imported_constants([node]))
             return []  # the names Translate imports are the pseudocode's own built-ins
         if isinstance(node, ast.Import | ast.ImportFrom):
             raise self.fail(node, "import")
@@ -455,6 +482,18 @@ class _Translator:
         # Folded: `range(1, 9)` ends at 8, not `9 - 1`.
         return _fold(Binary("-", self.expression(node), Num(str(sign), node.lineno), node.lineno))
 
+    def docstring(self, node: ast.stmt) -> list[int]:
+        """A function's docstring, as comment lines above it (placeholder numbers)."""
+        texts = self.comment_texts
+        if texts is None or not isinstance(node, ast.FunctionDef):
+            return []
+        doc = ast.get_docstring(node)
+        if doc is None:
+            return []
+        start = len(texts)
+        texts.extend(" " + line if line.strip() else "" for line in doc.splitlines())
+        return list(range(start, len(texts)))
+
     def function(self, node: ast.FunctionDef) -> Define:
         if node.decorator_list:
             raise self.fail(node, "decorated function")
@@ -474,7 +513,23 @@ class _Translator:
                 else None
             )
             params.append(Param(self.name(arg.arg), default=default))
-        return Define(self.name(node.name), tuple(params), self.scoped(node.body), node.lineno)
+        body = node.body
+        if ast.get_docstring(node) is not None:
+            body = body[1:]  # a comment above it now
+        return Define(self.name(node.name), tuple(params), self.scoped(body), node.lineno)
+
+
+def _bound_names(module: ast.Module) -> set[str]:
+    """Every name the program binds: assigned, a loop variable, a parameter or a function."""
+    found: set[str] = set()
+    for node in ast.walk(module):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            found.add(node.id)
+        elif isinstance(node, ast.arg):
+            found.add(node.arg)
+        elif isinstance(node, ast.FunctionDef):
+            found.add(node.name)
+    return found
 
 
 def _python_names(body: list[ast.stmt], *, skip: ast.AST) -> set[str]:
@@ -639,12 +694,17 @@ def _python_program(
     lines = source.splitlines()
     renames: dict[str, str] = {}
     original_lines = lines
+    header: list[ast.stmt] = []
     for line in lines:
         match = _RENAME.fullmatch(line.strip())
         if match:
             renames[match.group("new")] = match.group("old")
     if _MARKER in lines:
         marker_line = lines.index(_MARKER)
+        try:  # Translate's imports, above the marker: math's pi and e are π and ⅇ
+            header = ast.parse("\n".join(lines[:marker_line])).body
+        except SyntaxError:
+            header = []
         lines = lines[marker_line + 1 :]
         source = "\n".join(lines) + "\n"
     else:
@@ -655,7 +715,9 @@ def _python_program(
         line = error.lineno or 1
         raise TranslationError(line, "syntax", error.msg) from error
     translator = _Translator(renames)
+    translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
+    translator.bound = _bound_names(module)
     texts: list[str | None] = []
     trailing: list[int] = []
     if keep_comments:
@@ -663,6 +725,7 @@ def _python_program(
         translator.comments_before, texts, trailing = comments.anchor(
             comments.python_comments(source), lines
         )
+        translator.comment_texts = texts
     body = translator.scoped(module.body)
     return Program(body, source.splitlines()), texts, trailing
 
@@ -670,7 +733,8 @@ def _python_program(
 def python_to_pseudocode(source: str, syntax: Syntax = DEFAULT) -> str:
     """Translate Python to pseudocode using the selected syntax's emit style."""
     program, texts, trailing = _python_program(source, keep_comments=True)
-    marker = "#" if syntax.comments.get("#", "no") != "no" else "//"
+    # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
+    marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
     return comments.restore(print_program(program, syntax), texts, trailing, marker)
 
 

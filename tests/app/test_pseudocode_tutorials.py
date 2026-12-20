@@ -134,7 +134,7 @@ def test_a_typed_line_is_done_however_it_is_typed() -> None:
 
     type_in("total <- 0")
     assert run.session.step == 1
-    type_in("total <- 0\nfor i from 1 to 5\n    total<-total+i")
+    type_in("total <- 0\nfor k from 1 to 5\n    total<-total+k")
     assert run.session.step == 3
 
 
@@ -149,6 +149,15 @@ def test_end_brings_the_students_program_back() -> None:
     assert app.source() == "x ← 42\nprint x"
     assert app.trace_mode == "horizontal"
     assert app.tutorials.run is None
+
+
+def test_a_lesson_unfolds_the_trace_table() -> None:
+    """Simon, 2026-12-20: the loop lesson is about the trace, so a folded Trace Table opens."""
+    app = started()
+    app.trace_pane.toggle_collapsed()
+    assert app.trace_pane.collapsed
+    opened(app, lessons.TRACE_A_LOOP)
+    assert not app.trace_pane.collapsed
 
 
 def test_back_replays_the_steps_before() -> None:

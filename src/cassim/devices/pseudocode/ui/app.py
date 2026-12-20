@@ -95,6 +95,12 @@ from cassim.runtime.pseudocode import (
     run,
     trace,
 )
+from cassim.runtime.pseudocode.autoformat import (
+    INDENTS,
+    FormatError,
+    format_pseudocode,
+    format_python,
+)
 from cassim.runtime.pseudocode.colouring import Kind, colour
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
 from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
@@ -127,7 +133,11 @@ TRACE_MINIMUM = 160
 # (375 px with Approx and Radian in Chrome, 2026-12-18; their text keeps its size whatever
 # the Text size), with room for Degree
 TOOLBAR_SPAN = 385
-BODY_SPACING = 4  # between the columns and the gap or splitter of the body's row
+BODY_SPACING = 0  # between the columns and the gap or splitter of the body's row
+# The splitter between the columns in Computer view: as Noether's, a thin line with the
+# narrow and widen arrows at its top (Simon, 2026-12-20: a tighter layout)
+COLUMN_SPLITTER = 24
+SPLITTER_STEP = 16  # px an arrow moves the split by
 TABLET_GAP = 8  # the gap between the columns in Tablet view, which has no splitter
 # Width the text field keeps from its text: content padding (8 each side) and Flutter's caret
 # (2 px) with the gap before it (1 px). Checked in Chrome, 2026-12-20, with a long row of zeros
@@ -138,7 +148,10 @@ PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measure
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
 # The Doc menu's item labels, for the column its shortcuts line up in
-DOC_LABELS = ("New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…")
+DOC_LABELS = (
+    "New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…",
+    "Autoformat",
+)  # fmt: skip
 SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
@@ -163,7 +176,7 @@ def runs_in_top_bar(width: float | None, height: float | None, *, stacked: bool)
 def right_column_left(left_width: float, *, splitter: bool) -> float:
     """The right column's left edge from the body's left: the left column, then the gap
     (Tablet) or the splitter (Computer), with the row's spacing either side."""
-    middle = POINTER_TARGET if splitter else TABLET_GAP
+    middle = COLUMN_SPLITTER if splitter else TABLET_GAP
     return left_width + 2 * BODY_SPACING + middle
 
 
@@ -517,6 +530,9 @@ class CodeApp:
         # Open and Save show their keys beside them in Computer view, as a desktop app's do
         self.open_item = ft.MenuItemButton(content="Open…", on_click=self.saved.open)
         self.save_item = ft.MenuItemButton(content="Save", on_click=self.saved.save)
+        self.autoformat_item = ft.MenuItemButton(
+            content="Autoformat", on_click=lambda _: self.autoformat()
+        )
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
             controls=[
@@ -529,6 +545,7 @@ class CodeApp:
                 ft.MenuItemButton(content="Export file…", on_click=self.export_file),
                 ft.MenuItemButton(content="Share link…", on_click=self.open_share_link),
                 ft.Divider(height=1, thickness=1),
+                self.autoformat_item,
                 examples,
             ],
         )
@@ -552,10 +569,17 @@ class CodeApp:
             on_change=self.toggle_language,
             tooltip=shortcuts.hint("language", "Pseudocode or Python"),
         )
-        self.trace_layout = ft.Button(
-            "Trace: Vertical",
-            on_click=self.cycle_trace_layout,
+        # Vertical | Horizontal, as Pseudocode | Python; collapsing the Trace Table is the old
+        # Trace: None (Simon, 2026-12-20)
+        self.trace_layout = ft.SegmentedButton(
+            selected=["vertical"],
+            segments=[
+                ft.Segment(value="vertical", label="Vertical"),
+                ft.Segment(value="horizontal", label="Horizontal"),
+            ],
+            show_selected_icon=False,
             style=_control_style(self.theme),
+            on_change=self.choose_trace_layout,
             tooltip=shortcuts.hint("layout", "Trace layout"),
         )
         self.trace_items = ft.Column(
@@ -625,7 +649,12 @@ class CodeApp:
             self.trace,
             # The layout button sets this pane's layout, so it sits in its title, as the
             # Code pane's Pseudocode | Python does; the run controls then fit one phone row.
-            PaneOptions(height=420, minimum=240, title_controls=[self.trace_layout]),
+            PaneOptions(
+                height=420,
+                minimum=240,
+                title_controls=[self.trace_layout],
+                on_change=self.trace_pane_changed,  # collapsed, the table is not drawn
+            ),
         )
         self.symbol_button = ft.Button(
             "√π",
@@ -675,11 +704,15 @@ class CodeApp:
 
     def _init_workspace_state(self) -> None:
         self.compact_trace = False  # Settings: the horizontal trace's passes show values only
+        self.indent_width = INDENTS[0]  # Settings: spaces a block is indented by (Simon: 2)
         # The vertical trace's columns as the student arranged them (Simon, 2026-12-20): headings
         # by column id ("variable:b", "condition:i ≤ 5") and the variables' order, kept with the
         # program; a variable not in the order follows, in the code's order
         self.column_labels: dict[str, str] = {}
         self.column_order: tuple[str, ...] = ()
+        # The Move items of the Variables area's menus: the horizontal trace has no variable
+        # columns to move, so there they are hidden and only Rename is offered
+        self.move_items: list[ft.PopupMenuItem] = []
         self.restored = False  # the kept program is read back: until then nothing is kept
         self.kept = ""  # the text last kept, so an unchanged program is not written again
         self.keep_generation = 0
@@ -910,6 +943,9 @@ class CodeApp:
             self.typing_aid = typing_aid
         if isinstance(data.get("compact_trace"), bool):
             self.compact_trace = bool(data["compact_trace"])
+        if data.get("indent") in INDENTS:
+            self.indent_width = int(data["indent"])
+            self.apply_indent()
         if data.get("start") in VIEWS:
             self.start_view = str(data["start"])
         self.update_typing_aids()
@@ -926,6 +962,7 @@ class CodeApp:
                     "symbol_style": self.symbol_style,
                     "typing_aid": self.typing_aid,
                     "compact_trace": self.compact_trace,
+                    "indent": self.indent_width,
                     "start": self.start_view,
                 }
             ),
@@ -1038,6 +1075,7 @@ class CodeApp:
         for item, action, label in (
             (self.open_item, "open", "Open…"),
             (self.save_item, "save", "Save"),
+            (self.autoformat_item, "autoformat", "Autoformat"),
         ):
             if isinstance(item.content, ft.Row) == named:
                 continue  # as it is; new controls each time would be sent each time
@@ -1494,18 +1532,32 @@ class CodeApp:
             self.line_band.visible = True
         _safe_update(self.line_band)
 
-    def cycle_trace_layout(self, _: ft.Event[ft.Button] | None) -> None:
+    def cycle_trace_layout(self, _: object = None) -> None:
+        """Alt+T, or a lesson's Show me: the other layout."""
         if not self.tutorials.tapped("Trace"):
             return
-        modes = ("vertical", "horizontal", "none")
-        self.change_trace_layout(modes[(modes.index(self.trace_mode) + 1) % len(modes)])
+        self.change_trace_layout("horizontal" if self.trace_mode == "vertical" else "vertical")
+        self.tutorials.ran()
+
+    def choose_trace_layout(self, event: ft.Event[ft.SegmentedButton]) -> None:
+        selected = event.control.selected
+        wanted = selected[0] if selected else self.trace_mode
+        if wanted == self.trace_mode:
+            return
+        if not self.tutorials.tapped("Trace"):
+            self.show_trace_layout()  # a lesson waits for something else: as it was
+            return
+        self.change_trace_layout(wanted)
         self.tutorials.ran()
 
     def change_trace_layout(self, value: str) -> None:
-        self.trace_mode = value
-        self.trace_layout.content = f"Trace: {value.title()}"
-        _safe_update(self.trace_layout)
+        self.trace_mode = value if value in ("vertical", "horizontal") else "vertical"
+        self.show_trace_layout()
         self.update_trace()
+
+    def show_trace_layout(self) -> None:
+        self.trace_layout.selected = [self.trace_mode]
+        _safe_update(self.trace_layout)
 
     # Open, Save and Save as keep programs by name in this app's storage (`self.saved`,
     # decision 0033, FR-EDT-002); a file on disk comes in and goes out through Import and Export
@@ -2015,8 +2067,8 @@ if (!window.CASSimPseudocodeModeDefined) {
                     "theme": self.codemirror_theme,
                     "lineNumbers": self.line_numbers_visible,
                     "lineWrapping": True,
-                    "indentUnit": 2,
-                    "tabSize": 2,
+                    "indentUnit": self.indent_width,
+                    "tabSize": self.indent_width,
                     "autofocus": False,
                     "cassimTypingAids": self.typing_aid_available(),
                 },
@@ -2148,6 +2200,9 @@ window.CASSimTypingAids = function(editor, change) {
             getattr(self.page, "width", None), getattr(self.page, "height", None), stacked=stacked
         )
         self.fit_panes(on_its_side)
+        # Two columns: Run to Last go up into the top bar, over the right column (Simon,
+        # 2026-12-20; at first only a phone on its side, SDD-15 section 8.9)
+        in_top_bar = not stacked
         # Each column scrolls by itself when its panes do not fit the window's height, so the
         # Console and the Trace Table are never out of reach (a phone on its side, 2026-12-18)
         scroll = None if stacked else ft.ScrollMode.AUTO
@@ -2161,7 +2216,7 @@ window.CASSimTypingAids = function(editor, change) {
         )
         right = ft.Column(
             [
-                self.step_row if on_its_side else self.trace_controls,
+                self.step_row if in_top_bar else self.trace_controls,
                 self.items_pane.container,
                 self.trace_pane.container,
             ],
@@ -2179,18 +2234,7 @@ window.CASSimTypingAids = function(editor, change) {
                 width=available * self.column_split,
                 expand=False,
             )
-            divider = ft.GestureDetector(
-                ft.Container(
-                    ft.Icon(ft.Icons.DRAG_INDICATOR, size=14),
-                    width=POINTER_TARGET,  # a hit area a finger can use (SDD-15 section 8.3)
-                    expand=True,
-                    alignment=ft.Alignment.CENTER,
-                    tooltip="Resize columns",
-                ),
-                mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
-                on_horizontal_drag_update=self.resize_columns,
-                drag_interval=25,
-            )
+            divider = self.column_splitter()
             # Tablet: the two columns with no splitter, only the gap between them
             body = ft.Row(
                 [
@@ -2199,10 +2243,10 @@ window.CASSimTypingAids = function(editor, change) {
                     ft.Container(right, expand=True),
                 ],
                 expand=True,
-                spacing=4,
+                spacing=BODY_SPACING,
                 tight=True,
             )
-        self.place_run_controls(in_top_bar=on_its_side, left=self.run_left(on_its_side))
+        self.place_run_controls(in_top_bar=in_top_bar, left=self.run_left(in_top_bar))
         if beside:
             body = ft.Row(
                 [ft.Container(body, expand=True), lesson.box],
@@ -2247,10 +2291,10 @@ window.CASSimTypingAids = function(editor, change) {
             self.toolbar.controls = list(self.toolbar_controls)
             self.trace_controls.controls = [self.run_row, self.step_row]
 
-    def run_left(self, on_its_side: bool) -> float | None:
+    def run_left(self, in_top_bar: bool) -> float | None:
         """The top bar's run group's left edge on a phone on its side with the columns side by
         side: the right column's (None to follow √π, or when the run buttons are not there)."""
-        if not on_its_side or self.left_host is None or self.left_host.width is None:
+        if not in_top_bar or self.left_host is None or self.left_host.width is None:
             return None
         splitter = self.view == COMPUTER
         return run_group_left(right_column_left(self.left_host.width, splitter=splitter))
@@ -2304,14 +2348,57 @@ window.CASSimTypingAids = function(editor, change) {
             return width < MIN_COLUMNS_WIDTH
         return self.view == HANDHELD or (self.view == COMPUTER and is_narrow(width))
 
+    def column_splitter(self) -> ft.Control:
+        """The bar between the columns in Computer view, as Noether's: the narrow and widen
+        arrows at its top, then a thin line to drag (Simon, 2026-12-20)."""
+        arrows = [
+            ft.IconButton(
+                icon=ft.Semantics(label=label, content=ft.Icon(icon)),
+                tooltip=label,
+                on_click=lambda _, step=step: self.move_split(step),
+                icon_size=10,
+                width=COLUMN_SPLITTER,
+                height=24,
+                padding=0,
+            )
+            for label, icon, step in (
+                ("Narrow the code column", ft.Icons.ARROW_LEFT, -SPLITTER_STEP),
+                ("Widen the code column", ft.Icons.ARROW_RIGHT, SPLITTER_STEP),
+            )
+        ]
+        line = ft.GestureDetector(
+            ft.Container(
+                ft.Container(width=2, bgcolor=self.theme.chip_edge),
+                expand=True,
+                alignment=ft.Alignment.TOP_CENTER,
+                bgcolor=ft.Colors.TRANSPARENT,  # the whole width takes the drag
+                tooltip="Drag to resize the columns",
+            ),
+            expand=True,
+            mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
+            on_horizontal_drag_update=self.resize_columns,
+            drag_interval=25,
+        )
+        return ft.Container(
+            ft.Column(
+                [*arrows, line],
+                spacing=0,
+                expand=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            width=COLUMN_SPLITTER,
+        )
+
     def resize_columns(self, event: ft.DragUpdateEvent) -> None:
-        if event.global_delta is None or self.left_host is None:
+        if event.global_delta is not None:
+            self.move_split(event.global_delta.x)
+
+    def move_split(self, delta: float) -> None:
+        """Move the line between the columns `delta` px to the right."""
+        if self.left_host is None:
             return
         width = max(640, (self.columns_width or self.room_width()) - 28)
-        self.column_split = min(
-            0.72,
-            max(0.28, self.column_split + event.global_delta.x / width),
-        )
+        self.column_split = min(0.72, max(0.28, self.column_split + delta / width))
         self.left_host.width = width * self.column_split
         _safe_update(self.left_host)
         left = self.run_left(self.toolbar_lead is not None)
@@ -2367,30 +2454,74 @@ window.CASSimTypingAids = function(editor, change) {
             "back": self.step_back,
             "first": self.to_start,
             "last": self.to_end,
+            "layout": self.cycle_trace_layout,
+        }
+        simple: dict[str, Callable[[], object]] = {
+            "language": lambda: self.change_language(
+                "python" if self.language == "pseudocode" else "pseudocode"
+            ),
+            "comment": self.toggle_comment,
+            "autoformat": self.autoformat,
+            "console": self.console_pane.toggle_collapsed,
+            "symbols": self.open_symbols,
+            "help": lambda: self.cassim_action("help"),
+            "open": self.saved.open,
+            "save": self.saved.save,
+            "larger": lambda: self.step_text_size(1),
+            "smaller": lambda: self.step_text_size(-1),
         }
         if action in moves:
             moves[action](None)
-        elif action == "run":
-            if not (self.running or self.run_button.disabled):
-                self.page.run_task(self.run_code, None)
-        elif action == "language":
-            self.change_language("python" if self.language == "pseudocode" else "pseudocode")
-        elif action == "layout":
-            self.cycle_trace_layout(None)
-        elif action == "comment":
-            self.toggle_comment()
-        elif action == "console":
-            self.console_pane.toggle_collapsed()
-        elif action == "symbols":
-            self.open_symbols()
-        elif action == "help":
-            self.cassim_action("help")
-        elif action == "open":
-            self.saved.open()
-        elif action == "save":
-            self.saved.save()
-        elif action in ("larger", "smaller"):
-            self.step_text_size(1 if action == "larger" else -1)
+        elif action in simple:
+            simple[action]()
+        elif action == "run" and not (self.running or self.run_button.disabled):
+            self.page.run_task(self.run_code, None)
+
+    def autoformat(self) -> None:
+        """Doc > Autoformat (Simon, 2026-12-20): the code's indenting and spacing tidied, with
+        a short note of what changed; Ctrl+Z gives the code back as it was."""
+        source = self.source()
+        try:
+            if self.language == "python":
+                result = format_python(source, self.indent_width)
+            else:
+                result = format_pseudocode(source, self.indent_width)
+        except FormatError as error:
+            self.shell.notice("Autoformat", str(error))
+            return
+        if result.text != source:
+            self.replace_code(result.text)
+        self.shell.say(result.summary())
+
+    def replace_code(self, text: str) -> None:
+        """All the code replaced as one edit, which Ctrl+Z undoes; the caret stays on its line."""
+        if self.cm is not None:
+            from pyodide.ffi import to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+
+            line = int(self.cm.getCursor().line)
+            last = int(self.cm.lastLine())
+            end = to_js({"line": last, "ch": len(str(self.cm.getLine(last)))})
+            self.cm.replaceRange(text, to_js({"line": 0, "ch": 0}), end, "+autoformat")
+            self.cm.setCursor(to_js({"line": min(line, int(self.cm.lastLine())), "ch": 0}))
+            return  # the editor's change event brings the text back to Python
+        caret = self.editor_selection[1]
+        row = self.source().count("\n", 0, caret)
+        lines = text.split("\n")
+        start = sum(len(line) + 1 for line in lines[: min(row, len(lines) - 1)])
+        self.fallback_editor.value = text
+        self.current_source = text
+        self.fallback_editor.selection = ft.TextSelection(start, start)
+        self.editor_selection = (start, start)
+        self.highlighted_line = 0  # the trace no longer matches the code
+        self.refresh_line_numbers()
+        _safe_update(self.fallback_editor)
+        self.mark_dirty()
+
+    def apply_indent(self) -> None:
+        """The editor's own indent (Tab and a new line in a block) follows the setting."""
+        if self.cm is not None:
+            self.cm.setOption("indentUnit", self.indent_width)
+            self.cm.setOption("tabSize", self.indent_width)
 
     def toggle_comment(self) -> None:
         """Ctrl+/: comment out the lines the selection touches, or uncomment them."""
@@ -2768,10 +2899,16 @@ window.CASSimTypingAids = function(editor, change) {
             ft.PopupMenuItem(content="Rename column…", on_click=lambda _: self.rename(column, name))
         ]
         if column.startswith("variable:"):
-            items += [
-                ft.PopupMenuItem(content=label, on_click=lambda _, step=step: self.move(name, step))
+            moves = [
+                ft.PopupMenuItem(
+                    content=label,
+                    on_click=lambda _, step=step: self.move(name, step),
+                    visible=self.trace_mode != "horizontal",
+                )
                 for label, step in (("Move to first", None), ("Move left", -1), ("Move right", 1))
             ]
+            self.move_items += moves
+            items += moves
         menu = ft.PopupMenuButton(
             icon=ft.Icons.MORE_VERT,
             icon_size=18,
@@ -2835,7 +2972,16 @@ window.CASSimTypingAids = function(editor, change) {
             self.build_variables()
         self.update_trace()
 
+    def show_move_items(self) -> None:
+        """Move only where the variables are columns: not in the horizontal trace."""
+        wanted = self.trace_mode != "horizontal"
+        for item in self.move_items:
+            if item.visible != wanted:
+                item.visible = wanted
+                _safe_update(item)
+
     def build_variables(self) -> None:
+        self.move_items = []
         constants = set(self.constant_names())
         variables = tuple(
             name for name in self.ordered(self.choices.variables) if name not in constants
@@ -3254,12 +3400,20 @@ window.CASSimTypingAids = function(editor, change) {
         first = max(1, last - TRACE_PASS_WINDOW + 1)
         return [0, *range(first, last + 1)]
 
+    def trace_pane_changed(self) -> None:
+        """The pane folded or opened (it is also called as it is dragged: nothing to do)."""
+        folded = self.trace_pane.collapsed
+        if folded != getattr(self, "trace_folded", False):
+            self.trace_folded = folded
+            self.update_trace()
+
     def update_trace(self) -> None:
-        if self.trace_mode == "none":
+        pane = getattr(self, "trace_pane", None)
+        if pane is not None and pane.collapsed:  # a long run's steps without drawing the table
             self.trace.controls = []
             _safe_update(self.trace)
-            return
-        if self.trace_mode == "horizontal":
+            vertical = None
+        elif self.trace_mode == "horizontal":
             if self.update_horizontal_trace() is not None:
                 vertical = None
                 rows: list[object] = []
@@ -3269,13 +3423,13 @@ window.CASSimTypingAids = function(editor, change) {
                     "This run does not have exactly one non-nested loop.",
                 )
                 self.trace_mode = "vertical"
-                self.trace_layout.content = "Trace: Vertical"
-                _safe_update(self.trace_layout)
+                self.show_trace_layout()
                 vertical, columns, rows = self.update_vertical_trace()
                 self.draw_trace_table(columns, rows, self.call_rows(vertical))
         else:
             vertical, columns, rows = self.update_vertical_trace()
             self.draw_trace_table(columns, rows, self.call_rows(vertical))
+        self.show_move_items()
         stops = self.step_stops()
         reached = sum(1 for stop in stops if stop <= self.cursor)
         self.status.value = f"{reached} / {len(stops)} steps"
@@ -3328,6 +3482,12 @@ window.CASSimTypingAids = function(editor, change) {
                 "Plain names such as pi are never changed."
             ),
         )
+        indent = ft.Dropdown(
+            label="Indent",
+            value=str(self.indent_width),
+            options=[ft.DropdownOption(key=str(n), text=f"{n} spaces") for n in INDENTS],
+            tooltip="Spaces a block is indented by, in the code and in Doc ▸ Autoformat.",
+        )
         compact_trace = ft.Switch(
             label="Compact horizontal trace",
             value=self.compact_trace,
@@ -3363,6 +3523,9 @@ window.CASSimTypingAids = function(editor, change) {
             self.start_view = str(start.value or COMPUTER)
             self.line_numbers_visible = bool(line_numbers.value)
             self.typing_aid = bool(typing_aid.value)
+            if int(indent.value or INDENTS[0]) != self.indent_width:
+                self.indent_width = int(indent.value or INDENTS[0])
+                self.apply_indent()
             if bool(compact_trace.value) != self.compact_trace:
                 self.compact_trace = bool(compact_trace.value)
                 self.horizontal_full = None  # its widths were fitted to the other form
@@ -3399,6 +3562,7 @@ window.CASSimTypingAids = function(editor, change) {
                     [
                         code_style,
                         symbol_style,
+                        indent,
                         start,
                         ft.Divider(),
                         line_numbers,

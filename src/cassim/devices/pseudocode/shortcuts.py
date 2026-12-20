@@ -44,6 +44,9 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut("language", ("alt+p",), "Alt+P", "Switch between Pseudocode and Python"),
     Shortcut("layout", ("alt+t",), "Alt+T", "The next trace layout"),
     Shortcut("comment", ("ctrl+/",), "Ctrl+/", "Comment or uncomment the lines selected"),
+    Shortcut(
+        "autoformat", ("alt+shift+f",), "Alt+Shift+F", "Autoformat: tidy the indenting and spacing"
+    ),
     Shortcut("console", ("alt+c",), "Alt+C", "Open or close the Console"),
     Shortcut("symbols", ("alt+s",), "Alt+S", "Symbols and templates (√π)"),
     Shortcut("larger", ("alt+=",), "Alt+=", "Larger text"),

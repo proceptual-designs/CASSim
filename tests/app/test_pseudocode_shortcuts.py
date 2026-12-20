@@ -32,6 +32,7 @@ EVENTS = {
     "language": ("P", {"alt": True}),
     "layout": ("T", {"alt": True}),
     "comment": ("Slash", {"ctrl": True}),
+    "autoformat": ("F", {"alt": True, "shift": True}),
     "console": ("C", {"alt": True}),
     "symbols": ("S", {"alt": True}),
     "larger": ("Equal", {"alt": True}),

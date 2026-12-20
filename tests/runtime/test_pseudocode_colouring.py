@@ -82,9 +82,17 @@ def test_an_example_and_its_translation_are_coloured_alike(name: str) -> None:
     source = EXAMPLES[name]
     python = pseudocode_to_python(source)
     pseudo, translated = colour(source, "pseudocode"), colour(python, "python")
-    assert sorted(kinds(pseudo, "string")) == sorted(kinds(translated, "string"))
+
+    def texts(strings: list[str]) -> list[str]:  # Python may quote with ' where we wrote "
+        return sorted(text[1:-1] for text in strings)
+
+    # A comment just above a function is its docstring in Python.
+    strings = kinds(translated, "string")
+    docstrings = [text[3:-3].strip() for text in strings if text.startswith('"""')]
+    assert texts(kinds(pseudo, "string")) == texts([s for s in strings if s[:3] != '"""'])
     said = [comment[2:].strip() for comment in kinds(pseudo, "comment")]
-    assert said == [comment[1:].strip() for comment in kinds(translated, "comment")][1:]
+    python_said = [comment[1:].strip() for comment in kinds(translated, "comment")][1:]
+    assert sorted(said) == sorted(python_said + docstrings)
     for word in ("print", "input", "append", "return"):
         assert kinds(pseudo, "keyword").count(word) == kinds(translated, "keyword").count(word)
     back = colour(python_to_pseudocode(python), "pseudocode")
