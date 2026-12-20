@@ -312,6 +312,8 @@ class CodeDocuments(SavedDocuments):
 
 
 class CodeApp:
+    code_font = CODE_FONT  # the Code pane's font, for code a lesson asks for
+
     def __init__(self, shell: Shell) -> None:  # noqa: PLR0915
         self.shell = shell
         self.page = shell.page

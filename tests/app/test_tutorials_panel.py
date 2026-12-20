@@ -979,3 +979,37 @@ def test_a_step_scrolls_the_words_on_the_page_not_words_a_redraw_replaced(monkey
     on_page.add(id(words[1]))
     asyncio.run(frame._scroll_step(later[-1]))
     assert scrolled == [words[1]]
+
+
+def test_code_in_a_lessons_words_is_drawn_as_code() -> None:
+    """Simon, 2026-12-20: code to type is monospaced on the code editor's background, never
+    bold, in the device's own colours when it gives them, so it stands out from the words."""
+    for theme in THEMES.values():
+        plain = panel.words("Type `print total` now.", theme, bold=True)
+        assert plain.semantics_label == "Type print total now."
+        code = [span for span in plain.spans or [] if span.style and span.style.font_family]
+        assert "".join(span.text or "" for span in code).strip(chr(0xA0)) == "print total"
+        assert {span.style.font_family for span in code if span.style} == {"monospace"}
+        assert {span.style.bgcolor for span in code if span.style} == {theme.code_background}
+        assert all(span.style.weight == ft.FontWeight.NORMAL for span in code if span.style)
+
+    def colours(text: str) -> list[tuple[str, str]]:
+        word, rest = text.split(" ", 1)
+        return [(word, "#ff0000"), (" " + rest, "#00ff00")]
+
+    look = panel.Look(DARK, "Pseudocode", str, code=panel.CodeLook("CASSim Code", colours))
+    drawn = panel.words("Type `print total`", look)
+    styled = [span for span in drawn.spans or [] if span.style and span.text != chr(0xA0)]
+    assert [(span.text, span.style.color) for span in styled if span.style] == [
+        ("print", "#ff0000"),
+        (" total", "#00ff00"),
+    ]
+    assert {span.style.font_family for span in styled if span.style} == {"CASSim Code"}
+
+
+def test_the_next_box_draws_code_to_type_as_code() -> None:
+    box = panel.next_text("`total ← 0`", DARK, 13)
+    assert box.semantics_label == "total ← 0"
+    assert box.spans
+    assert panel.next_text("Run", DARK, 13).value == "Run"
+    assert panel.next_text("`", DARK, 13).value == "`"

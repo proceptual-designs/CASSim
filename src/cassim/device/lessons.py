@@ -21,21 +21,26 @@ if TYPE_CHECKING:
 # ---- key names in a lesson's words --------------------------------------------------------------
 
 # A lesson's words mark a key name in square brackets ("press [ctrl] then [esc]"), and the panel
-# draws it as a keycap (SDD-17 section 3.4). A bracket meant as itself is written `\[` or `\]`,
-# as the session's hints write what is to be typed or put in a box.
-_MARKUP = re.compile(r"\\([\[\]\\])|\[([^\[\]\\\n]+)\]")
+# draws it as a keycap (SDD-17 section 3.4). They mark code to type in backticks ("type
+# `total ← 0`"), and the panel draws it as the device's code editor shows code (Simon,
+# 2026-12-20: monospaced and in colour, so the student sees exactly what to type). A bracket or
+# backtick meant as itself is written `\[`, `\]` or `\``, as the session's hints write what is
+# to be typed or put in a box.
+_MARKUP = re.compile(r"\\([\[\]\\`])|\[([^\[\]\\\n]+)\]|`([^`\n]+)`")
 
 
 @dataclass(frozen=True)
 class Run:
-    """A piece of a lesson's words: plain text, or a key's name."""
+    """A piece of a lesson's words: plain text, a key's name, or code to type."""
 
     text: str
     key: bool = False
+    code: bool = False
 
 
 def marked(text: str) -> tuple[Run, ...]:
-    """`text` in runs: the key names its square brackets mark, and the words between them."""
+    """`text` in runs: the key names its square brackets mark, the code its backticks mark, and
+    the words between them."""
     runs: list[Run] = []
     words = ""
     at = 0
@@ -48,7 +53,10 @@ def marked(text: str) -> tuple[Run, ...]:
         if words:
             runs.append(Run(words))
             words = ""
-        runs.append(Run(found.group(2), key=True))
+        if found.group(2) is not None:
+            runs.append(Run(found.group(2), key=True))
+        else:
+            runs.append(Run(found.group(3), code=True))
     words += text[at:]
     if words:
         runs.append(Run(words))
@@ -61,8 +69,9 @@ def unmarked(text: str) -> str:
 
 
 def literal(text: str) -> str:
-    """`text` with its brackets kept as brackets, not read as a key's name."""
-    return re.sub(r"([\[\]\\])", r"\\\1", text)
+    """`text` with its brackets and backticks kept as themselves, not read as a key's name or
+    as code."""
+    return re.sub(r"([\[\]\\`])", r"\\\1", text)
 
 
 def key_parts(name: str) -> list[str]:
