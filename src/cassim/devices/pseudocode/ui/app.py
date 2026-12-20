@@ -2147,7 +2147,9 @@ window.CASSimTypingAids = function(editor, change) {
         self.position_codemirror()
 
     def on_keyboard(self, event: ft.KeyboardEvent) -> None:
-        name = key_name(event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt)
+        name = key_name(
+            event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta
+        )  # a Mac's Command counts as Ctrl: Cmd+S saves
         if name in VIEW_SHORTCUTS:
             self.set_view(VIEW_SHORTCUTS[name])
             return

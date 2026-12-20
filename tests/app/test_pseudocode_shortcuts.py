@@ -3,12 +3,14 @@ buttons' hover hints and CASSim > Keyboard shortcuts…"""
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
 import flet as ft
 import pytest
 from tests.app.test_pseudocode_view import DummyShell
+from tools import publish
 
 from cassim.app.appearance import Appearance
 from cassim.app.cassim_menu import VIEW_SHORTCUTS, item_label
@@ -25,8 +27,8 @@ EVENTS = {
     "run": ("Enter", {"ctrl": True}),
     "step": ("Arrow Right", {"alt": True}),
     "back": ("Arrow Left", {"alt": True}),
-    "first": ("Page Up", {"alt": True}),
-    "last": ("Page Down", {"alt": True}),
+    "first": ("Arrow Left", {"alt": True, "shift": True}),
+    "last": ("Arrow Right", {"alt": True, "shift": True}),
     "language": ("P", {"alt": True}),
     "layout": ("T", {"alt": True}),
     "comment": ("Slash", {"ctrl": True}),
@@ -71,6 +73,23 @@ def press(app: CodeApp, action: str) -> None:
         meta=False,
     )
     app.on_keyboard(cast("ft.KeyboardEvent", event))
+
+
+def test_alt_page_up_and_down_still_go_to_the_first_and_last_step() -> None:
+    """A Chromebook has no Page keys, so First and Last are Alt+Shift+← and → (Simon,
+    2026-12-20); a keyboard with Page keys keeps Alt+Page Up and Alt+Page Down."""
+    assert BY_KEY[key_name("Page Up", alt=True) or ""] == "first"
+    assert BY_KEY[key_name("Page Down", alt=True) or ""] == "last"
+    assert BY_ACTION["first"].shown == "Alt+Shift+←"
+
+
+def test_a_macs_command_key_counts_as_ctrl() -> None:
+    app, _ = started()
+    calls: list[str] = []
+    app.saved.save = lambda _=None: calls.append("save")  # ty: ignore[invalid-assignment]
+    event = SimpleNamespace(key="S", shift=False, ctrl=False, alt=False, meta=True)  # Cmd+S
+    app.on_keyboard(cast("ft.KeyboardEvent", event))
+    assert calls == ["save"]
 
 
 @pytest.mark.parametrize("action", list(EVENTS))
@@ -201,3 +220,17 @@ def test_the_doc_menu_shows_its_keys_in_computer_view_only() -> None:
     assert app.save_item.content == "Save"
     keyed = [c for c in app.cassim_menu.controls if isinstance(c, ft.MenuItemButton)]
     assert not any(isinstance(c.content, ft.Row) for c in keyed)
+
+
+def test_the_page_asks_for_alt_equals_and_minus_only_in_fullscreen_or_an_app() -> None:
+    """ChromeOS keeps Alt+= and Alt+− for its windows; a fullscreen page or installed app may
+    ask for those two keys and no others (Keyboard Lock), and gives them back when it is not
+    fullscreen (Simon, 2026-12-20)."""
+    script = publish.KEYS_SCRIPT
+    assert 'kb.lock(["Equal", "Minus"])' in script
+    assert script.count("kb.lock(") == 1
+    assert "kb.unlock()" in script
+    assert "if (!kb || !kb.lock) return;" in script  # a browser without it changes nothing
+    assert 'ORIENTATION_SCRIPT + "\\n" + KEYS_SCRIPT' in Path(publish.__file__).read_text(
+        encoding="utf-8"
+    )
