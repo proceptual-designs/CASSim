@@ -151,6 +151,15 @@ def test_end_brings_the_students_program_back() -> None:
     assert app.tutorials.run is None
 
 
+def test_a_lesson_unfolds_the_trace_table() -> None:
+    """Simon, 2026-12-20: the loop lesson is about the trace, so a folded Trace Table opens."""
+    app = started()
+    app.trace_pane.toggle_collapsed()
+    assert app.trace_pane.collapsed
+    opened(app, lessons.TRACE_A_LOOP)
+    assert not app.trace_pane.collapsed
+
+
 def test_back_replays_the_steps_before() -> None:
     app = started()
     run = opened(app, lessons.TRACE_A_LOOP)

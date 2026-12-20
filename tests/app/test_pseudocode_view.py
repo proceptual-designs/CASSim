@@ -650,7 +650,8 @@ def _tooltips(control: object) -> list[str]:
 
 
 def test_newton_example_uses_short_names_and_sits_with_numerical_methods() -> None:
-    assert "coefficient" not in POLYNOMIAL_NEWTON
+    code = [line for line in POLYNOMIAL_NEWTON.splitlines() if not line.lstrip().startswith("//")]
+    assert "coefficient" not in "\n".join(code)  # the comments may say it in full
     assert "for each coeff in coeffs" in POLYNOMIAL_NEWTON
     output = run(POLYNOMIAL_NEWTON, Settings()).output
     assert len(output) == 8  # one x for each step of Newton's method

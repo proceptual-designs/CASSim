@@ -65,8 +65,8 @@ Euclid's algorithm finds the greatest common divisor (GCD) of two whole numbers 
 <!-- example: GCD_LCM -->
 | Pseudocode | Python |
 |---|---|
-| `// Euclid's algorithm` | `# Euclid's algorithm` |
-| `define gcd(a, b)` | `def gcd(a, b):` |
+| `// Euclid's algorithm` | `def gcd(a, b):` |
+| `define gcd(a, b)` | `    """Euclid's algorithm"""` |
 | `  while b ≠ 0 do` | `    while b != 0:` |
 | `// r: the remainder when a is divided by b` | `# r: the remainder when a is divided by b` |
 | `    r ← a mod b` | `        r = a % b` |
@@ -325,8 +325,11 @@ Bisection traps a zero between a and b, where f has opposite signs, and halves t
 | `b ← 2` | `b = 2` |
 | `while b-a > precision` | `while b - a > precision:` |
 | `  c ← (a+b)/2` | `    c = (a + b) / 2` |
-| `// keep the half where f changes sign` | `# keep the half where f changes sign` |
-| `  if f(c) < 0 then` | `    if f(c) < 0:` |
+| `// stop at an exact root; else keep the half where f changes sign` | `# stop at an exact root; else keep the half where f changes sign` |
+| `  if f(c) = 0 then` | `    if f(c) == 0:` |
+| `    a ← c` | `        a = c` |
+| `    b ← c` | `        b = c` |
+| `  else if f(c) < 0 then` | `    elif f(c) < 0:` |
 | `    a ← c` | `        a = c` |
 | `  else` | `    else:` |
 | `    b ← c` | `        b = c` |
@@ -395,8 +398,10 @@ Newton's method follows the tangent at the current guess down to the x-axis, and
 <!-- example: POLYNOMIAL_NEWTON -->
 | Pseudocode | Python |
 |---|---|
-| `// poly(coeffs, x): the value at x of the polynomial with these coeffs` | `# poly(coeffs, x): the value at x of the polynomial with these coeffs` |
-| `define poly(coeffs, x)` | `def poly(coeffs, x):` |
+| `// a polynomial is represented by the list of its coefficients` | `# a polynomial is represented by the list of its coefficients` |
+|  |  |
+| `// Evaluate the polynomial with coeffs at the value of x` | `def poly(coeffs, x):` |
+| `define poly(coeffs, x)` | `    """Evaluate the polynomial with coeffs at the value of x"""` |
 | `  value ← 0` | `    value = 0` |
 | `  for each coeff in coeffs` | `    for coeff in coeffs:` |
 | `    value ← value*x + coeff` | `        value = value * x + coeff` |
@@ -404,8 +409,8 @@ Newton's method follows the tangent at the current guess down to the x-axis, and
 | `  return value` | `    return value` |
 | `end` |  |
 |  |  |
-| `// derivative(coeffs): the coeffs of the derivative` | `# derivative(coeffs): the coeffs of the derivative` |
-| `define derivative(coeffs)` | `def derivative(coeffs):` |
+| `// Calculate the coeffs of the derivative polynomial` | `def derivative(coeffs):` |
+| `define derivative(coeffs)` | `    """Calculate the coeffs of the derivative polynomial"""` |
 | `  dcoeffs ← []` | `    dcoeffs = []` |
 | `  n ← len(coeffs) - 1` | `    n = len(coeffs) - 1` |
 | `  for i from 1 to len(coeffs)-1` | `    for i in range(len(coeffs) - 1):` |

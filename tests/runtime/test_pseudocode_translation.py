@@ -383,7 +383,7 @@ print total(3)
 """
     python = pseudocode_to_python(source)
     body = python.split(TRANSLATION_MARKER, 1)[1]
-    assert "# sums of squares\ndef total(n):\n    # start from nothing\n    s = 0" in body
+    assert 'def total(n):\n    """sums of squares"""\n    # start from nothing\n    s = 0' in body
     assert "# the answer\nprint(total(3))\n# done" in body
     back = python_to_pseudocode(python)
     assert back.startswith("# sums of squares\ndefine total(n)\n  # start from nothing\n")
@@ -558,3 +558,21 @@ def test_a_division_by_a_root_stays_a_float_division() -> None:
 
 def test_handwritten_python_may_import_pi_and_e() -> None:
     assert python_to_pseudocode("from math import pi, e\nprint(pi * e)\n") == "print π × ⅇ\n"
+
+
+def test_a_comment_just_above_a_function_is_its_python_docstring() -> None:
+    """Simon, 2026-12-20: the comment saying what a function does becomes its docstring, and
+    a docstring comes back as that comment; a comment with a blank line after it stays one."""
+    source = "// about\n\n// Double x\ndefine twice(x)\n  return 2*x\nend\nprint twice(3)"
+    python = pseudocode_to_python(source)
+    assert '# about\n\n\ndef twice(x):\n    """Double x"""\n    return 2 * x' in python
+    back = python_to_pseudocode(python).replace("#", "//")
+    assert "// Double x\ndefine twice(x)\n" in back
+    assert '"""' not in back
+    assert run(python_to_pseudocode(python), Settings()).output == ["6"]
+
+
+def test_a_python_docstring_of_several_lines_becomes_comment_lines() -> None:
+    source = 'def f(x):\n    """Square x.\n\n    Any number.\n    """\n    return x * x\n'
+    back = python_to_pseudocode(source).replace("#", "//")
+    assert back.startswith("// Square x.\n//\n// Any number.\ndefine f(x)\n")
