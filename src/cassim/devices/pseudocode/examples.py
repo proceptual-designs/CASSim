@@ -4,7 +4,7 @@ Tutorials name one by its menu path (`cassim.devices.pseudocode.lessons`).
 
 EXAMPLE = (
     "terms ← 10\n"
-    "// a and b: the last two Fibonacci numbers\n"
+    "// initialise a and b to the first two Fibonacci numbers\n"
     "a ← 0\n"
     "b ← 1\n"
     "for i from 1 to terms\n"

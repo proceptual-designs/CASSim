@@ -32,7 +32,7 @@ Each Fibonacci number is the sum of the two before it: 0, 1, 1, 2, 3, 5, 8, … 
 | Pseudocode | Python |
 |---|---|
 | `terms ← 10` | `terms = 10` |
-| `// a and b: the last two Fibonacci numbers` | `# a and b: the last two Fibonacci numbers` |
+| `// initialise a and b to the first two Fibonacci numbers` | `# initialise a and b to the first two Fibonacci numbers` |
 | `a ← 0` | `a = 0` |
 | `b ← 1` | `b = 1` |
 | `for i from 1 to terms` | `for i in range(1, terms + 1):` |
