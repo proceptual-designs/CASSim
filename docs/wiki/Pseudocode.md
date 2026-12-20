@@ -49,7 +49,7 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 
 - the code style and symbols the translation writes;
 - line numbers;
-- **Compact horizontal trace**, off by default. The horizontal layout then heads its passes 1, 2, 3 instead of Loop 1, Loop 2, and a pass shows only what the code does not: the value a line stores and ✓ or ✗ for a test. Init keeps the whole text.
+- **Compact horizontal trace**, off by default. The horizontal layout then heads its passes 1, 2, 3 instead of Loop 1, Loop 2, and a pass shows only what the code does not: the value a line stores and ✓ or ✗ for a test. Init shows the values too, but keeps each test's worked text.
 - the **typing aid**, on by default. It turns `<-` into `←`, `<=` into `≤`, `\pi` into `π`, `x^2` into `x²` and so on, a moment after you stop typing.
 
 ## Tutorials
