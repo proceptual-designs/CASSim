@@ -11,6 +11,8 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 
 **Doc ▸ New** starts a blank program. **Doc ▸ Save** keeps your program under a name in this browser, with its number mode and angle, and **Doc ▸ Open…** lists the programs you have saved, as in the other CASSim apps. The Code pane's title shows the name it is saved under, with `*` in front while it has changes you have not saved. Saved programs live on this device and browser only. To keep a copy elsewhere, **Doc ▸ Export file…** downloads the program as a text file (`.pseudo`, or `.py` for Python) and **Import file…** opens one. The file's first line is a comment such as `// cassim: angle=radian language=pseudocode number=approx version=1`: it keeps the program's language, number mode and angle, and Import reads it back without showing it. A file without that line, such as an older `.pseudo.txt`, opens with Approx and Radian. **Doc ▸ Share link…** makes a link that holds the program, so you can send it to a class; the link never sends anything to a server. New, Open, Import and an example ask first if your program has changes you have not saved. Nothing you open, import or follow a link to runs until you press Run.
 
+**Doc ▸ Autoformat** tidies the code's layout without changing what it does: each line indented by its block, one space around `←`, comparisons and the words between them, one after a comma and none inside brackets, `<-` written as `←` (and `>=`, `<=` and `!=` as their symbols), keywords in lower case and no more than one blank line in a row (two in Python, as Python's style guide has it). Arithmetic typed with no spaces, such as `x*x - 2`, stays as it is. A short note says what it changed, and Ctrl+Z puts the code back. A program with an error is left as it is until the error is fixed.
+
 ## Write and run
 
 1. Type a program in the Code pane, or choose one from **Examples** (linear, loops, bisection, GCD and LCM, a prime sieve, dice simulations, Riemann sums, Newton's method). [[Pseudocode algorithms]] explains each one beside its Python, with more algorithms and exercises.
@@ -49,6 +51,7 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 
 - the code style and symbols the translation writes;
 - line numbers;
+- **Indent**, 2 spaces or 4: how far the code in a block is indented, when you press Tab or start a new line in a block, and by Autoformat;
 - **Compact horizontal trace**, off by default. The horizontal layout then heads its passes 1, 2, 3 instead of Loop 1, Loop 2, and a pass shows only what the code does not: the value a line stores and ✓ or ✗ for a test. Init shows the values too, but keeps each test's worked text.
 - the **typing aid**, on by default. It turns `<-` into `←`, `<=` into `≤`, `\pi` into `π`, `x^2` into `x²` and so on, a moment after you stop typing.
 
@@ -58,7 +61,7 @@ The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** h
 
 ## Keyboard shortcuts
 
-**CASSim ▸ Keyboard shortcuts…** lists them, and hovering over a button shows its own. Ctrl+Enter runs the program; Alt+→ and Alt+← step forward and back through the trace, and Alt+Shift+← and Alt+Shift+→ go to its first and last step (Alt+Page Up and Alt+Page Down do too; the plain arrows, Home and End move the cursor in the code). Alt+P switches between Pseudocode and Python, Alt+T changes the trace layout, Alt+C opens or closes the Console, Alt+S opens the symbols, Ctrl+/ comments out the lines selected (or puts them back), and Alt+= and Alt+− make the text larger or smaller (on a Chromebook, only when CASSim is full screen or installed as an app, as ChromeOS keeps them otherwise). On a Mac, use Cmd for Ctrl and Option for Alt. On a Mac or iPad, Option+arrows keep their usual job in the code and the Console input (moving by a word), and step through the trace everywhere else; press Esc to leave the code, then they step. Ctrl+S saves the program, Ctrl+O opens a saved one and F1 opens this page; in Computer view the menus show each item's keys beside it.
+**CASSim ▸ Keyboard shortcuts…** lists them, and hovering over a button shows its own. Ctrl+Enter runs the program; Alt+→ and Alt+← step forward and back through the trace, and Alt+Shift+← and Alt+Shift+→ go to its first and last step (Alt+Page Up and Alt+Page Down do too; the plain arrows, Home and End move the cursor in the code). Alt+P switches between Pseudocode and Python, Alt+T changes the trace layout, Alt+C opens or closes the Console, Alt+S opens the symbols, Ctrl+/ comments out the lines selected (or puts them back), Alt+Shift+F autoformats the code, and Alt+= and Alt+− make the text larger or smaller (on a Chromebook, only when CASSim is full screen or installed as an app, as ChromeOS keeps them otherwise). On a Mac, use Cmd for Ctrl and Option for Alt. On a Mac or iPad, Option+arrows keep their usual job in the code and the Console input (moving by a word), and step through the trace everywhere else; press Esc to leave the code, then they step. Ctrl+S saves the program, Ctrl+O opens a saved one and F1 opens this page; in Computer view the menus show each item's keys beside it.
 
 ## Views
 

@@ -69,6 +69,7 @@ class DummyShell:
         self.has_unsaved: Callable[[], bool] = lambda: False
         self.home: Callable[[], None] | None = None
         self.notices: list[tuple[str, str]] = []
+        self.said: list[str] = []
         self.confirmed: list[str] = []
         self.avoid_cutout = False  # the shell's shared Avoid cutout (`cassim.app.cutout`)
 
@@ -78,6 +79,9 @@ class DummyShell:
 
     def notice(self, title: str, message: str) -> None:
         self.notices.append((title, message))
+
+    def say(self, text: str) -> None:
+        self.said.append(text)
 
     def write(self, key: str, text: str) -> None:
         """Storage is not kept here (StoringShell keeps it)."""
@@ -2036,6 +2040,52 @@ def test_compact_horizontal_trace_is_a_setting_kept_with_the_code_settings() -> 
     again = CodeApp(shell)
     asyncio.run(again.load_editor_settings())
     assert again.compact_trace is True
+
+
+def test_autoformat_tidies_the_code_and_says_what_it_changed() -> None:
+    """Simon, 2026-12-20: Doc ▸ Autoformat (Alt+Shift+F) fixes indenting and spacing, with a
+    quick summary for the student; a program with an error is left alone."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_source("for i from 1 to 3\nprint i+ 1\nend for")
+    app.saved.fresh()  # as if just opened
+    app.shortcut("autoformat")
+    assert app.source() == "for i from 1 to 3\n  print i + 1\nend for"
+    assert shell.said[-1] == "Indented 1 line · spacing fixed on 1 line."
+    assert app.saved.dirty()
+    app.autoformat()
+    assert shell.said[-1] == "Already tidy: nothing to change."
+    app.set_source("for i from 1 to\n")
+    app.autoformat()
+    assert shell.notices[-1][0] == "Autoformat"
+    assert app.source() == "for i from 1 to\n"
+    assert app.autoformat_item in app.doc_menu.controls
+
+
+def test_the_indent_is_a_setting_kept_with_the_code_settings() -> None:
+    """Simon, 2026-12-20: 2 spaces by default, 4 for those who prefer it; Autoformat and the
+    editor's own indent follow it, in Python too."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    assert app.indent_width == 2
+    app.open_settings()
+    dialog = shell.dialogs[-1]
+    indent = next(
+        control
+        for control in dialog.content.controls
+        if isinstance(control, ft.Dropdown) and control.label == "Indent"
+    )
+    indent.value = "4"
+    dialog.actions[-1].on_click(None)
+    assert app.indent_width == 4
+    again = CodeApp(shell)
+    asyncio.run(again.load_editor_settings())
+    assert again.indent_width == 4
+    again.language = "python"
+    again.set_source("if x:\n  y=1\n")
+    again.autoformat()
+    assert again.source() == "if x:\n    y = 1\n"
 
 
 def kept_app(shell: StoringShell, monkeypatch: pytest.MonkeyPatch) -> CodeApp:

@@ -95,6 +95,12 @@ from cassim.runtime.pseudocode import (
     run,
     trace,
 )
+from cassim.runtime.pseudocode.autoformat import (
+    INDENTS,
+    FormatError,
+    format_pseudocode,
+    format_python,
+)
 from cassim.runtime.pseudocode.colouring import Kind, colour
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
 from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
@@ -138,7 +144,10 @@ PROBE_LENGTH = 40  # characters in each hidden sample the editor font is measure
 ROW_HEIGHT = 20  # one editor row: font size 14 at line height 20/14
 EDITOR_TOP = 8  # the first row's top in the editor box, as the gutter's padding
 # The Doc menu's item labels, for the column its shortcuts line up in
-DOC_LABELS = ("New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…")
+DOC_LABELS = (
+    "New", "Open…", "Save", "Save as…", "Import file…", "Export file…", "Share link…",
+    "Autoformat",
+)  # fmt: skip
 SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
@@ -517,6 +526,9 @@ class CodeApp:
         # Open and Save show their keys beside them in Computer view, as a desktop app's do
         self.open_item = ft.MenuItemButton(content="Open…", on_click=self.saved.open)
         self.save_item = ft.MenuItemButton(content="Save", on_click=self.saved.save)
+        self.autoformat_item = ft.MenuItemButton(
+            content="Autoformat", on_click=lambda _: self.autoformat()
+        )
         self.doc_menu = ft.SubmenuButton(
             content="Doc",
             controls=[
@@ -529,6 +541,7 @@ class CodeApp:
                 ft.MenuItemButton(content="Export file…", on_click=self.export_file),
                 ft.MenuItemButton(content="Share link…", on_click=self.open_share_link),
                 ft.Divider(height=1, thickness=1),
+                self.autoformat_item,
                 examples,
             ],
         )
@@ -675,6 +688,7 @@ class CodeApp:
 
     def _init_workspace_state(self) -> None:
         self.compact_trace = False  # Settings: the horizontal trace's passes show values only
+        self.indent_width = INDENTS[0]  # Settings: spaces a block is indented by (Simon: 2)
         # The vertical trace's columns as the student arranged them (Simon, 2026-12-20): headings
         # by column id ("variable:b", "condition:i ≤ 5") and the variables' order, kept with the
         # program; a variable not in the order follows, in the code's order
@@ -910,6 +924,9 @@ class CodeApp:
             self.typing_aid = typing_aid
         if isinstance(data.get("compact_trace"), bool):
             self.compact_trace = bool(data["compact_trace"])
+        if data.get("indent") in INDENTS:
+            self.indent_width = int(data["indent"])
+            self.apply_indent()
         if data.get("start") in VIEWS:
             self.start_view = str(data["start"])
         self.update_typing_aids()
@@ -926,6 +943,7 @@ class CodeApp:
                     "symbol_style": self.symbol_style,
                     "typing_aid": self.typing_aid,
                     "compact_trace": self.compact_trace,
+                    "indent": self.indent_width,
                     "start": self.start_view,
                 }
             ),
@@ -1038,6 +1056,7 @@ class CodeApp:
         for item, action, label in (
             (self.open_item, "open", "Open…"),
             (self.save_item, "save", "Save"),
+            (self.autoformat_item, "autoformat", "Autoformat"),
         ):
             if isinstance(item.content, ft.Row) == named:
                 continue  # as it is; new controls each time would be sent each time
@@ -2015,8 +2034,8 @@ if (!window.CASSimPseudocodeModeDefined) {
                     "theme": self.codemirror_theme,
                     "lineNumbers": self.line_numbers_visible,
                     "lineWrapping": True,
-                    "indentUnit": 2,
-                    "tabSize": 2,
+                    "indentUnit": self.indent_width,
+                    "tabSize": self.indent_width,
                     "autofocus": False,
                     "cassimTypingAids": self.typing_aid_available(),
                 },
@@ -2367,30 +2386,74 @@ window.CASSimTypingAids = function(editor, change) {
             "back": self.step_back,
             "first": self.to_start,
             "last": self.to_end,
+            "layout": self.cycle_trace_layout,
+        }
+        simple: dict[str, Callable[[], object]] = {
+            "language": lambda: self.change_language(
+                "python" if self.language == "pseudocode" else "pseudocode"
+            ),
+            "comment": self.toggle_comment,
+            "autoformat": self.autoformat,
+            "console": self.console_pane.toggle_collapsed,
+            "symbols": self.open_symbols,
+            "help": lambda: self.cassim_action("help"),
+            "open": self.saved.open,
+            "save": self.saved.save,
+            "larger": lambda: self.step_text_size(1),
+            "smaller": lambda: self.step_text_size(-1),
         }
         if action in moves:
             moves[action](None)
-        elif action == "run":
-            if not (self.running or self.run_button.disabled):
-                self.page.run_task(self.run_code, None)
-        elif action == "language":
-            self.change_language("python" if self.language == "pseudocode" else "pseudocode")
-        elif action == "layout":
-            self.cycle_trace_layout(None)
-        elif action == "comment":
-            self.toggle_comment()
-        elif action == "console":
-            self.console_pane.toggle_collapsed()
-        elif action == "symbols":
-            self.open_symbols()
-        elif action == "help":
-            self.cassim_action("help")
-        elif action == "open":
-            self.saved.open()
-        elif action == "save":
-            self.saved.save()
-        elif action in ("larger", "smaller"):
-            self.step_text_size(1 if action == "larger" else -1)
+        elif action in simple:
+            simple[action]()
+        elif action == "run" and not (self.running or self.run_button.disabled):
+            self.page.run_task(self.run_code, None)
+
+    def autoformat(self) -> None:
+        """Doc > Autoformat (Simon, 2026-12-20): the code's indenting and spacing tidied, with
+        a short note of what changed; Ctrl+Z gives the code back as it was."""
+        source = self.source()
+        try:
+            if self.language == "python":
+                result = format_python(source, self.indent_width)
+            else:
+                result = format_pseudocode(source, self.indent_width)
+        except FormatError as error:
+            self.shell.notice("Autoformat", str(error))
+            return
+        if result.text != source:
+            self.replace_code(result.text)
+        self.shell.say(result.summary())
+
+    def replace_code(self, text: str) -> None:
+        """All the code replaced as one edit, which Ctrl+Z undoes; the caret stays on its line."""
+        if self.cm is not None:
+            from pyodide.ffi import to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+
+            line = int(self.cm.getCursor().line)
+            last = int(self.cm.lastLine())
+            end = to_js({"line": last, "ch": len(str(self.cm.getLine(last)))})
+            self.cm.replaceRange(text, to_js({"line": 0, "ch": 0}), end, "+autoformat")
+            self.cm.setCursor(to_js({"line": min(line, int(self.cm.lastLine())), "ch": 0}))
+            return  # the editor's change event brings the text back to Python
+        caret = self.editor_selection[1]
+        row = self.source().count("\n", 0, caret)
+        lines = text.split("\n")
+        start = sum(len(line) + 1 for line in lines[: min(row, len(lines) - 1)])
+        self.fallback_editor.value = text
+        self.current_source = text
+        self.fallback_editor.selection = ft.TextSelection(start, start)
+        self.editor_selection = (start, start)
+        self.highlighted_line = 0  # the trace no longer matches the code
+        self.refresh_line_numbers()
+        _safe_update(self.fallback_editor)
+        self.mark_dirty()
+
+    def apply_indent(self) -> None:
+        """The editor's own indent (Tab and a new line in a block) follows the setting."""
+        if self.cm is not None:
+            self.cm.setOption("indentUnit", self.indent_width)
+            self.cm.setOption("tabSize", self.indent_width)
 
     def toggle_comment(self) -> None:
         """Ctrl+/: comment out the lines the selection touches, or uncomment them."""
@@ -3328,6 +3391,12 @@ window.CASSimTypingAids = function(editor, change) {
                 "Plain names such as pi are never changed."
             ),
         )
+        indent = ft.Dropdown(
+            label="Indent",
+            value=str(self.indent_width),
+            options=[ft.DropdownOption(key=str(n), text=f"{n} spaces") for n in INDENTS],
+            tooltip="Spaces a block is indented by, in the code and in Doc ▸ Autoformat.",
+        )
         compact_trace = ft.Switch(
             label="Compact horizontal trace",
             value=self.compact_trace,
@@ -3363,6 +3432,9 @@ window.CASSimTypingAids = function(editor, change) {
             self.start_view = str(start.value or COMPUTER)
             self.line_numbers_visible = bool(line_numbers.value)
             self.typing_aid = bool(typing_aid.value)
+            if int(indent.value or INDENTS[0]) != self.indent_width:
+                self.indent_width = int(indent.value or INDENTS[0])
+                self.apply_indent()
             if bool(compact_trace.value) != self.compact_trace:
                 self.compact_trace = bool(compact_trace.value)
                 self.horizontal_full = None  # its widths were fitted to the other form
@@ -3399,6 +3471,7 @@ window.CASSimTypingAids = function(editor, change) {
                     [
                         code_style,
                         symbol_style,
+                        indent,
                         start,
                         ft.Divider(),
                         line_numbers,
