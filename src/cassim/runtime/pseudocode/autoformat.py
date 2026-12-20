@@ -300,6 +300,10 @@ def _gap(before: Token | None, a: Token, b: Token, typed: int) -> int:  # noqa: 
     how many there were."""
     if b.text in {",", ")", "]", ":"} or b.kind == "SUP":
         return 0
+    if a.col == a.end or b.col == b.end:
+        return 0  # the lexer's own tokens, as in 2ˣ: nothing typed to space
+    if a.text == "√":
+        return 0  # a root hugs what it is taken of: 2√4
     if a.text in {"(", "["}:
         return 0
     if a.text == ",":
@@ -537,6 +541,7 @@ def _tidy_python(source: str, indent: int) -> Formatted:
     lines = source.splitlines()
     result = Formatted("")
     depth_by_row = _python_depths(source)
+    verbatim = _string_rows(source)
     logical = _python_lines(source)
     code_rows = sorted(first for first, _, tokens, _ in logical if tokens)
     new_rows: dict[int, list[str]] = {}
@@ -555,6 +560,9 @@ def _tidy_python(source: str, indent: int) -> Formatted:
             rows = [_indented(old_line, old_line.strip(), new_indent, False, result)]
             for row in range(first + 1, last + 1):
                 more = lines[row - 1]
+                if row in verbatim:  # inside a string: part of its value
+                    rows.append(more)
+                    continue
                 lead = len(more) - len(more.lstrip())
                 rows.append(" " * max(0, lead + shift) + more.strip())
             new_rows[first] = rows
@@ -568,6 +576,24 @@ def _tidy_python(source: str, indent: int) -> Formatted:
             rows.append(None)
     result.text = _joined(rows, result, most=2)
     return result
+
+
+def _string_rows(source: str) -> set[int]:
+    """The rows a multi-line string goes on to (not the one it starts on)."""
+    rows: set[int] = set()
+    try:
+        tokens = list(pytokenize.generate_tokens(io.StringIO(source).readline))
+    except pytokenize.TokenError, SyntaxError:
+        return rows
+    opened: list[int] = []
+    for token in tokens:
+        if token.type == pytokenize.STRING:
+            rows.update(range(token.start[0] + 1, token.end[0] + 1))
+        elif token.type in _STRING_STARTS:
+            opened.append(token.start[0])
+        elif token.type in _STRING_ENDS and opened:
+            rows.update(range(opened.pop() + 1, token.end[0] + 1))
+    return rows
 
 
 def _inside(row: int, logical: list[tuple[int, int, list[_Py], str | None]]) -> bool:

@@ -117,7 +117,7 @@ def docstrings(code: str) -> str:
                 and not out[-1].startswith(indent + "# CASSim")
             ):
                 above.insert(0, out.pop()[len(indent) + 1 :].strip())
-            if any('"""' in text or text.endswith("\\") for text in above):
+            if any('"' in text or "\\" in text for text in above):  # read alike as a string
                 out.extend(indent + "# " + text for text in above)  # kept as comments
                 above = []
             out.append(line)

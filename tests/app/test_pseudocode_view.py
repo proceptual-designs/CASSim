@@ -2221,3 +2221,17 @@ def test_the_caret_moves_with_a_conversion_before_it(
     """Simon, 2026-12-20: typed, moved and typed again within the pause, the caret went to the
     end of both edits' region, so the next key landed far from where the typing was."""
     assert moved_caret(text, converted, caret, len(converted)) == expected
+
+
+def test_dragging_the_trace_pane_does_not_redraw_the_trace() -> None:
+    """Review, 2026-12-21: the pane calls back as it is dragged; only folding or opening it
+    redraws the trace (a long run's table would make a drag stutter)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    calls: list[int] = []
+    app.update_trace = lambda: calls.append(1)  # ty: ignore[invalid-assignment]
+    app.trace_pane_changed()  # a drag
+    assert calls == []
+    app.trace_pane.collapsed = True
+    app.trace_pane_changed()
+    app.trace_pane_changed()  # still folded, dragged
+    assert calls == [1]

@@ -576,3 +576,43 @@ def test_a_python_docstring_of_several_lines_becomes_comment_lines() -> None:
     source = 'def f(x):\n    """Square x.\n\n    Any number.\n    """\n    return x * x\n'
     back = python_to_pseudocode(source).replace("#", "//")
     assert back.startswith("// Square x.\n//\n// Any number.\ndefine f(x)\n")
+
+
+@pytest.mark.parametrize("comment", ['returns "yes"', r"path C:\xyz", r"tab \t here"])
+def test_a_comment_a_docstring_would_change_stays_a_comment(comment: str) -> None:
+    """Review, 2026-12-21: a quote or backslash reads differently inside a string."""
+    python = pseudocode_to_python(f"// {comment}\ndefine f(x)\n  return x\nend\nprint f(1)")
+    compile(python, "translated", "exec")
+    assert f"# {comment}\ndef f(x):" in python
+
+
+def test_a_name_the_program_binds_is_not_maths_constant() -> None:
+    """Review, 2026-12-21: `pi = 3` after `from math import pi` is the program's own pi."""
+    assert run(
+        python_to_pseudocode("from math import pi\npi = 3\nprint(pi)"), Settings()
+    ).output == ["3"]
+    source = "from math import e\ndef f(e):\n    return e * 2\nprint(f(1))"
+    assert run(python_to_pseudocode(source), Settings()).output == ["2"]
+
+
+def test_a_function_that_is_only_a_docstring_translates() -> None:
+    back = python_to_pseudocode('def f():\n    """Nothing."""\n\nf()\nprint(1)')
+    assert run(back, Settings()).output == ["1"]
+    compile(pseudocode_to_python(back), "translated", "exec")
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        ("print sqrt(4)/3", "print(Fraction(sqrt(4)) / Fraction(3))"),
+        ("x ← 9\nprint sqrt(x)/2", "print(Fraction(sqrt(x)) / Fraction(2))"),
+        ("print sqrt(2)/3", "print(sqrt(2) / 3)"),
+    ],
+)
+def test_a_root_is_exact_in_python_when_the_interpreter_keeps_it_exact(
+    source: str, line: str
+) -> None:
+    """Review, 2026-12-21: sqrt(4) is 2 in Exact mode, so its quotient stays a fraction;
+    sqrt(2) is a decimal, so a Fraction of it would be a huge one."""
+    python = pseudocode_to_python(source, Settings(number="exact"))
+    assert python.splitlines()[-1] == line

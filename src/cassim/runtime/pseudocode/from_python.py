@@ -85,8 +85,10 @@ class _Translator:
         self.comment_texts: list[str | None] | None = None
         # Loop variables read 1-based: the Python `i` is the pseudocode's `i - 1`.
         self.unshifted: set[str] = set()
-        # `pi` and `e` imported from math: the pseudocode's π and ⅇ.
+        # `pi` and `e` imported from math: the pseudocode's π and ⅇ, unless the program
+        # binds the name itself (`bound`): then it is a variable.
         self.constants: dict[str, str] = {}
+        self.bound: set[str] = set()
         # The module's or the current function's body, to see where else a name is used.
         self.scopes: list[list[ast.stmt]] = []
 
@@ -114,7 +116,7 @@ class _Translator:
         if isinstance(node, ast.Constant):
             return self.literal(node.value, node)
         if isinstance(node, ast.Name):
-            if node.id in self.constants:
+            if node.id in self.constants and node.id not in self.bound:
                 return Constant(self.constants[node.id], node.lineno)
             if node.id in self.unshifted:
                 return Binary("-", Name(self.name(node.id), node.lineno), Num("1"), node.lineno)
@@ -513,8 +515,21 @@ class _Translator:
             params.append(Param(self.name(arg.arg), default=default))
         body = node.body
         if ast.get_docstring(node) is not None:
-            body = body[1:] or [ast.Pass(lineno=node.lineno)]  # a comment above it now
+            body = body[1:]  # a comment above it now
         return Define(self.name(node.name), tuple(params), self.scoped(body), node.lineno)
+
+
+def _bound_names(module: ast.Module) -> set[str]:
+    """Every name the program binds: assigned, a loop variable, a parameter or a function."""
+    found: set[str] = set()
+    for node in ast.walk(module):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            found.add(node.id)
+        elif isinstance(node, ast.arg):
+            found.add(node.arg)
+        elif isinstance(node, ast.FunctionDef):
+            found.add(node.name)
+    return found
 
 
 def _python_names(body: list[ast.stmt], *, skip: ast.AST) -> set[str]:
@@ -702,6 +717,7 @@ def _python_program(
     translator = _Translator(renames)
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
+    translator.bound = _bound_names(module)
     texts: list[str | None] = []
     trailing: list[int] = []
     if keep_comments:

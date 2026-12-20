@@ -653,7 +653,7 @@ class CodeApp:
                 height=420,
                 minimum=240,
                 title_controls=[self.trace_layout],
-                on_change=self.update_trace,  # collapsed, the table is not drawn
+                on_change=self.trace_pane_changed,  # collapsed, the table is not drawn
             ),
         )
         self.symbol_button = ft.Button(
@@ -3399,6 +3399,13 @@ window.CASSimTypingAids = function(editor, change) {
         last = max(filled[-1] if filled else 0, min(len(table.columns) - 1, TRACE_PASS_WINDOW))
         first = max(1, last - TRACE_PASS_WINDOW + 1)
         return [0, *range(first, last + 1)]
+
+    def trace_pane_changed(self) -> None:
+        """The pane folded or opened (it is also called as it is dragged: nothing to do)."""
+        folded = self.trace_pane.collapsed
+        if folded != getattr(self, "trace_folded", False):
+            self.trace_folded = folded
+            self.update_trace()
 
     def update_trace(self) -> None:
         pane = getattr(self, "trace_pane", None)
