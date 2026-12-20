@@ -76,7 +76,18 @@ class TraceGrid:
         self._headers: list[ft.Container] = []
         self.body = ft.Column([], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
         self.header_row = ft.Row([], spacing=0, tight=True)
-        self.grid = ft.Row([], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
+        self.grid = ft.Row(
+            [],
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            spacing=0,
+            on_size_change=self.room_changed,
+            size_change_interval=100,
+        )
+        # The width the table has on the page (None until it is laid out): Calcs / Output
+        # fills what the other columns leave, so the table is no wider than its pane and the
+        # body's scroll bar, at the table's right edge, is in sight (Simon, 2026-12-20)
+        self.room: float | None = None
 
     def px(self, size: float) -> float:
         return size * self.scale
@@ -94,6 +105,7 @@ class TraceGrid:
             if key not in self.resized:
                 self.widths[key] = self.px(default)
         self.active_columns = [key for key, _, _ in columns]
+        self.fill_output()
         self.resize_controls = {key: [] for key in self.active_columns}
         look = (
             tuple(columns),
@@ -143,18 +155,50 @@ class TraceGrid:
         self.container.width = width
         return self.grid
 
-    def resize(self, key: str, event: ft.DragUpdateEvent) -> None:
-        if key == "__line__" or event.global_delta is None:
+    def fill_output(self) -> bool:
+        """Widen Calcs / Output, unless dragged to a width, to fill the room the other
+        columns leave; at least its own width. Whether its width changed."""
+        key = "__output__"
+        if self.room is None or key not in self.active_columns or key in self.resized:
+            return False
+        others = sum(self.widths[column] for column in self.active_columns if column != key)
+        width = max(self.px(OUTPUT_COLUMN_WIDTH), self.room - others)
+        if abs(width - self.widths.get(key, 0)) < 1:
+            return False
+        self.widths[key] = width
+        return True
+
+    def room_changed(self, event: ft.LayoutSizeChangeEvent) -> None:
+        if self.room is not None and abs(event.width - self.room) < 1:
             return
-        current = self.widths.get(key, VARIABLE_COLUMN_WIDTH)
-        self.widths[key] = min(420, max(48, current + event.global_delta.x))
-        self.resized.add(key)
+        self.room = event.width
+        if not self.fill_output():
+            return
+        self._look = (
+            *self._look[:1],
+            tuple(self.widths[k] for k in self.active_columns),
+            *self._look[2:],
+        )
+        self.show_widths("__output__")
+
+    def show_widths(self, key: str) -> None:
+        """Send a column's new width, and the table's, to the page."""
         for control in self.resize_controls.get(key, []):
             control.width = self.widths[key]
             _safe_update(control)
         if self.container is not None:
             self.container.width = sum(self.widths[column] for column in self.active_columns)
             _safe_update(self.container)
+
+    def resize(self, key: str, event: ft.DragUpdateEvent) -> None:
+        if key == "__line__" or event.global_delta is None:
+            return
+        current = self.widths.get(key, VARIABLE_COLUMN_WIDTH)
+        self.widths[key] = min(420, max(48, current + event.global_delta.x))
+        self.resized.add(key)
+        self.show_widths(key)
+        if self.fill_output():  # Calcs / Output takes up the room the column gave or took
+            self.show_widths("__output__")
 
     def _header(self, key: str, title: str) -> ft.Container:
         width = self.widths[key]

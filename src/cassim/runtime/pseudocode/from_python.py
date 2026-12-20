@@ -696,7 +696,8 @@ def _python_program(
 def python_to_pseudocode(source: str, syntax: Syntax = DEFAULT) -> str:
     """Translate Python to pseudocode using the selected syntax's emit style."""
     program, texts, trailing = _python_program(source, keep_comments=True)
-    marker = "#" if syntax.comments.get("#", "no") != "no" else "//"
+    # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
+    marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
     return comments.restore(print_program(program, syntax), texts, trailing, marker)
 
 
