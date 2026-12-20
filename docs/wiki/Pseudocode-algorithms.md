@@ -590,6 +590,7 @@ A left Riemann sum splits the interval into n strips of width h and treats each 
 <!-- example: LEFT_RIEMANN -->
 | Pseudocode | Python |
 |---|---|
+|  | `from math import e` |
 | `define f(x)` | `def f(x):` |
 | `  return e^x` | `    return e ** x` |
 | `end` |  |
