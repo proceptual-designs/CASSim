@@ -134,7 +134,7 @@ def test_a_typed_line_is_done_however_it_is_typed() -> None:
 
     type_in("total <- 0")
     assert run.session.step == 1
-    type_in("total <- 0\nfor i from 1 to 5\n    total<-total+i")
+    type_in("total <- 0\nfor k from 1 to 5\n    total<-total+k")
     assert run.session.step == 3
 
 

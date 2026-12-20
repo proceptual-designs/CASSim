@@ -370,6 +370,27 @@ def test_workspace_split_and_trace_columns_resize() -> None:
     assert app.trace_widths["__code__"] > 0
 
 
+def test_calcs_and_output_fills_the_trace_pane() -> None:
+    """Simon, 2026-12-20: the table is no wider than its pane, so the body's scroll bar (at
+    the table's right edge) is in sight; Calcs / Output takes the room the others leave."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(EXAMPLE)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    grid = app.trace_grid
+    grid.room_changed(SimpleNamespace(width=900.0))  # ty: ignore[invalid-argument-type]
+    total = sum(grid.widths[key] for key in grid.active_columns)
+    assert total == 900.0
+    assert grid.container is not None
+    assert grid.container.width == 900.0
+    grid.room_changed(SimpleNamespace(width=100.0))  # ty: ignore[invalid-argument-type]
+    assert grid.widths["__output__"] == OUTPUT_COLUMN_WIDTH  # never narrower than its own
+    grid.room_changed(SimpleNamespace(width=900.0))  # ty: ignore[invalid-argument-type]
+    event = SimpleNamespace(global_delta=SimpleNamespace(x=30, y=0))
+    first = grid.active_columns[1]
+    grid.resize(first, event)  # ty: ignore[invalid-argument-type]
+    assert sum(grid.widths[key] for key in grid.active_columns) == 900.0  # Calcs gave way
+
+
 def test_console_entry_does_not_repeat_program_output() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.set_source("x ← 4\nprint x")
@@ -2002,6 +2023,22 @@ def test_a_vertical_trace_column_can_be_renamed_and_moved() -> None:
     shell.dialogs[-1].content.value = ""  # empty: the name in the code again
     shell.dialogs[-1].content.on_submit(None)
     assert headings(app) == ["i", "a", "c", "b"]
+
+
+def test_the_horizontal_trace_offers_only_rename() -> None:
+    """Simon, 2026-12-20: the horizontal trace has no variable columns to reorder, so a
+    variable's menu there has Rename only; the Move items come back in the vertical trace."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_source(FIBONACCI_COLUMNS)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert app.move_items
+    assert all(item.visible for item in app.move_items)
+    app.change_trace_layout("horizontal")
+    assert app.trace_mode == "horizontal"
+    assert not any(item.visible for item in app.move_items)
+    app.change_trace_layout("vertical")
+    assert all(item.visible for item in app.move_items)
 
 
 def test_a_program_saved_before_columns_could_be_arranged_is_unchanged() -> None:
