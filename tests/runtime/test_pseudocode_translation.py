@@ -616,3 +616,12 @@ def test_a_root_is_exact_in_python_when_the_interpreter_keeps_it_exact(
     sqrt(2) is a decimal, so a Fraction of it would be a huge one."""
     python = pseudocode_to_python(source, Settings(number="exact"))
     assert python.splitlines()[-1] == line
+
+
+def test_a_variable_given_a_decimal_divides_as_a_decimal() -> None:
+    """Simon, 2026-12-21: a decimal anywhere makes the division approximate, in Auto mode:
+    no Fraction of a float (Exact mode reads decimals as fractions, so keeps them)."""
+    source = "x ← 0.5\ny ← x*2\nprint y/3\nn ← 4\nprint n/3"
+    python = pseudocode_to_python(source, Settings(number="auto"))
+    assert "print(y / 3)" in python
+    assert "print(Fraction(n) / Fraction(3))" in python

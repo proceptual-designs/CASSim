@@ -95,6 +95,7 @@ class _Translator:
     comments_before: dict[int, list[int]] = field(default_factory=dict)
     # Names the program assigns somewhere: there `pi` or `e` is a variable, not a constant.
     bound: set[str] = field(default_factory=set)
+    real_names: set[str] = field(default_factory=set)  # variables ever given a decimal
 
     def constant(self, name: str) -> str | None:
         """The math constant a name stands for, or None for an ordinary name."""
@@ -218,6 +219,22 @@ class _Translator:
                 return ast.List([self.expression(item) for item in expr.items], ast.Load())
         raise self.fail(expr.line, type(expr).__name__)
 
+    def find_real_names(self, body: list[Stmt]) -> None:
+        """Variables ever given a decimal: dividing by one gives a decimal too, so Fraction
+        is not wanted (Simon, 2026-12-21: a decimal anywhere makes it approximate)."""
+        assigned = [
+            (node.target.name, node.value)
+            for node in _walk(body)
+            if isinstance(node, Assign) and isinstance(node.target, Name)
+        ]
+        grew = True
+        while grew:  # x ← 0.5, then y ← x*2: both are decimals
+            grew = False
+            for name, value in assigned:
+                if name not in self.real_names and self.real(value):
+                    self.real_names.add(name)
+                    grew = True
+
     def real(self, expr: Expr) -> bool:  # noqa: PLR0911
         """Whether an expression is surely a real (a float in Python) in every mode, as the
         interpreter has it: π, ⅇ, a maths function or a root, or a decimal outside Exact. A
@@ -226,7 +243,7 @@ class _Translator:
             case Constant():
                 return True
             case Name(name=name):
-                return self.constant(name) is not None
+                return self.constant(name) is not None or name in self.real_names
             case Num(text=text):
                 return self.settings.number != "exact" and any(c in text for c in ".Eeᴇ")
             case Call(name="sqrt", args=(arg,)) if "sqrt" not in self.defined:
@@ -626,6 +643,20 @@ class _SumSimplifier(ast.NodeTransformer):
         return _simplify(node)
 
 
+def _walk(tree: object) -> list[object]:
+    """Every node in a pseudocode tree (or a list of them)."""
+    found: list[object] = []
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (list, tuple)):
+            stack.extend(node)
+        elif is_dataclass(node) and not isinstance(node, type):
+            found.append(node)
+            stack.extend(getattr(node, f.name) for f in fields(node))
+    return found
+
+
 def _bound_names(body: list[Stmt]) -> set[str]:
     found: set[str] = set()
     for stmt in body:
@@ -706,6 +737,7 @@ def pseudocode_to_python(
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     translator.bound = _bound_names(program.body)
+    translator.find_real_names(program.body)
     found = comments.pseudocode_comments(program.lines, syntax.comments)
     translator.index_from_1 = any(
         text is not None and text.strip().lower().startswith(INDEX_FROM_1) for _, text in found
