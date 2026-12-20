@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import flet as ft
 import pytest
@@ -1936,6 +1937,68 @@ def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
     assert app.editor_pane.subtitle.value == "· *Fib"
     app.new_program()
     assert app.editor_pane.subtitle.value == "· Untitled"
+
+
+def kept_app(shell: StoringShell, monkeypatch: pytest.MonkeyPatch) -> CodeApp:
+    """A Pseudocode app started on `shell`'s storage, as a visit does: the library, then the
+    program kept from the last visit."""
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.app.KEEP_DELAY", 0)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    asyncio.run(app.saved.start())
+    asyncio.run(app.restore_kept())
+    return app
+
+
+def edit(app: CodeApp, text: str) -> None:
+    """Typing: the field holds the new text, then tells the app."""
+    app.fallback_editor.value = text
+    control = SimpleNamespace(value=text, selection=None, update=lambda: None)
+    app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+
+
+def test_the_open_program_comes_back_after_a_trip_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Simon's Pixel check, 2026-12-20: a typed, unsaved line was gone after Back to Home and
+    back. The open program is kept a moment after each change and comes back on the next
+    visit, still unsaved."""
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    assert app.source() == EXAMPLE  # a first visit: the example, with nothing to lose
+    assert not app.saved.dirty()
+    edit(app, "x ← 1\nprint x")
+    shell.run_tasks()
+    assert "autosave" in shell.stored
+
+    again = kept_app(shell, monkeypatch)
+    assert again.source() == "x ← 1\nprint x"
+    assert again.saved.name == "Untitled"
+    assert again.saved.dirty()  # unsaved before, unsaved now: Save still asks for a name
+
+
+def test_a_saved_program_comes_back_with_its_name_and_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    edit(app, "print 1")
+    asyncio.run(app.saved.store_as("One"))
+    shell.run_tasks()
+    again = kept_app(shell, monkeypatch)
+    assert (again.source(), again.saved.name, again.saved.dirty()) == ("print 1", "One", False)
+    edit(again, "print 2")
+    shell.run_tasks()
+    third = kept_app(shell, monkeypatch)
+    assert (third.source(), third.saved.name, third.saved.dirty()) == ("print 2", "One", True)
+
+
+def test_a_lessons_program_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    shell = StoringShell()
+    app = kept_app(shell, monkeypatch)
+    edit(app, "mine ← 1")
+    shell.run_tasks()
+    app.tutorials.run = MagicMock()  # a lesson is on: its code is not the student's
+    edit(app, "total ← 0")
+    shell.run_tasks()
+    assert kept_app(shell, monkeypatch).source() == "mine ← 1"
 
 
 @pytest.mark.parametrize(

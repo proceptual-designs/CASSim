@@ -218,6 +218,10 @@ def wrapped_rows(line: str, width: float, char_width: Callable[[str], float] = _
 
 SYMBOL_COLUMN_COUNT = 3
 EDITOR_SETTINGS_KEY = "editor"
+# The open program, kept a moment after each change so it comes back after a reload or a trip
+# Home (Simon's Pixel check, 2026-12-20: an unsaved line was lost), as Cauchy keeps its document
+AUTOSAVE_KEY = "autosave"
+KEEP_DELAY = 0.5  # s after the last change: a burst of typing is written once
 CODE_FONT = "CASSim Code"
 # The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
 # which the build copies in from Noto (`tools.publish.add_code_font`). The text field ignores
@@ -648,6 +652,9 @@ class CodeApp:
         )
 
     def _init_workspace_state(self) -> None:
+        self.restored = False  # the kept program is read back: until then nothing is kept
+        self.kept = ""  # the text last kept, so an unchanged program is not written again
+        self.keep_generation = 0
         self.typing_in: str | None = None  # the code or the Console input, while it has the keys
         self.generated_python = False
         self.python_header = ""
@@ -761,7 +768,7 @@ class CodeApp:
         if self._has_browser_dom():
             await self.start_codemirror()
         await self.saved.start()
-        self.saved.fresh()  # the starting program has nothing to lose yet
+        await self.restore_kept()
         await self.tutorials.load()
         self.open_route()
 
@@ -1774,6 +1781,50 @@ class CodeApp:
             self.page.title = page_title
             if hasattr(self.page, "update"):  # not in the tests' stand-in page
                 _safe_update(self.page)
+        self.keep_soon()  # every change to the program, or to its link to the library
+
+    async def restore_kept(self) -> None:
+        """The program open before a reload or a trip Home, with its name and whether it was
+        saved (the library's own record of the open program); a first visit keeps the example,
+        which has nothing to lose yet."""
+        text = await self.shell.read(AUTOSAVE_KEY)
+        if text:
+            try:
+                self._load_saved(text, "")
+            except ValueError:
+                text = None
+        if text:
+            self.kept = text
+            self.show_name()
+        else:
+            self.saved.fresh()
+        self.restored = True
+
+    def keep_soon(self) -> None:
+        """Keep the open program once changes pause, unless it is a lesson's (the student's own
+        is put aside during a lesson and comes back at its end)."""
+        tutorials = getattr(self, "tutorials", None)  # not yet made while the app is built
+        if not self.restored or tutorials is None or tutorials.run is not None:
+            return
+        self.keep_generation += 1
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is None:  # no event loop (unit tests): at once
+            self.keep()
+        else:
+            run_task(self.keep_after_pause, self.keep_generation)
+
+    async def keep_after_pause(self, generation: int) -> None:
+        await asyncio.sleep(KEEP_DELAY)
+        if generation == self.keep_generation:
+            self.keep()
+
+    def keep(self) -> None:
+        if self.tutorials.run is not None:
+            return
+        text = self._dump("")
+        if text != self.kept:
+            self.kept = text
+            self.shell.write(AUTOSAVE_KEY, text)
 
     def mark_dirty(self) -> None:
         self.show_name()
