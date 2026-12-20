@@ -73,7 +73,8 @@ def app_in(name: str) -> CodeApp:
 def check(app: CodeApp, theme: Theme) -> None:
     found = buttons(app)
     names = {str(getattr(b, "content", "")) for b in found}
-    assert {"Approx", "Radian", "√π", "Run", "First", "Step", "Trace: Vertical"} <= names
+    assert {"Approx", "Radian", "√π", "Run", "First", "Step"} <= names
+    assert app.trace_layout in found
     for button in found:
         assert colours(button.style) <= allowed(theme), (button, theme)
     if theme.key not in allowed(theme):  # Light's keys are dark: never a code button

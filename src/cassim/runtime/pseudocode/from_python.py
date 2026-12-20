@@ -80,6 +80,9 @@ class _Translator:
         self.defined: set[str] = set()  # the program's own functions, by their Python names
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
+        # Every comment's text by placeholder number, when comments are kept: a function's
+        # docstring joins them, as comments above its `define`.
+        self.comment_texts: list[str | None] | None = None
         # Loop variables read 1-based: the Python `i` is the pseudocode's `i - 1`.
         self.unshifted: set[str] = set()
         # `pi` and `e` imported from math: the pseudocode's π and ⅇ.
@@ -229,9 +232,11 @@ class _Translator:
     def statements(self, body: list[ast.stmt]) -> list[Stmt]:
         out: list[Stmt] = []
         for node in body:
+            numbers = self.comments_before.pop(node.lineno, [])
+            numbers += self.docstring(node)
             out.extend(
                 ExprStmt(Name(comments.PLACEHOLDER.format(number), node.lineno), node.lineno)
-                for number in self.comments_before.pop(node.lineno, [])
+                for number in numbers
             )
             out.extend(self.statement(node))
         return out
@@ -475,6 +480,18 @@ class _Translator:
         # Folded: `range(1, 9)` ends at 8, not `9 - 1`.
         return _fold(Binary("-", self.expression(node), Num(str(sign), node.lineno), node.lineno))
 
+    def docstring(self, node: ast.stmt) -> list[int]:
+        """A function's docstring, as comment lines above it (placeholder numbers)."""
+        texts = self.comment_texts
+        if texts is None or not isinstance(node, ast.FunctionDef):
+            return []
+        doc = ast.get_docstring(node)
+        if doc is None:
+            return []
+        start = len(texts)
+        texts.extend(" " + line if line.strip() else "" for line in doc.splitlines())
+        return list(range(start, len(texts)))
+
     def function(self, node: ast.FunctionDef) -> Define:
         if node.decorator_list:
             raise self.fail(node, "decorated function")
@@ -494,7 +511,10 @@ class _Translator:
                 else None
             )
             params.append(Param(self.name(arg.arg), default=default))
-        return Define(self.name(node.name), tuple(params), self.scoped(node.body), node.lineno)
+        body = node.body
+        if ast.get_docstring(node) is not None:
+            body = body[1:] or [ast.Pass(lineno=node.lineno)]  # a comment above it now
+        return Define(self.name(node.name), tuple(params), self.scoped(body), node.lineno)
 
 
 def _python_names(body: list[ast.stmt], *, skip: ast.AST) -> set[str]:
@@ -689,6 +709,7 @@ def _python_program(
         translator.comments_before, texts, trailing = comments.anchor(
             comments.python_comments(source), lines
         )
+        translator.comment_texts = texts
     body = translator.scoped(module.body)
     return Program(body, source.splitlines()), texts, trailing
 
@@ -696,7 +717,8 @@ def _python_program(
 def python_to_pseudocode(source: str, syntax: Syntax = DEFAULT) -> str:
     """Translate Python to pseudocode using the selected syntax's emit style."""
     program, texts, trailing = _python_program(source, keep_comments=True)
-    marker = "#" if syntax.comments.get("#", "no") != "no" else "//"
+    # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
+    marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
     return comments.restore(print_program(program, syntax), texts, trailing, marker)
 
 

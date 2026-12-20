@@ -381,6 +381,8 @@ class Tutorials:
         app = self.app
         app.set_language("pseudocode")
         app.change_trace_layout("vertical")
+        if app.trace_pane.collapsed:  # the lessons are about the trace: it must show
+            app.trace_pane.toggle_collapsed()
         app.set_lesson_source("")
         app.console.value = ""
         _safe_update(app.console)
