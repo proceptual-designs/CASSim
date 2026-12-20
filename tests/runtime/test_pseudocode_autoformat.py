@@ -152,3 +152,15 @@ def test_the_summary_counts_in_words() -> None:
     assert Formatted("", spaced=2, blanks=1).summary() == (
         "Spacing fixed on 2 lines · 1 extra blank line taken out."
     )
+
+
+def test_a_superscript_and_a_root_keep_their_operands_close() -> None:
+    """Review, 2026-12-21: 2ˣ and 2√4 are tidy as typed."""
+    assert format_pseudocode("x ← 2ˣ\nprint 2√4").summary() == "Already tidy: nothing to change."
+
+
+def test_a_docstring_over_several_lines_is_kept_as_typed_when_the_indent_changes() -> None:
+    source = 'def f(x):\n    """line one\n    line two\n    """\n    return x\n'
+    assert format_python(source, 2).text == (
+        'def f(x):\n  """line one\n    line two\n    """\n  return x\n'
+    )

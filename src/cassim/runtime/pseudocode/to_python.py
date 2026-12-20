@@ -3,6 +3,7 @@
 import ast
 import builtins
 import keyword
+import math
 import re
 from dataclasses import dataclass, field, fields, is_dataclass
 
@@ -228,10 +229,12 @@ class _Translator:
                 return self.constant(name) is not None
             case Num(text=text):
                 return self.settings.number != "exact" and any(c in text for c in ".Eeᴇ")
+            case Call(name="sqrt", args=(arg,)) if "sqrt" not in self.defined:
+                return self.real(arg) or _surd(arg)  # sqrt(4) stays exact, as in the interpreter
+            case Unary(op="sqrt", operand=arg):
+                return self.real(arg) or _surd(arg)
             case Call(name=name):
                 return name in _REAL_CALLS and name not in self.defined
-            case Unary(op="sqrt"):
-                return True
             case Unary(operand=operand) | Paren(inner=operand):
                 return self.real(operand)
             case Binary(left=left, right=right):
@@ -676,6 +679,16 @@ def _renames(program: Program) -> dict[str, str]:
         names[name] = candidate
         taken.add(candidate)
     return names
+
+
+def _surd(expr: Expr) -> bool:
+    """A whole number that is not a perfect square: its root is surely a decimal."""
+    if isinstance(expr, Paren):
+        return _surd(expr.inner)
+    if not (isinstance(expr, Num) and expr.text.isdigit()):
+        return False
+    number = int(expr.text)
+    return math.isqrt(number) ** 2 != number
 
 
 _REAL_CALLS = MATH_IMPORTS - {"ceil", "floor"}  # math functions that always give a float
