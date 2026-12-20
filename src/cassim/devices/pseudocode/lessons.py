@@ -95,31 +95,31 @@ WRITE_AND_TRANSLATE = Lesson(
     start=EMPTY,
     steps=(
         Step(
-            "In the Code pane, type total ← 0",
+            "In the Code pane, type `total ← 0`",
             (Type("total ← 0"),),
-            why="← stores a value in a variable: total starts at 0.\n"
-            "type <- and it becomes ← or select the ← symbol from the symbol palette",
+            why="← stores a value in a variable: total starts at 0. To type ←, type `<-` and it "
+            "becomes `←`, or choose ← from the symbol palette (√π).",
         ),
         Step(
-            "Start a new line and type for i from 1 to 5",
+            "Start a new line and type `for i from 1 to 5`",
             (Type("for i from 1 to 5"),),
             why="The loop runs its body once for each i: 1, 2, 3, 4 and 5.",
         ),
         Step(
-            "On the next line, type total ← total + i "
-            "(this line should be indented to show it's part of the loop).",
+            "On the next line, type `total ← total + i` "
+            "(indent it, to show it is part of the loop).",
             (Type("total ← total + i"),),
             why="Each pass adds i to the total so far.",
         ),
         Step(
-            "On the next line, type end for",
+            "On the next line, type `end for`",
             (Type("end for"),),
-            why="end for closes the loop: the lines between for and end for are its body.",
+            why="`end for` closes the loop: the lines between `for` and `end for` are its body.",
         ),
         Step(
-            "On the last line, type print total",
+            "On the last line, type `print total`",
             (Type("print total"),),
-            why="print shows a value in the Console.",
+            why="`print` shows a value in the Console.",
         ),
         Step(
             "Press Run.",
@@ -132,8 +132,8 @@ WRITE_AND_TRANSLATE = Lesson(
             "Press Python, at the top of the Code pane.",
             (Tap("Python"),),
             Holds("python"),
-            why="The same algorithm in Python: ← is =, the loop is for i in range(1, 6), and "
-            "the indent marks the loop's body instead of end for.",
+            why="The same algorithm in Python: ← is `=`, the loop is `for i in range(1, 6):`, "
+            "and the indent marks the loop's body instead of `end for`.",
         ),
         Step(
             "Press Run.",
@@ -160,7 +160,7 @@ WRITE_AND_TRANSLATE = Lesson(
             Type("print total"),
             Tap("Run"),
         ),
-        hint="Change the line that adds i so that it adds i^2 (or i²), then press Run.",
+        hint="Change the line that adds i so that it adds `i^2` (or `i²`), then press Run.",
     ),
 )
 

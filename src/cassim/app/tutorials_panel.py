@@ -48,6 +48,7 @@ if TYPE_CHECKING:
 
     from cassim.app.theme import Theme
 
+
 WIDTH = 340  # the panel's width beside a device until its grip is dragged, in pixels
 MIN_WIDTH, MAX_WIDTH = 280.0, 640.0
 MIN_HEIGHT = 200.0  # beside a device
@@ -199,6 +200,15 @@ def topic_picker(shown: Shown, actions: Actions, theme: Theme, width: float) -> 
 
 
 @dataclass(frozen=True)
+class CodeLook:
+    """How a device's code editor draws code: its font, and `colours` splits code into pieces,
+    each with its colour."""
+
+    font: str
+    colours: Callable[[str], list[tuple[str, str]]]
+
+
+@dataclass(frozen=True)
 class Look:
     """How a device wants the panel drawn. `target_text` words what glows ("menu",
     "Algebra ▸ Solve"); `expected` draws a step's expected screen as the device's history draws
@@ -211,6 +221,7 @@ class Look:
     width: float = WIDTH
     compact: bool = False  # over the device, in a short box
     text_scale: float = 1.0  # Appearance > Text size (SDD-15 section 7.4): the words' scale
+    code: CodeLook | None = None  # code to type, as the device's code editor draws it
 
 
 def option_text(lesson: Lesson, finished: bool) -> str:
@@ -269,31 +280,55 @@ def keycap(theme: Theme) -> ft.TextStyle:
     return ft.TextStyle(weight=ft.FontWeight.BOLD, color=ink, bgcolor=fill, height=1.0)
 
 
+def code_spans(code: str, theme: Theme, look: CodeLook | None = None) -> list[ft.TextSpan]:
+    """Code to type, as a code editor shows it: on the editor's background, in the device's
+    font and colours when it gives them (`Look.code`, else monospaced in the text colour), never
+    bold, with a little room each side."""
+    pieces = look.colours(code) if look is not None else [(code, theme.panel_text)]
+    font = look.font if look is not None else "monospace"
+
+    def style(colour: str) -> ft.TextStyle:
+        return ft.TextStyle(
+            font_family=font,
+            color=colour,
+            bgcolor=theme.code_background,
+            weight=ft.FontWeight.NORMAL,
+        )
+
+    edge = ft.TextSpan(_KEYCAP_PAD, style=style(theme.panel_text))
+    return [edge, *(ft.TextSpan(text, style=style(colour)) for text, colour in pieces), edge]
+
+
 def words(
     value: str,
-    theme: Theme,
+    look: Theme | Look,
     *,
     size: float = 13,
     color: str | None = None,
     bold: bool = False,
 ) -> ft.Text:
-    """A lesson's words, its marked key names drawn as keycaps (`cassim.device.lessons.marked`).
-    A screen reader hears the words alone."""
+    """A lesson's words, its marked key names drawn as keycaps and its marked code as the code
+    editor shows code (`cassim.device.lessons.marked`), in the device's code colours when `look`
+    is the panel's `Look`. A screen reader hears the words alone."""
+    theme, code = (look.theme, look.code) if isinstance(look, Look) else (look, None)
     runs = marked(value)
     plain = unmarked(value)
     weight = ft.FontWeight.BOLD if bold else None
-    if not any(run.key for run in runs):
+    if not any(run.key or run.code for run in runs):
         return ft.Text(plain, size=size, color=color, weight=weight)
     cap = keycap(theme)
     spans: list[ft.TextSpan] = []
     for at, run in enumerate(runs):
         if run.key and at and runs[at - 1].key:  # two caps side by side: a gap between
             spans.append(ft.TextSpan(_KEYCAP_APART))
-        spans.append(
-            ft.TextSpan(f"{_KEYCAP_PAD}{run.text}{_KEYCAP_PAD}", style=cap)
-            if run.key
-            else ft.TextSpan(run.text)
-        )
+        if run.code:
+            spans += code_spans(run.text, theme, code)
+        else:
+            spans.append(
+                ft.TextSpan(f"{_KEYCAP_PAD}{run.text}{_KEYCAP_PAD}", style=cap)
+                if run.key
+                else ft.TextSpan(run.text)
+            )
     return ft.Text(
         spans=spans,
         size=size,
@@ -313,7 +348,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
 
     def text(value: str, *, size: float = 13, muted: bool = False, bold: bool = False) -> ft.Text:
         colour = theme.menu_hint if muted else theme.panel_text
-        return words(value, theme, size=size * scale, color=colour, bold=bold)
+        return words(value, look, size=size * scale, color=colour, bold=bold)
 
     def button(label: str, action: Callable[[], None], *, filled: bool = False) -> ft.Control:
         box = ft.Container(
@@ -469,7 +504,7 @@ def build(shown: Shown, actions: Actions, look: Look) -> ft.Control:
         body.append(
             words(
                 shown.feedback,
-                theme,
+                look,
                 size=12 * scale,
                 color=theme.success if shown.feedback_ok else theme.warning,
                 bold=True,
@@ -537,12 +572,7 @@ def _step(
                     [
                         text("Next", size=12, muted=True),
                         ft.Container(
-                            ft.Text(
-                                target_text(target),
-                                size=13 * scale,
-                                color=theme.panel_accent,
-                                weight=ft.FontWeight.BOLD,
-                            ),
+                            next_text(target_text(target), theme, 13 * scale, look.code),
                             border=ft.Border.all(1.5, theme.panel_accent),
                             border_radius=6,
                             padding=ft.Padding.symmetric(horizontal=8, vertical=2),
@@ -579,7 +609,7 @@ def _step(
                 ),
             ]
     if session.hint:
-        pinned.append(words(session.hint, theme, size=12 * scale, color=theme.warning))
+        pinned.append(words(session.hint, look, size=12 * scale, color=theme.warning))
     return body, pinned
 
 
@@ -606,20 +636,35 @@ def strip(shown: Shown, look: Look) -> list[ft.Control]:
     return [
         count,
         ft.Text("Next", size=12, color=theme.menu_hint),
-        _cap(look.target_text(target), theme),
+        _cap(look.target_text(target), theme, look.code),
     ]
 
 
-def _cap(text: str, theme: Theme) -> ft.Control:
+def next_text(
+    value: str,
+    theme: Theme,
+    size: float,
+    code: CodeLook | None = None,
+) -> ft.Text:
+    """What to do next, in the Next box: bold in the accent colour, or, when a device's
+    `target_text` gives code to type in backticks ("`total ← 0`"), the code as its editor
+    shows it, so the student sees exactly what to type."""
+    if len(value) > 2 and value[0] == value[-1] == "`" and "`" not in value[1:-1]:  # noqa: PLR2004
+        return ft.Text(
+            spans=code_spans(value[1:-1], theme, code),
+            size=size,
+            no_wrap=True,
+            semantics_label=value[1:-1],
+        )
+    return ft.Text(
+        value, size=size, color=theme.panel_accent, weight=ft.FontWeight.BOLD, no_wrap=True
+    )
+
+
+def _cap(text: str, theme: Theme, code: CodeLook | None = None) -> ft.Control:
     """What to press, boxed as the tab draws it."""
     return ft.Container(
-        ft.Text(
-            text,
-            size=12,
-            color=theme.panel_accent,
-            weight=ft.FontWeight.BOLD,
-            no_wrap=True,
-        ),
+        next_text(text, theme, 12, code),
         border=ft.Border.all(1.5, theme.panel_accent),
         border_radius=6,
         padding=ft.Padding.symmetric(horizontal=6, vertical=1),

@@ -13,7 +13,7 @@ import pytest
 from tests.app.test_pseudocode_view import DummyShell
 
 from cassim.app.appearance import Appearance
-from cassim.device.lessons import Holds, Menu, Mode, Tap, Type
+from cassim.device.lessons import Holds, Menu, Mode, Tap, Type, marked
 from cassim.devices.pseudocode import lessons
 from cassim.devices.pseudocode.ui.app import CodeApp
 from cassim.devices.pseudocode.ui.tutorials import LessonRun
@@ -256,3 +256,14 @@ def test_the_splitter_keeps_the_columns_beside_the_lesson_box() -> None:
     before = host.width
     app.resize_columns(SimpleNamespace(global_delta=SimpleNamespace(x=0.0)))  # ty: ignore[invalid-argument-type]
     assert host.width == pytest.approx(before)
+
+
+def test_every_line_to_type_is_marked_as_code_in_its_step() -> None:
+    """Simon, 2026-12-20: the code a step asks for is drawn as the Code pane shows code, so a
+    student sees exactly what to type: every `Type` act's line is in backticks in its words."""
+    for lesson in lessons.LESSONS:
+        for step in lesson.steps:
+            code = {run.text for run in marked(step.say) if run.code}
+            for act in step.do:
+                if isinstance(act, Type):
+                    assert act.text in code, (lesson.id, step.say)
