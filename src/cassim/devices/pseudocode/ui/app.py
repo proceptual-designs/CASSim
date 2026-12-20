@@ -34,7 +34,7 @@ from cassim.app.cassim_menu import (
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
-from cassim.app.shell import BrowserOffers
+from cassim.app.shell import APPLE_PLATFORMS, BrowserOffers
 from cassim.app.shortcuts_dialog import show_shortcuts
 from cassim.app.sizes import (
     COMPUTER,
@@ -373,6 +373,7 @@ class CodeApp:
             tooltip="Code editor",
             on_change=self.on_fallback_source,
             on_focus=lambda _: self.set_insert_target("code"),
+            on_blur=lambda _: self.left_text("code"),
             on_selection_change=self.on_editor_selection,
             expand=True,  # fill the pane: lines wrap only when the pane is too narrow
         )
@@ -531,6 +532,7 @@ class CodeApp:
             width=180,
             on_submit=self.submit_console,
             on_focus=lambda _: self.set_insert_target("console"),
+            on_blur=lambda _: self.left_text("console"),
             on_selection_change=self.on_console_selection,
         )
         self.console_scroll = ft.Column(
@@ -625,6 +627,7 @@ class CodeApp:
         )
 
     def _init_workspace_state(self) -> None:
+        self.typing_in: str | None = None  # the code or the Console input, while it has the keys
         self.generated_python = False
         self.python_header = ""
         self.column_split = 0.5
@@ -1091,6 +1094,26 @@ class CodeApp:
 
     def set_insert_target(self, target: str) -> None:
         self.insert_target = target
+        self.typing_in = target
+
+    def left_text(self, target: str) -> None:
+        if self.typing_in == target:
+            self.typing_in = None
+
+    def text_keeps(self, action: str) -> bool:
+        """On a Mac or iPad, Option+arrows move by a word in text (Simon, 2026-12-20): in the
+        code or the Console input they do that, and step through the trace everywhere else.
+        Alt+arrows do nothing in text on other computers, so there they always step."""
+        apple = getattr(self.page, "platform", None) in APPLE_PLATFORMS
+        return apple and action in shortcuts.TRACE_KEYS and self.typing_in is not None
+
+    def leave_text(self) -> None:
+        """Esc in the code or the Console input moves the keyboard to Run, so the trace keys
+        step again on a Mac without reaching for the mouse."""
+        self.typing_in = None
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is not None:
+            run_task(self.run_button.focus)
 
     def on_editor_selection(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
         self.editor_selection = (event.selection.start, event.selection.end)
@@ -2147,7 +2170,9 @@ window.CASSimTypingAids = function(editor, change) {
         self.position_codemirror()
 
     def on_keyboard(self, event: ft.KeyboardEvent) -> None:
-        name = key_name(event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt)
+        name = key_name(
+            event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta
+        )  # a Mac's Command counts as Ctrl: Cmd+S saves
         if name in VIEW_SHORTCUTS:
             self.set_view(VIEW_SHORTCUTS[name])
             return
@@ -2166,7 +2191,12 @@ window.CASSimTypingAids = function(editor, change) {
                 self.mark_dirty()
                 self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
+        if name == "Escape" and self.typing_in and not self.dialog_open():
+            self.leave_text()
+            return
         action = shortcuts.BY_KEY.get(name or "")
+        if action is not None and self.text_keeps(action):
+            return  # Option+arrows edit the text they are in (Mac and iPad)
         if action in ("open", "save") and self.dialog_open():
             return  # Ctrl+S in the Save as dialog is not a second Save
         if action is not None:

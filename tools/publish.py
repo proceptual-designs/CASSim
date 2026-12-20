@@ -381,6 +381,35 @@ ORIENTATION_SCRIPT = """(function () {
   apply();
 })();"""
 
+# Alt+= and Alt+− are Larger and Smaller text, but ChromeOS keeps them for its windows. A page
+# that is fullscreen may ask for those two keys (the Keyboard Lock API), so in fullscreen, and in
+# an installed app where the browser allows it, the app gets them (Simon, 2026-12-20). Every other
+# key, and every key once the page is not fullscreen, stays the system's. A browser without the
+# API, or one that refuses, changes nothing.
+KEYS_SCRIPT = """(function () {
+  var kb = navigator.keyboard;
+  if (!kb || !kb.lock) return;
+  var held = false;
+  function apply() {
+    var full = !!(document.fullscreenElement || document.webkitFullscreenElement) ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches;
+    if (full && !held) {
+      held = true;
+      try {
+        var r = kb.lock(["Equal", "Minus"]);
+        if (r && r.catch) r.catch(function () { held = false; });
+      } catch (e) { held = false; }
+    } else if (!full && held) {
+      held = false;
+      try { kb.unlock(); } catch (e) {}
+    }
+  }
+  window.cassimKeys = { apply: apply, held: function () { return held; } };
+  document.addEventListener("fullscreenchange", apply);
+  apply();
+})();"""
+
 BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
 <div id="cassim-splash" role="status">
 <div>CASSim <span id="cassim-version"></span></div>
@@ -1245,7 +1274,7 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
     (dist / "manifest.json").unlink(missing_ok=True)
     text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)
     body = BODY_TAGS.replace("/*CASSIM_OFFLINE_SUPPORTED*/", "false" if cdn else "true")
-    body = body.replace("/*CASSIM_ORIENTATION*/", ORIENTATION_SCRIPT)
+    body = body.replace("/*CASSIM_ORIENTATION*/", ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT)
     body = body.replace(
         "/*CASSIM_APP_SHORTCUTS*/", json.dumps(computer_shortcuts(bundle), separators=(",", ":"))
     )
