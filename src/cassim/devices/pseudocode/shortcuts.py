@@ -51,6 +51,8 @@ SHORTCUTS: tuple[Shortcut, ...] = (
 )
 BY_KEY: dict[str, str] = {key: s.action for s in SHORTCUTS for key in s.keys}
 BY_ACTION: dict[str, Shortcut] = {s.action: s for s in SHORTCUTS}
+# Alt+arrows: on a Mac or iPad, in text they move by a word, so there they edit the text
+TRACE_KEYS = frozenset({"step", "back", "first", "last"})
 NOTE = "Hover over a button to see its shortcut. Alt+Shift+C, T and H choose the view."
 
 

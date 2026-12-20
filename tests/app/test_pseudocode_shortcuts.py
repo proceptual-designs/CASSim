@@ -234,3 +234,49 @@ def test_the_page_asks_for_alt_equals_and_minus_only_in_fullscreen_or_an_app() -
     assert 'ORIENTATION_SCRIPT + "\\n" + KEYS_SCRIPT' in Path(publish.__file__).read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize(
+    ("platform", "in_code", "steps"),
+    [
+        (ft.PagePlatform.MACOS, True, False),  # Option+→ moves by a word in the code
+        (ft.PagePlatform.MACOS, False, True),
+        (ft.PagePlatform.IOS, True, False),
+        (ft.PagePlatform.WINDOWS, True, True),  # Alt+→ does nothing in text there
+        (ft.PagePlatform.LINUX, True, True),  # a Chromebook
+    ],
+)
+def test_option_arrows_edit_the_text_they_are_in_on_a_mac(
+    platform: ft.PagePlatform, in_code: bool, steps: bool
+) -> None:
+    """Simon, 2026-12-20: on a Mac or iPad, Option+arrows keep their text editing in the code
+    and the Console input, and step through the trace everywhere else."""
+    app, _ = started()
+    app.page.platform = platform
+    moved: list[str] = []
+    app.step_forward = lambda _=None: moved.append("step")  # ty: ignore[invalid-assignment]
+    app.to_end = lambda _=None: moved.append("last")  # ty: ignore[invalid-assignment]
+    if in_code:
+        app.set_insert_target("code")
+    press(app, "step")
+    press(app, "last")
+    assert moved == (["step", "last"] if steps else [])
+    app.left_text("code")
+    press(app, "step")
+    assert moved[-1:] == ["step"]  # out of the code, it steps everywhere
+
+
+def test_escape_leaves_the_code_for_run() -> None:
+    app, _ = started()
+    app.page.platform = ft.PagePlatform.MACOS
+    tasks: list[object] = []
+    app.page.run_task = tasks.append  # ty: ignore[invalid-assignment]
+    app.set_insert_target("console")
+    event = SimpleNamespace(key="Escape", shift=False, ctrl=False, alt=False, meta=False)
+    app.on_keyboard(cast("ft.KeyboardEvent", event))
+    assert tasks == [app.run_button.focus]
+    assert app.typing_in is None
+    moved: list[str] = []
+    app.step_forward = lambda _=None: moved.append("step")  # ty: ignore[invalid-assignment]
+    press(app, "step")
+    assert moved == ["step"]
