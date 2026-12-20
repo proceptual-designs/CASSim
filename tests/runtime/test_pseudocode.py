@@ -842,3 +842,28 @@ def test_the_last_pass_is_finished_once_the_cursor_is_past_the_loop() -> None:
     cells = {row.code: row.cells for row in table.rows}["total ← total + i"]
     assert cells[1] == "(skip)"
     assert cells[3] == "(skip)"  # the last pass, finished: the cursor is after the loop
+
+
+def test_a_compact_horizontal_table_gives_later_passes_only_what_the_code_does_not_say() -> None:
+    """Simon, 2026-12-20: passes headed 1, 2, 3; a value for one variable set, ✓ or ✗ for a
+    test, and Init as it was."""
+    settings = Settings(number="auto")
+    program = parse(BISECTION)
+    result = Interpreter(program, settings).run()
+    full = trace.horizontal(result, program, settings)
+    table = trace.horizontal(result, program, settings, compact=True)
+    assert full is not None
+    assert table is not None
+    assert table.columns == ["Init", "1", "2", "3"]
+    by_code = {row.code: row.cells for row in table.rows}
+    assert by_code["if f(a)×f(b) > 0 then"][0] == "12×−2 > 0 ✘"  # Init keeps the whole test
+    assert by_code["while (b-a)/2 > t do"][1:] == ["✔", "✔", "✘"]
+    assert by_code["b ← c"] == ["", "(skip)", "−5/4", "(skip)"]
+    assert by_code["print c"][3] == "-11/8"  # output as it was
+    assert [row.code for row in table.rows] == [row.code for row in full.rows]
+
+
+@pytest.mark.parametrize("text", ["x", "ab", "total", "print a"])
+def test_converting_short_text_to_symbols_does_not_read_past_its_end(text: str) -> None:
+    """A `@` spelling longer than what is left of the text was checked past its end."""
+    assert convert_symbols(text, "unicode") == text

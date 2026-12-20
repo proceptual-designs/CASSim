@@ -277,6 +277,26 @@ def _safe_update(control: ft.Control) -> None:
         control.update()
 
 
+SUBSCRIPTS = str.maketrans("0123456789+-=()aehijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")
+SUPERSCRIPTS = str.maketrans("0123456789+-=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ")
+_SCRIPTED = re.compile(r"([_^])(\{[^{}]*\}|.)")
+
+
+def column_heading(text: str) -> str:
+    """A typed column heading in maths form: `F_n` is Fₙ, `x_{n+1}` is xₙ₊₁, `x^2` is x², and
+    the code's symbol spellings (`<-`, `\\theta`) become their symbols. A character with no
+    small form is left as typed, with its _ or ^."""
+
+    def small(match: re.Match[str]) -> str:
+        mark, body = match.group(1), match.group(2).removeprefix("{").removesuffix("}")
+        table = SUBSCRIPTS if mark == "_" else SUPERSCRIPTS
+        made = body.translate(table)
+        return made if all(a != b for a, b in zip(made, body, strict=True)) else match.group(0)
+
+    typed = text.strip() + " "  # a spelling such as \theta ends at a space
+    return _SCRIPTED.sub(small, convert_region(typed, 0, len(typed)).strip())
+
+
 class CodeDocuments(SavedDocuments):
     """The saved programs, telling the app whenever the open program's link to them changes
     (New, an example, an import, a lesson), not only on Save and Open, so its name shows."""
@@ -625,6 +645,12 @@ class CodeApp:
         )
 
     def _init_workspace_state(self) -> None:
+        self.compact_trace = False  # Settings: the horizontal trace's passes show values only
+        # The vertical trace's columns as the student arranged them (Simon, 2026-12-20): headings
+        # by column id ("variable:b", "condition:i ≤ 5") and the variables' order, kept with the
+        # program; a variable not in the order follows, in the code's order
+        self.column_labels: dict[str, str] = {}
+        self.column_order: tuple[str, ...] = ()
         self.generated_python = False
         self.python_header = ""
         self.column_split = 0.5
@@ -849,6 +875,8 @@ class CodeApp:
             self.symbol_style = str(symbol_style)
         if isinstance(typing_aid, bool):
             self.typing_aid = typing_aid
+        if isinstance(data.get("compact_trace"), bool):
+            self.compact_trace = bool(data["compact_trace"])
         if data.get("start") in VIEWS:
             self.start_view = str(data["start"])
         self.update_typing_aids()
@@ -864,6 +892,7 @@ class CodeApp:
                     "code_style": self.code_style,
                     "symbol_style": self.symbol_style,
                     "typing_aid": self.typing_aid,
+                    "compact_trace": self.compact_trace,
                     "start": self.start_view,
                 }
             ),
@@ -1423,9 +1452,34 @@ class CodeApp:
                 "source": self.python_translation_source()
                 if self.language == "python"
                 else self.source(),
+                # only when arranged, so a program saved before keeps its saved state
+                **({"columns": self.columns_data()} if self.has_arranged_columns() else {}),
             },
             ensure_ascii=False,
         )
+
+    def has_arranged_columns(self) -> bool:
+        return bool(self.column_labels or self.column_order)
+
+    def columns_data(self) -> dict[str, object]:
+        return {"order": list(self.column_order), "labels": dict(self.column_labels)}
+
+    def set_columns(self, data: object = None) -> None:
+        """The vertical trace's headings and order from a stored program; none for another."""
+        labels: dict[str, str] = {}
+        order: tuple[str, ...] = ()
+        if isinstance(data, dict):
+            found = data.get("labels")
+            if isinstance(found, dict):
+                labels = {
+                    str(key): str(value)
+                    for key, value in found.items()
+                    if isinstance(key, str) and isinstance(value, str) and value.strip()
+                }
+            names = data.get("order")
+            if isinstance(names, list):
+                order = tuple(dict.fromkeys(str(name) for name in names if isinstance(name, str)))
+        self.column_labels, self.column_order = labels, order
 
     def _load_saved(self, text: str, _name: str) -> None:
         try:
@@ -1437,6 +1491,7 @@ class CodeApp:
             msg = "it is not a saved CASSim program"
             raise ValueError(msg)
         self.set_language("python" if data.get("language") == "python" else "pseudocode")
+        self.set_columns(data.get("columns"))
         number, angle = data.get("number"), data.get("angle")
         self.set_modes(
             cast(NumberMode, number) if number in ("approx", "auto", "exact") else "approx",
@@ -1456,6 +1511,7 @@ class CodeApp:
         """Doc > New: a blank program, asking first if work would be lost (SDD-15 9.4)."""
 
         def blank() -> None:
+            self.set_columns()
             self.show_text("")
             self.saved.fresh()
 
@@ -1524,6 +1580,7 @@ class CodeApp:
         settings = found or FileSettings(language=cast("Language", self.language))
         self.set_language(settings.language)
         self.set_modes(settings.number, settings.angle)
+        self.set_columns()
         self.show_text(program)
 
     def file_text(self) -> str:
@@ -1558,6 +1615,7 @@ class CodeApp:
             return
 
         def load() -> None:
+            self.set_columns()
             if self.language == "python":
                 self.set_generated_python(source)
             else:
@@ -2408,6 +2466,7 @@ window.CASSimTypingAids = function(editor, change) {
 
     def set_lesson_source(self, text: str) -> None:
         """A lesson's program in the editor, replacing what is there."""
+        self.set_columns()
         self.set_source(text)
 
     def load_lesson_program(self, program: str) -> None:
@@ -2571,26 +2630,120 @@ window.CASSimTypingAids = function(editor, change) {
             drag_interval=25,
         )
 
+    def ordered(self, names: tuple[str, ...] | list[str]) -> list[str]:
+        """`names` in the order the student chose, the rest after them in the code's order."""
+        place = {name: index for index, name in enumerate(self.column_order)}
+        return sorted(names, key=lambda name: place.get(name, len(place)))
+
+    def heading(self, column: str, name: str) -> str:
+        return self.column_labels.get(column, name)
+
+    def column_item(self, control: ft.Control, column: str, name: str) -> ft.Control:
+        """A Variables-area item with its column's menu: rename it, and move a variable's column
+        (Simon, 2026-12-20: the loop variable first, say)."""
+        items = [
+            ft.PopupMenuItem(content="Rename column…", on_click=lambda _: self.rename(column, name))
+        ]
+        if column.startswith("variable:"):
+            items += [
+                ft.PopupMenuItem(content=label, on_click=lambda _, step=step: self.move(name, step))
+                for label, step in (("Move to first", None), ("Move left", -1), ("Move right", 1))
+            ]
+        menu = ft.PopupMenuButton(
+            icon=ft.Icons.MORE_VERT,
+            icon_size=18,
+            tooltip=f"Column {self.heading(column, name)}",
+            items=items,
+        )
+        return ft.Row([control, menu], spacing=0, tight=True)
+
+    def item_label(self, column: str, name: str) -> str:
+        """The item as it is in the code, with its column's own heading if it has one."""
+        heading = self.heading(column, name)
+        return name if heading == name else f"{name} ({heading})"
+
+    def move(self, name: str, step: int | None) -> None:
+        """A variable's column to the first place, or one place left or right."""
+        order = self.ordered(self.choices.variables)
+        if name not in order:
+            return
+        index = order.index(name)
+        order.remove(name)
+        order.insert(0 if step is None else max(0, min(len(order), index + step)), name)
+        self.column_order = tuple(order)
+        self.columns_changed()
+
+    def rename(self, column: str, name: str) -> None:
+        """Rename a column of the vertical trace; an empty name gives back the code's."""
+        field = ft.TextField(
+            value=self.heading(column, name),
+            label="Heading",
+            helper="Type F_n for Fₙ or x^2 for x². Leave it empty for the name in the code.",
+            autofocus=True,
+        )
+
+        def done(_: object = None) -> None:
+            text = column_heading(str(field.value or ""))
+            if text and text != name:
+                self.column_labels[column] = text
+            else:
+                self.column_labels.pop(column, None)
+            self.page.pop_dialog()
+            self.columns_changed()
+
+        field.on_submit = done
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text(f"Rename column {name}"),
+                content=field,
+                actions=[
+                    ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                    ft.TextButton("Rename", on_click=done),
+                ],
+            )
+        )
+
+    def columns_changed(self) -> None:
+        """The arrangement belongs to the program: its name shows the change, and the trace and
+        the Variables area show the new arrangement."""
+        self.vertical_widths = (None, None, [])
+        self.show_name()
+        if self.result is not None:
+            self.build_variables()
+        self.update_trace()
+
     def build_variables(self) -> None:
         constants = set(self.constant_names())
-        variables = tuple(name for name in self.choices.variables if name not in constants)
+        variables = tuple(
+            name for name in self.ordered(self.choices.variables) if name not in constants
+        )
         functions = self.function_names()
         labels = self.condition_labels()
         variable_controls: list[ft.Control] = [
-            ft.Checkbox(
-                label=name,
-                value=name in self.selection.variables,
-                on_change=self.variable_toggle(name),
+            self.column_item(
+                ft.Checkbox(
+                    label=self.item_label(f"variable:{name}", name),
+                    value=name in self.selection.variables,
+                    on_change=self.variable_toggle(name),
+                ),
+                f"variable:{name}",
+                name,
             )
             for name in variables
         ]
         constant_controls: list[ft.Control] = [
-            ft.Checkbox(
-                label=f"{name} = {self.constant_value(name)}",
-                value=name in self.selection.variables,
-                on_change=self.variable_toggle(name),
+            self.column_item(
+                ft.Checkbox(
+                    label=(
+                        f"{self.item_label(f'variable:{name}', name)} = {self.constant_value(name)}"
+                    ),
+                    value=name in self.selection.variables,
+                    on_change=self.variable_toggle(name),
+                ),
+                f"variable:{name}",
+                name,
             )
-            for name in self.choices.variables
+            for name in self.ordered(self.choices.variables)
             if name in constants
         ]
         function_controls: list[ft.Control] = [
@@ -2606,12 +2759,17 @@ window.CASSimTypingAids = function(editor, change) {
                 for name in functions
             ),
             *(
-                ft.Checkbox(
-                    label=label,
-                    value=label in self.selection.conditions,
-                    on_change=self.condition_toggle(label),
+                self.column_item(
+                    ft.Checkbox(
+                        label=self.item_label(f"condition:{expression}", label),
+                        value=label in self.selection.conditions,
+                        on_change=self.condition_toggle(label),
+                    ),
+                    f"condition:{expression}",
+                    expression,
                 )
                 for label in labels
+                for expression in (label.partition(": ")[2],)
             ),
         ]
         for controls in (variable_controls, constant_controls, function_controls):
@@ -2718,7 +2876,10 @@ window.CASSimTypingAids = function(editor, change) {
         shown = [total]  # rows of the call shown: all it has reached when it opens
         columns: list[Column] = [
             ("__line__", "Line", LINE_COLUMN_WIDTH),
-            *((f"variable:{name}", name, VARIABLE_COLUMN_WIDTH) for name in reached.variables),
+            *(
+                (f"variable:{name}", self.heading(f"variable:{name}", name), VARIABLE_COLUMN_WIDTH)
+                for name in reached.variables
+            ),
             ("__output__", "Calcs / Output", OUTPUT_COLUMN_WIDTH),
         ]
         source = trace.function_source(parse(self.trace_source), result.steps[call].function)
@@ -2853,12 +3014,20 @@ window.CASSimTypingAids = function(editor, change) {
             )
         )
         variable_names = [
-            name for name in self.choices.variables if name in self.selection.variables
+            name
+            for name in self.ordered(self.choices.variables)
+            if name in self.selection.variables
         ]
         rows = self.vertical_rows(table, variable_names, condition_names)
         titles = [
-            *((f"variable:{name}", name) for name in variable_names),
-            *((f"condition:{name}", name) for name in condition_names),
+            *(
+                (f"variable:{name}", self.heading(f"variable:{name}", name))
+                for name in variable_names
+            ),
+            *(
+                (f"condition:{name}", self.heading(f"condition:{name}", name))
+                for name in condition_names
+            ),
             ("__output__", "Calcs / Output"),
         ]
         # Widths fit the whole run's text (not just the rows reached), so a column keeps its
@@ -2915,12 +3084,18 @@ window.CASSimTypingAids = function(editor, change) {
             parse(self.trace_source),
             self.settings(),
             cursor=self.cursor,
+            compact=self.compact_trace,
         )
         if table is None:
             return None
         # Widths fit the whole run's text, so a column does not change width while stepping.
         if self.horizontal_full is None or self.horizontal_full[0] is not self.result:
-            whole = trace.horizontal(self.result, parse(self.trace_source), self.settings())
+            whole = trace.horizontal(
+                self.result,
+                parse(self.trace_source),
+                self.settings(),
+                compact=self.compact_trace,
+            )
             self.horizontal_full = (self.result, whole)
         whole = self.horizontal_full[1] or table
         widths = [
@@ -3030,6 +3205,12 @@ window.CASSimTypingAids = function(editor, change) {
                 "Plain names such as pi are never changed."
             ),
         )
+        compact_trace = ft.Switch(
+            label="Compact horizontal trace",
+            value=self.compact_trace,
+            on_change=switch_changed,
+            tooltip="Passes headed 1, 2, 3, showing values and ✓ or ✗ without the code.",
+        )
         code_style = ft.Dropdown(
             label="Code style",
             value=self.code_style,
@@ -3059,6 +3240,10 @@ window.CASSimTypingAids = function(editor, change) {
             self.start_view = str(start.value or COMPUTER)
             self.line_numbers_visible = bool(line_numbers.value)
             self.typing_aid = bool(typing_aid.value)
+            if bool(compact_trace.value) != self.compact_trace:
+                self.compact_trace = bool(compact_trace.value)
+                self.horizontal_full = None  # its widths were fitted to the other form
+                self.update_trace()
             self.code_style = str(code_style.value or "monospace")
             new_symbol_style = str(symbol_style.value or "unicode")
             if new_symbol_style != self.symbol_style:
@@ -3095,6 +3280,7 @@ window.CASSimTypingAids = function(editor, change) {
                         ft.Divider(),
                         line_numbers,
                         typing_aid,
+                        compact_trace,
                         ft.Text(
                             "Typing aid converts unambiguous symbols while you type. "
                             "Plain names such as pi are never changed.",

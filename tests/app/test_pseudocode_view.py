@@ -38,6 +38,7 @@ from cassim.devices.pseudocode.ui.app import (
     TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
+    column_heading,
     fitted_heights,
     right_column_left,
     run_group_left,
@@ -1918,3 +1919,101 @@ def test_the_code_pane_shows_the_programs_name_and_unsaved_changes() -> None:
     assert app.editor_pane.subtitle.value == "· *Fib"
     app.new_program()
     assert app.editor_pane.subtitle.value == "· Untitled"
+
+
+FIBONACCI_COLUMNS = "a ← 0\nb ← 1\nfor i from 1 to 3\n  c ← a + b\n  a ← b\n  b ← c\nend for"
+
+
+def headings(app: CodeApp) -> list[str]:
+    _, columns, _ = app.update_vertical_trace()
+    return [title for key, title, _ in columns if key.startswith("variable:")]
+
+
+def test_a_vertical_trace_column_can_be_renamed_and_moved() -> None:
+    """Simon, 2026-12-20: the Variables area renames a column (in maths form) and moves it,
+    say the loop variable first; the arrangement is the program's, so it is saved with it."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    app.set_source(FIBONACCI_COLUMNS)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert headings(app) == ["a", "b", "i", "c"]
+
+    app.move("i", None)
+    assert headings(app) == ["i", "a", "b", "c"]
+    app.move("c", -1)
+    assert headings(app) == ["i", "a", "c", "b"]
+    app.move("i", -1)  # already first
+    assert headings(app) == ["i", "a", "c", "b"]
+
+    app.rename("variable:b", "b")
+    field = shell.dialogs[-1].content
+    assert field.value == "b"
+    field.value = "F_n"
+    field.on_submit(None)
+    assert headings(app) == ["i", "a", "c", "Fₙ"]
+    assert app.saved.dirty()  # the program changed: Save keeps the arrangement
+
+    stored = json.loads(app._dump(""))
+    assert stored["columns"] == {"order": ["i", "a", "c", "b"], "labels": {"variable:b": "Fₙ"}}
+    other = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    other._load_saved(app._dump(""), "")
+    asyncio.run(other.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert headings(other) == ["i", "a", "c", "Fₙ"]
+
+    app.rename("variable:b", "b")
+    shell.dialogs[-1].content.value = ""  # empty: the name in the code again
+    shell.dialogs[-1].content.on_submit(None)
+    assert headings(app) == ["i", "a", "c", "b"]
+
+
+def test_a_program_saved_before_columns_could_be_arranged_is_unchanged() -> None:
+    """No arrangement, no `columns` key: a program saved earlier is not shown as changed."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("print 1")
+    assert "columns" not in json.loads(app._dump(""))
+
+
+def test_another_program_starts_with_the_codes_own_columns() -> None:
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(FIBONACCI_COLUMNS)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.move("i", None)
+    app.column_labels["variable:a"] = "x"
+    app.load_example("print 1", ask=False)
+    assert (app.column_order, app.column_labels) == ((), {})
+
+
+@pytest.mark.parametrize(
+    ("typed", "shown"),
+    [
+        ("F_n", "Fₙ"),
+        ("x_{n+1}", "xₙ₊₁"),
+        ("x^2", "x²"),
+        ("total", "total"),
+        ("a_b", "a_b"),  # no small b: left as typed
+        ("\\theta", "θ"),
+    ],
+)
+def test_a_typed_column_heading_takes_its_maths_form(typed: str, shown: str) -> None:
+    assert column_heading(typed) == shown
+
+
+def test_compact_horizontal_trace_is_a_setting_kept_with_the_code_settings() -> None:
+    """Simon, 2026-12-20: off by default (the trace as it was), on in Settings."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    assert app.compact_trace is False
+    app.open_settings()
+    dialog = shell.dialogs[-1]
+    switch = next(
+        control
+        for control in dialog.content.controls
+        if isinstance(control, ft.Switch) and control.label == "Compact horizontal trace"
+    )
+    switch.value = True
+    dialog.actions[-1].on_click(None)
+    assert app.compact_trace is True
+    again = CodeApp(shell)
+    asyncio.run(again.load_editor_settings())
+    assert again.compact_trace is True
