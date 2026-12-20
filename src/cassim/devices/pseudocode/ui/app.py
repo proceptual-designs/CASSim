@@ -34,7 +34,7 @@ from cassim.app.cassim_menu import (
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
-from cassim.app.shell import BrowserOffers
+from cassim.app.shell import APPLE_PLATFORMS, BrowserOffers
 from cassim.app.shortcuts_dialog import show_shortcuts
 from cassim.app.sizes import (
     COMPUTER,
@@ -108,6 +108,7 @@ HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
 # The typing aid converts once typing has paused this long (seconds). Converting on every
 # key sent the whole text back from Python, overwriting keys typed in the meantime.
 TYPING_AID_PAUSE = 0.5
+CARET_DELAY = 0.05  # s: the caret after a typing aid's text, once the text has arrived
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
 CONSOLE_FONT_SIZE = 14  # the console's output and its input box
@@ -217,6 +218,10 @@ def wrapped_rows(line: str, width: float, char_width: Callable[[str], float] = _
 
 SYMBOL_COLUMN_COUNT = 3
 EDITOR_SETTINGS_KEY = "editor"
+# The open program, kept a moment after each change so it comes back after a reload or a trip
+# Home (Simon's Pixel check, 2026-12-20: an unsaved line was lost), as Cauchy keeps its document
+AUTOSAVE_KEY = "autosave"
+KEEP_DELAY = 0.5  # s after the last change: a burst of typing is written once
 CODE_FONT = "CASSim Code"
 # The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
 # which the build copies in from Noto (`tools.publish.add_code_font`). The text field ignores
@@ -295,6 +300,26 @@ def column_heading(text: str) -> str:
 
     typed = text.strip() + " "  # a spelling such as \theta ends at a space
     return _SCRIPTED.sub(small, convert_region(typed, 0, len(typed)).strip())
+
+
+def moved_caret(text: str, converted: str, caret: int, fallback: int) -> int:
+    """Where a caret at `caret` in `text` belongs in `converted`: unmoved before the changed
+    part, after it if it was inside, and shifted by the change if it was after. A caret past the
+    end (a stale report) is taken from `fallback`, the end of what was typed."""
+    if not 0 <= caret <= len(text):
+        caret = fallback
+    shortest = min(len(text), len(converted))
+    start = 0
+    while start < shortest and text[start] == converted[start]:
+        start += 1
+    tail = 0
+    while tail < shortest - start and text[-1 - tail] == converted[-1 - tail]:
+        tail += 1
+    if caret <= start:
+        return caret
+    if caret >= len(text) - tail:
+        return caret + len(converted) - len(text)
+    return len(converted) - tail  # inside what changed: after it
 
 
 class CodeDocuments(SavedDocuments):
@@ -393,6 +418,7 @@ class CodeApp:
             tooltip="Code editor",
             on_change=self.on_fallback_source,
             on_focus=lambda _: self.set_insert_target("code"),
+            on_blur=lambda _: self.left_text("code"),
             on_selection_change=self.on_editor_selection,
             expand=True,  # fill the pane: lines wrap only when the pane is too narrow
         )
@@ -551,6 +577,7 @@ class CodeApp:
             width=180,
             on_submit=self.submit_console,
             on_focus=lambda _: self.set_insert_target("console"),
+            on_blur=lambda _: self.left_text("console"),
             on_selection_change=self.on_console_selection,
         )
         self.console_scroll = ft.Column(
@@ -651,6 +678,10 @@ class CodeApp:
         # program; a variable not in the order follows, in the code's order
         self.column_labels: dict[str, str] = {}
         self.column_order: tuple[str, ...] = ()
+        self.restored = False  # the kept program is read back: until then nothing is kept
+        self.kept = ""  # the text last kept, so an unchanged program is not written again
+        self.keep_generation = 0
+        self.typing_in: str | None = None  # the code or the Console input, while it has the keys
         self.generated_python = False
         self.python_header = ""
         self.column_split = 0.5
@@ -763,7 +794,7 @@ class CodeApp:
         if self._has_browser_dom():
             await self.start_codemirror()
         await self.saved.start()
-        self.saved.fresh()  # the starting program has nothing to lose yet
+        await self.restore_kept()
         await self.tutorials.load()
         self.open_route()
 
@@ -1120,6 +1151,26 @@ class CodeApp:
 
     def set_insert_target(self, target: str) -> None:
         self.insert_target = target
+        self.typing_in = target
+
+    def left_text(self, target: str) -> None:
+        if self.typing_in == target:
+            self.typing_in = None
+
+    def text_keeps(self, action: str) -> bool:
+        """On a Mac or iPad, Option+arrows move by a word in text (Simon, 2026-12-20): in the
+        code or the Console input they do that, and step through the trace everywhere else.
+        Alt+arrows do nothing in text on other computers, so there they always step."""
+        apple = getattr(self.page, "platform", None) in APPLE_PLATFORMS
+        return apple and action in shortcuts.TRACE_KEYS and self.typing_in is not None
+
+    def leave_text(self) -> None:
+        """Esc in the code or the Console input moves the keyboard to Run, so the trace keys
+        step again on a Mac without reaching for the mouse."""
+        self.typing_in = None
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is not None:
+            run_task(self.run_button.focus)
 
     def on_editor_selection(self, event: ft.TextSelectionChangeEvent[ft.TextField]) -> None:
         self.editor_selection = (event.selection.start, event.selection.end)
@@ -1213,16 +1264,35 @@ class CodeApp:
         if converted == text:
             return
         self.typing_undo = (converted, text)
-        self.fallback_editor.value = converted
-        # Setting the text puts the caret at the end; put it back after what was typed. Every
-        # conversion ends inside the typed region, so the text before the caret is what shrank.
-        caret = max(0, min(len(converted), region[1] + len(converted) - len(text)))
-        self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        # Setting the text puts the caret at the end; put it back where it was, moved by what the
+        # conversion changed before it. The region typed since the last conversion is no guide:
+        # it can span two edits with a caret move between them (Simon, 2026-12-20).
+        caret = moved_caret(text, converted, self.editor_selection[1], region[1])
         self.editor_selection = (caret, caret)  # on_selection_change does not report this move
         self.current_source = converted
+        # The browser puts the caret at the end when the new text arrives, after any caret sent
+        # with it, so the text goes first (with no caret, so the caret that follows is always a
+        # change to send) and the caret a moment later (Simon, 2026-12-20).
+        self.fallback_editor.value = converted
+        self.fallback_editor.selection = None
         self.refresh_line_numbers()
-        _safe_update(self.fallback_editor)
         self.tutorials.changed()
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is None:  # no event loop (unit tests): at once
+            self.place_caret(caret, converted)
+        else:
+            run_task(self.place_caret_soon, caret, converted)
+
+    async def place_caret_soon(self, caret: int, converted: str) -> None:
+        await asyncio.sleep(CARET_DELAY)
+        self.place_caret(caret, converted)
+
+    def place_caret(self, caret: int, converted: str) -> None:
+        """The caret after a typing aid's change, unless the code has changed again since."""
+        if self.current_source != converted:
+            return
+        self.fallback_editor.selection = ft.TextSelection(base_offset=caret, extent_offset=caret)
+        _safe_update(self.fallback_editor)
 
     def toggle_language(self, event: ft.Event[ft.SegmentedButton]) -> None:
         selected = event.control.selected
@@ -1769,6 +1839,50 @@ class CodeApp:
             self.page.title = page_title
             if hasattr(self.page, "update"):  # not in the tests' stand-in page
                 _safe_update(self.page)
+        self.keep_soon()  # every change to the program, or to its link to the library
+
+    async def restore_kept(self) -> None:
+        """The program open before a reload or a trip Home, with its name and whether it was
+        saved (the library's own record of the open program); a first visit keeps the example,
+        which has nothing to lose yet."""
+        text = await self.shell.read(AUTOSAVE_KEY)
+        if text:
+            try:
+                self._load_saved(text, "")
+            except ValueError:
+                text = None
+        if text:
+            self.kept = text
+            self.show_name()
+        else:
+            self.saved.fresh()
+        self.restored = True
+
+    def keep_soon(self) -> None:
+        """Keep the open program once changes pause, unless it is a lesson's (the student's own
+        is put aside during a lesson and comes back at its end)."""
+        tutorials = getattr(self, "tutorials", None)  # not yet made while the app is built
+        if not self.restored or tutorials is None or tutorials.run is not None:
+            return
+        self.keep_generation += 1
+        run_task = getattr(self.page, "run_task", None)
+        if run_task is None:  # no event loop (unit tests): at once
+            self.keep()
+        else:
+            run_task(self.keep_after_pause, self.keep_generation)
+
+    async def keep_after_pause(self, generation: int) -> None:
+        await asyncio.sleep(KEEP_DELAY)
+        if generation == self.keep_generation:
+            self.keep()
+
+    def keep(self) -> None:
+        if self.tutorials.run is not None:
+            return
+        text = self._dump("")
+        if text != self.kept:
+            self.kept = text
+            self.shell.write(AUTOSAVE_KEY, text)
 
     def mark_dirty(self) -> None:
         self.show_name()
@@ -2205,7 +2319,9 @@ window.CASSimTypingAids = function(editor, change) {
         self.position_codemirror()
 
     def on_keyboard(self, event: ft.KeyboardEvent) -> None:
-        name = key_name(event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt)
+        name = key_name(
+            event.key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta
+        )  # a Mac's Command counts as Ctrl: Cmd+S saves
         if name in VIEW_SHORTCUTS:
             self.set_view(VIEW_SHORTCUTS[name])
             return
@@ -2224,7 +2340,12 @@ window.CASSimTypingAids = function(editor, change) {
                 self.mark_dirty()
                 self.refresh_line_numbers()  # the code in colour is what shows, and re-colours
                 return
+        if name == "Escape" and self.typing_in and not self.dialog_open():
+            self.leave_text()
+            return
         action = shortcuts.BY_KEY.get(name or "")
+        if action is not None and self.text_keeps(action):
+            return  # Option+arrows edit the text they are in (Mac and iPad)
         if action in ("open", "save") and self.dialog_open():
             return  # Ctrl+S in the Save as dialog is not a second Save
         if action is not None:
