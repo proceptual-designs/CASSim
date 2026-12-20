@@ -296,7 +296,8 @@ def horizontal(
     after the loop). Rows are the source lines of the function holding the loop, or of the program.
     `compact` (Simon, 2026-12-20) heads the passes 1, 2, 3 instead of Loop 1, Loop 2, and gives
     a pass only what the row's code does not already say: a value, not `total ← 6`, and ✓ or ✗
-    for a test (Init keeps the whole text, and a line that sets two variables keeps their names).
+    for a test. Init gets the values too (Simon, 2026-12-20), but keeps each test's worked text,
+    and a line that sets two variables keeps their names.
     """
     if not result.horizontal_eligible:
         return None
@@ -314,7 +315,7 @@ def horizontal(
         function,
         define_line,
         passes,
-        lambda step, column: _cell(step, settings, compact=compact and column > 0),
+        lambda step, column: _cell(step, settings, values=compact, marks=compact and column > 0),
     )
     # Lines the whole run executes: a pass that did not run one of them skipped it.
     every = _shown(result, None)
@@ -378,13 +379,15 @@ def _after_loop(steps: list[Step], function: str) -> bool:
     return False
 
 
-def _cell(step: Step, settings: Settings, *, compact: bool = False) -> str:
+def _cell(step: Step, settings: Settings, *, values: bool = False, marks: bool = False) -> str:
+    """What a step shows in its column: with `values`, a value alone for one variable set (the
+    row's code names it); with `marks`, ✓ or ✗ alone for a test."""
     if step.cond is not None:
         mark = TICK if step.cond[1] else CROSS
-        return mark if compact else f"{step.cond[0]} {mark}"
+        return mark if marks else f"{step.cond[0]} {mark}"
     if step.output is not None:
         return step.output
-    if compact and step.kind != "call" and len(step.changes) == 1:
+    if values and step.kind != "call" and len(step.changes) == 1:
         return _show(step.changes[0].new, settings)  # the row's code names the variable
     changes = "; ".join(f"{c.name} ← {_show(c.new, settings)}" for c in step.changes)
     if step.kind == "call":

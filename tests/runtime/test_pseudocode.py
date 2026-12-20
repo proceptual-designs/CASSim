@@ -846,7 +846,7 @@ def test_the_last_pass_is_finished_once_the_cursor_is_past_the_loop() -> None:
 
 def test_a_compact_horizontal_table_gives_later_passes_only_what_the_code_does_not_say() -> None:
     """Simon, 2026-12-20: passes headed 1, 2, 3; a value for one variable set, ✓ or ✗ for a
-    test, and Init as it was."""
+    test; Init gets values too, but keeps a test's worked text."""
     settings = Settings(number="auto")
     program = parse(BISECTION)
     result = Interpreter(program, settings).run()
@@ -857,6 +857,8 @@ def test_a_compact_horizontal_table_gives_later_passes_only_what_the_code_does_n
     assert table.columns == ["Init", "1", "2", "3"]
     by_code = {row.code: row.cells for row in table.rows}
     assert by_code["if f(a)×f(b) > 0 then"][0] == "12×−2 > 0 ✘"  # Init keeps the whole test
+    first_c = next(row for row in table.rows if row.code == "c ← (a+b)/2")
+    assert first_c.cells[0] == "−3/2"  # no `c ←` in Init either
     assert by_code["while (b-a)/2 > t do"][1:] == ["✔", "✔", "✘"]
     assert by_code["b ← c"] == ["", "(skip)", "−5/4", "(skip)"]
     assert by_code["print c"][3] == "-11/8"  # output as it was
