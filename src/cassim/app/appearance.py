@@ -489,7 +489,13 @@ class AppearanceDialog:
         )
         self.swatches[name], self.resets[name] = swatch, reset
         box.on_change = lambda _, key=name: self._typed(key)
-        row = ft.Row([box, swatch, reset], spacing=4, tight=True)
+        # at the top, so a "Custom" or "From ..." line under the box does not move the swatch
+        row = ft.Row(
+            [box, swatch, reset],
+            spacing=4,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+        )
         self.rows[name] = row
         return row
 
