@@ -79,8 +79,9 @@ class DummyShell:
         self.avoid_cutout = not self.avoid_cutout
         return self.avoid_cutout
 
-    def notice(self, title: str, message: str) -> None:
+    def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
         self.notices.append((title, message))
+        self.closed = closed  # the test dismisses the dialog by calling it
 
     def say(self, text: str) -> None:
         self.said.append(text)
@@ -269,6 +270,45 @@ def test_loaded_example_uses_current_language_and_can_switch_back() -> None:
     assert app.language == "pseudocode"
     assert "terms ← 10" in app.source()
     assert run(app.source(), Settings()).output == ["89"]
+
+
+TRAPEZIUM = (  # VCAA sample: a function as a parameter has no Python translation here
+    "define trapezium(f(x), a, b, n)\n"
+    "  h ← (b - a) ÷ n\n"
+    "  return h\n"
+    "end\n"
+    "print trapezium(ln(x), 1, 3, 10)\n"
+)
+
+
+def test_a_failed_translation_puts_the_switch_back_when_the_notice_closes() -> None:
+    """The switch moves itself in the browser on a tap; after a failed translation it must be
+    sent back, even though the app's own value never changed (Simon, 2026-12-21)."""
+    shell = DummyShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.set_source(TRAPEZIUM)
+    sent: list[list[str]] = []
+    switch = app.language_switch
+    object.__setattr__(switch, "update", lambda: sent.append(list(switch.selected or [])))
+    tapped = cast(
+        ft.Event[ft.SegmentedButton],
+        SimpleNamespace(control=SimpleNamespace(selected=["python"], update=lambda: None)),
+    )
+
+    app.toggle_language(tapped)
+
+    assert app.language == "pseudocode"
+    assert app.source() == TRAPEZIUM  # untouched
+    title, message = shell.notices[-1]
+    assert title == "Translation not available"
+    assert (
+        message == "Line 1 can't be translated to Python: a function such as f(x) can't be an input"
+    )
+    assert sent == []  # nothing is sent until the notice is dismissed
+    assert shell.closed is not None
+    shell.closed()
+    assert sent == [["python"], ["pseudocode"]]  # a change the browser cannot skip
+    assert switch.selected == ["pseudocode"]
 
 
 def test_console_pane_starts_collapsed_and_keeps_editor_layout_state() -> None:

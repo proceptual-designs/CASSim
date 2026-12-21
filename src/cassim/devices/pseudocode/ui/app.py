@@ -1363,9 +1363,9 @@ class CodeApp:
                 )
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
-            control.selected = [self.language]
-            _safe_update(control)
-            self.shell.notice("Translation not available", str(error))
+            self.shell.notice(
+                "Translation not available", str(error), closed=lambda: self.undo_switch(target)
+            )
             return
         self.language = target
         control.selected = [target]
@@ -1667,6 +1667,17 @@ class CodeApp:
             self.shell.notice("Share link", f"The link could not be opened: {error}.")
             return
         self.saved.unsaved()
+
+    def undo_switch(self, tapped: str) -> None:
+        """Put the Pseudocode | Python switch back on the code's language after a failed
+        translation. The switch moved itself in the browser, but here it never changed, so
+        setting the same value sends nothing: send the tapped choice, then the real one
+        (Simon, 2026-12-21)."""
+        control = self.language_switch
+        control.selected = [tapped]
+        _safe_update(control)
+        control.selected = [self.language]
+        _safe_update(control)
 
     def set_language(self, target: str) -> None:
         """Show `target` as the language without translating the text (a saved program names
