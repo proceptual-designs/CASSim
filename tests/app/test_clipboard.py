@@ -1,0 +1,39 @@
+"""The system clipboard read never hangs ctrl+v (Pixel, 2026-12-21)."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from cassim.app import shell as shell_module
+from cassim.app.shell import Shell
+
+
+def shell_reading(get: object) -> Shell:
+    shell = Shell.__new__(Shell)
+    shell.clipboard = SimpleNamespace(get=get)  # ty: ignore[invalid-assignment]
+    return shell
+
+
+def test_paste_gives_the_system_clipboards_text() -> None:
+    async def get() -> str:
+        return "x+1"
+
+    assert asyncio.run(shell_reading(get).pasted()) == "x+1"
+
+
+def test_a_read_that_never_answers_gives_nothing_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shell_module, "PASTE_TIMEOUT", 0.05)
+
+    async def get() -> str:
+        await asyncio.sleep(10)
+        return "late"
+
+    assert asyncio.run(shell_reading(get).pasted()) == ""
+
+
+def test_a_refused_read_gives_nothing() -> None:
+    async def get() -> str:
+        raise RuntimeError("permission denied")
+
+    assert asyncio.run(shell_reading(get).pasted()) == ""

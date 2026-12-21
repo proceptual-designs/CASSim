@@ -8,6 +8,7 @@ only; it never imports a device's package by name.
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
@@ -150,6 +151,8 @@ UPDATE_MESSAGES = {
 # greys out a file whose extension it does not know (`.cassim`, `.pseudo`) when the picker filters
 # by extension, so it is not asked to filter for those (decision 0049): the app checks what it
 # reads anyway. An iPad's Safari says it is a Mac, so Macs are treated the same way.
+# a phone can hold the clipboard read for a prompt it never shows (Pixel, 2026-12-21)
+PASTE_TIMEOUT = 1.5
 KNOWN_EXTENSIONS = frozenset({"csv", "xlsx", "json", "txt"})
 APPLE_PLATFORMS = (ft.PagePlatform.IOS, ft.PagePlatform.MACOS)
 HANDHELD_PLATFORMS = (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
@@ -372,7 +375,13 @@ class Shell:
         self.page.run_task(self.clipboard.set, text)
 
     async def pasted(self) -> str:
-        return await self.clipboard.get() or ""
+        """The system clipboard's text, or "" when the browser refuses or never answers (a
+        phone may hold the read for a permission prompt that does not show): the caller then
+        pastes from the device's own clipboard, so ctrl+v never hangs."""
+        try:
+            return await asyncio.wait_for(self.clipboard.get(), PASTE_TIMEOUT) or ""
+        except TimeoutError, RuntimeError, ValueError:
+            return ""
 
     # ---- files --------------------------------------------------------------------------------
 
