@@ -617,7 +617,12 @@ class CalculatorView:
         self.graphs_view = self._graphs_view(theme, on_action)
         self.statistics_view, self.notes_view = (
             StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
-            NotesView(theme, on_action, lambda: state.scale),
+            NotesView(
+                theme,
+                on_action,
+                lambda: state.scale,
+                lambda: self.touch_screen and state.mode is not Mode.COMPUTER,
+            ),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
