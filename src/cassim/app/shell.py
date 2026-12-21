@@ -9,6 +9,7 @@ only; it never imports a device's package by name.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
@@ -263,7 +264,10 @@ class Shell:
         self.files = ft.FilePicker()
         self.prefs = ft.SharedPreferences()
         self.launcher = ft.UrlLauncher()
-        page.services.extend([self.clipboard, self.files, self.prefs, self.launcher])
+        self.context_menu = ft.BrowserContextMenu()
+        page.services.extend(
+            [self.clipboard, self.files, self.prefs, self.launcher, self.context_menu]
+        )
         self.texts = make_text_store()  # IndexedDB in the browser; None on the desktop
         # "Turn with the phone" (`cassim.app.orientation`): off keeps the installed app upright
         self.turn_with_phone = False
@@ -373,6 +377,19 @@ class Shell:
 
     def copy(self, text: str) -> None:
         self.page.run_task(self.clipboard.set, text)
+
+    async def text_toolbar(self, wanted: bool) -> None:
+        """On a touch screen, a long-press in a text field shows Flutter's own Cut, Copy and
+        Paste toolbar where `wanted` (Pseudocode, Home): the browser's menu never shows over
+        Flutter's fields there. The calculators keep the browser's, so their device-typed
+        fields offer no Paste of their own (they paste through the device's keys)."""
+        if self.bridge is None or not self.bridge.touch:
+            return
+        with contextlib.suppress(RuntimeError, TimeoutError):
+            if wanted:
+                await self.context_menu.disable()
+            else:
+                await self.context_menu.enable()
 
     async def pasted(self) -> str:
         """The system clipboard's text, or "" when the browser refuses or never answers (a

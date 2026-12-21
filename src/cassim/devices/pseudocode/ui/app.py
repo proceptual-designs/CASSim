@@ -2050,6 +2050,15 @@ if (!window.CASSimPseudocodeModeDefined) {
         host.style.zIndex = "20"
         host.style.background = self.appearance.theme.code_background
         host.style.border = "1px solid #555"
+        # Flutter turns selection and the long-press callout off for the whole page; the code
+        # editor wants them back, so a phone offers Cut, Copy and Paste (Pixel, 2026-12-21)
+        for name, value in (
+            ("userSelect", "text"),
+            ("webkitUserSelect", "text"),
+            ("webkitTouchCallout", "default"),
+            ("touchAction", "auto"),
+        ):
+            setattr(host.style, name, value)
         document.body.appendChild(host)
 
         cm = js.CodeMirror(

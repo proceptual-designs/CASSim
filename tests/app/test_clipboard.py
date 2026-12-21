@@ -37,3 +37,37 @@ def test_a_refused_read_gives_nothing() -> None:
         raise RuntimeError("permission denied")
 
     assert asyncio.run(shell_reading(get).pasted()) == ""
+
+
+class Menu:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def disable(self) -> None:
+        self.calls.append("disable")
+
+    async def enable(self) -> None:
+        self.calls.append("enable")
+
+
+def shell_with(touch: bool | None) -> tuple[Shell, Menu]:
+    shell = Shell.__new__(Shell)
+    menu = Menu()
+    shell.context_menu = menu  # ty: ignore[invalid-assignment]
+    shell.bridge = None if touch is None else SimpleNamespace(touch=touch)  # ty: ignore[invalid-assignment]
+    return shell, menu
+
+
+def test_a_touch_screen_gets_flutters_text_toolbar_only_where_wanted() -> None:
+    shell, menu = shell_with(touch=True)
+    asyncio.run(shell.text_toolbar(True))
+    asyncio.run(shell.text_toolbar(False))
+    assert menu.calls == ["disable", "enable"]
+
+
+@pytest.mark.parametrize("touch", [False, None])
+def test_a_mouse_or_the_desktop_keeps_the_browsers_menu(touch: bool | None) -> None:
+    """Right-click must still reach CASSim's own menus."""
+    shell, menu = shell_with(touch)
+    asyncio.run(shell.text_toolbar(True))
+    assert menu.calls == []
