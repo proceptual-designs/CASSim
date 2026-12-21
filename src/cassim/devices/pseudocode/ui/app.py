@@ -3443,8 +3443,10 @@ window.CASSimTypingAids = function(editor, change) {
                 rows: list[object] = []
             else:
                 self.shell.notice(
-                    "Horizontal trace unavailable",
-                    "This run does not have exactly one non-nested loop.",
+                    "Horizontal trace needs one loop",
+                    "This layout gives each pass of a loop its own column, so it only works "
+                    "when the program has one loop, not inside another loop or a function. "
+                    "Showing the vertical trace instead.",
                 )
                 self.trace_mode = "vertical"
                 self.show_trace_layout()

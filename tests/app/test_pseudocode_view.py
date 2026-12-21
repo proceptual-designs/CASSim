@@ -572,6 +572,20 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
     tooltips = _tooltips(window.frame)
     assert [tip for tip in tooltips if tip.startswith("Expand ")] == ["Expand f(2)"]
     assert {"Resize m column", "Move window", "Resize window", "Close"} <= set(tooltips)
+    # NFR-USE-002: a screen reader names the button too, not only the tooltip
+    labels: list[str] = []
+
+    def find_labels(control: object) -> None:
+        if isinstance(control, ft.Semantics) and control.label:
+            labels.append(control.label)
+        for name in ("content", "controls"):
+            child = getattr(control, name, None)
+            for item in child if isinstance(child, list) else [child]:
+                if isinstance(item, ft.Control):
+                    find_labels(item)
+
+    find_labels(window.frame)
+    assert "Expand f(2)" in labels
     body = window.frame.content.controls[0].controls[1].content  # ty: ignore[unresolved-attribute]
     assert isinstance(body, ft.Row)  # code beside trace on a desktop
 

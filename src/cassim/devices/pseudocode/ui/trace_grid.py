@@ -309,18 +309,24 @@ class TraceGrid:
 
     def _call_cell(self, key: str, value: str, call: int) -> ft.Container:
         """The call and a button that opens the call's own trace (FR-TRC-013)."""
+        expand = f"Expand {value.partition(' → ')[0]}"  # the call, not its value
         return ft.Container(
             ft.Row(
                 [
                     # First, so it shows even when a phone cuts the column off on the right.
-                    ft.IconButton(
-                        icon=ft.Icons.OPEN_IN_NEW,
-                        icon_size=14,
-                        width=28,
-                        height=28,
-                        padding=0,
-                        tooltip=f"Expand {value.partition(' → ')[0]}",  # the call, not its value
-                        on_click=lambda _: self.open_call(call),
+                    # A tooltip alone left a screen reader with an unnamed button.
+                    ft.Semantics(
+                        content=ft.IconButton(
+                            icon=ft.Icons.OPEN_IN_NEW,
+                            icon_size=14,
+                            width=28,
+                            height=28,
+                            padding=0,
+                            tooltip=expand,
+                            on_click=lambda _: self.open_call(call),
+                        ),
+                        label=expand,
+                        button=True,
                     ),
                     ft.Text(
                         value,
