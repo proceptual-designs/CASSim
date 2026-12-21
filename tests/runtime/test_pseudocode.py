@@ -525,6 +525,54 @@ def test_horizontal_table_does_not_skip_passes_that_have_not_happened() -> None:
     assert by_code["a ← c"] == ["", "a ← −3/2", "", ""]
 
 
+SUM_TO = """\
+define sum_to(n)
+  total ← 0
+  for k from 1 to n
+    total ← total + k
+  end for
+  return total
+end
+print sum_to(2)
+print sum_to(3)
+"""
+
+
+def test_a_call_has_its_own_horizontal_table() -> None:
+    """FR-TRC-013 (Simon, 2026-12-21): two calls make the run two loops, so the whole run has
+    no horizontal layout, but each call's window has one for the loop it runs."""
+    settings = Settings()
+    program = parse(SUM_TO)
+    result = Interpreter(program, settings).run()
+    assert trace.horizontal(result, program, settings) is None
+    calls = [s.index for s in result.steps if s.kind == "call" and s.depth == 0]
+    assert len(calls) == 2
+
+    table = trace.call_horizontal(result, program, settings, calls[1])
+
+    assert table is not None
+    assert table.columns == ["Init", "Loop 1", "Loop 2", "Loop 3"]
+    by_code = {row.code: row.cells for row in table.rows}
+    assert by_code["define sum_to(n)"][0] == "sum_to(3) → 6; n ← 3"  # the call starts it
+    assert by_code["total ← 0"][0] == "total ← 0"
+    assert by_code["total ← total + k"][1:] == ["total ← 1", "total ← 3", "total ← 6"]
+    assert by_code["return total"][3]  # after the loop: its last column
+    part = trace.call_horizontal(result, program, settings, calls[1], cursor=calls[1] + 4)
+    assert part is not None
+    assert {row.code: row.cells for row in part.rows}["total ← total + k"] == [
+        "", "total ← 1", "", ""
+    ]  # fmt: skip
+
+
+def test_a_call_without_exactly_one_loop_has_no_horizontal_table() -> None:
+    settings = Settings()
+    program = parse("define sq(x)\n  return x × x\nend\nprint sq(3)\n")
+    result = Interpreter(program, settings).run()
+    call = next(s.index for s in result.steps if s.kind == "call")
+    assert trace.call_horizontal(result, program, settings, call) is None
+    assert trace.call_horizontal(result, program, settings, 10_000) is None  # not a call
+
+
 def test_horizontal_layout_needs_exactly_one_unnested_loop() -> None:
     nested = "for i from 1 to 2\n  for j from 1 to 2\n    print i\n  end for\nend for"
     program = parse(nested)
