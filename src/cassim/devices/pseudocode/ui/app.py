@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import asyncio
-import contextlib
 import json
 import random
 import re
@@ -73,12 +72,21 @@ from cassim.devices.pseudocode.ui.call_window import CallWindow
 from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at, palette
 from cassim.devices.pseudocode.ui.trace_grid import (
     LINE_COLUMN_WIDTH,
-    OUTPUT_COLUMN_WIDTH,
     VARIABLE_COLUMN_WIDTH,
     Column,
     TraceGrid,
     fit_width,
 )
+from cassim.devices.pseudocode.ui.trace_view import (
+    HORIZONTAL_TITLE,
+    SCRUBBER_TICKS,
+    TRACE_PASS_WINDOW,
+    TRACE_ROW_WINDOW,
+    Drawn,
+    TraceView,
+)
+from cassim.devices.pseudocode.ui.trace_view import control_style as _control_style
+from cassim.devices.pseudocode.ui.trace_view import safe_update as _safe_update
 from cassim.devices.pseudocode.ui.tutorials import Tutorials
 from cassim.doc.library import title
 from cassim.doc.serialize import DocumentFileError
@@ -259,42 +267,6 @@ CODE_FONT_RANGES = (
 MATH_FONT = "CASSim Math"
 SYMBOL_FONT = "Symbols"
 TRACE_FONTS = [MATH_FONT, SYMBOL_FONT]  # for ✔, ✘ and ← in trace cells
-# Drawing every row of a long trace made each Step slow (Flet sends every cell): the table
-# draws the last rows and loop passes up to the cursor, and the slider reaches earlier ones.
-TRACE_ROW_WINDOW = 200
-TRACE_PASS_WINDOW = 40
-SCRUBBER_TICKS = 50  # a slider with more steps than this has no tick marks
-
-
-def _control_style(theme: Theme, *, primary: bool = False) -> ft.ButtonStyle:
-    """The toolbar's and the run controls' buttons, in the theme's panel colours as Cauchy's
-    entry row has them (SDD-15 section 7.2): outlined, Run filled, a chosen segment in the
-    accent. They were in the calculator keys' colours (`key`), dark in the Light theme too."""
-    fill, text = (theme.ctrl_on, theme.ctrl_on_text) if primary else (None, theme.panel_text)
-    return ft.ButtonStyle(
-        bgcolor={
-            ft.ControlState.SELECTED: theme.accent,
-            ft.ControlState.DISABLED: ft.Colors.TRANSPARENT,
-            ft.ControlState.DEFAULT: fill or ft.Colors.TRANSPARENT,
-        },
-        color={
-            ft.ControlState.SELECTED: theme.accent_text,
-            ft.ControlState.DISABLED: theme.menu_disabled,
-            ft.ControlState.DEFAULT: text,
-        },
-        elevation=0,
-        side=ft.BorderSide(1, theme.chip_edge),
-        shape=ft.RoundedRectangleBorder(radius=6),
-        padding=ft.Padding.symmetric(horizontal=8, vertical=6),
-        text_style=ft.TextStyle(size=12),
-    )
-
-
-def _safe_update(control: ft.Control) -> None:
-    with contextlib.suppress(RuntimeError):
-        control.update()
-
-
 SUBSCRIPTS = str.maketrans("0123456789+-=()aehijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")
 SUPERSCRIPTS = str.maketrans("0123456789+-=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ")
 _SCRIPTED = re.compile(r"([_^])(\{[^{}]*\}|.)")
@@ -731,6 +703,8 @@ class CodeApp:
         # (result, the whole horizontal table): column widths fit the whole run's text
         self.horizontal_full: tuple[object, trace.HorizontalTable | None] | None = None
         self.call_windows: list[CallWindow] = []  # open call windows, newest last
+        # the variables each function's call windows show (all until one is unticked)
+        self.call_selections: dict[str, frozenset[str]] = {}
         self.trace_widths = self.trace_grid.widths  # kept when the table is redrawn
         self.symbol_widths = [150.0, 150.0, 150.0]
         self.symbol_columns: list[ft.Container] = []
@@ -1363,9 +1337,9 @@ class CodeApp:
                 )
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
-            control.selected = [self.language]
-            _safe_update(control)
-            self.shell.notice("Translation not available", str(error))
+            self.shell.notice(
+                "Translation not available", str(error), closed=lambda: self.undo_switch(target)
+            )
             return
         self.language = target
         control.selected = [target]
@@ -1667,6 +1641,17 @@ class CodeApp:
             self.shell.notice("Share link", f"The link could not be opened: {error}.")
             return
         self.saved.unsaved()
+
+    def undo_switch(self, tapped: str) -> None:
+        """Put the Pseudocode | Python switch back on the code's language after a failed
+        translation. The switch moved itself in the browser, but here it never changed, so
+        setting the same value sends nothing: send the tapped choice, then the real one
+        (Simon, 2026-12-21)."""
+        control = self.language_switch
+        control.selected = [tapped]
+        _safe_update(control)
+        control.selected = [self.language]
+        _safe_update(control)
 
     def set_language(self, target: str) -> None:
         """Show `target` as the language without translating the text (a saved program names
@@ -2916,9 +2901,18 @@ window.CASSimTypingAids = function(editor, change) {
     def heading(self, column: str, name: str) -> str:
         return self.column_labels.get(column, name)
 
-    def column_item(self, control: ft.Control, column: str, name: str) -> ft.Control:
+    def column_item(
+        self,
+        control: ft.Control,
+        column: str,
+        name: str,
+        *,
+        moves_into: list[ft.PopupMenuItem] | None = None,
+        layout: str | None = None,
+    ) -> ft.Control:
         """A Variables-area item with its column's menu: rename it, and move a variable's column
-        (Simon, 2026-12-20: the loop variable first, say)."""
+        (Simon, 2026-12-20: the loop variable first, say). A call's window keeps its own move
+        items (`moves_into`), shown or hidden by its own `layout`."""
         items = [
             ft.PopupMenuItem(content="Rename column…", on_click=lambda _: self.rename(column, name))
         ]
@@ -2927,11 +2921,11 @@ window.CASSimTypingAids = function(editor, change) {
                 ft.PopupMenuItem(
                     content=label,
                     on_click=lambda _, step=step: self.move(name, step),
-                    visible=self.trace_mode != "horizontal",
+                    visible=(layout or self.trace_mode) != "horizontal",
                 )
                 for label, step in (("Move to first", None), ("Move left", -1), ("Move right", 1))
             ]
-            self.move_items += moves
+            (self.move_items if moves_into is None else moves_into).extend(moves)
             items += moves
         menu = ft.PopupMenuButton(
             icon=ft.Icons.MORE_VERT,
@@ -2995,6 +2989,7 @@ window.CASSimTypingAids = function(editor, change) {
         if self.result is not None:
             self.build_variables()
         self.update_trace()
+        self.refresh_call_windows()
 
     def show_move_items(self) -> None:
         """Move only where the variables are columns: not in the horizontal trace."""
@@ -3153,87 +3148,36 @@ window.CASSimTypingAids = function(editor, change) {
 
     def show_call(self, call: int) -> None:
         """Open one function call in a movable, resizable window: the function's code beside
-        its trace (stacked on a phone), with the trace pane's resizable columns and Step /
-        First / Last over the call's own rows. The code highlights the line of the last row
-        shown. Calls inside it open the same way (FR-TRC-013)."""
+        its trace (stacked on a phone), with the main trace's controls over the call's own
+        steps: First, Back, Step, Last and the slider, Vertical | Horizontal where the call
+        runs one loop, and its own Symbols. The code highlights the line reached; calls
+        inside it open the same way (FR-TRC-013; Simon, 2026-12-21)."""
         if self.result is None:
             return
-        result, settings, cursor = self.result, self.settings(), self.cursor
-        reached = trace.call_table(result, settings, call, cursor=cursor)
-        total = len(reached.rows)
+        source = CallTrace(self, call)
+        if not source.stops():
+            return
         grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
         grid.scale = self.text_scale
         grid.edge = self.theme.chip_edge
-        host = ft.Container(expand=True)
-        counter = ft.Text(size=12)
-        shown = [total]  # rows of the call shown: all it has reached when it opens
-        columns: list[Column] = [
-            ("__line__", "Line", LINE_COLUMN_WIDTH),
-            *(
-                (f"variable:{name}", self.heading(f"variable:{name}", name), VARIABLE_COLUMN_WIDTH)
-                for name in reached.variables
-            ),
-            ("__output__", "Calcs / Output", OUTPUT_COLUMN_WIDTH),
-        ]
-        source = trace.function_source(parse(self.trace_source), result.steps[call].function)
-        code = ft.Column(scroll=ft.ScrollMode.AUTO, spacing=0)
-
-        def draw_code(current: int) -> None:
-            code.controls = [
-                ft.Container(
-                    ft.Row(
-                        [
-                            ft.Text(str(number), width=28, text_align=ft.TextAlign.RIGHT),
-                            ft.Text(text, font_family=CODE_FONT, no_wrap=True),
-                        ],
-                        spacing=8,
-                    ),
-                    bgcolor=self.theme.line_highlight if number == current else None,
-                    padding=ft.Padding.symmetric(horizontal=4, vertical=1),
-                )
-                for number, text in source
-            ]
-            _safe_update(code)
-
-        def draw() -> None:
-            table = trace.call_table(result, settings, call, cursor=cursor, rows=shown[0])
-            rows = [
-                [str(row.line), *(row.cells.get(name, "") for name in reached.variables), row.calc]
-                for row in table.rows
-            ]
-            host.content = grid.build(columns, rows, self.call_rows(table))
-            counter.value = f"{shown[0]} / {total} steps"
-            draw_code(table.rows[-1].line if table.rows else source[0][0] if source else 0)
-            _safe_update(host)
-            _safe_update(counter)
-
-        def go(rows: int) -> None:
-            shown[0] = max(0, min(total, rows))
-            draw()
-
-        controls = ft.Row(
-            [
-                # in the same order as the trace pane's
-                ft.Button("First", on_click=lambda _: go(0), style=_control_style(self.theme)),
-                ft.Button(
-                    "Back", on_click=lambda _: go(shown[0] - 1), style=_control_style(self.theme)
-                ),
-                ft.Button(
-                    "Step", on_click=lambda _: go(shown[0] + 1), style=_control_style(self.theme)
-                ),
-                ft.Button("Last", on_click=lambda _: go(total), style=_control_style(self.theme)),
-                counter,
-            ],
-            spacing=8,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        view = TraceView(
+            source,
+            grid,
+            self.theme,
+            notice=self.shell.notice,
+            cursor=source.start(self.cursor),
         )
-        draw()
-        starting = trace.call_parameters(result, call, settings)
-        name = result.steps[call].calc
-        trace_side = ft.Column([controls, host], spacing=8, expand=3)
+        source.view = view
+        symbols = ft.ExpansionTile(
+            title=ft.Text("Symbols", size=12, weight=ft.FontWeight.BOLD),
+            controls=[source.symbols],
+            dense=True,
+            tile_padding=ft.Padding.symmetric(horizontal=4),
+        )
+        view.content.controls.insert(2, symbols)
         code_side = ft.Container(  # long lines scroll sideways rather than run under the trace
             ft.Row(
-                [code],
+                [source.code],
                 scroll=ft.ScrollMode.AUTO,
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
@@ -3241,6 +3185,10 @@ window.CASSimTypingAids = function(editor, change) {
             padding=ft.Padding.only(top=4),
             clip_behavior=ft.ClipBehavior.HARD_EDGE,
         )
+        trace_side = ft.Container(view.content, expand=3)
+        result = self.result
+        starting = trace.call_parameters(result, call, self.settings())
+        name = result.steps[call].calc
         window = CallWindow(  # side by side when it is wide enough, stacked when narrow
             self.page,
             f"{name}: {starting}" if starting else name,
@@ -3249,8 +3197,16 @@ window.CASSimTypingAids = function(editor, change) {
             offset=len(self.call_windows),
             on_close=self.call_windows.remove,
         )
+        window.refresh = source.refresh
+        source.build_symbols()
+        view.draw()
         self.call_windows.append(window)
         window.open()
+
+    def refresh_call_windows(self) -> None:
+        """Headings, order or settings changed: every open call window shows them."""
+        for window in self.call_windows:
+            window.refresh()
 
     def draw_trace_table(
         self,
@@ -3443,7 +3399,7 @@ window.CASSimTypingAids = function(editor, change) {
                 rows: list[object] = []
             else:
                 self.shell.notice(
-                    "Horizontal trace needs one loop",
+                    HORIZONTAL_TITLE,
                     "This layout gives each pass of a loop its own column, so it only works "
                     "when the program has one loop, not inside another loop or a function. "
                     "Showing the vertical trace instead.",
@@ -3627,3 +3583,185 @@ window.CASSimTypingAids = function(editor, change) {
 
 def mount(shell: Shell) -> CodeApp:
     return CodeApp(shell)
+
+
+CALL_UNAVAILABLE = (
+    "This layout gives each pass of a loop its own column, so it only works when the function "
+    "runs one loop, with no loop inside it. Showing the vertical trace instead."
+)
+
+
+class CallTrace:
+    """One function call, for its window's `TraceView`: the lines run directly inside it, the
+    cursors Step stops at (a call made inside it is one step), its tables and its code. Its
+    variables share the main trace's headings and order; which are shown is chosen for each
+    function, so every call of it shows the same columns."""
+
+    unavailable = CALL_UNAVAILABLE
+
+    def __init__(self, app: CodeApp, call: int) -> None:
+        assert app.result is not None
+        self.app, self.call = app, call
+        self.result = app.result
+        self.settings = app.settings()
+        self.program = parse(app.trace_source)
+        self.function = self.result.steps[call].function
+        self.whole = trace.call_table(self.result, self.settings, call)
+        self.direct = trace.call_steps(self.result, call)
+        inside = [step for step in self.result.steps[call + 1 :] if step.kind != "halt"]
+        depth = self.result.steps[call].depth
+        last = call
+        for step in inside:
+            if step.depth <= depth:
+                break
+            last = step.index
+        self.end = last + 1
+        self.source = trace.function_source(self.program, self.function)
+        self.code = ft.Column(scroll=ft.ScrollMode.AUTO, spacing=0)
+        self.symbols = ft.Column(spacing=2, tight=True)
+        self.move_items: list[ft.PopupMenuItem] = []
+        self.view: TraceView | None = None
+        self.widths: tuple[tuple[str, ...], list[float]] | None = None
+
+    # ---- what the view asks -------------------------------------------------------------------
+
+    def stops(self) -> list[int]:
+        return [*(step.index for step in self.direct[1:]), self.end] if self.direct else []
+
+    def start(self, cursor: int) -> int:
+        """Where the window opens: as far as the main trace had reached, or the call's end."""
+        stops = self.stops()
+        reached = [stop for stop in stops if stop <= cursor]
+        return reached[-1] if reached else (stops[-1] if stops else 0)
+
+    def chosen(self) -> list[str]:
+        """The variables shown, in the main trace's order."""
+        shown = self.app.call_selections.get(self.function)
+        names = self.app.ordered(self.whole.variables)
+        return [name for name in names if shown is None or name in shown]
+
+    def table(self, cursor: int, layout: str) -> Drawn | None:
+        for item in self.move_items:  # moving columns is for the vertical layout
+            item.visible = layout != "horizontal"
+        if layout == "horizontal":
+            return self.horizontal(cursor)
+        app = self.app
+        table = trace.call_table(self.result, self.settings, self.call, cursor=cursor)
+        names = self.chosen()
+        rows = app.vertical_rows(table, names, [])
+        titles = [
+            *((f"variable:{name}", app.heading(f"variable:{name}", name)) for name in names),
+            ("__output__", "Calcs / Output"),
+        ]
+        key = tuple(title for _, title in titles)
+        if self.widths is None or self.widths[0] != key:  # the whole call's text: steady widths
+            every = app.vertical_rows(self.whole, names, [])
+            self.widths = (
+                key,
+                [
+                    fit_width(title, [row[index + 1] for row in every])
+                    for index, (_, title) in enumerate(titles)
+                ],
+            )
+        columns: list[Column] = [
+            ("__line__", "Line", LINE_COLUMN_WIDTH),
+            *(
+                (column, title, width)
+                for (column, title), width in zip(titles, self.widths[1], strict=True)
+            ),
+        ]
+        return Drawn(columns, rows, app.call_rows(table))
+
+    def horizontal(self, cursor: int) -> Drawn | None:
+        app = self.app
+        table = trace.call_horizontal(
+            self.result,
+            self.program,
+            self.settings,
+            self.call,
+            cursor=cursor,
+            compact=app.compact_trace,
+        )
+        whole = trace.call_horizontal(
+            self.result, self.program, self.settings, self.call, compact=app.compact_trace
+        )
+        if table is None or whole is None:
+            return None
+        widths = [
+            fit_width(title, [row.cells[index] for row in whole.rows])
+            for index, title in enumerate(whole.columns)
+        ]
+        shown = app.horizontal_passes(table)
+        columns: list[Column] = [
+            ("__code__", "Code", fit_width("Code", [row.code for row in table.rows])),
+            *((f"pass:{table.columns[i]}", table.columns[i], widths[i]) for i in shown),
+        ]
+        rows = [[row.code, *(row.cells[i] for i in shown)] for row in table.rows]
+        hidden = len(table.columns) - len(shown)
+        note = f"{hidden} loop passes are hidden; drag the slider to see them." if hidden else ""
+        return Drawn(columns, rows, note=note, frozen=True)
+
+    def moved(self, cursor: int) -> None:
+        """Highlight the line of the last row reached (the `define` line before the first)."""
+        reached = [step for step in self.direct if step.index < cursor]
+        current = reached[-1].line if reached else (self.source[0][0] if self.source else 0)
+        theme = self.app.theme
+        self.code.controls = [
+            ft.Container(
+                ft.Row(
+                    [
+                        ft.Text(str(number), width=28, text_align=ft.TextAlign.RIGHT),
+                        ft.Text(text, font_family=CODE_FONT, no_wrap=True),
+                    ],
+                    spacing=8,
+                ),
+                bgcolor=theme.line_highlight if number == current else None,
+                padding=ft.Padding.symmetric(horizontal=4, vertical=1),
+            )
+            for number, text in self.source
+        ]
+        _safe_update(self.code)
+
+    # ---- its Symbols --------------------------------------------------------------------------
+
+    def build_symbols(self) -> None:
+        """A tick for each of the call's variables, with the main trace's column menu."""
+        app = self.app
+        self.move_items = []
+        layout = self.view.layout if self.view is not None else "vertical"
+        shown = set(self.chosen())
+        items: list[ft.Control] = [
+            app.column_item(
+                ft.Checkbox(
+                    label=app.item_label(f"variable:{name}", name),
+                    value=name in shown,
+                    on_change=self.toggle(name),
+                ),
+                f"variable:{name}",
+                name,
+                moves_into=self.move_items,
+                layout=layout,
+            )
+            for name in app.ordered(self.whole.variables)
+        ]
+        self.symbols.controls = items or [ft.Text("None", size=12)]
+        _safe_update(self.symbols)
+
+    def toggle(self, name: str) -> Callable[[ft.Event[ft.Checkbox]], None]:
+        def changed(event: ft.Event[ft.Checkbox]) -> None:
+            app = self.app
+            shown = set(self.chosen())
+            if bool(event.control.value):
+                shown.add(name)
+            else:
+                shown.discard(name)
+            app.call_selections[self.function] = frozenset(shown)
+            app.refresh_call_windows()  # every call of this function shows the same columns
+
+        return changed
+
+    def refresh(self) -> None:
+        self.widths = None
+        self.build_symbols()
+        if self.view is not None:
+            self.view.draw()

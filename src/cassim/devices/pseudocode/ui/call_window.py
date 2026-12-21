@@ -52,6 +52,7 @@ class CallWindow:
         self.first, self.second = first, second
         self.split = 0.42  # the first part's share of the width, side by side
         self.on_close = on_close
+        self.refresh: Callable[[], None] = lambda: None  # redraw with new headings
         # Pointer x, y and window left, top, width, height when a move or resize began.
         self.drag_from = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
         page_width = float(getattr(page, "width", 1000) or 1000)

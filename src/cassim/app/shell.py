@@ -452,12 +452,14 @@ class Shell:
 
     # ---- dialogs ------------------------------------------------------------------------------
 
-    def notice(self, title: str, message: str) -> None:
+    def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
+        """Tell the user something; `closed` runs when the dialog goes, by OK or a tap outside."""
         self.page.show_dialog(
             ft.AlertDialog(
                 title=ft.Text(title),
                 content=ft.Text(message),
                 actions=[ft.TextButton("OK", on_click=lambda _: self.page.pop_dialog())],
+                on_dismiss=(lambda _: closed()) if closed is not None else None,
             )
         )
 

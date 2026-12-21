@@ -477,7 +477,7 @@ class _Translator:
 
     def define(self, stmt: Define) -> ast.FunctionDef:
         if any(param.sig is not None for param in stmt.params):
-            raise self.fail(stmt.line, "function-valued parameter")
+            raise self.fail(stmt.line, "a function such as f(x) can't be an input")
         args = [ast.arg(self.rename(param.name)) for param in stmt.params]
         first_default = next(
             (index for index, param in enumerate(stmt.params) if param.default is not None),
