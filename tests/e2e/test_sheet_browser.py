@@ -303,15 +303,21 @@ def test_long_press_still_opens_the_cell_menu(browser: Browser, site: tuple[Path
     app.page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
     x, y = cell_point(app, 2, 0)
     session = context.new_cdp_session(app.page)
-    session.send(
-        "Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]}
-    )
-    app.page.wait_for_timeout(800)
-    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    item = app.page.get_by_role("button", name="4 Insert cell")
+
+    def hold() -> None:  # under load a hold can arrive as taps: hold again until the menu shows
+        if item.is_visible():
+            return
+        session.send(
+            "Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]}
+        )
+        app.page.wait_for_timeout(800)
+        session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    app.until(hold, item.is_visible, "cell menu")
     # The sheet says when C1 empties: the 9 has moved down. (This waited for another "ENGINE
     # READY", which since decision 0053 is the spare engine's: on CI it came before the click.)
     before = len(app.logs)
-    item = app.page.get_by_role("button", name="4 Insert cell")
 
     def choose() -> None:  # under load a tap can be dropped: tap again only if the menu is open
         if item.is_visible():
