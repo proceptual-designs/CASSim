@@ -2235,3 +2235,16 @@ def test_dragging_the_trace_pane_does_not_redraw_the_trace() -> None:
     app.trace_pane_changed()
     app.trace_pane_changed()  # still folded, dragged
     assert calls == [1]
+
+
+def test_an_example_from_the_menu_opens_in_pseudocode_approx_and_radian() -> None:
+    """Simon, 2026-12-21: every example starts in Pseudocode and Approx, whatever was showing
+    (exact Python's Fractions put students off, and Newton's grow huge)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_language("python")
+    app.set_modes("exact", "degree")
+    app.example_chosen("Numerical methods", "Polynomial + Newton", POLYNOMIAL_NEWTON)
+    assert app.language == "pseudocode"
+    assert (app.number_mode, app.angle_mode) == ("approx", "radian")
+    assert app.source() == POLYNOMIAL_NEWTON
+    assert app.number_button.content == "Approx"

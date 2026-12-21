@@ -1725,14 +1725,18 @@ class CodeApp:
         lesson's program is its own, so loading over it asks nothing."""
         if not self.tutorials.chose(("Doc", "Examples", group, label)):
             return
-        self.load_example(text, ask=self.tutorials.run is None)
+        self.load_example(text, ask=self.tutorials.run is None, fresh=True)
         self.tutorials.ran()
 
-    def load_example(self, text: str, *, ask: bool = True) -> None:
-        """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4)."""
+    def load_example(self, text: str, *, ask: bool = True, fresh: bool = False) -> None:
+        """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4).
+        `fresh` (the menu): in Pseudocode, Approx and Radian, whatever was showing (Simon,
+        2026-12-21: exact Python's Fractions put students off; Newton's grow huge)."""
         try:
             source = (
-                pseudocode_to_python(text, self.settings()) if self.language == "python" else text
+                pseudocode_to_python(text, self.settings())
+                if self.language == "python" and not fresh
+                else text
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
             self.shell.notice("Cannot load example", str(error))
@@ -1740,6 +1744,9 @@ class CodeApp:
 
         def load() -> None:
             self.set_columns()
+            if fresh:
+                self.set_language("pseudocode")
+                self.set_modes("approx", "radian")
             if self.language == "python":
                 self.set_generated_python(source)
             else:

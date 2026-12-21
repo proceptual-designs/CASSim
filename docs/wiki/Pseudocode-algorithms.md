@@ -2,7 +2,7 @@
 
 This page collects the algorithms met in VCE Maths, grouped by what they do. Each one starts with a short introduction and the algorithm in **structured English**: numbered steps, indented like the code they become, so each step can be turned into a line or two of pseudocode. There are three kinds.
 
-- **Samples** show the whole program: the pseudocode beside the Python that **Translate** writes for it, line by line. Most are in the app under **Doc ▸ Examples**: run one and step through its trace table to see it work.
+- **Samples** show the whole program: the pseudocode beside the Python that **Translate** writes for it, line by line. Most are in the app under **Doc ▸ Examples**: run one and step through its trace table to see it work. An example opens in Pseudocode, in Approx and Radian; switch to Python or another mode once it is open.
 - **Exercises** give a test case to check your program against, and a hint or starter code with gaps (`???`) to fill in. Type the starter into the Code pane, complete it, and run it.
 - **Translation exercises** give the Python and a pseudocode starter: write the pseudocode, then switch the Code pane to **Python** to compare.
 
