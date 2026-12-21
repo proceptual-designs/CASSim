@@ -93,21 +93,19 @@ def _count(number: int, one: str, many: str) -> str:
 
 
 def _symmetric(binary: list[bool], typed: list[int], spaced: set[int]) -> dict[int, int]:
-    """The gaps either side of each binary arithmetic operator: none when it was typed with
-    none either side (`x*x - 2`, `(a+b)/2`, as PEP 8 allows), else one, or none for the
-    operators in `spaced` that were typed lopsided (`**`). `typed[i]` is the gap before token
-    i; the result maps a token's index to the gap on both its sides."""
+    """The gaps either side of each binary arithmetic operator: one, as PEP 8 adapted for the
+    classroom has it (Simon, 2026-12-21: `x * x - 2`, `(a + b) / 2`), or none for a power in
+    `spaced` (`x**2`). `typed[i]` is the gap before token i; the result maps a token's index
+    to the gap on both its sides."""
     gaps: dict[int, int] = {}
     for index, is_op in enumerate(binary):
         if not is_op or index + 1 >= len(typed):
             continue
-        left, right = typed[index], typed[index + 1]
-        if left == right == 0:
-            gaps[index] = 0
-        elif left and right:
+        if index not in spaced:
             gaps[index] = 1
-        else:
-            gaps[index] = 0 if index in spaced else 1
+        else:  # a power: as typed when even (`e ** x`, `x**2`), else close
+            left, right = typed[index], typed[index + 1]
+            gaps[index] = min(left, 1) if left == right else 0
     return gaps
 
 

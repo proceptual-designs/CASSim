@@ -1356,9 +1356,11 @@ class CodeApp:
         control = self.language_switch
         try:
             translated = (
-                pseudocode_to_python(self.source(), self.settings())
+                pseudocode_to_python(self.source(), self.settings(), indent=self.indent_width)
                 if target == "python"
-                else python_to_pseudocode(self.python_translation_source())
+                else python_to_pseudocode(
+                    self.python_translation_source(), indent=self.indent_width
+                )
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
             control.selected = [self.language]
@@ -1725,14 +1727,18 @@ class CodeApp:
         lesson's program is its own, so loading over it asks nothing."""
         if not self.tutorials.chose(("Doc", "Examples", group, label)):
             return
-        self.load_example(text, ask=self.tutorials.run is None)
+        self.load_example(text, ask=self.tutorials.run is None, fresh=True)
         self.tutorials.ran()
 
-    def load_example(self, text: str, *, ask: bool = True) -> None:
-        """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4)."""
+    def load_example(self, text: str, *, ask: bool = True, fresh: bool = False) -> None:
+        """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4).
+        `fresh` (the menu): in Pseudocode, Approx and Radian, whatever was showing (Simon,
+        2026-12-21: exact Python's Fractions put students off; Newton's grow huge)."""
         try:
             source = (
-                pseudocode_to_python(text, self.settings()) if self.language == "python" else text
+                pseudocode_to_python(text, self.settings(), indent=self.indent_width)
+                if self.language == "python" and not fresh
+                else text
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
             self.shell.notice("Cannot load example", str(error))
@@ -1740,6 +1746,9 @@ class CodeApp:
 
         def load() -> None:
             self.set_columns()
+            if fresh:
+                self.set_language("pseudocode")
+                self.set_modes("approx", "radian")
             if self.language == "python":
                 self.set_generated_python(source)
             else:
@@ -1860,7 +1869,7 @@ class CodeApp:
         if self.language != "python":
             return source
         try:
-            return python_to_pseudocode(self.python_translation_source())
+            return python_to_pseudocode(self.python_translation_source(), indent=self.indent_width)
         except SyntaxError, TranslationError:
             return None
 
@@ -2372,7 +2381,7 @@ window.CASSimTypingAids = function(editor, change) {
                 expand=True,
                 alignment=ft.Alignment.TOP_CENTER,
                 bgcolor=ft.Colors.TRANSPARENT,  # the whole width takes the drag
-                tooltip="Drag to resize the columns",
+                tooltip="Resize columns",  # read by a screen reader, and the tests
             ),
             expand=True,
             mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
@@ -2604,7 +2613,7 @@ window.CASSimTypingAids = function(editor, change) {
         source = self.source()
         try:
             trace_source = (
-                python_to_pseudocode(self.python_translation_source())
+                python_to_pseudocode(self.python_translation_source(), indent=self.indent_width)
                 if self.language == "python"
                 else source
             )
@@ -2638,6 +2647,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.trace_source = trace_source
         self.result = result
         self.horizontal_full = None
+        self.open_on_step = True  # the first step after a run shows a folded trace
         self.choices = trace.vertical_choices(result, self.settings())
         constants = set(self.constant_names())
         self.selection = trace.VerticalSelection(
@@ -2668,9 +2678,20 @@ window.CASSimTypingAids = function(editor, change) {
         """Where Last puts the trace: after its last step."""
         return 0 if self.result is None else sum(s.kind != "halt" for s in self.result.steps)
 
+    def open_folded_trace(self) -> None:
+        """The first First, Back, Step or Last after a run opens a folded Trace Table: stepping
+        is for watching it. Folded again, it stays so until the next run (a phone's student
+        may want the code in view; Simon, 2026-12-21)."""
+        if not getattr(self, "open_on_step", False):
+            return
+        self.open_on_step = False
+        if self.trace_pane.collapsed:
+            self.trace_pane.toggle_collapsed()
+
     def to_start(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("First"):
             return
+        self.open_folded_trace()
         self.cursor = 0
         self.update_trace()
         self.tutorials.ran()
@@ -2678,6 +2699,7 @@ window.CASSimTypingAids = function(editor, change) {
     def to_end(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("Last"):
             return
+        self.open_folded_trace()
         self.cursor = self.last_cursor()
         self.update_trace()
         self.tutorials.ran()
@@ -2690,6 +2712,7 @@ window.CASSimTypingAids = function(editor, change) {
     def step_back(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("Back"):
             return
+        self.open_folded_trace()
         self.cursor = max((stop for stop in self.step_stops() if stop < self.cursor), default=0)
         self.update_trace()
         self.tutorials.ran()
@@ -2697,6 +2720,7 @@ window.CASSimTypingAids = function(editor, change) {
     def step_forward(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("Step"):
             return
+        self.open_folded_trace()
         stops = self.step_stops()
         self.cursor = next((stop for stop in stops if stop > self.cursor), self.cursor)
         self.update_trace()
@@ -3384,7 +3408,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.trace_note.value = (
             f"{hidden} loop passes are hidden; drag the slider to see them." if hidden else ""
         )
-        self.show_trace(self.trace_grid.build(columns, rows))
+        self.show_trace(self.trace_grid.build_frozen(columns, rows))  # Code stays in view
         return rows
 
     @staticmethod
@@ -3419,8 +3443,10 @@ window.CASSimTypingAids = function(editor, change) {
                 rows: list[object] = []
             else:
                 self.shell.notice(
-                    "Horizontal trace unavailable",
-                    "This run does not have exactly one non-nested loop.",
+                    "Horizontal trace needs one loop",
+                    "This layout gives each pass of a loop its own column, so it only works "
+                    "when the program has one loop, not inside another loop or a function. "
+                    "Showing the vertical trace instead.",
                 )
                 self.trace_mode = "vertical"
                 self.show_trace_layout()

@@ -88,6 +88,7 @@ class TraceGrid:
         # fills what the other columns leave, so the table is no wider than its pane and the
         # body's scroll bar, at the table's right edge, is in sight (Simon, 2026-12-20)
         self.room: float | None = None
+        self.frozen: ft.Column | None = None  # the kept first column, in `build_frozen`
 
     def px(self, size: float) -> float:
         return size * self.scale
@@ -154,6 +155,51 @@ class TraceGrid:
             self.grid.controls = [self.container]
         self.container.width = width
         return self.grid
+
+    def build_frozen(self, columns: list[Column], rows: list[list[str]]) -> ft.Control:
+        """The table with its first column kept in place while the rest scrolls sideways (the
+        horizontal trace's Code column, as the vertical trace keeps its header row: Simon,
+        2026-12-21). Both parts scroll up and down together; the header row scrolls with them."""
+        for key, _, default in columns:
+            if key not in self.resized:
+                self.widths[key] = self.px(default)
+        self.active_columns = [key for key, _, _ in columns]
+        self.resize_controls = {key: [] for key in self.active_columns}
+        self._look, self._rows = (), {}  # the shared grid's kept rows are not these
+        headers = [self._header(key, title) for key, title, _ in columns]
+        cells = [
+            [self._cell(key, value) for key, value in zip(self.active_columns, row, strict=True)]
+            for row in rows
+        ]
+        for index, key in enumerate(self.active_columns):
+            self.resize_controls[key] = [headers[index], *(row[index] for row in cells)]
+        first = ft.Column([headers[0], *(row[0] for row in cells)], spacing=0, tight=True)
+        rest = ft.Column(
+            [
+                ft.Row(list[ft.Control](headers[1:]), spacing=0, tight=True),
+                *(
+                    ft.Row(
+                        list[ft.Control](row[1:]), spacing=0, tight=True, height=self.px(ROW_HEIGHT)
+                    )
+                    for row in cells
+                ),
+            ],
+            spacing=0,
+            tight=True,
+        )
+        self.frozen = first
+        return ft.Column(
+            [
+                ft.Row(
+                    [first, ft.Row([rest], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)],
+                    spacing=0,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                )
+            ],
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            spacing=0,
+        )
 
     def fill_output(self) -> bool:
         """Widen Calcs / Output, unless dragged to a width, to fill the room the other
@@ -263,18 +309,24 @@ class TraceGrid:
 
     def _call_cell(self, key: str, value: str, call: int) -> ft.Container:
         """The call and a button that opens the call's own trace (FR-TRC-013)."""
+        expand = f"Expand {value.partition(' → ')[0]}"  # the call, not its value
         return ft.Container(
             ft.Row(
                 [
                     # First, so it shows even when a phone cuts the column off on the right.
-                    ft.IconButton(
-                        icon=ft.Icons.OPEN_IN_NEW,
-                        icon_size=14,
-                        width=28,
-                        height=28,
-                        padding=0,
-                        tooltip=f"Expand {value.partition(' → ')[0]}",  # the call, not its value
-                        on_click=lambda _: self.open_call(call),
+                    # A tooltip alone left a screen reader with an unnamed button.
+                    ft.Semantics(
+                        content=ft.IconButton(
+                            icon=ft.Icons.OPEN_IN_NEW,
+                            icon_size=14,
+                            width=28,
+                            height=28,
+                            padding=0,
+                            tooltip=expand,
+                            on_click=lambda _: self.open_call(call),
+                        ),
+                        label=expand,
+                        button=True,
                     ),
                     ft.Text(
                         value,
