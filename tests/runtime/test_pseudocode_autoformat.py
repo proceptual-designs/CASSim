@@ -43,7 +43,7 @@ for i from 1 to terms
   c ← a + b   // sum
   a ← b
   // the next pair
-  b ← c*2^2
+  b ← c * 2^2
 end for
 if a ≥ 3 then
   print "big", a
@@ -72,7 +72,7 @@ def test_the_indent_width_is_a_setting() -> None:
 @pytest.mark.parametrize(
     ("source", "tidy"),
     [
-        ("while x<3 do\nx<-x+1\nendwhile\n", "while x < 3 do\n  x ← x+1\nendwhile\n"),
+        ("while x<3 do\nx<-x+1\nendwhile\n", "while x < 3 do\n  x ← x + 1\nendwhile\n"),
         ("for i from 1 to 2\nprint i\nnext i\n", "for i from 1 to 2\n  print i\nnext i\n"),
         ("repeat\nx ← x - 1\nuntil x≤0\n", "repeat\n  x ← x - 1\nuntil x ≤ 0\n"),
         (

@@ -152,7 +152,7 @@ def test_typing_aid_off_in_settings_leaves_typing_alone() -> None:
 
 def test_bisection_example_starts_with_expression_function() -> None:
     # a blank line after each function block (Simon, 2026-11-30)
-    assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n\n")
+    assert BISECTION.startswith("define f(x)\n  return x * x - 2\nend\n\n")
     from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
 
     for example in (
@@ -167,7 +167,7 @@ def test_bisection_example_starts_with_expression_function() -> None:
         lines = example.splitlines()
         assert all(lines[n + 1] == "" for n, line in enumerate(lines) if line == "end")
     assert "precision ← 0.001" in BISECTION
-    assert "while b-a > precision" in BISECTION
+    assert "while b - a > precision" in BISECTION
     assert run(BISECTION, Settings()).output == ["1.41504"]
 
 
@@ -572,6 +572,20 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
     tooltips = _tooltips(window.frame)
     assert [tip for tip in tooltips if tip.startswith("Expand ")] == ["Expand f(2)"]
     assert {"Resize m column", "Move window", "Resize window", "Close"} <= set(tooltips)
+    # NFR-USE-002: a screen reader names the button too, not only the tooltip
+    labels: list[str] = []
+
+    def find_labels(control: object) -> None:
+        if isinstance(control, ft.Semantics) and control.label:
+            labels.append(control.label)
+        for name in ("content", "controls"):
+            child = getattr(control, name, None)
+            for item in child if isinstance(child, list) else [child]:
+                if isinstance(item, ft.Control):
+                    find_labels(item)
+
+    find_labels(window.frame)
+    assert "Expand f(2)" in labels
     body = window.frame.content.controls[0].controls[1].content  # ty: ignore[unresolved-attribute]
     assert isinstance(body, ft.Row)  # code beside trace on a desktop
 
@@ -2235,3 +2249,54 @@ def test_dragging_the_trace_pane_does_not_redraw_the_trace() -> None:
     app.trace_pane_changed()
     app.trace_pane_changed()  # still folded, dragged
     assert calls == [1]
+
+
+def test_an_example_from_the_menu_opens_in_pseudocode_approx_and_radian() -> None:
+    """Simon, 2026-12-21: every example starts in Pseudocode and Approx, whatever was showing
+    (exact Python's Fractions put students off, and Newton's grow huge)."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_language("python")
+    app.set_modes("exact", "degree")
+    app.example_chosen("Numerical methods", "Polynomial + Newton", POLYNOMIAL_NEWTON)
+    assert app.language == "pseudocode"
+    assert (app.number_mode, app.angle_mode) == ("approx", "radian")
+    assert app.source() == POLYNOMIAL_NEWTON
+    assert app.number_button.content == "Approx"
+
+
+def test_the_horizontal_trace_keeps_its_code_column_in_view() -> None:
+    """Simon, 2026-12-21: the Code column stays put as the passes scroll sideways, as the
+    vertical trace keeps its header row."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.result = run(EXAMPLE, Settings(), trace=True)
+    app.cursor = len(app.result.steps)
+    app.change_trace_layout("horizontal")
+    table = app.trace.controls[-1]
+    assert isinstance(table, ft.Column)
+    assert table.scroll == ft.ScrollMode.AUTO  # up and down: both parts together
+    row = table.controls[0]
+    assert isinstance(row, ft.Row)
+    first, rest = row.controls
+    assert isinstance(rest, ft.Row)
+    assert first is app.trace_grid.frozen
+    assert first.controls[0].content.controls[0].value == "Code"  # ty: ignore[unresolved-attribute]
+    assert rest.scroll == ft.ScrollMode.AUTO  # sideways: the passes only
+
+
+def test_the_first_step_after_a_run_opens_a_folded_trace_once() -> None:
+    """Simon, 2026-12-21: stepping is for watching the trace, so the first step after a run
+    opens it; folded again, it stays folded until the next run."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source(EXAMPLE)
+    app.trace_pane.toggle_collapsed()
+    asyncio.run(app.run_code(None))
+    assert app.trace_pane.collapsed  # Run leaves it folded: a long run stays quick
+    app.step_forward(None)
+    assert not app.trace_pane.collapsed
+    app.trace_pane.toggle_collapsed()
+    app.step_forward(None)
+    app.to_end(None)
+    assert app.trace_pane.collapsed
+    asyncio.run(app.run_code(None))
+    app.step_back(None)
+    assert not app.trace_pane.collapsed

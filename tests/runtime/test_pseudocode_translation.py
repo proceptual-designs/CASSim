@@ -625,3 +625,14 @@ def test_a_variable_given_a_decimal_divides_as_a_decimal() -> None:
     python = pseudocode_to_python(source, Settings(number="auto"))
     assert "print(y / 3)" in python
     assert "print(Fraction(n) / Fraction(3))" in python
+
+
+def test_the_translation_indents_as_the_indent_setting_says() -> None:
+    """Simon, 2026-12-21: Translate and Autoformat use the same indent, 2 or 4 spaces."""
+    source = (
+        "// Double x\ndefine f(x)\n  if x > 0 then\n    return 2 * x\n  end if\nend\nprint f(3)"
+    )
+    python = pseudocode_to_python(source, indent=2)
+    assert 'def f(x):\n  """Double x"""\n  if x > 0:\n    return 2 * x' in python
+    back = python_to_pseudocode(python, indent=4)
+    assert "define f(x)\n    if x > 0 then\n        return 2 × x\n    end if\nend" in back
