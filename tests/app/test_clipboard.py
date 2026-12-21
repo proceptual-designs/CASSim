@@ -55,6 +55,7 @@ def shell_with(touch: bool | None) -> tuple[Shell, Menu]:
     menu = Menu()
     shell.context_menu = menu  # ty: ignore[invalid-assignment]
     shell.bridge = None if touch is None else SimpleNamespace(touch=touch)  # ty: ignore[invalid-assignment]
+    shell.toolbar_applied = (False, False)
     return shell, menu
 
 

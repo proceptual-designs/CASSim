@@ -256,6 +256,7 @@ class Shell:
         # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
         self.close_topmost: Callable[[], bool] = lambda: False
         self.back: BackButton | None = None  # the page's Back (`cassim.app.back`), from main
+        self.toolbar_applied = (False, False)  # (wanted, touch) when `text_toolbar` last ran
         self.bridge = make_bridge(self._offers_changed)
         if self.bridge is not None:  # the spare engine follows what the page reports
             POLICY.memory = lambda: self.bridge.memory if self.bridge is not None else None
@@ -291,6 +292,9 @@ class Shell:
 
     def _offers_changed(self) -> None:
         self.changed()  # looked up when called: the device's UI sets it after the shell is made
+        touch = self.bridge is not None and self.bridge.touch
+        if touch != self.toolbar_applied[1]:  # the page reports touch after the app has opened
+            self.page.run_task(self.text_toolbar, self.toolbar_applied[0])
 
     def run_task(self, handler: Callable[..., Coroutine[Any, Any, Any]], *args: object) -> None:
         self.page.run_task(handler, *args)
@@ -383,7 +387,9 @@ class Shell:
         Paste toolbar where `wanted` (Pseudocode, Home): the browser's menu never shows over
         Flutter's fields there. The calculators keep the browser's, so their device-typed
         fields offer no Paste of their own (they paste through the device's keys)."""
-        if self.bridge is None or not self.bridge.touch:
+        touch = self.bridge is not None and self.bridge.touch
+        self.toolbar_applied = (wanted, touch)
+        if not touch:
             return
         with contextlib.suppress(RuntimeError, TimeoutError):
             if wanted:
