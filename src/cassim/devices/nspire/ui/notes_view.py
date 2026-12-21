@@ -20,7 +20,11 @@ from cassim.devices.nspire.pages.notes import ARROW, Block, Notes
 
 class NotesView:
     def __init__(
-        self, theme: Theme, on_action: Callable[[Action, str], None], scale: Callable[[], float]
+        self,
+        theme: Theme,
+        on_action: Callable[[Action, str], None],
+        scale: Callable[[], float],
+        device_keys: Callable[[], bool] = lambda: False,
     ) -> None:
         self.theme = theme
         self.on_action = on_action
@@ -31,6 +35,10 @@ class NotesView:
         self._shown: Notes | None = None
         self._ids: list[int] = []
         self._scale = 0.0
+        # Handheld and Tablet view on a touch screen: the device's keys type, as on the device,
+        # and the phone's keyboard stays down (the App sets this)
+        self.device_keys = device_keys
+        self._keys = False
 
     def _box(self, index: int, block: Block) -> ft.TextField:
         scale = self.scale()
@@ -41,6 +49,9 @@ class NotesView:
             border_color=self.theme.graph_red,
             hint_text="Math box" if block.math else ("Type a note" if index == 0 else None),
             autocorrect=False,
+            keyboard_type=ft.KeyboardType.NONE
+            if self.device_keys()
+            else (ft.KeyboardType.TEXT if block.math else ft.KeyboardType.MULTILINE),
             text_size=14 * scale,
             color=self.theme.graph_blue if block.math else self.theme.screen_text,
             cursor_color=self.theme.screen_accent,
@@ -76,7 +87,14 @@ class NotesView:
         # A new page, a block added or taken away, or text the page changed itself: draw the
         # boxes again. A box's own typing is in it already, and writing it back would move its
         # cursor under the user.
-        if notes is self._shown and ids == self._ids and not notes.pushed and scale == self._scale:
+        keys = self.device_keys()
+        if (
+            notes is self._shown
+            and ids == self._ids
+            and not notes.pushed
+            and scale == self._scale
+            and keys == self._keys
+        ):
             return
         self.boxes = [self._box(index, block) for index, block in enumerate(notes.blocks)]
         self.column.controls = [
@@ -88,4 +106,4 @@ class NotesView:
                 box.selection = ft.TextSelection(base_offset=notes.start, extent_offset=notes.end)
                 box.autofocus = notes.focused or block.math
         notes.pushed = False
-        self._shown, self._ids, self._scale = notes, ids, scale
+        self._shown, self._ids, self._scale, self._keys = notes, ids, scale, keys

@@ -21,6 +21,8 @@ ASSETS = Path(__file__).parent / "assets"
 # browser tab takes `favicon.png` from the same folder, or from the built site.
 WINDOW_ICON = "icons/cassim.ico"
 APP_ROUTE_PARTS = 2
+# Apps whose text fields take the phone's keyboard, so a long-press offers Cut, Copy and Paste
+TEXT_TOOLBAR_DEVICES = frozenset({"pseudocode"})
 
 
 @runtime_checkable
@@ -158,6 +160,7 @@ class Application:
             msg = f"{device.ui}.mount() does not expose start() and unmount()"
             raise TypeError(msg)
         self.active = mounted
+        await self.shell.text_toolbar(device_id in TEXT_TOOLBAR_DEVICES)
         # `app` chose the device; the device's own start() takes only its view options.
         await mounted.start(**{key: v for key, v in self.options.items() if key != "app"})
         self.back.menus.watch(self.page)
@@ -168,6 +171,7 @@ class Application:
             self.active = None
         self.shell.device = None
         self._forget_back()
+        await self.shell.text_toolbar(True)
         self.home = Home(self.shell, lambda item: self.page.run_task(self.open_device, item))
         await self.home.start()
         self.back.menus.watch(self.page)
