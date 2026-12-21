@@ -730,12 +730,13 @@ def _python_program(
     return Program(body, source.splitlines()), texts, trailing
 
 
-def python_to_pseudocode(source: str, syntax: Syntax = DEFAULT) -> str:
-    """Translate Python to pseudocode using the selected syntax's emit style."""
+def python_to_pseudocode(source: str, syntax: Syntax = DEFAULT, indent: int | None = None) -> str:
+    """Translate Python to pseudocode using the selected syntax's emit style; `indent`, the
+    app's Indent setting, as Autoformat's (Simon, 2026-12-21)."""
     program, texts, trailing = _python_program(source, keep_comments=True)
     # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
     marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
-    return comments.restore(print_program(program, syntax), texts, trailing, marker)
+    return comments.restore(print_program(program, syntax, indent), texts, trailing, marker)
 
 
 translate_to_pseudocode = python_to_pseudocode

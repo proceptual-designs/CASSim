@@ -2,9 +2,11 @@
 
 import ast
 import builtins
+import io
 import keyword
 import math
 import re
+import tokenize
 from dataclasses import dataclass, field, fields, is_dataclass
 
 from cassim.runtime.pseudocode import comments
@@ -731,8 +733,10 @@ def pseudocode_to_python(
     source: str | Program,
     settings: Settings | None = None,
     syntax: Syntax = DEFAULT,
+    indent: int = 4,
 ) -> str:
-    """Translate pseudocode (or its program tree) to a safe, readable Python subset."""
+    """Translate pseudocode (or its program tree) to a safe, readable Python subset, indented
+    by `indent` spaces (the app's Indent setting, as Autoformat's: Simon, 2026-12-21)."""
     program = parse(source, syntax) if isinstance(source, str) else source
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
@@ -774,7 +778,28 @@ def pseudocode_to_python(
         header.append(f"# CASSim: renamed pseudocode identifier {original!r} as {renamed!r}.")
     header.append(TRANSLATION_MARKER)
     code = "\n".join(header) + "\n" + translated
-    return code.rstrip() + "\n"
+    return _reindent(code.rstrip(), indent) + "\n"
+
+
+def _reindent(code: str, width: int) -> str:
+    """Python written with 4-space blocks, indented by `width` instead; a string's own rows
+    (a docstring's second line) are part of its value and stay as they are."""
+    if width == 4:  # noqa: PLR2004 (what unparse writes)
+        return code
+    inside: set[int] = set()
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(code).readline):
+            if token.type == tokenize.STRING:
+                inside.update(range(token.start[0] + 1, token.end[0] + 1))
+    except tokenize.TokenError, SyntaxError:
+        return code
+    rows = code.split("\n")
+    for number, row in enumerate(rows, start=1):
+        if number in inside:
+            continue
+        lead = len(row) - len(row.lstrip(" "))
+        rows[number - 1] = " " * (lead // 4 * width + lead % 4) + row[lead:]
+    return "\n".join(rows)
 
 
 translate_to_python = pseudocode_to_python

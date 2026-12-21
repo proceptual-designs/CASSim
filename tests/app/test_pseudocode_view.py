@@ -152,7 +152,7 @@ def test_typing_aid_off_in_settings_leaves_typing_alone() -> None:
 
 def test_bisection_example_starts_with_expression_function() -> None:
     # a blank line after each function block (Simon, 2026-11-30)
-    assert BISECTION.startswith("define f(x)\n  return x*x - 2\nend\n\n")
+    assert BISECTION.startswith("define f(x)\n  return x * x - 2\nend\n\n")
     from cassim.devices.pseudocode import wiki_samples as examples  # noqa: PLC0415
 
     for example in (
@@ -167,7 +167,7 @@ def test_bisection_example_starts_with_expression_function() -> None:
         lines = example.splitlines()
         assert all(lines[n + 1] == "" for n, line in enumerate(lines) if line == "end")
     assert "precision ← 0.001" in BISECTION
-    assert "while b-a > precision" in BISECTION
+    assert "while b - a > precision" in BISECTION
     assert run(BISECTION, Settings()).output == ["1.41504"]
 
 

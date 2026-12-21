@@ -1356,9 +1356,11 @@ class CodeApp:
         control = self.language_switch
         try:
             translated = (
-                pseudocode_to_python(self.source(), self.settings())
+                pseudocode_to_python(self.source(), self.settings(), indent=self.indent_width)
                 if target == "python"
-                else python_to_pseudocode(self.python_translation_source())
+                else python_to_pseudocode(
+                    self.python_translation_source(), indent=self.indent_width
+                )
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
             control.selected = [self.language]
@@ -1734,7 +1736,7 @@ class CodeApp:
         2026-12-21: exact Python's Fractions put students off; Newton's grow huge)."""
         try:
             source = (
-                pseudocode_to_python(text, self.settings())
+                pseudocode_to_python(text, self.settings(), indent=self.indent_width)
                 if self.language == "python" and not fresh
                 else text
             )
@@ -1867,7 +1869,7 @@ class CodeApp:
         if self.language != "python":
             return source
         try:
-            return python_to_pseudocode(self.python_translation_source())
+            return python_to_pseudocode(self.python_translation_source(), indent=self.indent_width)
         except SyntaxError, TranslationError:
             return None
 
@@ -2379,7 +2381,7 @@ window.CASSimTypingAids = function(editor, change) {
                 expand=True,
                 alignment=ft.Alignment.TOP_CENTER,
                 bgcolor=ft.Colors.TRANSPARENT,  # the whole width takes the drag
-                tooltip="Drag to resize the columns",
+                tooltip="Resize columns",  # read by a screen reader, and the tests
             ),
             expand=True,
             mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
@@ -2611,7 +2613,7 @@ window.CASSimTypingAids = function(editor, change) {
         source = self.source()
         try:
             trace_source = (
-                python_to_pseudocode(self.python_translation_source())
+                python_to_pseudocode(self.python_translation_source(), indent=self.indent_width)
                 if self.language == "python"
                 else source
             )

@@ -94,10 +94,15 @@ def shape(node: object, *, parens: bool = True) -> object:
 # --------------------------------------------------------------------------- the printer
 
 
-def print_program(program: Program | list[Stmt], syntax: Syntax = DEFAULT) -> str:
-    """The program written in `syntax`'s style, one statement per line, ending in a newline."""
+def print_program(
+    program: Program | list[Stmt], syntax: Syntax = DEFAULT, indent: int | None = None
+) -> str:
+    """The program written in `syntax`'s style, one statement per line, ending in a newline;
+    `indent` (the app's Indent setting) overrides the syntax file's."""
     body = program.body if isinstance(program, Program) else program
     out = Printer(syntax)
+    if indent is not None:
+        out.indent = indent
     out.block(body, 0)
     return "".join(f"{line}\n" for line in out.lines)
 
@@ -111,6 +116,7 @@ class Printer:
     def __init__(self, syntax: Syntax = DEFAULT) -> None:
         self.syn = syntax
         self.emit: dict[str, Any] = syntax.data["emit"]
+        self.indent: int = self.emit["indent"]
         self.lines: list[str] = []
         self.unicode = self.emit["symbols"] != "ascii"
         # In a case-sensitive syntax only the lower-case spellings in its tables are keywords.
@@ -161,7 +167,7 @@ class Printer:
         return self.emit[emit_key] == "always"
 
     def add(self, depth: int, text: str) -> None:
-        self.lines.append(" " * (self.emit["indent"] * depth) + text)
+        self.lines.append(" " * (self.indent * depth) + text)
 
     # ------------------------------------------------------------------ expressions
 
