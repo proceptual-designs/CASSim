@@ -2647,6 +2647,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.trace_source = trace_source
         self.result = result
         self.horizontal_full = None
+        self.open_on_step = True  # the first step after a run shows a folded trace
         self.choices = trace.vertical_choices(result, self.settings())
         constants = set(self.constant_names())
         self.selection = trace.VerticalSelection(
@@ -2677,9 +2678,20 @@ window.CASSimTypingAids = function(editor, change) {
         """Where Last puts the trace: after its last step."""
         return 0 if self.result is None else sum(s.kind != "halt" for s in self.result.steps)
 
+    def open_folded_trace(self) -> None:
+        """The first First, Back, Step or Last after a run opens a folded Trace Table: stepping
+        is for watching it. Folded again, it stays so until the next run (a phone's student
+        may want the code in view; Simon, 2026-12-21)."""
+        if not getattr(self, "open_on_step", False):
+            return
+        self.open_on_step = False
+        if self.trace_pane.collapsed:
+            self.trace_pane.toggle_collapsed()
+
     def to_start(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("First"):
             return
+        self.open_folded_trace()
         self.cursor = 0
         self.update_trace()
         self.tutorials.ran()
@@ -2687,6 +2699,7 @@ window.CASSimTypingAids = function(editor, change) {
     def to_end(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("Last"):
             return
+        self.open_folded_trace()
         self.cursor = self.last_cursor()
         self.update_trace()
         self.tutorials.ran()
@@ -2699,6 +2712,7 @@ window.CASSimTypingAids = function(editor, change) {
     def step_back(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("Back"):
             return
+        self.open_folded_trace()
         self.cursor = max((stop for stop in self.step_stops() if stop < self.cursor), default=0)
         self.update_trace()
         self.tutorials.ran()
@@ -2706,6 +2720,7 @@ window.CASSimTypingAids = function(editor, change) {
     def step_forward(self, _: ft.Event[ft.Button] | None) -> None:
         if not self.tutorials.tapped("Step"):
             return
+        self.open_folded_trace()
         stops = self.step_stops()
         self.cursor = next((stop for stop in stops if stop > self.cursor), self.cursor)
         self.update_trace()
@@ -3393,7 +3408,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.trace_note.value = (
             f"{hidden} loop passes are hidden; drag the slider to see them." if hidden else ""
         )
-        self.show_trace(self.trace_grid.build(columns, rows))
+        self.show_trace(self.trace_grid.build_frozen(columns, rows))  # Code stays in view
         return rows
 
     @staticmethod
