@@ -33,7 +33,6 @@ from cassim.devices.pseudocode.ui.app import (
     EDITOR_SIDE_PADDING,
     EDITOR_TOP,
     LINE_COLUMN_WIDTH,
-    OUTPUT_COLUMN_WIDTH,
     ROW_HEIGHT,
     SPLITTER_STEP,
     TOOLBAR_SPAN,
@@ -50,7 +49,12 @@ from cassim.devices.pseudocode.ui.app import (
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
-from cassim.devices.pseudocode.ui.trace_grid import CONDITION_COLUMN_WIDTH, fit_width
+from cassim.devices.pseudocode.ui.trace_grid import (
+    CONDITION_COLUMN_WIDTH,
+    OUTPUT_COLUMN_WIDTH,
+    fit_width,
+)
+from cassim.devices.pseudocode.ui.trace_view import TraceView
 from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
@@ -634,6 +638,137 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
     assert app.call_windows == []
 
 
+SUM_TWICE = """\
+define sum_to(n)
+  total ← 0
+  for k from 1 to n
+    total ← total + k
+  end for
+  return total
+end
+print sum_to(2)
+print sum_to(3)
+"""
+
+
+def sum_window_app() -> CodeApp:
+    shell = DummyShell()
+    shell.page = SimpleNamespace(overlay=[], update=lambda: None, width=1100, height=760)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.trace_source = SUM_TWICE
+    app.result = run(SUM_TWICE, Settings())
+    app.cursor = len(app.result.steps)
+    return app
+
+
+def calls_of(app: CodeApp) -> list[int]:
+    assert app.result is not None
+    return [s.index for s in app.result.steps if s.kind == "call" and s.depth == 0]
+
+
+def test_a_call_window_has_the_main_traces_controls() -> None:
+    """FR-TRC-013 (Simon, 2026-12-21): First, Back, Step, Last, a slider with the step count,
+    and Vertical | Horizontal, over the call's own steps."""
+    app = sum_window_app()
+    app.show_call(calls_of(app)[1])  # sum_to(3)
+    window = app.call_windows[-1]
+    shown = texts(window.frame)
+    assert [str(b.content) for b in _buttons(window.frame)][:4] == ["First", "Back", "Step", "Last"]
+    switches = [c for c in _controls(window.frame) if isinstance(c, ft.SegmentedButton)]
+    assert [[seg.label for seg in c.segments] for c in switches] == [["Vertical", "Horizontal"]]
+    assert "Symbols" in shown
+    sliders = [c for c in _controls(window.frame) if isinstance(c, ft.Slider)]
+    assert len(sliders) == 1
+    # total ← 0, the loop's 3 passes (k and total: 6 rows), then return: 8 steps, all reached
+    assert "8 / 8 steps" in shown
+    view = window_view(app)
+    view.first()
+    assert "0 / 8 steps" in texts(window.frame)
+    assert highlighted(window) == ["1", "define sum_to(n)"]
+    view.step()
+    view.step()
+    assert "2 / 8 steps" in texts(window.frame)
+    assert highlighted(window) == ["3", "  for k from 1 to n"]
+    view.back()
+    assert "1 / 8 steps" in texts(window.frame)
+    view.last()
+    assert "8 / 8 steps" in texts(window.frame)
+
+
+def test_a_call_window_lays_out_its_loop_horizontally() -> None:
+    app = sum_window_app()
+    app.show_call(calls_of(app)[1])
+    view = window_view(app)
+    view.set_layout("horizontal")
+    shown = texts(app.call_windows[-1].frame)
+    assert view.layout == "horizontal"
+    assert {"Code", "Init", "Loop 1", "Loop 2", "Loop 3"} <= set(shown)
+    assert "total ← 6" in shown
+    assert cast(DummyShell, app.shell).notices == []
+
+
+def test_a_call_without_one_loop_falls_back_to_vertical_with_a_notice() -> None:
+    app = call_window_app()
+    app.show_call(1)
+    view = window_view(app)
+    view.set_layout("horizontal")
+    assert view.layout == "vertical"
+    assert view.switch.selected == ["vertical"]
+    title, message = cast(DummyShell, app.shell).notices[-1]
+    assert title == "Horizontal trace needs one loop"
+    assert "the function runs one loop" in message
+
+
+def test_a_call_windows_symbols_are_shared_by_every_call_of_the_function() -> None:
+    app = sum_window_app()
+    first, second = calls_of(app)
+    app.show_call(first)
+    app.show_call(second)
+    assert all("total" in texts(window.frame) for window in app.call_windows)
+    box = next(
+        c
+        for c in _controls(app.call_windows[0].frame)
+        if isinstance(c, ft.Checkbox) and c.label == "total"
+    )
+    cast(Any, box.on_change)(SimpleNamespace(control=SimpleNamespace(value=False)))
+    for window in app.call_windows:
+        headings = texts(window.frame)
+        assert "k" in headings
+        assert "total" not in headings  # no longer a column, in either call's window
+        ticks = {c.label: c.value for c in _controls(window.frame) if isinstance(c, ft.Checkbox)}
+        assert ticks == {"total": False, "k": True}
+
+
+def test_a_renamed_column_shows_in_a_call_window() -> None:
+    app = sum_window_app()
+    app.show_call(calls_of(app)[0])
+    app.column_labels["variable:total"] = "Sum"
+    app.columns_changed()
+    assert "Sum" in texts(app.call_windows[-1].frame)
+
+
+def window_view(app: CodeApp) -> TraceView:
+    window = app.call_windows[-1]
+    found = [c for c in _controls(window.frame) if isinstance(c, ft.Slider)]
+    assert found
+    view = getattr(window.refresh, "__self__", None)
+    assert view is not None
+    assert view.view is not None
+    return view.view
+
+
+def _controls(control: object) -> list[ft.Control]:
+    found: list[ft.Control] = []
+    if isinstance(control, ft.Control):
+        found.append(control)
+    for name in ("content", "controls", "title"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child]:
+            if isinstance(item, ft.Control):
+                found.extend(_controls(item))
+    return found
+
+
 def test_a_call_window_stacks_code_over_trace_on_a_phone() -> None:
     app = call_window_app(width=390)
     app.show_call(1)
@@ -697,7 +832,7 @@ def test_a_call_window_moves_and_resizes_within_the_page() -> None:
 def test_a_call_window_opened_from_another_is_offset() -> None:
     app = call_window_app()
     app.show_call(1)
-    app.show_call(3)  # f(2), called inside f(1)
+    app.show_call(4)  # f(2), called inside f(1)
     first, second = app.call_windows
     assert (second.left, second.top) == (first.left + 24, first.top + 24)
     assert app.page.overlay == [first.host, second.host]
