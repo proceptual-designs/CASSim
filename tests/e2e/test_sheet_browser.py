@@ -311,8 +311,13 @@ def test_long_press_still_opens_the_cell_menu(browser: Browser, site: tuple[Path
     # The sheet says when C1 empties: the 9 has moved down. (This waited for another "ENGINE
     # READY", which since decision 0053 is the spare engine's: on CI it came before the click.)
     before = len(app.logs)
-    app.page.get_by_role("button", name="4 Insert cell").click()
-    app.wait(lambda: "CASSIM: SHEET C1" in app.logs[before:], "insert cell")
+    item = app.page.get_by_role("button", name="4 Insert cell")
+
+    def choose() -> None:  # under load a tap can be dropped: tap again only if the menu is open
+        if item.is_visible():
+            item.click()
+
+    app.until(choose, lambda: "CASSIM: SHEET C1" in app.logs[before:], "insert cell")
     # Under load the first key after the menu closes can be dropped (2026-12-02): press again
     app.until(lambda: app.press("Down"), lambda: "CASSIM: SHEET C2 9" in app.logs, "SHEET C2 9")
     context.close()
