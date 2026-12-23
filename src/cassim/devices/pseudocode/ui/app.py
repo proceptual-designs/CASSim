@@ -84,6 +84,7 @@ from cassim.devices.pseudocode.ui.trace_view import (
     TRACE_ROW_WINDOW,
     Drawn,
     TraceView,
+    spring_back,
 )
 from cassim.devices.pseudocode.ui.trace_view import control_style as _control_style
 from cassim.devices.pseudocode.ui.trace_view import safe_update as _safe_update
@@ -702,8 +703,9 @@ class CodeApp:
         # (result, the whole horizontal table): column widths fit the whole run's text
         self.horizontal_full: tuple[object, trace.HorizontalTable | None] | None = None
         self.call_windows: list[CallWindow] = []  # open call windows, newest last
-        # the variables each function's call windows show (all until one is unticked)
-        self.call_selections: dict[str, frozenset[str]] = {}
+        # the variables unticked in each function's call windows; any other shows, so one that
+        # only another call sets is never hidden by this one's ticks
+        self.call_hidden: dict[str, frozenset[str]] = {}
         self.trace_widths = self.trace_grid.widths  # kept when the table is redrawn
         self.symbol_widths = [150.0, 150.0, 150.0]
         self.symbol_columns: list[ft.Container] = []
@@ -1522,7 +1524,8 @@ class CodeApp:
         if wanted == self.trace_mode:
             return
         if not self.tutorials.tapped("Trace"):
-            self.show_trace_layout()  # a lesson waits for something else: as it was
+            # a lesson waits for something else: as it was
+            spring_back(self.trace_layout, wanted, self.trace_mode)
             return
         self.change_trace_layout(wanted)
         self.tutorials.ran()
@@ -1645,14 +1648,8 @@ class CodeApp:
 
     def undo_switch(self, tapped: str) -> None:
         """Put the Pseudocode | Python switch back on the code's language after a failed
-        translation. The switch moved itself in the browser, but here it never changed, so
-        setting the same value sends nothing: send the tapped choice, then the real one
-        (Simon, 2026-12-21)."""
-        control = self.language_switch
-        control.selected = [tapped]
-        _safe_update(control)
-        control.selected = [self.language]
-        _safe_update(control)
+        translation."""
+        spring_back(self.language_switch, tapped, self.language)
 
     def set_language(self, target: str) -> None:
         """Show `target` as the language without translating the text (a saved program names
@@ -1781,6 +1778,7 @@ class CodeApp:
         self.current_source = text
         self.trace_source = text
         self.result = None
+        self.call_hidden.clear()  # another program's functions are not these
         self.cursor = 0
         self.selection = trace.VerticalSelection()
         self.choices = trace.VerticalSelection()
@@ -2911,18 +2909,19 @@ window.CASSimTypingAids = function(editor, change) {
     def heading(self, column: str, name: str) -> str:
         return self.column_labels.get(column, name)
 
-    def column_item(
+    def column_item(  # noqa: PLR0913
         self,
         control: ft.Control,
         column: str,
         name: str,
         *,
         moves_into: list[ft.PopupMenuItem] | None = None,
+        among: list[str] | None = None,
         layout: str | None = None,
     ) -> ft.Control:
         """A Variables-area item with its column's menu: rename it, and move a variable's column
         (Simon, 2026-12-20: the loop variable first, say). A call's window keeps its own move
-        items (`moves_into`), shown or hidden by its own `layout`."""
+        items (`moves_into`), among its own variables, shown or hidden by its own `layout`."""
         items = [
             ft.PopupMenuItem(content="Rename column…", on_click=lambda _: self.rename(column, name))
         ]
@@ -2930,7 +2929,7 @@ window.CASSimTypingAids = function(editor, change) {
             moves = [
                 ft.PopupMenuItem(
                     content=label,
-                    on_click=lambda _, step=step: self.move(name, step),
+                    on_click=lambda _, step=step: self.move(name, step, among),
                     visible=(layout or self.trace_mode) != "horizontal",
                 )
                 for label, step in (("Move to first", None), ("Move left", -1), ("Move right", 1))
@@ -2950,15 +2949,19 @@ window.CASSimTypingAids = function(editor, change) {
         heading = self.heading(column, name)
         return name if heading == name else f"{name} ({heading})"
 
-    def move(self, name: str, step: int | None) -> None:
-        """A variable's column to the first place, or one place left or right."""
-        order = self.ordered(self.choices.variables)
+    def move(self, name: str, step: int | None, among: list[str] | None = None) -> None:
+        """A variable's column to the first place, or one place left or right, `among` a call's
+        variables or the program's. One order serves both: the names moved keep the places they
+        had between them, so the other names' order does not change."""
+        order = self.ordered(self.choices.variables if among is None else among)
         if name not in order:
             return
         index = order.index(name)
         order.remove(name)
         order.insert(0 if step is None else max(0, min(len(order), index + step)), name)
-        self.column_order = tuple(order)
+        known = dict.fromkeys([*self.column_order, *self.ordered(self.choices.variables), *order])
+        moved = iter(order)
+        self.column_order = tuple(next(moved) if n in order else n for n in known)
         self.columns_changed()
 
     def rename(self, column: str, name: str) -> None:
@@ -3164,9 +3167,7 @@ window.CASSimTypingAids = function(editor, change) {
         inside it open the same way (FR-TRC-013; Simon, 2026-12-21)."""
         if self.result is None:
             return
-        source = CallTrace(self, call)
-        if not source.stops():
-            return
+        source = CallTrace(self, call)  # a call that failed on its first line has no steps
         grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
         grid.scale = self.text_scale
         grid.edge = self.theme.chip_edge
@@ -3601,6 +3602,10 @@ CALL_UNAVAILABLE = (
 )
 
 
+SYMBOLS_ROWS = 3  # a call window's Symbols shows this many variables, then scrolls
+SYMBOLS_HEIGHT = 140.0  # part of a fourth row shows, so it is seen to scroll
+
+
 class CallTrace:
     """One function call, for its window's `TraceView`: the lines run directly inside it, the
     cursors Step stops at (a call made inside it is one step), its tables and its code. Its
@@ -3628,7 +3633,7 @@ class CallTrace:
         self.end = last + 1
         self.source = trace.function_source(self.program, self.function)
         self.code = ft.Column(scroll=ft.ScrollMode.AUTO, spacing=0)
-        self.symbols = ft.Column(spacing=2, tight=True)
+        self.symbols = ft.Column(spacing=2, tight=True, scroll=ft.ScrollMode.AUTO)
         self.move_items: list[ft.PopupMenuItem] = []
         self.view: TraceView | None = None
         self.widths: tuple[tuple[str, ...], list[float]] | None = None
@@ -3646,9 +3651,8 @@ class CallTrace:
 
     def chosen(self) -> list[str]:
         """The variables shown, in the main trace's order."""
-        shown = self.app.call_selections.get(self.function)
-        names = self.app.ordered(self.whole.variables)
-        return [name for name in names if shown is None or name in shown]
+        hidden = self.app.call_hidden.get(self.function, frozenset())
+        return [name for name in self.app.ordered(self.whole.variables) if name not in hidden]
 
     def table(self, cursor: int, layout: str) -> Drawn | None:
         for item in self.move_items:  # moving columns is for the vertical layout
@@ -3750,22 +3754,23 @@ class CallTrace:
                 f"variable:{name}",
                 name,
                 moves_into=self.move_items,
+                among=self.whole.variables,
                 layout=layout,
             )
             for name in app.ordered(self.whole.variables)
         ]
         self.symbols.controls = items or [ft.Text("None", size=12)]
+        # a long list scrolls, so the table below it keeps its room (a phone's window is short)
+        self.symbols.height = SYMBOLS_HEIGHT if len(items) > SYMBOLS_ROWS else None
         _safe_update(self.symbols)
 
     def toggle(self, name: str) -> Callable[[ft.Event[ft.Checkbox]], None]:
         def changed(event: ft.Event[ft.Checkbox]) -> None:
             app = self.app
-            shown = set(self.chosen())
-            if bool(event.control.value):
-                shown.add(name)
-            else:
-                shown.discard(name)
-            app.call_selections[self.function] = frozenset(shown)
+            hidden = app.call_hidden.get(self.function, frozenset())
+            app.call_hidden[self.function] = (
+                hidden - {name} if bool(event.control.value) else hidden | {name}
+            )
             app.refresh_call_windows()  # every call of this function shows the same columns
 
         return changed
