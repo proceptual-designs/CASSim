@@ -551,6 +551,32 @@ def _bound_names(module: ast.Module) -> set[str]:
     return found
 
 
+def _shadowing_renames(
+    module: ast.Module, bound: set[str], renames: dict[str, str]
+) -> dict[str, str]:
+    """New names for variables that would hide a built-in the translation calls. Python's
+    `re = z.real` would become `re ← re(z)`, and every later `re(w)` a product with `re`."""
+    called: set[str] = set()
+    for node in ast.walk(module):
+        if isinstance(node, ast.Attribute) and node.attr in _PARTS:
+            called.add(_PARTS[node.attr])
+        elif isinstance(node, ast.Attribute) and node.attr == "conjugate":
+            called.add("conj")
+        elif isinstance(node, ast.Name) and node.id in _FUNCTIONS and node.id not in bound:
+            called.add(_FUNCTIONS[node.id])
+    taken = {node.id for node in ast.walk(module) if isinstance(node, ast.Name)}
+    taken |= bound | set(renames.values())
+    found: dict[str, str] = {}
+    for name in sorted(bound):
+        if renames.get(name, name) in called:
+            new = f"{renames.get(name, name)}_"
+            while new in taken:
+                new += "_"
+            taken.add(new)
+            found[name] = new
+    return found
+
+
 def _python_names(body: list[ast.stmt], *, skip: ast.AST) -> set[str]:
     """Every name used in `body`, leaving out the subtree `skip`."""
     found: set[str] = set()
@@ -737,6 +763,7 @@ def _python_program(
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     translator.bound = _bound_names(module)
+    renames.update(_shadowing_renames(module, translator.bound, renames))
     texts: list[str | None] = []
     trailing: list[int] = []
     if keep_comments:

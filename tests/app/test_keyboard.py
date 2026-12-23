@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import cast
 
 import flet as ft
@@ -175,3 +176,72 @@ def test_a_held_keypad_arrow_still_repeats_after_a_theme_change(name: str) -> No
     app.apply_theme(Appearance(name))
     assert app.keypad is not before  # a new keypad, in the new colours
     assert app.keypad.on_arrow_hold == app.hold_keypad_arrow
+
+
+def test_leaving_the_window_forgets_the_arrow_that_was_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The release is lost with the window's focus. The press it left behind vouched for a later
+    tap the listener did not hear, and the cursor ran on. A press counts once only, too."""
+    app, page = handheld_app()
+    monkeypatch.setattr(app, "refresh", lambda: None)
+    monkeypatch.setattr(app_module, "REPEAT_DELAY", 0.01)
+    monkeypatch.setattr(app_module, "repeat_interval", lambda _: 0.01)
+    calculator = calculator_on(app.state.document.current)
+    calculator.editor.insert_text("123456789")
+
+    def left() -> ft.KeyboardEvent:
+        return ft.KeyboardEvent(
+            "keyboard_event", cast("ft.Page", page), "Arrow Left", False, False, False, False
+        )
+
+    async def tap_unheard() -> None:
+        before = calculator.editor.pos
+        await app.on_key(left())
+        await asyncio.wait_for(asyncio.create_task(page.tasks.pop()), 1)
+        assert calculator.editor.pos == before - 1
+
+    async def go() -> None:
+        app.keyboard_down("Arrow Left")
+        app.on_lifecycle(cast("ft.AppLifecycleStateChangeEvent", inactive))
+        assert app.arrow_heard is None
+        await tap_unheard()
+        app.on_lifecycle(cast("ft.AppLifecycleStateChangeEvent", inactive))
+        assert not app.releases_unheard
+        app.keyboard_down("Arrow Left")  # held, and its release lost
+        await app.on_key(left())
+        task = asyncio.create_task(page.tasks.pop())
+        await asyncio.sleep(0.03)
+        app.arrow_event = None  # another key ended the repeats
+        await task
+        await tap_unheard()
+
+    inactive = SimpleNamespace(state=ft.AppLifecycleState.INACTIVE)
+    asyncio.run(go())
+
+
+def test_a_held_arrow_does_not_pile_up_while_the_engine_works(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With releases unheard the keyboard's own repeats move the cursor; while the engine works
+    they were all kept, and the cursor ran on long after the key was let go."""
+    app, page = handheld_app()
+    monkeypatch.setattr(app, "refresh", lambda: None)
+    clock = [100.0]
+    monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
+    app.releases_unheard = True
+    app.starting = True  # busy: as while the engine works
+
+    def press(after: float) -> None:
+        clock[0] += after
+        event = ft.KeyboardEvent(
+            "keyboard_event", cast("ft.Page", page), "Arrow Left", False, False, False, False
+        )
+        asyncio.run(app.on_key(event))
+
+    press(1.0)
+    for _ in range(30):
+        press(0.033)
+    assert len(app.typeahead) == 1
+    press(0.3)  # a second tap is kept
+    assert len(app.typeahead) == 2

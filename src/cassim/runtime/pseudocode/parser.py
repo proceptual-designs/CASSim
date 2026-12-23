@@ -101,6 +101,13 @@ class Parser:
             tok = self.t[min(self.i, len(self.t) - 1)]
         return PseudocodeSyntaxError(message, tok.line if tok else 0, tok.col if tok else 0)
 
+    def bound_name(self, tok: Token) -> str:
+        """The name a loop, a parameter or a definition gives a value to: never a constant,
+        which would keep its own value and ignore the one given."""
+        if tok.text in _EXPLICIT_CONSTANTS:
+            raise self.error(f"{tok.text} is a constant and cannot be a variable", tok)
+        return tok.text
+
     def kw(self, text: str) -> str:
         return self.syn.kw(text)
 
@@ -323,11 +330,11 @@ class Parser:
     def parse_simple(self, line: Line) -> Stmt:
         if self._is_func_assign():
             self.note(self.syn.func_assign, line.no, "defining a function by assignment")
-            name = self.take().text
+            name = self.bound_name(self.take())
             self.expect_op("(")
             params: list[str] = []
             while not self.at_op(")"):
-                params.append(self.take().text)
+                params.append(self.bound_name(self.take()))
                 if self.at_op(","):
                     self.take()
             self.expect_op(")")
@@ -374,6 +381,8 @@ class Parser:
     def _target(self, expr: Expr) -> Name | Index:
         if isinstance(expr, Name | Index):
             return expr
+        if isinstance(expr, Constant):
+            raise self.error(f"{expr.name} is a constant and cannot be a variable")
         raise self.error("the left of ← must be a variable")
 
     def parse_return(self, line: Line) -> Stmt:
@@ -458,7 +467,7 @@ class Parser:
         self.pos += 1
         body = self.parse_block("define", line)
         self.close_block("define", line)
-        return Define(name.text, tuple(params), body, line.no)
+        return Define(self.bound_name(name), tuple(params), body, line.no)
 
     def _parse_param(self) -> Param:
         pname = self.take()
@@ -467,17 +476,17 @@ class Parser:
         sig = None
         if self.at_op("("):
             self.take()
-            names = [self.take().text]
+            names = [self.bound_name(self.take())]
             while self.at_op(","):
                 self.take()
-                names.append(self.take().text)
+                names.append(self.bound_name(self.take()))
             self.expect_op(")")
             sig = tuple(names)
         default = None
         if self.at_op("="):
             self.note(self.syn.default_params, self.take().line, "a default parameter value")
             default = self.parse_or()
-        return Param(pname.text, sig, default)
+        return Param(self.bound_name(pname), sig, default)
 
     def parse_if(self, line: Line) -> Stmt:
         branches: list[tuple[Expr, list[Stmt], int]] = []
@@ -534,7 +543,7 @@ class Parser:
     def parse_for(self, line: Line) -> Stmt:
         self.i = 1
         each = self.skip_word("each")
-        var = self.take().text
+        var = self.bound_name(self.take())
         if each or self.at_word("in"):  # `for each c in list`, or Python's `for c in list`
             self.expect_word("in")
             iterable = self.parse_or()

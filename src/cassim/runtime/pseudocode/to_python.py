@@ -10,6 +10,7 @@ import tokenize
 from dataclasses import dataclass, field, fields, is_dataclass
 
 from cassim.runtime.pseudocode import comments
+from cassim.runtime.pseudocode.interp import BUILTINS
 from cassim.runtime.pseudocode.parser import parse
 from cassim.runtime.pseudocode.settings import Settings
 from cassim.runtime.pseudocode.syntax import DEFAULT, Syntax
@@ -102,6 +103,10 @@ class _Translator:
     comments_before: dict[int, list[int]] = field(default_factory=dict)
     # Names the program assigns somewhere: there `pi` or `e` is a variable, not a constant.
     bound: set[str] = field(default_factory=set)
+    # Variables with a built-in function's name (`re ← re(z)`), and the calls that still mean
+    # the function, made before the variable has a value.
+    shadowing: set[str] = field(default_factory=set)
+    early_calls: set[int] = field(default_factory=set)
     real_names: set[str] = field(default_factory=set)  # variables ever given a decimal
     # The Complex domain, or a program that writes a complex number: roots, logs and `exp`
     # come from cmath, and a division is a Fraction only between plain numbers.
@@ -147,7 +152,14 @@ class _Translator:
     def call(self, expr: Call) -> ast.expr:
         name = self.rename(expr.name)
         args = [self.expression(a) for a in expr.args]
-        if self.built_in(expr.name):
+        early = expr.name in self.shadowing and id(expr) in self.early_calls
+        if expr.name in self.shadowing and not early:
+            raise self.fail(
+                expr.line, f"{expr.name}()", f"{expr.name} is also a variable: rename the variable"
+            )
+        if early:
+            name = expr.name
+        if early or self.built_in(expr.name):
             if expr.name in _PARTS and len(args) == 1:
                 return ast.Attribute(args[0], _PARTS[expr.name], ast.Load())
             if expr.name == "conj" and len(args) == 1:
@@ -734,6 +746,54 @@ def _bound_names(body: list[Stmt]) -> set[str]:
     return found
 
 
+def _variables(body: list[Stmt]) -> set[str]:
+    """The names a program gives values to outside its functions: not functions, parameters."""
+    found: set[str] = set()
+    functions: set[str] = set()
+    for node in _walk(body):
+        match node:
+            case Assign(target=Name(name=name)) | Input(target=Name(name=name)):
+                found.add(name)
+            case For(var=name) | ForEach(var=name):
+                found.add(name)
+            case FuncAssign(name=name, params=params):
+                functions.update((name, *params))
+            case Define(name=name, params=params):
+                functions.update((name, *(p.name for p in params)))
+    return found - functions
+
+
+def _early_calls(body: list[Stmt], valued: set[str]) -> set[int]:
+    """The calls (by id) in `body` whose name has surely no value yet, given the names that may
+    have one. A loop's own names may have one from its last pass, and a function may be called
+    after any of the program's."""
+    found: set[int] = set()
+
+    def calls(node: object, hidden: set[str]) -> None:
+        found.update(
+            id(call) for call in _walk(node) if isinstance(call, Call) and call.name not in hidden
+        )
+
+    valued = set(valued)
+    outside = _variables([s for s in body if not isinstance(s, Define)])
+    for stmt in body:
+        match stmt:
+            case If(branches=branches, orelse=orelse):
+                for condition, nested, _ in branches:
+                    calls(condition, valued)
+                    found |= _early_calls(nested, valued)
+                found |= _early_calls(orelse or [], valued)
+            case Define(body=nested):
+                found |= _early_calls(nested, valued | outside)
+            case For() | ForEach() | While() | RepeatTimes() | RepeatUntil():
+                calls(stmt, valued | _bound_names([stmt]))
+            case _:
+                calls(stmt, valued)
+        if not isinstance(stmt, Define):
+            valued |= _bound_names([stmt])
+    return found
+
+
 def _constants_in(node: object) -> set[str]:
     """The math names of the explicit constants (π, ⅇ) in a tree."""
     found: set[str] = set()
@@ -792,6 +852,9 @@ def pseudocode_to_python(
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     translator.bound = _bound_names(program.body)
+    translator.shadowing = _variables(program.body) & BUILTINS.keys()
+    if translator.shadowing:
+        translator.early_calls = _early_calls(program.body, set())
     if any(
         isinstance(node, Name) and node.name == "i"
         for index in _walk(program.body)

@@ -1544,6 +1544,33 @@ def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> Non
     assert "Angle" not in words
 
 
+@pytest.mark.parametrize("button", ["cycle_number", "toggle_angle", "toggle_domain"])
+def test_a_mode_change_is_kept_at_once_and_marks_the_program_changed(button: str) -> None:
+    """FR-SET-003: chosen last and then reloaded, the mode was lost, and no `*` showed."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    named: list[bool] = []
+    app.show_name = lambda: named.append(app.saved.dirty())  # ty: ignore[invalid-assignment]
+    getattr(app, button)(None)
+    assert named == [True]
+
+
+def test_run_can_be_pressed_again_after_a_fault_in_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+
+    def fault(*_: object, **__: object) -> None:
+        raise ValueError("a fault")
+
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.app.run", fault)
+    with pytest.raises(ValueError, match="a fault"):
+        asyncio.run(app._run_code())
+    assert not app.running
+    assert not app.run_button.disabled
+    assert not app.stop_button.visible
+
+
 def test_real_or_complex_is_kept_only_when_complex_and_starts_real() -> None:
     """FR-SET-003: Real by default; a program saved before the choice existed is unchanged."""
     app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
@@ -1739,7 +1766,7 @@ def _right_column_offset(app: CodeApp) -> float:
     return offset
 
 
-@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (930, 430)])
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     width: int, height: int, scale: float
@@ -1751,11 +1778,19 @@ def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     assert _run_group_offset(app) == right
     assert app.left_host is not None
     assert right == right_column_left(app.left_host.width or 0, splitter=False)
-    assert right >= TOOLBAR_SPAN + 8  # clear of √π
+    assert right >= TOOLBAR_SPAN + 8  # clear of Real or Complex
 
     app.page.width = width + 60  # a resize keeps it lined up
     app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
     assert _run_group_offset(app) == _right_column_offset(app)
+
+
+def test_run_follows_the_top_bar_on_a_narrow_phone_on_its_side() -> None:
+    """800 px wide, Complex would reach 18 px past the right column's left edge."""
+    app = sized_app(800, 360)
+    body_of(app)
+    assert app.toolbar_lead is None
+    assert app.toolbar.controls[-1] is app.run_row
 
 
 def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
