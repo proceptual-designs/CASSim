@@ -525,6 +525,111 @@ def test_horizontal_table_does_not_skip_passes_that_have_not_happened() -> None:
     assert by_code["a ← c"] == ["", "a ← −3/2", "", ""]
 
 
+SUM_TO = """\
+define sum_to(n)
+  total ← 0
+  for k from 1 to n
+    total ← total + k
+  end for
+  return total
+end
+print sum_to(2)
+print sum_to(3)
+"""
+
+
+def test_a_call_has_its_own_horizontal_table() -> None:
+    """FR-TRC-013 (Simon, 2026-12-21): two calls make the run two loops, so the whole run has
+    no horizontal layout, but each call's window has one for the loop it runs."""
+    settings = Settings()
+    program = parse(SUM_TO)
+    result = Interpreter(program, settings).run()
+    assert trace.horizontal(result, program, settings) is None
+    calls = [s.index for s in result.steps if s.kind == "call" and s.depth == 0]
+    assert len(calls) == 2
+
+    table = trace.call_horizontal(result, program, settings, calls[1])
+
+    assert table is not None
+    assert table.columns == ["Init", "Loop 1", "Loop 2", "Loop 3"]
+    by_code = {row.code: row.cells for row in table.rows}
+    assert by_code["define sum_to(n)"][0] == "sum_to(3) → 6; n ← 3"  # the call starts it
+    assert by_code["total ← 0"][0] == "total ← 0"
+    assert by_code["total ← total + k"][1:] == ["total ← 1", "total ← 3", "total ← 6"]
+    assert by_code["return total"][3]  # after the loop: its last column
+    part = trace.call_horizontal(result, program, settings, calls[1], cursor=calls[1] + 4)
+    assert part is not None
+    assert {row.code: row.cells for row in part.rows}["total ← total + k"] == [
+        "", "total ← 1", "", ""
+    ]  # fmt: skip
+
+
+def call_cells(source: str, number: int) -> tuple[list[str], dict[str, list[str]]]:
+    """The horizontal table of the `number`th call in the run: its columns, and each row's cells."""
+    settings = Settings()
+    program = parse(source)
+    result = Interpreter(program, settings).run()
+    calls = [s.index for s in result.steps if s.kind == "call"]
+    table = trace.call_horizontal(result, program, settings, calls[number])
+    assert table is not None
+    return table.columns, {row.code: row.cells for row in table.rows}
+
+
+SUM_FUNCTION = SUM_TO.partition("print")[0]
+
+
+def test_a_call_made_in_a_loop_has_only_its_own_passes() -> None:
+    """The caller's loop and pass number are not the function's."""
+    columns, rows = call_cells(SUM_FUNCTION + "for i from 1 to 5\n  print sum_to(2)\nend for\n", 4)
+    assert columns == ["Init", "Loop 1", "Loop 2"]
+    assert rows["define sum_to(n)"] == ["sum_to(2) → 3; n ← 2", "", ""]
+    assert rows["total ← 0"] == ["total ← 0", "", ""]
+
+
+@pytest.mark.parametrize(
+    ("loop", "end", "passes"),
+    [("while n > 1", "end while", 3), ("repeat", "until n ≤ 1", 2)],
+)
+def test_a_call_with_a_condition_loop_has_a_horizontal_table(
+    loop: str, end: str, passes: int
+) -> None:
+    source = f"define f(n)\n  {loop}\n    n ← n - 1\n  {end}\n  return n\nend\nprint f(3)\n"
+    columns, rows = call_cells(source, 0)
+    assert columns == ["Init", *(f"Loop {n}" for n in range(1, passes + 1))]
+    assert rows["n ← n - 1"][1:3] == ["n ← 2", "n ← 1"]
+
+
+def test_a_call_that_starts_with_another_call_shows_its_own_lines() -> None:
+    source = (
+        "define h(x)\n  return x + 1\nend\n"
+        "define g(n)\n  t ← h(n)\n  for k from 1 to 2\n    t ← t + k\n  end for\n  return t\nend\n"
+        "print g(3)\n"
+    )
+    _, rows = call_cells(source, 0)
+    assert rows["define g(n)"][0] == "g(3) → 7; n ← 3"
+    assert rows["t ← h(n)"][0] == "t ← 4"
+    assert rows["t ← t + k"][1:] == ["t ← 5", "t ← 7"]
+
+
+def test_a_recursive_calls_inner_calls_are_not_in_its_define_row() -> None:
+    source = (
+        "define f(n)\n  total ← 1\n  if n > 0 then\n    for k from 1 to 2\n"
+        "      total ← total + f(n - 1)\n    end for\n  end if\n  return total\nend\nprint f(2)\n"
+    )
+    _, rows = call_cells(source, 0)
+    assert rows["define f(n)"][1:] == ["", ""]
+    assert rows["define f(n)"][0].endswith("n ← 2")
+
+
+def test_a_call_without_exactly_one_loop_has_no_horizontal_table() -> None:
+    settings = Settings()
+    program = parse("define sq(x)\n  return x × x\nend\nprint sq(3)\n")
+    result = Interpreter(program, settings).run()
+    call = next(s.index for s in result.steps if s.kind == "call")
+    assert trace.call_horizontal(result, program, settings, call) is None
+    assert trace.call_horizontal(result, program, settings, 10_000) is None  # not a call
+
+
 def test_horizontal_layout_needs_exactly_one_unnested_loop() -> None:
     nested = "for i from 1 to 2\n  for j from 1 to 2\n    print i\n  end for\nend for"
     program = parse(nested)

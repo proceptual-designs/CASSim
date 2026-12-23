@@ -9,7 +9,7 @@ from cassim.device.engine import EngineCore, RemoteSession, graph_calc_op
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.notes import ARROW, MAX_LENGTH, Notes, notes_of
 from cassim.devices.nspire.ui.app import _NOTE_KEYS
-from cassim.devices.nspire.ui.state import AppState
+from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc.serialize import dumps
 
@@ -286,3 +286,36 @@ def test_the_view_redraws_its_boxes_when_the_zoom_changes() -> None:
     view.notes_view.scale = lambda: 1.5
     view.refresh()
     assert view.notes_view.boxes[0].text_size != before
+
+
+def test_a_note_tapped_on_a_touch_screen_takes_enter_from_the_device_keys() -> None:
+    """The box is read-only, so it puts in no new line of its own."""
+    state, notes = _notes_page()
+    view = CalculatorView(state)
+    view.touch_screen = True
+    state.mode = Mode.HANDHELD
+    view.refresh()
+    box = view.notes_view.boxes[0]
+    cast(Any, box.on_focus)(None)
+    assert notes.current == 0
+    for key, text in (("insert", "a"), ("enter", ""), ("insert", "b")):
+        state.run_action(key, text)
+    assert notes.text == "a\nb"
+
+
+def test_on_a_touch_screen_handheld_notes_are_typed_on_the_device_keys() -> None:
+    """As on the device: in Handheld and Tablet view the phone's keyboard stays down and the
+    keypad types (Simon, 2026-12-21); Computer view keeps the phone's keyboard."""
+    state, _ = _notes_page()
+    view = CalculatorView(state)
+    view.touch_screen = True
+    state.mode = Mode.HANDHELD
+    view.refresh()
+    assert view.notes_view.boxes[0].read_only
+    state.mode = Mode.COMPUTER
+    view.refresh()
+    assert not view.notes_view.boxes[0].read_only
+    view.touch_screen = False
+    state.mode = Mode.HANDHELD
+    view.refresh()  # a mouse and keyboard: the computer's keys type
+    assert not view.notes_view.boxes[0].read_only

@@ -656,6 +656,9 @@ class AppShell:
     def select(self, device: object) -> None:
         self.device = device
 
+    async def text_toolbar(self, wanted: bool) -> None:
+        self.toolbar = wanted
+
 
 class Mounted:
     def __init__(self, shell: AppShell, open_things: int) -> None:

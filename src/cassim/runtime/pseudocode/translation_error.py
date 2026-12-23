@@ -11,7 +11,9 @@ class TranslationError(ValueError):
         self.construct = construct
         self.detail = detail
         self.language = language
-        text = f"line {line}: unsupported {language} construct {construct}"
+        # `language` is the one translated from; say it as a student would read it
+        target = "Python" if language == "pseudocode" else "pseudocode"
+        text = f"Line {line} can't be translated to {target}: {construct}"
         if detail:
             text += f": {detail}"
         super().__init__(text)

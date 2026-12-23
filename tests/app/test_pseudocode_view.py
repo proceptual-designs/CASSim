@@ -33,9 +33,9 @@ from cassim.devices.pseudocode.ui.app import (
     EDITOR_SIDE_PADDING,
     EDITOR_TOP,
     LINE_COLUMN_WIDTH,
-    OUTPUT_COLUMN_WIDTH,
     ROW_HEIGHT,
     SPLITTER_STEP,
+    SYMBOLS_HEIGHT,
     TOOLBAR_SPAN,
     TRACE_PASS_WINDOW,
     TRACE_ROW_WINDOW,
@@ -50,7 +50,12 @@ from cassim.devices.pseudocode.ui.app import (
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
-from cassim.devices.pseudocode.ui.trace_grid import CONDITION_COLUMN_WIDTH, fit_width
+from cassim.devices.pseudocode.ui.trace_grid import (
+    CONDITION_COLUMN_WIDTH,
+    OUTPUT_COLUMN_WIDTH,
+    fit_width,
+)
+from cassim.devices.pseudocode.ui.trace_view import TraceView
 from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
@@ -79,8 +84,9 @@ class DummyShell:
         self.avoid_cutout = not self.avoid_cutout
         return self.avoid_cutout
 
-    def notice(self, title: str, message: str) -> None:
+    def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
         self.notices.append((title, message))
+        self.closed = closed  # the test dismisses the dialog by calling it
 
     def say(self, text: str) -> None:
         self.said.append(text)
@@ -269,6 +275,45 @@ def test_loaded_example_uses_current_language_and_can_switch_back() -> None:
     assert app.language == "pseudocode"
     assert "terms ← 10" in app.source()
     assert run(app.source(), Settings()).output == ["89"]
+
+
+TRAPEZIUM = (  # VCAA sample: a function as a parameter has no Python translation here
+    "define trapezium(f(x), a, b, n)\n"
+    "  h ← (b - a) ÷ n\n"
+    "  return h\n"
+    "end\n"
+    "print trapezium(ln(x), 1, 3, 10)\n"
+)
+
+
+def test_a_failed_translation_puts_the_switch_back_when_the_notice_closes() -> None:
+    """The switch moves itself in the browser on a tap; after a failed translation it must be
+    sent back, even though the app's own value never changed (Simon, 2026-12-21)."""
+    shell = DummyShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.set_source(TRAPEZIUM)
+    sent: list[list[str]] = []
+    switch = app.language_switch
+    object.__setattr__(switch, "update", lambda: sent.append(list(switch.selected or [])))
+    tapped = cast(
+        ft.Event[ft.SegmentedButton],
+        SimpleNamespace(control=SimpleNamespace(selected=["python"], update=lambda: None)),
+    )
+
+    app.toggle_language(tapped)
+
+    assert app.language == "pseudocode"
+    assert app.source() == TRAPEZIUM  # untouched
+    title, message = shell.notices[-1]
+    assert title == "Translation not available"
+    assert (
+        message == "Line 1 can't be translated to Python: a function such as f(x) can't be an input"
+    )
+    assert sent == []  # nothing is sent until the notice is dismissed
+    assert shell.closed is not None
+    shell.closed()
+    assert sent == [["python"], ["pseudocode"]]  # a change the browser cannot skip
+    assert switch.selected == ["pseudocode"]
 
 
 def test_console_pane_starts_collapsed_and_keeps_editor_layout_state() -> None:
@@ -594,6 +639,224 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
     assert app.call_windows == []
 
 
+SUM_TWICE = """\
+define sum_to(n)
+  total ← 0
+  for k from 1 to n
+    total ← total + k
+  end for
+  return total
+end
+print sum_to(2)
+print sum_to(3)
+"""
+
+
+def sum_window_app() -> CodeApp:
+    shell = DummyShell()
+    shell.page = SimpleNamespace(overlay=[], update=lambda: None, width=1100, height=760)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.trace_source = SUM_TWICE
+    app.result = run(SUM_TWICE, Settings())
+    app.cursor = len(app.result.steps)
+    return app
+
+
+def calls_of(app: CodeApp) -> list[int]:
+    assert app.result is not None
+    return [s.index for s in app.result.steps if s.kind == "call" and s.depth == 0]
+
+
+def test_a_call_window_has_the_main_traces_controls() -> None:
+    """FR-TRC-013 (Simon, 2026-12-21): First, Back, Step, Last, a slider with the step count,
+    and Vertical | Horizontal, over the call's own steps."""
+    app = sum_window_app()
+    app.show_call(calls_of(app)[1])  # sum_to(3)
+    window = app.call_windows[-1]
+    shown = texts(window.frame)
+    assert [str(b.content) for b in _buttons(window.frame)][:4] == ["First", "Back", "Step", "Last"]
+    switches = [c for c in _controls(window.frame) if isinstance(c, ft.SegmentedButton)]
+    assert [[seg.label for seg in c.segments] for c in switches] == [["Vertical", "Horizontal"]]
+    assert "Symbols" in shown
+    sliders = [c for c in _controls(window.frame) if isinstance(c, ft.Slider)]
+    assert len(sliders) == 1
+    # total ← 0, the loop's 3 passes (k and total: 6 rows), then return: 8 steps, all reached
+    assert "8 / 8 steps" in shown
+    view = window_view(app)
+    view.first()
+    assert "0 / 8 steps" in texts(window.frame)
+    assert highlighted(window) == ["1", "define sum_to(n)"]
+    view.step()
+    view.step()
+    assert "2 / 8 steps" in texts(window.frame)
+    assert highlighted(window) == ["3", "  for k from 1 to n"]
+    view.back()
+    assert "1 / 8 steps" in texts(window.frame)
+    view.last()
+    assert "8 / 8 steps" in texts(window.frame)
+
+
+def test_a_call_window_lays_out_its_loop_horizontally() -> None:
+    app = sum_window_app()
+    app.show_call(calls_of(app)[1])
+    view = window_view(app)
+    view.set_layout("horizontal")
+    shown = texts(app.call_windows[-1].frame)
+    assert view.layout == "horizontal"
+    assert {"Code", "Init", "Loop 1", "Loop 2", "Loop 3"} <= set(shown)
+    assert "total ← 6" in shown
+    assert cast(DummyShell, app.shell).notices == []
+
+
+def test_a_call_without_one_loop_falls_back_to_vertical_with_a_notice() -> None:
+    app = call_window_app()
+    app.show_call(1)
+    view = window_view(app)
+    view.set_layout("horizontal")
+    assert view.layout == "vertical"
+    assert view.switch.selected == ["vertical"]
+    title, message = cast(DummyShell, app.shell).notices[-1]
+    assert title == "Horizontal trace needs one loop"
+    assert "the function runs one loop" in message
+
+
+def test_a_call_windows_symbols_are_shared_by_every_call_of_the_function() -> None:
+    app = sum_window_app()
+    first, second = calls_of(app)
+    app.show_call(first)
+    app.show_call(second)
+    assert all("total" in texts(window.frame) for window in app.call_windows)
+    box = next(
+        c
+        for c in _controls(app.call_windows[0].frame)
+        if isinstance(c, ft.Checkbox) and c.label == "total"
+    )
+    cast(Any, box.on_change)(SimpleNamespace(control=SimpleNamespace(value=False)))
+    for window in app.call_windows:
+        headings = texts(window.frame)
+        assert "k" in headings
+        assert "total" not in headings  # no longer a column, in either call's window
+        ticks = {c.label: c.value for c in _controls(window.frame) if isinstance(c, ft.Checkbox)}
+        assert ticks == {"total": False, "k": True}
+
+
+def window_app(source: str, width: float = 1100) -> CodeApp:
+    shell = DummyShell()
+    shell.page = SimpleNamespace(overlay=[], update=lambda: None, width=width, height=760)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.trace_source = source
+    app.result = run(source, Settings())
+    app.cursor = len(app.result.steps)
+    return app
+
+
+def tick(app: CodeApp, window: int, name: str, *, on: bool) -> None:
+    box = next(
+        c
+        for c in _controls(app.call_windows[window].frame)
+        if isinstance(c, ft.Checkbox) and c.label == name
+    )
+    cast(Any, box.on_change)(SimpleNamespace(control=SimpleNamespace(value=on)))
+
+
+def test_unticking_a_variable_hides_no_other_calls_variables() -> None:
+    """A variable that only another call sets was hidden too, as this call did not show it."""
+    app = window_app(
+        "define f(n)\n  a ← n\n  if n > 1 then\n    b ← 5\n  end if\n  return a\nend\n"
+        "print f(1)\nprint f(2)\n"
+    )
+    first, second = calls_of(app)
+    app.show_call(first)
+    tick(app, 0, "a", on=False)
+    app.show_call(second)
+    headings = texts(app.call_windows[1].frame)
+    assert "b" in headings
+    assert "a" not in headings
+    app.fallback_editor.update = lambda: None  # ty: ignore[invalid-assignment]
+    app.set_source("print 1")
+    assert app.call_hidden == {}  # another program's f starts with every variable
+
+
+def test_a_call_windows_own_variables_move() -> None:
+    app = sum_window_app()
+    app.column_order = ("z", "y")  # the program's own order, which stays
+    app.show_call(calls_of(app)[1])
+    items = [
+        item
+        for c in _controls(app.call_windows[0].frame)
+        if isinstance(c, ft.PopupMenuButton) and c.tooltip == "Column k"
+        for item in c.items or []
+    ]
+    first = next(item for item in items if item.content == "Move to first")
+    cast(Any, first.on_click)(None)
+    source = cast(Any, app.call_windows[0].refresh).__self__
+    assert source.chosen() == ["k", "total"]
+    assert [name for name in app.column_order if name in "zy"] == ["z", "y"]
+
+
+def test_a_call_that_fails_on_its_first_line_still_opens() -> None:
+    app = window_app("define f(x)\n  return 1 / x\nend\nprint f(0)\n")
+    app.show_call(calls_of(app)[0])
+    shown = texts(app.call_windows[0].frame)
+    assert {"define f(x)", "  return 1 / x", "0 / 0 steps"} <= set(shown)
+    assert "x = 0" in shown[0]
+
+
+def test_a_long_symbols_list_scrolls_in_a_call_window() -> None:
+    lines = "".join(f"  v{n} ← {n}\n" for n in range(8))
+    app = window_app(f"define f(x)\n{lines}  return x\nend\nprint f(1)\n", width=390)
+    app.show_call(calls_of(app)[0])
+    symbols = cast(Any, app.call_windows[0].refresh).__self__.symbols
+    assert symbols.scroll == ft.ScrollMode.AUTO
+    assert symbols.height == SYMBOLS_HEIGHT
+
+
+def test_a_switch_that_springs_back_sends_both_choices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The browser moved the switch itself: sending only the value it had here changes nothing."""
+    app = call_window_app()
+    app.show_call(1)
+    view = window_view(app)
+    sent: list[list[str]] = []
+
+    def record(control: ft.Control) -> None:
+        if control is view.switch:
+            sent.append(list(view.switch.selected))
+
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.trace_view.safe_update", record)
+    view.set_layout("horizontal")
+    assert sent == [["horizontal"], ["vertical"]]
+
+
+def test_a_renamed_column_shows_in_a_call_window() -> None:
+    app = sum_window_app()
+    app.show_call(calls_of(app)[0])
+    app.column_labels["variable:total"] = "Sum"
+    app.columns_changed()
+    assert "Sum" in texts(app.call_windows[-1].frame)
+
+
+def window_view(app: CodeApp) -> TraceView:
+    window = app.call_windows[-1]
+    found = [c for c in _controls(window.frame) if isinstance(c, ft.Slider)]
+    assert found
+    view = getattr(window.refresh, "__self__", None)
+    assert view is not None
+    assert view.view is not None
+    return view.view
+
+
+def _controls(control: object) -> list[ft.Control]:
+    found: list[ft.Control] = []
+    if isinstance(control, ft.Control):
+        found.append(control)
+    for name in ("content", "controls", "title"):
+        child = getattr(control, name, None)
+        for item in child if isinstance(child, list) else [child]:
+            if isinstance(item, ft.Control):
+                found.extend(_controls(item))
+    return found
+
+
 def test_a_call_window_stacks_code_over_trace_on_a_phone() -> None:
     app = call_window_app(width=390)
     app.show_call(1)
@@ -657,7 +920,7 @@ def test_a_call_window_moves_and_resizes_within_the_page() -> None:
 def test_a_call_window_opened_from_another_is_offset() -> None:
     app = call_window_app()
     app.show_call(1)
-    app.show_call(3)  # f(2), called inside f(1)
+    app.show_call(4)  # f(2), called inside f(1)
     first, second = app.call_windows
     assert (second.left, second.top) == (first.left + 24, first.top + 24)
     assert app.page.overlay == [first.host, second.host]
@@ -835,6 +1098,19 @@ def test_typing_aid_leaves_a_paste_and_strings_alone(monkeypatch: pytest.MonkeyP
     type_keys(app, pasted + '\nprint "<-"')
     pause(page)
     assert app.current_source.endswith('print "<-"')
+
+
+def test_typing_aid_converts_what_is_typed_straight_after_a_burst(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-SYN-013: on a busy machine `print @` can reach Python as one change, which looks like a
+    paste; `pi` typed before the next pause was then left unconverted too (PLAN.md A22)."""
+    app, page = paused_app(monkeypatch)
+    for value in ("print @", "print @pi"):
+        control = SimpleNamespace(value=value, selection=None, update=lambda: None)
+        app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    assert app.current_source == "print π"
 
 
 def test_a_typed_name_starting_with_e_is_not_an_alias(monkeypatch: pytest.MonkeyPatch) -> None:

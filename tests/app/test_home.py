@@ -191,6 +191,9 @@ class FakeShell:
     def select(self, device: object) -> None:
         self.device = device
 
+    async def text_toolbar(self, wanted: bool) -> None:
+        self.toolbar = wanted
+
 
 class FakeHome:
     started = 0

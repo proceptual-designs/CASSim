@@ -1492,8 +1492,10 @@ class ScientificApp:
             model=layout.id,
             switch_display=False,
         )
+        # Put on the page but not sent yet: `apply_theme` draws the saved calculator and sends it,
+        # so the default's name and keys never show first (Roadmap 0.4.2)
         self.page.controls.clear()
-        self.page.add(self.root)
+        self.page.controls.append(self.root)
         # The route only (`#/scientific/debug`): a preview's host is named after its branch
         self.debug = "debug" in (getattr(self.page, "url", "") or "").partition("#")[2]
         named = route_view(self.shell.route)  # `#/scientific/debug/handheld`: the tests' view

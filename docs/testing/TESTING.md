@@ -355,6 +355,8 @@ Screens other than the Calculator are recorded in a top-level `app_cases` list (
 ### Behaviours worth implementing against
 
 - Settings: in Approximate mode even symbolic results carry decimal points (`x^3+3.·x^2+3.·x+1.`). Float 3 uses scientific notation outside roughly 1e-3 to 1e5 (`3.14E6`, `1.23E-4`). Fix 2 shows `0.005` as `5.00E-3`. Polar complex results print as `r·e^(ⅈθ)`.
+- Float n shows n decimal places below 1 (`0.02666667` in Float 8) and switches to `ᴇ` notation below 10^-n (`9.ᴇ-4` in Float 3).
+- A typed space between numbers is a product, even in `[ ]`. `round(x)` keeps 12 places.
 - `1/0` and `ln(0)` give `undef` (not errors). An undefined variable echoes back unchanged. Syntax, `Too many arguments` and `Too few arguments` are dialogs.
 - `int(-2.5)` = -3 (floor); `ceiling(2.3)` = `3.`; `fPart(7/3)` stays exact. `90▶Grad` in Radian mode treats 90 as radians.
 - `arcsinh(1)` stays unevaluated as `sinh⁻¹(1)` in Auto mode.

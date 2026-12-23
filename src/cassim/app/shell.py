@@ -8,6 +8,8 @@ only; it never imports a device's package by name.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import sys
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
@@ -150,6 +152,10 @@ UPDATE_MESSAGES = {
 # greys out a file whose extension it does not know (`.cassim`, `.pseudo`) when the picker filters
 # by extension, so it is not asked to filter for those (decision 0049): the app checks what it
 # reads anyway. An iPad's Safari says it is a Mac, so Macs are treated the same way.
+# An Android phone can hold the clipboard read for a prompt it never shows (Pixel, 2026-12-21).
+# Elsewhere the browser asks and the user needs time to answer (Chrome's prompt, Safari's Paste).
+PASTE_TIMEOUT = 1.5
+PASTE_ANSWER_TIMEOUT = 30.0
 KNOWN_EXTENSIONS = frozenset({"csv", "xlsx", "json", "txt"})
 APPLE_PLATFORMS = (ft.PagePlatform.IOS, ft.PagePlatform.MACOS)
 HANDHELD_PLATFORMS = (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
@@ -252,6 +258,7 @@ class Shell:
         # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
         self.close_topmost: Callable[[], bool] = lambda: False
         self.back: BackButton | None = None  # the page's Back (`cassim.app.back`), from main
+        self.toolbar_applied = (False, False)  # (wanted, touch) when `text_toolbar` last ran
         self.bridge = make_bridge(self._offers_changed)
         if self.bridge is not None:  # the spare engine follows what the page reports
             POLICY.memory = lambda: self.bridge.memory if self.bridge is not None else None
@@ -260,7 +267,10 @@ class Shell:
         self.files = ft.FilePicker()
         self.prefs = ft.SharedPreferences()
         self.launcher = ft.UrlLauncher()
-        page.services.extend([self.clipboard, self.files, self.prefs, self.launcher])
+        self.context_menu = ft.BrowserContextMenu()
+        page.services.extend(
+            [self.clipboard, self.files, self.prefs, self.launcher, self.context_menu]
+        )
         self.texts = make_text_store()  # IndexedDB in the browser; None on the desktop
         # "Turn with the phone" (`cassim.app.orientation`): off keeps the installed app upright
         self.turn_with_phone = False
@@ -284,6 +294,9 @@ class Shell:
 
     def _offers_changed(self) -> None:
         self.changed()  # looked up when called: the device's UI sets it after the shell is made
+        touch = self.bridge is not None and self.bridge.touch
+        if touch != self.toolbar_applied[1]:  # the page reports touch after the app has opened
+            self.page.run_task(self.text_toolbar, self.toolbar_applied[0])
 
     def run_task(self, handler: Callable[..., Coroutine[Any, Any, Any]], *args: object) -> None:
         self.page.run_task(handler, *args)
@@ -371,8 +384,31 @@ class Shell:
     def copy(self, text: str) -> None:
         self.page.run_task(self.clipboard.set, text)
 
+    async def text_toolbar(self, wanted: bool) -> None:
+        """On a touch screen, a long-press in a text field shows Flutter's own Cut, Copy and
+        Paste toolbar where `wanted` (Pseudocode, Home): the browser's menu never shows over
+        Flutter's fields there. The calculators keep the browser's, so their device-typed
+        fields offer no Paste of their own (they paste through the device's keys)."""
+        touch = self.bridge is not None and self.bridge.touch
+        self.toolbar_applied = (wanted, touch)
+        if not touch:
+            return
+        with contextlib.suppress(RuntimeError, TimeoutError):
+            if wanted:
+                await self.context_menu.disable()
+            else:
+                await self.context_menu.enable()
+
     async def pasted(self) -> str:
-        return await self.clipboard.get() or ""
+        """The system clipboard's text, or "" when the browser refuses or never answers (a
+        phone may hold the read for a permission prompt that does not show): the caller then
+        pastes from the device's own clipboard, so ctrl+v never hangs."""
+        android = getattr(self.page, "platform", None) == ft.PagePlatform.ANDROID
+        limit = PASTE_TIMEOUT if android else PASTE_ANSWER_TIMEOUT
+        try:
+            return await asyncio.wait_for(self.clipboard.get(), limit) or ""
+        except TimeoutError, RuntimeError, ValueError:
+            return ""
 
     # ---- files --------------------------------------------------------------------------------
 
@@ -452,12 +488,14 @@ class Shell:
 
     # ---- dialogs ------------------------------------------------------------------------------
 
-    def notice(self, title: str, message: str) -> None:
+    def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
+        """Tell the user something; `closed` runs when the dialog goes, by OK or a tap outside."""
         self.page.show_dialog(
             ft.AlertDialog(
                 title=ft.Text(title),
                 content=ft.Text(message),
                 actions=[ft.TextButton("OK", on_click=lambda _: self.page.pop_dialog())],
+                on_dismiss=(lambda _: closed()) if closed is not None else None,
             )
         )
 

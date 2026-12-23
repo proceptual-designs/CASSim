@@ -301,13 +301,76 @@ def horizontal(
     """
     if not result.horizontal_eligible:
         return None
-    steps = _shown(result, cursor)
     looped = [s for s in result.steps if s.kind != "halt" and s.loop is not None]
     if not looped:
         return None
     assert looped[0].loop is not None
     region, function = _region(program, looped[0].loop[0])
-    passes = max(s.loop[1] for s in looped if s.loop)
+    return _horizontal_table(
+        _shown(result, cursor),
+        _shown(result, None),
+        region,
+        function,
+        program=program,
+        settings=settings,
+        compact=compact,
+    )
+
+
+def call_horizontal(  # noqa: PLR0913
+    result: RunResult,
+    program: Program,
+    settings: Settings,
+    call: int,
+    *,
+    cursor: int | None = None,
+    compact: bool = False,
+) -> HorizontalTable | None:
+    """The desk-check layout of one function call (its window), as `horizontal` lays out the
+    run: None unless the call's own lines run exactly one loop, once, with none inside it.
+    The `define` row's Init holds the call and the values its parameters start with."""
+
+    def own(upto: int | None = None) -> list[Step]:
+        """The call's own lines. A call made inside it is left out: its parameters belong to
+        that call, and the line that makes it shows the value it gave."""
+        return [s for s in call_steps(result, call, cursor=upto) if s.kind != "call"]
+
+    every = own()
+    loops = [s.loop for s in every if s.loop is not None]
+    numbers = [number for _, number in loops]
+    # one loop, run once: its pass numbers never go back to an earlier one
+    if len({line for line, _ in loops}) != 1 or numbers != sorted(numbers):
+        return None
+    function = result.steps[call].function
+    define = _find_define(program.body, function)
+    if define is None:
+        return None
+    # The call fills the define row's Init; the loop it was made in is its caller's.
+    start = replace(result.steps[call], loop=None)
+    return _horizontal_table(
+        [start, *own(cursor)],
+        [start, *every],
+        [define],
+        function,
+        program=program,
+        settings=settings,
+        compact=compact,
+    )
+
+
+def _horizontal_table(  # noqa: PLR0913
+    steps: list[Step],
+    every: list[Step],
+    region: list[Stmt],
+    function: str,
+    *,
+    program: Program,
+    settings: Settings,
+    compact: bool,
+) -> HorizontalTable:
+    """Init, then a column per pass of the loop in `region` (in `function`): `steps` are those
+    reached, `every` those of the whole run (or call)."""
+    passes = max(s.loop[1] for s in every if s.loop is not None)
     columns = ["Init", *(str(n) if compact else f"Loop {n}" for n in range(1, passes + 1))]
     define_line = region[0].line if function else 0
     cells = _pass_cells(
@@ -318,7 +381,6 @@ def horizontal(
         lambda step, column: _cell(step, settings, values=compact, marks=compact and column > 0),
     )
     # Lines the whole run executes: a pass that did not run one of them skipped it.
-    every = _shown(result, None)
     whole = _pass_cells(every, function, define_line, passes, lambda s, _: _cell(s, settings))
     executed = {line for line, _ in whole}
     # A pass the cursor has not finished is not yet skipped: (skip) waits until it is done.

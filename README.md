@@ -202,6 +202,8 @@ starts on). A manual run makes no tag or release.
 `gh workflow run deploy.yml -f target=stable -f ref=v0.3.0`, or return a Worker to one of its last 100 versions with
 `npx wrangler rollback --name cassim` (or in the Cloudflare dashboard). The `release` branch is
 never moved back (force pushes are refused); the next release moves it on from a fixed `main`.
+A tag from before decision 0048 also deploys the retired `cassim-nspire` and `cassim-classpad`:
+delete them again afterwards, or use `wrangler rollback` instead.
 
 **Set-up (done once).** `cassim.app` is a zone on the Cloudflare account. The workflow needs two
 repository secrets: `CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit Cloudflare Workers"
