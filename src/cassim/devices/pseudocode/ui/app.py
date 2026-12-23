@@ -376,7 +376,6 @@ class CodeApp:
         self.code_char_width = 0.0  # measured from the hidden samples once drawn
         # Typed since the typing aid last converted: (start, end) in the current text.
         self.typed_region: tuple[int, int] | None = None
-        self.typed_paste = False
         self.edit_generation = 0  # counts edits, so only the last one before a pause acts
         self.symbol_char_width = 0.0
         # Where the √π palette inserts: the field used last, at its last selection.
@@ -1250,7 +1249,10 @@ class CodeApp:
         end = len(text) - tail
         span = typed_span(previous, text)
         if span is None and end - start > TYPED_BURST:
-            self.typed_paste = True  # a paste is left as it is
+            # A paste, or a long burst from a busy machine, is left as it is; what is typed after
+            # it still converts, even before the pause (PLAN.md A22)
+            self.typed_region = None
+            return
         if self.typed_region is None:
             self.typed_region = (start, end)
             return
@@ -1269,9 +1271,8 @@ class CodeApp:
 
     def apply_typing_aid(self) -> None:
         """Convert what was typed since the last conversion, then send the text back once."""
-        region, paste = self.typed_region, self.typed_paste
-        self.typed_region, self.typed_paste = None, False
-        if region is None or paste or not self.typing_aid_available():
+        region, self.typed_region = self.typed_region, None
+        if region is None or not self.typing_aid_available():
             return
         text = self.current_source
         converted = convert_region(text, *region)
@@ -1764,7 +1765,7 @@ class CodeApp:
         return source
 
     def set_source(self, text: str, *, generated_python: bool = False) -> None:
-        self.typed_region, self.typed_paste = None, False  # nothing typed in the new text
+        self.typed_region = None  # nothing typed in the new text
         if self.symbol_style == "ascii":
             text = convert_symbols(text, "ascii")
         self.generated_python = generated_python

@@ -1012,6 +1012,19 @@ def test_typing_aid_leaves_a_paste_and_strings_alone(monkeypatch: pytest.MonkeyP
     assert app.current_source.endswith('print "<-"')
 
 
+def test_typing_aid_converts_what_is_typed_straight_after_a_burst(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-SYN-013: on a busy machine `print @` can reach Python as one change, which looks like a
+    paste; `pi` typed before the next pause was then left unconverted too (PLAN.md A22)."""
+    app, page = paused_app(monkeypatch)
+    for value in ("print @", "print @pi"):
+        control = SimpleNamespace(value=value, selection=None, update=lambda: None)
+        app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    assert app.current_source == "print π"
+
+
 def test_a_typed_name_starting_with_e_is_not_an_alias(monkeypatch: pytest.MonkeyPatch) -> None:
     app, page = paused_app(monkeypatch)
     type_keys(app, "print @exp + @e")
