@@ -61,6 +61,7 @@ def test_arrow_repeat_stops_on_release(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     async def hold_and_release() -> None:
+        app.keyboard_down("Arrow Left")
         await app.on_key(key)
         assert calculator.editor.pos == 8
         task = asyncio.create_task(page.tasks.pop())
@@ -72,6 +73,45 @@ def test_arrow_repeat_stops_on_release(monkeypatch: pytest.MonkeyPatch) -> None:
         assert released_at < 8
 
     asyncio.run(hold_and_release())
+
+
+def test_an_arrow_whose_release_would_not_be_heard_does_not_repeat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page reports every key pressed, but only the key listener reports a release, and only
+    while it has the focus. After a long press and Insert cell on a sheet it has not: one tap of
+    an arrow ran the cursor away, and more taps of it did nothing."""
+    app, page = handheld_app()
+    monkeypatch.setattr(app, "refresh", lambda: None)
+    monkeypatch.setattr(app_module, "REPEAT_DELAY", 0.01)
+    monkeypatch.setattr(app_module, "repeat_interval", lambda _: 0.01)
+    calculator = calculator_on(app.state.document.current)
+    calculator.editor.insert_text("123456789")
+
+    def left() -> ft.KeyboardEvent:
+        return ft.KeyboardEvent(
+            "keyboard_event", cast("ft.Page", page), "Arrow Left", False, False, False, False
+        )
+
+    async def tap_twice() -> None:
+        await app.on_key(left())  # the listener hears neither the press nor the release
+        task = asyncio.create_task(page.tasks.pop())
+        await asyncio.sleep(0.05)
+        assert calculator.editor.pos == 8
+        await asyncio.wait_for(task, 1)
+        await app.on_key(left())
+        await app.on_key(left())  # a held key's own repeats, from the keyboard
+        assert calculator.editor.pos == 6
+        app.keyboard_down("Arrow Left")  # the listener has the focus again
+        await app.on_key(left())
+        assert calculator.editor.pos == 5
+        task = asyncio.create_task(page.tasks.pop())
+        await asyncio.sleep(0.05)
+        app.keyboard_up("Arrow Left")
+        await task
+        assert calculator.editor.pos < 5
+
+    asyncio.run(tap_twice())
 
 
 def test_keypad_arrow_hold_repeats_until_release(monkeypatch: pytest.MonkeyPatch) -> None:

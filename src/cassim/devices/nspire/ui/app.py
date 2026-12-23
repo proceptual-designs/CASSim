@@ -272,6 +272,8 @@ class App:
         self.theme = shell.theme
         self.shift = False  # Flet sends no modifiers with a click, so remember the key
         self.arrow_event: ft.KeyboardEvent | None = None
+        self.arrow_heard: str | None = None  # the arrow the key listener has heard go down
+        self.releases_unheard = False  # it lacks the focus, so it hears no key go down or up
         self.pad_hold: str | None = None
         self.pad_hold_generation = 0
         self.view = self.new_view()
@@ -952,11 +954,16 @@ class App:
 
     def keyboard_down(self, key: str) -> None:
         self.track_shift(key, down=True)
+        self.releases_unheard = False
+        if key_name(key) in ARROW_KEYS:
+            self.arrow_heard = key_name(key)
         if any(modifier in key.lower() for modifier in ("shift", "control", "alt", "meta")):
             self.arrow_event = None
 
     def keyboard_up(self, key: str) -> None:
         self.track_shift(key, down=False)
+        if key_name(key) == self.arrow_heard:
+            self.arrow_heard = None
         released_arrow = self.arrow_event is not None and key_name(key) == key_name(
             self.arrow_event.key
         )
@@ -968,6 +975,12 @@ class App:
     async def repeat_arrow(self, event: ft.KeyboardEvent) -> None:
         started = time.monotonic()
         await asyncio.sleep(REPEAT_DELAY)
+        if self.arrow_event is event and self.arrow_heard != key_name(event.key):
+            # The listener reports releases only while it has the focus, which a menu can keep. It
+            # did not hear this press, so it would not hear the release: one tap would run away
+            # and later taps be taken for its repeats. The keyboard's own repeats count instead.
+            self.arrow_event = None
+            self.releases_unheard = True
         while self.arrow_event is event:
             if not self.busy:  # a held arrow does not pile up keys while the engine works
                 await self._handle_key(event)
@@ -980,7 +993,7 @@ class App:
 
     async def on_key(self, e: ft.KeyboardEvent) -> None:
         key = key_name(e.key)
-        if key in ARROW_KEYS:
+        if key in ARROW_KEYS and not self.releases_unheard:
             if self.arrow_event is not None and key_name(self.arrow_event.key) == key:
                 return  # native key-repeat must not restart our slower, accelerated repeat timer
             self.arrow_event = e
