@@ -11,6 +11,7 @@ from cassim.device.keys import Binding
 from cassim.devices.nspire.document import Document, loads
 from cassim.devices.nspire.pages import PAGES
 from cassim.devices.nspire.pages.calculator import calculator_of
+from cassim.devices.nspire.pages.spreadsheet import Spreadsheet
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.doc.serialize import dumps, to_dict
 
@@ -256,3 +257,82 @@ def test_ans_follows_the_history_through_the_engine_after_an_undo() -> None:
         assert calculator.history[-1].text == "5"
 
     asyncio.run(go())
+
+
+class WorkerLikeEngine(LocalEngine):
+    """A local engine whose answers take a moment, as a worker's do."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ops: list[str] = []
+
+    async def run(self, problem: int, ops: list[Op]) -> Reply:
+        await asyncio.sleep(0.01)
+        self.ops += [op["op"] for op in ops]
+        reply = await super().run(problem, ops)
+        await asyncio.sleep(0.01)
+        return reply
+
+
+def test_syncs_that_overlap_send_a_change_once() -> None:
+    """Each redraw may start a sync while the last still waits for its answer. They all sent
+    the change again: one Insert cell moved a sheet's cells down two rows."""
+    engine = WorkerLikeEngine()
+    runner = Runner(engine)
+    document = Document(sessions=runner.new_session)
+
+    async def go() -> None:
+        await runner.sync(document)
+        engine.ops.clear()
+        document.set(digits="float3")
+        await asyncio.gather(*(runner.sync(document) for _ in range(3)))
+
+    asyncio.run(go())
+    assert len(engine.ops) == 1
+    assert not runner.dirty(document)
+
+
+def test_an_entry_run_during_a_sync_does_not_send_its_changes_again() -> None:
+    engine = WorkerLikeEngine()
+    runner = Runner(engine)
+    document = Document(sessions=runner.new_session)
+
+    async def go() -> None:
+        await runner.sync(document)
+        engine.ops.clear()
+        document.set(digits="float3")
+        syncing = asyncio.ensure_future(runner.sync(document))
+        await asyncio.sleep(0.005)  # the change is on its way
+        await enter(runner, document, "1/3.")
+        await syncing
+
+    asyncio.run(go())
+    assert len(engine.ops) == 2  # the change, then the entry
+    assert engine.ops[-1] == "eval"
+    assert last(document) == "0.333"
+
+
+def test_one_insert_cell_moves_the_cells_down_one_row_when_syncs_overlap() -> None:
+    runner = Runner(WorkerLikeEngine())
+    document = Document(sessions=runner.new_session)
+    document.add_page("spreadsheet")
+    sheet = document.current.model
+    assert isinstance(sheet, Spreadsheet)
+
+    async def settle(times: int = 1) -> None:
+        await asyncio.gather(*(runner.sync(document) for _ in range(times)))
+        sheet.update()
+
+    async def go() -> None:
+        sheet.go((0, 1))
+        sheet.perform(Binding("insert", "9"))
+        sheet.perform(Binding("enter"))
+        for _ in range(3):
+            await settle()
+        sheet.go((0, 1))
+        sheet.perform(Binding("sheet", "insert_cell"))
+        for _ in range(3):
+            await settle(3)
+
+    asyncio.run(go())
+    assert {key: cell.text for key, cell in sheet.view.items() if cell.text} == {(0, 2): "9"}
