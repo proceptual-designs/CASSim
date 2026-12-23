@@ -63,6 +63,7 @@ MODE_ROWS_34: tuple[tuple[str, ...], ...] = (
 
 # The guidebook's error names, for CASSim's error kinds.
 ERRORS = {"Math": "DOMAIN", "Syntax": "SYNTAX", "Stack": "MEMORY LIMIT", "Argument": "ARGUMENT"}
+K_OP = 3  # where the TI-30XS's constant K is kept in `ti_ops`, after the TI-34's op1 and op2
 TI34 = "ti34"  # the TI-34 MultiView layout's id: the model whose menus and settings differ
 LONG_MENU = 7  # a menu with more lines than this scrolls with its cursor
 MENU_KEYS = {"TI_PRB": "ti_prb", "TI_TRIG": "ti_trig", "TI_LOG": "ti_log", "TI_MATH": "ti_math"}
@@ -183,6 +184,7 @@ def _set(state: ScientificState, row: int, col: int) -> None:
             line = "line" if col == 0 else "math"
             if state.setup.input != line:
                 state.ti_ops.clear()  # the guidebook: switching clears the stored operations
+                state.ti_k_on = False
             state.setup.input = state.setup.output = line
         case 4:
             state.setup.fraction = "ab/c" if col == 0 else "d/c"
@@ -244,6 +246,7 @@ def press(  # noqa: PLR0911, PLR0912
     """A key, before the shared state sees it; True when it was handled here."""
     tapping, state.ti_tap = state.ti_tap, -1
     counted, state.ti_op_count = state.ti_op_count, (0, 0)
+    state.ti_k_kept = False
     if _own_screen(state, key, shift=shift, alpha=alpha):
         return True
     if (
@@ -326,7 +329,10 @@ def press(  # noqa: PLR0911, PLR0912
 
 
 def _extra(state: ScientificState, key: str) -> None:
-    """The TI-30XS's function table; the constant and simplifying keys are not built."""
+    """The TI-30XS's function table and constant; the simplifying key is not built."""
+    if key == "TI_CONST":
+        _constant(state)
+        return
     if key == "TI_TABLE" and state.ti_model != ti_data.TI34:
         ti_table.open_function(state)
         return
@@ -374,7 +380,7 @@ def menu_lines(state: ScientificState, options: tuple[str, ...]) -> tuple[str, .
 
 
 def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> bool:
-    """The TI-34's int÷, set op1, set op2, op1 and op2."""
+    """The TI-34's int÷, set op1, set op2, op1 and op2, and enter with the TI-30XS's K."""
     match key:
         case "TI_INTDIV":
             state._insert_token("int÷")
@@ -386,6 +392,10 @@ def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> b
             _use_op(state, n)
             if state.showing_result:
                 state.ti_op_count = (n, counted[1] + 1 if again else 1)
+        case k.EQ if state.ti_setting_op == K_OP:
+            _keep_constant(state)
+        case k.EQ if state.ti_k_on:
+            _apply_constant(state)
         case k.EQ if state.ti_setting_op:
             state.ti_ops[state.ti_setting_op] = copy.deepcopy(state.editor.items)
             state.ti_setting_op = 0
@@ -454,10 +464,55 @@ def has_decimal(items: list[Item]) -> bool:
 def _set_op(state: ScientificState, n: int) -> None:
     """2nd set op1: type an operation (×2+3) and enter keeps it; a kept one is shown to change."""
     state.ti_setting_op = n
-    state.note = f"op{n}="
+    state.note = entry_title(state)
     state.editor = Editor(copy.deepcopy(state.ti_ops.get(n, [])))
     state.showing_result = False
     state.result = None
+
+
+def _constant(state: ScientificState) -> None:
+    """2nd K: turns the constant off when it is on; otherwise asks for its operation at K=, with
+    the last one there to change (the guidebook, p. 35). Pressed again at K=, it goes back."""
+    if state.ti_k_on or state.ti_setting_op == K_OP:
+        was_on, state.ti_k_on = state.ti_k_on, False
+        if not was_on:
+            state.ti_setting_op = 0
+            state.note = ""
+            state.editor = Editor()
+        return
+    _set_op(state, K_OP)
+
+
+def _keep_constant(state: ScientificState) -> None:
+    """enter at K=: the operation is kept and K comes on, the line staying until the next key
+    (TI-SmartView, E2). An empty line leaves K off."""
+    items = copy.deepcopy(state.editor.items)
+    state.ti_setting_op = 0
+    state.note = ""
+    state.editor = Editor()
+    if items:
+        state.ti_ops[K_OP] = items
+        state.ti_k_on = state.ti_k_kept = True
+    else:
+        state.ti_ops.pop(K_OP, None)
+
+
+def _apply_constant(state: ScientificState) -> None:
+    """enter while K is on: its operation goes on the end of the entry, or of the last answer
+    (2 enter is 2×3). After an error the entry is as it was typed, so that enter does not add
+    the operation twice."""
+    typed = state.editor
+    fresh = not state.showing_result and not typed.is_empty()
+    _use_op(state, K_OP)
+    if fresh and state.screen == "error":
+        state.editor = typed
+
+
+def entry_title(state: ScientificState) -> str:
+    """What the line being typed is for: op1=, op2= or K=, or nothing."""
+    if not state.ti_setting_op:
+        return ""
+    return "K=" if state.ti_setting_op == K_OP else f"op{state.ti_setting_op}="
 
 
 def _use_op(state: ScientificState, n: int) -> None:

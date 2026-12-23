@@ -592,7 +592,8 @@ TI30XS = Layout(
     ),
     notes=(
         "Follows the TI-30XS MultiView; the TI-30XB MultiView has the same keys and answers.",
-        "Checked on TI-SmartView; table and the constant K are not built yet.",
+        "Checked on TI-SmartView, except the table, which follows the guidebook.",
+        "2nd K keeps an operation such as ×3; enter then adds it to each entry until 2nd K.",
         "There is no ALPHA key: x yzt abc types x, and pressed again y, z, t, a, b and c.",
         "sto▸ then a variable and enter stores; 2nd recall lists the variables.",
         "mode shows a screen of settings: the arrows choose and enter sets one.",
